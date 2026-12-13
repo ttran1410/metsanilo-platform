@@ -34,3 +34,16 @@ describe.each([
     },
   );
 });
+
+it.each([
+  ["en", "No reviews yet", "Write a Review"],
+  ["fi", "Ei vielä arvosteluja", "Kirjoita arvostelu"],
+] as const)("invites the first review without showing a placeholder score in %s", (locale, title, action) => {
+  const html = renderToStaticMarkup(
+    <ReviewsHub locale={locale} initialReviews={[]}
+      rollup={{ reviewCount: 0, ratingAvg: 5, starDistribution: {} }} />,
+  );
+  expect(html).toContain(title);
+  expect(html).toContain(action);
+  expect(html).not.toMatch(/5[.,]0|★|%|<select|recommended|suosittelee/i);
+});
