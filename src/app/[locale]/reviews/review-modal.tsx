@@ -28,6 +28,28 @@ export function ReviewModal({
   const [submittedSuccess, setSubmittedSuccess] = useState(false);
   const dialogRef = useAdminDialogFocus(isOpen, onClose);
 
+  const overlayRef = React.useRef<HTMLDivElement>(null);
+
+  // A software keyboard can shrink the visual viewport without resizing the layout.
+  React.useEffect(() => {
+    const viewport = window.visualViewport;
+    const overlay = overlayRef.current;
+    if (!isOpen || !viewport || !overlay) return;
+
+    const syncViewport = () => {
+      overlay.style.height = `${viewport.height}px`;
+      overlay.style.top = `${viewport.offsetTop}px`;
+    };
+
+    syncViewport();
+    viewport.addEventListener("resize", syncViewport);
+    viewport.addEventListener("scroll", syncViewport);
+    return () => {
+      viewport.removeEventListener("resize", syncViewport);
+      viewport.removeEventListener("scroll", syncViewport);
+    };
+  }, [isOpen]);
+
   if (!isOpen) return null;
 
   const copy = {
@@ -82,6 +104,7 @@ export function ReviewModal({
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setErrorMsg("");
+    dialogRef.current?.scrollTo({ top: 0 });
 
     if (!consent) {
       setErrorMsg(locale === "fi" ? "Hyväksy julkaisulupa jatkaaksesi." : "Please check publication consent.");
@@ -126,8 +149,8 @@ export function ReviewModal({
   }
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4" role="presentation" onKeyDown={(event) => { if (event.key === "Escape" && !isSubmitting) onClose(); }}>
-      <div ref={dialogRef} className="bg-[var(--store-surface)] text-[var(--store-ink)] border border-[var(--store-line)] rounded-2xl shadow-2xl max-w-lg w-full p-6 space-y-5 relative animate-in fade-in zoom-in-95" role="dialog" aria-modal="true" aria-labelledby="storefront-review-title" tabIndex={-1}>
+    <div ref={overlayRef} className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4" role="presentation" onKeyDown={(event) => { if (event.key === "Escape" && !isSubmitting) onClose(); }}>
+      <div ref={dialogRef} className="bg-[var(--store-surface)] text-[var(--store-ink)] border border-[var(--store-line)] rounded-2xl shadow-2xl max-w-lg w-full max-h-full overflow-y-auto overscroll-contain p-4 sm:p-6 space-y-5 relative animate-in fade-in zoom-in-95" role="dialog" aria-modal="true" aria-labelledby="storefront-review-title" tabIndex={-1}>
         <button
           type="button"
           className="absolute top-4 right-4 text-[var(--store-muted)] hover:text-[var(--store-ink)] p-1 rounded-full hover:bg-[var(--store-surface-muted)] transition-colors cursor-pointer"
@@ -155,7 +178,7 @@ export function ReviewModal({
         ) : (
           <>
             <div>
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 pr-8">
                 <PenLine className="w-5 h-5 text-[var(--forest)]" />
                 <h2 id="storefront-review-title" className="text-xl font-extrabold text-[var(--store-ink)]">{copy.title}</h2>
               </div>
@@ -163,7 +186,7 @@ export function ReviewModal({
             </div>
 
             {errorMsg && (
-              <div className="p-3 bg-rose-50 border border-rose-200 text-rose-800 text-xs rounded-lg font-medium">
+              <div role="alert" className="p-3 bg-rose-50 border border-rose-200 text-rose-800 text-xs rounded-lg font-medium">
                 {errorMsg}
               </div>
             )}
@@ -272,7 +295,7 @@ export function ReviewModal({
                 </label>
               </div>
 
-              <div className="flex items-center justify-end gap-3 pt-4 border-t border-[var(--store-line)]">
+              <div className="flex flex-col min-[400px]:flex-row min-[400px]:items-center justify-end gap-3 pt-4 border-t border-[var(--store-line)]">
                 <button
                   type="button"
                   className="btn btn-secondary text-xs font-bold px-5 py-2.5 rounded-full"
