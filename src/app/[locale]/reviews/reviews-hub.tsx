@@ -21,13 +21,13 @@ export type PublishedReview = {
 export function ReviewsHub({
   locale,
   initialReviews = [],
-  rollup = { ratingAvg: 4.92, reviewCount: 128, starDistribution: { "5": 116, "4": 10, "3": 2, "2": 0, "1": 0 } },
+  rollup,
 }: {
   locale: Locale;
   initialReviews: PublishedReview[];
-  rollup?: { ratingAvg: number; reviewCount: number; starDistribution: Record<string, number> };
+  rollup: { ratingAvg: number; reviewCount: number; starDistribution: Record<string, number> };
 }) {
-  const [reviewsList] = useState<PublishedReview[]>(initialReviews);
+  const reviewsList = initialReviews;
   const [starFilter, setStarFilter] = useState<number | "all">("all");
   const [productFilter] = useState<string | "all">("all");
   const [sortBy, setSortBy] = useState<"newest" | "highest">("newest");
@@ -39,6 +39,8 @@ export function ReviewsHub({
       eyebrow: "ASIAKASKOKEMUKSET",
       title: "Aitoja kokemuksia Satakunnan tuoreista metsämarjoista.",
       publishedCount: (count: number) => count === 1 ? "1 julkaistu arvostelu" : `${count} julkaistua arvostelua`,
+      emptyTitle: "Ei vielä arvosteluja",
+      invitation: "Kerro ensimmäisenä, millaisia marjat olivat ja miten nouto tai toimitus sujui.",
       writeBtn: "Kirjoita arvostelu",
       all: "Kaikki",
       stars: "tähteä",
@@ -59,6 +61,8 @@ export function ReviewsHub({
       eyebrow: "CUSTOMER EXPERIENCES",
       title: "Genuine reviews from Satakunta fresh forest berries.",
       publishedCount: (count: number) => count === 1 ? "1 published review" : `${count} published reviews`,
+      emptyTitle: "No reviews yet",
+      invitation: "Be the first to share how the berries tasted and how pickup or delivery went.",
       writeBtn: "Write a Review",
       all: "All",
       stars: "stars",
@@ -77,6 +81,36 @@ export function ReviewsHub({
     },
   }[locale];
 
+  const { reviewCount: totalReviewsCount, ratingAvg: avgRating, starDistribution: dist } = rollup;
+  const writeButton = (
+    <button
+      type="button"
+      className="btn btn-accent text-white font-extrabold text-sm px-5 py-2.5 rounded-full shadow-xs transition-all mt-2 flex items-center justify-center md:justify-start gap-2 cursor-pointer"
+      onClick={() => setIsModalOpen(true)}
+    >
+      <PenLine className="w-4 h-4" />
+      {copy.writeBtn}
+    </button>
+  );
+  const reviewModal = (
+    <ReviewModal
+      locale={locale}
+      isOpen={isModalOpen}
+      onClose={() => setIsModalOpen(false)}
+    />
+  );
+
+  if (totalReviewsCount === 0) {
+    return (
+      <section className="flex flex-col items-center gap-4 rounded-2xl border border-[var(--store-line)] bg-[var(--store-surface)] px-6 py-12 text-center shadow-sm">
+        <h1 className="text-2xl font-extrabold text-[var(--store-ink)]">{copy.emptyTitle}</h1>
+        <p className="max-w-md muted">{copy.invitation}</p>
+        {writeButton}
+        {reviewModal}
+      </section>
+    );
+  }
+
   // Filtering & Sorting
   const filtered = reviewsList.filter((r) => {
     if (starFilter !== "all" && r.rating !== starFilter) return false;
@@ -91,10 +125,6 @@ export function ReviewsHub({
 
   const visibleReviews = sorted.slice(0, visibleCount);
 
-  const totalReviewsCount = rollup.reviewCount || reviewsList.length;
-  const avgRating = rollup.ratingAvg || 4.92;
-  const dist = rollup.starDistribution || { "5": 0, "4": 0, "3": 0, "2": 0, "1": 0 };
-
   return (
     <div className="space-y-8">
       {/* 1. Rating Summary & Scorecard */}
@@ -107,26 +137,19 @@ export function ReviewsHub({
           <div className="flex items-center justify-center md:justify-start gap-2">
             <span className="text-3xl font-extrabold text-[var(--forest)]">{formatDecimal(avgRating, locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 })}</span>
             <span className="muted font-semibold text-lg">/ {formatDecimal(5, locale, { minimumFractionDigits: 1 })}</span>
-            <span className="inline-flex text-amber-500 ml-1" aria-hidden="true">{Array.from({ length: 5 }, (_, index) => <Star key={index} className="w-4 h-4 fill-current" />)}</span>
+            <span className="inline-flex text-amber-500 ml-1" aria-hidden="true"><Star className="w-4 h-4 fill-current" /></span>
           </div>
           <p className="text-xs muted font-medium">
             {copy.publishedCount(totalReviewsCount)}
           </p>
-          <button
-            type="button"
-            className="btn btn-accent text-white font-extrabold text-sm px-5 py-2.5 rounded-full shadow-xs transition-all mt-2 flex items-center justify-center md:justify-start gap-2 cursor-pointer"
-            onClick={() => setIsModalOpen(true)}
-          >
-            <PenLine className="w-4 h-4" />
-            {copy.writeBtn}
-          </button>
+          {writeButton}
         </div>
 
         {/* Histogram */}
         <div className="md:col-span-7 space-y-2">
           {([5, 4, 3, 2, 1] as const).map((star) => {
             const count = dist[String(star)] || 0;
-            const pct = totalReviewsCount > 0 ? Math.round((count / totalReviewsCount) * 100) : 0;
+            const pct = Math.round((count / totalReviewsCount) * 100);
             return (
               <div key={star} className="flex items-center text-xs gap-3">
                 <span className="w-12 font-bold text-[var(--store-ink)]">{star} ★</span>
@@ -252,11 +275,7 @@ export function ReviewsHub({
         )}
       </section>
 
-      <ReviewModal
-        locale={locale}
-        isOpen={isModalOpen}
-        onClose={() => setIsModalOpen(false)}
-      />
+      {reviewModal}
     </div>
   );
 }
