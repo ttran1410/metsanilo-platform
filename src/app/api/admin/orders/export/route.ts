@@ -1,6 +1,7 @@
 import { getAdminOrdersForExport } from "@/domain/admin-order-actions";
 import { failure } from "../../../response";
 import { executeAdmin } from "../../module";
+import { csvTextCell } from "./csv-text-cell";
 
 export const runtime = "nodejs";
 
@@ -38,20 +39,20 @@ export async function GET(request: Request) {
 
     for (const o of ordersList) {
       const row = [
-        `"${o.publicReference}"`,
-        `"${o.createdAt.slice(0, 10)}"`,
-        `"${(o.customerName || "").replaceAll('"', '""')}"`,
-        `"${o.mobile}"`,
-        `"${o.email ?? ""}"`,
-        `"${o.fulfillmentMethod}"`,
-        `"${o.fulfillmentDate}"`,
-        `"${o.pickupTime ?? ""}"`,
-        `"${(o.streetAddress || "").replaceAll('"', '""')}"`,
-        `"${o.city || "Pori"}"`,
-        `"${(o.packageLabelFi || "").replaceAll('"', '""')}"`,
+        csvTextCell(o.publicReference),
+        csvTextCell(o.createdAt.slice(0, 10)),
+        csvTextCell(o.customerName || ""),
+        csvTextCell(o.mobile ?? ""),
+        csvTextCell(o.email ?? ""),
+        csvTextCell(o.fulfillmentMethod),
+        csvTextCell(o.fulfillmentDate),
+        csvTextCell(o.pickupTime ?? ""),
+        csvTextCell(o.streetAddress || ""),
+        csvTextCell(o.city || "Pori"),
+        csvTextCell(o.packageLabelFi || ""),
         (o.volumeMl / 1000).toFixed(1),
-        `"${o.status}"`,
-        `"${o.paymentStatus ?? "UNPAID"}"`,
+        csvTextCell(o.status),
+        csvTextCell(o.paymentStatus ?? "UNPAID"),
         ((o.finalTotalCents ?? o.itemSubtotalCents) / 100).toFixed(2),
       ];
       csvRows.push(row.join(","));
