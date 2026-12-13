@@ -4,6 +4,7 @@ import React, { useState } from "react";
 import { PenLine, Rocket, CheckCircle2, X } from "lucide-react";
 import type { Locale } from "@/lib/format";
 import { useAdminDialogFocus } from "@/app/admin/ui/primitives";
+import { initialReviewForm, reviewFormAfterClose } from "./review-form-state";
 
 export function ReviewModal({
   locale,
@@ -16,17 +17,22 @@ export function ReviewModal({
   onClose: () => void;
   onSuccess?: () => void;
 }) {
-  const [rating, setRating] = useState(5);
-  const [displayName, setDisplayName] = useState("");
-  const [isAnonymous, setIsAnonymous] = useState(false);
-  const [crmConsent, setCrmConsent] = useState(false);
-  const [contact, setContact] = useState("");
-  const [reviewText, setReviewText] = useState("");
-  const [consent, setConsent] = useState(true);
+  const [form, setForm] = useState(initialReviewForm);
+  const { rating, displayName, isAnonymous, crmConsent, contact, reviewText, consent, errorMsg, submittedSuccess } = form;
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [errorMsg, setErrorMsg] = useState("");
-  const [submittedSuccess, setSubmittedSuccess] = useState(false);
-  const dialogRef = useAdminDialogFocus(isOpen, onClose);
+  const pending = React.useRef(false);
+
+  function updateForm(changes: Partial<typeof initialReviewForm>) {
+    setForm((current) => ({ ...current, ...changes }));
+  }
+
+  function handleClose() {
+    if (pending.current) return;
+    setForm(reviewFormAfterClose);
+    onClose();
+  }
+
+  const dialogRef = useAdminDialogFocus(isOpen, handleClose);
 
   const overlayRef = React.useRef<HTMLDivElement>(null);
 
@@ -103,22 +109,24 @@ export function ReviewModal({
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    setErrorMsg("");
+    if (pending.current || submittedSuccess) return;
+    updateForm({ errorMsg: "" });
     dialogRef.current?.scrollTo({ top: 0 });
 
     if (!consent) {
-      setErrorMsg(locale === "fi" ? "Hyväksy julkaisulupa jatkaaksesi." : "Please check publication consent.");
+      updateForm({ errorMsg: locale === "fi" ? "Hyväksy julkaisulupa jatkaaksesi." : "Please check publication consent." });
       return;
     }
     if (!isAnonymous && displayName.trim().length < 2) {
-      setErrorMsg(locale === "fi" ? "Syötä vähintään 2 merkkiä nimeen." : "Name must be at least 2 characters.");
+      updateForm({ errorMsg: locale === "fi" ? "Syötä vähintään 2 merkkiä nimeen." : "Name must be at least 2 characters." });
       return;
     }
     if (reviewText.trim().length < 10) {
-      setErrorMsg(locale === "fi" ? "Arvostelutekstin tulee olla vähintään 10 merkkiä." : "Review text must be at least 10 characters.");
+      updateForm({ errorMsg: locale === "fi" ? "Arvostelutekstin tulee olla vähintään 10 merkkiä." : "Review text must be at least 10 characters." });
       return;
     }
 
+    pending.current = true;
     setIsSubmitting(true);
     try {
       const res = await fetch("/api/public/reviews", {
@@ -139,22 +147,24 @@ export function ReviewModal({
       await res.json();
       if (!res.ok) throw new Error(copy.submitError);
 
-      setSubmittedSuccess(true);
+      updateForm({ submittedSuccess: true });
       if (onSuccess) onSuccess();
     } catch (err: unknown) {
-      setErrorMsg(err instanceof Error ? err.message : copy.submitError);
+      updateForm({ errorMsg: err instanceof Error ? err.message : copy.submitError });
     } finally {
+      pending.current = false;
       setIsSubmitting(false);
     }
   }
 
   return (
-    <div ref={overlayRef} className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4" role="presentation" onKeyDown={(event) => { if (event.key === "Escape" && !isSubmitting) onClose(); }}>
+    <div ref={overlayRef} className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4" role="presentation">
       <div ref={dialogRef} className="bg-[var(--store-surface)] text-[var(--store-ink)] border border-[var(--store-line)] rounded-2xl shadow-2xl max-w-lg w-full max-h-full overflow-y-auto overscroll-contain p-4 sm:p-6 space-y-5 relative animate-in fade-in zoom-in-95" role="dialog" aria-modal="true" aria-labelledby="storefront-review-title" tabIndex={-1}>
         <button
           type="button"
           className="absolute top-4 right-4 text-[var(--store-muted)] hover:text-[var(--store-ink)] p-1 rounded-full hover:bg-[var(--store-surface-muted)] transition-colors cursor-pointer"
-          onClick={onClose}
+          onClick={handleClose}
+          disabled={isSubmitting}
           aria-label={copy.close}
         >
           <X className="w-5 h-5" />
@@ -170,7 +180,7 @@ export function ReviewModal({
             <button
               type="button"
               className="btn btn-accent text-white font-semibold text-sm px-6 py-2 rounded-full mt-4"
-              onClick={onClose}
+              onClick={handleClose}
             >
               {copy.close}
             </button>
@@ -205,7 +215,7 @@ export function ReviewModal({
                       className={`text-2xl transition-transform ${
                         rating >= star ? "scale-110 text-amber-500" : "text-slate-300 hover:text-amber-400"
                       }`}
-                      onClick={() => setRating(star)}
+                      onClick={() => updateForm({ rating: star })}
                     >
                       ★
                     </button>
@@ -229,13 +239,13 @@ export function ReviewModal({
                   className="w-full text-sm border border-[var(--store-line)] bg-[var(--store-surface)] rounded-xl p-3 text-[var(--store-ink)] focus:outline-none focus:border-[var(--store-focus)] focus:ring-1 focus:ring-[var(--store-focus)] transition-all"
                   placeholder={copy.placeholderName}
                   value={displayName}
-                  onChange={(e) => setDisplayName(e.target.value)}
+                  onChange={(e) => updateForm({ displayName: e.target.value })}
                 />
                 <label className="flex items-center gap-2.5 text-xs text-[var(--store-ink)] cursor-pointer pt-1">
                   <input
                     type="checkbox"
                     checked={isAnonymous}
-                    onChange={(e) => setIsAnonymous(e.target.checked)}
+                    onChange={(e) => updateForm({ isAnonymous: e.target.checked })}
                     className="w-4 h-4 rounded accent-[var(--forest)] cursor-pointer"
                   />
                   <span>{copy.anonymous}</span>
@@ -252,7 +262,7 @@ export function ReviewModal({
                   className="w-full text-sm border border-[var(--store-line)] bg-[var(--store-surface)] rounded-xl p-3 text-[var(--store-ink)] focus:outline-none focus:border-[var(--store-focus)] focus:ring-1 focus:ring-[var(--store-focus)] transition-all"
                   placeholder={copy.placeholderContact}
                   value={contact}
-                  onChange={(e) => setContact(e.target.value)}
+                  onChange={(e) => updateForm({ contact: e.target.value })}
                 />
               </div>
 
@@ -269,7 +279,7 @@ export function ReviewModal({
                   className="w-full text-sm border border-[var(--store-line)] bg-[var(--store-surface)] rounded-xl p-3 text-[var(--store-ink)] focus:outline-none focus:border-[var(--store-focus)] focus:ring-1 focus:ring-[var(--store-focus)] transition-all leading-relaxed"
                   placeholder={copy.placeholderReview}
                   value={reviewText}
-                  onChange={(e) => setReviewText(e.target.value)}
+                  onChange={(e) => updateForm({ reviewText: e.target.value })}
                 />
               </div>
 
@@ -279,7 +289,7 @@ export function ReviewModal({
                   <input
                     type="checkbox"
                     checked={consent}
-                    onChange={(e) => setConsent(e.target.checked)}
+                    onChange={(e) => updateForm({ consent: e.target.checked })}
                     className="w-4 h-4 mt-0.5 rounded accent-[var(--forest)] flex-shrink-0 cursor-pointer"
                   />
                   <span className="font-semibold">{copy.consentText}</span>
@@ -288,7 +298,7 @@ export function ReviewModal({
                   <input
                     type="checkbox"
                     checked={crmConsent}
-                    onChange={(e) => setCrmConsent(e.target.checked)}
+                    onChange={(e) => updateForm({ crmConsent: e.target.checked })}
                     className="w-4 h-4 mt-0.5 rounded accent-[var(--forest)] flex-shrink-0 cursor-pointer"
                   />
                   <span>{copy.crmConsent}</span>
@@ -299,7 +309,7 @@ export function ReviewModal({
                 <button
                   type="button"
                   className="btn btn-secondary text-xs font-bold px-5 py-2.5 rounded-full"
-                  onClick={onClose}
+                  onClick={handleClose}
                   disabled={isSubmitting}
                 >
                   {copy.cancel}
