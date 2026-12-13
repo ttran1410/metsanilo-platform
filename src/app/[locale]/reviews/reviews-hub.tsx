@@ -38,7 +38,7 @@ export function ReviewsHub({
     fi: {
       eyebrow: "ASIAKASKOKEMUKSET",
       title: "Aitoja kokemuksia Satakunnan tuoreista metsämarjoista.",
-      scoreSubtitle: "Vahvistettua asiakasarvostelua • 100% Suosittelee",
+      publishedCount: (count: number) => count === 1 ? "1 julkaistu arvostelu" : `${count} julkaistua arvostelua`,
       writeBtn: "Kirjoita arvostelu",
       all: "Kaikki",
       stars: "tähteä",
@@ -58,7 +58,7 @@ export function ReviewsHub({
     en: {
       eyebrow: "CUSTOMER EXPERIENCES",
       title: "Genuine reviews from Satakunta fresh forest berries.",
-      scoreSubtitle: "Verified customer reviews • 100% Recommended",
+      publishedCount: (count: number) => count === 1 ? "1 published review" : `${count} published reviews`,
       writeBtn: "Write a Review",
       all: "All",
       stars: "stars",
@@ -110,7 +110,7 @@ export function ReviewsHub({
             <span className="inline-flex text-amber-500 ml-1" aria-hidden="true">{Array.from({ length: 5 }, (_, index) => <Star key={index} className="w-4 h-4 fill-current" />)}</span>
           </div>
           <p className="text-xs muted font-medium">
-            {totalReviewsCount} {copy.scoreSubtitle}
+            {copy.publishedCount(totalReviewsCount)}
           </p>
           <button
             type="button"
