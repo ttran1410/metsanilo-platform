@@ -26,7 +26,25 @@ export function ReviewModal({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
   const [submittedSuccess, setSubmittedSuccess] = useState(false);
-  const dialogRef = useAdminDialogFocus(isOpen, onClose);
+  const pending = React.useRef(false);
+
+  function handleClose() {
+    if (pending.current) return;
+    if (submittedSuccess) {
+      setSubmittedSuccess(false);
+      setRating(5);
+      setDisplayName("");
+      setIsAnonymous(false);
+      setCrmConsent(false);
+      setContact("");
+      setReviewText("");
+      setConsent(true);
+      setErrorMsg("");
+    }
+    onClose();
+  }
+
+  const dialogRef = useAdminDialogFocus(isOpen, handleClose);
 
   const overlayRef = React.useRef<HTMLDivElement>(null);
 
@@ -103,6 +121,7 @@ export function ReviewModal({
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    if (pending.current || submittedSuccess) return;
     setErrorMsg("");
     dialogRef.current?.scrollTo({ top: 0 });
 
@@ -119,6 +138,7 @@ export function ReviewModal({
       return;
     }
 
+    pending.current = true;
     setIsSubmitting(true);
     try {
       const res = await fetch("/api/public/reviews", {
@@ -144,17 +164,19 @@ export function ReviewModal({
     } catch (err: unknown) {
       setErrorMsg(err instanceof Error ? err.message : copy.submitError);
     } finally {
+      pending.current = false;
       setIsSubmitting(false);
     }
   }
 
   return (
-    <div ref={overlayRef} className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4" role="presentation" onKeyDown={(event) => { if (event.key === "Escape" && !isSubmitting) onClose(); }}>
+    <div ref={overlayRef} className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4" role="presentation">
       <div ref={dialogRef} className="bg-[var(--store-surface)] text-[var(--store-ink)] border border-[var(--store-line)] rounded-2xl shadow-2xl max-w-lg w-full max-h-full overflow-y-auto overscroll-contain p-4 sm:p-6 space-y-5 relative animate-in fade-in zoom-in-95" role="dialog" aria-modal="true" aria-labelledby="storefront-review-title" tabIndex={-1}>
         <button
           type="button"
           className="absolute top-4 right-4 text-[var(--store-muted)] hover:text-[var(--store-ink)] p-1 rounded-full hover:bg-[var(--store-surface-muted)] transition-colors cursor-pointer"
-          onClick={onClose}
+          onClick={handleClose}
+          disabled={isSubmitting}
           aria-label={copy.close}
         >
           <X className="w-5 h-5" />
@@ -170,7 +192,7 @@ export function ReviewModal({
             <button
               type="button"
               className="btn btn-accent text-white font-semibold text-sm px-6 py-2 rounded-full mt-4"
-              onClick={onClose}
+              onClick={handleClose}
             >
               {copy.close}
             </button>
@@ -299,7 +321,7 @@ export function ReviewModal({
                 <button
                   type="button"
                   className="btn btn-secondary text-xs font-bold px-5 py-2.5 rounded-full"
-                  onClick={onClose}
+                  onClick={handleClose}
                   disabled={isSubmitting}
                 >
                   {copy.cancel}
