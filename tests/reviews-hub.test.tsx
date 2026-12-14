@@ -31,6 +31,7 @@ describe.each([
       expect(html.includes(publicLabel)).toBe(reviews.includes(guest));
       expect(html.includes(verifiedLabel)).toBe(reviews.includes(buyer));
       expect(html).toContain(locale === "en" ? `>${average}.0<` : `>${average},0<`);
+      expect(html.match(/fill-current/g)).toHaveLength(average);
     },
   );
 });

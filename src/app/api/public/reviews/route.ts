@@ -20,7 +20,7 @@ const input = z.object({
 export async function GET(request: Request) {
   try {
     if (!(await getReviewsVisibility(db()))) {
-      return success({ reviews: [], rollup: { ratingAvg: 5.0, reviewCount: 0, starDistribution: { "5": 0, "4": 0, "3": 0, "2": 0, "1": 0 } } }, request);
+      return success({ reviews: [], rollup: { ratingAvg: 0, reviewCount: 0, starDistribution: { "5": 0, "4": 0, "3": 0, "2": 0, "1": 0 } } }, request);
     }
     const locale = new URL(request.url).searchParams.get("locale") === "fi" ? "fi" : "en";
     const reviewsList = await listPublishedReviews(db(), { locale });
