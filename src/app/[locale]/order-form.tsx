@@ -46,12 +46,15 @@ export function OrderForm({
   const t = copy[locale];
   const smsNumber = contact.phone.replace(/[^+\d]/g, "");
   const whatsappNumber = contact.phone.replace(/\D/g, "").replace(/^0/, "358");
-  const resolvedInitialProductId = initialProductId === undefined ? (products[0]?.id ?? "") : initialProductId;
+  const isPackageOrderable = (item: PublicProduct, volumeMl: number) => item.dates.some((day) => day.acceptsOrders && !day.soldOut && day.remainingMl >= volumeMl);
+  const orderableProducts = products.filter((item) => item.packages.some((pkg) => isPackageOrderable(item, pkg.volumeMl)));
+  const resolvedInitialProductId = initialProductId && orderableProducts.some((item) => item.id === initialProductId) ? initialProductId : (orderableProducts[0]?.id ?? "");
   const [productId, setProductId] = useState(resolvedInitialProductId);
   const product = products.find((item) => item.id === productId);
-  const defaultPackage = product?.packages.find((item) => item.isDefault && item.volumeMl === 10000) ?? product?.packages.find((item) => item.isDefault) ?? product?.packages.find((item) => item.volumeMl === 10000) ?? product?.packages.slice().sort((a, b) => b.volumeMl - a.volumeMl)[0];
-  const [packageId, setPackageId] = useState(initialPackageId ?? defaultPackage?.id ?? "");
-  const selectedPackage = product?.packages.find((item) => item.id === packageId) ?? product?.packages[0];
+  const availablePackages = product?.packages.filter((item) => isPackageOrderable(product, item.volumeMl)) ?? [];
+  const defaultPackage = availablePackages.find((item) => item.isDefault && item.volumeMl === 10000) ?? availablePackages.find((item) => item.isDefault) ?? availablePackages.find((item) => item.volumeMl === 10000) ?? availablePackages.slice().sort((a, b) => b.volumeMl - a.volumeMl)[0];
+  const [packageId, setPackageId] = useState(initialPackageId && availablePackages.some((item) => item.id === initialPackageId) ? initialPackageId : (defaultPackage?.id ?? ""));
+  const selectedPackage = availablePackages.find((item) => item.id === packageId) ?? defaultPackage;
   const [quantity, setQuantity] = useState(1);
   const [date, setDate] = useState("");
   const [method, setMethod] = useState<"PICKUP" | "DELIVERY">("PICKUP");
@@ -84,7 +87,8 @@ export function OrderForm({
   function changeProduct(nextId: string) {
     const next = products.find((item) => item.id === nextId);
     setProductId(nextId);
-    const nextPackage = next?.packages.find((item) => item.isDefault) ?? next?.packages.find((item) => item.volumeMl === 10000) ?? next?.packages.slice().sort((a, b) => b.volumeMl - a.volumeMl)[0];
+    const packages = next?.packages.filter((item) => isPackageOrderable(next, item.volumeMl)) ?? [];
+    const nextPackage = packages.find((item) => item.isDefault) ?? packages.find((item) => item.volumeMl === 10000) ?? packages.slice().sort((a, b) => b.volumeMl - a.volumeMl)[0];
     setPackageId(nextPackage?.id ?? "");
     setQuantity(1);
     setDate("");
@@ -113,6 +117,7 @@ export function OrderForm({
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (!product || !selectedPackage || !selectedDate || !orderableDates.some((item) => item.date === selectedDate)) return;
     const form = event.currentTarget;
     const values = new FormData(form);
     const validationErrors = validateReservationFields({
@@ -231,7 +236,7 @@ export function OrderForm({
     );
   }
 
-  if (products.length === 0) return <div className="card mt-6">{t.closed}</div>;
+  if (orderableProducts.length === 0) return <div className="card mt-6" role="status"><strong>{t.closed}</strong><p>{locale === "fi" ? "Verkkovaraukset ovat tällä hetkellä suljettu. Ota yhteyttä, niin kerromme saatavuudesta." : "Online reservations are currently closed. Contact us for availability."}</p>{contact.phone && <p><a href={`tel:${smsNumber}`}>{contact.phone}</a></p>}{contact.email && <p><a href={`mailto:${contact.email}`}>{contact.email}</a></p>}</div>;
 
   return (
     <>
@@ -261,7 +266,7 @@ export function OrderForm({
             const litres = item.volumeMl / 1000;
             const unitPriceCents = litres > 0 ? Math.round(item.priceCents / litres) : item.priceCents;
             return <label className={`selection-card package-selection-card${item.id === selectedPackage?.id ? " selected" : ""}`} key={item.id}>
-              <input type="radio" name="packageId" value={item.id} checked={item.id === selectedPackage?.id} onChange={() => { setPackageId(item.id); setQuantity(1); setDate(""); }} required aria-describedby={fieldErrors.packageId ? "packageId-error" : undefined} />
+              <input type="radio" name="packageId" value={item.id} checked={item.id === selectedPackage?.id} onChange={() => { setPackageId(item.id); setQuantity(1); setDate(""); }} disabled={!isPackageOrderable(product, item.volumeMl)} required aria-describedby={fieldErrors.packageId ? "packageId-error" : undefined} />
               <span className="selection-card-copy"><strong>{item.label}</strong><small>{formatLitres(item.volumeMl, locale)} l · {formatEuros(unitPriceCents, locale)}/{locale === "fi" ? "l" : "L"}</small></span>
               <strong className="selection-price">{formatEuros(item.priceCents, locale)}</strong>
               <span className="selection-check" aria-hidden="true"><Check /></span>
@@ -281,7 +286,7 @@ export function OrderForm({
 
       <fieldset className="form-step">
         <legend><span>02</span> {t.method}</legend>
-        <div className={`field fulfillment-date-field${fieldErrors.fulfillmentDate ? " field-invalid" : ""}`} data-field="fulfillmentDate" aria-invalid={Boolean(fieldErrors.fulfillmentDate)} aria-describedby={fieldErrors.fulfillmentDate ? "fulfillmentDate-error" : undefined}><span>{t.date}</span><div className="date-chip-grid" role="radiogroup" aria-label={t.date}>{visibleOrderableDates.map((item) => { const label = formatStorefrontDate(item.date, locale, { weekday: "short", day: "numeric", month: "numeric" }); return <label className={`date-chip${selectedDate === item.date ? " selected" : ""}`} key={item.date}><input type="radio" name="fulfillmentDate" value={item.date} checked={selectedDate === item.date} onChange={() => setDate(item.date)} required aria-describedby={fieldErrors.fulfillmentDate ? "fulfillmentDate-error" : undefined} /><span>{label}</span></label>; })}</div>{orderableDates.length === 0 && <small className="availability-hint" aria-live="polite">{t.closed}</small>}<CustomerFieldError field="fulfillmentDate" error={fieldErrors.fulfillmentDate} /></div>
+        <div className={`field fulfillment-date-field${fieldErrors.fulfillmentDate ? " field-invalid" : ""}`} data-field="fulfillmentDate" aria-invalid={Boolean(fieldErrors.fulfillmentDate)} aria-describedby={fieldErrors.fulfillmentDate ? "fulfillmentDate-error" : undefined}><span>{t.date}</span><div className="date-chip-grid" role="radiogroup" aria-label={t.date}>{visibleOrderableDates.map((item) => { const label = formatStorefrontDate(item.date, locale, { weekday: "short", day: "numeric", month: "numeric" }); return <label className={`date-chip${selectedDate === item.date ? " selected" : ""}`} key={item.date}><input type="radio" name="fulfillmentDate" value={item.date} checked={selectedDate === item.date} onChange={() => setDate(item.date)} required aria-describedby={fieldErrors.fulfillmentDate ? "fulfillmentDate-error" : undefined} /><span>{label}</span></label>; })}</div>{orderableDates.length === 0 && <small className="availability-hint" aria-live="polite">{locale === "fi" ? "Valitulle määrälle ei ole riittävästi kapasiteettia. Pienennä määrää tai valitse toinen pakkaus." : "There is not enough capacity for this quantity. Reduce the quantity or choose another package."}</small>}<CustomerFieldError field="fulfillmentDate" error={fieldErrors.fulfillmentDate} /></div>
         <div className="choice-grid">
           <label className={`choice-card${method === "PICKUP" ? " selected" : ""}`}><input type="radio" checked={method === "PICKUP"} onChange={() => setMethod("PICKUP")} /> <span><strong>{t.pickup}</strong><small>{locale === "fi" ? "Nouda sovittuna päivänä Porista" : "Collect on the agreed date in Pori"}</small></span></label>
           <label className={`choice-card${method === "DELIVERY" ? " selected" : ""}`}><input type="radio" checked={method === "DELIVERY"} onChange={() => setMethod("DELIVERY")} /> <span><strong>{t.delivery}</strong><small>{locale === "fi" ? "Sovitaan toimituksesta" : "Delivery to be agreed"}</small></span></label>
@@ -317,7 +322,7 @@ export function OrderForm({
         <div className="summary-selection"><span className="summary-kicker">{locale === "fi" ? "Varauksesi" : "Your reservation"}</span><strong>{product?.name ?? (locale === "fi" ? "Valitse tuote" : "Choose a product")}</strong><small>{selectedPackage?.label ?? t.package} · {quantity} {locale === "fi" ? "kpl" : quantity === 1 ? "item" : "items"} · {selectedDateLabel}</small></div>
         <div className="summary-meta"><span>{method === "PICKUP" ? t.pickup : t.delivery}</span><span>{formatLitres(totalLitres * 1000, locale)} l</span></div>
         <div className={`summary-total${method === "DELIVERY" ? " summary-total-delivery" : ""}`}><span>{method === "DELIVERY" ? t.productTotal : (locale === "fi" ? "Yhteensä" : "Total")}</span><strong>{formatEuros(subtotalCents, locale)}</strong>{method === "DELIVERY" && <small>{t.deliveryFeePending}<br />{t.excludesDeliveryFee}</small>}</div>
-      <button className="btn btn-accent submit-button" disabled={submitting} type="submit">{submitting ? "…" : t.submit}<ArrowRight aria-hidden="true" /></button>
+      <button className="btn btn-accent submit-button" disabled={submitting || !selectedDate} type="submit">{submitting ? "…" : t.submit}<ArrowRight aria-hidden="true" /></button>
       </div>
       </form>
     </>
