@@ -4,7 +4,11 @@ import { join } from "node:path";
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
 import { migrate } from "drizzle-orm/libsql/migrator";
-import { createDatabaseConnection, type Database } from "@/db/client";
+import { createDatabaseConnection, resetDatabaseForTests, type Database } from "@/db/client";
+import { NextRequest } from "next/server";
+import { provisionAuthenticatedTestUser } from "./auth-fixture";
+import { POST as markRead } from "@/app/api/admin/notifications/[id]/read/route";
+import { POST as markUnread } from "@/app/api/admin/notifications/[id]/unread/route";
 import { auditEntries, notifications, shops } from "@/db/schema";
 import { listNotifications, markFilteredNotificationsRead, markNotificationReadState } from "@/domain/notifications";
 import { resetEnvForTests } from "@/lib/env";
@@ -20,6 +24,7 @@ beforeEach(async () => {
   process.env.TURSO_DATABASE_URL = databaseUrl;
   process.env.SHOP_ID = "shop-main";
   resetEnvForTests();
+  resetDatabaseForTests();
   const connection = createDatabaseConnection(databaseUrl);
   database = connection.database;
   closeDatabase = connection.close;
@@ -48,6 +53,24 @@ afterEach(() => closeDatabase());
 afterAll(() => rmSync(directory, { recursive: true, force: true }));
 
 describe("notification inbox domain", () => {
+  it("preserves authentication and correlation headers through read and unread NextRequest routes", async () => {
+    const authenticated = await provisionAuthenticatedTestUser(database, {
+      shopId: "shop-main", email: "notification-admin@example.com", password: "Notification-test-123!", role: "ADMIN",
+    });
+    for (const [handler, read] of [[markRead, true], [markUnread, false]] as const) {
+      const request = new NextRequest(`http://localhost/api/admin/notifications/unread-review/${read ? "read" : "unread"}`, {
+        method: "POST", headers: { cookie: authenticated.headers.get("cookie")!, "x-correlation-id": "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee" },
+      });
+      const response = await handler(request, { params: Promise.resolve({ id: "unread-review" }) });
+      expect(response.status).toBe(200);
+      expect(response.headers.get("x-correlation-id")).toBe("aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee");
+      const row = await database.query.notifications.findFirst({ where: eq(notifications.id, "unread-review") });
+      expect(Boolean(row?.readAt)).toBe(read);
+    }
+    const events = await database.select().from(auditEntries);
+    expect(events.map((event) => event.action)).toEqual(expect.arrayContaining(["notification.marked_read", "notification.marked_unread"]));
+  });
+
   it("keeps shop isolation and places unread events before newer read history", async () => {
     const result = await listNotifications(database, { state: "ALL" });
 
