@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { and, count, eq, inArray, isNull, lt, lte, or, sql } from "drizzle-orm";
+import { and, count, eq, inArray, isNull, lt, notInArray, or, sql } from "drizzle-orm";
 import type { Database } from "@/db/client";
 import { auditEntries, orderPayments, orders } from "@/db/schema";
 import { DomainError } from "./errors";
@@ -9,7 +9,7 @@ import { listManagerProducts } from "./products";
 import { listManagerAvailability } from "./availability";
 import { searchManagerOrders } from "./admin-search";
 import { paged, type AdminListQuery } from "@/lib/admin-list-query";
-import { getOrderTriageReasons } from "./order-triage";
+import { getOrderTriageReasons, helsinkiDate, TRIAGE_CLOSED_STATUSES, TRIAGE_EXCEPTION_STATUSES, TRIAGE_NEW_MINUTES, TRIAGE_PAYMENT_STATUSES } from "./order-triage";
 import { todayInTimezone } from "@/lib/format";
 
 export type AdminOrdersQueryFilters = { status?: string; fulfillmentMethod?: string; productId?: string; seasonId?: string; archived?: boolean; historicalEntry?: boolean; source?: string; from?: string; to?: string; triage?: boolean; unpaid?: boolean };
@@ -18,6 +18,40 @@ export type AdminOrderQuickViewCounts = {
   TODAY: number; TRIAGE: number; NEEDS_CONFIRMATION: number; PICKUP_TODAY: number;
   DELIVERY_TODAY: number; UNPAID: number; ALL: number; ARCHIVED: number;
 };
+
+const outstandingPayment = sql`${orders.finalTotalCents} > coalesce((
+  select sum(${orderPayments.amountCents})
+  from ${orderPayments}
+  where ${orderPayments.shopId} = ${orders.shopId}
+    and ${orderPayments.orderId} = ${orders.id}
+    and ${orderPayments.kind} = 'PAYMENT'
+), 0)`;
+
+export async function countAdminTriageOrders(database: Database, context: AdminActionContext) {
+  assertAdminActionContext(context);
+  const now = new Date();
+  const cutoff = (now.getTime() - TRIAGE_NEW_MINUTES * 60_000) / 1000;
+  const deliveryIncomplete = and(eq(orders.fulfillmentMethod, "DELIVERY"), or(
+    isNull(orders.streetAddress), eq(orders.streetAddress, ""),
+    isNull(orders.postalCode), eq(orders.postalCode, ""),
+    isNull(orders.city), eq(orders.city, ""),
+    isNull(orders.deliveryFeeCents),
+  ));
+  const [result] = await database.select({ value: count() }).from(orders).where(and(
+    eq(orders.shopId, context.shop.id),
+    eq(orders.archived, false),
+    or(
+      and(eq(orders.status, "NEW"), sql`unixepoch(${orders.createdAt}, 'subsec') <= ${cutoff}`),
+      and(notInArray(orders.status, [...TRIAGE_CLOSED_STATUSES]), or(
+        lt(orders.fulfillmentDate, helsinkiDate(now)),
+        deliveryIncomplete,
+      )),
+      inArray(orders.status, TRIAGE_EXCEPTION_STATUSES),
+      and(inArray(orders.status, TRIAGE_PAYMENT_STATUSES), outstandingPayment),
+    ),
+  ));
+  return result?.value ?? 0;
+}
 
 export async function getAdminOrderQuickViewCounts(database: Database, context: AdminActionContext): Promise<AdminOrderQuickViewCounts> {
   assertAdminActionContext(context);
@@ -32,25 +66,10 @@ export async function getAdminOrderQuickViewCounts(database: Database, context: 
     database.select({ value: count() }).from(orders).where(and(eq(orders.shopId, context.shop.id), active)),
     database.select({ value: count() }).from(orders).where(and(eq(orders.shopId, context.shop.id), eq(orders.archived, true))),
   ]);
-  const cutoff = new Date(Date.now() - 15 * 60_000).toISOString();
-  const candidates = await database.select().from(orders).where(and(
-    eq(orders.shopId, context.shop.id), active,
-    or(
-      and(eq(orders.status, "NEW"), lte(orders.createdAt, cutoff)),
-      lt(orders.fulfillmentDate, date),
-      and(eq(orders.fulfillmentMethod, "DELIVERY"), or(isNull(orders.streetAddress), isNull(orders.postalCode), isNull(orders.city), eq(orders.streetAddress, ""), eq(orders.postalCode, ""), eq(orders.city, ""))),
-      and(eq(orders.fulfillmentMethod, "DELIVERY"), isNull(orders.deliveryFeeCents)),
-      inArray(orders.status, ["CANCELLED_BY_CUSTOMER", "REJECTED", "NO_SHOW"]),
-      inArray(orders.status, ["READY", "OUT_FOR_DELIVERY", "PICKED_UP", "DELIVERED"]),
-    ),
-  ));
-  const activeTotals = await database.select({ id: orders.id, finalTotalCents: orders.finalTotalCents }).from(orders).where(and(eq(orders.shopId, context.shop.id), active));
-  const payments = activeTotals.length ? await database.select().from(orderPayments).where(and(eq(orderPayments.shopId, context.shop.id), inArray(orderPayments.orderId, activeTotals.map((order) => order.id)))) : [];
-  const paid = new Map<string, number>();
-  for (const payment of payments) if (payment.kind === "PAYMENT") paid.set(payment.orderId, (paid.get(payment.orderId) ?? 0) + payment.amountCents);
-  const triage = candidates.filter((order) => getOrderTriageReasons({ ...order, paymentStatus: order.finalTotalCents === null ? "PENDING_FEE" : (order.finalTotalCents - (paid.get(order.id) ?? 0)) > 0 ? "UNPAID" : "PAID" }).length > 0).length;
-  const unpaid = activeTotals.filter((order) => order.finalTotalCents !== null && order.finalTotalCents > (paid.get(order.id) ?? 0)).length;
-  return { TODAY: Number(today[0]?.value ?? 0), TRIAGE: triage, NEEDS_CONFIRMATION: Number(confirmation[0]?.value ?? 0), PICKUP_TODAY: Number(pickup[0]?.value ?? 0), DELIVERY_TODAY: Number(delivery[0]?.value ?? 0), UNPAID: unpaid, ALL: Number(all[0]?.value ?? 0), ARCHIVED: Number(archived[0]?.value ?? 0) };
+  const triage = await countAdminTriageOrders(database, context);
+  const [unpaid] = await database.select({ value: count() }).from(orders)
+    .where(and(eq(orders.shopId, context.shop.id), active, outstandingPayment));
+  return { TODAY: Number(today[0]?.value ?? 0), TRIAGE: triage, NEEDS_CONFIRMATION: Number(confirmation[0]?.value ?? 0), PICKUP_TODAY: Number(pickup[0]?.value ?? 0), DELIVERY_TODAY: Number(delivery[0]?.value ?? 0), UNPAID: unpaid?.value ?? 0, ALL: Number(all[0]?.value ?? 0), ARCHIVED: Number(archived[0]?.value ?? 0) };
 }
 export async function getAdminOrderDetail(database: Database, context: AdminActionContext, orderId: string) {
   assertAdminActionContext(context);

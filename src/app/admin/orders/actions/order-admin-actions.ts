@@ -18,6 +18,7 @@ export async function transitionOrder(command: OrderStatusTransitionCommand) {
   });
   const body = await response.json().catch(() => ({})) as { data?: unknown; message?: string };
   if (!response.ok) throw new Error(body.message ?? "Order transition failed.");
+  window.dispatchEvent(new Event("metsanilo:orders-refreshed"));
   return body.data;
 }
 
@@ -40,5 +41,6 @@ export async function recordOrderPayment(command: OrderPaymentCommand) {
   });
   const body = await response.json().catch(() => ({})) as { data?: unknown; message?: string };
   if (!response.ok) throw new Error(body.message ?? "Could not record payment.");
+  window.dispatchEvent(new Event("metsanilo:orders-refreshed"));
   return body.data;
 }

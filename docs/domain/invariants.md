@@ -1,5 +1,5 @@
 ---
-last_updated: 2026-09-10
+last_updated: 2026-12-13
 document_type: reference
 ---
 
@@ -20,6 +20,8 @@ Every read/write must be scoped to `env().SHOP_ID`; action contexts additionally
 - Idempotency keys are shop-scoped and must not cause duplicate order/capacity effects. [TODO] Document exact idempotency retention/cleanup; it is not established by inspected implementation.
 - Lifecycle transitions are centralized in `src/domain/order-transitions.ts`; fulfillment method and unresolved delivery fees constrain legal transitions.
 - Paid orders cannot be deleted; refunds cannot exceed paid amounts; delivery orders require a resolved delivery fee before applicable handover states.
+- Dashboard attention and the navigation shortcut count non-archived orders across all fulfillment dates, matching the unfiltered Needs attention queue. The navigation and Orders quick counts aggregate in SQL and match `getOrderTriageReasons` with the Orders payment summary, including pending totals.
+- Navigation and API-backed queue counts distinguish loading and unavailable states from a verified zero. Queue counts never fall back to filtered or paginated rows. Successful order mutations refresh counts independently of follow-up reads; successful dashboard, queue, and order-detail reloads also refresh navigation.
 
 ## Availability and catalog
 

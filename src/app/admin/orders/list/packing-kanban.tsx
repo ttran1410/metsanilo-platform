@@ -37,6 +37,7 @@ export function PackingKanban({ orders, canTransition, onRefresh }: {
       });
       const body = await response.json();
       if (!response.ok) throw new Error(body.message ?? "Could not update packing state.");
+      window.dispatchEvent(new Event("metsanilo:orders-refreshed"));
       setNotice(`${order.publicReference} moved to ${nextStatus === "PICKING" ? "Packing" : "Ready"}.`);
       onRefresh();
     } catch (caught) {

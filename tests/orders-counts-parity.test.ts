@@ -5,7 +5,10 @@ import { join } from "node:path";
 import { migrate } from "drizzle-orm/libsql/migrator";
 import { createDatabaseConnection, type Database } from "@/db/client";
 import { orders, orderPayments, packages, products, shops } from "@/db/schema";
-import { getAdminOrderQuickViewCounts } from "@/domain/admin-order-actions";
+import { getAdminOrderQuickViewCounts, getAdminOrders } from "@/domain/admin-order-actions";
+import { getAdminNavigationSummary } from "@/domain/admin-navigation-actions";
+import { getDashboard } from "@/domain/dashboard";
+import { parseAdminListQuery } from "@/lib/admin-list-query";
 import { listManagerOrdersWithPaymentSummary } from "@/domain/orders";
 import { getOrderTriageReasons } from "@/domain/order-triage";
 import { resetEnvForTests } from "@/lib/env";
@@ -37,6 +40,28 @@ function order(id: string, values: Partial<typeof orders.$inferInsert> = {}): ty
 }
 
 describe("Orders quick-count parity", () => {
+  it("aligns navigation, dashboard and the active triage queue across dates and payments", async () => {
+    await database.insert(orders).values([
+      order("past-fulfillment", { status: "CONFIRMED", fulfillmentMethod: "PICKUP" }),
+      order("future-unpaid", { status: "READY", fulfillmentMethod: "PICKUP", fulfillmentDate: "2099-01-01" }),
+      order("future-paid", { status: "DELIVERED", fulfillmentMethod: "PICKUP", fulfillmentDate: "2099-01-01" }),
+      order("pending-fee", { status: "READY", fulfillmentMethod: "PICKUP", fulfillmentDate: "2099-01-01", finalTotalCents: null }),
+      order("archived-exception", { status: "REJECTED", archived: true }),
+    ]);
+    await database.insert(orderPayments).values({ id: "settled", shopId: "shop-main", orderId: "future-paid", amountCents: 1000, method: "CASH", recordedAt: new Date().toISOString(), actor: "admin" });
+    const context = { actor: { id: "admin", shopId: "shop-main", role: "ADMIN" as const }, shop: { id: "shop-main" } };
+    const queue = await getAdminOrders(database, context, { list: parseAdminListQuery(new Request("http://localhost?page=1&pageSize=50")), filters: { triage: true, archived: false } });
+    expect("items" in queue && queue.items.map((row) => row.id).sort()).toEqual(["future-unpaid", "past-fulfillment"]);
+    expect(await getAdminNavigationSummary(database, context, { dashboard: true, notifications: false })).toMatchObject({ triageCount: 2 });
+    expect(await getDashboard(database)).toMatchObject({ attentionCount: 2 });
+    expect(await getAdminOrderQuickViewCounts(database, context)).toMatchObject({ TRIAGE: 2 });
+
+    await database.delete(orderPayments);
+    await database.delete(orders);
+    expect(await getAdminNavigationSummary(database, context, { dashboard: true, notifications: false })).toMatchObject({ triageCount: 0 });
+    expect(await getDashboard(database)).toMatchObject({ attentionCount: 0 });
+  });
+
   it("matches baseline triage and unpaid behavior while excluding another shop", async () => {
     await database.insert(shops).values({ id: "shop-other", slug: "other", nameFi: "Other", nameEn: "Other", timezone: "Europe/Helsinki", active: true, pickupNameFi: "Nouto", pickupNameEn: "Pickup", pickupAddress: "Address", pickupInstructionsFi: "Ohje", pickupInstructionsEn: "Instruction", pickupTime: "20:00" });
     await database.insert(orders).values([
@@ -53,5 +78,8 @@ describe("Orders quick-count parity", () => {
     expect(actual.TRIAGE).toBe(expectedTriage);
     expect(actual.UNPAID).toBe(expectedUnpaid);
     expect(actual.ALL).toBe(3);
+    const context = { actor: { id: "admin", shopId: "shop-main", role: "ADMIN" as const }, shop: { id: "shop-main" } };
+    expect(await getAdminNavigationSummary(database, context, { dashboard: true, notifications: false })).toMatchObject({ triageCount: expectedTriage });
+    expect(await getDashboard(database)).toMatchObject({ attentionCount: expectedTriage });
   });
 });

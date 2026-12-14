@@ -131,7 +131,10 @@ export function OrderDetailView({ initial, initialNotice = "", canDelete = false
       headers: { pragma: "no-cache" },
     });
     const body = await response.json();
-    if (response.ok && body.data) setDetail(body.data);
+    if (response.ok && body.data) {
+      setDetail(body.data);
+      window.dispatchEvent(new Event("metsanilo:orders-refreshed"));
+    }
   }
 
   async function transition(next: string, reason?: string) {
@@ -142,6 +145,7 @@ export function OrderDetailView({ initial, initialNotice = "", canDelete = false
     });
     const body = await response.json();
     if (!response.ok) return setMessage(body.message ?? body.code ?? "Status update failed");
+    window.dispatchEvent(new Event("metsanilo:orders-refreshed"));
     setPendingCancel(false);
     await refresh();
     setMessage(`Order updated: ${next.replaceAll("_", " ")}`);
