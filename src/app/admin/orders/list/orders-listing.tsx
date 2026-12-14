@@ -250,8 +250,10 @@ export function OrdersListing({
       hasLoadedOrdersRef.current = true;
       setServerTotal(Array.isArray(body.data) ? null : body.data.total ?? 0);
       setLastUpdated(new Date().toISOString());
-      window.dispatchEvent(new Event("metsanilo:orders-refreshed"));
-      if (announce) setNotice("Order queue synced.");
+      if (announce) {
+        window.dispatchEvent(new Event("metsanilo:orders-refreshed"));
+        setNotice("Order queue synced.");
+      }
     } catch (err) {
       if (!(err instanceof DOMException && err.name === "AbortError")) setError(err instanceof Error ? err.message : "Sync failed.");
     } finally {

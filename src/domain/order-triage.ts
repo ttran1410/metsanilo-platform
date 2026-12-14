@@ -19,7 +19,7 @@ export type TriageReason = {
   score: number;
 };
 
-const CLOSED = new Set([
+export const TRIAGE_CLOSED_STATUSES = [
   "PICKED_UP",
   "DELIVERED",
   "CANCELLED",
@@ -28,9 +28,13 @@ const CLOSED = new Set([
   "REJECTED",
   "NO_SHOW",
   "REFUNDED",
-]);
+] as const;
+const CLOSED = new Set<string>(TRIAGE_CLOSED_STATUSES);
+export const TRIAGE_PAYMENT_STATUSES = ["READY", "OUT_FOR_DELIVERY", "PICKED_UP", "DELIVERED"] as const;
+export const TRIAGE_EXCEPTION_STATUSES = ["CANCELLED_BY_CUSTOMER", "REJECTED", "NO_SHOW"] as const;
+export const TRIAGE_NEW_MINUTES = 15;
 
-function helsinkiDate(date = new Date()) {
+export function helsinkiDate(date = new Date()) {
   return new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Helsinki" }).format(date);
 }
 
@@ -39,7 +43,7 @@ export function getOrderTriageReasons(order: OrderTriageInput, now = new Date())
   const ageMinutes = Math.floor((now.getTime() - new Date(order.createdAt).getTime()) / 60_000);
   const isOpen = !CLOSED.has(order.status);
 
-  if (order.status === "NEW" && ageMinutes >= 15) {
+  if (order.status === "NEW" && ageMinutes >= TRIAGE_NEW_MINUTES) {
     reasons.push({ code: "OVERDUE_NEW", label: `Waiting ${ageMinutes} min`, severity: "urgent", score: 120 + ageMinutes });
   }
   if (isOpen && order.fulfillmentDate < helsinkiDate(now)) {
@@ -51,10 +55,10 @@ export function getOrderTriageReasons(order: OrderTriageInput, now = new Date())
   if (order.fulfillmentMethod === "DELIVERY" && isOpen && order.deliveryFeeCents == null) {
     reasons.push({ code: "DELIVERY_FEE_MISSING", label: "Delivery fee missing", severity: "attention", score: 80 });
   }
-  if (["READY", "OUT_FOR_DELIVERY", "PICKED_UP", "DELIVERED"].includes(order.status) && order.paymentStatus === "UNPAID") {
+  if (TRIAGE_PAYMENT_STATUSES.some((status) => status === order.status) && order.paymentStatus === "UNPAID") {
     reasons.push({ code: "PAYMENT_DUE", label: "Payment outstanding", severity: "urgent", score: 105 });
   }
-  if (["CANCELLED_BY_CUSTOMER", "REJECTED", "NO_SHOW"].includes(order.status)) {
+  if (TRIAGE_EXCEPTION_STATUSES.some((status) => status === order.status)) {
     reasons.push({ code: "EXCEPTION_REVIEW", label: "Exception needs review", severity: "attention", score: 75 });
   }
   return reasons.sort((a, b) => b.score - a.score);
