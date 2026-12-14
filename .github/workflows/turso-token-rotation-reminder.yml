@@ -55,7 +55,7 @@ jobs:
               reasons+=("Vercel Production TURSO_AUTH_TOKEN is missing or could not be verified")
             fi
           else
-            reasons+=("repository secrets VERCEL_TOKEN and VERCEL_PROJECT_ID are not configured")
+            echo "Skipping optional Vercel environment check: repository secrets are not configured."
           fi
 
           if ((${#reasons[@]} == 0)); then
@@ -63,14 +63,17 @@ jobs:
             exit 0
           fi
 
-          body="Automated Turso token rotation check requires attention for ${database}.\n\n"
+          body_file=$(mktemp)
+          trap 'rm -f "$body_file"' EXIT
+          printf 'Automated Turso token rotation check requires attention for %s.\n\n' "$database" > "$body_file"
           for reason in "${reasons[@]}"; do
-            body+="- ${reason}\n"
+            printf -- '- %s\n' "$reason" >> "$body_file"
           done
-          body+="\nFollow docs/engineering/turso-token-rotation.md. This workflow does not create, replace, or revoke credentials."
+          printf '\nFollow docs/engineering/turso-token-rotation.md. This workflow does not create, replace, or revoke credentials.\n' >> "$body_file"
 
-          if ! gh issue list --state open --search "in:title ${issue_title}" --json title --jq '.[].title' | grep -Fxq "$issue_title"; then
-            gh issue create --title "$issue_title" --body "$body"
+          issue_number=$(gh issue list --state open --search "in:title ${issue_title}" --json number,title | jq -r --arg title "$issue_title" '.[] | select(.title == $title) | .number' | head -n 1)
+          if [[ -z "$issue_number" ]]; then
+            gh issue create --title "$issue_title" --body-file "$body_file"
           else
-            echo "An open reminder issue already exists: ${issue_title}"
+            gh issue edit "$issue_number" --body-file "$body_file"
           fi

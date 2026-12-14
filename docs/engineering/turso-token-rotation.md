@@ -1,5 +1,5 @@
 ---
-last_updated: 2026-09-13
+last_updated: 2026-12-14
 document_type: runbook
 status: current-manual-process
 ---
@@ -38,3 +38,5 @@ Configure these GitHub Actions secrets if the Vercel environment-presence check 
 - `VERCEL_TEAM_ID` (only when the project belongs to a team)
 
 The workflow does not need a Turso token because expiry is tracked as metadata and health is checked through the public endpoint.
+
+When these optional GitHub secrets are absent, the workflow skips the Vercel environment-presence check. It still reports expiring metadata or a failed production health check, and refreshes the body of an existing open reminder with the current reasons.
