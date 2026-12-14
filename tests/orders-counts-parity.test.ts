@@ -12,6 +12,7 @@ import { parseAdminListQuery } from "@/lib/admin-list-query";
 import { listManagerOrdersWithPaymentSummary } from "@/domain/orders";
 import { getOrderTriageReasons } from "@/domain/order-triage";
 import { resetEnvForTests } from "@/lib/env";
+import { todayInTimezone } from "@/lib/format";
 
 const directory = mkdtempSync(join(tmpdir(), "metsanilo-orders-counts-test-"));
 let database: Database;
@@ -60,6 +61,29 @@ describe("Orders quick-count parity", () => {
     await database.delete(orders);
     expect(await getAdminNavigationSummary(database, context, { dashboard: true, notifications: false })).toMatchObject({ triageCount: 0 });
     expect(await getDashboard(database)).toMatchObject({ attentionCount: 0 });
+  });
+
+  it("keeps daily totals and cross-date triage with historical orders and payments", async () => {
+    const today = todayInTimezone("Europe/Helsinki");
+    const history = Array.from({ length: 60 }, (_, index) => order(`history-${index}`, {
+      status: "DELIVERED", fulfillmentMethod: "PICKUP", fulfillmentDate: "2020-01-01",
+    }));
+    await database.insert(orders).values([
+      ...history,
+      order("today-paid", { status: "READY", fulfillmentMethod: "PICKUP", fulfillmentDate: today, volumeMl: 2000, finalTotalCents: 1500 }),
+      order("today-unpaid", { status: "CONFIRMED", fulfillmentMethod: "PICKUP", fulfillmentDate: today, finalTotalCents: 2000 }),
+      order("past-triage", { status: "CONFIRMED", fulfillmentMethod: "PICKUP" }),
+    ]);
+    await database.insert(orderPayments).values([
+      { id: "daily-payment", shopId: "shop-main", orderId: "today-paid", amountCents: 1500, method: "CASH", recordedAt: new Date().toISOString(), actor: "admin" },
+      ...history.map((item, index) => ({ id: `old-payment-${index}`, shopId: "shop-main", orderId: item.id, amountCents: 1000, method: "CASH" as const, recordedAt: new Date().toISOString(), actor: "admin" })),
+    ]);
+    const dashboard = await getDashboard(database);
+    expect(dashboard.attentionCount).toBe(1);
+    expect(dashboard.financials).toMatchObject({ grossBookedCents: 3500, collectedCents: 1500, outstandingCents: 2000 });
+    expect(dashboard.volume).toMatchObject({ pickupVolumeLitres: 3, deliveryVolumeLitres: 0 });
+    expect(dashboard.funnel.ready).toMatchObject({ count: 1, volumeLitres: 2 });
+    expect(dashboard.funnel.confirm).toMatchObject({ count: 1, volumeLitres: 1 });
   });
 
   it("matches baseline triage and unpaid behavior while excluding another shop", async () => {

@@ -1,46 +1,66 @@
-import { and, desc, eq, gte, sql } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, isNull, lt, notInArray, or, sql } from "drizzle-orm";
 import type { Database } from "@/db/client";
-import { auditEntries, availability, notifications, products } from "@/db/schema";
+import { auditEntries, availability, notifications, orders, products } from "@/db/schema";
 import { env } from "@/lib/env";
 import { todayInTimezone } from "@/lib/format";
-import { getOrderTriageReasons } from "./order-triage";
-import { listManagerOrdersWithPaymentSummary } from "./orders";
+import { getOrderTriageReasons, helsinkiDate, TRIAGE_CLOSED_STATUSES, TRIAGE_EXCEPTION_STATUSES, TRIAGE_NEW_MINUTES, TRIAGE_PAYMENT_STATUSES } from "./order-triage";
 
 export async function getDashboard(database: Database) {
   const shopId = env().SHOP_ID;
   const shop = await database.query.shops.findFirst({ where: (table, { eq }) => eq(table.id, shopId) });
   const date = shop ? todayInTimezone(shop.timezone) : new Date().toISOString().slice(0, 10);
 
-  const rows = await listManagerOrdersWithPaymentSummary(database);
-
-  const rowsWithPayment = rows.map((row) => {
-    const paidCents = row.paidCents;
-    const finalCents = row.finalTotalCents ?? row.itemSubtotalCents ?? 0;
+  const now = new Date();
+  const cutoff = (now.getTime() - TRIAGE_NEW_MINUTES * 60_000) / 1000;
+  const paymentSum = sql<number>`coalesce((select sum("order_payments"."amount_cents") from "order_payments"
+    where "order_payments"."shop_id" = "orders"."shop_id"
+      and "order_payments"."order_id" = "orders"."id"
+      and "order_payments"."kind" = 'PAYMENT'), 0)`;
+  const deliveryIncomplete = and(eq(orders.fulfillmentMethod, "DELIVERY"), or(
+    isNull(orders.streetAddress), eq(orders.streetAddress, ""),
+    isNull(orders.postalCode), eq(orders.postalCode, ""),
+    isNull(orders.city), eq(orders.city, ""),
+    isNull(orders.deliveryFeeCents),
+  ));
+  const triagePredicate = and(eq(orders.archived, false), or(
+    and(eq(orders.status, "NEW"), sql`unixepoch(${orders.createdAt}, 'subsec') <= ${cutoff}`),
+    and(notInArray(orders.status, [...TRIAGE_CLOSED_STATUSES]), or(
+      lt(orders.fulfillmentDate, helsinkiDate(now)), deliveryIncomplete,
+    )),
+    inArray(orders.status, TRIAGE_EXCEPTION_STATUSES),
+    and(inArray(orders.status, TRIAGE_PAYMENT_STATUSES), sql`${orders.finalTotalCents} > ${paymentSum}`),
+  ));
+  const [dailyRows, triageRows] = await Promise.all([
+    database.select({ order: orders, paidCents: paymentSum }).from(orders)
+      .where(and(eq(orders.shopId, shopId), eq(orders.fulfillmentDate, date))),
+    database.select({ order: orders, paidCents: paymentSum }).from(orders)
+      .where(and(eq(orders.shopId, shopId), triagePredicate)),
+  ]);
+  const enrich = ({ order, paidCents }: (typeof dailyRows)[number]) => {
+    const finalCents = order.finalTotalCents ?? order.itemSubtotalCents ?? 0;
     const outstandingCents = Math.max(0, finalCents - paidCents);
-    return {
-      ...row,
-      paidCents,
-      finalCents,
-      outstandingCents,
-    };
-  });
+    const paymentStatus = order.finalTotalCents === null ? "PENDING_FEE" : outstandingCents > 0 ? "UNPAID" : "PAID";
+    return { ...order, paidCents, finalCents, outstandingCents, paymentStatus };
+  };
+  const todayRows = dailyRows.map(enrich);
+  const triageCandidates = triageRows.map(enrich);
 
   // Filter today's active orders
-  const todayOrders = rowsWithPayment.filter((row) => row.fulfillmentDate === date);
+  const todayOrders = todayRows;
   const activeToday = todayOrders.filter(
     (row) => !["CANCELLED", "CANCELLED_BY_CUSTOMER", "REJECTED", "CUSTOMER_DECLINED"].includes(row.status)
   );
 
   // 1. URGENT EXCEPTION TRIAGE
-  const now = Date.now();
+  const nowMs = now.getTime();
   const overdueNew = activeToday
-    .filter((row) => row.status === "NEW" && now - new Date(row.createdAt).getTime() >= 15 * 60 * 1000)
+    .filter((row) => row.status === "NEW" && nowMs - new Date(row.createdAt).getTime() >= 15 * 60 * 1000)
     .map((row) => ({
       id: row.id,
       publicReference: row.publicReference,
       customerName: row.customerName,
       createdAt: row.createdAt,
-      ageMinutes: Math.floor((now - new Date(row.createdAt).getTime()) / 60000),
+      ageMinutes: Math.floor((nowMs - new Date(row.createdAt).getTime()) / 60000),
       mobile: row.mobile,
       email: row.email,
       facebookProfile: row.facebookProfile,
@@ -143,7 +163,10 @@ export async function getDashboard(database: Database) {
     .where(eq(auditEntries.shopId, shopId))
     .orderBy(desc(auditEntries.createdAt))
     .limit(15);
-  const byId = new Map(rows.map((row) => [row.id, row.publicReference]));
+  const auditOrderIds = audits.filter((entry) => entry.entityType === "order").map((entry) => entry.entityId);
+  const auditOrders = auditOrderIds.length ? await database.select({ id: orders.id, publicReference: orders.publicReference })
+    .from(orders).where(and(eq(orders.shopId, shopId), inArray(orders.id, auditOrderIds))) : [];
+  const byId = new Map(auditOrders.map((row) => [row.id, row.publicReference]));
   const activity = audits.map((entry) => ({
     id: entry.id,
     actor: entry.actor,
@@ -154,11 +177,11 @@ export async function getDashboard(database: Database) {
     createdAt: entry.createdAt,
   }));
 
-  const triageOrders = rowsWithPayment.filter((row) => !row.archived && getOrderTriageReasons(row).length > 0);
+  const triageOrders = triageCandidates.filter((row) => getOrderTriageReasons(row, now).length > 0);
 
   const attention = triageOrders
     .flatMap((row) =>
-      getOrderTriageReasons(row).map((reason) => ({
+      getOrderTriageReasons(row, now).map((reason) => ({
         id: `${row.id}-${reason.code}`,
         orderId: row.id,
         publicReference: row.publicReference,
