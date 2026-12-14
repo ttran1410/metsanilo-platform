@@ -7,7 +7,7 @@ import { assertAdminActionContext, type AdminActionContext } from "./admin-actio
 import { getManagerOrder, getOrderQueue, listManagerOrdersWithPaymentSummary } from "./orders";
 import { listManagerProducts } from "./products";
 import { listManagerAvailability } from "./availability";
-import { searchManagerOrders } from "./admin-search";
+import { searchManagerOrders, searchOrderCommands } from "./admin-search";
 import { paged, type AdminListQuery } from "@/lib/admin-list-query";
 import { getOrderTriageReasons, helsinkiDate, TRIAGE_CLOSED_STATUSES, TRIAGE_EXCEPTION_STATUSES, TRIAGE_NEW_MINUTES, TRIAGE_PAYMENT_STATUSES } from "./order-triage";
 import { todayInTimezone } from "@/lib/format";
@@ -97,6 +97,11 @@ export async function getAdminOrdersForExport(database: Database, context: Admin
   if (!selectedIds.length) return orders;
   const selected = new Set(selectedIds);
   return orders.filter((order) => selected.has(order.id));
+}
+
+export async function getAdminOrderCommands(database: Database, context: AdminActionContext, query: string) {
+  assertAdminActionContext(context);
+  return searchOrderCommands(database, context.shop.id, query);
 }
 
 export async function getAdminOrders(database: Database, context: AdminActionContext, query?: { list?: AdminListQuery; filters?: AdminOrdersQueryFilters }) {

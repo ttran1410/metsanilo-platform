@@ -32,25 +32,11 @@ import { useAdminDialogFocus } from "./presentation";
 import { SignOutButton } from "./sign-out-button";
 
 type NavItem = { id: string; label: string; group: string; href?: string; enabled: boolean };
-type OrderResult = { id: string; publicReference: string; customerName: string; mobile: string; status: string };
+type OrderResult = { id: string; publicReference: string; customerName: string; mobile: string | null; status: string };
 type TeamAlert = { id: string; title: string; body: string; createdAt: string; orderId: string | null };
 
 function formatAlertCount(count: number) {
   return count > 99 ? "99+" : String(count);
-}
-
-let navigationOrderSearchPromise: Promise<OrderResult[]> | null = null;
-
-function fetchNavigationOrderSearch() {
-  if (navigationOrderSearchPromise) return navigationOrderSearchPromise;
-  navigationOrderSearchPromise = fetch("/api/admin/orders", { cache: "no-store", headers: { "x-admin-request-scope": "navigation-command-search" } })
-    .then(async (response) => {
-      if (!response.ok) return [];
-      const body = await response.json();
-      return Array.isArray(body.data) ? body.data as OrderResult[] : [];
-    })
-    .catch(() => []);
-  return navigationOrderSearchPromise;
 }
 
 function NavIcon({ id }: { id: string }) {
@@ -82,6 +68,8 @@ export function AdminNavigation({ role, displayName, email, items }: { role: Rol
   const [helpOpen, setHelpOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [orders, setOrders] = useState<OrderResult[]>([]);
+  const [orderSearchStatus, setOrderSearchStatus] = useState<"loading" | "ready" | "error">("ready");
+  const [orderSearchRevision, setOrderSearchRevision] = useState(0);
   const [triageCount, setTriageCount] = useState(0);
   const [summaryStatus, setSummaryStatus] = useState<"loading" | "ready" | "error">("loading");
   const [unreadCount, setUnreadCount] = useState(0);
@@ -93,6 +81,7 @@ export function AdminNavigation({ role, displayName, email, items }: { role: Rol
   const helpDialogRef = useAdminDialogFocus(helpOpen, () => setHelpOpen(false));
   const searchRef = useRef<HTMLInputElement>(null);
   const canReadNotifications = items.some((item) => item.id === "notifications" && item.enabled);
+  const canReadOrders = items.some((item) => item.id === "orders" && item.enabled);
 
   useEffect(() => {
     const initial = window.setTimeout(() => {
@@ -157,7 +146,7 @@ export function AdminNavigation({ role, displayName, email, items }: { role: Rol
       } catch { if (!request.signal.aborted) setSummaryStatus("error"); }
     }
     const initial = window.setTimeout(() => void refreshBadges(), 0);
-    const syncOrders = () => void refreshBadges();
+    const syncOrders = () => { void refreshBadges(); setOrderSearchRevision((revision) => revision + 1); };
     const syncNotifications = (event: Event) => setUnreadCount((event as CustomEvent<number>).detail);
     window.addEventListener("metsanilo:orders-refreshed", syncOrders);
     window.addEventListener("metsanilo:notifications-updated", syncNotifications);
@@ -172,17 +161,33 @@ export function AdminNavigation({ role, displayName, email, items }: { role: Rol
   }, [pathname]);
 
   useEffect(() => {
-    if (!paletteOpen || orders.length) return;
-    const initial = window.setTimeout(() => void fetchNavigationOrderSearch().then(setOrders), 0);
-    return () => window.clearTimeout(initial);
-  }, [orders.length, paletteOpen]);
+    if (!paletteOpen || !canReadOrders) return;
+    const request = new AbortController();
+    const timeout = window.setTimeout(async () => {
+      setOrderSearchStatus("loading");
+      try {
+        const response = await fetch(`/api/admin/orders/command-search?q=${encodeURIComponent(query.trim())}`, {
+          cache: "no-store",
+          signal: request.signal,
+          headers: { "x-admin-request-scope": "navigation-command-search" },
+        });
+        if (!response.ok) throw new Error("Order search unavailable");
+        const body = await response.json();
+        if (!Array.isArray(body.data)) throw new Error("Invalid order search response");
+        if (!request.signal.aborted) { setOrders(body.data as OrderResult[]); setOrderSearchStatus("ready"); }
+      } catch {
+        if (!request.signal.aborted) { setOrders([]); setOrderSearchStatus("error"); }
+      }
+    }, 150);
+    return () => { window.clearTimeout(timeout); request.abort(); };
+  }, [canReadOrders, orderSearchRevision, paletteOpen, query]);
 
   const commands = useMemo(() => {
     const value = query.trim().toLowerCase();
     const routes = items.filter(({ enabled }) => enabled).map((item) => ({ id: `route-${item.id}`, label: item.label, detail: "Go to module", href: item.href ?? (item.id === "dashboard" ? "/admin" : `/admin/${item.id}`) }));
-    const orderCommands = orders.map((order) => ({ id: `order-${order.id}`, label: `${order.publicReference} · ${order.customerName}`, detail: `${order.status.replaceAll("_", " ")} · ${order.mobile}`, href: `/admin/orders/${order.id}` }));
+    const orderCommands = canReadOrders ? orders.map((order) => ({ id: `order-${order.id}`, label: `${order.publicReference} · ${order.customerName}`, detail: `${order.status.replaceAll("_", " ")}${order.mobile ? ` · ${order.mobile}` : ""}`, href: `/admin/orders/${order.id}` })) : [];
     return [...routes, ...orderCommands].filter((command) => !value || `${command.label} ${command.detail}`.toLowerCase().includes(value)).slice(0, 10);
-  }, [items, orders, query]);
+  }, [canReadOrders, items, orders, query]);
 
   function toggleRail() {
     const next = !collapsed;
@@ -264,7 +269,7 @@ export function AdminNavigation({ role, displayName, email, items }: { role: Rol
     </aside>
 
     {alertsOpen && <div className="admin-command-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setAlertsOpen(false); }}><section ref={alertsDialogRef} className="admin-shortcut-help admin-alerts-dialog" role="dialog" aria-modal="true" aria-labelledby="admin-alerts-title"><div className="section-inline-heading"><div><p className="eyebrow">Operations inbox</p><h2 id="admin-alerts-title">Recent unread</h2></div><button type="button" onClick={() => setAlertsOpen(false)} aria-label="Close team alerts"><X aria-hidden="true" /></button></div>{alertsLoading ? <p className="muted">Loading alerts…</p> : alerts.length === 0 ? <p className="muted">You’re all caught up.</p> : <div className="admin-alerts-list">{alerts.map((alert) => <article key={alert.id}><div><strong>{alert.title}</strong><p>{alert.body}</p><small>{new Date(alert.createdAt).toLocaleString("en-FI")}</small></div><div className="admin-alert-actions">{alert.orderId && <Link href={`/admin/orders/${alert.orderId}`} onClick={() => setAlertsOpen(false)}>View order</Link>}<button type="button" onClick={() => void markAlertsRead(alert.id)}>Mark read</button></div></article>)}</div>}<div className="admin-alerts-footer">{alerts.length > 0 && <button className="btn btn-secondary" type="button" onClick={() => void markAlertsRead()}>Mark all as read</button>}<Link className="btn" href="/admin/notifications" onClick={() => setAlertsOpen(false)}>Open inbox</Link></div></section></div>}
-    {paletteOpen && <div className="admin-command-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setPaletteOpen(false); }}><section ref={paletteDialogRef} className="admin-command-palette" role="dialog" aria-modal="true" aria-labelledby="admin-command-title"><h2 id="admin-command-title" className="sr-only">Command search</h2><label><span aria-hidden="true"><Search className="w-4 h-4 text-slate-400" /></span><input ref={searchRef} value={query} onChange={(event) => setQuery(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && commands[0]) { event.preventDefault(); setPaletteOpen(false); router.push(commands[0].href); } }} placeholder="Search orders or go to a module…" /></label><div className="admin-command-results">{commands.map((command) => <Link href={command.href} key={command.id} onClick={() => setPaletteOpen(false)}><span><strong>{command.label}</strong><small>{command.detail}</small></span><kbd>↵</kbd></Link>)}{commands.length === 0 && <p>No matching commands.</p>}</div><footer><span>Type to search · Enter opens first result</span><span><kbd>Esc</kbd> close</span></footer></section></div>}
+    {paletteOpen && <div className="admin-command-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setPaletteOpen(false); }}><section ref={paletteDialogRef} className="admin-command-palette" role="dialog" aria-modal="true" aria-labelledby="admin-command-title"><h2 id="admin-command-title" className="sr-only">Command search</h2><label><span aria-hidden="true"><Search className="w-4 h-4 text-slate-400" /></span><input ref={searchRef} maxLength={160} value={query} onChange={(event) => setQuery(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && commands[0]) { event.preventDefault(); setPaletteOpen(false); router.push(commands[0].href); } }} placeholder="Search orders or go to a module…" /></label><div className="admin-command-results">{commands.map((command) => <Link href={command.href} key={command.id} onClick={() => setPaletteOpen(false)}><span><strong>{command.label}</strong><small>{command.detail}</small></span><kbd>↵</kbd></Link>)}{orderSearchStatus === "loading" && canReadOrders && <p role="status">Searching orders…</p>}{orderSearchStatus === "error" && canReadOrders && <p role="status">Order search unavailable. <button type="button" onClick={() => setOrderSearchRevision((revision) => revision + 1)}>Retry</button></p>}{commands.length === 0 && orderSearchStatus === "ready" && <p>No matching commands.</p>}</div><footer><span>Type to search · Enter opens first result</span><span><kbd>Esc</kbd> close</span></footer></section></div>}
     {helpOpen && <div className="admin-command-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setHelpOpen(false); }}><section ref={helpDialogRef} className="admin-shortcut-help" role="dialog" aria-modal="true" aria-labelledby="shortcut-help-title"><div className="section-inline-heading"><div><p className="eyebrow">Operations</p><h2 id="shortcut-help-title">Keyboard shortcuts</h2></div><button type="button" onClick={() => setHelpOpen(false)} aria-label="Close shortcuts"><X aria-hidden="true" /></button></div><dl><div><dt><kbd>⌘/Ctrl K</kbd></dt><dd>Search orders and modules</dd></div><div><dt><kbd>J / K</kbd></dt><dd>Move through the order queue</dd></div><div><dt><kbd>Enter</kbd></dt><dd>View the focused order</dd></div><div><dt><kbd>E</kbd></dt><dd>Prepare the next order action</dd></div><div><dt><kbd>Esc</kbd></dt><dd>Close the active panel</dd></div><div><dt><kbd>?</kbd></dt><dd>Show this shortcut list</dd></div></dl></section></div>}
   </header>;
 }

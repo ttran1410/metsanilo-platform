@@ -101,6 +101,24 @@ export async function searchManagerOrders(database: Database, query: AdminListQu
   return paged(items, total, query);
 }
 
+export async function searchOrderCommands(database: Database, shopId: string, query: string) {
+  return database.select({
+    id: orders.id,
+    publicReference: orders.publicReference,
+    customerName: orders.customerName,
+    mobile: orders.mobile,
+    status: orders.status,
+  }).from(orders).where(and(
+    eq(orders.shopId, shopId),
+    query ? or(
+      like(orders.publicReference, contains(query)),
+      like(orders.customerName, contains(query)),
+      like(orders.mobile, contains(query)),
+      like(orders.email, contains(query)),
+    ) : undefined,
+  )).orderBy(desc(orders.createdAt), desc(orders.id)).limit(10);
+}
+
 export async function searchManagerProducts(database: Database, query: AdminListQuery, filters?: { status?: "in_season" | "upcoming" | "archived" }) {
   const shopId = env().SHOP_ID;
   const today = new Date().toISOString().slice(0, 10);
