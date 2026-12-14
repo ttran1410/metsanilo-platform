@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 import { migrate } from "drizzle-orm/libsql/migrator";
 import { eq } from "drizzle-orm";
-import { createDatabaseConnection, type Database } from "@/db/client";
+import { createDatabaseConnection, resetDatabaseForTests, type Database } from "@/db/client";
 import { auditEntries, availability, customers, notifications, orderPayments, orders, outboxJobs, packages, products, shops, userPermissions } from "@/db/schema";
 import { createUser, requirePermission, setUserPermission } from "@/domain/access";
 import { createExternalOrder, createHistoricalOrder, runAutomation } from "@/domain/operations";
@@ -43,6 +43,7 @@ beforeEach(async () => {
   process.env.TURSO_DATABASE_URL = databaseUrl;
   process.env.SHOP_ID = "shop-main";
   resetEnvForTests();
+  resetDatabaseForTests();
   const connection = createDatabaseConnection(databaseUrl);
   database = connection.database;
   closeDatabase = connection.close;
@@ -89,6 +90,43 @@ afterEach(() => closeDatabase());
 afterAll(() => rmSync(directory, { recursive: true, force: true }));
 
 describe("public order transaction and API", () => {
+  it("returns a structured 413 for an order above the declared payload limit without creating an order", async () => {
+    const { POST } = await import("@/app/api/public/orders/route");
+    const correlationId = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee";
+    const response = await POST(new Request("http://localhost/api/public/orders", {
+      method: "POST",
+      headers: { "content-type": "application/json", "content-length": "16385", "x-correlation-id": correlationId },
+      body: JSON.stringify(pickupInput("oversized-order")),
+    }));
+
+    expect(response.status).toBe(413);
+    expect(response.headers.get("content-type")).toContain("application/json");
+    expect(response.headers.get("x-correlation-id")).toBe(correlationId);
+    expect(await response.json()).toMatchObject({ code: "PAYLOAD_TOO_LARGE", correlationId });
+    expect(await database.select().from(orders)).toHaveLength(0);
+  });
+
+  it.each([
+    ["just below the limit", "16383"],
+    ["at the limit", "16384"],
+    ["with no length header", undefined],
+    ["with a malformed length header", "invalid"],
+  ])("accepts a valid order %s", async (_case, contentLength) => {
+    const { POST } = await import("@/app/api/public/orders/route");
+    const headers: Record<string, string> = { "content-type": "application/json" };
+    if (contentLength !== undefined) headers["content-length"] = contentLength;
+    const body = JSON.stringify(pickupInput(`length-${contentLength ?? "absent"}`));
+    const paddedBody = contentLength && /^\d+$/.test(contentLength) ? body.padEnd(Number(contentLength), " ") : body;
+    const response = await POST(new Request("http://localhost/api/public/orders", {
+      method: "POST", headers, body: paddedBody,
+    }));
+
+    expect(response.status).toBe(201);
+    expect(response.headers.get("content-type")).toContain("application/json");
+    expect(response.headers.get("x-correlation-id")).toBe((await response.json()).correlationId);
+    expect(await database.select().from(orders)).toHaveLength(1);
+  });
+
   it("allows quantity selection only for the 10 litre package", async () => {
     await expect(submitOrder(database, { ...pickupInput("invalid-quantity"), quantity: 2 })).rejects.toMatchObject({ code: "INVALID_QUANTITY" });
     await database.update(availability).set({ capacityMl: 30000 }).where(eq(availability.id, "availability-main"));
