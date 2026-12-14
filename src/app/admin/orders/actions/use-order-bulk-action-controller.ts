@@ -11,6 +11,7 @@ export function useOrderBulkActionController({ selected, pendingDelete, onSelect
       const response = await fetch("/api/admin/orders/batch-delete", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ids: pendingDelete.deletable.map((order) => order.id) }) });
       const body = await response.json();
       if (!response.ok) throw new Error(body.message ?? "Batch delete failed.");
+      window.dispatchEvent(new Event("metsanilo:orders-refreshed"));
       onNotice(`Permanently deleted ${body.data.deletedCount} order(s).${body.data.skippedPaidCount > 0 ? ` (${body.data.skippedPaidCount} paid order(s) were protected from deletion)` : ""}`);
       onSelectedClear();
       onDeletePendingClear();
@@ -29,6 +30,7 @@ export function useOrderBulkActionController({ selected, pendingDelete, onSelect
       const response = await fetch("/api/admin/orders/batch-archive", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ids: selected, action }) });
       const body = await response.json();
       if (!response.ok) throw new Error(body.message ?? "Batch archive operation failed.");
+      window.dispatchEvent(new Event("metsanilo:orders-refreshed"));
       onNotice(action === "archive" ? `Archived ${body.data.processedCount} order(s).${body.data.skippedActiveCount > 0 ? ` (${body.data.skippedActiveCount} active in-flight order(s) could not be archived)` : ""}` : `Restored ${body.data.processedCount} order(s) from archive.`);
       onSelectedClear();
       await refresh();

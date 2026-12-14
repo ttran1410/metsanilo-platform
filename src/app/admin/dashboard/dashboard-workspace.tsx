@@ -31,6 +31,7 @@ export function AdminDashboard({ initialData }: { initialData?: DashboardData })
       if (!response.ok) throw new Error(body.message ?? "Dashboard unavailable");
       setData(body.data);
       setError("");
+      window.dispatchEvent(new Event("metsanilo:orders-refreshed"));
     } catch (loadError) {
       setError(loadError instanceof Error ? loadError.message : "Dashboard unavailable");
     } finally {

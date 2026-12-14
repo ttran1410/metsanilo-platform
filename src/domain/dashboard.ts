@@ -1,27 +1,20 @@
 import { and, desc, eq, gte, sql } from "drizzle-orm";
 import type { Database } from "@/db/client";
-import { auditEntries, availability, notifications, orderPayments, orders, products } from "@/db/schema";
+import { auditEntries, availability, notifications, products } from "@/db/schema";
 import { env } from "@/lib/env";
 import { todayInTimezone } from "@/lib/format";
 import { getOrderTriageReasons } from "./order-triage";
+import { listManagerOrdersWithPaymentSummary } from "./orders";
 
 export async function getDashboard(database: Database) {
   const shopId = env().SHOP_ID;
   const shop = await database.query.shops.findFirst({ where: (table, { eq }) => eq(table.id, shopId) });
   const date = shop ? todayInTimezone(shop.timezone) : new Date().toISOString().slice(0, 10);
 
-  const rows = await database.select().from(orders).where(eq(orders.shopId, shopId));
-  const payments = await database.select().from(orderPayments).where(eq(orderPayments.shopId, shopId));
-
-  const paidByOrder = new Map<string, number>();
-  for (const payment of payments) {
-    if (payment.kind === "PAYMENT") {
-      paidByOrder.set(payment.orderId, (paidByOrder.get(payment.orderId) ?? 0) + payment.amountCents);
-    }
-  }
+  const rows = await listManagerOrdersWithPaymentSummary(database);
 
   const rowsWithPayment = rows.map((row) => {
-    const paidCents = paidByOrder.get(row.id) ?? 0;
+    const paidCents = row.paidCents;
     const finalCents = row.finalTotalCents ?? row.itemSubtotalCents ?? 0;
     const outstandingCents = Math.max(0, finalCents - paidCents);
     return {
@@ -29,7 +22,6 @@ export async function getDashboard(database: Database) {
       paidCents,
       finalCents,
       outstandingCents,
-      paymentStatus: outstandingCents <= 0 ? "PAID" : "UNPAID",
     };
   });
 
@@ -162,9 +154,9 @@ export async function getDashboard(database: Database) {
     createdAt: entry.createdAt,
   }));
 
-  const triageOrders = rowsWithPayment.filter((row) => getOrderTriageReasons(row).length > 0);
+  const triageOrders = rowsWithPayment.filter((row) => !row.archived && getOrderTriageReasons(row).length > 0);
 
-  const attention = rowsWithPayment
+  const attention = triageOrders
     .flatMap((row) =>
       getOrderTriageReasons(row).map((reason) => ({
         id: `${row.id}-${reason.code}`,

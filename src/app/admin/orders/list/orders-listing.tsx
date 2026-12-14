@@ -176,6 +176,7 @@ export function OrdersListing({
   const lastUrlSearchRef = useRef(parsedUrlState.query);
   const [serverTotal, setServerTotal] = useState<number | null>(null);
   const [serverQuickViewCounts, setServerQuickViewCounts] = useState<Record<string, number> | null>(null);
+  const [countsStatus, setCountsStatus] = useState<"loading" | "ready" | "error">(loadInitialFromApi ? "loading" : "ready");
 
   // Keep the controlled search input aligned when Next restores this workspace
   // from browser history or a shared URL without remounting the component.
@@ -249,6 +250,7 @@ export function OrdersListing({
       hasLoadedOrdersRef.current = true;
       setServerTotal(Array.isArray(body.data) ? null : body.data.total ?? 0);
       setLastUpdated(new Date().toISOString());
+      window.dispatchEvent(new Event("metsanilo:orders-refreshed"));
       if (announce) setNotice("Order queue synced.");
     } catch (err) {
       if (!(err instanceof DOMException && err.name === "AbortError")) setError(err instanceof Error ? err.message : "Sync failed.");
@@ -261,12 +263,30 @@ export function OrdersListing({
 
   useEffect(() => {
     if (!loadInitialFromApi) return;
-    let cancelled = false;
-    void fetch("/api/admin/orders/counts", { cache: "no-store", headers: { "x-admin-request-scope": "orders-counts" } })
-      .then((response) => response.ok ? response.json() : null)
-      .then((body) => { if (!cancelled) setServerQuickViewCounts(body?.data ?? null); })
-      .catch(() => { if (!cancelled) setServerQuickViewCounts(null); });
-    return () => { cancelled = true; };
+    let controller: AbortController | undefined;
+    async function refreshCounts() {
+      controller?.abort();
+      const request = new AbortController();
+      controller = request;
+      setCountsStatus("loading");
+      try {
+        const response = await fetch("/api/admin/orders/counts", { cache: "no-store", signal: request.signal, headers: { "x-admin-request-scope": "orders-counts" } });
+        if (!response.ok) throw new Error("Queue counts unavailable");
+        const { data } = await response.json();
+        if (QUICK_VIEWS.some(({ key }) => !Number.isInteger(data?.[key]) || data[key] < 0)) throw new Error("Invalid queue counts");
+        if (request.signal.aborted) return;
+        setServerQuickViewCounts(data);
+        setCountsStatus("ready");
+      } catch { if (!request.signal.aborted) setCountsStatus("error"); }
+    }
+    const initial = window.setTimeout(() => void refreshCounts(), 0);
+    const syncOrders = () => void refreshCounts();
+    window.addEventListener("metsanilo:orders-refreshed", syncOrders);
+    return () => {
+      controller?.abort();
+      window.clearTimeout(initial);
+      window.removeEventListener("metsanilo:orders-refreshed", syncOrders);
+    };
   }, [loadInitialFromApi]);
 
   useEffect(() => {
@@ -430,7 +450,8 @@ export function OrdersListing({
       ARCHIVED: rows.filter((o) => Boolean(o.archived)).length,
     };
   }, [rows]);
-  const quickViewCounts = serverQuickViewCounts ?? computedQuickViewCounts;
+  const quickViewCounts = loadInitialFromApi ? countsStatus === "ready" ? serverQuickViewCounts : null : computedQuickViewCounts;
+  const unknownCountLabel = countsStatus === "error" ? "count unavailable" : "count loading";
 
   const matchesQuickView = useCallback((order: AdminOrder, selectedView: OrdersView, scope: ArchiveScope) => {
     const day = todayStr();
@@ -577,16 +598,17 @@ export function OrdersListing({
       {workspaceMode === "TABLE" && (
         <div className="flex flex-col gap-3">
           {/* QUICK VIEW CHIPS WITH PROMINENT ACTIVE HIGHLIGHT & NO BORDER OVERLAP */}
-          <label className="orders-mobile-quick-view"><span>Queue view</span><select value={view} onChange={(event) => selectQuickView(event.target.value as OrdersView)}>{QUICK_VIEWS.map((item) => <option key={item.key} value={item.key}>{item.label} ({quickViewCounts[item.key] ?? 0})</option>)}</select></label>
+          <label className="orders-mobile-quick-view"><span>Queue view</span><select value={view} onChange={(event) => selectQuickView(event.target.value as OrdersView)}>{QUICK_VIEWS.map((item) => <option key={item.key} value={item.key}>{item.label} ({quickViewCounts?.[item.key] ?? unknownCountLabel})</option>)}</select></label>
           <div className="orders-quick-views">
             {QUICK_VIEWS.map((chip) => {
               const isSelected = view === chip.key;
-              const count = quickViewCounts[chip.key] ?? 0;
+              const count = quickViewCounts?.[chip.key];
 
               return (
                 <button
                   key={chip.key}
                   type="button"
+                  aria-label={count === undefined ? `${chip.label}: ${unknownCountLabel}` : undefined}
                   className={`px-3.5 py-1.5 rounded-xl font-bold whitespace-nowrap transition-all flex items-center gap-1.5 border-2 ${
                     isSelected
                       ? "bg-primary text-on-primary border-primary font-extrabold shadow-md"
@@ -599,17 +621,18 @@ export function OrdersListing({
                     className={`text-[11px] px-1.5 py-0.2 rounded-full font-mono font-bold ${
                       isSelected
                         ? "bg-surface text-primary"
-                        : chip.key === "TRIAGE" && count > 0
+                        : chip.key === "TRIAGE" && count !== undefined && count > 0
                         ? "bg-amber-100 text-amber-900 border border-amber-300"
                         : "bg-surface/60 text-ink/80 border border-line"
                     }`}
                   >
-                    {count}
+                    {count ?? (countsStatus === "error" ? "!" : "…")}
                   </span>
                 </button>
               );
             })}
           </div>
+          {loadInitialFromApi && countsStatus === "error" && <p className="muted" role="status">Queue counts unavailable. <button className="btn btn-secondary" type="button" onClick={() => window.dispatchEvent(new Event("metsanilo:orders-refreshed"))}>Retry counts</button></p>}
 
           {/* PRIMARY FILTER BAR WITH DATE PRESETS & ADVANCED FILTERS TOGGLE */}
           <div className="card orders-filter-bar">
@@ -836,7 +859,10 @@ export function OrdersListing({
           const index = visibleRows.findIndex((order) => order.id === inspectingOrder.id);
           setInspectingId(visibleRows[index + 1]?.id ?? inspectingOrder.id);
         } : undefined}
-        onOrderUpdated={(updated) => setRows((current) => current.map((order) => order.id === updated.id ? { ...order, ...updated } : order))}
+        onOrderUpdated={(updated) => {
+          setRows((current) => current.map((order) => order.id === updated.id ? { ...order, ...updated } : order));
+          void refreshOrders();
+        }}
       />}
 
       {/* STICKY FLOATING BULK SELECTION TOOLBAR */}

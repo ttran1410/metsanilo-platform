@@ -39,35 +39,7 @@ function formatAlertCount(count: number) {
   return count > 99 ? "99+" : String(count);
 }
 
-let navigationSummaryPromise: Promise<{ triageCount: number; unreadCount: number } | null> | null = null;
-let navigationSummaryFetchedAt = 0;
 let navigationOrderSearchPromise: Promise<OrderResult[]> | null = null;
-
-type NavigationSummaryCache = {
-  promise: Promise<{ triageCount: number; unreadCount: number } | null>;
-  fetchedAt: number;
-};
-
-function fetchNavigationSummary() {
-  const now = Date.now();
-  const browserCache = typeof window !== "undefined"
-    ? (window as Window & { __metsaniloNavigationSummary?: NavigationSummaryCache }).__metsaniloNavigationSummary
-    : undefined;
-  if (browserCache && now - browserCache.fetchedAt < 15_000) return browserCache.promise;
-  if (navigationSummaryPromise && now - navigationSummaryFetchedAt < 15_000) return navigationSummaryPromise;
-  navigationSummaryFetchedAt = now;
-  navigationSummaryPromise = fetch("/api/admin/navigation-summary", { cache: "no-store", headers: { "x-admin-request-scope": "navigation-summary" } })
-    .then(async (response) => {
-      if (!response.ok) return null;
-      const body = await response.json();
-      return { triageCount: body.data?.triageCount ?? 0, unreadCount: body.data?.unreadCount ?? 0 };
-    })
-    .catch(() => null);
-  if (typeof window !== "undefined") {
-    (window as Window & { __metsaniloNavigationSummary?: NavigationSummaryCache }).__metsaniloNavigationSummary = { promise: navigationSummaryPromise, fetchedAt: now };
-  }
-  return navigationSummaryPromise;
-}
 
 function fetchNavigationOrderSearch() {
   if (navigationOrderSearchPromise) return navigationOrderSearchPromise;
@@ -111,6 +83,7 @@ export function AdminNavigation({ role, displayName, email, items }: { role: Rol
   const [query, setQuery] = useState("");
   const [orders, setOrders] = useState<OrderResult[]>([]);
   const [triageCount, setTriageCount] = useState(0);
+  const [summaryStatus, setSummaryStatus] = useState<"loading" | "ready" | "error">("loading");
   const [unreadCount, setUnreadCount] = useState(0);
   const [alertsOpen, setAlertsOpen] = useState(false);
   const [alerts, setAlerts] = useState<TeamAlert[]>([]);
@@ -166,20 +139,37 @@ export function AdminNavigation({ role, displayName, email, items }: { role: Rol
   useEffect(() => { if (paletteOpen) window.setTimeout(() => searchRef.current?.focus(), 0); }, [paletteOpen]);
 
   useEffect(() => {
+    let controller: AbortController | undefined;
     async function refreshBadges() {
+      controller?.abort();
+      const request = new AbortController();
+      controller = request;
+      setSummaryStatus("loading");
       try {
-        const summary = await fetchNavigationSummary();
-        if (!summary) return;
+        const response = await fetch("/api/admin/navigation-summary", { cache: "no-store", signal: request.signal, headers: { "x-admin-request-scope": "navigation-summary" } });
+        if (!response.ok) throw new Error("Navigation summary unavailable");
+        const { data: summary } = await response.json();
+        if (!Number.isInteger(summary?.triageCount) || summary.triageCount < 0 || !Number.isInteger(summary?.unreadCount) || summary.unreadCount < 0) throw new Error("Invalid navigation summary");
+        if (request.signal.aborted) return;
         setTriageCount(summary.triageCount);
         setUnreadCount(summary.unreadCount);
-      } catch { /* Badges are supplementary. */ }
+        setSummaryStatus("ready");
+      } catch { if (!request.signal.aborted) setSummaryStatus("error"); }
     }
-    void refreshBadges();
+    const initial = window.setTimeout(() => void refreshBadges(), 0);
+    const syncOrders = () => void refreshBadges();
     const syncNotifications = (event: Event) => setUnreadCount((event as CustomEvent<number>).detail);
+    window.addEventListener("metsanilo:orders-refreshed", syncOrders);
     window.addEventListener("metsanilo:notifications-updated", syncNotifications);
     const interval = window.setInterval(() => { if (!document.hidden) void refreshBadges(); }, 30_000);
-    return () => { window.clearInterval(interval); window.removeEventListener("metsanilo:notifications-updated", syncNotifications); };
-  }, []);
+    return () => {
+      controller?.abort();
+      window.clearTimeout(initial);
+      window.clearInterval(interval);
+      window.removeEventListener("metsanilo:orders-refreshed", syncOrders);
+      window.removeEventListener("metsanilo:notifications-updated", syncNotifications);
+    };
+  }, [pathname]);
 
   useEffect(() => {
     if (!paletteOpen || orders.length) return;
@@ -200,6 +190,8 @@ export function AdminNavigation({ role, displayName, email, items }: { role: Rol
     try { window.localStorage.setItem("metsanilo-admin-rail", next ? "collapsed" : "expanded"); } catch { /* Preference is optional. */ }
   }
 
+  const triageLabel = summaryStatus === "loading" ? "Orders needing attention: loading count" : summaryStatus === "error" ? "Orders needing attention: count unavailable" : `${triageCount} orders needing attention`;
+
   return <header className={`admin-shell-header${collapsed ? " rail-collapsed" : ""}`} data-collapsed={collapsed || undefined}>
     <div className="admin-shell-brand">
       <Link className="admin-brand" href="/admin" aria-label="Metsänilo operations home"><span className="admin-brand-mark" aria-hidden="true"><i /><i /><i /></span><span><strong>Metsänilo</strong><small>Operations</small></span></Link>
@@ -217,9 +209,10 @@ export function AdminNavigation({ role, displayName, email, items }: { role: Rol
             <Bell className="w-3.5 h-3.5" />
             {unreadCount > 0 && <b className="admin-header-badge" aria-label={`${unreadCount} unread alerts`}>{formatAlertCount(unreadCount)}</b>}
           </button>}
-          <Link className={`admin-quick-tool admin-icon-button${triageCount > 0 ? " is-attention" : ""}`} href="/admin/orders?view=triage" aria-label={`${triageCount} orders needing attention`} title="Orders needing attention">
+          <Link className={`admin-quick-tool admin-icon-button${summaryStatus === "ready" && triageCount > 0 ? " is-attention" : ""}`} href="/admin/orders?view=TRIAGE" aria-label={triageLabel} title={triageLabel}>
             <AlertCircle className="w-3.5 h-3.5" />
-            {triageCount > 0 && <b className="admin-header-badge" aria-label={`${triageCount} orders needing attention`}>{formatAlertCount(triageCount)}</b>}
+            <span className="sr-only" role="status" aria-atomic="true">{triageLabel}</span>
+            {(summaryStatus !== "ready" || triageCount > 0) && <span className="admin-header-badge" aria-hidden="true">{summaryStatus === "loading" ? "…" : summaryStatus === "error" ? "!" : formatAlertCount(triageCount)}</span>}
           </Link>
         </div>
         <AdminUserMenu displayName={displayName} email={email} role={role} />
