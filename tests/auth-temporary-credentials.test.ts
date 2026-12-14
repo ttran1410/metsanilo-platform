@@ -287,7 +287,7 @@ describe("Phase 3 Implementation Gates & Security Contracts", () => {
       for (const filePath of routeFiles) {
         const content = fs.readFileSync(filePath, "utf-8");
         // Every admin route must use executeAdmin OR authenticateAdmin / authenticateAdminAny / assertOperationalAccess
-        // or delegate directly to parent/sibling collection handler (e.g. markState, patchCollection, deleteDraft, lifecycle)
+        // or delegate directly to a guarded shared adapter/collection handler.
         const usesExecutionGuard =
           content.includes("executeAdmin") ||
           content.includes("authenticateAdmin") ||
@@ -296,6 +296,7 @@ describe("Phase 3 Implementation Gates & Security Contracts", () => {
           content.includes("patchCollection") ||
           content.includes("deleteCollection") ||
           content.includes("markState") ||
+          (content.includes('from "../../read-state"') && content.includes("updateNotificationReadState(request, params,")) ||
           content.includes("deleteDraft") ||
           content.includes("lifecycle");
 
