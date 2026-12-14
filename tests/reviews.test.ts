@@ -172,6 +172,25 @@ describe("Review Engine & Social Proof Trust System", () => {
     expect(rollup.starDistribution["4"]).toBe(1);
   });
 
+  it("keeps the public rollup empty until a review is approved and clears it after hiding", async () => {
+    expect(await getReviewRollup(database)).toMatchObject({ ratingAvg: 0, reviewCount: 0 });
+
+    const review = await createPublicReview(database, {
+      displayName: "Review Tester",
+      rating: 3,
+      originalText: "The berries were fresh and the pickup was easy.",
+      publicationAcknowledgement: true,
+      locale: "en",
+    });
+    expect(await getReviewRollup(database)).toMatchObject({ ratingAvg: 0, reviewCount: 0 });
+
+    await moderateReview(database, { id: review.id, status: "APPROVED", actor: "admin@test.fi" });
+    expect(await getReviewRollup(database)).toMatchObject({ ratingAvg: 3, reviewCount: 1 });
+
+    await moderateReview(database, { id: review.id, status: "HIDDEN", actor: "admin@test.fi" });
+    expect(await getReviewRollup(database)).toMatchObject({ ratingAvg: 0, reviewCount: 0 });
+  });
+
   it("supports seller replies and logs audit trails", async () => {
     const rev = await createPublicReview(database, {
       displayName: "Liisa S.",

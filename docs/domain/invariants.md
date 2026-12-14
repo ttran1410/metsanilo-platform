@@ -35,6 +35,8 @@ Customer records can be normalized/matched by contact information and may enter 
 
 Reviews retain `originalText` separately from public `displayText`; publication status, acknowledgement, verification type, moderation actor/time, and seller replies are separate facts. Never overwrite legal/audit text merely to change public presentation.
 
+Public rating summaries count only approved reviews. With no approved reviews, the rollup has a zero count and zero average, and the storefront shows a localized empty state without a score or filled stars.
+
 ## Authorization and audit
 
 `ADMIN` and `MANAGER` currently receive broad permission behavior in `src/domain/access.ts`; other roles use explicit grants from `user_permissions` plus defaults in `src/lib/permissions.ts`. High-risk operations and user changes must retain existing permission and audit paths. A navigation item being hidden is not authorization.

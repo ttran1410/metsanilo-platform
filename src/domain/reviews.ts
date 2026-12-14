@@ -23,7 +23,7 @@ export async function recalculateReviewRollup(database: Database) {
     const key = String(r.rating);
     if (dist[key] !== undefined) dist[key]++;
   }
-  const avg = total > 0 ? Math.round((sum / total) * 100) / 100 : 5.0;
+  const avg = total > 0 ? Math.round((sum / total) * 100) / 100 : 0;
 
   await database
     .update(shops)
@@ -40,17 +40,17 @@ export async function recalculateReviewRollup(database: Database) {
 export async function getReviewRollup(database: Database) {
   const { SHOP_ID } = env();
   const shop = await database.query.shops.findFirst({ where: eq(shops.id, SHOP_ID) });
-  if (!shop) return { ratingAvg: 5.0, reviewCount: 0, starDistribution: { "5": 0, "4": 0, "3": 0, "2": 0, "1": 0 } };
+  if (!shop) return { ratingAvg: 0, reviewCount: 0, starDistribution: { "5": 0, "4": 0, "3": 0, "2": 0, "1": 0 } };
 
   try {
     const dist = JSON.parse(shop.starDistributionJson || '{"5":0,"4":0,"3":0,"2":0,"1":0}') as Record<string, number>;
     return {
-      ratingAvg: shop.ratingAvg ?? 5.0,
+      ratingAvg: shop.reviewCount > 0 ? shop.ratingAvg : 0,
       reviewCount: shop.reviewCount ?? 0,
       starDistribution: dist,
     };
   } catch {
-    return { ratingAvg: 5.0, reviewCount: 0, starDistribution: { "5": 0, "4": 0, "3": 0, "2": 0, "1": 0 } };
+    return { ratingAvg: 0, reviewCount: 0, starDistribution: { "5": 0, "4": 0, "3": 0, "2": 0, "1": 0 } };
   }
 }
 

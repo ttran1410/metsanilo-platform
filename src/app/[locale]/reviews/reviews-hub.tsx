@@ -137,7 +137,7 @@ export function ReviewsHub({
           <div className="flex items-center justify-center md:justify-start gap-2">
             <span className="text-3xl font-extrabold text-[var(--forest)]">{formatDecimal(avgRating, locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 })}</span>
             <span className="muted font-semibold text-lg">/ {formatDecimal(5, locale, { minimumFractionDigits: 1 })}</span>
-            <span className="inline-flex text-amber-500 ml-1" aria-hidden="true"><Star className="w-4 h-4 fill-current" /></span>
+            <span className="inline-flex text-amber-500 ml-1" aria-hidden="true">{Array.from({ length: 5 }, (_, index) => <Star key={index} className={`w-4 h-4 ${index < Math.round(avgRating) ? "fill-current" : ""}`} />)}</span>
           </div>
           <p className="text-xs muted font-medium">
             {copy.publishedCount(totalReviewsCount)}
