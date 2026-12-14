@@ -66,6 +66,8 @@ The storefront is server-rendered through localized App Router pages, with clien
 
 Admin navigation is permission-aware, but server authorization remains authoritative. URL state and list-query parsing are explicit in `src/lib/admin-list-query.ts` and feature `url-state.ts` modules. No global client state library is evidenced in `package.json`; local React state, URL state, server queries, feature controllers, and small feature/request caches are the current patterns. Preserve feature locality before considering repository-wide client state.
 
+Admin command search requests a fresh, shop-scoped order search through `/api/admin/orders/command-search`. The route enforces `orders.read` and returns at most ten minimal order records; the client cancels superseded requests and refreshes after order mutation events.
+
 ## Backend and data flow
 
 `src/db/client.ts` creates a typed Drizzle database over `@libsql/client`, cached per process. `src/db/schema.ts` defines SQLite tables and relations. `src/domain` contains catalog, availability, orders, customers, reviews, users/access, settings, reporting, notifications, themes, audit, and operational actions.

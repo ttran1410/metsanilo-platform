@@ -22,6 +22,7 @@ vi.mock("@/lib/env", () => ({ env: () => ({ SHOP_ID: "shop-test" }) }));
 import { PUT as updatePaymentMethod } from "@/app/api/admin/payment-methods/[method]/route";
 import { GET as getProducts } from "@/app/api/admin/products/route";
 import { GET as getOrders } from "@/app/api/admin/orders/route";
+import { GET as searchOrderCommands } from "@/app/api/admin/orders/command-search/route";
 import { PUT as updateAvailability } from "@/app/api/admin/availability/[id]/route";
 import { PUT as updateUserPermission } from "@/app/api/admin/users/[id]/permissions/route";
 import { GET as getReviews } from "@/app/api/admin/reviews/route";
@@ -82,11 +83,19 @@ describe("admin route permission contract", () => {
     ["Customers", getCustomers, "/api/admin/customers"],
     ["Users", getUsers, "/api/admin/users"],
     ["Availability", getAvailability, "/api/admin/availability"],
+    ["Order commands", searchOrderCommands, "/api/admin/orders/command-search?q=customer"],
   ])("returns a safe JSON permission error for canonical %s reads", async (_name, handler, path) => {
     const response = await handler(new Request(`http://localhost${path}`));
     expect(response.status).toBe(403);
     expect(response.headers.get("content-type")).toContain("application/json");
     expect(await response.json()).toMatchObject({ code: "FORBIDDEN", correlationId: expect.any(String) });
+  });
+
+  it("rejects an oversized command search query at the route boundary", async () => {
+    hasUserPermission.mockResolvedValue(true);
+    const response = await searchOrderCommands(new Request(`http://localhost/api/admin/orders/command-search?q=${"a".repeat(161)}`));
+    expect(response.status).toBe(422);
+    expect(await response.json()).toMatchObject({ code: "VALIDATION_ERROR", correlationId: expect.any(String) });
   });
 
   it("protects the administrative user-session listing with permission", async () => {

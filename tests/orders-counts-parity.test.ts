@@ -3,9 +3,10 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { migrate } from "drizzle-orm/libsql/migrator";
+import { eq } from "drizzle-orm";
 import { createDatabaseConnection, type Database } from "@/db/client";
 import { orders, orderPayments, packages, products, shops } from "@/db/schema";
-import { getAdminOrderQuickViewCounts, getAdminOrders } from "@/domain/admin-order-actions";
+import { getAdminOrderCommands, getAdminOrderQuickViewCounts, getAdminOrders } from "@/domain/admin-order-actions";
 import { getAdminNavigationSummary } from "@/domain/admin-navigation-actions";
 import { getDashboard } from "@/domain/dashboard";
 import { parseAdminListQuery } from "@/lib/admin-list-query";
@@ -40,6 +41,23 @@ function order(id: string, values: Partial<typeof orders.$inferInsert> = {}): ty
 }
 
 describe("Orders quick-count parity", () => {
+  it("searches current shop orders with a bounded minimal command result", async () => {
+    await database.insert(shops).values({ id: "shop-other", slug: "other", nameFi: "Other", nameEn: "Other", timezone: "Europe/Helsinki", active: true, pickupNameFi: "Nouto", pickupNameEn: "Pickup", pickupAddress: "Address", pickupInstructionsFi: "Ohje", pickupInstructionsEn: "Instruction", pickupTime: "20:00" });
+    await database.insert(orders).values([
+      ...Array.from({ length: 12 }, (_, index) => order(`match-${index}`, { customerName: "Search Match" })),
+      order("other-shop", { shopId: "shop-other", customerName: "Search Match" }),
+    ]);
+    const context = { actor: { id: "admin", shopId: "shop-main", role: "ADMIN" as const }, shop: { id: "shop-main" } };
+    const initial = await getAdminOrderCommands(database, context, "Search Match");
+    expect(initial).toHaveLength(10);
+    expect(initial.every((result) => result.id !== "other-shop")).toBe(true);
+    expect(Object.keys(initial[0]).sort()).toEqual(["customerName", "id", "mobile", "publicReference", "status"]);
+    await database.insert(orders).values(order("fresh", { customerName: "Search Match", createdAt: "2099-01-01T00:00:00.000Z" }));
+    expect((await getAdminOrderCommands(database, context, "fresh"))[0]?.id).toBe("fresh");
+    await database.update(orders).set({ customerName: "Updated Name" }).where(eq(orders.id, "fresh"));
+    expect((await getAdminOrderCommands(database, context, "Updated Name"))[0]?.id).toBe("fresh");
+    expect(await getAdminOrderCommands(database, context, "fresh")).toHaveLength(1);
+  });
   it("aligns navigation, dashboard and the active triage queue across dates and payments", async () => {
     await database.insert(orders).values([
       order("past-fulfillment", { status: "CONFIRMED", fulfillmentMethod: "PICKUP" }),
