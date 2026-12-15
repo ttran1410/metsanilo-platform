@@ -34,6 +34,11 @@ import { PATCH as moderateReview } from "@/app/api/admin/reviews/route";
 import { POST as anonymizeCustomer } from "@/app/api/admin/customers/[id]/route";
 import { PATCH as updateProduct } from "@/app/api/admin/products/[id]/route";
 import { POST as updateOrderStatus } from "@/app/api/admin/orders/[id]/status/route";
+import { POST as addOrderNote } from "@/app/api/admin/orders/[id]/notes/route";
+import { POST as recordOrderPayment } from "@/app/api/admin/orders/[id]/payment/route";
+import { PUT as updateOrderPricing } from "@/app/api/admin/orders/[id]/pricing/route";
+import { POST as addOrderDeliveryException } from "@/app/api/admin/orders/[id]/delivery-exception/route";
+import { DELETE as deleteOrder } from "@/app/api/admin/orders/[id]/route";
 import { PATCH as updateFulfillmentMember } from "@/app/api/admin/fulfillment-locations/[id]/route";
 import { PUT as updatePaymentMember } from "@/app/api/admin/payment-methods/[method]/route";
 import { PATCH as updatePackageMember } from "@/app/api/admin/packages/[id]/route";
@@ -126,12 +131,38 @@ describe("admin route permission contract", () => {
     ["Customer anonymize", anonymizeCustomer, "POST", "/api/admin/customers/c1", undefined, { params: Promise.resolve({ id: "c1" }) }],
     ["Product update", updateProduct, "PATCH", "/api/admin/products/p1", "{}", { params: Promise.resolve({ id: "p1" }) }],
     ["Order status", updateOrderStatus, "POST", "/api/admin/orders/o1/status", "{}", { params: Promise.resolve({ id: "o1" }) }],
+    ["Order note", addOrderNote, "POST", "/api/admin/orders/o1/notes", "{}", { params: Promise.resolve({ id: "o1" }) }],
+    ["Order payment", recordOrderPayment, "POST", "/api/admin/orders/o1/payment", "{}", { params: Promise.resolve({ id: "o1" }) }],
+    ["Order pricing", updateOrderPricing, "PUT", "/api/admin/orders/o1/pricing", "{}", { params: Promise.resolve({ id: "o1" }) }],
+    ["Order delivery exception", addOrderDeliveryException, "POST", "/api/admin/orders/o1/delivery-exception", "{}", { params: Promise.resolve({ id: "o1" }) }],
+    ["Order delete", deleteOrder, "DELETE", "/api/admin/orders/o1", undefined, { params: Promise.resolve({ id: "o1" }) }],
   ])("returns a safe JSON permission error for canonical %s mutations", async (_name, handler, method, path, body, context) => {
     const invoke = handler as (...args: unknown[]) => Promise<Response>;
     const response = await invoke(new Request(`http://localhost${path}`, { method, ...(body === undefined ? {} : { body }) }), ...(context ? [context] : []));
     expect(response.status).toBe(403);
     expect(response.headers.get("content-type")).toContain("application/json");
     expect(await response.json()).toMatchObject({ code: "FORBIDDEN", correlationId: expect.any(String) });
+  });
+
+  it.each([
+    ["Order status", updateOrderStatus, "POST", "/api/admin/orders/o1/status", "{}", "orders.transition"],
+    ["Order note", addOrderNote, "POST", "/api/admin/orders/o1/notes", "{}", "orders.update"],
+    ["Order payment", recordOrderPayment, "POST", "/api/admin/orders/o1/payment", "{}", "orders.payment.write"],
+    ["Order pricing", updateOrderPricing, "PUT", "/api/admin/orders/o1/pricing", "{}", "orders.update"],
+    ["Order delivery exception", addOrderDeliveryException, "POST", "/api/admin/orders/o1/delivery-exception", "{}", "orders.transition"],
+    ["Order delete", deleteOrder, "DELETE", "/api/admin/orders/o1", undefined, "orders.delete"],
+  ])("enforces the documented permission for %s", async (_name, handler, method, path, body, expectedPermission) => {
+    const invoke = handler as (...args: unknown[]) => Promise<Response>;
+    const response = await invoke(
+      new Request(`http://localhost${path}`, { method, ...(body === undefined ? {} : { body }) }),
+      { params: Promise.resolve({ id: "o1" }) },
+    );
+    expect(response.status).toBe(403);
+    expect(hasUserPermission).toHaveBeenLastCalledWith(
+      expect.anything(),
+      expect.objectContaining({ id: "actor-1", shopId: "shop-test" }),
+      expectedPermission,
+    );
   });
 
   it.each([

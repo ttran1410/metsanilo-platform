@@ -6,6 +6,8 @@ import { useRouter } from "next/navigation";
 import { AdminNotice, AdminStatusBadge, useAdminDialogFocus } from "../../presentation";
 import { getLifecycleSteps, isClosedOrderStatus } from "@/domain/order-transitions";
 import { IconCopy } from "../../ui/admin-row-action-menu";
+import type { OrderDetailCapabilities } from "../detail/order-detail-capabilities";
+import { canOpenOrderDetailModal } from "../detail/order-detail-capabilities";
 import { useOrderDeleteActionController } from "../actions/use-order-delete-action-controller";
 import { useOrderDetailActionController, type OrderDetailActionCommand } from "../actions/use-order-detail-action-controller";
 
@@ -92,7 +94,8 @@ function formatSourceLabel(source?: string) {
   }
 }
 
-export function OrderDetailView({ initial, initialNotice = "", canDelete = false }: { initial: Detail; initialNotice?: string; canDelete?: boolean }) {
+export function OrderDetailView({ initial, initialNotice = "", capabilities }: { initial: Detail; initialNotice?: string; capabilities: OrderDetailCapabilities }) {
+  const { canUpdate, canTransition, canRecordPayment, canDelete } = capabilities;
   const router = useRouter();
   const [detail, setDetail] = useState(initial);
   const [message, setMessage] = useState(initialNotice);
@@ -101,7 +104,9 @@ export function OrderDetailView({ initial, initialNotice = "", canDelete = false
   const [pendingDelete, setPendingDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [activeModal, setActiveModal] = useState<null | "pricing" | "payment" | "exception">(null);
-  const financialDialogRef = useAdminDialogFocus(activeModal !== null, () => setActiveModal(null));
+  const isClosed = isClosedOrderStatus(detail.order.status);
+  const activeModalAllowed = activeModal ? canOpenOrderDetailModal(activeModal, capabilities, isClosed) : false;
+  const financialDialogRef = useAdminDialogFocus(activeModal !== null && activeModalAllowed, () => setActiveModal(null));
   const cancelDialogRef = useAdminDialogFocus<HTMLFormElement>(pendingCancel, () => setPendingCancel(false));
   const deleteDialogRef = useAdminDialogFocus(pendingDelete, () => setPendingDelete(false));
   const [recordTab, setRecordTab] = useState<"notes" | "audit">("notes");
@@ -109,7 +114,6 @@ export function OrderDetailView({ initial, initialNotice = "", canDelete = false
   const submitOrderAction = useOrderDetailActionController({ onError: (message) => setModalError(message) });
 
   const lifecycle: string[] = getLifecycleSteps(detail.order.fulfillmentMethod);
-  const isClosed = isClosedOrderStatus(detail.order.status);
   const fbInfo = formatFacebookLink(detail.order.facebookProfile);
 
   useEffect(() => {
@@ -163,6 +167,7 @@ export function OrderDetailView({ initial, initialNotice = "", canDelete = false
   const [submittingAction, setSubmittingAction] = useState(false);
 
   function openModal(kind: null | "pricing" | "payment" | "exception") {
+    if (kind && !canOpenOrderDetailModal(kind, capabilities, isClosed)) return;
     setModalError("");
     setActiveModal(kind);
   }
@@ -240,6 +245,7 @@ export function OrderDetailView({ initial, initialNotice = "", canDelete = false
   }
 
   const primaryAction = getPrimaryNextAction();
+  const showFinancialActions = canRecordPayment || canUpdate || (canTransition && detail.order.fulfillmentMethod === "DELIVERY");
 
   return (
     <div className="order-detail-workspace flex flex-col gap-4 pb-24 md:pb-6">
@@ -273,12 +279,14 @@ export function OrderDetailView({ initial, initialNotice = "", canDelete = false
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <Link
-              className="btn btn-secondary text-xs py-1.5 px-3 font-semibold"
-              href={`/admin/orders/${detail.order.id}/edit?from=${encodeURIComponent(`/admin/orders/${detail.order.id}`)}`}
-            >
-              Edit order ✏️
-            </Link>
+            {canUpdate && (
+              <Link
+                className="btn btn-secondary text-xs py-1.5 px-3 font-semibold"
+                href={`/admin/orders/${detail.order.id}/edit?from=${encodeURIComponent(`/admin/orders/${detail.order.id}`)}`}
+              >
+                Edit order ✏️
+              </Link>
+            )}
 
             {canDelete ? (
               <button
@@ -294,19 +302,20 @@ export function OrderDetailView({ initial, initialNotice = "", canDelete = false
                 type="button"
                 disabled
                 title="🔒 Requires Permanent Delete permission (orders.delete)."
+                aria-label="Delete order unavailable: requires Permanent Delete permission (orders.delete)"
                 className="btn btn-secondary text-xs py-1.5 px-3 text-ink/30 cursor-not-allowed opacity-50 font-bold"
               >
                 🔒 🗑️ Delete
               </button>
             )}
 
-            {primaryAction && (
+            {canTransition && primaryAction && (
               <button className="btn text-xs py-1.5 px-3 font-bold" type="button" onClick={() => void transition(primaryAction.target)}>
                 {primaryAction.label}
               </button>
             )}
 
-            {!isClosed && (
+            {canTransition && !isClosed && (
               <button className="btn btn-danger text-xs py-1.5 px-2.5" type="button" onClick={() => setPendingCancel(true)}>
                 Cancel ✕
               </button>
@@ -553,23 +562,29 @@ export function OrderDetailView({ initial, initialNotice = "", canDelete = false
           </div>
 
           {/* Action Trigger Buttons */}
-          <div className="flex flex-wrap items-center gap-2 pt-1">
-            <button type="button" className="btn text-xs py-1.5 px-3 font-bold shadow-xs" onClick={() => openModal("payment")}>
-              💵 Record Payment
-            </button>
-            {isClosed ? (
-              <span className="text-xs font-semibold text-muted px-1" title="Pricing is locked on completed orders.">🔒 Pricing locked</span>
-            ) : (
-              <button type="button" className="btn btn-secondary text-xs py-1.5 px-3 font-semibold shadow-xs" onClick={() => openModal("pricing")}>
-                ✍️ Adjust Pricing / Fee
-              </button>
-            )}
-            {detail.order.fulfillmentMethod === "DELIVERY" && (
-              <button type="button" className="btn btn-secondary text-xs py-1.5 px-3 font-semibold text-amber-800 shadow-xs" onClick={() => openModal("exception")}>
-                ⚠️ Delivery Exception
-              </button>
-            )}
-          </div>
+          {showFinancialActions && (
+            <div className="flex flex-wrap items-center gap-2 pt-1">
+              {canRecordPayment && (
+                <button type="button" className="btn text-xs py-1.5 px-3 font-bold shadow-xs" onClick={() => openModal("payment")}>
+                  💵 Record Payment
+                </button>
+              )}
+              {canUpdate && (
+                isClosed ? (
+                  <span className="text-xs font-semibold text-muted px-1" title="Pricing is locked on completed orders.">🔒 Pricing locked</span>
+                ) : (
+                  <button type="button" className="btn btn-secondary text-xs py-1.5 px-3 font-semibold shadow-xs" onClick={() => openModal("pricing")}>
+                    ✍️ Adjust Pricing / Fee
+                  </button>
+                )
+              )}
+              {canTransition && detail.order.fulfillmentMethod === "DELIVERY" && (
+                <button type="button" className="btn btn-secondary text-xs py-1.5 px-3 font-semibold text-amber-800 shadow-xs" onClick={() => openModal("exception")}>
+                  ⚠️ Delivery Exception
+                </button>
+              )}
+            </div>
+          )}
         </section>
 
         {/* INTERNAL STAFF NOTES & AUDIT FEED (Lg: 6 cols) */}
@@ -595,12 +610,14 @@ export function OrderDetailView({ initial, initialNotice = "", canDelete = false
 
           {recordTab === "notes" && (
             <div className="flex flex-col gap-3">
-              <form className="flex gap-2 text-xs" onSubmit={(event) => void submitAction(event, "note")}>
-                <input name="body" className="flex-1 min-h-[38px] px-3 py-1.5 text-xs rounded-lg border border-line bg-paper" placeholder="Add staff comment..." required />
-                <button className="btn btn-secondary text-xs py-1 px-3 min-h-[38px] font-bold" type="submit" disabled={submittingAction}>
-                  {submittingAction ? "Adding…" : "Add"}
-                </button>
-              </form>
+              {canUpdate && (
+                <form className="flex gap-2 text-xs" onSubmit={(event) => void submitAction(event, "note")}>
+                  <input name="body" className="flex-1 min-h-[38px] px-3 py-1.5 text-xs rounded-lg border border-line bg-paper" placeholder="Add staff comment..." required />
+                  <button className="btn btn-secondary text-xs py-1 px-3 min-h-[38px] font-bold" type="submit" disabled={submittingAction}>
+                    {submittingAction ? "Adding…" : "Add"}
+                  </button>
+                </form>
+              )}
 
               <div className="max-h-36 overflow-y-auto flex flex-col gap-2 text-xs pr-1">
                 {detail.notes.map((note) => (
@@ -633,7 +650,7 @@ export function OrderDetailView({ initial, initialNotice = "", canDelete = false
       </div>
 
       {/* FINANCIAL MODALS (Record Payment / Adjust Price / Delivery Exception) */}
-      {activeModal && (
+      {activeModal && activeModalAllowed && (
         <div className="admin-dialog-backdrop">
           <div ref={financialDialogRef} className="admin-dialog card max-w-md w-full p-5 flex flex-col gap-4" role="dialog" aria-modal="true" aria-label="Order financial action">
             <div className="flex items-center justify-between border-b border-line pb-2">
@@ -682,13 +699,19 @@ export function OrderDetailView({ initial, initialNotice = "", canDelete = false
                     <p className="leading-relaxed">
                       The delivery fee is not set yet. Please adjust pricing and set the delivery fee before recording payment.
                     </p>
-                    <button
-                      type="button"
-                      className="btn btn-secondary text-xs py-1 px-2.5 font-bold"
-                      onClick={() => setActiveModal("pricing")}
-                    >
-                      ✍️ Set Delivery Fee First
-                    </button>
+                    {canUpdate ? (
+                      <button
+                        type="button"
+                        className="btn btn-secondary text-xs py-1 px-2.5 font-bold"
+                        onClick={() => openModal("pricing")}
+                      >
+                        ✍️ Set Delivery Fee First
+                      </button>
+                    ) : (
+                      <p className="leading-relaxed">
+                        The delivery fee must be set by someone with pricing permission (orders.update) before payment can be recorded.
+                      </p>
+                    )}
                   </div>
                 )}
 
@@ -801,7 +824,7 @@ export function OrderDetailView({ initial, initialNotice = "", canDelete = false
       )}
 
       {/* Cancel Order Dialog */}
-      {pendingCancel && (
+      {canTransition && pendingCancel && (
         <div className="admin-dialog-backdrop">
           <form
             ref={cancelDialogRef} className="admin-dialog card space-y-3 p-5 max-w-md w-full" role="dialog" aria-modal="true" aria-label="Cancel order"
@@ -829,7 +852,7 @@ export function OrderDetailView({ initial, initialNotice = "", canDelete = false
       )}
 
       {/* Delete Order Safe-Guard Dialog */}
-      {pendingDelete && (
+      {canDelete && pendingDelete && (
         <div className="admin-dialog-backdrop">
           <div ref={deleteDialogRef} className="admin-dialog card max-w-md w-full p-5 flex flex-col gap-4" role="alertdialog" aria-modal="true" aria-label="Delete order safeguard">
             <div className="flex items-center gap-2 text-danger border-b border-line pb-2">
@@ -865,7 +888,7 @@ export function OrderDetailView({ initial, initialNotice = "", canDelete = false
       )}
 
       {/* MOBILE STICKY BOTTOM ACTION FOOTER */}
-      {primaryAction && (
+      {canTransition && primaryAction && (
         <div className="fixed bottom-0 left-0 right-0 z-30 border-t border-line bg-paper/95 backdrop-blur-md p-3.5 shadow-lg md:hidden">
           <div className="flex items-center justify-between gap-3 shell">
             <div>
