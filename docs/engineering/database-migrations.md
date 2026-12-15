@@ -48,6 +48,21 @@ For a migration that changes existing data, also copy representative sanitized f
 
 ## Prepare a production migration
 
+Database preflight and migration commands validate database URL, token, and an
+explicit production shop ID through `validateDatabaseEnvironment`. They do not
+start Better Auth or require its signing secret. Web runtime validation remains
+separate and must still pass in the deployed application. Vercel environment
+downloads redact sensitive variables; provide a scoped operator database token
+through the process environment rather than treating redacted placeholders as
+credentials. Never substitute or rotate the web signing secret for a migration.
+Remote database operations require explicit production mode (`RELEASE_PREFLIGHT=true`
+or `NODE_ENV=production`); outside that mode only `file:` databases are accepted.
+Known redacted token placeholders are rejected. Preflight reports sanitized
+failure guidance rather than printing database driver exceptions.
+The non-routine `db:release` command checks the production web runtime first,
+then passes `RELEASE_PREFLIGHT=true` to its migration and seed children. It
+also runs seed, so use it only for explicitly reviewed provisioning/reseed work.
+
 1. Authenticate and resolve the target without exposing tokens:
 
    ```bash

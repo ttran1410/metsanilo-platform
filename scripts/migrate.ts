@@ -1,9 +1,9 @@
 import { createClient } from "@libsql/client";
 import { drizzle } from "drizzle-orm/libsql";
 import { migrate } from "drizzle-orm/libsql/migrator";
-import { validateRuntimeEnvironment } from "../src/lib/env";
+import { validateDatabaseEnvironment } from "../src/lib/env";
 
-const preflight = validateRuntimeEnvironment({ production: process.env.NODE_ENV === "production" || process.env.RELEASE_PREFLIGHT === "true" });
+const preflight = validateDatabaseEnvironment({ production: process.env.NODE_ENV === "production" || process.env.RELEASE_PREFLIGHT === "true" });
 if (!preflight.ok) {
   throw new Error(`Environment preflight failed: ${preflight.errors.join("; ")}`);
 }

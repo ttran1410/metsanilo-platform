@@ -17,6 +17,37 @@ const envSchema = z.object({
 
 export type AppEnv = z.infer<typeof envSchema>;
 
+const databaseEnvSchema = envSchema.pick({ TURSO_DATABASE_URL: true, TURSO_AUTH_TOKEN: true, SHOP_ID: true });
+
+/** Database operator commands do not start Better Auth or require its signing secret. */
+export function validateDatabaseEnvironment(options?: { production?: boolean }) {
+  const production = options?.production ?? process.env.NODE_ENV === "production";
+  const parsed = databaseEnvSchema.safeParse(process.env);
+  if (!parsed.success) {
+    return { ok: false as const, errors: parsed.error.issues.map((issue) => issue.path.join(".") || "environment") };
+  }
+  const config = parsed.data;
+  const errors: string[] = [];
+  if (!production && !config.TURSO_DATABASE_URL.startsWith("file:")) {
+    errors.push("Remote database operations require production mode (RELEASE_PREFLIGHT=true or NODE_ENV=production)");
+  }
+  const token = config.TURSO_AUTH_TOKEN?.trim();
+  if (token && /^(?:\[?redacted\]?|\[?sensitive\]?|\*+|<redacted>)$/i.test(token)) {
+    errors.push("TURSO_AUTH_TOKEN must not be a redacted placeholder");
+  }
+  if (production) {
+    let remote = false;
+    try {
+      const url = new URL(config.TURSO_DATABASE_URL);
+      remote = ["libsql:", "https:"].includes(url.protocol) && Boolean(url.hostname) && !url.username && !url.password;
+    } catch { /* Invalid URLs fail closed. */ }
+    if (!remote) errors.push("TURSO_DATABASE_URL must be a remote Turso URL");
+    if (!config.TURSO_AUTH_TOKEN?.trim()) errors.push("TURSO_AUTH_TOKEN is required");
+    if (!process.env.SHOP_ID?.trim()) errors.push("SHOP_ID must be explicit in production");
+  }
+  return errors.length ? { ok: false as const, errors } : { ok: true as const, config };
+}
+
 let cached: AppEnv | undefined;
 
 export function env(): AppEnv {
