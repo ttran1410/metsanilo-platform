@@ -37,7 +37,7 @@ export async function setPaymentMethod(
   method: PaymentMethod,
   enabled: boolean,
   actor: string,
-  extra?: { instructionsFi?: string; instructionsEn?: string; merchantDetailsJson?: string },
+  extra?: { instructionsFi?: string | null; instructionsEn?: string | null; merchantDetailsJson?: string | null },
 ) {
   if (!enabled) {
     const active = (await listPaymentMethods(database)).filter((row) => row.enabled && row.method !== method);

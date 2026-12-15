@@ -68,6 +68,7 @@ type MediaItem = {
 };
 
 type Section = "identity" | "fulfillment" | "payments" | "channels" | "storefront" | "themes" | "danger";
+type LoadErrorKey = "identity" | "fulfillment" | "payments" | "channels" | "logo" | "favicon" | "hero" | "how-it-works" | "about-us";
 
 function ImageDropzone({
   label,
@@ -181,7 +182,7 @@ function ImageDropzone({
   );
 }
 
-export function OperationsSettings({ canManageSettings, canManageTheme }: { canManageSettings: boolean; canManageTheme: boolean }) {
+export function OperationsSettings({ canManageSettings, canManageFulfillment, canManageSources, canManageMedia, canManageTheme }: { canManageSettings: boolean; canManageFulfillment: boolean; canManageSources: boolean; canManageMedia: boolean; canManageTheme: boolean }) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const [activeSection, setActiveSection] = useState<Section>(() => parseSettingsUrlState(searchParams));
@@ -213,6 +214,7 @@ export function OperationsSettings({ canManageSettings, canManageTheme }: { canM
   const [methods, setMethods] = useState<Method[]>([]);
   const [sources, setSources] = useState<Source[]>([]);
   const [locations, setLocations] = useState<Location[]>([]);
+  const [loadErrors, setLoadErrors] = useState<Partial<Record<LoadErrorKey, string>>>({});
 
   // Page Media Assets
   const [logoMedia, setLogoMedia] = useState<MediaItem[]>([]);
@@ -232,6 +234,25 @@ export function OperationsSettings({ canManageSettings, canManageTheme }: { canM
     setTone(nextTone);
   };
 
+  async function loadSettingsData<T>(key: LoadErrorKey, load: () => Promise<T>, setter: (value: T) => void) {
+    try {
+      setter(await load());
+      setLoadErrors((errors) => {
+        if (!errors[key]) return errors;
+        const next = { ...errors };
+        delete next[key];
+        return next;
+      });
+    } catch (error) {
+      setLoadErrors((errors) => ({ ...errors, [key]: error instanceof Error ? error.message : "Settings unavailable" }));
+    }
+  }
+
+  function loadError(key: LoadErrorKey) {
+    const error = loadErrors[key];
+    return error ? <AdminNotice tone="error" live>{error}</AdminNotice> : null;
+  }
+
   async function request(url: string, options?: RequestInit) {
     const response = await fetch(url, options);
     const body = await response.json();
@@ -239,44 +260,33 @@ export function OperationsSettings({ canManageSettings, canManageTheme }: { canM
     return body.data;
   }
 
-  async function loadPageMedia(pageKey: string, setter: (items: MediaItem[]) => void) {
-    try {
-      const items = await request(`/api/admin/media?pageKey=${pageKey}`);
-      setter(items);
-    } catch {
-      setter([]);
-    }
+  async function loadPageMedia(pageKey: "logo" | "favicon" | "hero" | "how-it-works" | "about-us", setter: (items: MediaItem[]) => void) {
+    await loadSettingsData(pageKey, () => request(`/api/admin/media?pageKey=${pageKey}`), setter);
   }
 
   async function loadAll() {
-    try {
-      const [methodsData, contactData, sourceData, locationData] = await Promise.all([
-        request("/api/admin/payment-methods"),
-        request("/api/admin/contact"),
-        getAdminOrderSources(),
-        request("/api/admin/fulfillment-locations"),
-      ]);
-
-      setMethods(methodsData);
-      setShopData(contactData);
-      if (sourceData) setSources(sourceData);
-      setLocations(locationData);
-
-      void loadPageMedia("logo", setLogoMedia);
-      void loadPageMedia("favicon", setFaviconMedia);
-      void loadPageMedia("hero", setHeroMedia);
-      void loadPageMedia("how-it-works", setHowMedia);
-      void loadPageMedia("about-us", setAboutMedia);
-
-      setShopDirty(false);
-    } catch (error) {
-      feedback(error instanceof Error ? error.message : "Settings unavailable", "error");
-    }
+    await Promise.all([
+      loadSettingsData("payments", () => request("/api/admin/payment-methods"), setMethods),
+      loadSettingsData("identity", () => request("/api/admin/contact"), (data) => {
+        setShopData(data);
+        setShopDirty(false);
+      }),
+      loadSettingsData("channels", async () => {
+        const data = await getAdminOrderSources();
+        if (!data) throw new Error("Order channels could not be loaded.");
+        return data;
+      }, setSources),
+      loadSettingsData("fulfillment", () => request("/api/admin/fulfillment-locations"), setLocations),
+      loadPageMedia("logo", setLogoMedia),
+      loadPageMedia("favicon", setFaviconMedia),
+      loadPageMedia("hero", setHeroMedia),
+      loadPageMedia("how-it-works", setHowMedia),
+      loadPageMedia("about-us", setAboutMedia),
+    ]);
   }
 
   useEffect(() => {
     // Load all settings once after the client workspace mounts.
-    // eslint-disable-next-line react-hooks/set-state-in-effect
     void loadAll();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -474,6 +484,7 @@ export function OperationsSettings({ canManageSettings, canManageTheme }: { canM
     { id: "themes", label: "Frontstore themes", icon: Palette, desc: "Draft, preview and publish" },
     { id: "danger", label: "System & safety", icon: ShieldAlert, desc: "Emergency intake controls" },
   ];
+  const canManageAnySettings = canManageSettings || canManageFulfillment || canManageSources || canManageMedia || canManageTheme;
 
   return (
     <section className="admin-settings-workspace shell pb-20 flex flex-col gap-5">
@@ -494,9 +505,9 @@ export function OperationsSettings({ canManageSettings, canManageTheme }: { canM
       </div>
 
       {message && <AdminNotice tone={tone} live>{message}</AdminNotice>}
-      {!canManageSettings && (
+      {!canManageAnySettings && (
         <AdminNotice tone="success" live>
-          Read-only access. An administrator or manager must change operational settings.
+          Read-only access. You do not have permission to change any Settings section.
         </AdminNotice>
       )}
 
@@ -527,6 +538,7 @@ export function OperationsSettings({ canManageSettings, canManageTheme }: { canM
       <main className="flex flex-col gap-6">
         {activeSection === "identity" && (
           <div className="flex flex-col gap-6">
+            {loadError("identity")}
             <form
               className="card p-5 grid gap-4 border border-line"
               onSubmit={(e) => void saveShopIdentity(e)}
@@ -648,6 +660,9 @@ export function OperationsSettings({ canManageSettings, canManageTheme }: { canM
                 </div>
               </div>
 
+              {loadError("logo")}
+              {loadError("favicon")}
+
               <div className="grid gap-4 md:grid-cols-2">
                 <ImageDropzone
                   label="Brand Header Logo"
@@ -657,7 +672,7 @@ export function OperationsSettings({ canManageSettings, canManageTheme }: { canM
                   onUpload={(file, altFi, altEn) => handleMediaUpload("logo", file, altFi, altEn)}
                   onRemove={logoMedia[0] ? () => deleteMediaAttachmentItem(logoMedia[0].attachmentId!, "logo") : undefined}
                   isUploading={uploadingPageKey === "logo"}
-                  disabled={!canManageSettings}
+                  disabled={!canManageMedia}
                 />
 
                 <ImageDropzone
@@ -668,7 +683,7 @@ export function OperationsSettings({ canManageSettings, canManageTheme }: { canM
                   onUpload={(file, altFi, altEn) => handleMediaUpload("favicon", file, altFi, altEn)}
                   onRemove={faviconMedia[0] ? () => deleteMediaAttachmentItem(faviconMedia[0].attachmentId!, "favicon") : undefined}
                   isUploading={uploadingPageKey === "favicon"}
-                  disabled={!canManageSettings}
+                  disabled={!canManageMedia}
                 />
               </div>
             </div>
@@ -685,6 +700,8 @@ export function OperationsSettings({ canManageSettings, canManageTheme }: { canM
               </p>
               </div>
             </div>
+
+            {loadError("fulfillment")}
 
             <div className="flex flex-col gap-4">
               {locations.map((loc) => (
@@ -714,7 +731,7 @@ export function OperationsSettings({ canManageSettings, canManageTheme }: { canM
                         Preview on Maps <ExternalLink aria-hidden="true" />
                       </a>
 
-                      {!loc.isDefault && canManageSettings && (
+                      {!loc.isDefault && canManageFulfillment && (
                         <button
                           type="button"
                           className="btn btn-secondary text-xs text-danger py-1 px-2 font-bold"
@@ -727,14 +744,14 @@ export function OperationsSettings({ canManageSettings, canManageTheme }: { canM
                   </div>
 
                   <div className="grid gap-2 md:grid-cols-3">
-                    <select name="type" defaultValue={loc.type} disabled={!canManageSettings} className="text-xs">
+                    <select name="type" defaultValue={loc.type} disabled={!canManageFulfillment} className="text-xs">
                       <option value="PICKUP">Pickup Location</option>
                       <option value="DELIVERY_ORIGIN">Delivery Origin</option>
                     </select>
                     <input
                       name="nameFi"
                       defaultValue={loc.nameFi}
-                      disabled={!canManageSettings}
+                      disabled={!canManageFulfillment}
                       placeholder="Finnish Name"
                       required
                       className="text-xs"
@@ -742,7 +759,7 @@ export function OperationsSettings({ canManageSettings, canManageTheme }: { canM
                     <input
                       name="nameEn"
                       defaultValue={loc.nameEn}
-                      disabled={!canManageSettings}
+                      disabled={!canManageFulfillment}
                       placeholder="English Name"
                       required
                       className="text-xs"
@@ -752,7 +769,7 @@ export function OperationsSettings({ canManageSettings, canManageTheme }: { canM
                   <input
                     name="address"
                     defaultValue={loc.address}
-                    disabled={!canManageSettings}
+                    disabled={!canManageFulfillment}
                     placeholder="Street Address & City"
                     required
                     className="text-xs"
@@ -762,14 +779,14 @@ export function OperationsSettings({ canManageSettings, canManageTheme }: { canM
                     <input
                       name="instructionsFi"
                       defaultValue={loc.instructionsFi}
-                      disabled={!canManageSettings}
+                      disabled={!canManageFulfillment}
                       placeholder="Finnish Pickup Instructions (e.g. Aja K1-tasolle...)"
                       className="text-xs"
                     />
                     <input
                       name="instructionsEn"
                       defaultValue={loc.instructionsEn}
-                      disabled={!canManageSettings}
+                      disabled={!canManageFulfillment}
                       placeholder="English Pickup Instructions (e.g. Drive to level K1...)"
                       className="text-xs"
                     />
@@ -778,15 +795,15 @@ export function OperationsSettings({ canManageSettings, canManageTheme }: { canM
                   <div className="flex items-center justify-between pt-2">
                     <div className="flex items-center gap-4 text-xs font-medium text-ink">
                       <label className="flex items-center gap-1.5">
-                        <input name="active" type="checkbox" defaultChecked={loc.active} disabled={!canManageSettings} />
+                        <input name="active" type="checkbox" defaultChecked={loc.active} disabled={!canManageFulfillment} />
                         Active
                       </label>
                       <label className="flex items-center gap-1.5">
-                        <input name="isDefault" type="checkbox" defaultChecked={loc.isDefault} disabled={!canManageSettings} />
+                        <input name="isDefault" type="checkbox" defaultChecked={loc.isDefault} disabled={!canManageFulfillment} />
                         Set as Default for this Type
                       </label>
                     </div>
-                    {canManageSettings && (
+                    {canManageFulfillment && (
                       <button type="submit" className="btn text-xs font-bold">
                         Save Location
                       </button>
@@ -796,7 +813,7 @@ export function OperationsSettings({ canManageSettings, canManageTheme }: { canM
               ))}
             </div>
 
-            {canManageSettings && (
+            {canManageFulfillment && (
               <form className="rounded-xl border border-dashed border-line p-4 flex flex-col gap-3 mt-2" onSubmit={(e) => void addLocation(e)}>
                 <h4 className="font-bold text-xs text-ink uppercase tracking-wider"><Plus aria-hidden="true" /> Add fulfilment location</h4>
                 <div className="grid gap-2 md:grid-cols-4">
@@ -837,6 +854,8 @@ export function OperationsSettings({ canManageSettings, canManageTheme }: { canM
               </p>
               </div>
             </div>
+
+            {loadError("payments")}
 
             <div className="flex flex-col gap-4">
               {methods.map((method) => {
@@ -938,6 +957,8 @@ export function OperationsSettings({ canManageSettings, canManageTheme }: { canM
               </div>
             </div>
 
+            {loadError("channels")}
+
             <div className="flex flex-col gap-3">
               {sources.map((source) => {
                 const isCoreChannel = ["WEBSITE", "MANUAL", "HISTORICAL"].includes(source.key);
@@ -949,28 +970,28 @@ export function OperationsSettings({ canManageSettings, canManageTheme }: { canM
                     onSubmit={(e) => void saveSource(e, source)}
                   >
                     <div className="flex items-center gap-1.5 min-w-0">
-                      <input name="key" defaultValue={source.key} disabled={!canManageSettings || isCoreChannel} required className="text-xs font-mono font-bold" />
+                      <input name="key" defaultValue={source.key} disabled={!canManageSources || isCoreChannel} required className="text-xs font-mono font-bold" />
                       {isCoreChannel && (
                         <span title="System core channel" className="settings-lock-icon"><LockKeyhole aria-hidden="true" /></span>
                       )}
                     </div>
 
-                    <input name="labelFi" defaultValue={source.labelFi} disabled={!canManageSettings} required className="text-xs" />
-                    <input name="labelEn" defaultValue={source.labelEn} disabled={!canManageSettings} required className="text-xs" />
-                    <input name="sortOrder" type="number" min="0" defaultValue={source.sortOrder} disabled={!canManageSettings} className="text-xs" />
+                    <input name="labelFi" defaultValue={source.labelFi} disabled={!canManageSources} required className="text-xs" />
+                    <input name="labelEn" defaultValue={source.labelEn} disabled={!canManageSources} required className="text-xs" />
+                    <input name="sortOrder" type="number" min="0" defaultValue={source.sortOrder} disabled={!canManageSources} className="text-xs" />
 
                     <label className="flex items-center gap-1.5 text-xs font-semibold">
-                      <input name="active" type="checkbox" defaultChecked={source.active} disabled={!canManageSettings} />
+                      <input name="active" type="checkbox" defaultChecked={source.active} disabled={!canManageSources} />
                       Active
                     </label>
 
                     <div className="flex items-center justify-end gap-2">
-                      {canManageSettings && (
+                      {canManageSources && (
                         <button type="submit" className="btn btn-secondary text-xs font-bold">
                           Save
                         </button>
                       )}
-                      {!isCoreChannel && canManageSettings && (
+                      {!isCoreChannel && canManageSources && (
                         <button
                           type="button"
                           className="btn btn-secondary text-xs text-danger font-bold py-1 px-2"
@@ -985,7 +1006,7 @@ export function OperationsSettings({ canManageSettings, canManageTheme }: { canM
               })}
             </div>
 
-            {canManageSettings && (
+            {canManageSources && (
               <form className="rounded-xl border border-dashed border-line p-4 flex flex-col gap-3 mt-2" onSubmit={(e) => void addSource(e)}>
                 <h4 className="font-bold text-xs text-ink uppercase tracking-wider"><Plus aria-hidden="true" /> Add custom order channel</h4>
                 <div className="grid gap-2 md:grid-cols-4">
@@ -1003,6 +1024,7 @@ export function OperationsSettings({ canManageSettings, canManageTheme }: { canM
 
         {activeSection === "storefront" && (
           <div className="flex flex-col gap-6">
+            {loadError("identity")}
             <form
               className="card p-5 flex flex-col gap-4 border border-line"
               onSubmit={(e) => void saveShopIdentity(e)}
@@ -1080,6 +1102,10 @@ export function OperationsSettings({ canManageSettings, canManageTheme }: { canM
                 </div>
               </div>
 
+              {loadError("hero")}
+              {loadError("how-it-works")}
+              {loadError("about-us")}
+
               <ImageDropzone
                 label="Homepage Hero Banner"
                 description="Hero banner image for storefront homepage."
@@ -1088,7 +1114,7 @@ export function OperationsSettings({ canManageSettings, canManageTheme }: { canM
                 onUpload={(file, altFi, altEn) => handleMediaUpload("hero", file, altFi, altEn)}
                 onRemove={heroMedia[0] ? () => deleteMediaAttachmentItem(heroMedia[0].attachmentId!, "hero") : undefined}
                 isUploading={uploadingPageKey === "hero"}
-                disabled={!canManageSettings}
+                disabled={!canManageMedia}
               />
 
               <ImageDropzone
@@ -1099,7 +1125,7 @@ export function OperationsSettings({ canManageSettings, canManageTheme }: { canM
                 onUpload={(file, altFi, altEn) => handleMediaUpload("how-it-works", file, altFi, altEn)}
                 onRemove={howMedia[0] ? () => deleteMediaAttachmentItem(howMedia[0].attachmentId!, "how-it-works") : undefined}
                 isUploading={uploadingPageKey === "how-it-works"}
-                disabled={!canManageSettings}
+                disabled={!canManageMedia}
               />
 
               <ImageDropzone
@@ -1110,7 +1136,7 @@ export function OperationsSettings({ canManageSettings, canManageTheme }: { canM
                 onUpload={(file, altFi, altEn) => handleMediaUpload("about-us", file, altFi, altEn)}
                 onRemove={aboutMedia[0] ? () => deleteMediaAttachmentItem(aboutMedia[0].attachmentId!, "about-us") : undefined}
                 isUploading={uploadingPageKey === "about-us"}
-                disabled={!canManageSettings}
+                disabled={!canManageMedia}
               />
             </div>
           </div>

@@ -8,7 +8,7 @@ const IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp", "image/svg
 
 export async function GET(request: Request) {
   return executeAdminRoute(request, {
-    permission: "media.write",
+    permission: "media.read",
     parse: async () => new URL(request.url).searchParams,
     run: async (searchParams, { database, context: { actor, shop } }) => {
       const productId = searchParams.get("productId");
