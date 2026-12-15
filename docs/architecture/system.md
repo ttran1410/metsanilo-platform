@@ -68,6 +68,8 @@ The storefront is server-rendered through localized App Router pages, with clien
 
 Admin navigation is permission-aware, but server authorization remains authoritative. URL state and list-query parsing are explicit in `src/lib/admin-list-query.ts` and feature `url-state.ts` modules. No global client state library is evidenced in `package.json`; local React state, URL state, server queries, feature controllers, and small feature/request caches are the current patterns. Preserve feature locality before considering repository-wide client state.
 
+The admin order list accepts `FULFILLED` as a read-only status-filter alias for `PICKED_UP` and `DELIVERED`, and `READY_STAGE` for `READY` and `OUT_FOR_DELIVERY`; all other status values remain exact filters. The domain applies these predicates before both SQL pagination and the filtered-list total, and the same membership applies to triage/unpaid lists. These aliases do not change persisted statuses or order transitions; quick-view badge counts from `/api/admin/orders/counts` remain independent of the selected list filter.
+
 Admin command search requests a fresh, shop-scoped order search through `/api/admin/orders/command-search`. The route enforces `orders.read` and returns at most ten minimal order records; the client cancels superseded requests and refreshes after order mutation events.
 
 ## Backend and data flow
