@@ -12,6 +12,8 @@ import { matchesAdminOrderStatusFilter } from "./admin-order-status-filter";
 import { paged, type AdminListQuery } from "@/lib/admin-list-query";
 import { getOrderTriageReasons, helsinkiDate, TRIAGE_CLOSED_STATUSES, TRIAGE_EXCEPTION_STATUSES, TRIAGE_NEW_MINUTES, TRIAGE_PAYMENT_STATUSES } from "./order-triage";
 import { todayInTimezone } from "@/lib/format";
+import { DEFAULT_ADMIN_ORDERS_SORT, type AdminOrdersSort } from "@/lib/admin-orders-query";
+import { sortAdminOrders } from "./admin-order-sort";
 
 export type AdminOrdersQueryFilters = { status?: string; fulfillmentMethod?: string; productId?: string; seasonId?: string; archived?: boolean; historicalEntry?: boolean; source?: string; from?: string; to?: string; triage?: boolean; unpaid?: boolean };
 
@@ -105,9 +107,10 @@ export async function getAdminOrderCommands(database: Database, context: AdminAc
   return searchOrderCommands(database, context.shop.id, query);
 }
 
-export async function getAdminOrders(database: Database, context: AdminActionContext, query?: { list?: AdminListQuery; filters?: AdminOrdersQueryFilters }) {
+export async function getAdminOrders(database: Database, context: AdminActionContext, query?: { list?: AdminListQuery; sort?: AdminOrdersSort; filters?: AdminOrdersQueryFilters }) {
   assertAdminActionContext(context);
   if (query?.list) {
+    const sort = query.sort ?? DEFAULT_ADMIN_ORDERS_SORT;
     if (query.filters?.triage || query.filters?.unpaid) {
       const all = await listManagerOrdersWithPaymentSummary(database);
       const filtered = all.filter((order) => {
@@ -123,10 +126,11 @@ export async function getAdminOrders(database: Database, context: AdminActionCon
         if (query.filters?.archived !== undefined && Boolean(order.archived) !== query.filters.archived) return false;
         return true;
       });
-      const result = paged(filtered.slice(query.list.offset, query.list.offset + query.list.pageSize), filtered.length, query.list);
+      const sorted = sortAdminOrders(filtered, sort, Boolean(query.filters?.triage));
+      const result = paged(sorted.slice(query.list.offset, query.list.offset + query.list.pageSize), filtered.length, query.list);
       return result;
     }
-    const result = await searchManagerOrders(database, query.list, query.filters);
+    const result = await searchManagerOrders(database, query.list, query.filters, sort);
     return result;
   }
   return listManagerOrdersWithPaymentSummary(database);

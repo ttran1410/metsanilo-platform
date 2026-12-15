@@ -4,7 +4,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Download, Filter } from "lucide-react";
 import { AdminSearchField } from "../../ui/admin-search-field";
-import { getOrderTriageReasons, orderTriageScore } from "@/domain/order-triage";
+import { getOrderTriageReasons } from "@/domain/order-triage";
+import { sortAdminOrders } from "@/domain/admin-order-sort";
 import { matchesAdminOrderStatusFilter } from "@/domain/admin-order-status-filter";
 import { getLegalOrderTransitions, type OrderStatus } from "@/domain/order-transitions";
 import { AdminNotice, AdminPageHeader } from "../../presentation";
@@ -150,6 +151,7 @@ export function OrdersListing({
   const [sortDirection, setSortDirection] = useState<"asc" | "desc">("desc");
 
   function handleHeaderSort(field: OrdersSortField) {
+    setPage(1);
     if (sortField === field) {
       setSortDirection((prev) => (prev === "asc" ? "desc" : "asc"));
     } else {
@@ -172,7 +174,7 @@ export function OrdersListing({
   const [inspectingId, setInspectingId] = useState<string | null>(null);
   const ordersRequestRef = useRef<AbortController | null>(null);
   const hasLoadedOrdersRef = useRef(!loadInitialFromApi || Boolean(initialOrders?.length));
-  const ordersFilterKey = `${search}|${from}|${to}|${method}|${status}|${source}|${entryType}|${view}|${archiveScope}`;
+  const ordersFilterKey = `${search}|${from}|${to}|${method}|${status}|${source}|${entryType}|${view}|${archiveScope}|${sortField}|${sortDirection}`;
   const lastOrdersFilterKeyRef = useRef(ordersFilterKey);
   const lastUrlSearchRef = useRef(parsedUrlState.query);
   const [serverTotal, setServerTotal] = useState<number | null>(null);
@@ -187,6 +189,16 @@ export function OrdersListing({
     lastUrlSearchRef.current = parsedUrlState.query;
     setSearch(parsedUrlState.query);
   }, [parsedUrlState.query]);
+
+  useEffect(() => {
+    function resetSortOnHistoryNavigation() {
+      setSortField("fulfillment");
+      setSortDirection("desc");
+      setPage(1);
+    }
+    window.addEventListener("popstate", resetSortOnHistoryNavigation);
+    return () => window.removeEventListener("popstate", resetSortOnHistoryNavigation);
+  }, []);
 
   useEffect(() => {
     if (!initialCreatedId || !rows.some((order) => order.id === initialCreatedId)) return;
@@ -223,7 +235,6 @@ export function OrdersListing({
 
   useEffect(() => {
     // Reset pagination after a filter changes; this state sync is intentional.
-    // eslint-disable-next-line react-hooks/set-state-in-effect
     setPage(1);
   }, [search, from, to, method, status, source, entryType, view, archiveScope]);
 
@@ -234,7 +245,7 @@ export function OrdersListing({
     ordersRequestRef.current = controller;
     if (!hasLoadedOrdersRef.current) setLoading(true);
     try {
-      const params = new URLSearchParams({ q: search.trim(), page: String(page), pageSize: String(limit) });
+      const params = new URLSearchParams({ q: search.trim(), page: String(page), pageSize: String(limit), sort: sortField, direction: sortDirection });
       if (view === "TRIAGE") params.set("triage", "true");
       if (view === "UNPAID") params.set("unpaid", "true");
       if (status !== "ALL") params.set("status", status);
@@ -260,7 +271,7 @@ export function OrdersListing({
     } finally {
       if (!controller.signal.aborted) setLoading(false);
     }
-  }, [archiveScope, entryType, from, limit, method, page, search, source, status, to, view]);
+  }, [archiveScope, entryType, from, limit, method, page, search, setError, setNotice, sortDirection, sortField, source, status, to, view]);
 
   useEffect(() => () => ordersRequestRef.current?.abort(), []);
 
@@ -515,32 +526,9 @@ export function OrdersListing({
   }, [rows, search, from, to, method, status, source, entryType, view, archiveScope, matchesQuickView]);
 
   const sortedRows = useMemo(() => {
-    if (view === "TRIAGE") {
-      return [...filtered].sort((a, b) => orderTriageScore(b) - orderTriageScore(a));
-    }
-    const list = [...filtered];
-    list.sort((a, b) => {
-      let cmp = 0;
-      if (sortField === "ref") {
-        cmp = a.publicReference.localeCompare(b.publicReference);
-      } else if (sortField === "customer") {
-        cmp = a.customerName.localeCompare(b.customerName);
-      } else if (sortField === "fulfillment") {
-        cmp = (a.fulfillmentDate || "").localeCompare(b.fulfillmentDate || "");
-      } else if (sortField === "source") {
-        cmp = (a.orderSource || "").localeCompare(b.orderSource || "");
-      } else if (sortField === "payment") {
-        cmp = (a.paymentStatus || "").localeCompare(b.paymentStatus || "");
-      } else if (sortField === "status") {
-        cmp = a.status.localeCompare(b.status);
-      }
-      if (cmp === 0) {
-        cmp = b.createdAt.localeCompare(a.createdAt);
-      }
-      return sortDirection === "asc" ? cmp : -cmp;
-    });
-    return list;
-  }, [filtered, view, sortField, sortDirection]);
+    if (serverTotal !== null) return filtered;
+    return sortAdminOrders(filtered, { field: sortField, direction: sortDirection }, view === "TRIAGE");
+  }, [filtered, serverTotal, sortField, sortDirection, view]);
 
   const visibleRows = useMemo(() => {
     const start = (page - 1) * limit;
@@ -628,6 +616,7 @@ export function OrdersListing({
               );
             })}
           </div>
+          {view === "TRIAGE" && <p className="muted text-xs">Urgency first — the selected column breaks ties.</p>}
           {loadInitialFromApi && countsStatus === "error" && <p className="muted" role="status">Queue counts unavailable. <button className="btn btn-secondary" type="button" onClick={() => window.dispatchEvent(new Event("metsanilo:orders-refreshed"))}>Retry counts</button></p>}
 
           {/* PRIMARY FILTER BAR WITH DATE PRESETS & ADVANCED FILTERS TOGGLE */}
