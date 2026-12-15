@@ -13,7 +13,7 @@ import { paged, type AdminListQuery } from "@/lib/admin-list-query";
 import { getOrderTriageReasons, helsinkiDate, TRIAGE_CLOSED_STATUSES, TRIAGE_EXCEPTION_STATUSES, TRIAGE_NEW_MINUTES, TRIAGE_PAYMENT_STATUSES } from "./order-triage";
 import { todayInTimezone } from "@/lib/format";
 import { DEFAULT_ADMIN_ORDERS_SORT, type AdminOrdersSort } from "@/lib/admin-orders-query";
-import { sortAdminOrders } from "./admin-order-sort";
+import { loadAdminOrderSourceSortOrder, sortAdminOrders } from "./admin-order-sort";
 
 export type AdminOrdersQueryFilters = { status?: string; fulfillmentMethod?: string; productId?: string; seasonId?: string; archived?: boolean; historicalEntry?: boolean; source?: string; from?: string; to?: string; triage?: boolean; unpaid?: boolean };
 
@@ -126,7 +126,10 @@ export async function getAdminOrders(database: Database, context: AdminActionCon
         if (query.filters?.archived !== undefined && Boolean(order.archived) !== query.filters.archived) return false;
         return true;
       });
-      const sorted = sortAdminOrders(filtered, sort, Boolean(query.filters?.triage));
+      const sourceSortOrderByKey = sort.field === "fulfillment"
+        ? await loadAdminOrderSourceSortOrder(database, context.shop.id)
+        : undefined;
+      const sorted = sortAdminOrders(filtered, sort, Boolean(query.filters?.triage), sourceSortOrderByKey);
       const result = paged(sorted.slice(query.list.offset, query.list.offset + query.list.pageSize), filtered.length, query.list);
       return result;
     }
