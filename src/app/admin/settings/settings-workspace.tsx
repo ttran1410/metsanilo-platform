@@ -10,6 +10,7 @@ import { StorefrontThemeManager } from "./storefront-theme-manager";
 import { SettingsSectionTabs } from "./settings-section-tabs";
 import { parseSettingsUrlState, serializeSettingsUrlState } from "./url-state";
 import { getAdminOrderSources } from "../shared/reference-data-cache";
+import { loadSettingsData, type SettingsLoadErrorKey } from "./settings-loaders";
 
 type Method = {
   id?: string;
@@ -68,7 +69,6 @@ type MediaItem = {
 };
 
 type Section = "identity" | "fulfillment" | "payments" | "channels" | "storefront" | "themes" | "danger";
-type LoadErrorKey = "identity" | "fulfillment" | "payments" | "channels" | "logo" | "favicon" | "hero" | "how-it-works" | "about-us";
 
 function ImageDropzone({
   label,
@@ -214,7 +214,7 @@ export function OperationsSettings({ canManageSettings, canManageFulfillment, ca
   const [methods, setMethods] = useState<Method[]>([]);
   const [sources, setSources] = useState<Source[]>([]);
   const [locations, setLocations] = useState<Location[]>([]);
-  const [loadErrors, setLoadErrors] = useState<Partial<Record<LoadErrorKey, string>>>({});
+  const [loadErrors, setLoadErrors] = useState<Partial<Record<SettingsLoadErrorKey, string>>>({});
 
   // Page Media Assets
   const [logoMedia, setLogoMedia] = useState<MediaItem[]>([]);
@@ -234,21 +234,7 @@ export function OperationsSettings({ canManageSettings, canManageFulfillment, ca
     setTone(nextTone);
   };
 
-  async function loadSettingsData<T>(key: LoadErrorKey, load: () => Promise<T>, setter: (value: T) => void) {
-    try {
-      setter(await load());
-      setLoadErrors((errors) => {
-        if (!errors[key]) return errors;
-        const next = { ...errors };
-        delete next[key];
-        return next;
-      });
-    } catch (error) {
-      setLoadErrors((errors) => ({ ...errors, [key]: error instanceof Error ? error.message : "Settings unavailable" }));
-    }
-  }
-
-  function loadError(key: LoadErrorKey) {
+  function loadError(key: SettingsLoadErrorKey) {
     const error = loadErrors[key];
     return error ? <AdminNotice tone="error" live>{error}</AdminNotice> : null;
   }
@@ -261,22 +247,22 @@ export function OperationsSettings({ canManageSettings, canManageFulfillment, ca
   }
 
   async function loadPageMedia(pageKey: "logo" | "favicon" | "hero" | "how-it-works" | "about-us", setter: (items: MediaItem[]) => void) {
-    await loadSettingsData(pageKey, () => request(`/api/admin/media?pageKey=${pageKey}`), setter);
+    await loadSettingsData(pageKey, () => request(`/api/admin/media?pageKey=${pageKey}`), setter, setLoadErrors);
   }
 
   async function loadAll() {
     await Promise.all([
-      loadSettingsData("payments", () => request("/api/admin/payment-methods"), setMethods),
+      loadSettingsData("payments", () => request("/api/admin/payment-methods"), setMethods, setLoadErrors),
       loadSettingsData("identity", () => request("/api/admin/contact"), (data) => {
         setShopData(data);
         setShopDirty(false);
-      }),
+      }, setLoadErrors),
       loadSettingsData("channels", async () => {
         const data = await getAdminOrderSources();
         if (!data) throw new Error("Order channels could not be loaded.");
         return data;
-      }, setSources),
-      loadSettingsData("fulfillment", () => request("/api/admin/fulfillment-locations"), setLocations),
+      }, setSources, setLoadErrors),
+      loadSettingsData("fulfillment", () => request("/api/admin/fulfillment-locations"), setLocations, setLoadErrors),
       loadPageMedia("logo", setLogoMedia),
       loadPageMedia("favicon", setFaviconMedia),
       loadPageMedia("hero", setHeroMedia),
