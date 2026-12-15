@@ -2,10 +2,10 @@ import { createClient } from "@libsql/client";
 import { drizzle } from "drizzle-orm/libsql";
 import { sql } from "drizzle-orm";
 import * as schema from "../src/db/schema";
-import { validateRuntimeEnvironment } from "../src/lib/env";
+import { validateDatabaseEnvironment } from "../src/lib/env";
 import { assertNoOrphanedForcedChangeUsers } from "../src/lib/auth-integration";
 
-const result = validateRuntimeEnvironment({ production: process.env.NODE_ENV === "production" || process.env.RELEASE_PREFLIGHT === "true" });
+const result = validateDatabaseEnvironment({ production: process.env.NODE_ENV === "production" || process.env.RELEASE_PREFLIGHT === "true" });
 if (!result.ok) {
   console.error("Environment preflight failed:");
   for (const error of result.errors) console.error(`- ${error}`);
@@ -23,8 +23,8 @@ try {
   const failures: string[] = [];
   try {
     await assertNoOrphanedForcedChangeUsers(database, shopId);
-  } catch (error) {
-    failures.push(`Credential invariant failed: ${error instanceof Error ? error.message : String(error)}`);
+  } catch {
+    failures.push("Credential invariant check failed; inspect credential mappings using the documented readiness procedure.");
   }
   const duplicates = await database.all(sql`
     SELECT shop_id, product_id, business_date, COUNT(*) AS row_count
@@ -44,14 +44,14 @@ try {
     );
   }
   if (failures.length > 0) {
-    throw new Error(failures.join("\n"));
+    for (const failure of failures) console.error(failure);
+    process.exitCode = 1;
   }
-} catch (error) {
-  console.error(`Preflight failed for shop ${shopId}:`, error);
-  client.close();
-  process.exit(1);
+} catch {
+  console.error("Database preflight failed. Verify connectivity, credentials and schema using the documented readiness procedure.");
+  process.exitCode = 1;
 } finally {
   client.close();
 }
 
-console.log(`Environment and credential preflight passed for ${result.config.TURSO_DATABASE_URL.startsWith("file:") ? "local" : "remote"} database (shop: ${shopId}).`);
+if (!process.exitCode) console.log(`Environment and credential preflight passed for ${result.config.TURSO_DATABASE_URL.startsWith("file:") ? "local" : "remote"} database (shop: ${shopId}).`);

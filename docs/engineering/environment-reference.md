@@ -43,6 +43,12 @@ The seed is state-changing and not a harmless release check. It refuses an exist
 
 ## Production validation gaps
 
+Database-only `db:preflight` and migration commands use
+`validateDatabaseEnvironment`: production requires an HTTPS/libSQL remote URL,
+a nonblank database token, and an explicit `SHOP_ID`. These commands do not
+require `BETTER_AUTH_SECRET` or `BETTER_AUTH_URL`; sensitive Vercel downloads
+may contain redacted placeholders. Web runtime validation below is unchanged.
+
 `validateRuntimeEnvironment({ production: true })` currently checks remote Turso URL, Turso token, `BETTER_AUTH_SECRET` (>= 32 chars), `BETTER_AUTH_URL` canonical origin (`https://metsanilo.vercel.app`), `SHOP_ID`, and `SHOP_SLUG`. It does not check Vercel Blob credentials, canonical custom domain routing, or Vercel/Turso CLI target identity.
 
 Treat those omissions as checks the operator must perform until code-level preflight is strengthened.

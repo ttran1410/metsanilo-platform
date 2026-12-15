@@ -52,7 +52,7 @@ Run the explicit production preflight:
 RELEASE_PREFLIGHT=true node --env-file=.env.production.local node_modules/tsx/dist/cli.mjs scripts/preflight.ts
 ```
 
-Production preflight (`scripts/preflight.ts` via `validateRuntimeEnvironment` and `assertNoOrphanedForcedChangeUsers`) enforces remote Turso credentials, `BETTER_AUTH_SECRET` (>= 32 chars), `BETTER_AUTH_URL` canonical origin (`https://metsanilo.vercel.app`), and zero orphaned forced-change user credential states. Blob credentials, canonical domain routing, and Vercel/Turso CLI identities must still be confirmed separately without printing values.
+Database preflight (`scripts/preflight.ts` via `validateDatabaseEnvironment` and `assertNoOrphanedForcedChangeUsers`) enforces remote Turso credentials, an explicit shop ID, zero orphaned forced-change user credential states, and no legacy availability duplicates. Web runtime validation separately enforces `BETTER_AUTH_SECRET` (>= 32 chars) and the canonical `BETTER_AUTH_URL`. Sensitive Vercel downloads contain placeholders; supply a scoped database operator token through the process environment. Blob credentials, canonical domain routing, and Vercel/Turso CLI identities must still be confirmed separately without printing values.
 
 ## Historical: Auth Migration Cutover Readiness (Phases 6–8)
 
@@ -142,7 +142,7 @@ Before the Better Auth cutover was promoted to production:
 2. If schema changed, follow [Run database migrations safely](database-migrations.md), including disposable validation and the [proposed backup policy](backup-restore-policy.md).
 3. If schema did not change, do not generate or apply a new migration merely as ceremony. Running the idempotent migrator is allowed only when the target has been verified and the release procedure calls for it.
 
-Do not use `npm run db:release` for routine deployment. It always runs `db:seed`; on an existing shop it either fails or, with `SEED_ALLOW_EXISTING=true`, upserts bootstrap data and resets the bootstrap admin password/forced-change state. Reserve it for explicitly reviewed provisioning/reseed operations until the script is separated.
+Do not use `npm run db:release` for routine deployment. It always runs `db:seed`; on an existing shop it either fails or, with `SEED_ALLOW_EXISTING=true`, upserts bootstrap data and resets the bootstrap admin password/forced-change state. Reserve it for explicitly reviewed provisioning/reseed operations until the script is separated. After its production runtime gate passes, this command passes `RELEASE_PREFLIGHT=true` to its child migration and seed commands; it still requires independent target verification and explicit authorization.
 
 ## Deploy and verify
 
