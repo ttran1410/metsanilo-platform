@@ -1,4 +1,5 @@
-import { adminQueryParam, hasListQuery, parseAdminListQuery } from "@/lib/admin-list-query";
+import { adminQueryParam, parseAdminListQuery } from "@/lib/admin-list-query";
+import { hasAdminOrdersListQuery, parseAdminOrdersSort } from "@/lib/admin-orders-query";
 import { getAdminOrders } from "@/domain/admin-order-actions";
 import { executeAdminRoute } from "../module";
 
@@ -9,9 +10,10 @@ export async function GET(request: Request) {
     permission: "orders.read",
     run: async (_input, { database, context }) => {
       const actionContext = { actor: context.actor, shop: { id: context.shop.shopId } };
-      if (hasListQuery(request)) {
+      if (hasAdminOrdersListQuery(request)) {
         return getAdminOrders(database, actionContext, {
           list: parseAdminListQuery(request),
+          sort: parseAdminOrdersSort(request),
           filters: {
             status: adminQueryParam(request, "status"),
             fulfillmentMethod: adminQueryParam(request, "fulfillmentMethod"),
