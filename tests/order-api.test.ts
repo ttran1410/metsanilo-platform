@@ -14,6 +14,7 @@ import { planAvailability, previewAvailabilityPlan, previewAvailabilityUpdate } 
 import { resetEnvForTests } from "@/lib/env";
 import { listPaymentMethods, setPaymentMethod } from "@/domain/payment-methods";
 import { getAdminOrderEditData, updateAdminOrderPricing } from "@/domain/admin-order-actions";
+import { CLOSED_ORDER_STATUSES } from "@/domain/order-transitions";
 import { getAdminProductDetail } from "@/domain/admin-products-actions";
 import { authenticatedTestRequest, provisionAuthenticatedTestUser } from "./auth-fixture";
 
@@ -294,6 +295,191 @@ describe("admin order pricing transaction", () => {
     const audit = await database.select().from(auditEntries).where(eq(auditEntries.entityId, order.id));
     expect(unchanged).toMatchObject({ itemSubtotalCents: order.itemSubtotalCents, deliveryFeeCents: order.deliveryFeeCents, finalTotalCents: order.finalTotalCents, version: order.version });
     expect(audit.filter((entry) => entry.action === "order.pricing_updated")).toHaveLength(0);
+  });
+});
+
+describe("completed order financial lock", () => {
+  const context = {
+    actor: { id: "lock-admin", role: "ADMIN" as const, shopId: "shop-main", email: "lock-admin@example.com" },
+    shop: { id: "shop-main" },
+  };
+
+  async function createOrderInStatus(key: string, status: (typeof CLOSED_ORDER_STATUSES)[number]) {
+    const receipt = await submitOrder(database, pickupInput(key));
+    const order = await database.query.orders.findFirst({ where: eq(orders.publicReference, receipt.publicReference) });
+    if (!order) throw new Error("Expected submitted order");
+    await database.update(orders).set({ status }).where(eq(orders.id, order.id));
+    return (await database.query.orders.findFirst({ where: eq(orders.id, order.id) }))!;
+  }
+
+  async function createDeliveryOrderInStatus(key: string, status: (typeof CLOSED_ORDER_STATUSES)[number]) {
+    const receipt = await submitOrder(database, {
+      ...pickupInput(key, "2099-08-14"),
+      fulfillmentMethod: "DELIVERY",
+      streetAddress: "Test street 1",
+      postalCode: "00100",
+      city: "Helsinki",
+    });
+    let order = (await database.query.orders.findFirst({ where: eq(orders.publicReference, receipt.publicReference) }))!;
+    order = await setDeliveryFee(database, { orderId: order.id, expectedVersion: order.version, deliveryFeeCents: 500 });
+    await database.update(orders).set({ status }).where(eq(orders.id, order.id));
+    return (await database.query.orders.findFirst({ where: eq(orders.id, order.id) }))!;
+  }
+
+  it("blocks core and pricing changes across every closed status while preserving metadata updates", async () => {
+    await database.update(availability).set({ capacityMl: 100000 }).where(eq(availability.id, "availability-main"));
+    for (const [index, status] of CLOSED_ORDER_STATUSES.entries()) {
+      const order = await createOrderInStatus(`closed-lock-${index}`, status);
+      const auditBefore = await database.select().from(auditEntries).where(eq(auditEntries.entityId, order.id));
+
+      await expect(updateManagerOrder(database, {
+        orderId: order.id,
+        expectedVersion: order.version,
+        agreedItemSubtotalCents: order.itemSubtotalCents + 100,
+        adjustmentReason: "Completed lock check",
+      })).rejects.toMatchObject({ code: "ORDER_LOCKED", status: 409 });
+
+      await expect(updateManagerOrder(database, {
+        orderId: order.id,
+        expectedVersion: order.version,
+        quantity: order.quantity + 1,
+      })).rejects.toMatchObject({ code: "ORDER_LOCKED", status: 409 });
+
+      await expect(updateAdminOrderPricing(database, context, {
+        orderId: order.id,
+        expectedVersion: order.version,
+        itemSubtotalCents: order.itemSubtotalCents + 100,
+        deliveryFeeCents: 0,
+        reason: "Completed lock check",
+      })).rejects.toMatchObject({ code: "ORDER_LOCKED", status: 409 });
+
+      await expect(updateAdminOrderPricing(database, context, {
+        orderId: order.id,
+        expectedVersion: order.version,
+        itemSubtotalCents: order.itemSubtotalCents,
+        deliveryFeeCents: 0,
+        reason: "No-op pricing check",
+      })).rejects.toMatchObject({ code: "ORDER_LOCKED", status: 409 });
+
+      const rejected = await database.query.orders.findFirst({ where: eq(orders.id, order.id) });
+      expect(rejected).toMatchObject({
+        itemSubtotalCents: order.itemSubtotalCents,
+        deliveryFeeCents: order.deliveryFeeCents,
+        finalTotalCents: order.finalTotalCents,
+        version: order.version,
+        updatedAt: order.updatedAt,
+      });
+      const auditAfterRejected = await database.select().from(auditEntries).where(eq(auditEntries.entityId, order.id));
+      expect(auditAfterRejected).toHaveLength(auditBefore.length);
+
+      const metadataUpdated = await updateManagerOrder(database, {
+        orderId: order.id,
+        expectedVersion: order.version,
+        orderSource: "PHONE",
+        facebookProfile: "facebook.com/closed",
+        mobile: null,
+      });
+      expect(metadataUpdated).toMatchObject({
+        orderSource: "PHONE",
+        facebookProfile: "facebook.com/closed",
+        mobile: null,
+        itemSubtotalCents: order.itemSubtotalCents,
+      });
+    }
+  });
+
+  it("returns STALE_VERSION before ORDER_LOCKED on closed pricing requests", async () => {
+    const order = await createOrderInStatus("closed-stale-pricing", "PICKED_UP");
+
+    await expect(updateAdminOrderPricing(database, context, {
+      orderId: order.id,
+      expectedVersion: order.version + 1,
+      itemSubtotalCents: order.itemSubtotalCents + 100,
+      deliveryFeeCents: 0,
+      reason: "Stale completed pricing",
+    })).rejects.toMatchObject({ code: "STALE_VERSION", status: 409 });
+  });
+
+  it("blocks delivery fee changes on every closed status while keeping open orders editable", async () => {
+    let order = await createDeliveryOrderInStatus("closed-delivery-fee", "PICKED_UP");
+    const auditBefore = await database.select().from(auditEntries).where(eq(auditEntries.entityId, order.id));
+
+    await expect(setDeliveryFee(database, {
+      orderId: order.id,
+      expectedVersion: order.version + 1,
+      deliveryFeeCents: 700,
+    })).rejects.toMatchObject({ code: "STALE_VERSION", status: 409 });
+
+    for (const status of CLOSED_ORDER_STATUSES) {
+      await database.update(orders).set({ status }).where(eq(orders.id, order.id));
+      order = (await database.query.orders.findFirst({ where: eq(orders.id, order.id) }))!;
+      const statusAuditBefore = await database.select().from(auditEntries).where(eq(auditEntries.entityId, order.id));
+
+      await expect(setDeliveryFee(database, {
+        orderId: order.id,
+        expectedVersion: order.version,
+        deliveryFeeCents: 700,
+      })).rejects.toMatchObject({ code: "ORDER_LOCKED", status: 409 });
+
+      const rejected = await database.query.orders.findFirst({ where: eq(orders.id, order.id) });
+      expect(rejected).toMatchObject({
+        status,
+        deliveryFeeCents: order.deliveryFeeCents,
+        finalTotalCents: order.finalTotalCents,
+        version: order.version,
+        updatedAt: order.updatedAt,
+      });
+      const auditAfterRejected = await database.select().from(auditEntries).where(eq(auditEntries.entityId, order.id));
+      expect(auditAfterRejected).toHaveLength(statusAuditBefore.length);
+    }
+
+    const auditAfterClosedAttempts = await database.select().from(auditEntries).where(eq(auditEntries.entityId, order.id));
+    expect(auditAfterClosedAttempts).toHaveLength(auditBefore.length);
+
+    await database.update(orders).set({ status: "READY" }).where(eq(orders.id, order.id));
+    const openOrder = (await database.query.orders.findFirst({ where: eq(orders.id, order.id) }))!;
+    const updated = await setDeliveryFee(database, {
+      orderId: openOrder.id,
+      expectedVersion: openOrder.version,
+      deliveryFeeCents: 700,
+    });
+    expect(updated).toMatchObject({ deliveryFeeCents: 700, finalTotalCents: openOrder.itemSubtotalCents + 700 });
+  });
+
+  it("returns ORDER_LOCKED from authenticated admin pricing and delivery-fee routes", async () => {
+    await provisionAuthenticatedTestUser(database, {
+      shopId: "shop-main",
+      email: "lock-route-admin@example.com",
+      password: "Admin!pass123",
+      role: "ADMIN",
+    });
+    const signedIn = await authenticatedTestRequest(database, "lock-route-admin@example.com", "Admin!pass123");
+    const cookie = signedIn.headers.get("cookie")!;
+    const { PUT: pricingRoute } = await import("@/app/api/admin/orders/[id]/pricing/route");
+    const { PUT: deliveryFeeRoute } = await import("@/app/api/admin/orders/[id]/delivery-fee/route");
+
+    const pricingOrder = await createOrderInStatus("route-pricing-lock", "PICKED_UP");
+    const pricingResponse = await pricingRoute(new Request(`http://localhost/api/admin/orders/${pricingOrder.id}/pricing`, {
+      method: "PUT",
+      headers: { "content-type": "application/json", cookie },
+      body: JSON.stringify({
+        expectedVersion: pricingOrder.version,
+        itemSubtotalCents: pricingOrder.itemSubtotalCents + 100,
+        deliveryFeeCents: 0,
+        reason: "Route completed lock",
+      }),
+    }), { params: Promise.resolve({ id: pricingOrder.id }) });
+    expect(pricingResponse.status).toBe(409);
+    expect(await pricingResponse.json()).toMatchObject({ code: "ORDER_LOCKED" });
+
+    const deliveryOrder = await createDeliveryOrderInStatus("route-delivery-fee-lock", "DELIVERED");
+    const deliveryFeeResponse = await deliveryFeeRoute(new Request(`http://localhost/api/admin/orders/${deliveryOrder.id}/delivery-fee`, {
+      method: "PUT",
+      headers: { "content-type": "application/json", cookie },
+      body: JSON.stringify({ expectedVersion: deliveryOrder.version, deliveryFeeCents: 700 }),
+    }), { params: Promise.resolve({ id: deliveryOrder.id }) });
+    expect(deliveryFeeResponse.status).toBe(409);
+    expect(await deliveryFeeResponse.json()).toMatchObject({ code: "ORDER_LOCKED" });
   });
 });
 

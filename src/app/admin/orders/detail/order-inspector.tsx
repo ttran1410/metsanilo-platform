@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ChevronDown, ChevronUp, ExternalLink, MessageSquare, Pencil, Phone, Share2, X } from "lucide-react";
 import { AdminLoadingState, AdminNotice, AdminStatusBadge, formatAdminMoney } from "../../presentation";
+import { isClosedOrderStatus } from "@/domain/order-transitions";
 import { OrderActionBar } from "./order-action-bar";
 import { IconCopy } from "../../ui/admin-row-action-menu";
 import { fetchOrderDetail, type OrderDetail, type OrderDetailOrder } from "./order-detail-query";
@@ -69,7 +70,7 @@ export function OrderInspector({ order, canTransition, canUpdate, onClose, onPre
   }
 
   const current = detail?.order ?? order;
-  const isClosed = ["CANCELLED", "CANCELLED_BY_CUSTOMER", "REJECTED", "NO_SHOW", "DELIVERED", "PICKED_UP", "REFUNDED"].includes(current.status);
+  const isClosed = isClosedOrderStatus(current.status);
 
   return <div className="order-inspector-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
     <aside className="order-inspector" role="dialog" aria-modal="true" aria-labelledby="order-inspector-title">

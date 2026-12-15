@@ -6,6 +6,21 @@ export const ORDER_STATUSES = [
 export type OrderStatus = typeof ORDER_STATUSES[number];
 export type FulfillmentMethod = "PICKUP" | "DELIVERY";
 
+export const CLOSED_ORDER_STATUSES = [
+  "PICKED_UP",
+  "DELIVERED",
+  "CANCELLED",
+  "CANCELLED_BY_CUSTOMER",
+  "REJECTED",
+  "NO_SHOW",
+  "CUSTOMER_DECLINED",
+  "REFUNDED",
+] as const satisfies readonly OrderStatus[];
+
+export function isClosedOrderStatus(status: string): boolean {
+  return (CLOSED_ORDER_STATUSES as readonly string[]).includes(status);
+}
+
 export type TransitionOrder = {
   status: string;
   fulfillmentMethod: string;
