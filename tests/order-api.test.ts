@@ -765,16 +765,111 @@ describe("order operations", () => {
     expect(restoredRecord.archivedBy).toBeNull();
   });
 
-  it("handles status transition action via PATCH route payload without expectedVersion", async () => {
-    const receipt = await submitOrder(database, pickupInput("patch-transition"));
+  it("requires a positive expectedVersion on the canonical status route", async () => {
+    const signedIn = await provisionAuthenticatedTestUser(database, {
+      shopId: "shop-main",
+      email: "status-version-admin@example.com",
+      password: "Admin!pass123",
+      role: "ADMIN",
+    });
+    const cookie = signedIn.headers.get("cookie")!;
+    const { POST: updateStatus } = await import("@/app/api/admin/orders/[id]/status/route");
+    const receipt = await submitOrder(database, pickupInput("status-version-required"));
     const order = (await database.query.orders.findFirst({ where: eq(orders.publicReference, receipt.publicReference) }))!;
 
-    const transitionRes = await transitionOrder(database, {
-      orderId: order.id,
-      status: "CONFIRMED",
-      expectedVersion: order.version,
+    for (const expectedVersion of [undefined, 0, -1, 1.5]) {
+      const response = await updateStatus(new Request(`http://localhost/api/admin/orders/${order.id}/status`, {
+        method: "POST",
+        headers: { "content-type": "application/json", cookie },
+        body: JSON.stringify({
+          status: "CONFIRMED",
+          ...(expectedVersion === undefined ? {} : { expectedVersion }),
+        }),
+      }), { params: Promise.resolve({ id: order.id }) });
+
+      expect(response.status).toBe(422);
+      expect(await response.json()).toMatchObject({ code: "VALIDATION_ERROR" });
+    }
+
+    const unchanged = (await database.query.orders.findFirst({ where: eq(orders.id, order.id) }))!;
+    expect(unchanged).toMatchObject({ status: "NEW", version: order.version });
+  });
+
+  it("rejects stale status writes and transitions only through the status route", async () => {
+    const signedIn = await provisionAuthenticatedTestUser(database, {
+      shopId: "shop-main",
+      email: "status-transition-admin@example.com",
+      password: "Admin!pass123",
+      role: "ADMIN",
     });
-    expect(transitionRes.status).toBe("CONFIRMED");
+    const cookie = signedIn.headers.get("cookie")!;
+    const { POST: updateStatus } = await import("@/app/api/admin/orders/[id]/status/route");
+    const { PATCH: updateOrderRoute } = await import("@/app/api/admin/orders/[id]/route");
+    const receipt = await submitOrder(database, pickupInput("status-route-contract"));
+    const order = (await database.query.orders.findFirst({ where: eq(orders.publicReference, receipt.publicReference) }))!;
+
+    const staleResponse = await updateStatus(new Request(`http://localhost/api/admin/orders/${order.id}/status`, {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie },
+      body: JSON.stringify({ status: "CANCELLED", expectedVersion: order.version + 1, reason: "Customer unavailable" }),
+    }), { params: Promise.resolve({ id: order.id }) });
+    expect(staleResponse.status).toBe(409);
+    expect(await staleResponse.json()).toMatchObject({ code: "STALE_VERSION" });
+
+    const legacyResponse = await updateOrderRoute(new Request(`http://localhost/api/admin/orders/${order.id}`, {
+      method: "PATCH",
+      headers: { "content-type": "application/json", cookie },
+      body: JSON.stringify({ action: "transition", status: "CONFIRMED", expectedVersion: order.version }),
+    }), { params: Promise.resolve({ id: order.id }) });
+    expect(legacyResponse.status).toBe(422);
+    expect(await legacyResponse.json()).toMatchObject({ code: "VALIDATION_ERROR" });
+
+    const unchanged = (await database.query.orders.findFirst({ where: eq(orders.id, order.id) }))!;
+    expect(unchanged).toMatchObject({ status: "NEW", version: order.version });
+
+    const successResponse = await updateStatus(new Request(`http://localhost/api/admin/orders/${order.id}/status`, {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie },
+      body: JSON.stringify({ status: "CONFIRMED", expectedVersion: order.version }),
+    }), { params: Promise.resolve({ id: order.id }) });
+    expect(successResponse.status).toBe(200);
+    expect(await successResponse.json()).toMatchObject({ data: { status: "CONFIRMED", version: order.version + 1 } });
+  });
+
+  it("denies status transitions without orders.transition permission", async () => {
+    const adminRequest = await provisionAuthenticatedTestUser(database, {
+      shopId: "shop-main",
+      email: "status-transition-permission-admin@example.com",
+      password: "Admin!pass123",
+      role: "ADMIN",
+    });
+    const staff = await createUser(database, adminRequest, {
+      email: "status-transition-staff@example.com",
+      password: "Staff!pass123",
+      displayName: "Status Transition Staff",
+      role: "STAFF",
+    });
+    await setUserPermission(database, adminRequest, {
+      userId: staff.id,
+      permission: "orders.transition",
+      granted: false,
+    });
+    const signedIn = await authenticatedTestRequest(database, "status-transition-staff@example.com", "Staff!pass123");
+    const cookie = signedIn.headers.get("cookie")!;
+    const { POST: updateStatus } = await import("@/app/api/admin/orders/[id]/status/route");
+    const receipt = await submitOrder(database, pickupInput("status-route-denied"));
+    const order = (await database.query.orders.findFirst({ where: eq(orders.publicReference, receipt.publicReference) }))!;
+
+    const response = await updateStatus(new Request(`http://localhost/api/admin/orders/${order.id}/status`, {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie },
+      body: JSON.stringify({ status: "CONFIRMED", expectedVersion: order.version }),
+    }), { params: Promise.resolve({ id: order.id }) });
+
+    expect(response.status).toBe(403);
+    expect(await response.json()).toMatchObject({ code: "FORBIDDEN" });
+    const unchanged = (await database.query.orders.findFirst({ where: eq(orders.id, order.id) }))!;
+    expect(unchanged).toMatchObject({ status: "NEW", version: order.version });
   });
 
   it("allows metadata updates on closed orders while blocking core contract changes", async () => {

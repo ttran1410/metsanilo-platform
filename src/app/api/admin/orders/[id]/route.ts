@@ -1,7 +1,7 @@
-import { deleteAdminOrder, getAdminOrderDetail, getAdminOrderEditData, transitionAdminOrder, updateAdminOrder } from "@/domain/admin-order-actions";
-import { fromZodError } from "@/domain/errors";
+import { deleteAdminOrder, getAdminOrderDetail, getAdminOrderEditData, updateAdminOrder } from "@/domain/admin-order-actions";
+import { DomainError, fromZodError } from "@/domain/errors";
 import { z } from "zod";
-import { assertAdminPermission, executeAdminRoute, parseJson } from "../../module";
+import { executeAdminRoute, parseJson } from "../../module";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -17,27 +17,6 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
         : getAdminOrderDetail(database, { actor, shop: { id: shop.shopId } }, orderId),
   });
 }
-
-const transitionActionSchema = z.object({
-  action: z.literal("transition"),
-  status: z.enum([
-    "CONFIRMED",
-    "PICKING",
-    "READY",
-    "OUT_FOR_DELIVERY",
-    "PICKED_UP",
-    "DELIVERED",
-    "CUSTOMER_DECLINED",
-    "CANCELLED",
-    "CANCELLED_BY_CUSTOMER",
-    "REJECTED",
-    "NO_SHOW",
-    "REFUNDED",
-  ]),
-  expectedVersion: z.number().int().optional(),
-  reason: z.string().max(500).optional(),
-  contactChannel: z.enum(["PHONE", "SMS", "EMAIL", "OTHER"]).optional(),
-});
 
 const updateSchema = z.object({
   expectedVersion: z.number().int(),
@@ -61,20 +40,12 @@ const updateSchema = z.object({
 
 export async function PATCH(request: Request, { params }: { params: Promise<{ id: string }> }) {
   return executeAdminRoute(request, {
-    permissions: ["orders.transition", "orders.update"],
+    permission: "orders.update",
     parse: async (incoming) => parseJson<Record<string, unknown>>(incoming),
-    authorize: async (body, { context }) => {
-      await assertAdminPermission(context, body?.action === "transition" ? "orders.transition" : "orders.update");
-    },
     run: async (body, { database, context: { actor, shop } }) => {
       const { id } = await params;
-      if (body && typeof body === "object" && body.action === "transition") {
-        const parsedTransition = transitionActionSchema.safeParse(body);
-        if (!parsedTransition.success) {
-          throw fromZodError(parsedTransition.error, "Unable to transition order status. Please check input parameters.");
-        }
-        const version = parsedTransition.data.expectedVersion ?? (await getAdminOrderDetail(database, { actor, shop: { id: shop.shopId } }, id)).order.version;
-        return transitionAdminOrder(database, { actor, shop: { id: shop.shopId } }, { orderId: id, status: parsedTransition.data.status, expectedVersion: version, reason: parsedTransition.data.reason, contactChannel: parsedTransition.data.contactChannel });
+      if (body?.action === "transition") {
+        throw new DomainError("VALIDATION_ERROR", "Order status transitions must use POST /api/admin/orders/{id}/status", 422);
       }
 
       const parsed = updateSchema.safeParse({ ...body, orderId: id });

@@ -58,6 +58,8 @@ Admin component
   → success/failure response
 ```
 
+Order status transitions use `POST /api/admin/orders/{id}/status` and require the order version observed by the caller as a positive `expectedVersion`; stale writes return a conflict. The order detail `PATCH /api/admin/orders/{id}` route is for order edits, not status transitions.
+
 `src/proxy.ts` rejects obvious unauthenticated traffic early; it is not the authorization boundary.
 
 ## Frontend architecture and state

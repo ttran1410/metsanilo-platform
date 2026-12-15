@@ -30,10 +30,10 @@ export function PackingKanban({ orders, canTransition, onRefresh }: {
     setError("");
     setNotice("");
     try {
-      const response = await fetch(`/api/admin/orders/${order.id}`, {
-        method: "PATCH",
+      const response = await fetch(`/api/admin/orders/${order.id}/status`, {
+        method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ action: "transition", status: nextStatus, expectedVersion: order.version }),
+        body: JSON.stringify({ status: nextStatus, expectedVersion: order.version }),
       });
       const body = await response.json();
       if (!response.ok) throw new Error(body.message ?? "Could not update packing state.");
