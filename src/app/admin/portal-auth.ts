@@ -2,11 +2,20 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { db } from "@/db/client";
 import { currentUser, requirePermission, type Permission } from "@/domain/access";
+import { DomainError } from "@/domain/errors";
 
 export async function adminContext() {
   const incomingHeaders = await headers();
   const request = new Request("http://internal/admin", { headers: incomingHeaders });
-  const actor = await currentUser(db(), request);
+  let actor;
+  try {
+    actor = await currentUser(db(), request);
+  } catch (error) {
+    if (error instanceof DomainError && error.code === "UNAUTHORIZED") {
+      redirect("/admin/login?next=%2Fadmin");
+    }
+    throw error;
+  }
   if (actor.mustChangePassword) redirect("/admin/change-password");
   return { actor, request };
 }
