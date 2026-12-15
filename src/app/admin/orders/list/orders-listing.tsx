@@ -551,7 +551,7 @@ export function OrdersListing({
 
   const confirmTransition = useOrderBulkTransitionController({ pending, reason, onClearSelection: () => { setSelected([]); setPending(null); }, onComplete: setNotice, onError: setError, refresh: refreshOrders });
 
-  const { confirmDelete: handleConfirmDeleteBatch, archive: handleBatchArchive } = useOrderBulkActionController({ selected, pendingDelete, onSelectedClear: () => setSelected([]), onDeletePendingClear: () => setPendingDelete(null), onDeletingChange: setDeleting, onArchivingChange: setArchiving, onNotice: setNotice, onError: setError, refresh: refreshOrders });
+  const { confirmDelete: handleConfirmDeleteBatch, archive: handleBatchArchive } = useOrderBulkActionController({ selected, pendingDelete, onSelectedChange: setSelected, onDeletePendingClear: () => setPendingDelete(null), onDeletingChange: setDeleting, onArchivingChange: setArchiving, onNotice: setNotice, onError: setError, refresh: refreshOrders });
 
   return (
     <section className="admin-orders-workspace shell pb-10 flex flex-col gap-3">

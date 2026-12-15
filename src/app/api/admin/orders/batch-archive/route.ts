@@ -1,44 +1,44 @@
+import { z } from "zod";
 import { archiveAdminOrder, unarchiveAdminOrder } from "@/domain/admin-order-actions";
-import { DomainError } from "@/domain/errors";
+import { processAdminOrderBatch, summarizeAdminOrderBatch } from "@/domain/admin-order-batch";
+import { fromZodError } from "@/domain/errors";
 import { executeAdminRoute, parseJson } from "../../module";
+import { batchOrderIdsSchema } from "../batch-utils";
 
 export const runtime = "nodejs";
+
+const command = z.object({
+  ids: batchOrderIdsSchema,
+  action: z.enum(["archive", "unarchive"]).optional().default("archive"),
+}).strict();
 
 export async function POST(request: Request) {
   return executeAdminRoute(request, {
     permission: "orders.archive",
-    parse: async (incoming) => parseJson<{ ids?: unknown; action?: string }>(incoming),
-    run: async ({ ids, action = "archive" }, { database, context: { actor, shop } }) => {
-      if (!Array.isArray(ids) || ids.length === 0) {
-        throw new DomainError("VALIDATION_ERROR", "No order IDs provided for batch operation.", 422);
-      }
-
-      const processedIds: string[] = [];
-      const skippedActiveIds: string[] = [];
-
-      for (const id of ids) {
-        try {
-          if (action === "unarchive") {
-            await unarchiveAdminOrder(database, { actor, shop: { id: shop.shopId } }, id);
-          } else {
-            await archiveAdminOrder(database, { actor, shop: { id: shop.shopId } }, id);
-          }
-          processedIds.push(id);
-        } catch (err: unknown) {
-          if (err instanceof DomainError && (err.code === "INVALID_TRANSITION" || err.status === 400)) {
-            skippedActiveIds.push(id);
-          } else {
-            throw err;
-          }
-        }
-      }
-
+    parse: async (incoming) => {
+      const parsed = command.safeParse(await parseJson<unknown>(incoming));
+      if (!parsed.success) throw fromZodError(parsed.error, "Invalid batch archive command");
+      return parsed.data;
+    },
+    run: async ({ ids, action }, { database, context: { actor, shop } }) => {
+      const outcomes = await processAdminOrderBatch(
+        action,
+        ids,
+        (id) => action === "unarchive"
+          ? unarchiveAdminOrder(database, { actor, shop: { id: shop.shopId } }, id)
+          : archiveAdminOrder(database, { actor, shop: { id: shop.shopId } }, id),
+        () => action === "archive" ? "Order is already archived." : "Order is already unarchived.",
+      );
+      const completed = outcomes.filter((outcome) => outcome.status === "succeeded" || outcome.status === "already_done");
+      const skippedActive = outcomes.filter((outcome) => outcome.status === "skipped" && outcome.code === "INVALID_TRANSITION");
       return {
         action,
-        processedCount: processedIds.length,
-        processedIds,
-        skippedActiveCount: skippedActiveIds.length,
-        skippedActiveIds,
+        ...summarizeAdminOrderBatch(outcomes),
+        outcomes,
+        processedCount: completed.length,
+        processedIds: completed.map((outcome) => outcome.id),
+        skippedActiveCount: skippedActive.length,
+        skippedActiveIds: skippedActive.map((outcome) => outcome.id),
       };
     },
   });

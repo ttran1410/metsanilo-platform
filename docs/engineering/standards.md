@@ -1,5 +1,5 @@
 ---
-last_updated: 2026-09-11
+last_updated: 2026-12-16
 document_type: reference
 ---
 
@@ -12,6 +12,8 @@ Use these standards for implementation and review. Follow the linked runbooks fo
 Use `DomainError` for expected domain failures and `fromZodError` for schema failures. Route handlers should return `success(data, status)` or `failure(error, request)` from `src/app/api/response.ts`; preserve error code, HTTP status, field errors, and correlation ID. Do not leak stack traces or secrets to clients.
 
 Admin routes must authenticate and enforce the required permission on the server. Parse JSON/query/path inputs at the boundary. Keep route handlers thin and put reusable behavior in `src/domain`.
+
+Order batch mutation requests must be fully validated before processing: require 1–100 unique, nonempty string IDs and reject unknown fields. These batches are intentionally non-atomic because each order action retains its own transaction. Return one ordered outcome per input ID and aggregate counts; continue after expected item-level business rejections, stop after an unexpected/systemic failure, and mark remaining items `not_processed`. Keep failure details stable and avoid exposing domain messages or cross-shop existence. The admin client clears only successful/no-op selections, retains skipped/failed/unprocessed selections, and refreshes only when an order changed.
 
 ## Database and migrations
 
@@ -33,4 +35,4 @@ Environment parsing is centralized in `src/lib/env.ts`; `.env.example` is the ch
 
 Follow [Deploy to production with Vercel and Turso CLI](production-deployment.md) and the [proposed Turso backup/restore policy](backup-restore-policy.md). Production state changes require explicit authorization and independent verification of account, project, database, environment, and rollback compatibility.
 
-Evidence: `src/app/api/response.ts`, `src/app/api/admin/module.ts`, `src/domain/errors.ts`, `src/db/client.ts`, `src/db/schema.ts`, `drizzle/`, `vitest.config.ts`, `src/lib/env.ts`, `.env.example`, `scripts/preflight.ts`, `scripts/migrate.ts`, `scripts/release.ts`, `scripts/seed.ts`, `package.json`.
+Evidence: `src/app/api/response.ts`, `src/app/api/admin/module.ts`, `src/app/api/admin/orders/batch-archive/route.ts`, `src/app/api/admin/orders/batch-delete/route.ts`, `src/domain/admin-order-batch.ts`, `src/domain/errors.ts`, `src/db/client.ts`, `src/db/schema.ts`, `drizzle/`, `vitest.config.ts`, `src/lib/env.ts`, `.env.example`, `scripts/preflight.ts`, `scripts/migrate.ts`, `scripts/release.ts`, `scripts/seed.ts`, `package.json`.

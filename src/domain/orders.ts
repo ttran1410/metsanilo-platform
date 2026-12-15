@@ -563,6 +563,10 @@ export async function archiveManagerOrder(database: Database, orderId: string, a
     });
     if (!current) throw new DomainError("NOT_FOUND", "Order not found", 404);
 
+    if (current.archived) {
+      return { success: true, id: orderId, publicReference: current.publicReference, archived: true, alreadyInRequestedState: true };
+    }
+
     if (["NEW", "CONFIRMED", "PICKING", "READY", "OUT_FOR_DELIVERY"].includes(current.status)) {
       throw new DomainError(
         "INVALID_TRANSITION",
@@ -605,6 +609,10 @@ export async function unarchiveManagerOrder(database: Database, orderId: string,
       where: and(eq(orders.id, orderId), eq(orders.shopId, SHOP_ID)),
     });
     if (!current) throw new DomainError("NOT_FOUND", "Order not found", 404);
+
+    if (!current.archived) {
+      return { success: true, id: orderId, publicReference: current.publicReference, archived: false, alreadyInRequestedState: true };
+    }
 
     const now = nowIso();
     await tx
