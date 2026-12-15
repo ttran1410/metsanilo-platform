@@ -5,6 +5,7 @@ import { env } from "@/lib/env";
 import type { AdminListQuery } from "@/lib/admin-list-query";
 import { paged } from "@/lib/admin-list-query";
 import { defaultPermissionsForRole, normalizePermission, type Permission } from "@/lib/permissions";
+import { getAdminOrderStatusFilterValues } from "./admin-order-status-filter";
 import { listManagerProducts } from "./products";
 
 function contains(value: string) {
@@ -69,7 +70,7 @@ export async function searchManagerOrders(database: Database, query: AdminListQu
   const shopId = env().SHOP_ID;
   const filter = and(
     eq(orders.shopId, shopId),
-    filters?.status ? eq(orders.status, filters.status as typeof orders.status.enumValues[number]) : undefined,
+    filters?.status ? inArray(orders.status, getAdminOrderStatusFilterValues(filters.status) as Array<typeof orders.status.enumValues[number]>) : undefined,
     filters?.fulfillmentMethod ? eq(orders.fulfillmentMethod, filters.fulfillmentMethod as typeof orders.fulfillmentMethod.enumValues[number]) : undefined,
     filters?.productId ? eq(orders.productId, filters.productId) : undefined,
     filters?.seasonId ? eq(orders.seasonId, filters.seasonId) : undefined,

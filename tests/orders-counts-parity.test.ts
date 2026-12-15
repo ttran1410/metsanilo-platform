@@ -41,6 +41,79 @@ function order(id: string, values: Partial<typeof orders.$inferInsert> = {}): ty
   return { id, shopId: "shop-main", publicReference: id, idempotencyKey: `key-${id}`, productId: "product-1", packageId: "package-1", productNameFi: "Test", productNameEn: "Test", packageLabelFi: "1L", packageLabelEn: "1L", quantity: 1, volumeMl: 1000, itemSubtotalCents: 1000, finalTotalCents: 1000, fulfillmentDate: "2000-01-01", fulfillmentMethod: "DELIVERY", customerName: "Customer", mobile: "0400000000", locale: "fi", status: "NEW", createdAt: now, updatedAt: now, ...values };
 }
 
+describe("Admin order status filters", () => {
+  it("expands grouped statuses before counting and paginating while keeping individual statuses exact", async () => {
+    await database.insert(shops).values({ id: "shop-other", slug: "other", nameFi: "Other", nameEn: "Other", timezone: "Europe/Helsinki", active: true, pickupNameFi: "Nouto", pickupNameEn: "Pickup", pickupAddress: "Address", pickupInstructionsFi: "Ohje", pickupInstructionsEn: "Instruction", pickupTime: "20:00" });
+    await database.insert(orders).values([
+      order("picked-up", { status: "PICKED_UP", fulfillmentMethod: "PICKUP", createdAt: "2026-01-01T00:00:01.000Z" }),
+      order("delivered", { status: "DELIVERED", fulfillmentMethod: "DELIVERY", createdAt: "2026-01-01T00:00:02.000Z" }),
+      order("ready", { status: "READY", fulfillmentMethod: "PICKUP", createdAt: "2026-01-01T00:00:03.000Z" }),
+      order("out-for-delivery", { status: "OUT_FOR_DELIVERY", fulfillmentMethod: "DELIVERY", createdAt: "2026-01-01T00:00:04.000Z" }),
+      order("unrelated", { status: "NEW", createdAt: "2026-01-01T00:00:05.000Z" }),
+      order("other-shop-delivered", { shopId: "shop-other", status: "DELIVERED", createdAt: "2026-01-01T00:00:06.000Z" }),
+    ]);
+    const context = { actor: { id: "admin", shopId: "shop-main", role: "ADMIN" as const }, shop: { id: "shop-main" } };
+    const groups = [
+      { alias: "FULFILLED", memberStatuses: ["PICKED_UP", "DELIVERED"], latestId: "delivered", earlierId: "picked-up", deliveryId: "delivered", exactStatus: "PICKED_UP" },
+      { alias: "READY_STAGE", memberStatuses: ["READY", "OUT_FOR_DELIVERY"], latestId: "out-for-delivery", earlierId: "ready", deliveryId: "out-for-delivery", exactStatus: "READY" },
+    ] as const;
+
+    for (const group of groups) {
+      const firstPage = await getAdminOrders(database, context, {
+        list: parseAdminListQuery(new Request("http://localhost?page=1&pageSize=1")),
+        filters: { status: group.alias },
+      });
+      expect(firstPage).toMatchObject({ total: 2, page: 1, pageSize: 1, totalPages: 2, hasNextPage: true });
+      expect("items" in firstPage ? firstPage.items.map((item) => item.id) : []).toEqual([group.latestId]);
+
+      const secondPage = await getAdminOrders(database, context, {
+        list: parseAdminListQuery(new Request("http://localhost?page=2&pageSize=1")),
+        filters: { status: group.alias },
+      });
+      expect(secondPage).toMatchObject({ total: 2, page: 2, pageSize: 1, totalPages: 2, hasNextPage: false });
+      expect("items" in secondPage ? secondPage.items.map((item) => item.id) : []).toEqual([group.earlierId]);
+
+      const exactStatus = await getAdminOrders(database, context, {
+        list: parseAdminListQuery(new Request("http://localhost?page=1&pageSize=10")),
+        filters: { status: group.exactStatus },
+      });
+      expect(exactStatus).toMatchObject({ total: 1 });
+      expect("items" in exactStatus ? exactStatus.items.map((item) => item.status) : []).toEqual([group.exactStatus]);
+
+      const methodFiltered = await getAdminOrders(database, context, {
+        list: parseAdminListQuery(new Request("http://localhost?page=1&pageSize=10")),
+        filters: { status: group.alias, fulfillmentMethod: "DELIVERY" },
+      });
+      expect(methodFiltered).toMatchObject({ total: 1 });
+      expect("items" in methodFiltered ? methodFiltered.items.map((item) => item.id) : []).toEqual([group.deliveryId]);
+    }
+  });
+
+  it("applies both grouped aliases to triage and unpaid list paths", async () => {
+    await database.insert(orders).values([
+      order("queue-picked-up", { status: "PICKED_UP", fulfillmentMethod: "PICKUP", fulfillmentDate: "2099-01-01", createdAt: "2026-01-01T00:00:01.000Z" }),
+      order("queue-delivered", { status: "DELIVERED", fulfillmentMethod: "DELIVERY", fulfillmentDate: "2099-01-01", streetAddress: "1 Road", postalCode: "00100", city: "Helsinki", deliveryFeeCents: 500, createdAt: "2026-01-01T00:00:02.000Z" }),
+      order("queue-ready", { status: "READY", fulfillmentMethod: "PICKUP", fulfillmentDate: "2099-01-01", createdAt: "2026-01-01T00:00:03.000Z" }),
+      order("queue-out-for-delivery", { status: "OUT_FOR_DELIVERY", fulfillmentMethod: "DELIVERY", fulfillmentDate: "2099-01-01", streetAddress: "1 Road", postalCode: "00100", city: "Helsinki", deliveryFeeCents: 500, createdAt: "2026-01-01T00:00:04.000Z" }),
+    ]);
+    const context = { actor: { id: "admin", shopId: "shop-main", role: "ADMIN" as const }, shop: { id: "shop-main" } };
+    const groups = [
+      { alias: "FULFILLED", memberStatuses: ["PICKED_UP", "DELIVERED"] },
+      { alias: "READY_STAGE", memberStatuses: ["READY", "OUT_FOR_DELIVERY"] },
+    ] as const;
+
+    for (const group of groups) {
+      for (const queueFilter of [{ triage: true }, { unpaid: true }]) {
+        const result = await getAdminOrders(database, context, {
+          list: parseAdminListQuery(new Request("http://localhost?page=1&pageSize=20")),
+          filters: { status: group.alias, ...queueFilter },
+        });
+        expect("items" in result ? result.items.map((item) => item.status).sort() : []).toEqual([...group.memberStatuses].sort());
+      }
+    }
+  });
+});
+
 describe("Orders quick-count parity", () => {
   it("searches current shop orders with a bounded minimal command result", async () => {
     await database.insert(shops).values({ id: "shop-other", slug: "other", nameFi: "Other", nameEn: "Other", timezone: "Europe/Helsinki", active: true, pickupNameFi: "Nouto", pickupNameEn: "Pickup", pickupAddress: "Address", pickupInstructionsFi: "Ohje", pickupInstructionsEn: "Instruction", pickupTime: "20:00" });

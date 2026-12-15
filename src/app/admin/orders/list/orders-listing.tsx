@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Download, Filter } from "lucide-react";
 import { AdminSearchField } from "../../ui/admin-search-field";
 import { getOrderTriageReasons, orderTriageScore } from "@/domain/order-triage";
+import { matchesAdminOrderStatusFilter } from "@/domain/admin-order-status-filter";
 import { getLegalOrderTransitions, type OrderStatus } from "@/domain/order-transitions";
 import { AdminNotice, AdminPageHeader } from "../../presentation";
 import { OrderInspector } from "../detail/order-inspector";
@@ -236,7 +237,7 @@ export function OrdersListing({
       const params = new URLSearchParams({ q: search.trim(), page: String(page), pageSize: String(limit) });
       if (view === "TRIAGE") params.set("triage", "true");
       if (view === "UNPAID") params.set("unpaid", "true");
-      if (status !== "ALL") params.set("status", status === "FULFILLED" ? "PICKED_UP" : status === "READY_STAGE" ? "READY" : status);
+      if (status !== "ALL") params.set("status", status);
       if (method !== "ALL") params.set("fulfillmentMethod", method);
       if (source !== "ALL") params.set("source", source);
       if (entryType !== "ALL") params.set("historicalEntry", entryType === "HISTORICAL_ONLY" ? "true" : "false");
@@ -484,14 +485,7 @@ export function OrdersListing({
       const matchesDate =
         (!from || order.fulfillmentDate >= from) && (!to || order.fulfillmentDate <= to);
       const matchesMethod = method === "ALL" || order.fulfillmentMethod === method;
-      const matchesStatus =
-        status === "ALL"
-          ? true
-          : status === "FULFILLED"
-          ? order.status === "PICKED_UP" || order.status === "DELIVERED"
-          : status === "READY_STAGE"
-          ? order.status === "READY" || order.status === "OUT_FOR_DELIVERY"
-          : order.status === status;
+      const matchesStatus = status === "ALL" || matchesAdminOrderStatusFilter(order.status, status);
       const matchesSource =
         source === "ALL"
           ? true

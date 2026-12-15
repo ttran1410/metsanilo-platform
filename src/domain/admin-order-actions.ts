@@ -8,6 +8,7 @@ import { getManagerOrder, getOrderQueue, listManagerOrdersWithPaymentSummary } f
 import { listManagerProducts } from "./products";
 import { listManagerAvailability } from "./availability";
 import { searchManagerOrders, searchOrderCommands } from "./admin-search";
+import { matchesAdminOrderStatusFilter } from "./admin-order-status-filter";
 import { paged, type AdminListQuery } from "@/lib/admin-list-query";
 import { getOrderTriageReasons, helsinkiDate, TRIAGE_CLOSED_STATUSES, TRIAGE_EXCEPTION_STATUSES, TRIAGE_NEW_MINUTES, TRIAGE_PAYMENT_STATUSES } from "./order-triage";
 import { todayInTimezone } from "@/lib/format";
@@ -113,7 +114,7 @@ export async function getAdminOrders(database: Database, context: AdminActionCon
         if (query.filters?.triage && getOrderTriageReasons(order).length === 0) return false;
         if (query.filters?.unpaid && order.paymentStatus !== "UNPAID") return false;
         if (query.list?.q && !`${order.publicReference} ${order.customerName} ${order.mobile} ${order.email ?? ""}`.toLowerCase().includes(query.list.q.toLowerCase())) return false;
-        if (query.filters?.status && !((query.filters.status === "FULFILLED" && (order.status === "PICKED_UP" || order.status === "DELIVERED")) || (query.filters.status === "READY_STAGE" && (order.status === "READY" || order.status === "OUT_FOR_DELIVERY")) || query.filters.status === order.status)) return false;
+        if (query.filters?.status && !matchesAdminOrderStatusFilter(order.status, query.filters.status)) return false;
         if (query.filters?.fulfillmentMethod && order.fulfillmentMethod !== query.filters.fulfillmentMethod) return false;
         if (query.filters?.source && !((query.filters.source === "FACEBOOK_MESSAGE" || query.filters.source === "FACEBOOK") ? (order.orderSource === "FACEBOOK_MESSAGE" || order.orderSource === "FACEBOOK") : (query.filters.source === "MANUAL" || query.filters.source === "PHONE") ? (order.orderSource === "MANUAL" || order.orderSource === "PHONE") : order.orderSource === query.filters.source)) return false;
         if (query.filters?.historicalEntry !== undefined && Boolean(order.historicalEntry) !== query.filters.historicalEntry) return false;
