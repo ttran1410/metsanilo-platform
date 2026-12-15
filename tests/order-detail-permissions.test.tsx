@@ -1,0 +1,208 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it, vi } from "vitest";
+
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }),
+  useSearchParams: () => new URLSearchParams(),
+}));
+
+import { OrderDetailView } from "@/app/admin/orders/[id]/order-detail-view";
+import {
+  ORDER_DETAIL_CAPABILITY_PERMISSIONS,
+  canOpenOrderDetailModal,
+  resolveOrderDetailCapabilities,
+  type OrderDetailCapabilities,
+} from "@/app/admin/orders/detail/order-detail-capabilities";
+
+const noCapabilities: OrderDetailCapabilities = {
+  canUpdate: false,
+  canTransition: false,
+  canRecordPayment: false,
+  canDelete: false,
+};
+
+const allCapabilities: OrderDetailCapabilities = {
+  canUpdate: true,
+  canTransition: true,
+  canRecordPayment: true,
+  canDelete: true,
+};
+
+type Detail = Parameters<typeof OrderDetailView>[0]["initial"];
+
+function makeDetail(overrides: Partial<Detail["order"]> = {}): Detail {
+  return {
+    order: {
+      id: "order-1",
+      publicReference: "ORD-1001",
+      status: "NEW",
+      version: 1,
+      customerName: "Aino Korhonen",
+      mobile: "+358401234567",
+      email: "aino@example.com",
+      fulfillmentDate: "2026-12-20",
+      fulfillmentMethod: "DELIVERY",
+      productNameFi: "Mustikka",
+      packageLabelFi: "1 L",
+      volumeMl: 1000,
+      quantity: 1,
+      itemSubtotalCents: 2500,
+      deliveryFeeCents: null,
+      finalTotalCents: null,
+      streetAddress: "Cherry Street 1",
+      postalCode: "00100",
+      city: "Helsinki",
+      pickupLocationSnapshotJson: null,
+      deliveryOriginSnapshotJson: null,
+      ...overrides,
+    },
+    notes: [],
+    payments: [],
+    audit: [],
+    paymentSummary: { paidCents: 0, refundedCents: 0, outstandingCents: 0, status: "PENDING_FEE" },
+  };
+}
+
+function renderDetail(capabilities: OrderDetailCapabilities, order: Partial<Detail["order"]> = {}) {
+  return renderToStaticMarkup(
+    createElement(OrderDetailView, { initial: makeDetail(order), capabilities }),
+  );
+}
+
+function source(file: string) {
+  return readFileSync(resolve(process.cwd(), file), "utf8");
+}
+
+describe("Orders detail permission capabilities", () => {
+  it("hides mutation controls for a read-only order user while preserving order content", () => {
+    const html = renderDetail(noCapabilities);
+
+    expect(html).not.toContain("Edit order");
+    expect(html).not.toContain("Record Payment");
+    expect(html).not.toContain("Adjust Pricing / Fee");
+    expect(html).not.toContain("Delivery Exception");
+    expect(html).not.toContain("Confirm Order");
+    expect(html).not.toContain("Cancel ✕");
+    expect(html).not.toContain("Add staff comment");
+    expect(html).not.toContain("Set Delivery Fee First");
+    expect(html).not.toContain("title=\"Permanently delete order\"");
+
+    expect(html).toContain("aria-label=\"Delete order unavailable: requires Permanent Delete permission (orders.delete)\"");
+    expect(html).toContain("Financial Settlement");
+    expect(html).toContain("Staff Notes");
+    expect(html).toContain("Aino Korhonen");
+  });
+
+  it("keeps all authorized mutation controls and both status CTAs on an open order", () => {
+    const html = renderDetail(allCapabilities);
+
+    expect(html).toContain("Edit order");
+    expect(html).toContain("Record Payment");
+    expect(html).toContain("Adjust Pricing / Fee");
+    expect(html).toContain("Delivery Exception");
+    expect(html).toContain("Cancel ✕");
+    expect(html).toContain("Add staff comment");
+    expect(html).toContain("title=\"Permanently delete order\"");
+    expect(html).not.toContain("Requires Permanent Delete permission");
+    expect(html.match(/Confirm Order ✓/g)).toHaveLength(2);
+  });
+
+  it("gates the mobile sticky status CTA with the same transition capability as the header CTA", () => {
+    expect(renderDetail(noCapabilities).match(/Confirm Order ✓/g)).toBeNull();
+    expect(renderDetail({ ...noCapabilities, canTransition: true }).match(/Confirm Order ✓/g)).toHaveLength(2);
+  });
+
+  it.each([
+    [
+      "orders.update",
+      { ...noCapabilities, canUpdate: true },
+      ["Edit order", "Adjust Pricing / Fee", "Add staff comment"],
+      ["Record Payment", "Delivery Exception", "Confirm Order"],
+    ],
+    [
+      "orders.transition",
+      { ...noCapabilities, canTransition: true },
+      ["Confirm Order", "Cancel ✕", "Delivery Exception"],
+      ["Edit order", "Record Payment", "Adjust Pricing / Fee", "Add staff comment"],
+    ],
+    [
+      "orders.payment.write",
+      { ...noCapabilities, canRecordPayment: true },
+      ["Record Payment"],
+      ["Edit order", "Delivery Exception", "Confirm Order", "Adjust Pricing / Fee", "Add staff comment"],
+    ],
+    [
+      "orders.delete",
+      { ...noCapabilities, canDelete: true },
+      ["title=\"Permanently delete order\""],
+      ["Edit order", "Record Payment", "Delivery Exception", "Confirm Order", "Adjust Pricing / Fee"],
+    ],
+  ])("exposes only %s controls when independently granted", (_permission, capabilities, visible, hidden) => {
+    const html = renderDetail(capabilities);
+
+    for (const expected of visible) expect(html).toContain(expected);
+    for (const absent of hidden) expect(html).not.toContain(absent);
+  });
+
+  it("keeps pricing locked on completed orders even with update permission", () => {
+    const html = renderDetail(allCapabilities, { status: "DELIVERED", deliveryFeeCents: 500, finalTotalCents: 3000 });
+
+    expect(html).toContain("Pricing locked");
+    expect(html).not.toContain("Adjust Pricing / Fee");
+    expect(html).not.toContain("Confirm Order");
+    expect(html).not.toContain("Cancel ✕");
+  });
+
+  it("maps the exact API permissions required by each capability", async () => {
+    const checked: string[] = [];
+    const result = await resolveOrderDetailCapabilities(async (permission) => {
+      checked.push(permission);
+      return permission === "orders.update" || permission === "orders.delete";
+    });
+
+    expect(ORDER_DETAIL_CAPABILITY_PERMISSIONS).toEqual({
+      canUpdate: "orders.update",
+      canTransition: "orders.transition",
+      canRecordPayment: "orders.payment.write",
+      canDelete: "orders.delete",
+    });
+    expect(checked.sort()).toEqual([
+      "orders.delete",
+      "orders.payment.write",
+      "orders.transition",
+      "orders.update",
+    ]);
+    expect(result).toEqual({ canUpdate: true, canTransition: false, canRecordPayment: false, canDelete: true });
+  });
+
+  it("blocks modal opens that do not match capabilities or order lock state", () => {
+    expect(canOpenOrderDetailModal("payment", noCapabilities, false)).toBe(false);
+    expect(canOpenOrderDetailModal("payment", { ...noCapabilities, canRecordPayment: true }, false)).toBe(true);
+    expect(canOpenOrderDetailModal("pricing", { ...noCapabilities, canUpdate: true }, false)).toBe(true);
+    expect(canOpenOrderDetailModal("pricing", { ...noCapabilities, canUpdate: true }, true)).toBe(false);
+    expect(canOpenOrderDetailModal("pricing", noCapabilities, false)).toBe(false);
+    expect(canOpenOrderDetailModal("exception", { ...noCapabilities, canTransition: true }, false)).toBe(true);
+    expect(canOpenOrderDetailModal("exception", noCapabilities, false)).toBe(false);
+  });
+
+  it("wires required capabilities through the server page, loader, guarded modals, and cross-link", () => {
+    const page = source("src/app/admin/orders/[id]/page.tsx");
+    expect(page).toContain("resolveOrderDetailCapabilities");
+    expect(page).toContain("capabilities={capabilities}");
+    expect(page).not.toContain("canDelete={");
+
+    const loader = source("src/app/admin/orders/[id]/detail-query-loader.tsx");
+    expect(loader).toContain("capabilities: OrderDetailCapabilities");
+    expect(loader).toContain("capabilities={capabilities}");
+    expect(loader).not.toContain("canDelete");
+
+    const view = source("src/app/admin/orders/[id]/order-detail-view.tsx");
+    expect(view).toContain("canOpenOrderDetailModal");
+    expect(view).toContain("activeModal && activeModalAllowed");
+    expect(view).toContain("canUpdate ? (");
+    expect(view).toContain("The delivery fee must be set by someone with pricing permission (orders.update)");
+  });
+});

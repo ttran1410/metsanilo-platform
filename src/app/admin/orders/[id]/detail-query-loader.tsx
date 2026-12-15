@@ -1,9 +1,10 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import type { OrderDetailCapabilities } from "../detail/order-detail-capabilities";
 import { OrderDetailView } from "./order-detail-view";
 
-export function OrderDetailQueryLoader({ orderId, initialNotice, canDelete }: { orderId: string; initialNotice?: string; canDelete?: boolean }) {
+export function OrderDetailQueryLoader({ orderId, initialNotice, capabilities }: { orderId: string; initialNotice?: string; capabilities: OrderDetailCapabilities }) {
   const [detail, setDetail] = useState<Parameters<typeof OrderDetailView>[0]["initial"] | null>(null);
   const [error, setError] = useState("");
 
@@ -16,5 +17,5 @@ export function OrderDetailQueryLoader({ orderId, initialNotice, canDelete }: { 
 
   if (error) return <p className="card" role="alert">{error}</p>;
   if (!detail) return <p className="card" role="status">Loading order...</p>;
-  return <OrderDetailView initial={detail} initialNotice={initialNotice} canDelete={canDelete} />;
+  return <OrderDetailView initial={detail} initialNotice={initialNotice} capabilities={capabilities} />;
 }
