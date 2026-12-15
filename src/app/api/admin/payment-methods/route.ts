@@ -1,11 +1,9 @@
-import { z } from "zod";
-import { PAYMENT_METHODS } from "@/domain/payment-methods";
 import { deleteAdminPaymentMethod, listAdminPaymentMethods, setAdminPaymentMethod } from "@/domain/admin-payment-method-actions";
 import { DomainError } from "@/domain/errors";
 import { executeAdminRoute, parseJson } from "@/app/api/admin/module";
+import { paymentMethodCommand } from "./schema";
 
 export const runtime = "nodejs";
-const command = z.object({ method: z.enum(PAYMENT_METHODS), enabled: z.boolean() });
 
 export async function GET(request: Request) {
   return executeAdminRoute(request, {
@@ -19,11 +17,14 @@ export async function PUT(request: Request) {
   return executeAdminRoute(request, {
     permission: "settings.operational",
     parse: async (input) => {
-      const parsed = command.safeParse(await parseJson(input));
+      const parsed = paymentMethodCommand.safeParse(await parseJson(input));
       if (!parsed.success) throw new DomainError("VALIDATION_ERROR", "Invalid payment method", 422);
       return parsed.data;
     },
-    run: (input, { database, context }) => setAdminPaymentMethod(database, { actor: context.actor, shop: { id: context.shop.shopId } }, input.method, input.enabled),
+    run: (input, { database, context }) => {
+      const { method, enabled, ...extra } = input;
+      return setAdminPaymentMethod(database, { actor: context.actor, shop: { id: context.shop.shopId } }, method, enabled, extra);
+    },
   });
 }
 

@@ -1,21 +1,33 @@
-import { DELETE as deleteCollection, PUT as putCollection } from "../route";
-import { failure } from "../../../response";
-import { authenticateAdminAny, parseJson } from "../../module";
+import { deleteAdminPaymentMethod, setAdminPaymentMethod } from "@/domain/admin-payment-method-actions";
+import { PAYMENT_METHODS } from "@/domain/payment-methods";
+import { DomainError } from "@/domain/errors";
+import { executeAdminRoute, parseJson } from "../../module";
+import { paymentMethodCommand } from "../schema";
 
 export async function PUT(request: Request, { params }: { params: Promise<{ method: string }> }) {
-  try {
-    const { method } = await params;
-    await authenticateAdminAny(request, ["settings.operational"]);
-    const body = await parseJson<Record<string, unknown>>(request);
-    return putCollection(new Request(request, { body: JSON.stringify({ ...body, method }), headers: { "content-type": "application/json" } }));
-  } catch (error) { return failure(error, request); }
+  const { method } = await params;
+  return executeAdminRoute(request, {
+    permission: "settings.operational",
+    parse: async (incoming) => {
+      const parsed = paymentMethodCommand.safeParse({ ...await parseJson<Record<string, unknown>>(incoming), method });
+      if (!parsed.success) throw new DomainError("VALIDATION_ERROR", "Invalid payment method", 422);
+      return parsed.data;
+    },
+    run: (input, { database, context }) => {
+      const { method: paymentMethod, enabled, ...extra } = input;
+      return setAdminPaymentMethod(database, { actor: context.actor, shop: { id: context.shop.shopId } }, paymentMethod, enabled, extra);
+    },
+  });
 }
 
 export async function DELETE(request: Request, { params }: { params: Promise<{ method: string }> }) {
-  try {
-    const { method } = await params;
-    const url = new URL(request.url);
-    url.searchParams.set("method", method);
-    return deleteCollection(new Request(url, request));
-  } catch (error) { return failure(error, request); }
+  const { method } = await params;
+  return executeAdminRoute(request, {
+    permission: "settings.operational",
+    parse: async () => {
+      if (!(PAYMENT_METHODS as readonly string[]).includes(method)) throw new DomainError("VALIDATION_ERROR", "Unknown payment method", 422);
+      return method;
+    },
+    run: (paymentMethod, { database, context }) => deleteAdminPaymentMethod(database, { actor: context.actor, shop: { id: context.shop.shopId } }, paymentMethod),
+  });
 }

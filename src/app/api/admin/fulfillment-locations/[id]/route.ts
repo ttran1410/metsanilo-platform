@@ -1,21 +1,30 @@
-import { DELETE as deleteCollection, PATCH as patchCollection } from "../route";
-import { failure } from "../../../response";
-import { authenticateAdminAny, parseJson } from "../../module";
+import { deleteAdminFulfillmentLocation, updateAdminFulfillmentLocation } from "@/domain/admin-fulfillment-actions";
+import { DomainError } from "@/domain/errors";
+import { executeAdminRoute, parseJson } from "../../module";
+import { fulfillmentLocationInput } from "../schema";
 
 export async function PATCH(request: Request, { params }: { params: Promise<{ id: string }> }) {
-  try {
-    const { id } = await params;
-    await authenticateAdminAny(request, ["settings.fulfillment.manage"]);
-    const body = await parseJson<Record<string, unknown>>(request);
-    return patchCollection(new Request(request, { body: JSON.stringify({ ...body, id }), headers: { "content-type": "application/json" } }));
-  } catch (error) { return failure(error, request); }
+  const { id } = await params;
+  return executeAdminRoute(request, {
+    permission: "settings.fulfillment.manage",
+    parse: async (incoming) => {
+      if (!id) throw new DomainError("VALIDATION_ERROR", "Location id is required", 422);
+      const parsed = fulfillmentLocationInput.partial().safeParse(await parseJson<unknown>(incoming));
+      if (!parsed.success) throw new DomainError("VALIDATION_ERROR", "Invalid fulfillment location", 422);
+      return { id, values: parsed.data };
+    },
+    run: async (input, { database, context: { actor, shop } }) => updateAdminFulfillmentLocation(database, { actor, shop: { id: shop.shopId } }, input),
+  });
 }
 
 export async function DELETE(request: Request, { params }: { params: Promise<{ id: string }> }) {
-  try {
-    const { id } = await params;
-    const url = new URL(request.url);
-    url.searchParams.set("id", id);
-    return deleteCollection(new Request(url, request));
-  } catch (error) { return failure(error, request); }
+  const { id } = await params;
+  return executeAdminRoute(request, {
+    permission: "settings.fulfillment.manage",
+    parse: async () => {
+      if (!id) throw new DomainError("VALIDATION_ERROR", "Location id is required", 422);
+      return id;
+    },
+    run: async (locationId, { database, context: { actor, shop } }) => deleteAdminFulfillmentLocation(database, { actor, shop: { id: shop.shopId } }, locationId),
+  });
 }
