@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 import { migrate } from "drizzle-orm/libsql/migrator";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { createDatabaseConnection, resetDatabaseForTests, type Database } from "@/db/client";
 import { auditEntries, availability, customers, notifications, orderPayments, orders, outboxJobs, packages, products, shops, userPermissions } from "@/db/schema";
 import { createUser, requirePermission, setUserPermission } from "@/domain/access";
@@ -13,7 +13,7 @@ import { createProduct, deleteProduct } from "@/domain/products";
 import { planAvailability, previewAvailabilityPlan, previewAvailabilityUpdate } from "@/domain/availability";
 import { resetEnvForTests } from "@/lib/env";
 import { listPaymentMethods, setPaymentMethod } from "@/domain/payment-methods";
-import { getAdminOrderEditData } from "@/domain/admin-order-actions";
+import { getAdminOrderEditData, updateAdminOrderPricing } from "@/domain/admin-order-actions";
 import { getAdminProductDetail } from "@/domain/admin-products-actions";
 import { authenticatedTestRequest, provisionAuthenticatedTestUser } from "./auth-fixture";
 
@@ -204,6 +204,96 @@ describe("public order transaction and API", () => {
       method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ...delivery, idempotencyKey: "delivery-minimal", customerName: "Minimal Delivery", mobile: "+358401234568", email: "minimal@example.com", postalCode: "", city: "" }),
     }));
     expect(minimalDelivery.status).toBe(201);
+  });
+});
+
+describe("admin order pricing transaction", () => {
+  const context = {
+    actor: { id: "pricing-admin", role: "ADMIN" as const, shopId: "shop-main", email: "pricing-admin@example.com" },
+    shop: { id: "shop-main" },
+  };
+
+  async function createOrder(key: string) {
+    const receipt = await submitOrder(database, pickupInput(key));
+    const order = await database.query.orders.findFirst({ where: eq(orders.publicReference, receipt.publicReference) });
+    if (!order) throw new Error("Expected submitted order");
+    return order;
+  }
+
+  it("rolls back the price and version when the audit insert fails", async () => {
+    const order = await createOrder("pricing-audit-failure");
+    await database.run(sql.raw("CREATE TRIGGER fail_admin_order_pricing_audit BEFORE INSERT ON audit_entries WHEN NEW.action = 'order.pricing_updated' BEGIN SELECT RAISE(ABORT, 'forced audit failure'); END"));
+
+    await expect(updateAdminOrderPricing(database, context, {
+      orderId: order.id,
+      expectedVersion: order.version,
+      itemSubtotalCents: 3200,
+      deliveryFeeCents: 0,
+      reason: "Corrected item price",
+    })).rejects.toThrow();
+
+    const unchanged = await database.query.orders.findFirst({ where: eq(orders.id, order.id) });
+    const audit = await database.select().from(auditEntries).where(eq(auditEntries.entityId, order.id));
+    expect(unchanged).toMatchObject({ itemSubtotalCents: order.itemSubtotalCents, deliveryFeeCents: order.deliveryFeeCents, finalTotalCents: order.finalTotalCents, version: order.version });
+    expect(audit.filter((entry) => entry.action === "order.pricing_updated")).toHaveLength(0);
+  });
+
+  it("updates pricing with one actor-attributed audit entry", async () => {
+    const order = await createOrder("pricing-success");
+
+    const updated = await updateAdminOrderPricing(database, context, {
+      orderId: order.id,
+      expectedVersion: order.version,
+      itemSubtotalCents: 3200,
+      deliveryFeeCents: 0,
+      reason: "Corrected item price",
+    });
+
+    expect(updated).toMatchObject({ itemSubtotalCents: 3200, deliveryFeeCents: 0, finalTotalCents: 3200, version: order.version + 1 });
+    const audit = await database.select().from(auditEntries).where(eq(auditEntries.entityId, order.id));
+    const pricingAudit = audit.filter((entry) => entry.action === "order.pricing_updated");
+    expect(pricingAudit).toHaveLength(1);
+    expect(pricingAudit[0]).toMatchObject({
+      shopId: "shop-main",
+      actor: "pricing-admin@example.com",
+      entityType: "order",
+      entityId: order.id,
+    });
+    expect(JSON.parse(pricingAudit[0].detailsJson)).toMatchObject({
+      fromItemSubtotalCents: order.itemSubtotalCents,
+      toItemSubtotalCents: 3200,
+      fromDeliveryFeeCents: order.deliveryFeeCents,
+      toDeliveryFeeCents: 0,
+      reason: "Corrected item price",
+    });
+  });
+
+  it("preserves stale-version and foreign-shop protections", async () => {
+    const order = await createOrder("pricing-scope");
+
+    await expect(updateAdminOrderPricing(database, context, {
+      orderId: order.id,
+      expectedVersion: order.version + 1,
+      itemSubtotalCents: 3200,
+      deliveryFeeCents: 0,
+      reason: "Stale price update",
+    })).rejects.toMatchObject({ code: "STALE_VERSION" });
+
+    await expect(updateAdminOrderPricing(database, {
+      actor: { id: "other-admin", role: "ADMIN", shopId: "shop-other" },
+      shop: { id: "shop-other" },
+    }, {
+      orderId: order.id,
+      expectedVersion: order.version,
+      itemSubtotalCents: 3200,
+      deliveryFeeCents: 0,
+      reason: "Foreign shop update",
+    })).rejects.toMatchObject({ code: "NOT_FOUND" });
+
+    const unchanged = await database.query.orders.findFirst({ where: eq(orders.id, order.id) });
+    const audit = await database.select().from(auditEntries).where(eq(auditEntries.entityId, order.id));
+    expect(unchanged).toMatchObject({ itemSubtotalCents: order.itemSubtotalCents, deliveryFeeCents: order.deliveryFeeCents, finalTotalCents: order.finalTotalCents, version: order.version });
+    expect(audit.filter((entry) => entry.action === "order.pricing_updated")).toHaveLength(0);
   });
 });
 
