@@ -114,20 +114,24 @@ export async function executeAdminRoute<TInput = void, TResult = unknown>(
   request: Request,
   definition: AdminRouteDefinition<TInput, TResult>,
 ): Promise<NextResponse> {
+  let phase: "authentication" | "parse" | "context" | "authorization" | "application" | "response" = "authentication";
   try {
     const context = definition.permissions
       ? await authenticateAdminAny(request, definition.permissions)
       : await authenticateAdmin(request, definition.permission);
 
-
+    phase = "parse";
     const input = definition.parse ? await definition.parse(request) : (undefined as unknown as TInput);
+    phase = "context";
     const adminRequest = {
       request,
       database: db(),
       context,
     };
+    phase = "authorization";
     if (definition.authorize) await definition.authorize(input, adminRequest);
     const startedAt = Date.now();
+    phase = "application";
     const result = await definition.run(input, adminRequest);
     console.info("[admin-timing]", JSON.stringify({
       route: new URL(request.url).pathname,
@@ -136,6 +140,7 @@ export async function executeAdminRoute<TInput = void, TResult = unknown>(
       correlationId: request.headers.get("x-correlation-id") ?? "none",
     }));
 
+    phase = "response";
     const response = success(result, request, definition.status ?? 200);
     response.headers.set("Cache-Control", "no-store, max-age=0");
     if (definition.headers) {
@@ -151,6 +156,6 @@ export async function executeAdminRoute<TInput = void, TResult = unknown>(
     }
     return response;
   } catch (error) {
-    return failure(error, request);
+    return failure(error, request, { route: new URL(request.url).pathname, phase });
   }
 }

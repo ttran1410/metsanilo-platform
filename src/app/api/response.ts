@@ -15,7 +15,7 @@ export function success(data: unknown, request: Request, status = 200) {
   );
 }
 
-export function failure(error: unknown, request: Request) {
+export function failure(error: unknown, request: Request, diagnostic?: { route: string; phase: string }) {
   const correlationId = resolveCorrelationId(request);
   if (error instanceof DomainError) {
     return NextResponse.json(
@@ -39,6 +39,7 @@ export function failure(error: unknown, request: Request) {
   console.error("Request failed", {
     correlationId,
     errorType: error instanceof Error ? error.name : typeof error,
+    ...(diagnostic ?? {}),
   });
   return NextResponse.json(
     {
