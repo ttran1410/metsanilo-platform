@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { hasUserPermission } from "@/domain/access";
 import { DomainError } from "@/domain/errors";
 import { type NotificationFilters, type NotificationSeverity, type NotificationStateFilter } from "@/domain/notifications";
 import { getAdminNotifications, markAdminFilteredNotificationsRead, markAdminNotificationReadState } from "@/domain/admin-notification-actions";
@@ -39,12 +40,13 @@ export async function GET(request: Request) {
     parse: async () => new URL(request.url),
     run: async (url, { database, context }) => {
       const filters = filtersFromUrl(url);
+      const canReadOrders = await hasUserPermission(database, context.actor, "orders.read");
       return getAdminNotifications(database, { actor: context.actor, shop: { id: context.shop.shopId } }, {
         ...filters,
         page: Number(url.searchParams.get("page") || 1),
         pageSize: url.searchParams.get("view") === "recent" ? 6 : 20,
         recent: url.searchParams.get("view") === "recent",
-      });
+      }, canReadOrders);
     },
   });
 }
@@ -59,7 +61,8 @@ export async function POST(request: Request) {
     },
     run: async (input, { database, context: { actor, shop } }) => {
       if (input.action === "read" || input.action === "unread") {
-        return markAdminNotificationReadState(database, { actor, shop: { id: shop.shopId } }, input.id, input.action === "read");
+        const canReadOrders = await hasUserPermission(database, actor, "orders.read");
+        return markAdminNotificationReadState(database, { actor, shop: { id: shop.shopId } }, input.id, input.action === "read", canReadOrders);
       }
       return markAdminFilteredNotificationsRead(database, { actor, shop: { id: shop.shopId } }, input.filters);
     },

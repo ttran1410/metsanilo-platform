@@ -1,12 +1,13 @@
 import { randomUUID } from "node:crypto";
 import { and, count, desc, eq, inArray, isNotNull, isNull, like, notInArray, or, type SQL } from "drizzle-orm";
 import type { Database } from "@/db/client";
-import { auditEntries, notifications } from "@/db/schema";
+import { auditEntries, notifications, orders } from "@/db/schema";
 import { DomainError } from "./errors";
 import { env } from "@/lib/env";
 
 export type NotificationStateFilter = "ALL" | "UNREAD" | "READ";
 export type NotificationSeverity = "HIGH" | "STANDARD" | "INFO";
+export type RelatedOrderState = "AVAILABLE" | "UNAVAILABLE" | "UNKNOWN" | null;
 export type NotificationFilters = {
   state?: NotificationStateFilter;
   category?: string;
@@ -23,11 +24,44 @@ export function getNotificationSeverity(category: string): NotificationSeverity 
   return "INFO";
 }
 
-export function getNotificationDeepLink(notification: { category: string; orderId: string | null }) {
-  if (notification.orderId) return `/admin/orders/${notification.orderId}`;
+export function getNotificationDeepLink(
+  notification: { category: string; orderId: string | null },
+  relatedOrderState: RelatedOrderState = "UNKNOWN",
+) {
+  if (notification.orderId) return relatedOrderState === "AVAILABLE" ? `/admin/orders/${notification.orderId}` : null;
   if (notification.category.includes("AVAILABILITY") || notification.category.includes("CAPACITY")) return "/admin/availability";
   if (notification.category.includes("REVIEW")) return "/admin/reviews";
   return null;
+}
+
+async function withNotificationLinks<T extends { category: string; orderId: string | null }>(
+  database: Database,
+  rows: T[],
+  canReadOrders: boolean,
+) {
+  const orderIds = [...new Set(rows.map((row) => row.orderId).filter((id): id is string => Boolean(id)))];
+  const existingOrderIds = canReadOrders && orderIds.length
+    ? new Set((await database
+        .select({ id: orders.id })
+        .from(orders)
+        .where(and(eq(orders.shopId, env().SHOP_ID), inArray(orders.id, orderIds)))).map((row) => row.id))
+    : new Set<string>();
+
+  return rows.map((row) => {
+    const relatedOrderState: RelatedOrderState = !row.orderId
+      ? null
+      : !canReadOrders
+        ? "UNKNOWN"
+        : existingOrderIds.has(row.orderId)
+          ? "AVAILABLE"
+          : "UNAVAILABLE";
+    return {
+      ...row,
+      severity: getNotificationSeverity(row.category),
+      relatedOrderState,
+      deepLink: getNotificationDeepLink(row, relatedOrderState),
+    };
+  });
 }
 
 function notificationConditions(filters: NotificationFilters = {}) {
@@ -49,6 +83,7 @@ function notificationConditions(filters: NotificationFilters = {}) {
 export async function listNotifications(
   database: Database,
   input: NotificationFilters & { page?: number; pageSize?: number } = {},
+  options: { canReadOrders?: boolean } = {},
 ) {
   const page = Math.max(1, Number.isFinite(input.page) ? Math.floor(input.page!) : 1);
   const pageSize = Math.max(1, Math.min(50, Number.isFinite(input.pageSize) ? Math.floor(input.pageSize!) : 20));
@@ -68,11 +103,7 @@ export async function listNotifications(
     database.selectDistinct({ category: notifications.category }).from(notifications).where(eq(notifications.shopId, shopId)).orderBy(notifications.category),
   ]);
   return {
-    items: rows.map((row) => ({
-      ...row,
-      severity: getNotificationSeverity(row.category),
-      deepLink: getNotificationDeepLink(row),
-    })),
+    items: await withNotificationLinks(database, rows, options.canReadOrders ?? false),
     page,
     pageSize,
     total: Number(totalRows[0]?.count ?? 0),
@@ -82,7 +113,7 @@ export async function listNotifications(
   };
 }
 
-export async function markNotificationReadState(database: Database, id: string, read: boolean, actor: string) {
+export async function markNotificationReadState(database: Database, id: string, read: boolean, actor: string, canReadOrders = false) {
   const shopId = env().SHOP_ID;
   const current = await database.query.notifications.findFirst({
     where: and(eq(notifications.id, id), eq(notifications.shopId, shopId)),
@@ -104,7 +135,8 @@ export async function markNotificationReadState(database: Database, id: string, 
     detailsJson: JSON.stringify({ before: { readAt: current.readAt }, after: { readAt } }),
     createdAt: new Date().toISOString(),
   });
-  return { ...updated, severity: getNotificationSeverity(updated.category), deepLink: getNotificationDeepLink(updated) };
+  const [notification] = await withNotificationLinks(database, [updated], canReadOrders);
+  return notification;
 }
 
 export async function markFilteredNotificationsRead(database: Database, filters: NotificationFilters, actor: string) {

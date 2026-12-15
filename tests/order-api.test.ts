@@ -13,6 +13,7 @@ import { createProduct, deleteProduct } from "@/domain/products";
 import { planAvailability, previewAvailabilityPlan, previewAvailabilityUpdate } from "@/domain/availability";
 import { resetEnvForTests } from "@/lib/env";
 import { listPaymentMethods, setPaymentMethod } from "@/domain/payment-methods";
+import { listNotifications } from "@/domain/notifications";
 import { getAdminOrderEditData, updateAdminOrderPricing } from "@/domain/admin-order-actions";
 import { CLOSED_ORDER_STATUSES } from "@/domain/order-transitions";
 import { getAdminProductDetail } from "@/domain/admin-products-actions";
@@ -704,11 +705,19 @@ describe("order operations", () => {
     const { deleteManagerOrder } = await import("@/domain/orders");
     const receipt = await submitOrder(database, pickupInput("delete-test"));
     const order = (await database.query.orders.findFirst({ where: eq(orders.publicReference, receipt.publicReference) }))!;
+    const notification = await database.query.notifications.findFirst({ where: eq(notifications.orderId, order.id) });
+    if (!notification) throw new Error("Expected order creation to retain its notification");
     
     // Delete unpaid order -> success
     const result = await deleteManagerOrder(database, order.id);
     expect(result.success).toBe(true);
     expect(await database.query.orders.findFirst({ where: eq(orders.id, order.id) })).toBeUndefined();
+    expect(await database.query.notifications.findFirst({ where: eq(notifications.id, notification.id) })).toBeDefined();
+    const history = await listNotifications(database, { state: "ALL" }, { canReadOrders: true });
+    expect(history.items.find((item) => item.id === notification.id)).toMatchObject({
+      relatedOrderState: "UNAVAILABLE",
+      deepLink: null,
+    });
 
     // Create another order and record payment
     const receipt2 = await submitOrder(database, pickupInput("delete-blocked"));

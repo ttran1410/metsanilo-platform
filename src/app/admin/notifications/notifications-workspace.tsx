@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AlertTriangle, ArrowLeft, Bell, CheckCheck, Circle, CircleCheck, Clock3, ExternalLink, Inbox, Info, Search } from "lucide-react";
-import type { NotificationFilters, NotificationSeverity, NotificationStateFilter } from "@/domain/notifications";
+import type { NotificationFilters, NotificationSeverity, NotificationStateFilter, RelatedOrderState } from "@/domain/notifications";
 import { AdminConfirmDialog, AdminNotice, AdminPageHeader } from "../presentation";
 import { serializeNotificationsUrlState } from "./url-state";
 
@@ -17,6 +17,7 @@ type NotificationItem = {
   readAt: string | null;
   createdAt: string;
   severity: NotificationSeverity;
+  relatedOrderState: RelatedOrderState;
   deepLink: string | null;
 };
 
@@ -253,7 +254,9 @@ export function NotificationsWorkspace({
                 <button type="button" className="btn btn-secondary" onClick={() => void setReadState(selected, !selected.readAt)}>{selected.readAt ? <Circle aria-hidden="true" /> : <CircleCheck aria-hidden="true" />}{selected.readAt ? "Mark unread" : "Mark read"}</button>
                 {selected.deepLink && canOpenLink(selected.deepLink) && <Link className="btn" href={selected.deepLink}>Open related record <ExternalLink aria-hidden="true" /></Link>}
               </div>
-              {selected.deepLink && !canOpenLink(selected.deepLink) && <AdminNotice>You can read this notification, but the related workspace requires additional access.</AdminNotice>}
+              {selected.orderId && !permissions.canReadOrders && <AdminNotice>You can read this notification, but the related workspace requires additional access.</AdminNotice>}
+              {selected.orderId && permissions.canReadOrders && selected.relatedOrderState === "UNAVAILABLE" && <AdminNotice tone="warning">The related order is unavailable. This notification remains in history.</AdminNotice>}
+              {!selected.orderId && selected.deepLink && !canOpenLink(selected.deepLink) && <AdminNotice>You can read this notification, but the related workspace requires additional access.</AdminNotice>}
             </>
           ) : (
             <div className="notification-detail-empty"><Bell aria-hidden="true" /><strong>Select a notification</strong><span>Details and the permitted next action will appear here.</span></div>
