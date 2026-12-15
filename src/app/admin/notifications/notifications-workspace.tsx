@@ -225,13 +225,14 @@ export function NotificationsWorkspace({
               {data.items.map((item, index) => {
                 const group = timeGroup(item.createdAt);
                 const showGroup = index === 0 || timeGroup(data.items[index - 1].createdAt) !== group;
+                const isHistorical = item.relatedOrderState === "UNAVAILABLE";
                 return (
                   <div key={item.id}>
                     {showGroup && <h2>{group}</h2>}
-                    <button type="button" className={`notification-event${selected?.id === item.id ? " is-selected" : ""}${item.readAt ? " is-read" : " is-unread"}`} onClick={() => { setSelectedId(item.id); setDetailOpen(true); }}>
+                    <button type="button" className={`notification-event${selected?.id === item.id ? " is-selected" : ""}${isHistorical ? " is-historical" : item.readAt ? " is-read" : " is-unread"}`} onClick={() => { setSelectedId(item.id); setDetailOpen(true); }}>
                       <span className={`notification-severity is-${item.severity.toLowerCase()}`}><SeverityIcon severity={item.severity} /></span>
-                      <span className="notification-event-copy"><strong>{item.title}</strong><span>{item.body}</span><small>{labelCategory(item.category)} · {formatTime(item.createdAt)}</small></span>
-                      <span className="notification-read-indicator" aria-label={item.readAt ? "Read" : "Unread"}>{item.readAt ? <CircleCheck /> : <Circle />}</span>
+                      <span className="notification-event-copy"><strong>{item.title}</strong><span>{item.body}</span><small>{labelCategory(item.category)} · {formatTime(item.createdAt)}{isHistorical ? " · History" : ""}</small></span>
+                      <span className="notification-read-indicator" aria-label={isHistorical ? "Historical; related order unavailable" : item.readAt ? "Read" : "Unread"}>{isHistorical ? <Info /> : item.readAt ? <CircleCheck /> : <Circle />}</span>
                     </button>
                   </div>
                 );
@@ -249,11 +250,11 @@ export function NotificationsWorkspace({
               <button type="button" className="notification-mobile-back" onClick={() => setDetailOpen(false)}><ArrowLeft aria-hidden="true" />Back to notifications</button>
               <header><div className={`notification-detail-icon is-${selected.severity.toLowerCase()}`}><SeverityIcon severity={selected.severity} /></div><div><span>{labelSeverity(selected.severity)} priority</span><h2>{selected.title}</h2></div></header>
               <p className="notification-detail-body">{selected.body}</p>
-              <dl><div><dt>Category</dt><dd>{labelCategory(selected.category)}</dd></div><div><dt>Received</dt><dd><Clock3 aria-hidden="true" />{formatTime(selected.createdAt)}</dd></div><div><dt>State</dt><dd>{selected.readAt ? "Read" : "Unread"}</dd></div></dl>
-              <div className="notification-detail-actions">
+              <dl><div><dt>Category</dt><dd>{labelCategory(selected.category)}</dd></div><div><dt>Received</dt><dd><Clock3 aria-hidden="true" />{formatTime(selected.createdAt)}</dd></div><div><dt>State</dt><dd>{selected.relatedOrderState === "UNAVAILABLE" ? "History (related order unavailable)" : selected.readAt ? "Read" : "Unread"}</dd></div></dl>
+              {selected.relatedOrderState !== "UNAVAILABLE" && <div className="notification-detail-actions">
                 <button type="button" className="btn btn-secondary" onClick={() => void setReadState(selected, !selected.readAt)}>{selected.readAt ? <Circle aria-hidden="true" /> : <CircleCheck aria-hidden="true" />}{selected.readAt ? "Mark unread" : "Mark read"}</button>
                 {selected.deepLink && canOpenLink(selected.deepLink) && <Link className="btn" href={selected.deepLink}>Open related record <ExternalLink aria-hidden="true" /></Link>}
-              </div>
+              </div>}
               {selected.orderId && !permissions.canReadOrders && <AdminNotice>You can read this notification, but the related workspace requires additional access.</AdminNotice>}
               {selected.orderId && permissions.canReadOrders && selected.relatedOrderState === "UNAVAILABLE" && <AdminNotice tone="warning">The related order is unavailable. This notification remains in history.</AdminNotice>}
               {!selected.orderId && selected.deepLink && !canOpenLink(selected.deepLink) && <AdminNotice>You can read this notification, but the related workspace requires additional access.</AdminNotice>}

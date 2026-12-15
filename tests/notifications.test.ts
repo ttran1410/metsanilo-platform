@@ -12,6 +12,7 @@ import { POST as markUnread } from "@/app/api/admin/notifications/[id]/unread/ro
 import { GET as getNotifications } from "@/app/api/admin/notifications/route";
 import { auditEntries, notifications, orders, packages, products, shops, userPermissions } from "@/db/schema";
 import { listNotifications, markFilteredNotificationsRead, markNotificationReadState } from "@/domain/notifications";
+import { getAdminNavigationSummary } from "@/domain/admin-navigation-actions";
 import { resetEnvForTests } from "@/lib/env";
 
 const directory = mkdtempSync(join(tmpdir(), "metsanilo-notifications-test-"));
@@ -110,30 +111,65 @@ describe("notification inbox domain", () => {
       { id: "valid-order-notification", shopId: "shop-main", eventKey: "valid-order-notification", category: "NEW_ORDER", title: "Valid order", body: "Order exists", orderId: "order-valid", createdAt: "2026-08-23T12:00:00.000Z" },
       { id: "dangling-order-notification", shopId: "shop-main", eventKey: "dangling-order-notification", category: "NEW_ORDER", title: "Deleted order", body: "Order is unavailable", orderId: "order-missing", createdAt: "2026-08-23T12:01:00.000Z" },
       { id: "other-shop-order-notification", shopId: "shop-main", eventKey: "other-shop-order-notification", category: "NEW_ORDER", title: "Other shop order", body: "Must not resolve cross-shop", orderId: "order-other-shop", createdAt: "2026-08-23T12:02:00.000Z" },
+      { id: "read-dangling-order-notification", shopId: "shop-main", eventKey: "read-dangling-order-notification", category: "NEW_ORDER", title: "Deleted read order", body: "Read order is unavailable", orderId: "read-order-missing", readAt: "2026-08-23T12:03:00.000Z", createdAt: "2026-08-23T12:03:00.000Z" },
     ]);
 
-    const result = await listNotifications(database, { state: "ALL" }, { canReadOrders: true });
-    const itemById = new Map(result.items.map((item) => [item.id, item]));
+    const history = await listNotifications(database, { state: "ALL" }, { canReadOrders: true });
+    const historyById = new Map(history.items.map((item) => [item.id, item]));
 
-    expect(itemById.get("valid-order-notification")).toMatchObject({
+    expect(historyById.get("valid-order-notification")).toMatchObject({
       relatedOrderState: "AVAILABLE",
       deepLink: "/admin/orders/order-valid",
     });
-    expect(itemById.get("dangling-order-notification")).toMatchObject({
+    expect(historyById.get("dangling-order-notification")).toMatchObject({
       relatedOrderState: "UNAVAILABLE",
       deepLink: null,
     });
-    expect(itemById.get("other-shop-order-notification")).toMatchObject({
+    expect(historyById.get("other-shop-order-notification")).toMatchObject({
       relatedOrderState: "UNAVAILABLE",
       deepLink: null,
     });
-    expect(itemById.has("dangling-order-notification")).toBe(true);
+    expect(historyById.has("dangling-order-notification")).toBe(true);
+    expect(historyById.has("read-dangling-order-notification")).toBe(true);
+
+    const unread = await listNotifications(database, { state: "UNREAD" }, { canReadOrders: true });
+    const read = await listNotifications(database, { state: "READ" }, { canReadOrders: true });
+    expect(unread.items.map((item) => item.id)).toEqual(expect.arrayContaining(["valid-order-notification"]));
+    expect(unread.items.some((item) => item.relatedOrderState === "UNAVAILABLE")).toBe(false);
+    expect(unread.unreadCount).toBe(3);
+    expect(read.items.map((item) => item.id)).toEqual(["read-newer"]);
+    expect(read.total).toBe(1);
+
+    const navigationContext = { actor: { id: "admin", role: "ADMIN" as const, shopId: "shop-main" }, shop: { id: "shop-main" } };
+    await expect(getAdminNavigationSummary(database, navigationContext, { dashboard: false, notifications: true, orders: true })).resolves.toMatchObject({
+      unreadCount: 3,
+    });
+
+    const orderReader = await provisionAuthenticatedTestUser(database, {
+      shopId: "shop-main",
+      email: "order-reader@example.com",
+      password: "Notification-test-123!",
+      role: "ADMIN",
+    });
+    const recentResponse = await getNotifications(new Request("http://localhost/api/admin/notifications?state=UNREAD&view=recent", {
+      headers: { cookie: orderReader.headers.get("cookie")! },
+    }));
+    const recent = await recentResponse.json();
+    expect(recentResponse.status).toBe(200);
+    expect(recent.data.map((item: { id: string }) => item.id)).not.toContain("dangling-order-notification");
 
     const withoutOrderAccess = await listNotifications(database, { state: "ALL" });
     expect(withoutOrderAccess.items.find((item) => item.id === "valid-order-notification")).toMatchObject({
       relatedOrderState: "UNKNOWN",
       deepLink: null,
     });
+
+    const marked = await markFilteredNotificationsRead(database, { state: "ALL", category: "NEW_ORDER" }, "manager@example.fi", true);
+    const validRow = await database.query.notifications.findFirst({ where: eq(notifications.id, "valid-order-notification") });
+    const danglingRow = await database.query.notifications.findFirst({ where: eq(notifications.id, "dangling-order-notification") });
+    expect(marked.count).toBe(1);
+    expect(validRow?.readAt).not.toBeNull();
+    expect(danglingRow?.readAt).toBeNull();
   });
 
   it("does not resolve related-order existence for notification readers without orders.read", async () => {

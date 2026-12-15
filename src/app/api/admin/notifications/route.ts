@@ -60,11 +60,11 @@ export async function POST(request: Request) {
       return parsed.data;
     },
     run: async (input, { database, context: { actor, shop } }) => {
+      const canReadOrders = await hasUserPermission(database, actor, "orders.read");
       if (input.action === "read" || input.action === "unread") {
-        const canReadOrders = await hasUserPermission(database, actor, "orders.read");
         return markAdminNotificationReadState(database, { actor, shop: { id: shop.shopId } }, input.id, input.action === "read", canReadOrders);
       }
-      return markAdminFilteredNotificationsRead(database, { actor, shop: { id: shop.shopId } }, input.filters);
+      return markAdminFilteredNotificationsRead(database, { actor, shop: { id: shop.shopId } }, input.filters, canReadOrders);
     },
   });
 }
