@@ -2370,6 +2370,7 @@ tbody tr:last-child .row-action-menu .absolute { transform-origin: bottom right;
 .notification-event.is-selected { background: #edf3ef; }
 .notification-event.is-unread::before { background: var(--admin-primary); }
 .notification-event.is-read { color: var(--admin-ink-muted); }
+.notification-event.is-historical { color: var(--admin-ink-muted); }
 .notification-severity { display: grid; width: 2rem; height: 2rem; place-items: center; border: 1px solid var(--admin-border); background: var(--admin-surface-muted); color: var(--admin-ink-muted); }
 .notification-severity svg,
 .notification-detail-icon svg { width: 1rem; height: 1rem; stroke-width: 1.8; }

@@ -38,6 +38,10 @@ Reviews retain `originalText` separately from public `displayText`; publication 
 
 Public rating summaries count only approved reviews. With no approved reviews, the rollup has a zero count and zero average, and the storefront shows a localized empty state without a score or filled stars.
 
+## Notifications
+
+Notification history is retained independently of linked orders. For users with `orders.read`, a notification whose linked order is no longer present in the active shop remains in All history, but is excluded from Unread/Read views, active unread counts, Recent unread, and bulk mark-read actions. The inbox presents it as historical and offers no read-state or related-order action. When the actor lacks `orders.read`, linked-order availability remains unknown and must not be resolved or exposed.
+
 ## Authorization and audit
 
 `ADMIN` and `MANAGER` currently receive broad permission behavior in `src/domain/access.ts`; other roles use explicit grants from `user_permissions` plus defaults in `src/lib/permissions.ts`. High-risk operations and user changes must retain existing permission and audit paths. A navigation item being hidden is not authorization.

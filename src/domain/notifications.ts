@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { and, count, desc, eq, inArray, isNotNull, isNull, like, notInArray, or, type SQL } from "drizzle-orm";
+import { and, count, desc, eq, exists, inArray, isNotNull, isNull, like, notInArray, or, type SQL } from "drizzle-orm";
 import type { Database } from "@/db/client";
 import { auditEntries, notifications, orders } from "@/db/schema";
 import { DomainError } from "./errors";
@@ -64,8 +64,20 @@ async function withNotificationLinks<T extends { category: string; orderId: stri
   });
 }
 
-function notificationConditions(filters: NotificationFilters = {}) {
-  const conditions: SQL[] = [eq(notifications.shopId, env().SHOP_ID)];
+function notificationConditions(
+  database: Database,
+  filters: NotificationFilters = {},
+  options: { excludeUnavailableOrders?: boolean } = {},
+) {
+  const shopId = env().SHOP_ID;
+  const conditions: SQL[] = [eq(notifications.shopId, shopId)];
+  if (options.excludeUnavailableOrders) {
+    const linkedOrder = database
+      .select({ id: orders.id })
+      .from(orders)
+      .where(and(eq(orders.id, notifications.orderId), eq(orders.shopId, shopId)));
+    conditions.push(or(isNull(notifications.orderId), exists(linkedOrder))!);
+  }
   if (filters.state === "UNREAD") conditions.push(isNull(notifications.readAt));
   if (filters.state === "READ") conditions.push(isNotNull(notifications.readAt));
   if (filters.category && filters.category !== "ALL") conditions.push(eq(notifications.category, filters.category));
@@ -80,6 +92,14 @@ function notificationConditions(filters: NotificationFilters = {}) {
   return conditions;
 }
 
+export async function countUnreadNotifications(database: Database, canReadOrders: boolean) {
+  const [row] = await database
+    .select({ count: count() })
+    .from(notifications)
+    .where(and(...notificationConditions(database, { state: "UNREAD" }, { excludeUnavailableOrders: canReadOrders })));
+  return Number(row?.count ?? 0);
+}
+
 export async function listNotifications(
   database: Database,
   input: NotificationFilters & { page?: number; pageSize?: number } = {},
@@ -87,9 +107,10 @@ export async function listNotifications(
 ) {
   const page = Math.max(1, Number.isFinite(input.page) ? Math.floor(input.page!) : 1);
   const pageSize = Math.max(1, Math.min(50, Number.isFinite(input.pageSize) ? Math.floor(input.pageSize!) : 20));
-  const conditions = notificationConditions(input);
-  const shopId = env().SHOP_ID;
-  const [rows, totalRows, unreadRows, matchingUnreadRows, categoryRows] = await Promise.all([
+  const canReadOrders = options.canReadOrders ?? false;
+  const shouldExcludeUnavailable = canReadOrders && (input.state === "UNREAD" || input.state === "READ");
+  const conditions = notificationConditions(database, input, { excludeUnavailableOrders: shouldExcludeUnavailable });
+  const [rows, totalRows, unreadCount, matchingUnreadRows, categoryRows] = await Promise.all([
     database
       .select()
       .from(notifications)
@@ -98,16 +119,16 @@ export async function listNotifications(
       .limit(pageSize)
       .offset((page - 1) * pageSize),
     database.select({ count: count() }).from(notifications).where(and(...conditions)),
-    database.select({ count: count() }).from(notifications).where(and(eq(notifications.shopId, shopId), isNull(notifications.readAt))),
-    database.select({ count: count() }).from(notifications).where(and(...notificationConditions({ ...input, state: "UNREAD" }))),
-    database.selectDistinct({ category: notifications.category }).from(notifications).where(eq(notifications.shopId, shopId)).orderBy(notifications.category),
+    countUnreadNotifications(database, canReadOrders),
+    database.select({ count: count() }).from(notifications).where(and(...notificationConditions(database, { ...input, state: "UNREAD" }, { excludeUnavailableOrders: canReadOrders }))),
+    database.selectDistinct({ category: notifications.category }).from(notifications).where(eq(notifications.shopId, env().SHOP_ID)).orderBy(notifications.category),
   ]);
   return {
     items: await withNotificationLinks(database, rows, options.canReadOrders ?? false),
     page,
     pageSize,
     total: Number(totalRows[0]?.count ?? 0),
-    unreadCount: Number(unreadRows[0]?.count ?? 0),
+    unreadCount,
     matchingUnreadCount: Number(matchingUnreadRows[0]?.count ?? 0),
     categories: categoryRows.map((row) => row.category),
   };
@@ -139,12 +160,12 @@ export async function markNotificationReadState(database: Database, id: string, 
   return notification;
 }
 
-export async function markFilteredNotificationsRead(database: Database, filters: NotificationFilters, actor: string) {
+export async function markFilteredNotificationsRead(database: Database, filters: NotificationFilters, actor: string, canReadOrders = false) {
   const shopId = env().SHOP_ID;
   const rows = await database
     .select({ id: notifications.id })
     .from(notifications)
-    .where(and(...notificationConditions(filters), isNull(notifications.readAt)));
+    .where(and(...notificationConditions(database, filters, { excludeUnavailableOrders: canReadOrders }), isNull(notifications.readAt)));
   if (!rows.length) return { count: 0 };
   const ids = rows.map((row) => row.id);
   const readAt = new Date().toISOString();
