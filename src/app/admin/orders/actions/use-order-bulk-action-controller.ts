@@ -3,7 +3,9 @@
 import { useCallback, type Dispatch, type SetStateAction } from "react";
 import type { AdminOrder } from "../types/admin-order";
 
-type BatchOutcome = { id: string; status: "succeeded" | "already_done" | "skipped" | "failed" | "not_processed"; reason?: string };
+export type BatchAction = "archive" | "unarchive" | "delete";
+export type BatchOutcome = { id: string; status: "succeeded" | "already_done" | "skipped" | "failed" | "not_processed"; reason?: string };
+export type BulkActionNotice = { action: BatchAction; summary: string; tone: "success" | "warning" | "error"; outcomes: BatchOutcome[] };
 
 function parseOutcomes(data: unknown): BatchOutcome[] {
   if (!data || typeof data !== "object" || !Array.isArray((data as { outcomes?: unknown }).outcomes)) {
@@ -12,8 +14,21 @@ function parseOutcomes(data: unknown): BatchOutcome[] {
   return (data as { outcomes: BatchOutcome[] }).outcomes;
 }
 
-function formatOutcomes(outcomes: BatchOutcome[]) {
-  return outcomes.map((outcome) => `${outcome.id}: ${outcome.status}${outcome.reason ? ` (${outcome.reason})` : ""}`).join("; ");
+function createBatchNotice(action: BatchAction, outcomes: BatchOutcome[]): BulkActionNotice {
+  const counts = { succeeded: 0, already_done: 0, skipped: 0, failed: 0, not_processed: 0 };
+  for (const outcome of outcomes) counts[outcome.status] += 1;
+
+  const actionLabel = action === "archive" ? "Archived" : action === "unarchive" ? "Restored" : "Deleted";
+  const summary = [
+    counts.succeeded > 0 ? `${actionLabel} ${counts.succeeded}` : "",
+    counts.already_done > 0 ? `Already done ${counts.already_done}` : "",
+    counts.skipped > 0 ? `Skipped ${counts.skipped}` : "",
+    counts.failed > 0 ? `Failed ${counts.failed}` : "",
+    counts.not_processed > 0 ? `Not processed ${counts.not_processed}` : "",
+  ].filter(Boolean).join(" · ") || "No orders were processed";
+  const tone = counts.failed > 0 || counts.not_processed > 0 ? "error" : counts.skipped > 0 ? "warning" : "success";
+
+  return { action, summary, tone, outcomes };
 }
 
 function completedIds(outcomes: BatchOutcome[]) {
@@ -22,7 +37,7 @@ function completedIds(outcomes: BatchOutcome[]) {
     .map((outcome) => outcome.id));
 }
 
-export function useOrderBulkActionController({ selected, pendingDelete, onSelectedChange, onDeletePendingClear, onDeletingChange, onArchivingChange, onNotice, onError, refresh }: { selected: string[]; pendingDelete: { deletable: AdminOrder[]; skippedPaid: AdminOrder[] } | null; onSelectedChange: Dispatch<SetStateAction<string[]>>; onDeletePendingClear: () => void; onDeletingChange: (value: boolean) => void; onArchivingChange: (value: boolean) => void; onNotice: (message: string) => void; onError: (message: string) => void; refresh: () => Promise<void> }) {
+export function useOrderBulkActionController({ selected, pendingDelete, onSelectedChange, onDeletePendingClear, onDeletingChange, onArchivingChange, onBatchResult, onError, refresh }: { selected: string[]; pendingDelete: { deletable: AdminOrder[]; skippedPaid: AdminOrder[] } | null; onSelectedChange: Dispatch<SetStateAction<string[]>>; onDeletePendingClear: () => void; onDeletingChange: (value: boolean) => void; onArchivingChange: (value: boolean) => void; onBatchResult: (result: BulkActionNotice) => void; onError: (message: string) => void; refresh: () => Promise<void> }) {
   const confirmDelete = useCallback(async () => {
     if (!pendingDelete || pendingDelete.deletable.length === 0) return;
     onDeletingChange(true);
@@ -35,7 +50,7 @@ export function useOrderBulkActionController({ selected, pendingDelete, onSelect
       onSelectedChange((currentSelected) => currentSelected.filter((id) => !completed.has(id)));
       onDeletePendingClear();
       const skippedPaid = pendingDelete.skippedPaid.map((order) => ({ id: order.id, status: "skipped" as const, reason: "Orders with remaining payments cannot be deleted." }));
-      onNotice(`Batch delete results: ${formatOutcomes([...outcomes, ...skippedPaid])}`);
+      onBatchResult(createBatchNotice("delete", [...outcomes, ...skippedPaid]));
       if (outcomes.some((outcome) => outcome.status === "succeeded")) {
         window.dispatchEvent(new Event("metsanilo:orders-refreshed"));
         await refresh();
@@ -45,7 +60,7 @@ export function useOrderBulkActionController({ selected, pendingDelete, onSelect
     } finally {
       onDeletingChange(false);
     }
-  }, [onDeletePendingClear, onDeletingChange, onError, onNotice, onSelectedChange, pendingDelete, refresh]);
+  }, [onBatchResult, onDeletePendingClear, onDeletingChange, onError, onSelectedChange, pendingDelete, refresh]);
 
   const archive = useCallback(async (action: "archive" | "unarchive") => {
     if (selected.length === 0) return;
@@ -57,7 +72,7 @@ export function useOrderBulkActionController({ selected, pendingDelete, onSelect
       const outcomes = parseOutcomes(body.data);
       const completed = completedIds(outcomes);
       onSelectedChange((currentSelected) => currentSelected.filter((id) => !completed.has(id)));
-      onNotice(`Batch ${action} results: ${formatOutcomes(outcomes)}`);
+      onBatchResult(createBatchNotice(action, outcomes));
       if (outcomes.some((outcome) => outcome.status === "succeeded")) {
         window.dispatchEvent(new Event("metsanilo:orders-refreshed"));
         await refresh();
@@ -67,7 +82,7 @@ export function useOrderBulkActionController({ selected, pendingDelete, onSelect
     } finally {
       onArchivingChange(false);
     }
-  }, [onArchivingChange, onError, onNotice, onSelectedChange, refresh, selected]);
+  }, [onArchivingChange, onBatchResult, onError, onSelectedChange, refresh, selected]);
 
   return { confirmDelete, archive };
 }
