@@ -1,3 +1,6 @@
+import { eq } from "drizzle-orm";
+import type { Database } from "@/db/client";
+import { orderSources } from "@/db/schema";
 import { orderTriageScore, type OrderTriageInput } from "./order-triage";
 import type { AdminOrdersSort } from "@/lib/admin-orders-query";
 
@@ -12,11 +15,43 @@ type AdminOrderSortRecord = OrderTriageInput & {
 const finnishTextCollator = new Intl.Collator("fi-FI", { sensitivity: "accent" });
 const finnishReferenceCollator = new Intl.Collator("fi-FI", { sensitivity: "accent", numeric: true });
 
-function compareStableOrder(a: AdminOrderSortRecord, b: AdminOrderSortRecord) {
+export async function loadAdminOrderSourceSortOrder(database: Database, shopId: string) {
+  const rows = await database
+    .select({ key: orderSources.key, sortOrder: orderSources.sortOrder })
+    .from(orderSources)
+    .where(eq(orderSources.shopId, shopId));
+  return new Map(rows.map(({ key, sortOrder }) => [key, sortOrder]));
+}
+
+function compareCreatedAtAndId(a: AdminOrderSortRecord, b: AdminOrderSortRecord) {
   return b.createdAt.localeCompare(a.createdAt) || a.id.localeCompare(b.id);
 }
 
-function compareSelectedField(a: AdminOrderSortRecord, b: AdminOrderSortRecord, sort: AdminOrdersSort) {
+function compareText(a: string, b: string) {
+  return a < b ? -1 : a > b ? 1 : 0;
+}
+
+function compareOrderSource(a: AdminOrderSortRecord, b: AdminOrderSortRecord, sourceSortOrderByKey: ReadonlyMap<string, number>) {
+  const sourceA = a.orderSource ?? "";
+  const sourceB = b.orderSource ?? "";
+  const rankA = sourceSortOrderByKey.get(sourceA) ?? Number.MAX_SAFE_INTEGER;
+  const rankB = sourceSortOrderByKey.get(sourceB) ?? Number.MAX_SAFE_INTEGER;
+  return rankA - rankB || compareText(sourceA, sourceB);
+}
+
+function compareFulfillmentTieBreak(a: AdminOrderSortRecord, b: AdminOrderSortRecord, sourceSortOrderByKey: ReadonlyMap<string, number>) {
+  return b.createdAt.localeCompare(a.createdAt)
+    || finnishTextCollator.compare(a.customerName, b.customerName)
+    || compareOrderSource(a, b, sourceSortOrderByKey)
+    || a.id.localeCompare(b.id);
+}
+
+function compareSelectedField(
+  a: AdminOrderSortRecord,
+  b: AdminOrderSortRecord,
+  sort: AdminOrdersSort,
+  sourceSortOrderByKey: ReadonlyMap<string, number>,
+) {
   let comparison = 0;
   if (sort.field === "fulfillment") {
     const fulfillmentDateA = (a.fulfillmentDate as string | null) || null;
@@ -36,16 +71,23 @@ function compareSelectedField(a: AdminOrderSortRecord, b: AdminOrderSortRecord, 
     comparison = a.status < b.status ? -1 : a.status > b.status ? 1 : 0;
   }
   if (comparison !== 0) return sort.direction === "asc" ? comparison : -comparison;
-  return compareStableOrder(a, b);
+  return sort.field === "fulfillment"
+    ? compareFulfillmentTieBreak(a, b, sourceSortOrderByKey)
+    : compareCreatedAtAndId(a, b);
 }
 
-export function sortAdminOrders<T extends AdminOrderSortRecord>(orders: T[], sort: AdminOrdersSort, urgencyFirst = false) {
+export function sortAdminOrders<T extends AdminOrderSortRecord>(
+  orders: T[],
+  sort: AdminOrdersSort,
+  urgencyFirst = false,
+  sourceSortOrderByKey: ReadonlyMap<string, number> = new Map(),
+) {
   const now = new Date();
   return [...orders].sort((a, b) => {
     if (urgencyFirst) {
       const urgencyComparison = orderTriageScore(b, now) - orderTriageScore(a, now);
       if (urgencyComparison !== 0) return urgencyComparison;
     }
-    return compareSelectedField(a, b, sort);
+    return compareSelectedField(a, b, sort, sourceSortOrderByKey);
   });
 }

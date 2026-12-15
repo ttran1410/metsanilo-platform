@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { migrate } from "drizzle-orm/libsql/migrator";
 import { createDatabaseConnection, type Database } from "@/db/client";
-import { orderPayments, orders, packages, products, shops } from "@/db/schema";
+import { orderPayments, orderSources, orders, packages, products, shops } from "@/db/schema";
 import { getAdminOrders } from "@/domain/admin-order-actions";
 import { sortAdminOrders } from "@/domain/admin-order-sort";
 import type { AdminOrdersSort } from "@/lib/admin-orders-query";
@@ -82,6 +82,49 @@ describe("admin orders sorting", () => {
     expect(ids(await getPage(1, 2))).toEqual(["tie-a", "tie-b"]);
   });
 
+  it("breaks fulfillment ties by creation time, Finnish customer, configured source order, then id", async () => {
+    const now = new Date().toISOString();
+    await database.insert(orderSources).values([
+      { id: "source-website", shopId: "shop-main", key: "WEBSITE", labelFi: "Verkkosivu", labelEn: "Website", active: true, sortOrder: 0, createdAt: now, updatedAt: now },
+      { id: "source-sms", shopId: "shop-main", key: "SMS", labelFi: "SMS", labelEn: "SMS", active: true, sortOrder: 10, createdAt: now, updatedAt: now },
+      { id: "source-phone", shopId: "shop-main", key: "PHONE", labelFi: "Puhelin", labelEn: "Phone", active: true, sortOrder: 20, createdAt: now, updatedAt: now },
+    ]);
+    await database.insert(orders).values([
+      order("90-created-newest", { fulfillmentDate: "2026-04-02", createdAt: "2026-04-04T00:00:00.000Z", customerName: "Zelda", orderSource: "PHONE" }),
+      order("99-customer-anna", { fulfillmentDate: "2026-04-02", createdAt: "2026-04-03T00:00:00.000Z", customerName: "Anna", orderSource: "PHONE" }),
+      order("00-customer-bella", { fulfillmentDate: "2026-04-02", createdAt: "2026-04-03T00:00:00.000Z", customerName: "Bella", orderSource: "WEBSITE" }),
+      order("40-casey-phone", { fulfillmentDate: "2026-04-02", createdAt: "2026-04-03T00:00:00.000Z", customerName: "Casey", orderSource: "PHONE" }),
+      order("30-casey-sms-b", { fulfillmentDate: "2026-04-02", createdAt: "2026-04-03T00:00:00.000Z", customerName: "Casey", orderSource: "SMS" }),
+      order("20-casey-sms-a", { fulfillmentDate: "2026-04-02", createdAt: "2026-04-03T00:00:00.000Z", customerName: "Casey", orderSource: "SMS" }),
+      order("10-casey-website", { fulfillmentDate: "2026-04-02", createdAt: "2026-04-03T00:00:00.000Z", customerName: "Casey", orderSource: "WEBSITE" }),
+    ]);
+
+    const pages = await Promise.all([getPage(1, 3), getPage(2, 3), getPage(3, 3)]);
+    const ascendingPages = await Promise.all([
+      getPage(1, 3, { field: "fulfillment", direction: "asc" }),
+      getPage(2, 3, { field: "fulfillment", direction: "asc" }),
+      getPage(3, 3, { field: "fulfillment", direction: "asc" }),
+    ]);
+    const unpaidPages = await Promise.all([
+      getPage(1, 3, { field: "fulfillment", direction: "desc", unpaid: true }),
+      getPage(2, 3, { field: "fulfillment", direction: "desc", unpaid: true }),
+      getPage(3, 3, { field: "fulfillment", direction: "desc", unpaid: true }),
+    ]);
+
+    const expected = [
+      "90-created-newest",
+      "99-customer-anna",
+      "00-customer-bella",
+      "10-casey-website",
+      "20-casey-sms-a",
+      "30-casey-sms-b",
+      "40-casey-phone",
+    ];
+    expect(pages.flatMap(ids)).toEqual(expected);
+    expect(ascendingPages.flatMap(ids)).toEqual(expected);
+    expect(unpaidPages.flatMap(ids)).toEqual(expected);
+  });
+
   it("sorts references naturally across pages", async () => {
     await database.insert(orders).values([
       order("ten", { publicReference: "ORD-10", createdAt: "2026-04-02T00:00:00.000Z" }),
@@ -156,6 +199,22 @@ describe("admin orders sorting", () => {
     const result = await getPage(1, 10, { field: "ref", direction: "asc", triage: true });
 
     expect(ids(result)).toEqual(["overdue", "triage-two", "triage-ten"]);
+  });
+
+  it("uses configured source order to break fulfillment ties within equal triage urgency", async () => {
+    const now = new Date().toISOString();
+    await database.insert(orderSources).values([
+      { id: "source-website", shopId: "shop-main", key: "WEBSITE", labelFi: "Verkkosivu", labelEn: "Website", active: true, sortOrder: 10, createdAt: now, updatedAt: now },
+      { id: "source-phone", shopId: "shop-main", key: "PHONE", labelFi: "Puhelin", labelEn: "Phone", active: true, sortOrder: 0, createdAt: now, updatedAt: now },
+    ]);
+    await database.insert(orders).values([
+      order("z-phone", { fulfillmentDate: "2000-01-01", fulfillmentMethod: "PICKUP", status: "CONFIRMED", customerName: "Same", orderSource: "PHONE", createdAt: "2026-04-04T00:00:00.000Z" }),
+      order("a-website", { fulfillmentDate: "2000-01-01", fulfillmentMethod: "PICKUP", status: "CONFIRMED", customerName: "Same", orderSource: "WEBSITE", createdAt: "2026-04-04T00:00:00.000Z" }),
+    ]);
+
+    const result = await getPage(1, 2, { field: "fulfillment", direction: "desc", triage: true });
+
+    expect(ids(result)).toEqual(["z-phone", "a-website"]);
   });
 
   it("uses the selected order for the full unpaid result set before slicing pages", async () => {

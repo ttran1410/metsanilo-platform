@@ -6,7 +6,7 @@ import type { AdminListQuery } from "@/lib/admin-list-query";
 import { paged } from "@/lib/admin-list-query";
 import { defaultPermissionsForRole, normalizePermission, type Permission } from "@/lib/permissions";
 import { getAdminOrderStatusFilterValues } from "./admin-order-status-filter";
-import { sortAdminOrders } from "./admin-order-sort";
+import { loadAdminOrderSourceSortOrder, sortAdminOrders } from "./admin-order-sort";
 import type { AdminOrdersSort } from "@/lib/admin-orders-query";
 import { listManagerProducts } from "./products";
 
@@ -91,42 +91,39 @@ export async function searchManagerOrders(database: Database, query: AdminListQu
       : undefined,
   );
   const [{ total }] = await database.select({ total: count() }).from(orders).where(filter);
-  const needsFinnishCollation = sort.field === "customer" || sort.field === "ref";
-  const rows = needsFinnishCollation
-    ? sortAdminOrders(
-        await database.select().from(orders).where(filter).orderBy(desc(orders.createdAt), asc(orders.id)),
-        sort,
-      ).slice(query.offset, query.offset + query.pageSize)
-    : await (() => {
-        const orderRows = database.select().from(orders).where(filter);
-        const stableTieBreak = [desc(orders.createdAt), asc(orders.id)];
-        if (sort.field === "fulfillment") {
-          const fulfillmentDateOrder = sort.direction === "asc" ? asc(orders.fulfillmentDate) : desc(orders.fulfillmentDate);
-          return orderRows.orderBy(asc(sql`case when ${orders.fulfillmentDate} is null then 1 else 0 end`), fulfillmentDateOrder, ...stableTieBreak).limit(query.pageSize).offset(query.offset);
-        }
-        if (sort.field === "source") {
-          const sourceOrder = sort.direction === "asc" ? asc(orders.orderSource) : desc(orders.orderSource);
-          return orderRows.orderBy(sourceOrder, ...stableTieBreak).limit(query.pageSize).offset(query.offset);
-        }
-        if (sort.field === "status") {
-          const statusOrder = sort.direction === "asc" ? asc(orders.status) : desc(orders.status);
-          return orderRows.orderBy(statusOrder, ...stableTieBreak).limit(query.pageSize).offset(query.offset);
-        }
-        const paidTotal = sql`coalesce((
-          select sum(${orderPayments.amountCents})
-          from ${orderPayments}
-          where ${orderPayments.shopId} = ${orders.shopId}
-            and ${orderPayments.orderId} = ${orders.id}
-            and ${orderPayments.kind} = 'PAYMENT'
-        ), 0)`;
-        const paymentStatus = sql`case
-          when ${orders.finalTotalCents} is null then 'PENDING_FEE'
-          when ${orders.finalTotalCents} > ${paidTotal} then 'UNPAID'
-          else 'PAID'
-        end`;
-        const paymentStatusOrder = sort.direction === "asc" ? asc(paymentStatus) : desc(paymentStatus);
-        return orderRows.orderBy(paymentStatusOrder, ...stableTieBreak).limit(query.pageSize).offset(query.offset);
-      })();
+  let rows: (typeof orders.$inferSelect)[];
+  if (sort.field === "customer" || sort.field === "ref" || sort.field === "fulfillment") {
+    const allMatchingRows = await database.select().from(orders).where(filter).orderBy(desc(orders.createdAt), asc(orders.id));
+    const sourceSortOrderByKey = sort.field === "fulfillment"
+      ? await loadAdminOrderSourceSortOrder(database, shopId)
+      : undefined;
+    rows = sortAdminOrders(allMatchingRows, sort, false, sourceSortOrderByKey).slice(query.offset, query.offset + query.pageSize);
+  } else {
+    const orderRows = database.select().from(orders).where(filter);
+    const stableTieBreak = [desc(orders.createdAt), asc(orders.id)];
+    if (sort.field === "source") {
+      const sourceOrder = sort.direction === "asc" ? asc(orders.orderSource) : desc(orders.orderSource);
+      rows = await orderRows.orderBy(sourceOrder, ...stableTieBreak).limit(query.pageSize).offset(query.offset);
+    } else if (sort.field === "status") {
+      const statusOrder = sort.direction === "asc" ? asc(orders.status) : desc(orders.status);
+      rows = await orderRows.orderBy(statusOrder, ...stableTieBreak).limit(query.pageSize).offset(query.offset);
+    } else {
+      const paidTotal = sql`coalesce((
+        select sum(${orderPayments.amountCents})
+        from ${orderPayments}
+        where ${orderPayments.shopId} = ${orders.shopId}
+          and ${orderPayments.orderId} = ${orders.id}
+          and ${orderPayments.kind} = 'PAYMENT'
+      ), 0)`;
+      const paymentStatus = sql`case
+        when ${orders.finalTotalCents} is null then 'PENDING_FEE'
+        when ${orders.finalTotalCents} > ${paidTotal} then 'UNPAID'
+        else 'PAID'
+      end`;
+      const paymentStatusOrder = sort.direction === "asc" ? asc(paymentStatus) : desc(paymentStatus);
+      rows = await orderRows.orderBy(paymentStatusOrder, ...stableTieBreak).limit(query.pageSize).offset(query.offset);
+    }
+  }
   const ids = rows.map((row) => row.id);
   const payments = ids.length ? await database.select().from(orderPayments).where(and(eq(orderPayments.shopId, shopId), inArray(orderPayments.orderId, ids))) : [];
   const paid = new Map<string, number>();
