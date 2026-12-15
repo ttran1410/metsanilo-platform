@@ -67,15 +67,15 @@ vi.mock("@/domain/admin-media-actions", () => ({
   uploadAdminMedia,
 }));
 
-import { PATCH as updateFulfillmentLocation } from "@/app/api/admin/fulfillment-locations/[id]/route";
-import { PUT as updatePaymentMethod } from "@/app/api/admin/payment-methods/[method]/route";
-import { PATCH as updateOrderSource } from "@/app/api/admin/order-sources/[id]/route";
+import { DELETE as deleteFulfillmentLocation, PATCH as updateFulfillmentLocation } from "@/app/api/admin/fulfillment-locations/[id]/route";
+import { DELETE as deletePaymentMethod, PUT as updatePaymentMethod } from "@/app/api/admin/payment-methods/[method]/route";
+import { DELETE as deleteOrderSource, PATCH as updateOrderSource } from "@/app/api/admin/order-sources/[id]/route";
 import { GET as getAdminMedia } from "@/app/api/admin/media/route";
 
 const correlationId = "123e4567-e89b-12d3-a456-426614174000";
 const sessionCookie = "better-auth.session_token=session-token";
 
-function authenticatedRequest(url: string, method: string, body: string) {
+function authenticatedRequest(url: string, method: string, body?: string) {
   return new Request(url, {
     method,
     headers: {
@@ -117,6 +117,7 @@ describe("Settings member route contracts", () => {
     expect(responses.map((response) => response.status)).toEqual([200, 200, 200]);
     for (const response of responses) {
       expect(response.headers.get("x-correlation-id")).toBe(correlationId);
+      expect(await response.json()).toMatchObject({ data: expect.anything(), correlationId });
     }
     expect(currentUser.mock.calls.length).toBe(3);
     for (const [, request] of currentUser.mock.calls) {
@@ -145,6 +146,10 @@ describe("Settings member route contracts", () => {
     const response = await updatePaymentMethod(request, { params: Promise.resolve({ method: "BANK_TRANSFER" }) });
 
     expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({
+      data: { method: "BANK_TRANSFER", enabled: true },
+      correlationId,
+    });
     expect(setAdminPaymentMethod).toHaveBeenCalledWith(
       database,
       { actor: expect.objectContaining({ id: "actor-1" }), shop: { id: "shop-test" } },
@@ -165,6 +170,105 @@ describe("Settings member route contracts", () => {
     expect(updateAdminOrderSource).not.toHaveBeenCalled();
   });
 
+  it.each([
+    {
+      name: "fulfillment location updates",
+      run: () => updateFulfillmentLocation(
+        authenticatedRequest("http://localhost/api/admin/fulfillment-locations/location-1", "PATCH", JSON.stringify({ nameFi: 1 })),
+        { params: Promise.resolve({ id: "location-1" }) },
+      ),
+      action: updateAdminFulfillmentLocation,
+    },
+    {
+      name: "payment method updates",
+      run: () => updatePaymentMethod(
+        authenticatedRequest("http://localhost/api/admin/payment-methods/BANK_TRANSFER", "PUT", JSON.stringify({ enabled: "yes" })),
+        { params: Promise.resolve({ method: "BANK_TRANSFER" }) },
+      ),
+      action: setAdminPaymentMethod,
+    },
+  ])("returns the standard validation envelope for invalid $name", async ({ run, action }) => {
+    const response = await run();
+
+    expect(response.status).toBe(422);
+    expect(response.headers.get("x-correlation-id")).toBe(correlationId);
+    expect(await response.json()).toMatchObject({ code: "VALIDATION_ERROR", correlationId });
+    expect(action).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    {
+      name: "fulfillment-location PATCH",
+      permission: "settings.fulfillment.manage",
+      run: () => updateFulfillmentLocation(
+        authenticatedRequest("http://localhost/api/admin/fulfillment-locations/location-1", "PATCH", JSON.stringify({ nameFi: "Pori" })),
+        { params: Promise.resolve({ id: "location-1" }) },
+      ),
+      actions: [updateAdminFulfillmentLocation],
+    },
+    {
+      name: "fulfillment-location DELETE",
+      permission: "settings.fulfillment.manage",
+      run: () => deleteFulfillmentLocation(
+        authenticatedRequest("http://localhost/api/admin/fulfillment-locations/location-1", "DELETE"),
+        { params: Promise.resolve({ id: "location-1" }) },
+      ),
+      actions: [deleteAdminFulfillmentLocation],
+    },
+    {
+      name: "order-source PATCH",
+      permission: "settings.sources.manage",
+      run: () => updateOrderSource(
+        authenticatedRequest("http://localhost/api/admin/order-sources/source-1", "PATCH", JSON.stringify({ labelEn: "Website" })),
+        { params: Promise.resolve({ id: "source-1" }) },
+      ),
+      actions: [updateAdminOrderSource],
+    },
+    {
+      name: "order-source DELETE",
+      permission: "settings.sources.manage",
+      run: () => deleteOrderSource(
+        authenticatedRequest("http://localhost/api/admin/order-sources/source-1", "DELETE"),
+        { params: Promise.resolve({ id: "source-1" }) },
+      ),
+      actions: [deleteAdminOrderSource],
+    },
+    {
+      name: "payment-method PUT",
+      permission: "settings.operational",
+      run: () => updatePaymentMethod(
+        authenticatedRequest("http://localhost/api/admin/payment-methods/BANK_TRANSFER", "PUT", JSON.stringify({ enabled: true })),
+        { params: Promise.resolve({ method: "BANK_TRANSFER" }) },
+      ),
+      actions: [setAdminPaymentMethod],
+    },
+    {
+      name: "payment-method DELETE",
+      permission: "settings.operational",
+      run: () => deletePaymentMethod(
+        authenticatedRequest("http://localhost/api/admin/payment-methods/CARD", "DELETE"),
+        { params: Promise.resolve({ method: "CARD" }) },
+      ),
+      actions: [deleteAdminPaymentMethod],
+    },
+    {
+      name: "media GET",
+      permission: "media.read",
+      run: () => getAdminMedia(authenticatedRequest("http://localhost/api/admin/media?pageKey=logo", "GET")),
+      actions: [listAdminMedia],
+    },
+  ])("returns the standard forbidden envelope for $name without calling its action", async ({ permission, run, actions }) => {
+    hasUserPermission.mockResolvedValue(false);
+
+    const response = await run();
+
+    expect(response.status).toBe(403);
+    expect(response.headers.get("x-correlation-id")).toBe(correlationId);
+    expect(await response.json()).toMatchObject({ code: "FORBIDDEN", correlationId });
+    expect(hasUserPermission).toHaveBeenCalledWith(database, expect.objectContaining({ id: "actor-1" }), permission);
+    for (const action of actions) expect(action).not.toHaveBeenCalled();
+  });
+
   it("authorizes media listing with read permission rather than write permission", async () => {
     hasUserPermission.mockImplementation(async (_database, _actor, permission) => permission === "media.read");
 
@@ -173,6 +277,8 @@ describe("Settings member route contracts", () => {
     }));
 
     expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ data: [], correlationId });
+    expect(response.headers.get("x-correlation-id")).toBe(correlationId);
     expect(hasUserPermission).toHaveBeenCalledWith(database, expect.objectContaining({ id: "actor-1" }), "media.read");
     expect(hasUserPermission).not.toHaveBeenCalledWith(database, expect.anything(), "media.write");
   });
