@@ -21,7 +21,7 @@ import type { OrdersSortField } from "./orders-record-list-contract";
 import { OrdersRecordList } from "./orders-record-list";
 import type { AdminOrder } from "../types/admin-order";
 import { useOrderBulkTransitionController } from "../actions/use-order-bulk-transition-controller";
-import { useOrderBulkActionController } from "../actions/use-order-bulk-action-controller";
+import { useOrderBulkActionController, type BatchAction, type BatchOutcome, type BulkActionNotice } from "../actions/use-order-bulk-action-controller";
 
 
 export type { AdminOrder } from "../types/admin-order";
@@ -42,6 +42,13 @@ const QUICK_VIEWS: Array<{ key: OrdersView; label: string }> = [
 
 const statusLabel = (value: string) =>
   value === "OUT_FOR_DELIVERY" ? "Out for delivery" : value.replaceAll("_", " ");
+
+function batchOutcomeLabel(action: BatchAction, status: BatchOutcome["status"]) {
+  if (status === "succeeded") return action === "archive" ? "Archived" : action === "unarchive" ? "Restored" : "Deleted";
+  if (status === "already_done") return "Already done";
+  if (status === "not_processed") return "Not processed";
+  return status === "skipped" ? "Skipped" : "Failed";
+}
 
 const todayStr = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Helsinki" }).format(new Date());
 
@@ -161,7 +168,7 @@ export function OrdersListing({
   }
 
   const [selected, setSelected] = useState<string[]>([]);
-  const [notice, setNotice] = useState("");
+  const [notice, setNotice] = useState<string | BulkActionNotice>("");
   const [error, setError] = useState("");
   const [pending, setPending] = useState<PendingAction | null>(null);
   const [pendingDelete, setPendingDelete] = useState<{ deletable: AdminOrder[]; skippedPaid: AdminOrder[] } | null>(null);
@@ -538,6 +545,12 @@ export function OrdersListing({
   const selectedOrders = useMemo(() => {
     return rows.filter((order) => selected.includes(order.id));
   }, [rows, selected]);
+  const orderReferences = useMemo(() => {
+    const references = new Map(rows.map((order) => [order.id, order.publicReference]));
+    for (const order of pendingDelete?.deletable ?? []) references.set(order.id, order.publicReference);
+    for (const order of pendingDelete?.skippedPaid ?? []) references.set(order.id, order.publicReference);
+    return references;
+  }, [pendingDelete, rows]);
   const commonBatchTransitions = useMemo(() => {
     const operationalStatuses: OrderStatus[] = ["CONFIRMED", "PICKING", "READY", "OUT_FOR_DELIVERY", "PICKED_UP", "DELIVERED"];
     if (!selectedOrders.length) return [];
@@ -551,7 +564,7 @@ export function OrdersListing({
 
   const confirmTransition = useOrderBulkTransitionController({ pending, reason, onClearSelection: () => { setSelected([]); setPending(null); }, onComplete: setNotice, onError: setError, refresh: refreshOrders });
 
-  const { confirmDelete: handleConfirmDeleteBatch, archive: handleBatchArchive } = useOrderBulkActionController({ selected, pendingDelete, onSelectedChange: setSelected, onDeletePendingClear: () => setPendingDelete(null), onDeletingChange: setDeleting, onArchivingChange: setArchiving, onNotice: setNotice, onError: setError, refresh: refreshOrders });
+  const { confirmDelete: handleConfirmDeleteBatch, archive: handleBatchArchive } = useOrderBulkActionController({ selected, pendingDelete, onSelectedChange: setSelected, onDeletePendingClear: () => setPendingDelete(null), onDeletingChange: setDeleting, onArchivingChange: setArchiving, onBatchResult: (result) => setNotice(result), onError: setError, refresh: refreshOrders });
 
   return (
     <section className="admin-orders-workspace shell pb-10 flex flex-col gap-3">
@@ -566,7 +579,27 @@ export function OrdersListing({
         <OrdersWorkspaceToolbar mode={workspaceMode} canCreate={canCreate} onModeChange={setWorkspaceMode} onOpenPackingSlip={() => setShowPackingSlip(true)} />
       </div>
 
-      {notice && <AdminNotice tone="success" live>{notice}</AdminNotice>}
+      {typeof notice === "string" ? notice && <AdminNotice tone="success" live>{notice}</AdminNotice> : (
+        <AdminNotice tone={notice.tone} live>
+          <div className="flex items-start justify-between gap-4">
+            <p className="m-0 font-semibold">{notice.summary}</p>
+            <button type="button" className="btn btn-secondary text-xs" onClick={() => setNotice("")}>Dismiss</button>
+          </div>
+          {notice.outcomes.length > 0 && (
+            <details className="mt-2 border-t border-current/20 pt-2">
+              <summary className="w-fit cursor-pointer rounded-sm text-sm font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2">View details ({notice.outcomes.length})</summary>
+              <ul className="mt-2 list-disc space-y-1 pl-5 text-sm">
+                {notice.outcomes.map((outcome, index) => (
+                  <li key={`${outcome.id}-${index}`}>
+                    <span className="font-semibold">{orderReferences.get(outcome.id) ?? "Order not in current results"}</span>
+                    {` — ${batchOutcomeLabel(notice.action, outcome.status)}${outcome.reason ? `: ${outcome.reason}` : ""}`}
+                  </li>
+                ))}
+              </ul>
+            </details>
+          )}
+        </AdminNotice>
+      )}
       {error && <AdminNotice tone="error" live><span>{error}</span> <button type="button" className="btn btn-secondary text-xs ml-2" onClick={() => void refreshOrders(true)} disabled={loading}>Retry</button></AdminNotice>}
       <div className="min-h-6" aria-live="polite">{loading && <AdminNotice tone="neutral" live>Loading orders…</AdminNotice>}</div>
 

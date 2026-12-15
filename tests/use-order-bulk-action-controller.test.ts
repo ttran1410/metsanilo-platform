@@ -13,7 +13,7 @@ function controllerOptions(overrides: Partial<Parameters<typeof useOrderBulkActi
     onDeletePendingClear: vi.fn(),
     onDeletingChange: vi.fn(),
     onArchivingChange: vi.fn(),
-    onNotice: vi.fn(),
+    onBatchResult: vi.fn(),
     onError: vi.fn(),
     refresh: vi.fn(async () => undefined),
     ...overrides,
@@ -72,7 +72,11 @@ describe("order bulk action controller partial results", () => {
     await controller.archive("archive");
 
     expect(state.current()).toEqual(["order-2", "order-3", "order-4"]);
-    expect(options.onNotice).toHaveBeenCalledWith(expect.stringContaining("order-2: skipped (Active order)"));
+    expect(options.onBatchResult).toHaveBeenCalledWith(expect.objectContaining({
+      action: "archive",
+      summary: "Archived 1 · Skipped 1 · Failed 1 · Not processed 1",
+      tone: "error",
+    }));
     expect(options.refresh).toHaveBeenCalledTimes(1);
     expect(window.dispatchEvent).toHaveBeenCalledTimes(1);
     expect(options.onError).not.toHaveBeenCalled();
@@ -96,7 +100,11 @@ describe("order bulk action controller partial results", () => {
     expect(state.current()).toEqual(["order-2"]);
     expect(options.refresh).not.toHaveBeenCalled();
     expect(window.dispatchEvent).not.toHaveBeenCalled();
-    expect(options.onNotice).toHaveBeenCalledWith(expect.stringContaining("order-1: already_done (Already archived)"));
+    expect(options.onBatchResult).toHaveBeenCalledWith(expect.objectContaining({
+      action: "archive",
+      summary: "Already done 1 · Skipped 1",
+      tone: "warning",
+    }));
   });
 
   it("preserves unpaid selections when batch deletion partially succeeds", async () => {
@@ -123,7 +131,11 @@ describe("order bulk action controller partial results", () => {
 
     expect(state.current()).toEqual(["order-2", "paid-order"]);
     expect(options.onDeletePendingClear).toHaveBeenCalledTimes(1);
-    expect(options.onNotice).toHaveBeenCalledWith(expect.stringContaining("paid-order: skipped"));
+    expect(options.onBatchResult).toHaveBeenCalledWith(expect.objectContaining({
+      action: "delete",
+      summary: "Deleted 1 · Skipped 1 · Failed 1",
+      tone: "error",
+    }));
     expect(options.refresh).toHaveBeenCalledTimes(1);
   });
 
@@ -142,6 +154,10 @@ describe("order bulk action controller partial results", () => {
 
     expect(state.current()).toEqual(["order-2", "order-new"]);
     expect(state.onSelectedChange).toHaveBeenCalledWith(expect.any(Function));
+    expect(options.onBatchResult).toHaveBeenCalledWith(expect.objectContaining({
+      summary: "Archived 1",
+      tone: "success",
+    }));
   });
 
   it("preserves delete selections added while the request is in flight", async () => {

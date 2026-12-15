@@ -640,6 +640,7 @@ input[type="date"], input[type="date"]::-webkit-calendar-picker-indicator { curs
 .admin-notice { border: 1px solid var(--line); border-radius: .8rem; background: var(--paper); padding: .85rem 1rem; color: var(--ink); line-height: 1.5; }
 .admin-notice-error { border-color: var(--form-control-error-border); background: var(--error-surface); color: var(--error-surface-text); }
 .admin-notice-success { border-color: #b8d8c1; background: #eff9f0; color: var(--forest); }
+.admin-notice-warning { border-color: #f2c890; background: #fff6e8; color: var(--ops-warning); }
 .admin-app .card[role="status"] { border-color: #b8d8c1; background: #eff9f0; color: var(--forest); }
 .admin-app .card[role="alert"] { border-color: var(--form-control-error-border); background: var(--error-surface); color: var(--error-surface-text); }
 .admin-state-card { display: flex; min-height: 5rem; align-items: center; justify-content: center; gap: .65rem; border: 1px dashed #bdcabe; border-radius: 1rem; background: rgb(255 252 246 / 60%); padding: 1.25rem; color: var(--muted); text-align: center; }
