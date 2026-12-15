@@ -750,6 +750,11 @@ describe("order operations", () => {
     // Archiving completed order succeeds
     const archiveResult = await archiveManagerOrder(database, activeOrder.id, "manager@example.com");
     expect(archiveResult.archived).toBe(true);
+    const archiveAuditCount = (await database.select().from(auditEntries)).filter((entry) => entry.entityId === activeOrder.id && entry.action === "order.archived").length;
+
+    const alreadyArchivedResult = await archiveManagerOrder(database, activeOrder.id, "manager@example.com");
+    expect(alreadyArchivedResult).toMatchObject({ archived: true, alreadyInRequestedState: true });
+    expect((await database.select().from(auditEntries)).filter((entry) => entry.entityId === activeOrder.id && entry.action === "order.archived")).toHaveLength(archiveAuditCount);
 
     const archivedRecord = (await database.query.orders.findFirst({ where: eq(orders.id, activeOrder.id) }))!;
     expect(archivedRecord.archived).toBe(true);
@@ -759,6 +764,11 @@ describe("order operations", () => {
     // Restoring (un-archiving) order succeeds
     const restoreResult = await unarchiveManagerOrder(database, activeOrder.id, "manager@example.com");
     expect(restoreResult.archived).toBe(false);
+    const unarchiveAuditCount = (await database.select().from(auditEntries)).filter((entry) => entry.entityId === activeOrder.id && entry.action === "order.unarchived").length;
+
+    const alreadyRestoredResult = await unarchiveManagerOrder(database, activeOrder.id, "manager@example.com");
+    expect(alreadyRestoredResult).toMatchObject({ archived: false, alreadyInRequestedState: true });
+    expect((await database.select().from(auditEntries)).filter((entry) => entry.entityId === activeOrder.id && entry.action === "order.unarchived")).toHaveLength(unarchiveAuditCount);
 
     const restoredRecord = (await database.query.orders.findFirst({ where: eq(orders.id, activeOrder.id) }))!;
     expect(restoredRecord.archived).toBe(false);
