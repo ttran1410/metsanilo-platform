@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 
 import { useRouter, useSearchParams } from "next/navigation";
 import { normalizeEmail, normalizeMobile } from "@/domain/order-input";
+import { isClosedOrderStatus } from "@/domain/order-transitions";
 import { CustomerAddressFields } from "@/app/customer-address-fields";
 import { getAdminOrderSources } from "../../../shared/reference-data-cache";
 
@@ -275,7 +276,7 @@ export function OrderEditForm({
     router.refresh();
   }
 
-  const isClosedOrder = ["PICKED_UP", "DELIVERED", "CANCELLED", "REJECTED", "NO_SHOW"].includes(initial.status);
+  const isClosedOrder = isClosedOrderStatus(initial.status);
 
   return (
     <form className="space-y-5 pb-28 md:pb-10" onSubmit={save}>

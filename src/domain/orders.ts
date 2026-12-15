@@ -3,7 +3,7 @@ import { and, asc, desc, eq, gte, inArray, isNull, lte, sql } from "drizzle-orm"
 import type { Database } from "@/db/client";
 import { auditEntries, availability, customers, fulfillmentLocations, orderNotes, orderPayments, orders, packages, products, shops } from "@/db/schema";
 import { env } from "@/lib/env";
-import { getLegalOrderTransitions } from "./order-transitions";
+import { getLegalOrderTransitions, isClosedOrderStatus } from "./order-transitions";
 import { todayInTimezone } from "@/lib/format";
 import { DomainError } from "./errors";
 import { normalizeEmail, normalizeMobile, orderInputSchema, type OrderInput } from "./order-input";
@@ -138,7 +138,15 @@ export async function getOrderQueue(database: Database, options?: { productId?: 
   };
 }
 
-const completedOrderStatuses = ["PICKED_UP", "DELIVERED", "CANCELLED", "CANCELLED_BY_CUSTOMER", "REJECTED", "NO_SHOW", "CUSTOMER_DECLINED", "REFUNDED"] as const;
+export function assertOrderNotLocked(order: { status: string }, changed: boolean) {
+  if (changed && isClosedOrderStatus(order.status)) {
+    throw new DomainError(
+      "ORDER_LOCKED",
+      "Items, quantity, date, method, and pricing are locked on completed orders. Only metadata (Source, Facebook profile, Contact details) can be updated.",
+      409,
+    );
+  }
+}
 
 export type ManagerOrderUpdate = {
   orderId: string;
@@ -195,7 +203,7 @@ export async function updateManagerOrder(database: Database, input: ManagerOrder
     const current = await tx.query.orders.findFirst({ where: and(eq(orders.id, input.orderId), eq(orders.shopId, SHOP_ID)) });
     if (!current) throw new DomainError("NOT_FOUND", "Order not found", 404);
     if (current.version !== input.expectedVersion) throw new DomainError("STALE_VERSION", "Order changed", 409);
-    const isClosed = (completedOrderStatuses as readonly string[]).includes(current.status);
+    const isClosed = isClosedOrderStatus(current.status);
     if (isClosed) {
       const coreChanged =
         (input.productId !== undefined && input.productId !== current.productId) ||
@@ -206,13 +214,7 @@ export async function updateManagerOrder(database: Database, input: ManagerOrder
         (input.agreedItemSubtotalCents !== undefined && input.agreedItemSubtotalCents !== current.itemSubtotalCents) ||
         (input.deliveryFeeCents !== undefined && input.deliveryFeeCents !== current.deliveryFeeCents);
 
-      if (coreChanged) {
-        throw new DomainError(
-          "ORDER_LOCKED",
-          "Items, quantity, date, method, and pricing are locked on completed orders. Only metadata (Source, Facebook profile, Contact details) can be updated.",
-          409
-        );
-      }
+      assertOrderNotLocked(current, coreChanged);
     }
 
     const productId = input.productId ?? current.productId;
@@ -316,8 +318,8 @@ export async function setDeliveryFee(database: Database, input: { orderId: strin
     const order = await tx.query.orders.findFirst({ where: and(eq(orders.id, input.orderId), eq(orders.shopId, SHOP_ID)) });
     if (!order) throw new DomainError("NOT_FOUND", "Order not found", 404);
     if (order.fulfillmentMethod !== "DELIVERY") throw new DomainError("INVALID_ORDER", "Delivery fee applies only to delivery orders", 409);
-    if (order.status === "CANCELLED") throw new DomainError("INVALID_ORDER", "Cancelled order cannot be updated", 409);
     if (order.version !== input.expectedVersion) throw new DomainError("STALE_VERSION", "Order changed", 409);
+    assertOrderNotLocked(order, true);
     const finalTotalCents = order.itemSubtotalCents + input.deliveryFeeCents;
     const updatedAt = nowIso();
     const changed = await tx.update(orders).set({ deliveryFeeCents: input.deliveryFeeCents, finalTotalCents, version: sql`${orders.version} + 1`, updatedAt }).where(and(eq(orders.id, order.id), eq(orders.version, input.expectedVersion))).run();

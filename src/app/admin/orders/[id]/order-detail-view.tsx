@@ -4,7 +4,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AdminNotice, AdminStatusBadge, useAdminDialogFocus } from "../../presentation";
-import { getLifecycleSteps } from "@/domain/order-transitions";
+import { getLifecycleSteps, isClosedOrderStatus } from "@/domain/order-transitions";
 import { IconCopy } from "../../ui/admin-row-action-menu";
 import { useOrderDeleteActionController } from "../actions/use-order-delete-action-controller";
 import { useOrderDetailActionController, type OrderDetailActionCommand } from "../actions/use-order-detail-action-controller";
@@ -109,7 +109,7 @@ export function OrderDetailView({ initial, initialNotice = "", canDelete = false
   const submitOrderAction = useOrderDetailActionController({ onError: (message) => setModalError(message) });
 
   const lifecycle: string[] = getLifecycleSteps(detail.order.fulfillmentMethod);
-  const isClosed = ["CANCELLED", "CANCELLED_BY_CUSTOMER", "REJECTED", "NO_SHOW", "DELIVERED", "PICKED_UP", "REFUNDED"].includes(detail.order.status);
+  const isClosed = isClosedOrderStatus(detail.order.status);
   const fbInfo = formatFacebookLink(detail.order.facebookProfile);
 
   useEffect(() => {
@@ -557,9 +557,13 @@ export function OrderDetailView({ initial, initialNotice = "", canDelete = false
             <button type="button" className="btn text-xs py-1.5 px-3 font-bold shadow-xs" onClick={() => openModal("payment")}>
               💵 Record Payment
             </button>
-            <button type="button" className="btn btn-secondary text-xs py-1.5 px-3 font-semibold shadow-xs" onClick={() => openModal("pricing")}>
-              ✍️ Adjust Pricing / Fee
-            </button>
+            {isClosed ? (
+              <span className="text-xs font-semibold text-muted px-1" title="Pricing is locked on completed orders.">🔒 Pricing locked</span>
+            ) : (
+              <button type="button" className="btn btn-secondary text-xs py-1.5 px-3 font-semibold shadow-xs" onClick={() => openModal("pricing")}>
+                ✍️ Adjust Pricing / Fee
+              </button>
+            )}
             {detail.order.fulfillmentMethod === "DELIVERY" && (
               <button type="button" className="btn btn-secondary text-xs py-1.5 px-3 font-semibold text-amber-800 shadow-xs" onClick={() => openModal("exception")}>
                 ⚠️ Delivery Exception
@@ -670,7 +674,7 @@ export function OrderDetailView({ initial, initialNotice = "", canDelete = false
                 </div>
 
                 {/* Delivery Fee Pending Warning */}
-                {detail.order.fulfillmentMethod === "DELIVERY" && detail.order.deliveryFeeCents === null && (
+                {!isClosed && detail.order.fulfillmentMethod === "DELIVERY" && detail.order.deliveryFeeCents === null && (
                   <div className="p-3 bg-amber-500/10 border border-amber-500/30 rounded-xl text-xs text-amber-900 space-y-2">
                     <strong className="font-bold flex items-center gap-1.5 text-amber-950">
                       ⚠️ Delivery Fee Pending
@@ -724,7 +728,7 @@ export function OrderDetailView({ initial, initialNotice = "", canDelete = false
               </form>
             )}
 
-            {activeModal === "pricing" && (
+            {activeModal === "pricing" && !isClosed && (
               <form className="space-y-3 text-sm" onSubmit={(event) => void submitAction(event, "pricing")}>
                 {detail.paymentSummary.paidCents > 0 && (
                   <div className="p-3 bg-blue-500/10 border border-blue-500/30 rounded-xl text-xs text-blue-950 space-y-1">
