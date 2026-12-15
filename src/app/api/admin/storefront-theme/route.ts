@@ -3,13 +3,11 @@ import { DomainError } from "@/domain/errors";
 import {
   isStorefrontThemeKey,
 } from "@/domain/storefront-themes";
-import { discardAdminStorefrontThemeDraft, getAdminStorefrontTheme, publishAdminStorefrontThemeDraft, rollbackAdminStorefrontTheme, saveAdminStorefrontThemeDraft } from "@/domain/admin-storefront-theme-actions";
+import { discardAdminStorefrontThemeDraft, getAdminStorefrontTheme, saveAdminStorefrontThemeDraft } from "@/domain/admin-storefront-theme-actions";
 import { executeAdminRoute, parseJson } from "../module";
+import { executeStorefrontThemeLifecycle, parseStorefrontThemeLifecycleCommand } from "./lifecycle";
 
 export const runtime = "nodejs";
-
-const publishCommand = z.object({ action: z.literal("publish"), draftId: z.string().uuid() });
-const rollbackCommand = z.object({ action: z.literal("rollback"), versionId: z.string().uuid() });
 
 export async function GET(request: Request) {
   return executeAdminRoute(request, {
@@ -35,20 +33,9 @@ export async function PUT(request: Request) {
 }
 
 export async function POST(request: Request) {
-  return executeAdminRoute(request, {
-    permission: "theme.manage",
-    parse: async (incoming) => parseJson<unknown>(incoming),
-    run: async (body, { database, context }) => {
-      const publish = publishCommand.safeParse(body);
-      if (publish.success) {
-        return publishAdminStorefrontThemeDraft(database, { actor: context.actor, shop: { id: context.shop.shopId } }, publish.data.draftId);
-      }
-      const rollback = rollbackCommand.safeParse(body);
-      if (rollback.success) {
-        return rollbackAdminStorefrontTheme(database, { actor: context.actor, shop: { id: context.shop.shopId } }, rollback.data.versionId);
-      }
-      throw new DomainError("VALIDATION_ERROR", "Invalid theme lifecycle action", 422);
-    },
+  return executeStorefrontThemeLifecycle(request, async (incoming) => {
+    const body = await parseJson<unknown>(incoming);
+    return parseStorefrontThemeLifecycleCommand(body);
   });
 }
 

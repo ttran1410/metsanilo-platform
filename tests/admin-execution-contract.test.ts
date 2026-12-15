@@ -206,6 +206,34 @@ describe("executeAdminRoute contract", () => {
     expect(json.code).toBe("FORBIDDEN");
   });
 
+  it("logs safe route and phase diagnostics without exposing unexpected error details", async () => {
+    const correlationId = "123e4567-e89b-12d3-a456-426614174000";
+    const sensitiveMessage = "private database detail";
+    const logError = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const response = await executeAdminRoute(
+        new Request("http://localhost/api/admin/storefront-theme/drafts/draft-1/publish", {
+          headers: { "x-correlation-id": correlationId },
+        }),
+        {
+          permission: "theme.manage",
+          run: async () => { throw new TypeError(sensitiveMessage); },
+        },
+      );
+
+      expect(response.status).toBe(500);
+      expect(logError).toHaveBeenCalledWith("Request failed", {
+        correlationId,
+        errorType: "TypeError",
+        route: "/api/admin/storefront-theme/drafts/draft-1/publish",
+        phase: "application",
+      });
+      expect(JSON.stringify(logError.mock.calls)).not.toContain(sensitiveMessage);
+    } finally {
+      logError.mockRestore();
+    }
+  });
+
   it("supports permissions array with dynamic authorization check", async () => {
     hasUserPermission.mockImplementation(async (_db, _actor, perm) => perm === "settings.operational");
 
