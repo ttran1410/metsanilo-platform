@@ -9,7 +9,8 @@ import { NextRequest } from "next/server";
 import { provisionAuthenticatedTestUser } from "./auth-fixture";
 import { POST as markRead } from "@/app/api/admin/notifications/[id]/read/route";
 import { POST as markUnread } from "@/app/api/admin/notifications/[id]/unread/route";
-import { auditEntries, notifications, shops } from "@/db/schema";
+import { GET as getNotifications } from "@/app/api/admin/notifications/route";
+import { auditEntries, notifications, orders, packages, products, shops, userPermissions } from "@/db/schema";
 import { listNotifications, markFilteredNotificationsRead, markNotificationReadState } from "@/domain/notifications";
 import { resetEnvForTests } from "@/lib/env";
 
@@ -78,6 +79,98 @@ describe("notification inbox domain", () => {
     expect(result.unreadCount).toBe(2);
     expect(result.total).toBe(3);
     expect(result.items.some((item) => item.id === "other-shop")).toBe(false);
+  });
+
+  it("only exposes order links for existing same-shop orders and preserves dangling notification history", async () => {
+    await database.insert(products).values([
+      { id: "product-main", shopId: "shop-main", code: "MAIN", slug: "main", nameFi: "Mansikka", nameEn: "Strawberry", availableFrom: "2026-01-01", availableThrough: "2026-12-31" },
+      { id: "product-other", shopId: "shop-other", code: "OTHER", slug: "other", nameFi: "Mansikka", nameEn: "Strawberry", availableFrom: "2026-01-01", availableThrough: "2026-12-31" },
+    ]);
+    await database.insert(packages).values([
+      { id: "package-main", shopId: "shop-main", productId: "product-main", labelFi: "1 l", labelEn: "1 l", volumeMl: 1000, priceCents: 1000 },
+      { id: "package-other", shopId: "shop-other", productId: "product-other", labelFi: "1 l", labelEn: "1 l", volumeMl: 1000, priceCents: 1000 },
+    ]);
+    await database.insert(orders).values([
+      {
+        id: "order-valid", shopId: "shop-main", publicReference: "R-VALID", idempotencyKey: "valid-order-key",
+        productId: "product-main", packageId: "package-main", productNameFi: "Mansikka", productNameEn: "Strawberry",
+        packageLabelFi: "1 l", packageLabelEn: "1 l", quantity: 1, volumeMl: 1000, itemSubtotalCents: 1000,
+        fulfillmentDate: "2026-08-23", fulfillmentMethod: "PICKUP", customerName: "Valid Customer", locale: "fi",
+        createdAt: "2026-08-23T12:00:00.000Z", updatedAt: "2026-08-23T12:00:00.000Z",
+      },
+      {
+        id: "order-other-shop", shopId: "shop-other", publicReference: "R-OTHER", idempotencyKey: "other-order-key",
+        productId: "product-other", packageId: "package-other", productNameFi: "Mansikka", productNameEn: "Strawberry",
+        packageLabelFi: "1 l", packageLabelEn: "1 l", quantity: 1, volumeMl: 1000, itemSubtotalCents: 1000,
+        fulfillmentDate: "2026-08-23", fulfillmentMethod: "PICKUP", customerName: "Other Customer", locale: "fi",
+        createdAt: "2026-08-23T12:00:00.000Z", updatedAt: "2026-08-23T12:00:00.000Z",
+      },
+    ]);
+    await database.insert(notifications).values([
+      { id: "valid-order-notification", shopId: "shop-main", eventKey: "valid-order-notification", category: "NEW_ORDER", title: "Valid order", body: "Order exists", orderId: "order-valid", createdAt: "2026-08-23T12:00:00.000Z" },
+      { id: "dangling-order-notification", shopId: "shop-main", eventKey: "dangling-order-notification", category: "NEW_ORDER", title: "Deleted order", body: "Order is unavailable", orderId: "order-missing", createdAt: "2026-08-23T12:01:00.000Z" },
+      { id: "other-shop-order-notification", shopId: "shop-main", eventKey: "other-shop-order-notification", category: "NEW_ORDER", title: "Other shop order", body: "Must not resolve cross-shop", orderId: "order-other-shop", createdAt: "2026-08-23T12:02:00.000Z" },
+    ]);
+
+    const result = await listNotifications(database, { state: "ALL" }, { canReadOrders: true });
+    const itemById = new Map(result.items.map((item) => [item.id, item]));
+
+    expect(itemById.get("valid-order-notification")).toMatchObject({
+      relatedOrderState: "AVAILABLE",
+      deepLink: "/admin/orders/order-valid",
+    });
+    expect(itemById.get("dangling-order-notification")).toMatchObject({
+      relatedOrderState: "UNAVAILABLE",
+      deepLink: null,
+    });
+    expect(itemById.get("other-shop-order-notification")).toMatchObject({
+      relatedOrderState: "UNAVAILABLE",
+      deepLink: null,
+    });
+    expect(itemById.has("dangling-order-notification")).toBe(true);
+
+    const withoutOrderAccess = await listNotifications(database, { state: "ALL" });
+    expect(withoutOrderAccess.items.find((item) => item.id === "valid-order-notification")).toMatchObject({
+      relatedOrderState: "UNKNOWN",
+      deepLink: null,
+    });
+  });
+
+  it("does not resolve related-order existence for notification readers without orders.read", async () => {
+    await database.insert(notifications).values({
+      id: "restricted-order-notification",
+      shopId: "shop-main",
+      eventKey: "restricted-order-notification",
+      category: "NEW_ORDER",
+      title: "Restricted order",
+      body: "Order detail access is restricted",
+      orderId: "private-order-id",
+      createdAt: "2026-08-23T12:00:00.000Z",
+    });
+    const request = await provisionAuthenticatedTestUser(database, {
+      shopId: "shop-main",
+      email: "limited-notification-reader@example.com",
+      password: "Notification-test-123!",
+      role: "STAFF",
+      id: "limited-notification-reader",
+    });
+    await database.insert(userPermissions).values({
+      id: "deny-order-read",
+      shopId: "shop-main",
+      userId: "limited-notification-reader",
+      permission: "orders.read",
+      granted: false,
+      updatedAt: "2026-08-23T12:00:00.000Z",
+    });
+
+    const response = await getNotifications(new Request("http://localhost/api/admin/notifications?state=ALL", {
+      headers: { cookie: request.headers.get("cookie")! },
+    }));
+    const body = await response.json();
+    const item = body.data.items.find((row: { id: string }) => row.id === "restricted-order-notification");
+
+    expect(response.status).toBe(200);
+    expect(item).toMatchObject({ relatedOrderState: "UNKNOWN", deepLink: null });
   });
 
   it("filters retained history by state, category, severity, and search", async () => {

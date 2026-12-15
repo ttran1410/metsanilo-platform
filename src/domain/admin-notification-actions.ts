@@ -4,11 +4,11 @@ import { listNotifications, markFilteredNotificationsRead, markNotificationReadS
 
 export type AdminNotificationQuery = NotificationFilters & { page?: number; pageSize?: number; recent?: boolean };
 
-export async function getAdminNotifications(database: Database, context: AdminActionContext, input: AdminNotificationQuery) {
+export async function getAdminNotifications(database: Database, context: AdminActionContext, input: AdminNotificationQuery, canReadOrders: boolean) {
   assertAdminActionContext(context);
-  const data = await listNotifications(database, input);
+  const data = await listNotifications(database, input, { canReadOrders });
   return input.recent ? data.items : data;
 }
 
-export async function markAdminNotificationReadState(database: Database, context: AdminActionContext, id: string, read: boolean) { assertAdminActionContext(context); return markNotificationReadState(database, id, read, context.actor.email ?? context.actor.id); }
+export async function markAdminNotificationReadState(database: Database, context: AdminActionContext, id: string, read: boolean, canReadOrders: boolean) { assertAdminActionContext(context); return markNotificationReadState(database, id, read, context.actor.email ?? context.actor.id, canReadOrders); }
 export async function markAdminFilteredNotificationsRead(database: Database, context: AdminActionContext, filters: NotificationFilters) { assertAdminActionContext(context); return markFilteredNotificationsRead(database, filters, context.actor.email ?? context.actor.id); }
