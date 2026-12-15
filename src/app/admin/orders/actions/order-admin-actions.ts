@@ -11,10 +11,10 @@ export type OrderNoteCommand = { orderId: string; body: string };
 export type OrderPaymentCommand = { orderId: string; amountCents: number; method: "CASH" | "MOBILEPAY" | "CARD"; reference?: string };
 
 export async function transitionOrder(command: OrderStatusTransitionCommand) {
-  const response = await fetch(`/api/admin/orders/${command.orderId}`, {
-    method: "PATCH",
+  const response = await fetch(`/api/admin/orders/${command.orderId}/status`, {
+    method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ action: "transition", status: command.status, expectedVersion: command.expectedVersion, reason: command.reason?.trim() || undefined }),
+    body: JSON.stringify({ status: command.status, expectedVersion: command.expectedVersion, reason: command.reason?.trim() || undefined }),
   });
   const body = await response.json().catch(() => ({})) as { data?: unknown; message?: string };
   if (!response.ok) throw new Error(body.message ?? "Order transition failed.");
