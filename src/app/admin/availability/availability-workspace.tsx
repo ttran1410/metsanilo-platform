@@ -18,6 +18,7 @@ import { useFreezeActionController } from "./actions/use-freeze-action-controlle
 import { useSaveAvailabilityActionController } from "./actions/use-save-availability-action-controller";
 import { CapacityEditorDialog } from "./dialogs/capacity-editor-dialog";
 import { useAvailabilityQueryController } from "./query/use-availability-query-controller";
+import { resolveInspectedAvailabilityRow, type AvailabilityInspectorSelection } from "./inspector-selection";
 
 type Workspace = AvailabilityWorkspace;
 type AvailabilityRow = Workspace["rows"][number];
@@ -102,7 +103,8 @@ export function AvailabilityWorkspace({
   // The server anchors and snaps every view's start date (see page.tsx).
   // Adopt its answer instead of recomputing from the browser clock.
   const [currentStartDate, setCurrentStartDate] = useState(() => initialWorkspace.startDate ?? getStartOfWeek(todayStr()));
-  const [inspectingDate, setInspectingDate] = useState<string | null>(null);
+  const [inspectorSelection, setInspectorSelection] = useState<AvailabilityInspectorSelection | null>(null);
+  const inspectingDate = inspectorSelection?.businessDate ?? null;
   const [freezingRow, setFreezingRow] = useState<AvailabilityRow | null>(null);
 
   const [editing, setEditing] = useState<AvailabilityRow | null>(null);
@@ -229,6 +231,10 @@ export function AvailabilityWorkspace({
     setEditing(row);
   }
 
+  function openInspector(businessDate: string, availabilityId?: string) {
+    setInspectorSelection({ businessDate, availabilityId });
+  }
+
   async function adjustCapacity(row: AvailabilityRow, deltaMl: number) {
     if (adjustingAvailabilityId) return;
     let nextCapacityMl: number;
@@ -282,11 +288,16 @@ export function AvailabilityWorkspace({
     await saveAvailabilityAction({ id: row.availability.id, version: row.availability.version, capacityMl });
   }
 
-  const inspectedDayRow = inspectingDate ? editableRow(rows.filter((r) => r.availability.businessDate === inspectingDate)) : null;
+  const inspectedDayRow = resolveInspectedAvailabilityRow(rows, inspectorSelection);
+  const selectedInspectionRow = inspectorSelection?.availabilityId ? inspectedDayRow : null;
+  const inspectedDateCard = dateCards.find((day) => day.date === inspectingDate);
+  const hasSpecificAvailabilityContext = productFilter !== "ALL" || Boolean(inspectorSelection?.availabilityId);
   const inspectedOrdersData = inspectingDate && workspace.ordersByDate
     ? (workspace.ordersByDate as OrdersByDate)[inspectingDate]
     : undefined;
-  const inspectedProductName = productFilter === "ALL" ? "All products" : inspectedDayRow?.product.nameFi ?? "Selected product";
+  const inspectedProductName = inspectorSelection?.availabilityId
+    ? inspectedDayRow?.product.nameFi ?? "Selected product"
+    : productFilter === "ALL" ? "All products" : inspectedDayRow?.product.nameFi ?? "Selected product";
   const batchCapacityDefaults = useMemo(() => {
     if (productFilter === "ALL") return {};
     const capacities = rows
@@ -520,7 +531,7 @@ export function AvailabilityWorkspace({
                 <div className="availability-day-actions">
                   {day.dayRows[0] && !day.isPast ? (
                     <>
-                      <button type="button" className="btn btn-secondary" onClick={() => setInspectingDate(day.date)}><Eye aria-hidden="true" />Inspect</button>
+                      <button type="button" className="btn btn-secondary" onClick={() => openInspector(day.date)}><Eye aria-hidden="true" />Inspect</button>
                       {productFilter !== "ALL" && canManage && (
                         <>
                           {editableRow(day.dayRows) && <div className="availability-quick-adjust" aria-label="Quickly adjust capacity by 5 litres">
@@ -597,7 +608,7 @@ export function AvailabilityWorkspace({
                       ? "bg-amber-500 text-on-primary border-amber-600 shadow-xs"
                       : "bg-emerald-600 text-on-primary border-emerald-700 shadow-xs"
                   }`}
-                  onClick={() => setInspectingDate(day.date)}
+                  onClick={() => openInspector(day.date)}
                 >
                   <span className="text-[10px] font-bold uppercase tracking-wider opacity-90 block">
                     {formatDay(day.date).weekday} {formatDay(day.date).short}
@@ -692,7 +703,7 @@ export function AvailabilityWorkspace({
                               id: "inspect-date",
                               label: "Inspect Date & Orders",
                               icon: <IconEye />,
-                              onClick: () => setInspectingDate(row.availability.businessDate),
+                              onClick: () => openInspector(row.availability.businessDate, row.availability.id),
                             },
                             ...(canSoldOut
                               ? [
@@ -776,20 +787,20 @@ export function AvailabilityWorkspace({
       <AvailabilityWorkflowDialogs
         inspectingDate={inspectingDate}
         freezingRow={freezingRow}
-        capacityMl={dateCards.find((d) => d.date === inspectingDate)?.capacity ?? 0}
-        reservedMl={dateCards.find((d) => d.date === inspectingDate)?.reserved ?? 0}
-        soldOut={dateCards.find((d) => d.date === inspectingDate)?.soldOut ?? false}
-        soldOutReason={dateCards.find((d) => d.date === inspectingDate)?.freezeReason}
+        capacityMl={selectedInspectionRow?.availability.capacityMl ?? inspectedDateCard?.capacity ?? 0}
+        reservedMl={selectedInspectionRow?.availability.reservedMl ?? inspectedDateCard?.reserved ?? 0}
+        soldOut={selectedInspectionRow?.soldOut ?? inspectedDateCard?.soldOut ?? false}
+        soldOutReason={selectedInspectionRow ? selectedInspectionRow.availability.manualSoldOutReason : inspectedDateCard?.freezeReason}
         productName={inspectedProductName}
         ordersData={inspectedOrdersData}
         canManage={canManage}
-        canSoldOut={canSoldOut && productFilter !== "ALL"}
-        onCloseInspector={() => setInspectingDate(null)}
-        onEditCapacity={productFilter !== "ALL" && inspectedDayRow ? () => openCapacityEditor(inspectedDayRow) : undefined}
+        canSoldOut={canSoldOut && hasSpecificAvailabilityContext}
+        onCloseInspector={() => setInspectorSelection(null)}
+        onEditCapacity={hasSpecificAvailabilityContext && inspectedDayRow ? () => openCapacityEditor(inspectedDayRow) : undefined}
         onFreeze={() => { if (inspectedDayRow) setFreezingRow(inspectedDayRow); }}
         cutoffOverride={inspectedDayRow?.availability.cutoffOverride}
-        onCutoffOverride={canCutoffOverride && productFilter !== "ALL" && inspectedDayRow ? (value) => void handleCutoffOverride(inspectedDayRow, value) : undefined}
-        onQuickAdjust={canManage && productFilter !== "ALL" && inspectedDayRow ? (delta) => requestCapacityAdjustment(inspectedDayRow, delta) : undefined}
+        onCutoffOverride={canCutoffOverride && hasSpecificAvailabilityContext && inspectedDayRow ? (value) => void handleCutoffOverride(inspectedDayRow, value) : undefined}
+        onQuickAdjust={canManage && hasSpecificAvailabilityContext && inspectedDayRow ? (delta) => requestCapacityAdjustment(inspectedDayRow, delta) : undefined}
         quickAdjustDisabled={adjustingAvailabilityId !== null}
         onCloseFreeze={() => setFreezingRow(null)}
         onConfirmFreeze={(reason) => void handleConfirmFreeze(reason)}
