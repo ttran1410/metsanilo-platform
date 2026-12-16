@@ -16,9 +16,17 @@ const command = z.object({
   manualSoldOut: z.boolean().optional(),
   soldOutReason: z.string().max(500).optional(),
   preview: z.boolean().default(false),
+  expectedRows: z.array(z.object({
+    date: z.string(),
+    availabilityId: z.string().min(1).nullable(),
+    version: z.number().int().positive().nullable(),
+  })).default([]),
 }).refine((input) => input.soldOutReason === undefined || input.manualSoldOut === true, {
   message: "A sold-out reason requires an explicit sold-out command",
   path: ["soldOutReason"],
+}).refine((input) => input.preview || input.expectedRows.length > 0, {
+  message: "Applying a plan requires the reviewed row snapshot",
+  path: ["expectedRows"],
 });
 
 export async function POST(request: Request) {

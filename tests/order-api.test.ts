@@ -598,17 +598,27 @@ describe("availability planning", () => {
 
   it("plans daily dates, creates missing rows, and protects reservations", async () => {
     await submitOrder(database, pickupInput("planner-reservation"));
-    const planned = await planAvailability(database, {
-      productId: "product-berries", frequency: "DAY", startDate: "2099-08-13", endDate: "2099-08-15",
+    const planInput = {
+      productId: "product-berries", frequency: "DAY" as const, startDate: "2099-08-13", endDate: "2099-08-15",
       capacityMl: 12000, manualSoldOut: true, soldOutReason: "Picker unavailable", actor: "manager@example.fi",
+    };
+    const preview = await previewAvailabilityPlan(database, planInput);
+    const planned = await planAvailability(database, {
+      ...planInput,
+      expectedRows: preview.entries.map(({ date, availabilityId, version }) => ({ date, availabilityId, version })),
     });
     expect(planned).toHaveLength(3);
     expect(planned.every((row) => row.capacityMl === 12000 && row.manualSoldOut)).toBe(true);
     expect((await database.query.availability.findFirst({ where: eq(availability.businessDate, "2099-08-15") }))?.reservedMl).toBe(0);
     expect((await database.query.auditEntries.findFirst({ where: eq(auditEntries.action, "availability.planned") }))?.actor).toBe("manager@example.fi");
-    await expect(planAvailability(database, {
-      productId: "product-berries", frequency: "CUSTOM", startDate: "2099-08-13", endDate: "2099-08-13",
+    const blockedPlan = {
+      productId: "product-berries", frequency: "CUSTOM" as const, startDate: "2099-08-13", endDate: "2099-08-13",
       dates: ["2099-08-13"], capacityMl: 1, manualSoldOut: false,
+    };
+    const blockedPreview = await previewAvailabilityPlan(database, blockedPlan);
+    await expect(planAvailability(database, {
+      ...blockedPlan,
+      expectedRows: blockedPreview.entries.map(({ date, availabilityId, version }) => ({ date, availabilityId, version })),
     })).rejects.toMatchObject({ code: "BELOW_RESERVED" });
   });
 });

@@ -6,7 +6,7 @@ import { CalendarCheck, Check, X } from "lucide-react";
 type PlanPreview = {
   productId: string;
   productName: string;
-  entries: Array<{ date: string; operation: "CREATE" | "OVERWRITE"; currentCapacityMl: number | null; reservedMl: number; nextCapacityMl: number; version: number | null; canApply: boolean }>;
+  entries: Array<{ date: string; operation: "CREATE" | "OVERWRITE"; availabilityId: string | null; currentCapacityMl: number | null; reservedMl: number; nextCapacityMl: number; version: number | null; canApply: boolean }>;
   summary: { creates: number; overwrites: number; blocked: number };
 };
 
@@ -119,10 +119,14 @@ export function BatchPlannerPanel({
             dates: targetDates,
             capacityMl: Math.round(capacityLitres * 1000),
             seasonId,
+            expectedRows: preview.find((item) => item.productId === prodId)?.entries.map(({ date, availabilityId, version }) => ({ date, availabilityId, version })) ?? [],
           }),
         });
         const body = await response.json();
-        if (!response.ok) throw new Error(body.message ?? "Batch capacity planning failed");
+        if (!response.ok) {
+          if (body.code === "STALE_VERSION") setPreview(null);
+          throw new Error(body.message ?? "Batch capacity planning failed");
+        }
       }
 
       setSuccessMsg(`Capacity applied to ${targetDates.length} date(s).`);

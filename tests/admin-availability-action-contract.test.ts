@@ -34,6 +34,7 @@ describe("Admin Availability action contract", () => {
       endDate: "2026-08-29",
       capacityMl: 1000,
       manualSoldOut: false,
+      expectedRows: [{ date: "2026-08-29", availabilityId: null, version: null }],
     })).toThrow("Admin action context shop mismatch");
   });
 });
@@ -72,8 +73,18 @@ describe("Availability command authorization", () => {
   function update(body: object, id = "a1") {
     return PUT(request(`/api/admin/availability/${id}`, "PUT", { expectedVersion: 1, ...body }), { params: Promise.resolve({ id }) });
   }
-  function plan(body: object = {}) {
-    return POST(request("/api/admin/availability/plan", "POST", { productId: "berries", frequency: "DAY", startDate: "2099-08-13", endDate: "2099-08-14", capacityMl: 27000, ...body }));
+  const planInput = (body: object = {}) => ({ productId: "berries", frequency: "DAY", startDate: "2099-08-13", endDate: "2099-08-14", capacityMl: 27000, ...body });
+  function sendPlan(body: object = {}) {
+    return POST(request("/api/admin/availability/plan", "POST", planInput(body)));
+  }
+  async function plan(body: object = {}) {
+    if ("preview" in body && body.preview === true) return sendPlan(body);
+    if ("expectedRows" in body) return sendPlan(body);
+    const previewResponse = await sendPlan({ ...body, preview: true });
+    if (!previewResponse.ok) return previewResponse;
+    const { data } = await previewResponse.json();
+    const expectedRows = data.entries.map(({ date, availabilityId, version }: { date: string; availabilityId: string | null; version: number | null }) => ({ date, availabilityId, version }));
+    return sendPlan({ ...body, expectedRows });
   }
   async function snapshot() {
     return { rows: await database.select().from(availability), audits: await database.select().from(auditEntries) };
@@ -192,6 +203,32 @@ describe("Availability command authorization", () => {
     expect(state.rows.find((row) => row.id === "a1")).toMatchObject({ capacityMl: 27000, manualSoldOut: true, manualSoldOutReason: "Harvest paused", acceptsOrders: false, cutoffOverride: "OPEN", reservedMl: 3000, version: 2 });
     expect(state.rows.find((row) => row.id !== "a1")).toMatchObject({ capacityMl: 27000, manualSoldOut: false, manualSoldOutReason: null, acceptsOrders: true, version: 1 });
     expect(state.audits).toHaveLength(1);
+  });
+
+  it.each(["changed", "deleted", "created"] as const)("rejects an apply when a reviewed row is %s before apply", async (change) => {
+    await grant("availability.write");
+    const previewResponse = await sendPlan({ preview: true });
+    expect(previewResponse.status).toBe(200);
+    const { data } = await previewResponse.json();
+    const expectedRows = data.entries.map(({ date, availabilityId, version }: { date: string; availabilityId: string | null; version: number | null }) => ({ date, availabilityId, version }));
+
+    if (change === "changed") {
+      await database.update(availability).set({ capacityMl: 12000, version: 2 }).where(eq(availability.id, "a1"));
+    } else if (change === "deleted") {
+      await database.delete(availability).where(eq(availability.id, "a1"));
+    } else {
+      await database.insert(availability).values({ id: "created-after-preview", shopId: "shop-main", productId: "berries", businessDate: "2099-08-14", capacityMl: 10000, reservedMl: 0, version: 1, updatedAt: new Date().toISOString() });
+    }
+
+    const beforeApply = await snapshot();
+    await expectError(await sendPlan({ expectedRows }), 409, "STALE_VERSION");
+    expect(await snapshot()).toEqual(beforeApply);
+  });
+
+  it("requires a reviewed snapshot for apply but not for preview", async () => {
+    await grant("availability.write");
+    expect((await sendPlan({ preview: true })).status).toBe(200);
+    await expectError(await sendPlan(), 422, "VALIDATION_ERROR");
   });
 
   it.each([false, true])("requires the additional sold-out grant for explicit plan flags, preview=%s", async (preview) => {

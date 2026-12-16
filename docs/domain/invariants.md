@@ -46,7 +46,7 @@ Availability plan preview and apply require `availability.write`. An explicit `m
 
 Plans preserve existing acceptance flags when `manualSoldOut` is omitted and always preserve existing cutoff flags. An explicit sold-out flag sets acceptance to its inverse, just like a member `SOLD_OUT` command. Explicit reopening requires planned capacity strictly above reserved volume; preview marks exhausted dates as blocked, and apply rechecks live reservations inside the transaction. All dates for one product apply atomically; a blocked date leaves every row, version, and audit unchanged.
 
-Applying a plan checks current row versions inside its transaction; a preview does not authorize a later apply or lock its snapshot.
+Applying a plan requires the per-date row identity/version snapshot returned by preview, including explicit absence for rows to create. The apply transaction compares every reviewed precondition before changing rows; a changed, deleted, or newly created row returns `STALE_VERSION` and leaves the plan and audit unchanged. Existing conditional version updates still guard races during apply.
 
 Evidence: `src/app/api/admin/availability/[id]/route.ts`, `src/app/api/admin/availability/plan/route.ts`, `src/domain/availability.ts`, and `tests/admin-availability-action-contract.test.ts`.
 
