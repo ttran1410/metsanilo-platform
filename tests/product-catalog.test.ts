@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { migrate } from "drizzle-orm/libsql/migrator";
 import { eq } from "drizzle-orm";
 import { createClient } from "@libsql/client";
@@ -9,7 +9,7 @@ import { createDatabaseConnection, type Database } from "@/db/client";
 import { auditEntries, availability, harvestSeasons, products, shops } from "@/db/schema";
 import { createProduct, getProductReadiness, listManagerProducts, reorderProducts, setProductActive, updateProduct } from "@/domain/products";
 import { searchManagerProducts } from "@/domain/admin-search";
-import { getPublicCatalog } from "@/domain/availability";
+import { getPublicCatalog, updateAvailability } from "@/domain/availability";
 import { resetEnvForTests } from "@/lib/env";
 
 const directory = mkdtempSync(join(tmpdir(), "metsanilo-product-catalog-test-"));
@@ -17,6 +17,10 @@ let databaseUrl = "";
 let database: Database;
 let closeDatabase: () => void;
 let testNumber = 0;
+
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 function dateOffset(days: number) {
   const value = new Date();
@@ -151,7 +155,7 @@ describe("Product Catalog Reordering & Archiving", () => {
       ...productInput("WINDOW_EXPANSION", "2099-06-01", "2099-08-31"),
       packages: [{ labelFi: "Box", labelEn: "Box", volumeMl: 1000, priceCents: 1000, active: true }],
     });
-    const now = new Date().toISOString();
+    const now = "2000-01-01T00:00:00.000Z";
     await database.insert(availability).values([
       {
         id: "system-window-date",
@@ -181,23 +185,36 @@ describe("Product Catalog Reordering & Archiving", () => {
       },
     ]);
 
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-01-01T00:00:00.000Z"));
     await updateProduct(database, created.product.id, {
       ...productInput("WINDOW_EXPANSION", "2099-07-01", "2099-08-31"),
     });
     const contractedRows = await database.select().from(availability).where(eq(availability.productId, created.product.id));
-    expect(contractedRows.find((row) => row.id === "system-window-date")).toMatchObject({
+    const contractedSystemClosedDate = contractedRows.find((row) => row.id === "system-window-date");
+    expect(contractedSystemClosedDate).toMatchObject({
       acceptsOrders: false,
       manualSoldOut: true,
       manualSoldOutReason: "Outside product availability window",
       version: 2,
     });
+    expect(contractedSystemClosedDate?.updatedAt).not.toBe(now);
     expect(contractedRows.find((row) => row.id === "staff-closed-date")).toMatchObject({
       acceptsOrders: false,
       manualSoldOut: true,
       manualSoldOutReason: "Staff closure",
       version: 1,
+      updatedAt: now,
     });
+    await expect(updateAvailability(database, {
+      id: "system-window-date",
+      expectedVersion: 1,
+      operation: "SOLD_OUT",
+      manualSoldOut: true,
+      soldOutReason: "Stale client update",
+    })).rejects.toMatchObject({ code: "STALE_VERSION", status: 409 });
 
+    vi.setSystemTime(new Date("2026-01-01T00:00:01.000Z"));
     await updateProduct(database, created.product.id, {
       ...productInput("WINDOW_EXPANSION", "2099-06-01", "2099-09-30"),
     });
@@ -207,7 +224,15 @@ describe("Product Catalog Reordering & Archiving", () => {
     const audits = await database.select().from(auditEntries).where(eq(auditEntries.entityId, created.product.id));
 
     expect(systemClosedDate).toMatchObject({ acceptsOrders: true, manualSoldOut: false, manualSoldOutReason: null, version: 3 });
+    expect(systemClosedDate?.updatedAt).not.toBe(contractedSystemClosedDate?.updatedAt);
     expect(staffClosedDate).toMatchObject({ acceptsOrders: false, manualSoldOut: true, manualSoldOutReason: "Staff closure", version: 1 });
+    await expect(updateAvailability(database, {
+      id: "system-window-date",
+      expectedVersion: 2,
+      operation: "SOLD_OUT",
+      manualSoldOut: true,
+      soldOutReason: "Stale client update",
+    })).rejects.toMatchObject({ code: "STALE_VERSION", status: 409 });
     expect(audits.map((entry) => entry.action)).toEqual(["product.created", "product.updated", "product.updated"]);
     expect(audits.slice(1).map((entry) => JSON.parse(entry.detailsJson).impact.systemClosedDatesReopened)).toEqual([0, 1]);
   });
