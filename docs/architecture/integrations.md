@@ -23,7 +23,7 @@ No Google Maps/Routes, Meta/Facebook connector, WhatsApp connector, payment gate
 
 - Turso holds shop, catalog, orders, customers, reviews, auth, permissions, audit, notifications, and outbox records.
 - `src/lib/media-storage.ts` selects local storage outside production and Blob in production unless `MEDIA_STORAGE` overrides it. Database rows hold media metadata and URLs in both modes.
-- Media deletion removes the external/local object before deleting database records. A storage success followed by database failure can leave inconsistent metadata; no compensating job is evidenced.
+- Media deletion removes an orphaned external/local object inside the database transaction before commit, so storage failures roll back the database deletion and can be retried. A successful storage deletion followed by a database commit failure can still leave metadata pointing at a missing object; no compensating job is evidenced.
 - `src/db/client.ts` caches one database instance per process. Do not treat process memory as shared state across Vercel instances.
 
 ## Secrets and observability

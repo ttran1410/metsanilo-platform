@@ -12,7 +12,7 @@ export function useProductMediaActionController({ onError }: { onError: (message
   return {
     saveMetadata: (id: string, altFi: FormDataEntryValue | null, altEn: FormDataEntryValue | null) => request(`/api/admin/media/${id}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ action: "metadata", altFi, altEn }) }, "Could not save alt text."),
     setPrimary: (id: string) => request(`/api/admin/media/${id}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ action: "primary" }) }, "Could not set primary image."),
-    remove: (id: string) => request(`/api/admin/media/${id}`, { method: "DELETE" }, "Could not delete image."),
+    remove: (attachmentId: string) => request(`/api/admin/media?attachmentId=${encodeURIComponent(attachmentId)}`, { method: "DELETE" }, "Could not delete image."),
     reorder: (id: string, attachmentIds: string[]) => request(`/api/admin/media/${id}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ action: "reorder", attachmentIds }) }, "Could not reorder gallery."),
     upload: (data: FormData) => request("/api/admin/media", { method: "POST", body: data }, "Upload failed"),
   };

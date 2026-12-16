@@ -43,9 +43,9 @@ export async function DELETE(request: Request) {
     parse: async (incoming) => {
       const attachmentId = new URL(incoming.url).searchParams.get("attachmentId");
       if (!attachmentId) throw new DomainError("VALIDATION_ERROR", "Attachment id is required", 422);
-      return attachmentId;
+      return { attachmentId };
     },
-    run: async (attachmentId, { database, context: { actor, shop } }) => deleteAdminMediaAttachment(database, { actor, shop: { id: shop.shopId } }, attachmentId),
+    run: async (input, { database, context: { actor, shop } }) => deleteAdminMediaAttachment(database, { actor, shop: { id: shop.shopId } }, input),
   });
 }
 

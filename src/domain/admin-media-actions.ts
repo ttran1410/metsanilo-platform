@@ -7,6 +7,8 @@ import { assertAdminActionContext, type AdminActionContext } from "./admin-actio
 import { removeMedia, storeMedia } from "@/lib/media-storage";
 
 export type AdminMediaMetadataInput = { attachmentId: string; altFi: string; altEn: string };
+export type AdminMediaAssetDeletionInput = { assetId: string };
+export type AdminMediaAttachmentDeletionInput = { attachmentId: string };
 
 export async function listAdminMedia(database: Database, context: AdminActionContext, input: { productId?: string | null; pageKey?: string | null }) {
   assertAdminActionContext(context);
@@ -55,16 +57,18 @@ export async function setAdminMediaPrimary(database: Database, context: AdminAct
   return { id: attachmentId, isPrimary: true };
 }
 
-export async function deleteAdminMedia(database: Database, context: AdminActionContext, assetId: string) {
+export async function deleteAdminMediaAsset(database: Database, context: AdminActionContext, input: AdminMediaAssetDeletionInput) {
   assertAdminActionContext(context);
-  const row = await database.select({ attachment: mediaAttachments, asset: mediaAssets }).from(mediaAttachments).innerJoin(mediaAssets, eq(mediaAssets.id, mediaAttachments.assetId)).where(and(eq(mediaAttachments.assetId, assetId), eq(mediaAttachments.shopId, context.shop.id))).limit(1);
-  if (!row[0]) throw new DomainError("NOT_FOUND", "Image not found", 404);
-  if (row[0].attachment.isPrimary) throw new DomainError("PRIMARY_MEDIA_REQUIRED", "Choose another primary image before deleting this image", 409);
-  await removeMedia(row[0].asset);
-  await database.delete(mediaAttachments).where(and(eq(mediaAttachments.assetId, assetId), eq(mediaAttachments.shopId, context.shop.id)));
-  await database.delete(mediaAssets).where(and(eq(mediaAssets.id, assetId), eq(mediaAssets.shopId, context.shop.id)));
-  await database.insert(auditEntries).values({ id: randomUUID(), shopId: context.shop.id, actor: context.actor.email ?? context.actor.id, action: "media.deleted", entityType: "product", entityId: row[0].attachment.productId ?? "", detailsJson: JSON.stringify({ assetId }), createdAt: new Date().toISOString() });
-  return { deleted: true };
+  const rows = await database.select({ attachment: mediaAttachments, asset: mediaAssets }).from(mediaAttachments).innerJoin(mediaAssets, eq(mediaAssets.id, mediaAttachments.assetId)).where(and(eq(mediaAttachments.assetId, input.assetId), eq(mediaAttachments.shopId, context.shop.id), eq(mediaAssets.shopId, context.shop.id)));
+  if (!rows.length) throw new DomainError("NOT_FOUND", "Image not found", 404);
+  if (rows.some((row) => row.attachment.isPrimary)) throw new DomainError("PRIMARY_MEDIA_REQUIRED", "Choose another primary image before deleting this image", 409);
+  await database.transaction(async (tx) => {
+    await tx.delete(mediaAttachments).where(and(eq(mediaAttachments.assetId, input.assetId), eq(mediaAttachments.shopId, context.shop.id)));
+    await tx.delete(mediaAssets).where(and(eq(mediaAssets.id, input.assetId), eq(mediaAssets.shopId, context.shop.id)));
+    await tx.insert(auditEntries).values({ id: randomUUID(), shopId: context.shop.id, actor: context.actor.email ?? context.actor.id, action: "media.deleted", entityType: "product", entityId: rows.find((row) => row.attachment.productId)?.attachment.productId ?? input.assetId, detailsJson: JSON.stringify({ assetId: input.assetId }), createdAt: new Date().toISOString() });
+    await removeMedia(rows[0].asset);
+  });
+  return { deleted: true, id: input.assetId };
 }
 
 export type AdminMediaUploadInput = { productId: string | null; pageKey: string | null; file: File; altFi: string; altEn: string };
@@ -90,12 +94,23 @@ export async function uploadAdminMedia(database: Database, context: AdminActionC
   return { ...media, id: assetId, altFi: input.altFi, altEn: input.altEn, attachmentId };
 }
 
-export async function deleteAdminMediaAttachment(database: Database, context: AdminActionContext, attachmentId: string) {
+export async function deleteAdminMediaAttachment(database: Database, context: AdminActionContext, input: AdminMediaAttachmentDeletionInput) {
   assertAdminActionContext(context);
-  const attachment = await database.query.mediaAttachments.findFirst({ where: and(eq(mediaAttachments.id, attachmentId), eq(mediaAttachments.shopId, context.shop.id)) });
-  if (!attachment) throw new DomainError("NOT_FOUND", "Media attachment not found", 404);
-  await database.delete(mediaAttachments).where(and(eq(mediaAttachments.id, attachmentId), eq(mediaAttachments.shopId, context.shop.id)));
-  if (attachment.pageKey === "logo") await database.update(shops).set({ logoUrl: null }).where(eq(shops.id, context.shop.id));
-  if (attachment.pageKey === "favicon") await database.update(shops).set({ faviconUrl: null }).where(eq(shops.id, context.shop.id));
-  return { deleted: true, id: attachmentId, updatedBy: context.actor.email ?? context.actor.id };
+  await database.transaction(async (tx) => {
+    const [row] = await tx.select({ attachment: mediaAttachments, asset: mediaAssets }).from(mediaAttachments).innerJoin(mediaAssets, eq(mediaAssets.id, mediaAttachments.assetId)).where(and(eq(mediaAttachments.id, input.attachmentId), eq(mediaAttachments.shopId, context.shop.id), eq(mediaAssets.shopId, context.shop.id))).limit(1);
+    if (!row) throw new DomainError("NOT_FOUND", "Media attachment not found", 404);
+    if (row.attachment.productId && row.attachment.isPrimary) throw new DomainError("PRIMARY_MEDIA_REQUIRED", "Choose another primary image before deleting this image", 409);
+
+    await tx.delete(mediaAttachments).where(and(eq(mediaAttachments.id, input.attachmentId), eq(mediaAttachments.shopId, context.shop.id)));
+    if (row.attachment.pageKey === "logo") await tx.update(shops).set({ logoUrl: null }).where(eq(shops.id, context.shop.id));
+    if (row.attachment.pageKey === "favicon") await tx.update(shops).set({ faviconUrl: null }).where(eq(shops.id, context.shop.id));
+
+    const [remaining] = await tx.select({ id: mediaAttachments.id }).from(mediaAttachments).where(and(eq(mediaAttachments.assetId, row.asset.id), eq(mediaAttachments.shopId, context.shop.id))).limit(1);
+    if (!remaining) {
+      await removeMedia(row.asset);
+      await tx.delete(mediaAssets).where(and(eq(mediaAssets.id, row.asset.id), eq(mediaAssets.shopId, context.shop.id)));
+    }
+    await tx.insert(auditEntries).values({ id: randomUUID(), shopId: context.shop.id, actor: context.actor.email ?? context.actor.id, action: "media.deleted", entityType: row.attachment.productId ? "product" : "page_media", entityId: row.attachment.productId ?? row.attachment.pageKey ?? input.attachmentId, detailsJson: JSON.stringify({ attachmentId: input.attachmentId, assetId: row.asset.id }), createdAt: new Date().toISOString() });
+  });
+  return { deleted: true, id: input.attachmentId, updatedBy: context.actor.email ?? context.actor.id };
 }

@@ -1,5 +1,5 @@
 import { executeAdminRoute, parseJson } from "../../module";
-import { deleteAdminMedia, findAdminMediaAttachment, reorderAdminMedia, setAdminMediaPrimary, updateAdminMediaMetadata } from "@/domain/admin-media-actions";
+import { deleteAdminMediaAsset, findAdminMediaAttachment, reorderAdminMedia, setAdminMediaPrimary, updateAdminMediaMetadata } from "@/domain/admin-media-actions";
 import { DomainError } from "@/domain/errors";
 
 export const runtime = "nodejs";
@@ -31,8 +31,8 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
 export async function DELETE(request: Request, context: { params: Promise<{ id: string }> }) {
   return executeAdminRoute(request, {
     permission: "media.write",
-    parse: async () => (await context.params).id,
-    run: async (assetId, { database, context: { actor, shop } }) => deleteAdminMedia(database, { actor, shop: { id: shop.shopId } }, assetId),
+    parse: async () => ({ assetId: (await context.params).id }),
+    run: async (input, { database, context: { actor, shop } }) => deleteAdminMediaAsset(database, { actor, shop: { id: shop.shopId } }, input),
   });
 }
 
