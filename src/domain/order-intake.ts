@@ -6,7 +6,7 @@ import { env } from "@/lib/env";
 import { todayInTimezone } from "@/lib/format";
 import { DomainError } from "./errors";
 import { normalizeEmail, normalizeMobile } from "./order-input";
-import { getHarvestSeasonForDate } from "./seasons";
+import { resolveSeasonForAvailability } from "./availability-resolver";
 import type { AdminActionActor } from "./admin-action-context";
 
 export const nowIso = () => new Date().toISOString();
@@ -302,7 +302,11 @@ export async function intakeOrderCore(
     const totalVolumeMl = row.package.volumeMl * normalizedInput.quantity;
     const itemSubtotalCents = row.package.priceCents * normalizedInput.quantity;
 
-    const season = await getHarvestSeasonForDate(tx, row.product.id, normalizedInput.fulfillmentDate);
+    const season = await resolveSeasonForAvailability(tx, {
+      shopId: normalizedInput.shopId,
+      productId: row.product.id,
+      businessDate: normalizedInput.fulfillmentDate,
+    });
 
     let current = await tx.query.availability.findFirst({
       where: and(
