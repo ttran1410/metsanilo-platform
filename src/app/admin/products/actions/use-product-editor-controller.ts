@@ -18,10 +18,10 @@ type ProductEditorValues = {
   showOnReserve: boolean;
 };
 
-export function useProductEditorController({ selectedRow, values, setProductsList, setError, setMessage }: {
+export function useProductEditorController({ selectedRow, values, applyProduct, setError, setMessage }: {
   selectedRow: ProductRow | undefined;
   values: ProductEditorValues;
-  setProductsList: React.Dispatch<React.SetStateAction<ProductRow[]>>;
+  applyProduct: (row: ProductRow) => void;
   setError: (message: string) => void;
   setMessage: (message: string) => void;
 }) {
@@ -44,7 +44,7 @@ export function useProductEditorController({ selectedRow, values, setProductsLis
     try {
       const result = await updateProduct(selectedRow.product.id, payload);
       if (!result.ok) return setError(result.message ?? result.code ?? "Could not save product changes.");
-      setProductsList((current) => current.map((item) => item.product.id === selectedRow.product.id ? result.data as ProductRow : item));
+      applyProduct(result.data as ProductRow);
       setMessage(`Saved changes for ${payload.nameFi}.`);
     } catch {
       setError("Network error while saving product changes.");

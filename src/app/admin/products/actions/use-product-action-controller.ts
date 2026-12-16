@@ -8,8 +8,9 @@ type ProductActionControllerOptions = {
   selectedRow: ProductRow | undefined;
   canEditProducts: boolean;
   setProductsList: React.Dispatch<React.SetStateAction<ProductRow[]>>;
+  applyProduct: (row: ProductRow) => void;
   setActive: (active: boolean) => void;
-  selectProduct: (row: ProductRow) => void;
+  selectProduct: (row: ProductRow | null) => void;
   setError: (message: string) => void;
   setMessage: (message: string) => void;
 };
@@ -19,6 +20,7 @@ export function useProductActionController({
   selectedRow,
   canEditProducts,
   setProductsList,
+  applyProduct,
   setActive,
   selectProduct,
   setError,
@@ -42,7 +44,7 @@ export function useProductActionController({
     const result = targetActive ? await restoreProduct(selectedRow.product.id) : await archiveProduct(selectedRow.product.id);
     if (!result.ok) return setError(result.message ?? "Could not update product active status.");
     setActive(targetActive);
-    setProductsList((current) => current.map((item) => item.product.id === selectedRow.product.id ? result.data as ProductRow : item));
+    applyProduct(result.data as ProductRow);
     setMessage(targetActive ? `${selectedRow.product.nameFi} is now active.` : `${selectedRow.product.nameFi} has been archived.`);
   }
 
@@ -61,7 +63,7 @@ export function useProductActionController({
         const archiveResult = await archiveProduct(selectedRow.product.id);
         if (archiveResult.ok) {
           setActive(false);
-          setProductsList((current) => current.map((item) => item.product.id === selectedRow.product.id ? archiveResult.data as ProductRow : item));
+          applyProduct(archiveResult.data as ProductRow);
           return setMessage("Product has historical orders and was safely archived instead of deleted.");
         }
       }
@@ -69,7 +71,7 @@ export function useProductActionController({
     }
     const nextList = productsList.filter((item) => item.product.id !== selectedRow.product.id);
     setProductsList(nextList);
-    if (nextList[0]) selectProduct(nextList[0]);
+    selectProduct(nextList[0] ?? null);
     setMessage("Product deleted.");
   }
 
