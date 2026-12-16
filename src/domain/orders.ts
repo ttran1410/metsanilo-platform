@@ -8,8 +8,22 @@ import { todayInTimezone } from "@/lib/format";
 import { DomainError } from "./errors";
 import { normalizeEmail, normalizeMobile, orderInputSchema, type OrderInput } from "./order-input";
 import { assertPaymentMethodEnabled, type PaymentMethod } from "./payment-methods";
-import { getHarvestSeasonForDate } from "./seasons";
-import { resolveAvailabilityForDate, resolveSeasonForAvailability } from "./availability-resolver";
+import { resolveSeasonForAvailability } from "./availability-resolver";
+
+type OrderAvailabilityDatabase = Database | Parameters<Parameters<Database["transaction"]>[0]>[0];
+
+async function findOrderReservation(database: OrderAvailabilityDatabase, input: {
+  shopId: string; productId: string; businessDate: string; seasonId: string | null;
+}) {
+  return database.query.availability.findFirst({
+    where: and(
+      eq(availability.shopId, input.shopId),
+      eq(availability.productId, input.productId),
+      eq(availability.businessDate, input.businessDate),
+      input.seasonId ? eq(availability.seasonId, input.seasonId) : isNull(availability.seasonId),
+    ),
+  });
+}
 
 const nowIso = () => new Date().toISOString();
 import { intakeOrderCore, type OrderReceipt, toReceipt } from "./order-intake";
@@ -182,17 +196,19 @@ export async function previewManagerOrderUpdate(database: Database, input: Manag
   const packageRow = await database.query.packages.findFirst({ where: and(eq(packages.id, packageId), eq(packages.productId, productId), eq(packages.shopId, shopId)) });
   if (!packageRow) throw new DomainError("NOT_FOUND", "Product package not found", 404);
   const nextVolumeMl = packageRow.volumeMl * quantity;
-  const nextSeasonId = (await resolveSeasonForAvailability(database, { shopId, productId, businessDate: fulfillmentDate }))?.id ?? null;
-  const currentSeasonId = (await resolveSeasonForAvailability(database, { shopId, productId: current.productId, businessDate: current.fulfillmentDate, seasonId: current.seasonId }))?.id ?? null;
-  const capacityChanged = current.productId !== productId || current.fulfillmentDate !== fulfillmentDate || current.volumeMl !== nextVolumeMl;
-  const target = capacityChanged ? await resolveAvailabilityForDate(database, { shopId, productId, businessDate: fulfillmentDate, seasonId: nextSeasonId }) : null;
+  const capacityChanged = !current.historicalEntry && (current.productId !== productId || current.fulfillmentDate !== fulfillmentDate || current.volumeMl !== nextVolumeMl);
+  const currentSeasonId = current.seasonId;
+  const nextSeasonId = current.productId === productId && current.fulfillmentDate === fulfillmentDate
+    ? currentSeasonId
+    : (await resolveSeasonForAvailability(database, { shopId, productId, businessDate: fulfillmentDate }))?.id ?? null;
+  const target = capacityChanged ? await findOrderReservation(database, { shopId, productId, businessDate: fulfillmentDate, seasonId: nextSeasonId }) : null;
 
   return {
     orderId: current.id,
     expectedVersion: current.version,
     current: { productId: current.productId, fulfillmentDate: current.fulfillmentDate, volumeMl: current.volumeMl, seasonId: currentSeasonId, itemSubtotalCents: current.itemSubtotalCents },
     next: { productId, fulfillmentDate, volumeMl: nextVolumeMl, seasonId: nextSeasonId, itemSubtotalCents: packageRow.priceCents * quantity },
-    capacity: { changed: capacityChanged, releaseMl: capacityChanged ? current.volumeMl : 0, reserveMl: capacityChanged ? nextVolumeMl : 0, targetAvailableMl: target ? Math.max(0, target.row.capacityMl - target.row.reservedMl) : null, canReserve: !capacityChanged || Boolean(target && target.row.acceptsOrders && !target.row.manualSoldOut && target.row.capacityMl - target.row.reservedMl >= nextVolumeMl), availabilitySource: target?.source ?? null },
+    capacity: { changed: capacityChanged, releaseMl: capacityChanged ? current.volumeMl : 0, reserveMl: capacityChanged ? nextVolumeMl : 0, targetAvailableMl: target ? Math.max(0, target.capacityMl - target.reservedMl) : null, canReserve: !capacityChanged || Boolean(target && target.acceptsOrders && !target.manualSoldOut && target.capacityMl - target.reservedMl >= nextVolumeMl), availabilitySource: target ? (target.seasonId ? "SEASON" : "LEGACY") : null },
   };
 }
 
@@ -251,15 +267,16 @@ export async function updateManagerOrder(database: Database, input: ManagerOrder
     const finalTotalCents = deliveryFeeCents === null ? null : finalItemSubtotal + deliveryFeeCents;
     const totalVolumeMl = row.package.volumeMl * quantity;
     const capacityChanged = !current.historicalEntry && (current.productId !== productId || current.fulfillmentDate !== fulfillmentDate || current.volumeMl !== totalVolumeMl);
-    const currentSeasonId = (await resolveSeasonForAvailability(tx, { shopId: SHOP_ID, productId: current.productId, businessDate: current.fulfillmentDate, seasonId: current.seasonId }))?.id ?? null;
-    const targetSeasonId = (await resolveSeasonForAvailability(tx, { shopId: SHOP_ID, productId, businessDate: fulfillmentDate }))?.id ?? null;
+    const currentSeasonId = current.seasonId;
+    const targetSeasonId = current.productId === productId && current.fulfillmentDate === fulfillmentDate
+      ? currentSeasonId
+      : (await resolveSeasonForAvailability(tx, { shopId: SHOP_ID, productId, businessDate: fulfillmentDate }))?.id ?? null;
     const now = nowIso();
     if (capacityChanged) {
-      const currentAvailability = await resolveAvailabilityForDate(tx, { shopId: SHOP_ID, productId: current.productId, businessDate: current.fulfillmentDate, seasonId: currentSeasonId });
-      const released = currentAvailability ? await tx.update(availability).set({ reservedMl: sql`${availability.reservedMl} - ${current.volumeMl}`, version: sql`${availability.version} + 1`, updatedAt: now }).where(and(eq(availability.id, currentAvailability.row.id), gte(availability.reservedMl, current.volumeMl))).run() : { rowsAffected: 0 };
+      const currentAvailability = await findOrderReservation(tx, { shopId: SHOP_ID, productId: current.productId, businessDate: current.fulfillmentDate, seasonId: currentSeasonId });
+      const released = currentAvailability ? await tx.update(availability).set({ reservedMl: sql`${availability.reservedMl} - ${current.volumeMl}`, version: sql`${availability.version} + 1`, updatedAt: now }).where(and(eq(availability.id, currentAvailability.id), gte(availability.reservedMl, current.volumeMl))).run() : { rowsAffected: 0 };
       if (released.rowsAffected !== 1) throw new DomainError("CAPACITY_CHANGED", "The original capacity reservation is no longer available", 409);
-      const targetAvailability = await resolveAvailabilityForDate(tx, { shopId: SHOP_ID, productId, businessDate: fulfillmentDate, seasonId: targetSeasonId });
-      const target = targetAvailability?.row;
+      const target = await findOrderReservation(tx, { shopId: SHOP_ID, productId, businessDate: fulfillmentDate, seasonId: targetSeasonId });
       if (!target) throw new DomainError("NO_AVAILABILITY", "No availability is configured for the selected fulfillment date", 409);
       if (!target.acceptsOrders || target.manualSoldOut) throw new DomainError("DATE_CLOSED", "The selected fulfillment date is closed for orders", 409);
       if (target.capacityMl - target.reservedMl < totalVolumeMl) throw new DomainError("CAPACITY_CHANGED", "Not enough capacity for the selected date", 409);
@@ -428,7 +445,7 @@ export async function transitionOrder(
 
     const now = nowIso();
     const releaseCapacity = ["CUSTOMER_DECLINED", "CANCELLED", "CANCELLED_BY_CUSTOMER"].includes(input.status) && ["NEW", "CONFIRMED"].includes(current.status);
-    const currentSeasonId = current.seasonId ?? (await getHarvestSeasonForDate(tx, current.productId, current.fulfillmentDate))?.id ?? null;
+    const currentSeasonId = current.seasonId;
     const completedAt = ["PICKED_UP", "DELIVERED"].includes(input.status) ? now : current.completedAt;
     const changed = await tx
       .update(orders)
@@ -506,7 +523,7 @@ export async function deleteManagerOrder(database: Database, orderId: string, ac
     }
 
     if (["NEW", "CONFIRMED", "PICKING", "READY"].includes(current.status)) {
-      const currentSeasonId = current.seasonId ?? (await getHarvestSeasonForDate(tx, current.productId, current.fulfillmentDate))?.id ?? null;
+      const currentSeasonId = current.seasonId;
       await tx
         .update(availability)
         .set({

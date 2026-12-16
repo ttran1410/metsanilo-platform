@@ -16,6 +16,7 @@ Every read/write must be scoped to `env().SHOP_ID`; action contexts additionally
 - Public order input is normalized and validated before persistence (`src/domain/order-input.ts`).
 - Order creation, edits, status transitions, payment, refunds, deletion, and capacity changes use database transactions in `src/domain/orders.ts` and related admin actions.
 - Capacity is reserved/released in millilitres and guarded by availability flags, remaining capacity, and conditional updates. A failed conditional update is a conflict, not a reason to retry blindly.
+- An order's stored season ID identifies its reservation context. A null ID identifies legacy availability, even if a season is later added for the date. Cancellation, deletion, and order edits release capacity from that original context. Metadata edits preserve it.
 - Mutable order operations use `orders.version`/`expectedVersion`; stale writes return `STALE_VERSION`.
 - Idempotency keys are shop-scoped and must not cause duplicate order/capacity effects. [TODO] Document exact idempotency retention/cleanup; it is not established by inspected implementation.
 - Lifecycle transitions are centralized in `src/domain/order-transitions.ts`; fulfillment method and unresolved delivery fees constrain legal transitions.
