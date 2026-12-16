@@ -107,7 +107,8 @@ describe("off-page product mutations", () => {
     const actions = useProductActionController({
       ...options, selectedRow: selected(), productsList: page, canEditProducts: true,
       setProductsList: vi.fn(), setActive: vi.fn(), selectProduct: vi.fn(),
-          });
+      refreshProducts: vi.fn(), isReorderingRef: { current: false }, setIsReordering: vi.fn(),
+    });
     for (const active of [true, false]) {
       request.mockResolvedValueOnce(Response.json({ data: { ...saved, product: { ...saved.product, active } } }));
       await actions.handleToggleActive(active);

@@ -93,6 +93,9 @@ function ProductWorkspaceContent({
     () => initialProducts.find((row) => row.product.id === selectedId),
   );
   const [serverTotal, setServerTotal] = useState<number | null>(null);
+  const [productsRefreshVersion, setProductsRefreshVersion] = useState(0);
+  const [isReordering, setIsReordering] = useState(false);
+  const isReorderingRef = useRef(false);
   const productsRequestRef = useRef<AbortController | null>(null);
   const [showPreviewDrawer, setShowPreviewDrawer] = useState(false);
   const [showArchiveConfirm, setShowArchiveConfirm] = useState(false);
@@ -125,10 +128,12 @@ function ProductWorkspaceContent({
           setServerTotal(Array.isArray(body.data) ? body.data.length : body.data.total ?? 0);
         }
       })
-      .catch(() => undefined)
+      .catch((cause: unknown) => {
+        if (!controller.signal.aborted) setError(cause instanceof Error ? cause.message : "Products unavailable");
+      })
       .finally(() => undefined);
     return () => controller.abort();
-  }, [currentPage, filterStatus, loadInitialFromApi, pageSize, searchQuery, setSelectedId]);
+  }, [currentPage, filterStatus, loadInitialFromApi, pageSize, productsRefreshVersion, searchQuery, setSelectedId]);
 
   useEffect(() => {
     if (!selectedId || resolveSelectedProductRow(productsList, selectedId, selectedProductSnapshot)) return;
@@ -285,6 +290,9 @@ function ProductWorkspaceContent({
     applyProduct,
     setActive: (value) => { if (selectedIdRef.current === selectedId) setActive(value); },
     selectProduct: (row) => selectProduct(row),
+    refreshProducts: () => setProductsRefreshVersion((version) => version + 1),
+    isReorderingRef,
+    setIsReordering,
     setError,
     setMessage,
   });
@@ -530,7 +538,7 @@ function ProductWorkspaceContent({
                 }
               }}
             >
-              {sidebarDisplayedProducts.map((row, index) => {
+              {sidebarDisplayedProducts.map((row) => {
                 const isSelected = row.product.id === selectedId;
                 const primaryImg = row.media?.find((m) => m.isPrimary) ?? row.media?.[0];
                 const isPreSeason = today < row.product.availableFrom;
@@ -591,26 +599,26 @@ function ProductWorkspaceContent({
                       <div className="flex flex-col gap-1 shrink-0 border-l border-line/60 pl-1.5 ml-1">
                         <button
                           type="button"
-                          title="Move product position up on storefront"
+                          title="Move product one position up on storefront"
                           aria-label={`Move ${row.product.nameFi} up`}
-                          disabled={index === 0}
+                          disabled={isReordering}
                           className="p-1 rounded hover:bg-surface-muted disabled:opacity-20 text-[10px] font-bold leading-none"
                           onClick={(e) => {
                             e.stopPropagation();
-                            void handleMoveProduct(index, "up");
+                            void handleMoveProduct(row.product.id, "up");
                           }}
                         >
                           <ArrowUp aria-hidden="true" />
                         </button>
                         <button
                           type="button"
-                          title="Move product position down on storefront"
+                          title="Move product one position down on storefront"
                           aria-label={`Move ${row.product.nameFi} down`}
-                          disabled={index === filteredMasterList.length - 1}
+                          disabled={isReordering}
                           className="p-1 rounded hover:bg-surface-muted disabled:opacity-20 text-[10px] font-bold leading-none"
                           onClick={(e) => {
                             e.stopPropagation();
-                            void handleMoveProduct(index, "down");
+                            void handleMoveProduct(row.product.id, "down");
                           }}
                         >
                           <ArrowDown aria-hidden="true" />

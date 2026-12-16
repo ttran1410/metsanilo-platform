@@ -13,8 +13,12 @@ export function restoreProduct(productId: string) { return requestProduct(produc
 export function deleteProduct(productId: string) { return requestProduct(productId, { method: "DELETE" }); }
 export function updateProduct(productId: string, product: Record<string, unknown>) { return requestProduct(productId, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ action: "update", product }) }); }
 
-export async function reorderProducts(productIds: string[]): Promise<ProductActionResult> {
-  const response = await fetch("/api/admin/products", { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ action: "reorder", productIds }) });
-  const body = await response.json().catch(() => ({})) as { data?: unknown; code?: string; message?: string };
+export async function moveProduct(productId: string, direction: "up" | "down"): Promise<ProductActionResult<{ productId: string; moved: boolean }>> {
+  const response = await fetch("/api/admin/products", {
+    method: "PATCH",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ action: "move", productId, direction }),
+  });
+  const body = await response.json().catch(() => ({})) as { data?: { productId: string; moved: boolean }; code?: string; message?: string };
   return { ok: response.ok, status: response.status, data: body.data, code: body.code, message: body.message };
 }

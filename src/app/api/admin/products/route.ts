@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { createAdminProduct, getAdminProducts, listAdminProducts, reorderProducts } from "@/domain/admin-products-actions";
+import { createAdminProduct, getAdminProducts, listAdminProducts, moveAdminProduct } from "@/domain/admin-products-actions";
 import { DomainError } from "@/domain/errors";
 import { hasListQuery, parseAdminListQuery } from "@/lib/admin-list-query";
 import { executeAdminRoute, parseJson } from "../module";
@@ -10,6 +10,11 @@ const product = z.object({
   availableFrom: z.string(), availableThrough: z.string(), active: z.boolean().default(true), showOnHomepage: z.boolean().default(true), showOnReserve: z.boolean().default(true),
   packages: z.array(z.object({ labelFi: z.string(), labelEn: z.string(), volumeMl: z.number().int(), priceCents: z.number().int(), active: z.boolean().default(true), sortOrder: z.number().int().optional(), isDefault: z.boolean().optional() })).min(1),
 });
+const productMoveCommandSchema = z.object({
+  action: z.literal("move"),
+  productId: z.string().min(1),
+  direction: z.enum(["up", "down"]),
+}).strict();
 
 export async function GET(request: Request) {
   return executeAdminRoute(request, {
@@ -40,13 +45,11 @@ export async function PATCH(request: Request) {
   return executeAdminRoute(request, {
     permission: "catalog.product.write",
     parse: async (incoming) => {
-      const body = await parseJson<{ action?: string; productIds?: unknown }>(incoming);
-      if (body?.action === "reorder" && Array.isArray(body.productIds)) {
-        return body.productIds as string[];
-      }
+      const parsed = productMoveCommandSchema.safeParse(await parseJson<unknown>(incoming));
+      if (parsed.success) return parsed.data;
       throw new DomainError("VALIDATION_ERROR", "Invalid product command", 422);
     },
-    run: async (productIds, { database, context }) => reorderProducts(database, { actor: context.actor, shop: { id: context.shop.shopId } }, productIds),
+    run: async ({ productId, direction }, { database, context }) => moveAdminProduct(database, { actor: context.actor, shop: { id: context.shop.shopId } }, productId, direction),
   });
 }
 

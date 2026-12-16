@@ -1,6 +1,6 @@
 "use client";
 
-import { archiveProduct, deleteProduct, reorderProducts, restoreProduct } from "./product-admin-actions";
+import { archiveProduct, deleteProduct, moveProduct, restoreProduct } from "./product-admin-actions";
 import type { ProductRow } from "../products-workspace";
 
 type ProductActionControllerOptions = {
@@ -11,6 +11,9 @@ type ProductActionControllerOptions = {
   applyProduct: (row: ProductRow) => void;
   setActive: (active: boolean) => void;
   selectProduct: (row: ProductRow | null) => void;
+  refreshProducts: () => void;
+  isReorderingRef: { current: boolean };
+  setIsReordering: (isReordering: boolean) => void;
   setError: (message: string) => void;
   setMessage: (message: string) => void;
 };
@@ -23,18 +26,31 @@ export function useProductActionController({
   applyProduct,
   setActive,
   selectProduct,
+  refreshProducts,
+  isReorderingRef,
+  setIsReordering,
   setError,
   setMessage,
 }: ProductActionControllerOptions) {
-  async function handleMoveProduct(index: number, direction: "up" | "down") {
-    const targetIndex = direction === "up" ? index - 1 : index + 1;
-    if (targetIndex < 0 || targetIndex >= productsList.length) return;
-    const next = [...productsList];
-    [next[index], next[targetIndex]] = [next[targetIndex], next[index]];
-    setProductsList(next);
-    const result = await reorderProducts(next.map((item) => item.product.id));
-    if (!result.ok) setError("Could not save product order.");
-    else setMessage("Product display order updated.");
+  async function handleMoveProduct(productId: string, direction: "up" | "down") {
+    if (isReorderingRef.current) return;
+    isReorderingRef.current = true;
+    setIsReordering(true);
+    setError("");
+    setMessage("");
+    try {
+      const result = await moveProduct(productId, direction);
+      if (!result.ok) setError(result.message ?? "Could not save product order.");
+      else if (result.data?.moved === true) setMessage("Product display order updated.");
+      else if (result.data?.moved === false) setMessage("Product is already at that position.");
+      else setError("Could not save product order.");
+    } catch {
+      setError("Could not save product order.");
+    } finally {
+      refreshProducts();
+      isReorderingRef.current = false;
+      setIsReordering(false);
+    }
   }
 
   async function handleToggleActive(targetActive: boolean) {

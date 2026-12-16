@@ -1,16 +1,16 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { archiveProduct, deleteProduct, reorderProducts, restoreProduct } = vi.hoisted(() => ({
+const { archiveProduct, deleteProduct, moveProduct, restoreProduct } = vi.hoisted(() => ({
   archiveProduct: vi.fn(),
   deleteProduct: vi.fn(),
-  reorderProducts: vi.fn(),
+  moveProduct: vi.fn(),
   restoreProduct: vi.fn(),
 }));
 
 vi.mock("@/app/admin/products/actions/product-admin-actions", () => ({
   archiveProduct,
   deleteProduct,
-  reorderProducts,
+  moveProduct,
   restoreProduct,
 }));
 
@@ -42,6 +42,9 @@ describe("product workspace permissions", () => {
       applyProduct: vi.fn(),
       setActive: vi.fn(),
       selectProduct: vi.fn(),
+      refreshProducts: vi.fn(),
+      isReorderingRef: { current: false },
+      setIsReordering: vi.fn(),
       setError,
       setMessage: vi.fn(),
     });
@@ -67,6 +70,9 @@ describe("product workspace permissions", () => {
       applyProduct: vi.fn(),
       setActive: vi.fn(),
       selectProduct: vi.fn(),
+      refreshProducts: vi.fn(),
+      isReorderingRef: { current: false },
+      setIsReordering: vi.fn(),
       setError: vi.fn(),
       setMessage,
     });
@@ -75,6 +81,89 @@ describe("product workspace permissions", () => {
 
     expect(archiveProduct).toHaveBeenCalledWith("p1");
     expect(setMessage).toHaveBeenCalledWith("Product has historical orders and was safely archived instead of deleted.");
+  });
+
+  it("moves by product ID and refreshes without optimistically reordering a filtered page", async () => {
+    const selectedRow = { product: { id: "p1", nameFi: "Bilberry" } } as ProductRow;
+    moveProduct.mockResolvedValue({ ok: true, status: 200, data: { productId: "p1", moved: true } });
+    const setProductsList = vi.fn();
+    const refreshProducts = vi.fn();
+    const setMessage = vi.fn();
+    const controller = useProductActionController({
+      productsList: [selectedRow],
+      selectedRow,
+      canEditProducts: true,
+      setProductsList,
+      applyProduct: vi.fn(),
+      setActive: vi.fn(),
+      selectProduct: vi.fn(),
+      refreshProducts,
+      isReorderingRef: { current: false },
+      setIsReordering: vi.fn(),
+      setError: vi.fn(),
+      setMessage,
+    });
+
+    await controller.handleMoveProduct("p1", "up");
+
+    expect(moveProduct).toHaveBeenCalledWith("p1", "up");
+    expect(setProductsList).not.toHaveBeenCalled();
+    expect(refreshProducts).toHaveBeenCalledOnce();
+    expect(setMessage).toHaveBeenCalledWith("Product display order updated.");
+  });
+
+  it("refreshes the current list after a failed move request", async () => {
+    const selectedRow = { product: { id: "p1", nameFi: "Bilberry" } } as ProductRow;
+    moveProduct.mockRejectedValue(new Error("Network unavailable"));
+    const setProductsList = vi.fn();
+    const refreshProducts = vi.fn();
+    const setError = vi.fn();
+    const controller = useProductActionController({
+      productsList: [selectedRow],
+      selectedRow,
+      canEditProducts: true,
+      setProductsList,
+      applyProduct: vi.fn(),
+      setActive: vi.fn(),
+      selectProduct: vi.fn(),
+      refreshProducts,
+      isReorderingRef: { current: false },
+      setIsReordering: vi.fn(),
+      setError,
+      setMessage: vi.fn(),
+    });
+
+    await controller.handleMoveProduct("p1", "down");
+
+    expect(setProductsList).not.toHaveBeenCalled();
+    expect(refreshProducts).toHaveBeenCalledOnce();
+    expect(setError).toHaveBeenCalledWith("Could not save product order.");
+  });
+
+  it("refreshes the current list after the server rejects a move", async () => {
+    const selectedRow = { product: { id: "p1", nameFi: "Bilberry" } } as ProductRow;
+    moveProduct.mockResolvedValue({ ok: false, status: 500, message: "Could not save product order." });
+    const refreshProducts = vi.fn();
+    const setError = vi.fn();
+    const controller = useProductActionController({
+      productsList: [selectedRow],
+      selectedRow,
+      canEditProducts: true,
+      setProductsList: vi.fn(),
+      applyProduct: vi.fn(),
+      setActive: vi.fn(),
+      selectProduct: vi.fn(),
+      refreshProducts,
+      isReorderingRef: { current: false },
+      setIsReordering: vi.fn(),
+      setError,
+      setMessage: vi.fn(),
+    });
+
+    await controller.handleMoveProduct("p1", "up");
+
+    expect(refreshProducts).toHaveBeenCalledOnce();
+    expect(setError).toHaveBeenCalledWith("Could not save product order.");
   });
 
   beforeEach(() => {
