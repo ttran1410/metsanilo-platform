@@ -11,6 +11,11 @@ export { calculateCapacityAdjustment } from "./capacity";
 const datePattern = /^\d{4}-\d{2}-\d{2}$/;
 
 type PlanFrequency = "DAY" | "WEEK" | "MONTH" | "CUSTOM";
+type AvailabilityPlanExpectation = {
+  date: string;
+  availabilityId: string | null;
+  version: number | null;
+};
 
 export async function findAvailabilityDuplicateGroups(database: Database) {
   const { SHOP_ID } = env();
@@ -466,6 +471,7 @@ export async function previewAvailabilityPlan(
     entries.push({
       date: businessDate,
       operation: current ? "OVERWRITE" as const : "CREATE" as const,
+      availabilityId: current?.id ?? null,
       currentCapacityMl: current?.capacityMl ?? null,
       reservedMl: current?.reservedMl ?? 0,
       nextCapacityMl: input.capacityMl,
@@ -498,6 +504,7 @@ export async function planAvailability(
     dates?: string[];
     capacityMl: number;
     manualSoldOut?: boolean;
+    expectedRows: AvailabilityPlanExpectation[];
     soldOutReason?: string;
     actor?: string;
   },
@@ -510,6 +517,18 @@ export async function planAvailability(
     throw new DomainError("VALIDATION_ERROR", "Sold-out reason is required", 422);
   }
   const dates = planDates(input);
+  const expectedRows = new Map(input.expectedRows.map((entry) => [entry.date, entry]));
+  if (
+    expectedRows.size !== dates.length ||
+    input.expectedRows.length !== dates.length ||
+    dates.some((date) => !expectedRows.has(date)) ||
+    input.expectedRows.some((entry) =>
+      (entry.availabilityId === null) !== (entry.version === null) ||
+      (entry.availabilityId !== null && (!entry.availabilityId || !Number.isSafeInteger(entry.version) || entry.version! < 1))
+    )
+  ) {
+    throw new DomainError("VALIDATION_ERROR", "A reviewed row identity and version is required for every planned date", 422);
+  }
   return database.transaction(async (tx) => {
     const product = await tx.query.products.findFirst({ where: and(eq(products.id, input.productId), eq(products.shopId, SHOP_ID)) });
     const shop = await tx.query.shops.findFirst({ where: eq(shops.id, SHOP_ID) });
@@ -526,15 +545,28 @@ export async function planAvailability(
     const now = new Date().toISOString();
     const soldOutReason = input.manualSoldOut ? input.soldOutReason!.trim() : null;
     const touched: string[] = [];
+    const reviewedRows: Array<{
+      businessDate: string;
+      seasonId: string | null;
+      current: typeof availability.$inferSelect | undefined;
+    }> = [];
     for (const businessDate of dates) {
       const season = await resolveSeasonForAvailability(tx, { shopId: SHOP_ID, productId: input.productId, businessDate, seasonId: input.seasonId });
       const current = await tx.query.availability.findFirst({ where: and(eq(availability.shopId, SHOP_ID), eq(availability.productId, input.productId), season ? eq(availability.seasonId, season.id) : isNull(availability.seasonId), eq(availability.businessDate, businessDate)) });
+      const expected = expectedRows.get(businessDate)!;
+      if ((current?.id ?? null) !== expected.availabilityId || (current?.version ?? null) !== expected.version) {
+        throw new DomainError("STALE_VERSION", `Availability changed for ${businessDate}`, 409);
+      }
       if (current && input.capacityMl < current.reservedMl) {
         throw new DomainError("BELOW_RESERVED", `Capacity for ${businessDate} cannot be below reserved volume`, 409);
       }
       if (input.manualSoldOut === false && input.capacityMl <= (current?.reservedMl ?? 0)) {
         throw new DomainError("BELOW_RESERVED", `Increase capacity before reopening ${businessDate}`, 409);
       }
+      reviewedRows.push({ businessDate, seasonId: season?.id ?? null, current });
+    }
+
+    for (const { businessDate, seasonId, current } of reviewedRows) {
       if (current) {
         const result = await tx.update(availability).set({
           capacityMl: input.capacityMl,
@@ -548,7 +580,7 @@ export async function planAvailability(
         touched.push(current.id);
       } else {
         const id = `${SHOP_ID}:${input.productId}:${input.seasonId ?? "legacy"}:${businessDate}`;
-        await tx.insert(availability).values({ id, shopId: SHOP_ID, productId: input.productId, seasonId: season?.id ?? null, businessDate, capacityMl: input.capacityMl, reservedMl: 0, acceptsOrders: input.manualSoldOut !== true, manualSoldOut: input.manualSoldOut ?? false, manualSoldOutReason: soldOutReason, version: 1, updatedAt: now });
+        await tx.insert(availability).values({ id, shopId: SHOP_ID, productId: input.productId, seasonId, businessDate, capacityMl: input.capacityMl, reservedMl: 0, acceptsOrders: input.manualSoldOut !== true, manualSoldOut: input.manualSoldOut ?? false, manualSoldOutReason: soldOutReason, version: 1, updatedAt: now });
         touched.push(id);
       }
     }

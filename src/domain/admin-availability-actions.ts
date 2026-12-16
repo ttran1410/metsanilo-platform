@@ -4,6 +4,7 @@ import { assertAdminActionContext, type AdminActionContext } from "./admin-actio
 
 export type AdminAvailabilityContext = AdminActionContext;
 export type AdminAvailabilityPlanInput = Parameters<typeof planAvailability>[1];
+export type AdminAvailabilityPlanPreviewInput = Parameters<typeof previewAvailabilityPlan>[1];
 export type AdminAvailabilityUpdateInput = AvailabilityUpdateCommand;
 export type AdminAvailabilityPreviewInput = Omit<Parameters<typeof previewAvailabilityUpdate>[1], "id">;
 export type AdminAvailabilityWorkspaceQuery = Parameters<typeof getAvailabilityWorkspace>[1];
@@ -18,7 +19,7 @@ function actorName(context: AdminAvailabilityContext) {
   return context.actor.email ?? context.actor.id;
 }
 
-export function previewAdminAvailabilityPlan(database: Database, context: AdminAvailabilityContext, input: AdminAvailabilityPlanInput) {
+export function previewAdminAvailabilityPlan(database: Database, context: AdminAvailabilityContext, input: AdminAvailabilityPlanPreviewInput) {
   assertAdminActionContext(context);
   return previewAvailabilityPlan(database, input);
 }
