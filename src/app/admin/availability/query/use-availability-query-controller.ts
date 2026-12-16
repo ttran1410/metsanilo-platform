@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { getDaysInMonth, type AvailabilityWorkspace as AvailabilityData } from "@/domain/availability";
+import type { AvailabilityWorkspace as AvailabilityData } from "@/domain/availability";
 
 type ViewMode = "WEEK" | "MONTH" | "TABLE";
 type AvailabilityQuery = AvailabilityData;
@@ -174,7 +174,8 @@ export async function loadAvailabilityWorkspace({
 export function daysForView(viewMode: ViewMode, startDate: string) {
   if (viewMode === "WEEK") return 7;
   if (viewMode === "TABLE") return 30;
-  return getDaysInMonth(startDate);
+  const date = new Date(`${startDate}T12:00:00Z`);
+  return new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + 1, 0)).getUTCDate();
 }
 
 export function clampTablePage(page: number, totalRows: number, limit: number): number {
