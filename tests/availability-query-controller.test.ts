@@ -2,8 +2,12 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { updateAvailability } from "@/app/admin/availability/actions/availability-admin-actions";
+import { useFreezeActionController } from "@/app/admin/availability/actions/use-freeze-action-controller";
+import { useSaveAvailabilityActionController } from "@/app/admin/availability/actions/use-save-availability-action-controller";
 import {
+  clampTablePage,
   createAvailabilityFilterHandlers,
+  daysForView,
   fetchAvailabilityQuery,
   invalidateAvailabilityQueries,
   loadAvailabilityWorkspace,
@@ -317,5 +321,99 @@ describe("availability query cache", () => {
     expect(workspaceSource).toContain("const { handleProductFilterChange, handleSeasonFilterChange } = createAvailabilityFilterHandlers(");
     expect(workspaceSource).toContain("onChange={(event) => handleProductFilterChange(event.target.value)}");
     expect(workspaceSource).toContain("onChange={(event) => handleSeasonFilterChange(event.target.value)}");
+  });
+
+  it("computes daysForView for TABLE, WEEK, and MONTH views and clamps table pagination on dataset shrink", () => {
+    expect(daysForView("WEEK", "2026-08-17")).toBe(7);
+    expect(daysForView("TABLE", "2026-08-17")).toBe(30);
+    expect(daysForView("MONTH", "2026-08-01")).toBe(31);
+    expect(daysForView("MONTH", "2026-04-01")).toBe(30);
+    expect(daysForView("MONTH", "2026-02-01")).toBe(28);
+    expect(daysForView("MONTH", "2028-02-01")).toBe(29);
+
+    expect(clampTablePage(1, 0, 20)).toBe(1);
+    expect(clampTablePage(3, 0, 20)).toBe(1);
+    expect(clampTablePage(3, 15, 20)).toBe(1);
+    expect(clampTablePage(3, 25, 20)).toBe(2);
+    expect(clampTablePage(2, 45, 20)).toBe(2);
+    expect(clampTablePage(0, 45, 20)).toBe(1);
+  });
+
+  it("retains the 30-day window after save and freeze mutations in TABLE mode while keeping WEEK and MONTH windows", async () => {
+    const fetchMock = vi.fn().mockImplementation(async (input: string) => {
+      if (input.startsWith("/api/admin/availability/")) {
+        return new Response(JSON.stringify({ data: { id: "a1", version: 2 } }), { status: 200 });
+      }
+      return response(2);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const onError = vi.fn();
+    const onSuccess = vi.fn();
+    const onLoadingChange = vi.fn();
+
+    const triggerRefresh = async (viewMode: "WEEK" | "MONTH" | "TABLE", startDate: string) => {
+      await loadAvailabilityWorkspace({
+        start: startDate,
+        days: daysForView(viewMode, startDate),
+        productId: "ALL",
+        seasonId: "ALL",
+        forceFresh: true,
+        showLoading: false,
+        isCurrentRequest: () => true,
+        onLoadingChange,
+        onSuccess,
+        onError,
+      });
+    };
+
+    const save = useSaveAvailabilityActionController({
+      onError,
+      onSuccess: () => {
+        void triggerRefresh("TABLE", "2099-08-01");
+      },
+    });
+    await save({ id: "a1", version: 1, capacityMl: 20000 });
+    await vi.waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledWith(
+        "/api/admin/availability?startDate=2099-08-01&days=30&productId=ALL",
+      );
+    });
+
+    const freeze = useFreezeActionController({
+      onError,
+      onSuccess: () => {
+        void triggerRefresh("TABLE", "2099-08-01");
+      },
+    });
+    await freeze(
+      { id: "a1", version: 2, capacityMl: 20000, reservedMl: 5000, soldOut: false, businessDate: "2099-08-01" },
+      "Rainy day",
+    );
+    await vi.waitFor(() => {
+      expect(fetchMock).toHaveBeenLastCalledWith(
+        "/api/admin/availability?startDate=2099-08-01&days=30&productId=ALL",
+      );
+    });
+
+    await triggerRefresh("WEEK", "2099-08-03");
+    expect(fetchMock).toHaveBeenLastCalledWith(
+      "/api/admin/availability?startDate=2099-08-03&days=7&productId=ALL",
+    );
+
+    await triggerRefresh("MONTH", "2099-08-01");
+    expect(fetchMock).toHaveBeenLastCalledWith(
+      "/api/admin/availability?startDate=2099-08-01&days=31&productId=ALL",
+    );
+    expect(onError).not.toHaveBeenCalled();
+
+    const workspaceSource = readFileSync(
+      resolve(process.cwd(), "src/app/admin/availability/availability-workspace.tsx"),
+      "utf8",
+    );
+    expect(workspaceSource).toContain("daysForView(viewMode, nextStart)");
+    expect(workspaceSource).toContain("daysForView(mode, nextStart)");
+    expect(workspaceSource).toContain("clampTablePage(tablePage, rows.length, tableLimit)");
+    expect(workspaceSource).not.toMatch(/refreshWorkspaceForDates\([^)]*,\s*viewMode\s*===/);
   });
 });
