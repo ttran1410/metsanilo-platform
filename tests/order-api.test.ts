@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { migrate } from "drizzle-orm/libsql/migrator";
 import { eq, sql } from "drizzle-orm";
 import { createDatabaseConnection, resetDatabaseForTests, type Database } from "@/db/client";
@@ -10,7 +10,7 @@ import { createUser, requirePermission, setUserPermission } from "@/domain/acces
 import { createExternalOrder, createHistoricalOrder, runAutomation } from "@/domain/operations";
 import { addOrderNote, archiveManagerOrder, confirmPickup, getManagerOrder, getOrderQueue, previewManagerOrderUpdate, recordPayment, recordRefund, setDeliveryFee, submitOrder, transitionOrder, unarchiveManagerOrder, updateManagerOrder } from "@/domain/orders";
 import { createProduct, deleteProduct } from "@/domain/products";
-import { planAvailability, previewAvailabilityPlan, previewAvailabilityUpdate } from "@/domain/availability";
+import { getPublicCatalog, planAvailability, previewAvailabilityPlan, previewAvailabilityUpdate } from "@/domain/availability";
 import { resetEnvForTests } from "@/lib/env";
 import { listPaymentMethods, setPaymentMethod } from "@/domain/payment-methods";
 import { listNotifications } from "@/domain/notifications";
@@ -88,10 +88,61 @@ beforeEach(async () => {
   ]);
 });
 
-afterEach(() => closeDatabase());
+afterEach(() => {
+  vi.useRealTimers();
+  closeDatabase();
+});
 afterAll(() => rmSync(directory, { recursive: true, force: true }));
 
 describe("public order transaction and API", () => {
+  it.each([
+    ["before the cutoff without an override", "2099-08-13T12:29:00Z", null, "2099-08-13", true, 201, null, true],
+    ["at the cutoff without an override", "2099-08-13T12:30:00Z", null, "2099-08-13", true, 409, "SAME_DAY_CUTOFF", false],
+    ["at the cutoff with CLOSED", "2099-08-13T12:30:00Z", "CLOSED", "2099-08-13", true, 409, "SAME_DAY_CUTOFF", false],
+    ["at the cutoff with OPEN", "2099-08-13T12:30:00Z", "OPEN", "2099-08-13", true, 201, null, true],
+    ["after the cutoff for tomorrow", "2099-08-13T12:30:00Z", null, "2099-08-14", true, 201, null, true],
+    ["after the cutoff when disabled", "2099-08-13T12:30:00Z", null, "2099-08-13", false, 201, null, true],
+  ] as const)("keeps catalog and checkout consistent %s", async (_name, now, cutoffOverride, fulfillmentDate, sameDayCutoffEnabled, status, code, catalogAccepts) => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date(now));
+    await database.update(shops).set({ sameDayCutoffEnabled, sameDayCutoffTime: "15:30" }).where(eq(shops.id, "shop-main"));
+    await database.update(availability).set({ cutoffOverride }).where(eq(availability.id, "availability-main"));
+
+    const catalog = await getPublicCatalog(database);
+    expect(catalog?.rows.find((item) => item.availability?.businessDate === fulfillmentDate)?.availability?.acceptsOrders).toBe(catalogAccepts);
+
+    const { POST } = await import("@/app/api/public/orders/route");
+    const response = await POST(new Request("http://localhost/api/public/orders", {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify(pickupInput(`cutoff-${_name}`, fulfillmentDate)),
+    }));
+    expect(response.status).toBe(status);
+    expect(await response.json()).toMatchObject(code ? { code, correlationId: expect.any(String) } : { data: { fulfillmentDate }, correlationId: expect.any(String) });
+    expect((await database.query.availability.findFirst({ where: eq(availability.id, fulfillmentDate === "2099-08-13" ? "availability-main" : "availability-next") }))?.reservedMl).toBe(status === 201 ? 5000 : 0);
+    expect(await database.select().from(orders)).toHaveLength(status === 201 ? 1 : 0);
+  });
+
+  it.each([
+    ["closed date", { acceptsOrders: false }, "DATE_CLOSED"],
+    ["manual freeze", { manualSoldOut: true }, "SOLD_OUT"],
+    ["insufficient capacity", { capacityMl: 4000 }, "CAPACITY_CHANGED"],
+  ] as const)("does not let OPEN bypass %s", async (_name, state, code) => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2099-08-13T12:30:00Z"));
+    await database.update(shops).set({ sameDayCutoffEnabled: true, sameDayCutoffTime: "15:30" }).where(eq(shops.id, "shop-main"));
+    await database.update(availability).set({ cutoffOverride: "OPEN", ...state }).where(eq(availability.id, "availability-main"));
+
+    const { POST } = await import("@/app/api/public/orders/route");
+    const response = await POST(new Request("http://localhost/api/public/orders", {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify(pickupInput(`cutoff-${_name}`)),
+    }));
+    expect(response.status).toBe(409);
+    expect(await response.json()).toMatchObject({ code, correlationId: expect.any(String) });
+    expect((await database.query.availability.findFirst({ where: eq(availability.id, "availability-main") }))?.reservedMl).toBe(0);
+    expect(await database.select().from(orders)).toHaveLength(0);
+  });
+
   it("returns a structured 413 for an order above the declared payload limit without creating an order", async () => {
     const { POST } = await import("@/app/api/public/orders/route");
     const correlationId = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee";

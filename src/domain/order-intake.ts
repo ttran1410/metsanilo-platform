@@ -328,6 +328,7 @@ export async function intakeOrderCore(
       if (
         normalizedInput.fulfillmentDate === today &&
         row.shop.sameDayCutoffEnabled &&
+        current?.cutoffOverride !== "OPEN" &&
         localTimeInTimezone(row.shop.timezone) >= row.shop.sameDayCutoffTime
       ) {
         throw new DomainError("SAME_DAY_CUTOFF", "Same-day reservations are closed. Please choose another date.", 409);
