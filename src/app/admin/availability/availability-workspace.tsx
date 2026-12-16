@@ -17,7 +17,7 @@ import { useCutoffActionController } from "./actions/use-cutoff-action-controlle
 import { useFreezeActionController } from "./actions/use-freeze-action-controller";
 import { useSaveAvailabilityActionController } from "./actions/use-save-availability-action-controller";
 import { CapacityEditorDialog } from "./dialogs/capacity-editor-dialog";
-import { invalidateAvailabilityQueries, useAvailabilityQueryController } from "./query/use-availability-query-controller";
+import { createAvailabilityFilterHandlers, invalidateAvailabilityQueries, useAvailabilityQueryController } from "./query/use-availability-query-controller";
 import { filterInspectorOrdersForProduct, resolveInspectedAvailabilityRow, type AvailabilityInspectorSelection } from "./inspector-selection";
 
 type Workspace = AvailabilityWorkspace;
@@ -147,19 +147,6 @@ export function AvailabilityWorkspace({
     }
   }
 
-  function handleProductFilterChange(productId: string) {
-    setTablePage(1);
-    setProductFilter(productId);
-    setSeasonFilter("ALL");
-    void fetchWorkspaceForDates(currentStartDate, viewMode === "WEEK" ? 7 : viewMode === "MONTH" ? getDaysInMonth(currentStartDate) : 30, productId);
-  }
-
-  function handleSeasonFilterChange(seasonId: string) {
-    setTablePage(1);
-    setSeasonFilter(seasonId);
-    void fetchWorkspaceForDates(currentStartDate, viewMode === "WEEK" ? 7 : viewMode === "MONTH" ? getDaysInMonth(currentStartDate) : 30);
-  }
-
   function handleViewModeChange(mode: ViewMode) {
     setViewMode(mode);
     if (mode === "WEEK") {
@@ -179,6 +166,16 @@ export function AvailabilityWorkspace({
   // Pagination state for Dense Table view
   const [tablePage, setTablePage] = useState(1);
   const [tableLimit, setTableLimit] = useState(20);
+
+  const { handleProductFilterChange, handleSeasonFilterChange } = createAvailabilityFilterHandlers({
+    currentStartDate,
+    productFilter,
+    seasonFilter,
+    setTablePage,
+    setProductFilter,
+    setSeasonFilter,
+    fetchWorkspaceForDates,
+  });
 
   const rows = useMemo(() => {
     return workspace.rows.filter((row) => {

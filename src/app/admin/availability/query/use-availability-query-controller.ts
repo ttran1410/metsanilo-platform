@@ -71,6 +71,61 @@ export function fetchAvailabilityQuery(path: string, forceFresh = false): Promis
   return promise;
 }
 
+export function resolveNextAvailabilityFilter(
+  current: { productId: string; seasonId: string },
+  change: { type: "PRODUCT"; productId: string } | { type: "SEASON"; seasonId: string },
+): { productId: string; seasonId: string } {
+  if (change.type === "PRODUCT") {
+    return { productId: change.productId, seasonId: "ALL" };
+  }
+  return { productId: current.productId, seasonId: change.seasonId };
+}
+
+export function createAvailabilityFilterHandlers({
+  currentStartDate,
+  productFilter,
+  seasonFilter,
+  setTablePage,
+  setProductFilter,
+  setSeasonFilter,
+  fetchWorkspaceForDates,
+}: {
+  currentStartDate: string;
+  productFilter: string;
+  seasonFilter: string;
+  setTablePage: (page: number) => void;
+  setProductFilter: (productId: string) => void;
+  setSeasonFilter: (seasonId: string) => void;
+  fetchWorkspaceForDates: (
+    start: string,
+    days?: number,
+    requestedProductId?: string,
+    requestedSeasonId?: string,
+  ) => Promise<void> | void;
+}) {
+  return {
+    handleProductFilterChange(productId: string) {
+      const nextFilter = resolveNextAvailabilityFilter(
+        { productId: productFilter, seasonId: seasonFilter },
+        { type: "PRODUCT", productId },
+      );
+      setTablePage(1);
+      setProductFilter(nextFilter.productId);
+      setSeasonFilter(nextFilter.seasonId);
+      void fetchWorkspaceForDates(currentStartDate, undefined, nextFilter.productId, nextFilter.seasonId);
+    },
+    handleSeasonFilterChange(seasonId: string) {
+      const nextFilter = resolveNextAvailabilityFilter(
+        { productId: productFilter, seasonId: seasonFilter },
+        { type: "SEASON", seasonId },
+      );
+      setTablePage(1);
+      setSeasonFilter(nextFilter.seasonId);
+      void fetchWorkspaceForDates(currentStartDate, undefined, nextFilter.productId, nextFilter.seasonId);
+    },
+  };
+}
+
 export async function loadAvailabilityWorkspace({
   start,
   days,
