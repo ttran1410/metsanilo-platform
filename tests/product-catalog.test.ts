@@ -171,6 +171,136 @@ describe("Product Catalog Reordering & Archiving", () => {
     expect(item!.product.availableThrough).toBe("2099-10-16");
   });
 
+  it.each([
+    ["legacy row inserted first", false],
+    ["seasonal row inserted first", true],
+  ] as const)("prefers the resolved seasonal availability row over a legacy row on the same date (%s)", async (_label, seasonalFirst) => {
+    const product = await createProduct(database, {
+      code: "SEASONAL_PREFERENCE",
+      slug: "seasonal-preference",
+      nameFi: "Kausi",
+      nameEn: "Seasonal",
+      descriptionFi: "",
+      descriptionEn: "",
+      availableFrom: "2099-06-01",
+      availableThrough: "2099-08-31",
+      active: true,
+      showOnHomepage: true,
+      showOnReserve: true,
+      packages: [{ labelFi: "5L", labelEn: "5L", volumeMl: 5000, priceCents: 4000, active: true }],
+    });
+    const seasonId = "preference-season";
+    const now = new Date().toISOString();
+    await database.insert(harvestSeasons).values({
+      id: seasonId,
+      shopId: "shop-default",
+      productId: product.product.id,
+      nameFi: "Kesä",
+      nameEn: "Summer",
+      startDate: "2099-06-01",
+      endDate: "2099-08-31",
+      status: "UPCOMING",
+      targetVolumeMl: 10000,
+      notes: null,
+      createdAt: now,
+      updatedAt: now,
+    });
+    const legacyRow = {
+      id: "legacy-preference-row",
+      shopId: "shop-default",
+      productId: product.product.id,
+      seasonId: null,
+      businessDate: "2099-06-15",
+      capacityMl: 5000,
+      reservedMl: 5000,
+      acceptsOrders: true,
+      manualSoldOut: true,
+      manualSoldOutReason: "Legacy closed",
+      version: 1,
+      updatedAt: now,
+    };
+    const seasonalRow = {
+      ...legacyRow,
+      id: "seasonal-preference-row",
+      seasonId,
+      capacityMl: 20000,
+      reservedMl: 3000,
+      manualSoldOut: false,
+      manualSoldOutReason: null,
+    };
+    await database.insert(availability).values(seasonalFirst ? [seasonalRow, legacyRow] : [legacyRow, seasonalRow]);
+
+    const publicCatalog = await getPublicCatalog(database);
+    const dateRows = publicCatalog!.rows.filter(
+      (row) => row.product.id === product.product.id && row.availability?.businessDate === "2099-06-15",
+    );
+    expect(dateRows).toHaveLength(1);
+    expect(dateRows[0].availability).toMatchObject({
+      id: "seasonal-preference-row",
+      seasonId,
+      capacityMl: 20000,
+      reservedMl: 3000,
+      manualSoldOut: false,
+    });
+  });
+
+  it("falls back to a single legacy availability row when no seasonal row exists for a covering season", async () => {
+    const product = await createProduct(database, {
+      code: "LEGACY_FALLBACK",
+      slug: "legacy-fallback",
+      nameFi: "Perintö",
+      nameEn: "Legacy fallback",
+      descriptionFi: "",
+      descriptionEn: "",
+      availableFrom: "2099-06-01",
+      availableThrough: "2099-08-31",
+      active: true,
+      showOnHomepage: true,
+      showOnReserve: true,
+      packages: [{ labelFi: "5L", labelEn: "5L", volumeMl: 5000, priceCents: 4000, active: true }],
+    });
+    const now = new Date().toISOString();
+    await database.insert(harvestSeasons).values({
+      id: "fallback-season",
+      shopId: "shop-default",
+      productId: product.product.id,
+      nameFi: "Kesä",
+      nameEn: "Summer",
+      startDate: "2099-06-01",
+      endDate: "2099-08-31",
+      status: "UPCOMING",
+      targetVolumeMl: 10000,
+      notes: null,
+      createdAt: now,
+      updatedAt: now,
+    });
+    await database.insert(availability).values({
+      id: "fallback-legacy-row",
+      shopId: "shop-default",
+      productId: product.product.id,
+      seasonId: null,
+      businessDate: "2099-06-15",
+      capacityMl: 8000,
+      reservedMl: 1000,
+      acceptsOrders: true,
+      manualSoldOut: false,
+      version: 1,
+      updatedAt: now,
+    });
+
+    const publicCatalog = await getPublicCatalog(database);
+    const dateRows = publicCatalog!.rows.filter(
+      (row) => row.product.id === product.product.id && row.availability?.businessDate === "2099-06-15",
+    );
+    expect(dateRows).toHaveLength(1);
+    expect(dateRows[0].availability).toMatchObject({
+      id: "fallback-legacy-row",
+      seasonId: null,
+      capacityMl: 8000,
+      reservedMl: 1000,
+    });
+  });
+
   it("reports product readiness blockers and becomes ready with season capacity", async () => {
     const product = await createProduct(database, {
       code: "READINESS",
