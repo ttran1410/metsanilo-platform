@@ -6,16 +6,58 @@ import type { AvailabilityWorkspace as AvailabilityData } from "@/domain/availab
 type ViewMode = "WEEK" | "MONTH" | "TABLE";
 type AvailabilityQuery = AvailabilityData;
 
-const queryCache = new Map<string, Promise<{ ok: boolean; data?: AvailabilityQuery }>>();
+export type AvailabilityQueryResult =
+  | { ok: true; data: AvailabilityQuery; correlationId?: string }
+  | { ok: false; status: number; message: string; code?: string; correlationId?: string };
 
-export function fetchAvailabilityQuery(path: string, forceFresh = false) {
+const queryCache = new Map<string, Promise<AvailabilityQueryResult>>();
+
+export function invalidateAvailabilityQueries() {
+  queryCache.clear();
+}
+
+export function formatAvailabilityQueryError(result: {
+  message?: string;
+  correlationId?: string;
+  status?: number;
+}) {
+  const baseMessage = result.message?.trim() || (result.status
+    ? `Could not refresh availability data (HTTP ${result.status}).`
+    : "Could not refresh availability data.");
+  return result.correlationId
+    ? `${baseMessage} (Reference: ${result.correlationId})`
+    : baseMessage;
+}
+
+export function fetchAvailabilityQuery(path: string, forceFresh = false): Promise<AvailabilityQueryResult> {
   if (forceFresh) queryCache.delete(path);
   const cached = queryCache.get(path);
   if (cached) return cached;
   const promise = fetch(path)
-    .then(async (response) => {
-      const body = await response.json();
-      return { ok: response.ok, data: body.data as AvailabilityQuery | undefined };
+    .then(async (response): Promise<AvailabilityQueryResult> => {
+      const body = await response.json().catch(() => null) as {
+        data?: AvailabilityQuery;
+        code?: string;
+        message?: string;
+        correlationId?: string;
+      } | null;
+      const correlationId = body?.correlationId ?? response.headers.get("x-correlation-id") ?? undefined;
+      if (!response.ok || !body?.data) {
+        return {
+          ok: false,
+          status: response.status,
+          code: body?.code,
+          message: body?.message ?? (response.ok
+            ? "Could not refresh availability data."
+            : `Could not refresh availability data (HTTP ${response.status}).`),
+          correlationId,
+        };
+      }
+      return {
+        ok: true,
+        data: body.data,
+        correlationId,
+      };
     });
   queryCache.set(path, promise);
   void promise.then(
@@ -27,6 +69,51 @@ export function fetchAvailabilityQuery(path: string, forceFresh = false) {
     },
   );
   return promise;
+}
+
+export async function loadAvailabilityWorkspace({
+  start,
+  days,
+  productId,
+  seasonId,
+  forceFresh = false,
+  showLoading = true,
+  isCurrentRequest,
+  onLoadingChange,
+  onSuccess,
+  onError,
+}: {
+  start: string;
+  days: number;
+  productId: string;
+  seasonId: string;
+  forceFresh?: boolean;
+  showLoading?: boolean;
+  isCurrentRequest: () => boolean;
+  onLoadingChange: (loading: boolean) => void;
+  onSuccess: (workspace: AvailabilityQuery) => void;
+  onError: (message: string) => void;
+}) {
+  onLoadingChange(showLoading);
+  try {
+    const query = new URLSearchParams({
+      startDate: start,
+      days: days.toString(),
+      productId,
+      ...(seasonId !== "ALL" ? { seasonId } : {}),
+    });
+    const result = await fetchAvailabilityQuery(`/api/admin/availability?${query}`, forceFresh);
+    if (!isCurrentRequest()) return;
+    if (result.ok) {
+      onSuccess(result.data);
+      return;
+    }
+    onError(formatAvailabilityQueryError(result));
+  } catch {
+    if (isCurrentRequest()) onError("Could not refresh availability data.");
+  } finally {
+    if (isCurrentRequest()) onLoadingChange(false);
+  }
 }
 
 function daysForView(viewMode: ViewMode, startDate: string) {
@@ -60,22 +147,18 @@ export function useAvailabilityQueryController({
 
   const fetchWorkspaceForDates = useCallback(async (start: string, days = daysForView(viewMode, start), requestedProductId = productFilter, requestedSeasonId = seasonFilter, options: { forceFresh?: boolean; showLoading?: boolean } = {}) => {
     const requestId = ++requestIdRef.current;
-    setWorkspaceLoading(options.showLoading ?? true);
-    try {
-      const query = new URLSearchParams({
-        startDate: start,
-        days: days.toString(),
-        productId: requestedProductId,
-        ...(requestedSeasonId !== "ALL" ? { seasonId: requestedSeasonId } : {}),
-      });
-      const result = await fetchAvailabilityQuery(`/api/admin/availability?${query}`, options.forceFresh);
-      if (requestId !== requestIdRef.current) return;
-      if (result.ok && result.data) setWorkspace(result.data);
-    } catch {
-      if (requestId === requestIdRef.current) onError("Could not refresh availability data.");
-    } finally {
-      if (requestId === requestIdRef.current) setWorkspaceLoading(false);
-    }
+    await loadAvailabilityWorkspace({
+      start,
+      days,
+      productId: requestedProductId,
+      seasonId: requestedSeasonId,
+      forceFresh: options.forceFresh,
+      showLoading: options.showLoading,
+      isCurrentRequest: () => requestId === requestIdRef.current,
+      onLoadingChange: setWorkspaceLoading,
+      onSuccess: setWorkspace,
+      onError,
+    });
   }, [onError, productFilter, seasonFilter, viewMode]);
 
   const refreshWorkspaceForDates = useCallback((

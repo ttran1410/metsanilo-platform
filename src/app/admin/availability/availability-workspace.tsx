@@ -17,7 +17,7 @@ import { useCutoffActionController } from "./actions/use-cutoff-action-controlle
 import { useFreezeActionController } from "./actions/use-freeze-action-controller";
 import { useSaveAvailabilityActionController } from "./actions/use-save-availability-action-controller";
 import { CapacityEditorDialog } from "./dialogs/capacity-editor-dialog";
-import { useAvailabilityQueryController } from "./query/use-availability-query-controller";
+import { invalidateAvailabilityQueries, useAvailabilityQueryController } from "./query/use-availability-query-controller";
 import { filterInspectorOrdersForProduct, resolveInspectedAvailabilityRow, type AvailabilityInspectorSelection } from "./inspector-selection";
 
 type Workspace = AvailabilityWorkspace;
@@ -115,9 +115,9 @@ export function AvailabilityWorkspace({
   const [error, setError] = useState("");
   const { workspace, workspaceLoading, fetchWorkspaceForDates, refreshWorkspaceForDates } = useAvailabilityQueryController({ initialWorkspace, loadInitialFromApi, viewMode, currentStartDate, productFilter, seasonFilter, onError: setError });
   const [adjustingAvailabilityId, setAdjustingAvailabilityId] = useState<string | null>(null);
-  const updateCutoff = useCutoffActionController({ onError: setError, onSuccess: (value) => { setMessage(value === "OPEN" ? "Same-day cutoff override enabled for this date." : "Same-day cutoff override cleared."); void refreshWorkspaceForDates(currentStartDate, viewMode === "MONTH" ? getDaysInMonth(currentStartDate) : viewMode === "TABLE" ? 30 : 7); } });
-  const updateFreeze = useFreezeActionController({ onError: setError, onSuccess: (locked, reason) => { setFreezingRow(null); setMessage(locked ? `Date ${freezingRow?.availability.businessDate ?? ""} frozen (${reason}).` : "Date reopened."); void refreshWorkspaceForDates(currentStartDate, viewMode === "MONTH" ? getDaysInMonth(currentStartDate) : 7); } });
-  const saveAvailabilityAction = useSaveAvailabilityActionController({ onError: setError, onSuccess: () => { setEditing(null); setMessage("Availability saved."); void refreshWorkspaceForDates(currentStartDate, viewMode === "MONTH" ? getDaysInMonth(currentStartDate) : 7); } });
+  const updateCutoff = useCutoffActionController({ onError: setError, onSuccess: (value) => { setMessage(value === "OPEN" ? "Same-day cutoff override enabled for this date." : "Same-day cutoff override cleared."); void refreshWorkspaceForDates(currentStartDate); } });
+  const updateFreeze = useFreezeActionController({ onError: setError, onSuccess: (locked, reason) => { setFreezingRow(null); setMessage(locked ? `Date ${freezingRow?.availability.businessDate ?? ""} frozen (${reason}).` : "Date reopened."); void refreshWorkspaceForDates(currentStartDate); } });
+  const saveAvailabilityAction = useSaveAvailabilityActionController({ onError: setError, onSuccess: () => { setEditing(null); setMessage("Availability saved."); void refreshWorkspaceForDates(currentStartDate); } });
 
   useEffect(() => {
     const next = serializeAvailabilityUrlState(searchParams, { viewMode, productFilter, seasonFilter, startDate: currentStartDate });
@@ -252,12 +252,14 @@ export function AvailabilityWorkspace({
       const body = await response.json();
       if (!response.ok) {
         if (response.status === 409) {
-          await refreshWorkspaceForDates(currentStartDate, viewMode === "MONTH" ? getDaysInMonth(currentStartDate) : viewMode === "TABLE" ? 30 : 7);
+          invalidateAvailabilityQueries();
+          await refreshWorkspaceForDates(currentStartDate);
         }
         setError(body.message ?? "Could not adjust capacity.");
         return;
       }
-      await refreshWorkspaceForDates(currentStartDate, viewMode === "MONTH" ? getDaysInMonth(currentStartDate) : viewMode === "TABLE" ? 30 : 7);
+      invalidateAvailabilityQueries();
+      await refreshWorkspaceForDates(currentStartDate);
       setMessage(`${deltaMl > 0 ? "Added" : "Removed"} 5 L for ${row.product.nameFi} on ${row.availability.businessDate}.`);
     } catch {
       setError("Could not adjust capacity. Check your connection and try again.");
@@ -365,10 +367,12 @@ export function AvailabilityWorkspace({
           onApplied={({ dates, products }) => {
             setBatchPanelOpen(false);
             setMessage(`Batch capacity planning applied to ${dates} date(s) for ${products} product(s).`);
-            void refreshWorkspaceForDates(currentStartDate, viewMode === "MONTH" ? getDaysInMonth(currentStartDate) : 7);
+            invalidateAvailabilityQueries();
+            void refreshWorkspaceForDates(currentStartDate);
           }}
           onRefreshAvailability={() => {
-            void refreshWorkspaceForDates(currentStartDate, viewMode === "MONTH" ? getDaysInMonth(currentStartDate) : 7);
+            invalidateAvailabilityQueries();
+            void refreshWorkspaceForDates(currentStartDate);
           }}
         />
       )}
