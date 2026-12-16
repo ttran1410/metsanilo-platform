@@ -1,14 +1,20 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { migrate } from "drizzle-orm/libsql/migrator";
 import { createDatabaseConnection, resetDatabaseForTests, type Database } from "@/db/client";
 import { auditEntries, mediaAssets, mediaAttachments, products, shops } from "@/db/schema";
 import { deleteAdminMediaAsset, deleteAdminMediaAttachment } from "@/domain/admin-media-actions";
 import { DELETE as deleteMediaAttachment } from "@/app/api/admin/media/route";
 import { resetEnvForTests } from "@/lib/env";
+import { removeMedia } from "@/lib/media-storage";
 import { provisionAuthenticatedTestUser } from "./auth-fixture";
+
+vi.mock("@/lib/media-storage", () => ({
+  removeMedia: vi.fn(),
+  storeMedia: vi.fn(),
+}));
 
 const directory = mkdtempSync(join(tmpdir(), "metsanilo-admin-media-test-"));
 let database: Database;
@@ -18,6 +24,8 @@ let testNumber = 0;
 const context = { actor: { id: "admin", shopId: "shop-main", role: "ADMIN" as const, email: "admin@example.test" }, shop: { id: "shop-main" } };
 
 beforeEach(async () => {
+  vi.mocked(removeMedia).mockReset();
+  vi.mocked(removeMedia).mockResolvedValue();
   const databaseUrl = `file:${join(directory, `test-${++testNumber}.db`)}`;
   process.env.TURSO_DATABASE_URL = databaseUrl;
   process.env.SHOP_ID = "shop-main";
@@ -112,6 +120,28 @@ describe("admin media deletion contracts", () => {
     expect(await database.query.mediaAssets.findFirst({ where: (table, { eq }) => eq(table.id, "asset-shared") })).toBeDefined();
   });
 
+  it("keeps a failed storage deletion retryable through the API", async () => {
+    await insertAsset("asset-cleanup-failure");
+    await insertAttachment({ attachmentId: "attachment-cleanup-failure", assetId: "asset-cleanup-failure", productId: "product-main" });
+    vi.mocked(removeMedia).mockRejectedValueOnce(new Error("storage unavailable"));
+
+    const failedResponse = await deleteMediaAttachment(new Request("http://localhost/api/admin/media?attachmentId=attachment-cleanup-failure", {
+      method: "DELETE",
+      headers: { cookie },
+    }));
+    expect(failedResponse.status).toBe(500);
+    expect(await database.query.mediaAttachments.findFirst({ where: (table, { eq }) => eq(table.id, "attachment-cleanup-failure") })).toBeDefined();
+    expect(await database.query.mediaAssets.findFirst({ where: (table, { eq }) => eq(table.id, "asset-cleanup-failure") })).toBeDefined();
+    expect(await database.select().from(auditEntries)).toHaveLength(0);
+
+    const retryResponse = await deleteMediaAttachment(new Request("http://localhost/api/admin/media?attachmentId=attachment-cleanup-failure", {
+      method: "DELETE",
+      headers: { cookie },
+    }));
+    expect(retryResponse.status).toBe(200);
+    expect(await database.query.mediaAttachments.findFirst({ where: (table, { eq }) => eq(table.id, "attachment-cleanup-failure") })).toBeUndefined();
+  });
+
   it("does not delete an asset while any of its attachments is primary", async () => {
     await insertAsset("asset-shared");
     await insertAttachment({ attachmentId: "attachment-non-primary", assetId: "asset-shared" });
@@ -132,5 +162,18 @@ describe("admin media deletion contracts", () => {
     await expect(deleteAdminMediaAttachment(database, context, { attachmentId: "foreign-attachment" }))
       .rejects.toMatchObject({ code: "NOT_FOUND" });
     expect(await database.query.mediaAttachments.findFirst({ where: (table, { eq }) => eq(table.id, "foreign-attachment") })).toBeDefined();
+  });
+
+  it("does not resolve or delete a cross-shop asset referenced by a malformed attachment", async () => {
+    await insertAsset("foreign-asset", "shop-other");
+    await insertAttachment({ attachmentId: "malformed-attachment", assetId: "foreign-asset", productId: "product-main" });
+
+    await expect(deleteAdminMediaAttachment(database, context, { attachmentId: "malformed-attachment" }))
+      .rejects.toMatchObject({ code: "NOT_FOUND" });
+    await expect(deleteAdminMediaAsset(database, context, { assetId: "foreign-asset" }))
+      .rejects.toMatchObject({ code: "NOT_FOUND" });
+    expect(removeMedia).not.toHaveBeenCalled();
+    expect(await database.query.mediaAttachments.findFirst({ where: (table, { eq }) => eq(table.id, "malformed-attachment") })).toBeDefined();
+    expect(await database.query.mediaAssets.findFirst({ where: (table, { eq }) => eq(table.id, "foreign-asset") })).toBeDefined();
   });
 });
