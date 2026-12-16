@@ -1,3 +1,5 @@
+import { AVAILABILITY_PLAN_LIMITS } from "@/domain/availability-plan-limits";
+
 export type AvailabilityBatchPlanFailure = {
   message: string;
   clearPreview: boolean;
@@ -9,6 +11,22 @@ export type AvailabilityBatchPlanSubmitResult =
   | { ok: false; failure: AvailabilityBatchPlanFailure };
 
 const batchPlanEndpoint = "/api/admin/availability/plan/batch";
+
+export function getAvailabilityPlanBatchLimitError(input: {
+  productCount: number;
+  dateCount: number;
+}): string | null {
+  if (input.dateCount > AVAILABILITY_PLAN_LIMITS.maxDatesPerPlan) {
+    return `A plan can include at most ${AVAILABILITY_PLAN_LIMITS.maxDatesPerPlan} dates. Shorten the selected range.`;
+  }
+  if (input.productCount > AVAILABILITY_PLAN_LIMITS.maxPlans) {
+    return `A batch can include at most ${AVAILABILITY_PLAN_LIMITS.maxPlans} product plans. Select fewer products.`;
+  }
+  if (input.productCount * input.dateCount > AVAILABILITY_PLAN_LIMITS.maxBatchRows) {
+    return `A batch can include at most ${AVAILABILITY_PLAN_LIMITS.maxBatchRows} planned rows. Shorten the date range or select fewer products.`;
+  }
+  return null;
+}
 
 function uncertainFailure(): AvailabilityBatchPlanFailure {
   return {
@@ -41,9 +59,22 @@ function responseFailure(response: Response, body: unknown): AvailabilityBatchPl
 export async function loadAvailabilityPlanPreviews<T>(options: {
   productIds: string[];
   previewBody: (productId: string) => Record<string, unknown>;
+  dateCount?: number;
   isCurrent: () => boolean;
   fetchImpl?: typeof fetch;
 }): Promise<T[] | null> {
+  const inferredDateCount = options.dateCount ?? (options.productIds.length > 0
+    ? (() => {
+        const dates = options.previewBody(options.productIds[0]).dates;
+        return Array.isArray(dates) ? dates.length : 0;
+      })()
+    : 0);
+  const limitError = getAvailabilityPlanBatchLimitError({
+    productCount: options.productIds.length,
+    dateCount: inferredDateCount,
+  });
+  if (limitError) throw new Error(limitError);
+
   const fetchImpl = options.fetchImpl ?? fetch;
   const previews: T[] = [];
   for (const productId of options.productIds) {

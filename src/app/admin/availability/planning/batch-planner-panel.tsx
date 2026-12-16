@@ -4,7 +4,7 @@ import { useMemo, useRef, useState, type FormEvent } from "react";
 import { CalendarCheck, Check, X } from "lucide-react";
 import { AVAILABILITY_PLAN_LIMITS } from "@/domain/availability-plan-limits";
 import { buildBatchPlanDates } from "./batch-plan-dates";
-import { loadAvailabilityPlanPreviews, submitAvailabilityPlanBatch } from "./batch-plan-request";
+import { getAvailabilityPlanBatchLimitError, loadAvailabilityPlanPreviews, submitAvailabilityPlanBatch } from "./batch-plan-request";
 
 type PlanPreview = {
   productId: string;
@@ -66,10 +66,24 @@ export function BatchPlannerPanel({
     [startDate, endDate, preset],
   );
 
+  const targetProducts = useMemo(
+    () => selectedProductId === "ALL" ? products.map((product) => product.id) : [selectedProductId],
+    [selectedProductId, products],
+  );
+
+  const batchLimitError = useMemo(
+    () => dateLimitExceeded
+      ? null
+      : getAvailabilityPlanBatchLimitError({
+          productCount: targetProducts.length,
+          dateCount: targetDates.length,
+        }),
+    [dateLimitExceeded, targetProducts.length, targetDates.length],
+  );
+
   const totalCalculatedLitres = useMemo(() => {
-    const productCount = selectedProductId === "ALL" ? products.length : 1;
-    return targetDates.length * capacityLitres * productCount;
-  }, [targetDates.length, capacityLitres, selectedProductId, products.length]);
+    return targetDates.length * capacityLitres * targetProducts.length;
+  }, [targetDates.length, capacityLitres, targetProducts.length]);
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
@@ -77,17 +91,17 @@ export function BatchPlannerPanel({
       return setError(`A plan can include at most ${AVAILABILITY_PLAN_LIMITS.maxDatesPerPlan} dates. Shorten the selected range.`);
     }
     if (!targetDates.length) return setError("No dates selected in date range.");
+    if (batchLimitError) return setError(batchLimitError);
     setLoading(true);
     setError("");
     setSuccessMsg("");
 
     try {
-      const targetProducts = selectedProductId === "ALL" ? products.map((p) => p.id) : [selectedProductId];
-
       if (!preview) {
         const previewRequestId = ++previewRequestIdRef.current;
         const previews = await loadAvailabilityPlanPreviews<PlanPreview>({
           productIds: targetProducts,
+          dateCount: targetDates.length,
           isCurrent: () => previewRequestIdRef.current === previewRequestId,
           previewBody: (productId) => ({
             productId,
@@ -152,6 +166,7 @@ export function BatchPlannerPanel({
 
       {error && <div className="admin-notice is-error" role="alert">{error}</div>}
       {dateLimitExceeded && <div className="admin-notice is-error" role="alert">Date range selects more than {AVAILABILITY_PLAN_LIMITS.maxDatesPerPlan} planning dates. Shorten the range or choose fewer days.</div>}
+      {batchLimitError && <div className="admin-notice is-error" role="alert">{batchLimitError}</div>}
       {successMsg && <div className="admin-notice is-success" role="status">{successMsg}</div>}
 
       <form onSubmit={(e) => void handleSubmit(e)} className="flex flex-col gap-4">
@@ -255,7 +270,7 @@ export function BatchPlannerPanel({
               Target dates ({targetDates.length})
             </span>
             <span className="font-bold text-primary">
-              Planned total: {dateLimitExceeded ? "—" : `${totalCalculatedLitres.toLocaleString("fi-FI")} L`}
+              Planned total: {dateLimitExceeded || batchLimitError ? "—" : `${totalCalculatedLitres.toLocaleString("fi-FI")} L`}
             </span>
           </div>
 
@@ -278,7 +293,7 @@ export function BatchPlannerPanel({
           <button type="button" className="btn btn-secondary text-xs font-semibold" onClick={onClose} disabled={loading}>
             Cancel
           </button>
-          <button type="submit" disabled={loading || dateLimitExceeded || !targetDates.length || Boolean(preview?.some((item) => item.summary.blocked > 0))} className="btn text-xs font-bold shadow-xs">
+          <button type="submit" disabled={loading || dateLimitExceeded || Boolean(batchLimitError) || !targetDates.length || Boolean(preview?.some((item) => item.summary.blocked > 0))} className="btn text-xs font-bold shadow-xs">
             {loading ? "Working…" : preview ? <><Check aria-hidden="true" />Apply reviewed plan</> : <><CalendarCheck aria-hidden="true" />Preview plan</>}
           </button>
         </div>
