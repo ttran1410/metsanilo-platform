@@ -354,6 +354,9 @@ export async function deletePackage(database: Database, id: string, actor: strin
   await database.transaction(async (tx) => {
     const ordered = await tx.select({ id: orders.id }).from(orders).where(and(eq(orders.packageId, id), eq(orders.shopId, shopId))).limit(1);
     if (ordered.length) throw new DomainError("PACKAGE_IN_USE", "Package is referenced and can only be archived", 409);
+    const current = await tx.query.packages.findFirst({ where: and(eq(packages.id, id), eq(packages.shopId, shopId)) });
+    if (!current) throw new DomainError("NOT_FOUND", "Package not found", 404);
+    if (current.isDefault) throw new DomainError("DEFAULT_PACKAGE_REQUIRED", "Choose another default package before deleting this package", 409);
     const result = await tx.delete(packages).where(and(eq(packages.id, id), eq(packages.shopId, shopId))).run();
     if (result.rowsAffected !== 1) throw new DomainError("NOT_FOUND", "Package not found", 404);
     await tx.insert(auditEntries).values({ id: randomUUID(), shopId, actor, action: "package.deleted", entityType: "package", entityId: id, detailsJson: "{}", createdAt: new Date().toISOString() });

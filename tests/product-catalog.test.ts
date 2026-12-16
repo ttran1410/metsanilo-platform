@@ -6,7 +6,7 @@ import { migrate } from "drizzle-orm/libsql/migrator";
 import { eq } from "drizzle-orm";
 import { createClient } from "@libsql/client";
 import { createDatabaseConnection, type Database } from "@/db/client";
-import { auditEntries, availability, harvestSeasons, packages, products, shops } from "@/db/schema";
+import { auditEntries, availability, harvestSeasons, orders, packages, products, shops } from "@/db/schema";
 import { createPackage as createPackageDomain, createProduct as createProductDomain, deletePackage, getProductReadiness, listManagerProducts, reorderPackages, reorderProducts as reorderProductsDomain, setDefaultPackage, setProductActive as setProductActiveDomain, updatePackage, updateProduct as updateProductDomain } from "@/domain/products";
 import { archiveProduct, createAdminProduct } from "@/domain/admin-products-actions";
 import { searchManagerProducts } from "@/domain/admin-search";
@@ -138,7 +138,7 @@ describe("Product Catalog Reordering & Archiving", () => {
         }, TEST_ACTOR),
         "package.default_changed": () => setDefaultPackage(database, two.id, TEST_ACTOR),
         "package.reordered": () => reorderPackages(database, first.product.id, [two.id, one.id], TEST_ACTOR),
-        "package.deleted": () => deletePackage(database, two.id, TEST_ACTOR),
+        "package.deleted": () => deletePackage(database, one.id, TEST_ACTOR),
       };
 
       const productsBefore = await database.select().from(products);
@@ -152,6 +152,92 @@ describe("Product Catalog Reordering & Archiving", () => {
     } finally {
       await faultClient.close();
     }
+  });
+
+  it("requires another package to become default before deleting the current default", async () => {
+    const created = await createProduct(database, {
+      ...productInput("DEFAULT_PACKAGE_DELETE", "2099-06-01", "2099-08-31"),
+      packages: [
+        { labelFi: "One", labelEn: "One", volumeMl: 1000, priceCents: 1000, active: true },
+        { labelFi: "Two", labelEn: "Two", volumeMl: 2000, priceCents: 2000, active: true },
+      ],
+    });
+    const currentDefault = created.packages.find((item) => item.isDefault)!;
+    const replacement = created.packages.find((item) => !item.isDefault)!;
+    const packagesBefore = await database.select().from(packages);
+    const auditsBefore = await database.select().from(auditEntries);
+
+    await expect(deletePackage(database, currentDefault.id, TEST_ACTOR)).rejects.toMatchObject({
+      code: "DEFAULT_PACKAGE_REQUIRED",
+      status: 409,
+    });
+    expect(await database.select().from(packages)).toEqual(packagesBefore);
+    expect(await database.select().from(auditEntries)).toEqual(auditsBefore);
+
+    await setDefaultPackage(database, replacement.id, TEST_ACTOR);
+    await deletePackage(database, currentDefault.id, TEST_ACTOR);
+
+    expect(await database.select().from(packages)).toEqual([
+      expect.objectContaining({ id: replacement.id, isDefault: true }),
+    ]);
+  });
+
+  it("does not allow deleting a product's sole default package", async () => {
+    const created = await createProduct(database, {
+      ...productInput("SOLE_DEFAULT_PACKAGE", "2099-06-01", "2099-08-31"),
+      packages: [{ labelFi: "One", labelEn: "One", volumeMl: 1000, priceCents: 1000, active: true }],
+    });
+    const onlyPackage = created.packages[0];
+
+    await expect(deletePackage(database, onlyPackage.id, TEST_ACTOR)).rejects.toMatchObject({
+      code: "DEFAULT_PACKAGE_REQUIRED",
+      status: 409,
+    });
+    expect(await database.query.packages.findFirst({ where: eq(packages.id, onlyPackage.id) })).toMatchObject({
+      id: onlyPackage.id,
+      isDefault: true,
+    });
+  });
+
+  it("continues to block deleting packages referenced by orders", async () => {
+    const created = await createProduct(database, {
+      ...productInput("ORDER_REFERENCED_PACKAGE", "2099-06-01", "2099-08-31"),
+      packages: [
+        { labelFi: "One", labelEn: "One", volumeMl: 1000, priceCents: 1000, active: true },
+        { labelFi: "Two", labelEn: "Two", volumeMl: 2000, priceCents: 2000, active: true },
+      ],
+    });
+    const referencedPackage = created.packages.find((item) => !item.isDefault)!;
+    const now = new Date().toISOString();
+    await database.insert(orders).values({
+      id: "order-references-package",
+      shopId: "shop-default",
+      publicReference: "R-PACKAGE",
+      idempotencyKey: "package-reference",
+      productId: created.product.id,
+      packageId: referencedPackage.id,
+      productNameFi: "Berry",
+      productNameEn: "Berry",
+      packageLabelFi: referencedPackage.labelFi,
+      packageLabelEn: referencedPackage.labelEn,
+      quantity: 1,
+      volumeMl: referencedPackage.volumeMl,
+      itemSubtotalCents: referencedPackage.priceCents,
+      finalTotalCents: referencedPackage.priceCents,
+      fulfillmentDate: "2099-06-15",
+      fulfillmentMethod: "PICKUP",
+      customerName: "Customer",
+      locale: "fi",
+      status: "NEW",
+      createdAt: now,
+      updatedAt: now,
+    });
+
+    await expect(deletePackage(database, referencedPackage.id, TEST_ACTOR)).rejects.toMatchObject({
+      code: "PACKAGE_IN_USE",
+      status: 409,
+    });
+    expect(await database.query.packages.findFirst({ where: eq(packages.id, referencedPackage.id) })).toBeDefined();
   });
 
   it("rolls back the product and availability updates when the audit insert fails", async () => {
