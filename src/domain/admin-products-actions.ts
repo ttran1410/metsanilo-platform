@@ -5,7 +5,7 @@ import { gte } from "drizzle-orm";
 import { env } from "@/lib/env";
 import { assertAdminActionContext, type AdminActionContext } from "./admin-action-context";
 import type { AdminListQuery } from "@/lib/admin-list-query";
-import { createPackage as createPackageDomain, createProduct as createProductDomain, deletePackage as deletePackageDomain, deleteProduct as deleteProductDomain, getProductReadiness, listManagerProducts, reorderPackages as reorderPackagesDomain, setDefaultPackage as setDefaultPackageDomain, setProductActive, updatePackage as updatePackageDomain, updateProduct as updateProductDomain, reorderProducts as reorderProductsDomain, type ProductInput } from "./products";
+import { createPackage as createPackageDomain, createProduct as createProductDomain, deletePackage as deletePackageDomain, deleteProduct as deleteProductDomain, getProductReadiness, listManagerProducts, moveProduct as moveProductDomain, reorderPackages as reorderPackagesDomain, setDefaultPackage as setDefaultPackageDomain, setProductActive, updatePackage as updatePackageDomain, updateProduct as updateProductDomain, reorderProducts as reorderProductsDomain, type ProductInput } from "./products";
 import { searchManagerProducts } from "./admin-search";
 type PackageInput = Parameters<typeof createPackageDomain>[2];
 
@@ -75,6 +75,12 @@ export async function reorderProducts(database: Database, context: AdminActionCo
   const actor = actorName(context);
   if (context.shop.id !== env().SHOP_ID) throw new Error("Admin action shop is not active");
   return reorderProductsDomain(database, productIds, actor);
+}
+
+export async function moveAdminProduct(database: Database, context: AdminActionContext, productId: string, direction: "up" | "down") {
+  const actor = actorName(context);
+  if (context.shop.id !== env().SHOP_ID) throw new Error("Admin action shop is not active");
+  return moveProductDomain(database, productId, direction, actor);
 }
 
 export async function createAdminPackage(database: Database, context: AdminActionContext, productId: string, input: PackageInput) {

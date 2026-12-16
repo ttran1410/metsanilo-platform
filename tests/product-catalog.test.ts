@@ -7,7 +7,7 @@ import { eq } from "drizzle-orm";
 import { createClient } from "@libsql/client";
 import { createDatabaseConnection, type Database } from "@/db/client";
 import { auditEntries, availability, harvestSeasons, orders, packages, products, shops } from "@/db/schema";
-import { createPackage as createPackageDomain, createProduct as createProductDomain, deletePackage, getProductReadiness, listManagerProducts, reorderPackages, reorderProducts as reorderProductsDomain, setDefaultPackage, setProductActive as setProductActiveDomain, updatePackage, updateProduct as updateProductDomain } from "@/domain/products";
+import { createPackage as createPackageDomain, createProduct as createProductDomain, deletePackage, getProductReadiness, listManagerProducts, moveProduct as moveProductDomain, reorderPackages, reorderProducts as reorderProductsDomain, setDefaultPackage, setProductActive as setProductActiveDomain, updatePackage, updateProduct as updateProductDomain } from "@/domain/products";
 import { archiveProduct, createAdminProduct } from "@/domain/admin-products-actions";
 import { searchManagerProducts } from "@/domain/admin-search";
 import { getPublicCatalog, updateAvailability } from "@/domain/availability";
@@ -116,7 +116,7 @@ describe("Product Catalog Reordering & Archiving", () => {
         { labelFi: "Two", labelEn: "Two", volumeMl: 2000, priceCents: 2000, active: true },
       ],
     });
-    const second = await createProduct(database, {
+    await createProduct(database, {
       ...productInput("AUDIT_FAILURE_B", "2099-06-01", "2099-08-31"),
       packages: [{ labelFi: "One", labelEn: "One", volumeMl: 1000, priceCents: 1000, active: true }],
     });
@@ -129,7 +129,10 @@ describe("Product Catalog Reordering & Archiving", () => {
 
       const operations: Record<string, () => Promise<unknown>> = {
         "product.archived": () => setProductActive(database, first.product.id, false),
-        "product.reordered": () => reorderProducts(database, [second.product.id, first.product.id]),
+        "product.reordered": async () => {
+          const orderedProducts = await listManagerProducts(database);
+          return moveProductDomain(database, orderedProducts[1].product.id, "up", TEST_ACTOR);
+        },
         "package.created": () => createPackageDomain(database, first.product.id, {
           labelFi: "Three", labelEn: "Three", volumeMl: 3000, priceCents: 3000, active: true, isDefault: true,
         }, TEST_ACTOR),
@@ -463,6 +466,44 @@ describe("Product Catalog Reordering & Archiving", () => {
     expect(publicCatalog).not.toBeNull();
     const publicProducts = publicCatalog!.rows.map((r) => r.product.id);
     expect(publicProducts[0]).toBe(p2.product.id);
+  });
+
+  it("moves a product within the complete shop order and treats the boundaries as no-ops", async () => {
+    const create = (code: string, nameFi: string) => createProduct(database, {
+      ...productInput(code, "2099-06-01", "2099-08-31"),
+      nameFi,
+      nameEn: nameFi,
+      packages: [{ labelFi: "Box", labelEn: "Box", volumeMl: 1000, priceCents: 1000, active: true }],
+    });
+    const alpha = await create("MOVE_ALPHA", "Alpha");
+    const bravo = await create("MOVE_BRAVO", "Bravo");
+    const charlie = await create("MOVE_CHARLIE", "Charlie");
+    const delta = await create("MOVE_DELTA", "Delta");
+
+    const moveResult = await moveProductDomain(database, charlie.product.id, "up", TEST_ACTOR);
+
+    expect(moveResult).toEqual({ productId: charlie.product.id, moved: true });
+    expect((await listManagerProducts(database)).map((row) => row.product.id)).toEqual([
+      alpha.product.id,
+      charlie.product.id,
+      bravo.product.id,
+      delta.product.id,
+    ]);
+
+    const boundaryResult = await moveProductDomain(database, alpha.product.id, "up", TEST_ACTOR);
+    expect(boundaryResult).toEqual({ productId: alpha.product.id, moved: false });
+    await expect(moveProductDomain(database, "missing-product", "down", TEST_ACTOR)).rejects.toMatchObject({
+      code: "NOT_FOUND",
+      status: 404,
+    });
+
+    const reorderAudit = (await database.select().from(auditEntries).where(eq(auditEntries.action, "product.reordered")))[0];
+    expect(JSON.parse(reorderAudit.detailsJson)).toEqual({
+      productId: charlie.product.id,
+      direction: "up",
+      fromPosition: 2,
+      toPosition: 1,
+    });
   });
 
   it("archives and un-archives products correctly", async () => {

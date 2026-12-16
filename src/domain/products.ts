@@ -338,6 +338,37 @@ export async function reorderProducts(database: Database, productIds: string[], 
   return listManagerProducts(database);
 }
 
+export async function moveProduct(database: Database, productId: string, direction: "up" | "down", actor: string) {
+  const shopId = env().SHOP_ID;
+  return database.transaction(async (tx) => {
+    const orderedProducts = await tx.select({ id: products.id }).from(products)
+      .where(eq(products.shopId, shopId))
+      .orderBy(asc(products.sortOrder), asc(products.nameFi));
+    const fromIndex = orderedProducts.findIndex((product) => product.id === productId);
+    if (fromIndex === -1) throw new DomainError("NOT_FOUND", "Product not found", 404);
+
+    const toIndex = fromIndex + (direction === "up" ? -1 : 1);
+    if (toIndex < 0 || toIndex >= orderedProducts.length) return { productId, moved: false };
+
+    const nextOrder = [...orderedProducts];
+    [nextOrder[fromIndex], nextOrder[toIndex]] = [nextOrder[toIndex], nextOrder[fromIndex]];
+    for (const [index, product] of nextOrder.entries()) {
+      await tx.update(products).set({ sortOrder: index }).where(and(eq(products.id, product.id), eq(products.shopId, shopId)));
+    }
+    await tx.insert(auditEntries).values({
+      id: randomUUID(),
+      shopId,
+      actor,
+      action: "product.reordered",
+      entityType: "shop",
+      entityId: shopId,
+      detailsJson: JSON.stringify({ productId, direction, fromPosition: fromIndex, toPosition: toIndex }),
+      createdAt: new Date().toISOString(),
+    });
+    return { productId, moved: true };
+  });
+}
+
 export async function reorderPackages(database: Database, productId: string, packageIds: string[], actor: string) {
   const shopId = env().SHOP_ID;
   const existing = await database.select({ id: packages.id }).from(packages).where(and(eq(packages.productId, productId), eq(packages.shopId, shopId)));
