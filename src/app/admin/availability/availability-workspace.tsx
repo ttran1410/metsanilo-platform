@@ -6,6 +6,7 @@ import { parseAvailabilityUrlState, serializeAvailabilityUrlState } from "./url-
 import { useRouter } from "next/navigation";
 import { CalendarRange, ChevronLeft, ChevronRight, Eye, Info, LoaderCircle, LockKeyhole, Minus, Pencil, Plus, UnlockKeyhole } from "lucide-react";
 import { calculateCapacityAdjustment } from "@/domain/capacity";
+import { getStartOfMonth, getStartOfWeek } from "@/domain/availability-calendar";
 import type { AvailabilityWorkspace } from "@/domain/availability";
 import { AdminNotice, AdminPageHeader, AdminStatusBadge } from "../presentation";
 import { AdminPagination } from "../ui/admin-pagination";
@@ -17,7 +18,7 @@ import { useCutoffActionController } from "./actions/use-cutoff-action-controlle
 import { useFreezeActionController } from "./actions/use-freeze-action-controller";
 import { useSaveAvailabilityActionController } from "./actions/use-save-availability-action-controller";
 import { CapacityEditorDialog } from "./dialogs/capacity-editor-dialog";
-import { createAvailabilityFilterHandlers, invalidateAvailabilityQueries, useAvailabilityQueryController } from "./query/use-availability-query-controller";
+import { clampTablePage, createAvailabilityFilterHandlers, daysForView, invalidateAvailabilityQueries, useAvailabilityQueryController } from "./query/use-availability-query-controller";
 import { filterInspectorOrdersForProduct, resolveInspectedAvailabilityRow, type AvailabilityInspectorSelection } from "./inspector-selection";
 
 type Workspace = AvailabilityWorkspace;
@@ -54,25 +55,6 @@ function addMonths(dateStr: string, months: number): string {
   d.setUTCMonth(d.getUTCMonth() + months);
   d.setUTCDate(1);
   return d.toISOString().slice(0, 10);
-}
-
-function getStartOfWeek(dateStr: string): string {
-  const d = new Date(`${dateStr}T12:00:00Z`);
-  const day = d.getUTCDay();
-  const diffToMonday = day === 0 ? -6 : 1 - day;
-  d.setUTCDate(d.getUTCDate() + diffToMonday);
-  return d.toISOString().slice(0, 10);
-}
-
-function getStartOfMonth(dateStr: string): string {
-  const d = new Date(`${dateStr}T12:00:00Z`);
-  d.setUTCDate(1);
-  return d.toISOString().slice(0, 10);
-}
-
-function getDaysInMonth(dateStr: string): number {
-  const d = new Date(`${dateStr}T12:00:00Z`);
-  return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate();
 }
 
 function todayStr() {
@@ -131,36 +113,24 @@ export function AvailabilityWorkspace({
   const selectedSeasons = selectedProduct?.seasons ?? [];
 
   function handleNavigate(direction: -1 | 1) {
-    if (viewMode === "WEEK") {
-      const nextStart = addDays(currentStartDate, direction * 7);
-      setCurrentStartDate(nextStart);
-      void fetchWorkspaceForDates(nextStart, 7);
-    } else if (viewMode === "MONTH") {
-      const nextStart = addMonths(currentStartDate, direction);
-      setCurrentStartDate(nextStart);
-      const daysCount = getDaysInMonth(nextStart);
-      void fetchWorkspaceForDates(nextStart, daysCount);
-    } else {
-      const nextStart = addDays(currentStartDate, direction * 30);
-      setCurrentStartDate(nextStart);
-      void fetchWorkspaceForDates(nextStart, 30);
-    }
+    const nextStart = viewMode === "WEEK"
+      ? addDays(currentStartDate, direction * 7)
+      : viewMode === "MONTH"
+        ? addMonths(currentStartDate, direction)
+        : addDays(currentStartDate, direction * 30);
+    setCurrentStartDate(nextStart);
+    void fetchWorkspaceForDates(nextStart, daysForView(viewMode, nextStart));
   }
 
   function handleViewModeChange(mode: ViewMode) {
     setViewMode(mode);
-    if (mode === "WEEK") {
-      const monday = getStartOfWeek(currentStartDate);
-      setCurrentStartDate(monday);
-      void fetchWorkspaceForDates(monday, 7);
-    } else if (mode === "MONTH") {
-      const monthStart = getStartOfMonth(currentStartDate);
-      setCurrentStartDate(monthStart);
-      const daysCount = getDaysInMonth(monthStart);
-      void fetchWorkspaceForDates(monthStart, daysCount);
-    } else {
-      void fetchWorkspaceForDates(currentStartDate, 30);
-    }
+    const nextStart = mode === "WEEK"
+      ? getStartOfWeek(currentStartDate)
+      : mode === "MONTH"
+        ? getStartOfMonth(currentStartDate)
+        : currentStartDate;
+    if (nextStart !== currentStartDate) setCurrentStartDate(nextStart);
+    void fetchWorkspaceForDates(nextStart, daysForView(mode, nextStart));
   }
 
   // Pagination state for Dense Table view
@@ -185,9 +155,11 @@ export function AvailabilityWorkspace({
     });
   }, [workspace.rows, productFilter, seasonFilter]);
 
+  const effectiveTablePage = clampTablePage(tablePage, rows.length, tableLimit);
+
   const paginatedRows = useMemo(() => {
-    return rows.slice((tablePage - 1) * tableLimit, tablePage * tableLimit);
-  }, [rows, tablePage, tableLimit]);
+    return rows.slice((effectiveTablePage - 1) * tableLimit, effectiveTablePage * tableLimit);
+  }, [rows, effectiveTablePage, tableLimit]);
 
   function editableRow(dayRows: AvailabilityRow[]) {
     return dayRows.find((row) => row.availability.capacityMl > 0 || row.availability.reservedMl > 0) ?? dayRows[0];
@@ -758,7 +730,7 @@ export function AvailabilityWorkspace({
           </table>
 
           <AdminPagination
-            page={tablePage}
+            page={effectiveTablePage}
             limit={tableLimit}
             total={rows.length}
             onPageChange={setTablePage}

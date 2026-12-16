@@ -11,8 +11,10 @@ import {
   selectAvailabilityRowForSeason,
 } from "./availability-resolver";
 import { AVAILABILITY_PLAN_LIMITS } from "./availability-plan-limits";
+import { getDaysInMonth, getStartOfMonth, getStartOfWeek } from "./availability-calendar";
 export { calculateCapacityAdjustment } from "./capacity";
 export { AVAILABILITY_PLAN_LIMITS } from "./availability-plan-limits";
+export { getDaysInMonth, getStartOfMonth, getStartOfWeek };
 
 const datePattern = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -69,25 +71,6 @@ function addMonths(value: string): string | null {
   const lastDay = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + 1, 0)).getUTCDate();
   date.setUTCDate(Math.min(day, lastDay));
   return date.toISOString().slice(0, 10);
-}
-
-export function getStartOfWeek(dateStr: string): string {
-  const d = new Date(`${dateStr}T12:00:00Z`);
-  const day = d.getUTCDay();
-  const diffToMonday = day === 0 ? -6 : 1 - day;
-  d.setUTCDate(d.getUTCDate() + diffToMonday);
-  return d.toISOString().slice(0, 10);
-}
-
-export function getStartOfMonth(dateStr: string): string {
-  const d = new Date(`${dateStr}T12:00:00Z`);
-  d.setUTCDate(1);
-  return d.toISOString().slice(0, 10);
-}
-
-export function getDaysInMonth(dateStr: string): number {
-  const d = new Date(`${dateStr}T12:00:00Z`);
-  return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate();
 }
 
 function planDates(input: { frequency: PlanFrequency; startDate: string; endDate: string; dates?: string[] }) {
