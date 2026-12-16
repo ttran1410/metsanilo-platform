@@ -6,6 +6,7 @@ import type { ProductRow } from "../products-workspace";
 type ProductActionControllerOptions = {
   productsList: ProductRow[];
   selectedRow: ProductRow | undefined;
+  canEditProducts: boolean;
   setProductsList: React.Dispatch<React.SetStateAction<ProductRow[]>>;
   setActive: (active: boolean) => void;
   selectProduct: (row: ProductRow) => void;
@@ -16,6 +17,7 @@ type ProductActionControllerOptions = {
 export function useProductActionController({
   productsList,
   selectedRow,
+  canEditProducts,
   setProductsList,
   setActive,
   selectProduct,
@@ -51,6 +53,11 @@ export function useProductActionController({
     const result = await deleteProduct(selectedRow.product.id);
     if (!result.ok) {
       if (result.code === "PRODUCT_IN_USE" || result.status === 409) {
+        if (!canEditProducts) {
+          return setError(result.code === "PRODUCT_IN_USE"
+            ? "Product has historical orders and cannot be deleted. Product edit permission is required to archive it instead."
+            : result.message ?? "Could not delete product.");
+        }
         const archiveResult = await archiveProduct(selectedRow.product.id);
         if (archiveResult.ok) {
           setActive(false);

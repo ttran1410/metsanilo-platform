@@ -42,6 +42,9 @@ import { DELETE as deleteOrder } from "@/app/api/admin/orders/[id]/route";
 import { PATCH as updateFulfillmentMember } from "@/app/api/admin/fulfillment-locations/[id]/route";
 import { PUT as updatePaymentMember } from "@/app/api/admin/payment-methods/[method]/route";
 import { PATCH as updatePackageMember } from "@/app/api/admin/packages/[id]/route";
+import { PATCH as reorderProductPackages } from "@/app/api/admin/products/[id]/packages/route";
+import { DELETE as deleteProduct } from "@/app/api/admin/products/[id]/route";
+import { PATCH as updateMedia } from "@/app/api/admin/media/[id]/route";
 import { DELETE as deleteThemeDraft } from "@/app/api/admin/storefront-theme/drafts/[draftId]/route";
 import { GET as getUserSessions, DELETE as revokeUserSessions } from "@/app/api/admin/users/[id]/sessions/route";
 
@@ -81,6 +84,30 @@ describe("admin route permission contract", () => {
       expect(response.headers.get("content-type")).toContain("application/json");
       expect(await response.json()).toMatchObject({ code: "FORBIDDEN", correlationId: expect.any(String) });
     }
+  });
+
+  it("does not let product-write grant package, media, or product-delete mutations", async () => {
+    hasUserPermission.mockImplementation(async (_database, _actor, permission) => permission === "catalog.product.write");
+
+    const responses = await Promise.all([
+      reorderProductPackages(
+        new Request("http://localhost/api/admin/products/p1/packages", { method: "PATCH", body: JSON.stringify({ packageIds: [] }) }),
+        { params: Promise.resolve({ id: "p1" }) },
+      ),
+      updateMedia(
+        new Request("http://localhost/api/admin/media/m1", { method: "PATCH", body: JSON.stringify({}) }),
+        { params: Promise.resolve({ id: "m1" }) },
+      ),
+      deleteProduct(
+        new Request("http://localhost/api/admin/products/p1", { method: "DELETE" }),
+        { params: Promise.resolve({ id: "p1" }) },
+      ),
+    ]);
+
+    expect(responses.map((response) => response.status)).toEqual([403, 403, 403]);
+    expect(hasUserPermission.mock.calls.map(([, , permission]) => permission)).toEqual(
+      expect.arrayContaining(["catalog.package.write", "media.write", "catalog.product.delete"]),
+    );
   });
 
   it.each([

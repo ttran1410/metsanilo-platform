@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react";
 import { useState } from "react";
 import { ProductModule } from "../products/products-module";
+import type { ProductWorkspaceCapabilities } from "../products/product-workspace-capabilities";
 import { AdminEmptyState, AdminNotice, AdminPageHeader } from "../presentation";
 import type { packages, products } from "@/db/schema";
 
@@ -8,15 +9,32 @@ const product: typeof products.$inferSelect = { id: "story-product", shopId: "st
 const productPackage: typeof packages.$inferSelect = { id: "story-package", shopId: "story-shop", productId: product.id, labelFi: "1 litra", labelEn: "1 litre", volumeMl: 1000, priceCents: 4800, active: true, sortOrder: 0, isDefault: true };
 const initialProducts = [{ product, packages: [productPackage], media: [{ id: "story-media", url: "/metsanilo-leaf.svg", altFi: "Metsamustikka", altEn: "Wild blueberry", isPrimary: true }] }];
 
-function CatalogStory({ canManageProducts = true }: { canManageProducts?: boolean }) {
-  return <ProductModule initialProducts={initialProducts} canManageProducts={canManageProducts} />;
+function CatalogStory({
+  canEditProducts = true,
+  canDeleteProducts = true,
+  canManagePackages = true,
+  canManageMedia = true,
+  canManageSeasons = true,
+}: Partial<ProductWorkspaceCapabilities>) {
+  return <ProductModule initialProducts={initialProducts} canEditProducts={canEditProducts} canDeleteProducts={canDeleteProducts} canManagePackages={canManagePackages} canManageMedia={canManageMedia} canManageSeasons={canManageSeasons} />;
 }
 
-const meta = { title: "Admin / Catalog", component: CatalogStory, parameters: { layout: "fullscreen" }, argTypes: { canManageProducts: { control: "boolean" } } } satisfies Meta<typeof CatalogStory>;
+const meta = {
+  title: "Admin / Catalog",
+  component: CatalogStory,
+  parameters: { layout: "fullscreen" },
+  argTypes: {
+    canEditProducts: { control: "boolean" },
+    canDeleteProducts: { control: "boolean" },
+    canManagePackages: { control: "boolean" },
+    canManageMedia: { control: "boolean" },
+    canManageSeasons: { control: "boolean" },
+  },
+} satisfies Meta<typeof CatalogStory>;
 export default meta;
 type Story = StoryObj<typeof meta>;
-export const MasterDetail: Story = { args: { canManageProducts: true } };
-export const ReadOnly: Story = { args: { canManageProducts: false } };
+export const MasterDetail: Story = { args: { canEditProducts: true, canDeleteProducts: true, canManagePackages: true, canManageMedia: true, canManageSeasons: true } };
+export const ReadOnly: Story = { args: { canEditProducts: false, canDeleteProducts: false, canManagePackages: false, canManageMedia: false, canManageSeasons: false } };
 
 function ProductWorkflowDemo({ state }: { state: "readiness" | "pricing" | "archive" | "conflict" }) {
   const [archived, setArchived] = useState(false);
