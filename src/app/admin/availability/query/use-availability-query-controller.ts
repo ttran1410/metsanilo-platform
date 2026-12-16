@@ -8,7 +8,8 @@ type AvailabilityQuery = AvailabilityData;
 
 const queryCache = new Map<string, Promise<{ ok: boolean; data?: AvailabilityQuery }>>();
 
-export function fetchAvailabilityQuery(path: string) {
+export function fetchAvailabilityQuery(path: string, forceFresh = false) {
+  if (forceFresh) queryCache.delete(path);
   const cached = queryCache.get(path);
   if (cached) return cached;
   const promise = fetch(path)
@@ -57,7 +58,7 @@ export function useAvailabilityQueryController({
   const requestIdRef = useRef(0);
   const initialLoadStartedRef = useRef(false);
 
-  const fetchWorkspaceForDates = useCallback(async (start: string, days = daysForView(viewMode, start), requestedProductId = productFilter, requestedSeasonId = seasonFilter) => {
+  const fetchWorkspaceForDates = useCallback(async (start: string, days = daysForView(viewMode, start), requestedProductId = productFilter, requestedSeasonId = seasonFilter, options: { forceFresh?: boolean } = {}) => {
     const requestId = ++requestIdRef.current;
     setWorkspaceLoading(true);
     try {
@@ -67,7 +68,7 @@ export function useAvailabilityQueryController({
         productId: requestedProductId,
         ...(requestedSeasonId !== "ALL" ? { seasonId: requestedSeasonId } : {}),
       });
-      const result = await fetchAvailabilityQuery(`/api/admin/availability?${query}`);
+      const result = await fetchAvailabilityQuery(`/api/admin/availability?${query}`, options.forceFresh);
       if (requestId !== requestIdRef.current) return;
       if (result.ok && result.data) setWorkspace(result.data);
     } catch {
@@ -77,11 +78,23 @@ export function useAvailabilityQueryController({
     }
   }, [onError, productFilter, seasonFilter, viewMode]);
 
+  const refreshWorkspaceForDates = useCallback((
+    start: string,
+    days = daysForView(viewMode, start),
+    requestedProductId = productFilter,
+    requestedSeasonId = seasonFilter,
+  ) => fetchWorkspaceForDates(start, days, requestedProductId, requestedSeasonId, { forceFresh: true }), [
+    fetchWorkspaceForDates,
+    productFilter,
+    seasonFilter,
+    viewMode,
+  ]);
+
   useEffect(() => {
     if (!loadInitialFromApi || initialLoadStartedRef.current) return;
     initialLoadStartedRef.current = true;
     queueMicrotask(() => void fetchWorkspaceForDates(currentStartDate));
   }, [currentStartDate, fetchWorkspaceForDates, loadInitialFromApi]);
 
-  return { workspace, workspaceLoading, fetchWorkspaceForDates };
+  return { workspace, workspaceLoading, fetchWorkspaceForDates, refreshWorkspaceForDates };
 }
