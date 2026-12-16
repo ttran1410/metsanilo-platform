@@ -58,9 +58,9 @@ export function useAvailabilityQueryController({
   const requestIdRef = useRef(0);
   const initialLoadStartedRef = useRef(false);
 
-  const fetchWorkspaceForDates = useCallback(async (start: string, days = daysForView(viewMode, start), requestedProductId = productFilter, requestedSeasonId = seasonFilter, options: { forceFresh?: boolean } = {}) => {
+  const fetchWorkspaceForDates = useCallback(async (start: string, days = daysForView(viewMode, start), requestedProductId = productFilter, requestedSeasonId = seasonFilter, options: { forceFresh?: boolean; showLoading?: boolean } = {}) => {
     const requestId = ++requestIdRef.current;
-    setWorkspaceLoading(true);
+    setWorkspaceLoading(options.showLoading ?? true);
     try {
       const query = new URLSearchParams({
         startDate: start,
@@ -83,7 +83,7 @@ export function useAvailabilityQueryController({
     days = daysForView(viewMode, start),
     requestedProductId = productFilter,
     requestedSeasonId = seasonFilter,
-  ) => fetchWorkspaceForDates(start, days, requestedProductId, requestedSeasonId, { forceFresh: true }), [
+  ) => fetchWorkspaceForDates(start, days, requestedProductId, requestedSeasonId, { forceFresh: true, showLoading: false }), [
     fetchWorkspaceForDates,
     productFilter,
     seasonFilter,
