@@ -66,8 +66,7 @@ function validatePackage(input: PackageInput) {
   };
 }
 
-export async function listManagerProducts(database: Database, productIds?: string[]) {
-  const shopId = env().SHOP_ID;
+export async function listManagerProducts(database: Database, productIds?: string[], shopId: string = env().SHOP_ID) {
   const rows = await database.select({ product: products, package: packages }).from(products)
     .leftJoin(packages, and(eq(packages.productId, products.id), eq(packages.shopId, products.shopId)))
     .where(and(eq(products.shopId, shopId), productIds?.length ? inArray(products.id, productIds) : undefined)).orderBy(asc(products.sortOrder), asc(products.nameFi), asc(packages.sortOrder), asc(packages.volumeMl));

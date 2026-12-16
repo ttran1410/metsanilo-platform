@@ -5,7 +5,7 @@ import { AdminSearchField } from "../ui/admin-search-field";
 export type ProductFilterOption = {
   key: "all" | "in_season" | "upcoming" | "archived";
   label: string;
-  count: number;
+  count: number | null;
   tone: string;
 };
 
@@ -15,12 +15,14 @@ export function ProductQueryToolbar({
   filterStatus,
   onFilterChange,
   options,
+  countStatus,
 }: {
   query: string;
   onQueryChange: (query: string) => void;
   filterStatus: ProductFilterOption["key"];
   onFilterChange: (status: ProductFilterOption["key"]) => void;
   options: ProductFilterOption[];
+  countStatus: "loading" | "ready" | "error";
 }) {
   return (
     <div className="flex flex-wrap items-center gap-2 flex-1 max-w-lg">
@@ -42,7 +44,7 @@ export function ProductQueryToolbar({
             onClick={() => onFilterChange(option.key)}
           >
             <span className={`admin-status-dot is-${option.tone}`} aria-hidden="true" />
-            {option.label} <span className="admin-filter-count">{option.count}</span>
+            {option.label} <span className="admin-filter-count">{option.count ?? (countStatus === "loading" ? "…" : "—")}</span>
           </button>
         ))}
       </div>
