@@ -37,7 +37,7 @@ export function selectAvailabilityRowForSeason<T extends { seasonId: string | nu
   if (legacyRows.length > 1) {
     throw new DomainError("AMBIGUOUS_AVAILABILITY", "Multiple legacy availability rows exist for the selected date", 409);
   }
-  return legacyRows[0] ?? rows[0];
+  return legacyRows[0];
 }
 
 export async function resolveSeasonForAvailability(

@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { migrate } from "drizzle-orm/libsql/migrator";
+import { eq } from "drizzle-orm";
 import { createDatabaseConnection, type Database } from "@/db/client";
 import { availability, harvestSeasons, shops } from "@/db/schema";
 import { createProduct, getProductReadiness, listManagerProducts, reorderProducts, setProductActive } from "@/domain/products";
@@ -299,6 +300,169 @@ describe("Product Catalog Reordering & Archiving", () => {
       capacityMl: 8000,
       reservedMl: 1000,
     });
+  });
+
+  it("omits ambiguous overlapping-season dates without failing the public catalog", async () => {
+    const product = await createProduct(database, {
+      code: "OVERLAPPING_SEASONS",
+      slug: "overlapping-seasons",
+      nameFi: "Päällekkäinen",
+      nameEn: "Overlapping",
+      descriptionFi: "",
+      descriptionEn: "",
+      availableFrom: "2099-06-01",
+      availableThrough: "2099-08-31",
+      active: true,
+      showOnHomepage: true,
+      showOnReserve: true,
+      packages: [{ labelFi: "5L", labelEn: "5L", volumeMl: 5000, priceCents: 4000, active: true }],
+    });
+    const other = await createProduct(database, {
+      code: "OTHER_AVAILABILITY",
+      slug: "other-availability",
+      nameFi: "Muu",
+      nameEn: "Other",
+      descriptionFi: "",
+      descriptionEn: "",
+      availableFrom: "2099-06-01",
+      availableThrough: "2099-08-31",
+      active: true,
+      showOnHomepage: true,
+      showOnReserve: true,
+      packages: [{ labelFi: "5L", labelEn: "5L", volumeMl: 5000, priceCents: 4000, active: true }],
+    });
+    const now = new Date().toISOString();
+    await database.insert(harvestSeasons).values([
+      {
+        id: "overlap-season-one",
+        shopId: "shop-default",
+        productId: product.product.id,
+        nameFi: "Kesä 1",
+        nameEn: "Summer 1",
+        startDate: "2099-06-01",
+        endDate: "2099-08-31",
+        status: "UPCOMING",
+        targetVolumeMl: 10000,
+        notes: null,
+        createdAt: now,
+        updatedAt: now,
+      },
+      {
+        id: "overlap-season-two",
+        shopId: "shop-default",
+        productId: product.product.id,
+        nameFi: "Kesä 2",
+        nameEn: "Summer 2",
+        startDate: "2099-06-01",
+        endDate: "2099-08-31",
+        status: "ACTIVE",
+        targetVolumeMl: 10000,
+        notes: null,
+        createdAt: now,
+        updatedAt: now,
+      },
+    ]);
+    await database.insert(availability).values([
+      {
+        id: "overlap-row",
+        shopId: "shop-default",
+        productId: product.product.id,
+        seasonId: "overlap-season-one",
+        businessDate: "2099-06-15",
+        capacityMl: 10000,
+        reservedMl: 0,
+        acceptsOrders: true,
+        manualSoldOut: false,
+        version: 1,
+        updatedAt: now,
+      },
+      {
+        id: "other-row",
+        shopId: "shop-default",
+        productId: other.product.id,
+        seasonId: null,
+        businessDate: "2099-06-16",
+        capacityMl: 7000,
+        reservedMl: 0,
+        acceptsOrders: true,
+        manualSoldOut: false,
+        version: 1,
+        updatedAt: now,
+      },
+    ]);
+
+    const publicCatalog = await getPublicCatalog(database);
+    expect(publicCatalog).not.toBeNull();
+    const ambiguousRows = publicCatalog!.rows.filter(
+      (row) => row.product.id === product.product.id && row.availability?.businessDate === "2099-06-15",
+    );
+    expect(ambiguousRows).toHaveLength(0);
+    const productRows = publicCatalog!.rows.filter((row) => row.product.id === product.product.id);
+    expect(productRows).toHaveLength(1);
+    expect(productRows[0].availability).toBeNull();
+    const otherRow = publicCatalog!.rows.find(
+      (row) => row.product.id === other.product.id && row.availability?.businessDate === "2099-06-16",
+    );
+    expect(otherRow?.availability).toMatchObject({ id: "other-row", capacityMl: 7000 });
+  });
+
+  it("hides seasonal availability that no longer falls inside its season window", async () => {
+    const product = await createProduct(database, {
+      code: "EXPIRED_SEASON_WINDOW",
+      slug: "expired-season-window",
+      nameFi: "Vanhentunut",
+      nameEn: "Expired window",
+      descriptionFi: "",
+      descriptionEn: "",
+      availableFrom: "2099-06-01",
+      availableThrough: "2099-08-31",
+      active: true,
+      showOnHomepage: true,
+      showOnReserve: true,
+      packages: [{ labelFi: "5L", labelEn: "5L", volumeMl: 5000, priceCents: 4000, active: true }],
+    });
+    const now = new Date().toISOString();
+    await database.insert(harvestSeasons).values({
+      id: "shortened-season",
+      shopId: "shop-default",
+      productId: product.product.id,
+      nameFi: "Lyhennetty",
+      nameEn: "Shortened",
+      startDate: "2099-06-01",
+      endDate: "2099-08-31",
+      status: "UPCOMING",
+      targetVolumeMl: 10000,
+      notes: null,
+      createdAt: now,
+      updatedAt: now,
+    });
+    await database.insert(availability).values({
+      id: "outside-season-row",
+      shopId: "shop-default",
+      productId: product.product.id,
+      seasonId: "shortened-season",
+      businessDate: "2099-07-15",
+      capacityMl: 12000,
+      reservedMl: 0,
+      acceptsOrders: true,
+      manualSoldOut: false,
+      version: 1,
+      updatedAt: now,
+    });
+    await database
+      .update(harvestSeasons)
+      .set({ endDate: "2099-06-30" })
+      .where(eq(harvestSeasons.id, "shortened-season"));
+
+    const publicCatalog = await getPublicCatalog(database);
+    expect(publicCatalog).not.toBeNull();
+    const dateRows = publicCatalog!.rows.filter(
+      (row) => row.product.id === product.product.id && row.availability?.businessDate === "2099-07-15",
+    );
+    expect(dateRows).toHaveLength(0);
+    const productRows = publicCatalog!.rows.filter((row) => row.product.id === product.product.id);
+    expect(productRows).toHaveLength(1);
+    expect(productRows[0].availability).toBeNull();
   });
 
   it("reports product readiness blockers and becomes ready with season capacity", async () => {

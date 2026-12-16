@@ -176,26 +176,50 @@ export async function getPublicCatalog(database: Database) {
   }
   const selectedAvailabilityIds = new Map<string, string>();
   for (const [key, group] of availabilityGroups) {
-    const resolvedSeason = resolveSeasonForAvailabilityFromRows(seasonsByProduct.get(group.productId) ?? [], {
-      productId: group.productId,
-      businessDate: group.businessDate,
-    });
-    const selected = selectAvailabilityRowForSeason([...group.rows.values()], resolvedSeason);
-    if (selected) selectedAvailabilityIds.set(key, selected.id);
+    try {
+      const resolvedSeason = resolveSeasonForAvailabilityFromRows(seasonsByProduct.get(group.productId) ?? [], {
+        productId: group.productId,
+        businessDate: group.businessDate,
+      });
+      const selected = selectAvailabilityRowForSeason([...group.rows.values()], resolvedSeason);
+      if (selected) selectedAvailabilityIds.set(key, selected.id);
+    } catch (error) {
+      if (!(error instanceof DomainError) || !["SEASON_MISMATCH", "AMBIGUOUS_AVAILABILITY"].includes(error.code)) throw error;
+    }
   }
   const localTime = new Intl.DateTimeFormat("en-GB", { timeZone: shop.timezone, hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date());
   const cutoffActive = shop.sameDayCutoffEnabled && localTime >= shop.sameDayCutoffTime;
-  const publicRows = rows
-    .filter((row) => {
-      if (!row.availability) return true;
-      const key = `${row.product.id}:${row.availability.businessDate}`;
-      return selectedAvailabilityIds.get(key) === row.availability.id;
-    })
-    .map((row) => row.availability && row.availability.businessDate === today && cutoffActive && row.availability.cutoffOverride !== "OPEN"
-      ? { ...row, availability: { ...row.availability, acceptsOrders: false } }
-      : row);
+  const keptProductPackages = new Set<string>();
+  for (const row of rows) {
+    if (!row.availability) continue;
+    const key = `${row.product.id}:${row.availability.businessDate}`;
+    if (selectedAvailabilityIds.get(key) === row.availability.id) {
+      keptProductPackages.add(`${row.product.id}:${row.package.id}`);
+    }
+  }
+  const placeholderProductPackages = new Set<string>();
+  const publicRows = [];
+  for (const row of rows) {
+    const productPackageKey = `${row.product.id}:${row.package.id}`;
+    if (!row.availability) {
+      publicRows.push(row);
+      continue;
+    }
+    const key = `${row.product.id}:${row.availability.businessDate}`;
+    if (selectedAvailabilityIds.get(key) === row.availability.id) {
+      publicRows.push(row);
+      continue;
+    }
+    if (!keptProductPackages.has(productPackageKey) && !placeholderProductPackages.has(productPackageKey)) {
+      placeholderProductPackages.add(productPackageKey);
+      publicRows.push({ ...row, availability: null });
+    }
+  }
+  const adjustedPublicRows = publicRows.map((row) => row.availability && row.availability.businessDate === today && cutoffActive && row.availability.cutoffOverride !== "OPEN"
+    ? { ...row, availability: { ...row.availability, acceptsOrders: false } }
+    : row);
   const media = await database.select({ attachment: mediaAttachments, asset: mediaAssets }).from(mediaAttachments).innerJoin(mediaAssets, eq(mediaAssets.id, mediaAttachments.assetId)).where(and(eq(mediaAttachments.shopId, SHOP_ID), eq(mediaAssets.active, true))).orderBy(asc(mediaAttachments.sortOrder));
-  return { shop, rows: publicRows, media: media.map((row) => ({ ...row.asset, productId: row.attachment.productId, sortOrder: row.attachment.sortOrder, isPrimary: row.attachment.isPrimary })) };
+  return { shop, rows: adjustedPublicRows, media: media.map((row) => ({ ...row.asset, productId: row.attachment.productId, sortOrder: row.attachment.sortOrder, isPrimary: row.attachment.isPrimary })) };
 }
 
 export async function listManagerAvailability(database: Database) {
