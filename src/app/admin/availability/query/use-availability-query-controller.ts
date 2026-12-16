@@ -6,24 +6,25 @@ import type { AvailabilityWorkspace as AvailabilityData } from "@/domain/availab
 type ViewMode = "WEEK" | "MONTH" | "TABLE";
 type AvailabilityQuery = AvailabilityData;
 
-const queryCache = new Map<string, { startedAt: number; promise: Promise<{ ok: boolean; data?: AvailabilityQuery }> }>();
+const queryCache = new Map<string, Promise<{ ok: boolean; data?: AvailabilityQuery }>>();
 
-function fetchAvailabilityQuery(path: string) {
-  const now = Date.now();
+export function fetchAvailabilityQuery(path: string) {
   const cached = queryCache.get(path);
-  if (cached && now - cached.startedAt < 2_000) return cached.promise;
+  if (cached) return cached;
   const promise = fetch(path)
     .then(async (response) => {
       const body = await response.json();
       return { ok: response.ok, data: body.data as AvailabilityQuery | undefined };
-    })
-    .finally(() => {
-      window.setTimeout(() => {
-        const current = queryCache.get(path);
-        if (current?.promise === promise) queryCache.delete(path);
-      }, 2_000);
     });
-  queryCache.set(path, { startedAt: now, promise });
+  queryCache.set(path, promise);
+  void promise.then(
+    () => {
+      if (queryCache.get(path) === promise) queryCache.delete(path);
+    },
+    () => {
+      if (queryCache.get(path) === promise) queryCache.delete(path);
+    },
+  );
   return promise;
 }
 
