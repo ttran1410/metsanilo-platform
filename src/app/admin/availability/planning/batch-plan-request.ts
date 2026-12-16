@@ -12,6 +12,13 @@ export type AvailabilityBatchPlanSubmitResult =
 
 const batchPlanEndpoint = "/api/admin/availability/plan/batch";
 
+export function getScopedAvailabilityPlanSeasonId(
+  productId: string,
+  season?: { seasonId?: string; productId?: string },
+): string | undefined {
+  return season?.seasonId && season.productId === productId ? season.seasonId : undefined;
+}
+
 export function getAvailabilityPlanBatchLimitError(input: {
   productCount: number;
   dateCount: number;

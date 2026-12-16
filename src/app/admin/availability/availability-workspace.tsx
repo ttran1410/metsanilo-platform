@@ -360,6 +360,7 @@ export function AvailabilityWorkspace({
           capacityDefaults={batchCapacityDefaults}
           initialProductId={productFilter !== "ALL" ? productFilter : undefined}
           seasonId={productFilter !== "ALL" && seasonFilter !== "ALL" ? seasonFilter : undefined}
+          seasonProductId={productFilter !== "ALL" && seasonFilter !== "ALL" ? productFilter : undefined}
           onClose={() => setBatchPanelOpen(false)}
           onApplied={({ dates, products }) => {
             setBatchPanelOpen(false);

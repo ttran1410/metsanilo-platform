@@ -35,7 +35,9 @@ availability rows, versions, and audits. A retry requires a current reviewed
 snapshot; stale snapshots return `STALE_VERSION` without changes.
 
 The UI keeps read-only preview requests per product, sends one apply request for
-the reviewed batch, and refreshes after that request succeeds. Inputs are
+the reviewed batch, and refreshes after that request succeeds. The selected
+season is scoped to its owning product when building preview and apply requests,
+so changing the planner target never sends another product's season. Inputs are
 disabled while a request is pending, and preview responses invalidated by an
 input change are discarded before they can replace the preview state. Known 4xx
 validation/conflict failures are reported as unapplied; stale-preview failures

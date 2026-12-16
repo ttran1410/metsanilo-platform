@@ -4,7 +4,7 @@ import { useMemo, useRef, useState, type FormEvent } from "react";
 import { CalendarCheck, Check, X } from "lucide-react";
 import { AVAILABILITY_PLAN_LIMITS } from "@/domain/availability-plan-limits";
 import { buildBatchPlanDates } from "./batch-plan-dates";
-import { getAvailabilityPlanBatchLimitError, loadAvailabilityPlanPreviews, submitAvailabilityPlanBatch } from "./batch-plan-request";
+import { getAvailabilityPlanBatchLimitError, getScopedAvailabilityPlanSeasonId, loadAvailabilityPlanPreviews, submitAvailabilityPlanBatch } from "./batch-plan-request";
 
 type PlanPreview = {
   productId: string;
@@ -26,6 +26,7 @@ export function BatchPlannerPanel({
   capacityDefaults,
   initialProductId,
   seasonId,
+  seasonProductId,
   onClose,
   onApplied,
   onRefreshAvailability,
@@ -36,6 +37,7 @@ export function BatchPlannerPanel({
   capacityDefaults?: Record<string, number>;
   initialProductId?: string;
   seasonId?: string;
+  seasonProductId?: string;
   onClose: () => void;
   onApplied: (summary: { dates: number; products: number }) => void;
   onRefreshAvailability: () => void;
@@ -85,6 +87,14 @@ export function BatchPlannerPanel({
     return targetDates.length * capacityLitres * targetProducts.length;
   }, [targetDates.length, capacityLitres, targetProducts.length]);
 
+  const seasonScope = seasonId
+    ? { seasonId, productId: seasonProductId ?? initialProductId }
+    : undefined;
+
+  function planSeasonIdFor(productId: string) {
+    return getScopedAvailabilityPlanSeasonId(productId, seasonScope);
+  }
+
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
     if (dateLimitExceeded) {
@@ -103,15 +113,18 @@ export function BatchPlannerPanel({
           productIds: targetProducts,
           dateCount: targetDates.length,
           isCurrent: () => previewRequestIdRef.current === previewRequestId,
-          previewBody: (productId) => ({
-            productId,
-            startDate,
-            endDate,
-            frequency: preset === "ALL" ? "DAY" : "CUSTOM",
-            dates: targetDates,
-            capacityMl: Math.round(capacityLitres * 1000),
-            seasonId,
-          }),
+          previewBody: (productId) => {
+            const scopedSeasonId = planSeasonIdFor(productId);
+            return {
+              productId,
+              startDate,
+              endDate,
+              frequency: preset === "ALL" ? "DAY" : "CUSTOM",
+              dates: targetDates,
+              capacityMl: Math.round(capacityLitres * 1000),
+              ...(scopedSeasonId ? { seasonId: scopedSeasonId } : {}),
+            };
+          },
         });
         if (!previews) return;
         setPreview(previews);
@@ -119,16 +132,19 @@ export function BatchPlannerPanel({
         return;
       }
 
-      const plans = targetProducts.map((prodId) => ({
-        productId: prodId,
-        startDate,
-        endDate,
-        frequency: preset === "ALL" ? "DAY" : "CUSTOM",
-        dates: targetDates,
-        capacityMl: Math.round(capacityLitres * 1000),
-        ...(seasonId ? { seasonId } : {}),
-        expectedRows: preview.find((item) => item.productId === prodId)?.entries.map(({ date, availabilityId, version }) => ({ date, availabilityId, version })) ?? [],
-      }));
+      const plans = targetProducts.map((prodId) => {
+        const scopedSeasonId = planSeasonIdFor(prodId);
+        return {
+          productId: prodId,
+          startDate,
+          endDate,
+          frequency: preset === "ALL" ? "DAY" : "CUSTOM",
+          dates: targetDates,
+          capacityMl: Math.round(capacityLitres * 1000),
+          ...(scopedSeasonId ? { seasonId: scopedSeasonId } : {}),
+          expectedRows: preview.find((item) => item.productId === prodId)?.entries.map(({ date, availabilityId, version }) => ({ date, availabilityId, version })) ?? [],
+        };
+      });
       const result = await submitAvailabilityPlanBatch(plans);
       if (!result.ok) {
         if (result.failure.clearPreview) setPreview(null);

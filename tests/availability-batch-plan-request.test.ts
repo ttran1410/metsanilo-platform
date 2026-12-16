@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { getAvailabilityPlanBatchLimitError, loadAvailabilityPlanPreviews, submitAvailabilityPlanBatch } from "@/app/admin/availability/planning/batch-plan-request";
+import { getAvailabilityPlanBatchLimitError, getScopedAvailabilityPlanSeasonId, loadAvailabilityPlanPreviews, submitAvailabilityPlanBatch } from "@/app/admin/availability/planning/batch-plan-request";
 
 const reviewedPlans = [{ productId: "berries" }];
 
@@ -32,6 +32,18 @@ describe("availability batch plan preflight limits", () => {
       fetchImpl: fetchImpl as unknown as typeof fetch,
     })).rejects.toThrow("1000 planned rows");
     expect(fetchImpl).not.toHaveBeenCalled();
+  });
+});
+
+describe("availability batch plan season scoping", () => {
+  it("attaches the selected season only to the product that owns it", () => {
+    const season = { seasonId: "summer", productId: "berries" };
+
+    expect(getScopedAvailabilityPlanSeasonId("berries", season)).toBe("summer");
+    expect(getScopedAvailabilityPlanSeasonId("blueberries", season)).toBeUndefined();
+    expect(getScopedAvailabilityPlanSeasonId("ALL", season)).toBeUndefined();
+    expect(getScopedAvailabilityPlanSeasonId("berries", { seasonId: "summer" })).toBeUndefined();
+    expect(getScopedAvailabilityPlanSeasonId("berries", undefined)).toBeUndefined();
   });
 });
 
