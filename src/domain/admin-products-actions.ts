@@ -9,6 +9,11 @@ import { createPackage as createPackageDomain, createProduct as createProductDom
 import { searchManagerProducts } from "./admin-search";
 type PackageInput = Parameters<typeof createPackageDomain>[2];
 
+function actorName(context: AdminActionContext) {
+  assertAdminActionContext(context);
+  return context.actor.email ?? context.actor.id;
+}
+
 export async function getAdminProductDetail(database: Database, context: AdminActionContext, productId: string) {
   assertAdminActionContext(context);
   const all = await listManagerProducts(database, [productId]);
@@ -39,61 +44,55 @@ export async function getAdminProducts(database: Database, context: AdminActionC
 }
 
 export function createAdminProduct(database: Database, context: AdminActionContext, input: Parameters<typeof createProductDomain>[1]) {
-  assertAdminActionContext(context);
-  return createProductDomain(database, input);
+  return createProductDomain(database, input, actorName(context));
 }
 
 export async function archiveProduct(database: Database, context: AdminActionContext, productId: string) {
-  assertAdminActionContext(context);
+  const actor = actorName(context);
   if (context.shop.id !== env().SHOP_ID) throw new Error("Admin action shop is not active");
-  return setProductActive(database, productId, false);
+  return setProductActive(database, productId, false, actor);
 }
 
 export async function restoreProduct(database: Database, context: AdminActionContext, productId: string) {
-  assertAdminActionContext(context);
+  const actor = actorName(context);
   if (context.shop.id !== env().SHOP_ID) throw new Error("Admin action shop is not active");
-  return setProductActive(database, productId, true);
+  return setProductActive(database, productId, true, actor);
 }
 
 export async function deleteProduct(database: Database, context: AdminActionContext, productId: string) {
-  assertAdminActionContext(context);
+  const actor = actorName(context);
   if (context.shop.id !== env().SHOP_ID) throw new Error("Admin action shop is not active");
-  return deleteProductDomain(database, productId);
+  return deleteProductDomain(database, productId, actor);
 }
 
 export async function updateProduct(database: Database, context: AdminActionContext, productId: string, input: ProductInput) {
-  assertAdminActionContext(context);
+  const actor = actorName(context);
   if (context.shop.id !== env().SHOP_ID) throw new Error("Admin action shop is not active");
-  return updateProductDomain(database, productId, input);
+  return updateProductDomain(database, productId, input, actor);
 }
 
 export async function reorderProducts(database: Database, context: AdminActionContext, productIds: string[]) {
-  assertAdminActionContext(context);
+  const actor = actorName(context);
   if (context.shop.id !== env().SHOP_ID) throw new Error("Admin action shop is not active");
-  return reorderProductsDomain(database, productIds);
+  return reorderProductsDomain(database, productIds, actor);
 }
 
 export async function createAdminPackage(database: Database, context: AdminActionContext, productId: string, input: PackageInput) {
-  assertAdminActionContext(context);
-  return createPackageDomain(database, productId, input);
+  return createPackageDomain(database, productId, input, actorName(context));
 }
 
 export async function updateAdminPackage(database: Database, context: AdminActionContext, packageId: string, input: PackageInput) {
-  assertAdminActionContext(context);
-  return updatePackageDomain(database, packageId, input);
+  return updatePackageDomain(database, packageId, input, actorName(context));
 }
 
 export async function setAdminDefaultPackage(database: Database, context: AdminActionContext, packageId: string) {
-  assertAdminActionContext(context);
-  return setDefaultPackageDomain(database, packageId);
+  return setDefaultPackageDomain(database, packageId, actorName(context));
 }
 
 export async function deleteAdminPackage(database: Database, context: AdminActionContext, packageId: string) {
-  assertAdminActionContext(context);
-  return deletePackageDomain(database, packageId);
+  return deletePackageDomain(database, packageId, actorName(context));
 }
 
 export async function reorderAdminPackages(database: Database, context: AdminActionContext, productId: string, packageIds: string[]) {
-  assertAdminActionContext(context);
-  return reorderPackagesDomain(database, productId, packageIds);
+  return reorderPackagesDomain(database, productId, packageIds, actorName(context));
 }

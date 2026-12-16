@@ -27,7 +27,7 @@ Every read/write must be scoped to `env().SHOP_ID`; action contexts additionally
 
 ## Availability and catalog
 
-Products/packages/availability are shop-scoped. Product-season member operations are scoped by shop, product, and season together; a season ID from another product must not be mutable through the product's route. Public catalog visibility depends on active product/package, homepage/reserve flags, seasonal dates, availability, and same-day cutoff behavior. `manualSoldOut`, `acceptsOrders`, capacity, and cutoff overrides jointly determine whether an availability row accepts orders.
+Products/packages/availability are shop-scoped. Product-season member operations are scoped by shop, product, and season together; a season ID from another product must not be mutable through the product's route. Catalog mutation audits preserve the authenticated actor and commit atomically with their product/package changes. Public catalog visibility depends on active product/package, homepage/reserve flags, seasonal dates, availability, and same-day cutoff behavior. `manualSoldOut`, `acceptsOrders`, capacity, and cutoff overrides jointly determine whether an availability row accepts orders.
 
 Product availability-window edits atomically update the product, dependent availability state, and audit entry. They cannot exclude active orders or reserved availability; reservations are guarded again when out-of-window rows are closed. Expanding a window reopens only rows marked as closed by a previous window contraction, preserving staff closures; affected availability row versions advance with those changes.
 
