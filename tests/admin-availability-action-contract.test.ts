@@ -5,12 +5,13 @@ import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 import { migrate } from "drizzle-orm/libsql/migrator";
 import { eq } from "drizzle-orm";
 import { createDatabaseConnection, resetDatabaseForTests, type Database } from "@/db/client";
-import { auditEntries, availability, products, shops, userPermissions } from "@/db/schema";
+import { auditEntries, availability, harvestSeasons, products, shops, userPermissions } from "@/db/schema";
 import { resetEnvForTests } from "@/lib/env";
 import { provisionAuthenticatedTestUser } from "./auth-fixture";
 import { PUT } from "@/app/api/admin/availability/[id]/route";
 import { POST } from "@/app/api/admin/availability/plan/route";
-import { planAdminAvailability, updateAdminAvailability } from "@/domain/admin-availability-actions";
+import { POST as planBatch } from "@/app/api/admin/availability/plan/batch/route";
+import { planAdminAvailability, planAdminAvailabilityBatch, updateAdminAvailability } from "@/domain/admin-availability-actions";
 
 const mismatchedContext = {
   actor: { id: "admin", shopId: "shop-other", role: "ADMIN" as const },
@@ -35,6 +36,19 @@ describe("Admin Availability action contract", () => {
       capacityMl: 1000,
       manualSoldOut: false,
       expectedRows: [{ date: "2026-08-29", availabilityId: null, version: null }],
+    })).toThrow("Admin action context shop mismatch");
+  });
+
+  it("rejects a plan batch with a mismatched tenant before planning", () => {
+    expect(() => planAdminAvailabilityBatch({} as never, mismatchedContext, {
+      plans: [{
+        productId: "product-1",
+        frequency: "DAY",
+        startDate: "2026-08-29",
+        endDate: "2026-08-29",
+        capacityMl: 1000,
+        expectedRows: [{ date: "2026-08-29", availabilityId: null, version: null }],
+      }],
     })).toThrow("Admin action context shop mismatch");
   });
 });
@@ -77,6 +91,9 @@ describe("Availability command authorization", () => {
   function sendPlan(body: object = {}) {
     return POST(request("/api/admin/availability/plan", "POST", planInput(body)));
   }
+  function sendBatch(plans: object[]) {
+    return planBatch(request("/api/admin/availability/plan/batch", "POST", { plans }));
+  }
   async function plan(body: object = {}) {
     if ("preview" in body && body.preview === true) return sendPlan(body);
     if ("expectedRows" in body) return sendPlan(body);
@@ -85,6 +102,20 @@ describe("Availability command authorization", () => {
     const { data } = await previewResponse.json();
     const expectedRows = data.entries.map(({ date, availabilityId, version }: { date: string; availabilityId: string | null; version: number | null }) => ({ date, availabilityId, version }));
     return sendPlan({ ...body, expectedRows });
+  }
+  async function reviewedPlan(productId: string, body: object = {}) {
+    const planBody = { productId, frequency: "DAY", startDate: "2099-08-13", endDate: "2099-08-14", capacityMl: 27000, ...body };
+    const previewResponse = await sendPlan({ ...planBody, preview: true });
+    expect(previewResponse.status).toBe(200);
+    const { data } = await previewResponse.json();
+    return {
+      ...planBody,
+      expectedRows: data.entries.map(({ date, availabilityId, version }: { date: string; availabilityId: string | null; version: number | null }) => ({ date, availabilityId, version })),
+    };
+  }
+  async function insertSecondProduct(reservedMl: number) {
+    await database.insert(products).values({ id: "blueberries", shopId: "shop-main", code: "BLUEBERRIES", slug: "blueberries", nameFi: "Blueberries", nameEn: "Blueberries", availableFrom: "2099-01-01", availableThrough: "2099-12-31", active: true });
+    await database.insert(availability).values({ id: "b1", shopId: "shop-main", productId: "blueberries", businessDate: "2099-08-13", capacityMl: 50000, reservedMl, version: 1, updatedAt: new Date().toISOString() });
   }
   async function snapshot() {
     return { rows: await database.select().from(availability), audits: await database.select().from(auditEntries) };
@@ -229,6 +260,258 @@ describe("Availability command authorization", () => {
     await grant("availability.write");
     expect((await sendPlan({ preview: true })).status).toBe(200);
     await expectError(await sendPlan(), 422, "VALIDATION_ERROR");
+  });
+
+  it("rolls back every product when a later product plan conflicts, then applies the batch on retry", async () => {
+    await grant("availability.write");
+    await insertSecondProduct(30000);
+    const berriesPlan = await reviewedPlan("berries");
+    const blueberriesPlan = await reviewedPlan("blueberries");
+    const before = await snapshot();
+    await expectError(await sendBatch([berriesPlan, blueberriesPlan]), 409, "BELOW_RESERVED");
+    expect(await snapshot()).toEqual(before);
+
+    const retryPlans = [
+      await reviewedPlan("berries", { capacityMl: 40000 }),
+      await reviewedPlan("blueberries", { capacityMl: 40000 }),
+    ];
+    const response = await sendBatch(retryPlans);
+    expect(response.status).toBe(200);
+    const payload = await response.json();
+    expect(payload.data).toEqual(expect.arrayContaining([
+      expect.objectContaining({ productId: "berries", rows: expect.arrayContaining([expect.objectContaining({ id: "a1", capacityMl: 40000, version: 2 })]) }),
+      expect.objectContaining({ productId: "blueberries", rows: expect.arrayContaining([expect.objectContaining({ id: "b1", capacityMl: 40000, version: 2 })]) }),
+    ]));
+    const state = await snapshot();
+    expect(state.rows).toHaveLength(4);
+    expect(state.rows.every((row) => row.capacityMl === 40000)).toBe(true);
+    expect(state.audits.filter((entry) => entry.action === "availability.planned")).toHaveLength(2);
+    expect(state.audits.every((entry) => entry.actor === "restricted@example.com")).toBe(true);
+  });
+
+  it("rolls back earlier products when a later product snapshot is stale, then applies after re-preview", async () => {
+    await grant("availability.write");
+    await insertSecondProduct(10000);
+    const berriesPlan = await reviewedPlan("berries");
+    const blueberriesPlan = await reviewedPlan("blueberries");
+    await database.update(availability).set({ capacityMl: 12000, version: 2 }).where(eq(availability.id, "b1"));
+    const before = await snapshot();
+    await expectError(await sendBatch([berriesPlan, blueberriesPlan]), 409, "STALE_VERSION");
+    expect(await snapshot()).toEqual(before);
+
+    const retryPlans = [await reviewedPlan("berries"), await reviewedPlan("blueberries")];
+    expect((await sendBatch(retryPlans)).status).toBe(200);
+    const state = await snapshot();
+    expect(state.rows.find((row) => row.id === "a1")).toMatchObject({ capacityMl: 27000, version: 2 });
+    expect(state.rows.find((row) => row.id === "b1")).toMatchObject({ capacityMl: 27000, version: 3 });
+    expect(state.audits).toHaveLength(2);
+  });
+
+  it("requires write and explicit sold-out permission for batch apply without effects", async () => {
+    const reviewed = {
+      productId: "berries",
+      frequency: "DAY",
+      startDate: "2099-08-13",
+      endDate: "2099-08-14",
+      capacityMl: 27000,
+      expectedRows: [
+        { date: "2099-08-13", availabilityId: "a1", version: 1 },
+        { date: "2099-08-14", availabilityId: null, version: null },
+      ],
+    };
+    const before = await snapshot();
+    await expectError(await sendBatch([reviewed]), 403, "FORBIDDEN");
+    await grant("availability.write");
+    await expectError(await sendBatch([{ ...reviewed, manualSoldOut: false }]), 403, "FORBIDDEN");
+    expect(await snapshot()).toEqual(before);
+  });
+
+  it("rejects empty, duplicate-product, unreviewed, and misflagged batches without effects", async () => {
+    await grant("availability.write");
+    const reviewed = await reviewedPlan("berries");
+    const before = await snapshot();
+    await expectError(await sendBatch([]), 422, "VALIDATION_ERROR");
+    await expectError(await sendBatch([reviewed, reviewed]), 422, "VALIDATION_ERROR");
+    await expectError(await sendBatch([{ ...reviewed, expectedRows: [] }]), 422, "VALIDATION_ERROR");
+    await expectError(await sendBatch([{ ...reviewed, soldOutReason: "No explicit flag" }]), 422, "VALIDATION_ERROR");
+    expect(await snapshot()).toEqual(before);
+  });
+
+  it("creates seasonal availability with the resolved season ID when a legacy row exists", async () => {
+    await grant("availability.write");
+    const seasonId = "late-summer-season";
+    const now = new Date().toISOString();
+    await database.insert(harvestSeasons).values({
+      id: seasonId,
+      shopId: "shop-main",
+      productId: "berries",
+      nameFi: "Late summer",
+      nameEn: "Late summer",
+      startDate: "2099-08-13",
+      endDate: "2099-08-13",
+      status: "UPCOMING",
+      createdAt: now,
+      updatedAt: now,
+    });
+
+    const reviewed = await reviewedPlan("berries", {
+      startDate: "2099-08-13",
+      endDate: "2099-08-13",
+    });
+    expect(reviewed.expectedRows).toEqual([{ date: "2099-08-13", availabilityId: null, version: null }]);
+    const response = await sendBatch([reviewed]);
+    expect(response.status).toBe(200);
+
+    const state = await snapshot();
+    expect(state.rows).toHaveLength(2);
+    expect(state.rows.find((row) => row.seasonId === seasonId)).toMatchObject({
+      shopId: "shop-main",
+      productId: "berries",
+      seasonId,
+      businessDate: "2099-08-13",
+      capacityMl: 27000,
+      version: 1,
+    });
+    expect(state.rows.find((row) => row.id === "a1")).toMatchObject({
+      seasonId: null,
+      businessDate: "2099-08-13",
+      capacityMl: 10000,
+      version: 1,
+    });
+    expect(state.audits.filter((entry) => entry.action === "availability.planned")).toHaveLength(1);
+  });
+
+  it("rejects nonexistent calendar dates in standard and custom plans without effects", async () => {
+    await grant("availability.write");
+    const before = await snapshot();
+
+    await expectError(await sendPlan({
+      productId: "berries",
+      frequency: "DAY",
+      startDate: "2099-02-30",
+      endDate: "2099-02-30",
+      capacityMl: 27000,
+      preview: true,
+    }), 422, "VALIDATION_ERROR");
+
+    await expectError(await sendPlan({
+      productId: "berries",
+      frequency: "CUSTOM",
+      startDate: "2099-02-01",
+      endDate: "2099-02-28",
+      dates: ["2099-02-30"],
+      capacityMl: 27000,
+      preview: true,
+    }), 422, "VALIDATION_ERROR");
+
+    await expectError(await sendBatch([{
+      productId: "berries",
+      frequency: "DAY",
+      startDate: "2099-02-30",
+      endDate: "2099-02-30",
+      capacityMl: 27000,
+      expectedRows: [{ date: "2099-02-30", availabilityId: null, version: null }],
+    }]), 422, "VALIDATION_ERROR");
+
+    await expectError(await sendBatch([{
+      productId: "berries",
+      frequency: "CUSTOM",
+      startDate: "2099-02-01",
+      endDate: "2099-02-28",
+      dates: ["2099-02-30"],
+      capacityMl: 27000,
+      expectedRows: [{ date: "2099-02-30", availabilityId: null, version: null }],
+    }]), 422, "VALIDATION_ERROR");
+
+    expect(await snapshot()).toEqual(before);
+  });
+
+  it("stops server date iteration at 9999-12-31 without overflow", async () => {
+    await grant("availability.write");
+    await database.update(products).set({ availableThrough: "9999-12-31" }).where(eq(products.id, "berries"));
+
+    const dayPreview = await sendPlan({
+      productId: "berries",
+      frequency: "DAY",
+      startDate: "9999-12-30",
+      endDate: "9999-12-31",
+      capacityMl: 27000,
+      preview: true,
+    });
+    expect(dayPreview.status).toBe(200);
+    expect((await dayPreview.json()).data.entries.map((entry: { date: string }) => entry.date)).toEqual(["9999-12-30", "9999-12-31"]);
+
+    const monthPreview = await sendPlan({
+      productId: "berries",
+      frequency: "MONTH",
+      startDate: "9999-12-01",
+      endDate: "9999-12-31",
+      capacityMl: 27000,
+      preview: true,
+    });
+    expect(monthPreview.status).toBe(200);
+    expect((await monthPreview.json()).data.entries.map((entry: { date: string }) => entry.date)).toEqual(["9999-12-01"]);
+
+    const batchApply = await sendBatch([{
+      productId: "berries",
+      frequency: "MONTH",
+      startDate: "9999-12-01",
+      endDate: "9999-12-31",
+      capacityMl: 27000,
+      expectedRows: [{ date: "9999-12-01", availabilityId: null, version: null }],
+    }]);
+    expect(batchApply.status).toBe(200);
+    const state = await snapshot();
+    expect(state.rows.find((row) => row.businessDate === "9999-12-01")).toMatchObject({ capacityMl: 27000 });
+    expect(state.audits).toHaveLength(1);
+  });
+
+  it("bounds batch plans, reviewed rows, and generated date ranges before applying", async () => {
+    await grant("availability.write");
+    const base = {
+      frequency: "DAY",
+      startDate: "2099-08-13",
+      endDate: "2099-08-13",
+      dates: ["2099-08-13"],
+      capacityMl: 27000,
+      expectedRows: [{ date: "2099-08-13", availabilityId: null, version: null }],
+    };
+    const row = { date: "2099-08-13", availabilityId: null, version: null };
+    const before = await snapshot();
+
+    const tooManyPlans = Array.from({ length: 101 }, (_, index) => ({ ...base, productId: `product-${index}` }));
+    await expectError(await sendBatch(tooManyPlans), 422, "VALIDATION_ERROR");
+
+    const tooManyRowsForOnePlan = Array.from({ length: 367 }, () => row);
+    await expectError(await sendBatch([{ ...base, productId: "berries", expectedRows: tooManyRowsForOnePlan }]), 422, "VALIDATION_ERROR");
+
+    const tooManyRowsInBatch = [0, 1, 2].map((index) => ({
+      ...base,
+      productId: `product-${index}`,
+      expectedRows: Array.from({ length: 334 }, () => row),
+    }));
+    await expectError(await sendBatch(tooManyRowsInBatch), 422, "VALIDATION_ERROR");
+
+    await expectError(await sendPlan({
+      productId: "berries",
+      frequency: "CUSTOM",
+      startDate: "2099-08-13",
+      endDate: "2099-08-13",
+      dates: Array.from({ length: 367 }, () => "2099-08-13"),
+      capacityMl: 27000,
+      preview: true,
+    }), 422, "VALIDATION_ERROR");
+
+    await expectError(await sendPlan({
+      productId: "berries",
+      frequency: "DAY",
+      startDate: "2099-01-01",
+      endDate: "2100-01-02",
+      capacityMl: 27000,
+      preview: true,
+    }), 422, "VALIDATION_ERROR");
+
+    expect(await snapshot()).toEqual(before);
   });
 
   it.each([false, true])("requires the additional sold-out grant for explicit plan flags, preview=%s", async (preview) => {

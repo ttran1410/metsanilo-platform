@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { migrate } from "drizzle-orm/libsql/migrator";
 import { eq } from "drizzle-orm";
 import { createDatabaseConnection, type Database } from "@/db/client";
-import { auditEntries, availability, customers, notifications, orders, outboxJobs, packages, products, shops } from "@/db/schema";
+import { auditEntries, availability, customers, harvestSeasons, notifications, orders, outboxJobs, packages, products, shops } from "@/db/schema";
 import { createExternalOrder, createHistoricalOrder } from "@/domain/operations";
 import { submitOrder } from "@/domain/orders";
 import { intakeOrderCore } from "@/domain/order-intake";
@@ -470,6 +470,71 @@ describe("order intake transaction core & policies", () => {
     expect(deliveryPendingFee.finalTotalCents).toBeNull();
     expect(deliveryPendingFee.contactedBy).toBe("admin@metsanilo.fi");
     expect(deliveryPendingFee.contactChannel).toBe("PHONE");
+  });
+
+  it("rejects checkout for a date with overlapping harvest seasons like the public catalog", async () => {
+    const now = new Date().toISOString();
+    await database.insert(harvestSeasons).values([
+      {
+        id: "overlap-checkout-one",
+        shopId: "shop-main",
+        productId: "product-berries",
+        nameFi: "Kesä 1",
+        nameEn: "Summer 1",
+        startDate: "2099-08-01",
+        endDate: "2099-08-31",
+        status: "UPCOMING",
+        targetVolumeMl: 10000,
+        notes: null,
+        createdAt: now,
+        updatedAt: now,
+      },
+      {
+        id: "overlap-checkout-two",
+        shopId: "shop-main",
+        productId: "product-berries",
+        nameFi: "Kesä 2",
+        nameEn: "Summer 2",
+        startDate: "2099-08-01",
+        endDate: "2099-08-31",
+        status: "ACTIVE",
+        targetVolumeMl: 10000,
+        notes: null,
+        createdAt: now,
+        updatedAt: now,
+      },
+    ]);
+    await database.insert(availability).values({
+      id: "overlap-checkout-row",
+      shopId: "shop-main",
+      productId: "product-berries",
+      seasonId: "overlap-checkout-two",
+      businessDate: "2099-08-13",
+      capacityMl: 10000,
+      reservedMl: 0,
+      acceptsOrders: true,
+      manualSoldOut: false,
+      version: 1,
+      updatedAt: now,
+    });
+
+    await expect(
+      submitOrder(database, {
+        locale: "fi",
+        productId: "product-berries",
+        packageId: "package-5l",
+        quantity: 1,
+        fulfillmentDate: "2099-08-13",
+        fulfillmentMethod: "PICKUP",
+        customerName: "Ambiguous Date",
+        mobile: "+358401234567",
+        email: "ambiguous@example.com",
+        idempotencyKey: "overlapping-season-order",
+      }),
+    ).rejects.toMatchObject({ code: "SEASON_MISMATCH", status: 409 });
+    expect(await database.select().from(orders)).toHaveLength(0);
+    const seasonalRow = await database.query.availability.findFirst({ where: eq(availability.id, "overlap-checkout-row") });
+    expect(seasonalRow?.reservedMl).toBe(0);
   });
 
   it("submits public order with exact backward-compatible receipt shape", async () => {

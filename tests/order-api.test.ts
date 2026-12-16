@@ -5,10 +5,10 @@ import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vites
 import { migrate } from "drizzle-orm/libsql/migrator";
 import { eq, sql } from "drizzle-orm";
 import { createDatabaseConnection, resetDatabaseForTests, type Database } from "@/db/client";
-import { auditEntries, availability, customers, notifications, orderPayments, orders, outboxJobs, packages, products, shops, userPermissions } from "@/db/schema";
+import { auditEntries, availability, customers, harvestSeasons, notifications, orderPayments, orders, outboxJobs, packages, products, shops, userPermissions } from "@/db/schema";
 import { createUser, requirePermission, setUserPermission } from "@/domain/access";
 import { createExternalOrder, createHistoricalOrder, runAutomation } from "@/domain/operations";
-import { addOrderNote, archiveManagerOrder, confirmPickup, getManagerOrder, getOrderQueue, previewManagerOrderUpdate, recordPayment, recordRefund, setDeliveryFee, submitOrder, transitionOrder, unarchiveManagerOrder, updateManagerOrder } from "@/domain/orders";
+import { addOrderNote, archiveManagerOrder, confirmPickup, deleteManagerOrder, getManagerOrder, getOrderQueue, previewManagerOrderUpdate, recordPayment, recordRefund, setDeliveryFee, submitOrder, transitionOrder, unarchiveManagerOrder, updateManagerOrder } from "@/domain/orders";
 import { createProduct, deleteProduct } from "@/domain/products";
 import { getPublicCatalog, planAvailability, previewAvailabilityPlan, previewAvailabilityUpdate } from "@/domain/availability";
 import { resetEnvForTests } from "@/lib/env";
@@ -228,6 +228,160 @@ describe("public order transaction and API", () => {
     ).rejects.toMatchObject({ code: "STALE_VERSION" });
     const row = await database.query.availability.findFirst({ where: eq(availability.id, "availability-main") });
     expect(row?.reservedMl).toBe(0);
+  });
+
+  it.each(["missing", "under-reserved"] as const)("rejects cancellation when its reservation is %s", async (reservationState) => {
+    const receipt = await submitOrder(database, pickupInput(`cancel-${reservationState}`));
+    const [order] = await database.select().from(orders).where(eq(orders.publicReference, receipt.publicReference));
+    if (reservationState === "missing") {
+      await database.delete(availability).where(eq(availability.id, "availability-main"));
+    } else {
+      await database.update(availability).set({ reservedMl: 0 }).where(eq(availability.id, "availability-main"));
+    }
+    const availabilityBefore = await database.select().from(availability);
+
+    await expect(transitionOrder(database, {
+      orderId: order.id, status: "CANCELLED", expectedVersion: order.version, reason: "Customer unavailable",
+    })).rejects.toMatchObject({ code: "CAPACITY_CHANGED", status: 409 });
+
+    expect(await database.query.orders.findFirst({ where: eq(orders.id, order.id) }))
+      .toMatchObject({ status: "NEW", version: order.version });
+    expect(await database.select().from(availability)).toEqual(availabilityBefore);
+  });
+
+  it.each(["cancel", "delete", "edit then cancel"] as const)(
+    "releases the original legacy reservation after a season is added: %s",
+    async (operation) => {
+      const receipt = await submitOrder(database, pickupInput("legacy-reservation"));
+      const [created] = await database.select().from(orders).where(eq(orders.publicReference, receipt.publicReference));
+      expect(created.seasonId).toBeNull();
+      const now = new Date().toISOString();
+      await database.insert(harvestSeasons).values({
+        id: "new-season", shopId: "shop-main", productId: "product-berries",
+        nameFi: "Kesä", nameEn: "Summer", startDate: "2099-08-01", endDate: "2099-08-31",
+        status: "UPCOMING", createdAt: now, updatedAt: now,
+      });
+      await database.insert(availability).values({
+        id: "seasonal-capacity", shopId: "shop-main", productId: "product-berries",
+        seasonId: "new-season", businessDate: "2099-08-13", capacityMl: 20000,
+        reservedMl: 7000, acceptsOrders: true, version: 1, updatedAt: now,
+      });
+
+      let version = created.version;
+      if (operation === "edit then cancel") {
+        const updated = await updateManagerOrder(database, {
+          orderId: created.id, expectedVersion: version, customerName: "Updated Customer",
+        });
+        expect(updated.seasonId).toBeNull();
+        version = updated.version;
+      }
+      if (operation === "delete") {
+        await deleteManagerOrder(database, created.id);
+      } else {
+        await transitionOrder(database, { orderId: created.id, status: "CANCELLED", expectedVersion: version, reason: "Customer unavailable" });
+      }
+      const legacy = await database.query.availability.findFirst({ where: eq(availability.id, "availability-main") });
+      const seasonal = await database.query.availability.findFirst({ where: eq(availability.id, "seasonal-capacity") });
+      expect(legacy?.reservedMl).toBe(0);
+      expect(seasonal).toMatchObject({ reservedMl: 7000, version: 1 });
+    },
+  );
+
+  it.each([
+    // capacity, initial volume, total reserved, requested volume, available after release
+    [10000, 5000, 5000, 10000, 10000],
+    [10000, 10000, 10000, 5000, 10000],
+    [15000, 5000, 10000, 10000, 10000],
+    [14999, 5000, 10000, 10000, 9999],
+  ])("previews capacity %i with order %i, reserved %i and requested %i", async (capacityMl, initial, reservedMl, requested, available) => {
+    await database.update(availability).set({ capacityMl }).where(eq(availability.id, "availability-main"));
+    const packageFor = (ml: number) => ml === 5000 ? "package-5l" : "package-10l";
+    await submitOrder(database, { ...pickupInput("resize-preview"), packageId: packageFor(initial) });
+    const [order] = await database.select().from(orders);
+    await database.update(availability).set({ reservedMl }).where(eq(availability.id, "availability-main"));
+    const edit = { orderId: order.id, expectedVersion: order.version, packageId: packageFor(requested) };
+    const before = await database.select().from(availability);
+    const preview = await previewManagerOrderUpdate(database, edit);
+    expect(preview.capacity).toMatchObject({ targetAvailableMl: available, canReserve: available >= requested });
+    expect(await database.select().from(availability)).toEqual(before);
+    if (available >= requested) {
+      await updateManagerOrder(database, edit);
+      expect(await database.query.availability.findFirst({ where: eq(availability.id, "availability-main") }))
+        .toMatchObject({ reservedMl: reservedMl - initial + requested });
+    } else {
+      await expect(updateManagerOrder(database, edit)).rejects.toMatchObject({ code: "CAPACITY_CHANGED" });
+      expect(await database.select().from(availability)).toEqual(before);
+    }
+  });
+
+  it.each(["move", "closed", "frozen", "missing", "underreserved", "missing source"] as const)("keeps preview and save consistent for %s", async (scenario) => {
+    await submitOrder(database, pickupInput("blocked-preview"));
+    const [order] = await database.select().from(orders);
+    const move = scenario === "move" || scenario === "missing" || scenario === "missing source";
+    const id = move ? "availability-next" : "availability-main";
+    if (scenario === "missing source") await database.delete(availability).where(eq(availability.id, "availability-main"));
+    else if (scenario === "missing") await database.delete(availability).where(eq(availability.id, id));
+    else await database.update(availability).set({
+      capacityMl: 10000, reservedMl: scenario === "underreserved" ? 0 : 5000,
+      acceptsOrders: scenario !== "closed", manualSoldOut: scenario === "frozen",
+    }).where(eq(availability.id, id));
+    const edit = { orderId: order.id, expectedVersion: order.version, packageId: "package-10l",
+      fulfillmentDate: move ? "2099-08-14" : order.fulfillmentDate };
+    const before = await database.select().from(availability);
+    const preview = await previewManagerOrderUpdate(database, edit);
+    expect(preview.capacity.canReserve).toBe(false);
+    if (move) expect(preview.capacity.targetAvailableMl).toBe(scenario === "missing" ? null : scenario === "missing source" ? 10000 : 5000);
+    const code = scenario === "missing" ? "NO_AVAILABILITY" : scenario === "closed" || scenario === "frozen" ? "DATE_CLOSED" : "CAPACITY_CHANGED";
+    await expect(updateManagerOrder(database, edit)).rejects.toMatchObject({ code });
+    expect(await database.select().from(availability)).toEqual(before);
+  });
+
+  it("credits only the seasonal order's own reservation and leaves metadata previews unchanged", async () => {
+    const now = new Date().toISOString();
+    await database.insert(harvestSeasons).values({
+      id: "resize", shopId: "shop-main", productId: "product-berries", nameFi: "Kesä", nameEn: "Summer",
+      startDate: "2099-08-13", endDate: "2099-08-13", status: "UPCOMING", createdAt: now, updatedAt: now,
+    });
+    await database.insert(availability).values({
+      id: "resize-row", shopId: "shop-main", productId: "product-berries", seasonId: "resize",
+      businessDate: "2099-08-13", capacityMl: 10000, reservedMl: 0, updatedAt: now,
+    });
+    await submitOrder(database, pickupInput("seasonal-resize"));
+    const [order] = await database.select().from(orders);
+    const input = { orderId: order.id, expectedVersion: order.version };
+    expect((await previewManagerOrderUpdate(database, input)).capacity).toMatchObject({
+      changed: false, releaseMl: 0, reserveMl: 0, targetAvailableMl: null, canReserve: true,
+    });
+    const edit = { ...input, packageId: "package-10l" };
+    expect((await previewManagerOrderUpdate(database, edit)).capacity).toMatchObject({
+      availabilitySource: "SEASON", targetAvailableMl: 10000, canReserve: true,
+    });
+    await updateManagerOrder(database, edit);
+    await expect(previewManagerOrderUpdate(database, edit)).rejects.toMatchObject({ code: "STALE_VERSION" });
+    expect(await database.query.availability.findFirst({ where: eq(availability.id, "resize-row") })).toMatchObject({ reservedMl: 10000 });
+  });
+
+  it("keeps a legacy reservation when editing its volume after a season is added", async () => {
+    await database.update(availability).set({ capacityMl: 15000 }).where(eq(availability.id, "availability-main"));
+    const receipt = await submitOrder(database, pickupInput("legacy-volume-edit"));
+    const [created] = await database.select().from(orders).where(eq(orders.publicReference, receipt.publicReference));
+    const now = new Date().toISOString();
+    await database.insert(harvestSeasons).values({
+      id: "volume-season", shopId: "shop-main", productId: "product-berries",
+      nameFi: "Kesä", nameEn: "Summer", startDate: "2099-08-01", endDate: "2099-08-31",
+      status: "UPCOMING", createdAt: now, updatedAt: now,
+    });
+    await database.insert(availability).values({
+      id: "volume-season-row", shopId: "shop-main", productId: "product-berries",
+      seasonId: "volume-season", businessDate: "2099-08-13", capacityMl: 20000,
+      reservedMl: 7000, acceptsOrders: true, version: 1, updatedAt: now,
+    });
+    const updated = await updateManagerOrder(database, {
+      orderId: created.id, expectedVersion: created.version, packageId: "package-10l",
+    });
+    expect(updated.seasonId).toBeNull();
+    expect((await database.query.availability.findFirst({ where: eq(availability.id, "availability-main") }))?.reservedMl).toBe(10000);
+    expect(await database.query.availability.findFirst({ where: eq(availability.id, "volume-season-row") })).toMatchObject({ reservedMl: 7000, version: 1 });
   });
 
   it("returns delivery as pending and rejects a manipulated public quantity at the route", async () => {
@@ -789,6 +943,22 @@ describe("order operations", () => {
     await expect(deleteManagerOrder(database, order2.id)).rejects.toMatchObject({ code: "PAYMENT_EXISTS" });
   });
 
+  it.each(["missing", "under-reserved"] as const)("rejects deletion when its reservation is %s", async (reservationState) => {
+    const receipt = await submitOrder(database, pickupInput(`delete-${reservationState}`));
+    const [order] = await database.select().from(orders).where(eq(orders.publicReference, receipt.publicReference));
+    if (reservationState === "missing") {
+      await database.delete(availability).where(eq(availability.id, "availability-main"));
+    } else {
+      await database.update(availability).set({ reservedMl: 0 }).where(eq(availability.id, "availability-main"));
+    }
+    const availabilityBefore = await database.select().from(availability);
+
+    await expect(deleteManagerOrder(database, order.id)).rejects.toMatchObject({ code: "CAPACITY_CHANGED", status: 409 });
+
+    expect(await database.query.orders.findFirst({ where: eq(orders.id, order.id) })).toBeDefined();
+    expect(await database.select().from(availability)).toEqual(availabilityBefore);
+  });
+
   it("archives completed/closed orders and blocks archiving active in-flight orders", async () => {
     resetEnvForTests();
 
@@ -905,6 +1075,31 @@ describe("order operations", () => {
     }), { params: Promise.resolve({ id: order.id }) });
     expect(successResponse.status).toBe(200);
     expect(await successResponse.json()).toMatchObject({ data: { status: "CONFIRMED", version: order.version + 1 } });
+  });
+
+  it("returns a capacity conflict when the status route cannot release a cancellation reservation", async () => {
+    const signedIn = await provisionAuthenticatedTestUser(database, {
+      shopId: "shop-main",
+      email: "status-capacity-admin@example.com",
+      password: "Admin!pass123",
+      role: "ADMIN",
+    });
+    const cookie = signedIn.headers.get("cookie")!;
+    const { POST: updateStatus } = await import("@/app/api/admin/orders/[id]/status/route");
+    const receipt = await submitOrder(database, pickupInput("status-capacity-conflict"));
+    const [order] = await database.select().from(orders).where(eq(orders.publicReference, receipt.publicReference));
+    await database.update(availability).set({ reservedMl: 0 }).where(eq(availability.id, "availability-main"));
+
+    const response = await updateStatus(new Request(`http://localhost/api/admin/orders/${order.id}/status`, {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie },
+      body: JSON.stringify({ status: "CANCELLED", expectedVersion: order.version, reason: "Customer unavailable" }),
+    }), { params: Promise.resolve({ id: order.id }) });
+
+    expect(response.status).toBe(409);
+    expect(await response.json()).toMatchObject({ code: "CAPACITY_CHANGED" });
+    expect(await database.query.orders.findFirst({ where: eq(orders.id, order.id) }))
+      .toMatchObject({ status: "NEW", version: order.version });
   });
 
   it("denies status transitions without orders.transition permission", async () => {

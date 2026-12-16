@@ -1,7 +1,10 @@
 "use client";
 
-import { useMemo, useState, type FormEvent } from "react";
+import { useMemo, useRef, useState, type FormEvent } from "react";
 import { CalendarCheck, Check, X } from "lucide-react";
+import { AVAILABILITY_PLAN_LIMITS } from "@/domain/availability-plan-limits";
+import { buildBatchPlanDates } from "./batch-plan-dates";
+import { getAvailabilityPlanBatchLimitError, getScopedAvailabilityPlanSeasonId, loadAvailabilityPlanPreviews, submitAvailabilityPlanBatch } from "./batch-plan-request";
 
 type PlanPreview = {
   productId: string;
@@ -9,12 +12,6 @@ type PlanPreview = {
   entries: Array<{ date: string; operation: "CREATE" | "OVERWRITE"; availabilityId: string | null; currentCapacityMl: number | null; reservedMl: number; nextCapacityMl: number; version: number | null; canApply: boolean }>;
   summary: { creates: number; overwrites: number; blocked: number };
 };
-
-function addDays(value: string, days: number) {
-  const date = new Date(`${value}T00:00:00Z`);
-  date.setUTCDate(date.getUTCDate() + days);
-  return date.toISOString().slice(0, 10);
-}
 
 function formatShortDate(dateStr: string) {
   const d = new Date(`${dateStr}T12:00:00Z`);
@@ -29,8 +26,10 @@ export function BatchPlannerPanel({
   capacityDefaults,
   initialProductId,
   seasonId,
+  seasonProductId,
   onClose,
   onApplied,
+  onRefreshAvailability,
 }: {
   initialStartDate: string;
   initialEndDate: string;
@@ -38,8 +37,10 @@ export function BatchPlannerPanel({
   capacityDefaults?: Record<string, number>;
   initialProductId?: string;
   seasonId?: string;
+  seasonProductId?: string;
   onClose: () => void;
-  onApplied: () => void;
+  onApplied: (summary: { dates: number; products: number }) => void;
+  onRefreshAvailability: () => void;
 }) {
   const [startDate, setStartDate] = useState(initialStartDate);
   const [endDate, setEndDate] = useState(initialEndDate);
@@ -53,84 +54,107 @@ export function BatchPlannerPanel({
   const [error, setError] = useState("");
   const [successMsg, setSuccessMsg] = useState("");
   const [preview, setPreview] = useState<PlanPreview[] | null>(null);
+  const previewRequestIdRef = useRef(0);
 
   function invalidatePreview() {
+    previewRequestIdRef.current += 1;
     setPreview(null);
     setError("");
     setSuccessMsg("");
   }
 
-  const targetDates = useMemo(() => {
-    if (!startDate || !endDate || startDate > endDate) return [];
-    const dates: string[] = [];
-    for (let cursor = startDate; cursor <= endDate; cursor = addDays(cursor, 1)) {
-      const day = new Date(`${cursor}T12:00:00Z`).getUTCDay();
-      let include = false;
-      if (preset === "ALL") include = true;
-      else if (preset === "WEEKDAYS") include = day >= 1 && day <= 5;
-      else if (preset === "WEEKENDS") include = day === 0 || day === 6;
+  const { dates: targetDates, exceedsLimit: dateLimitExceeded } = useMemo(
+    () => buildBatchPlanDates({ startDate, endDate, preset }),
+    [startDate, endDate, preset],
+  );
 
-      if (include) dates.push(cursor);
-    }
-    return dates;
-  }, [startDate, endDate, preset]);
+  const targetProducts = useMemo(
+    () => selectedProductId === "ALL" ? products.map((product) => product.id) : [selectedProductId],
+    [selectedProductId, products],
+  );
+
+  const batchLimitError = useMemo(
+    () => dateLimitExceeded
+      ? null
+      : getAvailabilityPlanBatchLimitError({
+          productCount: targetProducts.length,
+          dateCount: targetDates.length,
+        }),
+    [dateLimitExceeded, targetProducts.length, targetDates.length],
+  );
 
   const totalCalculatedLitres = useMemo(() => {
-    const productCount = selectedProductId === "ALL" ? products.length : 1;
-    return targetDates.length * capacityLitres * productCount;
-  }, [targetDates.length, capacityLitres, selectedProductId, products.length]);
+    return targetDates.length * capacityLitres * targetProducts.length;
+  }, [targetDates.length, capacityLitres, targetProducts.length]);
+
+  const seasonScope = seasonId
+    ? { seasonId, productId: seasonProductId ?? initialProductId }
+    : undefined;
+
+  function planSeasonIdFor(productId: string) {
+    return getScopedAvailabilityPlanSeasonId(productId, seasonScope);
+  }
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
+    if (dateLimitExceeded) {
+      return setError(`A plan can include at most ${AVAILABILITY_PLAN_LIMITS.maxDatesPerPlan} dates. Shorten the selected range.`);
+    }
     if (!targetDates.length) return setError("No dates selected in date range.");
+    if (batchLimitError) return setError(batchLimitError);
     setLoading(true);
     setError("");
     setSuccessMsg("");
 
     try {
-      const targetProducts = selectedProductId === "ALL" ? products.map((p) => p.id) : [selectedProductId];
-
       if (!preview) {
-        const previews: PlanPreview[] = [];
-        for (const prodId of targetProducts) {
-          const response = await fetch("/api/admin/availability/plan", {
-            method: "POST",
-            headers: { "content-type": "application/json" },
-            body: JSON.stringify({ productId: prodId, startDate, endDate, frequency: preset === "ALL" ? "DAY" : "CUSTOM", dates: targetDates, capacityMl: Math.round(capacityLitres * 1000), seasonId, preview: true }),
-          });
-          const body = await response.json();
-          if (!response.ok) throw new Error(body.message ?? "Capacity preview failed");
-          previews.push(body.data);
-        }
+        const previewRequestId = ++previewRequestIdRef.current;
+        const previews = await loadAvailabilityPlanPreviews<PlanPreview>({
+          productIds: targetProducts,
+          dateCount: targetDates.length,
+          isCurrent: () => previewRequestIdRef.current === previewRequestId,
+          previewBody: (productId) => {
+            const scopedSeasonId = planSeasonIdFor(productId);
+            return {
+              productId,
+              startDate,
+              endDate,
+              frequency: preset === "ALL" ? "DAY" : "CUSTOM",
+              dates: targetDates,
+              capacityMl: Math.round(capacityLitres * 1000),
+              ...(scopedSeasonId ? { seasonId: scopedSeasonId } : {}),
+            };
+          },
+        });
+        if (!previews) return;
         setPreview(previews);
         if (previews.some((item) => item.summary.blocked > 0)) setError("Some dates are blocked because the planned capacity is below volume already reserved.");
         return;
       }
 
-      for (const prodId of targetProducts) {
-        const response = await fetch("/api/admin/availability/plan", {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({
-            productId: prodId,
-            startDate,
-            endDate,
-            frequency: preset === "ALL" ? "DAY" : "CUSTOM",
-            dates: targetDates,
-            capacityMl: Math.round(capacityLitres * 1000),
-            seasonId,
-            expectedRows: preview.find((item) => item.productId === prodId)?.entries.map(({ date, availabilityId, version }) => ({ date, availabilityId, version })) ?? [],
-          }),
-        });
-        const body = await response.json();
-        if (!response.ok) {
-          if (body.code === "STALE_VERSION") setPreview(null);
-          throw new Error(body.message ?? "Batch capacity planning failed");
-        }
+      const plans = targetProducts.map((prodId) => {
+        const scopedSeasonId = planSeasonIdFor(prodId);
+        return {
+          productId: prodId,
+          startDate,
+          endDate,
+          frequency: preset === "ALL" ? "DAY" : "CUSTOM",
+          dates: targetDates,
+          capacityMl: Math.round(capacityLitres * 1000),
+          ...(scopedSeasonId ? { seasonId: scopedSeasonId } : {}),
+          expectedRows: preview.find((item) => item.productId === prodId)?.entries.map(({ date, availabilityId, version }) => ({ date, availabilityId, version })) ?? [],
+        };
+      });
+      const result = await submitAvailabilityPlanBatch(plans);
+      if (!result.ok) {
+        if (result.failure.clearPreview) setPreview(null);
+        if (result.failure.refreshAvailability) onRefreshAvailability();
+        setError(result.failure.message);
+        return;
       }
 
-      setSuccessMsg(`Capacity applied to ${targetDates.length} date(s).`);
-      onApplied();
+      setSuccessMsg(`Capacity applied to ${targetDates.length} date(s) for ${targetProducts.length} product(s).`);
+      onApplied({ dates: targetDates.length, products: targetProducts.length });
     } catch (err) {
       setError(err instanceof Error ? err.message : "Batch planning error");
     } finally {
@@ -149,6 +173,7 @@ export function BatchPlannerPanel({
           type="button"
           className="admin-icon-button"
           onClick={onClose}
+          disabled={loading}
           aria-label="Close batch planner"
         >
           <X aria-hidden="true" />
@@ -156,6 +181,8 @@ export function BatchPlannerPanel({
       </div>
 
       {error && <div className="admin-notice is-error" role="alert">{error}</div>}
+      {dateLimitExceeded && <div className="admin-notice is-error" role="alert">Date range selects more than {AVAILABILITY_PLAN_LIMITS.maxDatesPerPlan} planning dates. Shorten the range or choose fewer days.</div>}
+      {batchLimitError && <div className="admin-notice is-error" role="alert">{batchLimitError}</div>}
       {successMsg && <div className="admin-notice is-success" role="status">{successMsg}</div>}
 
       <form onSubmit={(e) => void handleSubmit(e)} className="flex flex-col gap-4">
@@ -170,12 +197,13 @@ export function BatchPlannerPanel({
             <button
               key={item.key}
               type="button"
+              disabled={loading}
               className={`text-xs font-bold px-3 py-1.5 rounded-xl border transition-all ${
                 preset === item.key
                   ? "bg-slate-900 text-white border-slate-900 shadow-xs"
                   : "bg-surface text-ink/80 border-line hover:border-slate-400"
               }`}
-               onClick={() => { setPreset(item.key as "ALL" | "WEEKDAYS" | "WEEKENDS"); invalidatePreview(); }}
+               onClick={() => { if (loading) return; setPreset(item.key as "ALL" | "WEEKDAYS" | "WEEKENDS"); invalidatePreview(); }}
             >
               {item.label}
             </button>
@@ -189,7 +217,8 @@ export function BatchPlannerPanel({
             <input
               type="date"
               value={startDate}
-              onChange={(e) => { setStartDate(e.target.value); invalidatePreview(); }}
+              onChange={(e) => { if (loading) return; setStartDate(e.target.value); invalidatePreview(); }}
+              disabled={loading}
               required
               className="text-xs"
             />
@@ -200,7 +229,8 @@ export function BatchPlannerPanel({
             <input
               type="date"
               value={endDate}
-              onChange={(e) => { setEndDate(e.target.value); invalidatePreview(); }}
+              onChange={(e) => { if (loading) return; setEndDate(e.target.value); invalidatePreview(); }}
+              disabled={loading}
               required
               className="text-xs"
             />
@@ -211,11 +241,13 @@ export function BatchPlannerPanel({
             <select
               value={selectedProductId}
               onChange={(e) => {
+                if (loading) return;
                 const nextProductId = e.target.value;
                 setSelectedProductId(nextProductId);
                 setCapacityLitres(nextProductId === "ALL" ? 50 : capacityDefaults?.[nextProductId] ?? 50);
                 invalidatePreview();
               }}
+              disabled={loading}
               className="text-xs font-bold"
             >
               <option value="ALL">All Active Products ({products.length})</option>
@@ -234,7 +266,8 @@ export function BatchPlannerPanel({
               min="1"
               step="1"
               value={capacityLitres}
-              onChange={(e) => { setCapacityLitres(Math.max(1, Number(e.target.value))); invalidatePreview(); }}
+              onChange={(e) => { if (loading) return; setCapacityLitres(Math.max(1, Number(e.target.value))); invalidatePreview(); }}
+              disabled={loading}
               required
               className="text-xs font-bold"
             />
@@ -253,7 +286,7 @@ export function BatchPlannerPanel({
               Target dates ({targetDates.length})
             </span>
             <span className="font-bold text-primary">
-              Planned total: {totalCalculatedLitres.toLocaleString("fi-FI")} L
+              Planned total: {dateLimitExceeded || batchLimitError ? "—" : `${totalCalculatedLitres.toLocaleString("fi-FI")} L`}
             </span>
           </div>
 
@@ -266,17 +299,17 @@ export function BatchPlannerPanel({
                 {formatShortDate(date)}
               </span>
             ))}
-            {!targetDates.length && <span className="text-xs muted italic">No dates match current date range and preset.</span>}
+            {!targetDates.length && <span className="text-xs muted italic">{dateLimitExceeded ? "Too many dates selected; shorten the planning range." : "No dates match current date range and preset."}</span>}
           </div>
         </div>
 
         {preview && <section className="availability-plan-preview" aria-label="Batch plan preview"><header><div><span className="eyebrow">Review before applying</span><h4>{preview.reduce((sum, item) => sum + item.summary.creates, 0)} new · {preview.reduce((sum, item) => sum + item.summary.overwrites, 0)} overwritten</h4></div><CalendarCheck aria-hidden="true" /></header><div>{preview.flatMap((item) => item.entries.map((entry) => <article className={entry.canApply ? "" : "is-blocked"} key={`${item.productId}-${entry.date}`}><div><strong>{item.productName}</strong><span>{entry.date} · {entry.operation === "CREATE" ? "New date" : `Overwrite version ${entry.version}`}</span></div><div><span>{entry.currentCapacityMl === null ? "No capacity" : `${entry.currentCapacityMl / 1000} L`} → <strong>{entry.nextCapacityMl / 1000} L</strong></span><small>{entry.reservedMl / 1000} L reserved</small></div></article>))}</div></section>}
 
         <div className="flex items-center justify-end gap-3 pt-1">
-          <button type="button" className="btn btn-secondary text-xs font-semibold" onClick={onClose}>
+          <button type="button" className="btn btn-secondary text-xs font-semibold" onClick={onClose} disabled={loading}>
             Cancel
           </button>
-          <button type="submit" disabled={loading || !targetDates.length || Boolean(preview?.some((item) => item.summary.blocked > 0))} className="btn text-xs font-bold shadow-xs">
+          <button type="submit" disabled={loading || dateLimitExceeded || Boolean(batchLimitError) || !targetDates.length || Boolean(preview?.some((item) => item.summary.blocked > 0))} className="btn text-xs font-bold shadow-xs">
             {loading ? "Working…" : preview ? <><Check aria-hidden="true" />Apply reviewed plan</> : <><CalendarCheck aria-hidden="true" />Preview plan</>}
           </button>
         </div>
