@@ -13,21 +13,24 @@ const command = z.object({
   endDate: z.string(),
   dates: z.array(z.string()).optional(),
   capacityMl: z.number().int().nonnegative(),
-  manualSoldOut: z.boolean().default(false),
+  manualSoldOut: z.boolean().optional(),
   soldOutReason: z.string().max(500).optional(),
   preview: z.boolean().default(false),
+}).refine((input) => input.soldOutReason === undefined || input.manualSoldOut === true, {
+  message: "A sold-out reason requires an explicit sold-out command",
+  path: ["soldOutReason"],
 });
 
 export async function POST(request: Request) {
   return executeAdminRoute(request, {
-    permissions: ["availability.write", "availability.sold_out"],
+    permission: "availability.write",
     parse: async (incoming) => {
       const parsed = command.safeParse(await parseJson<unknown>(incoming));
       if (!parsed.success) throw new DomainError("VALIDATION_ERROR", "Invalid availability plan", 422);
       return parsed.data;
     },
     authorize: async (input, { context }) => {
-      await assertAdminPermission(context, input.manualSoldOut ? "availability.sold_out" : "availability.write");
+      if (input.manualSoldOut !== undefined) await assertAdminPermission(context, "availability.sold_out");
     },
     run: async (input, { database, context }) => {
       const actionContext = { actor: context.actor, shop: { id: context.shop.shopId } };

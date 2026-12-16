@@ -1,4 +1,15 @@
-import { describe, expect, it } from "vitest";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
+import { migrate } from "drizzle-orm/libsql/migrator";
+import { eq } from "drizzle-orm";
+import { createDatabaseConnection, resetDatabaseForTests, type Database } from "@/db/client";
+import { auditEntries, availability, products, shops, userPermissions } from "@/db/schema";
+import { resetEnvForTests } from "@/lib/env";
+import { provisionAuthenticatedTestUser } from "./auth-fixture";
+import { PUT } from "@/app/api/admin/availability/[id]/route";
+import { POST } from "@/app/api/admin/availability/plan/route";
 import { planAdminAvailability, updateAdminAvailability } from "@/domain/admin-availability-actions";
 
 const mismatchedContext = {
@@ -9,9 +20,9 @@ const mismatchedContext = {
 describe("Admin Availability action contract", () => {
   it("rejects an update with a mismatched tenant before querying", async () => {
     expect(() => updateAdminAvailability({} as never, mismatchedContext, "availability-1", {
+      operation: "CAPACITY",
       expectedVersion: 1,
       capacityMl: 1000,
-      manualSoldOut: false,
     })).toThrow("Admin action context shop mismatch");
   });
 
@@ -24,5 +35,181 @@ describe("Admin Availability action contract", () => {
       capacityMl: 1000,
       manualSoldOut: false,
     })).toThrow("Admin action context shop mismatch");
+  });
+});
+
+describe("Availability command authorization", () => {
+  const directory = mkdtempSync(join(tmpdir(), "availability-commands-"));
+  let database: Database;
+  let closeDatabase: () => void;
+  let cookie: string;
+  let testNumber = 0;
+
+  beforeEach(async () => {
+    process.env.TURSO_DATABASE_URL = `file:${join(directory, `${++testNumber}.db`)}`;
+    process.env.SHOP_ID = "shop-main";
+    resetEnvForTests();
+    resetDatabaseForTests();
+    const connection = createDatabaseConnection(process.env.TURSO_DATABASE_URL);
+    database = connection.database;
+    closeDatabase = connection.close;
+    await migrate(database, { migrationsFolder: join(process.cwd(), "drizzle") });
+    await database.insert(shops).values({ id: "shop-main", slug: "main", nameFi: "Test", nameEn: "Test", timezone: "Europe/Helsinki", active: true, pickupNameFi: "Test", pickupNameEn: "Test", pickupAddress: "Test", pickupInstructionsFi: "Test", pickupInstructionsEn: "Test", pickupTime: "20:00" });
+    await database.insert(products).values({ id: "berries", shopId: "shop-main", code: "BERRIES", slug: "berries", nameFi: "Test", nameEn: "Test", availableFrom: "2099-01-01", availableThrough: "2099-12-31", active: true });
+    await database.insert(availability).values({ id: "a1", shopId: "shop-main", productId: "berries", businessDate: "2099-08-13", capacityMl: 10000, reservedMl: 3000, manualSoldOut: true, manualSoldOutReason: "Harvest paused", acceptsOrders: false, cutoffOverride: "OPEN", version: 1, updatedAt: new Date().toISOString() });
+    const session = await provisionAuthenticatedTestUser(database, { id: "restricted", shopId: "shop-main", role: "CONTENT_CREATOR", email: "restricted@example.com", password: "Disposable-test-password-349!" });
+    cookie = session.headers.get("cookie")!;
+  });
+  afterEach(() => closeDatabase());
+  afterAll(() => rmSync(directory, { recursive: true, force: true }));
+
+  async function grant(...permissions: string[]) {
+    await database.insert(userPermissions).values(permissions.map((permission) => ({ id: permission, shopId: "shop-main", userId: "restricted", permission, granted: true, updatedAt: new Date().toISOString() })));
+  }
+  function request(path: string, method: string, body: unknown) {
+    return new Request(`http://localhost${path}`, { method, headers: { cookie, "content-type": "application/json" }, body: JSON.stringify(body) });
+  }
+  function update(body: object, id = "a1") {
+    return PUT(request(`/api/admin/availability/${id}`, "PUT", { expectedVersion: 1, ...body }), { params: Promise.resolve({ id }) });
+  }
+  function plan(body: object = {}) {
+    return POST(request("/api/admin/availability/plan", "POST", { productId: "berries", frequency: "DAY", startDate: "2099-08-13", endDate: "2099-08-14", capacityMl: 27000, ...body }));
+  }
+  async function snapshot() {
+    return { rows: await database.select().from(availability), audits: await database.select().from(auditEntries) };
+  }
+  async function expectError(response: Response, status: number, code: string) {
+    expect(response.status).toBe(status);
+    expect(await response.json()).toMatchObject({ code, correlationId: expect.any(String) });
+  }
+
+  it("rejects the legacy cutoff-only capacity bypass without any effects", async () => {
+    await grant("availability.cutoff.override");
+    const before = await snapshot();
+    await expectError(await update({ cutoffOverride: null, capacityMl: 25000, manualSoldOut: false, acceptsOrders: true }), 422, "VALIDATION_ERROR");
+    expect(await snapshot()).toEqual(before);
+  });
+
+  it.each([
+    ["availability.cutoff.override", { operation: "CAPACITY", capacityMl: 25000 }],
+    ["availability.sold_out", { operation: "CAPACITY", capacityMl: 25000 }],
+    ["availability.write", { operation: "SOLD_OUT", manualSoldOut: false }],
+    ["availability.write", { operation: "CUTOFF", cutoffOverride: null }],
+  ])("denies commands outside %s without changing rows, versions or audits", async (permission, command) => {
+    await grant(permission);
+    const before = await snapshot();
+    await expectError(await update(command), 403, "FORBIDDEN");
+    expect(await snapshot()).toEqual(before);
+  });
+
+  it.each([
+    ["availability.cutoff.override", { operation: "CUTOFF", cutoffOverride: null, capacityMl: 25000 }],
+    ["availability.sold_out", { operation: "SOLD_OUT", manualSoldOut: false, capacityMl: 25000 }],
+    ["availability.write", { operation: "CAPACITY", capacityMl: 25000, manualSoldOut: false }],
+  ])("rejects mixed commands even with the selected %s grant", async (permission, command) => {
+    await grant(permission);
+    const before = await snapshot();
+    await expectError(await update(command), 422, "VALIDATION_ERROR");
+    expect(await snapshot()).toEqual(before);
+  });
+
+  it("lets write-only capacity changes preserve a frozen row and cutoff", async () => {
+    await grant("availability.write");
+    const response = await update({ operation: "CAPACITY", capacityMl: 15000, source: "QUICK_ADJUST" });
+    expect(response.status).toBe(200);
+    expect((await response.json()).data).toMatchObject({ capacityMl: 15000, reservedMl: 3000, manualSoldOut: true, manualSoldOutReason: "Harvest paused", acceptsOrders: false, cutoffOverride: "OPEN", version: 2 });
+    const state = await snapshot();
+    expect(state.rows[0]).toMatchObject({ capacityMl: 15000, manualSoldOut: true, acceptsOrders: false, version: 2 });
+    expect(state.audits.map((entry) => entry.action)).toEqual(["capacity.updated"]);
+  });
+
+  it("lets sold-out-only commands reopen, freeze, and edit a reason without touching capacity or cutoff", async () => {
+    await grant("availability.sold_out");
+    expect((await update({ operation: "SOLD_OUT", manualSoldOut: false })).status).toBe(200);
+    expect((await update({ operation: "SOLD_OUT", expectedVersion: 2, manualSoldOut: true, soldOutReason: "  Rain stopped harvest  " })).status).toBe(200);
+    expect((await update({ operation: "SOLD_OUT", expectedVersion: 3, manualSoldOut: true, soldOutReason: "Picker unavailable" })).status).toBe(200);
+    const state = await snapshot();
+    expect(state.rows[0]).toMatchObject({ capacityMl: 10000, reservedMl: 3000, cutoffOverride: "OPEN", manualSoldOut: true, acceptsOrders: false, manualSoldOutReason: "Picker unavailable", version: 4 });
+    expect(state.audits.some((entry) => entry.action === "capacity.updated")).toBe(false);
+    expect(state.audits).toEqual(expect.arrayContaining([expect.objectContaining({ action: "sold_out.cleared" }), expect.objectContaining({ action: "sold_out.set" })]));
+    expect(state.audits.some((entry) => entry.detailsJson.includes("Picker unavailable"))).toBe(true);
+  });
+
+  it("lets cutoff-only commands clear and set an override without clearing a freeze", async () => {
+    await grant("availability.cutoff.override");
+    const before = await snapshot();
+    await expectError(await update({ operation: "CUTOFF" }), 422, "VALIDATION_ERROR");
+    expect(await snapshot()).toEqual(before);
+    expect((await update({ operation: "CUTOFF", cutoffOverride: null })).status).toBe(200);
+    expect((await update({ operation: "CUTOFF", expectedVersion: 2, cutoffOverride: "CLOSED" })).status).toBe(200);
+    const state = await snapshot();
+    expect(state.rows[0]).toMatchObject({ capacityMl: 10000, manualSoldOut: true, acceptsOrders: false, manualSoldOutReason: "Harvest paused", cutoffOverride: "CLOSED", version: 3 });
+    expect(state.audits).toHaveLength(2);
+    expect(state.audits.every((entry) => entry.action === "availability.cutoff_override.updated")).toBe(true);
+    expect(state.audits.map((entry) => JSON.parse(entry.detailsJson))).toEqual(expect.arrayContaining([{ from: "OPEN", to: null }, { from: null, to: "CLOSED" }]));
+  });
+
+  it("retains stale-version, reserved-volume, validation, and exhausted-reopen protections", async () => {
+    await grant("availability.write", "availability.sold_out", "availability.cutoff.override");
+    const before = await snapshot();
+    await expectError(await update({ operation: "CUTOFF", expectedVersion: 9, cutoffOverride: null }), 409, "STALE_VERSION");
+    await expectError(await update({ operation: "CAPACITY", capacityMl: 2999 }), 409, "BELOW_RESERVED");
+    await expectError(await update({ operation: "SOLD_OUT", manualSoldOut: true, soldOutReason: " " }), 422, "VALIDATION_ERROR");
+    expect(await snapshot()).toEqual(before);
+    await database.update(availability).set({ capacityMl: 3000 }).where(eq(availability.id, "a1"));
+    const exhausted = await snapshot();
+    await expectError(await update({ operation: "SOLD_OUT", manualSoldOut: false }), 409, "BELOW_RESERVED");
+    expect(await snapshot()).toEqual(exhausted);
+  });
+
+  it("does not mutate another shop's row", async () => {
+    await grant("availability.write");
+    // A foreign row is invisible even when the caller knows its identifier.
+    await database.insert(shops).values({ id: "shop-other", slug: "other", nameFi: "Other", nameEn: "Other", timezone: "Europe/Helsinki", pickupNameFi: "Other", pickupNameEn: "Other", pickupAddress: "Other", pickupInstructionsFi: "Other", pickupInstructionsEn: "Other", pickupTime: "20:00" });
+    await database.insert(products).values({ id: "other-product", shopId: "shop-other", code: "OTHER", slug: "other", nameFi: "Other", nameEn: "Other", availableFrom: "2099-01-01", availableThrough: "2099-12-31" });
+    await database.insert(availability).values({ id: "other-row", shopId: "shop-other", productId: "other-product", businessDate: "2099-08-13", capacityMl: 8000, reservedMl: 0, version: 1, updatedAt: new Date().toISOString() });
+    const before = await snapshot();
+    await expectError(await update({ operation: "CAPACITY", capacityMl: 20000 }, "other-row"), 404, "NOT_FOUND");
+    expect(await snapshot()).toEqual(before);
+  });
+
+  it.each([false, true])("requires write for sold-out-only plan requests, preview=%s", async (preview) => {
+    await grant("availability.sold_out");
+    const before = await snapshot();
+    await expectError(await plan({ preview, manualSoldOut: true, soldOutReason: "Harvest stopped" }), 403, "FORBIDDEN");
+    expect(await snapshot()).toEqual(before);
+  });
+
+  it("preserves freezes on write-only plans and defaults new rows to open", async () => {
+    await grant("availability.write");
+    const before = await snapshot();
+    await expectError(await plan({ soldOutReason: "Must not change a reason implicitly" }), 422, "VALIDATION_ERROR");
+    expect((await plan({ preview: true })).status).toBe(200);
+    expect(await snapshot()).toEqual(before);
+    expect((await plan()).status).toBe(200);
+    const state = await snapshot();
+    expect(state.rows).toHaveLength(2);
+    expect(state.rows.find((row) => row.id === "a1")).toMatchObject({ capacityMl: 27000, manualSoldOut: true, manualSoldOutReason: "Harvest paused", acceptsOrders: false, cutoffOverride: "OPEN", reservedMl: 3000, version: 2 });
+    expect(state.rows.find((row) => row.id !== "a1")).toMatchObject({ capacityMl: 27000, manualSoldOut: false, manualSoldOutReason: null, acceptsOrders: true, version: 1 });
+    expect(state.audits).toHaveLength(1);
+  });
+
+  it.each([false, true])("requires the additional sold-out grant for explicit plan flags, preview=%s", async (preview) => {
+    await grant("availability.write");
+    const before = await snapshot();
+    await expectError(await plan({ preview, manualSoldOut: false }), 403, "FORBIDDEN");
+    expect(await snapshot()).toEqual(before);
+  });
+
+  it("allows combined grants for explicit plan flags and rolls back the whole plan on a blocked date", async () => {
+    await grant("availability.write", "availability.sold_out");
+    expect((await plan({ manualSoldOut: true, soldOutReason: "Rain" })).status).toBe(200);
+    const state = await snapshot();
+    expect(state.rows.every((row) => row.manualSoldOut && row.manualSoldOutReason === "Rain")).toBe(true);
+    const newRow = state.rows.find((row) => row.id !== "a1")!;
+    await database.update(availability).set({ reservedMl: 20000 }).where(eq(availability.id, newRow.id));
+    const before = await snapshot();
+    await expectError(await plan({ capacityMl: 12000, manualSoldOut: false }), 409, "BELOW_RESERVED");
+    expect(await snapshot()).toEqual(before);
   });
 });

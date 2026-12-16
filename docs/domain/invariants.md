@@ -1,5 +1,5 @@
 ---
-last_updated: 2026-12-13
+last_updated: 2026-12-16
 document_type: reference
 ---
 
@@ -29,6 +29,22 @@ Every read/write must be scoped to `env().SHOP_ID`; action contexts additionally
 Products/packages/availability are shop-scoped. Public catalog visibility depends on active product/package, homepage/reserve flags, seasonal dates, availability, and same-day cutoff behavior. `manualSoldOut`, `acceptsOrders`, capacity, and cutoff overrides jointly determine whether an availability row accepts orders.
 
 For an availability date, `src/domain/availability-resolver.ts` requires at most one matching harvest season. An explicitly supplied season must match that date. Season-aware reads may fall back to one legacy availability row with no `seasonId`, but ambiguous rows must fail rather than select arbitrarily. Keep these rules centralized in the resolver and the calculations in `src/domain/availability.ts` and `src/domain/capacity.ts`.
+
+Availability member updates require `expectedVersion` and one explicit `operation`. The server derives the next values from the versioned row inside the existing transaction and preserves fields outside that operation.
+
+| Operation | Required permission | Owned fields |
+| --- | --- | --- |
+| `CAPACITY` | `availability.write` | `capacityMl`, with optional audit `source` |
+| `SOLD_OUT` | `availability.sold_out` | `manualSoldOut`, its reason, and `acceptsOrders` as the inverse flag |
+| `CUTOFF` | `availability.cutoff.override` | `cutoffOverride`, including explicit `null` to clear it |
+
+Freeze and reopen both require sold-out permission. Freezing requires a reason; reopening clears it and requires remaining capacity. Capacity and cutoff edits preserve existing freezes. Valid commands without their required permission return `403 FORBIDDEN`; legacy full-row updates, missing operations, and fields from multiple operations return `422 VALIDATION_ERROR`. Rejected writes leave the row, version, and audit unchanged.
+
+Availability plan preview and apply require `availability.write`. An explicit `manualSoldOut` value, including `false`, additionally requires `availability.sold_out`. Omitting it preserves existing rows' sold-out state and reason; new rows default to not manually sold out. A reason without an explicit sold-out flag is invalid.
+
+Plans preserve existing acceptance and cutoff flags and apply all dates for one product atomically. Applying a plan rechecks live reservations and versions inside its transaction; a preview does not authorize a later apply or lock its snapshot.
+
+Evidence: `src/app/api/admin/availability/[id]/route.ts`, `src/app/api/admin/availability/plan/route.ts`, `src/domain/availability.ts`, and `tests/admin-availability-action-contract.test.ts`.
 
 ## Identity, reviews, and retention
 

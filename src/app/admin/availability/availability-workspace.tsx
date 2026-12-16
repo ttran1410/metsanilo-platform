@@ -240,7 +240,7 @@ export function AvailabilityWorkspace({
       const response = await fetch(`/api/admin/availability/${row.availability.id}`, {
         method: "PUT",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ expectedVersion: row.availability.version, capacityMl: nextCapacityMl, manualSoldOut: row.availability.manualSoldOut, acceptsOrders: row.availability.acceptsOrders, cutoffOverride: row.availability.cutoffOverride, soldOutReason: row.availability.manualSoldOutReason ?? undefined, source: "QUICK_ADJUST" }),
+        body: JSON.stringify({ operation: "CAPACITY", expectedVersion: row.availability.version, capacityMl: nextCapacityMl, source: "QUICK_ADJUST" }),
       });
       const body = await response.json();
       if (!response.ok) return setError(body.message ?? "Could not adjust capacity.");
@@ -269,7 +269,7 @@ export function AvailabilityWorkspace({
   }
 
   async function handleCutoffOverride(row: AvailabilityRow, value: "OPEN" | "CLOSED" | null) {
-    await updateCutoff({ id: row.availability.id, version: row.availability.version, capacityMl: row.availability.capacityMl, manualSoldOut: row.availability.manualSoldOut, acceptsOrders: row.availability.acceptsOrders, manualSoldOutReason: row.availability.manualSoldOutReason }, value);
+    await updateCutoff({ id: row.availability.id, version: row.availability.version }, value);
   }
 
   async function saveAvailability(row: AvailabilityRow, capacityMl: number) {
@@ -279,7 +279,7 @@ export function AvailabilityWorkspace({
       return setError(`Capacity cannot be lower than the ${litres(row.availability.reservedMl)} already reserved.`);
     }
 
-    await saveAvailabilityAction({ id: row.availability.id, version: row.availability.version, capacityMl, manualSoldOut: row.availability.manualSoldOut, soldOutReason: row.availability.manualSoldOutReason });
+    await saveAvailabilityAction({ id: row.availability.id, version: row.availability.version, capacityMl });
   }
 
   const inspectedDayRow = inspectingDate ? editableRow(rows.filter((r) => r.availability.businessDate === inspectingDate)) : null;
