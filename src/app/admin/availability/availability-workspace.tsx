@@ -250,7 +250,13 @@ export function AvailabilityWorkspace({
         body: JSON.stringify({ operation: "CAPACITY", expectedVersion: row.availability.version, capacityMl: nextCapacityMl, source: "QUICK_ADJUST" }),
       });
       const body = await response.json();
-      if (!response.ok) return setError(body.message ?? "Could not adjust capacity.");
+      if (!response.ok) {
+        if (response.status === 409) {
+          await refreshWorkspaceForDates(currentStartDate, viewMode === "MONTH" ? getDaysInMonth(currentStartDate) : viewMode === "TABLE" ? 30 : 7);
+        }
+        setError(body.message ?? "Could not adjust capacity.");
+        return;
+      }
       setMessage(`${deltaMl > 0 ? "Added" : "Removed"} 5 L for ${row.product.nameFi} on ${row.availability.businessDate}.`);
       await refreshWorkspaceForDates(currentStartDate, viewMode === "MONTH" ? getDaysInMonth(currentStartDate) : viewMode === "TABLE" ? 30 : 7);
     } catch {
