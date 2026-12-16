@@ -60,11 +60,19 @@ function todayStr() {
 
 function ProductWorkspaceContent({
   initialProducts,
-  canManageProducts,
+  canEditProducts,
+  canDeleteProducts,
+  canManagePackages,
+  canManageMedia,
+  canManageSeasons,
   loadInitialFromApi = false,
 }: {
   initialProducts: ProductRow[];
-  canManageProducts: boolean;
+  canEditProducts: boolean;
+  canDeleteProducts: boolean;
+  canManagePackages: boolean;
+  canManageMedia: boolean;
+  canManageSeasons: boolean;
   loadInitialFromApi?: boolean;
 }) {
   const router = useRouter();
@@ -222,6 +230,7 @@ function ProductWorkspaceContent({
   const { handleMoveProduct, handleToggleActive, handleDeleteOrArchive } = useProductActionController({
     productsList,
     selectedRow,
+    canEditProducts,
     setProductsList,
     setActive,
     selectProduct: (row) => selectProduct(row),
@@ -267,7 +276,7 @@ function ProductWorkspaceContent({
                 <option value="table">Comparison table</option>
               </select>
             </label>
-            {canManageProducts && (
+            {canEditProducts && (
               <Link className="btn admin-catalog-create" href="/admin/products/new">
                 <Plus aria-hidden="true" />
                 <span>New product</span>
@@ -527,7 +536,7 @@ function ProductWorkspaceContent({
                     </div>
 
                     {/* Re-order Up / Down Controls */}
-                    {canManageProducts && (
+                    {canEditProducts && (
                       <div className="flex flex-col gap-1 shrink-0 border-l border-line/60 pl-1.5 ml-1">
                         <button
                           type="button"
@@ -613,7 +622,7 @@ function ProductWorkspaceContent({
                       <Eye aria-hidden="true" /> Preview
                     </button>
 
-                    {canManageProducts && (
+                    {canEditProducts && (
                       <button
                         type="button"
                         className="btn text-xs py-1.5 px-4 font-bold shadow-sm"
@@ -657,6 +666,7 @@ function ProductWorkspaceContent({
                 <div className="flex flex-col gap-4">
                   {/* SYNCHRONIZED BILINGUAL EDITOR */}
                   <BilingualEditor
+                    canEdit={canEditProducts}
                     nameFi={nameFi}
                     setNameFi={setNameFi}
                     nameEn={nameEn}
@@ -674,7 +684,7 @@ function ProductWorkspaceContent({
                 <PricingLadder
                   productId={selectedRow.product.id}
                   packagesList={selectedRow.packages}
-                  canEdit={canManageProducts}
+                  canEdit={canManagePackages}
                   onRefresh={refreshCurrentProduct}
                 />
               )}
@@ -684,7 +694,7 @@ function ProductWorkspaceContent({
                 <MediaGalleryTab
                   productId={selectedRow.product.id}
                   mediaList={selectedRow.media ?? []}
-                  canMedia={canManageProducts}
+                  canMedia={canManageMedia}
                   onRefresh={refreshCurrentProduct}
                 />
               )}
@@ -699,7 +709,8 @@ function ProductWorkspaceContent({
                     availableFrom={availableFrom}
                     availableThrough={availableThrough}
                     active={active}
-                    onUpdateDates={handleExtendSeason}
+                    canManage={canManageSeasons}
+                    onUpdateDates={canManageSeasons ? handleExtendSeason : undefined}
                   />
 
                   <div className="card p-4 md:p-5 grid gap-5">
@@ -709,9 +720,9 @@ function ProductWorkspaceContent({
                         <h3 className="text-base font-bold text-ink">Publishing Channels &amp; Identifiers</h3>
                       </div>
 
-                      {canManageProducts && (
-                        <div className="flex items-center gap-2">
-                          {active ? (
+                      <div className="flex items-center gap-2">
+                        {canEditProducts && (
+                          active ? (
                             <button
                               type="button"
                               className="btn btn-secondary text-xs text-amber-900 border-amber-300 bg-amber-50 hover:bg-amber-100 py-1.5 px-3 flex items-center gap-1.5 font-medium"
@@ -727,8 +738,9 @@ function ProductWorkspaceContent({
                             >
                               <ArchiveRestore aria-hidden="true" /> Restore product
                             </button>
-                          )}
-
+                          )
+                        )}
+                        {canDeleteProducts && (
                           <button
                             type="button"
                             className="btn btn-secondary text-xs text-danger border-rose-200 bg-rose-50/50 hover:bg-rose-100 py-1.5 px-3 flex items-center gap-1.5 font-medium"
@@ -736,8 +748,8 @@ function ProductWorkspaceContent({
                           >
                             <Trash2 aria-hidden="true" /> Delete product
                           </button>
-                        </div>
-                      )}
+                        )}
+                      </div>
                     </div>
 
                     <div className="grid gap-3 md:grid-cols-2">
@@ -748,6 +760,7 @@ function ProductWorkspaceContent({
                           onChange={(e) => setCode(e.target.value.toUpperCase())}
                           required
                           className="uppercase font-medium"
+                          disabled={!canEditProducts}
                         />
                       </label>
 
@@ -758,6 +771,7 @@ function ProductWorkspaceContent({
                           onChange={(e) => setSlug(e.target.value.toLowerCase())}
                           required
                           className="font-medium"
+                          disabled={!canEditProducts}
                         />
                       </label>
 
@@ -769,6 +783,7 @@ function ProductWorkspaceContent({
                           onChange={(e) => setAvailableFrom(e.target.value)}
                           onClick={(e) => e.currentTarget.showPicker?.()}
                           required
+                          disabled={!canEditProducts}
                         />
                       </label>
 
@@ -780,6 +795,7 @@ function ProductWorkspaceContent({
                           onChange={(e) => setAvailableThrough(e.target.value)}
                           onClick={(e) => e.currentTarget.showPicker?.()}
                           required
+                          disabled={!canEditProducts}
                         />
                       </label>
                     </div>
@@ -790,6 +806,7 @@ function ProductWorkspaceContent({
                           type="checkbox"
                           checked={active}
                           onChange={(e) => setActive(e.target.checked)}
+                          disabled={!canEditProducts}
                         />
                         <span>Product Active</span>
                       </label>
@@ -799,6 +816,7 @@ function ProductWorkspaceContent({
                           type="checkbox"
                           checked={showOnHomepage}
                           onChange={(e) => setShowOnHomepage(e.target.checked)}
+                          disabled={!canEditProducts}
                         />
                         <span className="inline-flex items-center gap-1.5"><Home aria-hidden="true" /> Show on storefront homepage</span>
                       </label>
@@ -808,6 +826,7 @@ function ProductWorkspaceContent({
                           type="checkbox"
                           checked={showOnReserve}
                           onChange={(e) => setShowOnReserve(e.target.checked)}
+                          disabled={!canEditProducts}
                         />
                         <span className="inline-flex items-center gap-1.5"><ClipboardList aria-hidden="true" /> Show on reservation form</span>
                       </label>
@@ -835,7 +854,15 @@ function ProductWorkspaceContent({
   );
 }
 
-export function ProductsWorkspace(props: { initialProducts: ProductRow[]; canManageProducts: boolean; loadInitialFromApi?: boolean }) {
+export function ProductsWorkspace(props: {
+  initialProducts: ProductRow[];
+  canEditProducts: boolean;
+  canDeleteProducts: boolean;
+  canManagePackages: boolean;
+  canManageMedia: boolean;
+  canManageSeasons: boolean;
+  loadInitialFromApi?: boolean;
+}) {
   const searchParams = useSearchParams();
   const urlState = parseProductsUrlState(searchParams, props.initialProducts[0]?.product.id ?? "");
   return <ProductWorkspaceProvider initialSelectedId={urlState.selectedId} initialSearchQuery={urlState.searchQuery} initialFilterStatus={urlState.filterStatus} initialActiveTab={urlState.activeTab} initialViewMode={urlState.viewMode}><ProductWorkspaceContent {...props} /></ProductWorkspaceProvider>;

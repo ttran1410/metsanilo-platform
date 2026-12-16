@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Copy, Languages } from "lucide-react";
 
 export function BilingualEditor({
+  canEdit,
   nameFi,
   setNameFi,
   nameEn,
@@ -13,6 +14,7 @@ export function BilingualEditor({
   descEn,
   setDescEn,
 }: {
+  canEdit: boolean;
   nameFi: string;
   setNameFi: (val: string) => void;
   nameEn: string;
@@ -52,6 +54,7 @@ export function BilingualEditor({
           className="btn btn-secondary text-xs py-1.5 px-3 flex items-center gap-1.5"
           onClick={copyFiToEn}
           title="Seed English inputs from Finnish text"
+          disabled={!canEdit}
         >
           <Copy aria-hidden="true" /> Copy Finnish text
         </button>
@@ -83,6 +86,7 @@ export function BilingualEditor({
               onChange={(e) => setNameFi(e.target.value)}
               placeholder="e.g. Tuore Metsämustikka"
               required
+              disabled={!canEdit}
             />
             <small className="muted text-right">{nameFi.length}/120 chars</small>
           </label>
@@ -94,6 +98,7 @@ export function BilingualEditor({
               onChange={(e) => setDescFi(e.target.value)}
               rows={5}
               placeholder="Käsin poimittua tuoretta luomumustikkaa Satakunnan metsistä…"
+              disabled={!canEdit}
             />
             <small className="muted text-right">{descFi.length}/5000 chars</small>
           </label>
@@ -116,6 +121,7 @@ export function BilingualEditor({
               onChange={(e) => setNameEn(e.target.value)}
               placeholder="e.g. Fresh Wild Bilberry"
               required
+              disabled={!canEdit}
             />
             <small className="muted text-right">{nameEn.length}/120 chars</small>
           </label>
@@ -127,6 +133,7 @@ export function BilingualEditor({
               onChange={(e) => setDescEn(e.target.value)}
               rows={5}
               placeholder="Freshly hand-picked wild bilberries harvested from pure forests…"
+              disabled={!canEdit}
             />
             <small className="muted text-right">{descEn.length}/5000 chars</small>
           </label>

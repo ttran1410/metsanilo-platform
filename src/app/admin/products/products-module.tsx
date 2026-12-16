@@ -1,15 +1,31 @@
 "use client";
 
 import { ProductsWorkspace, type ProductRow } from "./products-workspace";
+import type { ProductWorkspaceCapabilities } from "./product-workspace-capabilities";
 
 export function ProductModule({
   initialProducts,
-  canManageProducts,
+  canEditProducts,
+  canDeleteProducts,
+  canManagePackages,
+  canManageMedia,
+  canManageSeasons,
   loadInitialFromApi = false,
 }: {
   initialProducts: ProductRow[];
-  canManageProducts: boolean;
+  canEditProducts: boolean;
+  canDeleteProducts: boolean;
+  canManagePackages: boolean;
+  canManageMedia: boolean;
+  canManageSeasons: boolean;
   loadInitialFromApi?: boolean;
 }) {
-  return <ProductsWorkspace initialProducts={initialProducts} canManageProducts={canManageProducts} loadInitialFromApi={loadInitialFromApi} />;
+  const capabilities: ProductWorkspaceCapabilities = {
+    canEditProducts,
+    canDeleteProducts,
+    canManagePackages,
+    canManageMedia,
+    canManageSeasons,
+  };
+  return <ProductsWorkspace initialProducts={initialProducts} {...capabilities} loadInitialFromApi={loadInitialFromApi} />;
 }

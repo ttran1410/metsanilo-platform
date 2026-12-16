@@ -34,12 +34,14 @@ export function SeasonTracker({
   availableFrom,
   availableThrough,
   active,
+  canManage,
   onUpdateDates,
 }: {
   productId?: string;
   availableFrom: string;
   availableThrough: string;
   active: boolean;
+  canManage: boolean;
   onUpdateDates?: (from: string, through: string) => void;
 }) {
   const today = todayStr();
@@ -130,7 +132,7 @@ export function SeasonTracker({
         </div>
 
         <div className="flex items-center gap-2">
-          {onUpdateDates && (
+          {canManage && onUpdateDates && (
             <button
               type="button"
               className="btn btn-secondary text-xs py-1 px-2.5 font-bold"
@@ -148,7 +150,7 @@ export function SeasonTracker({
             </button>
           )}
 
-          {productId && (
+          {productId && canManage && (
             <button
               type="button"
               className="btn text-xs py-1 px-2.5 font-bold flex items-center gap-1"
@@ -189,12 +191,12 @@ export function SeasonTracker({
       {productId && seasons.length === 0 && (
         <div className="p-3 bg-surface rounded-xl border border-amber-200 flex flex-wrap items-end justify-between gap-3 text-xs">
           <div><strong className="block text-ink">This availability window has no saved season record yet.</strong><span className="text-muted">Set a target below to save this current window as an editable harvest season.</span></div>
-          <div className="flex items-end gap-2"><label className="field max-w-[14rem]"><span>Season fulfilled target (litres)</span><div className="relative"><input type="number" min="1" step="1" value={targetLitres} onChange={(event) => setTargetLitres(event.target.value)} placeholder="e.g. 240" /><span className="absolute right-2 top-2 text-muted">L</span></div></label><button type="button" className="btn btn-secondary text-xs" onClick={() => void saveFallbackSeasonGoal()} disabled={busy || !targetLitres}>Save current season</button></div>
+          {canManage && <div className="flex items-end gap-2"><label className="field max-w-[14rem]"><span>Season fulfilled target (litres)</span><div className="relative"><input type="number" min="1" step="1" value={targetLitres} onChange={(event) => setTargetLitres(event.target.value)} placeholder="e.g. 240" /><span className="absolute right-2 top-2 text-muted">L</span></div></label><button type="button" className="btn btn-secondary text-xs" onClick={() => void saveFallbackSeasonGoal()} disabled={busy || !targetLitres}>Save current season</button></div>}
         </div>
       )}
 
       {/* CREATE NEW SEASON FORM MODAL/DRAWER */}
-      {showAddForm && (
+      {canManage && showAddForm && (
         <form onSubmit={handleAddSeason} className="p-3 bg-surface rounded-xl border border-line flex flex-col gap-3 text-xs">
                <span className="eyebrow text-primary">{cloneSourceId ? "CLONE HARVEST SEASON" : "CREATE NEW HARVEST SEASON"}</span>
 
@@ -334,9 +336,10 @@ export function SeasonTracker({
                       className="btn btn-secondary text-[11px] py-1 px-2 font-bold"
                       onClick={(event) => { event.stopPropagation(); selectSeason(s.id); }}
                     >
-                      {selectedSeasonId === s.id ? "Close" : "Edit target"}
+                      {selectedSeasonId === s.id ? "Close" : canManage ? "Edit target" : "View details"}
                     </button>
 
+                    {canManage && <>
                     <button
                       type="button"
                       className="btn btn-secondary text-[11px] py-1 px-2 font-bold"
@@ -374,9 +377,10 @@ export function SeasonTracker({
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>
-                      </div>
+                    </>}
+                  </div>
 
-                  {selectedSeasonId === s.id && productId && (
+                  {canManage && selectedSeasonId === s.id && productId && (
                     <div className="basis-full flex flex-wrap items-end gap-2 border-t border-line/60 pt-2">
                       <label className="field text-[11px] max-w-[15rem]"><span>Season fulfilled target (litres)</span><div className="relative"><input type="number" min="1" step="1" value={targetLitres} onChange={(event) => setTargetLitres(event.target.value)} placeholder="No target" /><span className="absolute right-2 top-2 text-muted">L</span></div></label>
                       <button type="button" className="btn btn-secondary text-[11px] py-1.5 px-2.5" onClick={() => void saveSeasonGoal(s)} disabled={busy}>Save goal</button>
@@ -401,7 +405,7 @@ export function SeasonTracker({
           </div>
         </div>
       )}
-      <SeasonWorkflowDialogs open={deleteSeasonId !== null} onCancel={() => setDeleteSeasonId(null)} onConfirm={() => confirmDeleteSeason(deleteSeasonId)} />
+      {canManage && <SeasonWorkflowDialogs open={deleteSeasonId !== null} onCancel={() => setDeleteSeasonId(null)} onConfirm={() => confirmDeleteSeason(deleteSeasonId)} />}
     </div>
   );
 }

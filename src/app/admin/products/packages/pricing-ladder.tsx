@@ -169,14 +169,20 @@ export function PricingLadder({
 
                   {/* Default Radio Selector */}
                   <td className="p-3 text-center">
-                    <button
-                      type="button"
-                      className={`text-base transition-transform ${pkg.isDefault ? "scale-125" : "opacity-30 hover:opacity-100"}`}
-                      onClick={() => canEdit && !pkg.isDefault && void actions.setDefault(pkg.id)}
-                      title={pkg.isDefault ? "Current Default Package" : "Set as Default Package"}
-                    >
-                      {pkg.isDefault ? "⭐" : "☆"}
-                    </button>
+                    {canEdit ? (
+                      <button
+                        type="button"
+                        className={`text-base transition-transform ${pkg.isDefault ? "scale-125" : "opacity-30 hover:opacity-100"}`}
+                        onClick={() => !pkg.isDefault && void actions.setDefault(pkg.id)}
+                        title={pkg.isDefault ? "Current Default Package" : "Set as Default Package"}
+                      >
+                        {pkg.isDefault ? "⭐" : "☆"}
+                      </button>
+                    ) : (
+                      <span aria-label={pkg.isDefault ? "Default package" : undefined}>
+                        {pkg.isDefault ? "⭐" : "☆"}
+                      </span>
+                    )}
                   </td>
 
                   {/* Active Status */}
