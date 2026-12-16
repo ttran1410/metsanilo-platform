@@ -240,6 +240,7 @@ export function AvailabilityWorkspace({
     let nextCapacityMl: number;
     try { nextCapacityMl = calculateCapacityAdjustment(row.availability.capacityMl, row.availability.reservedMl, deltaMl); }
     catch { return setError(`Cannot reduce below the ${litres(row.availability.reservedMl)} already reserved.`); }
+    setMessage("");
     setError("");
     setAdjustingAvailabilityId(row.availability.id);
     try {
@@ -252,6 +253,8 @@ export function AvailabilityWorkspace({
       if (!response.ok) return setError(body.message ?? "Could not adjust capacity.");
       setMessage(`${deltaMl > 0 ? "Added" : "Removed"} 5 L for ${row.product.nameFi} on ${row.availability.businessDate}.`);
       await refreshWorkspaceForDates(currentStartDate, viewMode === "MONTH" ? getDaysInMonth(currentStartDate) : viewMode === "TABLE" ? 30 : 7);
+    } catch {
+      setError("Could not adjust capacity. Check your connection and try again.");
     } finally {
       setAdjustingAvailabilityId(null);
     }
@@ -324,6 +327,14 @@ export function AvailabilityWorkspace({
 
       {message && <AdminNotice tone="success" live>{message}</AdminNotice>}
       {error && <AdminNotice tone="error" live>{error}</AdminNotice>}
+      {adjustingAvailabilityId && !workspaceLoading && (
+        <AdminNotice tone="neutral" live>
+          <span className="inline-flex items-center gap-2">
+            <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden="true" />
+            Updating capacity…
+          </span>
+        </AdminNotice>
+      )}
 
       {/* EXPANDABLE IN-PAGE BATCH PLANNER PANEL */}
       {batchPanelOpen && canManage && (
@@ -409,7 +420,7 @@ export function AvailabilityWorkspace({
       {workspaceLoading ? (
         <section className="card py-12 text-center" role="status" aria-live="polite">
           <LoaderCircle className="mx-auto mb-3 h-6 w-6 animate-spin" aria-hidden="true" />
-          <p className="font-semibold">Loading availability…</p>
+          <p className="font-semibold">{adjustingAvailabilityId ? "Updating availability…" : "Loading availability…"}</p>
         </section>
       ) : (
         <>
