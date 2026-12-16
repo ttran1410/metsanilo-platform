@@ -636,7 +636,7 @@ async function planAvailabilityInTransaction(tx: AvailabilityTransaction, prepar
       if (result.rowsAffected !== 1) throw new DomainError("STALE_VERSION", `Availability changed for ${businessDate}`, 409);
       touched.push(current.id);
     } else {
-      const id = `${SHOP_ID}:${input.productId}:${input.seasonId ?? "legacy"}:${businessDate}`;
+      const id = `${SHOP_ID}:${input.productId}:${seasonId ?? "legacy"}:${businessDate}`;
       await tx.insert(availability).values({ id, shopId: SHOP_ID, productId: input.productId, seasonId, businessDate, capacityMl: input.capacityMl, reservedMl: 0, acceptsOrders: input.manualSoldOut !== true, manualSoldOut: input.manualSoldOut ?? false, manualSoldOutReason: soldOutReason, version: 1, updatedAt: now });
       touched.push(id);
     }

@@ -5,7 +5,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 import { migrate } from "drizzle-orm/libsql/migrator";
 import { eq } from "drizzle-orm";
 import { createDatabaseConnection, resetDatabaseForTests, type Database } from "@/db/client";
-import { auditEntries, availability, products, shops, userPermissions } from "@/db/schema";
+import { auditEntries, availability, harvestSeasons, products, shops, userPermissions } from "@/db/schema";
 import { resetEnvForTests } from "@/lib/env";
 import { provisionAuthenticatedTestUser } from "./auth-fixture";
 import { PUT } from "@/app/api/admin/availability/[id]/route";
@@ -335,6 +335,50 @@ describe("Availability command authorization", () => {
     await expectError(await sendBatch([{ ...reviewed, expectedRows: [] }]), 422, "VALIDATION_ERROR");
     await expectError(await sendBatch([{ ...reviewed, soldOutReason: "No explicit flag" }]), 422, "VALIDATION_ERROR");
     expect(await snapshot()).toEqual(before);
+  });
+
+  it("creates seasonal availability with the resolved season ID when a legacy row exists", async () => {
+    await grant("availability.write");
+    const seasonId = "late-summer-season";
+    const now = new Date().toISOString();
+    await database.insert(harvestSeasons).values({
+      id: seasonId,
+      shopId: "shop-main",
+      productId: "berries",
+      nameFi: "Late summer",
+      nameEn: "Late summer",
+      startDate: "2099-08-13",
+      endDate: "2099-08-13",
+      status: "UPCOMING",
+      createdAt: now,
+      updatedAt: now,
+    });
+
+    const reviewed = await reviewedPlan("berries", {
+      startDate: "2099-08-13",
+      endDate: "2099-08-13",
+    });
+    expect(reviewed.expectedRows).toEqual([{ date: "2099-08-13", availabilityId: null, version: null }]);
+    const response = await sendBatch([reviewed]);
+    expect(response.status).toBe(200);
+
+    const state = await snapshot();
+    expect(state.rows).toHaveLength(2);
+    expect(state.rows.find((row) => row.seasonId === seasonId)).toMatchObject({
+      shopId: "shop-main",
+      productId: "berries",
+      seasonId,
+      businessDate: "2099-08-13",
+      capacityMl: 27000,
+      version: 1,
+    });
+    expect(state.rows.find((row) => row.id === "a1")).toMatchObject({
+      seasonId: null,
+      businessDate: "2099-08-13",
+      capacityMl: 10000,
+      version: 1,
+    });
+    expect(state.audits.filter((entry) => entry.action === "availability.planned")).toHaveLength(1);
   });
 
   it("rejects nonexistent calendar dates in standard and custom plans without effects", async () => {
