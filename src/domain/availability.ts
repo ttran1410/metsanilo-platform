@@ -5,6 +5,7 @@ import { auditEntries, availability, harvestSeasons, mediaAttachments, mediaAsse
 import { DomainError } from "./errors";
 import { env } from "@/lib/env";
 import { todayInTimezone } from "@/lib/format";
+import { isSupportedCalendarDate, isSupportedCalendarDateRange } from "@/lib/calendar-date";
 import {
   resolveSeasonForAvailability,
   resolveSeasonForAvailabilityFromRows,
@@ -15,8 +16,6 @@ import { getDaysInMonth, getStartOfMonth, getStartOfWeek } from "./availability-
 export { calculateCapacityAdjustment } from "./capacity";
 export { AVAILABILITY_PLAN_LIMITS } from "./availability-plan-limits";
 export { getDaysInMonth, getStartOfMonth, getStartOfWeek };
-
-const datePattern = /^\d{4}-\d{2}-\d{2}$/;
 
 type PlanFrequency = "DAY" | "WEEK" | "MONTH" | "CUSTOM";
 type AvailabilityPlanExpectation = {
@@ -35,23 +34,6 @@ export async function findAvailabilityDuplicateGroups(database: Database) {
     HAVING COUNT(*) > 1
     ORDER BY business_date, product_id
   `);
-}
-
-function isSupportedCalendarDate(value: string) {
-  if (!datePattern.test(value)) return false;
-  const year = Number(value.slice(0, 4));
-  const month = Number(value.slice(5, 7));
-  const day = Number(value.slice(8, 10));
-  if (month < 1 || month > 12 || day < 1) return false;
-  const leapYear = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
-  const daysInMonth = month === 2 ? (leapYear ? 29 : 28) : [31, 0, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1];
-  return day <= daysInMonth;
-}
-
-function addDays(value: string, days: number) {
-  const date = new Date(`${value}T00:00:00Z`);
-  date.setUTCDate(date.getUTCDate() + days);
-  return date.toISOString().slice(0, 10);
 }
 
 function addDaysWithinSupportedRange(value: string, days: number): string | null {
@@ -235,13 +217,31 @@ export async function getAvailabilityWorkspace(
     seasonId?: string;
   }
 ) {
+  const startDate = options?.startDate;
+  const days = options?.days ?? 7;
+  if (
+    (startDate !== undefined && !isSupportedCalendarDateRange(startDate, days))
+    || !Number.isSafeInteger(days)
+    || days < 1
+    || days > 60
+  ) {
+    throw new DomainError("VALIDATION_ERROR", "Availability date range is invalid", 422);
+  }
+
   const { SHOP_ID } = env();
   const shop = await database.query.shops.findFirst({ where: eq(shops.id, SHOP_ID) });
   const today = todayInTimezone(shop?.timezone ?? env().SHOP_TIMEZONE);
   if (!shop) return { startDate: today, endDate: today, dates: [], rows: [], products: [], ordersByDate: {}, queues: { picking: [], pickup: [], delivery: [] }, today };
-  const start = options?.startDate && datePattern.test(options.startDate) ? options.startDate : today;
-  const numDays = Math.max(1, Math.min(60, options?.days ?? 7));
-  const dates = Array.from({ length: numDays }, (_, index) => addDays(start, index));
+  const start = startDate ?? today;
+  if (!isSupportedCalendarDateRange(start, days)) {
+    throw new DomainError("VALIDATION_ERROR", "Availability date range is invalid", 422);
+  }
+  const dates = [start];
+  while (dates.length < days) {
+    const next = addDaysWithinSupportedRange(start, dates.length);
+    if (!next) throw new DomainError("VALIDATION_ERROR", "Availability date range is invalid", 422);
+    dates.push(next);
+  }
   const endDate = dates[dates.length - 1];
 
   const [productRows, packageRows, seasonRows, availabilityRows, orderRows] = await Promise.all([

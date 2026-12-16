@@ -14,6 +14,13 @@ describe("Availability URL state", () => {
     });
   });
 
+  it("accepts leap days and ignores impossible calendar dates", () => {
+    expect(parseAvailabilityUrlState(new URLSearchParams("startDate=2024-02-29")).startDate).toBe("2024-02-29");
+    for (const startDate of ["2026-02-29", "2026-02-31", "2026-13-01"]) {
+      expect(parseAvailabilityUrlState(new URLSearchParams(`startDate=${startDate}`)).startDate).toBe("");
+    }
+  });
+
   it("preserves unrelated params and removes all-item defaults", () => {
     const next = serializeAvailabilityUrlState(new URLSearchParams("created=a-1&notice=saved"), {
       viewMode: "WEEK", productFilter: "ALL", seasonFilter: "ALL", startDate: "2026-08-28",

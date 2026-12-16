@@ -66,9 +66,13 @@ describe("getAvailabilityWorkspace date anchoring", () => {
     expect(workspace.dates[0]).toBe(workspace.today);
   });
 
-  it("caps the requested day count at 60", async () => {
-    const workspace = await getAvailabilityWorkspace(database, { startDate: "2099-08-17", days: 90 });
+  it("accepts up to 60 requested days and rejects larger ranges", async () => {
+    const workspace = await getAvailabilityWorkspace(database, { startDate: "2099-08-17", days: 60 });
     expect(workspace.dates).toHaveLength(60);
+    await expect(getAvailabilityWorkspace(database, { startDate: "2099-08-17", days: 61 })).rejects.toMatchObject({
+      code: "VALIDATION_ERROR",
+      status: 422,
+    });
   });
 
   it("returns an anchored empty payload when the shop is missing", async () => {
