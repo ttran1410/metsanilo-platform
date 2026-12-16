@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { migrate } from "drizzle-orm/libsql/migrator";
 import { db } from "@/db/client";
-import { availability, products, harvestSeasons, shops } from "@/db/schema";
+import { auditEntries, availability, orders, packages, products, harvestSeasons, shops } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import {
   createHarvestSeason,
@@ -49,11 +49,13 @@ describe("Multi-Harvest Seasons Domain Logic", () => {
     }).onConflictDoNothing();
 
     // Clean only this fixture. Other tables may legitimately reference products.
-    await database.delete(harvestSeasons).where(eq(harvestSeasons.productId, testProductId));
+    await database.delete(orders).where(eq(orders.productId, testProductId));
+    await database.delete(packages).where(eq(packages.productId, testProductId));
     await database.delete(availability).where(eq(availability.productId, testProductId));
+    await database.delete(harvestSeasons).where(eq(harvestSeasons.productId, testProductId));
     await database.delete(products).where(eq(products.id, testProductId));
-    await database.delete(harvestSeasons).where(eq(harvestSeasons.productId, otherProductId));
     await database.delete(availability).where(eq(availability.productId, otherProductId));
+    await database.delete(harvestSeasons).where(eq(harvestSeasons.productId, otherProductId));
     await database.delete(products).where(eq(products.id, otherProductId));
 
     await database.insert(products).values({
@@ -120,9 +122,114 @@ describe("Multi-Harvest Seasons Domain Logic", () => {
     const updated = await updateHarvestSeason(db(), season.id, testProductId, { nameEn: "Autumn 2026 Extended" });
     expect(updated.nameEn).toBe("Autumn 2026 Extended");
 
+    await db().insert(availability).values({
+      id: "season-delete-availability",
+      shopId: env().SHOP_ID,
+      productId: testProductId,
+      seasonId: season.id,
+      businessDate: "2026-09-10",
+      capacityMl: 10000,
+      reservedMl: 0,
+      updatedAt: new Date().toISOString(),
+    });
     await deleteHarvestSeason(db(), season.id, testProductId, "admin@metsanilo.fi");
     const remaining = await listHarvestSeasons(db(), testProductId);
     expect(remaining.length).toBe(0);
+    expect(await db().select().from(availability).where(eq(availability.id, "season-delete-availability"))).toHaveLength(0);
+    expect(await db().select().from(auditEntries).where(eq(auditEntries.entityId, season.id)))
+      .toEqual(expect.arrayContaining([expect.objectContaining({ action: "harvest_season.deleted" })]));
+  });
+
+  it("preserves historical orders and rolls back season deletion when orders reference it", async () => {
+    const database = db();
+    const season = await createHarvestSeason(database, {
+      productId: testProductId,
+      nameFi: "Kesä 2026",
+      nameEn: "Summer 2026",
+      startDate: "2026-07-01",
+      endDate: "2026-08-31",
+    });
+    await database.insert(packages).values({
+      id: "season-delete-package",
+      shopId: env().SHOP_ID,
+      productId: testProductId,
+      labelFi: "1 l",
+      labelEn: "1 l",
+      volumeMl: 1000,
+      priceCents: 1000,
+    });
+    await database.insert(availability).values({
+      id: "season-delete-order-availability",
+      shopId: env().SHOP_ID,
+      productId: testProductId,
+      seasonId: season.id,
+      businessDate: "2026-08-13",
+      capacityMl: 5000,
+      reservedMl: 0,
+      updatedAt: new Date().toISOString(),
+    });
+    await database.insert(orders).values({
+      id: "season-delete-order",
+      shopId: env().SHOP_ID,
+      publicReference: "SEASON-DELETE-ORDER",
+      idempotencyKey: "season-delete-order-key",
+      productId: testProductId,
+      packageId: "season-delete-package",
+      seasonId: season.id,
+      productNameFi: "Mustikka",
+      productNameEn: "Blueberry",
+      packageLabelFi: "1 l",
+      packageLabelEn: "1 l",
+      quantity: 1,
+      volumeMl: 1000,
+      itemSubtotalCents: 1000,
+      fulfillmentDate: "2026-08-13",
+      fulfillmentMethod: "PICKUP",
+      customerName: "Test customer",
+      locale: "fi",
+      status: "PICKED_UP",
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    });
+
+    await expect(deleteHarvestSeason(database, season.id, testProductId, "admin@metsanilo.fi"))
+      .rejects.toMatchObject({ code: "SEASON_IN_USE", status: 409 });
+
+    expect(await database.query.harvestSeasons.findFirst({ where: eq(harvestSeasons.id, season.id) })).toBeDefined();
+    expect(await database.query.orders.findFirst({ where: eq(orders.id, "season-delete-order") }))
+      .toMatchObject({ seasonId: season.id });
+    expect(await database.query.availability.findFirst({ where: eq(availability.id, "season-delete-order-availability") }))
+      .toBeDefined();
+    expect((await database.select().from(auditEntries).where(eq(auditEntries.entityId, season.id)))
+      .some((entry) => entry.action === "harvest_season.deleted")).toBe(false);
+  });
+
+  it("blocks deletion when season availability still has reserved capacity", async () => {
+    const database = db();
+    const season = await createHarvestSeason(database, {
+      productId: testProductId,
+      nameFi: "Kesä 2026",
+      nameEn: "Summer 2026",
+      startDate: "2026-07-01",
+      endDate: "2026-08-31",
+    });
+    await database.insert(availability).values({
+      id: "season-delete-reserved-availability",
+      shopId: env().SHOP_ID,
+      productId: testProductId,
+      seasonId: season.id,
+      businessDate: "2026-08-14",
+      capacityMl: 5000,
+      reservedMl: 1000,
+      updatedAt: new Date().toISOString(),
+    });
+
+    await expect(deleteHarvestSeason(database, season.id, testProductId, "admin@metsanilo.fi"))
+      .rejects.toMatchObject({ code: "SEASON_IN_USE", status: 409 });
+
+    expect(await database.query.harvestSeasons.findFirst({ where: eq(harvestSeasons.id, season.id) })).toBeDefined();
+    expect(await database.query.availability.findFirst({ where: eq(availability.id, "season-delete-reserved-availability") }))
+      .toMatchObject({ reservedMl: 1000 });
   });
 
   it("scopes update, extend, and delete to the requested product", async () => {

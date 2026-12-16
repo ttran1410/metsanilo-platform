@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { Database } from "@/db/client";
-import { and, desc, eq, gte, lte, ne } from "drizzle-orm";
+import { and, desc, eq, gt, gte, lte, ne } from "drizzle-orm";
 import { auditEntries, availability, harvestSeasons, orders, products } from "@/db/schema";
 import { env } from "@/lib/env";
 import { DomainError } from "./errors";
@@ -20,7 +20,7 @@ export function addDaysToDateStr(dateStr: string, days: number) {
   return d.toISOString().slice(0, 10);
 }
 
-export async function listHarvestSeasons(database: Database, productId: string) {
+export async function listHarvestSeasons(database: SeasonDatabase, productId: string) {
   const { SHOP_ID } = env();
   return database
     .select()
@@ -62,7 +62,7 @@ export async function getHarvestSeasonSummary(database: Database, seasonId: stri
   };
 }
 
-export async function getActiveHarvestSeason(database: Database, productId: string) {
+export async function getActiveHarvestSeason(database: SeasonDatabase, productId: string) {
   const seasons = await listHarvestSeasons(database, productId);
   const today = todayDateStr();
 
@@ -272,45 +272,73 @@ export async function extendHarvestSeason(
 
 export async function deleteHarvestSeason(database: Database, seasonId: string, productId: string, actorEmail?: string) {
   const { SHOP_ID } = env();
-  const existing = await database.query.harvestSeasons.findFirst({
-    where: and(
-      eq(harvestSeasons.id, seasonId),
-      eq(harvestSeasons.shopId, SHOP_ID),
-      eq(harvestSeasons.productId, productId),
-    ),
-  });
+  await database.transaction(async (tx) => {
+    await tx.delete(availability).where(and(
+      eq(availability.shopId, SHOP_ID),
+      eq(availability.productId, productId),
+      eq(availability.seasonId, seasonId),
+      eq(availability.reservedMl, 0),
+    ));
 
-  if (!existing) throw new DomainError("NOT_FOUND", "Harvest season not found", 404);
-
-  const [deleted] = await database
-    .delete(harvestSeasons)
-    .where(and(
-      eq(harvestSeasons.id, seasonId),
-      eq(harvestSeasons.shopId, SHOP_ID),
-      eq(harvestSeasons.productId, productId),
-    ))
-    .returning({ id: harvestSeasons.id });
-  if (!deleted) throw new DomainError("NOT_FOUND", "Harvest season not found", 404);
-
-  await syncProductLegacyWindow(database, existing.productId);
-
-  if (actorEmail) {
-    await database.insert(auditEntries).values({
-      id: randomUUID(),
-      shopId: SHOP_ID,
-      actor: actorEmail,
-      action: "harvest_season.deleted",
-      entityType: "harvest_season",
-      entityId: seasonId,
-      detailsJson: JSON.stringify({ seasonId, productId: existing.productId }),
-      createdAt: new Date().toISOString(),
+    const existing = await tx.query.harvestSeasons.findFirst({
+      where: and(
+        eq(harvestSeasons.id, seasonId),
+        eq(harvestSeasons.shopId, SHOP_ID),
+        eq(harvestSeasons.productId, productId),
+      ),
     });
-  }
+    if (!existing) throw new DomainError("NOT_FOUND", "Harvest season not found", 404);
+
+    const linkedOrder = await tx.select({ id: orders.id }).from(orders).where(and(
+      eq(orders.shopId, SHOP_ID),
+      eq(orders.productId, productId),
+      eq(orders.seasonId, seasonId),
+    )).limit(1);
+    if (linkedOrder.length) {
+      throw new DomainError("SEASON_IN_USE", "Harvest season cannot be deleted while orders reference it", 409, {
+        seasonId: "Order history uses this season",
+      });
+    }
+
+    const reservedAvailability = await tx.select({ id: availability.id }).from(availability).where(and(
+      eq(availability.shopId, SHOP_ID),
+      eq(availability.productId, productId),
+      eq(availability.seasonId, seasonId),
+      gt(availability.reservedMl, 0),
+    )).limit(1);
+    if (reservedAvailability.length) {
+      throw new DomainError("SEASON_IN_USE", "Harvest season cannot be deleted while availability has reserved capacity", 409, {
+        availabilityId: reservedAvailability[0].id,
+      });
+    }
+
+    const [deleted] = await tx.delete(harvestSeasons).where(and(
+      eq(harvestSeasons.id, seasonId),
+      eq(harvestSeasons.shopId, SHOP_ID),
+      eq(harvestSeasons.productId, productId),
+    )).returning({ id: harvestSeasons.id });
+    if (!deleted) throw new DomainError("NOT_FOUND", "Harvest season not found", 404);
+
+    await syncProductLegacyWindow(tx, existing.productId);
+
+    if (actorEmail) {
+      await tx.insert(auditEntries).values({
+        id: randomUUID(),
+        shopId: SHOP_ID,
+        actor: actorEmail,
+        action: "harvest_season.deleted",
+        entityType: "harvest_season",
+        entityId: seasonId,
+        detailsJson: JSON.stringify({ seasonId, productId: existing.productId }),
+        createdAt: new Date().toISOString(),
+      });
+    }
+  });
 
   return true;
 }
 
-export async function syncProductLegacyWindow(database: Database, productId: string) {
+export async function syncProductLegacyWindow(database: Pick<Database, "select" | "query" | "update">, productId: string) {
   const { SHOP_ID } = env();
   const activeSeason = await getActiveHarvestSeason(database, productId);
   if (!activeSeason) return;
