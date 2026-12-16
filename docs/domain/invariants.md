@@ -42,7 +42,9 @@ Freeze and reopen both require sold-out permission. Freezing requires a reason; 
 
 Availability plan preview and apply require `availability.write`. An explicit `manualSoldOut` value, including `false`, additionally requires `availability.sold_out`. Omitting it preserves existing rows' sold-out state and reason; new rows default to not manually sold out. A reason without an explicit sold-out flag is invalid.
 
-Plans preserve existing acceptance and cutoff flags and apply all dates for one product atomically. Applying a plan rechecks live reservations and versions inside its transaction; a preview does not authorize a later apply or lock its snapshot.
+Plans preserve existing acceptance flags when `manualSoldOut` is omitted and always preserve existing cutoff flags. An explicit sold-out flag sets acceptance to its inverse, just like a member `SOLD_OUT` command. Explicit reopening requires planned capacity strictly above reserved volume; preview marks exhausted dates as blocked, and apply rechecks live reservations inside the transaction. All dates for one product apply atomically; a blocked date leaves every row, version, and audit unchanged.
+
+Applying a plan checks current row versions inside its transaction; a preview does not authorize a later apply or lock its snapshot.
 
 Evidence: `src/app/api/admin/availability/[id]/route.ts`, `src/app/api/admin/availability/plan/route.ts`, `src/domain/availability.ts`, and `tests/admin-availability-action-contract.test.ts`.
 

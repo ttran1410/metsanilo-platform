@@ -430,6 +430,7 @@ export async function previewAvailabilityPlan(
     endDate: string;
     dates?: string[];
     capacityMl: number;
+    manualSoldOut?: boolean;
   },
 ) {
   const { SHOP_ID } = env();
@@ -469,7 +470,9 @@ export async function previewAvailabilityPlan(
       reservedMl: current?.reservedMl ?? 0,
       nextCapacityMl: input.capacityMl,
       version: current?.version ?? null,
-      canApply: !current || input.capacityMl >= current.reservedMl,
+      canApply: input.manualSoldOut === false
+        ? input.capacityMl > (current?.reservedMl ?? 0)
+        : !current || input.capacityMl >= current.reservedMl,
     });
   }
   return {
@@ -529,13 +532,23 @@ export async function planAvailability(
       if (current && input.capacityMl < current.reservedMl) {
         throw new DomainError("BELOW_RESERVED", `Capacity for ${businessDate} cannot be below reserved volume`, 409);
       }
+      if (input.manualSoldOut === false && input.capacityMl <= (current?.reservedMl ?? 0)) {
+        throw new DomainError("BELOW_RESERVED", `Increase capacity before reopening ${businessDate}`, 409);
+      }
       if (current) {
-        const result = await tx.update(availability).set({ capacityMl: input.capacityMl, manualSoldOut: input.manualSoldOut ?? current.manualSoldOut, manualSoldOutReason: input.manualSoldOut === undefined ? current.manualSoldOutReason : soldOutReason, version: sql`${availability.version} + 1`, updatedAt: now }).where(and(eq(availability.shopId, SHOP_ID), eq(availability.id, current.id), eq(availability.version, current.version))).run();
+        const result = await tx.update(availability).set({
+          capacityMl: input.capacityMl,
+          manualSoldOut: input.manualSoldOut ?? current.manualSoldOut,
+          manualSoldOutReason: input.manualSoldOut === undefined ? current.manualSoldOutReason : soldOutReason,
+          acceptsOrders: input.manualSoldOut === undefined ? current.acceptsOrders : !input.manualSoldOut,
+          version: sql`${availability.version} + 1`,
+          updatedAt: now,
+        }).where(and(eq(availability.shopId, SHOP_ID), eq(availability.id, current.id), eq(availability.version, current.version))).run();
         if (result.rowsAffected !== 1) throw new DomainError("STALE_VERSION", `Availability changed for ${businessDate}`, 409);
         touched.push(current.id);
       } else {
         const id = `${SHOP_ID}:${input.productId}:${input.seasonId ?? "legacy"}:${businessDate}`;
-        await tx.insert(availability).values({ id, shopId: SHOP_ID, productId: input.productId, seasonId: season?.id ?? null, businessDate, capacityMl: input.capacityMl, reservedMl: 0, acceptsOrders: true, manualSoldOut: input.manualSoldOut ?? false, manualSoldOutReason: soldOutReason, version: 1, updatedAt: now });
+        await tx.insert(availability).values({ id, shopId: SHOP_ID, productId: input.productId, seasonId: season?.id ?? null, businessDate, capacityMl: input.capacityMl, reservedMl: 0, acceptsOrders: input.manualSoldOut !== true, manualSoldOut: input.manualSoldOut ?? false, manualSoldOutReason: soldOutReason, version: 1, updatedAt: now });
         touched.push(id);
       }
     }
