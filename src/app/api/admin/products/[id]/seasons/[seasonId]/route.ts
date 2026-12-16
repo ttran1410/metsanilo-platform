@@ -44,10 +44,10 @@ export async function PATCH(
       return parsed.data;
     },
     run: async (input, { database, context: { actor, shop } }) => {
-      const { seasonId } = await context.params;
+      const { id, seasonId } = await context.params;
       return input.action === "extend"
-        ? extendAdminSeason(database, { actor, shop: { id: shop.shopId } }, seasonId, input.additionalDays ?? 7)
-        : updateAdminSeason(database, { actor, shop: { id: shop.shopId } }, seasonId, {
+        ? extendAdminSeason(database, { actor, shop: { id: shop.shopId } }, seasonId, id, input.additionalDays ?? 7)
+        : updateAdminSeason(database, { actor, shop: { id: shop.shopId } }, seasonId, id, {
             nameFi: input.nameFi,
             nameEn: input.nameEn,
             startDate: input.startDate,
@@ -66,9 +66,9 @@ export async function DELETE(
 ) {
   return executeAdminRoute(request, {
     permission: "catalog.product.write",
-    parse: async () => (await context.params).seasonId,
-    run: async (id, { database, context: { actor, shop } }) => {
-      await deleteAdminSeason(database, { actor, shop: { id: shop.shopId } }, id);
+    parse: async () => context.params,
+    run: async ({ id, seasonId }, { database, context: { actor, shop } }) => {
+      await deleteAdminSeason(database, { actor, shop: { id: shop.shopId } }, seasonId, id);
       return { deleted: true };
     },
   });

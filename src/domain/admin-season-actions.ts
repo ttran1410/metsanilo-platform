@@ -4,7 +4,7 @@ import { assertAdminActionContext, type AdminActionContext } from "./admin-actio
 
 export type AdminSeasonContext = AdminActionContext;
 export type AdminSeasonCreateInput = Parameters<typeof createHarvestSeason>[1];
-export type AdminSeasonUpdateInput = Parameters<typeof updateHarvestSeason>[2];
+export type AdminSeasonUpdateInput = Parameters<typeof updateHarvestSeason>[3];
 
 export function listAdminSeasons(database: Database, context: AdminSeasonContext, productId: string) {
   assertAdminActionContext(context);
@@ -29,14 +29,14 @@ export function cloneAdminSeason(database: Database, context: AdminSeasonContext
   return cloneHarvestSeason(database, sourceSeasonId, input, actorName(context), productId);
 }
 
-export function updateAdminSeason(database: Database, context: AdminSeasonContext, seasonId: string, input: AdminSeasonUpdateInput) {
-  return updateHarvestSeason(database, seasonId, input, actorName(context));
+export function updateAdminSeason(database: Database, context: AdminSeasonContext, seasonId: string, productId: string, input: AdminSeasonUpdateInput) {
+  return updateHarvestSeason(database, seasonId, productId, input, actorName(context));
 }
 
-export function extendAdminSeason(database: Database, context: AdminSeasonContext, seasonId: string, days: number) {
-  return extendHarvestSeason(database, seasonId, days, actorName(context));
+export function extendAdminSeason(database: Database, context: AdminSeasonContext, seasonId: string, productId: string, days: number) {
+  return extendHarvestSeason(database, seasonId, productId, days, actorName(context));
 }
 
-export function deleteAdminSeason(database: Database, context: AdminSeasonContext, seasonId: string) {
-  return deleteHarvestSeason(database, seasonId, actorName(context));
+export function deleteAdminSeason(database: Database, context: AdminSeasonContext, seasonId: string, productId: string) {
+  return deleteHarvestSeason(database, seasonId, productId, actorName(context));
 }
