@@ -361,9 +361,9 @@ export function AvailabilityWorkspace({
           initialProductId={productFilter !== "ALL" ? productFilter : undefined}
           seasonId={productFilter !== "ALL" && seasonFilter !== "ALL" ? seasonFilter : undefined}
           onClose={() => setBatchPanelOpen(false)}
-          onApplied={() => {
+          onApplied={({ dates, products }) => {
             setBatchPanelOpen(false);
-            setMessage("Batch capacity planning applied successfully.");
+            setMessage(`Batch capacity planning applied to ${dates} date(s) for ${products} product(s).`);
             void refreshWorkspaceForDates(currentStartDate, viewMode === "MONTH" ? getDaysInMonth(currentStartDate) : 7);
           }}
         />

@@ -1,5 +1,5 @@
 import type { Database } from "@/db/client";
-import { findAvailabilityDuplicateGroups, getAvailabilityWorkspace, planAvailability, previewAvailabilityPlan, previewAvailabilityUpdate, updateAvailability, type AvailabilityUpdateCommand } from "./availability";
+import { findAvailabilityDuplicateGroups, getAvailabilityWorkspace, planAvailability, planAvailabilityBatch, previewAvailabilityPlan, previewAvailabilityUpdate, updateAvailability, type AvailabilityUpdateCommand } from "./availability";
 import { assertAdminActionContext, type AdminActionContext } from "./admin-action-context";
 
 export type AdminAvailabilityContext = AdminActionContext;
@@ -26,6 +26,15 @@ export function previewAdminAvailabilityPlan(database: Database, context: AdminA
 
 export function planAdminAvailability(database: Database, context: AdminAvailabilityContext, input: AdminAvailabilityPlanInput) {
   return planAvailability(database, { ...input, actor: actorName(context) });
+}
+
+export function planAdminAvailabilityBatch(
+  database: Database,
+  context: AdminAvailabilityContext,
+  input: Omit<Parameters<typeof planAvailabilityBatch>[1], "actor">,
+) {
+  const actor = actorName(context);
+  return planAvailabilityBatch(database, { plans: input.plans.map((plan) => ({ ...plan, actor })) });
 }
 
 export function updateAdminAvailability(database: Database, context: AdminAvailabilityContext, id: string, input: AdminAvailabilityUpdateInput) {

@@ -493,23 +493,30 @@ export async function previewAvailabilityPlan(
   };
 }
 
-export async function planAvailability(
-  database: Database,
-  input: {
-    productId: string;
-    seasonId?: string;
-    frequency: PlanFrequency;
-    startDate: string;
-    endDate: string;
-    dates?: string[];
-    capacityMl: number;
-    manualSoldOut?: boolean;
-    expectedRows: AvailabilityPlanExpectation[];
-    soldOutReason?: string;
-    actor?: string;
-  },
-) {
-  const { SHOP_ID } = env();
+export type AvailabilityPlanInput = {
+  productId: string;
+  seasonId?: string;
+  frequency: PlanFrequency;
+  startDate: string;
+  endDate: string;
+  dates?: string[];
+  capacityMl: number;
+  manualSoldOut?: boolean;
+  expectedRows: AvailabilityPlanExpectation[];
+  soldOutReason?: string;
+  actor?: string;
+};
+
+type AvailabilityTransaction = Parameters<Parameters<Database["transaction"]>[0]>[0];
+
+type PreparedAvailabilityPlan = {
+  input: AvailabilityPlanInput;
+  dates: string[];
+  expectedRows: Map<string, AvailabilityPlanExpectation>;
+  soldOutReason: string | null;
+};
+
+function prepareAvailabilityPlan(input: AvailabilityPlanInput): PreparedAvailabilityPlan {
   if (!Number.isSafeInteger(input.capacityMl) || input.capacityMl < 0) {
     throw new DomainError("VALIDATION_ERROR", "Capacity must be non-negative millilitres", 422);
   }
@@ -529,63 +536,99 @@ export async function planAvailability(
   ) {
     throw new DomainError("VALIDATION_ERROR", "A reviewed row identity and version is required for every planned date", 422);
   }
-  return database.transaction(async (tx) => {
-    const product = await tx.query.products.findFirst({ where: and(eq(products.id, input.productId), eq(products.shopId, SHOP_ID)) });
-    const shop = await tx.query.shops.findFirst({ where: eq(shops.id, SHOP_ID) });
-    if (!product || !shop) throw new DomainError("NOT_FOUND", "Product not found", 404);
-    if (input.seasonId) {
-      const season = await tx.query.harvestSeasons.findFirst({ where: and(eq(harvestSeasons.id, input.seasonId), eq(harvestSeasons.productId, input.productId), eq(harvestSeasons.shopId, SHOP_ID)) });
-      if (!season) throw new DomainError("NOT_FOUND", "Harvest season not found for product", 404);
-    }
-    const today = todayInTimezone(shop.timezone);
-    if (dates.some((date) => date < today)) throw new DomainError("HISTORICAL_DATE", "Historical availability cannot be edited", 409);
-    if (dates.some((date) => date < product.availableFrom || date > product.availableThrough)) {
-      throw new DomainError("OUTSIDE_PRODUCT_WINDOW", "A planning date is outside the product window", 409);
-    }
-    const now = new Date().toISOString();
-    const soldOutReason = input.manualSoldOut ? input.soldOutReason!.trim() : null;
-    const touched: string[] = [];
-    const reviewedRows: Array<{
-      businessDate: string;
-      seasonId: string | null;
-      current: typeof availability.$inferSelect | undefined;
-    }> = [];
-    for (const businessDate of dates) {
-      const season = await resolveSeasonForAvailability(tx, { shopId: SHOP_ID, productId: input.productId, businessDate, seasonId: input.seasonId });
-      const current = await tx.query.availability.findFirst({ where: and(eq(availability.shopId, SHOP_ID), eq(availability.productId, input.productId), season ? eq(availability.seasonId, season.id) : isNull(availability.seasonId), eq(availability.businessDate, businessDate)) });
-      const expected = expectedRows.get(businessDate)!;
-      if ((current?.id ?? null) !== expected.availabilityId || (current?.version ?? null) !== expected.version) {
-        throw new DomainError("STALE_VERSION", `Availability changed for ${businessDate}`, 409);
-      }
-      if (current && input.capacityMl < current.reservedMl) {
-        throw new DomainError("BELOW_RESERVED", `Capacity for ${businessDate} cannot be below reserved volume`, 409);
-      }
-      if (input.manualSoldOut === false && input.capacityMl <= (current?.reservedMl ?? 0)) {
-        throw new DomainError("BELOW_RESERVED", `Increase capacity before reopening ${businessDate}`, 409);
-      }
-      reviewedRows.push({ businessDate, seasonId: season?.id ?? null, current });
-    }
+  return {
+    input,
+    dates,
+    expectedRows,
+    soldOutReason: input.manualSoldOut ? input.soldOutReason!.trim() : null,
+  };
+}
 
-    for (const { businessDate, seasonId, current } of reviewedRows) {
-      if (current) {
-        const result = await tx.update(availability).set({
-          capacityMl: input.capacityMl,
-          manualSoldOut: input.manualSoldOut ?? current.manualSoldOut,
-          manualSoldOutReason: input.manualSoldOut === undefined ? current.manualSoldOutReason : soldOutReason,
-          acceptsOrders: input.manualSoldOut === undefined ? current.acceptsOrders : !input.manualSoldOut,
-          version: sql`${availability.version} + 1`,
-          updatedAt: now,
-        }).where(and(eq(availability.shopId, SHOP_ID), eq(availability.id, current.id), eq(availability.version, current.version))).run();
-        if (result.rowsAffected !== 1) throw new DomainError("STALE_VERSION", `Availability changed for ${businessDate}`, 409);
-        touched.push(current.id);
-      } else {
-        const id = `${SHOP_ID}:${input.productId}:${input.seasonId ?? "legacy"}:${businessDate}`;
-        await tx.insert(availability).values({ id, shopId: SHOP_ID, productId: input.productId, seasonId, businessDate, capacityMl: input.capacityMl, reservedMl: 0, acceptsOrders: input.manualSoldOut !== true, manualSoldOut: input.manualSoldOut ?? false, manualSoldOutReason: soldOutReason, version: 1, updatedAt: now });
-        touched.push(id);
-      }
+async function planAvailabilityInTransaction(tx: AvailabilityTransaction, prepared: PreparedAvailabilityPlan) {
+  const { SHOP_ID } = env();
+  const { input, dates, expectedRows, soldOutReason } = prepared;
+  const product = await tx.query.products.findFirst({ where: and(eq(products.id, input.productId), eq(products.shopId, SHOP_ID)) });
+  const shop = await tx.query.shops.findFirst({ where: eq(shops.id, SHOP_ID) });
+  if (!product || !shop) throw new DomainError("NOT_FOUND", "Product not found", 404);
+  if (input.seasonId) {
+    const season = await tx.query.harvestSeasons.findFirst({ where: and(eq(harvestSeasons.id, input.seasonId), eq(harvestSeasons.productId, input.productId), eq(harvestSeasons.shopId, SHOP_ID)) });
+    if (!season) throw new DomainError("NOT_FOUND", "Harvest season not found for product", 404);
+  }
+  const today = todayInTimezone(shop.timezone);
+  if (dates.some((date) => date < today)) throw new DomainError("HISTORICAL_DATE", "Historical availability cannot be edited", 409);
+  if (dates.some((date) => date < product.availableFrom || date > product.availableThrough)) {
+    throw new DomainError("OUTSIDE_PRODUCT_WINDOW", "A planning date is outside the product window", 409);
+  }
+  const now = new Date().toISOString();
+  const touched: string[] = [];
+  const reviewedRows: Array<{
+    businessDate: string;
+    seasonId: string | null;
+    current: typeof availability.$inferSelect | undefined;
+  }> = [];
+  for (const businessDate of dates) {
+    const season = await resolveSeasonForAvailability(tx, { shopId: SHOP_ID, productId: input.productId, businessDate, seasonId: input.seasonId });
+    const current = await tx.query.availability.findFirst({ where: and(eq(availability.shopId, SHOP_ID), eq(availability.productId, input.productId), season ? eq(availability.seasonId, season.id) : isNull(availability.seasonId), eq(availability.businessDate, businessDate)) });
+    const expected = expectedRows.get(businessDate)!;
+    if ((current?.id ?? null) !== expected.availabilityId || (current?.version ?? null) !== expected.version) {
+      throw new DomainError("STALE_VERSION", `Availability changed for ${businessDate}`, 409);
     }
-    await tx.insert(auditEntries).values({ id: randomUUID(), shopId: SHOP_ID, actor: input.actor ?? "system", action: "availability.planned", entityType: "product", entityId: input.productId, detailsJson: JSON.stringify({ frequency: input.frequency, dates, capacityMl: input.capacityMl, manualSoldOut: input.manualSoldOut }), createdAt: now });
-    const rows = await tx.select().from(availability).where(and(eq(availability.shopId, SHOP_ID), eq(availability.productId, input.productId), input.seasonId ? eq(availability.seasonId, input.seasonId) : undefined));
-    return rows.filter((row) => touched.includes(row.id));
+    if (current && input.capacityMl < current.reservedMl) {
+      throw new DomainError("BELOW_RESERVED", `Capacity for ${businessDate} cannot be below reserved volume`, 409);
+    }
+    if (input.manualSoldOut === false && input.capacityMl <= (current?.reservedMl ?? 0)) {
+      throw new DomainError("BELOW_RESERVED", `Increase capacity before reopening ${businessDate}`, 409);
+    }
+    reviewedRows.push({ businessDate, seasonId: season?.id ?? null, current });
+  }
+
+  for (const { businessDate, seasonId, current } of reviewedRows) {
+    if (current) {
+      const result = await tx.update(availability).set({
+        capacityMl: input.capacityMl,
+        manualSoldOut: input.manualSoldOut ?? current.manualSoldOut,
+        manualSoldOutReason: input.manualSoldOut === undefined ? current.manualSoldOutReason : soldOutReason,
+        acceptsOrders: input.manualSoldOut === undefined ? current.acceptsOrders : !input.manualSoldOut,
+        version: sql`${availability.version} + 1`,
+        updatedAt: now,
+      }).where(and(eq(availability.shopId, SHOP_ID), eq(availability.id, current.id), eq(availability.version, current.version))).run();
+      if (result.rowsAffected !== 1) throw new DomainError("STALE_VERSION", `Availability changed for ${businessDate}`, 409);
+      touched.push(current.id);
+    } else {
+      const id = `${SHOP_ID}:${input.productId}:${input.seasonId ?? "legacy"}:${businessDate}`;
+      await tx.insert(availability).values({ id, shopId: SHOP_ID, productId: input.productId, seasonId, businessDate, capacityMl: input.capacityMl, reservedMl: 0, acceptsOrders: input.manualSoldOut !== true, manualSoldOut: input.manualSoldOut ?? false, manualSoldOutReason: soldOutReason, version: 1, updatedAt: now });
+      touched.push(id);
+    }
+  }
+  await tx.insert(auditEntries).values({ id: randomUUID(), shopId: SHOP_ID, actor: input.actor ?? "system", action: "availability.planned", entityType: "product", entityId: input.productId, detailsJson: JSON.stringify({ frequency: input.frequency, dates, capacityMl: input.capacityMl, manualSoldOut: input.manualSoldOut }), createdAt: now });
+  const rows = await tx.select().from(availability).where(and(eq(availability.shopId, SHOP_ID), eq(availability.productId, input.productId), input.seasonId ? eq(availability.seasonId, input.seasonId) : undefined));
+  return rows.filter((row) => touched.includes(row.id));
+}
+
+export async function planAvailability(database: Database, input: AvailabilityPlanInput) {
+  const prepared = prepareAvailabilityPlan(input);
+  return database.transaction((tx) => planAvailabilityInTransaction(tx, prepared));
+}
+
+export async function planAvailabilityBatch(
+  database: Database,
+  input: { plans: AvailabilityPlanInput[]; actor?: string },
+) {
+  if (!input.plans.length) throw new DomainError("VALIDATION_ERROR", "At least one availability plan is required", 422);
+  const productIds = new Set<string>();
+  for (const plan of input.plans) {
+    if (productIds.has(plan.productId)) {
+      throw new DomainError("VALIDATION_ERROR", "Each product can appear at most once in an availability plan batch", 422);
+    }
+    productIds.add(plan.productId);
+  }
+  const preparedPlans = input.plans.map((plan) => prepareAvailabilityPlan({ ...plan, actor: plan.actor ?? input.actor }));
+  return database.transaction(async (tx) => {
+    const results: Array<{ productId: string; rows: typeof availability.$inferSelect[] }> = [];
+    for (const prepared of preparedPlans) {
+      const rows = await planAvailabilityInTransaction(tx, prepared);
+      results.push({ productId: prepared.input.productId, rows });
+    }
+    return results;
   });
 }

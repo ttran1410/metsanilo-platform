@@ -1,0 +1,61 @@
+---
+last_updated: 2026-12-16
+document_type: decision
+---
+
+# ADR-0005: Make multi-product availability plan batches atomic
+
+## Status
+
+Accepted on 2026-12-16 for the admin availability workspace.
+
+## Context
+
+The batch planner previewed several products and then sent a separate apply
+request per product. Each product plan was transactional, but the overall
+multi-product operation was not: a later product error could leave earlier
+products committed while the UI reported a batch failure without per-product
+outcomes or a refreshed workspace.
+
+The issue required choosing one explicit multi-product policy rather than
+silently changing atomicity or leaving partial commits ambiguous.
+
+## Decision
+
+Multi-product availability plan application uses an authorized server-side
+atomic batch through `POST /api/admin/availability/plan/batch`. The request
+contains one reviewed plan per product, including the per-date row
+identity/version snapshot returned by preview.
+
+The domain applies every product plan in one database transaction. Per-product
+validation, season resolution, product-window checks, live reservation checks,
+expected-version comparisons, conditional updates, and audit inserts are
+retained. If any date or product fails, the transaction rolls back all products'
+availability rows, versions, and audits. A retry requires a current reviewed
+snapshot; stale snapshots return `STALE_VERSION` without changes.
+
+The UI keeps read-only preview requests per product, sends one apply request for
+the reviewed batch, and refreshes after that request succeeds. Failure responses
+make clear that nothing was applied; stale-preview failures require re-previewing
+before retry.
+
+## Consequences
+
+- Operators either see the whole documented batch applied or no availability
+  rows and audits changed.
+- One conflicting product can block the batch until the operator corrects it or
+  re-previews, instead of silently applying a subset.
+- Batch items must identify distinct products and include explicit reviewed
+  snapshots; apply still requires `availability.write`, plus
+  `availability.sold_out` when any product sets `manualSoldOut`.
+- The existing single-product `/api/admin/availability/plan` contract remains
+  available for preview and single-product apply.
+
+## Evidence
+
+- `src/domain/availability.ts`
+- `src/domain/admin-availability-actions.ts`
+- `src/app/api/admin/availability/plan/batch/route.ts`
+- `src/app/api/admin/availability/plan/schema.ts`
+- `src/app/admin/availability/planning/batch-planner-panel.tsx`
+- `tests/admin-availability-action-contract.test.ts`

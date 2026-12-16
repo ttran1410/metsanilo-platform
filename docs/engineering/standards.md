@@ -15,6 +15,8 @@ Admin routes must authenticate and enforce the required permission on the server
 
 Order batch mutation requests must be fully validated before processing: require 1–100 unique, nonempty string IDs and reject unknown fields. These batches are intentionally non-atomic because each order action retains its own transaction. Return one ordered outcome per input ID and aggregate counts; continue after expected item-level business rejections, stop after an unexpected/systemic failure, and mark remaining items `not_processed`. Keep failure details stable and avoid exposing domain messages or cross-shop existence. The admin client clears only successful/no-op selections, retains skipped/failed/unprocessed selections, and refreshes only when an order changed.
 
+Multi-product availability plan batches are different: they require one reviewed row snapshot per product and apply all products in one transaction, so any failure leaves every row, version, and audit unchanged (ADR-0005).
+
 ## Database and migrations
 
 `src/db/schema.ts` is the Drizzle schema source of truth; `drizzle/` contains applied migrations. Add a new migration for schema changes and review generated SQL. Keep all queries shop-scoped. Use transactions for coupled effects and conditional updates for optimistic concurrency. Tests must create disposable `file:` databases rather than using shared or production data.

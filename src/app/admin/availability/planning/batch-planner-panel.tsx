@@ -39,7 +39,7 @@ export function BatchPlannerPanel({
   initialProductId?: string;
   seasonId?: string;
   onClose: () => void;
-  onApplied: () => void;
+  onApplied: (summary: { dates: number; products: number }) => void;
 }) {
   const [startDate, setStartDate] = useState(initialStartDate);
   const [endDate, setEndDate] = useState(initialEndDate);
@@ -107,30 +107,33 @@ export function BatchPlannerPanel({
         return;
       }
 
-      for (const prodId of targetProducts) {
-        const response = await fetch("/api/admin/availability/plan", {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({
-            productId: prodId,
-            startDate,
-            endDate,
-            frequency: preset === "ALL" ? "DAY" : "CUSTOM",
-            dates: targetDates,
-            capacityMl: Math.round(capacityLitres * 1000),
-            seasonId,
-            expectedRows: preview.find((item) => item.productId === prodId)?.entries.map(({ date, availabilityId, version }) => ({ date, availabilityId, version })) ?? [],
-          }),
-        });
-        const body = await response.json();
-        if (!response.ok) {
-          if (body.code === "STALE_VERSION") setPreview(null);
-          throw new Error(body.message ?? "Batch capacity planning failed");
-        }
+      const plans = targetProducts.map((prodId) => ({
+        productId: prodId,
+        startDate,
+        endDate,
+        frequency: preset === "ALL" ? "DAY" : "CUSTOM",
+        dates: targetDates,
+        capacityMl: Math.round(capacityLitres * 1000),
+        ...(seasonId ? { seasonId } : {}),
+        expectedRows: preview.find((item) => item.productId === prodId)?.entries.map(({ date, availabilityId, version }) => ({ date, availabilityId, version })) ?? [],
+      }));
+      const response = await fetch("/api/admin/availability/plan/batch", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ plans }),
+      });
+      const body = await response.json();
+      if (!response.ok) {
+        const code = typeof body?.code === "string" ? body.code : "";
+        if (code === "STALE_VERSION") setPreview(null);
+        const reason = typeof body?.message === "string" ? body.message : "Batch capacity planning failed";
+        throw new Error(code === "STALE_VERSION"
+          ? `${reason}. Nothing was applied; preview the plan again before retrying.`
+          : `${reason}. Nothing was applied.`);
       }
 
-      setSuccessMsg(`Capacity applied to ${targetDates.length} date(s).`);
-      onApplied();
+      setSuccessMsg(`Capacity applied to ${targetDates.length} date(s) for ${targetProducts.length} product(s).`);
+      onApplied({ dates: targetDates.length, products: targetProducts.length });
     } catch (err) {
       setError(err instanceof Error ? err.message : "Batch planning error");
     } finally {
