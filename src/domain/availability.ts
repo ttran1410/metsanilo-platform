@@ -286,25 +286,21 @@ export async function getAvailabilityWorkspace(
 
 export type AvailabilityWorkspace = Awaited<ReturnType<typeof getAvailabilityWorkspace>>;
 
+export type AvailabilityUpdateCommand = { expectedVersion: number } & (
+  | { operation: "CAPACITY"; capacityMl: number; source?: "MANUAL_EDIT" | "QUICK_ADJUST" }
+  | { operation: "SOLD_OUT"; manualSoldOut: boolean; soldOutReason?: string }
+  | { operation: "CUTOFF"; cutoffOverride: "OPEN" | "CLOSED" | null }
+);
+
 export async function updateAvailability(
   database: Database,
-  input: {
-    id: string;
-    expectedVersion: number;
-    capacityMl: number;
-    manualSoldOut: boolean;
-    soldOutReason?: string;
-    acceptsOrders?: boolean;
-    cutoffOverride?: "OPEN" | "CLOSED" | null;
-    source?: "MANUAL_EDIT" | "QUICK_ADJUST";
-    actor?: string;
-  },
+  input: AvailabilityUpdateCommand & { id: string; actor?: string },
 ) {
   const { SHOP_ID } = env();
-  if (!Number.isInteger(input.capacityMl) || input.capacityMl < 0) {
+  if (input.operation === "CAPACITY" && (!Number.isSafeInteger(input.capacityMl) || input.capacityMl < 0)) {
     throw new DomainError("VALIDATION_ERROR", "Capacity must be non-negative millilitres", 422);
   }
-  if (input.manualSoldOut && (!input.soldOutReason || input.soldOutReason.trim().length < 2)) {
+  if (input.operation === "SOLD_OUT" && input.manualSoldOut && (!input.soldOutReason || input.soldOutReason.trim().length < 2)) {
     throw new DomainError("VALIDATION_ERROR", "Sold-out reason is required", 422);
   }
 
@@ -333,19 +329,25 @@ export async function updateAvailability(
     ) {
       throw new DomainError("OUTSIDE_PRODUCT_WINDOW", "Date is outside the product window", 409);
     }
-    if (input.capacityMl < current.availability.reservedMl) {
+    const next = {
+      capacityMl: input.operation === "CAPACITY" ? input.capacityMl : current.availability.capacityMl,
+      manualSoldOut: input.operation === "SOLD_OUT" ? input.manualSoldOut : current.availability.manualSoldOut,
+      manualSoldOutReason: input.operation === "SOLD_OUT" ? (input.manualSoldOut ? input.soldOutReason!.trim() : null) : current.availability.manualSoldOutReason,
+      acceptsOrders: input.operation === "SOLD_OUT" ? !input.manualSoldOut : current.availability.acceptsOrders,
+      cutoffOverride: input.operation === "CUTOFF" ? input.cutoffOverride : current.availability.cutoffOverride,
+    };
+    if (next.capacityMl < current.availability.reservedMl) {
       throw new DomainError("BELOW_RESERVED", "Capacity cannot be below reserved volume", 409);
+    }
+    if (input.operation === "SOLD_OUT" && !input.manualSoldOut && next.capacityMl <= current.availability.reservedMl) {
+      throw new DomainError("BELOW_RESERVED", "Increase capacity before reopening this date", 409);
     }
 
     const updatedAt = new Date().toISOString();
     const changed = await tx
       .update(availability)
       .set({
-        capacityMl: input.capacityMl,
-        acceptsOrders: input.acceptsOrders ?? current.availability.acceptsOrders,
-        cutoffOverride: input.cutoffOverride === undefined ? current.availability.cutoffOverride : input.cutoffOverride,
-        manualSoldOut: input.manualSoldOut,
-        manualSoldOutReason: input.manualSoldOut ? input.soldOutReason!.trim() : null,
+        ...next,
         version: sql`${availability.version} + 1`,
         updatedAt,
       })
@@ -359,15 +361,16 @@ export async function updateAvailability(
       .run();
     if (changed.rowsAffected !== 1) throw new DomainError("STALE_VERSION", "Availability changed", 409);
 
-    const audits = [
-      {
+    const audits: (typeof auditEntries.$inferInsert)[] = [];
+    if (input.operation === "CAPACITY") {
+      audits.push({
         id: randomUUID(), shopId: SHOP_ID, actor: input.actor ?? "system", action: "capacity.updated",
         entityType: "availability", entityId: input.id,
         detailsJson: JSON.stringify({ fromMl: current.availability.capacityMl, toMl: input.capacityMl, deltaMl: input.capacityMl - current.availability.capacityMl, source: input.source ?? "MANUAL_EDIT" }),
         createdAt: updatedAt,
-      },
-    ];
-    if (current.availability.manualSoldOut !== input.manualSoldOut) {
+      });
+    }
+    if (input.operation === "SOLD_OUT") {
       audits.push({
         id: randomUUID(), shopId: SHOP_ID, actor: input.actor ?? "system",
         action: input.manualSoldOut ? "sold_out.set" : "sold_out.cleared",
@@ -376,23 +379,27 @@ export async function updateAvailability(
         createdAt: updatedAt,
       });
     }
-    if (input.acceptsOrders !== undefined && current.availability.acceptsOrders !== input.acceptsOrders) {
+    if (current.availability.acceptsOrders !== next.acceptsOrders) {
       audits.push({
         id: randomUUID(), shopId: SHOP_ID, actor: input.actor ?? "system",
-        action: input.acceptsOrders ? "availability.reopened" : "availability.closed",
+        action: next.acceptsOrders ? "availability.reopened" : "availability.closed",
         entityType: "availability", entityId: input.id,
-        detailsJson: JSON.stringify({ acceptsOrders: input.acceptsOrders }),
+        detailsJson: JSON.stringify({ acceptsOrders: next.acceptsOrders }),
+        createdAt: updatedAt,
+      });
+    }
+    if (input.operation === "CUTOFF") {
+      audits.push({
+        id: randomUUID(), shopId: SHOP_ID, actor: input.actor ?? "system", action: "availability.cutoff_override.updated",
+        entityType: "availability", entityId: input.id,
+        detailsJson: JSON.stringify({ from: current.availability.cutoffOverride, to: next.cutoffOverride }),
         createdAt: updatedAt,
       });
     }
     await tx.insert(auditEntries).values(audits);
     return {
       ...current.availability,
-      capacityMl: input.capacityMl,
-      manualSoldOut: input.manualSoldOut,
-      manualSoldOutReason: input.manualSoldOut ? input.soldOutReason!.trim() : null,
-      acceptsOrders: input.acceptsOrders ?? current.availability.acceptsOrders,
-      cutoffOverride: input.cutoffOverride === undefined ? current.availability.cutoffOverride : input.cutoffOverride,
+      ...next,
       version: current.availability.version + 1,
       updatedAt,
     };
@@ -487,7 +494,7 @@ export async function planAvailability(
     endDate: string;
     dates?: string[];
     capacityMl: number;
-    manualSoldOut: boolean;
+    manualSoldOut?: boolean;
     soldOutReason?: string;
     actor?: string;
   },
@@ -523,12 +530,12 @@ export async function planAvailability(
         throw new DomainError("BELOW_RESERVED", `Capacity for ${businessDate} cannot be below reserved volume`, 409);
       }
       if (current) {
-        const result = await tx.update(availability).set({ capacityMl: input.capacityMl, manualSoldOut: input.manualSoldOut, manualSoldOutReason: soldOutReason, version: sql`${availability.version} + 1`, updatedAt: now }).where(and(eq(availability.id, current.id), eq(availability.version, current.version))).run();
+        const result = await tx.update(availability).set({ capacityMl: input.capacityMl, manualSoldOut: input.manualSoldOut ?? current.manualSoldOut, manualSoldOutReason: input.manualSoldOut === undefined ? current.manualSoldOutReason : soldOutReason, version: sql`${availability.version} + 1`, updatedAt: now }).where(and(eq(availability.shopId, SHOP_ID), eq(availability.id, current.id), eq(availability.version, current.version))).run();
         if (result.rowsAffected !== 1) throw new DomainError("STALE_VERSION", `Availability changed for ${businessDate}`, 409);
         touched.push(current.id);
       } else {
         const id = `${SHOP_ID}:${input.productId}:${input.seasonId ?? "legacy"}:${businessDate}`;
-        await tx.insert(availability).values({ id, shopId: SHOP_ID, productId: input.productId, seasonId: season?.id ?? null, businessDate, capacityMl: input.capacityMl, reservedMl: 0, acceptsOrders: true, manualSoldOut: input.manualSoldOut, manualSoldOutReason: soldOutReason, version: 1, updatedAt: now });
+        await tx.insert(availability).values({ id, shopId: SHOP_ID, productId: input.productId, seasonId: season?.id ?? null, businessDate, capacityMl: input.capacityMl, reservedMl: 0, acceptsOrders: true, manualSoldOut: input.manualSoldOut ?? false, manualSoldOutReason: soldOutReason, version: 1, updatedAt: now });
         touched.push(id);
       }
     }

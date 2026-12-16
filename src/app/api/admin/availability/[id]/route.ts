@@ -5,15 +5,26 @@ import { DomainError } from "@/domain/errors";
 
 export const runtime = "nodejs";
 
-const command = z.object({
-  expectedVersion: z.number().int().positive(),
-  capacityMl: z.number().int().nonnegative(),
-  manualSoldOut: z.boolean(),
-  soldOutReason: z.string().max(500).optional(),
-  acceptsOrders: z.boolean().optional(),
-  cutoffOverride: z.enum(["OPEN", "CLOSED"]).nullable().optional(),
-  source: z.enum(["MANUAL_EDIT", "QUICK_ADJUST"]).optional(),
-});
+const expectedVersion = z.number().int().positive();
+const command = z.discriminatedUnion("operation", [
+  z.strictObject({
+    operation: z.literal("CAPACITY"),
+    expectedVersion,
+    capacityMl: z.number().int().nonnegative(),
+    source: z.enum(["MANUAL_EDIT", "QUICK_ADJUST"]).optional(),
+  }),
+  z.strictObject({
+    operation: z.literal("SOLD_OUT"),
+    expectedVersion,
+    manualSoldOut: z.boolean(),
+    soldOutReason: z.string().max(500).optional(),
+  }),
+  z.strictObject({
+    operation: z.literal("CUTOFF"),
+    expectedVersion,
+    cutoffOverride: z.enum(["OPEN", "CLOSED"]).nullable(),
+  }),
+]);
 
 export async function PUT(request: Request, { params }: { params: Promise<{ id: string }> }) {
   return executeAdminRoute(request, {
@@ -24,9 +35,9 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
       return parsed.data;
     },
     authorize: async (input, { context }) => {
-      const permission = input.cutoffOverride !== undefined
+      const permission = input.operation === "CUTOFF"
         ? "availability.cutoff.override"
-        : input.manualSoldOut
+        : input.operation === "SOLD_OUT"
           ? "availability.sold_out"
           : "availability.write";
       await assertAdminPermission(context, permission);

@@ -7,7 +7,7 @@ export function useFreezeActionController({ onError, onSuccess }: { onError: (me
     const locking = !row.soldOut;
     if (!locking && row.capacityMl <= row.reservedMl) return onError("Increase capacity before reopening this date. Remaining capacity must fit at least one active package.");
     try {
-      await updateAvailability({ id: row.id, expectedVersion: row.version, capacityMl: row.capacityMl, manualSoldOut: locking, acceptsOrders: !locking, soldOutReason: locking ? reason : undefined });
+      await updateAvailability({ operation: "SOLD_OUT", id: row.id, expectedVersion: row.version, manualSoldOut: locking, soldOutReason: locking ? reason : undefined });
       onSuccess(locking, reason);
     } catch (error) { onError(error instanceof Error ? error.message : "An unexpected network error occurred."); }
   };
