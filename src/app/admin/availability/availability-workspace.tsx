@@ -6,6 +6,7 @@ import { parseAvailabilityUrlState, serializeAvailabilityUrlState } from "./url-
 import { useRouter } from "next/navigation";
 import { CalendarRange, ChevronLeft, ChevronRight, Eye, Info, LoaderCircle, LockKeyhole, Minus, Pencil, Plus, UnlockKeyhole } from "lucide-react";
 import { calculateCapacityAdjustment } from "@/domain/capacity";
+import { getStartOfMonth, getStartOfWeek } from "@/domain/availability-calendar";
 import type { AvailabilityWorkspace } from "@/domain/availability";
 import { AdminNotice, AdminPageHeader, AdminStatusBadge } from "../presentation";
 import { AdminPagination } from "../ui/admin-pagination";
@@ -52,20 +53,6 @@ function addDays(date: string, days: number) {
 function addMonths(dateStr: string, months: number): string {
   const d = new Date(`${dateStr}T12:00:00Z`);
   d.setUTCMonth(d.getUTCMonth() + months);
-  d.setUTCDate(1);
-  return d.toISOString().slice(0, 10);
-}
-
-function getStartOfWeek(dateStr: string): string {
-  const d = new Date(`${dateStr}T12:00:00Z`);
-  const day = d.getUTCDay();
-  const diffToMonday = day === 0 ? -6 : 1 - day;
-  d.setUTCDate(d.getUTCDate() + diffToMonday);
-  return d.toISOString().slice(0, 10);
-}
-
-function getStartOfMonth(dateStr: string): string {
-  const d = new Date(`${dateStr}T12:00:00Z`);
   d.setUTCDate(1);
   return d.toISOString().slice(0, 10);
 }
