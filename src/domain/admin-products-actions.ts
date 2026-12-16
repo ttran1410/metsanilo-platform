@@ -16,7 +16,7 @@ function actorName(context: AdminActionContext) {
 
 export async function getAdminProductDetail(database: Database, context: AdminActionContext, productId: string) {
   assertAdminActionContext(context);
-  const all = await listManagerProducts(database, [productId]);
+  const all = await listManagerProducts(database, [productId], context.shop.id);
   const found = all.find((item) => item.product.id === productId);
   if (!found) return null;
   const [activeOrders, availabilityRows] = await Promise.all([
@@ -35,12 +35,12 @@ export async function getAdminProductDetailWithAvailability(database: Database, 
 
 export function listAdminProducts(database: Database, context: AdminActionContext) {
   assertAdminActionContext(context);
-  return listManagerProducts(database);
+  return listManagerProducts(database, undefined, context.shop.id);
 }
 
 export async function getAdminProducts(database: Database, context: AdminActionContext, query: AdminListQuery, status?: "in_season" | "upcoming" | "archived") {
   assertAdminActionContext(context);
-  return searchManagerProducts(database, query, { status });
+  return searchManagerProducts(database, query, { status }, context.shop.id);
 }
 
 export function createAdminProduct(database: Database, context: AdminActionContext, input: Parameters<typeof createProductDomain>[1]) {

@@ -37,6 +37,7 @@ import { ProductWorkflowDialogs } from "./dialogs/product-workflow-dialogs";
 import { useProductEditorController } from "./actions/use-product-editor-controller";
 import { useProductActionController } from "./actions/use-product-action-controller";
 import { createProductUpdates, getProductEditorHydration, resolveSelectedProductRow } from "./product-editor-state";
+import { resolveProductListState, type ProductListRequestResult } from "./product-list-state";
 import { parseProductsUrlState, serializeProductsUrlState } from "./url-state";
 
 export type ProductRow = {
@@ -53,6 +54,15 @@ export type ProductRow = {
 };
 
 type ActiveTab = "general" | "packages" | "media" | "channels";
+type ProductStatusCounts = { total: number; inSeason: number; upcoming: number; archived: number };
+
+function isProductStatusCounts(value: unknown): value is ProductStatusCounts {
+  if (!value || typeof value !== "object") return false;
+  const counts = value as Record<string, unknown>;
+  return ["total", "inSeason", "upcoming", "archived"].every((key) =>
+    Number.isInteger(counts[key]) && Number(counts[key]) >= 0,
+  );
+}
 
 function todayStr() {
   const d = new Date();
@@ -93,7 +103,10 @@ function ProductWorkspaceContent({
     () => initialProducts.find((row) => row.product.id === selectedId),
   );
   const [serverTotal, setServerTotal] = useState<number | null>(null);
+  const [statusCounts, setStatusCounts] = useState<ProductStatusCounts | null>(null);
+  const [statusCountsState, setStatusCountsState] = useState<"loading" | "ready" | "error">("loading");
   const [productsRefreshVersion, setProductsRefreshVersion] = useState(0);
+  const [productsRequestResult, setProductsRequestResult] = useState<ProductListRequestResult | null>(null);
   const [isReordering, setIsReordering] = useState(false);
   const isReorderingRef = useRef(false);
   const productsRequestRef = useRef<AbortController | null>(null);
@@ -104,6 +117,12 @@ function ProductWorkspaceContent({
 
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
+  const productsRequestKey = JSON.stringify([searchQuery.trim(), filterStatus, currentPage, pageSize, productsRefreshVersion]);
+  const productListState = loadInitialFromApi
+    ? resolveProductListState(productsRequestKey, productsRequestResult, productsList)
+    : { status: "ready" as const, products: productsList };
+  const productsLoadStatus = productListState.status;
+  const productsLoadError = productListState.status === "error" ? productListState.error ?? "Products unavailable" : "";
 
   useEffect(() => {
     if (!loadInitialFromApi) return;
@@ -126,14 +145,26 @@ function ProductWorkspaceContent({
           const selectedProduct = nextProducts.find((row) => row.product.id === selectedIdRef.current);
           if (selectedProduct) setSelectedProductSnapshot(selectedProduct);
           setServerTotal(Array.isArray(body.data) ? body.data.length : body.data.total ?? 0);
+          const nextCounts = isProductStatusCounts(body.data.statusCounts) ? body.data.statusCounts : null;
+          setStatusCounts(nextCounts);
+          setStatusCountsState(nextCounts ? "ready" : "error");
+          setProductsRequestResult({ key: productsRequestKey, status: "ready" });
         }
       })
       .catch((cause: unknown) => {
-        if (!controller.signal.aborted) setError(cause instanceof Error ? cause.message : "Products unavailable");
+        if (!controller.signal.aborted) {
+          setStatusCounts(null);
+          setStatusCountsState("error");
+          setProductsRequestResult({
+            key: productsRequestKey,
+            status: "error",
+            error: cause instanceof Error ? cause.message : "Products unavailable",
+          });
+        }
       })
       .finally(() => undefined);
     return () => controller.abort();
-  }, [currentPage, filterStatus, loadInitialFromApi, pageSize, productsRefreshVersion, searchQuery, setSelectedId]);
+  }, [currentPage, filterStatus, loadInitialFromApi, pageSize, productsRefreshVersion, productsRequestKey, searchQuery, setSelectedId]);
 
   useEffect(() => {
     if (!selectedId || resolveSelectedProductRow(productsList, selectedId, selectedProductSnapshot)) return;
@@ -162,7 +193,7 @@ function ProductWorkspaceContent({
 
   const today = todayStr();
 
-  const metrics = useMemo(() => {
+  const localMetrics = useMemo(() => {
     const total = productsList.length;
     const inSeason = productsList.filter((row) => {
       const isPreSeason = today < row.product.availableFrom;
@@ -174,6 +205,8 @@ function ProductWorkspaceContent({
 
     return { total, inSeason, upcoming, archived };
   }, [productsList, today]);
+  const metrics = loadInitialFromApi ? statusCounts : localMetrics;
+  const metricsStatus = loadInitialFromApi ? statusCountsState : "ready";
 
   const selectedRow = useMemo(
     () => resolveSelectedProductRow(productsList, selectedId, selectedProductSnapshot),
@@ -245,8 +278,11 @@ function ProductWorkspaceContent({
 
   // Filter Master List
   const filteredMasterList = useMemo(() => {
+    if (productsLoadStatus !== "ready") return [];
+    if (loadInitialFromApi) return productListState.products;
+
     return productsList.filter((row) => {
-      const text = `${row.product.nameFi} ${row.product.nameEn} ${row.product.code}`.toLowerCase();
+      const text = `${row.product.nameFi} ${row.product.nameEn} ${row.product.code} ${row.product.slug}`.toLowerCase();
       const matchesSearch = !searchQuery || text.includes(searchQuery.toLowerCase());
 
       const isPreSeason = today < row.product.availableFrom;
@@ -260,7 +296,7 @@ function ProductWorkspaceContent({
 
       return matchesSearch && matchesFilter;
     });
-  }, [productsList, searchQuery, filterStatus, today]);
+  }, [filterStatus, loadInitialFromApi, productListState.products, productsList, productsLoadStatus, searchQuery, today]);
 
   const paginatedMasterList = useMemo(() => {
     const start = (currentPage - 1) * pageSize;
@@ -313,11 +349,15 @@ function ProductWorkspaceContent({
   }
 
   const missingEn = !nameEn.trim() || !descEn.trim();
+  function retryProductsList() {
+    setProductsRefreshVersion((version) => version + 1);
+  }
+
   const filterOptions: ProductFilterOption[] = [
-    { key: "all", label: "All", count: metrics.total, tone: "neutral" },
-    { key: "in_season", label: "In season", count: metrics.inSeason, tone: "success" },
-    { key: "upcoming", label: "Upcoming", count: metrics.upcoming, tone: "warning" },
-    { key: "archived", label: "Archived", count: metrics.archived, tone: "neutral" },
+    { key: "all", label: "All", count: metricsStatus === "ready" ? metrics?.total ?? null : null, tone: "neutral" },
+    { key: "in_season", label: "In season", count: metricsStatus === "ready" ? metrics?.inSeason ?? null : null, tone: "success" },
+    { key: "upcoming", label: "Upcoming", count: metricsStatus === "ready" ? metrics?.upcoming ?? null : null, tone: "warning" },
+    { key: "archived", label: "Archived", count: metricsStatus === "ready" ? metrics?.archived ?? null : null, tone: "neutral" },
   ];
 
   return (
@@ -359,9 +399,16 @@ function ProductWorkspaceContent({
               filterStatus={filterStatus}
               onFilterChange={(status) => { setFilterStatus(status); setCurrentPage(1); }}
               options={filterOptions}
+              countStatus={metricsStatus}
             />
 
-            <span className="text-xs muted font-semibold">Showing {filteredMasterList.length} products</span>
+            <span className="text-xs muted font-semibold">
+              {productsLoadStatus === "loading"
+                ? "Loading products…"
+                : productsLoadStatus === "error"
+                  ? "Products unavailable"
+                  : `Showing ${serverTotal ?? filteredMasterList.length} products`}
+            </span>
           </div>
 
           <table className="w-full text-left text-xs border-collapse">
@@ -377,6 +424,21 @@ function ProductWorkspaceContent({
               </tr>
             </thead>
             <tbody className="divide-y divide-line">
+              {productsLoadStatus === "loading" && (
+                <tr>
+                  <td colSpan={7} className="py-8 text-center muted" role="status" aria-busy="true">Loading products…</td>
+                </tr>
+              )}
+              {productsLoadStatus === "error" && (
+                <tr>
+                  <td colSpan={7} className="py-8 text-center">
+                    <div className="flex flex-col items-center gap-2" role="alert">
+                      <span>{productsLoadError}</span>
+                      <button type="button" className="btn btn-secondary" onClick={retryProductsList}>Retry</button>
+                    </div>
+                  </td>
+                </tr>
+              )}
               {paginatedMasterList.map((row) => {
                 const primaryImg = row.media?.find((m) => m.isPrimary) ?? row.media?.[0];
                 const isPreSeason = today < row.product.availableFrom;
@@ -484,7 +546,7 @@ function ProductWorkspaceContent({
                 );
               })}
 
-              {filteredMasterList.length === 0 && (
+              {productsLoadStatus === "ready" && filteredMasterList.length === 0 && (
                 <tr>
                   <td colSpan={7} className="py-8 text-center muted italic">
                     No products match the selected criteria.
@@ -494,14 +556,16 @@ function ProductWorkspaceContent({
             </tbody>
           </table>
 
-          <AdminPagination
-            page={currentPage}
-            limit={pageSize}
-            total={serverTotal ?? filteredMasterList.length}
-            onPageChange={setCurrentPage}
-            onLimitChange={setPageSize}
-            itemLabel="products"
-          />
+          {productsLoadStatus === "ready" && (
+            <AdminPagination
+              page={currentPage}
+              limit={pageSize}
+              total={serverTotal ?? filteredMasterList.length}
+              onPageChange={setCurrentPage}
+              onLimitChange={setPageSize}
+              itemLabel="products"
+            />
+          )}
         </div>
       ) : (
         /* MASTER-DETAIL SPLIT WORKSPACE GRID */
@@ -513,7 +577,13 @@ function ProductWorkspaceContent({
             <div className="flex items-center justify-between border-b border-line pb-2.5">
               <div>
                 <span className="eyebrow">Catalog list</span>
-                <h2 className="text-base font-bold text-ink">{filteredMasterList.length} products</h2>
+                <h2 className="text-base font-bold text-ink">
+                  {productsLoadStatus === "loading"
+                    ? "Loading products…"
+                    : productsLoadStatus === "error"
+                      ? "Products unavailable"
+                      : `${serverTotal ?? filteredMasterList.length} products`}
+                </h2>
               </div>
             </div>
 
@@ -524,6 +594,7 @@ function ProductWorkspaceContent({
               filterStatus={filterStatus}
               onFilterChange={(status) => { setFilterStatus(status); setCurrentPage(1); }}
               options={filterOptions}
+              countStatus={metricsStatus}
             />
 
             {/* Product Master Items List */}
@@ -538,6 +609,15 @@ function ProductWorkspaceContent({
                 }
               }}
             >
+              {productsLoadStatus === "loading" && (
+                <div className="py-6 text-center muted" role="status" aria-busy="true">Loading products…</div>
+              )}
+              {productsLoadStatus === "error" && (
+                <div className="flex flex-col items-center gap-2 py-6 text-center" role="alert">
+                  <span>{productsLoadError}</span>
+                  <button type="button" className="btn btn-secondary" onClick={retryProductsList}>Retry</button>
+                </div>
+              )}
               {sidebarDisplayedProducts.map((row) => {
                 const isSelected = row.product.id === selectedId;
                 const primaryImg = row.media?.find((m) => m.isPrimary) ?? row.media?.[0];
@@ -629,17 +709,19 @@ function ProductWorkspaceContent({
                 );
               })}
 
-              {filteredMasterList.length === 0 && (
+              {productsLoadStatus === "ready" && filteredMasterList.length === 0 && (
                 <AdminEmptyState title="No products found" description="Adjust search term or filter tab." />
               )}
             </div>
 
-            <AdminSidebarInfiniteFooter
-              displayed={sidebarDisplayedProducts.length}
-              total={filteredMasterList.length}
-              onLoadMore={() => setSplitLimit((prev) => Math.min(prev + 20, filteredMasterList.length))}
-              itemLabel="products"
-            />
+            {productsLoadStatus === "ready" && (
+              <AdminSidebarInfiniteFooter
+                displayed={sidebarDisplayedProducts.length}
+                total={filteredMasterList.length}
+                onLoadMore={() => setSplitLimit((prev) => Math.min(prev + 20, filteredMasterList.length))}
+                itemLabel="products"
+              />
+            )}
           </aside>
 
           {/* RIGHT DETAIL WORKSPACE EDITOR (8 Cols) */}

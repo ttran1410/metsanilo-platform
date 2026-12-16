@@ -422,6 +422,59 @@ describe("Product Catalog Reordering & Archiving", () => {
     expect(archived.items).toHaveLength(1);
     expect(search.items[0]?.product.code).toBe("UPCOMING");
     expect(upcoming.totalPages).toBe(1);
+    expect(inSeason.statusCounts).toEqual({ total: 3, inSeason: 1, upcoming: 1, archived: 1 });
+    expect(search.statusCounts).toEqual(inSeason.statusCounts);
+  });
+
+  it("calculates shop-wide status counts using the shop timezone, regardless of search and pagination", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-01-01T22:30:00.000Z"));
+    const create = (code: string, from: string, through: string, active = true) => createProduct(database, {
+      code, slug: code.toLowerCase(), nameFi: code, nameEn: code, descriptionFi: "", descriptionEn: "", availableFrom: from, availableThrough: through,
+      active, showOnHomepage: true, showOnReserve: true, packages: [{ labelFi: "Box", labelEn: "Box", volumeMl: 1000, priceCents: 1000, active: true }],
+    });
+    await create("TODAY", "2026-01-02", "2026-01-02");
+    await create("UPCOMING", "2026-01-03", "2026-01-04");
+    await create("EXPIRED", "2025-12-30", "2026-01-01");
+    await create("INACTIVE", "2026-01-03", "2026-01-04", false);
+
+    await database.insert(shops).values({
+      id: "shop-other",
+      slug: "other",
+      nameFi: "Other",
+      nameEn: "Other",
+      timezone: "Europe/Helsinki",
+      pickupAddress: "Other address",
+      pickupInstructionsFi: "",
+      pickupInstructionsEn: "",
+      pickupNameFi: "Other",
+      pickupNameEn: "Other",
+      pickupTime: "10:00 - 14:00",
+    });
+    await database.insert(products).values({
+      id: "other-shop-product",
+      shopId: "shop-other",
+      code: "OTHER",
+      slug: "other",
+      nameFi: "Other",
+      nameEn: "Other",
+      descriptionFi: "",
+      descriptionEn: "",
+      availableFrom: "2026-01-02",
+      availableThrough: "2026-01-02",
+      active: true,
+      showOnHomepage: true,
+      showOnReserve: true,
+      sortOrder: 0,
+    });
+
+    const result = await searchManagerProducts(database, { q: "no match", page: 2, pageSize: 1, offset: 1 }, { status: "archived" });
+    const otherShopResult = await searchManagerProducts(database, { q: "", page: 1, pageSize: 10, offset: 0 }, undefined, "shop-other");
+    expect(result.items).toHaveLength(0);
+    expect(result.total).toBe(0);
+    expect(result.statusCounts).toEqual({ total: 4, inSeason: 1, upcoming: 1, archived: 2 });
+    expect(otherShopResult.total).toBe(1);
+    expect(otherShopResult.items[0]?.product.id).toBe("other-shop-product");
   });
 
   it("creates products, reorders them, and reflects reorder on manager & public catalog", async () => {
