@@ -31,17 +31,37 @@ export async function findAvailabilityDuplicateGroups(database: Database) {
   `);
 }
 
+function isSupportedCalendarDate(value: string) {
+  if (!datePattern.test(value)) return false;
+  const year = Number(value.slice(0, 4));
+  const month = Number(value.slice(5, 7));
+  const day = Number(value.slice(8, 10));
+  if (month < 1 || month > 12 || day < 1) return false;
+  const leapYear = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+  const daysInMonth = month === 2 ? (leapYear ? 29 : 28) : [31, 0, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1];
+  return day <= daysInMonth;
+}
+
 function addDays(value: string, days: number) {
   const date = new Date(`${value}T00:00:00Z`);
   date.setUTCDate(date.getUTCDate() + days);
   return date.toISOString().slice(0, 10);
 }
 
-function addMonths(value: string) {
+function addDaysWithinSupportedRange(value: string, days: number): string | null {
+  const date = new Date(`${value}T00:00:00Z`);
+  date.setUTCDate(date.getUTCDate() + days);
+  if (date.getUTCFullYear() > 9999) return null;
+  const next = date.toISOString().slice(0, 10);
+  return isSupportedCalendarDate(next) ? next : null;
+}
+
+function addMonths(value: string): string | null {
   const date = new Date(`${value}T00:00:00Z`);
   const day = date.getUTCDate();
   date.setUTCDate(1);
   date.setUTCMonth(date.getUTCMonth() + 1);
+  if (date.getUTCFullYear() > 9999) return null;
   const lastDay = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + 1, 0)).getUTCDate();
   date.setUTCDate(Math.min(day, lastDay));
   return date.toISOString().slice(0, 10);
@@ -67,7 +87,11 @@ export function getDaysInMonth(dateStr: string): number {
 }
 
 function planDates(input: { frequency: PlanFrequency; startDate: string; endDate: string; dates?: string[] }) {
-  if (!datePattern.test(input.startDate) || !datePattern.test(input.endDate) || input.startDate > input.endDate) {
+  if (
+    !isSupportedCalendarDate(input.startDate)
+    || !isSupportedCalendarDate(input.endDate)
+    || input.startDate > input.endDate
+  ) {
     throw new DomainError("VALIDATION_ERROR", "Planning dates are invalid", 422);
   }
   const tooManyDates = () => new DomainError("VALIDATION_ERROR", `A plan can include at most ${AVAILABILITY_PLAN_LIMITS.maxDatesPerPlan} dates`, 422);
@@ -75,16 +99,24 @@ function planDates(input: { frequency: PlanFrequency; startDate: string; endDate
     const requestedDates = input.dates ?? [];
     if (requestedDates.length > AVAILABILITY_PLAN_LIMITS.maxDatesPerPlan) throw tooManyDates();
     const dates = [...new Set(requestedDates)].sort();
-    if (!dates.length || dates.some((date) => !datePattern.test(date) || date < input.startDate || date > input.endDate)) {
+    if (!dates.length || dates.some((date) => !isSupportedCalendarDate(date) || date < input.startDate || date > input.endDate)) {
       throw new DomainError("VALIDATION_ERROR", "Custom dates must be valid and inside the planning window", 422);
     }
     return dates;
   }
   const dates: string[] = [];
-  for (let cursor = input.startDate; cursor <= input.endDate;) {
+  let cursor = input.startDate;
+  while (cursor <= input.endDate) {
     dates.push(cursor);
     if (dates.length > AVAILABILITY_PLAN_LIMITS.maxDatesPerPlan) throw tooManyDates();
-    cursor = input.frequency === "DAY" ? addDays(cursor, 1) : input.frequency === "WEEK" ? addDays(cursor, 7) : addMonths(cursor);
+    if (cursor === input.endDate) break;
+    const next = input.frequency === "DAY"
+      ? addDaysWithinSupportedRange(cursor, 1)
+      : input.frequency === "WEEK"
+        ? addDaysWithinSupportedRange(cursor, 7)
+        : addMonths(cursor);
+    if (!next || next <= cursor || next > input.endDate) break;
+    cursor = next;
   }
   return dates;
 }

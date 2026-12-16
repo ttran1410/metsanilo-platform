@@ -47,13 +47,14 @@ retrying instead of claiming nothing changed.
 Batch requests are bounded before database processing: at most 100 products,
 366 dates/reviewed rows per product, and 1000 planned rows per batch. Domain
 planning also bounds generated date ranges, so oversized requests return
-`422 VALIDATION_ERROR` without opening a transaction. The browser enforces the
-same per-plan date limit while generating target dates, so oversized ranges are
-rejected before rendering a full date list. Date generation validates supported
-calendar dates and stops at the selected end date, including `9999-12-31`; it
-never advances beyond the supported range. The browser also checks aggregate
-product and total-row limits before requesting any preview, so oversized
-selections do not complete previews only to be rejected on apply.
+`422 VALIDATION_ERROR` without opening a transaction. Both the domain and the
+browser validate supported calendar dates (including custom dates) and stop
+date generation at the selected end date, including `9999-12-31`, without
+advancing beyond the supported range. The browser enforces the same per-plan
+date limit while generating target dates, so oversized ranges are rejected
+before rendering a full date list. The browser also checks aggregate product
+and total-row limits before requesting any preview, so oversized selections do
+not complete previews only to be rejected on apply.
 
 ## Consequences
 
