@@ -4,9 +4,10 @@ import { join } from "node:path";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { migrate } from "drizzle-orm/libsql/migrator";
 import { eq } from "drizzle-orm";
+import { createClient } from "@libsql/client";
 import { createDatabaseConnection, type Database } from "@/db/client";
-import { availability, harvestSeasons, shops } from "@/db/schema";
-import { createProduct, getProductReadiness, listManagerProducts, reorderProducts, setProductActive } from "@/domain/products";
+import { auditEntries, availability, harvestSeasons, products, shops } from "@/db/schema";
+import { createProduct, getProductReadiness, listManagerProducts, reorderProducts, setProductActive, updateProduct } from "@/domain/products";
 import { searchManagerProducts } from "@/domain/admin-search";
 import { getPublicCatalog } from "@/domain/availability";
 import { resetEnvForTests } from "@/lib/env";
@@ -58,6 +59,159 @@ afterAll(() => {
 });
 
 describe("Product Catalog Reordering & Archiving", () => {
+  const productInput = (code: string, from: string, through: string) => ({
+    code,
+    slug: code.toLowerCase().replaceAll("_", "-"),
+    nameFi: "Marja",
+    nameEn: "Berry",
+    descriptionFi: "",
+    descriptionEn: "",
+    availableFrom: from,
+    availableThrough: through,
+    active: true,
+    showOnHomepage: true,
+    showOnReserve: true,
+  });
+
+  it("rolls back the product and availability updates when the audit insert fails", async () => {
+    const created = await createProduct(database, {
+      ...productInput("ATOMIC_ROLLBACK", "2099-06-01", "2099-08-31"),
+      packages: [{ labelFi: "Box", labelEn: "Box", volumeMl: 1000, priceCents: 1000, active: true }],
+    });
+    const now = new Date().toISOString();
+    await database.insert(availability).values({
+      id: "rollback-date",
+      shopId: "shop-default",
+      productId: created.product.id,
+      businessDate: "2099-06-15",
+      capacityMl: 5000,
+      reservedMl: 0,
+      acceptsOrders: true,
+      manualSoldOut: false,
+      manualSoldOutReason: null,
+      version: 1,
+      updatedAt: now,
+    });
+
+    const faultClient = createClient({ url: databaseUrl });
+    try {
+      await faultClient.execute(`CREATE TRIGGER fail_product_update_audit BEFORE INSERT ON audit_entries
+        WHEN NEW.action = 'product.updated'
+        BEGIN SELECT RAISE(ABORT, 'product update audit failure'); END`);
+
+      await expect(updateProduct(database, created.product.id, {
+        ...productInput("ATOMIC_ROLLBACK", "2099-07-01", "2099-08-31"),
+      })).rejects.toThrow();
+    } finally {
+      await faultClient.close();
+    }
+
+    const unchanged = await database.query.products.findFirst({ where: eq(products.id, created.product.id) });
+    const [row] = await database.select().from(availability).where(eq(availability.id, "rollback-date"));
+    const audits = await database.select().from(auditEntries).where(eq(auditEntries.entityId, created.product.id));
+    expect(unchanged).toMatchObject({ availableFrom: "2099-06-01", availableThrough: "2099-08-31" });
+    expect(row).toMatchObject({ acceptsOrders: true, manualSoldOut: false, version: 1 });
+    expect(audits.map((entry) => entry.action)).toEqual(["product.created"]);
+  });
+
+  it("rejects a window contraction that excludes reserved availability without changing state", async () => {
+    const created = await createProduct(database, {
+      ...productInput("RESERVED_WINDOW", "2099-06-01", "2099-08-31"),
+      packages: [{ labelFi: "Box", labelEn: "Box", volumeMl: 1000, priceCents: 1000, active: true }],
+    });
+    const now = new Date().toISOString();
+    await database.insert(availability).values({
+      id: "reserved-date",
+      shopId: "shop-default",
+      productId: created.product.id,
+      businessDate: "2099-06-15",
+      capacityMl: 5000,
+      reservedMl: 1000,
+      acceptsOrders: true,
+      manualSoldOut: false,
+      manualSoldOutReason: null,
+      version: 1,
+      updatedAt: now,
+    });
+
+    await expect(updateProduct(database, created.product.id, {
+      ...productInput("RESERVED_WINDOW", "2099-07-01", "2099-08-31"),
+    })).rejects.toMatchObject({ code: "PRODUCT_WINDOW_CONFLICT", status: 409 });
+
+    const unchanged = await database.query.products.findFirst({ where: eq(products.id, created.product.id) });
+    const [row] = await database.select().from(availability).where(eq(availability.id, "reserved-date"));
+    const audits = await database.select().from(auditEntries).where(eq(auditEntries.entityId, created.product.id));
+    expect(unchanged).toMatchObject({ availableFrom: "2099-06-01", availableThrough: "2099-08-31" });
+    expect(row).toMatchObject({ reservedMl: 1000, acceptsOrders: true, version: 1 });
+    expect(audits.map((entry) => entry.action)).toEqual(["product.created"]);
+  });
+
+  it("closes and reopens only product-window dates while preserving staff closures and auditing each update", async () => {
+    const created = await createProduct(database, {
+      ...productInput("WINDOW_EXPANSION", "2099-06-01", "2099-08-31"),
+      packages: [{ labelFi: "Box", labelEn: "Box", volumeMl: 1000, priceCents: 1000, active: true }],
+    });
+    const now = new Date().toISOString();
+    await database.insert(availability).values([
+      {
+        id: "system-window-date",
+        shopId: "shop-default",
+        productId: created.product.id,
+        businessDate: "2099-06-15",
+        capacityMl: 5000,
+        reservedMl: 0,
+        acceptsOrders: true,
+        manualSoldOut: false,
+        manualSoldOutReason: null,
+        version: 1,
+        updatedAt: now,
+      },
+      {
+        id: "staff-closed-date",
+        shopId: "shop-default",
+        productId: created.product.id,
+        businessDate: "2099-08-15",
+        capacityMl: 5000,
+        reservedMl: 0,
+        acceptsOrders: false,
+        manualSoldOut: true,
+        manualSoldOutReason: "Staff closure",
+        version: 1,
+        updatedAt: now,
+      },
+    ]);
+
+    await updateProduct(database, created.product.id, {
+      ...productInput("WINDOW_EXPANSION", "2099-07-01", "2099-08-31"),
+    });
+    const contractedRows = await database.select().from(availability).where(eq(availability.productId, created.product.id));
+    expect(contractedRows.find((row) => row.id === "system-window-date")).toMatchObject({
+      acceptsOrders: false,
+      manualSoldOut: true,
+      manualSoldOutReason: "Outside product availability window",
+      version: 2,
+    });
+    expect(contractedRows.find((row) => row.id === "staff-closed-date")).toMatchObject({
+      acceptsOrders: false,
+      manualSoldOut: true,
+      manualSoldOutReason: "Staff closure",
+      version: 1,
+    });
+
+    await updateProduct(database, created.product.id, {
+      ...productInput("WINDOW_EXPANSION", "2099-06-01", "2099-09-30"),
+    });
+    const expandedRows = await database.select().from(availability).where(eq(availability.productId, created.product.id));
+    const systemClosedDate = expandedRows.find((row) => row.id === "system-window-date");
+    const staffClosedDate = expandedRows.find((row) => row.id === "staff-closed-date");
+    const audits = await database.select().from(auditEntries).where(eq(auditEntries.entityId, created.product.id));
+
+    expect(systemClosedDate).toMatchObject({ acceptsOrders: true, manualSoldOut: false, manualSoldOutReason: null, version: 3 });
+    expect(staffClosedDate).toMatchObject({ acceptsOrders: false, manualSoldOut: true, manualSoldOutReason: "Staff closure", version: 1 });
+    expect(audits.map((entry) => entry.action)).toEqual(["product.created", "product.updated", "product.updated"]);
+    expect(audits.slice(1).map((entry) => JSON.parse(entry.detailsJson).impact.systemClosedDatesReopened)).toEqual([0, 1]);
+  });
+
   it("filters products by status and search with pagination metadata", async () => {
     const create = (code: string, name: string, from: string, through: string, active = true) => createProduct(database, {
       code, slug: code.toLowerCase(), nameFi: name, nameEn: name, descriptionFi: "", descriptionEn: "", availableFrom: from, availableThrough: through,
