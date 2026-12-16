@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import Image from "next/image";
@@ -36,6 +36,7 @@ import { ProductWorkspaceProvider, useProductWorkspace } from "./product-workspa
 import { ProductWorkflowDialogs } from "./dialogs/product-workflow-dialogs";
 import { useProductEditorController } from "./actions/use-product-editor-controller";
 import { useProductActionController } from "./actions/use-product-action-controller";
+import { createProductUpdates, getProductEditorHydration, resolveSelectedProductRow } from "./product-editor-state";
 import { parseProductsUrlState, serializeProductsUrlState } from "./url-state";
 
 export type ProductRow = {
@@ -80,6 +81,7 @@ function ProductWorkspaceContent({
   const { selectedId, setSelectedId, searchQuery, setSearchQuery, filterStatus, setFilterStatus, activeTab, setActiveTab, viewMode, setViewMode, mobileView, setMobileView, currentPage, setCurrentPage, pageSize, setPageSize, splitLimit, setSplitLimit } = useProductWorkspace();
   const urlQuery = parseProductsUrlState(searchParams, selectedId).searchQuery;
   const lastUrlSearchRef = useRef(urlQuery);
+  const selectedIdRef = useRef(selectedId);
 
   useEffect(() => {
     if (urlQuery === lastUrlSearchRef.current) return;
@@ -87,6 +89,9 @@ function ProductWorkspaceContent({
     setSearchQuery(urlQuery);
   }, [setSearchQuery, urlQuery]);
   const [productsList, setProductsList] = useState(initialProducts);
+  const [selectedProductSnapshot, setSelectedProductSnapshot] = useState<ProductRow | undefined>(
+    () => initialProducts.find((row) => row.product.id === selectedId),
+  );
   const [serverTotal, setServerTotal] = useState<number | null>(null);
   const productsRequestRef = useRef<AbortController | null>(null);
   const [showPreviewDrawer, setShowPreviewDrawer] = useState(false);
@@ -108,12 +113,40 @@ function ProductWorkspaceContent({
       .then(async (response) => {
         const body = await response.json();
         if (!response.ok) throw new Error(body.message ?? "Products unavailable");
-        if (!controller.signal.aborted) { setProductsList(Array.isArray(body.data) ? body.data : body.data.items ?? []); setServerTotal(Array.isArray(body.data) ? body.data.length : body.data.total ?? 0); }
+        if (!controller.signal.aborted) {
+          const nextProducts: ProductRow[] = Array.isArray(body.data) ? body.data : body.data.items ?? [];
+          setProductsList(nextProducts);
+          if (!selectedIdRef.current && nextProducts[0]) {
+            selectedIdRef.current = nextProducts[0].product.id;
+            setSelectedId(nextProducts[0].product.id);
+          }
+          const selectedProduct = nextProducts.find((row) => row.product.id === selectedIdRef.current);
+          if (selectedProduct) setSelectedProductSnapshot(selectedProduct);
+          setServerTotal(Array.isArray(body.data) ? body.data.length : body.data.total ?? 0);
+        }
       })
       .catch(() => undefined)
       .finally(() => undefined);
     return () => controller.abort();
-  }, [currentPage, filterStatus, loadInitialFromApi, pageSize, searchQuery]);
+  }, [currentPage, filterStatus, loadInitialFromApi, pageSize, searchQuery, setSelectedId]);
+
+  useEffect(() => {
+    if (!selectedId || resolveSelectedProductRow(productsList, selectedId, selectedProductSnapshot)) return;
+    const controller = new AbortController();
+    void fetch(`/api/admin/products/${encodeURIComponent(selectedId)}`, {
+      cache: "no-store",
+      signal: controller.signal,
+    })
+      .then(async (response) => {
+        const body = await response.json();
+        if (!response.ok) throw new Error(body.message ?? "Product unavailable");
+        if (!controller.signal.aborted) setSelectedProductSnapshot(body.data);
+      })
+      .catch((cause: unknown) => {
+        if (!controller.signal.aborted) setError(cause instanceof Error ? cause.message : "Product unavailable");
+      });
+    return () => controller.abort();
+  }, [productsList, selectedId, selectedProductSnapshot]);
 
   useEffect(() => {
     const next = serializeProductsUrlState(searchParams, { selectedId, searchQuery, filterStatus, activeTab, viewMode, page: currentPage });
@@ -137,9 +170,10 @@ function ProductWorkspaceContent({
     return { total, inSeason, upcoming, archived };
   }, [productsList, today]);
 
-  const selectedRow = useMemo(() => {
-    return productsList.find((p) => p.product.id === selectedId) ?? productsList[0];
-  }, [productsList, selectedId]);
+  const selectedRow = useMemo(
+    () => resolveSelectedProductRow(productsList, selectedId, selectedProductSnapshot),
+    [productsList, selectedId, selectedProductSnapshot],
+  );
 
   // Form State for currently selected product
   const [nameFi, setNameFi] = useState(selectedRow?.product.nameFi ?? "");
@@ -153,38 +187,54 @@ function ProductWorkspaceContent({
   const [active, setActive] = useState(selectedRow?.product.active ?? true);
   const [showOnHomepage, setShowOnHomepage] = useState(selectedRow?.product.showOnHomepage ?? true);
   const [showOnReserve, setShowOnReserve] = useState(selectedRow?.product.showOnReserve ?? true);
+  const editorProductIdRef = useRef(selectedRow?.product.id ?? null);
 
-  // Sync state when selected product changes
-  function selectProduct(row: ProductRow) {
+  const hydrateProductEditor = useCallback((row: ProductRow, force = false) => {
+    const hydration = getProductEditorHydration(editorProductIdRef.current, row, force);
+    if (!hydration) return;
+
+    editorProductIdRef.current = hydration.productId;
+    setNameFi(hydration.values.nameFi);
+    setNameEn(hydration.values.nameEn);
+    setDescFi(hydration.values.descriptionFi);
+    setDescEn(hydration.values.descriptionEn);
+    setAvailableFrom(hydration.values.availableFrom);
+    setAvailableThrough(hydration.values.availableThrough);
+    setCode(hydration.values.code);
+    setSlug(hydration.values.slug);
+    setActive(hydration.values.active);
+    setShowOnHomepage(hydration.values.showOnHomepage);
+    setShowOnReserve(hydration.values.showOnReserve);
+  }, []);
+
+  useEffect(() => {
+    if (selectedRow) hydrateProductEditor(selectedRow);
+  }, [hydrateProductEditor, selectedRow]);
+
+  function selectProduct(row: ProductRow | null) {
+    if (!row) {
+      selectedIdRef.current = "";
+      setSelectedId("");
+      setSelectedProductSnapshot(undefined);
+      return;
+    }
+    selectedIdRef.current = row.product.id;
     setSelectedId(row.product.id);
+    setSelectedProductSnapshot(row);
     setMobileView("detail");
-    setNameFi(row.product.nameFi);
-    setNameEn(row.product.nameEn);
-    setDescFi(row.product.descriptionFi ?? "");
-    setDescEn(row.product.descriptionEn ?? "");
-    setAvailableFrom(row.product.availableFrom);
-    setAvailableThrough(row.product.availableThrough);
-    setCode(row.product.code);
-    setSlug(row.product.slug);
-    setActive(row.product.active);
-    setShowOnHomepage(row.product.showOnHomepage);
-    setShowOnReserve(row.product.showOnReserve);
+    hydrateProductEditor(row, true);
     setMessage("");
     setError("");
   }
 
+  const { applyProduct, refreshProduct } = createProductUpdates(setProductsList, setSelectedProductSnapshot);
+
   async function refreshCurrentProduct() {
     if (!selectedId) return;
     try {
-      const response = await fetch(`/api/admin/products/${selectedId}`);
-      const body = await response.json();
-      if (response.ok && body.data) {
-        setProductsList((current) =>
-          current.map((item) => (item.product.id === selectedId ? body.data : item))
-        );
-      }
+      await refreshProduct(selectedId);
     } catch {
-      /* ignore */
+      if (selectedIdRef.current === selectedId) setError("Could not refresh product details.");
     }
   }
 
@@ -232,7 +282,8 @@ function ProductWorkspaceContent({
     selectedRow,
     canEditProducts,
     setProductsList,
-    setActive,
+    applyProduct,
+    setActive: (value) => { if (selectedIdRef.current === selectedId) setActive(value); },
     selectProduct: (row) => selectProduct(row),
     setError,
     setMessage,
@@ -241,7 +292,7 @@ function ProductWorkspaceContent({
   const { saving, handleSaveChanges } = useProductEditorController({
     selectedRow,
     values: { code, slug, nameFi, nameEn, descriptionFi: descFi, descriptionEn: descEn, availableFrom, availableThrough, active, showOnHomepage, showOnReserve },
-    setProductsList,
+    applyProduct,
     setError,
     setMessage,
   });
