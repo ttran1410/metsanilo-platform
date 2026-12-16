@@ -198,17 +198,35 @@ export async function previewManagerOrderUpdate(database: Database, input: Manag
   const nextVolumeMl = packageRow.volumeMl * quantity;
   const capacityChanged = !current.historicalEntry && (current.productId !== productId || current.fulfillmentDate !== fulfillmentDate || current.volumeMl !== nextVolumeMl);
   const currentSeasonId = current.seasonId;
-  const nextSeasonId = current.productId === productId && current.fulfillmentDate === fulfillmentDate
+  const sameReservation = current.productId === productId && current.fulfillmentDate === fulfillmentDate;
+  const nextSeasonId = sameReservation
     ? currentSeasonId
     : (await resolveSeasonForAvailability(database, { shopId, productId, businessDate: fulfillmentDate }))?.id ?? null;
   const target = capacityChanged ? await findOrderReservation(database, { shopId, productId, businessDate: fulfillmentDate, seasonId: nextSeasonId }) : null;
+  const original = capacityChanged && !sameReservation
+    ? await findOrderReservation(database, { shopId, productId: current.productId, businessDate: current.fulfillmentDate, seasonId: currentSeasonId })
+    : target;
+  const canRelease = Boolean(original && original.reservedMl >= current.volumeMl);
+  const releasedOnTargetMl = sameReservation && canRelease ? current.volumeMl : 0;
+  const targetAvailableMl = target ? Math.max(0, target.capacityMl - target.reservedMl + releasedOnTargetMl) : null;
+  const canReserve = !capacityChanged || Boolean(
+    canRelease && target?.acceptsOrders && !target.manualSoldOut
+    && targetAvailableMl !== null && targetAvailableMl >= nextVolumeMl
+  );
 
   return {
     orderId: current.id,
     expectedVersion: current.version,
     current: { productId: current.productId, fulfillmentDate: current.fulfillmentDate, volumeMl: current.volumeMl, seasonId: currentSeasonId, itemSubtotalCents: current.itemSubtotalCents },
     next: { productId, fulfillmentDate, volumeMl: nextVolumeMl, seasonId: nextSeasonId, itemSubtotalCents: packageRow.priceCents * quantity },
-    capacity: { changed: capacityChanged, releaseMl: capacityChanged ? current.volumeMl : 0, reserveMl: capacityChanged ? nextVolumeMl : 0, targetAvailableMl: target ? Math.max(0, target.capacityMl - target.reservedMl) : null, canReserve: !capacityChanged || Boolean(target && target.acceptsOrders && !target.manualSoldOut && target.capacityMl - target.reservedMl >= nextVolumeMl), availabilitySource: target ? (target.seasonId ? "SEASON" : "LEGACY") : null },
+    capacity: {
+      changed: capacityChanged,
+      releaseMl: capacityChanged ? current.volumeMl : 0,
+      reserveMl: capacityChanged ? nextVolumeMl : 0,
+      targetAvailableMl,
+      canReserve,
+      availabilitySource: target ? (target.seasonId ? "SEASON" : "LEGACY") : null,
+    },
   };
 }
 
