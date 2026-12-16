@@ -125,12 +125,16 @@ describe("availability batch plan request outcomes", () => {
     expect(result).toMatchObject({ ok: false, failure: { clearPreview: true, refreshAvailability: true } });
   });
 
-  it("treats an unreadable successful response as uncertain and requests a refresh", async () => {
-    const fetchImpl = vi.fn(async () => new Response("not json", { status: 200 }));
+  it.each([200, 400, 409, 502])("treats an unreadable HTTP %i response as uncertain and requests a refresh", async (status) => {
+    const fetchImpl = vi.fn(async () => new Response("not json", { status }));
 
     const result = await submitAvailabilityPlanBatch(reviewedPlans, fetchImpl as unknown as typeof fetch);
 
     expect(result).toMatchObject({ ok: false, failure: { clearPreview: true, refreshAvailability: true } });
+    if (!result.ok) {
+      expect(result.failure.message).toContain("could not be confirmed");
+      expect(result.failure.message).not.toContain("Nothing was applied");
+    }
   });
 
   it("clears a stale preview without claiming the operator can retry immediately", async () => {

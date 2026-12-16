@@ -135,7 +135,7 @@ export async function submitAvailabilityPlanBatch(
   try {
     body = await response.json();
   } catch {
-    if (response.ok) return { ok: false, failure: uncertainFailure() };
+    return { ok: false, failure: uncertainFailure() };
   }
 
   if (!response.ok) return { ok: false, failure: responseFailure(response, body) };
