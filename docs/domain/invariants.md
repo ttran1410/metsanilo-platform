@@ -41,7 +41,7 @@ Availability member updates require `expectedVersion` and one explicit `operatio
 | `SOLD_OUT` | `availability.sold_out` | `manualSoldOut`, its reason, and `acceptsOrders` as the inverse flag |
 | `CUTOFF` | `availability.cutoff.override` | `cutoffOverride`, including explicit `null` to clear it |
 
-Freeze and reopen both require sold-out permission. Freezing requires a reason; reopening clears it and requires remaining capacity. Capacity and cutoff edits preserve existing freezes. Valid commands without their required permission return `403 FORBIDDEN`; legacy full-row updates, missing operations, and fields from multiple operations return `422 VALIDATION_ERROR`. Rejected writes leave the row, version, and audit unchanged.
+Freeze and reopen both require sold-out permission. Freezing requires a reason; reopening clears it and requires remaining capacity. Capacity and cutoff edits preserve existing freezes. When a `CUTOFF` command changes `cutoffOverride`, the transaction atomically records an `availability.cutoff_override.updated` audit entry scoped to the shop and actor with `{ from, to }` details (preserving `null` distinctly); unchanged cutoff values do not emit an audit entry. Valid commands without their required permission return `403 FORBIDDEN`; legacy full-row updates, missing operations, and fields from multiple operations return `422 VALIDATION_ERROR`. Rejected writes leave the row, version, and audit unchanged.
 
 Availability plan preview and apply require `availability.write`. An explicit `manualSoldOut` value, including `false`, additionally requires `availability.sold_out`. Omitting it preserves existing rows' sold-out state and reason; new rows default to not manually sold out. A reason without an explicit sold-out flag is invalid.
 

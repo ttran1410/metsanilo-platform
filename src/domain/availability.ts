@@ -481,7 +481,7 @@ export async function updateAvailability(
         createdAt: updatedAt,
       });
     }
-    if (input.operation === "CUTOFF") {
+    if (input.operation === "CUTOFF" && current.availability.cutoffOverride !== next.cutoffOverride) {
       audits.push({
         id: randomUUID(), shopId: SHOP_ID, actor: input.actor ?? "system", action: "availability.cutoff_override.updated",
         entityType: "availability", entityId: input.id,
@@ -489,7 +489,9 @@ export async function updateAvailability(
         createdAt: updatedAt,
       });
     }
-    await tx.insert(auditEntries).values(audits);
+    if (audits.length > 0) {
+      await tx.insert(auditEntries).values(audits);
+    }
     return {
       ...current.availability,
       ...next,
