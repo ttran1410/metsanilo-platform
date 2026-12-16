@@ -1,6 +1,9 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { updateAvailability } from "@/app/admin/availability/actions/availability-admin-actions";
 import {
+  createAvailabilityFilterHandlers,
   fetchAvailabilityQuery,
   invalidateAvailabilityQueries,
   loadAvailabilityWorkspace,
@@ -263,5 +266,56 @@ describe("availability query cache", () => {
       "/api/admin/availability?startDate=2099-08-19&days=7&productId=prod-2",
     );
     expect(onError).not.toHaveBeenCalled();
+  });
+
+  it("wires UI filter handlers to reset table page, update filter state, and fetch with explicit productId and seasonId", () => {
+    const setTablePage = vi.fn();
+    const setProductFilter = vi.fn();
+    const setSeasonFilter = vi.fn();
+    const fetchWorkspaceForDates = vi.fn();
+
+    // 1. ALL -> specific season
+    const fromAllSeasons = createAvailabilityFilterHandlers({
+      currentStartDate: "2099-08-19",
+      productFilter: "prod-1",
+      seasonFilter: "ALL",
+      setTablePage,
+      setProductFilter,
+      setSeasonFilter,
+      fetchWorkspaceForDates,
+    });
+    fromAllSeasons.handleSeasonFilterChange("season-2026");
+    expect(setTablePage).toHaveBeenCalledWith(1);
+    expect(setSeasonFilter).toHaveBeenCalledWith("season-2026");
+    expect(fetchWorkspaceForDates).toHaveBeenLastCalledWith("2099-08-19", undefined, "prod-1", "season-2026");
+
+    // 2. Specific season -> ALL
+    const fromSpecificSeason = createAvailabilityFilterHandlers({
+      currentStartDate: "2099-08-19",
+      productFilter: "prod-1",
+      seasonFilter: "season-2026",
+      setTablePage,
+      setProductFilter,
+      setSeasonFilter,
+      fetchWorkspaceForDates,
+    });
+    fromSpecificSeason.handleSeasonFilterChange("ALL");
+    expect(setSeasonFilter).toHaveBeenLastCalledWith("ALL");
+    expect(fetchWorkspaceForDates).toHaveBeenLastCalledWith("2099-08-19", undefined, "prod-1", "ALL");
+
+    // 3. Switching product while a specific season is selected resets seasonFilter to ALL
+    fromSpecificSeason.handleProductFilterChange("prod-2");
+    expect(setProductFilter).toHaveBeenLastCalledWith("prod-2");
+    expect(setSeasonFilter).toHaveBeenLastCalledWith("ALL");
+    expect(fetchWorkspaceForDates).toHaveBeenLastCalledWith("2099-08-19", undefined, "prod-2", "ALL");
+
+    // 4. Verify AvailabilityWorkspace binds both <select> controls to these handlers
+    const workspaceSource = readFileSync(
+      resolve(process.cwd(), "src/app/admin/availability/availability-workspace.tsx"),
+      "utf8",
+    );
+    expect(workspaceSource).toContain("const { handleProductFilterChange, handleSeasonFilterChange } = createAvailabilityFilterHandlers(");
+    expect(workspaceSource).toContain("onChange={(event) => handleProductFilterChange(event.target.value)}");
+    expect(workspaceSource).toContain("onChange={(event) => handleSeasonFilterChange(event.target.value)}");
   });
 });
