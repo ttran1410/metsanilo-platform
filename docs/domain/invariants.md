@@ -28,6 +28,8 @@ Every read/write must be scoped to `env().SHOP_ID`; action contexts additionally
 
 Products/packages/availability are shop-scoped. Public catalog visibility depends on active product/package, homepage/reserve flags, seasonal dates, availability, and same-day cutoff behavior. `manualSoldOut`, `acceptsOrders`, capacity, and cutoff overrides jointly determine whether an availability row accepts orders.
 
+For today's date, the public catalog and order intake both apply the shop's same-day cutoff. An explicit `OPEN` override bypasses that cutoff; a null or `CLOSED` override follows it. `OPEN` does not bypass a closed date, manual sold-out state, or capacity reservation checks. Future dates do not use today's cutoff.
+
 For an availability date, `src/domain/availability-resolver.ts` requires at most one matching harvest season. An explicitly supplied season must match that date. Season-aware reads may fall back to one legacy availability row with no `seasonId`, but ambiguous rows must fail rather than select arbitrarily. Keep these rules centralized in the resolver and the calculations in `src/domain/availability.ts` and `src/domain/capacity.ts`.
 
 Availability member updates require `expectedVersion` and one explicit `operation`. The server derives the next values from the versioned row inside the existing transaction and preserves fields outside that operation.
