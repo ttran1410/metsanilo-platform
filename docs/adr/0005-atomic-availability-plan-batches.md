@@ -35,9 +35,17 @@ availability rows, versions, and audits. A retry requires a current reviewed
 snapshot; stale snapshots return `STALE_VERSION` without changes.
 
 The UI keeps read-only preview requests per product, sends one apply request for
-the reviewed batch, and refreshes after that request succeeds. Failure responses
-make clear that nothing was applied; stale-preview failures require re-previewing
-before retry.
+the reviewed batch, and refreshes after that request succeeds. Known 4xx
+validation/conflict failures are reported as unapplied; stale-preview failures
+require re-previewing before retry. Network failures, 5xx/gateway failures, or
+unreadable responses are treated as uncertain: the UI clears the stale preview,
+refreshes availability, and asks the operator to review current state before
+retrying instead of claiming nothing changed.
+
+Batch requests are bounded before database processing: at most 100 products,
+366 dates/reviewed rows per product, and 1000 planned rows per batch. Domain
+planning also bounds generated date ranges, so oversized requests return
+`422 VALIDATION_ERROR` without opening a transaction.
 
 ## Consequences
 
@@ -58,4 +66,6 @@ before retry.
 - `src/app/api/admin/availability/plan/batch/route.ts`
 - `src/app/api/admin/availability/plan/schema.ts`
 - `src/app/admin/availability/planning/batch-planner-panel.tsx`
+- `src/app/admin/availability/planning/batch-plan-request.ts`
 - `tests/admin-availability-action-contract.test.ts`
+- `tests/availability-batch-plan-request.test.ts`

@@ -10,6 +10,12 @@ export { calculateCapacityAdjustment } from "./capacity";
 
 const datePattern = /^\d{4}-\d{2}-\d{2}$/;
 
+export const AVAILABILITY_PLAN_LIMITS = {
+  maxPlans: 100,
+  maxDatesPerPlan: 366,
+  maxBatchRows: 1000,
+} as const;
+
 type PlanFrequency = "DAY" | "WEEK" | "MONTH" | "CUSTOM";
 type AvailabilityPlanExpectation = {
   date: string;
@@ -68,8 +74,11 @@ function planDates(input: { frequency: PlanFrequency; startDate: string; endDate
   if (!datePattern.test(input.startDate) || !datePattern.test(input.endDate) || input.startDate > input.endDate) {
     throw new DomainError("VALIDATION_ERROR", "Planning dates are invalid", 422);
   }
+  const tooManyDates = () => new DomainError("VALIDATION_ERROR", `A plan can include at most ${AVAILABILITY_PLAN_LIMITS.maxDatesPerPlan} dates`, 422);
   if (input.frequency === "CUSTOM") {
-    const dates = [...new Set(input.dates ?? [])].sort();
+    const requestedDates = input.dates ?? [];
+    if (requestedDates.length > AVAILABILITY_PLAN_LIMITS.maxDatesPerPlan) throw tooManyDates();
+    const dates = [...new Set(requestedDates)].sort();
     if (!dates.length || dates.some((date) => !datePattern.test(date) || date < input.startDate || date > input.endDate)) {
       throw new DomainError("VALIDATION_ERROR", "Custom dates must be valid and inside the planning window", 422);
     }
@@ -78,6 +87,7 @@ function planDates(input: { frequency: PlanFrequency; startDate: string; endDate
   const dates: string[] = [];
   for (let cursor = input.startDate; cursor <= input.endDate;) {
     dates.push(cursor);
+    if (dates.length > AVAILABILITY_PLAN_LIMITS.maxDatesPerPlan) throw tooManyDates();
     cursor = input.frequency === "DAY" ? addDays(cursor, 1) : input.frequency === "WEEK" ? addDays(cursor, 7) : addMonths(cursor);
   }
   return dates;
@@ -523,6 +533,9 @@ function prepareAvailabilityPlan(input: AvailabilityPlanInput): PreparedAvailabi
   if (input.manualSoldOut && (!input.soldOutReason || input.soldOutReason.trim().length < 2)) {
     throw new DomainError("VALIDATION_ERROR", "Sold-out reason is required", 422);
   }
+  if (input.expectedRows.length > AVAILABILITY_PLAN_LIMITS.maxDatesPerPlan) {
+    throw new DomainError("VALIDATION_ERROR", `A plan can include at most ${AVAILABILITY_PLAN_LIMITS.maxDatesPerPlan} reviewed rows`, 422);
+  }
   const dates = planDates(input);
   const expectedRows = new Map(input.expectedRows.map((entry) => [entry.date, entry]));
   if (
@@ -615,6 +628,12 @@ export async function planAvailabilityBatch(
   input: { plans: AvailabilityPlanInput[]; actor?: string },
 ) {
   if (!input.plans.length) throw new DomainError("VALIDATION_ERROR", "At least one availability plan is required", 422);
+  if (input.plans.length > AVAILABILITY_PLAN_LIMITS.maxPlans) {
+    throw new DomainError("VALIDATION_ERROR", `A batch can include at most ${AVAILABILITY_PLAN_LIMITS.maxPlans} product plans`, 422);
+  }
+  if (input.plans.reduce((sum, plan) => sum + plan.expectedRows.length, 0) > AVAILABILITY_PLAN_LIMITS.maxBatchRows) {
+    throw new DomainError("VALIDATION_ERROR", `A batch can include at most ${AVAILABILITY_PLAN_LIMITS.maxBatchRows} reviewed rows`, 422);
+  }
   const productIds = new Set<string>();
   for (const plan of input.plans) {
     if (productIds.has(plan.productId)) {
@@ -623,6 +642,9 @@ export async function planAvailabilityBatch(
     productIds.add(plan.productId);
   }
   const preparedPlans = input.plans.map((plan) => prepareAvailabilityPlan({ ...plan, actor: plan.actor ?? input.actor }));
+  if (preparedPlans.reduce((sum, plan) => sum + plan.dates.length, 0) > AVAILABILITY_PLAN_LIMITS.maxBatchRows) {
+    throw new DomainError("VALIDATION_ERROR", `A batch can include at most ${AVAILABILITY_PLAN_LIMITS.maxBatchRows} planned rows`, 422);
+  }
   return database.transaction(async (tx) => {
     const results: Array<{ productId: string; rows: typeof availability.$inferSelect[] }> = [];
     for (const prepared of preparedPlans) {

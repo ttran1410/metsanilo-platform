@@ -1,0 +1,72 @@
+import { describe, expect, it, vi } from "vitest";
+import { submitAvailabilityPlanBatch } from "@/app/admin/availability/planning/batch-plan-request";
+
+const reviewedPlans = [{ productId: "berries" }];
+
+describe("availability batch plan request outcomes", () => {
+  it("submits the reviewed plans once to the batch endpoint", async () => {
+    const fetchImpl = vi.fn(async () => new Response(JSON.stringify({ data: [] }), { status: 200 }));
+
+    await expect(submitAvailabilityPlanBatch(reviewedPlans, fetchImpl as unknown as typeof fetch)).resolves.toEqual({ ok: true });
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    expect(fetchImpl).toHaveBeenCalledWith("/api/admin/availability/plan/batch", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ plans: reviewedPlans }),
+    });
+  });
+
+  it.each([500, 502, 504])("refreshes availability and treats HTTP %i as an uncertain outcome", async (status) => {
+    const fetchImpl = vi.fn(async () => new Response(JSON.stringify({ code: "INTERNAL_ERROR", message: "Server error" }), { status }));
+
+    const result = await submitAvailabilityPlanBatch(reviewedPlans, fetchImpl as unknown as typeof fetch);
+
+    expect(result).toMatchObject({ ok: false, failure: { clearPreview: true, refreshAvailability: true } });
+    if (!result.ok) {
+      expect(result.failure.message).toContain("could not be confirmed");
+      expect(result.failure.message).toContain("before retrying");
+      expect(result.failure.message).not.toContain("Nothing was applied");
+    }
+  });
+
+  it("treats a network failure as uncertain and requests a refresh", async () => {
+    const fetchImpl = vi.fn(async () => {
+      throw new TypeError("network failed");
+    });
+
+    const result = await submitAvailabilityPlanBatch(reviewedPlans, fetchImpl as unknown as typeof fetch);
+
+    expect(result).toMatchObject({ ok: false, failure: { clearPreview: true, refreshAvailability: true } });
+  });
+
+  it("treats an unreadable successful response as uncertain and requests a refresh", async () => {
+    const fetchImpl = vi.fn(async () => new Response("not json", { status: 200 }));
+
+    const result = await submitAvailabilityPlanBatch(reviewedPlans, fetchImpl as unknown as typeof fetch);
+
+    expect(result).toMatchObject({ ok: false, failure: { clearPreview: true, refreshAvailability: true } });
+  });
+
+  it("clears a stale preview without claiming the operator can retry immediately", async () => {
+    const fetchImpl = vi.fn(async () => new Response(JSON.stringify({ code: "STALE_VERSION", message: "Availability changed for 2099-08-14" }), { status: 409 }));
+
+    const result = await submitAvailabilityPlanBatch(reviewedPlans, fetchImpl as unknown as typeof fetch);
+
+    expect(result).toMatchObject({ ok: false, failure: { clearPreview: true, refreshAvailability: false } });
+    if (!result.ok) {
+      expect(result.failure.message).toContain("Nothing was applied");
+      expect(result.failure.message).toContain("preview the plan again before retrying");
+    }
+  });
+
+  it("reports known validation conflicts as unapplied without requiring a refresh", async () => {
+    const fetchImpl = vi.fn(async () => new Response(JSON.stringify({ code: "BELOW_RESERVED", message: "Capacity cannot be below reserved volume" }), { status: 409 }));
+
+    const result = await submitAvailabilityPlanBatch(reviewedPlans, fetchImpl as unknown as typeof fetch);
+
+    expect(result).toMatchObject({ ok: false, failure: { clearPreview: false, refreshAvailability: false } });
+    if (!result.ok) {
+      expect(result.failure.message).toContain("Nothing was applied");
+    }
+  });
+});

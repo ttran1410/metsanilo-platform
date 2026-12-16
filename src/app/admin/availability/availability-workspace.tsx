@@ -366,6 +366,9 @@ export function AvailabilityWorkspace({
             setMessage(`Batch capacity planning applied to ${dates} date(s) for ${products} product(s).`);
             void refreshWorkspaceForDates(currentStartDate, viewMode === "MONTH" ? getDaysInMonth(currentStartDate) : 7);
           }}
+          onRefreshAvailability={() => {
+            void refreshWorkspaceForDates(currentStartDate, viewMode === "MONTH" ? getDaysInMonth(currentStartDate) : 7);
+          }}
         />
       )}
 

@@ -2,6 +2,7 @@
 
 import { useMemo, useState, type FormEvent } from "react";
 import { CalendarCheck, Check, X } from "lucide-react";
+import { submitAvailabilityPlanBatch } from "./batch-plan-request";
 
 type PlanPreview = {
   productId: string;
@@ -31,6 +32,7 @@ export function BatchPlannerPanel({
   seasonId,
   onClose,
   onApplied,
+  onRefreshAvailability,
 }: {
   initialStartDate: string;
   initialEndDate: string;
@@ -40,6 +42,7 @@ export function BatchPlannerPanel({
   seasonId?: string;
   onClose: () => void;
   onApplied: (summary: { dates: number; products: number }) => void;
+  onRefreshAvailability: () => void;
 }) {
   const [startDate, setStartDate] = useState(initialStartDate);
   const [endDate, setEndDate] = useState(initialEndDate);
@@ -117,19 +120,12 @@ export function BatchPlannerPanel({
         ...(seasonId ? { seasonId } : {}),
         expectedRows: preview.find((item) => item.productId === prodId)?.entries.map(({ date, availabilityId, version }) => ({ date, availabilityId, version })) ?? [],
       }));
-      const response = await fetch("/api/admin/availability/plan/batch", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ plans }),
-      });
-      const body = await response.json();
-      if (!response.ok) {
-        const code = typeof body?.code === "string" ? body.code : "";
-        if (code === "STALE_VERSION") setPreview(null);
-        const reason = typeof body?.message === "string" ? body.message : "Batch capacity planning failed";
-        throw new Error(code === "STALE_VERSION"
-          ? `${reason}. Nothing was applied; preview the plan again before retrying.`
-          : `${reason}. Nothing was applied.`);
+      const result = await submitAvailabilityPlanBatch(plans);
+      if (!result.ok) {
+        if (result.failure.clearPreview) setPreview(null);
+        if (result.failure.refreshAvailability) onRefreshAvailability();
+        setError(result.failure.message);
+        return;
       }
 
       setSuccessMsg(`Capacity applied to ${targetDates.length} date(s) for ${targetProducts.length} product(s).`);

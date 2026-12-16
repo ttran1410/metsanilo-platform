@@ -1,0 +1,65 @@
+export type AvailabilityBatchPlanFailure = {
+  message: string;
+  clearPreview: boolean;
+  refreshAvailability: boolean;
+};
+
+export type AvailabilityBatchPlanSubmitResult =
+  | { ok: true }
+  | { ok: false; failure: AvailabilityBatchPlanFailure };
+
+const batchPlanEndpoint = "/api/admin/availability/plan/batch";
+
+function uncertainFailure(): AvailabilityBatchPlanFailure {
+  return {
+    message: "The batch outcome could not be confirmed, so availability is being refreshed. Review the current state before retrying.",
+    clearPreview: true,
+    refreshAvailability: true,
+  };
+}
+
+function responseFailure(response: Response, body: unknown): AvailabilityBatchPlanFailure {
+  if (response.status >= 500) return uncertainFailure();
+  const code = body && typeof body === "object" && "code" in body && typeof body.code === "string" ? body.code : "";
+  const reason = body && typeof body === "object" && "message" in body && typeof body.message === "string" && body.message
+    ? body.message
+    : "Batch capacity planning failed";
+  if (code === "STALE_VERSION") {
+    return {
+      message: `${reason}. Nothing was applied; preview the plan again before retrying.`,
+      clearPreview: true,
+      refreshAvailability: false,
+    };
+  }
+  return {
+    message: `${reason}. Nothing was applied.`,
+    clearPreview: false,
+    refreshAvailability: false,
+  };
+}
+
+export async function submitAvailabilityPlanBatch(
+  plans: unknown[],
+  fetchImpl: typeof fetch = fetch,
+): Promise<AvailabilityBatchPlanSubmitResult> {
+  let response: Response;
+  try {
+    response = await fetchImpl(batchPlanEndpoint, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ plans }),
+    });
+  } catch {
+    return { ok: false, failure: uncertainFailure() };
+  }
+
+  let body: unknown = null;
+  try {
+    body = await response.json();
+  } catch {
+    if (response.ok) return { ok: false, failure: uncertainFailure() };
+  }
+
+  if (!response.ok) return { ok: false, failure: responseFailure(response, body) };
+  return { ok: true };
+}

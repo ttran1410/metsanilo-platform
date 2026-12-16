@@ -337,6 +337,54 @@ describe("Availability command authorization", () => {
     expect(await snapshot()).toEqual(before);
   });
 
+  it("bounds batch plans, reviewed rows, and generated date ranges before applying", async () => {
+    await grant("availability.write");
+    const base = {
+      frequency: "DAY",
+      startDate: "2099-08-13",
+      endDate: "2099-08-13",
+      dates: ["2099-08-13"],
+      capacityMl: 27000,
+      expectedRows: [{ date: "2099-08-13", availabilityId: null, version: null }],
+    };
+    const row = { date: "2099-08-13", availabilityId: null, version: null };
+    const before = await snapshot();
+
+    const tooManyPlans = Array.from({ length: 101 }, (_, index) => ({ ...base, productId: `product-${index}` }));
+    await expectError(await sendBatch(tooManyPlans), 422, "VALIDATION_ERROR");
+
+    const tooManyRowsForOnePlan = Array.from({ length: 367 }, () => row);
+    await expectError(await sendBatch([{ ...base, productId: "berries", expectedRows: tooManyRowsForOnePlan }]), 422, "VALIDATION_ERROR");
+
+    const tooManyRowsInBatch = [0, 1, 2].map((index) => ({
+      ...base,
+      productId: `product-${index}`,
+      expectedRows: Array.from({ length: 334 }, () => row),
+    }));
+    await expectError(await sendBatch(tooManyRowsInBatch), 422, "VALIDATION_ERROR");
+
+    await expectError(await sendPlan({
+      productId: "berries",
+      frequency: "CUSTOM",
+      startDate: "2099-08-13",
+      endDate: "2099-08-13",
+      dates: Array.from({ length: 367 }, () => "2099-08-13"),
+      capacityMl: 27000,
+      preview: true,
+    }), 422, "VALIDATION_ERROR");
+
+    await expectError(await sendPlan({
+      productId: "berries",
+      frequency: "DAY",
+      startDate: "2099-01-01",
+      endDate: "2100-01-02",
+      capacityMl: 27000,
+      preview: true,
+    }), 422, "VALIDATION_ERROR");
+
+    expect(await snapshot()).toEqual(before);
+  });
+
   it.each([false, true])("requires the additional sold-out grant for explicit plan flags, preview=%s", async (preview) => {
     await grant("availability.write");
     const before = await snapshot();
