@@ -230,6 +230,25 @@ describe("public order transaction and API", () => {
     expect(row?.reservedMl).toBe(0);
   });
 
+  it.each(["missing", "under-reserved"] as const)("rejects cancellation when its reservation is %s", async (reservationState) => {
+    const receipt = await submitOrder(database, pickupInput(`cancel-${reservationState}`));
+    const [order] = await database.select().from(orders).where(eq(orders.publicReference, receipt.publicReference));
+    if (reservationState === "missing") {
+      await database.delete(availability).where(eq(availability.id, "availability-main"));
+    } else {
+      await database.update(availability).set({ reservedMl: 0 }).where(eq(availability.id, "availability-main"));
+    }
+    const availabilityBefore = await database.select().from(availability);
+
+    await expect(transitionOrder(database, {
+      orderId: order.id, status: "CANCELLED", expectedVersion: order.version, reason: "Customer unavailable",
+    })).rejects.toMatchObject({ code: "CAPACITY_CHANGED", status: 409 });
+
+    expect(await database.query.orders.findFirst({ where: eq(orders.id, order.id) }))
+      .toMatchObject({ status: "NEW", version: order.version });
+    expect(await database.select().from(availability)).toEqual(availabilityBefore);
+  });
+
   it.each(["cancel", "delete", "edit then cancel"] as const)(
     "releases the original legacy reservation after a season is added: %s",
     async (operation) => {
@@ -924,6 +943,22 @@ describe("order operations", () => {
     await expect(deleteManagerOrder(database, order2.id)).rejects.toMatchObject({ code: "PAYMENT_EXISTS" });
   });
 
+  it.each(["missing", "under-reserved"] as const)("rejects deletion when its reservation is %s", async (reservationState) => {
+    const receipt = await submitOrder(database, pickupInput(`delete-${reservationState}`));
+    const [order] = await database.select().from(orders).where(eq(orders.publicReference, receipt.publicReference));
+    if (reservationState === "missing") {
+      await database.delete(availability).where(eq(availability.id, "availability-main"));
+    } else {
+      await database.update(availability).set({ reservedMl: 0 }).where(eq(availability.id, "availability-main"));
+    }
+    const availabilityBefore = await database.select().from(availability);
+
+    await expect(deleteManagerOrder(database, order.id)).rejects.toMatchObject({ code: "CAPACITY_CHANGED", status: 409 });
+
+    expect(await database.query.orders.findFirst({ where: eq(orders.id, order.id) })).toBeDefined();
+    expect(await database.select().from(availability)).toEqual(availabilityBefore);
+  });
+
   it("archives completed/closed orders and blocks archiving active in-flight orders", async () => {
     resetEnvForTests();
 
@@ -1040,6 +1075,31 @@ describe("order operations", () => {
     }), { params: Promise.resolve({ id: order.id }) });
     expect(successResponse.status).toBe(200);
     expect(await successResponse.json()).toMatchObject({ data: { status: "CONFIRMED", version: order.version + 1 } });
+  });
+
+  it("returns a capacity conflict when the status route cannot release a cancellation reservation", async () => {
+    const signedIn = await provisionAuthenticatedTestUser(database, {
+      shopId: "shop-main",
+      email: "status-capacity-admin@example.com",
+      password: "Admin!pass123",
+      role: "ADMIN",
+    });
+    const cookie = signedIn.headers.get("cookie")!;
+    const { POST: updateStatus } = await import("@/app/api/admin/orders/[id]/status/route");
+    const receipt = await submitOrder(database, pickupInput("status-capacity-conflict"));
+    const [order] = await database.select().from(orders).where(eq(orders.publicReference, receipt.publicReference));
+    await database.update(availability).set({ reservedMl: 0 }).where(eq(availability.id, "availability-main"));
+
+    const response = await updateStatus(new Request(`http://localhost/api/admin/orders/${order.id}/status`, {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie },
+      body: JSON.stringify({ status: "CANCELLED", expectedVersion: order.version, reason: "Customer unavailable" }),
+    }), { params: Promise.resolve({ id: order.id }) });
+
+    expect(response.status).toBe(409);
+    expect(await response.json()).toMatchObject({ code: "CAPACITY_CHANGED" });
+    expect(await database.query.orders.findFirst({ where: eq(orders.id, order.id) }))
+      .toMatchObject({ status: "NEW", version: order.version });
   });
 
   it("denies status transitions without orders.transition permission", async () => {

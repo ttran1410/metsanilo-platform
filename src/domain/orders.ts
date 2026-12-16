@@ -510,7 +510,7 @@ export async function transitionOrder(
           ),
         )
         .run();
-      if (released.rowsAffected !== 1) throw new Error("Capacity release invariant failed");
+      if (released.rowsAffected !== 1) throw new DomainError("CAPACITY_CHANGED", "The original capacity reservation is no longer available", 409);
       await tx.insert(auditEntries).values({
         id: randomUUID(), shopId: SHOP_ID, actor, action: "capacity.released",
         entityType: "order", entityId: current.id,
@@ -542,7 +542,7 @@ export async function deleteManagerOrder(database: Database, orderId: string, ac
 
     if (["NEW", "CONFIRMED", "PICKING", "READY"].includes(current.status)) {
       const currentSeasonId = current.seasonId;
-      await tx
+      const released = await tx
         .update(availability)
         .set({
           reservedMl: sql`MAX(0, ${availability.reservedMl} - ${current.volumeMl})`,
@@ -559,6 +559,7 @@ export async function deleteManagerOrder(database: Database, orderId: string, ac
           ),
         )
         .run();
+      if (released.rowsAffected !== 1) throw new DomainError("CAPACITY_CHANGED", "The original capacity reservation is no longer available", 409);
     }
 
     if (current.customerId) {
