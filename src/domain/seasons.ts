@@ -177,6 +177,7 @@ export async function cloneHarvestSeason(
 export async function updateHarvestSeason(
   database: Database,
   seasonId: string,
+  productId: string,
   input: {
     nameFi?: string;
     nameEn?: string;
@@ -190,7 +191,11 @@ export async function updateHarvestSeason(
 ) {
   const { SHOP_ID } = env();
   const existing = await database.query.harvestSeasons.findFirst({
-    where: and(eq(harvestSeasons.id, seasonId), eq(harvestSeasons.shopId, SHOP_ID)),
+    where: and(
+      eq(harvestSeasons.id, seasonId),
+      eq(harvestSeasons.shopId, SHOP_ID),
+      eq(harvestSeasons.productId, productId),
+    ),
   });
 
   if (!existing) throw new DomainError("NOT_FOUND", "Harvest season not found", 404);
@@ -214,10 +219,16 @@ export async function updateHarvestSeason(
     updatedAt: now,
   };
 
-  await database
+  const [updated] = await database
     .update(harvestSeasons)
     .set(updatedValues)
-    .where(and(eq(harvestSeasons.id, seasonId), eq(harvestSeasons.shopId, SHOP_ID)));
+    .where(and(
+      eq(harvestSeasons.id, seasonId),
+      eq(harvestSeasons.shopId, SHOP_ID),
+      eq(harvestSeasons.productId, productId),
+    ))
+    .returning();
+  if (!updated) throw new DomainError("NOT_FOUND", "Harvest season not found", 404);
 
   await syncProductLegacyWindow(database, existing.productId);
 
@@ -234,34 +245,53 @@ export async function updateHarvestSeason(
     });
   }
 
-  return (await database.query.harvestSeasons.findFirst({ where: eq(harvestSeasons.id, seasonId) }))!;
+  return updated;
 }
 
 export async function extendHarvestSeason(
   database: Database,
   seasonId: string,
+  productId: string,
   days: number = 7,
   actorEmail?: string
 ) {
+  const { SHOP_ID } = env();
   const existing = await database.query.harvestSeasons.findFirst({
-    where: eq(harvestSeasons.id, seasonId),
+    where: and(
+      eq(harvestSeasons.id, seasonId),
+      eq(harvestSeasons.shopId, SHOP_ID),
+      eq(harvestSeasons.productId, productId),
+    ),
   });
 
   if (!existing) throw new DomainError("NOT_FOUND", "Harvest season not found", 404);
 
   const newEndDate = addDaysToDateStr(existing.endDate, days);
-  return updateHarvestSeason(database, seasonId, { endDate: newEndDate }, actorEmail);
+  return updateHarvestSeason(database, seasonId, productId, { endDate: newEndDate }, actorEmail);
 }
 
-export async function deleteHarvestSeason(database: Database, seasonId: string, actorEmail?: string) {
+export async function deleteHarvestSeason(database: Database, seasonId: string, productId: string, actorEmail?: string) {
   const { SHOP_ID } = env();
   const existing = await database.query.harvestSeasons.findFirst({
-    where: and(eq(harvestSeasons.id, seasonId), eq(harvestSeasons.shopId, SHOP_ID)),
+    where: and(
+      eq(harvestSeasons.id, seasonId),
+      eq(harvestSeasons.shopId, SHOP_ID),
+      eq(harvestSeasons.productId, productId),
+    ),
   });
 
   if (!existing) throw new DomainError("NOT_FOUND", "Harvest season not found", 404);
 
-  await database.delete(harvestSeasons).where(and(eq(harvestSeasons.id, seasonId), eq(harvestSeasons.shopId, SHOP_ID)));
+  const [deleted] = await database
+    .delete(harvestSeasons)
+    .where(and(
+      eq(harvestSeasons.id, seasonId),
+      eq(harvestSeasons.shopId, SHOP_ID),
+      eq(harvestSeasons.productId, productId),
+    ))
+    .returning({ id: harvestSeasons.id });
+  if (!deleted) throw new DomainError("NOT_FOUND", "Harvest season not found", 404);
+
   await syncProductLegacyWindow(database, existing.productId);
 
   if (actorEmail) {

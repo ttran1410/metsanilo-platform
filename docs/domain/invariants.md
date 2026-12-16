@@ -27,7 +27,7 @@ Every read/write must be scoped to `env().SHOP_ID`; action contexts additionally
 
 ## Availability and catalog
 
-Products/packages/availability are shop-scoped. Public catalog visibility depends on active product/package, homepage/reserve flags, seasonal dates, availability, and same-day cutoff behavior. `manualSoldOut`, `acceptsOrders`, capacity, and cutoff overrides jointly determine whether an availability row accepts orders.
+Products/packages/availability are shop-scoped. Product-season member operations are scoped by shop, product, and season together; a season ID from another product must not be mutable through the product's route. Public catalog visibility depends on active product/package, homepage/reserve flags, seasonal dates, availability, and same-day cutoff behavior. `manualSoldOut`, `acceptsOrders`, capacity, and cutoff overrides jointly determine whether an availability row accepts orders.
 
 For today's date, the public catalog and order intake both apply the shop's same-day cutoff. An explicit `OPEN` override bypasses that cutoff; a null or `CLOSED` override follows it. `OPEN` does not bypass a closed date, manual sold-out state, or capacity reservation checks. Future dates do not use today's cutoff.
 
