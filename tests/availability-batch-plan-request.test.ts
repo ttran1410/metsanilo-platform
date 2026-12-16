@@ -1,7 +1,49 @@
 import { describe, expect, it, vi } from "vitest";
-import { submitAvailabilityPlanBatch } from "@/app/admin/availability/planning/batch-plan-request";
+import { loadAvailabilityPlanPreviews, submitAvailabilityPlanBatch } from "@/app/admin/availability/planning/batch-plan-request";
 
 const reviewedPlans = [{ productId: "berries" }];
+
+describe("availability batch plan preview loading", () => {
+  it("discards pending preview responses after the inputs are invalidated", async () => {
+    let isCurrent = true;
+    let resolveFetch!: (response: Response) => void;
+    const fetchImpl = vi.fn(() => new Promise<Response>((resolve) => {
+      resolveFetch = resolve;
+    }));
+
+    const pending = loadAvailabilityPlanPreviews<{ productId: string }>({
+      productIds: ["berries", "blueberries"],
+      previewBody: (productId) => ({ productId, capacityMl: 50000 }),
+      isCurrent: () => isCurrent,
+      fetchImpl: fetchImpl as unknown as typeof fetch,
+    });
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+
+    isCurrent = false;
+    resolveFetch(new Response(JSON.stringify({ data: { productId: "berries" } }), { status: 200 }));
+    await expect(pending).resolves.toBeNull();
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+
+  it("ignores a stale preview error instead of replacing the edited preview state", async () => {
+    let isCurrent = true;
+    let resolveFetch!: (response: Response) => void;
+    const fetchImpl = vi.fn(() => new Promise<Response>((resolve) => {
+      resolveFetch = resolve;
+    }));
+
+    const pending = loadAvailabilityPlanPreviews<{ productId: string }>({
+      productIds: ["berries"],
+      previewBody: (productId) => ({ productId, capacityMl: 50000 }),
+      isCurrent: () => isCurrent,
+      fetchImpl: fetchImpl as unknown as typeof fetch,
+    });
+
+    isCurrent = false;
+    resolveFetch(new Response(JSON.stringify({ message: "Capacity preview failed" }), { status: 422 }));
+    await expect(pending).resolves.toBeNull();
+  });
+});
 
 describe("availability batch plan request outcomes", () => {
   it("submits the reviewed plans once to the batch endpoint", async () => {

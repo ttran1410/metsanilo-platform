@@ -38,6 +38,46 @@ function responseFailure(response: Response, body: unknown): AvailabilityBatchPl
   };
 }
 
+export async function loadAvailabilityPlanPreviews<T>(options: {
+  productIds: string[];
+  previewBody: (productId: string) => Record<string, unknown>;
+  isCurrent: () => boolean;
+  fetchImpl?: typeof fetch;
+}): Promise<T[] | null> {
+  const fetchImpl = options.fetchImpl ?? fetch;
+  const previews: T[] = [];
+  for (const productId of options.productIds) {
+    let response: Response;
+    try {
+      response = await fetchImpl("/api/admin/availability/plan", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ ...options.previewBody(productId), preview: true }),
+      });
+    } catch (error) {
+      if (!options.isCurrent()) return null;
+      throw error;
+    }
+
+    let body: unknown = null;
+    try {
+      body = await response.json();
+    } catch (error) {
+      if (!options.isCurrent()) return null;
+      throw error;
+    }
+    if (!options.isCurrent()) return null;
+    if (!response.ok) {
+      const message = body && typeof body === "object" && "message" in body && typeof body.message === "string"
+        ? body.message
+        : "Capacity preview failed";
+      throw new Error(message);
+    }
+    previews.push((body as { data: T }).data);
+  }
+  return options.isCurrent() ? previews : null;
+}
+
 export async function submitAvailabilityPlanBatch(
   plans: unknown[],
   fetchImpl: typeof fetch = fetch,

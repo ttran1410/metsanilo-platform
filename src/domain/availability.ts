@@ -6,15 +6,11 @@ import { DomainError } from "./errors";
 import { env } from "@/lib/env";
 import { todayInTimezone } from "@/lib/format";
 import { resolveSeasonForAvailability } from "./availability-resolver";
+import { AVAILABILITY_PLAN_LIMITS } from "./availability-plan-limits";
 export { calculateCapacityAdjustment } from "./capacity";
+export { AVAILABILITY_PLAN_LIMITS } from "./availability-plan-limits";
 
 const datePattern = /^\d{4}-\d{2}-\d{2}$/;
-
-export const AVAILABILITY_PLAN_LIMITS = {
-  maxPlans: 100,
-  maxDatesPerPlan: 366,
-  maxBatchRows: 1000,
-} as const;
 
 type PlanFrequency = "DAY" | "WEEK" | "MONTH" | "CUSTOM";
 type AvailabilityPlanExpectation = {

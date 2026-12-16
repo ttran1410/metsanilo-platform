@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { AVAILABILITY_PLAN_LIMITS } from "@/domain/availability";
+import { AVAILABILITY_PLAN_LIMITS } from "@/domain/availability-plan-limits";
 
 const availabilityPlanExpectationSchema = z.object({
   date: z.string(),
