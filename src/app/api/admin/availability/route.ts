@@ -1,19 +1,39 @@
 import { getAdminAvailabilityWorkspace } from "@/domain/admin-availability-actions";
+import { DomainError } from "@/domain/errors";
+import { isSupportedCalendarDateRange } from "@/lib/calendar-date";
 import { executeAdminRoute } from "../module";
 
 export const runtime = "nodejs";
 
+function parseAvailabilityQuery(request: Request) {
+  const searchParams = new URL(request.url).searchParams;
+  const requestedStartDate = searchParams.get("startDate");
+  const requestedDays = searchParams.get("days");
+  const days = requestedDays === null ? 7 : /^\d+$/.test(requestedDays) ? Number(requestedDays) : NaN;
+
+  if (
+    (requestedStartDate !== null && !isSupportedCalendarDateRange(requestedStartDate, days))
+    || !Number.isSafeInteger(days)
+    || days < 1
+    || days > 60
+  ) {
+    throw new DomainError("VALIDATION_ERROR", "Availability date range is invalid", 422);
+  }
+
+  return {
+    startDate: requestedStartDate ?? undefined,
+    days,
+    productId: searchParams.get("productId") ?? undefined,
+    seasonId: searchParams.get("seasonId") ?? undefined,
+  };
+}
+
 export async function GET(request: Request) {
   return executeAdminRoute(request, {
     permission: "availability.read",
-    parse: async () => new URL(request.url).searchParams,
-    run: async (searchParams, { database, context }) =>
-      getAdminAvailabilityWorkspace(database, { actor: context.actor, shop: { id: context.shop.shopId } }, {
-        startDate: searchParams.get("startDate") ?? undefined,
-        days: searchParams.has("days") ? Number(searchParams.get("days")) : 7,
-        productId: searchParams.get("productId") ?? undefined,
-        seasonId: searchParams.get("seasonId") ?? undefined,
-      }),
+    parse: async (incoming) => parseAvailabilityQuery(incoming),
+    run: async (query, { database, context }) =>
+      getAdminAvailabilityWorkspace(database, { actor: context.actor, shop: { id: context.shop.shopId } }, query),
   });
 }
 

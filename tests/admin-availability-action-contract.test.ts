@@ -8,6 +8,7 @@ import { createDatabaseConnection, resetDatabaseForTests, type Database } from "
 import { auditEntries, availability, harvestSeasons, products, shops, userPermissions } from "@/db/schema";
 import { resetEnvForTests } from "@/lib/env";
 import { provisionAuthenticatedTestUser } from "./auth-fixture";
+import { GET as getAvailabilityWorkspace } from "@/app/api/admin/availability/route";
 import { PUT } from "@/app/api/admin/availability/[id]/route";
 import { POST } from "@/app/api/admin/availability/plan/route";
 import { POST as planBatch } from "@/app/api/admin/availability/plan/batch/route";
@@ -84,6 +85,9 @@ describe("Availability command authorization", () => {
   function request(path: string, method: string, body: unknown) {
     return new Request(`http://localhost${path}`, { method, headers: { cookie, "content-type": "application/json" }, body: JSON.stringify(body) });
   }
+  function getAvailability(query: string) {
+    return getAvailabilityWorkspace(new Request(`http://localhost/api/admin/availability${query}`, { headers: { cookie } }));
+  }
   function update(body: object, id = "a1") {
     return PUT(request(`/api/admin/availability/${id}`, "PUT", { expectedVersion: 1, ...body }), { params: Promise.resolve({ id }) });
   }
@@ -124,6 +128,31 @@ describe("Availability command authorization", () => {
     expect(response.status).toBe(status);
     expect(await response.json()).toMatchObject({ code, correlationId: expect.any(String) });
   }
+
+  it.each([
+    "days=abc",
+    "days=1.5",
+    "days=0",
+    "days=61",
+    "days=",
+    "startDate=2099-02-29",
+    "startDate=2099-13-01",
+    "startDate=9999-12-31&days=2",
+  ])("rejects malformed or unsupported availability query ranges (%s)", async (query) => {
+    await grant("availability.read");
+    await expectError(await getAvailability(`?${query}`), 422, "VALIDATION_ERROR");
+  });
+
+  it("accepts a supported availability query range", async () => {
+    await grant("availability.read");
+    const response = await getAvailability("?startDate=2099-08-13&days=3");
+    expect(response.status).toBe(200);
+    expect((await response.json()).data).toMatchObject({
+      startDate: "2099-08-13",
+      endDate: "2099-08-15",
+      dates: ["2099-08-13", "2099-08-14", "2099-08-15"],
+    });
+  });
 
   it("rejects the legacy cutoff-only capacity bypass without any effects", async () => {
     await grant("availability.cutoff.override");
@@ -461,6 +490,25 @@ describe("Availability command authorization", () => {
       capacityMl: 27000,
       expectedRows: [{ date: "2099-02-30", availabilityId: null, version: null }],
     }]), 422, "VALIDATION_ERROR");
+
+    await expectError(await sendPlan({
+      productId: "berries",
+      frequency: "DAY",
+      startDate: "2099-08-14",
+      endDate: "2099-08-13",
+      capacityMl: 27000,
+      preview: true,
+    }), 422, "VALIDATION_ERROR");
+
+    await expectError(await sendPlan({
+      productId: "berries",
+      frequency: "CUSTOM",
+      startDate: "2099-08-13",
+      endDate: "2099-08-14",
+      dates: ["2099-08-15"],
+      capacityMl: 27000,
+      preview: true,
+    }), 422, "VALIDATION_ERROR");
 
     expect(await snapshot()).toEqual(before);
   });

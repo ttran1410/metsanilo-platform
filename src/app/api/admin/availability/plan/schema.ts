@@ -1,8 +1,11 @@
 import { z } from "zod";
 import { AVAILABILITY_PLAN_LIMITS } from "@/domain/availability-plan-limits";
+import { isSupportedCalendarDate } from "@/lib/calendar-date";
+
+const calendarDateSchema = z.string().refine(isSupportedCalendarDate, "Must be a valid calendar date");
 
 const availabilityPlanExpectationSchema = z.object({
-  date: z.string(),
+  date: calendarDateSchema,
   availabilityId: z.string().min(1).nullable(),
   version: z.number().int().positive().nullable(),
 });
@@ -11,9 +14,9 @@ const availabilityPlanFields = {
   productId: z.string().min(1),
   seasonId: z.string().min(1).optional(),
   frequency: z.enum(["DAY", "WEEK", "MONTH", "CUSTOM"]),
-  startDate: z.string(),
-  endDate: z.string(),
-  dates: z.array(z.string()).max(AVAILABILITY_PLAN_LIMITS.maxDatesPerPlan).optional(),
+  startDate: calendarDateSchema,
+  endDate: calendarDateSchema,
+  dates: z.array(calendarDateSchema).max(AVAILABILITY_PLAN_LIMITS.maxDatesPerPlan).optional(),
   capacityMl: z.number().int().nonnegative(),
   manualSoldOut: z.boolean().optional(),
   soldOutReason: z.string().max(500).optional(),
@@ -23,6 +26,13 @@ function rejectReasonWithoutExplicitSoldOut(input: { soldOutReason?: string; man
   return input.soldOutReason === undefined || input.manualSoldOut === true;
 }
 
+function hasValidPlanDateRange(input: { frequency: "DAY" | "WEEK" | "MONTH" | "CUSTOM"; startDate: string; endDate: string; dates?: string[] }) {
+  return input.startDate <= input.endDate && (
+    input.frequency !== "CUSTOM"
+    || Boolean(input.dates?.length && input.dates.every((date) => date >= input.startDate && date <= input.endDate))
+  );
+}
+
 export const availabilityPlanCommandSchema = z.object({
   ...availabilityPlanFields,
   preview: z.boolean().default(false),
@@ -30,6 +40,9 @@ export const availabilityPlanCommandSchema = z.object({
 }).refine(rejectReasonWithoutExplicitSoldOut, {
   message: "A sold-out reason requires an explicit sold-out command",
   path: ["soldOutReason"],
+}).refine(hasValidPlanDateRange, {
+  message: "Planning dates must be ordered and custom dates must be inside the planning window",
+  path: ["dates"],
 }).refine((input) => input.preview || input.expectedRows.length > 0, {
   message: "Applying a plan requires the reviewed row snapshot",
   path: ["expectedRows"],
@@ -41,6 +54,9 @@ const reviewedAvailabilityPlanSchema = z.object({
 }).refine(rejectReasonWithoutExplicitSoldOut, {
   message: "A sold-out reason requires an explicit sold-out command",
   path: ["soldOutReason"],
+}).refine(hasValidPlanDateRange, {
+  message: "Planning dates must be ordered and custom dates must be inside the planning window",
+  path: ["dates"],
 }).refine((input) => input.expectedRows.length > 0, {
   message: "Applying a plan requires the reviewed row snapshot",
   path: ["expectedRows"],
