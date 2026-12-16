@@ -201,6 +201,48 @@ describe("Availability command authorization", () => {
     expect(await snapshot()).toEqual(before);
   });
 
+  it("lets explicit plans reopen a member-command freeze and freeze both existing and new rows consistently", async () => {
+    await grant("availability.write", "availability.sold_out");
+    expect((await update({ operation: "SOLD_OUT", manualSoldOut: true, soldOutReason: "Rain" })).status).toBe(200);
+    const response = await plan({ manualSoldOut: false });
+    expect(response.status).toBe(200);
+    expect((await response.json()).data).toEqual(expect.arrayContaining([
+      expect.objectContaining({ id: "a1", manualSoldOut: false, manualSoldOutReason: null, acceptsOrders: true, reservedMl: 3000, cutoffOverride: "OPEN", version: 3 }),
+    ]));
+    expect((await snapshot()).rows.every((row) => !row.manualSoldOut && row.acceptsOrders && row.manualSoldOutReason === null)).toBe(true);
+    expect((await plan({ endDate: "2099-08-15", manualSoldOut: true, soldOutReason: "Picker unavailable" })).status).toBe(200);
+    const state = await snapshot();
+    expect(state.rows).toHaveLength(3);
+    expect(state.rows.every((row) => row.manualSoldOut && !row.acceptsOrders && row.manualSoldOutReason === "Picker unavailable")).toBe(true);
+    expect(state.rows.find((row) => row.id === "a1")).toMatchObject({ reservedMl: 3000, cutoffOverride: "OPEN", version: 4 });
+  });
+
+  it.each([4999, 5000, 5001])("previews and atomically guards explicit reopening at capacity %i", async (capacityMl) => {
+    await grant("availability.write", "availability.sold_out");
+    expect((await plan({ manualSoldOut: true, soldOutReason: "Rain" })).status).toBe(200);
+    const second = (await snapshot()).rows.find((row) => row.id !== "a1")!;
+    await database.update(availability).set({ reservedMl: 5000 }).where(eq(availability.id, second.id));
+    const before = await snapshot();
+    const preview = await plan({ preview: true, capacityMl, manualSoldOut: false });
+    expect(preview.status).toBe(200);
+    const canReopen = capacityMl > 5000;
+    expect((await preview.json()).data).toMatchObject({ summary: { blocked: canReopen ? 0 : 1 }, entries: [
+      { date: "2099-08-13", canApply: true },
+      { date: "2099-08-14", canApply: canReopen },
+    ] });
+    expect(await snapshot()).toEqual(before);
+    const response = await plan({ capacityMl, manualSoldOut: false });
+    if (!canReopen) {
+      await expectError(response, 409, "BELOW_RESERVED");
+      expect(await snapshot()).toEqual(before);
+    } else {
+      expect(response.status).toBe(200);
+      const state = await snapshot();
+      expect(state.rows.every((row) => row.capacityMl === 5001 && !row.manualSoldOut && row.acceptsOrders && row.manualSoldOutReason === null)).toBe(true);
+      expect(state.audits).toHaveLength(before.audits.length + 1);
+    }
+  });
+
   it("allows combined grants for explicit plan flags and rolls back the whole plan on a blocked date", async () => {
     await grant("availability.write", "availability.sold_out");
     expect((await plan({ manualSoldOut: true, soldOutReason: "Rain" })).status).toBe(200);
