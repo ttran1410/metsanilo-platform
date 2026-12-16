@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 import { migrate } from "drizzle-orm/libsql/migrator";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { createDatabaseConnection, resetDatabaseForTests, type Database } from "@/db/client";
 import { auditEntries, availability, harvestSeasons, products, shops, userPermissions } from "@/db/schema";
 import { resetEnvForTests } from "@/lib/env";
@@ -184,11 +184,50 @@ describe("Availability command authorization", () => {
     expect(await snapshot()).toEqual(before);
     expect((await update({ operation: "CUTOFF", cutoffOverride: null })).status).toBe(200);
     expect((await update({ operation: "CUTOFF", expectedVersion: 2, cutoffOverride: "CLOSED" })).status).toBe(200);
+    expect((await update({ operation: "CUTOFF", expectedVersion: 3, cutoffOverride: "OPEN" })).status).toBe(200);
+    expect((await update({ operation: "CUTOFF", expectedVersion: 4, cutoffOverride: "CLOSED" })).status).toBe(200);
+    expect((await update({ operation: "CUTOFF", expectedVersion: 5, cutoffOverride: null })).status).toBe(200);
+    expect((await update({ operation: "CUTOFF", expectedVersion: 6, cutoffOverride: "OPEN" })).status).toBe(200);
     const state = await snapshot();
-    expect(state.rows[0]).toMatchObject({ capacityMl: 10000, manualSoldOut: true, acceptsOrders: false, manualSoldOutReason: "Harvest paused", cutoffOverride: "CLOSED", version: 3 });
-    expect(state.audits).toHaveLength(2);
-    expect(state.audits.every((entry) => entry.action === "availability.cutoff_override.updated")).toBe(true);
-    expect(state.audits.map((entry) => JSON.parse(entry.detailsJson))).toEqual(expect.arrayContaining([{ from: "OPEN", to: null }, { from: null, to: "CLOSED" }]));
+    expect(state.rows[0]).toMatchObject({ capacityMl: 10000, manualSoldOut: true, acceptsOrders: false, manualSoldOutReason: "Harvest paused", cutoffOverride: "OPEN", version: 7 });
+    expect(state.audits).toHaveLength(6);
+    expect(state.audits.every((entry) => entry.action === "availability.cutoff_override.updated" && entry.shopId === "shop-main" && entry.actor === "restricted@example.com" && entry.entityType === "availability" && entry.entityId === "a1")).toBe(true);
+    expect(state.audits.map((entry) => JSON.parse(entry.detailsJson))).toEqual([
+      { from: "OPEN", to: null },
+      { from: null, to: "CLOSED" },
+      { from: "CLOSED", to: "OPEN" },
+      { from: "OPEN", to: "CLOSED" },
+      { from: "CLOSED", to: null },
+      { from: null, to: "OPEN" },
+    ]);
+  });
+
+  it("does not emit an audit entry when cutoffOverride is unchanged", async () => {
+    await grant("availability.cutoff.override");
+    expect((await update({ operation: "CUTOFF", cutoffOverride: "OPEN" })).status).toBe(200);
+    expect((await update({ operation: "CUTOFF", expectedVersion: 2, cutoffOverride: null })).status).toBe(200);
+    expect((await update({ operation: "CUTOFF", expectedVersion: 3, cutoffOverride: null })).status).toBe(200);
+    expect((await update({ operation: "CUTOFF", expectedVersion: 4, cutoffOverride: "CLOSED" })).status).toBe(200);
+    expect((await update({ operation: "CUTOFF", expectedVersion: 5, cutoffOverride: "CLOSED" })).status).toBe(200);
+    const state = await snapshot();
+    expect(state.rows[0]).toMatchObject({ cutoffOverride: "CLOSED", version: 6 });
+    expect(state.audits.map((entry) => JSON.parse(entry.detailsJson))).toEqual([
+      { from: "OPEN", to: null },
+      { from: null, to: "CLOSED" },
+    ]);
+  });
+
+  it("rolls back cutoffOverride and version when audit insertion fails", async () => {
+    await grant("availability.cutoff.override");
+    const before = await snapshot();
+    await database.run(sql.raw("CREATE TRIGGER fail_cutoff_audit BEFORE INSERT ON audit_entries WHEN NEW.action = 'availability.cutoff_override.updated' BEGIN SELECT RAISE(ABORT, 'forced audit failure'); END"));
+    try {
+      const response = await update({ operation: "CUTOFF", cutoffOverride: "CLOSED" });
+      expect(response.status).toBe(500);
+      expect(await snapshot()).toEqual(before);
+    } finally {
+      await database.run(sql.raw("DROP TRIGGER IF EXISTS fail_cutoff_audit"));
+    }
   });
 
   it("retains stale-version, reserved-volume, validation, and exhausted-reopen protections", async () => {
