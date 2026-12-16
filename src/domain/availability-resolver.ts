@@ -30,8 +30,7 @@ export function selectAvailabilityRowForSeason<T extends { seasonId: string | nu
 ): T | undefined {
   if (!rows.length) return undefined;
   if (season) {
-    const seasonal = rows.find((row) => row.seasonId === season.id);
-    if (seasonal) return seasonal;
+    return rows.find((row) => row.seasonId === season.id);
   }
   const legacyRows = rows.filter((row) => row.seasonId === null);
   if (legacyRows.length > 1) {

@@ -245,7 +245,7 @@ describe("Product Catalog Reordering & Archiving", () => {
     });
   });
 
-  it("falls back to a single legacy availability row when no seasonal row exists for a covering season", async () => {
+  it("hides legacy availability when a covering season has no seasonal row", async () => {
     const product = await createProduct(database, {
       code: "LEGACY_FALLBACK",
       slug: "legacy-fallback",
@@ -293,13 +293,10 @@ describe("Product Catalog Reordering & Archiving", () => {
     const dateRows = publicCatalog!.rows.filter(
       (row) => row.product.id === product.product.id && row.availability?.businessDate === "2099-06-15",
     );
-    expect(dateRows).toHaveLength(1);
-    expect(dateRows[0].availability).toMatchObject({
-      id: "fallback-legacy-row",
-      seasonId: null,
-      capacityMl: 8000,
-      reservedMl: 1000,
-    });
+    expect(dateRows).toHaveLength(0);
+    const productRows = publicCatalog!.rows.filter((row) => row.product.id === product.product.id);
+    expect(productRows).toHaveLength(1);
+    expect(productRows[0].availability).toBeNull();
   });
 
   it("omits ambiguous overlapping-season dates without failing the public catalog", async () => {
