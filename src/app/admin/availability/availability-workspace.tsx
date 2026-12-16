@@ -18,7 +18,7 @@ import { useFreezeActionController } from "./actions/use-freeze-action-controlle
 import { useSaveAvailabilityActionController } from "./actions/use-save-availability-action-controller";
 import { CapacityEditorDialog } from "./dialogs/capacity-editor-dialog";
 import { useAvailabilityQueryController } from "./query/use-availability-query-controller";
-import { resolveInspectedAvailabilityRow, type AvailabilityInspectorSelection } from "./inspector-selection";
+import { filterInspectorOrdersForProduct, resolveInspectedAvailabilityRow, type AvailabilityInspectorSelection } from "./inspector-selection";
 
 type Workspace = AvailabilityWorkspace;
 type AvailabilityRow = Workspace["rows"][number];
@@ -301,9 +301,14 @@ export function AvailabilityWorkspace({
   const selectedInspectionRow = inspectorSelection?.availabilityId ? inspectedDayRow : null;
   const inspectedDateCard = dateCards.find((day) => day.date === inspectingDate);
   const hasSpecificAvailabilityContext = productFilter !== "ALL" || Boolean(inspectorSelection?.availabilityId);
-  const inspectedOrdersData = inspectingDate && workspace.ordersByDate
+  const dateOrdersData = inspectingDate && workspace.ordersByDate
     ? (workspace.ordersByDate as OrdersByDate)[inspectingDate]
     : undefined;
+  const inspectedOrdersData = inspectorSelection?.availabilityId
+    ? selectedInspectionRow
+      ? filterInspectorOrdersForProduct(dateOrdersData, selectedInspectionRow.product.id)
+      : undefined
+    : dateOrdersData;
   const inspectedProductName = inspectorSelection?.availabilityId
     ? inspectedDayRow?.product.nameFi ?? "Selected product"
     : productFilter === "ALL" ? "All products" : inspectedDayRow?.product.nameFi ?? "Selected product";
