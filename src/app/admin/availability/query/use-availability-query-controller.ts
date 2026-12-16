@@ -71,6 +71,16 @@ export function fetchAvailabilityQuery(path: string, forceFresh = false): Promis
   return promise;
 }
 
+export function resolveNextAvailabilityFilter(
+  current: { productId: string; seasonId: string },
+  change: { type: "PRODUCT"; productId: string } | { type: "SEASON"; seasonId: string },
+): { productId: string; seasonId: string } {
+  if (change.type === "PRODUCT") {
+    return { productId: change.productId, seasonId: "ALL" };
+  }
+  return { productId: current.productId, seasonId: change.seasonId };
+}
+
 export async function loadAvailabilityWorkspace({
   start,
   days,

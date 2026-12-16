@@ -4,6 +4,7 @@ import {
   fetchAvailabilityQuery,
   invalidateAvailabilityQueries,
   loadAvailabilityWorkspace,
+  resolveNextAvailabilityFilter,
 } from "@/app/admin/availability/query/use-availability-query-controller";
 
 afterEach(() => {
@@ -188,5 +189,79 @@ describe("availability query cache", () => {
 
     expect(onError).toHaveBeenCalledTimes(1);
     expect(onSuccess).not.toHaveBeenCalled();
+  });
+
+  it("requests the new season on ALL <-> season transitions and resets seasonId to ALL when switching products", async () => {
+    const fetchMock = vi.fn()
+      .mockImplementation(async () => response(1));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const onSuccess = vi.fn();
+    const onError = vi.fn();
+    const onLoadingChange = vi.fn();
+
+    // 1. ALL -> specific season
+    const toSeason = resolveNextAvailabilityFilter(
+      { productId: "prod-1", seasonId: "ALL" },
+      { type: "SEASON", seasonId: "season-2026" },
+    );
+    expect(toSeason).toEqual({ productId: "prod-1", seasonId: "season-2026" });
+    await loadAvailabilityWorkspace({
+      start: "2099-08-19",
+      days: 7,
+      productId: toSeason.productId,
+      seasonId: toSeason.seasonId,
+      isCurrentRequest: () => true,
+      onLoadingChange,
+      onSuccess,
+      onError,
+    });
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      1,
+      "/api/admin/availability?startDate=2099-08-19&days=7&productId=prod-1&seasonId=season-2026",
+    );
+
+    // 2. Specific season -> ALL
+    const toAllSeasons = resolveNextAvailabilityFilter(
+      toSeason,
+      { type: "SEASON", seasonId: "ALL" },
+    );
+    expect(toAllSeasons).toEqual({ productId: "prod-1", seasonId: "ALL" });
+    await loadAvailabilityWorkspace({
+      start: "2099-08-19",
+      days: 7,
+      productId: toAllSeasons.productId,
+      seasonId: toAllSeasons.seasonId,
+      isCurrentRequest: () => true,
+      onLoadingChange,
+      onSuccess,
+      onError,
+    });
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      2,
+      "/api/admin/availability?startDate=2099-08-19&days=7&productId=prod-1",
+    );
+
+    // 3. Switching product while a specific season is selected resets seasonId to ALL
+    const switchProduct = resolveNextAvailabilityFilter(
+      { productId: "prod-1", seasonId: "season-2026" },
+      { type: "PRODUCT", productId: "prod-2" },
+    );
+    expect(switchProduct).toEqual({ productId: "prod-2", seasonId: "ALL" });
+    await loadAvailabilityWorkspace({
+      start: "2099-08-19",
+      days: 7,
+      productId: switchProduct.productId,
+      seasonId: switchProduct.seasonId,
+      isCurrentRequest: () => true,
+      onLoadingChange,
+      onSuccess,
+      onError,
+    });
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      3,
+      "/api/admin/availability?startDate=2099-08-19&days=7&productId=prod-2",
+    );
+    expect(onError).not.toHaveBeenCalled();
   });
 });

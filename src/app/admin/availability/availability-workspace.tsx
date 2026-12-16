@@ -17,7 +17,7 @@ import { useCutoffActionController } from "./actions/use-cutoff-action-controlle
 import { useFreezeActionController } from "./actions/use-freeze-action-controller";
 import { useSaveAvailabilityActionController } from "./actions/use-save-availability-action-controller";
 import { CapacityEditorDialog } from "./dialogs/capacity-editor-dialog";
-import { invalidateAvailabilityQueries, useAvailabilityQueryController } from "./query/use-availability-query-controller";
+import { invalidateAvailabilityQueries, resolveNextAvailabilityFilter, useAvailabilityQueryController } from "./query/use-availability-query-controller";
 import { filterInspectorOrdersForProduct, resolveInspectedAvailabilityRow, type AvailabilityInspectorSelection } from "./inspector-selection";
 
 type Workspace = AvailabilityWorkspace;
@@ -148,16 +148,24 @@ export function AvailabilityWorkspace({
   }
 
   function handleProductFilterChange(productId: string) {
+    const nextFilter = resolveNextAvailabilityFilter(
+      { productId: productFilter, seasonId: seasonFilter },
+      { type: "PRODUCT", productId },
+    );
     setTablePage(1);
-    setProductFilter(productId);
-    setSeasonFilter("ALL");
-    void fetchWorkspaceForDates(currentStartDate, viewMode === "WEEK" ? 7 : viewMode === "MONTH" ? getDaysInMonth(currentStartDate) : 30, productId);
+    setProductFilter(nextFilter.productId);
+    setSeasonFilter(nextFilter.seasonId);
+    void fetchWorkspaceForDates(currentStartDate, undefined, nextFilter.productId, nextFilter.seasonId);
   }
 
   function handleSeasonFilterChange(seasonId: string) {
+    const nextFilter = resolveNextAvailabilityFilter(
+      { productId: productFilter, seasonId: seasonFilter },
+      { type: "SEASON", seasonId },
+    );
     setTablePage(1);
-    setSeasonFilter(seasonId);
-    void fetchWorkspaceForDates(currentStartDate, viewMode === "WEEK" ? 7 : viewMode === "MONTH" ? getDaysInMonth(currentStartDate) : 30);
+    setSeasonFilter(nextFilter.seasonId);
+    void fetchWorkspaceForDates(currentStartDate, undefined, nextFilter.productId, nextFilter.seasonId);
   }
 
   function handleViewModeChange(mode: ViewMode) {
