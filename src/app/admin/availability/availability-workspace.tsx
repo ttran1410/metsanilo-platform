@@ -630,7 +630,7 @@ export function AvailabilityWorkspace({
                 <th className="p-3 text-right">Remaining (L)</th>
                 <th className="p-3 text-center">Fill Rate</th>
                 <th className="p-3 text-center">Status</th>
-                {canManage && <th className="p-3 text-right">Actions</th>}
+                {(canManage || canSoldOut || canCutoffOverride) && <th className="p-3 text-right">Actions</th>}
               </tr>
             </thead>
 
@@ -660,30 +660,34 @@ export function AvailabilityWorkspace({
                         label={row.soldOut ? "Sold out" : row.utilization >= 75 ? "Near limit" : "Open"}
                       />
                     </td>
-                    {canManage && (
+                    {(canManage || canSoldOut || canCutoffOverride) && (
                       <td data-label="Actions" className="p-3 text-right">
                         <AdminRowActionMenu
                           items={[
-                            {
-                              id: "add-five-litres",
-                              label: "Add 5 L",
-                              icon: <Plus aria-hidden="true" />,
-                              disabled: adjustingAvailabilityId !== null,
-                              onClick: () => requestCapacityAdjustment(row, 5000),
-                            },
-                            {
-                              id: "remove-five-litres",
-                              label: "Remove 5 L",
-                              icon: <Minus aria-hidden="true" />,
-                              disabled: adjustingAvailabilityId !== null || row.availability.capacityMl - 5000 < row.availability.reservedMl,
-                              onClick: () => requestCapacityAdjustment(row, -5000),
-                            },
-                            {
-                              id: "edit-capacity",
-                              label: "Edit Capacity",
-                              icon: <IconPencil />,
-                              onClick: () => openCapacityEditor(row),
-                            },
+                            ...(canManage
+                              ? [
+                                  {
+                                    id: "add-five-litres",
+                                    label: "Add 5 L",
+                                    icon: <Plus aria-hidden="true" />,
+                                    disabled: adjustingAvailabilityId !== null,
+                                    onClick: () => requestCapacityAdjustment(row, 5000),
+                                  },
+                                  {
+                                    id: "remove-five-litres",
+                                    label: "Remove 5 L",
+                                    icon: <Minus aria-hidden="true" />,
+                                    disabled: adjustingAvailabilityId !== null || row.availability.capacityMl - 5000 < row.availability.reservedMl,
+                                    onClick: () => requestCapacityAdjustment(row, -5000),
+                                  },
+                                  {
+                                    id: "edit-capacity",
+                                    label: "Edit Capacity",
+                                    icon: <IconPencil />,
+                                    onClick: () => openCapacityEditor(row),
+                                  },
+                                ]
+                              : []),
                             {
                               id: "inspect-date",
                               label: "Inspect Date & Orders",
