@@ -257,8 +257,8 @@ export function AvailabilityWorkspace({
         setError(body.message ?? "Could not adjust capacity.");
         return;
       }
-      setMessage(`${deltaMl > 0 ? "Added" : "Removed"} 5 L for ${row.product.nameFi} on ${row.availability.businessDate}.`);
       await refreshWorkspaceForDates(currentStartDate, viewMode === "MONTH" ? getDaysInMonth(currentStartDate) : viewMode === "TABLE" ? 30 : 7);
+      setMessage(`${deltaMl > 0 ? "Added" : "Removed"} 5 L for ${row.product.nameFi} on ${row.availability.businessDate}.`);
     } catch {
       setError("Could not adjust capacity. Check your connection and try again.");
     } finally {
@@ -331,16 +331,20 @@ export function AvailabilityWorkspace({
         }
       />
 
-      {message && <AdminNotice tone="success" live>{message}</AdminNotice>}
-      {error && <AdminNotice tone="error" live>{error}</AdminNotice>}
-      {adjustingAvailabilityId && !workspaceLoading && (
-        <AdminNotice tone="neutral" live>
-          <span className="inline-flex items-center gap-2">
-            <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden="true" />
-            Updating capacity…
-          </span>
-        </AdminNotice>
-      )}
+      <div className="min-h-[3.25rem]">
+        {adjustingAvailabilityId && !workspaceLoading ? (
+          <AdminNotice tone="neutral" live>
+            <span className="inline-flex items-center gap-2">
+              <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden="true" />
+              Updating capacity…
+            </span>
+          </AdminNotice>
+        ) : error ? (
+          <AdminNotice tone="error" live>{error}</AdminNotice>
+        ) : message ? (
+          <AdminNotice tone="success" live>{message}</AdminNotice>
+        ) : null}
+      </div>
 
       {/* EXPANDABLE IN-PAGE BATCH PLANNER PANEL */}
       {batchPanelOpen && canManage && (
