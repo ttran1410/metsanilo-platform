@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { and, asc, eq, gt, gte, inArray, lt, lte, or } from "drizzle-orm";
+import { and, asc, eq, gt, gte, inArray, lt, lte, or, sql } from "drizzle-orm";
 import type { Database } from "@/db/client";
 import { auditEntries, availability, harvestSeasons, mediaAttachments, mediaAssets, orders, packages, products } from "@/db/schema";
 import { env } from "@/lib/env";
@@ -149,27 +149,51 @@ export async function updateProduct(database: Database, id: string, input: Produ
   const product = validateProduct(input);
   const current = await database.query.products.findFirst({ where: and(eq(products.id, id), eq(products.shopId, shopId)) });
   if (!current) throw new DomainError("NOT_FOUND", "Product not found", 404);
-  const activeOrders = await database.select({ id: orders.id, fulfillmentDate: orders.fulfillmentDate }).from(orders).where(and(eq(orders.productId, id), eq(orders.shopId, shopId), inArray(orders.status, ["NEW", "CONFIRMED", "PICKING", "READY", "OUT_FOR_DELIVERY"])));
-  const conflictingOrder = activeOrders.find((order) => order.fulfillmentDate < product.availableFrom || order.fulfillmentDate > product.availableThrough);
-  if (conflictingOrder) throw new DomainError("PRODUCT_WINDOW_CONFLICT", "Availability window would exclude an active order", 409, { orderId: conflictingOrder.id });
-  const conflictingAvailability = await database.select({ id: availability.id, reservedMl: availability.reservedMl }).from(availability).where(and(eq(availability.productId, id), eq(availability.shopId, shopId), or(lt(availability.businessDate, product.availableFrom), gt(availability.businessDate, product.availableThrough)), gt(availability.reservedMl, 0))).limit(1);
-  if (conflictingAvailability.length) throw new DomainError("PRODUCT_WINDOW_CONFLICT", "Availability window would exclude reserved harvest capacity", 409, { availabilityId: conflictingAvailability[0].id });
-  // Only reopen rows explicitly closed by a previous product-window contraction.
-  // Staff closures must remain closed when the product window is expanded.
-  const availabilityToReopen = await database.select({ id: availability.id }).from(availability).where(and(
-    eq(availability.productId, id),
-    eq(availability.shopId, shopId),
-    eq(availability.acceptsOrders, false),
-    eq(availability.manualSoldOut, true),
-    eq(availability.manualSoldOutReason, "Outside product availability window"),
-    gte(availability.businessDate, product.availableFrom),
-    lte(availability.businessDate, product.availableThrough),
-  ));
-  try { await database.update(products).set(product).where(and(eq(products.id, id), eq(products.shopId, shopId))); }
-  catch (error) { if (String(error).toLowerCase().includes("unique")) throw new DomainError("DUPLICATE_PRODUCT", "Product code or slug already exists", 409); throw error; }
-  await database.update(availability).set({ acceptsOrders: false, manualSoldOut: true, manualSoldOutReason: "Outside product availability window" }).where(and(eq(availability.productId, id), eq(availability.shopId, shopId), or(lt(availability.businessDate, product.availableFrom), gt(availability.businessDate, product.availableThrough))));
-  if (availabilityToReopen.length) {
-    await database.update(availability).set({ acceptsOrders: true, manualSoldOut: false, manualSoldOutReason: null }).where(and(
+  await database.transaction(async (tx) => {
+    let rowsAffected: number;
+    try {
+      const updateResult = await tx.update(products).set(product).where(and(
+        eq(products.id, id),
+        eq(products.shopId, shopId),
+        eq(products.code, current.code),
+        eq(products.slug, current.slug),
+        eq(products.nameFi, current.nameFi),
+        eq(products.nameEn, current.nameEn),
+        eq(products.descriptionFi, current.descriptionFi),
+        eq(products.descriptionEn, current.descriptionEn),
+        eq(products.availableFrom, current.availableFrom),
+        eq(products.availableThrough, current.availableThrough),
+        eq(products.active, current.active),
+        eq(products.showOnHomepage, current.showOnHomepage),
+        eq(products.showOnReserve, current.showOnReserve),
+      )).run();
+      rowsAffected = updateResult.rowsAffected;
+    } catch (error) {
+      if (String(error).toLowerCase().includes("unique")) throw new DomainError("DUPLICATE_PRODUCT", "Product code or slug already exists", 409);
+      throw error;
+    }
+
+    if (rowsAffected !== 1) {
+      const stillExists = await tx.query.products.findFirst({ where: and(eq(products.id, id), eq(products.shopId, shopId)) });
+      if (!stillExists) throw new DomainError("NOT_FOUND", "Product not found", 404);
+      throw new DomainError("STALE_VERSION", "Product changed", 409);
+    }
+
+    const activeOrders = await tx.select({ id: orders.id, fulfillmentDate: orders.fulfillmentDate }).from(orders).where(and(eq(orders.productId, id), eq(orders.shopId, shopId), inArray(orders.status, ["NEW", "CONFIRMED", "PICKING", "READY", "OUT_FOR_DELIVERY"])));
+    const conflictingOrder = activeOrders.find((order) => order.fulfillmentDate < product.availableFrom || order.fulfillmentDate > product.availableThrough);
+    if (conflictingOrder) throw new DomainError("PRODUCT_WINDOW_CONFLICT", "Availability window would exclude an active order", 409, { orderId: conflictingOrder.id });
+
+    const conflictingAvailability = await tx.select({ id: availability.id }).from(availability).where(and(
+      eq(availability.productId, id),
+      eq(availability.shopId, shopId),
+      or(lt(availability.businessDate, product.availableFrom), gt(availability.businessDate, product.availableThrough)),
+      gt(availability.reservedMl, 0),
+    )).limit(1);
+    if (conflictingAvailability.length) throw new DomainError("PRODUCT_WINDOW_CONFLICT", "Availability window would exclude reserved harvest capacity", 409, { availabilityId: conflictingAvailability[0].id });
+
+    // Only reopen rows explicitly closed by a previous product-window contraction.
+    // Staff closures must remain closed when the product window is expanded.
+    const availabilityToReopen = await tx.select({ id: availability.id }).from(availability).where(and(
       eq(availability.productId, id),
       eq(availability.shopId, shopId),
       eq(availability.acceptsOrders, false),
@@ -178,8 +202,63 @@ export async function updateProduct(database: Database, id: string, input: Produ
       gte(availability.businessDate, product.availableFrom),
       lte(availability.businessDate, product.availableThrough),
     ));
-  }
-  await audit(database, "product.updated", "product", id, { changedFields: Object.keys(product).filter((field) => current[field as keyof typeof current] !== product[field as keyof typeof product]), from: { code: current.code, slug: current.slug, availableFrom: current.availableFrom, availableThrough: current.availableThrough, showOnHomepage: current.showOnHomepage, showOnReserve: current.showOnReserve }, to: { code: product.code, slug: product.slug, availableFrom: product.availableFrom, availableThrough: product.availableThrough, showOnHomepage: product.showOnHomepage, showOnReserve: product.showOnReserve }, impact: { activeOrdersChecked: activeOrders.length, reservedAvailabilityChecked: conflictingAvailability.length, systemClosedDatesReopened: availabilityToReopen.length } });
+    const now = new Date().toISOString();
+    await tx.update(availability).set({
+      acceptsOrders: false,
+      manualSoldOut: true,
+      manualSoldOutReason: "Outside product availability window",
+      version: sql`${availability.version} + 1`,
+      updatedAt: now,
+    }).where(and(
+      eq(availability.productId, id),
+      eq(availability.shopId, shopId),
+      or(lt(availability.businessDate, product.availableFrom), gt(availability.businessDate, product.availableThrough)),
+      eq(availability.reservedMl, 0),
+      or(eq(availability.acceptsOrders, true), eq(availability.manualSoldOut, false)),
+    ));
+
+    const newlyReservedAvailability = await tx.select({ id: availability.id }).from(availability).where(and(
+      eq(availability.productId, id),
+      eq(availability.shopId, shopId),
+      or(lt(availability.businessDate, product.availableFrom), gt(availability.businessDate, product.availableThrough)),
+      gt(availability.reservedMl, 0),
+    )).limit(1);
+    if (newlyReservedAvailability.length) throw new DomainError("PRODUCT_WINDOW_CONFLICT", "Availability window would exclude reserved harvest capacity", 409, { availabilityId: newlyReservedAvailability[0].id });
+
+    if (availabilityToReopen.length) {
+      await tx.update(availability).set({
+        acceptsOrders: true,
+        manualSoldOut: false,
+        manualSoldOutReason: null,
+        version: sql`${availability.version} + 1`,
+        updatedAt: now,
+      }).where(and(
+        eq(availability.productId, id),
+        eq(availability.shopId, shopId),
+        eq(availability.acceptsOrders, false),
+        eq(availability.manualSoldOut, true),
+        eq(availability.manualSoldOutReason, "Outside product availability window"),
+        gte(availability.businessDate, product.availableFrom),
+        lte(availability.businessDate, product.availableThrough),
+      ));
+    }
+
+    await tx.insert(auditEntries).values({
+      id: randomUUID(),
+      shopId,
+      actor: "manager",
+      action: "product.updated",
+      entityType: "product",
+      entityId: id,
+      detailsJson: JSON.stringify({
+        changedFields: Object.keys(product).filter((field) => current[field as keyof typeof current] !== product[field as keyof typeof product]),
+        from: { code: current.code, slug: current.slug, availableFrom: current.availableFrom, availableThrough: current.availableThrough, showOnHomepage: current.showOnHomepage, showOnReserve: current.showOnReserve },
+        to: { code: product.code, slug: product.slug, availableFrom: product.availableFrom, availableThrough: product.availableThrough, showOnHomepage: product.showOnHomepage, showOnReserve: product.showOnReserve },
+        impact: { activeOrdersChecked: activeOrders.length, reservedAvailabilityChecked: conflictingAvailability.length, systemClosedDatesReopened: availabilityToReopen.length },
+      }),
+      createdAt: now,
+    });
+  });
   return (await listManagerProducts(database)).find((item) => item.product.id === id)!;
 }
 
