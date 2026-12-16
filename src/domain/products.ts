@@ -66,10 +66,6 @@ function validatePackage(input: PackageInput) {
   };
 }
 
-async function audit(database: Database, action: string, entityType: string, entityId: string, details: Record<string, unknown>) {
-  await database.insert(auditEntries).values({ id: randomUUID(), shopId: env().SHOP_ID, actor: "manager", action, entityType, entityId, detailsJson: JSON.stringify(details), createdAt: new Date().toISOString() });
-}
-
 export async function listManagerProducts(database: Database, productIds?: string[]) {
   const shopId = env().SHOP_ID;
   const rows = await database.select({ product: products, package: packages }).from(products)
@@ -121,7 +117,7 @@ export async function getProductReadiness(database: Database, productId: string)
   };
 }
 
-export async function createProduct(database: Database, input: ProductInput & { packages: PackageInput[] }) {
+export async function createProduct(database: Database, input: ProductInput & { packages: PackageInput[] }, actor: string) {
   const shopId = env().SHOP_ID;
   const product = validateProduct(input);
   if (!input.packages.length) throw new DomainError("VALIDATION_ERROR", "At least one package is required", 422);
@@ -139,12 +135,12 @@ export async function createProduct(database: Database, input: ProductInput & { 
       if (message.includes("unique") || message.includes("constraint")) throw new DomainError("DUPLICATE_PRODUCT", "Product code or slug already exists", 409);
       throw error;
     }
-    await tx.insert(auditEntries).values({ id: randomUUID(), shopId, actor: "manager", action: "product.created", entityType: "product", entityId: id, detailsJson: JSON.stringify({ code: product.code }), createdAt: new Date().toISOString() });
+    await tx.insert(auditEntries).values({ id: randomUUID(), shopId, actor, action: "product.created", entityType: "product", entityId: id, detailsJson: JSON.stringify({ code: product.code }), createdAt: new Date().toISOString() });
   });
   return (await listManagerProducts(database)).find((item) => item.product.id === id)!;
 }
 
-export async function updateProduct(database: Database, id: string, input: ProductInput) {
+export async function updateProduct(database: Database, id: string, input: ProductInput, actor: string) {
   const shopId = env().SHOP_ID;
   const product = validateProduct(input);
   const current = await database.query.products.findFirst({ where: and(eq(products.id, id), eq(products.shopId, shopId)) });
@@ -246,7 +242,7 @@ export async function updateProduct(database: Database, id: string, input: Produ
     await tx.insert(auditEntries).values({
       id: randomUUID(),
       shopId,
-      actor: "manager",
+      actor,
       action: "product.updated",
       entityType: "product",
       entityId: id,
@@ -262,15 +258,17 @@ export async function updateProduct(database: Database, id: string, input: Produ
   return (await listManagerProducts(database)).find((item) => item.product.id === id)!;
 }
 
-export async function setProductActive(database: Database, id: string, active: boolean) {
+export async function setProductActive(database: Database, id: string, active: boolean, actor: string) {
   const shopId = env().SHOP_ID;
-  const result = await database.update(products).set({ active }).where(and(eq(products.id, id), eq(products.shopId, shopId))).run();
-  if (result.rowsAffected !== 1) throw new DomainError("NOT_FOUND", "Product not found", 404);
-  await audit(database, active ? "product.activated" : "product.archived", "product", id, { active });
+  await database.transaction(async (tx) => {
+    const result = await tx.update(products).set({ active }).where(and(eq(products.id, id), eq(products.shopId, shopId))).run();
+    if (result.rowsAffected !== 1) throw new DomainError("NOT_FOUND", "Product not found", 404);
+    await tx.insert(auditEntries).values({ id: randomUUID(), shopId, actor, action: active ? "product.activated" : "product.archived", entityType: "product", entityId: id, detailsJson: JSON.stringify({ active }), createdAt: new Date().toISOString() });
+  });
   return (await listManagerProducts(database)).find((item) => item.product.id === id)!;
 }
 
-export async function deleteProduct(database: Database, id: string) {
+export async function deleteProduct(database: Database, id: string, actor: string) {
   const shopId = env().SHOP_ID;
   await database.transaction(async (tx) => {
     const referenced = await tx.select({ id: availability.id }).from(availability).where(and(eq(availability.productId, id), eq(availability.shopId, shopId))).limit(1);
@@ -279,12 +277,12 @@ export async function deleteProduct(database: Database, id: string) {
     await tx.delete(packages).where(and(eq(packages.productId, id), eq(packages.shopId, shopId)));
     const result = await tx.delete(products).where(and(eq(products.id, id), eq(products.shopId, shopId))).run();
     if (result.rowsAffected !== 1) throw new DomainError("NOT_FOUND", "Product not found", 404);
-    await tx.insert(auditEntries).values({ id: randomUUID(), shopId, actor: "manager", action: "product.deleted", entityType: "product", entityId: id, detailsJson: "{}", createdAt: new Date().toISOString() });
+    await tx.insert(auditEntries).values({ id: randomUUID(), shopId, actor, action: "product.deleted", entityType: "product", entityId: id, detailsJson: "{}", createdAt: new Date().toISOString() });
   });
   return { id, deleted: true };
 }
 
-export async function createPackage(database: Database, productId: string, input: PackageInput) {
+export async function createPackage(database: Database, productId: string, input: PackageInput, actor: string) {
   const shopId = env().SHOP_ID;
   const product = await database.query.products.findFirst({ where: and(eq(products.id, productId), eq(products.shopId, shopId)) });
   if (!product) throw new DomainError("NOT_FOUND", "Product not found", 404);
@@ -294,35 +292,38 @@ export async function createPackage(database: Database, productId: string, input
   await database.transaction(async (tx) => {
     if (makeDefault) await tx.update(packages).set({ isDefault: false }).where(and(eq(packages.productId, productId), eq(packages.shopId, shopId)));
     await tx.insert(packages).values({ id, shopId, productId, ...item, isDefault: makeDefault, sortOrder: existing.length });
+    await tx.insert(auditEntries).values({ id: randomUUID(), shopId, actor, action: "package.created", entityType: "package", entityId: id, detailsJson: JSON.stringify({ productId }), createdAt: new Date().toISOString() });
   });
-  await audit(database, "package.created", "package", id, { productId });
-  return (await database.query.packages.findFirst({ where: eq(packages.id, id) }))!;
+  return (await database.query.packages.findFirst({ where: and(eq(packages.id, id), eq(packages.shopId, shopId)) }))!;
 }
 
-export async function updatePackage(database: Database, id: string, input: PackageInput) {
+export async function updatePackage(database: Database, id: string, input: PackageInput, actor: string) {
   const shopId = env().SHOP_ID; const item = validatePackage(input);
-  const current = await database.query.packages.findFirst({ where: and(eq(packages.id, id), eq(packages.shopId, shopId)) });
-  if (!current) throw new DomainError("NOT_FOUND", "Package not found", 404);
-  if (current.isDefault && !item.active) throw new DomainError("DEFAULT_PACKAGE_REQUIRED", "Choose another default package before deactivating this package", 409);
-  await database.update(packages).set({ ...item, isDefault: current.isDefault }).where(and(eq(packages.id, id), eq(packages.shopId, shopId)));
-  await audit(database, "package.updated", "package", id, { productId: current.productId, changedFields: { labelFi: [current.labelFi, item.labelFi], labelEn: [current.labelEn, item.labelEn], volumeMl: [current.volumeMl, item.volumeMl], priceCents: [current.priceCents, item.priceCents], active: [current.active, item.active] }, priceImpact: current.priceCents !== item.priceCents ? "Existing orders retain their agreed price; future reservations use the new catalog price." : null });
-  return (await database.query.packages.findFirst({ where: eq(packages.id, id) }))!;
+  await database.transaction(async (tx) => {
+    const current = await tx.query.packages.findFirst({ where: and(eq(packages.id, id), eq(packages.shopId, shopId)) });
+    if (!current) throw new DomainError("NOT_FOUND", "Package not found", 404);
+    if (current.isDefault && !item.active) throw new DomainError("DEFAULT_PACKAGE_REQUIRED", "Choose another default package before deactivating this package", 409);
+    const result = await tx.update(packages).set({ ...item, isDefault: current.isDefault }).where(and(eq(packages.id, id), eq(packages.shopId, shopId))).run();
+    if (result.rowsAffected !== 1) throw new DomainError("NOT_FOUND", "Package not found", 404);
+    await tx.insert(auditEntries).values({ id: randomUUID(), shopId, actor, action: "package.updated", entityType: "package", entityId: id, detailsJson: JSON.stringify({ productId: current.productId, changedFields: { labelFi: [current.labelFi, item.labelFi], labelEn: [current.labelEn, item.labelEn], volumeMl: [current.volumeMl, item.volumeMl], priceCents: [current.priceCents, item.priceCents], active: [current.active, item.active] }, priceImpact: current.priceCents !== item.priceCents ? "Existing orders retain their agreed price; future reservations use the new catalog price." : null }), createdAt: new Date().toISOString() });
+  });
+  return (await database.query.packages.findFirst({ where: and(eq(packages.id, id), eq(packages.shopId, shopId)) }))!;
 }
 
-export async function setDefaultPackage(database: Database, id: string) {
+export async function setDefaultPackage(database: Database, id: string, actor: string) {
   const shopId = env().SHOP_ID;
-  const current = await database.query.packages.findFirst({ where: and(eq(packages.id, id), eq(packages.shopId, shopId)) });
-  if (!current) throw new DomainError("NOT_FOUND", "Package not found", 404);
-  if (!current.active) throw new DomainError("DEFAULT_PACKAGE_REQUIRED", "Only active packages can be default", 409);
   await database.transaction(async (tx) => {
+    const current = await tx.query.packages.findFirst({ where: and(eq(packages.id, id), eq(packages.shopId, shopId)) });
+    if (!current) throw new DomainError("NOT_FOUND", "Package not found", 404);
+    if (!current.active) throw new DomainError("DEFAULT_PACKAGE_REQUIRED", "Only active packages can be default", 409);
     await tx.update(packages).set({ isDefault: false }).where(and(eq(packages.productId, current.productId), eq(packages.shopId, shopId)));
     await tx.update(packages).set({ isDefault: true }).where(and(eq(packages.id, id), eq(packages.shopId, shopId)));
+    await tx.insert(auditEntries).values({ id: randomUUID(), shopId, actor, action: "package.default_changed", entityType: "package", entityId: id, detailsJson: JSON.stringify({ productId: current.productId }), createdAt: new Date().toISOString() });
   });
-  await audit(database, "package.default_changed", "package", id, { productId: current.productId });
-  return (await database.query.packages.findFirst({ where: eq(packages.id, id) }))!;
+  return (await database.query.packages.findFirst({ where: and(eq(packages.id, id), eq(packages.shopId, shopId)) }))!;
 }
 
-export async function reorderProducts(database: Database, productIds: string[]) {
+export async function reorderProducts(database: Database, productIds: string[], actor: string) {
   const shopId = env().SHOP_ID;
   const existing = await database.select({ id: products.id }).from(products).where(eq(products.shopId, shopId));
   if (existing.length !== productIds.length || existing.some((row) => !productIds.includes(row.id))) {
@@ -332,26 +333,30 @@ export async function reorderProducts(database: Database, productIds: string[]) 
     for (const [index, productId] of productIds.entries()) {
       await tx.update(products).set({ sortOrder: index }).where(and(eq(products.id, productId), eq(products.shopId, shopId)));
     }
+    await tx.insert(auditEntries).values({ id: randomUUID(), shopId, actor, action: "product.reordered", entityType: "shop", entityId: shopId, detailsJson: JSON.stringify({ productIds }), createdAt: new Date().toISOString() });
   });
-  await audit(database, "product.reordered", "shop", shopId, { productIds });
   return listManagerProducts(database);
 }
 
-export async function reorderPackages(database: Database, productId: string, packageIds: string[]) {
+export async function reorderPackages(database: Database, productId: string, packageIds: string[], actor: string) {
   const shopId = env().SHOP_ID;
   const existing = await database.select({ id: packages.id }).from(packages).where(and(eq(packages.productId, productId), eq(packages.shopId, shopId)));
   if (existing.length !== packageIds.length || existing.some((row) => !packageIds.includes(row.id))) throw new DomainError("VALIDATION_ERROR", "Package order must include every package for this product", 422);
-  await database.transaction(async (tx) => { for (const [index, packageId] of packageIds.entries()) await tx.update(packages).set({ sortOrder: index }).where(and(eq(packages.id, packageId), eq(packages.shopId, shopId), eq(packages.productId, productId))); });
-  await audit(database, "package.reordered", "product", productId, { packageIds });
+  await database.transaction(async (tx) => {
+    for (const [index, packageId] of packageIds.entries()) await tx.update(packages).set({ sortOrder: index }).where(and(eq(packages.id, packageId), eq(packages.shopId, shopId), eq(packages.productId, productId)));
+    await tx.insert(auditEntries).values({ id: randomUUID(), shopId, actor, action: "package.reordered", entityType: "product", entityId: productId, detailsJson: JSON.stringify({ packageIds }), createdAt: new Date().toISOString() });
+  });
   return listManagerProducts(database);
 }
 
-export async function deletePackage(database: Database, id: string) {
+export async function deletePackage(database: Database, id: string, actor: string) {
   const shopId = env().SHOP_ID;
-  const ordered = await database.select({ id: orders.id }).from(orders).where(and(eq(orders.packageId, id), eq(orders.shopId, shopId))).limit(1);
-  if (ordered.length) throw new DomainError("PACKAGE_IN_USE", "Package is referenced and can only be archived", 409);
-  const result = await database.delete(packages).where(and(eq(packages.id, id), eq(packages.shopId, shopId))).run();
-  if (result.rowsAffected !== 1) throw new DomainError("NOT_FOUND", "Package not found", 404);
-  await audit(database, "package.deleted", "package", id, {});
+  await database.transaction(async (tx) => {
+    const ordered = await tx.select({ id: orders.id }).from(orders).where(and(eq(orders.packageId, id), eq(orders.shopId, shopId))).limit(1);
+    if (ordered.length) throw new DomainError("PACKAGE_IN_USE", "Package is referenced and can only be archived", 409);
+    const result = await tx.delete(packages).where(and(eq(packages.id, id), eq(packages.shopId, shopId))).run();
+    if (result.rowsAffected !== 1) throw new DomainError("NOT_FOUND", "Package not found", 404);
+    await tx.insert(auditEntries).values({ id: randomUUID(), shopId, actor, action: "package.deleted", entityType: "package", entityId: id, detailsJson: "{}", createdAt: new Date().toISOString() });
+  });
   return { id, deleted: true };
 }

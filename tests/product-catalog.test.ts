@@ -6,8 +6,9 @@ import { migrate } from "drizzle-orm/libsql/migrator";
 import { eq } from "drizzle-orm";
 import { createClient } from "@libsql/client";
 import { createDatabaseConnection, type Database } from "@/db/client";
-import { auditEntries, availability, harvestSeasons, products, shops } from "@/db/schema";
-import { createProduct, getProductReadiness, listManagerProducts, reorderProducts, setProductActive, updateProduct } from "@/domain/products";
+import { auditEntries, availability, harvestSeasons, packages, products, shops } from "@/db/schema";
+import { createPackage as createPackageDomain, createProduct as createProductDomain, deletePackage, getProductReadiness, listManagerProducts, reorderPackages, reorderProducts as reorderProductsDomain, setDefaultPackage, setProductActive as setProductActiveDomain, updatePackage, updateProduct as updateProductDomain } from "@/domain/products";
+import { archiveProduct, createAdminProduct } from "@/domain/admin-products-actions";
 import { searchManagerProducts } from "@/domain/admin-search";
 import { getPublicCatalog, updateAvailability } from "@/domain/availability";
 import { resetEnvForTests } from "@/lib/env";
@@ -17,6 +18,11 @@ let databaseUrl = "";
 let database: Database;
 let closeDatabase: () => void;
 let testNumber = 0;
+const TEST_ACTOR = "catalog-test@example.fi";
+const createProduct = (database: Database, input: Parameters<typeof createProductDomain>[1]) => createProductDomain(database, input, TEST_ACTOR);
+const updateProduct = (database: Database, id: string, input: Parameters<typeof updateProductDomain>[2]) => updateProductDomain(database, id, input, TEST_ACTOR);
+const setProductActive = (database: Database, id: string, active: boolean) => setProductActiveDomain(database, id, active, TEST_ACTOR);
+const reorderProducts = (database: Database, productIds: string[]) => reorderProductsDomain(database, productIds, TEST_ACTOR);
 
 afterEach(() => {
   vi.useRealTimers();
@@ -75,6 +81,77 @@ describe("Product Catalog Reordering & Archiving", () => {
     active: true,
     showOnHomepage: true,
     showOnReserve: true,
+  });
+
+  it("records the authenticated admin identity instead of a generic manager", async () => {
+    const firstContext = { actor: { id: "operator-1", role: "ADMIN" as const, shopId: "shop-default", email: "first@example.fi" }, shop: { id: "shop-default" } };
+    const secondContext = { actor: { id: "operator-2", role: "MANAGER" as const, shopId: "shop-default" }, shop: { id: "shop-default" } };
+    const created = await createAdminProduct(database, firstContext, {
+      ...productInput("AUDIT_ACTORS", "2099-06-01", "2099-08-31"),
+      packages: [{ labelFi: "Box", labelEn: "Box", volumeMl: 1000, priceCents: 1000, active: true }],
+    });
+
+    await archiveProduct(database, secondContext, created.product.id);
+
+    const audits = await database.select().from(auditEntries).where(eq(auditEntries.entityId, created.product.id));
+    expect(audits.map(({ action, actor }) => ({ action, actor }))).toEqual([
+      { action: "product.created", actor: "first@example.fi" },
+      { action: "product.archived", actor: "operator-2" },
+    ]);
+  });
+
+  it.each([
+    "product.archived",
+    "product.reordered",
+    "package.created",
+    "package.updated",
+    "package.default_changed",
+    "package.reordered",
+    "package.deleted",
+  ])("rolls back catalog mutation when the %s audit insert fails", async (action) => {
+    const first = await createProduct(database, {
+      ...productInput("AUDIT_FAILURE_A", "2099-06-01", "2099-08-31"),
+      packages: [
+        { labelFi: "One", labelEn: "One", volumeMl: 1000, priceCents: 1000, active: true },
+        { labelFi: "Two", labelEn: "Two", volumeMl: 2000, priceCents: 2000, active: true },
+      ],
+    });
+    const second = await createProduct(database, {
+      ...productInput("AUDIT_FAILURE_B", "2099-06-01", "2099-08-31"),
+      packages: [{ labelFi: "One", labelEn: "One", volumeMl: 1000, priceCents: 1000, active: true }],
+    });
+    const [one, two] = first.packages;
+    const faultClient = createClient({ url: databaseUrl });
+    try {
+      await faultClient.execute(`CREATE TRIGGER fail_catalog_audit BEFORE INSERT ON audit_entries
+        WHEN NEW.action = '${action}'
+        BEGIN SELECT RAISE(ABORT, 'catalog audit failure'); END`);
+
+      const operations: Record<string, () => Promise<unknown>> = {
+        "product.archived": () => setProductActive(database, first.product.id, false),
+        "product.reordered": () => reorderProducts(database, [second.product.id, first.product.id]),
+        "package.created": () => createPackageDomain(database, first.product.id, {
+          labelFi: "Three", labelEn: "Three", volumeMl: 3000, priceCents: 3000, active: true, isDefault: true,
+        }, TEST_ACTOR),
+        "package.updated": () => updatePackage(database, one.id, {
+          labelFi: "Updated", labelEn: "Updated", volumeMl: one.volumeMl, priceCents: one.priceCents, active: one.active,
+        }, TEST_ACTOR),
+        "package.default_changed": () => setDefaultPackage(database, two.id, TEST_ACTOR),
+        "package.reordered": () => reorderPackages(database, first.product.id, [two.id, one.id], TEST_ACTOR),
+        "package.deleted": () => deletePackage(database, two.id, TEST_ACTOR),
+      };
+
+      const productsBefore = await database.select().from(products);
+      const packagesBefore = await database.select().from(packages);
+      const auditsBefore = await database.select().from(auditEntries);
+      await expect(operations[action]()).rejects.toThrow();
+
+      expect(await database.select().from(products)).toEqual(productsBefore);
+      expect(await database.select().from(packages)).toEqual(packagesBefore);
+      expect(await database.select().from(auditEntries)).toEqual(auditsBefore);
+    } finally {
+      await faultClient.close();
+    }
   });
 
   it("rolls back the product and availability updates when the audit insert fails", async () => {

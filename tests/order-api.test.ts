@@ -9,7 +9,7 @@ import { auditEntries, availability, customers, harvestSeasons, notifications, o
 import { createUser, requirePermission, setUserPermission } from "@/domain/access";
 import { createExternalOrder, createHistoricalOrder, runAutomation } from "@/domain/operations";
 import { addOrderNote, archiveManagerOrder, confirmPickup, deleteManagerOrder, getManagerOrder, getOrderQueue, previewManagerOrderUpdate, recordPayment, recordRefund, setDeliveryFee, submitOrder, transitionOrder, unarchiveManagerOrder, updateManagerOrder } from "@/domain/orders";
-import { createProduct, deleteProduct } from "@/domain/products";
+import { createProduct as createProductDomain, deleteProduct as deleteProductDomain } from "@/domain/products";
 import { getPublicCatalog, planAvailability, previewAvailabilityPlan, previewAvailabilityUpdate } from "@/domain/availability";
 import { resetEnvForTests } from "@/lib/env";
 import { listPaymentMethods, setPaymentMethod } from "@/domain/payment-methods";
@@ -38,6 +38,8 @@ const pickupInput = (key: string, date = "2099-08-13") => ({
   notes: "",
   idempotencyKey: key.padEnd(16, "x"),
 });
+const createProduct = (database: Database, input: Parameters<typeof createProductDomain>[1]) => createProductDomain(database, input, "order-api-test");
+const deleteProduct = (database: Database, productId: string) => deleteProductDomain(database, productId, "order-api-test");
 
 beforeEach(async () => {
   testNumber += 1;
