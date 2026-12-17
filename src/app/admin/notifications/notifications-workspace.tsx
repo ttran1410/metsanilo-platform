@@ -1,37 +1,20 @@
 "use client";
 
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AlertTriangle, ArrowLeft, Bell, CheckCheck, Circle, CircleCheck, Clock3, ExternalLink, Inbox, Info, Search } from "lucide-react";
-import type { NotificationFilters, NotificationSeverity, NotificationStateFilter, RelatedOrderState } from "@/domain/notifications";
+import type { NotificationSeverity } from "@/domain/notifications";
 import { AdminConfirmDialog, AdminNotice, AdminPageHeader } from "../presentation";
+import {
+  createNotificationsRequestGuard,
+  loadNotificationsInbox,
+  type InboxData,
+  type InboxFilters,
+  type NotificationItem,
+} from "./notifications-query";
+import { mutateNotificationReadState } from "./notifications-read-state";
 import { serializeNotificationsUrlState } from "./url-state";
-
-type NotificationItem = {
-  id: string;
-  category: string;
-  title: string;
-  body: string;
-  orderId: string | null;
-  readAt: string | null;
-  createdAt: string;
-  severity: NotificationSeverity;
-  relatedOrderState: RelatedOrderState;
-  deepLink: string | null;
-};
-
-type InboxData = {
-  items: NotificationItem[];
-  page: number;
-  pageSize: number;
-  total: number;
-  unreadCount: number;
-  matchingUnreadCount: number;
-  categories: string[];
-};
-
-type InboxFilters = NotificationFilters & { state: NotificationStateFilter };
 
 function labelCategory(value: string) {
   return value.toLowerCase().replaceAll("_", " ").replace(/^./, (letter) => letter.toUpperCase());
@@ -86,12 +69,18 @@ export function NotificationsWorkspace({
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState("");
   const [tone, setTone] = useState<"success" | "error">("success");
+  const requestGuardRef = useRef<ReturnType<typeof createNotificationsRequestGuard> | null>(null);
+  const requestGuard = requestGuardRef.current ??= createNotificationsRequestGuard();
+  const latestRequestRef = useRef({ filters: initialFilters, page: initialData.page });
+  const listRevisionRef = useRef(0);
 
   useEffect(() => {
     if (loadInitialFromApi) queueMicrotask(() => void load(initialFilters, initialData.page));
     // Initial JSON load intentionally runs once for the URL-derived state.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loadInitialFromApi]);
+
+  useEffect(() => () => requestGuard.cancel(), [requestGuard]);
 
   useEffect(() => {
     window.dispatchEvent(new CustomEvent("metsanilo:notifications-updated", { detail: data.unreadCount }));
@@ -115,24 +104,29 @@ export function NotificationsWorkspace({
   }
 
   async function load(next: InboxFilters, page = 1) {
-    setLoading(true);
+    const request = requestGuard.begin();
+    const params = queryString(next, page);
+    latestRequestRef.current = { filters: next, page };
     setMessage("");
-    try {
-      const params = queryString(next, page);
-      const response = await fetch(`/api/admin/notifications?${params}`, { cache: "no-store" });
-      const body = await response.json();
-      if (!response.ok) throw new Error(body.message ?? body.code ?? "Notifications unavailable");
-      setData(body.data);
-      setFilters(next);
-      setSelectedId(body.data.items[0]?.id ?? null);
-      setDetailOpen(false);
-      router.replace(`/admin/notifications?${params}`, { scroll: false });
-    } catch (error) {
-      setTone("error");
-      setMessage(error instanceof Error ? error.message : "Notifications unavailable");
-    } finally {
-      setLoading(false);
-    }
+    await loadNotificationsInbox({
+      filters: next,
+      page,
+      signal: request.signal,
+      isCurrentRequest: request.isCurrentRequest,
+      onLoadingChange: setLoading,
+      onSuccess: (nextData) => {
+        listRevisionRef.current += 1;
+        setData(nextData);
+        setFilters(next);
+        setSelectedId(nextData.items[0]?.id ?? null);
+        setDetailOpen(false);
+        router.replace(`/admin/notifications?${params}`, { scroll: false });
+      },
+      onError: (errorMessage) => {
+        setTone("error");
+        setMessage(errorMessage);
+      },
+    });
   }
 
   function submitSearch(event: FormEvent) {
@@ -141,31 +135,30 @@ export function NotificationsWorkspace({
   }
 
   async function setReadState(item: NotificationItem, read: boolean) {
-    const previous = data;
-    setData((current) => ({
-      ...current,
-      unreadCount: Math.max(0, current.unreadCount + (read ? -1 : 1)),
-      matchingUnreadCount: Math.max(0, current.matchingUnreadCount + (read ? -1 : 1)),
-      items: current.items.map((row) => row.id === item.id ? { ...row, readAt: read ? new Date().toISOString() : null } : row),
-    }));
-    try {
-      const response = await fetch(`/api/admin/notifications/${item.id}/${read ? "read" : "unread"}`, {
-        method: "POST",
-      });
-      const body = await response.json();
-      if (!response.ok) throw new Error(body.message ?? body.code ?? "Notification update failed");
-      setTone("success");
-      setMessage(read ? "Notification marked read." : "Notification marked unread.");
-      if ((filters.state === "UNREAD" && read) || (filters.state === "READ" && !read)) await load(filters, data.page);
-    } catch (error) {
-      setData(previous);
-      setTone("error");
-      setMessage(error instanceof Error ? error.message : "Notification update failed");
+    const updated = await mutateNotificationReadState({
+      item,
+      read,
+      previousData: data,
+      mutationRevision: listRevisionRef.current,
+      getListRevision: () => listRevisionRef.current,
+      setData,
+      onError: (errorMessage) => {
+        setTone("error");
+        setMessage(errorMessage);
+      },
+    });
+    if (!updated) return;
+    setTone("success");
+    setMessage(read ? "Notification marked read." : "Notification marked unread.");
+    const latest = latestRequestRef.current;
+    if ((latest.filters.state === "UNREAD" && read) || (latest.filters.state === "READ" && !read)) {
+      await load(latest.filters, latest.page);
     }
   }
 
   async function markFilteredRead() {
     setConfirmMarkAll(false);
+    const request = requestGuard.begin();
     setLoading(true);
     try {
       const response = await fetch("/api/admin/notifications", {
@@ -177,12 +170,12 @@ export function NotificationsWorkspace({
       if (!response.ok) throw new Error(body.message ?? body.code ?? "Could not update the filtered notifications");
       setTone("success");
       setMessage(`${body.data.count} notification${body.data.count === 1 ? "" : "s"} marked read.`);
-      await load(filters);
+      await load(latestRequestRef.current.filters);
     } catch (error) {
       setTone("error");
       setMessage(error instanceof Error ? error.message : "Could not update the filtered notifications");
     } finally {
-      setLoading(false);
+      if (request.isCurrentRequest()) setLoading(false);
     }
   }
 
