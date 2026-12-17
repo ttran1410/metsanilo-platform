@@ -70,7 +70,7 @@ export function MergeModal({
         {error && <p className="text-xs font-semibold text-danger">{error}</p>}
 
         <p className="text-xs muted leading-relaxed">
-          Merging consolidates order history, total volumes, and notes into the Primary Profile without losing financial audit receipts. The Duplicate Record will be safely removed.
+          Existing notes are preserved in the Primary Profile: its note stays first, and the Duplicate&apos;s note follows under “Merged Note” when both profiles have notes. The reason is saved in audit history; the Duplicate Record will be removed.
         </p>
 
         <div className="flex flex-col gap-1.5">
