@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createClient } from "@libsql/client";
 import { eq, sql } from "drizzle-orm";
+import { drizzle } from "drizzle-orm/libsql";
 import { migrate } from "drizzle-orm/libsql/migrator";
 import { createDatabaseConnection, resetDatabaseForTests, type Database } from "@/db/client";
 import { NextRequest } from "next/server";
@@ -11,6 +12,7 @@ import { provisionAuthenticatedTestUser } from "./auth-fixture";
 import { POST as markRead } from "@/app/api/admin/notifications/[id]/read/route";
 import { POST as markUnread } from "@/app/api/admin/notifications/[id]/unread/route";
 import { GET as getNotifications } from "@/app/api/admin/notifications/route";
+import * as schema from "@/db/schema";
 import { auditEntries, notifications, orders, packages, products, shops, userPermissions } from "@/db/schema";
 import { listNotifications, markFilteredNotificationsRead, markNotificationReadState } from "@/domain/notifications";
 import { getAdminNavigationSummary } from "@/domain/admin-navigation-actions";
@@ -298,6 +300,83 @@ describe("notification inbox domain", () => {
       expect(await database.select().from(auditEntries)).toEqual(auditsBefore);
     } finally {
       database.transaction = originalTransaction;
+    }
+  });
+
+  it("rejects competing write contention across two database connections and serializes once committed", async () => {
+    const competitorClient = createClient({ url: databaseUrl });
+    const competitor = drizzle(competitorClient, { schema });
+    const retryClient = createClient({ url: databaseUrl });
+    const retryConnection = drizzle(retryClient, { schema });
+    const originalTransaction = database.transaction.bind(database);
+    let releaseFirst: () => void = () => {};
+    const firstTransactionGate = new Promise<void>((resolve) => {
+      releaseFirst = resolve;
+    });
+    let markFirstReadObserved: () => void = () => {};
+    const firstReadObserved = new Promise<void>((resolve) => {
+      markFirstReadObserved = resolve;
+    });
+    let pausedFirstTransaction = false;
+
+    database.transaction = (async (callback: (tx: Parameters<Parameters<Database["transaction"]>[0]>[0]) => Promise<unknown>) => {
+      return originalTransaction(async (tx) => {
+        const notificationsQuery = tx.query.notifications;
+        const wrappedQuery = new Proxy(tx.query, {
+          get(target, property, receiver) {
+            if (property !== "notifications") return Reflect.get(target, property, receiver);
+            return new Proxy(notificationsQuery, {
+              get(queryTarget, queryProperty, queryReceiver) {
+                if (queryProperty !== "findFirst") return Reflect.get(queryTarget, queryProperty, queryReceiver);
+                return async (...args: unknown[]) => {
+                  const result = await (queryTarget.findFirst as (...values: unknown[]) => Promise<unknown>)(...args);
+                  if (!pausedFirstTransaction) {
+                    pausedFirstTransaction = true;
+                    markFirstReadObserved();
+                    await firstTransactionGate;
+                  }
+                  return result;
+                };
+              },
+            });
+          },
+        });
+        const proxiedTx = new Proxy(tx, {
+          get(target, property, receiver) {
+            if (property === "query") return wrappedQuery;
+            return Reflect.get(target, property, receiver);
+          },
+        });
+        return callback(proxiedTx);
+      });
+    }) as typeof database.transaction;
+
+    try {
+      const firstPromise = markNotificationReadState(database, "unread-review", true, "first@example.fi");
+      await firstReadObserved;
+
+      const competitorPromise = markNotificationReadState(competitor, "unread-review", false, "second@example.fi");
+      await expect(competitorPromise).rejects.toThrow(/database is locked/i);
+
+      releaseFirst();
+      const first = await firstPromise;
+      expect(first.readAt).not.toBeNull();
+
+      const second = await markNotificationReadState(retryConnection, "unread-review", false, "second@example.fi");
+      expect(second.readAt).toBeNull();
+
+      const row = await database.query.notifications.findFirst({ where: eq(notifications.id, "unread-review") });
+      expect(row?.readAt).toBeNull();
+      const events = await database.select().from(auditEntries);
+      const readEvent = events.find((event) => event.action === "notification.marked_read");
+      const unreadEvent = events.find((event) => event.action === "notification.marked_unread");
+      expect(JSON.parse(readEvent?.detailsJson ?? "{}")).toEqual({ before: { readAt: null }, after: { readAt: first.readAt } });
+      expect(JSON.parse(unreadEvent?.detailsJson ?? "{}")).toEqual({ before: { readAt: first.readAt }, after: { readAt: null } });
+    } finally {
+      releaseFirst();
+      database.transaction = originalTransaction;
+      competitorClient.close();
+      retryClient.close();
     }
   });
 
