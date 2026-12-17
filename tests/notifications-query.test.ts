@@ -19,7 +19,7 @@ function jsonResponse(body: unknown, init?: ResponseInit) {
   });
 }
 
-function inbox(id: string, page = 1): InboxData {
+function inbox(id: string, page = 1, unreadCount = 1): InboxData {
   return {
     items: [{
       id,
@@ -36,8 +36,8 @@ function inbox(id: string, page = 1): InboxData {
     page,
     pageSize: 20,
     total: 1,
-    unreadCount: 1,
-    matchingUnreadCount: 1,
+    unreadCount,
+    matchingUnreadCount: unreadCount,
     categories: ["NEW_ORDER"],
   };
 }
@@ -45,6 +45,7 @@ function inbox(id: string, page = 1): InboxData {
 function createHarness() {
   const guard = createNotificationsRequestGuard();
   const events: string[] = [];
+  const publishedCounts: number[] = [];
   const load = (filters: InboxFilters, page = 1) => {
     const request = guard.begin();
     return loadNotificationsInbox({
@@ -53,11 +54,14 @@ function createHarness() {
       signal: request.signal,
       isCurrentRequest: request.isCurrentRequest,
       onLoadingChange: (loading) => events.push(`loading:${loading}`),
-      onSuccess: (data) => events.push(`success:${data.items[0]?.id ?? "empty"}`),
+      onSuccess: (data) => {
+        events.push(`success:${data.items[0]?.id ?? "empty"}`);
+        publishedCounts.push(data.unreadCount);
+      },
       onError: (message) => events.push(`error:${message}`),
     });
   };
-  return { guard, events, load };
+  return { guard, events, load, publishedCounts };
 }
 
 function deferredResponse() {
@@ -169,7 +173,7 @@ describe("notification inbox request loading", () => {
       .mockImplementationOnce(() => older.promise)
       .mockImplementationOnce(() => refreshed.promise);
     vi.stubGlobal("fetch", fetchMock);
-    const { events, load } = createHarness();
+    const { events, load, publishedCounts } = createHarness();
     const filters: InboxFilters = { state: "UNREAD", query: "refund" };
 
     const oldLoad = load(filters);
@@ -178,12 +182,13 @@ describe("notification inbox request loading", () => {
     expect(fetchMock.mock.calls[0][0]).toBe("/api/admin/notifications?state=UNREAD&q=refund");
     expect(fetchMock.mock.calls[1][0]).toBe("/api/admin/notifications?state=UNREAD&q=refund");
 
-    refreshed.resolve(jsonResponse({ data: inbox("after-mutation") }));
+    refreshed.resolve(jsonResponse({ data: inbox("after-mutation", 1, 0) }));
     await refreshLoad;
     older.resolve(jsonResponse({ data: inbox("before-mutation") }));
     await oldLoad;
 
     expect(events).toEqual(["loading:true", "loading:true", "success:after-mutation", "loading:false"]);
+    expect(publishedCounts).toEqual([0]);
   });
 
   it("reports current failures and clears loading for the latest request", async () => {
