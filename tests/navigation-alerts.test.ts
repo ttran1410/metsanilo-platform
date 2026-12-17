@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  clearNavigationReadErrorQuery,
   createNavigationAlertsController,
   loadNavigationAlerts,
   markNavigationAlertsRead,
@@ -126,6 +127,26 @@ describe("navigation alert read mutations", () => {
 });
 
 describe("navigation alert controller", () => {
+  it("clears a navigation read error after individual and bulk recovery", async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(jsonResponse({ data: { ...alert, readAt: "2026-09-01T08:00:00.000Z" } }))
+      .mockResolvedValueOnce(jsonResponse({ data: [] }))
+      .mockResolvedValueOnce(jsonResponse({ data: { count: 1 } }))
+      .mockResolvedValueOnce(jsonResponse({ data: [] }));
+    vi.stubGlobal("fetch", fetchMock);
+    const controller = createNavigationAlertsController();
+
+    expect(await controller.markRead(alert.id)).toBe(true);
+    expect(clearNavigationReadErrorQuery("notificationReadError=notification-1&view=orders", "notification-1"))
+      .toBe("view=orders");
+    expect(clearNavigationReadErrorQuery("notificationReadError=notification-1&view=orders", "notification-2"))
+      .toBeNull();
+
+    expect(await controller.markRead()).toBe(true);
+    expect(clearNavigationReadErrorQuery("notificationReadError=notification-1&view=orders"))
+      .toBe("view=orders");
+  });
+
   it("marks an alert read before navigating to its order", async () => {
     const orderAlert = {
       ...alert,

@@ -30,7 +30,7 @@ import {
 } from "lucide-react";
 import { useAdminDialogFocus } from "./presentation";
 import { SignOutButton } from "./sign-out-button";
-import { createNavigationAlertsController, type TeamAlert } from "./navigation-alerts";
+import { clearNavigationReadErrorQuery, createNavigationAlertsController, type TeamAlert } from "./navigation-alerts";
 
 type NavItem = { id: string; label: string; group: string; href?: string; enabled: boolean };
 type OrderResult = { id: string; publicReference: string; customerName: string; mobile: string | null; status: string };
@@ -127,14 +127,21 @@ export function AdminNavigation({ role, displayName, email, items }: { role: Rol
   }
 
   async function markAlertsRead(id?: string) {
-    await alertsController.markRead(id, refreshBadges);
+    const updated = await alertsController.markRead(id, refreshBadges);
+    if (updated) clearNavigationReadError(id);
+  }
+
+  function clearNavigationReadError(notificationId?: string) {
+    const queryString = clearNavigationReadErrorQuery(searchParams.toString(), notificationId);
+    if (queryString === null) return;
+    router.replace(`${pathname}${queryString ? `?${queryString}` : ""}`, { scroll: false });
   }
 
   async function retryAlerts() {
     if (!alertsError) return;
     if (alertsError.action === "load") await alertsController.load();
-    else if (alertsError.action === "read") await alertsController.markRead(alertsError.id, refreshBadges);
-    else await alertsController.markRead(undefined, refreshBadges);
+    else if (alertsError.action === "read") await markAlertsRead(alertsError.id);
+    else await markAlertsRead();
   }
 
   async function retryNavigationRead() {
@@ -145,10 +152,7 @@ export function AdminNavigation({ role, displayName, email, items }: { role: Rol
       alertsController.clearReadError(navigationReadFailureId);
       return;
     }
-    const params = new URLSearchParams(searchParams.toString());
-    params.delete("notificationReadError");
-    const queryString = params.toString();
-    router.replace(`${pathname}${queryString ? `?${queryString}` : ""}`, { scroll: false });
+    clearNavigationReadError(navigationReadFailureId);
   }
 
   function openAlertOrder(alert: TeamAlert) {
@@ -216,7 +220,7 @@ export function AdminNavigation({ role, displayName, email, items }: { role: Rol
   const triageLabel = summaryStatus === "loading" ? "Orders needing attention: loading count" : summaryStatus === "error" ? "Orders needing attention: count unavailable" : `${triageCount} orders needing attention`;
 
   return <header className={`admin-shell-header${collapsed ? " rail-collapsed" : ""}`} data-collapsed={collapsed || undefined}>
-    {!alertsOpen && !searchParams.get("notificationReadError") && alertsError && <div className="admin-alerts-error" role="status"><p>{alertsError.message}{alertsError.action === "read" ? " Its read state could not be confirmed." : ""}</p><button type="button" onClick={() => void retryAlerts()}>Retry</button></div>}
+    {!alertsOpen && !searchParams.get("notificationReadError") && alertsError && <div className="admin-alerts-error" role="status"><p>{alertsError.message}{alertsError.action === "read" ? " Its read state could not be confirmed." : ""}</p><button type="button" onClick={() => void retryAlerts()}>{alertsError.action === "mark-all" ? "Retry marking all unread as read" : "Retry"}</button></div>}
     {searchParams.get("notificationReadError") && <div className="admin-alerts-error" role="status"><p>The order is open, but the notification’s read state could not be confirmed. Retry to mark it as read.</p><button type="button" onClick={() => void retryNavigationRead()}>Retry</button></div>}
     <div className="admin-shell-brand">
       <Link className="admin-brand" href="/admin" aria-label="Metsänilo operations home"><span className="admin-brand-mark" aria-hidden="true"><i /><i /><i /></span><span><strong>Metsänilo</strong><small>Operations</small></span></Link>
@@ -290,7 +294,7 @@ export function AdminNavigation({ role, displayName, email, items }: { role: Rol
 
     {alertsOpen && <div className="admin-command-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setAlertsOpen(false); }}><section ref={alertsDialogRef} className="admin-shortcut-help admin-alerts-dialog" role="dialog" aria-modal="true" aria-labelledby="admin-alerts-title">
       <div className="section-inline-heading"><div><p className="eyebrow">Operations inbox</p><h2 id="admin-alerts-title">Recent unread</h2></div><button type="button" onClick={() => setAlertsOpen(false)} aria-label="Close notifications"><X aria-hidden="true" /></button></div>
-      {alertsError && <div role="alert" className="admin-alerts-error"><p>{alertsError.message}</p><button type="button" onClick={() => void retryAlerts()}>Retry</button></div>}
+      {alertsError && <div role="alert" className="admin-alerts-error"><p>{alertsError.message}</p><button type="button" onClick={() => void retryAlerts()}>{alertsError.action === "mark-all" ? "Retry marking all unread as read" : "Retry"}</button></div>}
       {(alertsStatus === "idle" || alertsStatus === "loading") && alerts.length === 0
         ? <p className="muted" role="status">Loading alerts…</p>
         : alerts.length === 0

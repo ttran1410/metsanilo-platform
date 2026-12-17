@@ -46,6 +46,15 @@ export type NavigationAlertsError =
   | { action: "load"; message: string }
   | { action: "read"; id: string; message: string }
   | { action: "mark-all"; message: string };
+
+export function clearNavigationReadErrorQuery(search: string, notificationId?: string) {
+  const params = new URLSearchParams(search);
+  const failedNotificationId = params.get("notificationReadError");
+  if (!failedNotificationId || (notificationId && failedNotificationId !== notificationId)) return null;
+  params.delete("notificationReadError");
+  return params.toString();
+}
+
 export type NavigationAlertsState = {
   alerts: TeamAlert[];
   status: NavigationAlertsStatus;
