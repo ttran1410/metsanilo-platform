@@ -2,7 +2,8 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
-import { eq } from "drizzle-orm";
+import { createClient } from "@libsql/client";
+import { eq, sql } from "drizzle-orm";
 import { migrate } from "drizzle-orm/libsql/migrator";
 import { createDatabaseConnection, resetDatabaseForTests, type Database } from "@/db/client";
 import { NextRequest } from "next/server";
@@ -17,12 +18,13 @@ import { resetEnvForTests } from "@/lib/env";
 
 const directory = mkdtempSync(join(tmpdir(), "metsanilo-notifications-test-"));
 let database: Database;
+let databaseUrl = "";
 let closeDatabase: () => void = () => {};
 let testNumber = 0;
 
 beforeEach(async () => {
   testNumber += 1;
-  const databaseUrl = `file:${join(directory, `test-${testNumber}.db`)}`;
+  databaseUrl = `file:${join(directory, `test-${testNumber}.db`)}`;
   process.env.TURSO_DATABASE_URL = databaseUrl;
   process.env.SHOP_ID = "shop-main";
   resetEnvForTests();
@@ -222,13 +224,157 @@ describe("notification inbox domain", () => {
   });
 
   it("marks one notification read or unread and audits both changes", async () => {
-    await markNotificationReadState(database, "unread-review", true, "manager@example.fi");
-    await markNotificationReadState(database, "unread-review", false, "manager@example.fi");
+    const markedRead = await markNotificationReadState(database, "unread-review", true, "manager@example.fi");
+    const markedUnread = await markNotificationReadState(database, "unread-review", false, "manager@example.fi");
 
     const row = await database.query.notifications.findFirst({ where: eq(notifications.id, "unread-review") });
     const events = await database.select().from(auditEntries);
     expect(row?.readAt).toBeNull();
+    expect(markedRead.readAt).not.toBeNull();
+    expect(markedUnread.readAt).toBeNull();
     expect(events.map((event) => event.action)).toEqual(expect.arrayContaining(["notification.marked_read", "notification.marked_unread"]));
+    const readEvent = events.find((event) => event.action === "notification.marked_read");
+    const unreadEvent = events.find((event) => event.action === "notification.marked_unread");
+    expect(JSON.parse(readEvent?.detailsJson ?? "{}")).toEqual({ before: { readAt: null }, after: { readAt: markedRead.readAt } });
+    expect(JSON.parse(unreadEvent?.detailsJson ?? "{}")).toEqual({ before: { readAt: markedRead.readAt }, after: { readAt: null } });
+  });
+
+  it("treats repeated read-state mutations as no-ops without rewriting readAt or auditing", async () => {
+    const firstRead = await markNotificationReadState(database, "unread-review", true, "manager@example.fi");
+    const auditsAfterRead = await database.select().from(auditEntries);
+
+    const repeatedRead = await markNotificationReadState(database, "unread-review", true, "manager@example.fi");
+    expect(repeatedRead.readAt).toBe(firstRead.readAt);
+    expect(await database.select().from(auditEntries)).toEqual(auditsAfterRead);
+
+    const repeatedUnread = await markNotificationReadState(database, "unread-overdue", false, "manager@example.fi");
+    expect(repeatedUnread.readAt).toBeNull();
+    expect(await database.select().from(auditEntries)).toEqual(auditsAfterRead);
+  });
+
+  it("rejects a stale read-state mutation after a concurrent change without writing state or audit", async () => {
+    const originalTransaction = database.transaction.bind(database);
+    let injectedConcurrentChange = false;
+    database.transaction = (async (callback: (tx: Parameters<Parameters<Database["transaction"]>[0]>[0]) => Promise<unknown>) => {
+      return originalTransaction(async (tx) => {
+        const notificationsQuery = tx.query.notifications;
+        const wrappedQuery = new Proxy(tx.query, {
+          get(target, property, receiver) {
+            if (property !== "notifications") return Reflect.get(target, property, receiver);
+            return new Proxy(notificationsQuery, {
+              get(queryTarget, queryProperty, queryReceiver) {
+                if (queryProperty !== "findFirst") return Reflect.get(queryTarget, queryProperty, queryReceiver);
+                return async (...args: unknown[]) => {
+                  const result = await (queryTarget.findFirst as (...values: unknown[]) => Promise<unknown>)(...args);
+                  if (!injectedConcurrentChange) {
+                    injectedConcurrentChange = true;
+                    await tx.run(sql`UPDATE notifications SET read_at = '2026-12-17T00:00:00.000Z' WHERE id = 'unread-review'`);
+                  }
+                  return result;
+                };
+              },
+            });
+          },
+        });
+        const proxiedTx = new Proxy(tx, {
+          get(target, property, receiver) {
+            if (property === "query") return wrappedQuery;
+            return Reflect.get(target, property, receiver);
+          },
+        });
+        return callback(proxiedTx);
+      });
+    }) as typeof database.transaction;
+
+    try {
+      const auditsBefore = await database.select().from(auditEntries);
+      await expect(markNotificationReadState(database, "unread-review", true, "manager@example.fi")).rejects.toMatchObject({
+        code: "CONFLICT",
+        status: 409,
+      });
+      expect(injectedConcurrentChange).toBe(true);
+      const row = await database.query.notifications.findFirst({ where: eq(notifications.id, "unread-review") });
+      expect(row?.readAt).toBeNull();
+      expect(await database.select().from(auditEntries)).toEqual(auditsBefore);
+    } finally {
+      database.transaction = originalTransaction;
+    }
+  });
+
+  it("rolls back single-notification read and unread changes when audit insertion fails", async () => {
+    const faultClient = createClient({ url: databaseUrl });
+    const createAuditFailureTrigger = () => faultClient.execute(`CREATE TRIGGER fail_notification_audit BEFORE INSERT ON audit_entries
+      WHEN NEW.entity_type = 'notification' AND NEW.action IN ('notification.marked_read', 'notification.marked_unread')
+      BEGIN SELECT RAISE(ABORT, 'notification audit failure'); END`);
+    try {
+      await createAuditFailureTrigger();
+      const before = await database.query.notifications.findFirst({ where: eq(notifications.id, "unread-review") });
+      const auditsBefore = await database.select().from(auditEntries);
+
+      await expect(markNotificationReadState(database, "unread-review", true, "manager@example.fi")).rejects.toThrow();
+      expect(await database.query.notifications.findFirst({ where: eq(notifications.id, "unread-review") })).toEqual(before);
+      expect(await database.select().from(auditEntries)).toEqual(auditsBefore);
+
+      await faultClient.execute("DROP TRIGGER fail_notification_audit");
+      await markNotificationReadState(database, "unread-review", true, "manager@example.fi");
+      const readRow = await database.query.notifications.findFirst({ where: eq(notifications.id, "unread-review") });
+      expect(readRow?.readAt).not.toBeNull();
+
+      await createAuditFailureTrigger();
+      const auditsBeforeUnread = await database.select().from(auditEntries);
+      await expect(markNotificationReadState(database, "unread-review", false, "manager@example.fi")).rejects.toThrow();
+      expect(await database.query.notifications.findFirst({ where: eq(notifications.id, "unread-review") })).toEqual(readRow);
+      expect(await database.select().from(auditEntries)).toEqual(auditsBeforeUnread);
+    } finally {
+      await faultClient.close();
+    }
+  });
+
+  it("rolls back filtered mark-read when audit insertion fails", async () => {
+    const faultClient = createClient({ url: databaseUrl });
+    try {
+      await faultClient.execute(`CREATE TRIGGER fail_filtered_notification_audit BEFORE INSERT ON audit_entries
+        WHEN NEW.action = 'notification.filtered_set_marked_read'
+        BEGIN SELECT RAISE(ABORT, 'filtered notification audit failure'); END`);
+      const rowsBefore = await database.select().from(notifications);
+      const auditsBefore = await database.select().from(auditEntries);
+
+      await expect(markFilteredNotificationsRead(database, { state: "UNREAD", category: "READY_REVIEW" }, "staff@example.fi")).rejects.toThrow();
+      expect(await database.select().from(notifications)).toEqual(rowsBefore);
+      expect(await database.select().from(auditEntries)).toEqual(auditsBefore);
+    } finally {
+      await faultClient.close();
+    }
+  });
+
+  it("returns NOT_FOUND for missing and foreign-shop notification ids without writing state or audit", async () => {
+    const auditsBefore = await database.select().from(auditEntries);
+
+    await expect(markNotificationReadState(database, "missing-id", true, "manager@example.fi")).rejects.toMatchObject({
+      code: "NOT_FOUND",
+      status: 404,
+    });
+    await expect(markNotificationReadState(database, "other-shop", true, "manager@example.fi")).rejects.toMatchObject({
+      code: "NOT_FOUND",
+      status: 404,
+    });
+
+    const foreign = await database.query.notifications.findFirst({ where: eq(notifications.id, "other-shop") });
+    expect(foreign?.readAt).toBeNull();
+    expect(await database.select().from(auditEntries)).toEqual(auditsBefore);
+
+    const authenticated = await provisionAuthenticatedTestUser(database, {
+      shopId: "shop-main", email: "notification-isolation@example.com", password: "Notification-test-123!", role: "ADMIN",
+    });
+    const response = await markRead(
+      new NextRequest("http://localhost/api/admin/notifications/other-shop/read", {
+        method: "POST", headers: { cookie: authenticated.headers.get("cookie")! },
+      }),
+      { params: Promise.resolve({ id: "other-shop" }) },
+    );
+    expect(response.status).toBe(404);
+    expect(await response.json()).toMatchObject({ code: "NOT_FOUND" });
+    expect((await database.query.notifications.findFirst({ where: eq(notifications.id, "other-shop") }))?.readAt).toBeNull();
   });
 
   it("marks only the filtered unread set and records one audit summary", async () => {

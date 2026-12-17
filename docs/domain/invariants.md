@@ -1,5 +1,5 @@
 ---
-last_updated: 2026-12-16
+last_updated: 2026-12-17
 document_type: reference
 ---
 
@@ -74,6 +74,8 @@ Public rating summaries count only approved reviews. With no approved reviews, t
 ## Notifications
 
 Notification history is retained independently of linked orders. For users with `orders.read`, a notification whose linked order is no longer present in the active shop remains in All history, but is excluded from Unread/Read views, active unread counts, Recent unread, and bulk mark-read actions. The inbox presents it as historical and offers no read-state or related-order action. When the actor lacks `orders.read`, linked-order availability remains unknown and must not be resolved or exposed.
+
+Single-notification read-state changes read the shop-scoped row, update read state, and insert the audit entry in one transaction; an audit failure leaves the notification unchanged, and audit before/after values come from the locked current row. Marking an item already in the requested state is a no-op that preserves `readAt` and writes no audit entry. A concurrent state change that invalidates the expected precondition returns `409 CONFLICT` and writes no audit entry. Bulk mark-read selects matching unread rows, updates only still-unread rows, and writes its summary audit in the same transaction; no matching rows is a zero-count no-op without an audit.
 
 ## Authorization and audit
 

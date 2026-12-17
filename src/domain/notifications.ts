@@ -5,6 +5,8 @@ import { auditEntries, notifications, orders } from "@/db/schema";
 import { DomainError } from "./errors";
 import { env } from "@/lib/env";
 
+type NotificationDatabase = Database | Parameters<Parameters<Database["transaction"]>[0]>[0];
+
 export type NotificationStateFilter = "ALL" | "UNREAD" | "READ";
 export type NotificationSeverity = "HIGH" | "STANDARD" | "INFO";
 export type RelatedOrderState = "AVAILABLE" | "UNAVAILABLE" | "UNKNOWN" | null;
@@ -35,7 +37,7 @@ export function getNotificationDeepLink(
 }
 
 async function withNotificationLinks<T extends { category: string; orderId: string | null }>(
-  database: Database,
+  database: NotificationDatabase,
   rows: T[],
   canReadOrders: boolean,
 ) {
@@ -65,7 +67,7 @@ async function withNotificationLinks<T extends { category: string; orderId: stri
 }
 
 function notificationConditions(
-  database: Database,
+  database: NotificationDatabase,
   filters: NotificationFilters = {},
   options: { excludeUnavailableOrders?: boolean } = {},
 ) {
@@ -136,44 +138,56 @@ export async function listNotifications(
 
 export async function markNotificationReadState(database: Database, id: string, read: boolean, actor: string, canReadOrders = false) {
   const shopId = env().SHOP_ID;
-  const current = await database.query.notifications.findFirst({
-    where: and(eq(notifications.id, id), eq(notifications.shopId, shopId)),
+  return database.transaction(async (tx) => {
+    const current = await tx.query.notifications.findFirst({
+      where: and(eq(notifications.id, id), eq(notifications.shopId, shopId)),
+    });
+    if (!current) throw new DomainError("NOT_FOUND", "Notification not found", 404);
+    const currentReadAt = current.readAt;
+    if (read ? currentReadAt !== null : currentReadAt === null) {
+      const [notification] = await withNotificationLinks(tx, [current], canReadOrders);
+      return notification;
+    }
+    const readAt = read ? new Date().toISOString() : null;
+    const stateCondition: SQL = read ? isNull(notifications.readAt) : eq(notifications.readAt, currentReadAt!);
+    const [updated] = await tx
+      .update(notifications)
+      .set({ readAt })
+      .where(and(eq(notifications.id, id), eq(notifications.shopId, shopId), stateCondition))
+      .returning();
+    if (!updated) throw new DomainError("CONFLICT", "Notification changed concurrently", 409);
+    await tx.insert(auditEntries).values({
+      id: randomUUID(),
+      shopId,
+      actor,
+      action: read ? "notification.marked_read" : "notification.marked_unread",
+      entityType: "notification",
+      entityId: id,
+      detailsJson: JSON.stringify({ before: { readAt: currentReadAt }, after: { readAt } }),
+      createdAt: new Date().toISOString(),
+    });
+    const [notification] = await withNotificationLinks(tx, [updated], canReadOrders);
+    return notification;
   });
-  if (!current) throw new DomainError("NOT_FOUND", "Notification not found", 404);
-  const readAt = read ? new Date().toISOString() : null;
-  const [updated] = await database
-    .update(notifications)
-    .set({ readAt })
-    .where(and(eq(notifications.id, id), eq(notifications.shopId, shopId)))
-    .returning();
-  await database.insert(auditEntries).values({
-    id: randomUUID(),
-    shopId,
-    actor,
-    action: read ? "notification.marked_read" : "notification.marked_unread",
-    entityType: "notification",
-    entityId: id,
-    detailsJson: JSON.stringify({ before: { readAt: current.readAt }, after: { readAt } }),
-    createdAt: new Date().toISOString(),
-  });
-  const [notification] = await withNotificationLinks(database, [updated], canReadOrders);
-  return notification;
 }
 
 export async function markFilteredNotificationsRead(database: Database, filters: NotificationFilters, actor: string, canReadOrders = false) {
   const shopId = env().SHOP_ID;
-  const rows = await database
-    .select({ id: notifications.id })
-    .from(notifications)
-    .where(and(...notificationConditions(database, filters, { excludeUnavailableOrders: canReadOrders }), isNull(notifications.readAt)));
-  if (!rows.length) return { count: 0 };
-  const ids = rows.map((row) => row.id);
-  const readAt = new Date().toISOString();
-  await database.transaction(async (tx) => {
-    await tx
+  return database.transaction(async (tx) => {
+    const rows = await tx
+      .select({ id: notifications.id })
+      .from(notifications)
+      .where(and(...notificationConditions(tx, filters, { excludeUnavailableOrders: canReadOrders }), isNull(notifications.readAt)));
+    if (!rows.length) return { count: 0 };
+    const ids = rows.map((row) => row.id);
+    const readAt = new Date().toISOString();
+    const result = await tx
       .update(notifications)
       .set({ readAt })
-      .where(and(eq(notifications.shopId, shopId), inArray(notifications.id, ids)));
+      .where(and(eq(notifications.shopId, shopId), inArray(notifications.id, ids), isNull(notifications.readAt)))
+      .run();
+    const count = Number(result.rowsAffected);
+    if (count === 0) return { count: 0 };
     await tx.insert(auditEntries).values({
       id: randomUUID(),
       shopId,
@@ -181,9 +195,9 @@ export async function markFilteredNotificationsRead(database: Database, filters:
       action: "notification.filtered_set_marked_read",
       entityType: "notification",
       entityId: "filtered-set",
-      detailsJson: JSON.stringify({ count: ids.length, filters }),
+      detailsJson: JSON.stringify({ count, filters }),
       createdAt: readAt,
     });
+    return { count };
   });
-  return { count: ids.length };
 }
