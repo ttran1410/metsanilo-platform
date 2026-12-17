@@ -6,20 +6,62 @@ describe("product list query state", () => {
     expect(resolveProductListState("new-query", {
       key: "previous-query",
       status: "ready",
+      loadedQueryKey: "previous-query",
     }, ["previous product"])).toEqual({
       status: "loading",
       products: [],
+      stale: false,
     });
   });
 
-  it("keeps previous rows hidden when the current query fails", () => {
+  it("hides rows from a previous query once the new query result exists", () => {
+    expect(resolveProductListState("new-query", {
+      key: "new-query",
+      status: "loading",
+      loadedQueryKey: "previous-query",
+    }, ["previous product"])).toEqual({
+      status: "loading",
+      products: [],
+      stale: false,
+    });
+  });
+
+  it("keeps the last loaded rows as stale while the same query refreshes", () => {
+    expect(resolveProductListState("current-query", {
+      key: "current-query",
+      status: "loading",
+      loadedQueryKey: "current-query",
+    }, ["current product"])).toEqual({
+      status: "loading",
+      products: ["current product"],
+      stale: true,
+    });
+  });
+
+  it("keeps the last loaded rows as stale when the same query fails", () => {
     expect(resolveProductListState("current-query", {
       key: "current-query",
       status: "error",
+      loadedQueryKey: "current-query",
       error: "Request failed",
-    }, ["previous product"])).toEqual({
+    }, ["current product"])).toEqual({
+      status: "error",
+      products: ["current product"],
+      stale: true,
+      error: "Request failed",
+    });
+  });
+
+  it("reports unavailable without stale rows when the first request fails", () => {
+    expect(resolveProductListState("current-query", {
+      key: "current-query",
+      status: "error",
+      loadedQueryKey: null,
+      error: "Request failed",
+    }, [])).toEqual({
       status: "error",
       products: [],
+      stale: false,
       error: "Request failed",
     });
   });
@@ -29,9 +71,11 @@ describe("product list query state", () => {
     expect(resolveProductListState("current-query", {
       key: "current-query",
       status: "ready",
+      loadedQueryKey: "current-query",
     }, products)).toEqual({
       status: "ready",
       products,
+      stale: false,
     });
   });
 });
