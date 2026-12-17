@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AlertTriangle, ArrowLeft, Bell, CheckCheck, Circle, CircleCheck, Clock3, ExternalLink, Inbox, Info, Search } from "lucide-react";
+import { NOTIFICATION_FILTER_LIMITS } from "@/domain/notification-filter-limits";
 import type { NotificationSeverity } from "@/domain/notifications";
 import { AdminConfirmDialog, AdminNotice, AdminPageHeader } from "../presentation";
 import {
@@ -148,7 +149,13 @@ export function NotificationsWorkspace({
 
   function submitSearch(event: FormEvent) {
     event.preventDefault();
-    void load({ ...filters, query: queryInput.trim() || undefined });
+    const query = queryInput.trim();
+    if (query.length > NOTIFICATION_FILTER_LIMITS.maxQueryLength) {
+      setTone("error");
+      setMessage(`Search is limited to ${NOTIFICATION_FILTER_LIMITS.maxQueryLength} characters.`);
+      return;
+    }
+    void load({ ...filters, query: query || undefined });
   }
 
   function setItemPending(itemId: string, pending: boolean) {
@@ -244,7 +251,7 @@ export function NotificationsWorkspace({
         </div>
         <form className="notification-search" onSubmit={submitSearch}>
           <Search aria-hidden="true" />
-          <input value={queryInput} onChange={(event) => setQueryInput(event.target.value)} placeholder="Search notification history" aria-label="Search notification history" />
+          <input value={queryInput} maxLength={NOTIFICATION_FILTER_LIMITS.maxQueryLength} onChange={(event) => setQueryInput(event.target.value)} placeholder="Search notification history" aria-label="Search notification history" />
         </form>
         <label><span>Category</span><select value={filters.category ?? "ALL"} onChange={(event) => void load({ ...filters, category: event.target.value === "ALL" ? undefined : event.target.value })}><option value="ALL">All categories</option>{data.categories.map((category) => <option value={category} key={category}>{labelCategory(category)}</option>)}</select></label>
         <label><span>Severity</span><select value={filters.severity ?? ""} onChange={(event) => void load({ ...filters, severity: event.target.value ? event.target.value as NotificationSeverity : undefined })}><option value="">All severities</option><option value="HIGH">High</option><option value="STANDARD">Standard</option><option value="INFO">Info</option></select></label>

@@ -4,18 +4,13 @@ import type { Database } from "@/db/client";
 import { auditEntries, notifications, orders } from "@/db/schema";
 import { DomainError } from "./errors";
 import { env } from "@/lib/env";
+import { parseNotificationFilters, type NotificationFilters, type NotificationSeverity } from "./notification-filters";
+
+export type { NotificationFilters, NotificationSeverity, NotificationStateFilter } from "./notification-filters";
 
 type NotificationDatabase = Database | Parameters<Parameters<Database["transaction"]>[0]>[0];
 
-export type NotificationStateFilter = "ALL" | "UNREAD" | "READ";
-export type NotificationSeverity = "HIGH" | "STANDARD" | "INFO";
 export type RelatedOrderState = "AVAILABLE" | "UNAVAILABLE" | "UNKNOWN" | null;
-export type NotificationFilters = {
-  state?: NotificationStateFilter;
-  category?: string;
-  severity?: NotificationSeverity;
-  query?: string;
-};
 
 const HIGH_CATEGORIES = ["NEW_ORDER_OVERDUE", "READY_REVIEW"];
 const STANDARD_CATEGORIES = ["NEW_ORDER"];
@@ -108,11 +103,12 @@ export async function listNotifications(
   input: NotificationFilters & { page?: number; pageSize?: number } = {},
   options: { canReadOrders?: boolean } = {},
 ) {
+  const filters = parseNotificationFilters(input);
   const requestedPage = Math.max(1, Number.isFinite(input.page) ? Math.floor(input.page!) : 1);
   const pageSize = Math.max(1, Math.min(50, Number.isFinite(input.pageSize) ? Math.floor(input.pageSize!) : 20));
   const canReadOrders = options.canReadOrders ?? false;
-  const shouldExcludeUnavailable = canReadOrders && (input.state === "UNREAD" || input.state === "READ");
-  const conditions = notificationConditions(database, input, { excludeUnavailableOrders: shouldExcludeUnavailable });
+  const shouldExcludeUnavailable = canReadOrders && (filters.state === "UNREAD" || filters.state === "READ");
+  const conditions = notificationConditions(database, filters, { excludeUnavailableOrders: shouldExcludeUnavailable });
   const selectPage = (targetPage: number) => database
     .select()
     .from(notifications)
@@ -124,7 +120,7 @@ export async function listNotifications(
     selectPage(requestedPage),
     database.select({ count: count() }).from(notifications).where(and(...conditions)),
     countUnreadNotifications(database, canReadOrders),
-    database.select({ count: count() }).from(notifications).where(and(...notificationConditions(database, { ...input, state: "UNREAD" }, { excludeUnavailableOrders: canReadOrders }))),
+    database.select({ count: count() }).from(notifications).where(and(...notificationConditions(database, { ...filters, state: "UNREAD" }, { excludeUnavailableOrders: canReadOrders }))),
     database.selectDistinct({ category: notifications.category }).from(notifications).where(eq(notifications.shopId, env().SHOP_ID)).orderBy(notifications.category),
   ]);
   const total = Number(totalRows[0]?.count ?? 0);
@@ -179,11 +175,12 @@ export async function markNotificationReadState(database: Database, id: string, 
 
 export async function markFilteredNotificationsRead(database: Database, filters: NotificationFilters, actor: string, canReadOrders = false) {
   const shopId = env().SHOP_ID;
+  const normalizedFilters = parseNotificationFilters(filters);
   return database.transaction(async (tx) => {
     const rows = await tx
       .select({ id: notifications.id })
       .from(notifications)
-      .where(and(...notificationConditions(tx, filters, { excludeUnavailableOrders: canReadOrders }), isNull(notifications.readAt)));
+      .where(and(...notificationConditions(tx, normalizedFilters, { excludeUnavailableOrders: canReadOrders }), isNull(notifications.readAt)));
     if (!rows.length) return { count: 0 };
     const ids = rows.map((row) => row.id);
     const readAt = new Date().toISOString();
@@ -201,7 +198,7 @@ export async function markFilteredNotificationsRead(database: Database, filters:
       action: "notification.filtered_set_marked_read",
       entityType: "notification",
       entityId: "filtered-set",
-      detailsJson: JSON.stringify({ count, filters }),
+      detailsJson: JSON.stringify({ count, filters: normalizedFilters }),
       createdAt: readAt,
     });
     return { count };

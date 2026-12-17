@@ -54,4 +54,10 @@ describe("notification history actions", () => {
     expect(html).toContain("Mark read");
     expect(html).toContain("Open related record");
   });
+
+  it("limits the notification search input to the shared query boundary", () => {
+    const html = renderWorkspace("AVAILABLE");
+
+    expect(html).toMatch(/<input\b[^>]*\bmaxlength="120"/i);
+  });
 });

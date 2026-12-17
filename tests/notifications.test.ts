@@ -11,9 +11,10 @@ import { NextRequest } from "next/server";
 import { provisionAuthenticatedTestUser } from "./auth-fixture";
 import { POST as markRead } from "@/app/api/admin/notifications/[id]/read/route";
 import { POST as markUnread } from "@/app/api/admin/notifications/[id]/unread/route";
-import { GET as getNotifications } from "@/app/api/admin/notifications/route";
+import { GET as getNotifications, POST as postNotificationAction } from "@/app/api/admin/notifications/route";
 import * as schema from "@/db/schema";
 import { auditEntries, notifications, orders, packages, products, shops, userPermissions } from "@/db/schema";
+import { NOTIFICATION_FILTER_LIMITS } from "@/domain/notification-filter-limits";
 import { listNotifications, markFilteredNotificationsRead, markNotificationReadState } from "@/domain/notifications";
 import { getAdminNavigationSummary } from "@/domain/admin-navigation-actions";
 import { resetEnvForTests } from "@/lib/env";
@@ -223,6 +224,127 @@ describe("notification inbox domain", () => {
     expect(review.items.map((item) => item.id)).toEqual(["unread-review"]);
     expect(high.items.map((item) => item.id)).toEqual(["unread-overdue", "unread-review"]);
     expect(search.items.map((item) => item.id)).toEqual(["unread-review"]);
+  });
+
+  it("normalizes and bounds notification filters consistently across domain list and bulk reads", async () => {
+    const category = "C".repeat(NOTIFICATION_FILTER_LIMITS.maxCategoryLength);
+    const query = "Q".repeat(NOTIFICATION_FILTER_LIMITS.maxQueryLength);
+    await database.insert(notifications).values({
+      id: "filter-boundary",
+      shopId: "shop-main",
+      eventKey: "filter-boundary",
+      category,
+      title: query,
+      body: "Boundary filter target",
+      readAt: null,
+      createdAt: "2026-08-24T12:00:00.000Z",
+    });
+
+    const listed = await listNotifications(database, {
+      state: "UNREAD",
+      category: `  ${category}  `,
+      query: `  ${query}  `,
+    });
+    expect(listed.items.map((item) => item.id)).toEqual(["filter-boundary"]);
+
+    const marked = await markFilteredNotificationsRead(database, {
+      state: "UNREAD",
+      category: `  ${category}  `,
+      query: `  ${query}  `,
+    }, "staff@example.fi");
+    expect(marked.count).toBe(1);
+    const audit = await database.query.auditEntries.findFirst({ where: eq(auditEntries.action, "notification.filtered_set_marked_read") });
+    expect(JSON.parse(audit?.detailsJson ?? "{}")).toMatchObject({
+      count: 1,
+      filters: { state: "UNREAD", category, query },
+    });
+
+    await expect(listNotifications(database, { state: "ALL", category: `${category}x` })).rejects.toMatchObject({ code: "VALIDATION_ERROR", status: 422 });
+    await expect(listNotifications(database, { state: "ALL", query: `${query}x` })).rejects.toMatchObject({ code: "VALIDATION_ERROR", status: 422 });
+    await expect(markFilteredNotificationsRead(database, { state: "UNREAD", category: `${category}x` }, "staff@example.fi")).rejects.toMatchObject({ code: "VALIDATION_ERROR", status: 422 });
+    await expect(markFilteredNotificationsRead(database, { state: "UNREAD", query: `${query}x` }, "staff@example.fi")).rejects.toMatchObject({ code: "VALIDATION_ERROR", status: 422 });
+  });
+
+  it("enforces the same notification filter boundaries at the GET and bulk mutation API", async () => {
+    const authenticated = await provisionAuthenticatedTestUser(database, {
+      shopId: "shop-main", email: "notification-filter-limits@example.com", password: "Notification-test-123!", role: "ADMIN",
+    });
+    const cookie = authenticated.headers.get("cookie")!;
+    const category = "C".repeat(NOTIFICATION_FILTER_LIMITS.maxCategoryLength);
+    const query = "Q".repeat(NOTIFICATION_FILTER_LIMITS.maxQueryLength);
+    await database.insert(notifications).values({
+      id: "api-filter-boundary",
+      shopId: "shop-main",
+      eventKey: "api-filter-boundary",
+      category,
+      title: query,
+      body: "API boundary filter target",
+      readAt: null,
+      createdAt: "2026-08-24T12:00:00.000Z",
+    });
+    const listUrl = new URL("http://localhost/api/admin/notifications");
+    listUrl.searchParams.set("state", "unread");
+    listUrl.searchParams.set("category", `  ${category}  `);
+    listUrl.searchParams.set("q", `  ${query}  `);
+
+    const listed = await getNotifications(new Request(listUrl, { headers: { cookie } }));
+    const listedBody = await listed.json();
+    expect(listed.status).toBe(200);
+    expect(listedBody.data.items.map((item: { id: string }) => item.id)).toEqual(["api-filter-boundary"]);
+
+    const markResponse = await postNotificationAction(new Request("http://localhost/api/admin/notifications", {
+      method: "POST",
+      headers: { cookie, "content-type": "application/json" },
+      body: JSON.stringify({
+        action: "mark-filtered-read",
+        filters: { state: "unread", category: `  ${category}  `, query: `  ${query}  ` },
+      }),
+    }));
+    expect(markResponse.status).toBe(200);
+    expect((await markResponse.json()).data).toEqual({ count: 1 });
+
+    await database.update(notifications).set({ readAt: null }).where(eq(notifications.id, "api-filter-boundary"));
+    const auditsBefore = await database.select().from(auditEntries);
+    const overLimitGetCases = [
+      { params: { q: `${query}x` }, field: "query" },
+      { params: { category: `${category}x` }, field: "category" },
+      { params: { state: "ARCHIVED" }, field: "state" },
+      { params: { severity: "LOW" }, field: "severity" },
+    ];
+    for (const testCase of overLimitGetCases) {
+      const url = new URL("http://localhost/api/admin/notifications");
+      url.searchParams.set("state", "UNREAD");
+      for (const [key, value] of Object.entries(testCase.params)) url.searchParams.set(key, value);
+      const response = await getNotifications(new Request(url, { headers: { cookie } }));
+      expect(response.status).toBe(422);
+      expect(await response.json()).toMatchObject({
+        code: "VALIDATION_ERROR",
+        fieldErrors: { [testCase.field]: expect.any(String) },
+        correlationId: expect.any(String),
+      });
+    }
+
+    const overLimitPostFilters = [
+      { filters: { state: "UNREAD", query: `${query}x` }, field: "filters.query" },
+      { filters: { state: "UNREAD", category: `${category}x` }, field: "filters.category" },
+      { filters: { state: "ARCHIVED" }, field: "filters.state" },
+      { filters: { state: "UNREAD", severity: "LOW" }, field: "filters.severity" },
+    ];
+    for (const testCase of overLimitPostFilters) {
+      const response = await postNotificationAction(new Request("http://localhost/api/admin/notifications", {
+        method: "POST",
+        headers: { cookie, "content-type": "application/json" },
+        body: JSON.stringify({ action: "mark-filtered-read", filters: testCase.filters }),
+      }));
+      expect(response.status).toBe(422);
+      expect(await response.json()).toMatchObject({
+        code: "VALIDATION_ERROR",
+        fieldErrors: { [testCase.field]: expect.any(String) },
+        correlationId: expect.any(String),
+      });
+    }
+    expect((await database.query.notifications.findFirst({ where: eq(notifications.id, "api-filter-boundary") }))?.readAt).toBeNull();
+    expect(await database.select().from(auditEntries)).toEqual(auditsBefore);
   });
 
   it("treats search percent, underscore, and backslash characters as literals", async () => {
