@@ -63,7 +63,7 @@ Evidence: `src/app/api/admin/availability/[id]/route.ts`, `src/app/api/admin/ava
 
 ## Identity, reviews, and retention
 
-Customer records can be normalized/matched by contact information and may enter `CONFLICT_REVIEW`. Marketing consent and contact-confirmation fields are auditable. Customer anonymization/retention operations are sensitive and must preserve legal/audit requirements.
+Customer records can be normalized/matched by contact information and may enter `CONFLICT_REVIEW`. Customer merges require distinct shop-scoped customer IDs; self-merges return `422 VALIDATION_ERROR` at both the API and domain boundaries before transaction writes. Marketing consent and contact-confirmation fields are auditable. Customer anonymization/retention operations are sensitive and must preserve legal/audit requirements.
 
 Product gallery removal targets one shop-scoped media attachment, not the underlying asset ID. A product's primary attachment cannot be removed; a shared asset remains while any attachment references it, and its stored file is removed after its last attachment is deleted. Asset-level deletion is a separate operation and is blocked if any of the asset's attachments is primary.
 

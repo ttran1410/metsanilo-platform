@@ -38,7 +38,12 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
   return executeAdminRoute(request, {
     permission: "customers.write",
     parse: async (incoming) => {
-      const parsed = updateSchema.safeParse(await parseJson<unknown>(incoming));
+      const { id } = await context.params;
+      const parsed = updateSchema.superRefine((input, validation) => {
+        if (input.action === "merge" && input.duplicateId === id) {
+          validation.addIssue({ code: "custom", path: ["duplicateId"], message: "A customer cannot be merged into itself" });
+        }
+      }).safeParse(await parseJson<unknown>(incoming));
       if (!parsed.success) throw new DomainError("VALIDATION_ERROR", "Invalid customer payload", 422);
       return parsed.data;
     },

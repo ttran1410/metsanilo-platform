@@ -559,6 +559,10 @@ export async function mergeCustomers(
   duplicateId: string,
   actor: string
 ) {
+  if (primaryId === duplicateId) {
+    throw new DomainError("VALIDATION_ERROR", "A customer cannot be merged into itself", 422);
+  }
+
   const { SHOP_ID } = env();
 
   return database.transaction(async (tx) => {
