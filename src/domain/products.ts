@@ -22,6 +22,8 @@ export type ProductInput = {
   showOnReserve?: boolean;
 };
 
+type ProductWindowDatabase = Pick<Database, "select" | "update">;
+
 type PackageInput = {
   labelFi: string;
   labelEn: string;
@@ -139,6 +141,88 @@ export async function createProduct(database: Database, input: ProductInput & { 
   return (await listManagerProducts(database)).find((item) => item.product.id === id)!;
 }
 
+export async function synchronizeProductAvailabilityWindow(
+  transaction: ProductWindowDatabase,
+  productId: string,
+  availableFrom: string,
+  availableThrough: string,
+) {
+  const shopId = env().SHOP_ID;
+  const activeOrders = await transaction.select({ id: orders.id, fulfillmentDate: orders.fulfillmentDate }).from(orders).where(and(
+    eq(orders.productId, productId),
+    eq(orders.shopId, shopId),
+    inArray(orders.status, ["NEW", "CONFIRMED", "PICKING", "READY", "OUT_FOR_DELIVERY"]),
+  ));
+  const conflictingOrder = activeOrders.find((order) => order.fulfillmentDate < availableFrom || order.fulfillmentDate > availableThrough);
+  if (conflictingOrder) throw new DomainError("PRODUCT_WINDOW_CONFLICT", "Availability window would exclude an active order", 409, { orderId: conflictingOrder.id });
+
+  const conflictingAvailability = await transaction.select({ id: availability.id }).from(availability).where(and(
+    eq(availability.productId, productId),
+    eq(availability.shopId, shopId),
+    or(lt(availability.businessDate, availableFrom), gt(availability.businessDate, availableThrough)),
+    gt(availability.reservedMl, 0),
+  )).limit(1);
+  if (conflictingAvailability.length) throw new DomainError("PRODUCT_WINDOW_CONFLICT", "Availability window would exclude reserved harvest capacity", 409, { availabilityId: conflictingAvailability[0].id });
+
+  // Only reopen rows explicitly closed by a previous product-window contraction.
+  // Staff closures must remain closed when the product window is expanded.
+  const availabilityToReopen = await transaction.select({ id: availability.id }).from(availability).where(and(
+    eq(availability.productId, productId),
+    eq(availability.shopId, shopId),
+    eq(availability.acceptsOrders, false),
+    eq(availability.manualSoldOut, true),
+    eq(availability.manualSoldOutReason, "Outside product availability window"),
+    gte(availability.businessDate, availableFrom),
+    lte(availability.businessDate, availableThrough),
+  ));
+  const now = new Date().toISOString();
+  await transaction.update(availability).set({
+    acceptsOrders: false,
+    manualSoldOut: true,
+    manualSoldOutReason: "Outside product availability window",
+    version: sql`${availability.version} + 1`,
+    updatedAt: now,
+  }).where(and(
+    eq(availability.productId, productId),
+    eq(availability.shopId, shopId),
+    or(lt(availability.businessDate, availableFrom), gt(availability.businessDate, availableThrough)),
+    eq(availability.reservedMl, 0),
+    or(eq(availability.acceptsOrders, true), eq(availability.manualSoldOut, false)),
+  ));
+
+  const newlyReservedAvailability = await transaction.select({ id: availability.id }).from(availability).where(and(
+    eq(availability.productId, productId),
+    eq(availability.shopId, shopId),
+    or(lt(availability.businessDate, availableFrom), gt(availability.businessDate, availableThrough)),
+    gt(availability.reservedMl, 0),
+  )).limit(1);
+  if (newlyReservedAvailability.length) throw new DomainError("PRODUCT_WINDOW_CONFLICT", "Availability window would exclude reserved harvest capacity", 409, { availabilityId: newlyReservedAvailability[0].id });
+
+  if (availabilityToReopen.length) {
+    await transaction.update(availability).set({
+      acceptsOrders: true,
+      manualSoldOut: false,
+      manualSoldOutReason: null,
+      version: sql`${availability.version} + 1`,
+      updatedAt: now,
+    }).where(and(
+      eq(availability.productId, productId),
+      eq(availability.shopId, shopId),
+      eq(availability.acceptsOrders, false),
+      eq(availability.manualSoldOut, true),
+      eq(availability.manualSoldOutReason, "Outside product availability window"),
+      gte(availability.businessDate, availableFrom),
+      lte(availability.businessDate, availableThrough),
+    ));
+  }
+
+  return {
+    activeOrdersChecked: activeOrders.length,
+    reservedAvailabilityChecked: conflictingAvailability.length,
+    systemClosedDatesReopened: availabilityToReopen.length,
+  };
+}
+
 export async function updateProduct(database: Database, id: string, input: ProductInput, actor: string) {
   const shopId = env().SHOP_ID;
   const product = validateProduct(input);
@@ -174,69 +258,8 @@ export async function updateProduct(database: Database, id: string, input: Produ
       throw new DomainError("STALE_VERSION", "Product changed", 409);
     }
 
-    const activeOrders = await tx.select({ id: orders.id, fulfillmentDate: orders.fulfillmentDate }).from(orders).where(and(eq(orders.productId, id), eq(orders.shopId, shopId), inArray(orders.status, ["NEW", "CONFIRMED", "PICKING", "READY", "OUT_FOR_DELIVERY"])));
-    const conflictingOrder = activeOrders.find((order) => order.fulfillmentDate < product.availableFrom || order.fulfillmentDate > product.availableThrough);
-    if (conflictingOrder) throw new DomainError("PRODUCT_WINDOW_CONFLICT", "Availability window would exclude an active order", 409, { orderId: conflictingOrder.id });
-
-    const conflictingAvailability = await tx.select({ id: availability.id }).from(availability).where(and(
-      eq(availability.productId, id),
-      eq(availability.shopId, shopId),
-      or(lt(availability.businessDate, product.availableFrom), gt(availability.businessDate, product.availableThrough)),
-      gt(availability.reservedMl, 0),
-    )).limit(1);
-    if (conflictingAvailability.length) throw new DomainError("PRODUCT_WINDOW_CONFLICT", "Availability window would exclude reserved harvest capacity", 409, { availabilityId: conflictingAvailability[0].id });
-
-    // Only reopen rows explicitly closed by a previous product-window contraction.
-    // Staff closures must remain closed when the product window is expanded.
-    const availabilityToReopen = await tx.select({ id: availability.id }).from(availability).where(and(
-      eq(availability.productId, id),
-      eq(availability.shopId, shopId),
-      eq(availability.acceptsOrders, false),
-      eq(availability.manualSoldOut, true),
-      eq(availability.manualSoldOutReason, "Outside product availability window"),
-      gte(availability.businessDate, product.availableFrom),
-      lte(availability.businessDate, product.availableThrough),
-    ));
+    const windowImpact = await synchronizeProductAvailabilityWindow(tx, id, product.availableFrom, product.availableThrough);
     const now = new Date().toISOString();
-    await tx.update(availability).set({
-      acceptsOrders: false,
-      manualSoldOut: true,
-      manualSoldOutReason: "Outside product availability window",
-      version: sql`${availability.version} + 1`,
-      updatedAt: now,
-    }).where(and(
-      eq(availability.productId, id),
-      eq(availability.shopId, shopId),
-      or(lt(availability.businessDate, product.availableFrom), gt(availability.businessDate, product.availableThrough)),
-      eq(availability.reservedMl, 0),
-      or(eq(availability.acceptsOrders, true), eq(availability.manualSoldOut, false)),
-    ));
-
-    const newlyReservedAvailability = await tx.select({ id: availability.id }).from(availability).where(and(
-      eq(availability.productId, id),
-      eq(availability.shopId, shopId),
-      or(lt(availability.businessDate, product.availableFrom), gt(availability.businessDate, product.availableThrough)),
-      gt(availability.reservedMl, 0),
-    )).limit(1);
-    if (newlyReservedAvailability.length) throw new DomainError("PRODUCT_WINDOW_CONFLICT", "Availability window would exclude reserved harvest capacity", 409, { availabilityId: newlyReservedAvailability[0].id });
-
-    if (availabilityToReopen.length) {
-      await tx.update(availability).set({
-        acceptsOrders: true,
-        manualSoldOut: false,
-        manualSoldOutReason: null,
-        version: sql`${availability.version} + 1`,
-        updatedAt: now,
-      }).where(and(
-        eq(availability.productId, id),
-        eq(availability.shopId, shopId),
-        eq(availability.acceptsOrders, false),
-        eq(availability.manualSoldOut, true),
-        eq(availability.manualSoldOutReason, "Outside product availability window"),
-        gte(availability.businessDate, product.availableFrom),
-        lte(availability.businessDate, product.availableThrough),
-      ));
-    }
 
     await tx.insert(auditEntries).values({
       id: randomUUID(),
@@ -249,7 +272,7 @@ export async function updateProduct(database: Database, id: string, input: Produ
         changedFields: Object.keys(product).filter((field) => current[field as keyof typeof current] !== product[field as keyof typeof product]),
         from: { code: current.code, slug: current.slug, availableFrom: current.availableFrom, availableThrough: current.availableThrough, showOnHomepage: current.showOnHomepage, showOnReserve: current.showOnReserve },
         to: { code: product.code, slug: product.slug, availableFrom: product.availableFrom, availableThrough: product.availableThrough, showOnHomepage: product.showOnHomepage, showOnReserve: product.showOnReserve },
-        impact: { activeOrdersChecked: activeOrders.length, reservedAvailabilityChecked: conflictingAvailability.length, systemClosedDatesReopened: availabilityToReopen.length },
+        impact: windowImpact,
       }),
       createdAt: now,
     });

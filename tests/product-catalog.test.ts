@@ -7,6 +7,7 @@ import { eq } from "drizzle-orm";
 import { createClient } from "@libsql/client";
 import { createDatabaseConnection, type Database } from "@/db/client";
 import { auditEntries, availability, harvestSeasons, orders, packages, products, shops } from "@/db/schema";
+import { createHarvestSeason, deleteHarvestSeason, updateHarvestSeason } from "@/domain/seasons";
 import { createPackage as createPackageDomain, createProduct as createProductDomain, deletePackage, getProductReadiness, listManagerProducts, moveProduct as moveProductDomain, reorderPackages, reorderProducts as reorderProductsDomain, setDefaultPackage, setProductActive as setProductActiveDomain, updatePackage, updateProduct as updateProductDomain } from "@/domain/products";
 import { archiveProduct, createAdminProduct } from "@/domain/admin-products-actions";
 import { searchManagerProducts } from "@/domain/admin-search";
@@ -23,6 +24,41 @@ const createProduct = (database: Database, input: Parameters<typeof createProduc
 const updateProduct = (database: Database, id: string, input: Parameters<typeof updateProductDomain>[2]) => updateProductDomain(database, id, input, TEST_ACTOR);
 const setProductActive = (database: Database, id: string, active: boolean) => setProductActiveDomain(database, id, active, TEST_ACTOR);
 const reorderProducts = (database: Database, productIds: string[]) => reorderProductsDomain(database, productIds, TEST_ACTOR);
+
+async function insertActiveOrder(
+  database: Database,
+  orderId: string,
+  productId: string,
+  packageRow: typeof packages.$inferSelect,
+  fulfillmentDate: string,
+  seasonId: string | null = null,
+) {
+  const now = new Date().toISOString();
+  await database.insert(orders).values({
+    id: orderId,
+    shopId: "shop-default",
+    publicReference: orderId,
+    idempotencyKey: orderId,
+    productId,
+    packageId: packageRow.id,
+    seasonId,
+    productNameFi: "Marja",
+    productNameEn: "Berry",
+    packageLabelFi: packageRow.labelFi,
+    packageLabelEn: packageRow.labelEn,
+    quantity: 1,
+    volumeMl: packageRow.volumeMl,
+    itemSubtotalCents: packageRow.priceCents,
+    finalTotalCents: packageRow.priceCents,
+    fulfillmentDate,
+    fulfillmentMethod: "PICKUP",
+    customerName: "Customer",
+    locale: "fi",
+    status: "NEW",
+    createdAt: now,
+    updatedAt: now,
+  });
+}
 
 afterEach(() => {
   vi.useRealTimers();
@@ -314,6 +350,232 @@ describe("Product Catalog Reordering & Archiving", () => {
     expect(unchanged).toMatchObject({ availableFrom: "2099-06-01", availableThrough: "2099-08-31" });
     expect(row).toMatchObject({ reservedMl: 1000, acceptsOrders: true, version: 1 });
     expect(audits.map((entry) => entry.action)).toEqual(["product.created"]);
+  });
+
+  it("rejects a season window that excludes an active order and rolls back the season and product", async () => {
+    const created = await createProduct(database, {
+      ...productInput("SEASON_ORDER_WINDOW", "2099-06-01", "2099-08-31"),
+      packages: [{ labelFi: "Box", labelEn: "Box", volumeMl: 1000, priceCents: 1000, active: true }],
+    });
+    const season = await createHarvestSeason(database, {
+      productId: created.product.id,
+      nameFi: "Kesä",
+      nameEn: "Summer",
+      startDate: "2099-06-01",
+      endDate: "2099-08-31",
+    }, TEST_ACTOR);
+    await insertActiveOrder(database, "season-window-order", created.product.id, created.packages[0], "2099-06-15", season.id);
+
+    await expect(updateHarvestSeason(database, season.id, created.product.id, {
+      startDate: "2099-07-01",
+    }, TEST_ACTOR)).rejects.toMatchObject({ code: "PRODUCT_WINDOW_CONFLICT", status: 409 });
+
+    expect(await database.query.harvestSeasons.findFirst({ where: eq(harvestSeasons.id, season.id) }))
+      .toMatchObject({ startDate: "2099-06-01", endDate: "2099-08-31" });
+    expect(await database.query.products.findFirst({ where: eq(products.id, created.product.id) }))
+      .toMatchObject({ availableFrom: "2099-06-01", availableThrough: "2099-08-31" });
+    expect((await database.select().from(auditEntries).where(eq(auditEntries.entityId, season.id)))
+      .map((entry) => entry.action)).toEqual(["harvest_season.created"]);
+  });
+
+  it("rolls back season creation when its synchronized window would exclude an active order", async () => {
+    const created = await createProduct(database, {
+      ...productInput("SEASON_CREATE_ORDER_WINDOW", "2099-06-01", "2099-08-31"),
+      packages: [{ labelFi: "Box", labelEn: "Box", volumeMl: 1000, priceCents: 1000, active: true }],
+    });
+    await insertActiveOrder(database, "season-create-window-order", created.product.id, created.packages[0], "2099-06-15");
+
+    await expect(createHarvestSeason(database, {
+      productId: created.product.id,
+      nameFi: "Kesä",
+      nameEn: "Summer",
+      startDate: "2099-07-01",
+      endDate: "2099-08-31",
+    }, TEST_ACTOR)).rejects.toMatchObject({ code: "PRODUCT_WINDOW_CONFLICT", status: 409 });
+
+    expect(await database.select().from(harvestSeasons)).toHaveLength(0);
+    expect(await database.query.products.findFirst({ where: eq(products.id, created.product.id) }))
+      .toMatchObject({ availableFrom: "2099-06-01", availableThrough: "2099-08-31" });
+    expect((await database.select().from(auditEntries)).map((entry) => entry.action))
+      .toEqual(["product.created"]);
+  });
+
+  it("rejects a season window that excludes reserved availability and rolls back", async () => {
+    const created = await createProduct(database, {
+      ...productInput("SEASON_RESERVED_WINDOW", "2099-06-01", "2099-08-31"),
+      packages: [{ labelFi: "Box", labelEn: "Box", volumeMl: 1000, priceCents: 1000, active: true }],
+    });
+    const season = await createHarvestSeason(database, {
+      productId: created.product.id,
+      nameFi: "Kesä",
+      nameEn: "Summer",
+      startDate: "2099-06-01",
+      endDate: "2099-08-31",
+    }, TEST_ACTOR);
+    await database.insert(availability).values({
+      id: "season-window-reserved-date",
+      shopId: "shop-default",
+      productId: created.product.id,
+      seasonId: season.id,
+      businessDate: "2099-06-15",
+      capacityMl: 5000,
+      reservedMl: 1000,
+      acceptsOrders: true,
+      manualSoldOut: false,
+      version: 1,
+      updatedAt: new Date().toISOString(),
+    });
+
+    await expect(updateHarvestSeason(database, season.id, created.product.id, {
+      startDate: "2099-07-01",
+    }, TEST_ACTOR)).rejects.toMatchObject({ code: "PRODUCT_WINDOW_CONFLICT", status: 409 });
+
+    expect(await database.query.harvestSeasons.findFirst({ where: eq(harvestSeasons.id, season.id) }))
+      .toMatchObject({ startDate: "2099-06-01", endDate: "2099-08-31" });
+    expect(await database.query.products.findFirst({ where: eq(products.id, created.product.id) }))
+      .toMatchObject({ availableFrom: "2099-06-01", availableThrough: "2099-08-31" });
+    expect(await database.query.availability.findFirst({ where: eq(availability.id, "season-window-reserved-date") }))
+      .toMatchObject({ reservedMl: 1000, version: 1 });
+    expect((await database.select().from(auditEntries).where(eq(auditEntries.entityId, season.id)))
+      .map((entry) => entry.action)).toEqual(["harvest_season.created"]);
+  });
+
+  it("synchronizes season windows with availability closures and reopens only system closures", async () => {
+    const created = await createProduct(database, {
+      ...productInput("SEASON_WINDOW_SYNC", "2099-06-01", "2099-08-31"),
+      packages: [{ labelFi: "Box", labelEn: "Box", volumeMl: 1000, priceCents: 1000, active: true }],
+    });
+    const season = await createHarvestSeason(database, {
+      productId: created.product.id,
+      nameFi: "Kesä",
+      nameEn: "Summer",
+      startDate: "2099-06-01",
+      endDate: "2099-08-31",
+    }, TEST_ACTOR);
+    await database.insert(availability).values([
+      {
+        id: "season-window-system-date",
+        shopId: "shop-default",
+        productId: created.product.id,
+        seasonId: season.id,
+        businessDate: "2099-06-15",
+        capacityMl: 5000,
+        reservedMl: 0,
+        acceptsOrders: true,
+        manualSoldOut: false,
+        version: 1,
+        updatedAt: new Date().toISOString(),
+      },
+      {
+        id: "season-window-staff-date",
+        shopId: "shop-default",
+        productId: created.product.id,
+        seasonId: season.id,
+        businessDate: "2099-06-16",
+        capacityMl: 5000,
+        reservedMl: 0,
+        acceptsOrders: false,
+        manualSoldOut: true,
+        manualSoldOutReason: "Staff closure",
+        version: 1,
+        updatedAt: new Date().toISOString(),
+      },
+    ]);
+
+    await updateHarvestSeason(database, season.id, created.product.id, { startDate: "2099-07-01" }, TEST_ACTOR);
+    expect(await database.query.products.findFirst({ where: eq(products.id, created.product.id) }))
+      .toMatchObject({ availableFrom: "2099-07-01", availableThrough: "2099-08-31" });
+    expect(await database.query.availability.findFirst({ where: eq(availability.id, "season-window-system-date") }))
+      .toMatchObject({ acceptsOrders: false, manualSoldOut: true, manualSoldOutReason: "Outside product availability window", version: 2 });
+    expect(await database.query.availability.findFirst({ where: eq(availability.id, "season-window-staff-date") }))
+      .toMatchObject({ manualSoldOutReason: "Staff closure", version: 1 });
+
+    await updateHarvestSeason(database, season.id, created.product.id, { startDate: "2099-06-01" }, TEST_ACTOR);
+    expect(await database.query.availability.findFirst({ where: eq(availability.id, "season-window-system-date") }))
+      .toMatchObject({ acceptsOrders: true, manualSoldOut: false, manualSoldOutReason: null, version: 3 });
+    expect(await database.query.availability.findFirst({ where: eq(availability.id, "season-window-staff-date") }))
+      .toMatchObject({ acceptsOrders: false, manualSoldOut: true, manualSoldOutReason: "Staff closure", version: 1 });
+  });
+
+  it("rolls back season, product, and availability changes when the season audit fails", async () => {
+    const created = await createProduct(database, {
+      ...productInput("SEASON_AUDIT_ROLLBACK", "2099-06-01", "2099-08-31"),
+      packages: [{ labelFi: "Box", labelEn: "Box", volumeMl: 1000, priceCents: 1000, active: true }],
+    });
+    const season = await createHarvestSeason(database, {
+      productId: created.product.id,
+      nameFi: "Kesä",
+      nameEn: "Summer",
+      startDate: "2099-06-01",
+      endDate: "2099-08-31",
+    }, TEST_ACTOR);
+    await database.insert(availability).values({
+      id: "season-audit-rollback-date",
+      shopId: "shop-default",
+      productId: created.product.id,
+      seasonId: season.id,
+      businessDate: "2099-06-15",
+      capacityMl: 5000,
+      reservedMl: 0,
+      acceptsOrders: true,
+      manualSoldOut: false,
+      version: 1,
+      updatedAt: new Date().toISOString(),
+    });
+    const faultClient = createClient({ url: databaseUrl });
+    try {
+      await faultClient.execute(`CREATE TRIGGER fail_season_update_audit BEFORE INSERT ON audit_entries
+        WHEN NEW.action = 'harvest_season.updated'
+        BEGIN SELECT RAISE(ABORT, 'season audit failure'); END`);
+
+      await expect(updateHarvestSeason(database, season.id, created.product.id, {
+        startDate: "2099-07-01",
+      }, TEST_ACTOR)).rejects.toThrow();
+    } finally {
+      await faultClient.close();
+    }
+
+    expect(await database.query.harvestSeasons.findFirst({ where: eq(harvestSeasons.id, season.id) }))
+      .toMatchObject({ startDate: "2099-06-01", endDate: "2099-08-31" });
+    expect(await database.query.products.findFirst({ where: eq(products.id, created.product.id) }))
+      .toMatchObject({ availableFrom: "2099-06-01", availableThrough: "2099-08-31" });
+    expect(await database.query.availability.findFirst({ where: eq(availability.id, "season-audit-rollback-date") }))
+      .toMatchObject({ acceptsOrders: true, manualSoldOut: false, version: 1 });
+    expect((await database.select().from(auditEntries).where(eq(auditEntries.entityId, season.id)))
+      .map((entry) => entry.action)).toEqual(["harvest_season.created"]);
+  });
+
+  it("rolls back season deletion when the next selected season would exclude an active order", async () => {
+    const created = await createProduct(database, {
+      ...productInput("SEASON_DELETE_ORDER_WINDOW", "2099-06-01", "2099-08-31"),
+      packages: [{ labelFi: "Box", labelEn: "Box", volumeMl: 1000, priceCents: 1000, active: true }],
+    });
+    const activeSeason = await createHarvestSeason(database, {
+      productId: created.product.id,
+      nameFi: "Kesä",
+      nameEn: "Summer",
+      startDate: "2099-06-01",
+      endDate: "2099-08-31",
+      status: "ACTIVE",
+    }, TEST_ACTOR);
+    await createHarvestSeason(database, {
+      productId: created.product.id,
+      nameFi: "Myöhäinen kesä",
+      nameEn: "Late summer",
+      startDate: "2099-07-01",
+      endDate: "2099-08-31",
+      status: "UPCOMING",
+    }, TEST_ACTOR);
+    await insertActiveOrder(database, "season-delete-window-order", created.product.id, created.packages[0], "2099-06-15");
+
+    await expect(deleteHarvestSeason(database, activeSeason.id, created.product.id, TEST_ACTOR))
+      .rejects.toMatchObject({ code: "PRODUCT_WINDOW_CONFLICT", status: 409 });
+
+    expect(await database.query.harvestSeasons.findFirst({ where: eq(harvestSeasons.id, activeSeason.id) })).toBeDefined();
+    expect(await database.query.products.findFirst({ where: eq(products.id, created.product.id) }))
+      .toMatchObject({ availableFrom: "2099-06-01", availableThrough: "2099-08-31" });
+    expect((await database.select().from(auditEntries)).filter((entry) => entry.entityType === "harvest_season").map((entry) => entry.action))
+      .toEqual(["harvest_season.created", "harvest_season.created"]);
   });
 
   it("closes and reopens only product-window dates while preserving staff closures and auditing each update", async () => {
