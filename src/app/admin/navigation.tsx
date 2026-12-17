@@ -2,7 +2,7 @@
 
 import type { Role } from "@/domain/access";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import {
   LayoutDashboard,
@@ -30,7 +30,7 @@ import {
 } from "lucide-react";
 import { useAdminDialogFocus } from "./presentation";
 import { SignOutButton } from "./sign-out-button";
-import { createNavigationAlertsController } from "./navigation-alerts";
+import { clearNavigationReadErrorQuery, createNavigationAlertsController, type TeamAlert } from "./navigation-alerts";
 
 type NavItem = { id: string; label: string; group: string; href?: string; enabled: boolean };
 type OrderResult = { id: string; publicReference: string; customerName: string; mobile: string | null; status: string };
@@ -62,6 +62,7 @@ function NavIcon({ id }: { id: string }) {
 export function AdminNavigation({ role, displayName, email, items }: { role: Role; displayName: string; email: string | null; items: NavItem[] }) {
   const pathname = usePathname();
   const router = useRouter();
+  const searchParams = useSearchParams();
   const [menuOpen, setMenuOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
@@ -126,13 +127,41 @@ export function AdminNavigation({ role, displayName, email, items }: { role: Rol
   }
 
   async function markAlertsRead(id?: string) {
-    await alertsController.markRead(id, refreshBadges);
+    const updated = await alertsController.markRead(id, refreshBadges);
+    if (updated) clearNavigationReadError(id);
+  }
+
+  function clearNavigationReadError(notificationId?: string) {
+    const queryString = clearNavigationReadErrorQuery(searchParams.toString(), notificationId);
+    if (queryString === null) return;
+    router.replace(`${pathname}${queryString ? `?${queryString}` : ""}`, { scroll: false });
   }
 
   async function retryAlerts() {
     if (!alertsError) return;
     if (alertsError.action === "load") await alertsController.load();
-    else await alertsController.markRead(alertsError.id, refreshBadges);
+    else if (alertsError.action === "read") await markAlertsRead(alertsError.id);
+    else await markAlertsRead();
+  }
+
+  async function retryNavigationRead() {
+    const navigationReadFailureId = searchParams.get("notificationReadError");
+    if (!navigationReadFailureId) return;
+    const updated = await alertsController.markRead(navigationReadFailureId, refreshBadges);
+    if (!updated) {
+      alertsController.clearReadError(navigationReadFailureId);
+      return;
+    }
+    clearNavigationReadError(navigationReadFailureId);
+  }
+
+  function openAlertOrder(alert: TeamAlert) {
+    const href = alert.deepLink;
+    if (!alert.orderId || !href) return;
+    void alertsController.openOrder(alert.id, href, (destination) => {
+      router.push(destination);
+      setAlertsOpen(false);
+    }, refreshBadges);
   }
 
   useEffect(() => { if (paletteOpen) window.setTimeout(() => searchRef.current?.focus(), 0); }, [paletteOpen]);
@@ -191,6 +220,8 @@ export function AdminNavigation({ role, displayName, email, items }: { role: Rol
   const triageLabel = summaryStatus === "loading" ? "Orders needing attention: loading count" : summaryStatus === "error" ? "Orders needing attention: count unavailable" : `${triageCount} orders needing attention`;
 
   return <header className={`admin-shell-header${collapsed ? " rail-collapsed" : ""}`} data-collapsed={collapsed || undefined}>
+    {!alertsOpen && !searchParams.get("notificationReadError") && alertsError && <div className="admin-alerts-error" role="status"><p>{alertsError.message}{alertsError.action === "read" ? " Its read state could not be confirmed." : ""}</p><button type="button" onClick={() => void retryAlerts()}>{alertsError.action === "mark-all" ? "Retry marking all unread as read" : "Retry"}</button></div>}
+    {searchParams.get("notificationReadError") && <div className="admin-alerts-error" role="status"><p>The order is open, but the notification’s read state could not be confirmed. Retry to mark it as read.</p><button type="button" onClick={() => void retryNavigationRead()}>Retry</button></div>}
     <div className="admin-shell-brand">
       <Link className="admin-brand" href="/admin" aria-label="Metsänilo operations home"><span className="admin-brand-mark" aria-hidden="true"><i /><i /><i /></span><span><strong>Metsänilo</strong><small>Operations</small></span></Link>
       <div className="admin-header-actions">
@@ -203,9 +234,9 @@ export function AdminNavigation({ role, displayName, email, items }: { role: Rol
           <button className="admin-quick-tool admin-icon-button" type="button" onClick={() => setHelpOpen(true)} aria-label="Open keyboard shortcuts" title="Keyboard shortcuts">
             <Keyboard className="w-3.5 h-3.5" />
           </button>
-          {canReadNotifications && <button className="admin-quick-tool admin-icon-button" type="button" onClick={() => void openAlerts()} aria-label={`${unreadCount} unread team alerts`} title="Team alerts">
+          {canReadNotifications && <button className="admin-quick-tool admin-icon-button" type="button" onClick={() => void openAlerts()} aria-label={`${unreadCount} unread notifications`} title="Notifications">
             <Bell className="w-3.5 h-3.5" />
-            {unreadCount > 0 && <b className="admin-header-badge" aria-label={`${unreadCount} unread alerts`}>{formatAlertCount(unreadCount)}</b>}
+            {unreadCount > 0 && <b className="admin-header-badge" aria-label={`${unreadCount} unread notifications`}>{formatAlertCount(unreadCount)}</b>}
           </button>}
           <Link className={`admin-quick-tool admin-icon-button${summaryStatus === "ready" && triageCount > 0 ? " is-attention" : ""}`} href="/admin/orders?view=TRIAGE" aria-label={triageLabel} title={triageLabel}>
             <AlertCircle className="w-3.5 h-3.5" />
@@ -262,17 +293,21 @@ export function AdminNavigation({ role, displayName, email, items }: { role: Rol
     </aside>
 
     {alertsOpen && <div className="admin-command-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setAlertsOpen(false); }}><section ref={alertsDialogRef} className="admin-shortcut-help admin-alerts-dialog" role="dialog" aria-modal="true" aria-labelledby="admin-alerts-title">
-      <div className="section-inline-heading"><div><p className="eyebrow">Operations inbox</p><h2 id="admin-alerts-title">Recent unread</h2></div><button type="button" onClick={() => setAlertsOpen(false)} aria-label="Close team alerts"><X aria-hidden="true" /></button></div>
-      {alertsError && <div role="alert" className="admin-alerts-error"><p>{alertsError.message}</p><button type="button" onClick={() => void retryAlerts()}>Retry</button></div>}
+      <div className="section-inline-heading"><div><p className="eyebrow">Operations inbox</p><h2 id="admin-alerts-title">Recent unread</h2></div><button type="button" onClick={() => setAlertsOpen(false)} aria-label="Close notifications"><X aria-hidden="true" /></button></div>
+      {alertsError && <div role="alert" className="admin-alerts-error"><p>{alertsError.message}</p><button type="button" onClick={() => void retryAlerts()}>{alertsError.action === "mark-all" ? "Retry marking all unread as read" : "Retry"}</button></div>}
       {(alertsStatus === "idle" || alertsStatus === "loading") && alerts.length === 0
         ? <p className="muted" role="status">Loading alerts…</p>
         : alerts.length === 0
           ? alertsStatus === "ready" ? <p className="muted">You’re all caught up.</p> : null
           : <div className="admin-alerts-list">
-              {alerts.map((alert) => <article key={alert.id}><div><strong>{alert.title}</strong><p>{alert.body}</p><small>{new Date(alert.createdAt).toLocaleString("en-FI")}</small></div><div className="admin-alert-actions">{alert.deepLink && alert.orderId && <Link href={alert.deepLink} onClick={() => setAlertsOpen(false)}>View order</Link>}{alert.orderId && alert.relatedOrderState === "UNAVAILABLE" && <small role="status">Related order unavailable</small>}{alert.orderId && alert.relatedOrderState === "UNKNOWN" && <small role="status">Order access required</small>}<button type="button" disabled={pendingAlertIds.size > 0 || markingAllAlerts} aria-busy={pendingAlertIds.has(alert.id)} onClick={() => void markAlertsRead(alert.id)}>{pendingAlertIds.has(alert.id) ? "Marking…" : "Mark read"}</button></div></article>)}
+              {alerts.map((alert) => <article key={alert.id}><div><strong>{alert.title}</strong><p>{alert.body}</p><small>{new Date(alert.createdAt).toLocaleString("en-FI")}</small></div><div className="admin-alert-actions">{alert.deepLink && alert.orderId && <Link href={alert.deepLink} aria-disabled={pendingAlertIds.size > 0 || markingAllAlerts} onClick={(event) => {
+                event.preventDefault();
+                if (pendingAlertIds.size > 0 || markingAllAlerts) return;
+                openAlertOrder(alert);
+              }}>View order</Link>}{alert.orderId && alert.relatedOrderState === "UNAVAILABLE" && <small role="status">Related order unavailable</small>}{alert.orderId && alert.relatedOrderState === "UNKNOWN" && <small role="status">Order access required</small>}<button type="button" disabled={pendingAlertIds.size > 0 || markingAllAlerts} aria-busy={pendingAlertIds.has(alert.id)} onClick={() => void markAlertsRead(alert.id)}>{pendingAlertIds.has(alert.id) ? "Marking…" : "Mark read"}</button></div></article>)}
             </div>}
-      {alerts.length > 0 && <p className="muted admin-alerts-scope-note">Showing the 6 most recent unread alerts. “Mark all unread as read” applies to every unread notification.</p>}
-      <div className="admin-alerts-footer">{alerts.length > 0 && <button className="btn btn-secondary" type="button" disabled={pendingAlertIds.size > 0 || markingAllAlerts} aria-busy={markingAllAlerts} title="Marks every unread notification as read, not only the recent alerts shown here." onClick={() => void markAlertsRead()}>{markingAllAlerts ? "Marking all unread…" : "Mark all unread as read"}</button>}<Link className="btn" href="/admin/notifications" onClick={() => setAlertsOpen(false)}>Open inbox</Link></div>
+      {alerts.length > 0 && <p className="muted admin-alerts-scope-note">Showing your 6 most recent unread notifications. Mark all applies every unread notification to your account.</p>}
+      <div className="admin-alerts-footer">{alerts.length > 0 && <button className="btn btn-secondary" type="button" disabled={pendingAlertIds.size > 0 || markingAllAlerts} aria-busy={markingAllAlerts} title="Marks every unread notification for your account, not only the recent alerts shown here." onClick={() => void markAlertsRead()}>{markingAllAlerts ? "Marking all unread…" : "Mark all unread as read"}</button>}<Link className="btn" href="/admin/notifications" onClick={() => setAlertsOpen(false)}>Open inbox</Link></div>
     </section></div>}
     {paletteOpen && <div className="admin-command-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setPaletteOpen(false); }}><section ref={paletteDialogRef} className="admin-command-palette" role="dialog" aria-modal="true" aria-labelledby="admin-command-title"><h2 id="admin-command-title" className="sr-only">Command search</h2><label><span aria-hidden="true"><Search className="w-4 h-4 text-slate-400" /></span><input ref={searchRef} maxLength={160} value={query} onChange={(event) => setQuery(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && commands[0]) { event.preventDefault(); setPaletteOpen(false); router.push(commands[0].href); } }} placeholder="Search orders or go to a module…" /></label><div className="admin-command-results">{commands.map((command) => <Link href={command.href} key={command.id} onClick={() => setPaletteOpen(false)}><span><strong>{command.label}</strong><small>{command.detail}</small></span><kbd>↵</kbd></Link>)}{orderSearchStatus === "loading" && canReadOrders && <p role="status">Searching orders…</p>}{orderSearchStatus === "error" && canReadOrders && <p role="status">Order search unavailable. <button type="button" onClick={() => setOrderSearchRevision((revision) => revision + 1)}>Retry</button></p>}{commands.length === 0 && orderSearchStatus === "ready" && <p>No matching commands.</p>}</div><footer><span>Type to search · Enter opens first result</span><span><kbd>Esc</kbd> close</span></footer></section></div>}
     {helpOpen && <div className="admin-command-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setHelpOpen(false); }}><section ref={helpDialogRef} className="admin-shortcut-help" role="dialog" aria-modal="true" aria-labelledby="shortcut-help-title"><div className="section-inline-heading"><div><p className="eyebrow">Operations</p><h2 id="shortcut-help-title">Keyboard shortcuts</h2></div><button type="button" onClick={() => setHelpOpen(false)} aria-label="Close shortcuts"><X aria-hidden="true" /></button></div><dl><div><dt><kbd>⌘/Ctrl K</kbd></dt><dd>Search orders and modules</dd></div><div><dt><kbd>J / K</kbd></dt><dd>Move through the order queue</dd></div><div><dt><kbd>Enter</kbd></dt><dd>View the focused order</dd></div><div><dt><kbd>E</kbd></dt><dd>Prepare the next order action</dd></div><div><dt><kbd>Esc</kbd></dt><dd>Close the active panel</dd></div><div><dt><kbd>?</kbd></dt><dd>Show this shortcut list</dd></div></dl></section></div>}

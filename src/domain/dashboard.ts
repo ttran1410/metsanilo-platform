@@ -1,11 +1,12 @@
 import { and, desc, eq, gte, inArray, isNull, lt, notInArray, or, sql } from "drizzle-orm";
 import type { Database } from "@/db/client";
-import { auditEntries, availability, notifications, orders, products } from "@/db/schema";
+import { auditEntries, availability, orders, products } from "@/db/schema";
 import { env } from "@/lib/env";
 import { todayInTimezone } from "@/lib/format";
 import { getOrderTriageReasons, helsinkiDate, TRIAGE_CLOSED_STATUSES, TRIAGE_EXCEPTION_STATUSES, TRIAGE_NEW_MINUTES, TRIAGE_PAYMENT_STATUSES } from "./order-triage";
+import { countUnreadNotifications } from "./notifications";
 
-export async function getDashboard(database: Database) {
+export async function getDashboard(database: Database, options: { actorId: string; canReadNotifications: boolean; canReadOrders: boolean }) {
   const shopId = env().SHOP_ID;
   const shop = await database.query.shops.findFirst({ where: (table, { eq }) => eq(table.id, shopId) });
   const date = shop ? todayInTimezone(shop.timezone) : new Date().toISOString().slice(0, 10);
@@ -72,10 +73,9 @@ export async function getDashboard(database: Database) {
     (row) => row.fulfillmentMethod === "DELIVERY" && (!row.streetAddress || row.deliveryFeeCents === null)
   );
 
-  const unreadNotifications = await database
-    .select({ count: sql<number>`count(*)` })
-    .from(notifications)
-    .where(and(eq(notifications.shopId, shopId), sql`${notifications.readAt} IS NULL`));
+  const unreadNotifications = options.canReadNotifications
+    ? await countUnreadNotifications(database, options.actorId, options.canReadOrders)
+    : 0;
 
   // 2. FULFILLMENT FUNNEL (Stage Counts + Volume in Litres)
   const funnel = {
@@ -197,7 +197,7 @@ export async function getDashboard(database: Database) {
   return {
     businessDate: date,
     asOf: new Date().toISOString(),
-    unreadNotifications: Number(unreadNotifications[0]?.count ?? 0),
+    unreadNotifications,
     attentionCount: triageOrders.length,
     overdueNew,
     unconfirmedDeliveryCount: unconfirmedDelivery.length,

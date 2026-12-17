@@ -42,7 +42,19 @@ export async function loadNavigationAlerts(): Promise<TeamAlert[]> {
 }
 
 export type NavigationAlertsStatus = "idle" | "loading" | "ready" | "error";
-export type NavigationAlertsError = { action: "load"; message: string } | { action: "read"; id?: string; message: string };
+export type NavigationAlertsError =
+  | { action: "load"; message: string }
+  | { action: "read"; id: string; message: string }
+  | { action: "mark-all"; message: string };
+
+export function clearNavigationReadErrorQuery(search: string, notificationId?: string) {
+  const params = new URLSearchParams(search);
+  const failedNotificationId = params.get("notificationReadError");
+  if (!failedNotificationId || (notificationId && failedNotificationId !== notificationId)) return null;
+  params.delete("notificationReadError");
+  return params.toString();
+}
+
 export type NavigationAlertsState = {
   alerts: TeamAlert[];
   status: NavigationAlertsStatus;
@@ -62,7 +74,7 @@ export async function markNavigationAlertsRead(id?: string): Promise<void> {
   if (!response.ok) {
     throw new Error(apiErrorMessage(
       body,
-      id ? "Could not mark the alert as read. Please try again." : "Could not mark all unread alerts as read. Please try again.",
+      id ? "Could not mark the notification as read. Please try again." : "Could not mark all unread notifications as read. Please try again.",
     ));
   }
 }
@@ -114,8 +126,8 @@ export function createNavigationAlertsController() {
     }
   }
 
-  async function markRead(id?: string, refreshSummary?: () => Promise<void>) {
-    if (mutationInFlight) return;
+  async function markRead(id?: string, refreshSummary?: () => Promise<void>): Promise<boolean> {
+    if (mutationInFlight) return false;
     mutationInFlight = true;
     invalidatePendingLoads();
     setState({
@@ -127,11 +139,13 @@ export function createNavigationAlertsController() {
       await markNavigationAlertsRead(id);
     } catch (error) {
       setState({
-        error: { action: "read", id, message: error instanceof Error ? error.message : "Could not update alerts. Please try again." },
+        error: id
+          ? { action: "read", id, message: error instanceof Error ? error.message : "Could not mark the notification as read. Please try again." }
+          : { action: "mark-all", message: error instanceof Error ? error.message : "Could not mark all unread notifications as read. Please try again." },
       });
       mutationInFlight = false;
       clearPending(id);
-      return;
+      return false;
     }
     invalidatePendingLoads();
     setState({ alerts: id ? state.alerts.filter((alert) => alert.id !== id) : [] });
@@ -141,6 +155,25 @@ export function createNavigationAlertsController() {
       mutationInFlight = false;
       clearPending(id);
     }
+    return true;
+  }
+
+  async function openOrder(id: string, href: string, navigate: (href: string) => void, refreshSummary?: () => Promise<void>) {
+    let read = false;
+    try {
+      read = await markRead(id, refreshSummary);
+    } catch {
+      read = false;
+    }
+    if (!read) clearReadError(id);
+    const destination = read
+      ? href
+      : `${href}${href.includes("?") ? "&" : "?"}notificationReadError=${encodeURIComponent(id)}`;
+    navigate(destination);
+  }
+
+  function clearReadError(id: string) {
+    if (state.error?.action === "read" && state.error.id === id) setState({ error: null });
   }
 
   return {
@@ -153,5 +186,7 @@ export function createNavigationAlertsController() {
     },
     load,
     markRead,
+    openOrder,
+    clearReadError,
   };
 }

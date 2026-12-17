@@ -930,7 +930,7 @@ describe("order operations", () => {
     expect(result.success).toBe(true);
     expect(await database.query.orders.findFirst({ where: eq(orders.id, order.id) })).toBeUndefined();
     expect(await database.query.notifications.findFirst({ where: eq(notifications.id, notification.id) })).toBeDefined();
-    const history = await listNotifications(database, { state: "ALL" }, { canReadOrders: true });
+    const history = await listNotifications(database, { state: "ALL" }, { actorId: "test-admin", canReadOrders: true });
     expect(history.items.find((item) => item.id === notification.id)).toMatchObject({
       relatedOrderState: "UNAVAILABLE",
       deepLink: null,

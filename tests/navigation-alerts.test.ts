@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  clearNavigationReadErrorQuery,
   createNavigationAlertsController,
   loadNavigationAlerts,
   markNavigationAlertsRead,
@@ -126,6 +127,96 @@ describe("navigation alert read mutations", () => {
 });
 
 describe("navigation alert controller", () => {
+  it("clears a navigation read error after individual and bulk recovery", async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(jsonResponse({ data: { ...alert, readAt: "2026-09-01T08:00:00.000Z" } }))
+      .mockResolvedValueOnce(jsonResponse({ data: [] }))
+      .mockResolvedValueOnce(jsonResponse({ data: { count: 1 } }))
+      .mockResolvedValueOnce(jsonResponse({ data: [] }));
+    vi.stubGlobal("fetch", fetchMock);
+    const controller = createNavigationAlertsController();
+
+    expect(await controller.markRead(alert.id)).toBe(true);
+    expect(clearNavigationReadErrorQuery("notificationReadError=notification-1&view=orders", "notification-1"))
+      .toBe("view=orders");
+    expect(clearNavigationReadErrorQuery("notificationReadError=notification-1&view=orders", "notification-2"))
+      .toBeNull();
+
+    expect(await controller.markRead()).toBe(true);
+    expect(clearNavigationReadErrorQuery("notificationReadError=notification-1&view=orders"))
+      .toBe("view=orders");
+  });
+
+  it("marks an alert read before navigating to its order", async () => {
+    const orderAlert = {
+      ...alert,
+      orderId: "order-1",
+      relatedOrderState: "AVAILABLE" as const,
+      deepLink: "/admin/orders/order-1",
+    };
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(jsonResponse({ data: [orderAlert] }))
+      .mockResolvedValueOnce(jsonResponse({ data: { ...orderAlert, readAt: "2026-09-01T08:00:00.000Z" } }))
+      .mockResolvedValueOnce(jsonResponse({ data: [] }));
+    vi.stubGlobal("fetch", fetchMock);
+    const events: string[] = [];
+    const controller = createNavigationAlertsController();
+
+    await controller.load();
+    await controller.openOrder(orderAlert.id, orderAlert.deepLink!, (href) => events.push(`navigate:${href}`), async () => {
+      events.push("refresh-summary");
+    });
+
+    expect(fetchMock.mock.calls.map(([url, init]) => [url, init?.method ?? "GET"])).toEqual([
+      ["/api/admin/notifications?view=recent&state=UNREAD", "GET"],
+      ["/api/admin/notifications/notification-1/read", "POST"],
+      ["/api/admin/notifications?view=recent&state=UNREAD", "GET"],
+    ]);
+    expect(events).toEqual(["refresh-summary", "navigate:/admin/orders/order-1"]);
+  });
+
+  it("still navigates after a failed read mutation and retains a retryable error", async () => {
+    const orderAlert = {
+      ...alert,
+      orderId: "order-1",
+      relatedOrderState: "AVAILABLE" as const,
+      deepLink: "/admin/orders/order-1",
+    };
+    vi.stubGlobal("fetch", vi.fn()
+      .mockResolvedValueOnce(jsonResponse({ data: [orderAlert] }))
+      .mockResolvedValueOnce(jsonResponse({ message: "Read failed" }, { status: 500 })));
+    const navigated: string[] = [];
+    const controller = createNavigationAlertsController();
+
+    await controller.load();
+    await controller.openOrder(orderAlert.id, orderAlert.deepLink!, (href) => navigated.push(href));
+
+    expect(navigated).toEqual(["/admin/orders/order-1?notificationReadError=notification-1"]);
+    expect(controller.getSnapshot()).toMatchObject({
+      alerts: [orderAlert],
+      error: null,
+    });
+  });
+
+  it("keeps a failed mark-all error distinct and retries the bulk action", async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(jsonResponse({ message: "Bulk read failed" }, { status: 500 }))
+      .mockResolvedValueOnce(jsonResponse({ data: { count: 3 } }))
+      .mockResolvedValueOnce(jsonResponse({ data: [] }));
+    vi.stubGlobal("fetch", fetchMock);
+    const controller = createNavigationAlertsController();
+
+    expect(await controller.markRead()).toBe(false);
+    expect(controller.getSnapshot().error).toEqual({ action: "mark-all", message: "Bulk read failed" });
+
+    expect(await controller.markRead()).toBe(true);
+    expect(controller.getSnapshot()).toMatchObject({ error: null, alerts: [], markingAll: false });
+    expect(fetchMock.mock.calls.slice(0, 2).map(([url, init]) => [url, init?.body])).toEqual([
+      ["/api/admin/notifications", JSON.stringify({ action: "mark-filtered-read", filters: { state: "UNREAD" } })],
+      ["/api/admin/notifications", JSON.stringify({ action: "mark-filtered-read", filters: { state: "UNREAD" } })],
+    ]);
+  });
+
   it("does not let a late load restore alerts after a confirmed mark-read mutation", async () => {
     const secondAlert = { ...alert, id: "notification-2", title: "Second order" };
     const staleReload = deferredResponse();
