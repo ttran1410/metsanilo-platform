@@ -523,6 +523,22 @@ export const notifications = sqliteTable(
   (table) => [uniqueIndex("notifications_shop_event_unique").on(table.shopId, table.eventKey), index("notifications_shop_read_idx").on(table.shopId, table.readAt, table.createdAt)],
 );
 
+export const notificationReads = sqliteTable(
+  "notification_reads",
+  {
+    id: text("id").primaryKey(),
+    shopId: text("shop_id").notNull().references(() => shops.id),
+    notificationId: text("notification_id").notNull().references(() => notifications.id, { onDelete: "cascade" }),
+    userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    readAt: text("read_at").notNull(),
+  },
+  (table) => [
+    uniqueIndex("notification_reads_notification_user_unique").on(table.notificationId, table.userId),
+    index("notification_reads_shop_user_read_idx").on(table.shopId, table.userId, table.readAt),
+    index("notification_reads_shop_notification_idx").on(table.shopId, table.notificationId),
+  ],
+);
+
 export const auditEntries = sqliteTable(
   "audit_entries",
   {

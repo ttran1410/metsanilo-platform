@@ -17,6 +17,7 @@ import { todayInTimezone } from "@/lib/format";
 
 const directory = mkdtempSync(join(tmpdir(), "metsanilo-orders-counts-test-"));
 let database: Database;
+const dashboardOptions = { actorId: "test-admin", canReadNotifications: false, canReadOrders: false };
 let closeDatabase = () => {};
 
 beforeEach(async () => {
@@ -145,13 +146,13 @@ describe("Orders quick-count parity", () => {
     const queue = await getAdminOrders(database, context, { list: parseAdminListQuery(new Request("http://localhost?page=1&pageSize=50")), filters: { triage: true, archived: false } });
     expect("items" in queue && queue.items.map((row) => row.id).sort()).toEqual(["future-unpaid", "past-fulfillment"]);
     expect(await getAdminNavigationSummary(database, context, { dashboard: true, notifications: false })).toMatchObject({ triageCount: 2 });
-    expect(await getDashboard(database)).toMatchObject({ attentionCount: 2 });
+    expect(await getDashboard(database, dashboardOptions)).toMatchObject({ attentionCount: 2 });
     expect(await getAdminOrderQuickViewCounts(database, context)).toMatchObject({ TRIAGE: 2 });
 
     await database.delete(orderPayments);
     await database.delete(orders);
     expect(await getAdminNavigationSummary(database, context, { dashboard: true, notifications: false })).toMatchObject({ triageCount: 0 });
-    expect(await getDashboard(database)).toMatchObject({ attentionCount: 0 });
+    expect(await getDashboard(database, dashboardOptions)).toMatchObject({ attentionCount: 0 });
   });
 
   it("keeps daily totals and cross-date triage with historical orders and payments", async () => {
@@ -169,7 +170,7 @@ describe("Orders quick-count parity", () => {
       { id: "daily-payment", shopId: "shop-main", orderId: "today-paid", amountCents: 1500, method: "CASH", recordedAt: new Date().toISOString(), actor: "admin" },
       ...history.map((item, index) => ({ id: `old-payment-${index}`, shopId: "shop-main", orderId: item.id, amountCents: 1000, method: "CASH" as const, recordedAt: new Date().toISOString(), actor: "admin" })),
     ]);
-    const dashboard = await getDashboard(database);
+    const dashboard = await getDashboard(database, dashboardOptions);
     expect(dashboard.attentionCount).toBe(1);
     expect(dashboard.financials).toMatchObject({ grossBookedCents: 3500, collectedCents: 1500, outstandingCents: 2000 });
     expect(dashboard.volume).toMatchObject({ pickupVolumeLitres: 3, deliveryVolumeLitres: 0 });
@@ -195,6 +196,6 @@ describe("Orders quick-count parity", () => {
     expect(actual.ALL).toBe(3);
     const context = { actor: { id: "admin", shopId: "shop-main", role: "ADMIN" as const }, shop: { id: "shop-main" } };
     expect(await getAdminNavigationSummary(database, context, { dashboard: true, notifications: false })).toMatchObject({ triageCount: expectedTriage });
-    expect(await getDashboard(database)).toMatchObject({ attentionCount: expectedTriage });
+    expect(await getDashboard(database, dashboardOptions)).toMatchObject({ attentionCount: expectedTriage });
   });
 });

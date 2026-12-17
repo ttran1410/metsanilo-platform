@@ -65,6 +65,7 @@ export async function mutateNotificationReadState({
   mutationRevision,
   getListRevision,
   setData,
+  onSuccessItem,
   onError,
 }: {
   item: NotificationItem;
@@ -72,6 +73,7 @@ export async function mutateNotificationReadState({
   mutationRevision: number;
   getListRevision: () => number;
   setData: (updater: (current: InboxData) => InboxData) => void;
+  onSuccessItem?: (item: NotificationItem) => void;
   onError: (message: string) => void;
 }) {
   setData((current) => applyNotificationReadState(current, item.id, read));
@@ -88,6 +90,7 @@ export async function mutateNotificationReadState({
     const serverItem = body?.data;
     if (serverItem) {
       setData((current) => reconcileNotificationReadState(current, item.id, serverItem));
+      onSuccessItem?.(serverItem);
     }
     return true;
   } catch (error) {

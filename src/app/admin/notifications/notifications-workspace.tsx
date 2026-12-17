@@ -67,6 +67,7 @@ export function NotificationsWorkspace({
   const [filters, setFilters] = useState<InboxFilters>(initialFilters);
   const [queryInput, setQueryInput] = useState(initialFilters.query ?? "");
   const [selectedId, setSelectedId] = useState(initialData.items[0]?.id ?? null);
+  const [selectedSnapshot, setSelectedSnapshot] = useState<NotificationItem | null>(null);
   const [detailOpen, setDetailOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState("");
@@ -79,18 +80,17 @@ export function NotificationsWorkspace({
   const latestRequestRef = useRef({ filters: initialFilters, page: initialData.page });
   const listRevisionRef = useRef(0);
   const mutationGenerationRef = useRef(0);
-
-  useEffect(() => {
-    if (loadInitialFromApi) queueMicrotask(() => void load(initialFilters, initialData.page));
-    // Initial JSON load intentionally runs once for the URL-derived state.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [loadInitialFromApi]);
+  const selectedIdRef = useRef(initialData.items[0]?.id ?? null);
+  const selectedSnapshotRef = useRef<NotificationItem | null>(null);
 
   useEffect(() => () => requestGuard.cancel(), [requestGuard]);
 
   const selected = useMemo(
-    () => data.items.find((item) => item.id === selectedId) ?? data.items[0] ?? null,
-    [data.items, selectedId],
+    () => data.items.find((item) => item.id === selectedId)
+      ?? (selectedSnapshot?.id === selectedId ? selectedSnapshot : null)
+      ?? data.items[0]
+      ?? null,
+    [data.items, selectedId, selectedSnapshot],
   );
 
   function canOpenLink(href: string | null) {
@@ -128,11 +128,19 @@ export function NotificationsWorkspace({
         window.dispatchEvent(new CustomEvent("metsanilo:notifications-updated", { detail: nextData.unreadCount }));
         setFilters(next);
         if (options.preserveSelection) {
-          setSelectedId((current) => nextData.items.some((item) => item.id === current)
-            ? current
-            : nextData.items[0]?.id ?? null);
+          const currentSelectedId = selectedIdRef.current;
+          if (!currentSelectedId || (!nextData.items.some((item) => item.id === currentSelectedId) && selectedSnapshotRef.current?.id !== currentSelectedId)) {
+            const first = nextData.items[0] ?? null;
+            selectedIdRef.current = first?.id ?? null;
+            setSelectedId(first?.id ?? null);
+            selectedSnapshotRef.current = first;
+            setSelectedSnapshot(first);
+          }
         } else {
+          selectedIdRef.current = nextData.items[0]?.id ?? null;
           setSelectedId(nextData.items[0]?.id ?? null);
+          selectedSnapshotRef.current = null;
+          setSelectedSnapshot(null);
           setDetailOpen(false);
         }
         router.replace(notificationsInboxUrl(next, nextData), { scroll: false });
@@ -144,6 +152,12 @@ export function NotificationsWorkspace({
       },
     });
   }
+
+  useEffect(() => {
+    if (loadInitialFromApi) queueMicrotask(() => void load(initialFilters, initialData.page));
+    // Initial JSON load intentionally runs once for the URL-derived state.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loadInitialFromApi]);
 
   function submitSearch(event: FormEvent) {
     event.preventDefault();
@@ -165,11 +179,17 @@ export function NotificationsWorkspace({
     });
   }
 
+  function rememberSelected(item: NotificationItem) {
+    selectedSnapshotRef.current = item;
+    setSelectedSnapshot(item);
+  }
+
   async function setReadState(item: NotificationItem, read: boolean) {
     if (!hasNotificationReadStateTransition(item, read)) return;
     if (!readStateGate.tryBegin(item.id)) return;
     mutationGenerationRef.current += 1;
     setItemPending(item.id, true);
+    if (selectedIdRef.current === item.id) rememberSelected({ ...item, readAt: read ? new Date().toISOString() : null });
     try {
       const updated = await mutateNotificationReadState({
         item,
@@ -177,6 +197,9 @@ export function NotificationsWorkspace({
         mutationRevision: listRevisionRef.current,
         getListRevision: () => listRevisionRef.current,
         setData,
+        onSuccessItem: (serverItem) => {
+          if (selectedIdRef.current === serverItem.id) rememberSelected(serverItem);
+        },
         onError: (errorMessage) => {
           setTone("error");
           setMessage(errorMessage);
@@ -185,6 +208,8 @@ export function NotificationsWorkspace({
       if (updated) {
         setTone("success");
         setMessage(read ? "Notification marked read." : "Notification marked unread.");
+      } else if (selectedIdRef.current === item.id) {
+        rememberSelected(item);
       }
     } finally {
       readStateGate.end(item.id);
@@ -200,6 +225,14 @@ export function NotificationsWorkspace({
         });
       }
     }
+  }
+
+  function selectNotification(item: NotificationItem) {
+    selectedIdRef.current = item.id;
+    setSelectedId(item.id);
+    rememberSelected(item);
+    setDetailOpen(true);
+    if (!item.readAt && item.relatedOrderState !== "UNAVAILABLE") void setReadState(item, true);
   }
 
   async function markFilteredRead() {
@@ -234,7 +267,7 @@ export function NotificationsWorkspace({
       <AdminPageHeader
         eyebrow="Operations inbox"
         title="Notifications"
-        description="Review operational events, preserve history, and move directly to the work that needs attention."
+        description="Read means you have seen the notification; it does not acknowledge, assign, or change the related work."
         meta={<span>{data.unreadCount} unread</span>}
       />
       {message && <AdminNotice tone={tone} live>{message}</AdminNotice>}
@@ -268,7 +301,7 @@ export function NotificationsWorkspace({
                 return (
                   <div key={item.id}>
                     {showGroup && <h2>{group}</h2>}
-                    <button type="button" className={`notification-event${selected?.id === item.id ? " is-selected" : ""}${isHistorical ? " is-historical" : item.readAt ? " is-read" : " is-unread"}`} onClick={() => { setSelectedId(item.id); setDetailOpen(true); }}>
+                    <button type="button" className={`notification-event${selected?.id === item.id ? " is-selected" : ""}${isHistorical ? " is-historical" : item.readAt ? " is-read" : " is-unread"}`} onClick={() => selectNotification(item)}>
                       <span className={`notification-severity is-${item.severity.toLowerCase()}`}><SeverityIcon severity={item.severity} /></span>
                       <span className="notification-event-copy"><strong>{item.title}</strong><span>{item.body}</span><small>{labelCategory(item.category)} · {formatTime(item.createdAt, timezone)}{isHistorical ? " · History" : ""}</small></span>
                       <span className="notification-read-indicator" aria-label={isHistorical ? "Historical; related order unavailable" : item.readAt ? "Read" : "Unread"}>{isHistorical ? <Info /> : item.readAt ? <CircleCheck /> : <Circle />}</span>

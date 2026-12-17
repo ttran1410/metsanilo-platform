@@ -62,7 +62,7 @@ export async function markNavigationAlertsRead(id?: string): Promise<void> {
   if (!response.ok) {
     throw new Error(apiErrorMessage(
       body,
-      id ? "Could not mark the alert as read. Please try again." : "Could not mark all unread alerts as read. Please try again.",
+      id ? "Could not mark the notification as read. Please try again." : "Could not mark all unread notifications as read. Please try again.",
     ));
   }
 }
@@ -114,8 +114,8 @@ export function createNavigationAlertsController() {
     }
   }
 
-  async function markRead(id?: string, refreshSummary?: () => Promise<void>) {
-    if (mutationInFlight) return;
+  async function markRead(id?: string, refreshSummary?: () => Promise<void>): Promise<boolean> {
+    if (mutationInFlight) return false;
     mutationInFlight = true;
     invalidatePendingLoads();
     setState({
@@ -127,11 +127,11 @@ export function createNavigationAlertsController() {
       await markNavigationAlertsRead(id);
     } catch (error) {
       setState({
-        error: { action: "read", id, message: error instanceof Error ? error.message : "Could not update alerts. Please try again." },
+        error: { action: "read", id, message: error instanceof Error ? error.message : "Could not update notifications. Please try again." },
       });
       mutationInFlight = false;
       clearPending(id);
-      return;
+      return false;
     }
     invalidatePendingLoads();
     setState({ alerts: id ? state.alerts.filter((alert) => alert.id !== id) : [] });
@@ -141,6 +141,20 @@ export function createNavigationAlertsController() {
       mutationInFlight = false;
       clearPending(id);
     }
+    return true;
+  }
+
+  async function openOrder(id: string, href: string, navigate: (href: string) => void, refreshSummary?: () => Promise<void>) {
+    let read = false;
+    try {
+      read = await markRead(id, refreshSummary);
+    } catch {
+      read = false;
+    }
+    const destination = read
+      ? href
+      : `${href}${href.includes("?") ? "&" : "?"}notificationReadError=${encodeURIComponent(id)}`;
+    navigate(destination);
   }
 
   return {
@@ -153,5 +167,6 @@ export function createNavigationAlertsController() {
     },
     load,
     markRead,
+    openOrder,
   };
 }

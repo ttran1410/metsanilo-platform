@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createClient } from "@libsql/client";
-import { eq, sql } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/libsql";
 import { migrate } from "drizzle-orm/libsql/migrator";
 import { createDatabaseConnection, resetDatabaseForTests, type Database } from "@/db/client";
@@ -13,9 +13,13 @@ import { POST as markRead } from "@/app/api/admin/notifications/[id]/read/route"
 import { POST as markUnread } from "@/app/api/admin/notifications/[id]/unread/route";
 import { GET as getNotifications, POST as postNotificationAction } from "@/app/api/admin/notifications/route";
 import * as schema from "@/db/schema";
-import { auditEntries, notifications, orders, packages, products, shops, userPermissions } from "@/db/schema";
+import { auditEntries, notificationReads, notifications, orders, packages, products, shops, userPermissions, users } from "@/db/schema";
 import { NOTIFICATION_FILTER_LIMITS } from "@/domain/notification-filter-limits";
-import { listNotifications, markFilteredNotificationsRead, markNotificationReadState } from "@/domain/notifications";
+import {
+  listNotifications as queryNotifications,
+  markFilteredNotificationsRead as setFilteredNotificationsRead,
+  markNotificationReadState as setNotificationReadState,
+} from "@/domain/notifications";
 import { getAdminNavigationSummary } from "@/domain/admin-navigation-actions";
 import { resetEnvForTests } from "@/lib/env";
 
@@ -24,6 +28,28 @@ let database: Database;
 let databaseUrl = "";
 let closeDatabase: () => void = () => {};
 let testNumber = 0;
+const testActorId = "notification-test-user";
+const otherActorId = "notification-other-user";
+
+function listNotifications(database: Database, input: Parameters<typeof queryNotifications>[1] = {}, options: { canReadOrders?: boolean } = {}) {
+  return queryNotifications(database, input, { actorId: testActorId, ...options });
+}
+
+function markNotificationReadState(database: Database, id: string, read: boolean, actor: string, canReadOrders = false) {
+  return setNotificationReadState(database, id, read, actor, testActorId, canReadOrders);
+}
+
+function markFilteredNotificationsRead(database: Database, filters: Parameters<typeof setFilteredNotificationsRead>[1], actor: string, canReadOrders = false) {
+  return setFilteredNotificationsRead(database, filters, actor, testActorId, canReadOrders);
+}
+
+function markFilteredNotificationsReadForActor(database: Database, filters: Parameters<typeof setFilteredNotificationsRead>[1], actor: string, actorId: string, canReadOrders = false) {
+  return setFilteredNotificationsRead(database, filters, actor, actorId, canReadOrders);
+}
+
+function markNotificationReadStateForActor(database: Database, id: string, read: boolean, actor: string, actorId: string, canReadOrders = false) {
+  return setNotificationReadState(database, id, read, actor, actorId, canReadOrders);
+}
 
 beforeEach(async () => {
   testNumber += 1;
@@ -48,6 +74,10 @@ beforeEach(async () => {
       pickupInstructionsFi: "Ohje", pickupInstructionsEn: "Instructions", pickupTime: "20:00",
     },
   ]);
+  await database.insert(users).values([
+    { id: testActorId, shopId: "shop-main", displayName: "Test staff", role: "STAFF", createdAt: new Date().toISOString() },
+    { id: otherActorId, shopId: "shop-main", displayName: "Other staff", role: "STAFF", createdAt: new Date().toISOString() },
+  ]);
   await database.insert(notifications).values([
     { id: "read-newer", shopId: "shop-main", eventKey: "read-newer", category: "NEW_ORDER", title: "New reservation", body: "A newer event", readAt: "2026-08-23T10:30:00.000Z", createdAt: "2026-08-23T10:00:00.000Z" },
     { id: "unread-overdue", shopId: "shop-main", eventKey: "unread-overdue", category: "NEW_ORDER_OVERDUE", title: "Reservation overdue", body: "Needs attention", readAt: null, createdAt: "2026-08-23T09:00:00.000Z" },
@@ -62,7 +92,7 @@ afterAll(() => rmSync(directory, { recursive: true, force: true }));
 describe("notification inbox domain", () => {
   it("preserves authentication and correlation headers through read and unread NextRequest routes", async () => {
     const authenticated = await provisionAuthenticatedTestUser(database, {
-      shopId: "shop-main", email: "notification-admin@example.com", password: "Notification-test-123!", role: "ADMIN",
+      shopId: "shop-main", email: "notification-admin@example.com", password: "Notification-test-123!", role: "ADMIN", id: "notification-api-staff",
     });
     for (const [handler, read] of [[markRead, true], [markUnread, false]] as const) {
       const request = new NextRequest(`http://localhost/api/admin/notifications/unread-review/${read ? "read" : "unread"}`, {
@@ -71,20 +101,28 @@ describe("notification inbox domain", () => {
       const response = await handler(request, { params: Promise.resolve({ id: "unread-review" }) });
       expect(response.status).toBe(200);
       expect(response.headers.get("x-correlation-id")).toBe("aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee");
-      const row = await database.query.notifications.findFirst({ where: eq(notifications.id, "unread-review") });
-      expect(Boolean(row?.readAt)).toBe(read);
+      const personalRead = await database.query.notificationReads.findFirst({
+        where: and(
+          eq(notificationReads.notificationId, "unread-review"),
+          eq(notificationReads.userId, "notification-api-staff"),
+        ),
+      });
+      expect(Boolean(personalRead?.readAt)).toBe(read);
+      expect((await database.query.notifications.findFirst({ where: eq(notifications.id, "unread-review") }))?.readAt).toBeNull();
     }
     const events = await database.select().from(auditEntries);
     expect(events.map((event) => event.action)).toEqual(expect.arrayContaining(["notification.marked_read", "notification.marked_unread"]));
   });
 
-  it("keeps shop isolation and places unread events before newer read history", async () => {
+  it("keeps shop isolation and does not apply legacy shared reads to personal state", async () => {
     const result = await listNotifications(database, { state: "ALL" });
 
-    expect(result.items.map((item) => item.id)).toEqual(["unread-overdue", "unread-review", "read-newer"]);
-    expect(result.unreadCount).toBe(2);
+    expect(result.items.map((item) => item.id)).toEqual(["read-newer", "unread-overdue", "unread-review"]);
+    expect(result.items[0]?.readAt).toBeNull();
+    expect(result.unreadCount).toBe(3);
     expect(result.total).toBe(3);
     expect(result.items.some((item) => item.id === "other-shop")).toBe(false);
+    expect((await database.query.notifications.findFirst({ where: eq(notifications.id, "read-newer") }))?.readAt).toBe("2026-08-23T10:30:00.000Z");
   });
 
   it("only exposes order links for existing same-shop orders and preserves dangling notification history", async () => {
@@ -141,13 +179,13 @@ describe("notification inbox domain", () => {
     const read = await listNotifications(database, { state: "READ" }, { canReadOrders: true });
     expect(unread.items.map((item) => item.id)).toEqual(expect.arrayContaining(["valid-order-notification"]));
     expect(unread.items.some((item) => item.relatedOrderState === "UNAVAILABLE")).toBe(false);
-    expect(unread.unreadCount).toBe(3);
-    expect(read.items.map((item) => item.id)).toEqual(["read-newer"]);
-    expect(read.total).toBe(1);
+    expect(unread.unreadCount).toBe(4);
+    expect(read.items).toEqual([]);
+    expect(read.total).toBe(0);
 
     const navigationContext = { actor: { id: "admin", role: "ADMIN" as const, shopId: "shop-main" }, shop: { id: "shop-main" } };
     await expect(getAdminNavigationSummary(database, navigationContext, { dashboard: false, notifications: true, orders: true })).resolves.toMatchObject({
-      unreadCount: 3,
+      unreadCount: 4,
     });
 
     const orderReader = await provisionAuthenticatedTestUser(database, {
@@ -172,9 +210,15 @@ describe("notification inbox domain", () => {
     const marked = await markFilteredNotificationsRead(database, { state: "ALL", category: "NEW_ORDER" }, "manager@example.fi", true);
     const validRow = await database.query.notifications.findFirst({ where: eq(notifications.id, "valid-order-notification") });
     const danglingRow = await database.query.notifications.findFirst({ where: eq(notifications.id, "dangling-order-notification") });
-    expect(marked.count).toBe(1);
-    expect(validRow?.readAt).not.toBeNull();
+    expect(marked.count).toBe(2);
+    expect(validRow?.readAt).toBeNull();
     expect(danglingRow?.readAt).toBeNull();
+    expect(await database.query.notificationReads.findFirst({ where: and(eq(notificationReads.notificationId, "valid-order-notification"), eq(notificationReads.userId, testActorId)) })).toBeDefined();
+    expect(await database.query.notificationReads.findFirst({ where: and(eq(notificationReads.notificationId, "read-newer"), eq(notificationReads.userId, testActorId)) })).toBeDefined();
+    await expect(markNotificationReadState(database, "dangling-order-notification", true, "manager@example.fi", true)).rejects.toMatchObject({
+      code: "NOT_FOUND",
+      status: 404,
+    });
   });
 
   it("does not resolve related-order existence for notification readers without orders.read", async () => {
@@ -215,6 +259,7 @@ describe("notification inbox domain", () => {
   });
 
   it("filters retained history by state, category, severity, and search", async () => {
+    await markNotificationReadState(database, "read-newer", true, "staff@example.fi");
     const read = await listNotifications(database, { state: "READ" });
     const review = await listNotifications(database, { state: "ALL", category: "READY_REVIEW" });
     const high = await listNotifications(database, { state: "ALL", severity: "HIGH" });
@@ -363,7 +408,7 @@ describe("notification inbox domain", () => {
     await database.insert(notifications).values(searchFixtureRows());
 
     for (const { query, expectedIds } of searchCases()) {
-      await database.update(notifications).set({ readAt: null }).where(eq(notifications.shopId, "shop-main"));
+      await database.delete(notificationReads).where(eq(notificationReads.shopId, "shop-main"));
 
       const listed = await listNotifications(database, { state: "UNREAD", query });
       expect(listed.items.map((item) => item.id).sort()).toEqual([...expectedIds].sort());
@@ -372,10 +417,10 @@ describe("notification inbox domain", () => {
       expect(marked.count).toBe(expectedIds.length);
 
       const rows = await database
-        .select({ id: notifications.id, readAt: notifications.readAt })
-        .from(notifications)
-        .where(eq(notifications.shopId, "shop-main"));
-      expect(rows.filter((row) => row.readAt !== null).map((row) => row.id).sort()).toEqual([...expectedIds].sort());
+        .select({ notificationId: notificationReads.notificationId })
+        .from(notificationReads)
+        .where(and(eq(notificationReads.shopId, "shop-main"), eq(notificationReads.userId, testActorId)));
+      expect(rows.map((row) => row.notificationId).sort()).toEqual([...expectedIds].sort());
     }
   });
 
@@ -391,8 +436,29 @@ describe("notification inbox domain", () => {
     expect(events.map((event) => event.action)).toEqual(expect.arrayContaining(["notification.marked_read", "notification.marked_unread"]));
     const readEvent = events.find((event) => event.action === "notification.marked_read");
     const unreadEvent = events.find((event) => event.action === "notification.marked_unread");
-    expect(JSON.parse(readEvent?.detailsJson ?? "{}")).toEqual({ before: { readAt: null }, after: { readAt: markedRead.readAt } });
-    expect(JSON.parse(unreadEvent?.detailsJson ?? "{}")).toEqual({ before: { readAt: markedRead.readAt }, after: { readAt: null } });
+    expect(JSON.parse(readEvent?.detailsJson ?? "{}")).toEqual({ userId: testActorId, before: { readAt: null }, after: { readAt: markedRead.readAt } });
+    expect(JSON.parse(unreadEvent?.detailsJson ?? "{}")).toEqual({ userId: testActorId, before: { readAt: markedRead.readAt }, after: { readAt: null } });
+    expect(await database.select().from(notificationReads)).toEqual([]);
+  });
+
+  it("keeps read state isolated between staff members", async () => {
+    const firstRead = await markNotificationReadStateForActor(database, "unread-review", true, "first@example.fi", testActorId);
+    const firstInbox = await queryNotifications(database, { state: "UNREAD" }, { actorId: testActorId });
+    const secondInbox = await queryNotifications(database, { state: "UNREAD" }, { actorId: otherActorId });
+
+    expect(firstRead.readAt).not.toBeNull();
+    expect(firstInbox.items.map((item) => item.id)).not.toContain("unread-review");
+    expect(secondInbox.items.map((item) => item.id)).toContain("unread-review");
+    expect(secondInbox.unreadCount).toBe(3);
+
+    await markNotificationReadStateForActor(database, "unread-review", false, "first@example.fi", testActorId);
+    expect((await queryNotifications(database, { state: "UNREAD" }, { actorId: testActorId })).items.map((item) => item.id)).toContain("unread-review");
+    expect((await database.query.notifications.findFirst({ where: eq(notifications.id, "unread-review") }))?.readAt).toBeNull();
+
+    const bulk = await markFilteredNotificationsReadForActor(database, { state: "ALL" }, "first@example.fi", testActorId);
+    expect(bulk.count).toBe(3);
+    expect((await queryNotifications(database, { state: "UNREAD" }, { actorId: testActorId })).unreadCount).toBe(0);
+    expect((await queryNotifications(database, { state: "UNREAD" }, { actorId: otherActorId })).unreadCount).toBe(3);
   });
 
   it("treats repeated read-state mutations as no-ops without rewriting readAt or auditing", async () => {
@@ -413,18 +479,24 @@ describe("notification inbox domain", () => {
     let injectedConcurrentChange = false;
     database.transaction = (async (callback: (tx: Parameters<Parameters<Database["transaction"]>[0]>[0]) => Promise<unknown>) => {
       return originalTransaction(async (tx) => {
-        const notificationsQuery = tx.query.notifications;
+        const notificationReadsQuery = tx.query.notificationReads;
         const wrappedQuery = new Proxy(tx.query, {
           get(target, property, receiver) {
-            if (property !== "notifications") return Reflect.get(target, property, receiver);
-            return new Proxy(notificationsQuery, {
+            if (property !== "notificationReads") return Reflect.get(target, property, receiver);
+            return new Proxy(notificationReadsQuery, {
               get(queryTarget, queryProperty, queryReceiver) {
                 if (queryProperty !== "findFirst") return Reflect.get(queryTarget, queryProperty, queryReceiver);
                 return async (...args: unknown[]) => {
                   const result = await (queryTarget.findFirst as (...values: unknown[]) => Promise<unknown>)(...args);
-                  if (!injectedConcurrentChange) {
+                  if (!injectedConcurrentChange && !result) {
                     injectedConcurrentChange = true;
-                    await tx.run(sql`UPDATE notifications SET read_at = '2026-12-17T00:00:00.000Z' WHERE id = 'unread-review'`);
+                    await tx.insert(notificationReads).values({
+                      id: "concurrent-notification-read",
+                      shopId: "shop-main",
+                      notificationId: "unread-review",
+                      userId: testActorId,
+                      readAt: "2026-12-17T00:00:00.000Z",
+                    });
                   }
                   return result;
                 };
@@ -451,6 +523,7 @@ describe("notification inbox domain", () => {
       expect(injectedConcurrentChange).toBe(true);
       const row = await database.query.notifications.findFirst({ where: eq(notifications.id, "unread-review") });
       expect(row?.readAt).toBeNull();
+      expect(await database.query.notificationReads.findFirst({ where: eq(notificationReads.notificationId, "unread-review") })).toBeUndefined();
       expect(await database.select().from(auditEntries)).toEqual(auditsBefore);
     } finally {
       database.transaction = originalTransaction;
@@ -524,8 +597,8 @@ describe("notification inbox domain", () => {
       const events = await database.select().from(auditEntries);
       const readEvent = events.find((event) => event.action === "notification.marked_read");
       const unreadEvent = events.find((event) => event.action === "notification.marked_unread");
-      expect(JSON.parse(readEvent?.detailsJson ?? "{}")).toEqual({ before: { readAt: null }, after: { readAt: first.readAt } });
-      expect(JSON.parse(unreadEvent?.detailsJson ?? "{}")).toEqual({ before: { readAt: first.readAt }, after: { readAt: null } });
+      expect(JSON.parse(readEvent?.detailsJson ?? "{}")).toEqual({ userId: testActorId, before: { readAt: null }, after: { readAt: first.readAt } });
+      expect(JSON.parse(unreadEvent?.detailsJson ?? "{}")).toEqual({ userId: testActorId, before: { readAt: first.readAt }, after: { readAt: null } });
     } finally {
       releaseFirst();
       database.transaction = originalTransaction;
@@ -550,13 +623,13 @@ describe("notification inbox domain", () => {
 
       await faultClient.execute("DROP TRIGGER fail_notification_audit");
       await markNotificationReadState(database, "unread-review", true, "manager@example.fi");
-      const readRow = await database.query.notifications.findFirst({ where: eq(notifications.id, "unread-review") });
+      const readRow = await database.query.notificationReads.findFirst({ where: eq(notificationReads.notificationId, "unread-review") });
       expect(readRow?.readAt).not.toBeNull();
 
       await createAuditFailureTrigger();
       const auditsBeforeUnread = await database.select().from(auditEntries);
       await expect(markNotificationReadState(database, "unread-review", false, "manager@example.fi")).rejects.toThrow();
-      expect(await database.query.notifications.findFirst({ where: eq(notifications.id, "unread-review") })).toEqual(readRow);
+      expect(await database.query.notificationReads.findFirst({ where: eq(notificationReads.notificationId, "unread-review") })).toEqual(readRow);
       expect(await database.select().from(auditEntries)).toEqual(auditsBeforeUnread);
     } finally {
       await faultClient.close();
@@ -570,10 +643,12 @@ describe("notification inbox domain", () => {
         WHEN NEW.action = 'notification.filtered_set_marked_read'
         BEGIN SELECT RAISE(ABORT, 'filtered notification audit failure'); END`);
       const rowsBefore = await database.select().from(notifications);
+      const readRowsBefore = await database.select().from(notificationReads);
       const auditsBefore = await database.select().from(auditEntries);
 
       await expect(markFilteredNotificationsRead(database, { state: "UNREAD", category: "READY_REVIEW" }, "staff@example.fi")).rejects.toThrow();
       expect(await database.select().from(notifications)).toEqual(rowsBefore);
+      expect(await database.select().from(notificationReads)).toEqual(readRowsBefore);
       expect(await database.select().from(auditEntries)).toEqual(auditsBefore);
     } finally {
       await faultClient.close();
@@ -594,6 +669,7 @@ describe("notification inbox domain", () => {
 
     const foreign = await database.query.notifications.findFirst({ where: eq(notifications.id, "other-shop") });
     expect(foreign?.readAt).toBeNull();
+    expect(await database.query.notificationReads.findFirst({ where: eq(notificationReads.notificationId, "other-shop") })).toBeUndefined();
     expect(await database.select().from(auditEntries)).toEqual(auditsBefore);
 
     const authenticated = await provisionAuthenticatedTestUser(database, {
@@ -613,16 +689,17 @@ describe("notification inbox domain", () => {
   it("marks only the filtered unread set and records one audit summary", async () => {
     const result = await markFilteredNotificationsRead(database, { state: "UNREAD", category: "READY_REVIEW" }, "staff@example.fi");
     const rows = await database.select().from(notifications).where(eq(notifications.shopId, "shop-main"));
+    const reads = await database.select().from(notificationReads).where(eq(notificationReads.shopId, "shop-main"));
     const event = await database.query.auditEntries.findFirst({ where: eq(auditEntries.action, "notification.filtered_set_marked_read") });
 
     expect(result.count).toBe(1);
-    expect(rows.find((row) => row.id === "unread-review")?.readAt).not.toBeNull();
+    expect(reads.find((row) => row.notificationId === "unread-review")?.readAt).not.toBeNull();
     expect(rows.find((row) => row.id === "unread-overdue")?.readAt).toBeNull();
     expect(JSON.parse(event?.detailsJson ?? "{}")).toMatchObject({ count: 1, filters: { category: "READY_REVIEW" } });
   });
 
   it("clamps an unread page to the last valid page after its final item is marked read", async () => {
-    await database.insert(notifications).values(unreadPadRows(19));
+    await database.insert(notifications).values(unreadPadRows(18));
 
     const pageTwo = await listNotifications(database, { state: "UNREAD", page: 2 });
     expect(pageTwo).toMatchObject({ page: 2, pageSize: 20, total: 21 });
@@ -639,7 +716,15 @@ describe("notification inbox domain", () => {
   });
 
   it("clamps a read page to the last valid page after its final item is marked unread", async () => {
-    await database.insert(notifications).values(readPadRows(20));
+    const rows = readPadRows(21);
+    await database.insert(notifications).values(rows);
+    await database.insert(notificationReads).values(rows.map((row) => ({
+      id: `personal-${row.id}`,
+      shopId: row.shopId,
+      notificationId: row.id,
+      userId: testActorId,
+      readAt: row.readAt!,
+    })));
 
     const pageTwo = await listNotifications(database, { state: "READ", page: 2 });
     expect(pageTwo).toMatchObject({ page: 2, total: 21 });
@@ -654,7 +739,7 @@ describe("notification inbox domain", () => {
   });
 
   it("clamps to the last page rather than page one when multiple pages remain", async () => {
-    await database.insert(notifications).values(unreadPadRows(39));
+    await database.insert(notifications).values(unreadPadRows(38));
 
     const lastPage = await listNotifications(database, { state: "UNREAD", page: 3 });
     expect(lastPage).toMatchObject({ page: 3, total: 41 });
@@ -679,7 +764,7 @@ describe("notification inbox domain", () => {
   });
 
   it("returns the corrected page from the notifications API after the final item leaves the filter", async () => {
-    await database.insert(notifications).values(unreadPadRows(19));
+    await database.insert(notifications).values(unreadPadRows(18));
     const authenticated = await provisionAuthenticatedTestUser(database, {
       shopId: "shop-main", email: "notification-pagination@example.com", password: "Notification-test-123!", role: "ADMIN",
     });

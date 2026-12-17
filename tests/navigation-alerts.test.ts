@@ -126,6 +126,57 @@ describe("navigation alert read mutations", () => {
 });
 
 describe("navigation alert controller", () => {
+  it("marks an alert read before navigating to its order", async () => {
+    const orderAlert = {
+      ...alert,
+      orderId: "order-1",
+      relatedOrderState: "AVAILABLE" as const,
+      deepLink: "/admin/orders/order-1",
+    };
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(jsonResponse({ data: [orderAlert] }))
+      .mockResolvedValueOnce(jsonResponse({ data: { ...orderAlert, readAt: "2026-09-01T08:00:00.000Z" } }))
+      .mockResolvedValueOnce(jsonResponse({ data: [] }));
+    vi.stubGlobal("fetch", fetchMock);
+    const events: string[] = [];
+    const controller = createNavigationAlertsController();
+
+    await controller.load();
+    await controller.openOrder(orderAlert.id, orderAlert.deepLink!, (href) => events.push(`navigate:${href}`), async () => {
+      events.push("refresh-summary");
+    });
+
+    expect(fetchMock.mock.calls.map(([url, init]) => [url, init?.method ?? "GET"])).toEqual([
+      ["/api/admin/notifications?view=recent&state=UNREAD", "GET"],
+      ["/api/admin/notifications/notification-1/read", "POST"],
+      ["/api/admin/notifications?view=recent&state=UNREAD", "GET"],
+    ]);
+    expect(events).toEqual(["refresh-summary", "navigate:/admin/orders/order-1"]);
+  });
+
+  it("still navigates after a failed read mutation and retains a retryable error", async () => {
+    const orderAlert = {
+      ...alert,
+      orderId: "order-1",
+      relatedOrderState: "AVAILABLE" as const,
+      deepLink: "/admin/orders/order-1",
+    };
+    vi.stubGlobal("fetch", vi.fn()
+      .mockResolvedValueOnce(jsonResponse({ data: [orderAlert] }))
+      .mockResolvedValueOnce(jsonResponse({ message: "Read failed" }, { status: 500 })));
+    const navigated: string[] = [];
+    const controller = createNavigationAlertsController();
+
+    await controller.load();
+    await controller.openOrder(orderAlert.id, orderAlert.deepLink!, (href) => navigated.push(href));
+
+    expect(navigated).toEqual(["/admin/orders/order-1?notificationReadError=notification-1"]);
+    expect(controller.getSnapshot()).toMatchObject({
+      alerts: [orderAlert],
+      error: { action: "read", id: orderAlert.id, message: "Read failed" },
+    });
+  });
+
   it("does not let a late load restore alerts after a confirmed mark-read mutation", async () => {
     const secondAlert = { ...alert, id: "notification-2", title: "Second order" };
     const staleReload = deferredResponse();
