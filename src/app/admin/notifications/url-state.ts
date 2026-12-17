@@ -1,4 +1,5 @@
 import type { NotificationSeverity, NotificationStateFilter } from "@/domain/notifications";
+import { normalizeNotificationEnumText, normalizeNotificationFilterText } from "@/domain/notification-filters";
 
 export type NotificationsUrlState = {
   state: NotificationStateFilter;
@@ -9,13 +10,14 @@ export type NotificationsUrlState = {
 };
 
 export function parseNotificationsUrlState(params: URLSearchParams): NotificationsUrlState {
-  const state = params.get("state");
-  const severity = params.get("severity");
+  const state = normalizeNotificationEnumText(params.get("state") ?? undefined);
+  const severity = normalizeNotificationEnumText(params.get("severity") ?? undefined);
+  const category = normalizeNotificationFilterText(params.get("category") ?? undefined);
   return {
     state: state === "READ" || state === "ALL" ? state : "UNREAD",
-    category: params.get("category") ?? undefined,
+    category: category === "ALL" ? undefined : category,
     severity: severity === "HIGH" || severity === "STANDARD" || severity === "INFO" ? severity : undefined,
-    query: params.get("q") ?? undefined,
+    query: normalizeNotificationFilterText(params.get("q") ?? undefined),
     page: Math.max(1, Number(params.get("page") ?? "1") || 1),
   };
 }
