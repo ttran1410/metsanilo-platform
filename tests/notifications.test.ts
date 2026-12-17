@@ -466,4 +466,115 @@ describe("notification inbox domain", () => {
     expect(rows.find((row) => row.id === "unread-overdue")?.readAt).toBeNull();
     expect(JSON.parse(event?.detailsJson ?? "{}")).toMatchObject({ count: 1, filters: { category: "READY_REVIEW" } });
   });
+
+  it("clamps an unread page to the last valid page after its final item is marked read", async () => {
+    await database.insert(notifications).values(unreadPadRows(19));
+
+    const pageTwo = await listNotifications(database, { state: "UNREAD", page: 2 });
+    expect(pageTwo).toMatchObject({ page: 2, pageSize: 20, total: 21 });
+    expect(pageTwo.items.map((item) => item.id)).toEqual(["unread-pad-0"]);
+
+    await markNotificationReadState(database, "unread-pad-0", true, "manager@example.fi");
+
+    const reloaded = await listNotifications(database, { state: "UNREAD", page: 2 });
+    expect(reloaded).toMatchObject({ page: 1, total: 20 });
+    expect(reloaded.items).toHaveLength(20);
+    expect(reloaded.items.map((item) => item.id)).not.toContain("unread-pad-0");
+    expect(reloaded.matchingUnreadCount).toBe(20);
+    expect(reloaded.unreadCount).toBe(20);
+  });
+
+  it("clamps a read page to the last valid page after its final item is marked unread", async () => {
+    await database.insert(notifications).values(readPadRows(20));
+
+    const pageTwo = await listNotifications(database, { state: "READ", page: 2 });
+    expect(pageTwo).toMatchObject({ page: 2, total: 21 });
+    expect(pageTwo.items.map((item) => item.id)).toEqual(["read-pad-0"]);
+
+    await markNotificationReadState(database, "read-pad-0", false, "manager@example.fi");
+
+    const reloaded = await listNotifications(database, { state: "READ", page: 2 });
+    expect(reloaded).toMatchObject({ page: 1, total: 20 });
+    expect(reloaded.items).toHaveLength(20);
+    expect(reloaded.items.map((item) => item.id)).not.toContain("read-pad-0");
+  });
+
+  it("clamps to the last page rather than page one when multiple pages remain", async () => {
+    await database.insert(notifications).values(unreadPadRows(39));
+
+    const lastPage = await listNotifications(database, { state: "UNREAD", page: 3 });
+    expect(lastPage).toMatchObject({ page: 3, total: 41 });
+    expect(lastPage.items.map((item) => item.id)).toEqual(["unread-pad-0"]);
+
+    await markNotificationReadState(database, "unread-pad-0", true, "manager@example.fi");
+
+    const reloaded = await listNotifications(database, { state: "UNREAD", page: 3 });
+    expect(reloaded).toMatchObject({ page: 2, total: 40 });
+    expect(reloaded.items).toHaveLength(20);
+    expect(reloaded.items.map((item) => item.id)).not.toContain("unread-pad-0");
+  });
+
+  it("clamps pages beyond the last page for non-empty and empty result sets", async () => {
+    const beyondLastPage = await listNotifications(database, { state: "ALL", page: 9 });
+    expect(beyondLastPage).toMatchObject({ page: 1, total: 3 });
+    expect(beyondLastPage.items).toHaveLength(3);
+
+    const empty = await listNotifications(database, { state: "ALL", query: "no-such-notification", page: 4 });
+    expect(empty).toMatchObject({ page: 1, total: 0 });
+    expect(empty.items).toEqual([]);
+  });
+
+  it("returns the corrected page from the notifications API after the final item leaves the filter", async () => {
+    await database.insert(notifications).values(unreadPadRows(19));
+    const authenticated = await provisionAuthenticatedTestUser(database, {
+      shopId: "shop-main", email: "notification-pagination@example.com", password: "Notification-test-123!", role: "ADMIN",
+    });
+    const cookie = authenticated.headers.get("cookie")!;
+    const requestPage = () => getNotifications(new Request("http://localhost/api/admin/notifications?state=UNREAD&page=2", {
+      headers: { cookie },
+    }));
+
+    const first = await (await requestPage()).json();
+    expect(first.data).toMatchObject({ page: 2, total: 21 });
+    const target = first.data.items[0].id as string;
+
+    const mutation = await markRead(
+      new NextRequest(`http://localhost/api/admin/notifications/${target}/read`, {
+        method: "POST", headers: { cookie },
+      }),
+      { params: Promise.resolve({ id: target }) },
+    );
+    expect(mutation.status).toBe(200);
+
+    const second = await (await requestPage()).json();
+    expect(second.data).toMatchObject({ page: 1, total: 20 });
+    expect(second.data.items).toHaveLength(20);
+    expect(second.data.items.map((item: { id: string }) => item.id)).not.toContain(target);
+  });
 });
+
+function unreadPadRows(count: number) {
+  return Array.from({ length: count }, (_, index) => ({
+    id: `unread-pad-${index}`,
+    shopId: "shop-main",
+    eventKey: `unread-pad-${index}`,
+    category: "NEW_ORDER",
+    title: `Unread padding ${index}`,
+    body: "Padding notification",
+    readAt: null,
+    createdAt: `2026-08-22T00:${String(index).padStart(2, "0")}:00.000Z`,
+  }));
+}
+
+function readPadRows(count: number) {
+  return Array.from({ length: count }, (_, index) => ({
+    id: `read-pad-${index}`,
+    shopId: "shop-main",
+    eventKey: `read-pad-${index}`,
+    category: "NEW_ORDER",
+    title: `Read padding ${index}`,
+    body: "Padding notification",
+    readAt: "2026-08-22T12:00:00.000Z",
+    createdAt: `2026-08-22T00:${String(index).padStart(2, "0")}:00.000Z`,
+  }));
+}

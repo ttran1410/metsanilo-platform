@@ -38,6 +38,17 @@ export function notificationsInboxPath(filters: InboxFilters, page = 1) {
   return `/api/admin/notifications?${params.toString()}`;
 }
 
+export function notificationsInboxUrl(filters: InboxFilters, data: Pick<InboxData, "page">) {
+  const params = serializeNotificationsUrlState({
+    state: filters.state,
+    category: filters.category,
+    severity: filters.severity,
+    query: filters.query,
+    page: data.page,
+  });
+  return `/admin/notifications?${params.toString()}`;
+}
+
 export function createNotificationsRequestGuard() {
   let activeRequestId = 0;
   let activeController: AbortController | null = null;

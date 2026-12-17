@@ -9,12 +9,12 @@ import { AdminConfirmDialog, AdminNotice, AdminPageHeader } from "../presentatio
 import {
   createNotificationsRequestGuard,
   loadNotificationsInbox,
+  notificationsInboxUrl,
   type InboxData,
   type InboxFilters,
   type NotificationItem,
 } from "./notifications-query";
 import { createNotificationReadStateGate, hasNotificationReadStateTransition, mutateNotificationReadState } from "./notifications-read-state";
-import { serializeNotificationsUrlState } from "./url-state";
 
 function labelCategory(value: string) {
   return value.toLowerCase().replaceAll("_", " ").replace(/^./, (letter) => letter.toUpperCase());
@@ -103,10 +103,6 @@ export function NotificationsWorkspace({
     return false;
   }
 
-  function queryString(next: InboxFilters, page = 1) {
-    return serializeNotificationsUrlState({ state: next.state, category: next.category, severity: next.severity, query: next.query, page });
-  }
-
   async function load(
     next: InboxFilters,
     page = 1,
@@ -118,7 +114,6 @@ export function NotificationsWorkspace({
     } = {},
   ) {
     const request = requestGuard.begin();
-    const params = queryString(next, page);
     latestRequestRef.current = { filters: next, page };
     if (options.clearMessage !== false) setMessage("");
     await loadNotificationsInbox({
@@ -130,6 +125,7 @@ export function NotificationsWorkspace({
       onSuccess: (nextData) => {
         if (options.isStillValid && !options.isStillValid()) return;
         listRevisionRef.current += 1;
+        latestRequestRef.current = { filters: next, page: nextData.page };
         setData(nextData);
         setFilters(next);
         if (options.preserveSelection) {
@@ -140,7 +136,7 @@ export function NotificationsWorkspace({
           setSelectedId(nextData.items[0]?.id ?? null);
           setDetailOpen(false);
         }
-        router.replace(`/admin/notifications?${params}`, { scroll: false });
+        router.replace(notificationsInboxUrl(next, nextData), { scroll: false });
       },
       onError: (errorMessage) => {
         if (options.reportError === false) return;
