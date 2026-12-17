@@ -80,11 +80,13 @@ function maskPhone(mobile?: string | null) {
 function CustomerWorkspaceContent({
   initialCustomers,
   canEdit,
+  canResolveIdentity,
   canAnonymize,
   canRetention,
 }: {
   initialCustomers: CustomerRow[] | { items: CustomerRow[]; summary?: { totalCustomers: number; vipCount: number; totalLitres: number; consentCount: number } };
   canEdit: boolean;
+  canResolveIdentity: boolean;
   canAnonymize: boolean;
   canRetention: boolean;
 }) {
@@ -920,7 +922,7 @@ function CustomerWorkspaceContent({
                     </p>
                   </div>
 
-                  {canEdit && (
+                  {canResolveIdentity && (
                     <button
                       type="button"
                       className="btn text-xs py-1.5 px-3 bg-amber-800 hover:bg-amber-900 text-on-primary font-bold shadow"
@@ -1187,7 +1189,7 @@ function CustomerWorkspaceContent({
       )}
 
       {/* IDENTITY MERGE MODAL */}
-      {mergingDuplicate && profile && (
+      {canResolveIdentity && mergingDuplicate && profile && (
         <MergeModal
           primaryCustomer={profile.customer}
           duplicateCustomer={mergingDuplicate}

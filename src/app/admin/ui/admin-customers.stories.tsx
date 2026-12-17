@@ -7,15 +7,15 @@ const initialCustomers = [{
   id: "story-customer", name: "Aino Korhonen", mobile: "+358 40 123 4567", email: "aino@example.com", matchStatus: "MATCHED", marketingConsent: true, marketingConsentStatus: "GRANTED", marketingConsentAt: "2026-08-01T10:00:00.000Z", marketingConsentSource: "PUBLIC_FORM", marketingConsentUpdatedBy: null, notes: "Prefers pickup.", facebookProfile: null, updatedAt: "2026-08-20T10:00:00.000Z", metrics: { totalOrders: 12, completedOrders: 11, noShowCount: 0, reliabilityRatePercent: 100, lifetimeLitres: 48, totalSpendCents: 31200, lastFulfillmentDate: "2026-08-20", isVip: true, preferredMethod: "PICKUP" as const, reviewCount: 3, averageRating: 4.8, primaryAddress: "Pori" },
 }];
 
-function CustomersStory({ canEdit = true, canAnonymize = true, canRetention = true }: { canEdit?: boolean; canAnonymize?: boolean; canRetention?: boolean }) {
-  return <CustomersWorkspace initialCustomers={initialCustomers} canEdit={canEdit} canAnonymize={canAnonymize} canRetention={canRetention} />;
+function CustomersStory({ canEdit = true, canResolveIdentity = true, canAnonymize = true, canRetention = true }: { canEdit?: boolean; canResolveIdentity?: boolean; canAnonymize?: boolean; canRetention?: boolean }) {
+  return <CustomersWorkspace initialCustomers={initialCustomers} canEdit={canEdit} canResolveIdentity={canResolveIdentity} canAnonymize={canAnonymize} canRetention={canRetention} />;
 }
 
-const meta = { title: "Admin / Customers", component: CustomersStory, parameters: { layout: "fullscreen" }, argTypes: { canEdit: { control: "boolean" }, canAnonymize: { control: "boolean" } } } satisfies Meta<typeof CustomersStory>;
+const meta = { title: "Admin / Customers", component: CustomersStory, parameters: { layout: "fullscreen" }, argTypes: { canEdit: { control: "boolean" }, canResolveIdentity: { control: "boolean" }, canAnonymize: { control: "boolean" } } } satisfies Meta<typeof CustomersStory>;
 export default meta;
 type Story = StoryObj<typeof meta>;
-export const Customer360: Story = { args: { canEdit: true, canAnonymize: true } };
-export const ReadOnly: Story = { args: { canEdit: false, canAnonymize: false } };
+export const Customer360: Story = { args: { canEdit: true, canResolveIdentity: true, canAnonymize: true } };
+export const ReadOnly: Story = { args: { canEdit: false, canResolveIdentity: false, canAnonymize: false } };
 
 function CustomerStateDemo({ state }: { state: "loading" | "empty" | "error" | "filtered" | "success" | "conflict" }) {
   const [query, setQuery] = useState("");
