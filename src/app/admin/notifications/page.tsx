@@ -2,6 +2,8 @@ import { AdminRouteFrame } from "../route-frame";
 import { adminContext, hasAdminPermission } from "../portal-auth";
 import { NotificationsWorkspace } from "./notifications-workspace";
 import { parseNotificationsUrlState } from "./url-state";
+import { db } from "@/db/client";
+import { env } from "@/lib/env";
 
 export const dynamic = "force-dynamic";
 
@@ -10,7 +12,12 @@ export default async function NotificationsPage({
 }: {
   searchParams: Promise<{ state?: string; category?: string; severity?: string; q?: string; page?: string }>;
 }) {
-  const { request } = await adminContext();
+  const { actor, request } = await adminContext();
+  const shop = await db().query.shops.findFirst({
+    where: (table, { eq }) => eq(table.id, actor.shopId),
+    columns: { timezone: true },
+  });
+  const timezone = shop?.timezone ?? env().SHOP_TIMEZONE;
   const canReadNotifications = await hasAdminPermission(request, "notifications.read");
   if (!canReadNotifications) return <AdminRouteFrame permission="notifications.read"><div /></AdminRouteFrame>;
   const query = await searchParams;
@@ -28,6 +35,7 @@ export default async function NotificationsPage({
         initialFilters={filters}
         permissions={{ canReadOrders, canReadAvailability, canReadReviews }}
         loadInitialFromApi
+        timezone={timezone}
       />
     </AdminRouteFrame>
   );
