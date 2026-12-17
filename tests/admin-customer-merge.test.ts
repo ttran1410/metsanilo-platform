@@ -196,10 +196,33 @@ describe("admin customer merge contract", () => {
     expect(await response.json()).toMatchObject({ data: { resolved: true, action: "KEEP_SEPARATE" } });
     expect(await database.query.customers.findFirst({ where: eq(customers.id, "identity-separate-primary") })).toMatchObject({
       matchStatus: "ACTIVE",
-      notes: "Identity reviewed: kept separate. Contacts are distinct",
+      notes: null,
     });
     expect(await database.select().from(auditEntries)).toMatchObject([
       { action: "customer.identity_kept_separate", detailsJson: JSON.stringify({ duplicateId: null, reason: "Contacts are distinct" }) },
+    ]);
+  });
+
+  it("preserves existing notes when keeping profiles separate and records the reason in the audit", async () => {
+    await insertCustomer("identity-notes-primary", "Primary customer", "shop-main", "Staff context to keep");
+    await insertCustomer("identity-notes-duplicate", "Duplicate customer", "shop-main", "Separate profile context");
+
+    const response = await resolveIdentity("identity-notes-primary", {
+      action: "KEEP_SEPARATE",
+      duplicateId: "identity-notes-duplicate",
+      reason: "Contacts belong to different people",
+    });
+
+    expect(response.status).toBe(200);
+    expect(await database.query.customers.findFirst({ where: eq(customers.id, "identity-notes-primary") })).toMatchObject({
+      matchStatus: "ACTIVE",
+      notes: "Staff context to keep",
+    });
+    expect(await database.query.customers.findFirst({ where: eq(customers.id, "identity-notes-duplicate") })).toMatchObject({
+      notes: "Separate profile context",
+    });
+    expect(await database.select().from(auditEntries)).toMatchObject([
+      { action: "customer.identity_kept_separate", detailsJson: JSON.stringify({ duplicateId: "identity-notes-duplicate", reason: "Contacts belong to different people" }) },
     ]);
   });
 
@@ -268,6 +291,30 @@ describe("admin customer merge contract", () => {
       entityId: "customer-primary",
       detailsJson: JSON.stringify({ primaryId: "customer-primary", mergedDuplicateId: "customer-duplicate", mergedDuplicateName: "Duplicate customer", reason: "Verified duplicate" }),
     }]);
+  });
+
+  it.each([
+    { primaryNotes: null, duplicateNotes: "Duplicate note", expectedNotes: "Duplicate note" },
+    { primaryNotes: "Primary note", duplicateNotes: null, expectedNotes: "Primary note" },
+    { primaryNotes: null, duplicateNotes: null, expectedNotes: null },
+  ])("identity merge preserves the available notes", async ({ primaryNotes, duplicateNotes, expectedNotes }) => {
+    await insertCustomer("identity-merge-primary", "Primary customer", "shop-main", primaryNotes, "+358401234567");
+    await insertCustomer("identity-merge-duplicate", "Duplicate customer", "shop-main", duplicateNotes, "+358401234567");
+
+    const response = await resolveIdentity("identity-merge-primary", {
+      action: "MERGE",
+      duplicateId: "identity-merge-duplicate",
+      reason: "Verified matching contact",
+    });
+
+    expect(response.status).toBe(200);
+    expect(await database.query.customers.findFirst({ where: eq(customers.id, "identity-merge-primary") })).toMatchObject({
+      notes: expectedNotes,
+    });
+    expect(await database.query.customers.findFirst({ where: eq(customers.id, "identity-merge-duplicate") })).toBeUndefined();
+    expect(await database.select().from(auditEntries)).toMatchObject([
+      { action: "customer.merged", detailsJson: expect.stringContaining('"reason":"Verified matching contact"') },
+    ]);
   });
 
   it("rejects write-only users from both customer merge paths without writes", async () => {
