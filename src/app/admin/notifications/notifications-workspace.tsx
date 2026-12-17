@@ -88,10 +88,6 @@ export function NotificationsWorkspace({
 
   useEffect(() => () => requestGuard.cancel(), [requestGuard]);
 
-  useEffect(() => {
-    window.dispatchEvent(new CustomEvent("metsanilo:notifications-updated", { detail: data.unreadCount }));
-  }, [data.unreadCount]);
-
   const selected = useMemo(
     () => data.items.find((item) => item.id === selectedId) ?? data.items[0] ?? null,
     [data.items, selectedId],
@@ -129,6 +125,7 @@ export function NotificationsWorkspace({
         listRevisionRef.current += 1;
         latestRequestRef.current = { filters: next, page: nextData.page };
         setData(nextData);
+        window.dispatchEvent(new CustomEvent("metsanilo:notifications-updated", { detail: nextData.unreadCount }));
         setFilters(next);
         if (options.preserveSelection) {
           setSelectedId((current) => nextData.items.some((item) => item.id === current)
