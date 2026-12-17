@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { AlertTriangle, ArrowLeft, Bell, CheckCheck, Circle, CircleCheck, Clock3, ExternalLink, Inbox, Info, Search } from "lucide-react";
 import { NOTIFICATION_FILTER_LIMITS } from "@/domain/notification-filter-limits";
 import type { NotificationSeverity } from "@/domain/notifications";
+import { dateKeyInTimezone, subtractCalendarDays } from "@/lib/format";
 import { AdminConfirmDialog, AdminNotice, AdminPageHeader } from "../presentation";
 import {
   createNotificationsRequestGuard,
@@ -25,21 +26,19 @@ function labelSeverity(value: NotificationSeverity) {
   return value.toLowerCase().replace(/^./, (letter) => letter.toUpperCase());
 }
 
-function timeGroup(value: string) {
-  const created = new Date(value);
-  const now = new Date();
-  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
-  const day = new Date(created.getFullYear(), created.getMonth(), created.getDate()).getTime();
+export function notificationTimeGroup(value: string, timezone: string, now = new Date()) {
+  const day = dateKeyInTimezone(timezone, value);
+  const today = dateKeyInTimezone(timezone, now);
   if (day === today) return "Today";
-  if (day === today - 86_400_000) return "Yesterday";
+  if (day === subtractCalendarDays(today, 1)) return "Yesterday";
   return "Earlier";
 }
 
-function formatTime(value: string) {
+function formatTime(value: string, timezone: string) {
   return new Intl.DateTimeFormat("en-FI", {
     dateStyle: "medium",
     timeStyle: "short",
-    timeZone: "Europe/Helsinki",
+    timeZone: timezone,
   }).format(new Date(value));
 }
 
@@ -54,11 +53,13 @@ export function NotificationsWorkspace({
   initialFilters,
   permissions,
   loadInitialFromApi = false,
+  timezone = "Europe/Helsinki",
 }: {
   initialData: InboxData;
   initialFilters: InboxFilters;
   permissions: { canReadOrders: boolean; canReadAvailability: boolean; canReadReviews: boolean };
   loadInitialFromApi?: boolean;
+  timezone?: string;
 }) {
   const [confirmMarkAll, setConfirmMarkAll] = useState(false);
   const router = useRouter();
@@ -264,15 +265,15 @@ export function NotificationsWorkspace({
           {data.items.length ? (
             <div className="notification-event-list">
               {data.items.map((item, index) => {
-                const group = timeGroup(item.createdAt);
-                const showGroup = index === 0 || timeGroup(data.items[index - 1].createdAt) !== group;
+                const group = notificationTimeGroup(item.createdAt, timezone);
+                const showGroup = index === 0 || notificationTimeGroup(data.items[index - 1].createdAt, timezone) !== group;
                 const isHistorical = item.relatedOrderState === "UNAVAILABLE";
                 return (
                   <div key={item.id}>
                     {showGroup && <h2>{group}</h2>}
                     <button type="button" className={`notification-event${selected?.id === item.id ? " is-selected" : ""}${isHistorical ? " is-historical" : item.readAt ? " is-read" : " is-unread"}`} onClick={() => { setSelectedId(item.id); setDetailOpen(true); }}>
                       <span className={`notification-severity is-${item.severity.toLowerCase()}`}><SeverityIcon severity={item.severity} /></span>
-                      <span className="notification-event-copy"><strong>{item.title}</strong><span>{item.body}</span><small>{labelCategory(item.category)} · {formatTime(item.createdAt)}{isHistorical ? " · History" : ""}</small></span>
+                      <span className="notification-event-copy"><strong>{item.title}</strong><span>{item.body}</span><small>{labelCategory(item.category)} · {formatTime(item.createdAt, timezone)}{isHistorical ? " · History" : ""}</small></span>
                       <span className="notification-read-indicator" aria-label={isHistorical ? "Historical; related order unavailable" : item.readAt ? "Read" : "Unread"}>{isHistorical ? <Info /> : item.readAt ? <CircleCheck /> : <Circle />}</span>
                     </button>
                   </div>
@@ -291,7 +292,7 @@ export function NotificationsWorkspace({
               <button type="button" className="notification-mobile-back" onClick={() => setDetailOpen(false)}><ArrowLeft aria-hidden="true" />Back to notifications</button>
               <header><div className={`notification-detail-icon is-${selected.severity.toLowerCase()}`}><SeverityIcon severity={selected.severity} /></div><div><span>{labelSeverity(selected.severity)} priority</span><h2>{selected.title}</h2></div></header>
               <p className="notification-detail-body">{selected.body}</p>
-              <dl><div><dt>Category</dt><dd>{labelCategory(selected.category)}</dd></div><div><dt>Received</dt><dd><Clock3 aria-hidden="true" />{formatTime(selected.createdAt)}</dd></div><div><dt>State</dt><dd>{selected.relatedOrderState === "UNAVAILABLE" ? "History (related order unavailable)" : selected.readAt ? "Read" : "Unread"}</dd></div></dl>
+              <dl><div><dt>Category</dt><dd>{labelCategory(selected.category)}</dd></div><div><dt>Received</dt><dd><Clock3 aria-hidden="true" />{formatTime(selected.createdAt, timezone)}</dd></div><div><dt>State</dt><dd>{selected.relatedOrderState === "UNAVAILABLE" ? "History (related order unavailable)" : selected.readAt ? "Read" : "Unread"}</dd></div></dl>
               {selected.relatedOrderState !== "UNAVAILABLE" && <div className="notification-detail-actions">
                 <button type="button" className="btn btn-secondary" disabled={pendingItemIds.has(selected.id)} aria-busy={pendingItemIds.has(selected.id)} onClick={() => void setReadState(selected, !selected.readAt)}>{selected.readAt ? <Circle aria-hidden="true" /> : <CircleCheck aria-hidden="true" />}{pendingItemIds.has(selected.id) ? "Updating…" : selected.readAt ? "Mark unread" : "Mark read"}</button>
                 {selected.deepLink && canOpenLink(selected.deepLink) && <Link className="btn" href={selected.deepLink}>Open related record <ExternalLink aria-hidden="true" /></Link>}

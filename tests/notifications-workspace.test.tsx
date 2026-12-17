@@ -6,7 +6,7 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ replace: vi.fn() }),
 }));
 
-import { NotificationsWorkspace } from "@/app/admin/notifications/notifications-workspace";
+import { NotificationsWorkspace, notificationTimeGroup } from "@/app/admin/notifications/notifications-workspace";
 
 function renderWorkspace(relatedOrderState: "AVAILABLE" | "UNAVAILABLE") {
   const orderId = relatedOrderState === "AVAILABLE" ? "order-valid" : "order-missing";
@@ -37,6 +37,34 @@ function renderWorkspace(relatedOrderState: "AVAILABLE" | "UNAVAILABLE") {
 }
 
 describe("notification history actions", () => {
+  it("groups Helsinki calendar dates across daylight-saving transitions", () => {
+    expect(notificationTimeGroup(
+      "2026-10-25T21:30:00.000Z",
+      "Europe/Helsinki",
+      new Date("2026-10-26T00:30:00.000Z"),
+    )).toBe("Yesterday");
+
+    expect(notificationTimeGroup(
+      "2026-03-29T10:00:00.000Z",
+      "Europe/Helsinki",
+      new Date("2026-03-30T10:00:00.000Z"),
+    )).toBe("Yesterday");
+  });
+
+  it("uses the configured shop timezone instead of browser-local date components", () => {
+    expect(notificationTimeGroup(
+      "2026-08-23T10:00:00.000Z",
+      "Europe/Helsinki",
+      new Date("2026-08-23T22:30:00.000Z"),
+    )).toBe("Yesterday");
+
+    expect(notificationTimeGroup(
+      "2026-08-23T10:00:00.000Z",
+      "America/Los_Angeles",
+      new Date("2026-08-23T22:30:00.000Z"),
+    )).toBe("Today");
+  });
+
   it("renders unavailable linked notifications as history without read or open actions", () => {
     const html = renderWorkspace("UNAVAILABLE");
 
