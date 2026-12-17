@@ -1,30 +1,79 @@
 "use client";
 
-import { useEffect, type Dispatch, type SetStateAction } from "react";
+import { useCallback, useEffect, useState, type Dispatch, type SetStateAction } from "react";
 import type { AdminProductSeason as SeasonItem } from "../types/season";
+import { loadSeasonList, loadSeasonSummary, type SeasonSummary } from "./season-query";
 
-type SeasonSummary = { availabilityDays: number; plannedVolumeMl: number; reservedVolumeMl: number; remainingVolumeMl: number; orderCount: number; orderedVolumeMl: number };
+export function useSeasonQueryController({
+  productId,
+  selectedSeasonId,
+  setSeasons,
+  setSummary,
+  setSummaryLoading,
+}: {
+  productId?: string;
+  selectedSeasonId: string | null;
+  setSeasons: Dispatch<SetStateAction<SeasonItem[]>>;
+  setSummary: Dispatch<SetStateAction<SeasonSummary | null>>;
+  setSummaryLoading: (loading: boolean) => void;
+}) {
+  const [seasonsLoading, setSeasonsLoading] = useState(false);
+  const [seasonsError, setSeasonsError] = useState<string | null>(null);
+  const [summaryError, setSummaryError] = useState<string | null>(null);
+  const [seasonsVersion, setSeasonsVersion] = useState(0);
+  const [summaryVersion, setSummaryVersion] = useState(0);
 
-export function useSeasonQueryController({ productId, selectedSeasonId, setSeasons, setSummary, setSummaryLoading }: { productId?: string; selectedSeasonId: string | null; setSeasons: Dispatch<SetStateAction<SeasonItem[]>>; setSummary: Dispatch<SetStateAction<SeasonSummary | null>>; setSummaryLoading: (loading: boolean) => void }) {
   useEffect(() => {
-    if (!productId) return;
     const controller = new AbortController();
-    void fetch(`/api/admin/products/${productId}/seasons`, { signal: controller.signal, cache: "no-store", headers: { "x-admin-request-scope": "product-seasons" } })
-      .then((response) => response.json())
-      .then((body) => { if (!controller.signal.aborted && body.data) setSeasons(body.data); })
-      .catch(() => undefined);
+    queueMicrotask(() => {
+      if (controller.signal.aborted) return;
+      if (!productId) {
+        setSeasonsLoading(false);
+        setSeasonsError(null);
+        return;
+      }
+      setSeasonsLoading(true);
+      setSeasonsError(null);
+      void loadSeasonList({
+        productId,
+        signal: controller.signal,
+        isCurrentRequest: () => !controller.signal.aborted,
+        onSuccess: setSeasons,
+        onError: setSeasonsError,
+      }).finally(() => {
+        if (!controller.signal.aborted) setSeasonsLoading(false);
+      });
+    });
     return () => controller.abort();
-  }, [productId, setSeasons]);
+  }, [productId, seasonsVersion, setSeasons]);
 
   useEffect(() => {
-    if (!productId || !selectedSeasonId) return;
     const controller = new AbortController();
-    setSummaryLoading(true);
-    void fetch(`/api/admin/products/${productId}/seasons/${selectedSeasonId}`, { signal: controller.signal, cache: "no-store", headers: { "x-admin-request-scope": "season-summary" } })
-      .then((response) => response.json())
-      .then((body) => { if (!controller.signal.aborted) setSummary(body.data ?? null); })
-      .catch((error) => { if (!(error instanceof DOMException && error.name === "AbortError")) setSummary(null); })
-      .finally(() => { if (!controller.signal.aborted) setSummaryLoading(false); });
+    queueMicrotask(() => {
+      if (controller.signal.aborted) return;
+      if (!productId || !selectedSeasonId) {
+        setSummaryError(null);
+        setSummaryLoading(false);
+        return;
+      }
+      setSummaryLoading(true);
+      setSummaryError(null);
+      void loadSeasonSummary({
+        productId,
+        seasonId: selectedSeasonId,
+        signal: controller.signal,
+        isCurrentRequest: () => !controller.signal.aborted,
+        onSuccess: setSummary,
+        onError: setSummaryError,
+      }).finally(() => {
+        if (!controller.signal.aborted) setSummaryLoading(false);
+      });
+    });
     return () => controller.abort();
-  }, [productId, selectedSeasonId, setSummary, setSummaryLoading]);
+  }, [productId, selectedSeasonId, setSummary, setSummaryLoading, summaryVersion]);
+
+  const retrySeasons = useCallback(() => setSeasonsVersion((version) => version + 1), []);
+  const retrySummary = useCallback(() => setSummaryVersion((version) => version + 1), []);
+
+  return { seasonsLoading, seasonsError, summaryError, retrySeasons, retrySummary };
 }

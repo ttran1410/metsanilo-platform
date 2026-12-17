@@ -38,6 +38,7 @@ import { useProductEditorController } from "./actions/use-product-editor-control
 import { useProductActionController } from "./actions/use-product-action-controller";
 import { createProductUpdates, getProductEditorHydration, resolveSelectedProductRow } from "./product-editor-state";
 import { resolveProductListState, type ProductListRequestResult } from "./product-list-state";
+import { loadProductList, type ProductStatusCounts } from "./product-list-query";
 import { parseProductsUrlState, serializeProductsUrlState } from "./url-state";
 
 export type ProductRow = {
@@ -54,15 +55,6 @@ export type ProductRow = {
 };
 
 type ActiveTab = "general" | "packages" | "media" | "channels";
-type ProductStatusCounts = { total: number; inSeason: number; upcoming: number; archived: number };
-
-function isProductStatusCounts(value: unknown): value is ProductStatusCounts {
-  if (!value || typeof value !== "object") return false;
-  const counts = value as Record<string, unknown>;
-  return ["total", "inSeason", "upcoming", "archived"].every((key) =>
-    Number.isInteger(counts[key]) && Number(counts[key]) >= 0,
-  );
-}
 
 function todayStr() {
   const d = new Date();
@@ -117,12 +109,13 @@ function ProductWorkspaceContent({
 
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
-  const productsRequestKey = JSON.stringify([searchQuery.trim(), filterStatus, currentPage, pageSize, productsRefreshVersion]);
+  const productsRequestKey = JSON.stringify([searchQuery.trim(), filterStatus, currentPage, pageSize]);
   const productListState = loadInitialFromApi
     ? resolveProductListState(productsRequestKey, productsRequestResult, productsList)
-    : { status: "ready" as const, products: productsList };
+    : { status: "ready" as const, products: productsList, stale: false };
   const productsLoadStatus = productListState.status;
   const productsLoadError = productListState.status === "error" ? productListState.error ?? "Products unavailable" : "";
+  const productsStale = productListState.stale;
 
   useEffect(() => {
     if (!loadInitialFromApi) return;
@@ -131,12 +124,19 @@ function ProductWorkspaceContent({
     productsRequestRef.current = controller;
     const params = new URLSearchParams({ q: searchQuery.trim(), page: String(currentPage), pageSize: String(pageSize) });
     if (filterStatus !== "all") params.set("status", filterStatus);
-    void fetch(`/api/admin/products?${params.toString()}`, { cache: "no-store", signal: controller.signal, headers: { "x-admin-request-scope": "products-list" } })
-      .then(async (response) => {
-        const body = await response.json();
-        if (!response.ok) throw new Error(body.message ?? "Products unavailable");
-        if (!controller.signal.aborted) {
-          const nextProducts: ProductRow[] = Array.isArray(body.data) ? body.data : body.data.items ?? [];
+    queueMicrotask(() => {
+      if (controller.signal.aborted) return;
+      setProductsRequestResult((current) => ({
+        key: productsRequestKey,
+        status: "loading",
+        loadedQueryKey: current?.loadedQueryKey ?? null,
+      }));
+      setStatusCountsState((current) => (current === "ready" ? "ready" : "loading"));
+      void loadProductList({
+        path: `/api/admin/products?${params.toString()}`,
+        signal: controller.signal,
+        isCurrentRequest: () => !controller.signal.aborted,
+        onSuccess: ({ products: nextProducts, total, statusCounts: nextCounts }) => {
           setProductsList(nextProducts);
           if (!selectedIdRef.current && nextProducts[0]) {
             selectedIdRef.current = nextProducts[0].product.id;
@@ -144,25 +144,26 @@ function ProductWorkspaceContent({
           }
           const selectedProduct = nextProducts.find((row) => row.product.id === selectedIdRef.current);
           if (selectedProduct) setSelectedProductSnapshot(selectedProduct);
-          setServerTotal(Array.isArray(body.data) ? body.data.length : body.data.total ?? 0);
-          const nextCounts = isProductStatusCounts(body.data.statusCounts) ? body.data.statusCounts : null;
+          setServerTotal(total);
           setStatusCounts(nextCounts);
           setStatusCountsState(nextCounts ? "ready" : "error");
-          setProductsRequestResult({ key: productsRequestKey, status: "ready" });
-        }
-      })
-      .catch((cause: unknown) => {
-        if (!controller.signal.aborted) {
-          setStatusCounts(null);
-          setStatusCountsState("error");
           setProductsRequestResult({
             key: productsRequestKey,
-            status: "error",
-            error: cause instanceof Error ? cause.message : "Products unavailable",
+            status: "ready",
+            loadedQueryKey: productsRequestKey,
           });
-        }
-      })
-      .finally(() => undefined);
+        },
+        onError: (message) => {
+          setStatusCountsState("error");
+          setProductsRequestResult((current) => ({
+            key: productsRequestKey,
+            status: "error",
+            error: message,
+            loadedQueryKey: current?.loadedQueryKey ?? null,
+          }));
+        },
+      });
+    });
     return () => controller.abort();
   }, [currentPage, filterStatus, loadInitialFromApi, pageSize, productsRefreshVersion, productsRequestKey, searchQuery, setSelectedId]);
 
@@ -278,8 +279,8 @@ function ProductWorkspaceContent({
 
   // Filter Master List
   const filteredMasterList = useMemo(() => {
-    if (productsLoadStatus !== "ready") return [];
     if (loadInitialFromApi) return productListState.products;
+    if (productsLoadStatus !== "ready") return [];
 
     return productsList.filter((row) => {
       const text = `${row.product.nameFi} ${row.product.nameEn} ${row.product.code} ${row.product.slug}`.toLowerCase();
@@ -387,6 +388,15 @@ function ProductWorkspaceContent({
 
       {message && <AdminNotice tone="success" live>{message}</AdminNotice>}
       {error && <AdminNotice tone="error" live>{error}</AdminNotice>}
+      {productsLoadStatus === "loading" && productsStale && (
+        <AdminNotice tone="neutral" live>Refreshing products. Showing the last loaded results.</AdminNotice>
+      )}
+      {productsLoadStatus === "error" && productsStale && (
+        <AdminNotice tone="warning" live>
+          <span>{productsLoadError} Showing the last loaded products.</span>
+          <button type="button" className="btn btn-secondary text-xs ml-2" onClick={retryProductsList}>Retry</button>
+        </AdminNotice>
+      )}
 
       {/* WORKSPACE CONTENT AREA */}
       {viewMode === "table" ? (
@@ -404,9 +414,13 @@ function ProductWorkspaceContent({
 
             <span className="text-xs muted font-semibold">
               {productsLoadStatus === "loading"
-                ? "Loading products…"
+                ? productsStale
+                  ? "Refreshing products…"
+                  : "Loading products…"
                 : productsLoadStatus === "error"
-                  ? "Products unavailable"
+                  ? productsStale
+                    ? "Showing stale products"
+                    : "Products unavailable"
                   : `Showing ${serverTotal ?? filteredMasterList.length} products`}
             </span>
           </div>
@@ -424,12 +438,12 @@ function ProductWorkspaceContent({
               </tr>
             </thead>
             <tbody className="divide-y divide-line">
-              {productsLoadStatus === "loading" && (
+              {productsLoadStatus === "loading" && filteredMasterList.length === 0 && (
                 <tr>
                   <td colSpan={7} className="py-8 text-center muted" role="status" aria-busy="true">Loading products…</td>
                 </tr>
               )}
-              {productsLoadStatus === "error" && (
+              {productsLoadStatus === "error" && filteredMasterList.length === 0 && (
                 <tr>
                   <td colSpan={7} className="py-8 text-center">
                     <div className="flex flex-col items-center gap-2" role="alert">
@@ -556,7 +570,7 @@ function ProductWorkspaceContent({
             </tbody>
           </table>
 
-          {productsLoadStatus === "ready" && (
+          {(productsLoadStatus === "ready" || filteredMasterList.length > 0) && (
             <AdminPagination
               page={currentPage}
               limit={pageSize}
@@ -579,9 +593,13 @@ function ProductWorkspaceContent({
                 <span className="eyebrow">Catalog list</span>
                 <h2 className="text-base font-bold text-ink">
                   {productsLoadStatus === "loading"
-                    ? "Loading products…"
+                    ? productsStale
+                      ? "Refreshing products…"
+                      : "Loading products…"
                     : productsLoadStatus === "error"
-                      ? "Products unavailable"
+                      ? productsStale
+                        ? "Showing stale products"
+                        : "Products unavailable"
                       : `${serverTotal ?? filteredMasterList.length} products`}
                 </h2>
               </div>
@@ -609,10 +627,10 @@ function ProductWorkspaceContent({
                 }
               }}
             >
-              {productsLoadStatus === "loading" && (
+              {productsLoadStatus === "loading" && filteredMasterList.length === 0 && (
                 <div className="py-6 text-center muted" role="status" aria-busy="true">Loading products…</div>
               )}
-              {productsLoadStatus === "error" && (
+              {productsLoadStatus === "error" && filteredMasterList.length === 0 && (
                 <div className="flex flex-col items-center gap-2 py-6 text-center" role="alert">
                   <span>{productsLoadError}</span>
                   <button type="button" className="btn btn-secondary" onClick={retryProductsList}>Retry</button>
@@ -714,7 +732,7 @@ function ProductWorkspaceContent({
               )}
             </div>
 
-            {productsLoadStatus === "ready" && (
+            {(productsLoadStatus === "ready" || filteredMasterList.length > 0) && (
               <AdminSidebarInfiniteFooter
                 displayed={sidebarDisplayedProducts.length}
                 total={filteredMasterList.length}

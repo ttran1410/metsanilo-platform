@@ -5,18 +5,10 @@ import { Plus, Calendar, Trash2 } from "lucide-react";
 import { SeasonWorkflowDialogs } from "./season-workflow-dialogs";
 import { useSeasonMutationController } from "./use-season-mutation-controller";
 import { useSeasonQueryController } from "./use-season-query-controller";
+import type { SeasonSummary } from "./season-query";
 import type { AdminProductSeason } from "../types/season";
 
 export type SeasonItem = AdminProductSeason;
-
-type SeasonSummary = {
-  availabilityDays: number;
-  plannedVolumeMl: number;
-  reservedVolumeMl: number;
-  remainingVolumeMl: number;
-  orderCount: number;
-  orderedVolumeMl: number;
-};
 
 function todayStr() {
   const d = new Date();
@@ -62,7 +54,7 @@ export function SeasonTracker({
   const [cloneSourceId, setCloneSourceId] = useState<string | null>(null);
   const [targetLitres, setTargetLitres] = useState("");
 
-  useSeasonQueryController({ productId, selectedSeasonId, setSeasons, setSummary, setSummaryLoading });
+  const { seasonsLoading, seasonsError, summaryError, retrySeasons, retrySummary } = useSeasonQueryController({ productId, selectedSeasonId, setSeasons, setSummary, setSummaryLoading });
 
   function selectSeason(seasonId: string) {
     const selected = seasons.find((season) => season.id === seasonId);
@@ -188,7 +180,27 @@ export function SeasonTracker({
         </div>
       </div>
 
-      {productId && seasons.length === 0 && (
+      {productId && seasonsLoading && seasons.length === 0 && (
+        <div className="p-3 bg-surface rounded-xl border border-line text-xs muted" role="status" aria-busy="true">
+          Loading harvest seasons…
+        </div>
+      )}
+
+      {productId && seasonsError && seasons.length === 0 && (
+        <div className="p-3 bg-surface rounded-xl border border-rose-200 flex flex-wrap items-center justify-between gap-2 text-xs" role="alert">
+          <div><strong className="block text-ink">Harvest seasons unavailable.</strong><span className="text-muted">{seasonsError}</span></div>
+          <button type="button" className="btn btn-secondary text-xs" onClick={retrySeasons}>Retry</button>
+        </div>
+      )}
+
+      {productId && seasonsError && seasons.length > 0 && (
+        <div className="p-3 bg-amber-50 rounded-xl border border-amber-200 flex flex-wrap items-center justify-between gap-2 text-xs" role="status">
+          <div><strong className="block text-ink">Showing the last loaded harvest seasons.</strong><span className="text-muted">{seasonsError}</span></div>
+          <button type="button" className="btn btn-secondary text-xs" onClick={retrySeasons}>Retry</button>
+        </div>
+      )}
+
+      {productId && !seasonsLoading && !seasonsError && seasons.length === 0 && (
         <div className="p-3 bg-surface rounded-xl border border-amber-200 flex flex-wrap items-end justify-between gap-3 text-xs">
           <div><strong className="block text-ink">This availability window has no saved season record yet.</strong><span className="text-muted">Set a target below to save this current window as an editable harvest season.</span></div>
           {canManage && <div className="flex items-end gap-2"><label className="field max-w-[14rem]"><span>Season fulfilled target (litres)</span><div className="relative"><input type="number" min="1" step="1" value={targetLitres} onChange={(event) => setTargetLitres(event.target.value)} placeholder="e.g. 240" /><span className="absolute right-2 top-2 text-muted">L</span></div></label><button type="button" className="btn btn-secondary text-xs" onClick={() => void saveFallbackSeasonGoal()} disabled={busy || !targetLitres}>Save current season</button></div>}
@@ -389,7 +401,12 @@ export function SeasonTracker({
 
                   {selectedSeasonId === s.id && (
                     <div className="basis-full grid grid-cols-2 sm:grid-cols-5 gap-2 border-t border-line/60 pt-2 text-[11px]" aria-live="polite">
-                      {summaryLoading ? <span className="text-muted col-span-full">Loading season metrics…</span> : summary ? <>
+                      {summaryLoading ? <span className="text-muted col-span-full">Loading season metrics…</span> : summaryError ? (
+                        <span className="text-rose-700 col-span-full flex flex-wrap items-center gap-2" role="alert">
+                          <span>Season metrics unavailable. {summaryError}</span>
+                          <button type="button" className="btn btn-secondary text-[11px] py-1 px-2 font-bold" onClick={retrySummary}>Retry</button>
+                        </span>
+                      ) : summary ? <>
                         <span><strong className="block text-ink ops-tabular">{summary.availabilityDays}</strong>planned days</span>
                         <span><strong className="block text-ink ops-tabular">{(summary.plannedVolumeMl / 1000).toFixed(1)} L</strong>planned</span>
                         <span><strong className="block text-ink ops-tabular">{(summary.reservedVolumeMl / 1000).toFixed(1)} L</strong>reserved</span>
