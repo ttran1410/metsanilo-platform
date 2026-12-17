@@ -4,6 +4,7 @@ import { and, desc, eq, gt, gte, lte, ne } from "drizzle-orm";
 import { auditEntries, availability, harvestSeasons, orders, products } from "@/db/schema";
 import { env } from "@/lib/env";
 import { DomainError } from "./errors";
+import { synchronizeProductAvailabilityWindow } from "./products";
 
 type SeasonDatabase = Pick<Database, "select" | "query">;
 
@@ -128,23 +129,23 @@ export async function createHarvestSeason(
     updatedAt: now,
   };
 
-  await database.insert(harvestSeasons).values(newSeason);
+  await database.transaction(async (tx) => {
+    await tx.insert(harvestSeasons).values(newSeason);
+    await syncProductLegacyWindow(tx, input.productId);
 
-  // Sync products table legacy window to latest active season
-  await syncProductLegacyWindow(database, input.productId);
-
-  if (actorEmail) {
-    await database.insert(auditEntries).values({
-      id: randomUUID(),
-      shopId: SHOP_ID,
-      actor: actorEmail,
-      action: "harvest_season.created",
-      entityType: "harvest_season",
-      entityId: id,
-      detailsJson: JSON.stringify(newSeason),
-      createdAt: now,
-    });
-  }
+    if (actorEmail) {
+      await tx.insert(auditEntries).values({
+        id: randomUUID(),
+        shopId: SHOP_ID,
+        actor: actorEmail,
+        action: "harvest_season.created",
+        entityType: "harvest_season",
+        entityId: id,
+        detailsJson: JSON.stringify(newSeason),
+        createdAt: now,
+      });
+    }
+  });
 
   return newSeason;
 }
@@ -190,62 +191,63 @@ export async function updateHarvestSeason(
   actorEmail?: string
 ) {
   const { SHOP_ID } = env();
-  const existing = await database.query.harvestSeasons.findFirst({
-    where: and(
-      eq(harvestSeasons.id, seasonId),
-      eq(harvestSeasons.shopId, SHOP_ID),
-      eq(harvestSeasons.productId, productId),
-    ),
-  });
-
-  if (!existing) throw new DomainError("NOT_FOUND", "Harvest season not found", 404);
-
-  const startDate = input.startDate ?? existing.startDate;
-  const endDate = input.endDate ?? existing.endDate;
-
-  if (startDate > endDate) {
-    throw new DomainError("VALIDATION_ERROR", "Start date cannot be after end date", 422);
-  }
-
-  const now = new Date().toISOString();
-  const updatedValues = {
-    nameFi: input.nameFi !== undefined ? input.nameFi.trim() : existing.nameFi,
-    nameEn: input.nameEn !== undefined ? input.nameEn.trim() : existing.nameEn,
-    startDate,
-    endDate,
-    status: input.status ?? existing.status,
-    targetVolumeMl: input.targetVolumeMl !== undefined ? input.targetVolumeMl : existing.targetVolumeMl,
-    notes: input.notes !== undefined ? (input.notes ? input.notes.trim() : null) : existing.notes,
-    updatedAt: now,
-  };
-
-  const [updated] = await database
-    .update(harvestSeasons)
-    .set(updatedValues)
-    .where(and(
-      eq(harvestSeasons.id, seasonId),
-      eq(harvestSeasons.shopId, SHOP_ID),
-      eq(harvestSeasons.productId, productId),
-    ))
-    .returning();
-  if (!updated) throw new DomainError("NOT_FOUND", "Harvest season not found", 404);
-
-  await syncProductLegacyWindow(database, existing.productId);
-
-  if (actorEmail) {
-    await database.insert(auditEntries).values({
-      id: randomUUID(),
-      shopId: SHOP_ID,
-      actor: actorEmail,
-      action: "harvest_season.updated",
-      entityType: "harvest_season",
-      entityId: seasonId,
-      detailsJson: JSON.stringify(updatedValues),
-      createdAt: now,
+  return database.transaction(async (tx) => {
+    const existing = await tx.query.harvestSeasons.findFirst({
+      where: and(
+        eq(harvestSeasons.id, seasonId),
+        eq(harvestSeasons.shopId, SHOP_ID),
+        eq(harvestSeasons.productId, productId),
+      ),
     });
-  }
+    if (!existing) throw new DomainError("NOT_FOUND", "Harvest season not found", 404);
 
-  return updated;
+    const startDate = input.startDate ?? existing.startDate;
+    const endDate = input.endDate ?? existing.endDate;
+
+    if (startDate > endDate) {
+      throw new DomainError("VALIDATION_ERROR", "Start date cannot be after end date", 422);
+    }
+
+    const now = new Date().toISOString();
+    const updatedValues = {
+      nameFi: input.nameFi !== undefined ? input.nameFi.trim() : existing.nameFi,
+      nameEn: input.nameEn !== undefined ? input.nameEn.trim() : existing.nameEn,
+      startDate,
+      endDate,
+      status: input.status ?? existing.status,
+      targetVolumeMl: input.targetVolumeMl !== undefined ? input.targetVolumeMl : existing.targetVolumeMl,
+      notes: input.notes !== undefined ? (input.notes ? input.notes.trim() : null) : existing.notes,
+      updatedAt: now,
+    };
+
+    const [updated] = await tx
+      .update(harvestSeasons)
+      .set(updatedValues)
+      .where(and(
+        eq(harvestSeasons.id, seasonId),
+        eq(harvestSeasons.shopId, SHOP_ID),
+        eq(harvestSeasons.productId, productId),
+      ))
+      .returning();
+    if (!updated) throw new DomainError("NOT_FOUND", "Harvest season not found", 404);
+
+    await syncProductLegacyWindow(tx, existing.productId);
+
+    if (actorEmail) {
+      await tx.insert(auditEntries).values({
+        id: randomUUID(),
+        shopId: SHOP_ID,
+        actor: actorEmail,
+        action: "harvest_season.updated",
+        entityType: "harvest_season",
+        entityId: seasonId,
+        detailsJson: JSON.stringify(updatedValues),
+        createdAt: now,
+      });
+    }
+
+    return updated;
+  });
 }
 
 export async function extendHarvestSeason(
@@ -343,11 +345,15 @@ export async function syncProductLegacyWindow(database: Pick<Database, "select" 
   const activeSeason = await getActiveHarvestSeason(database, productId);
   if (!activeSeason) return;
 
-  await database
+  const [updatedProduct] = await database
     .update(products)
     .set({
       availableFrom: activeSeason.startDate,
       availableThrough: activeSeason.endDate,
     })
-    .where(and(eq(products.id, productId), eq(products.shopId, SHOP_ID)));
+    .where(and(eq(products.id, productId), eq(products.shopId, SHOP_ID)))
+    .returning({ id: products.id });
+  if (!updatedProduct) throw new DomainError("NOT_FOUND", "Product not found", 404);
+
+  await synchronizeProductAvailabilityWindow(database, productId, activeSeason.startDate, activeSeason.endDate);
 }
