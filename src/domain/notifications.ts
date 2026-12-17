@@ -14,6 +14,7 @@ export type RelatedOrderState = "AVAILABLE" | "UNAVAILABLE" | "UNKNOWN" | null;
 
 const HIGH_CATEGORIES = ["NEW_ORDER_OVERDUE", "READY_REVIEW"];
 const STANDARD_CATEGORIES = ["NEW_ORDER"];
+const NOTIFICATION_READ_INSERT_BATCH_SIZE = 100;
 
 export function getNotificationSeverity(category: string): NotificationSeverity {
   if (HIGH_CATEGORIES.includes(category)) return "HIGH";
@@ -219,14 +220,21 @@ export async function markFilteredNotificationsRead(database: Database, filters:
     if (!rows.length) return { count: 0 };
     const ids = rows.map((row) => row.id);
     const readAt = new Date().toISOString();
-    const inserted = await tx.insert(notificationReads).values(ids.map((notificationId) => ({
+    const readRows = ids.map((notificationId) => ({
       id: randomUUID(),
       shopId,
       notificationId,
       userId: actorId,
       readAt,
-    }))).onConflictDoNothing().returning({ id: notificationReads.id });
-    const count = inserted.length;
+    }));
+    let count = 0;
+    for (let offset = 0; offset < readRows.length; offset += NOTIFICATION_READ_INSERT_BATCH_SIZE) {
+      const inserted = await tx.insert(notificationReads)
+        .values(readRows.slice(offset, offset + NOTIFICATION_READ_INSERT_BATCH_SIZE))
+        .onConflictDoNothing()
+        .returning({ id: notificationReads.id });
+      count += inserted.length;
+    }
     if (count === 0) return { count: 0 };
     await tx.insert(auditEntries).values({
       id: randomUUID(),

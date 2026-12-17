@@ -42,7 +42,10 @@ export async function loadNavigationAlerts(): Promise<TeamAlert[]> {
 }
 
 export type NavigationAlertsStatus = "idle" | "loading" | "ready" | "error";
-export type NavigationAlertsError = { action: "load"; message: string } | { action: "read"; id?: string; message: string };
+export type NavigationAlertsError =
+  | { action: "load"; message: string }
+  | { action: "read"; id: string; message: string }
+  | { action: "mark-all"; message: string };
 export type NavigationAlertsState = {
   alerts: TeamAlert[];
   status: NavigationAlertsStatus;
@@ -127,7 +130,9 @@ export function createNavigationAlertsController() {
       await markNavigationAlertsRead(id);
     } catch (error) {
       setState({
-        error: { action: "read", id, message: error instanceof Error ? error.message : "Could not update notifications. Please try again." },
+        error: id
+          ? { action: "read", id, message: error instanceof Error ? error.message : "Could not mark the notification as read. Please try again." }
+          : { action: "mark-all", message: error instanceof Error ? error.message : "Could not mark all unread notifications as read. Please try again." },
       });
       mutationInFlight = false;
       clearPending(id);
@@ -151,10 +156,15 @@ export function createNavigationAlertsController() {
     } catch {
       read = false;
     }
+    if (!read) clearReadError(id);
     const destination = read
       ? href
       : `${href}${href.includes("?") ? "&" : "?"}notificationReadError=${encodeURIComponent(id)}`;
     navigate(destination);
+  }
+
+  function clearReadError(id: string) {
+    if (state.error?.action === "read" && state.error.id === id) setState({ error: null });
   }
 
   return {
@@ -168,5 +178,6 @@ export function createNavigationAlertsController() {
     load,
     markRead,
     openOrder,
+    clearReadError,
   };
 }

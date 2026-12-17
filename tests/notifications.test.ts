@@ -698,6 +698,32 @@ describe("notification inbox domain", () => {
     expect(JSON.parse(event?.detailsJson ?? "{}")).toMatchObject({ count: 1, filters: { category: "READY_REVIEW" } });
   });
 
+  it("batches bulk mark-read for large notification histories and writes one audit summary", async () => {
+    const historySize = 6_554;
+    const rows = Array.from({ length: historySize }, (_, index) => ({
+      id: `bulk-history-${index}`,
+      shopId: "shop-main",
+      eventKey: `bulk-history-${index}`,
+      category: "NEW_ORDER",
+      title: "Historical notification",
+      body: "Unread for this staff member",
+      createdAt: "2026-08-23T12:00:00.000Z",
+    }));
+    for (let offset = 0; offset < rows.length; offset += 100) {
+      await database.insert(notifications).values(rows.slice(offset, offset + 100));
+    }
+
+    const expectedCount = historySize + 3;
+    const result = await markFilteredNotificationsRead(database, { state: "UNREAD" }, "staff@example.fi");
+    const reads = await database.select().from(notificationReads).where(eq(notificationReads.shopId, "shop-main"));
+    const audits = await database.select().from(auditEntries).where(eq(auditEntries.action, "notification.filtered_set_marked_read"));
+
+    expect(result.count).toBe(expectedCount);
+    expect(reads).toHaveLength(expectedCount);
+    expect(audits).toHaveLength(1);
+    expect(JSON.parse(audits[0]!.detailsJson)).toMatchObject({ count: expectedCount, userId: testActorId });
+  });
+
   it("clamps an unread page to the last valid page after its final item is marked read", async () => {
     await database.insert(notifications).values(unreadPadRows(18));
 

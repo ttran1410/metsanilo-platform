@@ -133,14 +133,18 @@ export function AdminNavigation({ role, displayName, email, items }: { role: Rol
   async function retryAlerts() {
     if (!alertsError) return;
     if (alertsError.action === "load") await alertsController.load();
-    else await alertsController.markRead(alertsError.id, refreshBadges);
+    else if (alertsError.action === "read") await alertsController.markRead(alertsError.id, refreshBadges);
+    else await alertsController.markRead(undefined, refreshBadges);
   }
 
   async function retryNavigationRead() {
     const navigationReadFailureId = searchParams.get("notificationReadError");
     if (!navigationReadFailureId) return;
     const updated = await alertsController.markRead(navigationReadFailureId, refreshBadges);
-    if (!updated) return;
+    if (!updated) {
+      alertsController.clearReadError(navigationReadFailureId);
+      return;
+    }
     const params = new URLSearchParams(searchParams.toString());
     params.delete("notificationReadError");
     const queryString = params.toString();
@@ -212,8 +216,8 @@ export function AdminNavigation({ role, displayName, email, items }: { role: Rol
   const triageLabel = summaryStatus === "loading" ? "Orders needing attention: loading count" : summaryStatus === "error" ? "Orders needing attention: count unavailable" : `${triageCount} orders needing attention`;
 
   return <header className={`admin-shell-header${collapsed ? " rail-collapsed" : ""}`} data-collapsed={collapsed || undefined}>
-    {!alertsOpen && alertsError?.action === "read" && <div className="admin-alerts-error" role="status"><p>{alertsError.message} The order is open; this notification remains unread.</p><button type="button" onClick={() => void retryAlerts()}>Retry</button></div>}
-    {searchParams.get("notificationReadError") && <div className="admin-alerts-error" role="status"><p>Could not mark the notification as read. The order is open; the notification remains unread.</p><button type="button" onClick={() => void retryNavigationRead()}>Retry</button></div>}
+    {!alertsOpen && !searchParams.get("notificationReadError") && alertsError && <div className="admin-alerts-error" role="status"><p>{alertsError.message}{alertsError.action === "read" ? " Its read state could not be confirmed." : ""}</p><button type="button" onClick={() => void retryAlerts()}>Retry</button></div>}
+    {searchParams.get("notificationReadError") && <div className="admin-alerts-error" role="status"><p>The order is open, but the notification’s read state could not be confirmed. Retry to mark it as read.</p><button type="button" onClick={() => void retryNavigationRead()}>Retry</button></div>}
     <div className="admin-shell-brand">
       <Link className="admin-brand" href="/admin" aria-label="Metsänilo operations home"><span className="admin-brand-mark" aria-hidden="true"><i /><i /><i /></span><span><strong>Metsänilo</strong><small>Operations</small></span></Link>
       <div className="admin-header-actions">
