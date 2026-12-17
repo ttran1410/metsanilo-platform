@@ -107,29 +107,34 @@ export async function listNotifications(
   input: NotificationFilters & { page?: number; pageSize?: number } = {},
   options: { canReadOrders?: boolean } = {},
 ) {
-  const page = Math.max(1, Number.isFinite(input.page) ? Math.floor(input.page!) : 1);
+  const requestedPage = Math.max(1, Number.isFinite(input.page) ? Math.floor(input.page!) : 1);
   const pageSize = Math.max(1, Math.min(50, Number.isFinite(input.pageSize) ? Math.floor(input.pageSize!) : 20));
   const canReadOrders = options.canReadOrders ?? false;
   const shouldExcludeUnavailable = canReadOrders && (input.state === "UNREAD" || input.state === "READ");
   const conditions = notificationConditions(database, input, { excludeUnavailableOrders: shouldExcludeUnavailable });
-  const [rows, totalRows, unreadCount, matchingUnreadRows, categoryRows] = await Promise.all([
-    database
-      .select()
-      .from(notifications)
-      .where(and(...conditions))
-      .orderBy(desc(isNull(notifications.readAt)), desc(notifications.createdAt))
-      .limit(pageSize)
-      .offset((page - 1) * pageSize),
+  const selectPage = (targetPage: number) => database
+    .select()
+    .from(notifications)
+    .where(and(...conditions))
+    .orderBy(desc(isNull(notifications.readAt)), desc(notifications.createdAt))
+    .limit(pageSize)
+    .offset((targetPage - 1) * pageSize);
+  const [initialRows, totalRows, unreadCount, matchingUnreadRows, categoryRows] = await Promise.all([
+    selectPage(requestedPage),
     database.select({ count: count() }).from(notifications).where(and(...conditions)),
     countUnreadNotifications(database, canReadOrders),
     database.select({ count: count() }).from(notifications).where(and(...notificationConditions(database, { ...input, state: "UNREAD" }, { excludeUnavailableOrders: canReadOrders }))),
     database.selectDistinct({ category: notifications.category }).from(notifications).where(eq(notifications.shopId, env().SHOP_ID)).orderBy(notifications.category),
   ]);
+  const total = Number(totalRows[0]?.count ?? 0);
+  const lastPage = Math.max(1, Math.ceil(total / pageSize));
+  const page = Math.min(requestedPage, lastPage);
+  const rows = page === requestedPage ? initialRows : await selectPage(page);
   return {
     items: await withNotificationLinks(database, rows, options.canReadOrders ?? false),
     page,
     pageSize,
-    total: Number(totalRows[0]?.count ?? 0),
+    total,
     unreadCount,
     matchingUnreadCount: Number(matchingUnreadRows[0]?.count ?? 0),
     categories: categoryRows.map((row) => row.category),

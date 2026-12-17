@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   createNotificationsRequestGuard,
   loadNotificationsInbox,
+  notificationsInboxUrl,
   type InboxData,
   type InboxFilters,
 } from "@/app/admin/notifications/notifications-query";
@@ -195,6 +196,12 @@ describe("notification inbox request loading", () => {
     await load({ state: "UNREAD" });
 
     expect(events).toEqual(["loading:true", "error:Missing permission: notifications.read.", "loading:false"]);
+  });
+
+  it("builds the workspace URL from the server-corrected page", () => {
+    expect(notificationsInboxUrl({ state: "UNREAD" }, { page: 1 })).toBe("/admin/notifications?state=UNREAD");
+    expect(notificationsInboxUrl({ state: "UNREAD", query: "refund" }, { page: 1 })).toBe("/admin/notifications?state=UNREAD&q=refund");
+    expect(notificationsInboxUrl({ state: "UNREAD" }, { page: 2 })).toBe("/admin/notifications?state=UNREAD&page=2");
   });
 
   it("ignores aborted loads without surfacing errors or clearing a newer load", async () => {
