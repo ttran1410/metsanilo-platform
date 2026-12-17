@@ -3,7 +3,7 @@
 import type { Role } from "@/domain/access";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import {
   LayoutDashboard,
   BarChart3,
@@ -30,18 +30,10 @@ import {
 } from "lucide-react";
 import { useAdminDialogFocus } from "./presentation";
 import { SignOutButton } from "./sign-out-button";
+import { createNavigationAlertsController } from "./navigation-alerts";
 
 type NavItem = { id: string; label: string; group: string; href?: string; enabled: boolean };
 type OrderResult = { id: string; publicReference: string; customerName: string; mobile: string | null; status: string };
-type TeamAlert = {
-  id: string;
-  title: string;
-  body: string;
-  createdAt: string;
-  orderId: string | null;
-  relatedOrderState: "AVAILABLE" | "UNAVAILABLE" | "UNKNOWN" | null;
-  deepLink: string | null;
-};
 
 function formatAlertCount(count: number) {
   return count > 99 ? "99+" : String(count);
@@ -82,14 +74,34 @@ export function AdminNavigation({ role, displayName, email, items }: { role: Rol
   const [summaryStatus, setSummaryStatus] = useState<"loading" | "ready" | "error">("loading");
   const [unreadCount, setUnreadCount] = useState(0);
   const [alertsOpen, setAlertsOpen] = useState(false);
-  const [alerts, setAlerts] = useState<TeamAlert[]>([]);
-  const [alertsLoading, setAlertsLoading] = useState(false);
+  const summaryRequestRef = useRef<AbortController | null>(null);
   const alertsDialogRef = useAdminDialogFocus(alertsOpen, () => setAlertsOpen(false));
   const paletteDialogRef = useAdminDialogFocus(paletteOpen, () => setPaletteOpen(false));
   const helpDialogRef = useAdminDialogFocus(helpOpen, () => setHelpOpen(false));
   const searchRef = useRef<HTMLInputElement>(null);
   const canReadNotifications = items.some((item) => item.id === "notifications" && item.enabled);
   const canReadOrders = items.some((item) => item.id === "orders" && item.enabled);
+
+  const refreshBadges = useCallback(async () => {
+    summaryRequestRef.current?.abort();
+    const request = new AbortController();
+    summaryRequestRef.current = request;
+    setSummaryStatus("loading");
+    try {
+      const response = await fetch("/api/admin/navigation-summary", { cache: "no-store", signal: request.signal, headers: { "x-admin-request-scope": "navigation-summary" } });
+      if (!response.ok) throw new Error("Navigation summary unavailable");
+      const { data: summary } = await response.json();
+      if (!Number.isInteger(summary?.triageCount) || summary.triageCount < 0 || !Number.isInteger(summary?.unreadCount) || summary.unreadCount < 0) throw new Error("Invalid navigation summary");
+      if (request.signal.aborted) return;
+      setTriageCount(summary.triageCount);
+      setUnreadCount(summary.unreadCount);
+      setSummaryStatus("ready");
+    } catch { if (!request.signal.aborted) setSummaryStatus("error"); }
+  }, []);
+
+  const [alertsController] = useState(() => createNavigationAlertsController());
+  const alertsState = useSyncExternalStore(alertsController.subscribe, alertsController.getSnapshot, alertsController.getSnapshot);
+  const { alerts, status: alertsStatus, error: alertsError, pendingIds: pendingAlertIds, markingAll: markingAllAlerts } = alertsState;
 
   useEffect(() => {
     const initial = window.setTimeout(() => {
@@ -110,49 +122,22 @@ export function AdminNavigation({ role, displayName, email, items }: { role: Rol
 
   async function openAlerts() {
     setAlertsOpen(true);
-    setAlertsLoading(true);
-    try {
-      const response = await fetch("/api/admin/notifications?view=recent&state=UNREAD", { cache: "no-store", headers: { "x-admin-request-scope": "navigation-alerts" } });
-      const body = await response.json();
-      if (response.ok) setAlerts(body.data ?? []);
-    } finally {
-      setAlertsLoading(false);
-    }
+    await alertsController.load();
   }
 
   async function markAlertsRead(id?: string) {
-    await fetch(id ? `/api/admin/notifications/${id}/read` : "/api/admin/notifications", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify(id
-        ? { action: "read", id }
-        : { action: "mark-filtered-read", filters: { state: "UNREAD" } }),
-    });
-    if (id) setAlerts((current) => current.filter((alert) => alert.id !== id));
-    else setAlerts([]);
-    setUnreadCount((count) => id ? Math.max(0, count - 1) : 0);
+    await alertsController.markRead(id, refreshBadges);
+  }
+
+  async function retryAlerts() {
+    if (!alertsError) return;
+    if (alertsError.action === "load") await alertsController.load();
+    else await alertsController.markRead(alertsError.id, refreshBadges);
   }
 
   useEffect(() => { if (paletteOpen) window.setTimeout(() => searchRef.current?.focus(), 0); }, [paletteOpen]);
 
   useEffect(() => {
-    let controller: AbortController | undefined;
-    async function refreshBadges() {
-      controller?.abort();
-      const request = new AbortController();
-      controller = request;
-      setSummaryStatus("loading");
-      try {
-        const response = await fetch("/api/admin/navigation-summary", { cache: "no-store", signal: request.signal, headers: { "x-admin-request-scope": "navigation-summary" } });
-        if (!response.ok) throw new Error("Navigation summary unavailable");
-        const { data: summary } = await response.json();
-        if (!Number.isInteger(summary?.triageCount) || summary.triageCount < 0 || !Number.isInteger(summary?.unreadCount) || summary.unreadCount < 0) throw new Error("Invalid navigation summary");
-        if (request.signal.aborted) return;
-        setTriageCount(summary.triageCount);
-        setUnreadCount(summary.unreadCount);
-        setSummaryStatus("ready");
-      } catch { if (!request.signal.aborted) setSummaryStatus("error"); }
-    }
     const initial = window.setTimeout(() => void refreshBadges(), 0);
     const syncOrders = () => { void refreshBadges(); setOrderSearchRevision((revision) => revision + 1); };
     const syncNotifications = (event: Event) => setUnreadCount((event as CustomEvent<number>).detail);
@@ -160,13 +145,13 @@ export function AdminNavigation({ role, displayName, email, items }: { role: Rol
     window.addEventListener("metsanilo:notifications-updated", syncNotifications);
     const interval = window.setInterval(() => { if (!document.hidden) void refreshBadges(); }, 30_000);
     return () => {
-      controller?.abort();
+      summaryRequestRef.current?.abort();
       window.clearTimeout(initial);
       window.clearInterval(interval);
       window.removeEventListener("metsanilo:orders-refreshed", syncOrders);
       window.removeEventListener("metsanilo:notifications-updated", syncNotifications);
     };
-  }, [pathname]);
+  }, [pathname, refreshBadges]);
 
   useEffect(() => {
     if (!paletteOpen || !canReadOrders) return;
@@ -276,7 +261,19 @@ export function AdminNavigation({ role, displayName, email, items }: { role: Rol
       </div>
     </aside>
 
-    {alertsOpen && <div className="admin-command-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setAlertsOpen(false); }}><section ref={alertsDialogRef} className="admin-shortcut-help admin-alerts-dialog" role="dialog" aria-modal="true" aria-labelledby="admin-alerts-title"><div className="section-inline-heading"><div><p className="eyebrow">Operations inbox</p><h2 id="admin-alerts-title">Recent unread</h2></div><button type="button" onClick={() => setAlertsOpen(false)} aria-label="Close team alerts"><X aria-hidden="true" /></button></div>{alertsLoading ? <p className="muted">Loading alerts…</p> : alerts.length === 0 ? <p className="muted">You’re all caught up.</p> : <div className="admin-alerts-list">{alerts.map((alert) => <article key={alert.id}><div><strong>{alert.title}</strong><p>{alert.body}</p><small>{new Date(alert.createdAt).toLocaleString("en-FI")}</small></div><div className="admin-alert-actions">{alert.deepLink && alert.orderId && <Link href={alert.deepLink} onClick={() => setAlertsOpen(false)}>View order</Link>}{alert.orderId && alert.relatedOrderState === "UNAVAILABLE" && <small role="status">Related order unavailable</small>}{alert.orderId && alert.relatedOrderState === "UNKNOWN" && <small role="status">Order access required</small>}<button type="button" onClick={() => void markAlertsRead(alert.id)}>Mark read</button></div></article>)}</div>}<div className="admin-alerts-footer">{alerts.length > 0 && <button className="btn btn-secondary" type="button" onClick={() => void markAlertsRead()}>Mark all as read</button>}<Link className="btn" href="/admin/notifications" onClick={() => setAlertsOpen(false)}>Open inbox</Link></div></section></div>}
+    {alertsOpen && <div className="admin-command-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setAlertsOpen(false); }}><section ref={alertsDialogRef} className="admin-shortcut-help admin-alerts-dialog" role="dialog" aria-modal="true" aria-labelledby="admin-alerts-title">
+      <div className="section-inline-heading"><div><p className="eyebrow">Operations inbox</p><h2 id="admin-alerts-title">Recent unread</h2></div><button type="button" onClick={() => setAlertsOpen(false)} aria-label="Close team alerts"><X aria-hidden="true" /></button></div>
+      {alertsError && <div role="alert" className="admin-alerts-error"><p>{alertsError.message}</p><button type="button" onClick={() => void retryAlerts()}>Retry</button></div>}
+      {(alertsStatus === "idle" || alertsStatus === "loading") && alerts.length === 0
+        ? <p className="muted" role="status">Loading alerts…</p>
+        : alerts.length === 0
+          ? alertsStatus === "ready" ? <p className="muted">You’re all caught up.</p> : null
+          : <div className="admin-alerts-list">
+              {alerts.map((alert) => <article key={alert.id}><div><strong>{alert.title}</strong><p>{alert.body}</p><small>{new Date(alert.createdAt).toLocaleString("en-FI")}</small></div><div className="admin-alert-actions">{alert.deepLink && alert.orderId && <Link href={alert.deepLink} onClick={() => setAlertsOpen(false)}>View order</Link>}{alert.orderId && alert.relatedOrderState === "UNAVAILABLE" && <small role="status">Related order unavailable</small>}{alert.orderId && alert.relatedOrderState === "UNKNOWN" && <small role="status">Order access required</small>}<button type="button" disabled={pendingAlertIds.size > 0 || markingAllAlerts} aria-busy={pendingAlertIds.has(alert.id)} onClick={() => void markAlertsRead(alert.id)}>{pendingAlertIds.has(alert.id) ? "Marking…" : "Mark read"}</button></div></article>)}
+            </div>}
+      {alerts.length > 0 && <p className="muted admin-alerts-scope-note">Showing the 6 most recent unread alerts. “Mark all unread as read” applies to every unread notification.</p>}
+      <div className="admin-alerts-footer">{alerts.length > 0 && <button className="btn btn-secondary" type="button" disabled={pendingAlertIds.size > 0 || markingAllAlerts} aria-busy={markingAllAlerts} title="Marks every unread notification as read, not only the recent alerts shown here." onClick={() => void markAlertsRead()}>{markingAllAlerts ? "Marking all unread…" : "Mark all unread as read"}</button>}<Link className="btn" href="/admin/notifications" onClick={() => setAlertsOpen(false)}>Open inbox</Link></div>
+    </section></div>}
     {paletteOpen && <div className="admin-command-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setPaletteOpen(false); }}><section ref={paletteDialogRef} className="admin-command-palette" role="dialog" aria-modal="true" aria-labelledby="admin-command-title"><h2 id="admin-command-title" className="sr-only">Command search</h2><label><span aria-hidden="true"><Search className="w-4 h-4 text-slate-400" /></span><input ref={searchRef} maxLength={160} value={query} onChange={(event) => setQuery(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && commands[0]) { event.preventDefault(); setPaletteOpen(false); router.push(commands[0].href); } }} placeholder="Search orders or go to a module…" /></label><div className="admin-command-results">{commands.map((command) => <Link href={command.href} key={command.id} onClick={() => setPaletteOpen(false)}><span><strong>{command.label}</strong><small>{command.detail}</small></span><kbd>↵</kbd></Link>)}{orderSearchStatus === "loading" && canReadOrders && <p role="status">Searching orders…</p>}{orderSearchStatus === "error" && canReadOrders && <p role="status">Order search unavailable. <button type="button" onClick={() => setOrderSearchRevision((revision) => revision + 1)}>Retry</button></p>}{commands.length === 0 && orderSearchStatus === "ready" && <p>No matching commands.</p>}</div><footer><span>Type to search · Enter opens first result</span><span><kbd>Esc</kbd> close</span></footer></section></div>}
     {helpOpen && <div className="admin-command-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setHelpOpen(false); }}><section ref={helpDialogRef} className="admin-shortcut-help" role="dialog" aria-modal="true" aria-labelledby="shortcut-help-title"><div className="section-inline-heading"><div><p className="eyebrow">Operations</p><h2 id="shortcut-help-title">Keyboard shortcuts</h2></div><button type="button" onClick={() => setHelpOpen(false)} aria-label="Close shortcuts"><X aria-hidden="true" /></button></div><dl><div><dt><kbd>⌘/Ctrl K</kbd></dt><dd>Search orders and modules</dd></div><div><dt><kbd>J / K</kbd></dt><dd>Move through the order queue</dd></div><div><dt><kbd>Enter</kbd></dt><dd>View the focused order</dd></div><div><dt><kbd>E</kbd></dt><dd>Prepare the next order action</dd></div><div><dt><kbd>Esc</kbd></dt><dd>Close the active panel</dd></div><div><dt><kbd>?</kbd></dt><dd>Show this shortcut list</dd></div></dl></section></div>}
   </header>;

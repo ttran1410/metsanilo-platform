@@ -2414,6 +2414,10 @@ tbody tr:last-child .row-action-menu .absolute { transform-origin: bottom right;
 .notification-pagination { display: flex; align-items: center; justify-content: space-between; gap: .6rem; border-top: 1px solid var(--admin-border); padding: .7rem .9rem; }
 .notification-pagination span { color: var(--admin-ink-muted); font-size: .7rem; }
 .admin-alerts-footer { display: flex; justify-content: flex-end; gap: .5rem; margin-top: .85rem; }
+.admin-alerts-error { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin: 1rem 0 0; border: 1px solid #fca5a5; border-radius: .5rem; background: #fef2f2; padding: .65rem .75rem; color: #991b1b; font-size: .78rem; }
+.admin-alerts-error p { margin: 0; }
+.admin-alerts-error button { border: 0; background: transparent; color: inherit; cursor: pointer; font: inherit; font-weight: 750; text-decoration: underline; }
+.admin-alerts-scope-note { margin: .85rem 0 0; font-size: .72rem; }
 @media (max-width: 980px) {
   .notification-filter-bar { grid-template-columns: 1fr 1fr; }
   .notification-state-tabs,
