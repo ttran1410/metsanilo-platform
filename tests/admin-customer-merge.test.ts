@@ -110,7 +110,99 @@ async function provisionStaffWithPermissionOverrides(id: string, overrides: Reco
   return session.headers.get("cookie")!;
 }
 
+const invalidIdentityCommands: Array<{ description: string; input: Record<string, unknown>; field: string }> = [
+  { description: "empty duplicate ID", input: { action: "MERGE", duplicateId: "", reason: "Verified duplicate" }, field: "duplicateId" },
+  { description: "non-string duplicate ID", input: { action: "MERGE", duplicateId: 42, reason: "Verified duplicate" }, field: "duplicateId" },
+  { description: "oversized duplicate ID", input: { action: "MERGE", duplicateId: "x".repeat(129), reason: "Verified duplicate" }, field: "duplicateId" },
+  { description: "missing merge duplicate ID", input: { action: "MERGE", reason: "Verified duplicate" }, field: "duplicateId" },
+  { description: "non-string reason", input: { action: "KEEP_SEPARATE", reason: 42 }, field: "reason" },
+  { description: "oversized reason", input: { action: "KEEP_SEPARATE", reason: "x".repeat(501) }, field: "reason" },
+];
+
 describe("admin customer merge contract", () => {
+  it("rejects an invalid customer ID path parameter before changing customer data", async () => {
+    const response = await resolveIdentity("x".repeat(129), { action: "KEEP_SEPARATE", reason: "Contacts are distinct" });
+
+    expect(response.status).toBe(422);
+    expect(await response.json()).toMatchObject({
+      code: "VALIDATION_ERROR",
+      correlationId: expect.any(String),
+      fieldErrors: { id: expect.any(String) },
+    });
+    expect(await database.select().from(customers)).toHaveLength(0);
+    expect(await database.select().from(auditEntries)).toHaveLength(0);
+  });
+
+  it.each(invalidIdentityCommands)("rejects an invalid identity command: $description", async ({ input, field }) => {
+    await insertCustomer("identity-validation-primary", "Primary customer");
+    await insertCustomer("identity-validation-duplicate", "Duplicate customer");
+
+    const response = await resolveIdentity("identity-validation-primary", input);
+    const payload = await response.json();
+
+    expect(response.status).toBe(422);
+    expect(payload).toMatchObject({
+      code: "VALIDATION_ERROR",
+      correlationId: expect.any(String),
+      fieldErrors: { [field]: expect.any(String) },
+    });
+    expect(await database.query.customers.findFirst({ where: eq(customers.id, "identity-validation-primary") })).toBeDefined();
+    expect(await database.query.customers.findFirst({ where: eq(customers.id, "identity-validation-duplicate") })).toBeDefined();
+    expect(await database.select().from(auditEntries)).toHaveLength(0);
+  });
+
+  it("rejects unknown identity actions without changing customer or audit data", async () => {
+    await insertCustomer("identity-unknown-primary", "Primary customer");
+    await insertCustomer("identity-unknown-duplicate", "Duplicate customer");
+
+    const response = await resolveIdentity("identity-unknown-primary", {
+      action: "UNKNOWN",
+      duplicateId: "identity-unknown-duplicate",
+      reason: "Verified duplicate",
+    });
+
+    expect(response.status).toBe(422);
+    expect(await response.json()).toMatchObject({ code: "VALIDATION_ERROR", correlationId: expect.any(String) });
+    expect(await database.query.customers.findFirst({ where: eq(customers.id, "identity-unknown-duplicate") })).toBeDefined();
+    expect(await database.select().from(auditEntries)).toHaveLength(0);
+  });
+
+  it("rejects unknown identity command fields instead of merging", async () => {
+    await insertCustomer("identity-extra-primary", "Primary customer");
+    await insertCustomer("identity-extra-duplicate", "Duplicate customer");
+
+    const response = await resolveIdentity("identity-extra-primary", {
+      action: "MERGE",
+      duplicateId: "identity-extra-duplicate",
+      reason: "Verified duplicate",
+      unexpected: true,
+    });
+
+    expect(response.status).toBe(422);
+    expect(await response.json()).toMatchObject({ code: "VALIDATION_ERROR", correlationId: expect.any(String) });
+    expect(await database.query.customers.findFirst({ where: eq(customers.id, "identity-extra-duplicate") })).toBeDefined();
+    expect(await database.select().from(auditEntries)).toHaveLength(0);
+  });
+
+  it("keeps separate profiles with a valid identity command", async () => {
+    await insertCustomer("identity-separate-primary", "Primary customer");
+
+    const response = await resolveIdentity("identity-separate-primary", {
+      action: "KEEP_SEPARATE",
+      reason: "Contacts are distinct",
+    });
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ data: { resolved: true, action: "KEEP_SEPARATE" } });
+    expect(await database.query.customers.findFirst({ where: eq(customers.id, "identity-separate-primary") })).toMatchObject({
+      matchStatus: "ACTIVE",
+      notes: "Identity reviewed: kept separate. Contacts are distinct",
+    });
+    expect(await database.select().from(auditEntries)).toMatchObject([
+      { action: "customer.identity_kept_separate", detailsJson: JSON.stringify({ duplicateId: null, reason: "Contacts are distinct" }) },
+    ]);
+  });
+
   it("rejects a self-merge at the API boundary without changing customer or audit data", async () => {
     await insertCustomer("customer-self", "Self customer", "shop-main", "Keep this note");
     const before = await database.query.customers.findFirst({ where: eq(customers.id, "customer-self") });

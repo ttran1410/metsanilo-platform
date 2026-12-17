@@ -1,24 +1,35 @@
 import { z } from "zod";
 import { executeAdminRoute, parseJson } from "../../../module";
 import { resolveAdminCustomerIdentity } from "@/domain/admin-customer-actions";
-import { DomainError } from "@/domain/errors";
+import { fromZodError } from "@/domain/errors";
 
 export const runtime = "nodejs";
 
-const identityResolutionSchema = z.object({
-  action: z.enum(["KEEP_SEPARATE", "MERGE"]),
-  duplicateId: z.string().optional(),
-  reason: z.string().trim().min(1),
-});
+const customerIdSchema = z.string().trim().min(1).max(128);
+const identityReasonSchema = z.string().trim().min(1).max(500);
+const identityRouteParamsSchema = z.strictObject({ id: customerIdSchema });
+const identityResolutionSchema = z.discriminatedUnion("action", [
+  z.strictObject({
+    action: z.literal("KEEP_SEPARATE"),
+    duplicateId: customerIdSchema.optional(),
+    reason: identityReasonSchema,
+  }),
+  z.strictObject({
+    action: z.literal("MERGE"),
+    duplicateId: customerIdSchema,
+    reason: identityReasonSchema,
+  }),
+]);
 
 export async function POST(request: Request, context: { params: Promise<{ id: string }> }) {
   return executeAdminRoute(request, {
     permission: "customers.identity.resolve",
     parse: async (incoming) => {
-      const { id } = await context.params;
+      const params = identityRouteParamsSchema.safeParse(await context.params);
+      if (!params.success) throw fromZodError(params.error, "Invalid customer identity resolution command");
       const parsed = identityResolutionSchema.safeParse(await parseJson<unknown>(incoming));
-      if (!parsed.success) throw new DomainError("VALIDATION_ERROR", "A resolution and nonblank reason are required", 422);
-      return { id, ...parsed.data };
+      if (!parsed.success) throw fromZodError(parsed.error, "Invalid customer identity resolution command");
+      return { id: params.data.id, ...parsed.data };
     },
     run: async (input, { database, context: { actor, shop } }) =>
       resolveAdminCustomerIdentity(database, { actor, shop: { id: shop.shopId } }, input),
