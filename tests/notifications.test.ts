@@ -225,6 +225,38 @@ describe("notification inbox domain", () => {
     expect(search.items.map((item) => item.id)).toEqual(["unread-review"]);
   });
 
+  it("treats search percent, underscore, and backslash characters as literals", async () => {
+    await database.insert(notifications).values(searchFixtureRows());
+
+    for (const { query, expectedIds } of searchCases()) {
+      const result = await listNotifications(database, { state: "ALL", query });
+
+      expect(result.items.map((item) => item.id).sort()).toEqual([...expectedIds].sort());
+      expect(result.total).toBe(expectedIds.length);
+      expect(result.matchingUnreadCount).toBe(expectedIds.length);
+    }
+  });
+
+  it("applies the same literal search matching to filtered bulk mark-read", async () => {
+    await database.insert(notifications).values(searchFixtureRows());
+
+    for (const { query, expectedIds } of searchCases()) {
+      await database.update(notifications).set({ readAt: null }).where(eq(notifications.shopId, "shop-main"));
+
+      const listed = await listNotifications(database, { state: "UNREAD", query });
+      expect(listed.items.map((item) => item.id).sort()).toEqual([...expectedIds].sort());
+
+      const marked = await markFilteredNotificationsRead(database, { state: "UNREAD", query }, "staff@example.fi");
+      expect(marked.count).toBe(expectedIds.length);
+
+      const rows = await database
+        .select({ id: notifications.id, readAt: notifications.readAt })
+        .from(notifications)
+        .where(eq(notifications.shopId, "shop-main"));
+      expect(rows.filter((row) => row.readAt !== null).map((row) => row.id).sort()).toEqual([...expectedIds].sort());
+    }
+  });
+
   it("marks one notification read or unread and audits both changes", async () => {
     const markedRead = await markNotificationReadState(database, "unread-review", true, "manager@example.fi");
     const markedUnread = await markNotificationReadState(database, "unread-review", false, "manager@example.fi");
@@ -552,6 +584,28 @@ describe("notification inbox domain", () => {
     expect(second.data.items.map((item: { id: string }) => item.id)).not.toContain(target);
   });
 });
+
+function searchFixtureRows() {
+  return [
+    { id: "search-percent", shopId: "shop-main", eventKey: "search-percent", category: "NEW_ORDER", title: "Capacity 50% full", body: "Percent marker", readAt: null, createdAt: "2026-08-24T10:00:00.000Z" },
+    { id: "search-underscore", shopId: "shop-main", eventKey: "search-underscore", category: "NEW_ORDER", title: "Status_code", body: "Underscore marker", readAt: null, createdAt: "2026-08-24T10:01:00.000Z" },
+    { id: "search-backslash", shopId: "shop-main", eventKey: "search-backslash", category: "NEW_ORDER", title: "Path C:\\temp", body: "Backslash marker", readAt: null, createdAt: "2026-08-24T10:02:00.000Z" },
+    { id: "search-combined", shopId: "shop-main", eventKey: "search-combined", category: "NEW_ORDER", title: "Combined 50%_off\\path", body: "Combined markers", readAt: null, createdAt: "2026-08-24T10:03:00.000Z" },
+    { id: "search-body", shopId: "shop-main", eventKey: "search-body", category: "NEW_ORDER", title: "Body match only", body: "Body has 25%_and\\slash", readAt: null, createdAt: "2026-08-24T10:04:00.000Z" },
+    { id: "search-ordinary", shopId: "shop-main", eventKey: "search-ordinary", category: "NEW_ORDER", title: "Ordinary notice", body: "Plain words only", readAt: null, createdAt: "2026-08-24T10:05:00.000Z" },
+  ];
+}
+
+function searchCases() {
+  return [
+    { query: "50%", expectedIds: ["search-percent", "search-combined"] },
+    { query: "_", expectedIds: ["search-underscore", "search-combined", "search-body"] },
+    { query: "\\", expectedIds: ["search-backslash", "search-combined", "search-body"] },
+    { query: "50%_off\\path", expectedIds: ["search-combined"] },
+    { query: "25%", expectedIds: ["search-body"] },
+    { query: "ordinary", expectedIds: ["search-ordinary"] },
+  ];
+}
 
 function unreadPadRows(count: number) {
   return Array.from({ length: count }, (_, index) => ({

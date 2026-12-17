@@ -77,6 +77,8 @@ Notification history is retained independently of linked orders. For users with 
 
 Single-notification read-state changes read the shop-scoped row, update read state, and insert the audit entry in one transaction; an audit failure leaves the notification unchanged, and audit before/after values come from the locked current row. Marking an item already in the requested state is a no-op that preserves `readAt` and writes no audit entry. A concurrent state change that invalidates the expected precondition returns `409 CONFLICT` and writes no audit entry. Bulk mark-read selects matching unread rows, updates only still-unread rows, and writes its summary audit in the same transaction; no matching rows is a zero-count no-op without an audit.
 
+Notification search matches literal substrings in title and body, treating `%`, `_`, and `\` as ordinary characters for both list reads and filtered bulk actions.
+
 The admin notifications inbox tracks read-state actions per notification, applies optimistic counter deltas only for real state transitions, reconciles the item from the mutation response, and reverts only the failed item on failure. After pending read-state actions settle, the workspace performs an authoritative refresh of the current filters and page so counts and list membership reflect persisted state; a newer mutation invalidates an in-flight refresh result. Notification list reads clamp a page beyond the last matching page to the last valid page (page one when no rows match) and return that corrected page; the workspace adopts the returned page for its URL, refresh target, and selection so a mutation that removes the final item from a page shows the remaining matching results.
 
 ## Authorization and audit

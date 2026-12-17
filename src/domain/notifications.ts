@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { and, count, desc, eq, exists, inArray, isNotNull, isNull, like, notInArray, or, type SQL } from "drizzle-orm";
+import { and, count, desc, eq, exists, inArray, isNotNull, isNull, notInArray, or, sql, type SQL } from "drizzle-orm";
 import type { Database } from "@/db/client";
 import { auditEntries, notifications, orders } from "@/db/schema";
 import { DomainError } from "./errors";
@@ -88,8 +88,9 @@ function notificationConditions(
   if (filters.severity === "INFO") conditions.push(notInArray(notifications.category, [...HIGH_CATEGORIES, ...STANDARD_CATEGORIES]));
   const query = filters.query?.trim();
   if (query) {
-    const pattern = `%${query.replaceAll("%", "\\%").replaceAll("_", "\\_")}%`;
-    conditions.push(or(like(notifications.title, pattern), like(notifications.body, pattern))!);
+    const escaped = query.replaceAll("\\", "\\\\").replaceAll("%", "\\%").replaceAll("_", "\\_");
+    const pattern = `%${escaped}%`;
+    conditions.push(sql`(${notifications.title} LIKE ${pattern} ESCAPE '\\' OR ${notifications.body} LIKE ${pattern} ESCAPE '\\')`);
   }
   return conditions;
 }
