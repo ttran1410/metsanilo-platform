@@ -13,7 +13,7 @@ import {
   type InboxFilters,
   type NotificationItem,
 } from "./notifications-query";
-import { mutateNotificationReadState } from "./notifications-read-state";
+import { createNotificationReadStateGate, hasNotificationReadStateTransition, mutateNotificationReadState } from "./notifications-read-state";
 import { serializeNotificationsUrlState } from "./url-state";
 
 function labelCategory(value: string) {
@@ -69,10 +69,14 @@ export function NotificationsWorkspace({
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState("");
   const [tone, setTone] = useState<"success" | "error">("success");
+  const [pendingItemIds, setPendingItemIds] = useState<ReadonlySet<string>>(() => new Set());
   const requestGuardRef = useRef<ReturnType<typeof createNotificationsRequestGuard> | null>(null);
   const requestGuard = requestGuardRef.current ??= createNotificationsRequestGuard();
+  const readStateGateRef = useRef<ReturnType<typeof createNotificationReadStateGate> | null>(null);
+  const readStateGate = readStateGateRef.current ??= createNotificationReadStateGate();
   const latestRequestRef = useRef({ filters: initialFilters, page: initialData.page });
   const listRevisionRef = useRef(0);
+  const mutationGenerationRef = useRef(0);
 
   useEffect(() => {
     if (loadInitialFromApi) queueMicrotask(() => void load(initialFilters, initialData.page));
@@ -103,11 +107,20 @@ export function NotificationsWorkspace({
     return serializeNotificationsUrlState({ state: next.state, category: next.category, severity: next.severity, query: next.query, page });
   }
 
-  async function load(next: InboxFilters, page = 1) {
+  async function load(
+    next: InboxFilters,
+    page = 1,
+    options: {
+      preserveSelection?: boolean;
+      clearMessage?: boolean;
+      reportError?: boolean;
+      isStillValid?: () => boolean;
+    } = {},
+  ) {
     const request = requestGuard.begin();
     const params = queryString(next, page);
     latestRequestRef.current = { filters: next, page };
-    setMessage("");
+    if (options.clearMessage !== false) setMessage("");
     await loadNotificationsInbox({
       filters: next,
       page,
@@ -115,14 +128,22 @@ export function NotificationsWorkspace({
       isCurrentRequest: request.isCurrentRequest,
       onLoadingChange: setLoading,
       onSuccess: (nextData) => {
+        if (options.isStillValid && !options.isStillValid()) return;
         listRevisionRef.current += 1;
         setData(nextData);
         setFilters(next);
-        setSelectedId(nextData.items[0]?.id ?? null);
-        setDetailOpen(false);
+        if (options.preserveSelection) {
+          setSelectedId((current) => nextData.items.some((item) => item.id === current)
+            ? current
+            : nextData.items[0]?.id ?? null);
+        } else {
+          setSelectedId(nextData.items[0]?.id ?? null);
+          setDetailOpen(false);
+        }
         router.replace(`/admin/notifications?${params}`, { scroll: false });
       },
       onError: (errorMessage) => {
+        if (options.reportError === false) return;
         setTone("error");
         setMessage(errorMessage);
       },
@@ -134,25 +155,49 @@ export function NotificationsWorkspace({
     void load({ ...filters, query: queryInput.trim() || undefined });
   }
 
-  async function setReadState(item: NotificationItem, read: boolean) {
-    const updated = await mutateNotificationReadState({
-      item,
-      read,
-      previousData: data,
-      mutationRevision: listRevisionRef.current,
-      getListRevision: () => listRevisionRef.current,
-      setData,
-      onError: (errorMessage) => {
-        setTone("error");
-        setMessage(errorMessage);
-      },
+  function setItemPending(itemId: string, pending: boolean) {
+    setPendingItemIds((current) => {
+      const next = new Set(current);
+      if (pending) next.add(itemId);
+      else next.delete(itemId);
+      return next;
     });
-    if (!updated) return;
-    setTone("success");
-    setMessage(read ? "Notification marked read." : "Notification marked unread.");
-    const latest = latestRequestRef.current;
-    if ((latest.filters.state === "UNREAD" && read) || (latest.filters.state === "READ" && !read)) {
-      await load(latest.filters, latest.page);
+  }
+
+  async function setReadState(item: NotificationItem, read: boolean) {
+    if (!hasNotificationReadStateTransition(item, read)) return;
+    if (!readStateGate.tryBegin(item.id)) return;
+    mutationGenerationRef.current += 1;
+    setItemPending(item.id, true);
+    try {
+      const updated = await mutateNotificationReadState({
+        item,
+        read,
+        mutationRevision: listRevisionRef.current,
+        getListRevision: () => listRevisionRef.current,
+        setData,
+        onError: (errorMessage) => {
+          setTone("error");
+          setMessage(errorMessage);
+        },
+      });
+      if (updated) {
+        setTone("success");
+        setMessage(read ? "Notification marked read." : "Notification marked unread.");
+      }
+    } finally {
+      readStateGate.end(item.id);
+      setItemPending(item.id, false);
+      if (readStateGate.pendingCount() === 0) {
+        const latest = latestRequestRef.current;
+        const generation = mutationGenerationRef.current;
+        await load(latest.filters, latest.page, {
+          preserveSelection: true,
+          clearMessage: false,
+          reportError: false,
+          isStillValid: () => generation === mutationGenerationRef.current,
+        });
+      }
     }
   }
 
@@ -245,7 +290,7 @@ export function NotificationsWorkspace({
               <p className="notification-detail-body">{selected.body}</p>
               <dl><div><dt>Category</dt><dd>{labelCategory(selected.category)}</dd></div><div><dt>Received</dt><dd><Clock3 aria-hidden="true" />{formatTime(selected.createdAt)}</dd></div><div><dt>State</dt><dd>{selected.relatedOrderState === "UNAVAILABLE" ? "History (related order unavailable)" : selected.readAt ? "Read" : "Unread"}</dd></div></dl>
               {selected.relatedOrderState !== "UNAVAILABLE" && <div className="notification-detail-actions">
-                <button type="button" className="btn btn-secondary" onClick={() => void setReadState(selected, !selected.readAt)}>{selected.readAt ? <Circle aria-hidden="true" /> : <CircleCheck aria-hidden="true" />}{selected.readAt ? "Mark unread" : "Mark read"}</button>
+                <button type="button" className="btn btn-secondary" disabled={pendingItemIds.has(selected.id)} aria-busy={pendingItemIds.has(selected.id)} onClick={() => void setReadState(selected, !selected.readAt)}>{selected.readAt ? <Circle aria-hidden="true" /> : <CircleCheck aria-hidden="true" />}{pendingItemIds.has(selected.id) ? "Updating…" : selected.readAt ? "Mark unread" : "Mark read"}</button>
                 {selected.deepLink && canOpenLink(selected.deepLink) && <Link className="btn" href={selected.deepLink}>Open related record <ExternalLink aria-hidden="true" /></Link>}
               </div>}
               {selected.orderId && !permissions.canReadOrders && <AdminNotice>You can read this notification, but the related workspace requires additional access.</AdminNotice>}
