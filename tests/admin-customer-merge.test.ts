@@ -5,8 +5,9 @@ import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 import { migrate } from "drizzle-orm/libsql/migrator";
 import { eq } from "drizzle-orm";
 import { PATCH } from "@/app/api/admin/customers/[id]/route";
+import { POST as resolveCustomerIdentity } from "@/app/api/admin/customers/[id]/identity/route";
 import { createDatabaseConnection, resetDatabaseForTests, type Database } from "@/db/client";
-import { auditEntries, customers, orders, packages, products, shops } from "@/db/schema";
+import { auditEntries, customers, orders, packages, products, shops, userPermissions } from "@/db/schema";
 import { mergeCustomers } from "@/domain/customers";
 import { resetEnvForTests } from "@/lib/env";
 import { provisionAuthenticatedTestUser } from "./auth-fixture";
@@ -43,9 +44,9 @@ afterEach(() => {
 });
 afterAll(() => rmSync(directory, { recursive: true, force: true }));
 
-async function insertCustomer(id: string, name: string, shopId = "shop-main", notes: string | null = null) {
+async function insertCustomer(id: string, name: string, shopId = "shop-main", notes: string | null = null, mobile: string | null = null) {
   const now = new Date().toISOString();
-  await database.insert(customers).values({ id, shopId, name, notes, createdAt: now, updatedAt: now });
+  await database.insert(customers).values({ id, shopId, name, notes, mobile, createdAt: now, updatedAt: now });
 }
 
 async function insertOrder(id: string, customerId: string) {
@@ -74,12 +75,39 @@ async function insertOrder(id: string, customerId: string) {
   });
 }
 
-function patchCustomer(id: string, body: unknown) {
+function patchCustomer(id: string, body: unknown, requestCookie = cookie) {
   return PATCH(new Request(`http://localhost/api/admin/customers/${id}`, {
     method: "PATCH",
-    headers: { cookie, "content-type": "application/json" },
+    headers: { cookie: requestCookie, "content-type": "application/json" },
     body: JSON.stringify(body),
   }), { params: Promise.resolve({ id }) });
+}
+
+function resolveIdentity(id: string, body: unknown, requestCookie = cookie) {
+  return resolveCustomerIdentity(new Request(`http://localhost/api/admin/customers/${id}/identity`, {
+    method: "POST",
+    headers: { cookie: requestCookie, "content-type": "application/json" },
+    body: JSON.stringify(body),
+  }), { params: Promise.resolve({ id }) });
+}
+
+async function provisionStaffWithPermissionOverrides(id: string, overrides: Record<string, boolean>) {
+  const session = await provisionAuthenticatedTestUser(database, {
+    id,
+    shopId: "shop-main",
+    role: "STAFF",
+    email: `${id}@example.test`,
+    password: "Disposable-test-password-349!",
+  });
+  await database.insert(userPermissions).values(Object.entries(overrides).map(([permission, granted]) => ({
+    id: `${id}-${permission}`,
+    shopId: "shop-main",
+    userId: id,
+    permission,
+    granted,
+    updatedAt: new Date().toISOString(),
+  })));
+  return session.headers.get("cookie")!;
 }
 
 describe("admin customer merge contract", () => {
@@ -87,7 +115,7 @@ describe("admin customer merge contract", () => {
     await insertCustomer("customer-self", "Self customer", "shop-main", "Keep this note");
     const before = await database.query.customers.findFirst({ where: eq(customers.id, "customer-self") });
 
-    const response = await patchCustomer("customer-self", { action: "merge", duplicateId: "customer-self" });
+    const response = await patchCustomer("customer-self", { action: "merge", duplicateId: "customer-self", reason: "Verified duplicate" });
 
     expect(response.status).toBe(422);
     expect(await response.json()).toMatchObject({ code: "VALIDATION_ERROR", correlationId: expect.any(String) });
@@ -98,7 +126,7 @@ describe("admin customer merge contract", () => {
   it("rejects self-merge at the domain boundary without starting a destructive merge", async () => {
     await insertCustomer("customer-domain-self", "Self customer", "shop-main", "Keep this note");
 
-    await expect(mergeCustomers(database, "customer-domain-self", "customer-domain-self", "admin@example.test"))
+    await expect(mergeCustomers(database, "customer-domain-self", "customer-domain-self", "admin@example.test", "Duplicate confirmed"))
       .rejects.toMatchObject({ code: "VALIDATION_ERROR", status: 422 });
 
     expect(await database.query.customers.findFirst({ where: eq(customers.id, "customer-domain-self") })).toBeDefined();
@@ -108,7 +136,7 @@ describe("admin customer merge contract", () => {
   it("rejects a missing duplicate ID without writes", async () => {
     await insertCustomer("customer-missing-duplicate", "Primary customer");
 
-    const response = await patchCustomer("customer-missing-duplicate", { action: "merge" });
+    const response = await patchCustomer("customer-missing-duplicate", { action: "merge", reason: "Verified duplicate" });
 
     expect(response.status).toBe(422);
     expect(await response.json()).toMatchObject({ code: "VALIDATION_ERROR", correlationId: expect.any(String) });
@@ -120,7 +148,7 @@ describe("admin customer merge contract", () => {
     await insertCustomer("customer-primary", "Primary customer");
     await insertCustomer("customer-foreign", "Foreign customer", "shop-other");
 
-    await expect(mergeCustomers(database, "customer-primary", "customer-foreign", "admin@example.test"))
+    await expect(mergeCustomers(database, "customer-primary", "customer-foreign", "admin@example.test", "Duplicate confirmed"))
       .rejects.toMatchObject({ code: "NOT_FOUND", status: 404 });
 
     expect(await database.query.customers.findFirst({ where: eq(customers.id, "customer-primary") })).toBeDefined();
@@ -133,7 +161,7 @@ describe("admin customer merge contract", () => {
     await insertCustomer("customer-duplicate", "Duplicate customer", "shop-main", "Duplicate note");
     await insertOrder("order-duplicate", "customer-duplicate");
 
-    const response = await patchCustomer("customer-primary", { action: "merge", duplicateId: "customer-duplicate" });
+    const response = await patchCustomer("customer-primary", { action: "merge", duplicateId: "customer-duplicate", reason: "Verified duplicate" });
 
     expect(response.status).toBe(200);
     expect(await response.json()).toMatchObject({ data: { id: "customer-primary", notes: "Primary note\n---\nMerged Note: Duplicate note" } });
@@ -146,7 +174,78 @@ describe("admin customer merge contract", () => {
       action: "customer.merged",
       entityType: "customer",
       entityId: "customer-primary",
-      detailsJson: JSON.stringify({ primaryId: "customer-primary", mergedDuplicateId: "customer-duplicate", mergedDuplicateName: "Duplicate customer" }),
+      detailsJson: JSON.stringify({ primaryId: "customer-primary", mergedDuplicateId: "customer-duplicate", mergedDuplicateName: "Duplicate customer", reason: "Verified duplicate" }),
     }]);
+  });
+
+  it("rejects write-only users from both customer merge paths without writes", async () => {
+    const writeOnlyCookie = await provisionStaffWithPermissionOverrides("write-only", { "customers.identity.resolve": false });
+    await insertCustomer("write-primary", "Write primary", "shop-main", null, "+358401234567");
+    await insertCustomer("write-duplicate", "Write duplicate", "shop-main", null, "+358401234567");
+    await insertCustomer("identity-primary", "Identity primary", "shop-main", null, "+358401234567");
+    await insertCustomer("identity-duplicate", "Identity duplicate", "shop-main", null, "+358401234567");
+
+    const responses = [
+      await patchCustomer("write-primary", { action: "merge", duplicateId: "write-duplicate", reason: "Verified duplicate" }, writeOnlyCookie),
+      await resolveIdentity("identity-primary", { action: "MERGE", duplicateId: "identity-duplicate", reason: "Verified duplicate" }, writeOnlyCookie),
+    ];
+
+    expect(responses.map((response) => response.status)).toEqual([403, 403]);
+    expect(await database.query.customers.findFirst({ where: eq(customers.id, "write-duplicate") })).toBeDefined();
+    expect(await database.query.customers.findFirst({ where: eq(customers.id, "identity-duplicate") })).toBeDefined();
+    expect(await database.select().from(auditEntries)).toHaveLength(0);
+  });
+
+  it("allows identity-resolution-only users to merge through both paths with audited reasons", async () => {
+    const identityOnlyCookie = await provisionStaffWithPermissionOverrides("identity-only", {
+      "customers.write": false,
+      "customers.identity.resolve": true,
+    });
+    await insertCustomer("write-path-primary", "Write path primary", "shop-main", null, "+358401234567");
+    await insertCustomer("write-path-duplicate", "Write path duplicate", "shop-main", null, "+358401234567");
+    await insertCustomer("identity-path-primary", "Identity path primary", "shop-main", null, "+358401234567");
+    await insertCustomer("identity-path-duplicate", "Identity path duplicate", "shop-main", null, "+358401234567");
+
+    const responses = [
+      await patchCustomer("write-path-primary", { action: "merge", duplicateId: "write-path-duplicate", reason: "Reviewed contact match" }, identityOnlyCookie),
+      await resolveIdentity("identity-path-primary", { action: "MERGE", duplicateId: "identity-path-duplicate", reason: "Reviewed contact match" }, identityOnlyCookie),
+    ];
+
+    expect(responses.map((response) => response.status)).toEqual([200, 200]);
+    expect(await database.query.customers.findFirst({ where: eq(customers.id, "write-path-duplicate") })).toBeUndefined();
+    expect(await database.query.customers.findFirst({ where: eq(customers.id, "identity-path-duplicate") })).toBeUndefined();
+    expect(await database.select().from(auditEntries)).toMatchObject([
+      { action: "customer.merged", detailsJson: expect.stringContaining('"reason":"Reviewed contact match"') },
+      { action: "customer.merged", detailsJson: expect.stringContaining('"reason":"Reviewed contact match"') },
+    ]);
+  });
+
+  it.each([undefined, "   "])("rejects both merge paths without a nonblank reason (%s)", async (reason) => {
+    await insertCustomer("reason-patch-primary", "Patch primary");
+    await insertCustomer("reason-patch-duplicate", "Patch duplicate");
+    await insertCustomer("reason-identity-primary", "Identity primary", "shop-main", null, "+358401234567");
+    await insertCustomer("reason-identity-duplicate", "Identity duplicate", "shop-main", null, "+358401234567");
+    const reasonInput = reason === undefined ? {} : { reason };
+
+    const responses = [
+      await patchCustomer("reason-patch-primary", { action: "merge", duplicateId: "reason-patch-duplicate", ...reasonInput }),
+      await resolveIdentity("reason-identity-primary", { action: "MERGE", duplicateId: "reason-identity-duplicate", ...reasonInput }),
+    ];
+
+    expect(responses.map((response) => response.status)).toEqual([422, 422]);
+    expect(await database.query.customers.findFirst({ where: eq(customers.id, "reason-patch-duplicate") })).toBeDefined();
+    expect(await database.query.customers.findFirst({ where: eq(customers.id, "reason-identity-duplicate") })).toBeDefined();
+    expect(await database.select().from(auditEntries)).toHaveLength(0);
+  });
+
+  it("rejects a blank reason at the domain boundary without writes", async () => {
+    await insertCustomer("customer-blank-reason-primary", "Primary customer");
+    await insertCustomer("customer-blank-reason-duplicate", "Duplicate customer");
+
+    await expect(mergeCustomers(database, "customer-blank-reason-primary", "customer-blank-reason-duplicate", "admin@example.test", "   "))
+      .rejects.toMatchObject({ code: "VALIDATION_ERROR", status: 422 });
+
+    expect(await database.query.customers.findFirst({ where: eq(customers.id, "customer-blank-reason-duplicate") })).toBeDefined();
+    expect(await database.select().from(auditEntries)).toHaveLength(0);
   });
 });

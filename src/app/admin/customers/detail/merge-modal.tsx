@@ -24,17 +24,23 @@ export function MergeModal({
   duplicateCustomer: CustomerConflict;
   onClose: () => void;
   onMerged: () => void;
-  onMerge?: (primaryId: string, duplicateId: string) => Promise<{ ok: true } | { ok: false; message: string }>;
+  onMerge?: (primaryId: string, duplicateId: string, reason: string) => Promise<{ ok: true } | { ok: false; message: string }>;
 }) {
   const dialogRef = useAdminDialogFocus(true, onClose);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [reason, setReason] = useState("");
 
   async function handleMerge() {
+    const trimmedReason = reason.trim();
+    if (!trimmedReason) {
+      setError("A reason is required to merge customer profiles.");
+      return;
+    }
     setBusy(true);
     setError("");
 
-    const result = await onMerge(primaryCustomer.id, duplicateCustomer.id);
+    const result = await onMerge(primaryCustomer.id, duplicateCustomer.id, trimmedReason);
     setBusy(false);
     if (!result.ok) return setError(result.message);
 
@@ -67,6 +73,20 @@ export function MergeModal({
           Merging consolidates order history, total volumes, and notes into the Primary Profile without losing financial audit receipts. The Duplicate Record will be safely removed.
         </p>
 
+        <div className="flex flex-col gap-1.5">
+          <label className="text-xs font-semibold text-ink" htmlFor="customer-merge-reason">Reason for merging</label>
+          <textarea
+            id="customer-merge-reason"
+            className="input text-xs min-h-20"
+            value={reason}
+            onChange={(event) => setReason(event.target.value)}
+            rows={3}
+            required
+            disabled={busy}
+            placeholder="Explain how the duplicate identity was verified"
+          />
+        </div>
+
         {/* Side-by-Side Comparison */}
         <div className="grid grid-cols-2 gap-3 text-xs">
           <div className="p-3.5 rounded-xl border border-primary/40 bg-primary/5 flex flex-col gap-1.5">
@@ -92,7 +112,7 @@ export function MergeModal({
             className="btn text-xs font-bold py-2 px-4 shadow-md"
             type="button"
             onClick={() => void handleMerge()}
-            disabled={busy}
+            disabled={busy || !reason.trim()}
           >
             {busy ? "Merging…" : "🔗 Merge into Single Customer Profile"}
           </button>

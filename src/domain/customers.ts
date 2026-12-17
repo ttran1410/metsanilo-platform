@@ -557,10 +557,16 @@ export async function mergeCustomers(
   database: Database,
   primaryId: string,
   duplicateId: string,
-  actor: string
+  actor: string,
+  reason: string,
+  options: { requireMatchingMobile?: boolean } = {},
 ) {
   if (primaryId === duplicateId) {
     throw new DomainError("VALIDATION_ERROR", "A customer cannot be merged into itself", 422);
+  }
+  const normalizedReason = reason.trim();
+  if (!normalizedReason) {
+    throw new DomainError("VALIDATION_ERROR", "A reason is required to merge customers", 422);
   }
 
   const { SHOP_ID } = env();
@@ -575,6 +581,9 @@ export async function mergeCustomers(
 
     if (!primary || !duplicate) {
       throw new DomainError("NOT_FOUND", "One or both customer profiles not found", 404);
+    }
+    if (options.requireMatchingMobile && duplicate.mobile !== primary.mobile) {
+      throw new DomainError("CONFLICT_REVIEW", "The selected record is not a matching identity", 409);
     }
 
     const now = new Date().toISOString();
@@ -620,10 +629,11 @@ export async function mergeCustomers(
         primaryId,
         mergedDuplicateId: duplicateId,
         mergedDuplicateName: duplicate.name,
+        reason: normalizedReason,
       }),
       createdAt: now,
     });
 
-    return (await tx.query.customers.findFirst({ where: eq(customers.id, primaryId) }))!;
+    return (await tx.query.customers.findFirst({ where: and(eq(customers.id, primaryId), eq(customers.shopId, SHOP_ID)) }))!;
   });
 }

@@ -36,9 +36,9 @@ export async function saveCustomer(input: CustomerSaveInput): Promise<{ ok: true
   } catch { return { ok: false, message: "An unexpected network error occurred." }; }
 }
 
-export async function mergeCustomers(primaryId: string, duplicateId: string): Promise<{ ok: true } | { ok: false; message: string }> {
+export async function mergeCustomers(primaryId: string, duplicateId: string, reason: string): Promise<{ ok: true } | { ok: false; message: string }> {
   try {
-    await mergeCustomerProfiles(primaryId, duplicateId);
+    await mergeCustomerProfiles(primaryId, duplicateId, reason);
     return { ok: true };
   } catch (error) { return { ok: false, message: error instanceof Error ? error.message : "An unexpected network error occurred." }; }
 }

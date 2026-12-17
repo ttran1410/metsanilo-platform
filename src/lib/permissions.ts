@@ -28,6 +28,7 @@ export type Role = "ADMIN" | "MANAGER" | "STAFF" | "CONTENT_CREATOR";
 export const HIGH_RISK_PERMISSIONS: Permission[] = [
   "orders.delete",
   "customers.anonymize",
+  "customers.identity.resolve",
   "customers.retention.manage",
   "orders.export",
   "audit.export",

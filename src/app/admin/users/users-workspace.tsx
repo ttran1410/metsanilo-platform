@@ -100,6 +100,7 @@ const PERMISSION_GROUPS: Array<{ label: string; icon: LucideIcon; permissions: P
     permissions: [
       "customers.read",
       "customers.write",
+      "customers.identity.resolve",
       "customers.anonymize",
       "customers.retention.manage",
       "customers.consent.read",
@@ -177,6 +178,7 @@ const PERMISSION_LABELS: Record<string, string> = {
   "delivery.override": "Override delivery fees",
   "customers.read": "View customer profiles & history",
   "customers.write": "Edit customer details & notes",
+  "customers.identity.resolve": "Merge customer profiles after identity verification",
   "customers.anonymize": "Anonymize customer data (GDPR)",
   "customers.retention.manage": "Manage customer retention confirmation",
   "customers.consent.read": "View marketing consent",

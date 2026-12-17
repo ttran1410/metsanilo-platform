@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { executeAdminRoute, parseJson } from "../../module";
+import { assertAdminPermission, executeAdminRoute, parseJson } from "../../module";
 import { getAdminCustomerProfile } from "@/domain/admin-customer-actions";
 import { anonymizeAdminCustomer, executeAdminCustomerCommand } from "@/domain/admin-customer-actions";
 import { DomainError } from "@/domain/errors";
@@ -20,6 +20,7 @@ const updateSchema = z.object({
   notes: z.string().max(2000).optional().nullable(),
   marketingConsent: z.boolean().optional(),
   duplicateId: z.string().optional(),
+  reason: z.string().trim().optional(),
 });
 
 export async function GET(request: Request, context: { params: Promise<{ id: string }> }) {
@@ -36,17 +37,21 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
 
 export async function PATCH(request: Request, context: { params: Promise<{ id: string }> }) {
   return executeAdminRoute(request, {
-    permission: "customers.write",
+    permissions: ["customers.write", "customers.identity.resolve"],
     parse: async (incoming) => {
       const { id } = await context.params;
       const parsed = updateSchema.superRefine((input, validation) => {
         if (input.action === "merge" && input.duplicateId === id) {
           validation.addIssue({ code: "custom", path: ["duplicateId"], message: "A customer cannot be merged into itself" });
         }
+        if (input.action === "merge" && !input.reason) {
+          validation.addIssue({ code: "custom", path: ["reason"], message: "A reason is required to merge customers" });
+        }
       }).safeParse(await parseJson<unknown>(incoming));
       if (!parsed.success) throw new DomainError("VALIDATION_ERROR", "Invalid customer payload", 422);
       return parsed.data;
     },
+    authorize: async (input, { context: adminContext }) => assertAdminPermission(adminContext, input.action === "merge" ? "customers.identity.resolve" : "customers.write"),
     run: async (input, { database, context: execContext }) => {
       const { id } = await context.params;
       const actionContext = { actor: execContext.actor, shop: { id: execContext.shop.shopId } };
@@ -55,7 +60,7 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
         if (!input.duplicateId) {
           throw new DomainError("VALIDATION_ERROR", "duplicateId is required to merge customers", 422);
         }
-        return executeAdminCustomerCommand(database, actionContext, { action: "merge", id, duplicateId: input.duplicateId });
+        return executeAdminCustomerCommand(database, actionContext, { action: "merge", id, duplicateId: input.duplicateId, reason: input.reason! });
       }
 
       if (input.action === "notes") {

@@ -4,10 +4,10 @@ async function requestCustomerMerge(path: string, init: RequestInit) {
   if (!response.ok) throw new Error(body.message ?? "Could not merge profiles.");
 }
 
-export function mergeCustomerProfiles(primaryId: string, duplicateId: string) {
+export function mergeCustomerProfiles(primaryId: string, duplicateId: string, reason: string) {
   return requestCustomerMerge(`/api/admin/customers/${primaryId}`, {
     method: "PATCH",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ action: "merge", duplicateId }),
+    body: JSON.stringify({ action: "merge", duplicateId, reason }),
   });
 }
