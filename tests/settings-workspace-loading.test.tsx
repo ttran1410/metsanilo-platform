@@ -19,18 +19,27 @@ const noPermissions = {
   canManageTheme: false,
 };
 
+const savedShop = {
+  nameFi: "Metsänilo", nameEn: "Metsanilo", businessName: "", businessId: "", phone: "", email: "", hours: "",
+  howItWorksVisible: false, aboutUsVisible: true, reviewsVisible: true, active: false, sameDayCutoffEnabled: true, sameDayCutoffTime: "12:00",
+};
+
 describe("Settings workspace loading", () => {
   let container: HTMLDivElement;
   let root: Root;
   let requested: string[];
+  let failContact: boolean;
 
   beforeEach(() => {
     Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
     vi.resetModules();
     requested = [];
+    failContact = false;
     vi.spyOn(globalThis, "fetch").mockImplementation(async (path) => {
-      requested.push(String(path).split("?")[0]);
-      return new Response(JSON.stringify({ data: String(path).startsWith("/api/admin/contact") ? {} : [] }));
+      const url = String(path).split("?")[0];
+      requested.push(url);
+      if (url === "/api/admin/contact" && failContact) return new Response(JSON.stringify({ code: "INTERNAL", message: "Shop settings unavailable" }), { status: 500 });
+      return new Response(JSON.stringify({ data: url === "/api/admin/contact" ? savedShop : [] }));
     });
     container = document.createElement("div");
     document.body.append(container);
@@ -76,5 +85,24 @@ describe("Settings workspace loading", () => {
     root = createRoot(container);
     await mount({ canReadMedia: true });
     expect(requested.filter((url) => url === "/api/admin/media")).toHaveLength(5);
+  });
+
+  it("keeps shop settings read-only until they load, so a save cannot persist placeholder values", async () => {
+    failContact = true;
+    await mount({ canManageSettings: true });
+
+    const nameInput = () => container.querySelector<HTMLInputElement>("input[name=nameFi]")!;
+    expect(container.textContent).toContain("Shop settings unavailable");
+    expect(nameInput().disabled).toBe(true);
+    expect(container.textContent).not.toContain("Save identity and contact");
+
+    failContact = false;
+    const retry = [...container.querySelectorAll("button")].find((button) => button.textContent === "Retry")!;
+    await act(async () => retry.click());
+
+    expect(container.textContent).not.toContain("Shop settings unavailable");
+    expect(nameInput().disabled).toBe(false);
+    expect(nameInput().value).toBe("Metsänilo");
+    expect(container.textContent).toContain("Save identity and contact");
   });
 });
