@@ -1,12 +1,12 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { migrate } from "drizzle-orm/libsql/migrator";
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 import { GET as getShopSettings, PUT as putShopSettings } from "@/app/api/admin/contact/route";
 import { createDatabaseConnection, resetDatabaseForTests, type Database } from "@/db/client";
-import { shops } from "@/db/schema";
+import { auditEntries, shops } from "@/db/schema";
 import { resetEnvForTests } from "@/lib/env";
 import { provisionAuthenticatedTestUser } from "./auth-fixture";
 
@@ -40,8 +40,12 @@ afterEach(() => {
 });
 afterAll(() => rmSync(directory, { recursive: true, force: true }));
 
-function save(body: unknown) {
-  return putShopSettings(new Request("http://localhost/api/admin/contact", { method: "PUT", headers: { cookie, "content-type": "application/json" }, body: JSON.stringify(body) }));
+function save(body: unknown, headers: Record<string, string> = {}) {
+  return putShopSettings(new Request("http://localhost/api/admin/contact", { method: "PUT", headers: { cookie, "content-type": "application/json", ...headers }, body: JSON.stringify(body) }));
+}
+
+async function audits() {
+  return database.select().from(auditEntries).where(eq(auditEntries.action, "shop.settings_updated"));
 }
 
 async function stored() {
@@ -86,5 +90,46 @@ describe("shop settings saves", () => {
     expect((await save({ active: false })).status).toBe(200);
     expect(await stored()).toMatchObject({ active: false, nameFi: "Metsänilo" });
     expect((await database.query.shops.findFirst({ where: eq(shops.id, "shop-other") }))!.active).toBe(true);
+  });
+});
+
+describe("shop settings audit", () => {
+  it("records the actor and the changed fields' before and after values with the save", async () => {
+    const correlationId = "6f1c2b9e-3d4a-4f5b-8c7d-1e2f3a4b5c6d";
+    const response = await save({ active: false, sameDayCutoffEnabled: true, sameDayCutoffTime: "15:00", expected: { active: true } }, { "x-correlation-id": correlationId });
+
+    expect(response.status).toBe(200);
+    const [entry, ...rest] = await audits();
+    expect(rest).toHaveLength(0);
+    expect(entry).toMatchObject({ shopId: "shop-main", actor: "admin@example.test", entityType: "shop", entityId: "shop-main" });
+    // sameDayCutoffTime was sent unchanged, so it is not part of the change set.
+    expect(JSON.parse(entry.detailsJson)).toEqual({
+      summary: "Shop settings updated: active, sameDayCutoffEnabled",
+      before: { active: true, sameDayCutoffEnabled: false },
+      after: { active: false, sameDayCutoffEnabled: true },
+      correlationId,
+    });
+  });
+
+  it("writes no audit entry when nothing changes, the save is stale, or the user lacks permission", async () => {
+    expect((await save({ active: true })).status).toBe(200);
+    expect((await save({})).status).toBe(200);
+    expect((await save({ active: false, expected: { active: false } })).status).toBe(409);
+
+    const staff = await provisionAuthenticatedTestUser(database, { id: "staff", shopId: "shop-main", role: "STAFF", email: "staff@example.test", password: "Disposable-test-password-436!" });
+    const denied = await putShopSettings(new Request("http://localhost/api/admin/contact", { method: "PUT", headers: { cookie: staff.headers.get("cookie")!, "content-type": "application/json" }, body: JSON.stringify({ active: false }) }));
+
+    expect(denied.status).toBe(403);
+    expect((await stored()).active).toBe(true);
+    expect(await audits()).toHaveLength(0);
+  });
+
+  it("rolls the settings change back when the audit entry cannot be written", async () => {
+    await database.run(sql.raw("CREATE TRIGGER reject_audit BEFORE INSERT ON audit_entries BEGIN SELECT RAISE(ABORT, 'audit unavailable'); END"));
+
+    const response = await save({ active: false, expected: { active: true } });
+
+    expect(response.status).toBe(500);
+    expect((await stored()).active).toBe(true);
   });
 });
