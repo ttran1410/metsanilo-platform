@@ -139,7 +139,8 @@ export async function getDashboard(database: Database, options: { actorId: strin
   // 4. FINANCIAL HEALTH & CASH FLOW (Today)
   const grossBookedCents = activeToday.reduce((sum, r) => sum + r.finalCents, 0);
   const collectedCents = activeToday.reduce((sum, r) => sum + r.paidCents, 0);
-  const outstandingCents = Math.max(0, grossBookedCents - collectedCents);
+  // Each order's balance is clamped on its own, so an overpayment on one order never settles another order's debt.
+  const outstandingCents = activeToday.reduce((sum, r) => sum + r.outstandingCents, 0);
   const fulfilledToday = todayOrders.filter((row) => row.status === "PICKED_UP" || row.status === "DELIVERED");
 
   // 5. 48-HOUR LOOKAHEAD DEMAND CARDS
