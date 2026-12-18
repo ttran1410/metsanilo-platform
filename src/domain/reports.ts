@@ -86,7 +86,9 @@ export async function getReport(database: Database, filters: ReportFilters) {
     customerGroups.set(key, entry);
   }
   const customerRows = [...customerGroups.values()];
-  const repeatCustomers = customerRows.filter((row) => row.orders > 1).length;
+  // Unlinked orders share one synthetic key, so they are not one customer and stay out of repeat metrics.
+  const linkedCustomerRows = customerRows.filter((row) => row.key !== "unlinked");
+  const repeatCustomers = linkedCustomerRows.filter((row) => row.orders > 1).length;
 
   return {
     meta: { from: filters.from, to: filters.to, groupBy: filters.groupBy ?? "day", currency: "EUR", timezone: "Europe/Helsinki", generatedAt: new Date().toISOString(), formulaVersion: "reporting-v1" },
@@ -102,7 +104,7 @@ export async function getReport(database: Database, filters: ReportFilters) {
         .map((row) => ({ id: row.id, orderId: row.orderId, orderReference: orderReferenceById.get(row.orderId) ?? row.orderId, kind: row.kind, method: row.method, amountCents: row.amountCents, recordedAt: row.recordedAt }))
         .sort((a, b) => b.recordedAt.localeCompare(a.recordedAt)),
     },
-    customers: { fulfilledCustomers: customerRows.filter((row) => row.key !== "unlinked").length, repeatCustomers, repeatRatePercent: customerRows.length ? Math.round((repeatCustomers / customerRows.length) * 100) : 0, unlinkedOrders: customerRows.find((row) => row.key === "unlinked")?.orders ?? 0, groups: customerRows },
+    customers: { fulfilledCustomers: linkedCustomerRows.length, repeatCustomers, repeatRatePercent: linkedCustomerRows.length ? Math.round((repeatCustomers / linkedCustomerRows.length) * 100) : 0, unlinkedOrders: customerRows.find((row) => row.key === "unlinked")?.orders ?? 0, groups: customerRows },
   };
 }
 

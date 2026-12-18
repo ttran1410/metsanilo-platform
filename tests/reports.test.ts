@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { migrate } from "drizzle-orm/libsql/migrator";
 import { createDatabaseConnection, type Database } from "@/db/client";
-import { orders, packages, products, shops } from "@/db/schema";
+import { customers, orders, packages, products, shops } from "@/db/schema";
 import { getReport, reportCsv } from "@/domain/reports";
 import { ORDER_STATUSES } from "@/domain/order-transitions";
 import { resetEnvForTests } from "@/lib/env";
@@ -36,6 +36,36 @@ function order(id: string, values: Partial<typeof orders.$inferInsert> = {}): ty
 }
 
 const period = { from: "2026-08-01", to: "2026-08-07" };
+
+describe("customer health report", () => {
+  async function customer(id: string) {
+    await database.insert(customers).values({ id, shopId: "shop-main", name: id, createdAt: "2026-08-01T00:00:00.000Z", updatedAt: "2026-08-01T00:00:00.000Z" });
+  }
+  const fulfilled = { status: "PICKED_UP" as const };
+
+  it("keeps unlinked orders out of repeat count and rate", async () => {
+    await customer("customer-a");
+    await customer("customer-b");
+    await database.insert(orders).values([
+      order("u1", fulfilled), order("u2", fulfilled), order("u3", fulfilled),
+      order("a1", { ...fulfilled, customerId: "customer-a" }), order("a2", { ...fulfilled, customerId: "customer-a" }),
+      order("b1", { ...fulfilled, customerId: "customer-b" }),
+    ]);
+
+    const { customers: health } = await getReport(database, period);
+
+    // Of two linked customers, only A repeats: 1 of 2 = 50%. Counting the unlinked group gave 2 repeats of 3 groups (67%).
+    expect(health).toMatchObject({ fulfilledCustomers: 2, repeatCustomers: 1, repeatRatePercent: 50, unlinkedOrders: 3 });
+  });
+
+  it("reports no repeat customers when every order is unlinked", async () => {
+    await database.insert(orders).values([order("u1", fulfilled), order("u2", fulfilled)]);
+
+    const { customers: health } = await getReport(database, period);
+
+    expect(health).toMatchObject({ fulfilledCustomers: 0, repeatCustomers: 0, repeatRatePercent: 0, unlinkedOrders: 2 });
+  });
+});
 
 describe("sales report order outcomes", () => {
   it("counts only cancellation statuses as cancelled orders", async () => {
