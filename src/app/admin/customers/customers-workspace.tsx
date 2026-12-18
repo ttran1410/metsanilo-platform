@@ -132,8 +132,8 @@ function CustomerWorkspaceContent({
   const [editingNoteText, setEditingNoteText] = useState("");
   const [savingNote, setSavingNote] = useState(false);
 
-  const profileQuery = useCustomerProfileQuery({ onSelect: setSelectedId, onShowDetail: () => setMobileView("detail"), onError: setError, onProfileLoaded: (loadedProfile) => setEditingNoteText(loadedProfile.customer.notes ?? "") });
-  const { profile, setProfile, loadingProfile, loadProfile } = profileQuery;
+  const profileQuery = useCustomerProfileQuery({ selectedId, onSelect: setSelectedId, onShowDetail: () => setMobileView("detail"), onError: setError, onProfileLoaded: (loadedProfile) => setEditingNoteText(loadedProfile.customer.notes ?? "") });
+  const { profile, loadingProfile, loadProfile, reloadProfile } = profileQuery;
 
   // Reload customer list & current profile
   async function refreshList(currentIdToSelect?: string) {
@@ -148,8 +148,11 @@ function CustomerWorkspaceContent({
       if (data) {
         const list = Array.isArray(data) ? data : data.items;
         setCustomersList(list);
-        const targetId = currentIdToSelect ?? selectedId;
-        if (targetId) await loadProfile(targetId);
+        // Reload whichever customer is selected now, not the one selected when
+        // the action started; an explicit id (for example the merge primary)
+        // selects that customer instead.
+        if (currentIdToSelect) await loadProfile(currentIdToSelect);
+        else await reloadProfile();
       }
     } catch (error) {
       if (!(error instanceof DOMException && error.name === "AbortError")) { /* refresh is best effort */ }
@@ -158,16 +161,6 @@ function CustomerWorkspaceContent({
 
   const contactActions = useCustomerContactActionController({ setError, setBusy: setRetentionBusy, setMessage, refresh: refreshList });
   const recordActions = useCustomerRecordActionController({ setError, setMessage, refresh: refreshList });
-
-  // Load the first profile once the client workspace mounts.
-  useEffect(() => {
-    if (selectedId && !profile) {
-      // This initial fetch hydrates profile state from the server-provided list.
-      void loadProfile(selectedId, false);
-    }
-    // The initial profile is intentionally loaded once from the server-provided list.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
 
   // Filter & Sort Customer Master List
   const filteredCustomers = useMemo(() => {
@@ -238,15 +231,10 @@ function CustomerWorkspaceContent({
     if (filteredCustomers.length === 0) return;
     if (selectedId && filteredCustomers.some((customer) => customer.id === selectedId)) return;
     const first = filteredCustomers[0];
-    const timer = window.setTimeout(() => {
-      setSelectedId(first.id);
-      void loadProfile(first.id, false);
-    }, 0);
+    // Selecting is enough: the profile query loads whichever customer is selected.
+    const timer = window.setTimeout(() => setSelectedId(first.id), 0);
     return () => window.clearTimeout(timer);
-  // loadProfile is intentionally kept local to this workspace; adding it here would
-  // recreate the function on every render and retrigger the selection effect.
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [filteredCustomers, selectedId]);
+  }, [filteredCustomers, selectedId, setSelectedId]);
 
   useEffect(() => {
     // Return to the first page when the visible customer set changes.
@@ -372,7 +360,6 @@ function CustomerWorkspaceContent({
             onClick={() => {
               setFilterChip(chip.key as typeof filterChip);
               setSelectedId("");
-              setProfile(null);
               setMobileView("list");
             }}
           >

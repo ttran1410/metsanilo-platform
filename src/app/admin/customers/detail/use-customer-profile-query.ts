@@ -1,41 +1,51 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import type { CustomerProfile } from "../types/customer-profile";
+import { createCustomerProfileLoader, type CustomerProfileLoader } from "./customer-profile-loader";
 
-export function useCustomerProfileQuery({ onSelect, onShowDetail, onError, onProfileLoaded }: {
+/**
+ * Keeps the displayed profile tied to `selectedId`: whichever customer is
+ * selected owns the profile, and a response for any other customer is dropped.
+ */
+export function useCustomerProfileQuery({ selectedId, onSelect, onShowDetail, onError, onProfileLoaded }: {
+  selectedId: string;
   onSelect: (id: string) => void;
   onShowDetail: () => void;
   onError: (message: string) => void;
   onProfileLoaded?: (profile: CustomerProfile) => void;
 }) {
   const [profile, setProfile] = useState<CustomerProfile | null>(null);
-  const [loadingProfile, setLoadingProfile] = useState(false);
-  const requestRef = useRef<AbortController | null>(null);
+  const [loadingId, setLoadingId] = useState<string | null>(null);
+  // One loader per mounted workspace; it reports through the latest callbacks (set below).
+  const [loader] = useState<CustomerProfileLoader>(() => createCustomerProfileLoader({ onLoading: setLoadingId, onProfile: setProfile, onError: () => undefined }));
 
-  async function loadProfile(id: string, showDetail = true) {
-    requestRef.current?.abort();
-    const controller = new AbortController();
-    requestRef.current = controller;
+  useEffect(() => {
+    loader.setEvents({
+      onLoading: setLoadingId,
+      onProfile: (loaded) => {
+        setProfile(loaded);
+        onProfileLoaded?.(loaded);
+      },
+      onError,
+    });
+  }, [loader, onError, onProfileLoaded]);
+
+  useEffect(() => {
+    if (!selectedId) loader.clear();
+    else void loader.ensure(selectedId);
+  }, [loader, selectedId]);
+  useEffect(() => () => loader.dispose(), [loader]);
+
+  function loadProfile(id: string, showDetail = true) {
     onSelect(id);
     if (showDetail) onShowDetail();
-    setLoadingProfile(true);
-    onError("");
-    try {
-      const response = await fetch(`/api/admin/customers/${id}`, { cache: "no-store", signal: controller.signal, headers: { "x-admin-request-scope": "customer-detail" } });
-      const body = await response.json();
-      if (controller.signal.aborted) return;
-      setLoadingProfile(false);
-      if (response.ok && body.data) {
-        setProfile(body.data);
-        onProfileLoaded?.(body.data);
-      }
-      else onError(body.message ?? "Could not load customer profile.");
-    } catch (error) {
-      if (error instanceof DOMException && error.name === "AbortError") return;
-      setLoadingProfile(false);
-      onError("Network error while loading profile.");
-    }
+    return loader.load(id);
   }
 
-  useEffect(() => () => requestRef.current?.abort(), []);
-  return { profile, setProfile, loadingProfile, loadProfile };
+  const visibleProfile = profile && profile.customer.id === selectedId ? profile : null;
+  return {
+    profile: visibleProfile,
+    loadingProfile: selectedId !== "" && loadingId === selectedId,
+    loadProfile,
+    reloadProfile: () => loader.reload(),
+  };
 }
