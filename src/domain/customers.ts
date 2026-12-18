@@ -603,6 +603,12 @@ export async function mergeCustomers(
     const profileFields = ["streetAddress", "postalCode", "city", "preferredFulfillmentMethod", "preferredLanguage"] as const;
     const competingFields: string[] = profileFields.filter((field) => primary[field] && duplicate[field] && primary[field] !== duplicate[field]);
     if (primary.marketingConsentStatus !== duplicate.marketingConsentStatus) competingFields.push("marketingConsent");
+    if (options.primaryVersion === undefined || options.duplicateVersion === undefined) {
+      throw new DomainError("VALIDATION_ERROR", "Both reviewed customer profile versions are required to merge.", 422, {
+        ...(options.primaryVersion === undefined ? { primaryVersion: "REQUIRED" } : {}),
+        ...(options.duplicateVersion === undefined ? { duplicateVersion: "REQUIRED" } : {}),
+      });
+    }
     if (options.primaryVersion !== primary.version || options.duplicateVersion !== duplicate.version) {
       throw new DomainError("STALE_VERSION", "Reload both customer profiles before merging.", 409);
     }

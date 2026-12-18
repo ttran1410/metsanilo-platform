@@ -110,6 +110,17 @@ describe("Orders detail permission capabilities", () => {
     expect(html.match(/Confirm Order ✓/g)).toHaveLength(2);
   });
 
+  it("offers no Confirm action while the order's customer identity review is pending", () => {
+    const html = renderToStaticMarkup(createElement(OrderDetailView, {
+      initial: { ...makeDetail(), identityReview: { reason: "CONFLICTING_IDENTIFIERS", candidateIdsJson: "[]" } },
+      capabilities: allCapabilities,
+    }));
+
+    expect(html).toContain("Customer identity review");
+    expect(html).not.toContain("Confirm Order ✓");
+    expect(html).toContain("Cancel ✕");
+  });
+
   it("gates the mobile sticky status CTA with the same transition capability as the header CTA", () => {
     expect(renderDetail(noCapabilities).match(/Confirm Order ✓/g)).toBeNull();
     expect(renderDetail({ ...noCapabilities, canTransition: true }).match(/Confirm Order ✓/g)).toHaveLength(2);

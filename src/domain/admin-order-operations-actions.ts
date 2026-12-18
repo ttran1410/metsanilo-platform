@@ -3,9 +3,10 @@ import { hasUserPermission } from "./access";
 import { assertAdminActionContext, type AdminActionContext } from "./admin-action-context";
 import { createExternalOrder, createHistoricalOrder } from "./operations";
 
-export async function createAdminHistoricalOrder(database: Database, context: AdminActionContext, input: Parameters<typeof createHistoricalOrder>[1]) {
+export async function createAdminHistoricalOrder(database: Database, context: AdminActionContext, input: Omit<Parameters<typeof createHistoricalOrder>[1], "allowIdentityResolution">) {
   assertAdminActionContext(context);
-  return createHistoricalOrder(database, input, context.actor.email?.trim() || context.actor.id);
+  const allowIdentityResolution = Boolean(input.customerId) && await hasUserPermission(database, context.actor, "customers.identity.resolve");
+  return createHistoricalOrder(database, { ...input, allowIdentityResolution }, context.actor.email?.trim() || context.actor.id);
 }
 
 export async function createAdminExternalOrder(

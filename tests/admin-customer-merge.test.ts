@@ -452,6 +452,10 @@ it("rejects a merge after either reviewed customer profile changes", async () =>
   });
   expect(response.status).toBe(409);
   expect(await response.json()).toMatchObject({ code: "STALE_VERSION" });
+  const missing = await patchCustomer("stale-merge-primary", { action: "merge", duplicateId: "stale-merge-duplicate", reason: "Verified duplicate", primaryVersion: 1 });
+  expect(missing.status).toBe(422);
+  expect(await missing.json()).toMatchObject({ code: "VALIDATION_ERROR" });
+  expect(await database.query.customers.findFirst({ where: eq(customers.id, "stale-merge-duplicate") })).toBeDefined();
 });
 
 it("accepts a partial customer address and offers duplicate recovery only to staff who can read customers", async () => {
@@ -515,4 +519,72 @@ it("rolls back a note and its version if auditing fails", async () => {
     WHEN NEW.action = 'customer.updated' BEGIN SELECT RAISE(ABORT, 'audit unavailable'); END`);
   expect((await patchCustomer("notes-rollback", { action: "notes", notes: "Replacement", expectedVersion: 1 })).status).toBe(500);
   expect(await database.query.customers.findFirst({ where: eq(customers.id, "notes-rollback") })).toMatchObject({ notes: "Original", version: 1 });
+});
+
+it("lets identity resolvers record a historical order against a chosen conflicting profile", async () => {
+  const { POST: createHistorical } = await import("@/app/api/admin/orders/historical/route");
+  await insertCustomer("hist-phone", "Phone owner", "shop-main", null, "+358401234567");
+  await insertCustomer("hist-email", "Email owner", "shop-main");
+  await database.update(customers).set({ email: "owner@example.test" }).where(eq(customers.id, "hist-email"));
+  await insertCustomer("hist-other", "Unrelated profile", "shop-main", null, "+358409999999");
+  const staff = await provisionStaffWithPermissionOverrides("hist-staff", { "customers.identity.resolve": false });
+  const before = await database.select().from(customers);
+  function record(requestCookie: string, customerId?: string, contact: { mobile?: string; email?: string } = { mobile: "+358401234567", email: "owner@example.test" }) {
+    return createHistorical(new Request("http://localhost/api/admin/orders/historical", {
+      method: "POST",
+      headers: { cookie: requestCookie, "content-type": "application/json" },
+      body: JSON.stringify({
+        productId: "product-main", packageId: "package-main", quantity: 1, fulfillmentDate: "2099-08-01", fulfillmentMethod: "PICKUP",
+        customerId, customerName: "Paper record", ...contact,
+        completedStatus: "PICKED_UP", completedAt: "2099-08-01T10:00:00.000Z", source: "PHONE", reason: "Paper ledger, phone confirmed",
+      }),
+    }));
+  }
+
+  const refusals = [
+    () => record(cookie),
+    () => record(staff, "hist-phone"),
+    () => record(cookie, "hist-other"),
+    () => record(cookie, "hist-other", { email: "owner@example.test" }),
+    () => record(staff, "hist-other", { email: "owner@example.test" }),
+  ];
+  const messages: string[] = [];
+  for (const attempt of refusals) {
+    const refused = await attempt();
+    expect(refused.status).toBe(409);
+    const body = await refused.json();
+    expect(body).toMatchObject({ code: "CUSTOMER_IDENTITY_AMBIGUOUS" });
+    messages.push(body.message);
+  }
+  expect(messages[0]).toMatch(/Choose the matching customer profile/);
+  expect(messages[1]).toMatch(/requires identity-resolution permission/);
+  expect(messages[2]).toMatch(/chosen profile doesn't match these details/);
+  expect(messages[3]).toMatch(/chosen profile doesn't match these details/);
+  expect(messages[4]).toMatch(/chosen profile doesn't match these details/);
+  expect(await database.select().from(orders)).toHaveLength(0);
+
+  // A known phone with an email the profile doesn't have on file: the sole candidate can be chosen.
+  await database.update(customers).set({ email: "phone.owner@example.test" }).where(eq(customers.id, "hist-phone"));
+  const newEmail = { mobile: "+358401234567", email: "new.address@example.test" };
+  expect((await record(cookie, undefined, newEmail)).status).toBe(409);
+  const sole = await record(cookie, "hist-phone", newEmail);
+  expect(sole.status).toBe(201);
+  const { data: soleOrder } = await sole.json();
+  expect(soleOrder).toMatchObject({ customerId: "hist-phone", email: "new.address@example.test" });
+  const soleAudit = await database.select().from(auditEntries).where(eq(auditEntries.entityId, soleOrder.id));
+  expect(JSON.parse(soleAudit[0].detailsJson!)).toMatchObject({ identityResolution: { customerId: "hist-phone", candidateIds: ["hist-phone"] } });
+  await database.delete(auditEntries);
+  await database.delete(orders);
+  await database.update(customers).set({ email: null }).where(eq(customers.id, "hist-phone"));
+
+  const recorded = await record(cookie, "hist-phone");
+  expect(recorded.status).toBe(201);
+  const { data: order } = await recorded.json();
+  expect(order).toMatchObject({ customerId: "hist-phone", mobile: "+358401234567", email: "owner@example.test" });
+  expect(await database.select().from(customers)).toEqual(before);
+  const audit = await database.select().from(auditEntries).where(eq(auditEntries.entityId, order.id));
+  expect(JSON.parse(audit[0].detailsJson!)).toMatchObject({
+    reason: "Paper ledger, phone confirmed",
+    identityResolution: { customerId: "hist-phone", candidateIds: expect.arrayContaining(["hist-phone", "hist-email"]) },
+  });
 });

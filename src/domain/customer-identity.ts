@@ -31,7 +31,7 @@ export type CustomerIdentityLookup =
 export type CustomerIdentityResult =
   | { kind: "NEW"; customer: typeof customers.$inferSelect }
   | { kind: "MATCH"; customer: typeof customers.$inferSelect; selectionResolvedConflict: boolean; candidateIds: string[] }
-  | { kind: "CONFLICT"; candidateIds: string[] };
+  | { kind: "CONFLICT"; candidateIds: string[]; chosenProfileMatches?: boolean };
 
 export type CustomerIdentityInput = {
   shopId: string;
@@ -286,12 +286,21 @@ export async function resolveCustomerIdentity(
       : lookup.kind === "CONFLICT"
         ? lookup.candidateIds.filter((candidateId) => candidateId !== customer!.id)
         : [];
-    if ((otherCandidates.length > 0 || lookup.kind === "CONFLICT") && !input.allowIdentityResolution &&
+    // A resolver may only settle a conflict, by choosing one of the profiles the details matched. That
+    // includes a sole candidate whose other saved details differ (a known phone with a new email).
+    // A single clear match, or a profile outside the matches, is never overridden.
+    const resolvesConflict = Boolean(input.allowIdentityResolution) && lookup.kind === "CONFLICT" &&
+      lookup.candidateIds.includes(customer.id);
+    if ((otherCandidates.length > 0 || lookup.kind === "CONFLICT") && !resolvesConflict &&
       !(lookup.kind === "CONFLICT" && lookup.candidateIds.length === 1 && lookup.candidateIds[0] === customer.id &&
         !lookup.normalized.mobile && !lookup.normalized.email && !stableFacebookId(lookup.normalized.facebookProfile))) {
-      return { kind: "CONFLICT", candidateIds: [...new Set([customer.id, ...otherCandidates])] };
+      return {
+        kind: "CONFLICT", candidateIds: [...new Set([customer.id, ...otherCandidates])],
+        chosenProfileMatches: lookup.kind === "CONFLICT" && lookup.candidateIds.includes(customer.id),
+      };
     }
-    selectionResolvedConflict = otherCandidates.length > 0;
+    // A resolver's choice settles the conflict even when the chosen profile was the only candidate.
+    selectionResolvedConflict = otherCandidates.length > 0 || resolvesConflict;
     candidateIds = [...new Set([customer.id, ...otherCandidates])];
   } else if (lookup.kind === "CONFLICT") {
     return { kind: "CONFLICT", candidateIds: lookup.candidateIds };

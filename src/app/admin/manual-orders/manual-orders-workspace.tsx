@@ -96,8 +96,10 @@ export function ManualOrdersWorkspace({ products: initialProducts, loadInitialFr
   function selectCustomer(profile: CustomerRow | null) {
     setSaveProfile(false);
     setMobileError("");
-    setDeliveryFeeStr("");
     setCustomer(profile);
+    // A historical record keeps the contact details written on it; the chosen profile only links the order.
+    if (historical) return;
+    setDeliveryFeeStr("");
     setCustomerName(profile?.name ?? "");
     setMobileInput(profile?.mobile ?? "");
     setEmailInput(profile?.email ?? "");
@@ -237,7 +239,13 @@ export function ManualOrdersWorkspace({ products: initialProducts, loadInitialFr
               ? "bg-white text-forest shadow-sm border border-line/60"
               : "text-muted hover:text-ink"
           }`}
-          onClick={() => setHistorical(false)}
+          onClick={() => {
+            if (historical && customer) {
+              // Historical mode never filled the profile's details, so drop the selection rather than pair it with the record's details.
+              selectCustomer(null);
+            }
+            setHistorical(false);
+          }}
         >
           <span>🛒</span> New Order Intake
         </button>
@@ -248,7 +256,13 @@ export function ManualOrdersWorkspace({ products: initialProducts, loadInitialFr
               ? "bg-white text-berry shadow-sm border border-line/60"
               : "text-muted hover:text-ink"
           }`}
-          onClick={() => setHistorical(true)}
+          onClick={() => {
+            if (!historical && customer) {
+              // Profile details filled in for a new order must not become the historical record's details.
+              selectCustomer(null);
+            }
+            setHistorical(true);
+          }}
         >
           <span>📜</span> Historical Record
         </button>
@@ -418,6 +432,9 @@ export function ManualOrdersWorkspace({ products: initialProducts, loadInitialFr
 
             <CustomerProfilePicker onSelect={selectCustomer} />
             {customer && <p>Selected profile {customer.name} <button type="button" onClick={() => selectCustomer(null)}>Clear selection</button></p>}
+            {historical && <p className="text-xs text-muted" data-testid="historical-profile-note">
+              Choosing a profile links this record to it. Enter the contact details exactly as they appear on the record; they are not filled in from the profile.
+            </p>}
             <div className="grid gap-4 md:grid-cols-2">
               <label className="field">
                 <span>Customer name</span>
@@ -468,7 +485,11 @@ export function ManualOrdersWorkspace({ products: initialProducts, loadInitialFr
               </label>}
             </>}
             {/* Customer Address Fieldset */}
-            <div className="pt-2">
+            {!historical && fulfillmentMethod === "PICKUP" ? (
+              <p className="pt-2 text-xs text-muted" data-testid="pickup-address-note">
+                Pickup orders don&apos;t use an address. No address is stored on this order or saved to the customer profile. Choose Delivery to enter one.
+              </p>
+            ) : <div className="pt-2">
               <CustomerAddressFields
                 fulfillmentMethod={fulfillmentMethod}
                 streetAddress={streetAddress}
@@ -481,7 +502,7 @@ export function ManualOrdersWorkspace({ products: initialProducts, loadInitialFr
                 legend="Address for this order"
                 locale="en"
               />
-            </div>
+            </div>}
           </div>
         </div>
 

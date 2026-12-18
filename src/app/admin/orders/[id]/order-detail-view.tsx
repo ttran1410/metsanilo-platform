@@ -260,7 +260,8 @@ export function OrderDetailView({ initial, initialNotice = "", capabilities, can
   function getPrimaryNextAction() {
     switch (detail.order.status) {
       case "NEW":
-        return { label: "Confirm Order ✓", target: "CONFIRMED" };
+        // Confirmation needs a resolved customer; the identity review panel offers the next step.
+        return detail.identityReview ? null : { label: "Confirm Order ✓", target: "CONFIRMED" };
       case "CONFIRMED":
         return { label: "Start Picking 🧺", target: "PICKING" };
       case "PICKING":

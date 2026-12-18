@@ -100,7 +100,18 @@ A public order or a new manual order with unresolved identity keeps its submitte
 snapshot and capacity reservation, with a null customer link and a pending
 identity review. Staff must resolve the link before confirmation. A request to
 create an already-confirmed manual order or completed historical order with
-ambiguous identity returns `CUSTOMER_IDENTITY_AMBIGUOUS`. The resolution action
+ambiguous identity returns `CUSTOMER_IDENTITY_AMBIGUOUS`. Historical entry has no
+review step, so staff with `customers.identity.resolve` settle the conflict by
+choosing one of the profiles the details matched, including a sole matched
+profile whose other saved details differ, such as a known phone with a new email.
+Choosing a profile in historical entry links the order only; the form keeps the
+contact details written on the record. A profile outside those matches
+is refused, and a single clear match cannot be overridden; staff choose that
+profile or correct the details. The historical reason is required,
+the order audit records the chosen profile and the candidates, and no profile
+changes. Without that permission or without a chosen profile, the request is
+refused. A merge without both reviewed profile versions returns
+`VALIDATION_ERROR`; a changed version returns `STALE_VERSION`. The resolution action
 requires `customers.identity.resolve`, an order version, and a reason. It changes
 the link and records an audit event without rewriting the snapshot or profiles.
 Public receipts omit match and review information.

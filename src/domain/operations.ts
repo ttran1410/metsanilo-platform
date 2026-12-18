@@ -29,6 +29,8 @@ export async function createHistoricalOrder(database: Database, input: {
   customerId?: string; customerName: string; mobile?: string; email?: string; facebookProfile?: string; streetAddress?: string; postalCode?: string; city?: string;
   itemSubtotalCents?: number; deliveryFeeCents?: number; completedStatus: "PICKED_UP" | "DELIVERED"; completedAt: string;
   source: "PHONE" | "SMS" | "WHATSAPP" | "FACEBOOK" | "WEBSITE" | "OTHER"; reason: string; paymentAmountCents?: number; paymentMethod?: "CASH" | "BANK_TRANSFER" | "MOBILEPAY" | "CARD" | "OTHER";
+  /** The actor may settle conflicting identifiers by choosing `customerId`; historical entry has no later review step. */
+  allowIdentityResolution?: boolean;
 }, actor = "system") {
   const shopId = env().SHOP_ID;
   if (input.reason.trim().length < 2 || input.quantity < 1) throw new DomainError("VALIDATION_ERROR", "Historical reason and quantity are required", 422);
@@ -60,13 +62,22 @@ export async function createHistoricalOrder(database: Database, input: {
       email: normalizedEmail,
       facebookProfile: fbProfile,
       actor,
+      allowIdentityResolution: Boolean(input.customerId && input.allowIdentityResolution),
     });
     if (identity.kind === "CONFLICT") {
-      throw new DomainError("CUSTOMER_IDENTITY_AMBIGUOUS", "Customer identifiers match multiple profiles.", 409);
+      const message = !input.customerId
+        ? "These contact details conflict with saved customer profiles. Choose the matching customer profile for this order."
+        : identity.chosenProfileMatches && !input.allowIdentityResolution
+          ? "These contact details conflict with saved customer profiles. Choosing a profile for this order requires identity-resolution permission."
+          : "The chosen profile doesn't match these details. Choose one of the matching profiles.";
+      throw new DomainError("CUSTOMER_IDENTITY_AMBIGUOUS", message, 409, undefined, { candidateIds: identity.candidateIds });
     }
+    const identityResolution = identity.kind === "MATCH" && identity.selectionResolvedConflict
+      ? { customerId: identity.customer.id, candidateIds: identity.candidateIds }
+      : undefined;
     await tx.insert(orders).values({ id, shopId, publicReference: `H-${randomBytes(5).toString("hex").toUpperCase()}`, idempotencyKey: `historical-${id}`, productId: row.product.id, packageId: row.package.id, customerId: identity.customer.id, seasonId: null, productNameFi: row.product.nameFi, productNameEn: row.product.nameEn, packageLabelFi: row.package.labelFi, packageLabelEn: row.package.labelEn, quantity: input.quantity, volumeMl, itemSubtotalCents: subtotal, deliveryFeeCents: deliveryFee, finalTotalCents: deliveryFee === null ? null : subtotal + deliveryFee, fulfillmentDate: input.fulfillmentDate, fulfillmentMethod: input.fulfillmentMethod, customerName: input.customerName.trim(), mobile: normalizedMobile, email: normalizedEmail, streetAddress: input.streetAddress || null, postalCode: input.postalCode || null, city: input.city || null, pickupName: null, pickupAddress: null, pickupInstructions: null, pickupTime: null, pickupLocationSnapshotJson: input.fulfillmentMethod === "PICKUP" ? locationSnapshot : null, deliveryOriginSnapshotJson: input.fulfillmentMethod === "DELIVERY" ? locationSnapshot : null, notes: input.reason.trim(), facebookProfile: input.facebookProfile?.trim() || null, statusReason: input.reason.trim(), contactedAt: null, contactedBy: null, contactChannel: null, fulfillmentStartedAt: null, readyAt: null, dispatchedAt: input.completedStatus === "DELIVERED" ? input.completedAt : null, completedAt: input.completedAt, pickupConfirmedAt: input.completedStatus === "PICKED_UP" ? input.completedAt : null, pickupConfirmedBy: input.completedStatus === "PICKED_UP" ? actor : null, locale: "fi", status: input.completedStatus, version: 1, orderSource: input.source, historicalEntry: true, createdAt, updatedAt: createdAt });
     if (input.paymentAmountCents && input.paymentAmountCents > 0) await tx.insert(orderPayments).values({ id: randomUUID(), shopId, orderId: id, amountCents: input.paymentAmountCents, kind: "PAYMENT", method: input.paymentMethod ?? "OTHER", reference: "historical entry", recordedAt: input.completedAt, actor });
-    await tx.insert(auditEntries).values({ id: randomUUID(), shopId, actor, action: "order.historical_created", entityType: "order", entityId: id, detailsJson: JSON.stringify({ status: input.completedStatus, reason: input.reason, source: input.source }), createdAt });
+    await tx.insert(auditEntries).values({ id: randomUUID(), shopId, actor, action: "order.historical_created", entityType: "order", entityId: id, detailsJson: JSON.stringify({ status: input.completedStatus, reason: input.reason, source: input.source, ...(identityResolution ? { identityResolution } : {}) }), createdAt });
     return (await tx.query.orders.findFirst({ where: and(eq(orders.shopId, shopId), eq(orders.id, id)) }))!;
   });
 }
