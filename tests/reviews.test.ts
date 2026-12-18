@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { createDatabaseConnection, resetDatabaseForTests, type Database } from "@/db/client";
 import { migrate } from "drizzle-orm/libsql/migrator";
 import { eq, sql } from "drizzle-orm";
-import { auditEntries, customers, orderCustomerIdentityReviews, orders, packages, products, reviews, shops } from "@/db/schema";
+import { auditEntries, customers, orderCustomerIdentityReviews, orders, packages, products, reviews, shops, userPermissions } from "@/db/schema";
 import { resetEnvForTests } from "@/lib/env";
 import {
   confirmManualReview,
@@ -23,7 +23,7 @@ import {
   updateReviewPublicationIdentity,
 } from "@/domain/reviews";
 import { moderateAdminReview } from "@/domain/admin-review-actions";
-import { GET as getAdminReviewsRoute, PUT as putAdminReview } from "@/app/api/admin/reviews/route";
+import { GET as getAdminReviewsRoute, PATCH as patchAdminReview, PUT as putAdminReview } from "@/app/api/admin/reviews/route";
 import { GET as getReviewsVisibilityRoute, PUT as putReviewsVisibilityRoute } from "@/app/api/admin/reviews/visibility/route";
 import { readReviewsVisibility } from "@/app/admin/reviews/reviews-workspace";
 import { provisionAuthenticatedTestUser } from "./auth-fixture";
@@ -657,6 +657,39 @@ describe("Review Engine & Social Proof Trust System", () => {
     expect(edited.status).toBe(200);
     expect(await database.query.reviews.findFirst({ where: eq(reviews.id, "rev-text") }))
       .toMatchObject({ originalText: "Alkuperäinen palaute marjoista", displayText: "Edited copy" });
+    resetDatabaseForTests();
+  });
+
+  it("authorizes each review command by its own permission before any change", async () => {
+    resetDatabaseForTests();
+    const timestamp = new Date().toISOString();
+    await database.insert(reviews).values({ id: "rev-perm", shopId: "shop-main", displayName: "Aino", isAnonymous: true, rating: 5, originalText: "Hyvää marjaa", status: "APPROVED", publicationAcknowledgement: true, createdAt: timestamp, updatedAt: timestamp });
+    // STAFF has reviews.moderate and reviews.write but not reviews.feature by default.
+    const account = async (id: string, overrides: Record<string, boolean>) => {
+      const session = await provisionAuthenticatedTestUser(database, { id, shopId: "shop-main", role: "STAFF", email: `${id}@example.test`, password: "Disposable-test-password-349!" });
+      const grants = Object.entries(overrides).map(([permission, granted]) => ({ id: `${id}-${permission}`, shopId: "shop-main", userId: id, permission, granted, updatedAt: timestamp }));
+      if (grants.length) await database.insert(userPermissions).values(grants);
+      return (body: Record<string, unknown>) => patchAdminReview(new Request("http://localhost/api/admin/reviews", {
+        method: "PATCH",
+        headers: { cookie: session.headers.get("cookie")!, "content-type": "application/json" },
+        body: JSON.stringify({ id: "rev-perm", ...body }),
+      }));
+    };
+    const moderator = await account("moderator", {});
+    const featureOnly = await account("feature-only", { "reviews.moderate": false, "reviews.feature": true });
+    const writeOnly = await account("write-only", { "reviews.moderate": false });
+    const current = () => database.query.reviews.findFirst({ where: eq(reviews.id, "rev-perm") });
+    const before = await current();
+
+    expect((await moderator({ featured: true })).status).toBe(403);
+    expect((await featureOnly({ featured: true, status: "HIDDEN" })).status).toBe(403);
+    expect((await writeOnly({ action: "publication_identity", isAnonymous: false, reviewerName: "Aino K.", consentSource: "PHONE", consentNote: "Agreed by phone" })).status).toBe(403);
+    expect(await current()).toEqual(before);
+    expect(await database.select().from(auditEntries)).toHaveLength(0);
+
+    expect((await featureOnly({ featured: true })).status).toBe(200);
+    expect(await current()).toMatchObject({ featured: true, status: "APPROVED" });
+    expect((await moderator({ sellerReplyText: "Kiitos!" })).status).toBe(200);
     resetDatabaseForTests();
   });
 
