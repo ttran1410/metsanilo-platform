@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { listAuditEntries } from "@/domain/audit";
 import { executeAdmin } from "@/app/api/admin/module";
 import { failure } from "@/app/api/response";
+import { csvTextCell } from "@/lib/csv-text-cell";
 import type { AuditCategory, AuditSeverity } from "@/domain/audit";
 
 export const dynamic = "force-dynamic";
@@ -44,23 +45,23 @@ export async function GET(request: Request) {
 
   // Generate CSV
   const headers = ["Timestamp", "Actor", "Role/Email", "Severity", "Category", "Action", "Entity Type", "Entity ID", "Correlation ID", "Summary / Reason", "Raw JSON"];
-  const rows = result.items.map((item) => {
-    return [
-      `"${item.createdAt}"`,
-      `"${item.actorDisplayName ?? item.actor}"`,
-      `"${item.actorEmail ?? ""}"`,
-      `"${item.severity}"`,
-      `"${item.category}"`,
-      `"${item.action}"`,
-      `"${item.entityType}"`,
-      `"${item.entityId}"`,
-      `"${item.correlationId ?? ""}"`,
-      `"${(item.diff.summary + (item.diff.reason ? ` - ${item.diff.reason}` : "")).replace(/"/g, '""')}"`,
-      `"${item.detailsJson.replace(/"/g, '""')}"`,
-    ].join(",");
-  });
+  const rows = result.items.map((item) =>
+    [
+      item.createdAt,
+      item.actorDisplayName ?? item.actor,
+      item.actorEmail ?? "",
+      item.severity,
+      item.category,
+      item.action,
+      item.entityType,
+      item.entityId,
+      item.correlationId ?? "",
+      String(item.diff.summary) + (item.diff.reason ? ` - ${String(item.diff.reason)}` : ""),
+      item.detailsJson,
+    ].map(csvTextCell).join(",")
+  );
 
-  const csvContent = [headers.join(","), ...rows].join("\n");
+  const csvContent = [headers.map(csvTextCell).join(","), ...rows].join("\n");
 
   return new NextResponse(csvContent, {
     headers: {

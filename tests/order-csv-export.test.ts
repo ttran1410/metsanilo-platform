@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { csvTextCell } from "@/app/api/admin/orders/export/csv-text-cell";
+import { csvTextCell } from "@/lib/csv-text-cell";
 
 describe("order CSV text cells", () => {
   it.each(["=1+1", "+SUM(1,2)", "-1+2", "@SUM(1,2)", "  =1+1", "\t=1+1", "\uFEFF=1+1"])(
