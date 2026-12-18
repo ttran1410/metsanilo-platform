@@ -412,10 +412,11 @@ export async function createManualReview(
   }
 
   const hasAck = Boolean(input.acknowledgementSource);
-  const verifiedBuyer = input.verifiedBuyer ?? Boolean(matchedOrderId || matchedCustomerId);
-  const finalVerificationType = verifiedBuyer
-    ? (verificationType !== "UNVERIFIED" ? verificationType : "STAFF_MANUAL")
-    : "UNVERIFIED";
+  // The contact match is the new review's starting basis for the shared verification rule.
+  const { verifiedBuyer, verificationType: finalVerificationType } = reviewVerification(
+    { verifiedBuyer: false, orderId: null, customerId: matchedCustomerId, verificationType },
+    { verified: input.verifiedBuyer ?? Boolean(matchedOrderId || matchedCustomerId), orderId: matchedOrderId, customerId: matchedCustomerId },
+  );
 
   const isAnonymous = Boolean(input.isAnonymous);
   const reviewerName = input.reviewerName?.trim() || input.displayName.trim();
@@ -508,7 +509,9 @@ async function applyReviewModeration(database: ReviewDatabase, input: ReviewMode
   }
 
   const timestamp = now();
-  const verifiedBuyer = input.verifiedBuyer !== undefined ? input.verifiedBuyer : current.verifiedBuyer;
+  const verification = input.verifiedBuyer === undefined
+    ? { verifiedBuyer: current.verifiedBuyer, verificationType: current.verificationType }
+    : reviewVerification(current, { verified: input.verifiedBuyer, orderId: current.orderId, customerId: current.customerId });
   const isFeatured = targetStatus === "APPROVED" ? (input.featured !== undefined ? Boolean(input.featured) : current.featured) : false;
   const featuredUntil = targetStatus === "APPROVED" ? (input.featuredUntil !== undefined ? input.featuredUntil || null : current.featuredUntil) : null;
 
@@ -519,8 +522,7 @@ async function applyReviewModeration(database: ReviewDatabase, input: ReviewMode
       displayText: input.displayText !== undefined ? input.displayText.trim() : current.displayText,
       moderationReason: input.reason?.trim() || current.moderationReason,
       rejectionReason: targetStatus === "REJECTED" ? input.rejectionReason || "OTHER" : null,
-      verifiedBuyer,
-      verificationType: verifiedBuyer && current.verificationType === "UNVERIFIED" ? "STAFF_MANUAL" : current.verificationType,
+      ...verification,
       moderatedBy: input.actor,
       moderatedAt: timestamp,
       featured: isFeatured,
@@ -747,16 +749,25 @@ async function resolveReviewAssociation(
 type ReviewVerificationType = (typeof reviews.$inferSelect)["verificationType"];
 
 /**
- * Buyer verification for every staff workflow: an order proves DIGITAL_ORDER; verification
- * without an order keeps an earlier non-order basis for the same customer or becomes
- * STAFF_MANUAL; an unverified review carries no verification basis.
+ * Buyer verification for every staff workflow (manual creation, editing, moderation, linking):
+ * verification needs a linked order or customer as evidence; an order proves DIGITAL_ORDER;
+ * verification without an order keeps an earlier non-order basis for the same customer or
+ * becomes STAFF_MANUAL; an unverified review carries no verification basis. A review that was
+ * verified without any link before this rule keeps that state through unrelated changes.
  */
 function reviewVerification(
-  current: { orderId: string | null; customerId: string | null; verificationType: ReviewVerificationType },
+  current: { verifiedBuyer: boolean; orderId: string | null; customerId: string | null; verificationType: ReviewVerificationType },
   next: { verified: boolean; orderId: string | null; customerId: string | null },
 ): { verifiedBuyer: boolean; verificationType: ReviewVerificationType } {
   if (!next.verified) return { verifiedBuyer: false, verificationType: "UNVERIFIED" };
   if (next.orderId) return { verifiedBuyer: true, verificationType: "DIGITAL_ORDER" };
+  if (!next.customerId) {
+    const unchangedWithoutEvidence = current.verifiedBuyer && !current.orderId && !current.customerId;
+    if (!unchangedWithoutEvidence) {
+      throw new DomainError("VALIDATION_ERROR", "Link an order or customer before marking the review as a verified buyer.", 422, { verifiedBuyer: "EVIDENCE_REQUIRED" });
+    }
+    return { verifiedBuyer: true, verificationType: current.verificationType };
+  }
   const basisUnchanged = !current.orderId && current.customerId === next.customerId
     && (current.verificationType === "HISTORICAL_MATCH" || current.verificationType === "STAFF_MANUAL");
   return { verifiedBuyer: true, verificationType: basisUnchanged ? current.verificationType : "STAFF_MANUAL" };
