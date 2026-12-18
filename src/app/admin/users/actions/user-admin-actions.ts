@@ -1,13 +1,14 @@
 "use client";
 
 import type { Permission, Role } from "@/lib/permissions";
+import type { RolePermissionReview } from "@/domain/admin-user-actions";
 
-export type UserActionResult<T = unknown> = { ok: boolean; status: number; data?: T; code?: string; message?: string };
+export type UserActionResult<T = unknown> = { ok: boolean; status: number; data?: T; code?: string; message?: string; detail?: RolePermissionReview };
 
 async function requestUser<T>(userId: string, init: RequestInit): Promise<UserActionResult<T>> {
   const response = await fetch(`/api/admin/users/${userId}`, init);
-  const body = await response.json().catch(() => ({})) as { data?: T; code?: string; message?: string };
-  return { ok: response.ok, status: response.status, data: body.data, code: body.code, message: body.message };
+  const body = await response.json().catch(() => ({})) as { data?: T; code?: string; message?: string; detail?: RolePermissionReview };
+  return { ok: response.ok, status: response.status, data: body.data, code: body.code, message: body.message, detail: body.detail };
 }
 
 export function updateUserStatus(userId: string, active: boolean) { return requestUser(userId, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ action: "active", active }) }); }
@@ -17,10 +18,10 @@ export async function resetUserPassword(userId: string): Promise<UserActionResul
   const body = await response.json().catch(() => ({})) as { data?: { temporaryPassword: string }; code?: string; message?: string };
   return { ok: response.ok, status: response.status, data: body.data, code: body.code, message: body.message };
 }
-export type UserRoleUpdateInput = { userId: string; displayName: string; nextRole: Role };
+export type UserRoleUpdateInput = { userId: string; displayName: string; nextRole: Role; permissionReview?: RolePermissionReview };
 
 export function updateUserRole(input: UserRoleUpdateInput) {
-  return requestUser(input.userId, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ action: "update", displayName: input.displayName, role: input.nextRole }) });
+  return requestUser(input.userId, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ action: "update", displayName: input.displayName, role: input.nextRole, permissionReview: input.permissionReview }) });
 }
 export function resetUserPermissions(userId: string) { return requestUser(userId, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ action: "reset_permissions" }) }); }
 export type UserPermissionUpdateCommand = { userId: string; permission: Permission; granted: boolean };

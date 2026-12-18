@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, inArray } from "drizzle-orm";
 import type { Database } from "@/db/client";
 import { auditEntries, authAccounts, authSessions, authUsers, userPermissions, users } from "@/db/schema";
 import { DomainError } from "./errors";
@@ -16,7 +16,7 @@ import { defaultPermissionsForRole, normalizePermission, resolveUserPermissions,
 import { normalizeEmail } from "@/lib/email";
 import { searchUsers } from "./admin-search";
 
-export async function getScopedUserOrThrow(database: Database, shopId: string, userId: string) {
+export async function getScopedUserOrThrow(database: Pick<Database, "query">, shopId: string, userId: string) {
   const user = await database.query.users.findFirst({
     where: and(eq(users.id, userId), eq(users.shopId, shopId)),
   });
@@ -54,9 +54,41 @@ function assertCanAssignRole(actorRole: Role, role: Role) {
   }
 }
 
+type PermissionSnapshot = Pick<typeof userPermissions.$inferSelect, "id" | "permission" | "granted" | "updatedAt">;
+export type RolePermissionReview = { fromRole: Role; rows: PermissionSnapshot[] };
+
+function samePermissionRow(left: PermissionSnapshot, right: PermissionSnapshot) {
+  return left.id === right.id && left.permission === right.permission && left.granted === right.granted && left.updatedAt === right.updatedAt;
+}
+
+function classifyPermissionRows(rows: PermissionSnapshot[], audit: Array<Pick<typeof auditEntries.$inferSelect, "action" | "detailsJson" | "createdAt">>) {
+  const evidence = audit.flatMap((entry) => {
+    try {
+      return [{ ...entry, detail: JSON.parse(entry.detailsJson) as { permission?: string; role?: Role; permissionReview?: RolePermissionReview } }];
+    } catch {
+      return [];
+    }
+  });
+  const inherited: PermissionSnapshot[] = [];
+  const ambiguous: PermissionSnapshot[] = [];
+  for (const row of rows) {
+    const deliberate = evidence.some(({ action, createdAt, detail }) =>
+      (createdAt === row.updatedAt && detail?.permission === row.permission && action === (row.granted ? "user.permission_granted" : "user.permission_revoked")) ||
+      (action === "user.role_updated" && Array.isArray(detail?.permissionReview?.rows) && detail.permissionReview.rows.some((reviewed) => samePermissionRow(row, reviewed)))
+    );
+    if (deliberate) continue;
+    const permission = normalizePermission(row.permission);
+    const knownDefault = row.granted && permission && evidence.some(({ action, createdAt, detail }) =>
+      createdAt === row.updatedAt && (action === "user.created" || action === "user.permissions_reset_to_default") && detail?.role && defaultPermissionsForRole(detail.role).includes(permission)
+    );
+    (knownDefault ? inherited : ambiguous).push(row);
+  }
+  return { inherited, ambiguous };
+}
+
 export type AdminUserCommand =
-  | { action: "update"; userId: string; displayName?: string; role?: Role }
-  | { action: "role"; userId: string; role: Role }
+  | { action: "update"; userId: string; displayName?: string; role?: Role; permissionReview?: RolePermissionReview }
+  | { action: "role"; userId: string; role: Role; permissionReview?: RolePermissionReview }
   | { action: "active"; userId: string; active: boolean }
   | { action: "reset_permissions"; userId: string }
   | { action: "revoke_sessions"; userId: string };
@@ -128,7 +160,6 @@ export async function createUser(
   const issuedAt = now.toISOString();
   const expiresAt = new Date(now.getTime() + 24 * 60 * 60 * 1000).toISOString();
   const hashedPassword = hashPassword(input.password);
-  const defaults = defaultPermissionsForRole(input.role);
 
   try {
     await database.transaction(async (tx) => {
@@ -166,19 +197,6 @@ export async function createUser(
         updatedAt: recordCreationDate,
       });
 
-      if (defaults.length) {
-        await tx.insert(userPermissions).values(
-          defaults.map((permission) => ({
-            id: randomUUID(),
-            shopId: context.shop.id,
-            userId: id,
-            permission,
-            granted: true,
-            updatedAt: createdAt,
-          }))
-        );
-      }
-
       await tx.insert(auditEntries).values({
         id: randomUUID(),
         shopId: context.shop.id,
@@ -205,7 +223,7 @@ export async function createUser(
 export async function updateUserProfileAndRole(
   database: Database,
   context: AdminActionContext,
-  input: { userId: string; displayName?: string; role?: Role }
+  input: { userId: string; displayName?: string; role?: Role; permissionReview?: RolePermissionReview }
 ) {
   assertAdminActionContext(context);
   const target = await getScopedUserOrThrow(database, context.shop.id, input.userId);
@@ -249,6 +267,27 @@ export async function updateUserProfileAndRole(
 
   const updatedAt = new Date().toISOString();
   await database.transaction(async (tx) => {
+    let inherited: PermissionSnapshot[] = [];
+    let confirmedReview: RolePermissionReview | undefined;
+    if (roleChanged) {
+      const current = await getScopedUserOrThrow(tx, context.shop.id, target.id);
+      if (current.role !== target.role) throw new DomainError("CONFLICT", "User role changed. Reload before retrying.", 409);
+      const [rows, audit] = await Promise.all([
+        tx.select({ id: userPermissions.id, permission: userPermissions.permission, granted: userPermissions.granted, updatedAt: userPermissions.updatedAt }).from(userPermissions)
+          .where(and(eq(userPermissions.shopId, context.shop.id), eq(userPermissions.userId, target.id))),
+        tx.select().from(auditEntries).where(and(eq(auditEntries.shopId, context.shop.id), eq(auditEntries.entityType, "user"), eq(auditEntries.entityId, target.id))),
+      ]);
+      const classified = classifyPermissionRows(rows, audit);
+      inherited = classified.inherited;
+      const review = input.permissionReview;
+      if (classified.ambiguous.length && !(context.actor.role === "ADMIN" && review?.fromRole === target.role &&
+        review.rows.length === classified.ambiguous.length && classified.ambiguous.every((row) => review.rows.some((reviewed) => samePermissionRow(row, reviewed))))) {
+        throw new DomainError("PERMISSION_REVIEW_REQUIRED", "An ADMIN must review uncertain legacy overrides before changing this role.", 409, undefined,
+          { fromRole: target.role, rows: classified.ambiguous });
+      }
+      if (classified.ambiguous.length) confirmedReview = { fromRole: target.role, rows: classified.ambiguous };
+      if (inherited.length) await tx.delete(userPermissions).where(and(eq(userPermissions.shopId, context.shop.id), eq(userPermissions.userId, target.id), inArray(userPermissions.id, inherited.map((row) => row.id))));
+    }
     const userUpdate = await tx
       .update(users)
       .set({ displayName: nextName, role: nextRole })
@@ -292,7 +331,7 @@ export async function updateUserProfileAndRole(
         action: "user.role_updated",
         entityType: "user",
         entityId: target.id,
-        detailsJson: JSON.stringify({ fromRole: target.role, toRole: nextRole }),
+        detailsJson: JSON.stringify({ fromRole: target.role, toRole: nextRole, removedInheritedPermissions: inherited.map((row) => row.permission), ...(confirmedReview ? { permissionReview: confirmedReview } : {}) }),
         createdAt: updatedAt,
       });
     }
@@ -304,7 +343,7 @@ export async function updateUserProfileAndRole(
 export async function updateUserRole(
   database: Database,
   context: AdminActionContext,
-  input: { userId: string; role: Role }
+  input: { userId: string; role: Role; permissionReview?: RolePermissionReview }
 ) {
   return updateUserProfileAndRole(database, context, input);
 }
@@ -395,37 +434,30 @@ export async function updateUserPermission(
     throw new DomainError("VALIDATION_ERROR", "Permission is not available", 422);
   }
 
-  const existingGrant = await database.query.userPermissions.findFirst({
-    where: and(
-      eq(userPermissions.userId, input.userId),
-      eq(userPermissions.shopId, context.shop.id),
-      eq(userPermissions.permission, normalizedPermission)
-    ),
-  });
-
-  const isRoleDefault = defaultPermissionsForRole(target.role).includes(normalizedPermission);
-
-  // Idempotent No-Op
-  if ((existingGrant && existingGrant.granted === input.granted) || (!existingGrant && isRoleDefault === input.granted)) {
-    return { userId: target.id, permission: normalizedPermission, granted: input.granted };
-  }
-
   const updatedAt = new Date().toISOString();
   await database.transaction(async (tx) => {
-    await tx
-      .insert(userPermissions)
-      .values({
-        id: randomUUID(),
-        shopId: context.shop.id,
-        userId: target.id,
-        permission: normalizedPermission,
-        granted: input.granted,
-        updatedAt,
-      })
-      .onConflictDoUpdate({
-        target: [userPermissions.userId, userPermissions.permission],
-        set: { granted: input.granted, updatedAt },
-      });
+    const current = await getScopedUserOrThrow(tx, context.shop.id, target.id);
+    if (current.role !== target.role) throw new DomainError("CONFLICT", "User role changed. Reload before retrying.", 409);
+    const grants = await tx.select().from(userPermissions).where(and(
+      eq(userPermissions.userId, input.userId), eq(userPermissions.shopId, context.shop.id)
+    ));
+    const existingGrants = grants.filter((grant) => normalizePermission(grant.permission) === normalizedPermission);
+    const isRoleDefault = defaultPermissionsForRole(target.role).includes(normalizedPermission);
+    if ((existingGrants.length === 0 && isRoleDefault === input.granted) ||
+      (isRoleDefault !== input.granted && existingGrants.length === 1 && existingGrants[0].permission === normalizedPermission && existingGrants[0].granted === input.granted)) return;
+
+    if (existingGrants.length) await tx.delete(userPermissions).where(and(
+      eq(userPermissions.shopId, context.shop.id), eq(userPermissions.userId, target.id),
+      inArray(userPermissions.id, existingGrants.map((grant) => grant.id))
+    ));
+    if (isRoleDefault !== input.granted) await tx.insert(userPermissions).values({
+      id: randomUUID(),
+      shopId: context.shop.id,
+      userId: target.id,
+      permission: normalizedPermission,
+      granted: input.granted,
+      updatedAt,
+    });
 
     await revokeAllUserSessions(tx, target.id);
     await tx.insert(auditEntries).values({
@@ -473,19 +505,6 @@ export async function resetUserPermissionsToRole(
       .delete(userPermissions)
       .where(and(eq(userPermissions.userId, userId), eq(userPermissions.shopId, context.shop.id)))
       .run();
-
-    if (defaults.length) {
-      await tx.insert(userPermissions).values(
-        defaults.map((permission) => ({
-          id: randomUUID(),
-          shopId: context.shop.id,
-          userId,
-          permission,
-          granted: true,
-          updatedAt,
-        }))
-      );
-    }
 
     await revokeAllUserSessions(tx, userId);
     await tx.insert(auditEntries).values({

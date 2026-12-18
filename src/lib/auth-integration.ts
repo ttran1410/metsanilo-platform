@@ -1,10 +1,10 @@
 import { randomUUID } from "node:crypto";
 import { and, eq, gt, isNull, lte, ne, or } from "drizzle-orm";
 import type { Database } from "@/db/client";
-import { authAccounts, authSessions, authUsers, auditEntries, userPermissions, users } from "@/db/schema";
+import { authAccounts, authSessions, authUsers, auditEntries, users } from "@/db/schema";
 import { getBetterAuthInstance } from "./better-auth";
 import { env } from "./env";
-import { defaultPermissionsForRole, type Role } from "./permissions";
+import type { Role } from "./permissions";
 import { DomainError } from "@/domain/errors";
 import {
   evaluateSessionTiming,
@@ -317,19 +317,6 @@ export async function provisionUserWithAuth(
       createdAt: recordCreationDate,
       updatedAt: recordCreationDate,
     });
-    const defaults = defaultPermissionsForRole(input.role);
-    if (defaults.length) {
-      await tx.insert(userPermissions).values(
-        defaults.map((permission) => ({
-          id: randomUUID(),
-          shopId: input.shopId,
-          userId: id,
-          permission,
-          granted: true,
-          updatedAt: createdAt,
-        }))
-      );
-    }
     if (input.auditActor) {
       await tx.insert(auditEntries).values({
         id: randomUUID(),

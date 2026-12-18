@@ -336,7 +336,7 @@ function UserWorkspaceContent({
   });
 
   const [editingUser, setEditingUser] = useState<UserRow | null>(null);
-  const { savingEdit, handleSaveUserEdit } = useUserProfileEditorController({
+  const { savingEdit, handleSaveUserEdit, permissionReview, clearPermissionReview } = useUserProfileEditorController({
     editingUser,
     closeEditor: () => setEditingUser(null),
     setError,
@@ -905,7 +905,7 @@ function UserWorkspaceContent({
     )}
 
       {/* EDIT USER PROFILE MODAL */}
-      <UserProfileEditDialog user={editingUser} actorId={actorId} actorRole={actorRole} saving={savingEdit} onCancel={() => setEditingUser(null)} onSubmit={(event) => void handleSaveUserEdit(event)} />
+      <UserProfileEditDialog user={editingUser} actorId={actorId} actorRole={actorRole} saving={savingEdit} permissionReview={permissionReview} onRoleChange={clearPermissionReview} onCancel={() => { clearPermissionReview(); setEditingUser(null); }} onSubmit={(event) => void handleSaveUserEdit(event)} />
 
       <UserActionDialogs
         actorRole={actorRole}

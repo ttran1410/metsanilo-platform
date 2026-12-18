@@ -2,6 +2,7 @@
 
 import { useState, type FormEvent } from "react";
 import type { Role } from "@/lib/permissions";
+import type { RolePermissionReview } from "@/domain/admin-user-actions";
 import { updateUserRole } from "./user-admin-actions";
 
 type EditableUser = { id: string; displayName: string; role: Role };
@@ -14,6 +15,8 @@ export function useUserProfileEditorController({ editingUser, closeEditor, setEr
   refreshUser: (id: string) => Promise<void>;
 }) {
   const [savingEdit, setSavingEdit] = useState(false);
+  const [review, setReview] = useState<{ userId: string; nextRole: Role; value: RolePermissionReview } | null>(null);
+  const permissionReview = review?.userId === editingUser?.id ? review : null;
 
   async function handleSaveUserEdit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -25,8 +28,13 @@ export function useUserProfileEditorController({ editingUser, closeEditor, setEr
     const displayName = String(formData.get("displayName") ?? "").trim();
     const role = String(formData.get("role") ?? "") as Role;
     try {
-      const result = await updateUserRole({ userId: editingUser.id, displayName, nextRole: role });
-      if (!result.ok) return setError(result.message ?? "Could not update user profile.");
+      const result = await updateUserRole({ userId: editingUser.id, displayName, nextRole: role,
+        permissionReview: permissionReview?.nextRole === role && formData.get("confirmPermissions") === "on" ? permissionReview.value : undefined });
+      if (!result.ok) {
+        if (result.code === "PERMISSION_REVIEW_REQUIRED" && result.detail) setReview({ userId: editingUser.id, nextRole: role, value: result.detail });
+        return setError(result.message ?? "Could not update user profile.");
+      }
+      setReview(null);
       closeEditor();
       setMessage(`User profile updated for ${displayName}.`);
       void refreshUser(editingUser.id);
@@ -37,5 +45,5 @@ export function useUserProfileEditorController({ editingUser, closeEditor, setEr
     }
   }
 
-  return { savingEdit, handleSaveUserEdit };
+  return { savingEdit, handleSaveUserEdit, permissionReview: permissionReview?.value, clearPermissionReview: () => setReview(null) };
 }
