@@ -47,22 +47,24 @@ export async function confirmCustomerContact(
   const confirmedAt = now.toISOString();
   const expires = new Date(now);
   expires.setUTCFullYear(expires.getUTCFullYear() + 1);
-  const updated = await database.update(customers).set({
-    contactConfirmedAt: confirmedAt,
-    contactConfirmedBy: actor,
-    contactConfirmationChannel: channel,
-    contactConfirmationNote: note?.trim() || null,
-    contactConfirmationExpiresAt: expires.toISOString(),
-    updatedAt: confirmedAt,
-  }).where(and(eq(customers.id, customerId), eq(customers.shopId, env().SHOP_ID))).run();
-  if (updated.rowsAffected !== 1) throw new DomainError("NOT_FOUND", "Customer not found", 404);
-  await database.insert(auditEntries).values({
-    id: randomUUID(), shopId: env().SHOP_ID, actor, action: "customer.contact_confirmed",
-    entityType: "customer", entityId: customerId,
-    detailsJson: JSON.stringify({ channel, expiresAt: expires.toISOString(), note: note?.trim() || null }),
-    createdAt: confirmedAt,
+  return database.transaction(async (tx) => {
+    const updated = await tx.update(customers).set({
+      contactConfirmedAt: confirmedAt,
+      contactConfirmedBy: actor,
+      contactConfirmationChannel: channel,
+      contactConfirmationNote: note?.trim() || null,
+      contactConfirmationExpiresAt: expires.toISOString(),
+      updatedAt: confirmedAt,
+    }).where(and(eq(customers.id, customerId), eq(customers.shopId, env().SHOP_ID))).run();
+    if (updated.rowsAffected !== 1) throw new DomainError("NOT_FOUND", "Customer not found", 404);
+    await tx.insert(auditEntries).values({
+      id: randomUUID(), shopId: env().SHOP_ID, actor, action: "customer.contact_confirmed",
+      entityType: "customer", entityId: customerId,
+      detailsJson: JSON.stringify({ channel, expiresAt: expires.toISOString(), note: note?.trim() || null }),
+      createdAt: confirmedAt,
+    });
+    return { confirmedAt, expiresAt: expires.toISOString() };
   });
-  return { confirmedAt, expiresAt: expires.toISOString() };
 }
 
 export async function renewCustomerContact(database: Database, customerId: string, actor: string, now = new Date()) {
@@ -97,16 +99,20 @@ export async function findRetentionEligibleCustomers(database: Database, now = n
 
 export async function setCustomerRetentionHold(database: Database, customerId: string, actor: string, until: string, reason: string) {
   const now = new Date().toISOString();
-  const updated = await database.update(customers).set({ retentionHoldUntil: until, retentionHoldReason: reason.trim(), retentionHoldSetBy: actor, updatedAt: now }).where(and(eq(customers.id, customerId), eq(customers.shopId, env().SHOP_ID))).run();
-  if (updated.rowsAffected !== 1) throw new DomainError("NOT_FOUND", "Customer not found", 404);
-  await database.insert(auditEntries).values({ id: randomUUID(), shopId: env().SHOP_ID, actor, action: "customer.retention_hold_created", entityType: "customer", entityId: customerId, detailsJson: JSON.stringify({ until, reason: reason.trim() }), createdAt: now });
+  await database.transaction(async (tx) => {
+    const updated = await tx.update(customers).set({ retentionHoldUntil: until, retentionHoldReason: reason.trim(), retentionHoldSetBy: actor, updatedAt: now }).where(and(eq(customers.id, customerId), eq(customers.shopId, env().SHOP_ID))).run();
+    if (updated.rowsAffected !== 1) throw new DomainError("NOT_FOUND", "Customer not found", 404);
+    await tx.insert(auditEntries).values({ id: randomUUID(), shopId: env().SHOP_ID, actor, action: "customer.retention_hold_created", entityType: "customer", entityId: customerId, detailsJson: JSON.stringify({ until, reason: reason.trim() }), createdAt: now });
+  });
 }
 
 export async function clearCustomerRetentionHold(database: Database, customerId: string, actor: string) {
   const now = new Date().toISOString();
-  const updated = await database.update(customers).set({ retentionHoldUntil: null, retentionHoldReason: null, retentionHoldSetBy: null, updatedAt: now }).where(and(eq(customers.id, customerId), eq(customers.shopId, env().SHOP_ID))).run();
-  if (updated.rowsAffected !== 1) throw new DomainError("NOT_FOUND", "Customer not found", 404);
-  await database.insert(auditEntries).values({ id: randomUUID(), shopId: env().SHOP_ID, actor, action: "customer.retention_hold_released", entityType: "customer", entityId: customerId, detailsJson: "{}", createdAt: now });
+  await database.transaction(async (tx) => {
+    const updated = await tx.update(customers).set({ retentionHoldUntil: null, retentionHoldReason: null, retentionHoldSetBy: null, updatedAt: now }).where(and(eq(customers.id, customerId), eq(customers.shopId, env().SHOP_ID))).run();
+    if (updated.rowsAffected !== 1) throw new DomainError("NOT_FOUND", "Customer not found", 404);
+    await tx.insert(auditEntries).values({ id: randomUUID(), shopId: env().SHOP_ID, actor, action: "customer.retention_hold_released", entityType: "customer", entityId: customerId, detailsJson: "{}", createdAt: now });
+  });
 }
 
 export async function anonymizeCustomer(database: Database, customerId: string, actor: string, now = new Date()) {

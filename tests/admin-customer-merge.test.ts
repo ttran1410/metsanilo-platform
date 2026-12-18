@@ -226,6 +226,22 @@ describe("admin customer merge contract", () => {
     ]);
   });
 
+  it("keeps the conflict review open when the KEEP_SEPARATE audit entry cannot be written", async () => {
+    await insertCustomer("identity-separate-rollback", "Primary customer");
+    await database.update(customers).set({ matchStatus: "CONFLICT_REVIEW" }).where(eq(customers.id, "identity-separate-rollback"));
+    const before = (await database.query.customers.findFirst({ where: eq(customers.id, "identity-separate-rollback") }))!;
+    await database.run(sql`CREATE TRIGGER reject_customer_audit BEFORE INSERT ON audit_entries
+      WHEN NEW.action = 'customer.identity_kept_separate' BEGIN SELECT RAISE(ABORT, 'audit unavailable'); END`);
+
+    const response = await resolveIdentity("identity-separate-rollback", { action: "KEEP_SEPARATE", reason: "Contacts are distinct" });
+
+    expect(response.status).toBe(500);
+    expect(await database.query.customers.findFirst({ where: eq(customers.id, "identity-separate-rollback") })).toMatchObject({
+      matchStatus: "CONFLICT_REVIEW", updatedAt: before.updatedAt,
+    });
+    expect(await database.select().from(auditEntries)).toEqual([]);
+  });
+
   it("rejects a self-merge at the API boundary without changing customer or audit data", async () => {
     await insertCustomer("customer-self", "Self customer", "shop-main", "Keep this note");
     const before = await database.query.customers.findFirst({ where: eq(customers.id, "customer-self") });

@@ -3,11 +3,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { migrate } from "drizzle-orm/libsql/migrator";
-import { customers } from "@/db/schema";
-import { eq } from "drizzle-orm";
+import { auditEntries, customers } from "@/db/schema";
+import { eq, sql } from "drizzle-orm";
 import { createDatabaseConnection, type Database } from "@/db/client";
 import { availability, orders, packages, products, shops } from "@/db/schema";
-import { confirmCustomerContact, createCustomer, findRetentionEligibleCustomers, getCustomerProfile, renewCustomerContact, setCustomerRetentionHold, updateCustomer } from "@/domain/customers";
+import { clearCustomerRetentionHold, confirmCustomerContact, createCustomer, findRetentionEligibleCustomers, getCustomerProfile, renewCustomerContact, setCustomerRetentionHold, updateCustomer } from "@/domain/customers";
 import { createHistoricalOrder } from "@/domain/operations";
 import { submitOrder } from "@/domain/orders";
 import { resetEnvForTests } from "@/lib/env";
@@ -316,5 +316,45 @@ describe("Customer Facebook Profile CRM & Order Sync", () => {
     expect(renewed.expiresAt).toBe("2028-08-20T10:00:00.000Z");
     const profile = await getCustomerProfile(database, customer.id);
     expect(profile?.customer.contactConfirmationChannel).toBe("SMS");
+  });
+
+  it.each([
+    {
+      description: "contact confirmation",
+      auditAction: "customer.contact_confirmed",
+      mutate: (customerId: string) => confirmCustomerContact(database, customerId, "operator@test", "WHATSAPP", "Confirmed", new Date("2026-08-27T10:00:00.000Z")),
+      unchanged: { contactConfirmedAt: null, contactConfirmationChannel: null, contactConfirmationExpiresAt: null },
+    },
+    {
+      description: "retention hold",
+      auditAction: "customer.retention_hold_created",
+      mutate: (customerId: string) => setCustomerRetentionHold(database, customerId, "operator@test", "2027-01-01T00:00:00.000Z", "Open dispute"),
+      unchanged: { retentionHoldUntil: null, retentionHoldReason: null, retentionHoldSetBy: null },
+    },
+  ])("rolls back a $description when its audit entry cannot be written", async ({ auditAction, mutate, unchanged }) => {
+    const customer = await createCustomer(database, { name: "Aino Rollback", mobile: "+358401234569" });
+    const before = (await database.query.customers.findFirst({ where: eq(customers.id, customer.id) }))!;
+    await database.run(sql`CREATE TRIGGER reject_customer_audit BEFORE INSERT ON audit_entries
+      WHEN NEW.action = ${sql.raw(`'${auditAction}'`)} BEGIN SELECT RAISE(ABORT, 'audit unavailable'); END`);
+
+    await expect(mutate(customer.id)).rejects.toThrow();
+
+    expect(await database.query.customers.findFirst({ where: eq(customers.id, customer.id) })).toMatchObject({ ...unchanged, updatedAt: before.updatedAt });
+    expect(await database.select().from(auditEntries).where(eq(auditEntries.action, auditAction))).toEqual([]);
+  });
+
+  it("keeps an existing retention hold when releasing it cannot be audited", async () => {
+    const customer = await createCustomer(database, { name: "Aino Held", mobile: "+358401234570" });
+    await setCustomerRetentionHold(database, customer.id, "operator@test", "2027-01-01T00:00:00.000Z", "Open dispute");
+    const held = (await database.query.customers.findFirst({ where: eq(customers.id, customer.id) }))!;
+    await database.run(sql`CREATE TRIGGER reject_customer_audit BEFORE INSERT ON audit_entries
+      WHEN NEW.action = 'customer.retention_hold_released' BEGIN SELECT RAISE(ABORT, 'audit unavailable'); END`);
+
+    await expect(clearCustomerRetentionHold(database, customer.id, "operator@test")).rejects.toThrow();
+
+    expect(await database.query.customers.findFirst({ where: eq(customers.id, customer.id) })).toMatchObject({
+      retentionHoldUntil: held.retentionHoldUntil, retentionHoldReason: "Open dispute", retentionHoldSetBy: "operator@test", updatedAt: held.updatedAt,
+    });
+    expect((await database.select().from(auditEntries).where(eq(auditEntries.entityId, customer.id))).map((entry) => entry.action)).toEqual(["customer.created", "customer.retention_hold_created"]);
   });
 });
