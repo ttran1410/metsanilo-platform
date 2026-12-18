@@ -811,7 +811,6 @@ export async function updateFullReview(
     rating?: number;
     source?: "PUBLIC_FORM" | "MANUAL_IMPORT";
     acknowledgementSource?: string;
-    originalText?: string;
     displayText?: string;
     orderId?: string;
     verifiedBuyer?: boolean;
@@ -843,7 +842,6 @@ export async function updateFullReview(
     }
     if (input.source) payload.source = input.source;
     if (input.acknowledgementSource !== undefined) payload.acknowledgementSource = input.acknowledgementSource?.trim() || null;
-    if (input.originalText && input.originalText.trim().length >= 10) payload.originalText = input.originalText.trim();
     if (input.displayText !== undefined) payload.displayText = input.displayText ? input.displayText.trim() : null;
 
     const association = input.orderId !== undefined

@@ -45,7 +45,6 @@ export function EditReviewModal({
   const [consentNote, setConsentNote] = useState("");
   const [rating, setRating] = useState(review.rating);
   const [source, setSource] = useState<string>(review.acknowledgementSource || review.source || "WHATSAPP");
-  const [originalText, setOriginalText] = useState(review.originalText);
   const [displayText, setDisplayText] = useState(review.displayText || "");
   const [orderId, setOrderId] = useState(review.orderId || "");
   const [verifiedBuyer, setVerifiedBuyer] = useState(review.verifiedBuyer);
@@ -58,9 +57,6 @@ export function EditReviewModal({
     e.preventDefault();
     if (!isAnonymous && (!displayName.trim() || displayName.trim().length < 2)) {
       return setErrorMsg("Customer Display Name must be at least 2 characters.");
-    }
-    if (!originalText.trim() || originalText.trim().length < 10) {
-      return setErrorMsg("Original Feedback Text must be at least 10 characters.");
     }
     if (verifiedBuyer && !orderId.trim()) {
       return setErrorMsg("An order reference, phone, or email that matches an order is required when marking as Verified Buyer.");
@@ -77,7 +73,6 @@ export function EditReviewModal({
         id: review.id,
         rating,
         acknowledgementSource: source,
-        originalText: originalText.trim(),
         displayText: displayText.trim(),
         orderId: orderId.trim(),
         verifiedBuyer,
@@ -224,16 +219,10 @@ export function EditReviewModal({
           <span className="font-semibold">Mark as Verified Buyer (Requires Order Ref or Contact Proof)</span>
         </label>
 
-        <label className="field text-xs">
-          <span>Original Feedback Text</span>
-          <textarea
-            rows={3}
-            value={originalText}
-            onChange={(e) => setOriginalText(e.target.value)}
-            required
-            className="text-xs"
-          />
-        </label>
+        <div className="field text-xs">
+          <span>Original Feedback Text (as submitted, cannot be edited)</span>
+          <p className="whitespace-pre-wrap rounded-lg border border-line bg-slate-50 p-2 text-ink/80">{review.originalText}</p>
+        </div>
 
         <label className="field text-xs">
           <span>Storefront Display Text (Optional Edited Copy)</span>
