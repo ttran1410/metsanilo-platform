@@ -9,11 +9,15 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ replace: vi.fn() }),
 }));
 
-import { UsersWorkspace, type UserRow } from "@/app/admin/users/users-workspace";
+import { UsersWorkspace, type UserRow, type UsersPage } from "@/app/admin/users/users-workspace";
 import { UserQueryLoader } from "@/app/admin/users/list/query-loader";
 
 function user(id: string, displayName: string): UserRow {
   return { id, displayName, email: `${id}@example.test`, role: "STAFF", permissions: [] };
+}
+
+function page(items: UserRow[], overrides: Partial<UsersPage> = {}): UsersPage {
+  return { items, total: items.length, page: 1, pageSize: 20, totalPages: 1, hasNextPage: false, ...overrides };
 }
 
 describe("Users workspace query results", () => {
@@ -23,6 +27,7 @@ describe("Users workspace query results", () => {
   beforeEach(() => {
     Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
     navigation.params = new URLSearchParams();
+    window.history.replaceState(null, "", "/admin/users");
     vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(JSON.stringify({ data: { sessions: [], audit: [] } })));
     container = document.createElement("div");
     document.body.append(container);
@@ -38,13 +43,13 @@ describe("Users workspace query results", () => {
 
   it("accepts successive roster results without closing an open profile editor", async () => {
     const props = { canManageUsers: true, canAssignPermissions: false, canResetPasswords: false, onRefreshUsers: async () => {} };
-    await act(async () => root.render(createElement(UsersWorkspace, { ...props, initialUsers: [user("alpha", "Alpha Member")] })));
+    await act(async () => root.render(createElement(UsersWorkspace, { ...props, usersPage: page([user("alpha", "Alpha Member")]) })));
     const edit = [...container.querySelectorAll("button")].find((button) => button.textContent?.includes("Edit profile and role"));
     expect(edit).toBeDefined();
     await act(async () => edit!.click());
     expect(container.querySelector("input[name=displayName]")).not.toBeNull();
 
-    await act(async () => root.render(createElement(UsersWorkspace, { ...props, initialUsers: [user("beta", "Beta Member")] })));
+    await act(async () => root.render(createElement(UsersWorkspace, { ...props, usersPage: page([user("beta", "Beta Member")]) })));
 
     const roster = container.querySelector("aside");
     expect(roster?.textContent).toContain("Beta Member");
@@ -58,7 +63,7 @@ describe("Users workspace query results", () => {
     vi.mocked(fetch).mockImplementation(async (path, init) => {
       if (init?.method === "PATCH") displayName = JSON.parse(String(init.body)).displayName;
       const data = String(path).startsWith("/api/admin/users?")
-        ? { items: [user("member", displayName)] }
+        ? page([user("member", displayName)])
         : { sessions: [], audit: [] };
       return new Response(JSON.stringify({ data }));
     });
@@ -75,5 +80,53 @@ describe("Users workspace query results", () => {
     expect(container.querySelector("aside")?.textContent).toContain("Renamed Member");
     expect(container.querySelector("aside")?.textContent).not.toContain("Original Member");
     expect(container.querySelector("input[name=displayName]")).toBeNull();
+  });
+
+  it("renders server pages once in both views, including username-only matches and the final page", async () => {
+    const props = { canManageUsers: false, canAssignPermissions: false, canResetPasswords: false, onRefreshUsers: async () => {} };
+    navigation.params = new URLSearchParams("q=username-only&page=2&pageSize=20");
+    const items = Array.from({ length: 20 }, (_, i) => user(`member-${i + 21}`, `Member ${i + 21}`));
+    await act(async () => root.render(createElement(UsersWorkspace, { ...props, usersPage: page(items, { total: 45, page: 2, totalPages: 3, hasNextPage: true }) })));
+    expect(container.querySelector("aside")?.textContent).toContain("21–40 of 45");
+    expect(container.querySelector("aside")?.textContent).toContain("Member 21");
+    expect(container.querySelector("aside")?.textContent).toContain("Member 40");
+    const table = [...container.querySelectorAll("button")].find((button) => button.textContent?.includes("Team table"))!;
+    await act(async () => table.click());
+    expect(container.querySelectorAll("tbody tr")).toHaveLength(20);
+    expect(container.querySelector("tbody")?.textContent).toContain("Member 21");
+    expect(container.querySelector("[aria-current=page]")?.textContent).toBe("2");
+
+    navigation.params = new URLSearchParams("page=3");
+    await act(async () => root.render(createElement(UsersWorkspace, { ...props, usersPage: page([user("last", "Final Member")], { total: 41, page: 3, totalPages: 3 }) })));
+    expect(container.querySelectorAll("tbody tr")).toHaveLength(1);
+    expect(container.textContent).toContain("41–41 of 41 members");
+    expect(container.querySelector<HTMLButtonElement>("[aria-label='Next page']")?.disabled).toBe(true);
+  });
+
+  it("preserves filters on page navigation and resets the URL page on role, size, and search changes", async () => {
+    const props = { canManageUsers: false, canAssignPermissions: false, canResetPasswords: false, onRefreshUsers: async () => {} };
+    const query = "q=Member&role=STAFF&page=2&notice=saved";
+    navigation.params = new URLSearchParams(query);
+    window.history.replaceState(null, "", `/admin/users?${query}`);
+    await act(async () => root.render(createElement(UsersWorkspace, { ...props, usersPage: page([user("member", "Member")], { total: 45, page: 2, totalPages: 3, hasNextPage: true }) })));
+    await act(async () => container.querySelector<HTMLButtonElement>("[aria-label='Next page']")!.click());
+    expect(Object.fromEntries(new URLSearchParams(window.location.search))).toMatchObject({ q: "Member", role: "STAFF", page: "3", notice: "saved" });
+
+    const size = container.querySelector<HTMLSelectElement>("[aria-label='Rows per page']")!;
+    await act(async () => { size.value = "50"; size.dispatchEvent(new Event("change", { bubbles: true })); });
+    expect(new URLSearchParams(window.location.search).get("pageSize")).toBe("50");
+    expect(new URLSearchParams(window.location.search).has("page")).toBe(false);
+
+    window.history.replaceState(null, "", "/admin/users?page=3&notice=saved");
+    const role = container.querySelector<HTMLSelectElement>("[aria-label='Filter role']")!;
+    await act(async () => { role.value = "MANAGER"; role.dispatchEvent(new Event("change", { bubbles: true })); });
+    expect(new URLSearchParams(window.location.search).get("role")).toBe("MANAGER");
+    expect(new URLSearchParams(window.location.search).has("page")).toBe(false);
+
+    // Browser navigation supplies a new URL snapshot, without resetting it to mount-time state.
+    navigation.params = new URLSearchParams("q=history&role=ADMIN&page=2&pageSize=50");
+    await act(async () => root.render(createElement(UsersWorkspace, { ...props, usersPage: page([]) })));
+    expect(container.querySelector<HTMLInputElement>("[aria-label='Search team members']")?.value).toBe("history");
+    expect(container.querySelector<HTMLSelectElement>("[aria-label='Filter role']")?.value).toBe("ADMIN");
   });
 });

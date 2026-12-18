@@ -409,6 +409,35 @@ describe("Better Auth baseline", () => {
     expect(await database.query.users.findFirst({ where: eq(users.id, "immutable-email") })).toMatchObject({ email: credentials.email });
   });
 
+  it("pages every matching user once and clamps pages after filtering", async () => {
+    const credentials = await provision("roster-admin");
+    const signedIn = await signIn(credentials.email, credentials.password);
+    const ids = Array.from({ length: 45 }, (_, index) => `member-${String(index + 1).padStart(2, "0")}`);
+    await database.insert(users).values([
+      ...ids.map((id) => ({ id, shopId: "shop-main", username: id, displayName: `Member ${id.slice(-2)}`, role: "STAFF" as const, createdAt: new Date().toISOString() })),
+      { id: "foreign-member", shopId: "shop-other", username: "foreign-member", displayName: "Member 00", role: "STAFF", createdAt: new Date().toISOString() },
+    ]);
+    const { GET } = await import("@/app/api/admin/users/route");
+    const read = async (query: string) => {
+      const response = await GET(new Request(`http://localhost:3000/api/admin/users?${query}`, { headers: { cookie: signedIn.cookie } }));
+      expect(response.status).toBe(200);
+      return (await response.json()).data;
+    };
+    const pages = [];
+    for (const page of [1, 2, 3]) {
+      const result = await read(`q=Member&role=STAFF&page=${page}&pageSize=20`);
+      expect(result).toMatchObject({ total: 45, page, pageSize: 20, totalPages: 3, hasNextPage: page < 3 });
+      expect(result.items).toHaveLength(page === 3 ? 5 : 20);
+      pages.push(...result.items.map((item: { id: string }) => item.id));
+    }
+    expect(pages).toEqual(ids);
+    const clamped = await read("q=Member&role=STAFF&page=99&pageSize=20");
+    expect(clamped).toMatchObject({ page: 3, total: 45 });
+    expect(clamped.items.map((item: { id: string }) => item.id)).toEqual(ids.slice(40));
+    expect(await read("q=Member%2045&page=3&pageSize=20")).toMatchObject({ page: 1, total: 1, items: [{ id: "member-45" }] });
+    expect(await read("q=NoMatch&page=3&pageSize=20")).toMatchObject({ page: 1, total: 0, items: [] });
+  });
+
   it("rejects invalid trimmed names through the profile API and saves padded valid names consistently", async () => {
     const credentials = await provision("profile-name-admin");
     const signedIn = await signIn(credentials.email, credentials.password);

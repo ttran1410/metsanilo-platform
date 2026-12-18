@@ -73,7 +73,9 @@ export async function searchUsers(
     query.q ? or(like(users.displayName, contains(query.q)), like(users.email, contains(query.q)), like(users.username, contains(query.q))) : undefined,
   );
   const [{ total }] = await database.select({ total: count() }).from(users).where(filter);
-  const rows = await database.select().from(users).where(filter).orderBy(asc(users.displayName)).limit(query.pageSize).offset(query.offset);
+  const page = Math.min(query.page, Math.max(1, Math.ceil(total / query.pageSize)));
+  const effectiveQuery = { ...query, page, offset: (page - 1) * query.pageSize };
+  const rows = await database.select().from(users).where(filter).orderBy(asc(users.displayName), asc(users.id)).limit(query.pageSize).offset(effectiveQuery.offset);
   const ids = rows.map((row) => row.id);
   const grants = ids.length ? await database.select().from(userPermissions).where(and(eq(userPermissions.shopId, targetShopId), inArray(userPermissions.userId, ids))) : [];
   const items = rows.map((user) => {
@@ -84,7 +86,7 @@ export async function searchUsers(
     const permissions = [...new Set([...defaults.filter((permission) => !revoked.has(permission)), ...added])];
     return { ...user, permissions, customOverrides: { granted: added.filter((permission) => !defaults.includes(permission)), revoked: [...revoked] } };
   });
-  return paged(items, total, query);
+  return paged(items, total, effectiveQuery);
 }
 
 export async function searchManagerOrders(database: Database, query: AdminListQuery, filters?: { status?: string; fulfillmentMethod?: string; productId?: string; seasonId?: string; archived?: boolean; historicalEntry?: boolean; source?: string; from?: string; to?: string }, sort: AdminOrdersSort = { field: "fulfillment", direction: "desc" }) {

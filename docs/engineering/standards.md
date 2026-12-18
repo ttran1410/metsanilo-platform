@@ -1,5 +1,5 @@
 ---
-last_updated: 2026-12-16
+last_updated: 2026-12-18
 document_type: reference
 ---
 
@@ -26,6 +26,10 @@ Follow [Run database migrations safely](database-migrations.md) for generation, 
 ## Frontend and localization
 
 Follow existing App Router server/client boundaries and feature workspace patterns. Use explicit `fi`/`en` routing, shared formatters, accessible native controls, and the design contract in `DESIGN.md`. Preserve URL state contracts and stable persisted status codes; translate labels at presentation time.
+
+The users directory uses server pagination in both roster views. Its URL owns `q`, `role`, `page`, and `pageSize`; the UI defaults to 20 rows and resets the page when filters or page size change. Legacy `limit` links normalize to `pageSize`.
+
+The API clamps pages to the filtered range and orders equal display names by user ID. Render returned rows directly, use the server total for pagination, and label page-local role and override counts accordingly.
 
 ## Testing
 

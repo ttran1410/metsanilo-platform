@@ -9,8 +9,8 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ replace: vi.fn() }),
 }));
 vi.mock("@/app/admin/users/users-workspace", () => ({
-  UsersWorkspace: ({ initialUsers, onRefreshUsers }: { initialUsers: { displayName: string }[]; onRefreshUsers: () => Promise<void> }) =>
-    createElement("aside", null, initialUsers.map((user) => user.displayName).join(", "),
+  UsersWorkspace: ({ usersPage, onRefreshUsers }: { usersPage: { items: { displayName: string }[] }; onRefreshUsers: () => Promise<void> }) =>
+    createElement("aside", null, usersPage.items.map((user) => user.displayName).join(", "),
       createElement("button", { onClick: () => { window.setTimeout(() => { void onRefreshUsers(); }, 1000); } }, "Complete pending save")),
 }));
 
@@ -18,7 +18,7 @@ import { UserQueryLoader } from "@/app/admin/users/list/query-loader";
 import { invalidateAdminQuery } from "@/app/admin/shared/query-cache";
 
 function response(displayName: string) {
-  return new Response(JSON.stringify({ data: { items: [{ id: displayName, displayName, email: null, role: "STAFF", permissions: [] }] } }));
+  return new Response(JSON.stringify({ data: { items: [{ id: displayName, displayName, email: null, role: "STAFF", permissions: [] }], total: 1, page: 1, pageSize: 20, totalPages: 1, hasNextPage: false } }));
 }
 
 describe("Users query recovery", () => {
@@ -49,6 +49,7 @@ describe("Users query recovery", () => {
   });
 
   async function load(query = "") {
+    window.history.replaceState(null, "", `/admin/users?${query}`);
     navigation.params = new URLSearchParams(query);
     await act(async () => root.render(createElement(UserQueryLoader, props)));
     await act(async () => { await vi.advanceTimersByTimeAsync(300); });
@@ -97,9 +98,19 @@ describe("Users query recovery", () => {
     await load("q=Beta");
     await act(async () => pending[1].resolve(response("Beta Member")));
     await act(async () => { await vi.advanceTimersByTimeAsync(700); });
-    expect(pending[2].url).toBe("/api/admin/users?q=Beta");
+    expect(new URL(pending[2].url, "http://localhost").searchParams.get("q")).toBe("Beta");
     await act(async () => pending[2].resolve(response("Beta Updated")));
     expect(container.querySelector("aside")?.textContent).toContain("Beta Updated");
     expect(container.querySelector("aside")?.textContent).not.toContain("Alpha Member");
+  });
+
+  it("requests the URL page and canonical page size, then adopts a server-clamped page", async () => {
+    await load("q=Member&role=STAFF&page=99&limit=50&notice=saved");
+    const request = new URL(pending[0].url, "http://localhost");
+    expect(Object.fromEntries(request.searchParams)).toEqual({ q: "Member", role: "STAFF", page: "99", pageSize: "50" });
+    await act(async () => pending[0].resolve(new Response(JSON.stringify({ data: {
+      items: [], total: 51, page: 2, pageSize: 50, totalPages: 2, hasNextPage: false,
+    } }))));
+    expect(Object.fromEntries(new URLSearchParams(window.location.search))).toEqual({ q: "Member", role: "STAFF", page: "2", pageSize: "50", notice: "saved" });
   });
 });

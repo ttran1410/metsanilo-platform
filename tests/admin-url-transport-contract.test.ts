@@ -12,7 +12,7 @@ describe("Admin application URL transport contract", () => {
     const current = new URLSearchParams("_rsc=transport&created=record-1");
     const results = [
       serializeCustomersUrlState(current, { selectedId: "", searchQuery: "", filterChip: "all", sortMode: "recent", workspaceView: "split", page: 1, limit: 20 }),
-      serializeUsersUrlState(current, { selectedId: "", searchQuery: "", roleFilter: "ALL", page: 1 }),
+      serializeUsersUrlState(current, { selectedId: "", searchQuery: "", roleFilter: "ALL", page: 1, pageSize: 20 }),
       serializeProductsUrlState(current, { selectedId: "", searchQuery: "", filterStatus: "all", activeTab: "general", viewMode: "split", page: 1 }),
       serializeReviewsUrlState(current, { activeTab: "all", searchQuery: "", currentPage: 1 }),
       serializeAvailabilityUrlState(current, { viewMode: "WEEK", productFilter: "ALL", seasonFilter: "ALL", startDate: "2026-08-29" }),
