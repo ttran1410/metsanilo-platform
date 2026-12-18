@@ -25,6 +25,7 @@ Every read/write must be scoped to `env().SHOP_ID`; action contexts additionally
 - Dashboard attention and the navigation shortcut count non-archived orders across all fulfillment dates, matching the unfiltered Needs attention queue. The navigation and Orders quick counts aggregate in SQL and match `getOrderTriageReasons` with the Orders payment summary, including pending totals.
 - Dashboard capacity and the three-day forecast sum every shop-scoped availability row for today and the next two days in SQL, with no row limit.
 - The Dashboard page requires `dashboard.read`, the same permission as `GET /api/admin/dashboard`. Its links to Orders, Availability, Reports, and Notifications appear only for users with that module's read permission; without it the figures stay visible as plain cards. Quick confirm and Run automation appear only with `orders.transition`, the permission both endpoints enforce.
+- Dashboard manual refreshes, polls, and post-action reloads abort the previous request; only the latest request updates the data, error, and refresh state.
 - Navigation and API-backed queue counts distinguish loading and unavailable states from a verified zero. Queue counts never fall back to filtered or paginated rows. Successful order mutations refresh counts independently of follow-up reads; successful dashboard, queue, and order-detail reloads also refresh navigation.
 
 ## Availability and catalog

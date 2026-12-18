@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { ArrowRight } from "lucide-react";
 import { AdminLoadingState, AdminStatusBadge, formatAdminMoney } from "../presentation";
 import type { DashboardCapabilities } from "./dashboard-capabilities";
@@ -28,20 +28,31 @@ export function AdminDashboard({ initialData, capabilities }: { initialData?: Da
   const [runningAutomation, setRunningAutomation] = useState(false);
   const overviewActions = useDashboardOverviewActionController({ setError, setNotice, reload: () => void load(true) });
 
+  // Manual refresh, polling, and post-action reloads overlap; only the latest request may update state, and older ones are aborted.
+  const latestRequest = useRef<AbortController | null>(null);
   const load = useCallback(async (quiet = false) => {
+    latestRequest.current?.abort();
+    const request = new AbortController();
+    latestRequest.current = request;
     if (!quiet) setRefreshing(true);
     try {
-      const response = await fetch("/api/admin/dashboard", { cache: "no-store" });
+      const response = await fetch("/api/admin/dashboard", { cache: "no-store", signal: request.signal });
       const body = await response.json();
+      if (latestRequest.current !== request) return;
       if (!response.ok) throw new Error(body.message ?? "Dashboard unavailable");
       setData(body.data);
       setError("");
       window.dispatchEvent(new Event("metsanilo:orders-refreshed"));
     } catch (loadError) {
-      setError(loadError instanceof Error ? loadError.message : "Dashboard unavailable");
+      if (latestRequest.current === request) setError(loadError instanceof Error ? loadError.message : "Dashboard unavailable");
     } finally {
-      setRefreshing(false);
+      if (latestRequest.current === request) setRefreshing(false);
     }
+  }, []);
+
+  useEffect(() => () => {
+    latestRequest.current?.abort();
+    latestRequest.current = null;
   }, []);
 
   useEffect(() => {
