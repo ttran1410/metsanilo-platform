@@ -29,15 +29,22 @@ describe("Settings workspace loading", () => {
   let root: Root;
   let requested: string[];
   let failContact: boolean;
+  let saves: unknown[];
 
   beforeEach(() => {
     Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
     vi.resetModules();
     requested = [];
     failContact = false;
-    vi.spyOn(globalThis, "fetch").mockImplementation(async (path) => {
+    saves = [];
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (path, init) => {
       const url = String(path).split("?")[0];
       requested.push(url);
+      if (url === "/api/admin/contact" && init?.method === "PUT") {
+        const body = JSON.parse(String(init.body));
+        saves.push(body);
+        return new Response(JSON.stringify({ data: { ...savedShop, ...body, expected: undefined } }));
+      }
       if (url === "/api/admin/contact" && failContact) return new Response(JSON.stringify({ code: "INTERNAL", message: "Shop settings unavailable" }), { status: 500 });
       return new Response(JSON.stringify({ data: url === "/api/admin/contact" ? savedShop : [] }));
     });
@@ -104,5 +111,20 @@ describe("Settings workspace loading", () => {
     expect(nameInput().disabled).toBe(false);
     expect(nameInput().value).toBe("Metsänilo");
     expect(container.textContent).toContain("Save identity and contact");
+  });
+
+  it("saves only the changed fields of the submitted section with the values they were loaded with", async () => {
+    await mount({ canManageSettings: true });
+    const phone = container.querySelector<HTMLInputElement>("input[type=tel], input[name=phone]")!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(phone, "040 123 4567");
+      phone.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+
+    const save = [...container.querySelectorAll("button")].find((button) => button.textContent?.includes("Save identity and contact"))!;
+    await act(async () => save.click());
+
+    expect(saves).toEqual([{ phone: "040 123 4567", expected: { phone: "" } }]);
+    expect(container.textContent).toContain("Shop settings saved.");
   });
 });

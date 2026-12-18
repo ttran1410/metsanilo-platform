@@ -6,7 +6,7 @@ import { executeAdminRoute, parseJson } from "@/app/api/admin/module";
 
 export const runtime = "nodejs";
 
-const command = z.object({
+const fields = z.object({
   phone: z.string().trim().max(40).optional(),
   email: z.string().trim().email().or(z.literal("")).optional(),
   hours: z.string().trim().max(120).optional(),
@@ -21,6 +21,14 @@ const command = z.object({
   sameDayCutoffEnabled: z.boolean().optional(),
   sameDayCutoffTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).optional(),
 });
+// Last values the client loaded; compared exactly, so they are not trimmed or format-checked.
+const expectedFields = z.object({ phone: z.string(), email: z.string(), hours: z.string(), nameFi: z.string(), nameEn: z.string(), businessName: z.string(), businessId: z.string(), howItWorksVisible: z.boolean(), aboutUsVisible: z.boolean(), reviewsVisible: z.boolean(), active: z.boolean(), sameDayCutoffEnabled: z.boolean(), sameDayCutoffTime: z.string() }).partial();
+const command = fields.extend({ expected: expectedFields.optional() });
+type SettingsFields = z.infer<typeof fields>;
+
+function toShopColumns(input: SettingsFields) {
+  return { contactPhone: input.phone, contactEmail: input.email, contactHours: input.hours, nameFi: input.nameFi, nameEn: input.nameEn, businessName: input.businessName, businessId: input.businessId, howItWorksVisible: input.howItWorksVisible, aboutUsVisible: input.aboutUsVisible, reviewsVisible: input.reviewsVisible, active: input.active, sameDayCutoffEnabled: input.sameDayCutoffEnabled, sameDayCutoffTime: input.sameDayCutoffTime };
+}
 
 function response(shop: typeof shops.$inferSelect, updatedBy?: string) {
   return { phone: shop.contactPhone ?? "", email: shop.contactEmail ?? "", hours: shop.contactHours ?? "", nameFi: shop.nameFi ?? "", nameEn: shop.nameEn ?? "", businessName: shop.businessName ?? "", businessId: shop.businessId ?? "", howItWorksVisible: shop.howItWorksVisible ?? true, aboutUsVisible: shop.aboutUsVisible ?? true, reviewsVisible: shop.reviewsVisible ?? true, active: shop.active ?? true, sameDayCutoffEnabled: shop.sameDayCutoffEnabled ?? false, sameDayCutoffTime: shop.sameDayCutoffTime ?? "15:00", ...(updatedBy ? { updatedBy } : {}) };
@@ -42,7 +50,7 @@ export async function PUT(request: Request) {
       if (!parsed.success) throw new DomainError("VALIDATION_ERROR", "Invalid settings input", 422);
       return parsed.data;
     },
-    run: async (input, { database, context }) => response(await updateAdminSettings(database, { actor: context.actor, shop: { id: context.shop.shopId } }, { contactPhone: input.phone, contactEmail: input.email, contactHours: input.hours, nameFi: input.nameFi, nameEn: input.nameEn, businessName: input.businessName, businessId: input.businessId, howItWorksVisible: input.howItWorksVisible, aboutUsVisible: input.aboutUsVisible, reviewsVisible: input.reviewsVisible, active: input.active, sameDayCutoffEnabled: input.sameDayCutoffEnabled, sameDayCutoffTime: input.sameDayCutoffTime })),
+    run: async ({ expected, ...input }, { database, context }) => response(await updateAdminSettings(database, { actor: context.actor, shop: { id: context.shop.shopId } }, toShopColumns(input), expected && toShopColumns(expected))),
   });
 }
 
