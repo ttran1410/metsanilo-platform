@@ -108,6 +108,31 @@ export async function getReport(database: Database, filters: ReportFilters) {
   };
 }
 
+/** The same number of days immediately before the given period. */
+export function previousPeriod(from: string, to: string) {
+  const start = new Date(`${from}T00:00:00Z`);
+  const end = new Date(`${to}T00:00:00Z`);
+  const days = Math.round((end.getTime() - start.getTime()) / 86400000) + 1;
+  end.setUTCDate(end.getUTCDate() - days);
+  start.setUTCDate(start.getUTCDate() - days);
+  return { from: start.toISOString().slice(0, 10), to: end.toISOString().slice(0, 10) };
+}
+
+/**
+ * One report's section and its own prior-period comparison. Each report has its own permission,
+ * so a response must never carry another report's section or comparison figures.
+ */
+export async function getReportView(database: Database, key: ReportKey, filters: ReportFilters) {
+  const current = await getReport(database, filters);
+  const { meta } = current;
+  if (key === "payments") return { meta, payments: current.payments };
+  if (key === "customers") return { meta, customers: current.customers };
+  const period = previousPeriod(filters.from, filters.to);
+  const previous = await getReport(database, { ...filters, ...period });
+  if (key === "capacity") return { meta, capacity: current.capacity, comparison: { ...period, capacityUtilizationPercent: previous.capacity.utilizationPercent } };
+  return { meta, sales: current.sales, comparison: { ...period, fulfilledSalesCents: previous.sales.fulfilledSalesCents, fulfilledLitresMl: previous.sales.fulfilledLitresMl, fulfilledOrders: previous.sales.fulfilledOrders } };
+}
+
 export function reportCsv(report: Awaited<ReturnType<typeof getReport>>, key: ReportKey) {
   const rows = key === "capacity" ? report.capacity.rows.map((row) => [row.date, row.productId, row.configuredMl, row.reservedMl, row.remainingMl, row.manualSoldOut ? "manual sold-out" : ""]) : key === "sales" ? report.sales.timeline.map((row) => [row.date, row.orders, row.litres, row.salesCents, row.deliveryCents]) : key === "payments" ? report.payments.events.map((row) => [row.recordedAt, row.orderReference, row.kind, row.method, row.amountCents]) : report.customers.groups.map((row) => [row.key, row.orders, row.litres, row.salesCents]);
   return rows.map((row) => row.map((cell) => `"${String(cell).replaceAll('"', '""')}"`).join(",")).join("\n");
