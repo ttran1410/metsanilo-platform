@@ -1,6 +1,7 @@
+import { randomUUID } from "node:crypto";
 import { and, eq, sql, type SQL } from "drizzle-orm";
 import type { Database } from "@/db/client";
-import { shops } from "@/db/schema";
+import { auditEntries, shops } from "@/db/schema";
 import { DomainError } from "./errors";
 import { assertAdminActionContext, type AdminActionContext } from "./admin-action-context";
 
@@ -14,17 +15,39 @@ function definedFields(values: AdminSettingsUpdate) {
 export async function getAdminSettings(database: Database, context: AdminActionContext) { assertAdminActionContext(context); const shop = await database.query.shops.findFirst({ where: eq(shops.id, context.shop.id) }); if (!shop) throw new DomainError("NOT_FOUND", "Shop not found", 404); return shop; }
 
 /**
- * Updates only the given fields. Each `expected` field must still hold that value
- * (missing text counts as ""), otherwise another session changed it and the update is refused.
+ * Updates only the given fields and audits the fields that changed in the same transaction.
+ * Each `expected` field must still hold that value (missing text counts as ""), otherwise
+ * another session changed it and the update is refused.
  */
-export async function updateAdminSettings(database: Database, context: AdminActionContext, input: AdminSettingsUpdate, expected: AdminSettingsUpdate = {}) {
+export async function updateAdminSettings(database: Database, context: AdminActionContext, input: AdminSettingsUpdate, options: { expected?: AdminSettingsUpdate; correlationId?: string } = {}) {
   assertAdminActionContext(context);
   const changes = Object.fromEntries(definedFields(input));
   if (Object.keys(changes).length === 0) return getAdminSettings(database, context);
-  const preconditions: SQL[] = definedFields(expected).map(([field, value]) =>
+  const preconditions: SQL[] = definedFields(options.expected ?? {}).map(([field, value]) =>
     typeof value === "string" ? sql`coalesce(${shops[field]}, '') = ${value}` : eq(shops[field], value as boolean));
-  const [shop] = await database.update(shops).set(changes).where(and(eq(shops.id, context.shop.id), ...preconditions)).returning();
-  if (shop) return shop;
-  await getAdminSettings(database, context);
-  throw new DomainError("STALE_VERSION", "Shop settings changed elsewhere. Reload and try again.", 409);
+  return database.transaction(async (tx) => {
+    const before = await tx.query.shops.findFirst({ where: eq(shops.id, context.shop.id) });
+    if (!before) throw new DomainError("NOT_FOUND", "Shop not found", 404);
+    const [shop] = await tx.update(shops).set(changes).where(and(eq(shops.id, context.shop.id), ...preconditions)).returning();
+    if (!shop) throw new DomainError("STALE_VERSION", "Shop settings changed elsewhere. Reload and try again.", 409);
+    const changed = (Object.keys(changes) as AdminSettingsField[]).filter((field) => before[field] !== shop[field]);
+    if (changed.length > 0) {
+      await tx.insert(auditEntries).values({
+        id: randomUUID(),
+        shopId: context.shop.id,
+        actor: context.actor.email ?? context.actor.id,
+        action: "shop.settings_updated",
+        entityType: "shop",
+        entityId: context.shop.id,
+        detailsJson: JSON.stringify({
+          summary: `Shop settings updated: ${changed.join(", ")}`,
+          before: Object.fromEntries(changed.map((field) => [field, before[field]])),
+          after: Object.fromEntries(changed.map((field) => [field, shop[field]])),
+          ...(options.correlationId ? { correlationId: options.correlationId } : {}),
+        }),
+        createdAt: new Date().toISOString(),
+      });
+    }
+    return shop;
+  });
 }

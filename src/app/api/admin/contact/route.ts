@@ -3,6 +3,7 @@ import { shops } from "@/db/schema";
 import { DomainError } from "@/domain/errors";
 import { getAdminSettings, updateAdminSettings } from "@/domain/admin-settings-actions";
 import { executeAdminRoute, parseJson } from "@/app/api/admin/module";
+import { incomingCorrelationId } from "@/lib/correlation-id";
 
 export const runtime = "nodejs";
 
@@ -50,7 +51,7 @@ export async function PUT(request: Request) {
       if (!parsed.success) throw new DomainError("VALIDATION_ERROR", "Invalid settings input", 422);
       return parsed.data;
     },
-    run: async ({ expected, ...input }, { database, context }) => response(await updateAdminSettings(database, { actor: context.actor, shop: { id: context.shop.shopId } }, toShopColumns(input), expected && toShopColumns(expected))),
+    run: async ({ expected, ...input }, { request: incoming, database, context }) => response(await updateAdminSettings(database, { actor: context.actor, shop: { id: context.shop.shopId } }, toShopColumns(input), { expected: expected && toShopColumns(expected), correlationId: incomingCorrelationId(incoming) })),
   });
 }
 
