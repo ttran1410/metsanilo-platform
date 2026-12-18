@@ -1,19 +1,27 @@
-import type { AuditCategory, AuditSeverity } from "@/domain/audit";
+import {
+  AUDIT_CATEGORIES,
+  AUDIT_DATE_RANGES,
+  AUDIT_MAX_PAGE,
+  AUDIT_SEVERITIES,
+  type AuditCategory,
+  type AuditDateRange,
+  type AuditSeverity,
+} from "@/domain/audit-query";
 
-export type AuditDateRange = "24h" | "7d" | "30d" | "all";
+function oneOf<T extends string>(allowed: readonly T[], value: string | null): T | undefined {
+  return allowed.find((candidate) => candidate === value);
+}
 
 export function parseAuditUrlState(params: URLSearchParams) {
-  const severity = params.get("severity") as AuditSeverity | null;
-  const category = params.get("category") as AuditCategory | null;
-  const dateRange = params.get("dateRange") as AuditDateRange | null;
+  const page = Number(params.get("page") ?? "1");
   return {
     selectedAuditId: params.get("audit"),
     searchQuery: params.get("q") ?? params.get("search") ?? "",
-    severityFilter: severity ?? "ALL" as AuditSeverity | "ALL",
-    categoryFilter: category ?? "ALL" as AuditCategory | "ALL",
-    actorFilter: params.get("actor") ?? "ALL",
-    dateRange: dateRange === "24h" || dateRange === "30d" || dateRange === "all" ? dateRange : "7d" as AuditDateRange,
-    currentPage: Math.max(1, Number(params.get("page") ?? "1") || 1),
+    severityFilter: oneOf<AuditSeverity | "ALL">(AUDIT_SEVERITIES, params.get("severity")) ?? "ALL",
+    categoryFilter: oneOf<AuditCategory | "ALL">(AUDIT_CATEGORIES, params.get("category")) ?? "ALL",
+    actorFilter: params.get("actor")?.trim() || "ALL",
+    dateRange: oneOf(AUDIT_DATE_RANGES, params.get("dateRange")) ?? "7d",
+    currentPage: Number.isInteger(page) && page >= 1 && page <= AUDIT_MAX_PAGE ? page : 1,
   };
 }
 

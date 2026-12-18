@@ -3,7 +3,7 @@ import { listAuditEntries } from "@/domain/audit";
 import { executeAdmin } from "@/app/api/admin/module";
 import { failure } from "@/app/api/response";
 import { csvTextCell } from "@/lib/csv-text-cell";
-import type { AuditCategory, AuditSeverity } from "@/domain/audit";
+import { parseAuditExportQuery } from "@/domain/audit-query";
 
 export const dynamic = "force-dynamic";
 
@@ -11,15 +11,8 @@ export async function GET(request: Request) {
   try {
   const result = await executeAdmin(request, {
     permission: "audit.export",
-    parse: async () => new URL(request.url).searchParams,
-    run: async (searchParams, { database }) => {
-  const format = searchParams.get("format") ?? "csv";
-  const search = searchParams.get("search") ?? "";
-  const severity = (searchParams.get("severity") ?? "ALL") as AuditSeverity | "ALL";
-  const category = (searchParams.get("category") ?? "ALL") as AuditCategory | "ALL";
-  const actor = searchParams.get("actor") ?? "ALL";
-  const dateRange = (searchParams.get("dateRange") ?? "all") as "24h" | "7d" | "30d" | "all";
-
+    parse: async () => parseAuditExportQuery(new URL(request.url).searchParams),
+    run: async ({ format, search, severity, category, actor, dateRange }, { database }) => {
   // Fetch all matching records without pagination for full export
   const result = await listAuditEntries(database, {
     page: 1,

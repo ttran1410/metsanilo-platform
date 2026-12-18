@@ -2,9 +2,9 @@ import { and, desc, eq, gte } from "drizzle-orm";
 import type { Database } from "@/db/client";
 import { auditEntries, customers, orders, products, users } from "@/db/schema";
 import { env } from "@/lib/env";
+import type { AuditCategory, AuditDateRange, AuditSeverity } from "./audit-query";
 
-export type AuditSeverity = "HIGH" | "MEDIUM" | "STANDARD";
-export type AuditCategory = "ORDERS" | "USERS" | "CUSTOMERS" | "AVAILABILITY" | "SYSTEM";
+export type { AuditCategory, AuditDateRange, AuditSeverity } from "./audit-query";
 
 export interface AuditDiff {
   summary: string;
@@ -278,7 +278,7 @@ export async function listAuditEntries(
     severity?: AuditSeverity | "ALL";
     category?: AuditCategory | "ALL";
     actor?: string;
-    dateRange?: "24h" | "7d" | "30d" | "all";
+    dateRange?: AuditDateRange;
   }
 ) {
   const shopId = env().SHOP_ID;
