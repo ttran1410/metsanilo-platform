@@ -30,7 +30,7 @@ export function UserQueryLoader({ actorRole, actorId, canManageUsers, canAssignP
       setUsersPage(data);
       const current = new URLSearchParams(window.location.search);
       const next = serializeUsersUrlState(current, { ...parseUsersUrlState(current), page: data.page });
-      if (next.toString() !== current.toString()) window.history.replaceState(window.history.state, "", `${window.location.pathname}?${next}`);
+      if (next.toString() !== current.toString()) window.history.replaceState(null, "", `${window.location.pathname}?${next}`);
     } catch {
       if (request === requestRef.current) setError("Unable to load users. Please retry.");
     } finally {

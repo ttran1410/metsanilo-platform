@@ -198,4 +198,30 @@ describe("Users workspace query results", () => {
     expect(container.querySelector<HTMLInputElement>("[aria-label='Search team members']")?.value).toBe("history");
     expect(container.querySelector<HTMLSelectElement>("[aria-label='Filter role']")?.value).toBe("ADMIN");
   });
+
+  it("lets the Next router observe search, role, and page changes", async () => {
+    // Next's patched replaceState ignores URLs whose state already carries its internal __NA marker.
+    window.history.replaceState({ __NA: true }, "", "/admin/users");
+    const original = window.history.replaceState.bind(window.history);
+    vi.spyOn(window.history, "replaceState").mockImplementation((data, unused, url) => {
+      if (!(data as { __NA?: boolean } | null)?.__NA && url) navigation.params = new URL(String(url), window.location.href).searchParams;
+      original(data, unused, url);
+    });
+    const props = { canManageUsers: false, canAssignPermissions: false, canResetPasswords: false, onRefreshUsers: async () => {} };
+    await act(async () => root.render(createElement(UsersWorkspace, { ...props, usersPage: page([user("member", "Member")], { total: 45, totalPages: 3, hasNextPage: true }) })));
+
+    const search = container.querySelector<HTMLInputElement>("[aria-label='Search team members']")!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(search, "Beta");
+      search.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    expect(navigation.params.get("q")).toBe("Beta");
+
+    const role = container.querySelector<HTMLSelectElement>("[aria-label='Filter role']")!;
+    await act(async () => { role.value = "STAFF"; role.dispatchEvent(new Event("change", { bubbles: true })); });
+    expect(navigation.params.get("role")).toBe("STAFF");
+
+    await act(async () => container.querySelector<HTMLButtonElement>("[aria-label='Next page']")!.click());
+    expect(navigation.params.get("page")).toBe("2");
+  });
 });
