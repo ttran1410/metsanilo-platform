@@ -1,7 +1,7 @@
 import { getAdminOrdersForExport } from "@/domain/admin-order-actions";
 import { failure } from "../../../response";
 import { executeAdmin } from "../../module";
-import { csvTextCell } from "./csv-text-cell";
+import { csvTextCell } from "@/lib/csv-text-cell";
 
 export const runtime = "nodejs";
 
