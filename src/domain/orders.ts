@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { and, asc, desc, eq, gte, inArray, isNull, lte, sql } from "drizzle-orm";
 import type { Database } from "@/db/client";
-import { auditEntries, availability, customers, fulfillmentLocations, orderNotes, orderPayments, orders, packages, products, shops } from "@/db/schema";
+import { auditEntries, availability, customers, fulfillmentLocations, orderNotes, orderCustomerIdentityReviews, orderPayments, orders, packages, products, shops } from "@/db/schema";
 import { env } from "@/lib/env";
 import { getLegalOrderTransitions, isClosedOrderStatus } from "./order-transitions";
 import { todayInTimezone } from "@/lib/format";
@@ -91,13 +91,19 @@ export async function listManagerOrders(database: Database) {
 
 export async function listManagerOrdersWithPaymentSummary(database: Database) {
   const rows = await listManagerOrders(database);
-  const payments = await database.select().from(orderPayments).where(eq(orderPayments.shopId, env().SHOP_ID));
+  const shopId = env().SHOP_ID;
+  const [payments, reviews] = await Promise.all([
+    database.select().from(orderPayments).where(eq(orderPayments.shopId, shopId)),
+    database.select({ orderId: orderCustomerIdentityReviews.orderId }).from(orderCustomerIdentityReviews)
+      .where(and(eq(orderCustomerIdentityReviews.shopId, shopId), eq(orderCustomerIdentityReviews.status, "PENDING"))),
+  ]);
+  const pendingIdentity = new Set(reviews.map((review) => review.orderId));
   const byOrder = new Map<string, number>();
   for (const payment of payments) if (payment.kind === "PAYMENT") byOrder.set(payment.orderId, (byOrder.get(payment.orderId) ?? 0) + payment.amountCents);
   return rows.map((order) => {
     const paidCents = byOrder.get(order.id) ?? 0;
     const outstandingCents = order.finalTotalCents === null ? null : Math.max(0, order.finalTotalCents - paidCents);
-    return { ...order, paidCents, outstandingCents, paymentStatus: outstandingCents === null ? "PENDING_FEE" : outstandingCents > 0 ? "UNPAID" : "PAID" };
+    return { ...order, pendingIdentityReview: pendingIdentity.has(order.id), paidCents, outstandingCents, paymentStatus: outstandingCents === null ? "PENDING_FEE" : outstandingCents > 0 ? "UNPAID" : "PAID" };
   });
 }
 
@@ -105,15 +111,19 @@ export async function getManagerOrder(database: Database, orderId: string) {
   const { SHOP_ID } = env();
   const order = await database.query.orders.findFirst({ where: and(eq(orders.id, orderId), eq(orders.shopId, SHOP_ID)) });
   if (!order) throw new DomainError("NOT_FOUND", "Order not found", 404);
-  const [notes, payments, audit] = await Promise.all([
+  const [notes, payments, audit, identityReview] = await Promise.all([
     database.select().from(orderNotes).where(and(eq(orderNotes.orderId, orderId), eq(orderNotes.shopId, SHOP_ID))).orderBy(desc(orderNotes.createdAt)),
     database.select().from(orderPayments).where(and(eq(orderPayments.orderId, orderId), eq(orderPayments.shopId, SHOP_ID))).orderBy(desc(orderPayments.recordedAt)),
     database.select().from(auditEntries).where(and(eq(auditEntries.entityType, "order"), eq(auditEntries.entityId, orderId), eq(auditEntries.shopId, SHOP_ID))).orderBy(desc(auditEntries.createdAt)),
+    database.query.orderCustomerIdentityReviews.findFirst({
+      where: and(eq(orderCustomerIdentityReviews.shopId, SHOP_ID), eq(orderCustomerIdentityReviews.orderId, orderId), eq(orderCustomerIdentityReviews.status, "PENDING")),
+      columns: { reason: true, candidateIdsJson: true },
+    }),
   ]);
   const paidCents = payments.filter((payment) => payment.kind === "PAYMENT").reduce((sum, payment) => sum + payment.amountCents, 0);
   const refundedCents = payments.filter((payment) => payment.kind === "REFUND").reduce((sum, payment) => sum + payment.amountCents, 0);
   const totalCents = order.finalTotalCents ?? 0;
-  return { order, notes, payments, audit, paymentSummary: { paidCents, refundedCents, outstandingCents: Math.max(0, totalCents - paidCents + refundedCents), status: refundedCents >= totalCents && totalCents > 0 ? "REFUNDED" : refundedCents > 0 ? "PARTIALLY_REFUNDED" : paidCents >= totalCents && totalCents > 0 ? "PAID" : "PENDING" } };
+  return { order, notes, payments, audit, identityReview, paymentSummary: { paidCents, refundedCents, outstandingCents: Math.max(0, totalCents - paidCents + refundedCents), status: refundedCents >= totalCents && totalCents > 0 ? "REFUNDED" : refundedCents > 0 ? "PARTIALLY_REFUNDED" : paidCents >= totalCents && totalCents > 0 ? "PAID" : "PENDING" } };
 }
 
 export async function getOrderQueue(database: Database, options?: { productId?: string; seasonId?: string; from?: string; to?: string }) {
@@ -448,6 +458,12 @@ export async function transitionOrder(
     });
     if (!current) throw new DomainError("NOT_FOUND", "Order not found", 404);
     if (current.version !== input.expectedVersion) throw new DomainError("STALE_VERSION", "Order changed", 409);
+    if (!current.customerId && input.status === "CONFIRMED") {
+      const review = await tx.query.orderCustomerIdentityReviews.findFirst({
+        where: and(eq(orderCustomerIdentityReviews.shopId, SHOP_ID), eq(orderCustomerIdentityReviews.orderId, current.id), eq(orderCustomerIdentityReviews.status, "PENDING")),
+      });
+      if (review) throw new DomainError("CUSTOMER_IDENTITY_AMBIGUOUS", "Resolve the customer identity before confirming this order.", 409);
+    }
     const legalTransition = getLegalOrderTransitions(current).find((transition) => transition.status === input.status);
     if (!legalTransition) throw new DomainError("INVALID_TRANSITION", `${current.status} cannot transition to ${input.status}`, 409);
     if (!legalTransition.available) throw new DomainError("DELIVERY_FEE_PENDING", legalTransition.blockedReason ?? "Order is not ready for handover", 409);

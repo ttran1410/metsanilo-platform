@@ -115,7 +115,7 @@ describe("Source Manifest & Backup Verification", () => {
     expect(manifest.counts.users).toBe(2);
     expect(manifest.counts.authUsers).toBe(2);
     expect(manifest.counts.authAccounts).toBe(2);
-    expect(manifest.migration.repoTag).toBe("0045_clammy_ben_grimm");
+    expect(manifest.migration.repoTag).toBe("0046_sour_imperial_guard");
     expect(manifest.manifestSha256).toBeDefined();
 
     const filePath = join(directory, "manifest.json");

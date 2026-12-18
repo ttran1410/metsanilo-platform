@@ -111,30 +111,13 @@ export async function PUT(request: Request) {
     },
     run: async (input, { database, context }) => {
       const actionContext = { actor: context.actor, shop: { id: context.shop.shopId } };
-      if (input.action === "publication_identity") {
-        const updatedIdentity = await updateAdminReviewPublicationIdentity(database, actionContext, {
-          id: input.id,
-          isAnonymous: input.isAnonymous ?? false,
-          reviewerName: input.reviewerName,
-          consentSource: input.consentSource ?? "",
-          consentNote: input.consentNote ?? "",
-        });
-        const reviewFields = {
-          displayName: input.displayName,
-          rating: input.rating,
-          source: input.source,
-          acknowledgementSource: input.acknowledgementSource,
-          originalText: input.originalText,
-          displayText: input.displayText,
-          orderId: input.orderId,
-          verifiedBuyer: input.verifiedBuyer,
-        };
-        const hasReviewEdits = Object.values(reviewFields).some((value) => value !== undefined);
-        return hasReviewEdits
-          ? await updateAdminReview(database, actionContext, { id: input.id, ...reviewFields })
-          : updatedIdentity;
-      }
-      return updateAdminReview(database, actionContext, input);
+      const { action, isAnonymous, reviewerName, consentSource, consentNote, ...fields } = input;
+      return updateAdminReview(database, actionContext, {
+        ...fields,
+        publicationIdentity: action === "publication_identity"
+          ? { isAnonymous: isAnonymous ?? false, reviewerName, consentSource: consentSource ?? "", consentNote: consentNote ?? "" }
+          : undefined,
+      });
     },
   });
 }

@@ -95,6 +95,13 @@ export const customers = sqliteTable(
     marketingConsentUpdatedBy: text("marketing_consent_updated_by"),
     notes: text("notes"),
     facebookProfile: text("facebook_profile"),
+    streetAddress: text("street_address"),
+    postalCode: text("postal_code"),
+    city: text("city"),
+    preferredFulfillmentMethod: text("preferred_fulfillment_method", { enum: ["PICKUP", "DELIVERY"] }),
+    preferredLanguage: text("preferred_language", { enum: ["fi", "en"] }),
+    version: integer("version").notNull().default(1),
+    consentVersion: integer("consent_version").notNull().default(1),
     contactConfirmedAt: text("contact_confirmed_at"),
     contactConfirmedBy: text("contact_confirmed_by"),
     contactConfirmationChannel: text("contact_confirmation_channel"),
@@ -553,3 +560,30 @@ export const auditEntries = sqliteTable(
   },
   (table) => [index("audit_shop_created_idx").on(table.shopId, table.createdAt)],
 );
+
+export const customerIdentityKeys = sqliteTable("customer_identity_keys", {
+  id: text("id").primaryKey().notNull(),
+  shopId: text("shop_id").notNull().references(() => shops.id),
+  customerId: text("customer_id").notNull().references(() => customers.id, { onDelete: "cascade" }),
+  identifierType: text("identifier_type", { enum: ["MOBILE", "EMAIL", "FACEBOOK"] }).notNull(),
+  identifierHash: text("identifier_hash").notNull(),
+  createdAt: text("created_at").notNull(),
+}, (table) => [
+  uniqueIndex("customer_identity_keys_shop_identifier_unique").on(table.shopId, table.identifierType, table.identifierHash),
+  index("customer_identity_keys_shop_customer_idx").on(table.shopId, table.customerId),
+]);
+
+export const orderCustomerIdentityReviews = sqliteTable("order_customer_identity_reviews", {
+  id: text("id").primaryKey().notNull(),
+  shopId: text("shop_id").notNull().references(() => shops.id),
+  orderId: text("order_id").notNull().references(() => orders.id, { onDelete: "cascade" }),
+  reason: text("reason").notNull(),
+  candidateIdsJson: text("candidate_ids_json").notNull(),
+  status: text("status", { enum: ["PENDING", "RESOLVED"] }).notNull().default("PENDING"),
+  resolvedAt: text("resolved_at"),
+  resolvedBy: text("resolved_by"),
+  createdAt: text("created_at").notNull(),
+}, (table) => [
+  uniqueIndex("order_customer_identity_reviews_shop_order_unique").on(table.shopId, table.orderId),
+  index("order_customer_identity_reviews_shop_status_idx").on(table.shopId, table.status),
+]);

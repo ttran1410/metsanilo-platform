@@ -108,3 +108,15 @@ See [External integrations](integrations.md) for configuration and reliability b
 - `src/domain/access.ts`
 - `src/domain/admin-media-actions.ts`
 - `src/lib/media-storage.ts`
+
+### Order identity review
+
+Order intake and historical entry call the shared customer identity domain
+service inside their order transaction. A shop-scoped unique key per normalized
+identifier coordinates new writes. Matching also checks customer rows so
+pre-existing duplicates remain visible to the matcher. The order identity
+review table stores candidate profile references and review state. Submitted
+identifiers stay in the order snapshot, with no second raw copy in the review
+table. The staff order detail exposes pending review and an authorized link
+action. Customer defaults and consent use separate versions for explicit edits
+and remain independent of order snapshots.

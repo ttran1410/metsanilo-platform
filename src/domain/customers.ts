@@ -1,7 +1,9 @@
+import { isCustomerLinkEligible } from "./customer-link-eligibility";
+import { resolveCustomerIdentity, lookupCustomerIdentity, updateCustomerIdentityClaims, profileInputValues, type CustomerProfileFields } from "./customer-identity";
 import { randomUUID } from "node:crypto";
 import { and, desc, eq, like, ne, or, sql } from "drizzle-orm";
 import type { Database } from "@/db/client";
-import { auditEntries, customers, orders, reviews } from "@/db/schema";
+import { auditEntries, customerIdentityKeys, customers, orderCustomerIdentityReviews, orders, reviews } from "@/db/schema";
 import { env } from "@/lib/env";
 import { DomainError } from "./errors";
 import { normalizeEmail, normalizeMobile } from "./order-input";
@@ -116,10 +118,20 @@ export async function anonymizeCustomer(database: Database, customerId: string, 
   if (!current) throw new DomainError("NOT_FOUND", "Customer not found", 404);
   // Retention batches may be retried; an already anonymized record is a no-op.
   if (current.mobile?.startsWith("ANONYMIZED-")) return { anonymized: false };
-  const updated = await database.update(customers).set({ name: "Anonymized customer", mobile: `ANONYMIZED-${customerId.slice(0, 8)}`, email: null, facebookProfile: null, marketingConsent: false, marketingConsentStatus: "REVOKED", marketingConsentAt: timestamp, marketingConsentSource: "ADMIN", marketingConsentUpdatedBy: actor, notes: "Personal data anonymized by authorized user.", updatedAt: timestamp }).where(and(eq(customers.id, customerId), eq(customers.shopId, env().SHOP_ID))).run();
-  if (updated.rowsAffected !== 1) throw new DomainError("NOT_FOUND", "Customer not found", 404);
-  await database.insert(auditEntries).values({ id: randomUUID(), shopId: env().SHOP_ID, actor, action: "customer.anonymized", entityType: "customer", entityId: customerId, detailsJson: JSON.stringify({ reason: "customer request or retention policy", marketingConsent: false, marketingConsentStatus: "REVOKED" }), createdAt: timestamp });
-  return { anonymized: true };
+  return database.transaction(async (tx) => {
+    const updated = await tx.update(customers).set({ name: "Anonymized customer", mobile: `ANONYMIZED-${customerId.slice(0, 8)}`, email: null, facebookProfile: null, marketingConsent: false, marketingConsentStatus: "REVOKED", marketingConsentAt: timestamp, marketingConsentSource: "ADMIN", marketingConsentUpdatedBy: actor, streetAddress: null, postalCode: null, city: null, preferredLanguage: null, preferredFulfillmentMethod: null, version: sql`${customers.version} + 1`, consentVersion: sql`${customers.consentVersion} + 1`, notes: "Personal data anonymized by authorized user.", updatedAt: timestamp }).where(and(eq(customers.id, customerId), eq(customers.shopId, env().SHOP_ID))).run();
+    if (updated.rowsAffected !== 1) throw new DomainError("NOT_FOUND", "Customer not found", 404);
+    await tx.insert(auditEntries).values({ id: randomUUID(), shopId: env().SHOP_ID, actor, action: "customer.anonymized", entityType: "customer", entityId: customerId, detailsJson: JSON.stringify({ reason: "customer request or retention policy", marketingConsent: false, marketingConsentStatus: "REVOKED" }), createdAt: timestamp });
+    await tx.delete(customerIdentityKeys).where(and(eq(customerIdentityKeys.shopId, env().SHOP_ID), eq(customerIdentityKeys.customerId, customerId)));
+    await tx.update(orderCustomerIdentityReviews).set({
+      candidateIdsJson: sql`(select json_group_array(value) from json_each(${orderCustomerIdentityReviews.candidateIdsJson}) where value != ${customerId})`,
+    }).where(and(
+      eq(orderCustomerIdentityReviews.shopId, env().SHOP_ID),
+      sql`exists (select 1 from json_each(${orderCustomerIdentityReviews.candidateIdsJson}) where value = ${customerId})`,
+    ));
+
+    return { anonymized: true };
+  });
 }
 
 export async function listCustomers(
@@ -305,7 +317,7 @@ export async function getCustomerProfile(database: Database, customerId: string)
     email: string | null;
     notes: string | null;
     createdAt: string;
-  }> = [];
+  } & CustomerProfileFields & { version: number; marketingConsentStatus: string }> = [];
 
   if (hasMobile || hasEmail || hasFb) {
     const conditions = [];
@@ -321,6 +333,13 @@ export async function getCustomerProfile(database: Database, customerId: string)
         email: customers.email,
         notes: customers.notes,
         createdAt: customers.createdAt,
+        streetAddress: customers.streetAddress,
+        postalCode: customers.postalCode,
+        city: customers.city,
+        preferredLanguage: customers.preferredLanguage,
+        preferredFulfillmentMethod: customers.preferredFulfillmentMethod,
+        version: customers.version,
+        marketingConsentStatus: customers.marketingConsentStatus,
       })
       .from(customers)
       .where(
@@ -439,118 +458,113 @@ export async function getCustomerProfile(database: Database, customerId: string)
 
 export async function createCustomer(
   database: Database,
-  input: { name: string; mobile?: string | null; email?: string | null; facebookProfile?: string | null; notes?: string }
+  input: Partial<CustomerProfileFields> & { name: string; mobile?: string | null; email?: string | null; facebookProfile?: string | null; notes?: string | null; marketingConsent?: boolean },
+  actor = "ADMIN",
 ) {
-  const { SHOP_ID } = env();
-  let normalizedMobile: string | null = null;
-  if (input.mobile && input.mobile.trim()) {
-    try {
-      normalizedMobile = normalizeMobile(input.mobile);
-    } catch {
-      throw new DomainError("VALIDATION_ERROR", "Invalid phone number", 422);
+  return database.transaction(async (tx) => {
+    const identity = await resolveCustomerIdentity(tx, {
+      ...input, shopId: env().SHOP_ID, actor, consentSource: "ADMIN",
+      consentChangeIntent: input.marketingConsent ? "GRANT" : "UNCHANGED",
+      profile: input, createOnly: true,
+    });
+    if (identity.kind === "CONFLICT") {
+      throw new DomainError("CUSTOMER_IDENTITY_AMBIGUOUS", "Customer identifiers match multiple profiles.", 409);
     }
-  }
-
-  const fbProfile = input.facebookProfile?.trim() || null;
-  const email = input.email ? normalizeEmail(input.email) : null;
-
-  if (!normalizedMobile && !fbProfile && !email) {
-    throw new DomainError("VALIDATION_ERROR", "At least one contact method (Mobile Phone, Facebook, or Email) is required", 422);
-  }
-
-  const existing = normalizedMobile
-    ? await database.query.customers.findFirst({ where: and(eq(customers.shopId, SHOP_ID), eq(customers.mobile, normalizedMobile)) })
-    : fbProfile
-    ? await database.query.customers.findFirst({ where: and(eq(customers.shopId, SHOP_ID), eq(customers.facebookProfile, fbProfile)) })
-    : undefined;
-
-  if (existing) {
-    if (fbProfile && !existing.facebookProfile) {
-      await database
-        .update(customers)
-        .set({ facebookProfile: fbProfile, updatedAt: new Date().toISOString() })
-        .where(eq(customers.id, existing.id));
-    }
-    return (await database.query.customers.findFirst({ where: eq(customers.id, existing.id) }))!;
-  }
-
-  const id = randomUUID();
-  const now = new Date().toISOString();
-
-  await database.insert(customers).values({
-    id,
-    shopId: SHOP_ID,
-    name: input.name.trim(),
-    mobile: normalizedMobile,
-    email,
-    matchStatus: "ACTIVE",
-    facebookProfile: fbProfile,
-    notes: input.notes?.trim() || null,
-    createdAt: now,
-    updatedAt: now,
+    return identity.customer;
   });
-
-  return (await database.query.customers.findFirst({ where: eq(customers.id, id) }))!;
 }
 
 export async function updateCustomer(
   database: Database,
   customerId: string,
-  input: { name?: string; mobile?: string | null; email?: string | null; facebookProfile?: string | null; notes?: string | null },
+  input: Partial<CustomerProfileFields> & {
+    name?: string; mobile?: string | null; email?: string | null; facebookProfile?: string | null; notes?: string | null;
+    expectedVersion?: number; expectedConsentVersion?: number; marketingConsent?: boolean;
+  },
   actorEmail?: string
 ) {
   const { SHOP_ID } = env();
-  const existing = await database.query.customers.findFirst({
-    where: and(eq(customers.id, customerId), eq(customers.shopId, SHOP_ID)),
-  });
-  if (!existing) throw new DomainError("NOT_FOUND", "Customer not found", 404);
-
-  const now = new Date().toISOString();
-  let normalizedMobile = existing.mobile;
-  if (input.mobile !== undefined) {
-    if (input.mobile && input.mobile.trim()) {
-      try {
-        normalizedMobile = normalizeMobile(input.mobile);
-      } catch {
-        throw new DomainError("VALIDATION_ERROR", "Invalid phone number", 422);
-      }
-    } else {
-      normalizedMobile = null;
+  return database.transaction(async (tx) => {
+    const existing = await tx.query.customers.findFirst({
+      where: and(eq(customers.id, customerId), eq(customers.shopId, SHOP_ID)),
+    });
+    if (!isCustomerLinkEligible(existing)) throw new DomainError("NOT_FOUND", "Customer not found", 404);
+    if (existing.version !== input.expectedVersion) {
+      throw new DomainError("STALE_VERSION", "Customer profile changed. Reload and try again.", 409);
     }
-  }
+    if (input.marketingConsent !== undefined && existing.consentVersion !== input.expectedConsentVersion) {
+      throw new DomainError("STALE_CONSENT", "Customer consent changed. Reload and try again.", 409);
+    }
 
-  const email = input.email !== undefined ? (input.email ? normalizeEmail(input.email) : null) : existing.email;
-  const facebookProfile = input.facebookProfile !== undefined ? (input.facebookProfile ? input.facebookProfile.trim() : null) : existing.facebookProfile;
+    const now = new Date().toISOString();
+    let normalizedMobile = existing.mobile;
+    if (input.mobile !== undefined) {
+      if (input.mobile && input.mobile.trim()) {
+        try {
+          normalizedMobile = normalizeMobile(input.mobile);
+        } catch {
+          throw new DomainError("VALIDATION_ERROR", "Invalid phone number", 422);
+        }
+      } else {
+        normalizedMobile = null;
+      }
+    }
 
-  if (!normalizedMobile && !facebookProfile && !email) {
-    throw new DomainError("VALIDATION_ERROR", "At least one contact method (Mobile Phone, Facebook, or Email) is required", 422);
-  }
+    const email = input.email !== undefined ? (input.email ? normalizeEmail(input.email) : null) : existing.email;
+    const facebookProfile = input.facebookProfile !== undefined ? (input.facebookProfile ? input.facebookProfile.trim() : null) : existing.facebookProfile;
 
-  await database
-    .update(customers)
-    .set({
-      name: input.name !== undefined ? input.name.trim() : existing.name,
+    if (!normalizedMobile && !facebookProfile && !email) {
+      throw new DomainError("VALIDATION_ERROR", "At least one contact method (Mobile Phone, Facebook, or Email) is required", 422);
+    }
+
+    const contactChanged = normalizedMobile !== existing.mobile || email !== existing.email || facebookProfile !== existing.facebookProfile;
+    if (contactChanged) {
+      const identity = { shopId: SHOP_ID, mobile: normalizedMobile, email, facebookProfile };
+      const match = await lookupCustomerIdentity(tx, identity);
+      if ((match.kind === "CONFLICT" && match.candidateIds.some((id) => id !== customerId)) || (match.kind === "MATCH" && match.customer.id !== customerId)) {
+        throw new DomainError("CUSTOMER_IDENTITY_AMBIGUOUS", "Customer identifiers belong to another profile.", 409);
+      }
+      await updateCustomerIdentityClaims(tx, SHOP_ID, { id: customerId, ...identity });
+    }
+    const profile = profileInputValues(input, existing);
+    const consentChanged = input.marketingConsent !== undefined && input.marketingConsent !== existing.marketingConsent;
+    const changedProfileFields = Object.keys(profile).filter((field) => existing[field as keyof CustomerProfileFields] !== profile[field as keyof CustomerProfileFields]);
+    const profileChanged = changedProfileFields.length > 0;
+    const nameChanged = input.name !== undefined && input.name.trim() !== existing.name;
+    const notesChanged = input.notes !== undefined && (input.notes?.trim() || null) !== existing.notes;
+    if (!contactChanged && !profileChanged && !nameChanged && !notesChanged && !consentChanged) return existing;
+    const [updated] = await tx.update(customers).set({
+      name: input.name?.trim(),
       mobile: normalizedMobile,
       email,
       facebookProfile,
-      notes: input.notes !== undefined ? (input.notes ? input.notes.trim() : null) : existing.notes,
+      notes: input.notes === undefined ? undefined : input.notes?.trim() || null,
+      ...profile,
+      ...(consentChanged ? {
+        marketingConsent: input.marketingConsent,
+        marketingConsentStatus: input.marketingConsent ? "CONSENTED" as const : "REVOKED" as const,
+        marketingConsentAt: now,
+        marketingConsentSource: "ADMIN" as const,
+        marketingConsentUpdatedBy: actorEmail || "ADMIN",
+        consentVersion: existing.consentVersion + 1,
+      } : {}),
+      version: existing.version + 1,
       updatedAt: now,
-    })
-    .where(and(eq(customers.id, customerId), eq(customers.shopId, SHOP_ID)))
-    .run();
+    }).where(and(eq(customers.id, customerId), eq(customers.shopId, SHOP_ID), eq(customers.version, existing.version))).returning();
+    if (!updated) throw new DomainError("STALE_VERSION", "Customer profile changed. Reload and try again.", 409);
 
-  await database.insert(auditEntries).values({
-    id: randomUUID(),
-    shopId: SHOP_ID,
-    actor: actorEmail || "ADMIN",
-    action: "customer.updated",
-    entityType: "customer",
-    entityId: customerId,
-    detailsJson: JSON.stringify({ name: input.name, mobile: normalizedMobile, email, facebookProfile }),
-    createdAt: now,
+    await tx.insert(auditEntries).values({
+      id: randomUUID(), shopId: SHOP_ID, actor: actorEmail || "ADMIN",
+      action: "customer.updated", entityType: "customer", entityId: customerId,
+      detailsJson: JSON.stringify({ changedFields: [...changedProfileFields, ...(contactChanged ? ["contact"] : []), ...(nameChanged ? ["name"] : []), ...(notesChanged ? ["notes"] : [])] }), createdAt: now,
+    });
+    if (consentChanged) await tx.insert(auditEntries).values({
+      id: randomUUID(), shopId: SHOP_ID, actor: actorEmail || "ADMIN",
+      action: "customer.marketing_consent_updated", entityType: "customer", entityId: customerId,
+      detailsJson: JSON.stringify({ from: existing.marketingConsentStatus, to: updated.marketingConsentStatus, source: "ADMIN" }), createdAt: now,
+    });
+    return updated;
   });
-
-  return (await database.query.customers.findFirst({ where: eq(customers.id, customerId) }))!;
 }
 
 export async function mergeCustomers(
@@ -559,7 +573,7 @@ export async function mergeCustomers(
   duplicateId: string,
   actor: string,
   reason: string,
-  options: { requireMatchingMobile?: boolean } = {},
+  options: { requireMatchingMobile?: boolean; confirmProfilePrecedence?: boolean; primaryVersion?: number; duplicateVersion?: number } = {},
 ) {
   if (primaryId === duplicateId) {
     throw new DomainError("VALIDATION_ERROR", "A customer cannot be merged into itself", 422);
@@ -579,11 +593,27 @@ export async function mergeCustomers(
       where: and(eq(customers.id, duplicateId), eq(customers.shopId, SHOP_ID)),
     });
 
-    if (!primary || !duplicate) {
+    if (!isCustomerLinkEligible(primary) || !isCustomerLinkEligible(duplicate)) {
       throw new DomainError("NOT_FOUND", "One or both customer profiles not found", 404);
     }
     if (options.requireMatchingMobile && duplicate.mobile !== primary.mobile) {
       throw new DomainError("CONFLICT_REVIEW", "The selected record is not a matching identity", 409);
+    }
+
+    const profileFields = ["streetAddress", "postalCode", "city", "preferredFulfillmentMethod", "preferredLanguage"] as const;
+    const competingFields: string[] = profileFields.filter((field) => primary[field] && duplicate[field] && primary[field] !== duplicate[field]);
+    if (primary.marketingConsentStatus !== duplicate.marketingConsentStatus) competingFields.push("marketingConsent");
+    if (options.primaryVersion === undefined || options.duplicateVersion === undefined) {
+      throw new DomainError("VALIDATION_ERROR", "Both reviewed customer profile versions are required to merge.", 422, {
+        ...(options.primaryVersion === undefined ? { primaryVersion: "REQUIRED" } : {}),
+        ...(options.duplicateVersion === undefined ? { duplicateVersion: "REQUIRED" } : {}),
+      });
+    }
+    if (options.primaryVersion !== primary.version || options.duplicateVersion !== duplicate.version) {
+      throw new DomainError("STALE_VERSION", "Reload both customer profiles before merging.", 409);
+    }
+    if (competingFields.length && !options.confirmProfilePrecedence) {
+      throw new DomainError("CUSTOMER_MERGE_REVIEW_REQUIRED", "Review the saved defaults and consent before keeping the primary profile values.", 409);
     }
 
     const now = new Date().toISOString();
@@ -606,10 +636,26 @@ export async function mergeCustomers(
       .set({
         notes: combinedNotes || null,
         matchStatus: "ACTIVE",
+        version: primary.version + 1,
         updatedAt: now,
       })
       .where(and(eq(customers.id, primaryId), eq(customers.shopId, SHOP_ID)))
       .run();
+
+    await tx.update(orderCustomerIdentityReviews).set({
+      candidateIdsJson: sql`(select json_group_array(candidate) from (
+        select distinct case when value = ${duplicateId} then ${primaryId} else value end as candidate
+        from json_each(${orderCustomerIdentityReviews.candidateIdsJson})
+      ))`,
+    }).where(and(
+      eq(orderCustomerIdentityReviews.shopId, SHOP_ID),
+      eq(orderCustomerIdentityReviews.status, "PENDING"),
+      sql`exists (select 1 from json_each(${orderCustomerIdentityReviews.candidateIdsJson}) where value = ${duplicateId})`,
+    ));
+
+    await tx.update(reviews).set({ customerId: primaryId }).where(and(
+      eq(reviews.shopId, SHOP_ID), eq(reviews.customerId, duplicateId),
+    ));
 
     // Delete duplicate customer record
     await tx
@@ -628,7 +674,10 @@ export async function mergeCustomers(
       detailsJson: JSON.stringify({
         primaryId,
         mergedDuplicateId: duplicateId,
-        mergedDuplicateName: duplicate.name,
+        profilePrecedence: "PRIMARY",
+        reviewedFields: competingFields,
+        retainedConsentStatus: primary.marketingConsentStatus,
+        retainedProfileFields: profileFields.filter((field) => primary[field] !== null),
         reason: normalizedReason,
       }),
       createdAt: now,

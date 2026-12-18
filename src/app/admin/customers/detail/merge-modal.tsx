@@ -5,6 +5,13 @@ import { useAdminDialogFocus } from "../../presentation";
 import { mergeCustomers } from "../actions/use-customer-record-action-controller";
 
 type CustomerConflict = {
+  version?: number;
+  streetAddress?: string | null;
+  postalCode?: string | null;
+  city?: string | null;
+  preferredFulfillmentMethod?: string | null;
+  preferredLanguage?: string | null;
+  marketingConsentStatus?: string;
   id: string;
   name: string;
   mobile: string | null;
@@ -20,15 +27,16 @@ export function MergeModal({
   onMerged,
   onMerge = mergeCustomers,
 }: {
-  primaryCustomer: { id: string; name: string; mobile: string | null; email?: string | null };
+  primaryCustomer: CustomerConflict;
   duplicateCustomer: CustomerConflict;
   onClose: () => void;
   onMerged: () => void;
-  onMerge?: (primaryId: string, duplicateId: string, reason: string) => Promise<{ ok: true } | { ok: false; message: string }>;
+  onMerge?: (primaryId: string, duplicateId: string, reason: string, confirmProfilePrecedence?: boolean, primaryVersion?: number, duplicateVersion?: number) => Promise<{ ok: true } | { ok: false; message: string }>;
 }) {
   const dialogRef = useAdminDialogFocus(true, onClose);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [confirmProfilePrecedence, setConfirmProfilePrecedence] = useState(false);
   const [reason, setReason] = useState("");
 
   async function handleMerge() {
@@ -40,7 +48,7 @@ export function MergeModal({
     setBusy(true);
     setError("");
 
-    const result = await onMerge(primaryCustomer.id, duplicateCustomer.id, trimmedReason);
+    const result = await onMerge(primaryCustomer.id, duplicateCustomer.id, trimmedReason, confirmProfilePrecedence, primaryCustomer.version, duplicateCustomer.version);
     setBusy(false);
     if (!result.ok) return setError(result.message);
 
@@ -87,6 +95,11 @@ export function MergeModal({
           />
         </div>
 
+        <label className="field-checkbox">
+          <input type="checkbox" checked={confirmProfilePrecedence} onChange={(event) => setConfirmProfilePrecedence(event.target.checked)} />
+          I reviewed both profiles and confirm keeping the primary profile’s saved defaults and consent.
+        </label>
+
         {/* Side-by-Side Comparison */}
         <div className="grid grid-cols-2 gap-3 text-xs">
           <div className="p-3.5 rounded-xl border border-primary/40 bg-primary/5 flex flex-col gap-1.5">
@@ -94,6 +107,12 @@ export function MergeModal({
             <strong className="text-sm font-bold text-ink">{primaryCustomer.name}</strong>
             <span className="muted font-mono">{primaryCustomer.mobile || "No mobile phone"}</span>
             <span className="muted">{primaryCustomer.email || "No email"}</span>
+            <dl>
+              <dt>Default address</dt><dd>{[primaryCustomer.streetAddress, primaryCustomer.postalCode, primaryCustomer.city].filter(Boolean).join(", ") || "Unset"}</dd>
+              <dt>Fulfillment preference</dt><dd>{primaryCustomer.preferredFulfillmentMethod ?? "Unset"}</dd>
+              <dt>Preferred language</dt><dd>{primaryCustomer.preferredLanguage ?? "Unset"}</dd>
+              <dt>Marketing consent</dt><dd>{primaryCustomer.marketingConsentStatus ?? "Unavailable"}</dd>
+            </dl>
           </div>
 
           <div className="p-3.5 rounded-xl border border-amber-300 bg-amber-50/60 flex flex-col gap-1.5">
@@ -101,6 +120,12 @@ export function MergeModal({
             <strong className="text-sm font-bold text-ink">{duplicateCustomer.name}</strong>
             <span className="muted font-mono">{duplicateCustomer.mobile || "No mobile phone"}</span>
             <span className="muted">{duplicateCustomer.email || "No email"}</span>
+            <dl>
+              <dt>Default address</dt><dd>{[duplicateCustomer.streetAddress, duplicateCustomer.postalCode, duplicateCustomer.city].filter(Boolean).join(", ") || "Unset"}</dd>
+              <dt>Fulfillment preference</dt><dd>{duplicateCustomer.preferredFulfillmentMethod ?? "Unset"}</dd>
+              <dt>Preferred language</dt><dd>{duplicateCustomer.preferredLanguage ?? "Unset"}</dd>
+              <dt>Marketing consent</dt><dd>{duplicateCustomer.marketingConsentStatus ?? "Unavailable"}</dd>
+            </dl>
           </div>
         </div>
 

@@ -1,7 +1,9 @@
+import { isBusyDatabaseError } from "@/db/busy-error";
+import { resolveCustomerIdentity } from "./customer-identity";
 import { randomBytes, randomUUID } from "node:crypto";
 import { and, eq, gte, isNull, sql } from "drizzle-orm";
 import type { Database } from "@/db/client";
-import { auditEntries, availability, customers, fulfillmentLocations, notifications, orders, outboxJobs, packages, products, shops } from "@/db/schema";
+import { auditEntries, availability, orderCustomerIdentityReviews, fulfillmentLocations, notifications, orders, outboxJobs, packages, products, shops } from "@/db/schema";
 import { env } from "@/lib/env";
 import { todayInTimezone } from "@/lib/format";
 import { DomainError } from "./errors";
@@ -108,6 +110,10 @@ export type ExternalOrderChannelInput = {
   status: "NEW" | "CONFIRMED";
   deliveryFeeCents?: number | null;
   allowDateOverride?: boolean;
+  customerId?: string;
+  allowCustomerProfileWrite?: boolean;
+  profileSaveIntent?: "SAVE" | "ORDER_ONLY";
+  expectedCustomerVersion?: number;
   idempotencyKey: string;
 };
 
@@ -126,12 +132,6 @@ function isIdempotencyUniqueViolation(error: unknown) {
   const message = error instanceof Error ? error.message.toLowerCase() : String(error).toLowerCase();
   return message.includes("orders_shop_idempotency_unique") ||
     (message.includes("unique constraint") && message.includes("idempotency_key"));
-}
-
-function isBusyDatabaseError(error: unknown) {
-  const message = error instanceof Error ? error.message.toLowerCase() : String(error).toLowerCase();
-  const code = typeof error === "object" && error !== null && "code" in error ? String(error.code).toLowerCase() : "";
-  return code === "sqlite_busy" || message.includes("database is locked") || message.includes("sqlite_busy") || message.includes("busy");
 }
 
 function normalizeCustomerFields(input: {
@@ -193,6 +193,8 @@ function idempotencyFingerprint(input: OrderIntakeChannelInput) {
   const customer = normalizeCustomerFields(input);
   return JSON.stringify({
     channel: input.channel,
+    ...(input.channel === "EXTERNAL" && input.customerId ? { customerId: input.customerId } : {}),
+    ...(input.channel === "EXTERNAL" && input.profileSaveIntent === "SAVE" ? { profileSaveIntent: "SAVE" } : {}),
     shopId: input.shopId,
     locale: input.locale || "fi",
     productId: input.productId,
@@ -215,7 +217,28 @@ function idempotencyFingerprint(input: OrderIntakeChannelInput) {
   });
 }
 
+const localIntakeTransactions = new Map<string, Promise<unknown>>();
+
 export async function intakeOrderCore(
+  database: Database,
+  input: OrderIntakeChannelInput,
+  hooks?: IntakeTestHooks,
+): Promise<OrderIntakeResult> {
+  const databaseUrl = env().TURSO_DATABASE_URL;
+  if (!databaseUrl.startsWith("file:")) return intakeOrder(database, input, hooks);
+
+  // The local libSQL driver waits synchronously for SQLite's write lock.
+  const previous = localIntakeTransactions.get(databaseUrl) ?? Promise.resolve();
+  const current = previous.catch(() => undefined).then(() => intakeOrder(database, input, hooks));
+  localIntakeTransactions.set(databaseUrl, current);
+  try {
+    return await current;
+  } finally {
+    if (localIntakeTransactions.get(databaseUrl) === current) localIntakeTransactions.delete(databaseUrl);
+  }
+}
+
+async function intakeOrder(
   database: Database,
   input: OrderIntakeChannelInput,
   hooks?: IntakeTestHooks,
@@ -227,6 +250,9 @@ export async function intakeOrderCore(
   }
 
   if (input.channel === "EXTERNAL") {
+    if (input.profileSaveIntent === "SAVE" && !input.allowCustomerProfileWrite) {
+      throw new DomainError("FORBIDDEN", "Permission required: customers.write", 403);
+    }
     if (!input.actor || typeof input.actor !== "object") {
       throw new DomainError("UNAUTHORIZED", "Authenticated actor is required", 401);
     }
@@ -424,87 +450,35 @@ export async function intakeOrderCore(
 
     const { normalizedMobile, normalizedEmail, fbProfile } = normalizeCustomerFields(normalizedInput);
 
-    if (!normalizedMobile && !fbProfile && !normalizedEmail) {
-      throw new DomainError("VALIDATION_ERROR", "Contact information is required", 422);
-    }
-
-    const mobileMatch = normalizedMobile
-      ? await tx.query.customers.findFirst({
-          where: and(eq(customers.shopId, normalizedInput.shopId), eq(customers.mobile, normalizedMobile)),
-        })
-      : undefined;
-    const emailMatch = normalizedEmail
-      ? await tx.query.customers.findFirst({
-          where: and(eq(customers.shopId, normalizedInput.shopId), eq(customers.email, normalizedEmail)),
-        })
-      : undefined;
-    const fbMatch = fbProfile
-      ? await tx.query.customers.findFirst({
-          where: and(eq(customers.shopId, normalizedInput.shopId), eq(customers.facebookProfile, fbProfile)),
-        })
-      : undefined;
-
-    const matchedCustomer = mobileMatch ?? emailMatch ?? fbMatch;
-    const conflict = Boolean(
-      (mobileMatch && emailMatch && mobileMatch.id !== emailMatch.id) ||
-      (mobileMatch && normalizedEmail && mobileMatch.email && mobileMatch.email !== normalizedEmail) ||
-      (fbMatch && mobileMatch && fbMatch.id !== mobileMatch.id) ||
-      (fbMatch && emailMatch && fbMatch.id !== emailMatch.id),
-    );
-
     const createdAt = nowIso();
-    const consentGranted = normalizedInput.channel === "PUBLIC" && normalizedInput.marketingConsent === true;
-
-    const customer = conflict || !matchedCustomer
-      ? {
-          id: randomUUID(),
-          shopId: normalizedInput.shopId,
-          name: normalizedInput.customerName.trim(),
-          mobile: normalizedMobile,
-          email: normalizedEmail,
-          facebookProfile: fbProfile,
-          matchStatus: conflict ? ("CONFLICT_REVIEW" as const) : ("ACTIVE" as const),
-          marketingConsent: consentGranted,
-          marketingConsentStatus: consentGranted ? ("CONSENTED" as const) : ("NOT_CONSENTED" as const),
-          marketingConsentAt: consentGranted ? createdAt : null,
-          marketingConsentSource: consentGranted ? ("ORDER_FORM" as const) : null,
-          marketingConsentUpdatedBy: null,
-          notes: conflict ? "Conflicting customer identifiers require staff review." : null,
-          createdAt,
-          updatedAt: createdAt,
-        }
-      : {
-          ...matchedCustomer,
-          name: normalizedInput.customerName.trim(),
-          mobile: normalizedMobile ?? matchedCustomer.mobile,
-          email: normalizedEmail ?? matchedCustomer.email,
-          facebookProfile: fbProfile ?? matchedCustomer.facebookProfile,
-          ...(consentGranted
-            ? {
-                marketingConsent: true,
-                marketingConsentStatus: "CONSENTED" as const,
-                marketingConsentAt: createdAt,
-                marketingConsentSource: "ORDER_FORM" as const,
-                marketingConsentUpdatedBy: null,
-              }
-            : {}),
-          updatedAt: createdAt,
-        };
-
-    if (conflict || !matchedCustomer) {
-      await tx.insert(customers).values(customer);
-    } else {
-      await tx
-        .update(customers)
-        .set({
-          name: customer.name,
-          mobile: customer.mobile,
-          email: customer.email,
-          facebookProfile: customer.facebookProfile,
-          ...(conflict ? { matchStatus: "CONFLICT_REVIEW" as const } : {}),
-          updatedAt: createdAt,
-        })
-        .where(and(eq(customers.id, customer.id), eq(customers.shopId, normalizedInput.shopId)));
+    const isPublic = normalizedInput.channel === "PUBLIC";
+    const identity = await resolveCustomerIdentity(tx, {
+      shopId: normalizedInput.shopId,
+      name: normalizedInput.customerName,
+      mobile: normalizedMobile,
+      email: normalizedEmail,
+      facebookProfile: fbProfile,
+      consentChangeIntent: isPublic && normalizedInput.marketingConsent === true ? "GRANT" : "UNCHANGED",
+      consentSource: isPublic ? "ORDER_FORM" : "ADMIN",
+      actor: normalizedInput.channel === "EXTERNAL" ? normalizedInput.actor.id : "public",
+      ...(normalizedInput.channel === "EXTERNAL" ? {
+        customerId: normalizedInput.customerId,
+        preserveExistingProfile: !normalizedInput.allowCustomerProfileWrite,
+        expectedVersion: normalizedInput.expectedCustomerVersion,
+        profileSaveIntent: normalizedInput.profileSaveIntent,
+      } : {}),
+      profile: {
+        ...(pickup ? {} : {
+          streetAddress: normalizedInput.streetAddress,
+          postalCode: normalizedInput.postalCode,
+          city: normalizedInput.city,
+        }),
+        preferredFulfillmentMethod: normalizedInput.fulfillmentMethod,
+        preferredLanguage: normalizedInput.locale || (isPublic ? "fi" : undefined),
+      },
+    });
+    if (normalizedInput.channel === "EXTERNAL" && normalizedInput.status === "CONFIRMED" && identity.kind === "CONFLICT") {
+      throw new DomainError("CUSTOMER_IDENTITY_AMBIGUOUS", "Customer identifiers match multiple profiles.", 409);
     }
 
     let deliveryFeeCents: number | null = null;
@@ -554,7 +528,7 @@ export async function intakeOrderCore(
       idempotencyKey: normalizedInput.idempotencyKey,
       idempotencyFingerprint: fingerprint,
       productId: row.product.id,
-      customerId: customer.id,
+      customerId: identity.kind === "CONFLICT" ? null : identity.customer.id,
       seasonId: season?.id ?? null,
       packageId: row.package.id,
       productNameFi: row.product.nameFi,
@@ -609,6 +583,17 @@ export async function intakeOrderCore(
     };
 
     await tx.insert(orders).values(createdOrder);
+    if (identity.kind === "CONFLICT") {
+      await tx.insert(orderCustomerIdentityReviews).values({
+        id: randomUUID(),
+        shopId: normalizedInput.shopId,
+        orderId,
+        reason: "AMBIGUOUS_IDENTIFIERS",
+        candidateIdsJson: JSON.stringify(identity.candidateIds),
+        createdAt,
+      });
+    }
+
 
     if (status === "NEW") {
       await tx
@@ -698,7 +683,7 @@ export async function intakeOrderCore(
   }).catch(async (error: unknown) => {
     if (isBusyDatabaseError(error) && busyRetry < 10) {
       await new Promise((resolve) => setTimeout(resolve, 10 * (busyRetry + 1)));
-      return intakeOrderCore(database, normalizedInput, hooks, busyRetry + 1);
+      return intakeOrder(database, normalizedInput, hooks, busyRetry + 1);
     }
     // A concurrent request may win the unique idempotency insert after both
     // transactions pass their initial reads. Resolve that race as replay or

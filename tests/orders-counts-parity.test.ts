@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { migrate } from "drizzle-orm/libsql/migrator";
 import { eq } from "drizzle-orm";
 import { createDatabaseConnection, type Database } from "@/db/client";
-import { orders, orderPayments, packages, products, shops } from "@/db/schema";
+import { orderCustomerIdentityReviews, orders, orderPayments, packages, products, shops } from "@/db/schema";
 import { getAdminOrderCommands, getAdminOrderQuickViewCounts, getAdminOrders } from "@/domain/admin-order-actions";
 import { getAdminNavigationSummary } from "@/domain/admin-navigation-actions";
 import { getDashboard } from "@/domain/dashboard";
@@ -198,4 +198,22 @@ describe("Orders quick-count parity", () => {
     expect(await getAdminNavigationSummary(database, context, { dashboard: true, notifications: false })).toMatchObject({ triageCount: expectedTriage });
     expect(await getDashboard(database, dashboardOptions)).toMatchObject({ attentionCount: expectedTriage });
   });
+});
+
+it("counts a newly pending identity review in both Dashboard and Orders", async () => {
+  const now = new Date().toISOString();
+  await database.insert(orders).values(order("pending-identity", {
+    createdAt: now, updatedAt: now, fulfillmentDate: "2099-01-01", fulfillmentMethod: "PICKUP",
+  }));
+  await database.insert(orderCustomerIdentityReviews).values({
+    id: "identity-review-1", orderId: "pending-identity", shopId: "shop-main", reason: "AMBIGUOUS_IDENTIFIERS",
+    candidateIdsJson: "[]", createdAt: now,
+  });
+  const dashboard = await getDashboard(database, { ...dashboardOptions, canReadOrders: true });
+  const counts = await getAdminOrderQuickViewCounts(database, {
+    actor: { id: "test-admin", shopId: "shop-main", role: "ADMIN" }, shop: { id: "shop-main" },
+  });
+  expect(dashboard.attentionCount).toBe(1);
+  expect(dashboard.attention).toMatchObject([{ orderId: "pending-identity", code: "IDENTITY_REVIEW" }]);
+  expect(counts).toMatchObject({ TRIAGE: dashboard.attentionCount, IDENTITY_REVIEW: 1 });
 });

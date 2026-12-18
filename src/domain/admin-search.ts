@@ -1,6 +1,6 @@
 import { and, asc, count, desc, eq, gte, gt, isNotNull, like, lt, lte, or, inArray, sql } from "drizzle-orm";
 import type { Database } from "@/db/client";
-import { auditEntries, orderPayments, orders, products, reviews, shops, users, userPermissions } from "@/db/schema";
+import { auditEntries, orderCustomerIdentityReviews, orderPayments, orders, products, reviews, shops, users, userPermissions } from "@/db/schema";
 import { env } from "@/lib/env";
 import { todayInTimezone } from "@/lib/format";
 import type { AdminListQuery } from "@/lib/admin-list-query";
@@ -126,13 +126,20 @@ export async function searchManagerOrders(database: Database, query: AdminListQu
     }
   }
   const ids = rows.map((row) => row.id);
-  const payments = ids.length ? await database.select().from(orderPayments).where(and(eq(orderPayments.shopId, shopId), inArray(orderPayments.orderId, ids))) : [];
+  const [payments, identityReviews] = ids.length ? await Promise.all([
+    database.select().from(orderPayments).where(and(eq(orderPayments.shopId, shopId), inArray(orderPayments.orderId, ids))),
+    database.select({ orderId: orderCustomerIdentityReviews.orderId }).from(orderCustomerIdentityReviews).where(and(
+      eq(orderCustomerIdentityReviews.shopId, shopId), inArray(orderCustomerIdentityReviews.orderId, ids),
+      eq(orderCustomerIdentityReviews.status, "PENDING"),
+    )),
+  ]) : [[], []];
+  const pendingIdentity = new Set(identityReviews.map((review) => review.orderId));
   const paid = new Map<string, number>();
   for (const payment of payments) if (payment.kind === "PAYMENT") paid.set(payment.orderId, (paid.get(payment.orderId) ?? 0) + payment.amountCents);
   const items = rows.map((order) => {
     const paidCents = paid.get(order.id) ?? 0;
     const outstandingCents = order.finalTotalCents === null ? null : Math.max(0, order.finalTotalCents - paidCents);
-    return { ...order, paidCents, outstandingCents, paymentStatus: outstandingCents === null ? "PENDING_FEE" : outstandingCents > 0 ? "UNPAID" : "PAID" };
+    return { ...order, pendingIdentityReview: pendingIdentity.has(order.id), paidCents, outstandingCents, paymentStatus: outstandingCents === null ? "PENDING_FEE" : outstandingCents > 0 ? "UNPAID" : "PAID" };
   });
   return paged(items, total, query);
 }

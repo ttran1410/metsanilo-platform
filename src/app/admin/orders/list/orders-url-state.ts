@@ -1,4 +1,4 @@
-export type OrdersView = "TRIAGE" | "ALL" | "TODAY" | "NEEDS_CONFIRMATION" | "PICKUP_TODAY" | "DELIVERY_TODAY" | "UNPAID" | "ARCHIVED";
+export type OrdersView = "TRIAGE" | "IDENTITY_REVIEW" | "ALL" | "TODAY" | "NEEDS_CONFIRMATION" | "PICKUP_TODAY" | "DELIVERY_TODAY" | "UNPAID" | "ARCHIVED";
 export type WorkspaceMode = "TABLE" | "KANBAN" | "TERMINAL";
 export type DatePreset = "TODAY" | "TOMORROW" | "YESTERDAY" | "THIS_WEEK" | "LAST_WEEK" | "LAST_7_DAYS" | "ALL" | "CUSTOM";
 export type ArchiveScope = "ACTIVE_ONLY" | "ARCHIVED_ONLY" | "ALL";
@@ -17,7 +17,7 @@ export type OrdersUrlState = {
   entry: EntryTypeFilter;
 };
 
-const views = new Set<OrdersView>(["TRIAGE", "ALL", "TODAY", "NEEDS_CONFIRMATION", "PICKUP_TODAY", "DELIVERY_TODAY", "UNPAID", "ARCHIVED"]);
+const views = new Set<OrdersView>(["TRIAGE", "IDENTITY_REVIEW", "ALL", "TODAY", "NEEDS_CONFIRMATION", "PICKUP_TODAY", "DELIVERY_TODAY", "UNPAID", "ARCHIVED"]);
 const presets = new Set<DatePreset>(["TODAY", "TOMORROW", "YESTERDAY", "THIS_WEEK", "LAST_WEEK", "LAST_7_DAYS", "ALL", "CUSTOM"]);
 const entries = new Set<EntryTypeFilter>(["ALL", "LIVE_ONLY", "HISTORICAL_ONLY"]);
 

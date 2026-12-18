@@ -11,6 +11,9 @@ import { canOpenOrderDetailModal } from "../detail/order-detail-capabilities";
 import { useOrderDeleteActionController } from "../actions/use-order-delete-action-controller";
 import { useOrderDetailActionController, type OrderDetailActionCommand } from "../actions/use-order-detail-action-controller";
 
+import { CustomerProfilePicker } from "../../customers/customer-profile-picker";
+import type { CustomerRow } from "../../customers/types/customer-row";
+
 type Snapshot = { address?: string; nameEn?: string; instructionsEn?: string };
 
 type Detail = {
@@ -39,6 +42,7 @@ type Detail = {
     pickupLocationSnapshotJson: string | null;
     deliveryOriginSnapshotJson: string | null;
   };
+  identityReview?: { reason: string; candidateIdsJson: string };
   notes: Array<{ id: string; body: string; actor: string; createdAt: string }>;
   payments: Array<{ id: string; amountCents: number; method: string; kind: string; recordedAt: string }>;
   audit: Array<{ id: string; action: string; actor: string; createdAt: string; detailsJson: string }>;
@@ -94,11 +98,39 @@ function formatSourceLabel(source?: string) {
   }
 }
 
-export function OrderDetailView({ initial, initialNotice = "", capabilities }: { initial: Detail; initialNotice?: string; capabilities: OrderDetailCapabilities }) {
+export function OrderDetailView({ initial, initialNotice = "", capabilities, canResolveIdentity = false }: { initial: Detail; initialNotice?: string; capabilities: OrderDetailCapabilities; canResolveIdentity?: boolean }) {
   const { canUpdate, canTransition, canRecordPayment, canDelete } = capabilities;
   const router = useRouter();
   const [detail, setDetail] = useState(initial);
   const [message, setMessage] = useState(initialNotice);
+  const [identityCustomer, setIdentityCustomer] = useState<CustomerRow | null>(null);
+  const [identityReason, setIdentityReason] = useState("");
+  const [identityBusy, setIdentityBusy] = useState(false);
+
+  async function resolveIdentity(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!identityCustomer) return;
+    setIdentityBusy(true);
+    try {
+      const response = await fetch(`/api/admin/orders/${detail.order.id}/customer-identity`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ customerId: identityCustomer.id, expectedVersion: detail.order.version, reason: identityReason }),
+      });
+      const body = await response.json();
+      if (!response.ok) {
+        setMessage(body.message ?? "Could not resolve customer identity.");
+        return;
+      }
+      setDetail((current) => ({ ...current, identityReview: undefined, order: { ...current.order, version: body.data.version } }));
+      setMessage("Customer identity resolved.");
+    } catch {
+      setMessage("Could not resolve customer identity.");
+    } finally {
+      setIdentityBusy(false);
+    }
+  }
+
   const [, setCopied] = useState<string | null>(null);
   const [pendingCancel, setPendingCancel] = useState(false);
   const [pendingDelete, setPendingDelete] = useState(false);
@@ -228,7 +260,8 @@ export function OrderDetailView({ initial, initialNotice = "", capabilities }: {
   function getPrimaryNextAction() {
     switch (detail.order.status) {
       case "NEW":
-        return { label: "Confirm Order ✓", target: "CONFIRMED" };
+        // Confirmation needs a resolved customer; the identity review panel offers the next step.
+        return detail.identityReview ? null : { label: "Confirm Order ✓", target: "CONFIRMED" };
       case "CONFIRMED":
         return { label: "Start Picking 🧺", target: "PICKING" };
       case "PICKING":
@@ -249,6 +282,20 @@ export function OrderDetailView({ initial, initialNotice = "", capabilities }: {
 
   return (
     <div className="order-detail-workspace flex flex-col gap-4 pb-24 md:pb-6">
+      {detail.identityReview && <section className="card space-y-3 p-4">
+        <h2>Customer identity review</h2>
+        <p>Resolve the customer link before confirming this order.</p>
+        {canResolveIdentity && <form className="space-y-3" onSubmit={(event) => void resolveIdentity(event)}>
+          <CustomerProfilePicker onSelect={setIdentityCustomer} />
+          {identityCustomer && <p>Selected profile {identityCustomer.name}</p>}
+          <label className="field">
+            <span>Resolution reason</span>
+            <input required maxLength={500} value={identityReason} onChange={(event) => setIdentityReason(event.target.value)} />
+          </label>
+          <button type="submit" className="btn" disabled={!identityCustomer || !identityReason.trim() || identityBusy}>Link customer profile</button>
+        </form>}
+      </section>}
+
       {/* TIER 1: ORDER HERO HEADER & LIFECYCLE STEPPER */}
       <header className="card admin-order-hero flex flex-col gap-3 p-4 md:p-5">
         <div className="flex flex-wrap items-start justify-between gap-3 border-b border-line pb-3">

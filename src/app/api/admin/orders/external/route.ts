@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { createAdminExternalOrder } from "@/domain/admin-order-operations-actions";
 import { fromZodError } from "@/domain/errors";
-import { executeAdminRoute, parseJson } from "../../module";
+import { assertAdminPermission, executeAdminRoute, parseJson } from "../../module";
 
 export const runtime = "nodejs";
 const command = z.object({
@@ -10,6 +10,10 @@ const command = z.object({
   quantity: z.number().int().min(1).max(100),
   fulfillmentDate: z.string(),
   fulfillmentMethod: z.enum(["PICKUP", "DELIVERY"]),
+  customerId: z.string().min(1).optional(),
+  expectedCustomerVersion: z.number().int().positive().optional(),
+  profileSaveIntent: z.enum(["SAVE", "ORDER_ONLY"]).optional(),
+  locale: z.enum(["fi", "en"]).optional(),
   customerName: z.string(),
   mobile: z.string().optional(),
   email: z.string().optional(),
@@ -32,6 +36,9 @@ export async function POST(request: Request) {
       const parsed = command.safeParse(await parseJson<unknown>(incoming));
       if (!parsed.success) throw fromZodError(parsed.error, "Invalid external order payload");
       return parsed.data;
+    },
+    authorize: async (input, { context }) => {
+      if (input.profileSaveIntent === "SAVE") await assertAdminPermission(context, "customers.write");
     },
     run: async (input, { database, context }) =>
       createAdminExternalOrder(database, { actor: context.actor, shop: { id: context.shop.shopId } }, input),

@@ -132,3 +132,19 @@ Do not edit `__drizzle_migrations` manually to make a failed deployment look suc
 - `src/lib/env.ts`
 - `node_modules/drizzle-orm/libsql/migrator.js`
 - Turso CLI 1.0.32 command help
+
+### Customer identity review migration
+
+Audit duplicate groups by shop and normalized phone, email, and Facebook
+identifier against an approved snapshot or a disposable copy. Report counts
+without printing identifier values. Migration 0046 leaves existing groups and
+profiles in place. It adds uniqueness to the new identity key table, with no
+unique index or deduplication against existing customer rows. Existing duplicate
+matches enter order identity review when encountered. Existing default address,
+fulfillment preference, and language fields start unset.
+
+Treat saved addresses, hashed identity keys, and identity review references as
+customer data in backup access and retention. When validating a restore on a
+disposable copy, check that anonymization clears both saved defaults and
+identity claims and removes the customer from review candidates. Preserve order
+snapshots under the order retention rules.

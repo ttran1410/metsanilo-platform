@@ -24,6 +24,7 @@ export async function GET(request: Request) {
             source: adminQueryParam(request, "source"),
             from: adminQueryParam(request, "from"),
             to: adminQueryParam(request, "to"),
+            identityReview: adminQueryParam(request, "identityReview") === "true",
             triage: adminQueryParam(request, "triage") === "true",
             unpaid: adminQueryParam(request, "unpaid") === "true",
           },

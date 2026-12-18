@@ -11,5 +11,6 @@ export default async function OrderDetailPage({ params, searchParams }: { params
   if (!(await hasAdminPermission(request, "orders.read"))) return <AdminRouteFrame><main className="shell py-10"><p className="card" role="alert">You do not have access to order details.</p></main></AdminRouteFrame>;
   const initialMessage = (await searchParams)?.updated === "1" ? "Order updated successfully." : "";
   const capabilities = await resolveOrderDetailCapabilities((permission) => hasAdminPermission(request, permission));
-  return <AdminRouteFrame><main className="shell admin-profile-page py-6"><OrderDetailQueryLoader orderId={id} initialNotice={initialMessage} capabilities={capabilities} /></main></AdminRouteFrame>;
+  const canResolveIdentity = await hasAdminPermission(request, "customers.identity.resolve");
+  return <AdminRouteFrame><main className="shell admin-profile-page py-6"><OrderDetailQueryLoader orderId={id} initialNotice={initialMessage} capabilities={capabilities} canResolveIdentity={canResolveIdentity} /></main></AdminRouteFrame>;
 }

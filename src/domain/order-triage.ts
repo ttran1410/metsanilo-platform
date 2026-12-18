@@ -9,6 +9,7 @@ export type OrderTriageInput = {
   postalCode?: string | null;
   city?: string | null;
   deliveryFeeCents?: number | null;
+  pendingIdentityReview?: boolean;
   paymentStatus?: string | null;
 };
 
@@ -43,6 +44,9 @@ export function getOrderTriageReasons(order: OrderTriageInput, now = new Date())
   const ageMinutes = Math.floor((now.getTime() - new Date(order.createdAt).getTime()) / 60_000);
   const isOpen = !CLOSED.has(order.status);
 
+  if (isOpen && order.pendingIdentityReview) {
+    reasons.push({ code: "IDENTITY_REVIEW", label: "Customer identity review", severity: "attention", score: 90 });
+  }
   if (order.status === "NEW" && ageMinutes >= TRIAGE_NEW_MINUTES) {
     reasons.push({ code: "OVERDUE_NEW", label: `Waiting ${ageMinutes} min`, severity: "urgent", score: 120 + ageMinutes });
   }

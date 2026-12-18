@@ -3,11 +3,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 import { migrate } from "drizzle-orm/libsql/migrator";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { PATCH } from "@/app/api/admin/customers/[id]/route";
 import { POST as resolveCustomerIdentity } from "@/app/api/admin/customers/[id]/identity/route";
 import { createDatabaseConnection, resetDatabaseForTests, type Database } from "@/db/client";
-import { auditEntries, customers, orders, packages, products, shops, userPermissions } from "@/db/schema";
+import { auditEntries, customers, orderCustomerIdentityReviews, orders, reviews, packages, products, shops, userPermissions } from "@/db/schema";
 import { mergeCustomers } from "@/domain/customers";
 import { resetEnvForTests } from "@/lib/env";
 import { provisionAuthenticatedTestUser } from "./auth-fixture";
@@ -276,20 +276,37 @@ describe("admin customer merge contract", () => {
     await insertCustomer("customer-duplicate", "Duplicate customer", "shop-main", "Duplicate note");
     await insertOrder("order-duplicate", "customer-duplicate");
 
-    const response = await patchCustomer("customer-primary", { action: "merge", duplicateId: "customer-duplicate", reason: "Verified duplicate" });
+    await insertOrder("order-pending", "customer-duplicate");
+    await database.update(orders).set({ customerId: null }).where(eq(orders.id, "order-pending"));
+    await database.insert(orderCustomerIdentityReviews).values({
+      id: "merge-pending-identity", shopId: "shop-main", orderId: "order-pending",
+      reason: "AMBIGUOUS_IDENTIFIERS", candidateIdsJson: '["customer-primary","customer-duplicate"]',
+      createdAt: new Date().toISOString(),
+    });
+    await database.insert(reviews).values(["APPROVED", "PENDING"].map((status, index) => ({
+      id: `merge-review-${index}`, shopId: "shop-main", customerId: "customer-duplicate",
+      orderId: "order-duplicate", displayName: "Reviewer", rating: 5, originalText: "Review text",
+      status: status as "APPROVED" | "PENDING", sellerReplyText: "Thank you",
+      verifiedBuyer: true, verificationType: "DIGITAL_ORDER" as const,
+      createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
+    })));
+    const originalReviews = await database.select().from(reviews);
+    const response = await patchCustomer("customer-primary", { action: "merge", duplicateId: "customer-duplicate", reason: "Verified duplicate", primaryVersion: 1, duplicateVersion: 1 });
 
     expect(response.status).toBe(200);
     expect(await response.json()).toMatchObject({ data: { id: "customer-primary", notes: "Primary note\n---\nMerged Note: Duplicate note" } });
     expect(await database.query.customers.findFirst({ where: eq(customers.id, "customer-primary") })).toMatchObject({ notes: "Primary note\n---\nMerged Note: Duplicate note" });
     expect(await database.query.customers.findFirst({ where: eq(customers.id, "customer-duplicate") })).toBeUndefined();
     expect(await database.query.orders.findFirst({ where: eq(orders.id, "order-duplicate") })).toMatchObject({ customerId: "customer-primary" });
+    expect(await database.select().from(reviews)).toEqual(originalReviews.map((review) => ({ ...review, customerId: "customer-primary" })));
+    expect((await database.select().from(orderCustomerIdentityReviews))[0].candidateIdsJson).toBe('["customer-primary"]');
     expect(await database.select().from(auditEntries)).toMatchObject([{
       shopId: "shop-main",
       actor: "admin@example.test",
       action: "customer.merged",
       entityType: "customer",
       entityId: "customer-primary",
-      detailsJson: JSON.stringify({ primaryId: "customer-primary", mergedDuplicateId: "customer-duplicate", mergedDuplicateName: "Duplicate customer", reason: "Verified duplicate" }),
+      detailsJson: JSON.stringify({ primaryId: "customer-primary", mergedDuplicateId: "customer-duplicate", profilePrecedence: "PRIMARY", reviewedFields: [], retainedConsentStatus: "NOT_CONSENTED", retainedProfileFields: [], reason: "Verified duplicate" }),
     }]);
   });
 
@@ -303,7 +320,7 @@ describe("admin customer merge contract", () => {
 
     const response = await resolveIdentity("identity-merge-primary", {
       action: "MERGE",
-      duplicateId: "identity-merge-duplicate",
+      duplicateId: "identity-merge-duplicate", primaryVersion: 1, duplicateVersion: 1,
       reason: "Verified matching contact",
     });
 
@@ -346,8 +363,8 @@ describe("admin customer merge contract", () => {
     await insertCustomer("identity-path-duplicate", "Identity path duplicate", "shop-main", null, "+358401234567");
 
     const responses = [
-      await patchCustomer("write-path-primary", { action: "merge", duplicateId: "write-path-duplicate", reason: "Reviewed contact match" }, identityOnlyCookie),
-      await resolveIdentity("identity-path-primary", { action: "MERGE", duplicateId: "identity-path-duplicate", reason: "Reviewed contact match" }, identityOnlyCookie),
+      await patchCustomer("write-path-primary", { action: "merge", duplicateId: "write-path-duplicate", reason: "Reviewed contact match", primaryVersion: 1, duplicateVersion: 1 }, identityOnlyCookie),
+      await resolveIdentity("identity-path-primary", { action: "MERGE", duplicateId: "identity-path-duplicate", reason: "Reviewed contact match", primaryVersion: 1, duplicateVersion: 1 }, identityOnlyCookie),
     ];
 
     expect(responses.map((response) => response.status)).toEqual([200, 200]);
@@ -386,5 +403,188 @@ describe("admin customer merge contract", () => {
 
     expect(await database.query.customers.findFirst({ where: eq(customers.id, "customer-blank-reason-duplicate") })).toBeDefined();
     expect(await database.select().from(auditEntries)).toHaveLength(0);
+  });
+});
+it("requires consent permission for both creation and editing", async () => {
+  const staff = await provisionStaffWithPermissionOverrides("profile-editor", {
+    "customers.write": true, "customers.consent.write": false,
+  });
+  const { POST: createCustomer } = await import("@/app/api/admin/customers/route");
+  const deniedCreate = await createCustomer(new Request("http://localhost/api/admin/customers", {
+    method: "POST",
+    headers: { cookie: staff, "content-type": "application/json" },
+    body: JSON.stringify({ name: "Consent check", email: "consent@example.test", marketingConsent: true }),
+  }));
+  expect(deniedCreate.status).toBe(403);
+  await insertCustomer("consent-check", "Consent check", "shop-main", null, "+358401234567");
+  const deniedEdit = await patchCustomer("consent-check", { expectedVersion: 1, marketingConsent: true, expectedConsentVersion: 1 }, staff);
+  expect(deniedEdit.status).toBe(403);
+  expect((await patchCustomer("consent-check", { name: "Renamed customer", expectedVersion: 1 }, staff)).status).toBe(200);
+});
+
+it("requires customer write permission for explicit default saving from an order", async () => {
+  const staff = await provisionStaffWithPermissionOverrides("order-only-editor", {
+    "orders.create": true, "customers.write": false,
+  });
+  const { POST: createOrder } = await import("@/app/api/admin/orders/external/route");
+  const input = {
+    productId: "unknown", packageId: "unknown", quantity: 1, fulfillmentDate: "2099-08-13",
+    fulfillmentMethod: "PICKUP", customerName: "Permission check", email: "consent@example.test",
+    status: "NEW", source: "PHONE", idempotencyKey: "profile-write-check",
+  };
+  function request(profileSaveIntent: string) {
+    return createOrder(new Request("http://localhost/api/admin/orders/external", {
+      method: "POST", headers: { cookie: staff, "content-type": "application/json" },
+      body: JSON.stringify({ ...input, profileSaveIntent }),
+    }));
+  }
+  expect((await request("SAVE")).status).toBe(403);
+  expect((await request("ORDER_ONLY")).status).not.toBe(403);
+});
+
+it("rejects a merge after either reviewed customer profile changes", async () => {
+  await insertCustomer("stale-merge-primary", "Primary customer");
+  await insertCustomer("stale-merge-duplicate", "Duplicate customer", "shop-main", null, "+358401234568");
+  expect((await patchCustomer("stale-merge-duplicate", { name: "Edited duplicate", expectedVersion: 1 })).status).toBe(200);
+  const response = await patchCustomer("stale-merge-primary", {
+    action: "merge", duplicateId: "stale-merge-duplicate", reason: "Verified duplicate",
+    primaryVersion: 1, duplicateVersion: 1,
+  });
+  expect(response.status).toBe(409);
+  expect(await response.json()).toMatchObject({ code: "STALE_VERSION" });
+  const missing = await patchCustomer("stale-merge-primary", { action: "merge", duplicateId: "stale-merge-duplicate", reason: "Verified duplicate", primaryVersion: 1 });
+  expect(missing.status).toBe(422);
+  expect(await missing.json()).toMatchObject({ code: "VALIDATION_ERROR" });
+  expect(await database.query.customers.findFirst({ where: eq(customers.id, "stale-merge-duplicate") })).toBeDefined();
+});
+
+it("accepts a partial customer address and offers duplicate recovery only to staff who can read customers", async () => {
+  const { POST: createCustomer } = await import("@/app/api/admin/customers/route");
+  const writeOnly = await provisionStaffWithPermissionOverrides("no-customer-read", {
+    "customers.write": true, "customers.read": false,
+  });
+  const body = { name: "Customer with partial address", email: "partial@example.test", city: "Pori" };
+  function request(requestCookie: string) {
+    return createCustomer(new Request("http://localhost/api/admin/customers", {
+      method: "POST",
+      headers: { cookie: requestCookie, "content-type": "application/json" },
+      body: JSON.stringify(body),
+    }));
+  }
+  const created = await request(cookie);
+  expect(created.status).toBe(200);
+  const { data: customer } = await created.json();
+  expect(customer).toMatchObject({ city: "Pori", streetAddress: null, postalCode: null });
+  const duplicate = await request(cookie);
+  expect(duplicate.status).toBe(409);
+  expect(await duplicate.json()).toMatchObject({ code: "CUSTOMER_ALREADY_EXISTS", detail: { customerId: customer.id } });
+  const restricted = await request(writeOnly);
+  expect(restricted.status).toBe(409);
+  const restrictedBody = await restricted.json();
+  expect(restrictedBody.code).toBe("CUSTOMER_ALREADY_EXISTS");
+  expect(restrictedBody).not.toHaveProperty("detail");
+});
+
+it("versions notes and profile edits atomically without copying note text into audits", async () => {
+  await insertCustomer("notes-concurrency", "Customer", "shop-main", "Original private note", "+358401234567");
+  const saved = await patchCustomer("notes-concurrency", { action: "notes", notes: "Sensitive new note", expectedVersion: 1 });
+  expect(saved.status).toBe(200);
+  expect(await saved.json()).toMatchObject({ data: { version: 2, notes: "Sensitive new note" } });
+  expect((await patchCustomer("notes-concurrency", { name: "Stale profile", notes: "Old form", expectedVersion: 1 })).status).toBe(409);
+  expect((await patchCustomer("notes-concurrency", { action: "notes", notes: "Stale note", expectedVersion: 1 })).status).toBe(409);
+  expect((await patchCustomer("notes-concurrency", { action: "notes", notes: "Missing version" })).status).toBe(422);
+  const audit = await database.select().from(auditEntries);
+  expect(audit).toHaveLength(1);
+  expect(JSON.parse(audit[0].detailsJson!)).toEqual({ changedFields: ["notes"] });
+  expect(audit[0]).toMatchObject({ actor: "admin@example.test", entityId: "notes-concurrency" });
+});
+
+it("audits only the profile fields whose stored values changed", async () => {
+  await insertCustomer("audit-diff", "Customer", "shop-main", null, "+358401234567");
+  await database.update(customers).set({ streetAddress: "Kauppatie 1", postalCode: "28100", city: "Pori", preferredFulfillmentMethod: "DELIVERY", preferredLanguage: "fi" }).where(eq(customers.id, "audit-diff"));
+  const unchangedDefaults = { streetAddress: "Kauppatie 1", postalCode: "28100", city: "Pori", preferredFulfillmentMethod: "DELIVERY", preferredLanguage: "fi" };
+  expect((await patchCustomer("audit-diff", { ...unchangedDefaults, name: "Renamed customer", expectedVersion: 1 })).status).toBe(200);
+  expect((await patchCustomer("audit-diff", { ...unchangedDefaults, city: "Ulvila", preferredLanguage: "en", expectedVersion: 2 })).status).toBe(200);
+  const audit = await database.select().from(auditEntries);
+  expect(audit).toHaveLength(2);
+  expect(audit.map((entry) => JSON.parse(entry.detailsJson!))).toEqual(expect.arrayContaining([
+    { changedFields: ["name"] },
+    { changedFields: ["city", "preferredLanguage"] },
+  ]));
+});
+
+it("rolls back a note and its version if auditing fails", async () => {
+  await insertCustomer("notes-rollback", "Customer", "shop-main", "Original", "+358401234567");
+  await database.run(sql`CREATE TRIGGER reject_customer_audit BEFORE INSERT ON audit_entries
+    WHEN NEW.action = 'customer.updated' BEGIN SELECT RAISE(ABORT, 'audit unavailable'); END`);
+  expect((await patchCustomer("notes-rollback", { action: "notes", notes: "Replacement", expectedVersion: 1 })).status).toBe(500);
+  expect(await database.query.customers.findFirst({ where: eq(customers.id, "notes-rollback") })).toMatchObject({ notes: "Original", version: 1 });
+});
+
+it("lets identity resolvers record a historical order against a chosen conflicting profile", async () => {
+  const { POST: createHistorical } = await import("@/app/api/admin/orders/historical/route");
+  await insertCustomer("hist-phone", "Phone owner", "shop-main", null, "+358401234567");
+  await insertCustomer("hist-email", "Email owner", "shop-main");
+  await database.update(customers).set({ email: "owner@example.test" }).where(eq(customers.id, "hist-email"));
+  await insertCustomer("hist-other", "Unrelated profile", "shop-main", null, "+358409999999");
+  const staff = await provisionStaffWithPermissionOverrides("hist-staff", { "customers.identity.resolve": false });
+  const before = await database.select().from(customers);
+  function record(requestCookie: string, customerId?: string, contact: { mobile?: string; email?: string } = { mobile: "+358401234567", email: "owner@example.test" }) {
+    return createHistorical(new Request("http://localhost/api/admin/orders/historical", {
+      method: "POST",
+      headers: { cookie: requestCookie, "content-type": "application/json" },
+      body: JSON.stringify({
+        productId: "product-main", packageId: "package-main", quantity: 1, fulfillmentDate: "2099-08-01", fulfillmentMethod: "PICKUP",
+        customerId, customerName: "Paper record", ...contact,
+        completedStatus: "PICKED_UP", completedAt: "2099-08-01T10:00:00.000Z", source: "PHONE", reason: "Paper ledger, phone confirmed",
+      }),
+    }));
+  }
+
+  const refusals = [
+    () => record(cookie),
+    () => record(staff, "hist-phone"),
+    () => record(cookie, "hist-other"),
+    () => record(cookie, "hist-other", { email: "owner@example.test" }),
+    () => record(staff, "hist-other", { email: "owner@example.test" }),
+  ];
+  const messages: string[] = [];
+  for (const attempt of refusals) {
+    const refused = await attempt();
+    expect(refused.status).toBe(409);
+    const body = await refused.json();
+    expect(body).toMatchObject({ code: "CUSTOMER_IDENTITY_AMBIGUOUS" });
+    messages.push(body.message);
+  }
+  expect(messages[0]).toMatch(/Choose the matching customer profile/);
+  expect(messages[1]).toMatch(/requires identity-resolution permission/);
+  expect(messages[2]).toMatch(/chosen profile doesn't match these details/);
+  expect(messages[3]).toMatch(/chosen profile doesn't match these details/);
+  expect(messages[4]).toMatch(/chosen profile doesn't match these details/);
+  expect(await database.select().from(orders)).toHaveLength(0);
+
+  // A known phone with an email the profile doesn't have on file: the sole candidate can be chosen.
+  await database.update(customers).set({ email: "phone.owner@example.test" }).where(eq(customers.id, "hist-phone"));
+  const newEmail = { mobile: "+358401234567", email: "new.address@example.test" };
+  expect((await record(cookie, undefined, newEmail)).status).toBe(409);
+  const sole = await record(cookie, "hist-phone", newEmail);
+  expect(sole.status).toBe(201);
+  const { data: soleOrder } = await sole.json();
+  expect(soleOrder).toMatchObject({ customerId: "hist-phone", email: "new.address@example.test" });
+  const soleAudit = await database.select().from(auditEntries).where(eq(auditEntries.entityId, soleOrder.id));
+  expect(JSON.parse(soleAudit[0].detailsJson!)).toMatchObject({ identityResolution: { customerId: "hist-phone", candidateIds: ["hist-phone"] } });
+  await database.delete(auditEntries);
+  await database.delete(orders);
+  await database.update(customers).set({ email: null }).where(eq(customers.id, "hist-phone"));
+
+  const recorded = await record(cookie, "hist-phone");
+  expect(recorded.status).toBe(201);
+  const { data: order } = await recorded.json();
+  expect(order).toMatchObject({ customerId: "hist-phone", mobile: "+358401234567", email: "owner@example.test" });
+  expect(await database.select().from(customers)).toEqual(before);
+  const audit = await database.select().from(auditEntries).where(eq(auditEntries.entityId, order.id));
+  expect(JSON.parse(audit[0].detailsJson!)).toMatchObject({
+    reason: "Paper ledger, phone confirmed",
+    identityResolution: { customerId: "hist-phone", candidateIds: expect.arrayContaining(["hist-phone", "hist-email"]) },
   });
 });

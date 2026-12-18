@@ -1,3 +1,4 @@
+import { customerProfileSchema } from "../profile-schema";
 import { z } from "zod";
 import { assertAdminPermission, executeAdminRoute, parseJson } from "../../module";
 import { getAdminCustomerProfile } from "@/domain/admin-customer-actions";
@@ -6,7 +7,7 @@ import { DomainError } from "@/domain/errors";
 
 export const runtime = "nodejs";
 
-const updateSchema = z.object({
+const updateSchema = customerProfileSchema.extend({
   action: z.enum(["update", "notes", "merge"]).optional().default("update"),
   name: z.string().min(2).max(120).optional(),
   mobile: z.string().max(40).optional().nullable().or(z.literal("")),
@@ -18,7 +19,12 @@ const updateSchema = z.object({
     .optional(),
   facebookProfile: z.string().max(255).optional().nullable().or(z.literal("")),
   notes: z.string().max(2000).optional().nullable(),
+  expectedVersion: z.number().int().positive().optional(),
+  expectedConsentVersion: z.number().int().positive().optional(),
   marketingConsent: z.boolean().optional(),
+  confirmProfilePrecedence: z.boolean().optional(),
+    primaryVersion: z.number().int().positive().optional(),
+    duplicateVersion: z.number().int().positive().optional(),
   duplicateId: z.string().optional(),
   reason: z.string().trim().optional(),
 });
@@ -41,6 +47,9 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
     parse: async (incoming) => {
       const { id } = await context.params;
       const parsed = updateSchema.superRefine((input, validation) => {
+        if (input.action !== "merge" && input.expectedVersion === undefined) {
+          validation.addIssue({ code: "custom", path: ["expectedVersion"], message: "A customer profile version is required" });
+        }
         if (input.action === "merge" && input.duplicateId === id) {
           validation.addIssue({ code: "custom", path: ["duplicateId"], message: "A customer cannot be merged into itself" });
         }
@@ -51,7 +60,12 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
       if (!parsed.success) throw new DomainError("VALIDATION_ERROR", "Invalid customer payload", 422);
       return parsed.data;
     },
-    authorize: async (input, { context: adminContext }) => assertAdminPermission(adminContext, input.action === "merge" ? "customers.identity.resolve" : "customers.write"),
+    authorize: async (input, { context }) => {
+      await assertAdminPermission(context, input.action === "merge" ? "customers.identity.resolve" : "customers.write");
+      if (input.action === "update" && input.marketingConsent !== undefined) {
+        await assertAdminPermission(context, "customers.consent.write");
+      }
+    },
     run: async (input, { database, context: execContext }) => {
       const { id } = await context.params;
       const actionContext = { actor: execContext.actor, shop: { id: execContext.shop.shopId } };
@@ -60,30 +74,14 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
         if (!input.duplicateId) {
           throw new DomainError("VALIDATION_ERROR", "duplicateId is required to merge customers", 422);
         }
-        return executeAdminCustomerCommand(database, actionContext, { action: "merge", id, duplicateId: input.duplicateId, reason: input.reason! });
+        return executeAdminCustomerCommand(database, actionContext, { action: "merge", id, duplicateId: input.duplicateId, reason: input.reason!, confirmProfilePrecedence: input.confirmProfilePrecedence, primaryVersion: input.primaryVersion, duplicateVersion: input.duplicateVersion });
       }
 
       if (input.action === "notes") {
-        return executeAdminCustomerCommand(database, actionContext, { action: "notes", id, values: { notes: input.notes } });
+        return executeAdminCustomerCommand(database, actionContext, { action: "notes", id, values: { notes: input.notes, expectedVersion: input.expectedVersion } });
       }
 
-      const updatedCustomer = await executeAdminCustomerCommand(database, actionContext, {
-        action: "update",
-        id,
-        values: {
-          name: input.name,
-          mobile: input.mobile,
-          email: input.email,
-          facebookProfile: input.facebookProfile,
-          notes: input.notes,
-        },
-      });
-
-      if (input.marketingConsent !== undefined) {
-        await executeAdminCustomerCommand(database, actionContext, { action: "notes", id, values: { marketingConsent: input.marketingConsent } });
-      }
-
-      return updatedCustomer;
+      return executeAdminCustomerCommand(database, actionContext, { action: "update", id, values: input });
     },
   });
 }

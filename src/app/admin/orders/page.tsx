@@ -11,7 +11,7 @@ export default async function OrdersPage({ searchParams }: { searchParams?: Prom
   if (!allowed) return <AdminRouteFrame><main className="shell py-10"><p className="card" role="alert">You do not have access to orders.</p></main></AdminRouteFrame>;
   const query = await searchParams;
   const requestedView = query?.view?.toUpperCase();
-  const validViews = new Set<OrdersView>(["TRIAGE", "ALL", "TODAY", "NEEDS_CONFIRMATION", "PICKUP_TODAY", "DELIVERY_TODAY", "UNPAID", "ARCHIVED"]);
+  const validViews = new Set<OrdersView>(["TRIAGE", "IDENTITY_REVIEW", "ALL", "TODAY", "NEEDS_CONFIRMATION", "PICKUP_TODAY", "DELIVERY_TODAY", "UNPAID", "ARCHIVED"]);
   const initialView = validViews.has(requestedView as OrdersView) ? requestedView as OrdersView : undefined;
   return (
     <AdminRouteFrame>

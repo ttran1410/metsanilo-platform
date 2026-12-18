@@ -63,7 +63,7 @@ export function EditReviewModal({
       return setErrorMsg("Original Feedback Text must be at least 10 characters.");
     }
     if (verifiedBuyer && !orderId.trim()) {
-      return setErrorMsg("Order Reference, Phone, Facebook Profile, or Email proof is required when marking as Verified Buyer.");
+      return setErrorMsg("An order reference, phone, or email that matches an order is required when marking as Verified Buyer.");
     }
     if (identityChanged && consentNote.trim().length < 2) {
       return setErrorMsg("Record a consent note when changing the publication identity or reviewer name.");
@@ -202,7 +202,7 @@ export function EditReviewModal({
 
           <label className="field">
             <span>
-              Order Ref / Facebook / Phone
+              Order Ref / Phone / Email
             </span>
             <input
               type="text"
@@ -210,7 +210,7 @@ export function EditReviewModal({
               value={orderId}
               onChange={(e) => setOrderId(e.target.value)}
               className="text-xs"
-              placeholder="e.g. H-A1B2C, 0401234567, fb/username"
+              placeholder="e.g. H-A1B2C, +358401234567, name@example.fi"
             />
           </label>
         </div>

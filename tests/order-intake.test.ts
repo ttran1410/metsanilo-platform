@@ -1,11 +1,13 @@
+import { anonymizeCustomer, updateCustomer } from "@/domain/customers";
+import { resolveOrderCustomerIdentity } from "@/domain/order-customer-identity-review";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
 import { migrate } from "drizzle-orm/libsql/migrator";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { createDatabaseConnection, type Database } from "@/db/client";
-import { auditEntries, availability, customers, harvestSeasons, notifications, orders, outboxJobs, packages, products, shops } from "@/db/schema";
+import { auditEntries, availability, customerIdentityKeys, customers, harvestSeasons, notifications, orderCustomerIdentityReviews, orderPayments, orders, outboxJobs, packages, products, shops } from "@/db/schema";
 import { createExternalOrder, createHistoricalOrder } from "@/domain/operations";
 import { submitOrder } from "@/domain/orders";
 import { intakeOrderCore } from "@/domain/order-intake";
@@ -587,5 +589,276 @@ describe("order intake transaction core & policies", () => {
     expect(historical.historicalEntry).toBe(true);
     const availAfter = (await database.query.availability.findFirst({ where: eq(availability.id, "avail-1") }))!;
     expect(availAfter.reservedMl).toBe(availBefore.reservedMl);
+  });
+});
+
+it("queues conflicting public identifiers without creating or changing a customer", async () => {
+  const submitted = defaultPickupInput("identity-conflict");
+  const now = new Date().toISOString();
+  await database.insert(customers).values([
+    { id: "phone-owner", shopId: submitted.shopId, name: "Phone owner", mobile: submitted.mobile, createdAt: now, updatedAt: now },
+    { id: "email-owner", shopId: submitted.shopId, name: "Email owner", email: submitted.email, createdAt: now, updatedAt: now },
+  ]);
+  const input = { ...submitted, channel: "PUBLIC" as const, marketingConsent: true };
+  const result = await intakeOrderCore(database, input);
+  expect(result.order).toMatchObject({ customerId: null, mobile: submitted.mobile, email: submitted.email });
+  expect(result.receipt).not.toHaveProperty("customerId");
+  expect(await intakeOrderCore(database, input)).toEqual(result);
+  expect(await database.select().from(customers)).toHaveLength(2);
+  const [review] = await database.select().from(orderCustomerIdentityReviews);
+  expect(review).toMatchObject({ status: "PENDING", orderId: result.order.id });
+  expect(JSON.parse(review.candidateIdsJson)).toEqual(["email-owner", "phone-owner"]);
+
+  await resolveOrderCustomerIdentity(database, { actor: defaultActor, shop: { id: submitted.shopId } }, {
+    orderId: result.order.id, customerId: "phone-owner", expectedVersion: result.order.version, reason: "Confirmed with customer",
+  });
+  const [linked] = await database.select().from(orders);
+  expect(linked).toMatchObject({ customerId: "phone-owner", customerName: submitted.customerName, email: submitted.email });
+  expect((await database.select().from(orderCustomerIdentityReviews))[0].status).toBe("RESOLVED");
+});
+
+it("returns committed defaults and consent, and rejects stale consent changes", async () => {
+  const { order } = await intakeOrderCore(database, { ...defaultPickupInput("profile-round-trip"), channel: "PUBLIC" });
+  const customerId = order.customerId!;
+  const initial = await database.query.customers.findFirst({ where: eq(customers.id, customerId) });
+  const edited = await updateCustomer(database, customerId, {
+    streetAddress: "Example 1", postalCode: "28100", city: "Pori", preferredFulfillmentMethod: "DELIVERY",
+    preferredLanguage: "en", marketingConsent: true, expectedVersion: initial!.version, expectedConsentVersion: initial!.consentVersion,
+  });
+  expect(edited).toMatchObject({ streetAddress: "Example 1", postalCode: "28100", city: "Pori", preferredFulfillmentMethod: "DELIVERY", preferredLanguage: "en", marketingConsent: true });
+  const unchanged = await updateCustomer(database, customerId, { expectedVersion: edited.version, marketingConsent: true, expectedConsentVersion: edited.consentVersion });
+  expect(unchanged.consentVersion).toBe(edited.consentVersion);
+  expect(unchanged.marketingConsentAt).toBe(edited.marketingConsentAt);
+  await expect(updateCustomer(database, customerId, {
+    expectedVersion: unchanged.version, marketingConsent: false, expectedConsentVersion: initial!.consentVersion,
+  })).rejects.toMatchObject({ code: "STALE_CONSENT" });
+  const cleared = await updateCustomer(database, customerId, { streetAddress: null, expectedVersion: unchanged.version });
+  expect(cleared.streetAddress).toBeNull();
+  expect(cleared.city).toBe("Pori");
+  expect(await database.query.orders.findFirst({ where: eq(orders.id, order.id) })).toEqual(order);
+});
+
+it("keeps ambiguous manual work pending and rejects ambiguous historical linkage", async () => {
+  const submitted = defaultPickupInput("staff-conflict");
+  const now = new Date().toISOString();
+  await database.insert(customers).values([
+    { id: "phone-owner", shopId: submitted.shopId, name: "Phone owner", mobile: submitted.mobile, createdAt: now, updatedAt: now },
+    { id: "email-owner", shopId: submitted.shopId, name: "Email owner", email: submitted.email, createdAt: now, updatedAt: now },
+  ]);
+  const pending = await createExternalOrder(database, { ...submitted, actor: defaultActor, source: "PHONE", status: "NEW" });
+  expect(pending.customerId).toBeNull();
+  expect(await database.select().from(orderCustomerIdentityReviews)).toHaveLength(1);
+  await expect(createHistoricalOrder(database, {
+    ...submitted, source: "PHONE", completedStatus: "PICKED_UP", completedAt: now, reason: "Historical record",
+  })).rejects.toMatchObject({ code: "CUSTOMER_IDENTITY_AMBIGUOUS" });
+  expect(await database.select().from(orders)).toHaveLength(1);
+  expect(await database.select().from(customers)).toHaveLength(2);
+  const { getAdminOrderQuickViewCounts, getAdminOrders } = await import("@/domain/admin-order-actions");
+  const { transitionOrder } = await import("@/domain/orders");
+  const context = { actor: defaultActor, shop: { id: submitted.shopId } };
+  expect(await getAdminOrderQuickViewCounts(database, context)).toMatchObject({ IDENTITY_REVIEW: 1, TRIAGE: 1 });
+  expect(await getAdminOrders(database, context, {
+    list: { pageSize: 10, page: 1, offset: 0, q: "" }, filters: { identityReview: true, archived: false },
+  })).toMatchObject({ items: [{ id: pending.id, pendingIdentityReview: true }] });
+  await expect(resolveOrderCustomerIdentity(database, context, {
+    orderId: pending.id, customerId: "phone-owner", expectedVersion: pending.version + 1, reason: "Verified contact",
+  })).rejects.toMatchObject({ code: "STALE_VERSION" });
+  await transitionOrder(database, { orderId: pending.id, expectedVersion: pending.version, status: "CANCELLED", reason: "Unresolved customer identity" });
+  expect((await database.query.availability.findFirst({ where: eq(availability.id, "avail-1") }))?.reservedMl).toBe(0);
+  expect(await getAdminOrderQuickViewCounts(database, context)).toMatchObject({ IDENTITY_REVIEW: 0 });
+
+});
+
+it("rolls back a consent and address edit when its audit cannot be saved", async () => {
+  const { order } = await intakeOrderCore(database, { ...defaultPickupInput("audit-failure"), channel: "PUBLIC" });
+  const customerId = order.customerId!;
+  const before = await database.query.customers.findFirst({ where: eq(customers.id, customerId) });
+  await database.run(sql`CREATE TRIGGER reject_consent_audit BEFORE INSERT ON audit_entries
+    WHEN NEW.action = 'customer.marketing_consent_updated' BEGIN SELECT RAISE(ABORT, 'audit unavailable'); END`);
+  await expect(updateCustomer(database, customerId, {
+    streetAddress: "Example 1", expectedVersion: before!.version, marketingConsent: true, expectedConsentVersion: before!.consentVersion,
+  })).rejects.toThrow();
+  expect(await database.query.customers.findFirst({ where: eq(customers.id, customerId) })).toEqual(before);
+});
+
+it("links simultaneous public submissions with different idempotency keys to one profile", async () => {
+  const { shopId, ...input } = defaultPickupInput("simultaneous-order-a");
+  expect(shopId).toBe("shop-main");
+  const submissions = [input, { ...input, idempotencyKey: "simultaneous-order-b" }];
+  const results = await Promise.allSettled(submissions.map((submission) => submitOrder(database, submission)));
+  expect(results.some((result) => result.status === "fulfilled")).toBe(true);
+  for (const [index, result] of results.entries()) {
+    if (result.status === "rejected") {
+      expect(result.reason).toMatchObject({ code: "CAPACITY_CHANGED" });
+      await submitOrder(database, submissions[index]);
+    }
+  }
+  const customerRows = await database.select().from(customers);
+  const orderRows = await database.select().from(orders);
+  expect(customerRows).toHaveLength(1);
+  expect(orderRows).toHaveLength(2);
+  expect(orderRows.every((order) => order.customerId === customerRows[0].id)).toBe(true);
+});
+
+it("does not grant consent or fill defaults for a matched anonymous checkout", async () => {
+  const submitted = defaultPickupInput("matched-public-checkout");
+  const now = new Date().toISOString();
+  await database.insert(customers).values({
+    id: "public-match", shopId: submitted.shopId, name: "Saved customer", mobile: submitted.mobile,
+    createdAt: now, updatedAt: now,
+  });
+  const order = await intakeOrderCore(database, { ...submitted, channel: "PUBLIC", marketingConsent: true });
+  expect(order.order.customerId).toBe("public-match");
+  expect(await database.query.customers.findFirst({ where: eq(customers.id, "public-match") })).toMatchObject({
+    email: null, preferredLanguage: null, preferredFulfillmentMethod: null,
+    marketingConsent: false, consentVersion: 1,
+  });
+});
+
+it("does not combine a partial saved address with an order-specific address", async () => {
+  const { resolveCustomerIdentity } = await import("@/domain/customer-identity");
+  const now = new Date().toISOString();
+  await database.insert(customers).values({
+    id: "partial-address", shopId: "shop-main", name: "Saved customer", mobile: "+358401234567",
+    city: "Pori", createdAt: now, updatedAt: now,
+  });
+  const input = {
+    shopId: "shop-main", name: "Saved customer", mobile: "+358401234567",
+    profile: { streetAddress: "Order Street 1", postalCode: "28400", city: "Ulvila" },
+  };
+  await database.transaction((tx) => resolveCustomerIdentity(tx, input));
+  expect(await database.query.customers.findFirst({ where: eq(customers.id, "partial-address") })).toMatchObject({
+    streetAddress: null, postalCode: null, city: "Pori",
+  });
+  await database.transaction((tx) => resolveCustomerIdentity(tx, { ...input, profileSaveIntent: "SAVE", expectedVersion: 1 }));
+  expect(await database.query.customers.findFirst({ where: eq(customers.id, "partial-address") })).toMatchObject(input.profile);
+});
+
+it("links staff and historical orders without changing the existing profile unless staff can write it", async () => {
+  const submitted = defaultPickupInput("staff-profile-read-only");
+  const now = new Date().toISOString();
+  await database.insert(customers).values({
+    id: "profile-read-only", shopId: submitted.shopId, name: "Saved customer", mobile: submitted.mobile,
+    createdAt: now, updatedAt: now,
+  });
+  const original = await database.query.customers.findFirst({ where: eq(customers.id, "profile-read-only") });
+  const staffOrder = await createExternalOrder(database, { ...submitted, actor: defaultActor, source: "PHONE", status: "NEW" });
+  expect(staffOrder).toMatchObject({ customerId: original!.id, email: submitted.email });
+  const historical = await createHistoricalOrder(database, {
+    ...submitted, source: "PHONE", completedStatus: "PICKED_UP", completedAt: now, reason: "Historical record",
+  });
+  expect(historical).toMatchObject({ customerId: original!.id, email: submitted.email });
+  expect(await database.query.customers.findFirst({ where: eq(customers.id, original!.id) })).toEqual(original);
+
+  await createExternalOrder(database, {
+    ...submitted, idempotencyKey: "staff-profile-enrichment", actor: defaultActor, source: "PHONE",
+    status: "NEW", allowCustomerProfileWrite: true,
+  });
+  expect(await database.query.customers.findFirst({ where: eq(customers.id, original!.id) })).toMatchObject({ email: submitted.email });
+});
+
+it("rejects a partial explicit replacement of the saved address", async () => {
+  const { resolveCustomerIdentity } = await import("@/domain/customer-identity");
+  const now = new Date().toISOString();
+  await database.insert(customers).values({
+    id: "complete-address", shopId: "shop-main", name: "Saved customer", mobile: "+358401234567",
+    streetAddress: "Old Street 1", postalCode: "28100", city: "Pori", createdAt: now, updatedAt: now,
+  });
+  await expect(database.transaction((tx) => resolveCustomerIdentity(tx, {
+    shopId: "shop-main", name: "Saved customer", mobile: "+358401234567",
+    profile: { streetAddress: "New Street 2", city: "Ulvila" }, profileSaveIntent: "SAVE", expectedVersion: 1,
+  }))).rejects.toMatchObject({ code: "VALIDATION_ERROR" });
+  expect(await database.query.customers.findFirst({ where: eq(customers.id, "complete-address") })).toMatchObject({
+    streetAddress: "Old Street 1", postalCode: "28100", city: "Pori", version: 1,
+  });
+});
+
+it("keeps a shared weak Facebook name out of unique claims and strong identity matching", async () => {
+  const { createCustomer } = await import("@/domain/customers");
+  const sharedName = "Shared Facebook Name";
+  const first = await createCustomer(database, { name: "First customer", mobile: "+358401234567", facebookProfile: sharedName });
+  const second = await createCustomer(database, { name: "Second customer", mobile: "+358401234568", facebookProfile: sharedName });
+  const result = await intakeOrderCore(database, {
+    ...defaultPickupInput("shared-facebook-name"), channel: "PUBLIC", mobile: second.mobile!, facebookProfile: sharedName,
+  });
+  expect(result.order.customerId).toBe(second.id);
+  expect(first.id).not.toBe(second.id);
+  expect(await database.select().from(customerIdentityKeys).where(eq(customerIdentityKeys.identifierType, "FACEBOOK"))).toEqual([]);
+});
+
+it("rejects manual and historical selection of an anonymized profile and creates a fresh profile for a new order", async () => {
+  const submitted = defaultPickupInput("anonymized-customer-selection");
+  const original = await intakeOrderCore(database, { ...submitted, channel: "PUBLIC" });
+  const customerId = original.order.customerId!;
+  await anonymizeCustomer(database, customerId, "privacy-operator");
+  await expect(createExternalOrder(database, {
+    ...submitted, idempotencyKey: "manual-anonymous-selection", customerId, actor: defaultActor, source: "PHONE",
+    status: "NEW", allowCustomerProfileWrite: true,
+  })).rejects.toMatchObject({ code: "NOT_FOUND" });
+  await expect(createHistoricalOrder(database, {
+    ...submitted, customerId, source: "PHONE", completedStatus: "PICKED_UP", completedAt: new Date().toISOString(),
+    reason: "Historical record",
+  })).rejects.toMatchObject({ code: "NOT_FOUND" });
+  const repeat = await intakeOrderCore(database, { ...submitted, idempotencyKey: "new-profile-after-anonymization", channel: "PUBLIC" });
+  expect(repeat.order.customerId).toBeTruthy();
+  expect(repeat.order.customerId).not.toBe(customerId);
+  expect(await database.query.customers.findFirst({ where: eq(customers.id, customerId) })).toMatchObject({
+    email: null, name: "Anonymized customer",
+  });
+});
+
+it("attributes historical customer, order and payment activity to the authenticated operator", async () => {
+  const { createAdminHistoricalOrder } = await import("@/domain/admin-order-operations-actions");
+  const submitted = defaultPickupInput("historical-attribution");
+  const created = await createAdminHistoricalOrder(database, { actor: defaultActor, shop: { id: submitted.shopId } }, {
+    ...submitted, source: "PHONE", completedStatus: "PICKED_UP", completedAt: new Date().toISOString(),
+    reason: "Verified historical record", paymentAmountCents: 500,
+  });
+  expect(created.pickupConfirmedBy).toBe(defaultActor.email);
+  const audit = await database.select().from(auditEntries);
+  expect(audit).toEqual(expect.arrayContaining([
+    expect.objectContaining({ action: "customer.created", actor: defaultActor.email, entityId: created.customerId }),
+    expect.objectContaining({ action: "order.historical_created", actor: defaultActor.email, entityId: created.id }),
+  ]));
+  expect(await database.select().from(orderPayments)).toMatchObject([{ actor: defaultActor.email, orderId: created.id }]);
+});
+
+it("allows only one operator to resolve a pending identity review at the same order version", async () => {
+  const submitted = defaultPickupInput("concurrent-identity-resolution");
+  const now = new Date().toISOString();
+  await database.insert(customers).values([
+    { id: "phone-owner", shopId: submitted.shopId, name: "Phone owner", mobile: submitted.mobile, createdAt: now, updatedAt: now },
+    { id: "email-owner", shopId: submitted.shopId, name: "Email owner", email: submitted.email, createdAt: now, updatedAt: now },
+  ]);
+  const { order } = await intakeOrderCore(database, { ...submitted, channel: "PUBLIC" });
+  const results = await Promise.allSettled(["phone-owner", "email-owner"].map((customerId, index) =>
+    resolveOrderCustomerIdentity(database, {
+      actor: { ...defaultActor, id: `operator-${index}` }, shop: { id: submitted.shopId },
+    }, { orderId: order.id, customerId, expectedVersion: order.version, reason: "Verified customer" }),
+  ));
+  expect(results.filter((result) => result.status === "fulfilled")).toHaveLength(1);
+  const rejected = results.find((result) => result.status === "rejected");
+  expect(rejected).toMatchObject({ reason: { status: 409 } });
+  expect(await database.query.orders.findFirst({ where: eq(orders.id, order.id) })).toMatchObject({
+    customerId: expect.any(String), version: order.version + 1, email: submitted.email,
+  });
+  expect(await database.select().from(auditEntries).where(eq(auditEntries.action, "order.customer_identity_resolved"))).toHaveLength(1);
+});
+
+it("requires fresh confirmation when a selected customer changes before an explicit profile save", async () => {
+  const submitted = defaultPickupInput("stale-selected-profile");
+  const now = new Date().toISOString();
+  await database.insert(customers).values({
+    id: "selected-profile", shopId: submitted.shopId, name: "Saved customer", mobile: submitted.mobile,
+    createdAt: now, updatedAt: now,
+  });
+  await updateCustomer(database, "selected-profile", { name: "Edited by another operator", expectedVersion: 1 });
+  await expect(createExternalOrder(database, {
+    ...submitted, customerId: "selected-profile", expectedCustomerVersion: 1, profileSaveIntent: "SAVE",
+    allowCustomerProfileWrite: true, locale: "en", source: "PHONE", actor: defaultActor, status: "NEW",
+  })).rejects.toMatchObject({ code: "STALE_VERSION" });
+  expect(await database.select().from(orders)).toHaveLength(0);
+  expect(await database.query.customers.findFirst({ where: eq(customers.id, "selected-profile") })).toMatchObject({
+    name: "Edited by another operator", preferredLanguage: null,
   });
 });

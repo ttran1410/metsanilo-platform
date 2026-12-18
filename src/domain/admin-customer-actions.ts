@@ -26,67 +26,45 @@ export async function getAdminRetentionEligibleCustomers(database: Database, con
 
 export type AdminCustomerCommand =
   | { action: "update"; id: string; values: AdminCustomerUpdateInput }
-  | { action: "notes"; id: string; values: AdminCustomerNotesAndConsentInput }
-  | { action: "merge"; id: string; duplicateId: string; reason: string };
+  | { action: "notes"; id: string; values: AdminCustomerNotesInput }
+  | { action: "merge"; id: string; duplicateId: string; reason: string; confirmProfilePrecedence?: boolean; primaryVersion?: number; duplicateVersion?: number };
 
 export async function executeAdminCustomerCommand(database: Database, context: AdminActionContext, command: AdminCustomerCommand) {
   assertAdminActionContext(context);
   if (command.action === "update") return updateAdminCustomer(database, context, command.id, command.values);
-  if (command.action === "notes") return updateAdminCustomerNotesAndConsent(database, context, command.id, command.values);
-  return mergeAdminCustomers(database, context, command.id, command.duplicateId, command.reason);
+  if (command.action === "notes") return updateAdminCustomerNotes(database, context, command.id, command.values);
+  return mergeAdminCustomers(database, context, command.id, command.duplicateId, command.reason, command);
 }
 
 export type AdminCustomerCreateInput = Parameters<typeof createCustomer>[1];
-export async function createAdminCustomer(database: Database, context: AdminActionContext, input: AdminCustomerCreateInput) { actorName(context); return createCustomer(database, input); }
+export async function createAdminCustomer(database: Database, context: AdminActionContext, input: AdminCustomerCreateInput) { return createCustomer(database, input, actorName(context)); }
 export type AdminCustomerUpdateInput = Parameters<typeof updateCustomer>[2];
 export async function updateAdminCustomer(database: Database, context: AdminActionContext, id: string, input: AdminCustomerUpdateInput) { return updateCustomer(database, id, input, actorName(context)); }
 export async function anonymizeAdminCustomer(database: Database, context: AdminActionContext, id: string) { return anonymizeCustomer(database, id, actorName(context)); }
-export async function mergeAdminCustomers(database: Database, context: AdminActionContext, id: string, duplicateId: string, reason: string) { return mergeCustomers(database, id, duplicateId, actorName(context), reason); }
+export async function mergeAdminCustomers(database: Database, context: AdminActionContext, id: string, duplicateId: string, reason: string, options?: Parameters<typeof mergeCustomers>[5]) { return mergeCustomers(database, id, duplicateId, actorName(context), reason, options); }
 export type AdminCustomerConfirmationInput = Omit<Parameters<typeof confirmCustomerContact>[3], never>;
 export async function confirmAdminCustomerContact(database: Database, context: AdminActionContext, id: string, channel: Parameters<typeof confirmCustomerContact>[3], note?: string) { return confirmCustomerContact(database, id, actorName(context), channel, note); }
 export async function renewAdminCustomerContact(database: Database, context: AdminActionContext, id: string) { return renewCustomerContact(database, id, actorName(context)); }
 export async function setAdminCustomerRetentionHold(database: Database, context: AdminActionContext, id: string, until: string, reason: string) { return setCustomerRetentionHold(database, id, actorName(context), until, reason); }
 export async function clearAdminCustomerRetentionHold(database: Database, context: AdminActionContext, id: string) { return clearCustomerRetentionHold(database, id, actorName(context)); }
 
-export type AdminCustomerNotesAndConsentInput = {
+export type AdminCustomerNotesInput = {
+  expectedVersion?: number;
   notes?: string | null;
-  marketingConsent?: boolean;
 };
 
-export async function updateAdminCustomerNotesAndConsent(
+export async function updateAdminCustomerNotes(
   database: Database,
   context: AdminActionContext,
   id: string,
-  input: AdminCustomerNotesAndConsentInput,
+  input: AdminCustomerNotesInput,
 ) {
-  const actor = actorName(context);
-  const now = new Date().toISOString();
-  const values: Partial<typeof customers.$inferInsert> = {};
-  if (input.notes !== undefined) values.notes = input.notes?.trim() || null;
-  if (input.marketingConsent !== undefined) {
-    values.marketingConsent = input.marketingConsent;
-    values.marketingConsentStatus = input.marketingConsent ? "CONSENTED" : "REVOKED";
-    values.marketingConsentAt = now;
-    values.marketingConsentSource = "ADMIN";
-    values.marketingConsentUpdatedBy = actor;
-  }
-  values.updatedAt = now;
-  const [updated] = await database.update(customers)
-    .set(values)
-    .where(and(eq(customers.id, id), eq(customers.shopId, context.shop.id)))
-    .returning();
-  if (!updated) throw new DomainError("NOT_FOUND", "Customer not found", 404);
-
-  const actions = [];
-  if (input.notes !== undefined) actions.push({ action: "customer.notes_updated", details: { notes: input.notes?.trim() || null } });
-  if (input.marketingConsent !== undefined) actions.push({ action: "customer.marketing_consent_updated", details: { marketingConsent: input.marketingConsent, marketingConsentStatus: values.marketingConsentStatus } });
-  for (const entry of actions) {
-    await database.insert(auditEntries).values({ id: randomUUID(), shopId: context.shop.id, actor, action: entry.action, entityType: "customer", entityId: id, detailsJson: JSON.stringify(entry.details), createdAt: now });
-  }
-  return updated;
+  assertAdminActionContext(context);
+  return updateCustomer(database, id, input, actorName(context));
 }
 
-export type AdminCustomerIdentityInput = { id: string; action: "KEEP_SEPARATE" | "MERGE"; duplicateId?: string; reason: string };
+
+export type AdminCustomerIdentityInput = { id: string; action: "KEEP_SEPARATE" | "MERGE"; duplicateId?: string; reason: string; confirmProfilePrecedence?: boolean; primaryVersion?: number; duplicateVersion?: number };
 export async function resolveAdminCustomerIdentity(database: Database, context: AdminActionContext, input: AdminCustomerIdentityInput) {
   const actor = actorName(context);
   const reason = input.reason.trim();
@@ -100,6 +78,6 @@ export async function resolveAdminCustomerIdentity(database: Database, context: 
   }
 
   if (!input.duplicateId) throw new DomainError("VALIDATION_ERROR", "Choose the duplicate customer to merge", 422);
-  await mergeCustomers(database, input.id, input.duplicateId, actor, reason, { requireMatchingMobile: true });
+  await mergeCustomers(database, input.id, input.duplicateId, actor, reason, { requireMatchingMobile: true, confirmProfilePrecedence: input.confirmProfilePrecedence, primaryVersion: input.primaryVersion, duplicateVersion: input.duplicateVersion });
   return { resolved: true, action: input.action };
 }

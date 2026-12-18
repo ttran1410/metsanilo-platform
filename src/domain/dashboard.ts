@@ -1,3 +1,4 @@
+import { pendingOrderIdentityReview } from "./order-customer-identity-review";
 import { and, desc, eq, gte, inArray, isNull, lt, notInArray, or, sql } from "drizzle-orm";
 import type { Database } from "@/db/client";
 import { auditEntries, availability, orders, products } from "@/db/schema";
@@ -26,22 +27,22 @@ export async function getDashboard(database: Database, options: { actorId: strin
   const triagePredicate = and(eq(orders.archived, false), or(
     and(eq(orders.status, "NEW"), sql`unixepoch(${orders.createdAt}, 'subsec') <= ${cutoff}`),
     and(notInArray(orders.status, [...TRIAGE_CLOSED_STATUSES]), or(
-      lt(orders.fulfillmentDate, helsinkiDate(now)), deliveryIncomplete,
+      lt(orders.fulfillmentDate, helsinkiDate(now)), deliveryIncomplete, pendingOrderIdentityReview,
     )),
     inArray(orders.status, TRIAGE_EXCEPTION_STATUSES),
     and(inArray(orders.status, TRIAGE_PAYMENT_STATUSES), sql`${orders.finalTotalCents} > ${paymentSum}`),
   ));
   const [dailyRows, triageRows] = await Promise.all([
-    database.select({ order: orders, paidCents: paymentSum }).from(orders)
+    database.select({ order: orders, paidCents: paymentSum, pendingIdentityReview: pendingOrderIdentityReview.mapWith(Boolean) }).from(orders)
       .where(and(eq(orders.shopId, shopId), eq(orders.fulfillmentDate, date))),
-    database.select({ order: orders, paidCents: paymentSum }).from(orders)
+    database.select({ order: orders, paidCents: paymentSum, pendingIdentityReview: pendingOrderIdentityReview.mapWith(Boolean) }).from(orders)
       .where(and(eq(orders.shopId, shopId), triagePredicate)),
   ]);
-  const enrich = ({ order, paidCents }: (typeof dailyRows)[number]) => {
+  const enrich = ({ order, paidCents, pendingIdentityReview }: (typeof dailyRows)[number]) => {
     const finalCents = order.finalTotalCents ?? order.itemSubtotalCents ?? 0;
     const outstandingCents = Math.max(0, finalCents - paidCents);
     const paymentStatus = order.finalTotalCents === null ? "PENDING_FEE" : outstandingCents > 0 ? "UNPAID" : "PAID";
-    return { ...order, paidCents, finalCents, outstandingCents, paymentStatus };
+    return { ...order, pendingIdentityReview, paidCents, finalCents, outstandingCents, paymentStatus };
   };
   const todayRows = dailyRows.map(enrich);
   const triageCandidates = triageRows.map(enrich);
