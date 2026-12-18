@@ -31,7 +31,9 @@ const fixture: DashboardData = {
   activity: [],
 };
 
-const meta = { title: "Admin / Dashboard", component: AdminDashboard, parameters: { layout: "fullscreen" }, tags: ["autodocs"] } satisfies Meta<typeof AdminDashboard>;
+const capabilities = { canReadOrders: true, canReadAvailability: true, canReadReports: true, canReadNotifications: true };
+
+const meta = { title: "Admin / Dashboard", component: AdminDashboard, args: { capabilities }, parameters: { layout: "fullscreen" }, tags: ["autodocs"] } satisfies Meta<typeof AdminDashboard>;
 export default meta;
 type Story = StoryObj<typeof meta>;
 export const HarvestDay: Story = { args: { initialData: fixture } };
@@ -42,7 +44,7 @@ function OverviewStateDemo({ state }: { state: "loading" | "error" | "permission
   if (state === "loading") return <main className="admin-overview"><AdminLoadingState label="Loading today's operations..." /></main>;
   if (state === "error") return <main className="admin-overview"><div className="admin-overview-error" role="alert"><strong>Dashboard unavailable</strong><span>Dashboard data could not be loaded.</span><button className="btn btn-secondary" type="button">Try again</button></div></main>;
   if (state === "permission") return <main className="shell py-10"><AdminNotice tone="error" live>You do not have access to the dashboard.</AdminNotice></main>;
-  if (state === "mobile") return <div className="max-w-sm"><AdminDashboard initialData={fixture} /></div>;
+  if (state === "mobile") return <div className="max-w-sm"><AdminDashboard initialData={fixture} capabilities={capabilities} /></div>;
   return <main className="admin-page-shell p-6"><AdminPageHeader eyebrow="LIVE OPERATIONS" title="Overview feedback" description="Mutation feedback remains visible while the dashboard refreshes." />{notice && <AdminNotice tone="success" live>{notice}</AdminNotice>}<AdminEmptyState title="No overdue orders" description="The queue is clear for now." /><button type="button" className="btn" onClick={() => setNotice("Dashboard refreshed from the authoritative response.")}>Refresh overview</button></main>;
 }
 
