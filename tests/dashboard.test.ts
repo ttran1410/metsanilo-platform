@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { migrate } from "drizzle-orm/libsql/migrator";
 import { createDatabaseConnection, type Database } from "@/db/client";
-import { availability, products, shops } from "@/db/schema";
+import { availability, orderPayments, orders, packages, products, shops } from "@/db/schema";
 import { getDashboard } from "@/domain/dashboard";
 import { resetEnvForTests } from "@/lib/env";
 import { todayInTimezone } from "@/lib/format";
@@ -28,6 +28,20 @@ beforeEach(async () => {
 });
 afterEach(() => closeDatabase());
 afterAll(() => rmSync(directory, { recursive: true, force: true }));
+
+function order(id: string, values: Partial<typeof orders.$inferInsert> = {}): typeof orders.$inferInsert {
+  const now = new Date(Date.now() - 5 * 60_000).toISOString();
+  return { id, shopId: "shop-main", publicReference: id, idempotencyKey: `key-${id}`, productId: "product-1", packageId: "package-1", productNameFi: "Test", productNameEn: "Test", packageLabelFi: "1L", packageLabelEn: "1L", quantity: 1, volumeMl: 1000, itemSubtotalCents: 1000, finalTotalCents: 1000, fulfillmentDate: todayInTimezone("Europe/Helsinki"), fulfillmentMethod: "PICKUP", customerName: "Customer", mobile: "0400000000", locale: "fi", status: "CONFIRMED", createdAt: now, updatedAt: now, ...values };
+}
+
+async function addCatalog() {
+  await database.insert(products).values({ id: "product-1", shopId: "shop-main", code: "TEST", slug: "test", nameFi: "Test", nameEn: "Test", availableFrom: "2026-01-01", availableThrough: "2099-12-31" });
+  await database.insert(packages).values({ id: "package-1", shopId: "shop-main", productId: "product-1", labelFi: "1L", labelEn: "1L", volumeMl: 1000, priceCents: 1000 });
+}
+
+function payment(orderId: string, amountCents: number, kind: "PAYMENT" | "REFUND" = "PAYMENT") {
+  return { id: `${orderId}-${kind}-${amountCents}`, shopId: "shop-main", orderId, amountCents, kind, method: "CASH" as const, recordedAt: new Date().toISOString(), actor: "admin" };
+}
 
 function addDays(date: string, days: number) {
   const next = new Date(`${date}T12:00:00.000Z`);
@@ -59,5 +73,40 @@ describe("Dashboard capacity", () => {
       { date: addDays(today, 1), capacityLitres: 212, reservedLitres: 19.2 },
       { date: addDays(today, 2), capacityLitres: 214, reservedLitres: 19.4 },
     ]);
+  });
+});
+
+describe("Dashboard payments", () => {
+  it("sums each order's unpaid balance so an overpayment does not settle another order", async () => {
+    await addCatalog();
+    await database.insert(orders).values([
+      order("overpaid"),
+      order("unpaid"),
+      order("partly-paid"),
+      order("paid"),
+      order("unpaid-large", { itemSubtotalCents: 2500, finalTotalCents: 2500 }),
+      order("cancelled-unpaid", { status: "CANCELLED" }),
+    ]);
+    await database.insert(orderPayments).values([
+      payment("overpaid", 2000),
+      payment("partly-paid", 400),
+      payment("paid", 1000),
+      payment("paid", 300, "REFUND"),
+    ]);
+
+    const { financials } = await getDashboard(database, dashboardOptions);
+
+    // Balances: overpaid 0, unpaid 1,000, partly-paid 600, paid 0 (refunds are not netted from payments), unpaid-large 2,500.
+    expect(financials).toMatchObject({ grossBookedCents: 6500, collectedCents: 3400, outstandingCents: 4100 });
+  });
+
+  it("reports nothing due when every order is settled", async () => {
+    await addCatalog();
+    await database.insert(orders).values([order("paid-a"), order("paid-b")]);
+    await database.insert(orderPayments).values([payment("paid-a", 1000), payment("paid-b", 1000)]);
+
+    const { financials } = await getDashboard(database, dashboardOptions);
+
+    expect(financials).toMatchObject({ grossBookedCents: 2000, collectedCents: 2000, outstandingCents: 0 });
   });
 });
