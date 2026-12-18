@@ -9,8 +9,9 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ replace: vi.fn() }),
 }));
 vi.mock("@/app/admin/users/users-workspace", () => ({
-  UsersWorkspace: ({ initialUsers }: { initialUsers: { displayName: string }[] }) =>
-    createElement("aside", null, initialUsers.map((user) => user.displayName).join(", ")),
+  UsersWorkspace: ({ initialUsers, onRefreshUsers }: { initialUsers: { displayName: string }[]; onRefreshUsers: () => Promise<void> }) =>
+    createElement("aside", null, initialUsers.map((user) => user.displayName).join(", "),
+      createElement("button", { onClick: () => { window.setTimeout(() => { void onRefreshUsers(); }, 1000); } }, "Complete pending save")),
 }));
 
 import { UserQueryLoader } from "@/app/admin/users/list/query-loader";
@@ -23,7 +24,7 @@ function response(displayName: string) {
 describe("Users query recovery", () => {
   let container: HTMLDivElement;
   let root: Root;
-  let pending: { resolve: (response: Response) => void; reject: (error: unknown) => void }[];
+  let pending: { url: string; resolve: (response: Response) => void; reject: (error: unknown) => void }[];
   const props = { actorRole: "ADMIN" as const, canManageUsers: false, canAssignPermissions: false, canResetPasswords: false };
 
   beforeEach(() => {
@@ -33,7 +34,7 @@ describe("Users query recovery", () => {
     invalidateAdminQuery("users-list");
     pending = [];
     vi.spyOn(globalThis, "fetch").mockImplementation((path) => String(path).startsWith("/api/admin/users?")
-      ? new Promise<Response>((resolve, reject) => pending.push({ resolve, reject }))
+      ? new Promise<Response>((resolve, reject) => pending.push({ url: String(path), resolve, reject }))
       : Promise.resolve(new Response(JSON.stringify({ data: { sessions: [], audit: [] } }))));
     container = document.createElement("div");
     document.body.append(container);
@@ -87,5 +88,18 @@ describe("Users query recovery", () => {
     await act(async () => pending[0].resolve(response("Alpha Member")));
     expect(container.textContent).toContain("Unable to load users");
     expect(container.textContent).not.toContain("Alpha Member");
+  });
+
+  it("refreshes the current query when a save from an earlier query completes", async () => {
+    await load("q=Alpha");
+    await act(async () => pending[0].resolve(response("Alpha Member")));
+    await act(async () => container.querySelector("button")!.click());
+    await load("q=Beta");
+    await act(async () => pending[1].resolve(response("Beta Member")));
+    await act(async () => { await vi.advanceTimersByTimeAsync(700); });
+    expect(pending[2].url).toBe("/api/admin/users?q=Beta");
+    await act(async () => pending[2].resolve(response("Beta Updated")));
+    expect(container.querySelector("aside")?.textContent).toContain("Beta Updated");
+    expect(container.querySelector("aside")?.textContent).not.toContain("Alpha Member");
   });
 });

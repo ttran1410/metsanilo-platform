@@ -32,7 +32,9 @@ export function UserQueryLoader({ actorRole, actorId, canManageUsers, canAssignP
       if (request === requestRef.current) setLoading(false);
     }
   }, [queryString]);
+  const loadUsersRef = useRef(loadUsers);
   useEffect(() => {
+    loadUsersRef.current = loadUsers;
     const timer = window.setTimeout(() => { void loadUsers(); }, 300);
     return () => { window.clearTimeout(timer); requestRef.current += 1; };
   }, [loadUsers, retry]);
@@ -40,6 +42,6 @@ export function UserQueryLoader({ actorRole, actorId, canManageUsers, canAssignP
   return <div aria-busy={loading}>
     {error && <section className="shell py-4"><AdminNotice tone="error" live>{error} <button type="button" className="btn btn-secondary" disabled={loading} onClick={() => { invalidateAdminQuery("users-list"); setLoading(true); setRetry((value) => value + 1); }}>Retry</button></AdminNotice></section>}
     {loading && <section className="shell py-4"><AdminLoadingState label={initialUsers ? "Refreshing users…" : "Loading Users & Permissions Workspace…"} /></section>}
-    {initialUsers && <UsersWorkspace initialUsers={initialUsers} onRefreshUsers={async () => { invalidateAdminQuery("users-list"); await loadUsers(); }} actorRole={actorRole} actorId={actorId} canManageUsers={canManageUsers} canAssignPermissions={canAssignPermissions} canResetPasswords={canResetPasswords} />}
+    {initialUsers && <UsersWorkspace initialUsers={initialUsers} onRefreshUsers={async () => { invalidateAdminQuery("users-list"); await loadUsersRef.current(); }} actorRole={actorRole} actorId={actorId} canManageUsers={canManageUsers} canAssignPermissions={canAssignPermissions} canResetPasswords={canResetPasswords} />}
   </div>;
 }
