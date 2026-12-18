@@ -13,6 +13,7 @@ import { OperationsSettings } from "@/app/admin/settings/settings-workspace";
 
 const noPermissions = {
   canManageSettings: false,
+  canReadFulfillment: false,
   canManageFulfillment: false,
   canManageSources: false,
   canManageMedia: false,
@@ -39,12 +40,17 @@ describe("Settings workspace permissions", () => {
     expect(noMediaAccess).not.toContain("Drop an image or choose a file");
   });
 
-  it("uses fulfillment permission instead of general settings permission", () => {
-    const fulfillmentManager = renderSettings("fulfillment", { canManageFulfillment: true });
-    const generalSettingsManager = renderSettings("fulfillment", { canManageSettings: true });
+  it("uses fulfillment permissions instead of general settings permission", () => {
+    const fulfillmentManager = renderSettings("fulfillment", { canReadFulfillment: true, canManageFulfillment: true });
+    const fulfillmentReader = renderSettings("fulfillment", { canReadFulfillment: true, canManageSettings: true });
+    const manageWithoutRead = renderSettings("fulfillment", { canManageFulfillment: true });
 
     expect(fulfillmentManager).toContain("Add fulfilment location");
-    expect(generalSettingsManager).not.toContain("Add fulfilment location");
+    expect(fulfillmentManager).not.toContain("permission to view fulfilment locations");
+    expect(fulfillmentReader).not.toContain("Add fulfilment location");
+    expect(fulfillmentReader).not.toContain("permission to view fulfilment locations");
+    expect(manageWithoutRead).not.toContain("Add fulfilment location");
+    expect(manageWithoutRead).toContain("You do not have permission to view fulfilment locations.");
   });
 
   it("uses source permission instead of general settings permission", () => {

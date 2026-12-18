@@ -182,7 +182,7 @@ function ImageDropzone({
   );
 }
 
-export function OperationsSettings({ canManageSettings, canManageFulfillment, canManageSources, canManageMedia, canManageTheme }: { canManageSettings: boolean; canManageFulfillment: boolean; canManageSources: boolean; canManageMedia: boolean; canManageTheme: boolean }) {
+export function OperationsSettings({ canManageSettings, canReadFulfillment, canManageFulfillment, canManageSources, canManageMedia, canManageTheme }: { canManageSettings: boolean; canReadFulfillment: boolean; canManageFulfillment: boolean; canManageSources: boolean; canManageMedia: boolean; canManageTheme: boolean }) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const [activeSection, setActiveSection] = useState<Section>(() => parseSettingsUrlState(searchParams));
@@ -262,7 +262,7 @@ export function OperationsSettings({ canManageSettings, canManageFulfillment, ca
         if (!data) throw new Error("Order channels could not be loaded.");
         return data;
       }, setSources, setLoadErrors),
-      loadSettingsData("fulfillment", () => request("/api/admin/fulfillment-locations"), setLocations, setLoadErrors),
+      canReadFulfillment && loadSettingsData("fulfillment", () => request("/api/admin/fulfillment-locations"), setLocations, setLoadErrors),
       loadPageMedia("logo", setLogoMedia),
       loadPageMedia("favicon", setFaviconMedia),
       loadPageMedia("hero", setHeroMedia),
@@ -688,8 +688,11 @@ export function OperationsSettings({ canManageSettings, canManageFulfillment, ca
             </div>
 
             {loadError("fulfillment")}
+            {!canReadFulfillment && (
+              <AdminNotice tone="warning">You do not have permission to view fulfilment locations.</AdminNotice>
+            )}
 
-            <div className="flex flex-col gap-4">
+            {canReadFulfillment && <div className="flex flex-col gap-4">
               {locations.map((loc) => (
                 <form
                   key={loc.id}
@@ -797,9 +800,9 @@ export function OperationsSettings({ canManageSettings, canManageFulfillment, ca
                   </div>
                 </form>
               ))}
-            </div>
+            </div>}
 
-            {canManageFulfillment && (
+            {canReadFulfillment && canManageFulfillment && (
               <form className="rounded-xl border border-dashed border-line p-4 flex flex-col gap-3 mt-2" onSubmit={(e) => void addLocation(e)}>
                 <h4 className="font-bold text-xs text-ink uppercase tracking-wider"><Plus aria-hidden="true" /> Add fulfilment location</h4>
                 <div className="grid gap-2 md:grid-cols-4">
