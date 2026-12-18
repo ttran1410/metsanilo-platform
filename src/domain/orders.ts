@@ -3,7 +3,7 @@ import { and, asc, desc, eq, gte, inArray, isNull, lte, sql } from "drizzle-orm"
 import type { Database } from "@/db/client";
 import { auditEntries, availability, customers, fulfillmentLocations, orderNotes, orderCustomerIdentityReviews, orderPayments, orders, packages, products, shops } from "@/db/schema";
 import { env } from "@/lib/env";
-import { getLegalOrderTransitions, isClosedOrderStatus } from "./order-transitions";
+import { getLegalOrderTransitions, isCancelledOrderStatus, isClosedOrderStatus } from "./order-transitions";
 import { todayInTimezone } from "@/lib/format";
 import { DomainError } from "./errors";
 import { normalizeEmail, normalizeMobile, orderInputSchema, type OrderInput } from "./order-input";
@@ -478,7 +478,7 @@ export async function transitionOrder(
     if (input.status === "OUT_FOR_DELIVERY" && current.finalTotalCents === null) throw new DomainError("DELIVERY_FEE_PENDING", "Resolve the delivery fee before dispatch", 409);
 
     const now = nowIso();
-    const releaseCapacity = ["CUSTOMER_DECLINED", "CANCELLED", "CANCELLED_BY_CUSTOMER"].includes(input.status) && ["NEW", "CONFIRMED"].includes(current.status);
+    const releaseCapacity = isCancelledOrderStatus(input.status) && ["NEW", "CONFIRMED"].includes(current.status);
     const currentSeasonId = current.seasonId;
     const completedAt = ["PICKED_UP", "DELIVERED"].includes(input.status) ? now : current.completedAt;
     const changed = await tx

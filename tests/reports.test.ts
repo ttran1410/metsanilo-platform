@@ -1,5 +1,62 @@
-import { describe, expect, it } from "vitest";
-import { reportCsv } from "@/domain/reports";
+import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { migrate } from "drizzle-orm/libsql/migrator";
+import { createDatabaseConnection, type Database } from "@/db/client";
+import { orders, packages, products, shops } from "@/db/schema";
+import { getReport, reportCsv } from "@/domain/reports";
+import { ORDER_STATUSES } from "@/domain/order-transitions";
+import { resetEnvForTests } from "@/lib/env";
+
+const directory = mkdtempSync(join(tmpdir(), "metsanilo-reports-"));
+let database: Database;
+let closeDatabase = () => {};
+
+beforeEach(async () => {
+  const url = `file:${join(directory, `case-${Date.now()}-${Math.random().toString(36).slice(2)}.db`)}`;
+  process.env.TURSO_DATABASE_URL = url;
+  process.env.SHOP_ID = "shop-main";
+  resetEnvForTests();
+  const connection = createDatabaseConnection(url);
+  database = connection.database;
+  closeDatabase = connection.close;
+  await migrate(database, { migrationsFolder: join(process.cwd(), "drizzle") });
+  await database.insert(shops).values({ id: "shop-main", slug: "main", nameFi: "Test", nameEn: "Test", timezone: "Europe/Helsinki", active: true, pickupNameFi: "Nouto", pickupNameEn: "Pickup", pickupAddress: "Address", pickupInstructionsFi: "Ohje", pickupInstructionsEn: "Instruction", pickupTime: "20:00" });
+  await database.insert(products).values({ id: "product-1", shopId: "shop-main", code: "TEST", slug: "test", nameFi: "Testi", nameEn: "Test", availableFrom: "2026-01-01", availableThrough: "2026-12-31" });
+  await database.insert(packages).values({ id: "package-1", shopId: "shop-main", productId: "product-1", labelFi: "1L", labelEn: "1L", volumeMl: 1000, priceCents: 1000 });
+});
+
+afterEach(() => closeDatabase());
+afterAll(() => rmSync(directory, { recursive: true, force: true }));
+
+function order(id: string, values: Partial<typeof orders.$inferInsert> = {}): typeof orders.$inferInsert {
+  const now = "2026-08-01T08:00:00.000Z";
+  return { id, shopId: "shop-main", publicReference: id, idempotencyKey: `key-${id}`, productId: "product-1", packageId: "package-1", productNameFi: "Testi", productNameEn: "Test", packageLabelFi: "1L", packageLabelEn: "1L", quantity: 1, volumeMl: 1000, itemSubtotalCents: 1000, finalTotalCents: 1000, fulfillmentDate: "2026-08-03", fulfillmentMethod: "PICKUP", customerName: "Customer", mobile: "0400000000", locale: "fi", status: "NEW", createdAt: now, updatedAt: now, ...values };
+}
+
+const period = { from: "2026-08-01", to: "2026-08-07" };
+
+describe("sales report order outcomes", () => {
+  it("counts only cancellation statuses as cancelled orders", async () => {
+    await database.insert(orders).values(ORDER_STATUSES.map((status) => order(`order-${status}`, { status })));
+
+    const report = await getReport(database, period);
+
+    // Of the 13 lifecycle statuses, only staff cancellation, customer cancellation, and a declined order are cancellations.
+    expect(report.sales.cancelledOrders).toBe(3);
+    expect(report.sales.fulfilledOrders).toBe(2);
+  });
+
+  it("applies the outcome filter to cancelled orders", async () => {
+    await database.insert(orders).values([order("a", { status: "CANCELLED" }), order("b", { status: "CANCELLED_BY_CUSTOMER" }), order("c", { status: "NEW" })]);
+
+    const report = await getReport(database, { ...period, outcome: "CANCELLED_BY_CUSTOMER" });
+
+    expect(report.sales.cancelledOrders).toBe(1);
+  });
+});
+
 
 describe("report CSV export", () => {
   it("quotes cells and keeps capacity annotations separate from litres", () => {

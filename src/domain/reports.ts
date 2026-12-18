@@ -2,6 +2,7 @@ import { and, eq, gte, inArray, lte } from "drizzle-orm";
 import type { Database } from "@/db/client";
 import { availability, orderPayments, orders } from "@/db/schema";
 import { env } from "@/lib/env";
+import { isCancelledOrderStatus } from "./order-transitions";
 
 export const FULFILLED_STATUSES = ["PICKED_UP", "DELIVERED"] as const;
 export type ReportKey = "sales" | "capacity" | "payments" | "customers";
@@ -48,7 +49,7 @@ export async function getReport(database: Database, filters: ReportFilters) {
   const orderReferenceById = new Map(orderRows.map((row) => [row.id, row.publicReference]));
 
   const fulfilled = orderRows.filter((row) => isFulfilled(row.status) && (!filters.outcome || row.status === filters.outcome));
-  const cancelled = orderRows.filter((row) => !isFulfilled(row.status) && (!filters.outcome || row.status === filters.outcome));
+  const cancelled = orderRows.filter((row) => isCancelledOrderStatus(row.status) && (!filters.outcome || row.status === filters.outcome));
   const grouped = new Map<string, { date: string; orders: number; litres: number; salesCents: number; deliveryCents: number }>();
   for (const row of fulfilled) {
     const key = dateKey(row.fulfillmentDate, filters.groupBy);
