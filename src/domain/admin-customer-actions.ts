@@ -71,9 +71,11 @@ export async function resolveAdminCustomerIdentity(database: Database, context: 
   if (!reason) throw new DomainError("VALIDATION_ERROR", "A reason is required to resolve customer identity", 422);
   const now = new Date().toISOString();
   if (input.action === "KEEP_SEPARATE") {
-    const [updated] = await database.update(customers).set({ matchStatus: "ACTIVE", updatedAt: now }).where(and(eq(customers.id, input.id), eq(customers.shopId, context.shop.id))).returning();
-    if (!updated) throw new DomainError("NOT_FOUND", "Customer not found", 404);
-    await database.insert(auditEntries).values({ id: randomUUID(), shopId: context.shop.id, actor, action: "customer.identity_kept_separate", entityType: "customer", entityId: input.id, detailsJson: JSON.stringify({ duplicateId: input.duplicateId ?? null, reason }), createdAt: now });
+    await database.transaction(async (tx) => {
+      const [updated] = await tx.update(customers).set({ matchStatus: "ACTIVE", updatedAt: now }).where(and(eq(customers.id, input.id), eq(customers.shopId, context.shop.id))).returning();
+      if (!updated) throw new DomainError("NOT_FOUND", "Customer not found", 404);
+      await tx.insert(auditEntries).values({ id: randomUUID(), shopId: context.shop.id, actor, action: "customer.identity_kept_separate", entityType: "customer", entityId: input.id, detailsJson: JSON.stringify({ duplicateId: input.duplicateId ?? null, reason }), createdAt: now });
+    });
     return { resolved: true, action: input.action };
   }
 
