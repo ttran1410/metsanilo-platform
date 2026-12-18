@@ -82,6 +82,22 @@ describe("Users workspace query results", () => {
     expect(container.querySelector("input[name=displayName]")).toBeNull();
   });
 
+  it("disables privileged role assignments for delegated staff in both dialogs", async () => {
+    await act(async () => root.render(createElement(UsersWorkspace, {
+      actorRole: "STAFF", actorId: "delegate", usersPage: page([user("member", "Member")]),
+      canManageUsers: true, canAssignPermissions: false, canResetPasswords: false, onRefreshUsers: async () => {},
+    })));
+    const edit = [...container.querySelectorAll("button")].find((button) => button.textContent?.includes("Edit profile and role"))!;
+    await act(async () => edit.click());
+    expect(container.querySelector<HTMLOptionElement>("select[name=role] option[value=MANAGER]")?.disabled).toBe(true);
+    expect(container.querySelector<HTMLOptionElement>("select[name=role] option[value=STAFF]")?.disabled).toBe(false);
+    await act(async () => container.querySelector<HTMLButtonElement>("[aria-label='Close edit profile']")!.click());
+    const add = [...container.querySelectorAll("button")].find((button) => button.textContent?.includes("Add team member"))!;
+    await act(async () => add.click());
+    const manager = [...container.querySelectorAll("label")].find((label) => label.textContent?.includes("Manager (Operations Lead)"));
+    expect(manager?.querySelector("input")?.disabled).toBe(true);
+  });
+
   it("renders server pages once in both views, including username-only matches and the final page", async () => {
     const props = { canManageUsers: false, canAssignPermissions: false, canResetPasswords: false, onRefreshUsers: async () => {} };
     navigation.params = new URLSearchParams("q=username-only&page=2&pageSize=20");
