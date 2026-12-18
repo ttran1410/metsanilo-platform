@@ -24,6 +24,8 @@ import {
 } from "@/domain/reviews";
 import { moderateAdminReview } from "@/domain/admin-review-actions";
 import { PUT as putAdminReview } from "@/app/api/admin/reviews/route";
+import { GET as getReviewsVisibilityRoute, PUT as putReviewsVisibilityRoute } from "@/app/api/admin/reviews/visibility/route";
+import { readReviewsVisibility } from "@/app/admin/reviews/reviews-workspace";
 import { provisionAuthenticatedTestUser } from "./auth-fixture";
 
 const directory = mkdtempSync(join(tmpdir(), "metsanilo-review-test-"));
@@ -615,6 +617,21 @@ describe("Review Engine & Social Proof Trust System", () => {
     expect(response.status).toBe(404);
     expect(await database.query.reviews.findFirst({ where: eq(reviews.id, "rev-route") })).toEqual(before);
     expect(await database.select().from(auditEntries)).toHaveLength(0);
+    resetDatabaseForTests();
+  });
+
+  it("returns a visibility shape the reviews workspace reads after load and update", async () => {
+    resetDatabaseForTests();
+    const session = await provisionAuthenticatedTestUser(database, { id: "admin", shopId: "shop-main", role: "ADMIN", email: "admin@example.test", password: "Disposable-test-password-349!" });
+    const request = (method: "GET" | "PUT", body?: unknown) => new Request("http://localhost/api/admin/reviews/visibility", {
+      method,
+      headers: { cookie: session.headers.get("cookie")!, "content-type": "application/json" },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+
+    expect(readReviewsVisibility(await (await getReviewsVisibilityRoute(request("GET"))).json())).toBe(true);
+    expect(readReviewsVisibility(await (await putReviewsVisibilityRoute(request("PUT", { visible: false }))).json())).toBe(false);
+    expect(readReviewsVisibility(await (await getReviewsVisibilityRoute(request("GET"))).json())).toBe(false);
     resetDatabaseForTests();
   });
 

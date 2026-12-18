@@ -52,6 +52,12 @@ function maskContact(contact: string | null) {
   return compact.length > 7 ? `${compact.slice(0, 4)} ••• ${compact.slice(-4)}` : compact;
 }
 
+/** Reads `{ data: { visible } }` from GET/PUT /api/admin/reviews/visibility; null when the response has no answer. */
+export function readReviewsVisibility(body: unknown): boolean | null {
+  const visible = (body as { data?: { visible?: unknown } } | null)?.data?.visible;
+  return typeof visible === "boolean" ? visible : null;
+}
+
 export function ReviewsWorkspace({
   initial,
   loadInitialFromApi = false,
@@ -107,7 +113,8 @@ export function ReviewsWorkspace({
     }, 300);
     return () => { window.clearTimeout(timer); controller.abort(); };
   }, [activeTab, currentPage, loadInitialFromApi, pageSize, searchQuery]);
-  const [masterVisible, setMasterVisible] = useState(true);
+  // Unknown until the visibility API answers; staff without access never see a guessed state.
+  const [masterVisible, setMasterVisible] = useState<boolean | null>(null);
   const [showManualModal, setShowManualModal] = useState(false);
   const manualReviewDialogRef = useAdminDialogFocus(showManualModal, () => setShowManualModal(false));
   const [modalVerifiedChecked, setModalVerifiedChecked] = useState(true);
@@ -148,9 +155,7 @@ export function ReviewsWorkspace({
 
     fetch("/api/admin/reviews/visibility")
       .then((r) => (r.ok ? r.json() : null))
-      .then((d) => {
-        if (typeof d?.data === "boolean") setMasterVisible(d.data);
-      })
+      .then((body) => setMasterVisible(readReviewsVisibility(body)))
       .catch(() => {});
   }, []);
 
@@ -290,11 +295,11 @@ export function ReviewsWorkspace({
           description={`${pendingTriage.length} awaiting decision · Verify consent and publication identity before publishing.`}
         />
         <div className="reviews-page-actions">
-          <div className="reviews-storefront-state">
+          {masterVisible !== null && <div className="reviews-storefront-state">
             {masterVisible ? <Eye aria-hidden="true" /> : <EyeOff aria-hidden="true" />}
             <span>{masterVisible ? "Reviews visible" : "Reviews hidden"}</span>
             <Link href="/admin/settings" className="text-primary hover:underline">Settings</Link>
-          </div>
+          </div>}
           {canCreate && <button type="button" className="btn btn-secondary" onClick={() => setShowManualModal(true)}><Plus aria-hidden="true" />Import review</button>}
         </div>
       </div>
