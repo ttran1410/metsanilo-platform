@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
@@ -102,6 +102,8 @@ export function MasterAuditWorkspace({
   const [dateRange, setDateRange] = useState<"24h" | "7d" | "30d" | "all">(initialUrlState.dateRange);
   const [currentPage, setCurrentPage] = useState(initialUrlState.currentPage);
   const [limitState, setLimitState] = useState(initialData.limit || 20);
+  // Only the latest request may update data, error, and loading; older ones are aborted and ignored.
+  const latestRequest = useRef<AbortController | null>(null);
 
   const selectedItem = useMemo(() => data.items.find((item) => item.id === selectedAuditId) ?? null, [data.items, selectedAuditId]);
 
@@ -114,6 +116,9 @@ export function MasterAuditWorkspace({
     actor = actorFilter,
     range = dateRange
   ) {
+    latestRequest.current?.abort();
+    const request = new AbortController();
+    latestRequest.current = request;
     setLoading(true);
     setError("");
     try {
@@ -127,9 +132,9 @@ export function MasterAuditWorkspace({
         dateRange: range,
       });
 
-      const response = await fetch(`/api/admin/audit?${params.toString()}`, { cache: "no-store", headers: { "x-admin-request-scope": "audit-list" } });
+      const response = await fetch(`/api/admin/audit?${params.toString()}`, { cache: "no-store", headers: { "x-admin-request-scope": "audit-list" }, signal: request.signal });
       const body = await response.json();
-      setLoading(false);
+      if (latestRequest.current !== request) return;
 
       if (!response.ok) {
         return setError(body.message ?? "Could not fetch audit records.");
@@ -139,8 +144,9 @@ export function MasterAuditWorkspace({
         setData(body.data);
       }
     } catch {
-      setLoading(false);
-      setError("Network error fetching audit entries.");
+      if (latestRequest.current === request) setError("Network error fetching audit entries.");
+    } finally {
+      if (latestRequest.current === request) setLoading(false);
     }
   }
 
