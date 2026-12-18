@@ -2,11 +2,11 @@
 
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import { AdminSearchField } from "../ui/admin-search-field";
 import { ArrowLeft, CircleCheck, Edit3, ExternalLink, GitMerge, Info, LayoutList, Mail, MapPin, MessageSquare, PanelLeft, Phone, Pin, PlusCircle, Save, ShieldAlert, ShieldCheck, Star } from "lucide-react";
 import { AdminEmptyState, AdminNotice, AdminStatusBadge, formatAdminMoney } from "../presentation";
-import { AdminPagination, AdminSidebarInfiniteFooter } from "../ui/admin-pagination";
+import { AdminPagination } from "../ui/admin-pagination";
 import { AdminRowActionMenu, IconCopy, IconDocument, IconEye } from "../ui/admin-row-action-menu";
 import { CustomerModal } from "./detail/customer-modal";
 import { MergeModal } from "./detail/merge-modal";
@@ -16,46 +16,64 @@ import { CustomerWorkspaceHeader } from "./list/customer-workspace-header";
 import { CustomerRecordList } from "./list/customer-record-list";
 import { CustomerInspector } from "./detail/customer-inspector";
 import { useCustomerProfileQuery } from "./detail/use-customer-profile-query";
-import { parseCustomersUrlState, serializeCustomersUrlState } from "./url-state";
+import { applyCustomersUrlState, CUSTOMER_PAGE_SIZES, DEFAULT_CUSTOMER_PAGE_SIZE, parseCustomersUrlState, type CustomerSort, type CustomersUrlState } from "./url-state";
 import { useCustomerContactActionController } from "./actions/use-customer-contact-action-controller";
 import { useCustomerRecordActionController } from "./actions/use-customer-record-action-controller";
-import { isAbortError } from "../shared/admin-query-result";
-import { customerListPath, fetchCustomerList, formatCustomerListError } from "./list/customer-list-query";
+import { customerListPath, readCustomerListData, type CustomerListData } from "./list/customer-list-query";
 import type { CustomerRow } from "./types/customer-row";
 export type { CustomerRow } from "./types/customer-row";
 
-type CustomerTableSortField = "name" | "volume" | "spend" | "status";
+const SEARCH_DEBOUNCE_MS = 300;
 
-type CustomerQueryContextValue = {
+/** Table columns that sort, and the server sort each one selects. */
+const TABLE_COLUMN_SORTS: Partial<Record<string, CustomerSort>> = { name: "name_asc", volume: "litres_desc", spend: "spend_desc" };
+
+const EMPTY_LIST: CustomerListData = { items: [], total: 0, page: 1, limit: DEFAULT_CUSTOMER_PAGE_SIZE, totalPages: 1 };
+
+type CustomerSelectionContextValue = {
   selectedId: string; setSelectedId: (value: string) => void;
-  searchQuery: string; setSearchQuery: (value: string) => void;
-  filterChip: "all" | "vip" | "conflicts" | "consent"; setFilterChip: (value: CustomerQueryContextValue["filterChip"]) => void;
-  sortMode: "recent" | "spend_desc" | "litres_desc" | "name_asc"; setSortMode: (value: CustomerQueryContextValue["sortMode"]) => void;
-  workspaceView: "table" | "split"; setWorkspaceView: (value: CustomerQueryContextValue["workspaceView"]) => void;
-  mobileView: "list" | "detail"; setMobileView: (value: CustomerQueryContextValue["mobileView"]) => void;
+  mobileView: "list" | "detail"; setMobileView: (value: CustomerSelectionContextValue["mobileView"]) => void;
 };
-const CustomerQueryContext = createContext<CustomerQueryContextValue | null>(null);
+const CustomerSelectionContext = createContext<CustomerSelectionContextValue | null>(null);
 
-function CustomerWorkspaceProvider({ initialCustomers, initial, children }: { initialCustomers: CustomerRow[]; initial?: Partial<Pick<CustomerQueryContextValue, "selectedId" | "searchQuery" | "filterChip" | "sortMode" | "workspaceView" | "mobileView">>; children: ReactNode }) {
-  const [selectedId, setSelectedId] = useState(initial?.selectedId ?? initialCustomers[0]?.id ?? "");
-  const [searchQuery, setSearchQuery] = useState(initial?.searchQuery ?? "");
-  const [filterChip, setFilterChip] = useState<CustomerQueryContextValue["filterChip"]>(initial?.filterChip ?? "all");
-  const [sortMode, setSortMode] = useState<CustomerQueryContextValue["sortMode"]>(initial?.sortMode ?? "recent");
-  const [workspaceView, setWorkspaceView] = useState<CustomerQueryContextValue["workspaceView"]>(initial?.workspaceView ?? "split");
-  const [mobileView, setMobileView] = useState<CustomerQueryContextValue["mobileView"]>(initial?.mobileView ?? "list");
-  return <CustomerQueryContext.Provider value={{ selectedId, setSelectedId, searchQuery, setSearchQuery, filterChip, setFilterChip, sortMode, setSortMode, workspaceView, setWorkspaceView, mobileView, setMobileView }}>{children}</CustomerQueryContext.Provider>;
+function CustomerWorkspaceProvider({ initialSelectedId, children }: { initialSelectedId: string; children: ReactNode }) {
+  const [selectedId, setSelectedId] = useState(initialSelectedId);
+  const [mobileView, setMobileView] = useState<CustomerSelectionContextValue["mobileView"]>("list");
+  return <CustomerSelectionContext.Provider value={{ selectedId, setSelectedId, mobileView, setMobileView }}>{children}</CustomerSelectionContext.Provider>;
+}
+
+/** Accepts the loader's page or, for stories, a bare array that stands for the whole list. */
+function readWorkspaceList(initialCustomers: CustomerRow[] | CustomerListData) {
+  return readCustomerListData(initialCustomers) ?? EMPTY_LIST;
+}
+
+/**
+ * Writes a list query change to the URL, which owns the list query: the loader
+ * refetches whatever the URL describes and this workspace renders that server
+ * page as-is. Reads window.location rather than the rendered search params so
+ * back-to-back writes (page size, then page) build on each other. Returns the
+ * request path the list will show and whether the query changed.
+ */
+function updateListQuery(patch: Partial<CustomersUrlState>) {
+  const current = new URLSearchParams(window.location.search);
+  const next = applyCustomersUrlState(current, patch);
+  // Pass null, not window.history.state: Next's patched replaceState treats
+  // state carrying its own marker as an internal call and would skip updating
+  // useSearchParams. It copies its internal state onto the new entry itself.
+  if (next) window.history.replaceState(null, "", `${window.location.pathname}?${next.toString()}`);
+  return { path: customerListPath(next ?? current), changed: next !== null };
 }
 
 export function CustomersWorkspace(props: Parameters<typeof CustomerWorkspaceContent>[0]) {
-  const rawList = Array.isArray(props.initialCustomers) ? props.initialCustomers : props.initialCustomers.items;
   const searchParams = useSearchParams();
   const urlState = parseCustomersUrlState(searchParams);
-  return <CustomerWorkspaceProvider initialCustomers={rawList} initial={{ selectedId: urlState.selectedId || undefined, searchQuery: urlState.searchQuery, filterChip: urlState.filterChip, sortMode: urlState.sortMode, workspaceView: urlState.workspaceView }}><CustomerWorkspaceContent {...props} /></CustomerWorkspaceProvider>;
+  const firstId = readWorkspaceList(props.initialCustomers).items[0]?.id ?? "";
+  return <CustomerWorkspaceProvider initialSelectedId={urlState.selectedId || firstId}><CustomerWorkspaceContent {...props} /></CustomerWorkspaceProvider>;
 }
 
-function useCustomerQuery() {
-  const context = useContext(CustomerQueryContext);
-  if (!context) throw new Error("useCustomerQuery must be used inside CustomerWorkspaceProvider");
+function useCustomerSelection() {
+  const context = useContext(CustomerSelectionContext);
+  if (!context) throw new Error("useCustomerSelection must be used inside CustomerWorkspaceProvider");
   return context;
 }
 
@@ -80,42 +98,80 @@ function maskPhone(mobile?: string | null) {
 
 function CustomerWorkspaceContent({
   initialCustomers,
+  listQueryPath,
+  onReloadList,
   canEdit,
   canWriteConsent,
   canResolveIdentity,
   canAnonymize,
   canRetention,
 }: {
-  initialCustomers: CustomerRow[] | { items: CustomerRow[]; summary?: { totalCustomers: number; vipCount: number; totalLitres: number; consentCount: number } };
+  initialCustomers: CustomerRow[] | CustomerListData;
+  /** The request path `initialCustomers` answers; lets the workspace react when a changed query's page arrives. */
+  listQueryPath?: string;
+  /** Refetches the current page after a mutation; resolves once the loader holds the result. */
+  onReloadList?: () => Promise<void>;
   canEdit: boolean; canWriteConsent?: boolean;
   canResolveIdentity: boolean;
   canAnonymize: boolean;
   canRetention: boolean;
 }) {
-  const router = useRouter();
   const searchParams = useSearchParams();
-  const rawList = Array.isArray(initialCustomers) ? initialCustomers : (initialCustomers?.items ?? []);
-  const [customersList, setCustomersList] = useState<CustomerRow[]>(rawList);
-  const { selectedId, setSelectedId, searchQuery, setSearchQuery, filterChip, setFilterChip, sortMode, setSortMode, workspaceView, setWorkspaceView, mobileView, setMobileView } = useCustomerQuery();
-  const urlQuery = parseCustomersUrlState(searchParams).searchQuery;
-  const lastUrlSearchRef = useRef(urlQuery);
+  const data = useMemo(() => readWorkspaceList(initialCustomers), [initialCustomers]);
+  const { items, summary } = data;
+  const { selectedId, setSelectedId, mobileView, setMobileView } = useCustomerSelection();
+  const { searchQuery, filterChip, sortMode, workspaceView, page, limit } = parseCustomersUrlState(searchParams);
+
+  // The search box is the one list control with local state: typing is
+  // debounced before it reaches the URL and so the server. Our own writes are
+  // remembered so they do not clobber keystrokes typed while the URL catches up.
+  const [searchInput, setSearchInput] = useState(searchQuery);
+  const lastUrlSearchRef = useRef(searchQuery);
+  // Request path whose page, once loaded, should select its first customer.
+  // Set by filter and search changes; a selection carried in the URL (deep
+  // links from /admin/customers/[id]) is otherwise kept even when that customer
+  // is on another page.
+  const selectFirstForPathRef = useRef<string | null>(null);
 
   useEffect(() => {
-    if (urlQuery === lastUrlSearchRef.current) return;
-    lastUrlSearchRef.current = urlQuery;
-    setSearchQuery(urlQuery);
-  }, [setSearchQuery, urlQuery]);
+    if (searchQuery === lastUrlSearchRef.current) return;
+    lastUrlSearchRef.current = searchQuery;
+    setSearchInput(searchQuery);
+  }, [searchQuery]);
 
-  const [tableSortField, setTableSortField] = useState<"name" | "volume" | "spend" | "status">("name");
-  const [tableSortDirection, setTableSortDirection] = useState<"asc" | "desc">("asc");
+  useEffect(() => {
+    if (searchInput === searchQuery) return;
+    const timer = window.setTimeout(() => {
+      lastUrlSearchRef.current = searchInput;
+      const result = updateListQuery({ searchQuery: searchInput, page: 1 });
+      if (result.changed) selectFirstForPathRef.current = result.path;
+    }, SEARCH_DEBOUNCE_MS);
+    return () => window.clearTimeout(timer);
+  }, [searchInput, searchQuery]);
 
-  function handleHeaderSort(field: "name" | "volume" | "spend" | "status") {
-    if (tableSortField === field) {
-      setTableSortDirection((prev) => (prev === "asc" ? "desc" : "asc"));
-    } else {
-      setTableSortField(field);
-      setTableSortDirection(field === "name" ? "asc" : "desc");
-    }
+  useEffect(() => {
+    if (!listQueryPath || selectFirstForPathRef.current !== listQueryPath) return;
+    selectFirstForPathRef.current = null;
+    const firstId = items[0]?.id ?? "";
+    // Selecting is enough: the profile query loads whichever customer is selected.
+    const timer = window.setTimeout(() => setSelectedId(firstId), 0);
+    return () => window.clearTimeout(timer);
+  }, [items, listQueryPath, setSelectedId]);
+
+  useEffect(() => {
+    updateListQuery({ selectedId });
+  }, [selectedId]);
+
+  function changeListQuery(patch: Partial<CustomersUrlState>, options?: { selectFirst?: boolean }) {
+    const result = updateListQuery(patch);
+    if (!options?.selectFirst) return;
+    setMobileView("list");
+    if (result.changed) selectFirstForPathRef.current = result.path;
+    else setSelectedId(items[0]?.id ?? "");
+  }
+
+  function clearFilter() {
+    changeListQuery({ filterChip: "all", page: 1 }, { selectFirst: true });
   }
 
   const [message, setMessage] = useState("");
@@ -136,110 +192,34 @@ function CustomerWorkspaceContent({
   const profileQuery = useCustomerProfileQuery({ selectedId, onSelect: setSelectedId, onShowDetail: () => setMobileView("detail"), onError: setError, onProfileLoaded: (loadedProfile) => setEditingNoteText(loadedProfile.customer.notes ?? "") });
   const { profile, loadingProfile, loadProfile, reloadProfile } = profileQuery;
 
-  // Reload customer list & current profile. A failed refresh keeps the last
-  // loaded list and tells the operator it may be stale.
+  // Reload the customer list & current profile. The loader owns list fetching
+  // and, on failure, keeps the last loaded page and warns the operator itself.
   async function refreshList(currentIdToSelect?: string) {
-    try {
-      const result = await fetchCustomerList(customerListPath(searchParams));
-      if (!result.ok) {
-        setError(`${formatCustomerListError(result)} Showing the last loaded customers.`);
-        return;
-      }
-      setCustomersList(result.data.items);
-      // Reload whichever customer is selected now, not the one selected when
-      // the action started; an explicit id (for example the merge primary)
-      // selects that customer instead.
-      if (currentIdToSelect) await loadProfile(currentIdToSelect);
-      else await reloadProfile();
-    } catch (error) {
-      if (isAbortError(error)) return;
-      setError("Could not refresh customers. Check your connection and try again. Showing the last loaded customers.");
-    }
+    await onReloadList?.();
+    // Reload whichever customer is selected now, not the one selected when
+    // the action started; an explicit id (for example the merge primary)
+    // selects that customer instead.
+    if (currentIdToSelect) await loadProfile(currentIdToSelect);
+    else await reloadProfile();
   }
 
   const contactActions = useCustomerContactActionController({ setError, setBusy: setRetentionBusy, setMessage, refresh: refreshList });
   const recordActions = useCustomerRecordActionController({ setError, setMessage, refresh: refreshList });
 
-  // Filter & Sort Customer Master List
-  const filteredCustomers = useMemo(() => {
-    const list = customersList.filter((c) => {
-      const text = `${c.name} ${c.mobile ?? ""} ${c.email ?? ""} ${c.facebookProfile ?? ""} ${c.notes ?? ""}`.toLowerCase();
-      const matchesSearch = !searchQuery || text.includes(searchQuery.toLowerCase());
-
-      let matchesChip = true;
-      if (filterChip === "vip") matchesChip = Boolean(c.metrics?.isVip);
-      else if (filterChip === "conflicts") matchesChip = c.matchStatus === "CONFLICT_REVIEW";
-      else if (filterChip === "consent") matchesChip = c.marketingConsent;
-
-      return matchesSearch && matchesChip;
-    });
-
-    if (sortMode === "spend_desc") {
-      list.sort((a, b) => (b.metrics?.totalSpendCents ?? 0) - (a.metrics?.totalSpendCents ?? 0));
-    } else if (sortMode === "litres_desc") {
-      list.sort((a, b) => (b.metrics?.lifetimeLitres ?? 0) - (a.metrics?.lifetimeLitres ?? 0));
-    } else if (sortMode === "name_asc") {
-      list.sort((a, b) => a.name.localeCompare(b.name));
-    } else {
-      list.sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime());
-    }
-
-    return list;
-  }, [customersList, searchQuery, filterChip, sortMode]);
   const emptyListTitle = "No customers found";
   const emptyListDescription = "Adjust search query or filter chips.";
   const [now] = useState(() => Date.now());
   const confirmationActive = Boolean(profile?.customer.contactConfirmationExpiresAt && new Date(profile.customer.contactConfirmationExpiresAt).getTime() > now);
 
-  const [page, setPage] = useState(1);
-  const [limit, setLimit] = useState(20);
-  const [splitLimit, setSplitLimit] = useState(20);
-
-  useEffect(() => {
-    const next = serializeCustomersUrlState(searchParams, { selectedId, searchQuery, filterChip, sortMode, workspaceView, page });
-    const applicationParams = new URLSearchParams(searchParams.toString());
-    applicationParams.delete("_rsc");
-    if (next.toString() !== applicationParams.toString()) window.history.replaceState(window.history.state, "", `${window.location.pathname}?${next.toString()}`);
-  }, [filterChip, page, router, searchParams, searchQuery, selectedId, sortMode, workspaceView]);
-
-  const paginatedCustomers = useMemo(() => {
-    const list = [...filteredCustomers];
-    list.sort((a, b) => {
-      let cmp = 0;
-      if (tableSortField === "name") {
-        cmp = a.name.localeCompare(b.name);
-      } else if (tableSortField === "volume") {
-        cmp = (a.metrics?.lifetimeLitres ?? 0) - (b.metrics?.lifetimeLitres ?? 0);
-      } else if (tableSortField === "spend") {
-        cmp = (a.metrics?.totalSpendCents ?? 0) - (b.metrics?.totalSpendCents ?? 0);
-      } else if (tableSortField === "status") {
-        cmp = (a.metrics?.isVip ? 1 : 0) - (b.metrics?.isVip ? 1 : 0);
-      }
-      return tableSortDirection === "asc" ? cmp : -cmp;
-    });
-    const start = (page - 1) * limit;
-    return list.slice(start, start + limit);
-  }, [filteredCustomers, tableSortField, tableSortDirection, page, limit]);
-
-  const sidebarDisplayedCustomers = useMemo(() => {
-    return filteredCustomers.slice(0, splitLimit);
-  }, [filteredCustomers, splitLimit]);
-
-  useEffect(() => {
-    if (filteredCustomers.length === 0) return;
-    if (selectedId && filteredCustomers.some((customer) => customer.id === selectedId)) return;
-    const first = filteredCustomers[0];
-    // Selecting is enough: the profile query loads whichever customer is selected.
-    const timer = window.setTimeout(() => setSelectedId(first.id), 0);
-    return () => window.clearTimeout(timer);
-  }, [filteredCustomers, selectedId, setSelectedId]);
-
-  useEffect(() => {
-    // Return to the first page when the visible customer set changes.
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setPage(1);
-    setSplitLimit(20);
-  }, [searchQuery, filterChip, sortMode]);
+  const paginationProps = {
+    page,
+    limit,
+    total: data.total,
+    pageSizeOptions: [...CUSTOMER_PAGE_SIZES],
+    itemLabel: "customers",
+    onPageChange: (nextPage: number) => changeListQuery({ page: nextPage }),
+    onLimitChange: (nextLimit: number) => changeListQuery({ limit: nextLimit, page: 1 }),
+  };
 
   // Save Pinned Note
   async function handleSaveNote() {
@@ -285,21 +265,21 @@ function CustomerWorkspaceContent({
       {message && <AdminNotice tone="success" live>{message}</AdminNotice>}
       {error && <AdminNotice tone="error" live>{error}</AdminNotice>}
 
-      <CustomerWorkspaceHeader count={customersList.length} canEdit={canEdit} onCreate={() => setShowCreateModal(true)} />
+      <CustomerWorkspaceHeader count={summary?.totalCustomers ?? data.total} canEdit={canEdit} onCreate={() => setShowCreateModal(true)} />
 
       {/* WORKSPACE TOOLBAR: SEARCH, SORT, VIEW SWITCHER & NEW CUSTOMER */}
       <CustomerQueryToolbar>
         <div className="flex flex-1 flex-col sm:flex-row items-stretch sm:items-center gap-2">
           <AdminSearchField wrapperClassName="flex-1"
               placeholder="Search customers by name, phone, email, or notes…"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
+              value={searchInput}
+              onChange={(e) => setSearchInput(e.target.value)}
               className="w-full text-xs py-2 px-3 pl-9 rounded-lg border border-line bg-surface"
           />
 
           <select
             value={sortMode}
-            onChange={(e) => setSortMode(e.target.value as typeof sortMode)}
+            onChange={(e) => changeListQuery({ sortMode: e.target.value as CustomerSort, page: 1 })}
             className="text-xs py-2 px-2.5 rounded-lg border border-line bg-surface font-medium"
           >
             <option value="recent">Most recent activity</option>
@@ -318,7 +298,7 @@ function CustomerWorkspaceContent({
               className={`px-2.5 py-1 rounded-md text-xs font-bold transition-all ${
                 workspaceView === "split" ? "bg-surface text-ink shadow-xs" : "text-muted hover:text-ink"
               }`}
-              onClick={() => setWorkspaceView("split")}
+              onClick={() => changeListQuery({ workspaceView: "split" })}
             >
               <PanelLeft aria-hidden="true" />Profiles
             </button>
@@ -329,7 +309,7 @@ function CustomerWorkspaceContent({
               className={`px-2.5 py-1 rounded-md text-xs font-bold transition-all ${
                 workspaceView === "table" ? "bg-surface text-ink shadow-xs" : "text-muted hover:text-ink"
               }`}
-              onClick={() => setWorkspaceView("table")}
+              onClick={() => changeListQuery({ workspaceView: "table" })}
             >
               <LayoutList aria-hidden="true" />Table
             </button>
@@ -337,14 +317,14 @@ function CustomerWorkspaceContent({
         </div>
       </CustomerQueryToolbar>
 
-      {/* FILTER CHIPS BAR */}
+      {/* FILTER CHIPS BAR: counts are shop-wide, from the server summary */}
       <CustomerSavedViews>
-        {[
-          { key: "all", label: "All", count: customersList.length },
-          { key: "vip", label: "High value", count: customersList.filter((customer) => customer.metrics?.isVip).length },
-          { key: "conflicts", label: "Identity conflicts", count: customersList.filter((customer) => customer.matchStatus === "CONFLICT_REVIEW").length },
-          { key: "consent", label: "Marketing consent", count: customersList.filter((customer) => customer.marketingConsent).length },
-        ].map((chip) => (
+        {([
+          { key: "all", label: "All", count: summary?.totalCustomers },
+          { key: "vip", label: "High value", count: summary?.vipCount },
+          { key: "conflicts", label: "Identity conflicts", count: summary?.conflictCount },
+          { key: "consent", label: "Marketing consent", count: summary?.consentCount },
+        ] as const).map((chip) => (
           <button
             key={chip.key}
             type="button"
@@ -355,13 +335,9 @@ function CustomerWorkspaceContent({
                 ? "bg-primary text-on-primary shadow-xs"
                 : "bg-surface-muted text-ink/70 hover:bg-surface-muted/80"
             }`}
-            onClick={() => {
-              setFilterChip(chip.key as typeof filterChip);
-              setSelectedId("");
-              setMobileView("list");
-            }}
+            onClick={() => changeListQuery({ filterChip: chip.key, page: 1 }, { selectFirst: true })}
           >
-            <span>{chip.label}</span><b>{chip.count}</b>
+            <span>{chip.label}</span>{chip.count !== undefined && <b>{chip.count}</b>}
           </button>
         ))}
       </CustomerSavedViews>
@@ -396,20 +372,24 @@ function CustomerWorkspaceContent({
                     { key: "orders", label: "Orders" },
                     { key: "status", label: "Status / Tags" },
                   ].map((col) => {
-                    const isSortable = ["name", "volume", "spend", "status"].includes(col.key);
+                    // A sortable header selects the matching server sort, so the
+                    // table and the toolbar sort control always agree.
+                    const columnSort = TABLE_COLUMN_SORTS[col.key];
+                    const isActive = columnSort !== undefined && columnSort === sortMode;
                     return (
                       <th
                         key={col.key}
-                        className={`p-3 ${isSortable ? "cursor-pointer select-none hover:bg-slate-200/60 transition-colors" : ""}`}
+                        aria-sort={isActive ? (columnSort === "name_asc" ? "ascending" : "descending") : undefined}
+                        className={`p-3 ${columnSort ? "cursor-pointer select-none hover:bg-slate-200/60 transition-colors" : ""}`}
                         onClick={() => {
-                          if (isSortable) handleHeaderSort(col.key as CustomerTableSortField);
+                          if (columnSort) changeListQuery({ sortMode: columnSort, page: 1 });
                         }}
                       >
                         <div className="inline-flex items-center gap-1">
                           <span>{col.label}</span>
-                          {isSortable && (
-                            <span className={`text-[10px] font-bold ${tableSortField === col.key ? "text-primary opacity-100" : "text-slate-400 opacity-40"}`}>
-                              {tableSortField === col.key ? (tableSortDirection === "asc" ? "▲" : "▼") : "↕"}
+                          {columnSort && (
+                            <span className={`text-[10px] font-bold ${isActive ? "text-primary opacity-100" : "text-slate-400 opacity-40"}`}>
+                              {isActive ? (columnSort === "name_asc" ? "▲" : "▼") : "↕"}
                             </span>
                           )}
                         </div>
@@ -420,7 +400,7 @@ function CustomerWorkspaceContent({
                 </tr>
               </thead>
               <tbody className="divide-y divide-line/60">
-                {paginatedCustomers.map((c) => (
+                {items.map((c) => (
                   <tr
                     key={c.id}
                     className={`hover:bg-primary/5 transition-colors cursor-pointer ${
@@ -428,7 +408,7 @@ function CustomerWorkspaceContent({
                     }`}
                     onClick={() => {
                       void loadProfile(c.id);
-                      setWorkspaceView("split");
+                      changeListQuery({ workspaceView: "split" });
                       setMobileView("detail");
                     }}
                   >
@@ -504,7 +484,7 @@ function CustomerWorkspaceContent({
                             icon: <IconEye />,
                             onClick: () => {
                               void loadProfile(c.id);
-                              setWorkspaceView("split");
+                              changeListQuery({ workspaceView: "split" });
                               setMobileView("detail");
                             },
                           },
@@ -516,7 +496,7 @@ function CustomerWorkspaceContent({
                                   icon: <ShieldAlert className="text-amber-600" aria-hidden="true" />,
                                   onClick: () => {
                                     void loadProfile(c.id);
-                                    setWorkspaceView("split");
+                                    changeListQuery({ workspaceView: "split" });
                                     setMobileView("detail");
                                   },
                                 },
@@ -528,7 +508,7 @@ function CustomerWorkspaceContent({
                             icon: <IconDocument />,
                             onClick: () => {
                               void loadProfile(c.id);
-                              setWorkspaceView("split");
+                              changeListQuery({ workspaceView: "split" });
                               setMobileView("detail");
                             },
                           },
@@ -538,11 +518,11 @@ function CustomerWorkspaceContent({
                   </tr>
                 ))}
 
-                {filteredCustomers.length === 0 && (
+                {items.length === 0 && (
                   <tr>
                     <td colSpan={7} className="p-6 text-center">
                       <AdminEmptyState title={emptyListTitle} description={emptyListDescription} />
-                      {filterChip !== "all" && <button type="button" className="btn btn-secondary text-xs mt-3" onClick={() => setFilterChip("all")}>Clear filter</button>}
+                      {filterChip !== "all" && <button type="button" className="btn btn-secondary text-xs mt-3" onClick={clearFilter}>Clear filter</button>}
                     </td>
                   </tr>
                 )}
@@ -550,14 +530,7 @@ function CustomerWorkspaceContent({
             </table>
           </div>
 
-          <AdminPagination
-            page={page}
-            limit={limit}
-            total={filteredCustomers.length}
-            onPageChange={setPage}
-            onLimitChange={(newLimit) => setLimit(newLimit)}
-            itemLabel="customers"
-          />
+          <AdminPagination {...paginationProps} />
         </div>
       ) : (
         /* MASTER-DETAIL SPLIT WORKSPACE GRID */
@@ -568,23 +541,13 @@ function CustomerWorkspaceContent({
             <div className="flex items-center justify-between border-b border-line pb-2.5">
               <div>
                 <span className="eyebrow">CUSTOMER LIST</span>
-                <h2 className="text-base font-bold text-ink">Customers ({filteredCustomers.length})</h2>
+                <h2 className="text-base font-bold text-ink">Customers ({data.total})</h2>
               </div>
             </div>
 
             {/* Customer Master Items List */}
-            <div
-              className="flex flex-col gap-2 overflow-y-auto pr-1 flex-1"
-              onScroll={(e) => {
-                const target = e.currentTarget;
-                if (target.scrollTop + target.clientHeight >= target.scrollHeight - 40) {
-                  if (splitLimit < filteredCustomers.length) {
-                    setSplitLimit((prev) => Math.min(prev + 20, filteredCustomers.length));
-                  }
-                }
-              }}
-            >
-              {sidebarDisplayedCustomers.map((customer) => {
+            <div className="flex flex-col gap-2 overflow-y-auto pr-1 flex-1">
+              {items.map((customer) => {
                 const isSelected = customer.id === selectedId;
                 const litresStr = formatLitres(customer.metrics?.lifetimeLitres ?? 0);
                 const spendStr = formatAdminMoney(customer.metrics?.totalSpendCents ?? 0);
@@ -663,20 +626,15 @@ function CustomerWorkspaceContent({
                 );
               })}
 
-              {filteredCustomers.length === 0 && (
+              {items.length === 0 && (
                 <>
                   <AdminEmptyState title={emptyListTitle} description={emptyListDescription} />
-                  {filterChip !== "all" && <button type="button" className="btn btn-secondary text-xs mt-3" onClick={() => setFilterChip("all")}>Clear filter</button>}
+                  {filterChip !== "all" && <button type="button" className="btn btn-secondary text-xs mt-3" onClick={clearFilter}>Clear filter</button>}
                 </>
               )}
             </div>
 
-            <AdminSidebarInfiniteFooter
-              displayed={sidebarDisplayedCustomers.length}
-              total={filteredCustomers.length}
-              onLoadMore={() => setSplitLimit((prev) => Math.min(prev + 20, filteredCustomers.length))}
-              itemLabel="customers"
-            />
+            <AdminPagination {...paginationProps} compact />
           </aside>
 
           {/* RIGHT DETAIL WORKSPACE PANE (8 Cols) */}
@@ -1158,8 +1116,8 @@ function CustomerWorkspaceContent({
             <AdminEmptyState title="Loading profile…" description="Fetching Customer 360 context." />
           ) : (
             <AdminEmptyState
-              title={filteredCustomers.length === 0 ? emptyListTitle : "Select a customer"}
-              description={filteredCustomers.length === 0 ? emptyListDescription : "Choose a customer from the left master list."}
+              title={items.length === 0 ? emptyListTitle : "Select a customer"}
+              description={items.length === 0 ? emptyListDescription : "Choose a customer from the left master list."}
             />
           )}
         </main>

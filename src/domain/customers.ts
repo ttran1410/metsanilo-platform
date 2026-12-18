@@ -233,6 +233,7 @@ export async function listCustomers(
   const summary = {
     totalCustomers: allWithMetrics.length,
     vipCount: allWithMetrics.filter((c) => c.metrics.isVip).length,
+    conflictCount: allWithMetrics.filter((c) => c.matchStatus === "CONFLICT_REVIEW").length,
     totalLitres: allWithMetrics.reduce((acc, c) => acc + c.metrics.lifetimeLitres, 0),
     consentCount: allWithMetrics.filter((c) => c.marketingConsent).length,
   };

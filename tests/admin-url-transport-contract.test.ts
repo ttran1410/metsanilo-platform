@@ -11,7 +11,7 @@ describe("Admin application URL transport contract", () => {
   it("never serializes Next's _rsc transport parameter", () => {
     const current = new URLSearchParams("_rsc=transport&created=record-1");
     const results = [
-      serializeCustomersUrlState(current, { selectedId: "", searchQuery: "", filterChip: "all", sortMode: "recent", workspaceView: "split", page: 1 }),
+      serializeCustomersUrlState(current, { selectedId: "", searchQuery: "", filterChip: "all", sortMode: "recent", workspaceView: "split", page: 1, limit: 20 }),
       serializeUsersUrlState(current, { selectedId: "", searchQuery: "", roleFilter: "ALL", page: 1 }),
       serializeProductsUrlState(current, { selectedId: "", searchQuery: "", filterStatus: "all", activeTab: "general", viewMode: "split", page: 1 }),
       serializeReviewsUrlState(current, { activeTab: "all", searchQuery: "", currentPage: 1 }),
