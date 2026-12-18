@@ -114,6 +114,18 @@ export async function getReport(database: Database, filters: ReportFilters) {
   };
 }
 
+/**
+ * Product choices for the report filter. Report readers may lack catalog access, so this returns
+ * only what the filter needs: every product in the shop, including inactive ones that have history.
+ */
+export async function listReportProductOptions(database: Database) {
+  return database
+    .select({ id: products.id, nameEn: products.nameEn })
+    .from(products)
+    .where(eq(products.shopId, env().SHOP_ID))
+    .orderBy(asc(products.sortOrder), asc(products.nameEn), asc(products.id));
+}
+
 /** The same number of days immediately before the given period. */
 export function previousPeriod(from: string, to: string) {
   const start = new Date(`${from}T00:00:00Z`);

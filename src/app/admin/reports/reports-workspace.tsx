@@ -62,6 +62,7 @@ export function ReportsWorkspace({ permissions }: { permissions: Record<ReportKe
   const [method, setMethod] = useState("");
   const [source, setSource] = useState("");
   const [products, setProducts] = useState<Array<{ id: string; nameEn: string }>>([]);
+  const [productOptionsFailed, setProductOptionsFailed] = useState(false);
   const [loaded, setLoaded] = useState<{ report: ReportKey; data: ReportData } | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -77,9 +78,12 @@ export function ReportsWorkspace({ permissions }: { permissions: Record<ReportKe
   }, [from, groupBy, method, productId, source, to]);
 
   useEffect(() => {
-    void getAdminQuery<Array<{ product?: { id: string; nameEn: string }; id?: string; nameEn?: string }>>("/api/admin/products", "admin-products-options")
-      .then((rows) => setProducts((rows ?? []).map((row) => ({ id: row.product?.id ?? row.id ?? "", nameEn: row.product?.nameEn ?? row.nameEn ?? "Unnamed product" })).filter((product) => product.id)))
-      .catch(() => undefined);
+    // Report filters have their own endpoint, so report readers need no catalog access.
+    void getAdminQuery<{ products: Array<{ id: string; nameEn: string }> }>("/api/admin/reports/filters", "admin-report-filters")
+      .then((filters) => {
+        if (filters) setProducts(filters.products);
+        else setProductOptionsFailed(true);
+      });
   }, []);
 
   const load = useCallback(async () => {
@@ -143,6 +147,7 @@ export function ReportsWorkspace({ permissions }: { permissions: Record<ReportKe
     </section>
 
     {invalidRange && <AdminNotice tone="error" live>Start date must be on or before end date.</AdminNotice>}
+    {productOptionsFailed && <AdminNotice tone="warning" live>Product options could not be loaded, so reports cover all products. Reload the page to try again.</AdminNotice>}
 
     <nav className="admin-report-tabs" role="tablist" aria-label="Report lenses">{allowedTabs.map((tab) => <button key={tab.key} type="button" role="tab" aria-selected={report === tab.key} className={report === tab.key ? "is-active" : ""} onClick={() => setReport(tab.key)}>{tab.label}</button>)}</nav>
     {loading ? <AdminLoadingState label="Assembling the period report…" /> : error ? <AdminEmptyState title="Report unavailable" description={error} /> : loaded?.report === report ? <ReportContent report={report} data={loaded.data} query={query} filterSummary={relevantFilters} /> : null}
