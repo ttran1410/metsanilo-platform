@@ -162,6 +162,10 @@ separate future capability requiring its own access and retention policy.
 
 Customer merges reassign associated reviews in the merge transaction, preserving
 review content, moderation, seller replies, buyer verification, and order links.
+The duplicate's identity claims move to the primary in the same transaction, so
+an identifier that matched the duplicate keeps resolving to the surviving
+customer instead of creating a new profile; the merge audit records how many
+claims moved.
 Review identity linking and review editing share one association rule. Both
 reject an order or customer that does not resolve in the current shop. They
 reject an anonymized customer, whether staff select it or it comes from a newly

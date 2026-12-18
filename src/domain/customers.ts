@@ -663,6 +663,17 @@ export async function mergeCustomers(
       eq(reviews.shopId, SHOP_ID), eq(reviews.customerId, duplicateId),
     ));
 
+    // The duplicate's identity claims follow the surviving customer, so an order
+    // placed later with one of its identifiers resolves to the primary instead of
+    // recreating the duplicate. Deleting the duplicate would otherwise cascade the
+    // claims away. The shop-wide unique claim index guarantees none of them is
+    // already owned by the primary.
+    const reassignedIdentityKeys = await tx
+      .update(customerIdentityKeys)
+      .set({ customerId: primaryId })
+      .where(and(eq(customerIdentityKeys.shopId, SHOP_ID), eq(customerIdentityKeys.customerId, duplicateId)))
+      .returning({ id: customerIdentityKeys.id });
+
     // Delete duplicate customer record
     await tx
       .delete(customers)
@@ -684,6 +695,7 @@ export async function mergeCustomers(
         reviewedFields: competingFields,
         retainedConsentStatus: primary.marketingConsentStatus,
         retainedProfileFields: profileFields.filter((field) => primary[field] !== null),
+        reassignedIdentityKeys: reassignedIdentityKeys.length,
         reason: normalizedReason,
       }),
       createdAt: now,

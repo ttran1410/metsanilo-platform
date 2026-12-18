@@ -7,8 +7,9 @@ import { eq, sql } from "drizzle-orm";
 import { PATCH } from "@/app/api/admin/customers/[id]/route";
 import { POST as resolveCustomerIdentity } from "@/app/api/admin/customers/[id]/identity/route";
 import { createDatabaseConnection, resetDatabaseForTests, type Database } from "@/db/client";
-import { auditEntries, customers, orderCustomerIdentityReviews, orders, reviews, packages, products, shops, userPermissions } from "@/db/schema";
-import { mergeCustomers } from "@/domain/customers";
+import { auditEntries, customerIdentityKeys, customers, orderCustomerIdentityReviews, orders, reviews, packages, products, shops, userPermissions } from "@/db/schema";
+import { lookupCustomerIdentity } from "@/domain/customer-identity";
+import { createCustomer, mergeCustomers } from "@/domain/customers";
 import { resetEnvForTests } from "@/lib/env";
 import { provisionAuthenticatedTestUser } from "./auth-fixture";
 
@@ -322,8 +323,28 @@ describe("admin customer merge contract", () => {
       action: "customer.merged",
       entityType: "customer",
       entityId: "customer-primary",
-      detailsJson: JSON.stringify({ primaryId: "customer-primary", mergedDuplicateId: "customer-duplicate", profilePrecedence: "PRIMARY", reviewedFields: [], retainedConsentStatus: "NOT_CONSENTED", retainedProfileFields: [], reason: "Verified duplicate" }),
+      detailsJson: JSON.stringify({ primaryId: "customer-primary", mergedDuplicateId: "customer-duplicate", profilePrecedence: "PRIMARY", reviewedFields: [], retainedConsentStatus: "NOT_CONSENTED", retainedProfileFields: [], reassignedIdentityKeys: 0, reason: "Verified duplicate" }),
     }]);
+  });
+
+  it("moves the duplicate's identity claims to the primary so its identifiers still resolve after the merge", async () => {
+    const primary = await createCustomer(database, { name: "Primary customer", mobile: "+358401111111" }, "admin@example.test");
+    const duplicate = await createCustomer(database, { name: "Duplicate customer", mobile: "+358402222222", email: "duplicate@example.test" }, "admin@example.test");
+
+    const response = await patchCustomer(primary.id, { action: "merge", duplicateId: duplicate.id, reason: "Verified duplicate", primaryVersion: primary.version, duplicateVersion: duplicate.version });
+
+    expect(response.status).toBe(200);
+    const claims = await database.select({ customerId: customerIdentityKeys.customerId, identifierType: customerIdentityKeys.identifierType }).from(customerIdentityKeys);
+    expect(claims).toHaveLength(3);
+    expect(claims.every((claim) => claim.customerId === primary.id)).toBe(true);
+    // The duplicate's email now resolves straight to the primary.
+    expect(await lookupCustomerIdentity(database, { shopId: "shop-main", email: "duplicate@example.test" })).toMatchObject({ kind: "MATCH", customer: { id: primary.id } });
+    // Its mobile differs from the primary's saved mobile, so the lookup surfaces
+    // the primary for review instead of silently creating a new customer.
+    expect(await lookupCustomerIdentity(database, { shopId: "shop-main", mobile: "+358402222222" })).toMatchObject({ kind: "CONFLICT", candidateIds: [primary.id] });
+    expect(await database.select().from(auditEntries).where(eq(auditEntries.action, "customer.merged"))).toMatchObject([
+      { entityId: primary.id, detailsJson: expect.stringContaining('"reassignedIdentityKeys":2') },
+    ]);
   });
 
   it.each([
