@@ -184,6 +184,15 @@ export function MasterAuditWorkspace({
     void fetchFilteredAudit(1, nextLimit, nextSearch, nextSev, nextCat, nextActor, nextRange);
   }
 
+  // Quick filter counts cover the last seven days, so a chip applies that range with its severity.
+  function isQuickFilterActive(severity: AuditSeverity) {
+    return severityFilter === severity && dateRange === "7d";
+  }
+
+  function handleQuickFilter(severity: AuditSeverity) {
+    handleFilterChange(isQuickFilterActive(severity) ? { severity: "ALL" } : { severity, dateRange: "7d" });
+  }
+
   function handlePageChange(newPage: number) {
     setCurrentPage(newPage);
     void fetchFilteredAudit(newPage);
@@ -277,9 +286,10 @@ export function MasterAuditWorkspace({
 
         <button
           type="button"
-          onClick={() => handleFilterChange({ severity: severityFilter === "HIGH" ? "ALL" : "HIGH" })}
+          aria-pressed={isQuickFilterActive("HIGH")}
+          onClick={() => handleQuickFilter("HIGH")}
           className={`px-2.5 py-1 rounded-lg border text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
-            severityFilter === "HIGH"
+            isQuickFilterActive("HIGH")
               ? "bg-rose-100 text-rose-900 border-rose-300 ring-2 ring-rose-500/20"
               : "bg-surface hover:bg-rose-50/50 text-rose-800 border-rose-200/70"
           }`}
@@ -293,9 +303,10 @@ export function MasterAuditWorkspace({
 
         <button
           type="button"
-          onClick={() => handleFilterChange({ severity: severityFilter === "MEDIUM" ? "ALL" : "MEDIUM" })}
+          aria-pressed={isQuickFilterActive("MEDIUM")}
+          onClick={() => handleQuickFilter("MEDIUM")}
           className={`px-2.5 py-1 rounded-lg border text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
-            severityFilter === "MEDIUM"
+            isQuickFilterActive("MEDIUM")
               ? "bg-amber-100 text-amber-900 border-amber-300 ring-2 ring-amber-500/20"
               : "bg-surface hover:bg-amber-50/50 text-amber-800 border-amber-200/70"
           }`}
@@ -309,9 +320,10 @@ export function MasterAuditWorkspace({
 
         <button
           type="button"
-          onClick={() => handleFilterChange({ severity: severityFilter === "STANDARD" ? "ALL" : "STANDARD" })}
+          aria-pressed={isQuickFilterActive("STANDARD")}
+          onClick={() => handleQuickFilter("STANDARD")}
           className={`px-2.5 py-1 rounded-lg border text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
-            severityFilter === "STANDARD"
+            isQuickFilterActive("STANDARD")
               ? "bg-slate-200 text-slate-900 border-slate-400 ring-2 ring-slate-500/20"
               : "bg-surface hover:bg-slate-100 text-slate-700 border-slate-200"
           }`}
