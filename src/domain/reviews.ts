@@ -468,7 +468,7 @@ export async function createManualReview(
       createdAt: timestamp,
     });
 
-    return (await tx.query.reviews.findFirst({ where: eq(reviews.id, id) }))!;
+    return (await tx.query.reviews.findFirst({ where: and(eq(reviews.id, id), eq(reviews.shopId, SHOP_ID)) }))!;
   });
 }
 
@@ -527,7 +527,7 @@ async function applyReviewModeration(database: ReviewDatabase, input: ReviewMode
       featuredUntil,
       updatedAt: timestamp,
     })
-    .where(eq(reviews.id, input.id));
+    .where(and(eq(reviews.id, input.id), eq(reviews.shopId, SHOP_ID)));
 
   await database.insert(auditEntries).values({
     id: randomUUID(),
@@ -546,7 +546,7 @@ async function applyReviewModeration(database: ReviewDatabase, input: ReviewMode
 
   await recalculateReviewRollup(database);
 
-  return (await database.query.reviews.findFirst({ where: eq(reviews.id, input.id) }))!;
+  return (await database.query.reviews.findFirst({ where: and(eq(reviews.id, input.id), eq(reviews.shopId, SHOP_ID)) }))!;
 }
 
 export async function bulkModerateReviews(
@@ -606,7 +606,7 @@ export async function replyToReview(
         sellerRepliedBy: replyText ? input.actor : null,
         updatedAt: timestamp,
       })
-      .where(eq(reviews.id, input.id));
+      .where(and(eq(reviews.id, input.id), eq(reviews.shopId, SHOP_ID)));
 
     await tx.insert(auditEntries).values({
       id: randomUUID(),
@@ -619,7 +619,7 @@ export async function replyToReview(
       createdAt: timestamp,
     });
 
-    return (await tx.query.reviews.findFirst({ where: eq(reviews.id, input.id) }))!;
+    return (await tx.query.reviews.findFirst({ where: and(eq(reviews.id, input.id), eq(reviews.shopId, SHOP_ID)) }))!;
   });
 }
 
@@ -650,7 +650,7 @@ export async function confirmManualReview(
         moderationReason: input.note?.trim() || current.moderationReason,
         updatedAt: timestamp,
       })
-      .where(eq(reviews.id, input.id));
+      .where(and(eq(reviews.id, input.id), eq(reviews.shopId, SHOP_ID)));
 
     await tx.insert(auditEntries).values({
       id: randomUUID(),
@@ -663,7 +663,7 @@ export async function confirmManualReview(
       createdAt: timestamp,
     });
 
-    return (await tx.query.reviews.findFirst({ where: eq(reviews.id, input.id) }))!;
+    return (await tx.query.reviews.findFirst({ where: and(eq(reviews.id, input.id), eq(reviews.shopId, SHOP_ID)) }))!;
   });
 }
 
@@ -898,7 +898,7 @@ export async function deleteReview(
 
     const timestamp = now();
 
-    await tx.delete(reviews).where(eq(reviews.id, input.id));
+    await tx.delete(reviews).where(and(eq(reviews.id, input.id), eq(reviews.shopId, SHOP_ID)));
 
     await tx.insert(auditEntries).values({
       id: randomUUID(),
