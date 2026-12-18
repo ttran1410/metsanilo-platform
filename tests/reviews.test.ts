@@ -23,7 +23,7 @@ import {
   updateReviewPublicationIdentity,
 } from "@/domain/reviews";
 import { moderateAdminReview } from "@/domain/admin-review-actions";
-import { PUT as putAdminReview } from "@/app/api/admin/reviews/route";
+import { GET as getAdminReviewsRoute, PUT as putAdminReview } from "@/app/api/admin/reviews/route";
 import { GET as getReviewsVisibilityRoute, PUT as putReviewsVisibilityRoute } from "@/app/api/admin/reviews/visibility/route";
 import { readReviewsVisibility } from "@/app/admin/reviews/reviews-workspace";
 import { provisionAuthenticatedTestUser } from "./auth-fixture";
@@ -690,6 +690,44 @@ describe("Review Engine & Social Proof Trust System", () => {
     await expect(deleteReview(database, { id: "rev-atomic", actor: "admin@test.fi" })).rejects.toThrow();
     await database.run(sql`DROP TRIGGER reject_rollup`);
     expect(await snapshot()).toEqual(before);
+  });
+
+  it("searches and filters the whole shop before paginating the admin review list", async () => {
+    resetDatabaseForTests();
+    const timestamp = new Date().toISOString();
+    await database.insert(products).values({ id: "prod-s", shopId: "shop-main", code: "MUSTIKKA", slug: "mustikka", nameFi: "Mustikka", nameEn: "Blueberry", availableFrom: "2026-01-01", availableThrough: "2026-12-31", active: true });
+    await database.insert(packages).values({ id: "pkg-s", shopId: "shop-main", productId: "prod-s", labelFi: "5L", labelEn: "5L", volumeMl: 5000, priceCents: 2500 });
+    await database.insert(orders).values({
+      id: "ord-s", shopId: "shop-main", publicReference: "H-Z9Q8X", idempotencyKey: "idem-s", productId: "prod-s", packageId: "pkg-s",
+      productNameFi: "Mustikka", productNameEn: "Blueberry", packageLabelFi: "5L", packageLabelEn: "5L", quantity: 1, volumeMl: 5000,
+      itemSubtotalCents: 2500, fulfillmentDate: "2026-08-22", fulfillmentMethod: "PICKUP" as const, customerName: "Snapshot", mobile: "+358405555555",
+      locale: "fi" as const, status: "PICKED_UP" as const, createdAt: timestamp, updatedAt: timestamp,
+    });
+    const review = (id: string, minute: number, fields: Partial<typeof reviews.$inferInsert>) => ({
+      id, shopId: "shop-main", displayName: "Anonymous customer", rating: 5, originalText: "Hyvää marjaa", status: "APPROVED" as const,
+      createdAt: `2026-08-01T10:${String(minute).padStart(2, "0")}:00.000Z`, updatedAt: timestamp, ...fields,
+    });
+    await database.insert(reviews).values([
+      review("rev-s1", 5, { contact: "+358 40 777 1111" }),
+      review("rev-s2", 4, { reviewerName: "Kaisa Virtanen", status: "PENDING_CONFIRMATION" }),
+      review("rev-s3", 3, { orderId: "ord-s", status: "PENDING" }),
+      review("rev-s4", 2, { contact: "kaisa@example.fi", status: "PENDING" }),
+      review("rev-s5", 1, { originalText: "Ei osumaa hakuun" }),
+    ]);
+    const session = await provisionAuthenticatedTestUser(database, { id: "admin", shopId: "shop-main", role: "ADMIN", email: "admin@example.test", password: "Disposable-test-password-349!" });
+    const list = async (query: string) => {
+      const response = await getAdminReviewsRoute(new Request(`http://localhost/api/admin/reviews?${query}`, { headers: { cookie: session.headers.get("cookie")! } }));
+      const { data } = await response.json() as { data: { items: Array<{ id: string }>; total: number } };
+      return { ids: data.items.map((item) => item.id), total: data.total };
+    };
+
+    expect(await list("q=kaisa&page=1&pageSize=1")).toEqual({ ids: ["rev-s2"], total: 2 });
+    expect(await list("q=kaisa&page=2&pageSize=1")).toEqual({ ids: ["rev-s4"], total: 2 });
+    expect(await list("q=777&pageSize=10")).toEqual({ ids: ["rev-s1"], total: 1 });
+    expect(await list("q=H-Z9Q8X&pageSize=10")).toEqual({ ids: ["rev-s3"], total: 1 });
+    expect(await list("status=PENDING,PENDING_CONFIRMATION&pageSize=10")).toEqual({ ids: ["rev-s2", "rev-s3", "rev-s4"], total: 3 });
+    expect(await list("status=PENDING,PENDING_CONFIRMATION&q=kaisa&pageSize=10")).toEqual({ ids: ["rev-s2", "rev-s4"], total: 2 });
+    resetDatabaseForTests();
   });
 
   it("keeps verification consistent with the order and blocks association changes on pending orders", async () => {
