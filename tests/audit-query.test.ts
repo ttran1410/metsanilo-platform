@@ -1,10 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { currentUser, hasUserPermission, getAdminAuditData, listAuditEntries } = vi.hoisted(() => ({
+const { currentUser, hasUserPermission, getAdminAuditData, exportAuditEntries } = vi.hoisted(() => ({
   currentUser: vi.fn(),
   hasUserPermission: vi.fn(),
   getAdminAuditData: vi.fn(),
-  listAuditEntries: vi.fn(),
+  exportAuditEntries: vi.fn(),
 }));
 
 vi.mock("@/db/client", () => ({ db: vi.fn(() => ({})) }));
@@ -17,7 +17,7 @@ vi.mock("@/domain/access", async (importOriginal) => ({
 vi.mock("@/domain/admin-audit-actions", () => ({ getAdminAuditData }));
 vi.mock("@/domain/audit", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/domain/audit")>()),
-  listAuditEntries,
+  exportAuditEntries,
 }));
 
 import { GET as listAudit } from "@/app/api/admin/audit/route";
@@ -29,7 +29,6 @@ describe("audit query validation", () => {
     currentUser.mockResolvedValue({ id: "usr-1", role: "ADMIN", shopId: "shop-test" });
     hasUserPermission.mockResolvedValue(true);
     getAdminAuditData.mockResolvedValue({ items: [] });
-    listAuditEntries.mockResolvedValue({ items: [], total: 0 });
   });
 
   it("applies explicit defaults and accepts the q and legacy search aliases", () => {
@@ -76,7 +75,7 @@ describe("audit query validation", () => {
     const body = await response.json();
     expect(body).toMatchObject({ code: "VALIDATION_ERROR" });
     expect(body.fieldErrors).toHaveProperty(field);
-    expect(listAuditEntries).not.toHaveBeenCalled();
+    expect(exportAuditEntries).not.toHaveBeenCalled();
   });
 
   it("passes validated filters to the domain", async () => {

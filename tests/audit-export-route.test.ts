@@ -1,10 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { FormattedAuditItem } from "@/domain/audit";
 
-const { currentUser, hasUserPermission, listAuditEntries } = vi.hoisted(() => ({
+const { currentUser, hasUserPermission, exportAuditEntries } = vi.hoisted(() => ({
   currentUser: vi.fn(),
   hasUserPermission: vi.fn(),
-  listAuditEntries: vi.fn(),
+  exportAuditEntries: vi.fn(),
 }));
 
 vi.mock("@/db/client", () => ({ db: vi.fn(() => ({})) }));
@@ -16,7 +16,7 @@ vi.mock("@/domain/access", async (importOriginal) => ({
 }));
 vi.mock("@/domain/audit", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/domain/audit")>()),
-  listAuditEntries,
+  exportAuditEntries,
 }));
 
 import { GET as exportAudit } from "@/app/api/admin/audit/export/route";
@@ -51,6 +51,12 @@ function auditItem(overrides: Partial<FormattedAuditItem>): FormattedAuditItem {
   };
 }
 
+function exportBatches(...batches: FormattedAuditItem[][]) {
+  exportAuditEntries.mockImplementation(async function* () {
+    yield* batches;
+  });
+}
+
 describe("audit CSV export", () => {
   beforeEach(() => {
     currentUser.mockResolvedValue({ id: "usr-1", role: "ADMIN", shopId: "shop-test", email: "admin@example.test" });
@@ -59,8 +65,7 @@ describe("audit CSV export", () => {
 
   it("round-trips every column as one cell and neutralizes formula prefixes", async () => {
     const details = JSON.stringify({ summary: 'Line one\nline "two", three', reason: "Ääkköset ✓" });
-    listAuditEntries.mockResolvedValue({
-      items: [auditItem({
+    exportBatches([auditItem({
         actorDisplayName: 'Aino "The Boss", Korhonen',
         actorEmail: "aino@example.test",
         action: 'odd"action,name',
@@ -70,9 +75,7 @@ describe("audit CSV export", () => {
         createdAt: '2026-12-01T10:00:00.000Z"',
         diff: { summary: 'Line one\nline "two", three', reason: "Ääkköset ✓" },
         detailsJson: details,
-      })],
-      total: 1,
-    });
+      })]);
 
     const response = await exportAudit(new Request("http://localhost/api/admin/audit/export?format=csv"));
     expect(response.status).toBe(200);
@@ -93,5 +96,41 @@ describe("audit CSV export", () => {
       'Line one\nline "two", three - Ääkköset ✓',
       details,
     ]);
+  });
+
+  it("streams every batch into one CSV with a single header", async () => {
+    exportBatches([auditItem({ id: "a", entityId: "ord-a" }), auditItem({ id: "b", entityId: "ord-b" })], [auditItem({ id: "c", entityId: "ord-c" })]);
+    const response = await exportAudit(new Request("http://localhost/api/admin/audit/export?format=csv&severity=HIGH&q=refund"));
+
+    const rows = parseCsv(await response.text());
+    expect(rows.map((row) => row[7])).toEqual(["Entity ID", "ord-a", "ord-b", "ord-c"]);
+    expect(exportAuditEntries).toHaveBeenCalledWith(expect.anything(), { search: "refund", severity: "HIGH", category: "ALL", actor: "ALL", dateRange: "all" });
+  });
+
+  it("streams every batch into one JSON array", async () => {
+    exportBatches([auditItem({ id: "a" }), auditItem({ id: "b" })], [auditItem({ id: "c" })]);
+    const response = await exportAudit(new Request("http://localhost/api/admin/audit/export?format=json"));
+
+    expect(response.headers.get("content-type")).toBe("application/json");
+    expect(response.headers.get("content-disposition")).toMatch(/\.json"$/);
+    const body = await response.text();
+    expect(body).toBe(JSON.stringify([auditItem({ id: "a" }), auditItem({ id: "b" }), auditItem({ id: "c" })], null, 2));
+  });
+
+  it("returns an empty JSON array and a header-only CSV when nothing matches", async () => {
+    exportBatches();
+    expect(await (await exportAudit(new Request("http://localhost/api/admin/audit/export?format=json"))).json()).toEqual([]);
+    exportBatches();
+    expect(parseCsv(await (await exportAudit(new Request("http://localhost/api/admin/audit/export?format=csv"))).text())).toHaveLength(1);
+  });
+
+  it("returns the JSON error envelope when the first batch fails", async () => {
+    exportAuditEntries.mockImplementation(async function* () {
+      throw new Error("database unavailable");
+    });
+    const response = await exportAudit(new Request("http://localhost/api/admin/audit/export?format=csv"));
+
+    expect(response.status).toBe(500);
+    expect(await response.json()).toMatchObject({ correlationId: expect.any(String) });
   });
 });

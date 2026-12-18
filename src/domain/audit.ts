@@ -1,4 +1,4 @@
-import { and, count, desc, eq, gte, inArray, notInArray, or, sql, type SQL } from "drizzle-orm";
+import { and, count, desc, eq, gte, inArray, lt, notInArray, or, sql, type SQL } from "drizzle-orm";
 import type { Database } from "@/db/client";
 import { auditEntries, customers, orders, products, users } from "@/db/schema";
 import { normalizeEmail } from "@/lib/email";
@@ -291,23 +291,15 @@ export async function getAuditMetrics(database: Database) {
   };
 }
 
-export async function listAuditEntries(
-  database: Database,
-  filters?: {
-    page?: number;
-    limit?: number;
-    search?: string;
-    severity?: AuditSeverity | "ALL";
-    category?: AuditCategory | "ALL";
-    actor?: string;
-    dateRange?: AuditDateRange;
-  }
-) {
-  const shopId = env().SHOP_ID;
-  const page = filters?.page ?? 1;
-  const limit = filters?.limit ?? 15;
-  const offset = (page - 1) * limit;
+export type AuditFilters = {
+  search?: string;
+  severity?: AuditSeverity | "ALL";
+  category?: AuditCategory | "ALL";
+  actor?: string;
+  dateRange?: AuditDateRange;
+};
 
+function auditFilterWhere(shopId: string, filters?: AuditFilters) {
   const conditions: SQL[] = [eq(auditEntries.shopId, shopId)];
   if (filters?.dateRange && filters.dateRange !== "all") {
     conditions.push(gte(auditEntries.createdAt, new Date(Date.now() - DATE_RANGE_MS[filters.dateRange]).toISOString()));
@@ -316,20 +308,17 @@ export async function listAuditEntries(
   if (filters?.category && filters.category !== "ALL") conditions.push(categoryCondition(filters.category));
   if (filters?.actor && filters.actor !== "ALL") conditions.push(eq(auditEntries.actor, filters.actor));
   if (filters?.search) conditions.push(searchCondition(filters.search));
-  const where = and(...conditions);
+  return and(...conditions);
+}
 
-  const [paginated, [totalRow], actorRows] = await Promise.all([
-    database.select().from(auditEntries).where(where).orderBy(desc(auditEntries.createdAt), desc(auditEntries.id)).limit(limit).offset(offset),
-    database.select({ total: count() }).from(auditEntries).where(where),
-    database.selectDistinct({ actor: auditEntries.actor }).from(auditEntries).where(eq(auditEntries.shopId, shopId)).orderBy(auditEntries.actor),
-  ]);
-  const total = totalRow?.total ?? 0;
+const newestFirst = [desc(auditEntries.createdAt), desc(auditEntries.id)];
 
-  // Load lookup rows only for the entities on this page.
-  const idsOfType = (type: string) => [...new Set(paginated.filter((entry) => entry.entityType.toLowerCase() === type).map((entry) => entry.entityId))];
-  const userIds = [...new Set([...paginated.map((entry) => entry.actor), ...idsOfType("user")])];
+async function formatAuditRows(database: Database, shopId: string, rows: Array<typeof auditEntries.$inferSelect>): Promise<FormattedAuditItem[]> {
+  // Load lookup rows only for the entities in these rows.
+  const idsOfType = (type: string) => [...new Set(rows.filter((entry) => entry.entityType.toLowerCase() === type).map((entry) => entry.entityId))];
+  const userIds = [...new Set([...rows.map((entry) => entry.actor), ...idsOfType("user")])];
   // Writers record the actor as a user ID or as the user's email; resolve both against current users.
-  const actorEmails = [...new Set(paginated.map((entry) => entry.actor).filter((actor) => actor.includes("@")).map(normalizeEmail))];
+  const actorEmails = [...new Set(rows.map((entry) => entry.actor).filter((actor) => actor.includes("@")).map(normalizeEmail))];
   const orderIds = idsOfType("order");
   const customerIds = idsOfType("customer");
   const productIds = idsOfType("product");
@@ -347,7 +336,7 @@ export async function listAuditEntries(
   const customerMap = new Map(pageCustomers.map((c) => [c.id, c]));
   const productMap = new Map(pageProducts.map((p) => [p.id, p.nameFi]));
 
-  const formatted: FormattedAuditItem[] = paginated.map((entry) => {
+  return rows.map((entry) => {
     const matchedUser = findActorUser(entry.actor);
     const actionMeta = formatAuditActionTitle(entry.action);
     const actorInfo = formatAuditActor(entry.actor, matchedUser);
@@ -376,13 +365,46 @@ export async function listAuditEntries(
       correlationId: diff.correlationId,
     };
   });
+}
+
+export async function listAuditEntries(database: Database, filters?: AuditFilters & { page?: number; limit?: number }) {
+  const shopId = env().SHOP_ID;
+  const page = filters?.page ?? 1;
+  const limit = filters?.limit ?? 15;
+  const where = auditFilterWhere(shopId, filters);
+
+  const [rows, [totalRow], actorRows] = await Promise.all([
+    database.select().from(auditEntries).where(where).orderBy(...newestFirst).limit(limit).offset((page - 1) * limit),
+    database.select({ total: count() }).from(auditEntries).where(where),
+    database.selectDistinct({ actor: auditEntries.actor }).from(auditEntries).where(eq(auditEntries.shopId, shopId)).orderBy(auditEntries.actor),
+  ]);
+  const total = totalRow?.total ?? 0;
 
   return {
-    items: formatted,
+    items: await formatAuditRows(database, shopId, rows),
     total,
     page,
     limit,
     totalPages: Math.ceil(total / limit) || 1,
     actors: actorRows.map((row) => row.actor),
   };
+}
+
+/**
+ * Yields every matching entry, newest first, in batches. Keyset pagination on (createdAt, id) keeps
+ * batches consistent when new entries are written during the export: they sort before the cursor and
+ * are excluded, and no existing entry is skipped or repeated.
+ */
+export async function* exportAuditEntries(database: Database, filters?: AuditFilters, batchSize = 500): AsyncGenerator<FormattedAuditItem[]> {
+  const shopId = env().SHOP_ID;
+  const where = auditFilterWhere(shopId, filters);
+  let cursor: { createdAt: string; id: string } | undefined;
+  for (;;) {
+    const afterCursor = cursor && or(lt(auditEntries.createdAt, cursor.createdAt), and(eq(auditEntries.createdAt, cursor.createdAt), lt(auditEntries.id, cursor.id)));
+    const rows = await database.select().from(auditEntries).where(and(where, afterCursor)).orderBy(...newestFirst).limit(batchSize);
+    if (rows.length > 0) yield await formatAuditRows(database, shopId, rows);
+    if (rows.length < batchSize) return;
+    const last = rows[rows.length - 1]!;
+    cursor = { createdAt: last.createdAt, id: last.id };
+  }
 }
