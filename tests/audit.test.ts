@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createDatabaseConnection, type Database } from "@/db/client";
 import { migrate } from "drizzle-orm/libsql/migrator";
-import { auditEntries, shops, users } from "@/db/schema";
+import { auditEntries, customers, shops, users } from "@/db/schema";
 import { resetEnvForTests } from "@/lib/env";
 import {
   getAuditCategory,
@@ -99,6 +99,52 @@ describe("Security & Audit Engine", () => {
     expect(high.items.map((item) => item.action).sort()).toEqual(["user.permission_granted", "user.role_updated"]);
     const metrics = await getAuditMetrics(database);
     expect(metrics).toMatchObject({ highRisk: 2, opsActions: 1 });
+  });
+
+  it("filters, counts, and paginates in the database with a stable order and shop scope", async () => {
+    await database.insert(shops).values({
+      id: "shop-other", slug: "other", nameFi: "Muu", nameEn: "Other", timezone: "Europe/Helsinki", active: true,
+      pickupNameFi: "Nouto", pickupNameEn: "Pickup", pickupAddress: "Katu 2", pickupInstructionsFi: "Ohje", pickupInstructionsEn: "Instruction", pickupTime: "20:00",
+    });
+    await database.insert(customers).values({ id: "cus_1", shopId: "shop-main", name: "Aino Asiakas", createdAt: "2026-01-01T00:00:00.000Z", updatedAt: "2026-01-01T00:00:00.000Z" });
+    const sameInstant = new Date(Date.now() - 60_000).toISOString();
+    const old = new Date(Date.now() - 10 * 24 * 60 * 60 * 1000).toISOString();
+    const row = (id: string, overrides: Partial<typeof auditEntries.$inferInsert> = {}) => ({
+      id, shopId: "shop-main", actor: "usr_admin", action: "order.note_added", entityType: "order", entityId: "ord_1", detailsJson: "{}", createdAt: sameInstant, ...overrides,
+    });
+    await database.insert(auditEntries).values([
+      row("aud_a"), row("aud_c"), row("aud_b"),
+      row("aud_cust", { action: "customer.anonymized", entityType: "customer", entityId: "cus_1" }),
+      row("aud_theme", { action: "theme.published", entityType: "theme", entityId: "thm_1", actor: "system" }),
+      row("aud_pct", { detailsJson: JSON.stringify({ summary: "Discount 100% applied" }) }),
+      row("aud_under", { detailsJson: JSON.stringify({ summary: "Discount 1000 applied" }), actor: "ops@metsanilo.fi" }),
+      row("aud_old", { action: "user.role_updated", entityType: "user", entityId: "usr_admin", createdAt: old }),
+      row("aud_other_shop", { shopId: "shop-other", action: "customer.anonymized", actor: "intruder" }),
+    ]);
+
+    const firstPage = await listAuditEntries(database, { page: 1, limit: 2, category: "ORDERS" });
+    const secondPage = await listAuditEntries(database, { page: 2, limit: 2, category: "ORDERS" });
+    expect(firstPage.total).toBe(5);
+    expect(firstPage.totalPages).toBe(3);
+    expect([...firstPage.items, ...secondPage.items].map((item) => item.id)).toEqual(["aud_under", "aud_pct", "aud_c", "aud_b"]);
+
+    const high = await listAuditEntries(database, { severity: "HIGH", dateRange: "7d" });
+    expect(high.items.map((item) => item.id)).toEqual(["aud_cust"]);
+    expect(high.items[0]?.targetInfo.label).toBe("Customer: Aino Asiakas");
+    expect((await listAuditEntries(database, { severity: "STANDARD", category: "SYSTEM" })).items.map((item) => item.id)).toEqual(["aud_theme"]);
+    expect((await listAuditEntries(database, { dateRange: "all", category: "USERS" })).items.map((item) => item.id)).toEqual(["aud_old"]);
+    expect((await listAuditEntries(database, { dateRange: "7d", category: "USERS" })).total).toBe(0);
+
+    expect((await listAuditEntries(database, { search: "100%" })).items.map((item) => item.id)).toEqual(["aud_pct"]);
+    expect((await listAuditEntries(database, { search: "DISCOUNT" })).total).toBe(2);
+    expect((await listAuditEntries(database, { search: "ops@metsanilo", actor: "ops@metsanilo.fi" })).items.map((item) => item.id)).toEqual(["aud_under"]);
+
+    const all = await listAuditEntries(database, { limit: 100 });
+    expect(all.total).toBe(8);
+    expect(all.items.some((item) => item.id === "aud_other_shop")).toBe(false);
+    expect(all.actors).toEqual(["ops@metsanilo.fi", "system", "usr_admin"]);
+
+    expect(await getAuditMetrics(database)).toEqual({ highRisk: 1, sensitiveEdits: 0, opsActions: 6, failedLogins: 0, total7Days: 7 });
   });
 
   it("classifies audit category correctly", () => {
