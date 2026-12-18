@@ -6,7 +6,7 @@ import { migrate } from "drizzle-orm/libsql/migrator";
 import { eq } from "drizzle-orm";
 import { createDatabaseConnection, type Database } from "@/db/client";
 import { orderCustomerIdentityReviews, orders, orderPayments, packages, products, shops } from "@/db/schema";
-import { getAdminOrderCommands, getAdminOrderQuickViewCounts, getAdminOrders } from "@/domain/admin-order-actions";
+import { getAdminOrderCommands, getAdminOrderQuickViewCounts, getAdminOrders, type AdminOrdersQueryFilters } from "@/domain/admin-order-actions";
 import { getAdminNavigationSummary } from "@/domain/admin-navigation-actions";
 import { getDashboard } from "@/domain/dashboard";
 import { parseAdminListQuery } from "@/lib/admin-list-query";
@@ -216,4 +216,35 @@ it("counts a newly pending identity review in both Dashboard and Orders", async 
   expect(dashboard.attentionCount).toBe(1);
   expect(dashboard.attention).toMatchObject([{ orderId: "pending-identity", code: "IDENTITY_REVIEW" }]);
   expect(counts).toMatchObject({ TRIAGE: dashboard.attentionCount, IDENTITY_REVIEW: 1 });
+});
+
+it("keeps archived orders out of Dashboard workflow counts but in today's fulfilled totals, matching each drill-down", async () => {
+  const today = todayInTimezone("Europe/Helsinki");
+  await database.insert(orders).values([
+    order("open-new", { fulfillmentDate: today, fulfillmentMethod: "PICKUP" }),
+    order("archived-new", { fulfillmentDate: today, fulfillmentMethod: "PICKUP", archived: true }),
+    order("archived-confirmed-delivery", { fulfillmentDate: today, status: "CONFIRMED", archived: true }),
+    order("picked-up", { fulfillmentDate: today, status: "PICKED_UP", fulfillmentMethod: "PICKUP", volumeMl: 2000, itemSubtotalCents: 2000, finalTotalCents: 2000 }),
+    order("archived-picked-up", { fulfillmentDate: today, status: "PICKED_UP", fulfillmentMethod: "PICKUP", volumeMl: 3000, itemSubtotalCents: 3000, finalTotalCents: 3000, archived: true }),
+  ]);
+  const context = { actor: { id: "admin", shopId: "shop-main", role: "ADMIN" as const }, shop: { id: "shop-main" } };
+  const drillDownTotal = async (filters: AdminOrdersQueryFilters) => {
+    const result = await getAdminOrders(database, context, { list: parseAdminListQuery(new Request("http://localhost?page=1&pageSize=50")), filters: { from: today, to: today, ...filters } });
+    return "total" in result ? result.total : -1;
+  };
+
+  const dashboard = await getDashboard(database, dashboardOptions);
+
+  // Workflow: only the open NEW order, the same order triage counts.
+  expect(dashboard.overdueNew.map((item) => item.id)).toEqual(["open-new"]);
+  expect(dashboard.funnel.intake.count).toBe(1);
+  expect(dashboard.funnel.confirm.count).toBe(0);
+  expect(dashboard.unconfirmedDeliveryCount).toBe(0);
+  expect(dashboard.attentionCount).toBe((await getAdminOrderQuickViewCounts(database, context)).TRIAGE);
+  expect(await drillDownTotal({ status: "NEW", archived: false })).toBe(dashboard.funnel.intake.count);
+  expect(await drillDownTotal({ status: "CONFIRMED", archived: false })).toBe(dashboard.funnel.confirm.count);
+  // History: archived fulfilled sales still count, and the Done drill-down includes archived orders.
+  expect(dashboard.funnel.done).toMatchObject({ count: 2, volumeLitres: 5 });
+  expect(dashboard.financials).toMatchObject({ fulfilledSalesCents: 5000, fulfilledLitres: 5 });
+  expect(await drillDownTotal({ status: "FULFILLED" })).toBe(dashboard.funnel.done.count);
 });

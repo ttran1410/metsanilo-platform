@@ -52,10 +52,13 @@ export async function getDashboard(database: Database, options: { actorId: strin
   const activeToday = todayOrders.filter(
     (row) => !["CANCELLED", "CANCELLED_BY_CUSTOMER", "REJECTED", "CUSTOMER_DECLINED"].includes(row.status)
   );
+  // Archive policy: archived orders leave the open workflow (as in triage and the Orders active views),
+  // but their fulfilled sales, volume, and payments stay in today's totals, as in Reports.
+  const workflowToday = activeToday.filter((row) => !row.archived);
 
   // 1. URGENT EXCEPTION TRIAGE
   const nowMs = now.getTime();
-  const overdueNew = activeToday
+  const overdueNew = workflowToday
     .filter((row) => row.status === "NEW" && nowMs - new Date(row.createdAt).getTime() >= 15 * 60 * 1000)
     .map((row) => ({
       id: row.id,
@@ -70,7 +73,7 @@ export async function getDashboard(database: Database, options: { actorId: strin
       version: row.version,
     }));
 
-  const unconfirmedDelivery = activeToday.filter(
+  const unconfirmedDelivery = workflowToday.filter(
     (row) => row.fulfillmentMethod === "DELIVERY" && (!row.streetAddress || row.deliveryFeeCents === null)
   );
 
@@ -81,21 +84,21 @@ export async function getDashboard(database: Database, options: { actorId: strin
   // 2. FULFILLMENT FUNNEL (Stage Counts + Volume in Litres)
   const funnel = {
     intake: {
-      count: activeToday.filter((r) => r.status === "NEW").length,
-      volumeLitres: activeToday.filter((r) => r.status === "NEW").reduce((s, r) => s + r.volumeMl, 0) / 1000,
+      count: workflowToday.filter((r) => r.status === "NEW").length,
+      volumeLitres: workflowToday.filter((r) => r.status === "NEW").reduce((s, r) => s + r.volumeMl, 0) / 1000,
     },
     confirm: {
-      count: activeToday.filter((r) => r.status === "CONFIRMED").length,
-      volumeLitres: activeToday.filter((r) => r.status === "CONFIRMED").reduce((s, r) => s + r.volumeMl, 0) / 1000,
+      count: workflowToday.filter((r) => r.status === "CONFIRMED").length,
+      volumeLitres: workflowToday.filter((r) => r.status === "CONFIRMED").reduce((s, r) => s + r.volumeMl, 0) / 1000,
     },
     packing: {
-      count: activeToday.filter((r) => r.status === "PICKING").length,
-      volumeLitres: activeToday.filter((r) => r.status === "PICKING").reduce((s, r) => s + r.volumeMl, 0) / 1000,
+      count: workflowToday.filter((r) => r.status === "PICKING").length,
+      volumeLitres: workflowToday.filter((r) => r.status === "PICKING").reduce((s, r) => s + r.volumeMl, 0) / 1000,
     },
     ready: {
-      count: activeToday.filter((r) => r.status === "READY" || r.status === "OUT_FOR_DELIVERY").length,
+      count: workflowToday.filter((r) => r.status === "READY" || r.status === "OUT_FOR_DELIVERY").length,
       volumeLitres:
-        activeToday
+        workflowToday
           .filter((r) => r.status === "READY" || r.status === "OUT_FOR_DELIVERY")
           .reduce((s, r) => s + r.volumeMl, 0) / 1000,
     },
