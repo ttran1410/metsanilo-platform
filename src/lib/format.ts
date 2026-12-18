@@ -24,6 +24,12 @@ export function formatDateTime(value: string | Date, options?: Intl.DateTimeForm
   return new Intl.DateTimeFormat(undefined, options ?? { dateStyle: "short", timeStyle: "short" }).format(date);
 }
 
+/** Formats an instant as a calendar date in the given timezone, independent of the viewer's clock. */
+export function formatDateInTimezone(value: string | Date, timezone: string, intlLocaleTag = "en-GB") {
+  const date = typeof value === "string" ? new Date(value) : value;
+  return new Intl.DateTimeFormat(intlLocaleTag, { timeZone: timezone, day: "2-digit", month: "2-digit", year: "numeric" }).format(date);
+}
+
 export function formatLitres(ml: number, locale: Locale) {
   return new Intl.NumberFormat(intlLocale(locale), {
     maximumFractionDigits: 3,
