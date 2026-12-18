@@ -298,6 +298,7 @@ describe("Phase 3 Implementation Gates & Security Contracts", () => {
           content.includes("markState") ||
           (content.includes('from "../../read-state"') && content.includes("updateNotificationReadState(request, params,")) ||
           content.includes("deleteDraft") ||
+          content.includes('from "@/app/api/admin/shop-settings/route"') ||
           content.includes("lifecycle");
 
         if (!usesExecutionGuard) {

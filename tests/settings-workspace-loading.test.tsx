@@ -40,13 +40,13 @@ describe("Settings workspace loading", () => {
     vi.spyOn(globalThis, "fetch").mockImplementation(async (path, init) => {
       const url = String(path).split("?")[0];
       requested.push(url);
-      if (url === "/api/admin/contact" && init?.method === "PUT") {
+      if (url === "/api/admin/shop-settings" && init?.method === "PUT") {
         const body = JSON.parse(String(init.body));
         saves.push(body);
         return new Response(JSON.stringify({ data: { ...savedShop, ...body, expected: undefined } }));
       }
-      if (url === "/api/admin/contact" && failContact) return new Response(JSON.stringify({ code: "INTERNAL", message: "Shop settings unavailable" }), { status: 500 });
-      return new Response(JSON.stringify({ data: url === "/api/admin/contact" ? savedShop : [] }));
+      if (url === "/api/admin/shop-settings" && failContact) return new Response(JSON.stringify({ code: "INTERNAL", message: "Shop settings unavailable" }), { status: 500 });
+      return new Response(JSON.stringify({ data: url === "/api/admin/shop-settings" ? savedShop : [] }));
     });
     container = document.createElement("div");
     document.body.append(container);
