@@ -419,71 +419,77 @@ export async function createManualReview(
 
   const isAnonymous = Boolean(input.isAnonymous);
   const reviewerName = input.reviewerName?.trim() || input.displayName.trim();
-  await database.insert(reviews).values({
-    id,
-    shopId: SHOP_ID,
-    customerId: matchedCustomerId,
-    orderId: matchedOrderId,
-    productId: input.productId || null,
-    displayName: input.displayName.trim(),
-    reviewerName: reviewerName || null,
-    isAnonymous,
-    publicNameConsentAt: hasAck ? timestamp : null,
-    publicNameConsentSource: input.acknowledgementSource || null,
-    publicNameConsentNote: hasAck ? input.publicationConsentNote?.trim() || "Recorded during manual import." : null,
-    publicNameConsentBy: input.actor,
-    contact: null,
-    rating: input.rating,
-    originalText: input.originalText.trim(),
-    displayText: null,
-    source: "MANUAL_IMPORT",
-    status: hasAck ? "PENDING" : "PENDING_CONFIRMATION",
-    publicationAcknowledgement: hasAck,
-    acknowledgementSource: input.acknowledgementSource || null,
-    acknowledgedAt: hasAck ? timestamp : null,
-    verifiedBuyer,
-    verificationType: finalVerificationType,
-    featured: false,
-    featuredUntil: null,
-    moderationReason: null,
-    rejectionReason: null,
-    moderatedBy: null,
-    moderatedAt: null,
-    sellerReplyText: null,
-    sellerRepliedAt: null,
-    sellerRepliedBy: null,
-    createdAt: timestamp,
-    updatedAt: timestamp,
-  });
+  return database.transaction(async (tx) => {
+    await tx.insert(reviews).values({
+      id,
+      shopId: SHOP_ID,
+      customerId: matchedCustomerId,
+      orderId: matchedOrderId,
+      productId: input.productId || null,
+      displayName: input.displayName.trim(),
+      reviewerName: reviewerName || null,
+      isAnonymous,
+      publicNameConsentAt: hasAck ? timestamp : null,
+      publicNameConsentSource: input.acknowledgementSource || null,
+      publicNameConsentNote: hasAck ? input.publicationConsentNote?.trim() || "Recorded during manual import." : null,
+      publicNameConsentBy: input.actor,
+      contact: null,
+      rating: input.rating,
+      originalText: input.originalText.trim(),
+      displayText: null,
+      source: "MANUAL_IMPORT",
+      status: hasAck ? "PENDING" : "PENDING_CONFIRMATION",
+      publicationAcknowledgement: hasAck,
+      acknowledgementSource: input.acknowledgementSource || null,
+      acknowledgedAt: hasAck ? timestamp : null,
+      verifiedBuyer,
+      verificationType: finalVerificationType,
+      featured: false,
+      featuredUntil: null,
+      moderationReason: null,
+      rejectionReason: null,
+      moderatedBy: null,
+      moderatedAt: null,
+      sellerReplyText: null,
+      sellerRepliedAt: null,
+      sellerRepliedBy: null,
+      createdAt: timestamp,
+      updatedAt: timestamp,
+    });
 
-  await database.insert(auditEntries).values({
-    id: randomUUID(),
-    shopId: SHOP_ID,
-    actor: input.actor,
-    action: "review.manual_created",
-    entityType: "review",
-    entityId: id,
-    detailsJson: JSON.stringify({ orderId: input.orderId ?? null, acknowledgementSource: input.acknowledgementSource ?? null }),
-    createdAt: timestamp,
-  });
+    await tx.insert(auditEntries).values({
+      id: randomUUID(),
+      shopId: SHOP_ID,
+      actor: input.actor,
+      action: "review.manual_created",
+      entityType: "review",
+      entityId: id,
+      detailsJson: JSON.stringify({ orderId: input.orderId ?? null, acknowledgementSource: input.acknowledgementSource ?? null }),
+      createdAt: timestamp,
+    });
 
-  return (await database.query.reviews.findFirst({ where: eq(reviews.id, id) }))!;
+    return (await tx.query.reviews.findFirst({ where: eq(reviews.id, id) }))!;
+  });
 }
 
-export async function moderateReview(
-  database: Database,
-  input: {
-    id: string;
-    status?: "APPROVED" | "REJECTED" | "HIDDEN" | "ARCHIVED";
-    displayText?: string;
-    reason?: string;
-    rejectionReason?: "SPAM" | "PROFANITY" | "UNRELATED" | "COMPETITOR" | "OTHER";
-    featured?: boolean;
-    featuredUntil?: string;
-    verifiedBuyer?: boolean;
-    actor: string;
-  },
-) {
+type ReviewModerationInput = {
+  id: string;
+  status?: "APPROVED" | "REJECTED" | "HIDDEN" | "ARCHIVED";
+  displayText?: string;
+  reason?: string;
+  rejectionReason?: "SPAM" | "PROFANITY" | "UNRELATED" | "COMPETITOR" | "OTHER";
+  featured?: boolean;
+  featuredUntil?: string;
+  verifiedBuyer?: boolean;
+  actor: string;
+};
+
+/** Moderates one review; the review, its audit entry, and the rating rollup commit together. */
+export async function moderateReview(database: Database, input: ReviewModerationInput) {
+  return database.transaction((tx) => applyReviewModeration(tx, input));
+}
+
+async function applyReviewModeration(database: ReviewDatabase, input: ReviewModerationInput) {
   const { SHOP_ID } = env();
   const current = await database.query.reviews.findFirst({
     where: and(eq(reviews.id, input.id), eq(reviews.shopId, SHOP_ID)),
@@ -559,7 +565,7 @@ export async function bulkModerateReviews(
   const updated = await database.transaction(async (transaction) => {
     const results = [];
     for (const id of ids) {
-      results.push(await moderateReview(transaction as unknown as Database, {
+      results.push(await applyReviewModeration(transaction, {
         id,
         status: input.status,
         reason: input.reason,
@@ -582,37 +588,39 @@ export async function replyToReview(
   },
 ) {
   const { SHOP_ID } = env();
-  const current = await database.query.reviews.findFirst({
-    where: and(eq(reviews.id, input.id), eq(reviews.shopId, SHOP_ID)),
+  return database.transaction(async (tx) => {
+    const current = await tx.query.reviews.findFirst({
+      where: and(eq(reviews.id, input.id), eq(reviews.shopId, SHOP_ID)),
+    });
+
+    if (!current) throw new DomainError("NOT_FOUND", "Review not found", 404);
+
+    const timestamp = now();
+    const replyText = input.replyText.trim();
+
+    await tx
+      .update(reviews)
+      .set({
+        sellerReplyText: replyText || null,
+        sellerRepliedAt: replyText ? timestamp : null,
+        sellerRepliedBy: replyText ? input.actor : null,
+        updatedAt: timestamp,
+      })
+      .where(eq(reviews.id, input.id));
+
+    await tx.insert(auditEntries).values({
+      id: randomUUID(),
+      shopId: SHOP_ID,
+      actor: input.actor,
+      action: "review.seller_replied",
+      entityType: "review",
+      entityId: input.id,
+      detailsJson: JSON.stringify({ replyText: replyText ? replyText.substring(0, 100) : null }),
+      createdAt: timestamp,
+    });
+
+    return (await tx.query.reviews.findFirst({ where: eq(reviews.id, input.id) }))!;
   });
-
-  if (!current) throw new DomainError("NOT_FOUND", "Review not found", 404);
-
-  const timestamp = now();
-  const replyText = input.replyText.trim();
-
-  await database
-    .update(reviews)
-    .set({
-      sellerReplyText: replyText || null,
-      sellerRepliedAt: replyText ? timestamp : null,
-      sellerRepliedBy: replyText ? input.actor : null,
-      updatedAt: timestamp,
-    })
-    .where(eq(reviews.id, input.id));
-
-  await database.insert(auditEntries).values({
-    id: randomUUID(),
-    shopId: SHOP_ID,
-    actor: input.actor,
-    action: "review.seller_replied",
-    entityType: "review",
-    entityId: input.id,
-    detailsJson: JSON.stringify({ replyText: replyText ? replyText.substring(0, 100) : null }),
-    createdAt: timestamp,
-  });
-
-  return (await database.query.reviews.findFirst({ where: eq(reviews.id, input.id) }))!;
 }
 
 export async function confirmManualReview(
@@ -625,36 +633,38 @@ export async function confirmManualReview(
   },
 ) {
   const { SHOP_ID } = env();
-  const current = await database.query.reviews.findFirst({
-    where: and(eq(reviews.id, input.id), eq(reviews.shopId, SHOP_ID)),
+  return database.transaction(async (tx) => {
+    const current = await tx.query.reviews.findFirst({
+      where: and(eq(reviews.id, input.id), eq(reviews.shopId, SHOP_ID)),
+    });
+    if (!current) throw new DomainError("NOT_FOUND", "Review not found", 404);
+
+    const timestamp = now();
+    await tx
+      .update(reviews)
+      .set({
+        publicationAcknowledgement: true,
+        acknowledgementSource: input.source,
+        acknowledgedAt: timestamp,
+        status: current.status === "PENDING_CONFIRMATION" ? "PENDING" : current.status,
+        moderationReason: input.note?.trim() || current.moderationReason,
+        updatedAt: timestamp,
+      })
+      .where(eq(reviews.id, input.id));
+
+    await tx.insert(auditEntries).values({
+      id: randomUUID(),
+      shopId: SHOP_ID,
+      actor: input.actor,
+      action: "review.publication_confirmed",
+      entityType: "review",
+      entityId: input.id,
+      detailsJson: JSON.stringify({ source: input.source, note: input.note ?? null }),
+      createdAt: timestamp,
+    });
+
+    return (await tx.query.reviews.findFirst({ where: eq(reviews.id, input.id) }))!;
   });
-  if (!current) throw new DomainError("NOT_FOUND", "Review not found", 404);
-
-  const timestamp = now();
-  await database
-    .update(reviews)
-    .set({
-      publicationAcknowledgement: true,
-      acknowledgementSource: input.source,
-      acknowledgedAt: timestamp,
-      status: current.status === "PENDING_CONFIRMATION" ? "PENDING" : current.status,
-      moderationReason: input.note?.trim() || current.moderationReason,
-      updatedAt: timestamp,
-    })
-    .where(eq(reviews.id, input.id));
-
-  await database.insert(auditEntries).values({
-    id: randomUUID(),
-    shopId: SHOP_ID,
-    actor: input.actor,
-    action: "review.publication_confirmed",
-    entityType: "review",
-    entityId: input.id,
-    detailsJson: JSON.stringify({ source: input.source, note: input.note ?? null }),
-    createdAt: timestamp,
-  });
-
-  return (await database.query.reviews.findFirst({ where: eq(reviews.id, input.id) }))!;
 }
 
 export async function getReviewsVisibility(database: Database) {
@@ -879,30 +889,32 @@ export async function deleteReview(
   },
 ) {
   const { SHOP_ID } = env();
-  const current = await database.query.reviews.findFirst({
-    where: and(eq(reviews.id, input.id), eq(reviews.shopId, SHOP_ID)),
+  return database.transaction(async (tx) => {
+    const current = await tx.query.reviews.findFirst({
+      where: and(eq(reviews.id, input.id), eq(reviews.shopId, SHOP_ID)),
+    });
+
+    if (!current) throw new DomainError("NOT_FOUND", "Review not found", 404);
+
+    const timestamp = now();
+
+    await tx.delete(reviews).where(eq(reviews.id, input.id));
+
+    await tx.insert(auditEntries).values({
+      id: randomUUID(),
+      shopId: SHOP_ID,
+      actor: input.actor,
+      action: "review.deleted",
+      entityType: "review",
+      entityId: input.id,
+      detailsJson: JSON.stringify({ displayName: current.displayName, rating: current.rating }),
+      createdAt: timestamp,
+    });
+
+    await recalculateReviewRollup(tx);
+
+    return { id: input.id, deleted: true };
   });
-
-  if (!current) throw new DomainError("NOT_FOUND", "Review not found", 404);
-
-  const timestamp = now();
-
-  await database.delete(reviews).where(eq(reviews.id, input.id));
-
-  await database.insert(auditEntries).values({
-    id: randomUUID(),
-    shopId: SHOP_ID,
-    actor: input.actor,
-    action: "review.deleted",
-    entityType: "review",
-    entityId: input.id,
-    detailsJson: JSON.stringify({ displayName: current.displayName, rating: current.rating }),
-    createdAt: timestamp,
-  });
-
-  await recalculateReviewRollup(database);
-
-  return { id: input.id, deleted: true };
 }
 
 export async function updateReviewPublicationIdentity(

@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createDatabaseConnection, resetDatabaseForTests, type Database } from "@/db/client";
 import { migrate } from "drizzle-orm/libsql/migrator";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { auditEntries, customers, orderCustomerIdentityReviews, orders, packages, products, reviews, shops, userPermissions } from "@/db/schema";
 import { resetEnvForTests } from "@/lib/env";
 import {
@@ -691,6 +691,38 @@ describe("Review Engine & Social Proof Trust System", () => {
     expect(await current()).toMatchObject({ featured: true, status: "APPROVED" });
     expect((await moderator({ sellerReplyText: "Kiitos!" })).status).toBe(200);
     resetDatabaseForTests();
+  });
+
+  it("rolls back each single-review mutation when its audit or rating rollup write fails", async () => {
+    const timestamp = new Date().toISOString();
+    await database.insert(reviews).values({ id: "rev-atomic", shopId: "shop-main", displayName: "Aino", rating: 4, originalText: "Hyvää marjaa", status: "PENDING", publicationAcknowledgement: true, createdAt: timestamp, updatedAt: timestamp });
+    const snapshot = async () => ({
+      reviews: await database.select().from(reviews),
+      audits: await database.select().from(auditEntries),
+      shop: await database.query.shops.findFirst({ where: eq(shops.id, "shop-main") }),
+    });
+    const failWrite = (trigger: string, when: string) => database.run(sql.raw(`CREATE TRIGGER ${trigger} ${when} BEGIN SELECT RAISE(ABORT, 'write unavailable'); END`));
+    const before = await snapshot();
+
+    const auditFailures: Array<[string, () => Promise<unknown>]> = [
+      ["review.approved", () => moderateReview(database, { id: "rev-atomic", status: "APPROVED", actor: "admin@test.fi" })],
+      ["review.seller_replied", () => replyToReview(database, { id: "rev-atomic", replyText: "Kiitos!", actor: "admin@test.fi" })],
+      ["review.publication_confirmed", () => confirmManualReview(database, { id: "rev-atomic", source: "PHONE", actor: "admin@test.fi" })],
+      ["review.deleted", () => deleteReview(database, { id: "rev-atomic", actor: "admin@test.fi" })],
+      ["review.manual_created", () => createManualReview(database, { displayName: "Liisa", rating: 5, originalText: "Erinomaisia mustikoita", actor: "admin@test.fi" })],
+    ];
+    for (const [action, mutate] of auditFailures) {
+      await failWrite("reject_review_audit", `BEFORE INSERT ON audit_entries WHEN NEW.action = '${action}'`);
+      await expect(mutate()).rejects.toThrow();
+      await database.run(sql`DROP TRIGGER reject_review_audit`);
+      expect(await snapshot(), action).toEqual(before);
+    }
+
+    await failWrite("reject_rollup", "BEFORE UPDATE ON shops");
+    await expect(moderateReview(database, { id: "rev-atomic", status: "APPROVED", actor: "admin@test.fi" })).rejects.toThrow();
+    await expect(deleteReview(database, { id: "rev-atomic", actor: "admin@test.fi" })).rejects.toThrow();
+    await database.run(sql`DROP TRIGGER reject_rollup`);
+    expect(await snapshot()).toEqual(before);
   });
 
   it("keeps verification consistent with the order and blocks association changes on pending orders", async () => {

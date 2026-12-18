@@ -69,6 +69,8 @@ Product gallery removal targets one shop-scoped media attachment, not the underl
 
 Reviews retain `originalText` separately from public `displayText`; publication status, acknowledgement, verification type, moderation actor/time, and seller replies are separate facts. Never overwrite legal/audit text merely to change public presentation. Review edits cannot change `originalText`; the edit API rejects it with a field error, and staff change public wording through `displayText`. Review commands are authorized per operation before any write: featuring or unfeaturing requires `reviews.feature`, and every other moderation command (status, display text, verification, publication identity, linking, replies, and consent confirmation) requires `reviews.moderate`. A command that only features or unfeatures needs only `reviews.feature`.
 
+Every single-review mutation (manual creation, moderation including featuring, editing, publication identity changes, linking, seller replies, consent confirmation, and deletion) commits the review change, its audit entry, and any rating rollup recalculation in one shop-scoped transaction; a failed audit or rollup write leaves the review, audit log, and rollup unchanged. Bulk moderation runs every review in one transaction.
+
 Public rating summaries count only approved reviews. With no approved reviews, the rollup has a zero count and zero average, and the storefront shows a localized empty state without a score or filled stars.
 
 ## Notifications
