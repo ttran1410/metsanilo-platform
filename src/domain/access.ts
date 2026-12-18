@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { and, eq, ne, or } from "drizzle-orm";
+import { and, eq, ne } from "drizzle-orm";
 import type { Database } from "@/db/client";
 import { auditEntries, authAccounts, authSessions, userPermissions, users } from "@/db/schema";
 import { env } from "@/lib/env";
@@ -11,27 +11,15 @@ import {
   type SessionTiming,
   validateBetterAuthSession,
 } from "@/lib/auth-integration";
-import { defaultPermissionsForRole, PERMISSIONS, type Permission, type Role } from "@/lib/permissions";
+import { normalizePermission, resolveUserPermissions, type Permission, type Role } from "@/lib/permissions";
 
-export { COMING_SOON_PERMISSIONS, PERMISSIONS, defaultPermissionsForRole } from "@/lib/permissions";
+export { COMING_SOON_PERMISSIONS, PERMISSIONS, defaultPermissionsForRole, normalizePermission } from "@/lib/permissions";
 export type { Permission, Role } from "@/lib/permissions";
 
 export function assertOperationalAccess(actor: { mustChangePassword?: boolean | null; [key: string]: unknown }) {
   if (actor.mustChangePassword) {
     throw new DomainError("FORBIDDEN", "Password change required before accessing operations", 403, undefined, { reason: "PASSWORD_CHANGE_REQUIRED" });
   }
-}
-
-/** Temporary aliases keep existing grants and callers working while the
- * permission editor migrates users to the clearer read/write names. */
-const LEGACY_PERMISSION_ALIASES: Partial<Record<string, Permission>> = {
-  "catalog.product.delete_unreferenced": "catalog.product.delete",
-};
-
-export function normalizePermission(permission: string): Permission | null {
-  return (PERMISSIONS as readonly string[]).includes(permission)
-    ? (permission as Permission)
-    : LEGACY_PERMISSION_ALIASES[permission] ?? null;
 }
 
 export type AuthContext = {
@@ -83,23 +71,11 @@ export async function hasUserPermission(
   actor: { id: string; shopId: string; role: Role },
   permission: Permission
 ): Promise<boolean> {
-  if (actor.role === "ADMIN" || actor.role === "MANAGER") return true;
   const normalized = normalizePermission(permission);
   if (!normalized) return false;
-  const legacyNames = Object.entries(LEGACY_PERMISSION_ALIASES)
-    .filter(([, target]) => target === normalized)
-    .map(([name]) => name);
-  const grant = await database.query.userPermissions.findFirst({
-    where: and(
-      eq(userPermissions.userId, actor.id),
-      eq(userPermissions.shopId, actor.shopId),
-      legacyNames.length
-        ? or(eq(userPermissions.permission, normalized), ...legacyNames.map((name) => eq(userPermissions.permission, name)))
-        : eq(userPermissions.permission, normalized)
-    ),
-  });
-  if (grant) return grant.granted;
-  return defaultPermissionsForRole(actor.role).includes(normalized);
+  const grants = actor.role === "ADMIN" ? [] : await database.select({ permission: userPermissions.permission, granted: userPermissions.granted })
+    .from(userPermissions).where(and(eq(userPermissions.userId, actor.id), eq(userPermissions.shopId, actor.shopId)));
+  return resolveUserPermissions(actor.role, grants).permissions.includes(normalized);
 }
 
 export async function requirePermission(database: Database, request: Request, permission: Permission) {
@@ -116,29 +92,8 @@ export async function listUsers(database: Database, request: Request) {
   const grants = await database.select().from(userPermissions).where(eq(userPermissions.shopId, shopId));
 
   return rows.map((user) => {
-    const defaults = defaultPermissionsForRole(user.role);
     const userGrants = grants.filter((grant) => grant.userId === user.id);
-    const revoked = new Set(
-      userGrants
-        .filter((grant) => !grant.granted)
-        .map((grant) => normalizePermission(grant.permission))
-        .filter(Boolean)
-    );
-    const added = userGrants
-      .filter((grant) => grant.granted)
-      .map((grant) => normalizePermission(grant.permission))
-      .filter(Boolean) as Permission[];
-
-    const customOverrides = {
-      granted: added.filter((p) => !defaults.includes(p)),
-      revoked: [...revoked],
-    };
-
-    return {
-      ...user,
-      permissions: [...new Set([...defaults.filter((permission) => !revoked.has(permission)), ...added])],
-      customOverrides,
-    };
+    return { ...user, ...resolveUserPermissions(user.role, userGrants) };
   });
 }
 

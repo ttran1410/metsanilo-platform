@@ -87,7 +87,7 @@ The admin notifications inbox tracks read-state actions per notification, applie
 
 ## Authorization and audit
 
-`ADMIN` and `MANAGER` currently receive broad permission behavior in `src/domain/access.ts`; other roles use explicit grants from `user_permissions` plus defaults in `src/lib/permissions.ts`. High-risk operations and user changes must retain existing permission and audit paths. A navigation item being hidden is not authorization.
+`ADMIN` always receives the full permission catalogue, ignores stored overrides, and cannot receive permission overrides or resets. Other roles, including `MANAGER`, use role defaults plus explicit grants and revocations from `user_permissions`. Revocations win when legacy aliases and canonical rows conflict. Authorization and user access read models share `resolveUserPermissions` in `src/lib/permissions.ts`. High-risk operations and user changes must retain existing permission and audit paths. A navigation item being hidden is not authorization.
 
 Evidence: `src/domain/order-input.ts`, `src/domain/orders.ts`, `src/domain/order-transitions.ts`, `src/domain/availability-resolver.ts`, `src/domain/availability.ts`, `src/domain/capacity.ts`, `src/domain/customers.ts`, `src/domain/reviews.ts`, `src/domain/access.ts`, `src/lib/permissions.ts`, `src/db/schema.ts`, and matching tests.
 

@@ -12,7 +12,7 @@ import {
   revokeAllUserSessions,
   setCredentialPassword,
 } from "@/lib/auth-integration";
-import { defaultPermissionsForRole, normalizePermission, type Permission, type Role } from "@/lib/permissions";
+import { defaultPermissionsForRole, normalizePermission, resolveUserPermissions, type Permission, type Role } from "@/lib/permissions";
 import { normalizeEmail } from "@/lib/email";
 import { searchUsers } from "./admin-search";
 
@@ -378,8 +378,11 @@ export async function updateUserPermission(
 
   const target = await getScopedUserOrThrow(database, context.shop.id, input.userId);
 
+  if (target.role === "ADMIN") {
+    throw new DomainError("FORBIDDEN", "ADMIN permissions cannot be overridden", 403);
+  }
+
   if (context.actor.role !== "ADMIN") {
-    if (target.role === "ADMIN") throw new DomainError("FORBIDDEN", "Managers cannot modify permissions of an Admin", 403);
     if (context.actor.role === "MANAGER" && target.role === "MANAGER") {
       throw new DomainError("FORBIDDEN", "Managers cannot modify permissions of another Manager", 403);
     }
@@ -450,8 +453,11 @@ export async function resetUserPermissionsToRole(
 
   const target = await getScopedUserOrThrow(database, context.shop.id, userId);
 
+  if (target.role === "ADMIN") {
+    throw new DomainError("FORBIDDEN", "ADMIN permissions cannot be overridden", 403);
+  }
+
   if (context.actor.role !== "ADMIN") {
-    if (target.role === "ADMIN") throw new DomainError("FORBIDDEN", "Managers cannot reset permissions of an Admin", 403);
     if (context.actor.role === "MANAGER" && target.role === "MANAGER") {
       throw new DomainError("FORBIDDEN", "Managers cannot reset permissions of another Manager", 403);
     }
@@ -831,17 +837,6 @@ export async function getUserAccessDetail(
       .limit(30),
   ]);
 
-  const defaults = defaultPermissionsForRole(target.role);
-  const revoked = grants
-    .filter((g) => !g.granted)
-    .map((g) => normalizePermission(g.permission))
-    .filter((p): p is Permission => Boolean(p));
-  const added = grants
-    .filter((g) => g.granted)
-    .map((g) => normalizePermission(g.permission))
-    .filter((p): p is Permission => Boolean(p));
-  const effectivePermissions = [...new Set([...defaults.filter((p) => !revoked.includes(p)), ...added])];
-
   const sessions = rawSessions
     .map((s) => {
       const timing = evaluateSessionTiming(
@@ -873,11 +868,7 @@ export async function getUserAccessDetail(
 
   return {
     user: target,
-    permissions: effectivePermissions,
-    customOverrides: {
-      granted: added.filter((p) => !defaults.includes(p)),
-      revoked: [...new Set(revoked)],
-    },
+    ...resolveUserPermissions(target.role, grants),
     sessions,
     audit,
   };

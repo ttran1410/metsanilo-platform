@@ -5,8 +5,8 @@ import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vites
 import { migrate } from "drizzle-orm/libsql/migrator";
 import { eq, sql } from "drizzle-orm";
 import { createDatabaseConnection, resetDatabaseForTests, type Database } from "@/db/client";
-import { auditEntries, authAccounts, authSessions, authUsers, shops, users } from "@/db/schema";
-import { createUser, currentUser } from "@/domain/access";
+import { auditEntries, authAccounts, authSessions, authUsers, shops, userPermissions, users } from "@/db/schema";
+import { createUser, currentUser, hasUserPermission } from "@/domain/access";
 import { hashPassword } from "@/domain/passwords";
 import { createBetterAuthInstance, resetBetterAuthForTests } from "@/lib/better-auth";
 import { reconcileBootstrapAdmin, revokeSessionById, touchBetterAuthSession } from "@/lib/auth-integration";
@@ -469,6 +469,52 @@ describe("Better Auth baseline", () => {
     expect((await updateName("Failed Update")).status).toBe(500);
     expect(await database.query.users.findFirst({ where: eq(users.id, "profile-name-staff") })).toMatchObject({ displayName: "X".repeat(120) });
     expect(await database.query.authUsers.findFirst({ where: eq(authUsers.id, "profile-name-staff") })).toMatchObject({ name: "X".repeat(120) });
+  });
+
+  it("enforces the same effective permissions shown for managers and administrators", async () => {
+    const admin = await provision("policy-admin");
+    const otherAdmin = await provision("policy-other-admin");
+    const manager = await provision("policy-manager", "shop-main", true, "MANAGER");
+    const adminSession = await signIn(admin.email, admin.password);
+    const otherAdminSession = await signIn(otherAdmin.email, otherAdmin.password);
+    const managerSession = await signIn(manager.email, manager.password);
+    const { GET: list } = await import("@/app/api/admin/users/route");
+    const { GET: detail, PATCH } = await import("@/app/api/admin/users/[id]/route");
+    const { GET: exportAudit } = await import("@/app/api/admin/audit/export/route");
+    const actor = { id: "policy-manager", shopId: "shop-main", role: "MANAGER" as const };
+    expect(await hasUserPermission(database, actor, "orders.delete")).toBe(false);
+    expect(await hasUserPermission(database, actor, "audit.export")).toBe(false);
+    expect((await exportAudit(new Request("http://localhost:3000/api/admin/audit/export", { headers: { cookie: managerSession.cookie } }))).status).toBe(403);
+
+    await database.insert(userPermissions).values([
+      { id: "manager-extra", shopId: "shop-main", userId: actor.id, permission: "orders.delete", granted: true, updatedAt: new Date().toISOString() },
+      { id: "manager-revoke", shopId: "shop-main", userId: actor.id, permission: "orders.read", granted: false, updatedAt: new Date().toISOString() },
+      { id: "manager-alias", shopId: "shop-main", userId: actor.id, permission: "catalog.product.delete_unreferenced", granted: true, updatedAt: new Date().toISOString() },
+      { id: "manager-canonical-deny", shopId: "shop-main", userId: actor.id, permission: "catalog.product.delete", granted: false, updatedAt: new Date().toISOString() },
+      { id: "admin-ignored-revoke", shopId: "shop-main", userId: "policy-admin", permission: "orders.read", granted: false, updatedAt: new Date().toISOString() },
+    ]);
+    expect(await hasUserPermission(database, actor, "orders.delete")).toBe(true);
+    expect(await hasUserPermission(database, actor, "orders.read")).toBe(false);
+    expect(await hasUserPermission(database, actor, "catalog.product.delete")).toBe(false);
+    const { GET: orders } = await import("@/app/api/admin/orders/route");
+    expect((await orders(new Request("http://localhost:3000/api/admin/orders", { headers: { cookie: managerSession.cookie } }))).status).toBe(403);
+
+    const roster = await (await list(new Request("http://localhost:3000/api/admin/users", { headers: { cookie: adminSession.cookie } }))).json();
+    for (const id of ["policy-admin", "policy-manager"]) {
+      const response = await detail(new Request(`http://localhost:3000/api/admin/users/${id}`, { headers: { cookie: adminSession.cookie } }), { params: Promise.resolve({ id }) });
+      const data = (await response.json()).data;
+      expect(data.permissions).toEqual(roster.data.items.find((row: { id: string }) => row.id === id).permissions);
+      expect(data.permissions.includes("orders.read")).toBe(id === "policy-admin");
+      expect(data.permissions).toContain("orders.delete");
+      expect(data.customOverrides.revoked.toSorted()).toEqual(id === "policy-admin" ? [] : ["catalog.product.delete", "orders.read"]);
+    }
+    const { PUT } = await import("@/app/api/admin/users/[id]/permissions/route");
+    expect((await PUT(new Request("http://localhost:3000/api/admin/users/policy-admin/permissions", {
+      method: "PUT", headers: { "content-type": "application/json", cookie: otherAdminSession.cookie }, body: JSON.stringify({ permission: "orders.read", granted: false }),
+    }), { params: Promise.resolve({ id: "policy-admin" }) })).status).toBe(403);
+    expect((await PATCH(new Request("http://localhost:3000/api/admin/users/policy-admin", {
+      method: "PATCH", headers: { "content-type": "application/json", cookie: otherAdminSession.cookie }, body: JSON.stringify({ action: "reset_permissions" }),
+    }), { params: Promise.resolve({ id: "policy-admin" }) })).status).toBe(403);
   });
 
   it("revokes an existing session when the profile editor changes a user's role", async () => {

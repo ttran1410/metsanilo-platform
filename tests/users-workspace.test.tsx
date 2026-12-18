@@ -41,6 +41,17 @@ describe("Users workspace query results", () => {
     vi.useRealTimers();
   });
 
+  it("explains unconditional ADMIN access without offering permission overrides", async () => {
+    await act(async () => root.render(createElement(UsersWorkspace, {
+      usersPage: page([{ ...user("admin", "Administrator"), role: "ADMIN" }]),
+      actorRole: "ADMIN", actorId: "other-admin", canManageUsers: true,
+      canAssignPermissions: true, canResetPasswords: true, onRefreshUsers: async () => {},
+    })));
+    expect(container.textContent).toContain("ADMIN always has full access");
+    expect(container.textContent).not.toContain("Reset overrides");
+    expect(container.querySelectorAll('button[role="switch"]:not(:disabled)')).toHaveLength(0);
+  });
+
   it("accepts successive roster results without closing an open profile editor", async () => {
     const props = { canManageUsers: true, canAssignPermissions: false, canResetPasswords: false, onRefreshUsers: async () => {} };
     await act(async () => root.render(createElement(UsersWorkspace, { ...props, usersPage: page([user("alpha", "Alpha Member")]) })));
