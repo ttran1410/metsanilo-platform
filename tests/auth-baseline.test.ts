@@ -5,7 +5,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vites
 import { migrate } from "drizzle-orm/libsql/migrator";
 import { eq, sql } from "drizzle-orm";
 import { createDatabaseConnection, resetDatabaseForTests, type Database } from "@/db/client";
-import { auditEntries, authAccounts, authSessions, authUsers, shops, users } from "@/db/schema";
+import { auditEntries, authAccounts, authSessions, authUsers, shops, userPermissions, users } from "@/db/schema";
 import { createUser, currentUser } from "@/domain/access";
 import { hashPassword } from "@/domain/passwords";
 import { createBetterAuthInstance, resetBetterAuthForTests } from "@/lib/better-auth";
@@ -469,6 +469,36 @@ describe("Better Auth baseline", () => {
     expect((await updateName("Failed Update")).status).toBe(500);
     expect(await database.query.users.findFirst({ where: eq(users.id, "profile-name-staff") })).toMatchObject({ displayName: "X".repeat(120) });
     expect(await database.query.authUsers.findFirst({ where: eq(authUsers.id, "profile-name-staff") })).toMatchObject({ name: "X".repeat(120) });
+  });
+
+  it.each(["STAFF", "MANAGER"] as const)("limits %s user management to assigning non-privileged roles", async (actorRole) => {
+    const delegate = await provision("role-delegate", "shop-main", true, actorRole);
+    await provision("role-target", "shop-main", true, "STAFF");
+    await database.insert(userPermissions).values({ id: "delegate-manage", shopId: "shop-main", userId: "role-delegate", permission: "shop_users.manage", granted: true, updatedAt: new Date().toISOString() });
+    const signedIn = await signIn(delegate.email, delegate.password);
+    const { POST } = await import("@/app/api/admin/users/route");
+    const { PATCH } = await import("@/app/api/admin/users/[id]/route");
+    const create = (role: string) => POST(new Request("http://localhost:3000/api/admin/users", {
+      method: "POST", headers: { "content-type": "application/json", cookie: signedIn.cookie },
+      body: JSON.stringify({ email: `${role.toLowerCase()}-created@example.test`, displayName: "Created Member", password: "Password123!", role }),
+    }));
+    const update = (action: string, role: string) => PATCH(new Request("http://localhost:3000/api/admin/users/role-target", {
+      method: "PATCH", headers: { "content-type": "application/json", cookie: signedIn.cookie },
+      body: JSON.stringify({ action, role }),
+    }), { params: Promise.resolve({ id: "role-target" }) });
+
+    for (const role of ["ADMIN", "MANAGER"]) {
+      for (const response of [await create(role), await update("role", role), await update("update", role)]) {
+        expect(response.status).toBe(403);
+        expect(await response.json()).toMatchObject({ code: "FORBIDDEN", correlationId: expect.any(String) });
+      }
+    }
+    expect(await database.query.users.findFirst({ where: eq(users.id, "role-target") })).toMatchObject({ role: "STAFF" });
+    expect(await database.select().from(users)).toHaveLength(2);
+    expect(await database.select().from(authUsers)).toHaveLength(2);
+    expect(await database.select().from(auditEntries)).toHaveLength(0);
+    for (const role of ["STAFF", "CONTENT_CREATOR"]) expect((await create(role)).status).toBe(201);
+    expect((await update("role", "CONTENT_CREATOR")).status).toBe(200);
   });
 
   it("revokes an existing session when the profile editor changes a user's role", async () => {
