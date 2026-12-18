@@ -68,6 +68,31 @@ type MediaItem = {
   attachmentId?: string;
 };
 
+const PLACEHOLDER_SHOP: ShopIdentity = {
+  nameFi: "",
+  nameEn: "",
+  businessName: "",
+  businessId: "",
+  phone: "",
+  email: "",
+  hours: "",
+  howItWorksVisible: true,
+  aboutUsVisible: true,
+  reviewsVisible: true,
+  active: true,
+  sameDayCutoffEnabled: false,
+  sameDayCutoffTime: "15:00",
+  logoUrl: null,
+  faviconUrl: null,
+};
+
+// Each Settings section saves only its own shop fields.
+type ShopField = Exclude<keyof ShopIdentity, "logoUrl" | "faviconUrl">;
+const IDENTITY_FIELDS: ShopField[] = ["nameFi", "nameEn", "businessName", "businessId", "phone", "email", "hours"];
+const VISIBILITY_FIELDS: ShopField[] = ["howItWorksVisible", "aboutUsVisible", "reviewsVisible"];
+const CUTOFF_FIELDS: ShopField[] = ["sameDayCutoffEnabled", "sameDayCutoffTime"];
+const INTAKE_FIELDS: ShopField[] = ["active"];
+
 type Section = "identity" | "fulfillment" | "payments" | "channels" | "storefront" | "themes" | "danger";
 
 function ImageDropzone({
@@ -193,23 +218,8 @@ export function OperationsSettings({ canManageSettings, canReadFulfillment, canM
     if (next.toString() !== applicationParams.toString()) router.replace(`?${next.toString()}`, { scroll: false });
   }, [activeSection, router, searchParams]);
 
-  const [shopData, setShopData] = useState<ShopIdentity>({
-    nameFi: "",
-    nameEn: "",
-    businessName: "",
-    businessId: "",
-    phone: "",
-    email: "",
-    hours: "",
-    howItWorksVisible: true,
-    aboutUsVisible: true,
-    reviewsVisible: true,
-    active: true,
-    sameDayCutoffEnabled: false,
-    sameDayCutoffTime: "15:00",
-    logoUrl: null,
-    faviconUrl: null,
-  });
+  const [shopData, setShopData] = useState<ShopIdentity>(PLACEHOLDER_SHOP);
+  const [savedShop, setSavedShop] = useState<ShopIdentity>(PLACEHOLDER_SHOP);
 
   const [methods, setMethods] = useState<Method[]>([]);
   const [sources, setSources] = useState<Source[]>([]);
@@ -224,7 +234,6 @@ export function OperationsSettings({ canManageSettings, canReadFulfillment, canM
   const [aboutMedia, setAboutMedia] = useState<MediaItem[]>([]);
 
   const [shopLoaded, setShopLoaded] = useState(false);
-  const [shopDirty, setShopDirty] = useState(false);
   const [message, setMessage] = useState("");
   const [tone, setTone] = useState<"success" | "error">("success");
   const [uploadingPageKey, setUploadingPageKey] = useState<string | null>(null);
@@ -262,8 +271,8 @@ export function OperationsSettings({ canManageSettings, canReadFulfillment, canM
       loadSettingsData("payments", () => request("/api/admin/payment-methods"), setMethods, setLoadErrors),
       loadSettingsData("identity", () => request("/api/admin/contact"), (data) => {
         setShopData(data);
+        setSavedShop(data);
         setShopLoaded(true);
-        setShopDirty(false);
       }, setLoadErrors),
       canReadSources && loadSettingsData("channels", async () => {
         const data = await getAdminOrderSources();
@@ -286,17 +295,30 @@ export function OperationsSettings({ canManageSettings, canReadFulfillment, canM
   }, []);
 
   // Save Shop Identity & Contact
-  async function saveShopIdentity(event?: FormEvent, nextShopData: ShopIdentity = shopData) {
-    if (event) event.preventDefault();
+  // Sends only changed fields, with the values they were loaded with so the server can refuse a stale save.
+  async function saveShopSettings(fields: ShopField[], nextShopData: ShopIdentity = shopData) {
+    const changed = fields.filter((field) => nextShopData[field] !== savedShop[field]);
+    if (changed.length === 0) {
+      feedback("No changes to save.", "success");
+      return;
+    }
+    const pick = (source: ShopIdentity) => Object.fromEntries(changed.map((field) => [field, source[field]]));
     try {
-      const updated = await request("/api/admin/contact", {
+      const updated: ShopIdentity = await request("/api/admin/contact", {
         method: "PUT",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify(nextShopData),
+        body: JSON.stringify({ ...pick(nextShopData), expected: pick(savedShop) }),
       });
-      setShopData(updated);
-      setShopDirty(false);
-      feedback("Shop identity & settings saved.", "success");
+      // Fields edited locally but not saved keep their edits; everything else shows the latest saved values.
+      setShopData((current) => {
+        const next = { ...updated };
+        for (const field of Object.keys(current) as ShopField[]) {
+          if (!changed.includes(field) && current[field] !== savedShop[field]) Object.assign(next, { [field]: current[field] });
+        }
+        return next;
+      });
+      setSavedShop(updated);
+      feedback("Shop settings saved.", "success");
     } catch (error) {
       feedback(error instanceof Error ? error.message : "Could not save settings", "error");
     }
@@ -481,6 +503,7 @@ export function OperationsSettings({ canManageSettings, canReadFulfillment, canM
   const canEditMedia = canReadMedia && canManageMedia;
   const mediaAccessNotice = !canReadMedia && <AdminNotice tone="warning">You do not have permission to view storefront media.</AdminNotice>;
   const canEditShop = canManageSettings && shopLoaded;
+  const shopDirty = canEditShop && [...IDENTITY_FIELDS, ...VISIBILITY_FIELDS].some((field) => shopData[field] !== savedShop[field]);
   const canManageAnySettings = canManageSettings || canManageFulfillment || canManageSources || canManageMedia || canManageTheme;
 
   return (
@@ -538,8 +561,7 @@ export function OperationsSettings({ canManageSettings, canReadFulfillment, canM
             {loadError("identity")}
             <form
               className="card p-5 grid gap-4 border border-line"
-              onSubmit={(e) => void saveShopIdentity(e)}
-              onChange={() => setShopDirty(true)}
+              onSubmit={(e) => { e.preventDefault(); void saveShopSettings(IDENTITY_FIELDS); }}
             >
               <div className="settings-section-heading">
                 <span className="admin-section-icon" aria-hidden="true"><Building2 /></span>
@@ -1031,8 +1053,7 @@ export function OperationsSettings({ canManageSettings, canReadFulfillment, canM
             {loadError("identity")}
             <form
               className="card p-5 flex flex-col gap-4 border border-line"
-              onSubmit={(e) => void saveShopIdentity(e)}
-              onChange={() => setShopDirty(true)}
+              onSubmit={(e) => { e.preventDefault(); void saveShopSettings(VISIBILITY_FIELDS); }}
             >
               <div className="settings-section-heading">
                 <span className="admin-section-icon" aria-hidden="true"><Store /></span>
@@ -1170,7 +1191,7 @@ export function OperationsSettings({ canManageSettings, canReadFulfillment, canM
                 </div>
                 <label className="field-checkbox"><input type="checkbox" checked={shopData.sameDayCutoffEnabled} disabled={!canEditShop} onChange={(e) => setShopData({ ...shopData, sameDayCutoffEnabled: e.target.checked })} /><span>Enable same-day reservation cutoff</span></label>
                 <label className="field"><span>Cutoff time (Europe/Helsinki)</span><input type="time" value={shopData.sameDayCutoffTime} disabled={!canEditShop || !shopData.sameDayCutoffEnabled} onChange={(e) => setShopData({ ...shopData, sameDayCutoffTime: e.target.value })} /></label>
-                {canEditShop && <button type="button" className="btn btn-secondary self-start" onClick={() => void saveShopIdentity()}><Save aria-hidden="true" />Save cutoff setting</button>}
+                {canEditShop && <button type="button" className="btn btn-secondary self-start" onClick={() => void saveShopSettings(CUTOFF_FIELDS)}><Save aria-hidden="true" />Save cutoff setting</button>}
               </div>
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
@@ -1193,7 +1214,7 @@ export function OperationsSettings({ canManageSettings, canReadFulfillment, canM
                     className={`btn text-xs font-bold ${shopData.active ? "btn-danger" : "btn-primary"}`}
                     onClick={() => {
                       const nextState = !shopData.active;
-                      setConfirmation({ title: `${nextState ? "Resume" : "Pause"} public reservations?`, description: nextState ? "Customers will be able to submit new reservations again." : "Customers will no longer be able to submit new storefront reservations until intake is resumed.", confirmLabel: nextState ? "Resume reservations" : "Pause reservations", destructive: !nextState, onConfirm: async () => { const nextShopData = { ...shopData, active: nextState }; setShopData(nextShopData); await saveShopIdentity(undefined, nextShopData); } });
+                      setConfirmation({ title: `${nextState ? "Resume" : "Pause"} public reservations?`, description: nextState ? "Customers will be able to submit new reservations again." : "Customers will no longer be able to submit new storefront reservations until intake is resumed.", confirmLabel: nextState ? "Resume reservations" : "Pause reservations", destructive: !nextState, onConfirm: () => saveShopSettings(INTAKE_FIELDS, { ...shopData, active: nextState }) });
                     }}
                   >
                     {shopData.active ? <><Pause aria-hidden="true" />Pause public reservations</> : <><Play aria-hidden="true" />Resume public reservations</>}
@@ -1229,7 +1250,7 @@ export function OperationsSettings({ canManageSettings, canReadFulfillment, canM
           <button
             type="button"
             className="btn"
-            onClick={() => void saveShopIdentity()}
+            onClick={() => void saveShopSettings([...IDENTITY_FIELDS, ...VISIBILITY_FIELDS])}
           >
             <Save aria-hidden="true" /> Save shop settings
           </button>
