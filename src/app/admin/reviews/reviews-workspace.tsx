@@ -91,6 +91,9 @@ export function ReviewsWorkspace({
   const [currentPage, setCurrentPage] = useState(initialUrlState.currentPage);
   const [pageSize, setPageSize] = useState(20);
   const [serverTotal, setServerTotal] = useState<number | null>(null);
+  // The server owns search, tab filtering, and paging; mutations refetch the page they changed.
+  const [listVersion, setListVersion] = useState(0);
+  const refreshList = () => setListVersion((version) => version + 1);
   const reviewsRequestRef = useRef<AbortController | null>(null);
   useEffect(() => {
     if (!loadInitialFromApi) return;
@@ -100,7 +103,7 @@ export function ReviewsWorkspace({
     reviewsRequestRef.current = controller;
     const params = new URLSearchParams({ q: searchQuery.trim(), page: String(currentPage), pageSize: String(pageSize) });
     if (activeTab === "approved" || activeTab === "rejected") params.set("status", activeTab.toUpperCase());
-    if (activeTab === "pending") params.set("status", "PENDING");
+    if (activeTab === "pending") params.set("status", "PENDING,PENDING_CONFIRMATION");
     if (activeTab === "featured") { params.set("status", "APPROVED"); params.set("featured", "true"); }
     void fetch(`/api/admin/reviews?${params.toString()}`, { cache: "no-store", signal: controller.signal, headers: { "x-admin-request-scope": "reviews-list" } })
       .then(async (response) => {
@@ -112,7 +115,7 @@ export function ReviewsWorkspace({
       .finally(() => { if (!controller.signal.aborted) setLoading(false); });
     }, 300);
     return () => { window.clearTimeout(timer); controller.abort(); };
-  }, [activeTab, currentPage, loadInitialFromApi, pageSize, searchQuery]);
+  }, [activeTab, currentPage, listVersion, loadInitialFromApi, pageSize, searchQuery]);
   // Unknown until the visibility API answers; staff without access never see a guessed state.
   const [masterVisible, setMasterVisible] = useState<boolean | null>(null);
   const [showManualModal, setShowManualModal] = useState(false);
@@ -187,6 +190,7 @@ export function ReviewsWorkspace({
     setBusyReviewId(null);
     if (!updated) return false;
     setRows((current) => current.map((item) => (item.id === reviewId ? updated : item)));
+    refreshList();
     setMessage("Review updated successfully.");
     setEditingDisplayTextId(null);
     setReplyingId(null);
@@ -202,6 +206,7 @@ export function ReviewsWorkspace({
     setBusyReviewId(null);
     if (!deleted) return;
     setRows((current) => current.filter((r) => r.id !== reviewId));
+    refreshList();
     setDeletingReview(null);
     setMessage("Review deleted permanently.");
   }
@@ -249,6 +254,7 @@ export function ReviewsWorkspace({
     }, "Failed to import review");
     if (!created) return;
     setRows((current) => [created, ...current]);
+    refreshList();
     setActiveTab("pending");
     setCurrentPage(1);
     setSearchQuery("");
@@ -263,27 +269,6 @@ export function ReviewsWorkspace({
   const pendingTriage = rows.filter((r) => r.status === "PENDING" || r.status === "PENDING_CONFIRMATION");
   const featuredReviews = rows.filter((r) => r.featured && r.status === "APPROVED");
   const rejectedReviews = rows.filter((r) => r.status === "REJECTED");
-
-  // Filtered & Searched Rows for active tab
-  const filteredRows = rows.filter((r) => {
-    let matchesTab = true;
-    if (activeTab === "pending") matchesTab = r.status === "PENDING" || r.status === "PENDING_CONFIRMATION";
-    else if (activeTab === "approved") matchesTab = r.status === "APPROVED";
-    else if (activeTab === "featured") matchesTab = r.featured && r.status === "APPROVED";
-    else if (activeTab === "rejected") matchesTab = r.status === "REJECTED";
-
-    if (!matchesTab) return false;
-
-    if (searchQuery.trim()) {
-      const q = searchQuery.trim().toLowerCase();
-      const text = `${r.reviewerName ?? r.displayName} ${r.contact ?? ""} ${r.orderId ?? ""} ${r.originalText} ${r.displayText ?? ""}`.toLowerCase();
-      return text.includes(q);
-    }
-
-    return true;
-  });
-
-  const paginatedRows = serverTotal === null ? filteredRows.slice((currentPage - 1) * pageSize, currentPage * pageSize) : filteredRows;
 
   return (
     <main className="admin-reviews-workspace shell py-8 space-y-6">
@@ -344,14 +329,14 @@ export function ReviewsWorkspace({
           />
         </div>
 
-        {filteredRows.length === 0 ? (
+        {rows.length === 0 ? (
           <AdminEmptyState
             title={activeTab === "pending" && !searchQuery ? "Pending queue is clear" : "No reviews match this view"}
             description={activeTab === "pending" && !searchQuery ? "Every submitted review has a moderation decision. Continue with Approved or All reviews." : "Clear the search or choose another saved view."}
           />
         ) : (
           <div className="review-record-list">
-            {paginatedRows.map((review) => (
+            {rows.map((review) => (
               <article
                 key={review.id}
                 className={`review-record ${
@@ -825,6 +810,7 @@ export function ReviewsWorkspace({
           onClose={() => setEditingReview(null)}
           onSaved={(updated) => {
             setRows((prev) => prev.map((r) => (r.id === updated.id ? updated : r)));
+            refreshList();
             setEditingReview(null);
             setMessage("Review updated successfully.");
           }}
@@ -838,6 +824,7 @@ export function ReviewsWorkspace({
           onClose={() => setIdentityReview(null)}
           onSaved={(updated) => {
             setRows((current) => current.map((review) => (review.id === updated.id ? updated : review)));
+            refreshList();
             setIdentityReview(null);
             setMessage(updated.isAnonymous
               ? "Reviewer identity is now private."
@@ -853,6 +840,7 @@ export function ReviewsWorkspace({
           onClose={() => setLinkingReview(null)}
           onLinked={(updated) => {
             setRows((prev) => prev.map((r) => (r.id === updated.id ? updated : r)));
+            refreshList();
             setMessage("Review successfully linked to customer/order and verified.");
           }}
         />
