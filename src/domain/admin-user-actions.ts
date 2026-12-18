@@ -210,6 +210,10 @@ export async function updateUserProfileAndRole(
   const nextRole = input.role ?? target.role;
   const nextName = input.displayName !== undefined ? input.displayName.trim() : target.displayName;
 
+  if (input.displayName !== undefined && (nextName.length < 2 || nextName.length > 120)) {
+    throw new DomainError("VALIDATION_ERROR", "Display name must be between 2 and 120 characters", 422);
+  }
+
   const roleChanged = nextRole !== target.role;
   const nameChanged = nextName !== target.displayName;
 

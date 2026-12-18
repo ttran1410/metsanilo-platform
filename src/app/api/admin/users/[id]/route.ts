@@ -7,7 +7,7 @@ export const runtime = "nodejs";
 
 const commandSchema = z.object({
   action: z.enum(["update", "role", "active", "reset_permissions", "revoke_sessions"]),
-  displayName: z.string().min(2).max(120).optional(),
+  displayName: z.string().trim().min(2).max(120).optional(),
   email: z
     .preprocess(
       (value) => (typeof value === "string" ? value.trim().toLowerCase() : value),
