@@ -64,15 +64,41 @@ describe("Security & Audit Engine", () => {
     rmSync(directory, { recursive: true, force: true });
   });
 
-  it("classifies risk severity correctly", () => {
-    expect(getAuditSeverity("user.grant_permission")).toBe("HIGH");
-    expect(getAuditSeverity("customer.anonymize")).toBe("HIGH");
-    expect(getAuditSeverity("orders.export")).toBe("HIGH");
+  it.each([
+    ["user.role_updated", "HIGH"],
+    ["user.permission_granted", "HIGH"],
+    ["user.permission_revoked", "HIGH"],
+    ["user.permissions_reset_to_default", "HIGH"],
+    ["user.password_changed", "HIGH"],
+    ["user.temporary_password_issued", "HIGH"],
+    ["customer.anonymized", "HIGH"],
+    ["order.permanently_deleted", "HIGH"],
+    ["user.grant_permission", "HIGH"],
+    ["customer.anonymize", "HIGH"],
+    ["orders.export", "HIGH"],
+    ["order.pricing_updated", "MEDIUM"],
+    ["order.refund_recorded", "MEDIUM"],
+    ["order.delivery_fee_set", "MEDIUM"],
+    ["sold_out.set", "MEDIUM"],
+    ["order.price_override", "MEDIUM"],
+    ["order.refund", "MEDIUM"],
+    ["order.status_changed", "STANDARD"],
+    ["user.profile_updated", "STANDARD"],
+    ["order.note_added", "STANDARD"],
+  ] as const)("classifies %s as %s", (action, severity) => {
+    expect(getAuditSeverity(action)).toBe(severity);
+  });
 
-    expect(getAuditSeverity("order.price_override")).toBe("MEDIUM");
-    expect(getAuditSeverity("order.refund")).toBe("MEDIUM");
+  it("counts emitted role and permission changes as high risk in list filters and metrics", async () => {
+    const now = new Date().toISOString();
+    await database.insert(auditEntries).values(["user.role_updated", "user.permission_granted", "user.profile_updated"].map((action, index) => ({
+      id: `aud_role_${index}`, shopId: "shop-main", actor: "usr_admin", action, entityType: "user", entityId: "usr_staff", detailsJson: "{}", createdAt: now,
+    })));
 
-    expect(getAuditSeverity("order.transition")).toBe("STANDARD");
+    const high = await listAuditEntries(database, { severity: "HIGH" });
+    expect(high.items.map((item) => item.action).sort()).toEqual(["user.permission_granted", "user.role_updated"]);
+    const metrics = await getAuditMetrics(database);
+    expect(metrics).toMatchObject({ highRisk: 2, opsActions: 1 });
   });
 
   it("classifies audit category correctly", () => {

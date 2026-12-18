@@ -118,34 +118,60 @@ export function resolveAuditTargetLabel(
   return { label: `${entityType}: ${entityId.slice(0, 8)}` };
 }
 
+/**
+ * Risk classification by exact audit action name. Any action not listed is STANDARD.
+ * HIGH: access, role, permission and credential changes, irreversible deletions, anonymization,
+ * auth cutover operations, and exports. MEDIUM: money, capacity, visibility and record-merging edits.
+ * Legacy aliases keep historical rows written under older action names classified the same way.
+ */
+export const AUDIT_ACTION_SEVERITY: Readonly<Record<string, Exclude<AuditSeverity, "STANDARD">>> = {
+  "user.created": "HIGH",
+  "user.role_updated": "HIGH",
+  "user.permission_granted": "HIGH",
+  "user.permission_revoked": "HIGH",
+  "user.permissions_reset_to_default": "HIGH",
+  "user.activated": "HIGH",
+  "user.suspended": "HIGH",
+  "user.password_changed": "HIGH",
+  "user.temporary_password_issued": "HIGH",
+  "user.temporary_password_regenerated": "HIGH",
+  "customer.anonymized": "HIGH",
+  "order.permanently_deleted": "HIGH",
+  "product.deleted": "HIGH",
+  "package.deleted": "HIGH",
+  "payment_method.deleted": "HIGH",
+  "media.deleted": "HIGH",
+  "harvest_season.deleted": "HIGH",
+  "review.deleted": "HIGH",
+  "auth.canary_rotated": "HIGH",
+  "auth.cutover_executed": "HIGH",
+  "auth.cutover_lock_recovered": "HIGH",
+  // Legacy aliases.
+  "user.grant_permission": "HIGH",
+  "user.assign_permission": "HIGH",
+  "user.change_role": "HIGH",
+  "user.permissions_reset": "HIGH",
+  "user.password_reset": "HIGH",
+  "customer.anonymize": "HIGH",
+  "orders.export": "HIGH",
+  "settings.update": "HIGH",
+
+  "order.pricing_updated": "MEDIUM",
+  "order.refund_recorded": "MEDIUM",
+  "order.delivery_fee_set": "MEDIUM",
+  "order.archived": "MEDIUM",
+  "product.archived": "MEDIUM",
+  "sold_out.set": "MEDIUM",
+  "sold_out.cleared": "MEDIUM",
+  "customer.merged": "MEDIUM",
+  "review.rejected": "MEDIUM",
+  // Legacy aliases.
+  "order.price_override": "MEDIUM",
+  "order.refund": "MEDIUM",
+};
+
 export function getAuditSeverity(action: string): AuditSeverity {
-  const act = action.toLowerCase();
-  if (
-    act.includes("grant_perm") ||
-    act.includes("assign_perm") ||
-    act.includes("change_role") ||
-    act.includes("password_reset") ||
-    act.includes("anonymize") ||
-    act.includes("orders.export") ||
-    act.includes("settings.update") ||
-    act.includes("delete")
-  ) {
-    return "HIGH";
-  }
-
-  if (
-    act.includes("price_override") ||
-    act.includes("refund") ||
-    act.includes("sold_out") ||
-    act.includes("delivery_fee") ||
-    act.includes("visibility") ||
-    act.includes("rejection") ||
-    act.includes("archive")
-  ) {
-    return "MEDIUM";
-  }
-
-  return "STANDARD";
+  return AUDIT_ACTION_SEVERITY[action.toLowerCase()] ?? "STANDARD";
 }
 
 export function getAuditCategory(entityType: string): AuditCategory {
