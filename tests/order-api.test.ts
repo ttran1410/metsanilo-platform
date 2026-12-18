@@ -6,7 +6,7 @@ import { migrate } from "drizzle-orm/libsql/migrator";
 import { eq, sql } from "drizzle-orm";
 import { createDatabaseConnection, resetDatabaseForTests, type Database } from "@/db/client";
 import { auditEntries, availability, customers, harvestSeasons, notifications, orderPayments, orders, outboxJobs, packages, products, shops, userPermissions } from "@/db/schema";
-import { createUser, requirePermission, setUserPermission } from "@/domain/access";
+import { createUser, hasUserPermission, requirePermission, setUserPermission } from "@/domain/access";
 import { createExternalOrder, createHistoricalOrder, runAutomation } from "@/domain/operations";
 import { addOrderNote, archiveManagerOrder, confirmPickup, deleteManagerOrder, getManagerOrder, getOrderQueue, previewManagerOrderUpdate, recordPayment, recordRefund, setDeliveryFee, submitOrder, transitionOrder, unarchiveManagerOrder, updateManagerOrder } from "@/domain/orders";
 import { createProduct as createProductDomain, deleteProduct as deleteProductDomain } from "@/domain/products";
@@ -1253,21 +1253,24 @@ describe("shop roles and permissions", () => {
     await expect(requirePermission(database, staffRequest, "delivery.override")).rejects.toMatchObject({ code: "FORBIDDEN", status: 403 });
   });
 
-  it("seeds Manager and Staff operational defaults", async () => {
+  it("applies Manager and Staff operational defaults without storing inherited overrides", async () => {
     resetEnvForTests();
     const adminRequest = await provisionAuthenticatedTestUser(database, { shopId: "shop-main", email: "admin-defaults@example.com", password: "Admin!pass123", role: "ADMIN" });
     const staff = await createUser(database, adminRequest, { email: "picker@example.com", password: "Pick3r!pass", displayName: "Picker", role: "STAFF" });
     const manager = await createUser(database, adminRequest, { email: "manager@example.com", password: "Manag3r!pass", displayName: "Manager", role: "MANAGER" });
     const managerGrants = await database.select().from(userPermissions).where(eq(userPermissions.userId, manager.id));
-    expect(managerGrants.length).toBeGreaterThan(0);
+    expect(managerGrants).toHaveLength(0);
+    expect(await hasUserPermission(database, manager, "orders.read")).toBe(true);
+    expect(await hasUserPermission(database, manager, "orders.delete")).toBe(false);
+    expect(await hasUserPermission(database, manager, "audit.export")).toBe(false);
     const staffGrants = await database.select().from(userPermissions).where(eq(userPermissions.userId, staff.id));
-    expect(staffGrants.map((grant) => grant.permission)).toContain("orders.read");
-    expect(staffGrants.map((grant) => grant.permission)).toContain("orders.create");
-    expect(staffGrants.map((grant) => grant.permission)).toContain("orders.payment.write");
-    expect(staffGrants.map((grant) => grant.permission)).toContain("catalog.product.read");
-    expect(staffGrants.map((grant) => grant.permission)).not.toContain("catalog.product.write");
-    expect(staffGrants.map((grant) => grant.permission)).not.toContain("delivery.override");
-    expect(staffGrants.map((grant) => grant.permission)).not.toContain("shop_users.manage");
+    expect(staffGrants).toHaveLength(0);
+    for (const permission of ["orders.read", "orders.create", "orders.payment.write", "catalog.product.read"] as const) {
+      expect(await hasUserPermission(database, staff, permission)).toBe(true);
+    }
+    for (const permission of ["catalog.product.write", "delivery.override", "shop_users.manage"] as const) {
+      expect(await hasUserPermission(database, staff, permission)).toBe(false);
+    }
     const staffRequest = await authenticatedTestRequest(database, "picker@example.com", "Pick3r!pass");
     await expect(requirePermission(database, staffRequest, "orders.read")).resolves.toMatchObject({ email: "picker@example.com" });
     await setUserPermission(database, adminRequest, { userId: staff.id, permission: "catalog.product.write", granted: true });
