@@ -1,7 +1,7 @@
 import { pendingOrderIdentityReview } from "./order-customer-identity-review";
-import { and, desc, eq, gte, inArray, isNull, lt, notInArray, or, sql } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, isNull, lt, lte, notInArray, or, sql } from "drizzle-orm";
 import type { Database } from "@/db/client";
-import { auditEntries, availability, orders, products } from "@/db/schema";
+import { auditEntries, availability, orders } from "@/db/schema";
 import { env } from "@/lib/env";
 import { todayInTimezone } from "@/lib/format";
 import { getOrderTriageReasons, helsinkiDate, TRIAGE_CLOSED_STATUSES, TRIAGE_EXCEPTION_STATUSES, TRIAGE_NEW_MINUTES, TRIAGE_PAYMENT_STATUSES } from "./order-triage";
@@ -108,17 +108,30 @@ export async function getDashboard(database: Database, options: { actorId: strin
     },
   };
 
-  // 3. TODAY'S HARVEST VOLUME & CHANNEL SPLIT
-  const capacity = await database
-    .select({ availability, product: products })
-    .from(availability)
-    .innerJoin(products, eq(products.id, availability.productId))
-    .where(and(eq(availability.shopId, shopId), gte(availability.businessDate, date)))
-    .limit(50);
+  // 3. TODAY'S HARVEST VOLUME & CHANNEL SPLIT (from the same per-day totals as the lookahead)
+  const day1 = new Date(`${date}T00:00:00.000Z`);
+  const day2 = new Date(day1);
+  day2.setUTCDate(day2.getUTCDate() + 1);
+  const day3 = new Date(day1);
+  day3.setUTCDate(day3.getUTCDate() + 2);
 
-  const todayCapacityRows = capacity.filter((row) => row.availability.businessDate === date);
-  const totalCapacityLitres = todayCapacityRows.reduce((sum, r) => sum + r.availability.capacityMl, 0) / 1000;
-  const totalReservedLitres = todayCapacityRows.reduce((sum, r) => sum + r.availability.reservedMl, 0) / 1000;
+  const date1 = date;
+  const date2 = day2.toISOString().slice(0, 10);
+  const date3 = day3.toISOString().slice(0, 10);
+
+  const capacity = await database
+    .select({
+      businessDate: availability.businessDate,
+      capacityMl: sql<number>`sum(${availability.capacityMl})`.mapWith(Number),
+      reservedMl: sql<number>`sum(${availability.reservedMl})`.mapWith(Number),
+    })
+    .from(availability)
+    .where(and(eq(availability.shopId, shopId), gte(availability.businessDate, date1), lte(availability.businessDate, date3)))
+    .groupBy(availability.businessDate);
+  const capacityOn = (businessDate: string) => capacity.find((row) => row.businessDate === businessDate) ?? { capacityMl: 0, reservedMl: 0 };
+
+  const totalCapacityLitres = capacityOn(date).capacityMl / 1000;
+  const totalReservedLitres = capacityOn(date).reservedMl / 1000;
 
   const pickupVolumeLitres = activeToday.filter((r) => r.fulfillmentMethod === "PICKUP").reduce((s, r) => s + r.volumeMl, 0) / 1000;
   const deliveryVolumeLitres = activeToday.filter((r) => r.fulfillmentMethod === "DELIVERY").reduce((s, r) => s + r.volumeMl, 0) / 1000;
@@ -130,20 +143,9 @@ export async function getDashboard(database: Database, options: { actorId: strin
   const fulfilledToday = todayOrders.filter((row) => row.status === "PICKED_UP" || row.status === "DELIVERED");
 
   // 5. 48-HOUR LOOKAHEAD DEMAND CARDS
-  const day1 = new Date(`${date}T00:00:00.000Z`);
-  const day2 = new Date(day1);
-  day2.setUTCDate(day2.getUTCDate() + 1);
-  const day3 = new Date(day1);
-  day3.setUTCDate(day3.getUTCDate() + 2);
-
-  const date1 = date;
-  const date2 = day2.toISOString().slice(0, 10);
-  const date3 = day3.toISOString().slice(0, 10);
-
   const lookahead = [date1, date2, date3].map((businessDate, idx) => {
-    const matching = capacity.filter((row) => row.availability.businessDate === businessDate);
-    const capL = matching.reduce((sum, row) => sum + row.availability.capacityMl, 0) / 1000;
-    const resL = matching.reduce((sum, row) => sum + row.availability.reservedMl, 0) / 1000;
+    const capL = capacityOn(businessDate).capacityMl / 1000;
+    const resL = capacityOn(businessDate).reservedMl / 1000;
     const remL = Math.max(0, capL - resL);
     const percent = capL > 0 ? Math.round((resL / capL) * 100) : 0;
 
