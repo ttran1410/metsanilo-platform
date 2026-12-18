@@ -7,6 +7,7 @@ import { migrate } from "drizzle-orm/libsql/migrator";
 import { auditEntries, customers, shops, users } from "@/db/schema";
 import { resetEnvForTests } from "@/lib/env";
 import {
+  exportAuditEntries,
   getAuditCategory,
   getAuditMetrics,
   getAuditSeverity,
@@ -167,6 +168,42 @@ describe("Security & Audit Engine", () => {
     expect(byActor.get("gone@metsanilo.fi")).toMatchObject({ actorDisplayName: "gone@metsanilo.fi", actorEmail: undefined, actorInfo: { name: "gone", type: "STAFF" } });
     expect(byActor.get("system")).toMatchObject({ actorDisplayName: "system", actorInfo: { name: "System / Webhook", type: "SYSTEM" } });
     expect(byActor.get("outsider@metsanilo.fi")).toMatchObject({ actorDisplayName: "outsider@metsanilo.fi", actorEmail: undefined });
+  });
+
+  it("exports every matching entry past 10,000 rows", async () => {
+    const base = Date.now() - 60_000;
+    for (let start = 0; start < 10_001; start += 1000) {
+      await database.insert(auditEntries).values(Array.from({ length: Math.min(1000, 10_001 - start) }, (_, offset) => ({
+        id: `aud_${String(start + offset).padStart(5, "0")}`, shopId: "shop-main", actor: "system", action: "order.note_added", entityType: "order", entityId: "ord_1", detailsJson: "{}",
+        createdAt: new Date(base - (start + offset)).toISOString(),
+      })));
+    }
+    let exported = 0;
+    for await (const batch of exportAuditEntries(database, { category: "ORDERS" })) exported += batch.length;
+    expect(exported).toBe(10_001);
+  }, 30_000);
+
+  it.each([[5, 5], [6, 5], [7, 5], [4, 1]])("exports %i entries with equal timestamps in batches of %i without gaps or repeats", async (count, batchSize) => {
+    const createdAt = new Date(Date.now() - 60_000).toISOString();
+    await database.insert(auditEntries).values(Array.from({ length: count }, (_, index) => ({
+      id: `aud_${index}`, shopId: "shop-main", actor: "system", action: "order.note_added", entityType: "order", entityId: "ord_1", detailsJson: "{}", createdAt,
+    })));
+    const ids: string[] = [];
+    for await (const batch of exportAuditEntries(database, {}, batchSize)) ids.push(...batch.map((item) => item.id));
+    expect(ids).toEqual(Array.from({ length: count }, (_, index) => `aud_${count - 1 - index}`));
+  });
+
+  it("keeps an export consistent when entries are written between batches", async () => {
+    await database.insert(auditEntries).values(Array.from({ length: 4 }, (_, index) => ({
+      id: `aud_${index}`, shopId: "shop-main", actor: "system", action: "order.note_added", entityType: "order", entityId: "ord_1", detailsJson: "{}",
+      createdAt: new Date(Date.now() - (10 - index) * 1000).toISOString(),
+    })));
+    const ids: string[] = [];
+    for await (const batch of exportAuditEntries(database, {}, 2)) {
+      ids.push(...batch.map((item) => item.id));
+      await database.insert(auditEntries).values({ id: `aud_new_${ids.length}`, shopId: "shop-main", actor: "system", action: "order.note_added", entityType: "order", entityId: "ord_1", detailsJson: "{}", createdAt: new Date().toISOString() });
+    }
+    expect(ids).toEqual(["aud_3", "aud_2", "aud_1", "aud_0"]);
   });
 
   it("classifies audit category correctly", () => {

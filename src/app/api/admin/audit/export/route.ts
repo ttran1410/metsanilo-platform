@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { listAuditEntries } from "@/domain/audit";
+import { exportAuditEntries, type FormattedAuditItem } from "@/domain/audit";
 import { executeAdmin } from "@/app/api/admin/module";
 import { failure } from "@/app/api/response";
 import { csvTextCell } from "@/lib/csv-text-cell";
@@ -7,63 +7,81 @@ import { parseAuditExportQuery } from "@/domain/audit-query";
 
 export const dynamic = "force-dynamic";
 
+const CSV_HEADERS = ["Timestamp", "Actor", "Role/Email", "Severity", "Category", "Action", "Entity Type", "Entity ID", "Correlation ID", "Summary / Reason", "Raw JSON"];
+
+function csvRow(item: FormattedAuditItem) {
+  return [
+    item.createdAt,
+    item.actorDisplayName ?? item.actor,
+    item.actorEmail ?? "",
+    item.severity,
+    item.category,
+    item.action,
+    item.entityType,
+    item.entityId,
+    item.correlationId ?? "",
+    String(item.diff.summary) + (item.diff.reason ? ` - ${String(item.diff.reason)}` : ""),
+    item.detailsJson,
+  ].map(csvTextCell).join(",");
+}
+
+async function* csvChunks(batches: AsyncIterable<FormattedAuditItem[]>) {
+  yield CSV_HEADERS.map(csvTextCell).join(",");
+  for await (const batch of batches) yield `\n${batch.map(csvRow).join("\n")}`;
+}
+
+/** Same layout as JSON.stringify(items, null, 2), written one batch at a time. */
+async function* jsonChunks(batches: AsyncIterable<FormattedAuditItem[]>) {
+  let first = true;
+  yield "[";
+  for await (const batch of batches) {
+    yield batch.map((item, index) => `${first && index === 0 ? "\n" : ",\n"}  ${JSON.stringify(item, null, 2).replaceAll("\n", "\n  ")}`).join("");
+    first = false;
+  }
+  yield first ? "]" : "\n]";
+}
+
+function textStream(chunks: AsyncGenerator<string>) {
+  const encoder = new TextEncoder();
+  return new ReadableStream<Uint8Array>({
+    async pull(controller) {
+      const { value, done } = await chunks.next();
+      if (done) controller.close();
+      else controller.enqueue(encoder.encode(value));
+    },
+    async cancel() {
+      await chunks.return(undefined);
+    },
+  });
+}
+
 export async function GET(request: Request) {
   try {
-  const result = await executeAdmin(request, {
-    permission: "audit.export",
-    parse: async () => parseAuditExportQuery(new URL(request.url).searchParams),
-    run: async ({ format, search, severity, category, actor, dateRange }, { database }) => {
-  // Fetch all matching records without pagination for full export
-  const result = await listAuditEntries(database, {
-    page: 1,
-    limit: 10000,
-    search,
-    severity,
-    category,
-    actor,
-    dateRange,
-  });
+    return await executeAdmin(request, {
+      permission: "audit.export",
+      parse: async () => parseAuditExportQuery(new URL(request.url).searchParams),
+      run: async ({ format, ...filters }, { database }) => {
+        // Exports stream every matching entry in batches. The first batch is read before the
+        // response starts, so a failing query still returns the standard JSON error.
+        const entries = exportAuditEntries(database, filters);
+        const first = await entries.next();
+        async function* batches() {
+          if (first.done) return;
+          yield first.value;
+          yield* entries;
+        }
 
-  const todayStr = new Date().toISOString().slice(0, 10);
-
-  if (format === "json") {
-    const jsonBody = JSON.stringify(result.items, null, 2);
-    return new NextResponse(jsonBody, {
-      headers: {
-        "content-type": "application/json",
-        "content-disposition": `attachment; filename="security-audit-export-${todayStr}.json"`,
+        const todayStr = new Date().toISOString().slice(0, 10);
+        const json = format === "json";
+        return new NextResponse(textStream(json ? jsonChunks(batches()) : csvChunks(batches())), {
+          headers: {
+            "content-type": json ? "application/json" : "text/csv; charset=utf-8",
+            "content-disposition": `attachment; filename="security-audit-export-${todayStr}.${format}"`,
+          },
+        });
       },
     });
+  } catch (error) {
+    return failure(error, request);
   }
-
-  // Generate CSV
-  const headers = ["Timestamp", "Actor", "Role/Email", "Severity", "Category", "Action", "Entity Type", "Entity ID", "Correlation ID", "Summary / Reason", "Raw JSON"];
-  const rows = result.items.map((item) =>
-    [
-      item.createdAt,
-      item.actorDisplayName ?? item.actor,
-      item.actorEmail ?? "",
-      item.severity,
-      item.category,
-      item.action,
-      item.entityType,
-      item.entityId,
-      item.correlationId ?? "",
-      String(item.diff.summary) + (item.diff.reason ? ` - ${String(item.diff.reason)}` : ""),
-      item.detailsJson,
-    ].map(csvTextCell).join(",")
-  );
-
-  const csvContent = [headers.map(csvTextCell).join(","), ...rows].join("\n");
-
-  return new NextResponse(csvContent, {
-    headers: {
-      "content-type": "text/csv; charset=utf-8",
-      "content-disposition": `attachment; filename="security-audit-export-${todayStr}.csv"`,
-    },
-  });
-    },
-  });
-  return result;
-  } catch (error) { return failure(error, request); }
 }
