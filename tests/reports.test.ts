@@ -10,6 +10,8 @@ import { ORDER_STATUSES } from "@/domain/order-transitions";
 import { resetEnvForTests } from "@/lib/env";
 import { formatDateInTimezone, todayInTimezone } from "@/lib/format";
 import { GET as getReportRoute } from "@/app/api/admin/reports/[report]/route";
+import { GET as getReportFilters } from "@/app/api/admin/reports/filters/route";
+import { GET as getCatalogProducts } from "@/app/api/admin/products/route";
 import { provisionAuthenticatedTestUser } from "./auth-fixture";
 import { reportOrdersHref } from "@/app/admin/reports/reports-workspace";
 import { parseOrdersUrlState } from "@/app/admin/orders/list/orders-url-state";
@@ -86,6 +88,41 @@ describe("report query validation", () => {
     expect(response.status).toBe(200);
     const today = todayInTimezone("Europe/Helsinki");
     expect((await response.json()).data.meta).toMatchObject({ from: today, to: today, groupBy: "day" });
+  });
+});
+
+describe("report filter options", () => {
+  async function signIn(...permissions: string[]) {
+    const session = await provisionAuthenticatedTestUser(database, { id: "reader", shopId: "shop-main", role: "CONTENT_CREATOR", email: "reader@example.com", password: "Disposable-test-password-405!" });
+    if (permissions.length) await database.insert(userPermissions).values(permissions.map((permission) => ({ id: permission, shopId: "shop-main", userId: "reader", permission, granted: true, updatedAt: new Date().toISOString() })));
+    return session.headers.get("cookie")!;
+  }
+  const request = (path: string, cookie: string) => new Request(`http://localhost${path}`, { headers: { cookie } });
+
+  beforeEach(async () => {
+    await database.insert(products).values({ id: "product-2", shopId: "shop-main", code: "OLD", slug: "old", nameFi: "Vanha", nameEn: "Retired berry", active: false, availableFrom: "2025-01-01", availableThrough: "2025-12-31" });
+    await database.insert(shops).values({ id: "shop-other", slug: "other", nameFi: "Muu", nameEn: "Other", timezone: "Europe/Helsinki", active: true, pickupNameFi: "Nouto", pickupNameEn: "Pickup", pickupAddress: "Address", pickupInstructionsFi: "Ohje", pickupInstructionsEn: "Instruction", pickupTime: "20:00" });
+    await database.insert(products).values({ id: "other-product", shopId: "shop-other", code: "OTHER", slug: "other", nameFi: "Muu", nameEn: "Other shop berry", availableFrom: "2026-01-01", availableThrough: "2026-12-31" });
+  });
+
+  it.each(["reports.sales.read", "reports.capacity.read", "reports.payments.read", "reports.customers.read"])("lists this shop's products to a reader with only %s", async (permission) => {
+    const cookie = await signIn(permission);
+
+    // The catalog stays closed to report-only readers.
+    expect((await getCatalogProducts(request("/api/admin/products", cookie))).status).toBe(403);
+    const response = await getReportFilters(request("/api/admin/reports/filters", cookie));
+
+    expect(response.status).toBe(200);
+    const { data } = await response.json();
+    expect(data.products).toEqual([{ id: "product-2", nameEn: "Retired berry" }, { id: "product-1", nameEn: "Test" }]);
+  });
+
+  it("refuses readers without a report permission", async () => {
+    const cookie = await signIn();
+
+    const response = await getReportFilters(request("/api/admin/reports/filters", cookie));
+
+    expect(response.status).toBe(403);
   });
 });
 
