@@ -5,7 +5,7 @@ import { env } from "@/lib/env";
 import { todayInTimezone } from "@/lib/format";
 import type { AdminListQuery } from "@/lib/admin-list-query";
 import { paged } from "@/lib/admin-list-query";
-import { defaultPermissionsForRole, normalizePermission, type Permission } from "@/lib/permissions";
+import { resolveUserPermissions } from "@/lib/permissions";
 import { getAdminOrderStatusFilterValues } from "./admin-order-status-filter";
 import { loadAdminOrderSourceSortOrder, sortAdminOrders } from "./admin-order-sort";
 import type { AdminOrdersSort } from "@/lib/admin-orders-query";
@@ -79,12 +79,8 @@ export async function searchUsers(
   const ids = rows.map((row) => row.id);
   const grants = ids.length ? await database.select().from(userPermissions).where(and(eq(userPermissions.shopId, targetShopId), inArray(userPermissions.userId, ids))) : [];
   const items = rows.map((user) => {
-    const defaults = defaultPermissionsForRole(user.role);
     const userGrants = grants.filter((grant) => grant.userId === user.id);
-    const revoked = new Set(userGrants.filter((grant) => !grant.granted).map((grant) => normalizePermission(grant.permission)).filter((permission): permission is Permission => Boolean(permission)));
-    const added = userGrants.filter((grant) => grant.granted).map((grant) => normalizePermission(grant.permission)).filter((permission): permission is Permission => Boolean(permission));
-    const permissions = [...new Set([...defaults.filter((permission) => !revoked.has(permission)), ...added])];
-    return { ...user, permissions, customOverrides: { granted: added.filter((permission) => !defaults.includes(permission)), revoked: [...revoked] } };
+    return { ...user, ...resolveUserPermissions(user.role, userGrants) };
   });
   return paged(items, total, effectiveQuery);
 }

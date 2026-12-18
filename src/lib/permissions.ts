@@ -70,3 +70,20 @@ export function normalizePermission(permission: string): Permission | null {
     : LEGACY_PERMISSION_ALIASES[permission] ?? null;
 }
 
+export function resolveUserPermissions(role: Role, overrides: ReadonlyArray<{ permission: string; granted: boolean }>) {
+  const defaults = defaultPermissionsForRole(role);
+  if (role === "ADMIN") return { permissions: defaults, customOverrides: { granted: [] as Permission[], revoked: [] as Permission[] } };
+  const granted = new Set<Permission>();
+  const revoked = new Set<Permission>();
+  for (const override of overrides) {
+    const permission = normalizePermission(override.permission);
+    if (permission) (override.granted ? granted : revoked).add(permission);
+  }
+  return {
+    permissions: [...new Set([...defaults, ...granted])].filter((permission) => !revoked.has(permission)),
+    customOverrides: {
+      granted: [...granted].filter((permission) => !defaults.includes(permission) && !revoked.has(permission)),
+      revoked: [...revoked],
+    },
+  };
+}

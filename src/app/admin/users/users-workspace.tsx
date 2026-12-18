@@ -349,7 +349,7 @@ function UserWorkspaceContent({
     canAssignPermissions &&
     selectedUser &&
     (actorRole === "ADMIN" || selectedUser.role === "STAFF" || selectedUser.role === "CONTENT_CREATOR") &&
-    (actorRole === "ADMIN" || selectedUser.role !== "ADMIN");
+    selectedUser.role !== "ADMIN" && selectedUser.id !== actorId;
 
   const canManageTargetSessions =
     canManageUsers &&
@@ -726,10 +726,10 @@ function UserWorkspaceContent({
                 <div>
                   <span className="eyebrow">Effective access</span>
                   <h3 className="text-base font-bold text-ink">Permissions by operational domain</h3>
-                  <p className="text-xs muted">Role defaults provide the baseline. Custom changes are reviewed and saved together.</p>
+                  <p className="text-xs muted">{selectedUser.role === "ADMIN" ? "ADMIN always has full access. Permission overrides do not apply." : "Role defaults provide the baseline. Custom changes are reviewed and saved together."}</p>
                 </div>
 
-                {canAssignPermissions && (
+                {editable && (
                   <button
                     type="button"
                     className="btn btn-secondary text-xs py-1.5 px-3"
