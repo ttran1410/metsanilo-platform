@@ -4,7 +4,7 @@ import { OperationsSettings } from "../settings/settings-module";
 import { AdminNotice, AdminPageHeader } from "../presentation";
 
 function SettingsStory({ canManageSettings = true }: { canManageSettings?: boolean }) {
-  return <OperationsSettings canManageSettings={canManageSettings} canManageFulfillment={canManageSettings} canManageSources={canManageSettings} canManageMedia={canManageSettings} canManageTheme={canManageSettings} />;
+  return <OperationsSettings canManageSettings={canManageSettings} canReadFulfillment canManageFulfillment={canManageSettings} canManageSources={canManageSettings} canManageMedia={canManageSettings} canManageTheme={canManageSettings} />;
 }
 
 const meta = { title: "Admin / Settings", component: SettingsStory, parameters: { layout: "fullscreen" }, argTypes: { canManageSettings: { control: "boolean" } } } satisfies Meta<typeof SettingsStory>;
