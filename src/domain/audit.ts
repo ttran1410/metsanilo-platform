@@ -1,4 +1,4 @@
-import { and, desc, eq, gte } from "drizzle-orm";
+import { and, count, desc, eq, gte, inArray, notInArray, sql, type SQL } from "drizzle-orm";
 import type { Database } from "@/db/client";
 import { auditEntries, customers, orders, products, users } from "@/db/schema";
 import { env } from "@/lib/env";
@@ -174,14 +174,44 @@ export function getAuditSeverity(action: string): AuditSeverity {
   return AUDIT_ACTION_SEVERITY[action.toLowerCase()] ?? "STANDARD";
 }
 
+/** Entity types per category; any other entity type is SYSTEM. */
+const AUDIT_CATEGORY_ENTITY_TYPES: Readonly<Record<Exclude<AuditCategory, "SYSTEM">, readonly string[]>> = {
+  ORDERS: ["order"],
+  USERS: ["user", "permission", "role"],
+  CUSTOMERS: ["customer"],
+  AVAILABILITY: ["product", "availability", "package"],
+};
+
 export function getAuditCategory(entityType: string): AuditCategory {
   const type = entityType.toLowerCase();
-  if (type === "order") return "ORDERS";
-  if (type === "user" || type === "permission" || type === "role") return "USERS";
-  if (type === "customer") return "CUSTOMERS";
-  if (type === "product" || type === "availability" || type === "package") return "AVAILABILITY";
-  return "SYSTEM";
+  const match = Object.entries(AUDIT_CATEGORY_ENTITY_TYPES).find(([, types]) => types.includes(type));
+  return (match?.[0] as AuditCategory | undefined) ?? "SYSTEM";
 }
+
+function severityCondition(severity: AuditSeverity): SQL {
+  const action = sql`lower(${auditEntries.action})`;
+  const classified = Object.keys(AUDIT_ACTION_SEVERITY);
+  if (severity === "STANDARD") return notInArray(action, classified);
+  return inArray(action, classified.filter((name) => AUDIT_ACTION_SEVERITY[name] === severity));
+}
+
+function categoryCondition(category: AuditCategory): SQL {
+  const type = sql`lower(${auditEntries.entityType})`;
+  if (category === "SYSTEM") return notInArray(type, Object.values(AUDIT_CATEGORY_ENTITY_TYPES).flat());
+  return inArray(type, AUDIT_CATEGORY_ENTITY_TYPES[category]);
+}
+
+function searchCondition(search: string): SQL {
+  const pattern = `%${search.toLowerCase().replace(/[\\%_]/g, (char) => `\\${char}`)}%`;
+  const text = sql`${auditEntries.actor} || ' ' || ${auditEntries.action} || ' ' || ${auditEntries.entityType} || ' ' || ${auditEntries.entityId} || ' ' || ${auditEntries.detailsJson}`;
+  return sql`lower(${text}) like ${pattern} escape '\\'`;
+}
+
+const DATE_RANGE_MS: Record<Exclude<AuditDateRange, "all">, number> = {
+  "24h": 24 * 60 * 60 * 1000,
+  "7d": 7 * 24 * 60 * 60 * 1000,
+  "30d": 30 * 24 * 60 * 60 * 1000,
+};
 
 export function parseAuditDiff(detailsJson: string): AuditDiff {
   try {
@@ -237,35 +267,26 @@ export function parseAuditDiff(detailsJson: string): AuditDiff {
 
 export async function getAuditMetrics(database: Database) {
   const shopId = env().SHOP_ID;
-  const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
+  const sevenDaysAgo = new Date(Date.now() - DATE_RANGE_MS["7d"]).toISOString();
+  const countWhere = (condition: SQL) => sql<number>`coalesce(sum(case when ${condition} then 1 else 0 end), 0)`.mapWith(Number);
 
-  const entries = await database
-    .select()
+  const [row] = await database
+    .select({
+      total7Days: count(),
+      highRisk: countWhere(severityCondition("HIGH")),
+      sensitiveEdits: countWhere(severityCondition("MEDIUM")),
+      failedLogins: countWhere(sql`instr(lower(${auditEntries.action}), 'failed_login') > 0 or instr(lower(${auditEntries.action}), 'auth_fail') > 0`),
+    })
     .from(auditEntries)
     .where(and(eq(auditEntries.shopId, shopId), gte(auditEntries.createdAt, sevenDaysAgo)));
 
-  let highRisk = 0;
-  let sensitiveEdits = 0;
-  let opsActions = 0;
-  let failedLogins = 0;
-
-  for (const entry of entries) {
-    const sev = getAuditSeverity(entry.action);
-    if (sev === "HIGH") highRisk++;
-    else if (sev === "MEDIUM") sensitiveEdits++;
-    else opsActions++;
-
-    if (entry.action.toLowerCase().includes("failed_login") || entry.action.toLowerCase().includes("auth_fail")) {
-      failedLogins++;
-    }
-  }
-
+  const { total7Days = 0, highRisk = 0, sensitiveEdits = 0, failedLogins = 0 } = row ?? {};
   return {
     highRisk,
     sensitiveEdits,
-    opsActions,
+    opsActions: total7Days - highRisk - sensitiveEdits,
     failedLogins,
-    total7Days: entries.length,
+    total7Days,
   };
 }
 
@@ -286,63 +307,40 @@ export async function listAuditEntries(
   const limit = filters?.limit ?? 15;
   const offset = (page - 1) * limit;
 
-  const query = database
-    .select()
-    .from(auditEntries)
-    .where(eq(auditEntries.shopId, shopId))
-    .orderBy(desc(auditEntries.createdAt));
+  const conditions: SQL[] = [eq(auditEntries.shopId, shopId)];
+  if (filters?.dateRange && filters.dateRange !== "all") {
+    conditions.push(gte(auditEntries.createdAt, new Date(Date.now() - DATE_RANGE_MS[filters.dateRange]).toISOString()));
+  }
+  if (filters?.severity && filters.severity !== "ALL") conditions.push(severityCondition(filters.severity));
+  if (filters?.category && filters.category !== "ALL") conditions.push(categoryCondition(filters.category));
+  if (filters?.actor && filters.actor !== "ALL") conditions.push(eq(auditEntries.actor, filters.actor));
+  if (filters?.search) conditions.push(searchCondition(filters.search));
+  const where = and(...conditions);
 
-  const allEntries = await query;
+  const [paginated, [totalRow], actorRows] = await Promise.all([
+    database.select().from(auditEntries).where(where).orderBy(desc(auditEntries.createdAt), desc(auditEntries.id)).limit(limit).offset(offset),
+    database.select({ total: count() }).from(auditEntries).where(where),
+    database.selectDistinct({ actor: auditEntries.actor }).from(auditEntries).where(eq(auditEntries.shopId, shopId)).orderBy(auditEntries.actor),
+  ]);
+  const total = totalRow?.total ?? 0;
 
-  // Load entity lookup directories for human-friendly target titles
-  const [allUsers, allOrders, allCustomers, allProducts] = await Promise.all([
-    database.select().from(users).where(eq(users.shopId, shopId)),
-    database.select({ id: orders.id, publicReference: orders.publicReference }).from(orders).where(eq(orders.shopId, shopId)),
-    database.select({ id: customers.id, name: customers.name, email: customers.email }).from(customers).where(eq(customers.shopId, shopId)),
-    database.select({ id: products.id, nameFi: products.nameFi }).from(products).where(eq(products.shopId, shopId)),
+  // Load lookup rows only for the entities on this page.
+  const idsOfType = (type: string) => [...new Set(paginated.filter((entry) => entry.entityType.toLowerCase() === type).map((entry) => entry.entityId))];
+  const userIds = [...new Set([...paginated.map((entry) => entry.actor), ...idsOfType("user")])];
+  const orderIds = idsOfType("order");
+  const customerIds = idsOfType("customer");
+  const productIds = idsOfType("product");
+  const [pageUsers, pageOrders, pageCustomers, pageProducts] = await Promise.all([
+    userIds.length ? database.select().from(users).where(and(eq(users.shopId, shopId), inArray(users.id, userIds))) : [],
+    orderIds.length ? database.select({ id: orders.id, publicReference: orders.publicReference }).from(orders).where(and(eq(orders.shopId, shopId), inArray(orders.id, orderIds))) : [],
+    customerIds.length ? database.select({ id: customers.id, name: customers.name, email: customers.email }).from(customers).where(and(eq(customers.shopId, shopId), inArray(customers.id, customerIds))) : [],
+    productIds.length ? database.select({ id: products.id, nameFi: products.nameFi }).from(products).where(and(eq(products.shopId, shopId), inArray(products.id, productIds))) : [],
   ]);
 
-  const userMap = new Map(allUsers.map((u) => [u.id, u]));
-  const orderMap = new Map(allOrders.map((o) => [o.id, o.publicReference]));
-  const customerMap = new Map(allCustomers.map((c) => [c.id, c]));
-  const productMap = new Map(allProducts.map((p) => [p.id, p.nameFi]));
-
-  // Date filtering threshold
-  let dateThreshold = "";
-  const now = Date.now();
-  if (filters?.dateRange === "24h") dateThreshold = new Date(now - 24 * 60 * 60 * 1000).toISOString();
-  else if (filters?.dateRange === "7d") dateThreshold = new Date(now - 7 * 24 * 60 * 60 * 1000).toISOString();
-  else if (filters?.dateRange === "30d") dateThreshold = new Date(now - 30 * 24 * 60 * 60 * 1000).toISOString();
-
-  // In-memory filter
-  const filtered = allEntries.filter((entry) => {
-    if (dateThreshold && entry.createdAt < dateThreshold) return false;
-
-    const severity = getAuditSeverity(entry.action);
-    if (filters?.severity && filters.severity !== "ALL" && severity !== filters.severity) {
-      return false;
-    }
-
-    const category = getAuditCategory(entry.entityType);
-    if (filters?.category && filters.category !== "ALL" && category !== filters.category) {
-      return false;
-    }
-
-    if (filters?.actor && filters.actor !== "ALL" && entry.actor !== filters.actor) {
-      return false;
-    }
-
-    if (filters?.search) {
-      const q = filters.search.toLowerCase();
-      const text = `${entry.actor} ${entry.action} ${entry.entityType} ${entry.entityId} ${entry.detailsJson}`.toLowerCase();
-      if (!text.includes(q)) return false;
-    }
-
-    return true;
-  });
-
-  const total = filtered.length;
-  const paginated = filtered.slice(offset, offset + limit);
+  const userMap = new Map(pageUsers.map((u) => [u.id, u]));
+  const orderMap = new Map(pageOrders.map((o) => [o.id, o.publicReference]));
+  const customerMap = new Map(pageCustomers.map((c) => [c.id, c]));
+  const productMap = new Map(pageProducts.map((p) => [p.id, p.nameFi]));
 
   const formatted: FormattedAuditItem[] = paginated.map((entry) => {
     const matchedUser = userMap.get(entry.actor);
@@ -380,6 +378,6 @@ export async function listAuditEntries(
     page,
     limit,
     totalPages: Math.ceil(total / limit) || 1,
-    actors: Array.from(new Set(allEntries.map((e) => e.actor))),
+    actors: actorRows.map((row) => row.actor),
   };
 }
