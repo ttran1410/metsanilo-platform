@@ -20,7 +20,6 @@ import { usePermissionEditorController } from "./actions/use-permission-editor-c
 import { useUserAccountActionController } from "./actions/use-user-account-action-controller";
 import { useUserProfileEditorController } from "./actions/use-user-profile-editor-controller";
 import { parseUsersUrlState, serializeUsersUrlState } from "./url-state";
-import { getAdminQuery, invalidateAdminQuery } from "../shared/query-cache";
 import { formatDateTime } from "@/lib/format";
 
 export type UserRow = {
@@ -211,7 +210,8 @@ function permissionName(key: string) {
 }
 
 function UserWorkspaceContent({
-  initialUsers,
+  initialUsers: usersList,
+  onRefreshUsers,
   actorRole = "MANAGER",
   actorId,
   canManageUsers,
@@ -219,6 +219,7 @@ function UserWorkspaceContent({
   canResetPasswords,
 }: {
   initialUsers: UserRow[];
+  onRefreshUsers: () => Promise<void>;
   actorRole?: Role;
   actorId?: string;
   canManageUsers: boolean;
@@ -237,7 +238,6 @@ function UserWorkspaceContent({
     lastUrlSearchRef.current = urlQuery;
     setSearchQuery(urlQuery);
   }, [setSearchQuery, urlQuery]);
-  const [usersList, setUsersList] = useState(initialUsers);
 
   const [sessions, setSessions] = useState<SessionItem[]>([]);
   const [audit, setAudit] = useState<AuditItem[]>([]);
@@ -297,16 +297,9 @@ function UserWorkspaceContent({
 
   async function refreshUsersList(idToSelect?: string) {
     try {
-      invalidateAdminQuery("users-list");
-      const params = new URLSearchParams();
-      for (const key of ["q", "role", "page", "limit"]) { const value = searchParams.get(key); if (value) params.set(key, value); }
-      const data = await getAdminQuery<UserRow[] | { items?: UserRow[] }>(`/api/admin/users?${params.toString()}`, "users-list");
-      const rows = Array.isArray(data) ? data : data?.items;
-      if (rows) {
-        setUsersList(rows);
-        const targetId = idToSelect ?? selectedId;
-        if (targetId) void loadUserExtras(targetId);
-      }
+      await onRefreshUsers();
+      const targetId = idToSelect ?? selectedId;
+      if (targetId) void loadUserExtras(targetId);
     } catch {
       /* ignore */
     }
@@ -977,6 +970,7 @@ function UserWorkspaceContent({
 
 export function UsersWorkspace(props: {
   initialUsers: UserRow[];
+  onRefreshUsers: () => Promise<void>;
   actorRole?: Role;
   actorId?: string;
   canManageUsers: boolean;
