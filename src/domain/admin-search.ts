@@ -47,7 +47,16 @@ export async function searchManagerReviews(database: Database, query: AdminListQ
   );
   const [{ total }] = await database.select({ total: count() }).from(reviews).where(filter);
   const items = await database.select().from(reviews).where(filter).orderBy(desc(reviews.createdAt)).limit(query.pageSize).offset(query.offset);
-  return paged(items, total, query);
+  // Tab counters describe the whole shop, independent of the page, tab, and search.
+  const countWhere = (condition: ReturnType<typeof sql>) => sql<number>`coalesce(sum(case when ${condition} then 1 else 0 end), 0)`.mapWith(Number);
+  const [summary] = await database.select({
+    pending: countWhere(sql`${reviews.status} in ('PENDING', 'PENDING_CONFIRMATION')`),
+    approved: countWhere(sql`${reviews.status} = 'APPROVED'`),
+    featured: countWhere(sql`${reviews.status} = 'APPROVED' and ${reviews.featured} = 1`),
+    rejected: countWhere(sql`${reviews.status} = 'REJECTED'`),
+    all: count(),
+  }).from(reviews).where(eq(reviews.shopId, shopId));
+  return { ...paged(items, total, query), summary };
 }
 
 export async function searchUsers(
