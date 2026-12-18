@@ -48,6 +48,12 @@ export async function getAdminUsers(
   return searchUsers(database, query, filters, context.shop.id);
 }
 
+function assertCanAssignRole(actorRole: Role, role: Role) {
+  if (actorRole !== "ADMIN" && (role === "ADMIN" || role === "MANAGER")) {
+    throw new DomainError("FORBIDDEN", "Only ADMIN may assign ADMIN or MANAGER roles", 403);
+  }
+}
+
 export type AdminUserCommand =
   | { action: "update"; userId: string; displayName?: string; role?: Role }
   | { action: "role"; userId: string; role: Role }
@@ -86,9 +92,7 @@ export async function createUser(
   if (!VALID_ROLES.includes(input.role)) {
     throw new DomainError("VALIDATION_ERROR", "Invalid role", 422);
   }
-  if (context.actor.role !== "ADMIN" && input.role === "ADMIN") {
-    throw new DomainError("FORBIDDEN", "Only Admin can set role to Admin", 403);
-  }
+  assertCanAssignRole(context.actor.role, input.role);
 
   const email = normalizeEmail(input.email);
   if (!email) {
@@ -221,9 +225,7 @@ export async function updateUserProfileAndRole(
     if (input.userId === context.actor.id) {
       throw new DomainError("FORBIDDEN", "Cannot change your own role", 403);
     }
-    if (context.actor.role !== "ADMIN" && nextRole === "ADMIN") {
-      throw new DomainError("FORBIDDEN", "Only Admin can set role to Admin", 403);
-    }
+    assertCanAssignRole(context.actor.role, nextRole);
     if (context.actor.role !== "ADMIN") {
       if (target.role === "ADMIN") throw new DomainError("FORBIDDEN", "Only Admin can set role to Admin", 403);
       if (context.actor.role === "MANAGER" && target.role === "MANAGER") {

@@ -1,5 +1,5 @@
 ---
-last_updated: 2026-12-17
+last_updated: 2026-12-18
 document_type: reference
 ---
 
@@ -88,6 +88,8 @@ The admin notifications inbox tracks read-state actions per notification, applie
 ## Authorization and audit
 
 `ADMIN` always receives the full permission catalogue, ignores stored overrides, and cannot receive permission overrides or resets. Other roles, including `MANAGER`, use role defaults plus explicit grants and revocations from `user_permissions`. Revocations win when legacy aliases and canonical rows conflict. Authorization and user access read models share `resolveUserPermissions` in `src/lib/permissions.ts`. High-risk operations and user changes must retain existing permission and audit paths. A navigation item being hidden is not authorization.
+
+Only `ADMIN` may create a user with role `ADMIN` or `MANAGER`, or change another user's role to either privileged role. Delegated `shop_users.manage` access permits assigning `STAFF` and `CONTENT_CREATOR` within the existing target hierarchy; it does not grant authority to assign privileged roles. The same domain guard applies to creation and both role-update commands, regardless of UI controls.
 
 Evidence: `src/domain/order-input.ts`, `src/domain/orders.ts`, `src/domain/order-transitions.ts`, `src/domain/availability-resolver.ts`, `src/domain/availability.ts`, `src/domain/capacity.ts`, `src/domain/customers.ts`, `src/domain/reviews.ts`, `src/domain/access.ts`, `src/lib/permissions.ts`, `src/db/schema.ts`, and matching tests.
 
