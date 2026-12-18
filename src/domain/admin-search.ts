@@ -15,11 +15,17 @@ function contains(value: string) {
   return `%${value.replaceAll("%", "\\%").replaceAll("_", "\\_")}%`;
 }
 
+/**
+ * The one review search: `status` takes one status or a comma-separated group (the Pending tab
+ * sends PENDING,PENDING_CONFIRMATION), and `q` matches reviewer and display names, contact,
+ * original and display text, order ID or public reference, and product ID, all before pagination.
+ */
 export async function searchManagerReviews(database: Database, query: AdminListQuery, filters?: { status?: string; rating?: number; verification?: string; productId?: string; source?: string; featured?: boolean; hasReply?: boolean }) {
   const shopId = env().SHOP_ID;
+  const statuses = filters?.status?.split(",").filter(Boolean) as Array<typeof reviews.status.enumValues[number]> | undefined;
   const filter = and(
     eq(reviews.shopId, shopId),
-    filters?.status ? eq(reviews.status, filters.status as typeof reviews.status.enumValues[number]) : undefined,
+    statuses?.length ? inArray(reviews.status, statuses) : undefined,
     filters?.rating ? eq(reviews.rating, filters.rating) : undefined,
     filters?.verification ? eq(reviews.verificationType, filters.verification as typeof reviews.verificationType.enumValues[number]) : undefined,
     filters?.productId ? eq(reviews.productId, filters.productId) : undefined,
@@ -29,9 +35,12 @@ export async function searchManagerReviews(database: Database, query: AdminListQ
     query.q
       ? or(
           like(reviews.displayName, contains(query.q)),
+          like(reviews.reviewerName, contains(query.q)),
+          like(reviews.contact, contains(query.q)),
           like(reviews.originalText, contains(query.q)),
           like(reviews.displayText, contains(query.q)),
           like(reviews.orderId, contains(query.q)),
+          inArray(reviews.orderId, database.select({ id: orders.id }).from(orders).where(and(eq(orders.shopId, shopId), like(orders.publicReference, contains(query.q))))),
           like(reviews.productId, contains(query.q)),
         )
       : undefined,
