@@ -5,6 +5,7 @@ import Link from "next/link";
 import { CalendarRange, Download, ExternalLink, RefreshCw, SlidersHorizontal } from "lucide-react";
 import { AdminEmptyState, AdminLoadingState, AdminNotice, AdminPageHeader } from "../presentation";
 import { getAdminQuery } from "../shared/query-cache";
+import { AdminPagination } from "../ui/admin-pagination";
 import { formatDateInTimezone } from "@/lib/format";
 
 type ReportKey = "sales" | "capacity" | "payments" | "customers";
@@ -12,7 +13,7 @@ type ReportKey = "sales" | "capacity" | "payments" | "customers";
 type ReportData = {
   meta: { from: string; to: string; groupBy: string; timezone: string; generatedAt: string; formulaVersion: string };
   sales?: { fulfilledOrders: number; fulfilledLitresMl: number; fulfilledSalesCents: number; averageOrderValueCents: number; deliveryFeeCents: number; cancelledOrders: number; timeline: Array<{ date: string; orders: number; litres: number; salesCents: number; deliveryCents: number }>; productMix: Array<{ label: string; orders: number; litres: number }>; methodMix: Array<{ method: string; orders: number; litres: number }>; sourceMix: Array<{ source: string; orders: number; litres: number }> };
-  capacity?: { configuredMl: number; reservedMl: number; remainingMl: number; utilizationPercent: number; rows: Array<{ date: string; productId: string; configuredMl: number; reservedMl: number; remainingMl: number; manualSoldOut: boolean }> };
+  capacity?: { configuredMl: number; reservedMl: number; remainingMl: number; utilizationPercent: number; rows: Array<{ date: string; productId: string; productName: string; configuredMl: number; reservedMl: number; remainingMl: number; manualSoldOut: boolean }> };
   payments?: { recordedPaymentsCents: number; refundsCents: number; netCashCents: number; paymentCount: number; refundCount: number; events: Array<{ id: string; orderId: string; orderReference: string; kind: string; method: string; amountCents: number; recordedAt: string }> };
   customers?: { fulfilledCustomers: number; repeatCustomers: number; repeatRatePercent: number; unlinkedOrders: number; groups: Array<{ key: string; orders: number; litres: number; salesCents: number }> };
   comparison?: { from: string; to: string; fulfilledSalesCents?: number; fulfilledLitresMl?: number; fulfilledOrders?: number; capacityUtilizationPercent?: number };
@@ -155,12 +156,33 @@ function ReportContent({ report, data, query, filterSummary }: { report: ReportK
 
     {report === "sales" && data.sales && <><MetricLedger items={[{ label: "Fulfilled litres", value: litres(data.sales.fulfilledLitresMl), comparison: delta(data.sales.fulfilledLitresMl, data.comparison?.fulfilledLitresMl), href: ordersHref }, { label: "Fulfilled sales", value: money(data.sales.fulfilledSalesCents), comparison: delta(data.sales.fulfilledSalesCents, data.comparison?.fulfilledSalesCents), href: ordersHref }, { label: "Fulfilled orders", value: String(data.sales.fulfilledOrders), comparison: delta(data.sales.fulfilledOrders, data.comparison?.fulfilledOrders), href: ordersHref }, { label: "Average order value", value: money(data.sales.averageOrderValueCents), href: ordersHref }]} /><div className="admin-report-grid"><Panel title="Fulfilment over time"><Bars rows={data.sales.timeline.map((row) => ({ label: row.date, value: row.litres / 1000, suffix: " L" }))} empty="No fulfilled orders in this period." /></Panel><Panel title="Fulfilment mix"><Mix rows={data.sales.methodMix.map((row) => ({ label: row.method === "PICKUP" ? "Pickup" : "Delivery", value: row.litres / 1000 }))} empty="No fulfilled pickup or delivery volume." /></Panel></div><Panel title="Order source"><Mix rows={data.sales.sourceMix.map((row) => ({ label: row.source, value: row.orders, suffix: " orders" }))} empty="No fulfilled order sources in this period." /></Panel></>}
 
-    {report === "capacity" && data.capacity && <><MetricLedger items={[{ label: "Configured", value: litres(data.capacity.configuredMl), href: "/admin/availability" }, { label: "Reserved", value: litres(data.capacity.reservedMl), href: "/admin/availability" }, { label: "Remaining", value: litres(data.capacity.remainingMl), href: "/admin/availability" }, { label: "Utilisation", value: `${data.capacity.utilizationPercent}%`, comparison: pointDelta(data.capacity.utilizationPercent, data.comparison?.capacityUtilizationPercent), href: "/admin/availability" }]} /><Panel title="Capacity by business date">{data.capacity.rows.length ? <div className="admin-capacity-ribbon">{data.capacity.rows.slice(0, 31).map((row) => <div className="admin-capacity-lane" key={`${row.date}-${row.productId}`} title={`${row.date}: ${litres(row.reservedMl)} reserved of ${litres(row.configuredMl)}`}><span>{row.date.slice(5)}</span><i style={{ width: `${row.configuredMl ? Math.min(100, (row.reservedMl / row.configuredMl) * 100) : 0}%` }} /><small>{row.manualSoldOut ? "Manual sold-out" : `${litres(row.remainingMl)} left`}</small></div>)}</div> : <ReportEmpty>No capacity rows in this period.</ReportEmpty>}</Panel><Panel title="Capacity records"><ReportTable headers={["Date", "Configured", "Reserved", "Remaining"]} rows={data.capacity.rows.slice(0, 50).map((row) => [row.date, litres(row.configuredMl), litres(row.reservedMl), `${litres(row.remainingMl)}${row.manualSoldOut ? " · manual sold-out" : ""}`])} empty="No capacity records match these filters." /></Panel></>}
+    {report === "capacity" && data.capacity && <><MetricLedger items={[{ label: "Configured", value: litres(data.capacity.configuredMl), href: "/admin/availability" }, { label: "Reserved", value: litres(data.capacity.reservedMl), href: "/admin/availability" }, { label: "Remaining", value: litres(data.capacity.remainingMl), href: "/admin/availability" }, { label: "Utilisation", value: `${data.capacity.utilizationPercent}%`, comparison: pointDelta(data.capacity.utilizationPercent, data.comparison?.capacityUtilizationPercent), href: "/admin/availability" }]} /><CapacityRecords rows={data.capacity.rows} /></>}
 
     {report === "payments" && data.payments && <><MetricLedger items={[{ label: "Payments recorded", value: money(data.payments.recordedPaymentsCents) }, { label: "Refunds recorded", value: money(data.payments.refundsCents) }, { label: "Net cash events", value: money(data.payments.netCashCents) }, { label: "Refund count", value: String(data.payments.refundCount) }]} /><Panel title="Payment event drill-down"><ReportTable headers={["Recorded", "Order", "Kind", "Method", "Amount"]} rows={data.payments.events.map((event) => [formatDateInTimezone(event.recordedAt, data.meta.timezone), <Link key={event.id} href={`/admin/orders/${event.orderId}`}>{event.orderReference}<ExternalLink aria-hidden="true" /></Link>, event.kind, event.method, money(event.amountCents)])} empty="No payment or refund events are attached to orders in this period." /></Panel><Panel title="Recognition basis"><p className="admin-report-copy">Payments are cash events attached to orders whose fulfilment date matches the period. Refunds remain visible and do not reduce fulfilled-sales metrics.</p></Panel></>}
 
     {report === "customers" && data.customers && <><MetricLedger items={[{ label: "Fulfilled customers", value: String(data.customers.fulfilledCustomers), href: "/admin/customers" }, { label: "Repeat in period", value: String(data.customers.repeatCustomers), href: "/admin/customers" }, { label: "Repeat rate", value: `${data.customers.repeatRatePercent}%`, href: "/admin/customers" }, { label: "Unlinked orders", value: String(data.customers.unlinkedOrders), href: ordersHref }]} /><Panel title="Customer drill-down"><ReportTable headers={["Customer", "Fulfilled orders", "Volume", "Value"]} rows={data.customers.groups.map((group) => [group.key === "unlinked" ? "Unlinked identity" : <Link key={group.key} href={`/admin/customers?customer=${group.key}`}>Customer {group.key.slice(0, 8)}<ExternalLink aria-hidden="true" /></Link>, String(group.orders), litres(group.litres), money(group.salesCents)])} empty="No fulfilled customer activity in this period." /></Panel><Panel title="Recognition basis"><p className="admin-report-copy">Repeat rate means more than one fulfilled order within this selected period. Unlinked identities are excluded from fulfilled-customer counts and shown separately.</p></Panel></>}
   </section>;
+}
+
+const CAPACITY_CHART_LIMIT = 31;
+
+function CapacityRecords({ rows }: { rows: NonNullable<ReportData["capacity"]>["rows"] }) {
+  const [requestedPage, setPage] = useState(1);
+  const [limit, setLimit] = useState(50);
+  // New filters can return fewer rows; stay on the last page that exists.
+  const page = Math.min(requestedPage, Math.max(1, Math.ceil(rows.length / limit)));
+  const chartRows = rows.slice(0, CAPACITY_CHART_LIMIT);
+  const pageRows = rows.slice((page - 1) * limit, page * limit);
+  return <>
+    <Panel title="Capacity by business date">{rows.length ? <>
+      {rows.length > chartRows.length && <p className="admin-report-copy">Showing the first {chartRows.length} of {rows.length} records, by date and product. Capacity records below and the CSV export list every record.</p>}
+      <div className="admin-capacity-ribbon">{chartRows.map((row) => <div className="admin-capacity-lane" key={`${row.date}-${row.productId}`} title={`${row.date} · ${row.productName}: ${litres(row.reservedMl)} reserved of ${litres(row.configuredMl)}`}><span>{row.date.slice(5)}</span><i style={{ width: `${row.configuredMl ? Math.min(100, (row.reservedMl / row.configuredMl) * 100) : 0}%` }} /><small>{row.manualSoldOut ? "Manual sold-out" : `${litres(row.remainingMl)} left`}</small></div>)}</div>
+    </> : <ReportEmpty>No capacity rows in this period.</ReportEmpty>}</Panel>
+    <Panel title="Capacity records">
+      <ReportTable headers={["Date", "Product", "Configured", "Reserved", "Remaining"]} rows={pageRows.map((row) => [row.date, row.productName, litres(row.configuredMl), litres(row.reservedMl), `${litres(row.remainingMl)}${row.manualSoldOut ? " · manual sold-out" : ""}`])} empty="No capacity records match these filters." />
+      {rows.length > 0 && <AdminPagination page={page} limit={limit} total={rows.length} onPageChange={setPage} onLimitChange={(next) => { setLimit(next); setPage(1); }} itemLabel="records" />}
+    </Panel>
+  </>;
 }
 
 function delta(current: number, previous: number | undefined) {

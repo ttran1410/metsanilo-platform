@@ -87,6 +87,24 @@ describe("report query validation", () => {
   });
 });
 
+describe("capacity records", () => {
+  it("returns every record ordered by date then product, matching totals and CSV", async () => {
+    await database.insert(products).values({ id: "product-2", shopId: "shop-main", code: "APPLE", slug: "apple", nameFi: "Omena", nameEn: "Apple", availableFrom: "2026-01-01", availableThrough: "2026-12-31" });
+    const dates = Array.from({ length: 31 }, (_, index) => `2026-08-${String(index + 1).padStart(2, "0")}`);
+    // Insert newest first and "Test" before "Apple" so storage order differs from the expected order.
+    const rows = dates.reverse().flatMap((date, index) => ["product-1", "product-2"].map((productId) => ({ id: `${productId}-${date}`, shopId: "shop-main", productId, businessDate: date, capacityMl: 10000, reservedMl: index * 100, updatedAt: "2026-08-01T00:00:00.000Z" })));
+    await database.insert(availability).values(rows);
+
+    const report = await getReport(database, { from: "2026-08-01", to: "2026-08-31" });
+
+    expect(report.capacity.rows).toHaveLength(62);
+    expect(report.capacity.rows.slice(0, 3).map((row) => [row.date, row.productName])).toEqual([["2026-08-01", "Apple"], ["2026-08-01", "Test"], ["2026-08-02", "Apple"]]);
+    expect(report.capacity.rows.at(-1)).toMatchObject({ date: "2026-08-31", productName: "Test" });
+    expect(report.capacity.reservedMl).toBe(report.capacity.rows.reduce((sum, row) => sum + row.reservedMl, 0));
+    expect(reportCsv(report, "capacity").split("\n")).toHaveLength(62);
+  });
+});
+
 describe("payment event dates", () => {
   it.each([
     // 22:30 UTC is already the next day in Helsinki summer time (UTC+3).
