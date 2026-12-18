@@ -745,7 +745,8 @@ describe("Review Engine & Social Proof Trust System", () => {
       review("rev-s2", 4, { reviewerName: "Kaisa Virtanen", status: "PENDING_CONFIRMATION" }),
       review("rev-s3", 3, { orderId: "ord-s", status: "PENDING" }),
       review("rev-s4", 2, { contact: "kaisa@example.fi", status: "PENDING" }),
-      review("rev-s5", 1, { originalText: "Ei osumaa hakuun" }),
+      review("rev-s5", 1, { originalText: "Ei osumaa hakuun", featured: true }),
+      review("rev-s6", 0, { originalText: "Hylätty arvio", status: "REJECTED" }),
     ]);
     const session = await provisionAuthenticatedTestUser(database, { id: "admin", shopId: "shop-main", role: "ADMIN", email: "admin@example.test", password: "Disposable-test-password-349!" });
     const list = async (query: string) => {
@@ -760,6 +761,12 @@ describe("Review Engine & Social Proof Trust System", () => {
     expect(await list("q=H-Z9Q8X&pageSize=10")).toEqual({ ids: ["rev-s3"], total: 1 });
     expect(await list("status=PENDING,PENDING_CONFIRMATION&pageSize=10")).toEqual({ ids: ["rev-s2", "rev-s3", "rev-s4"], total: 3 });
     expect(await list("status=PENDING,PENDING_CONFIRMATION&q=kaisa&pageSize=10")).toEqual({ ids: ["rev-s2", "rev-s4"], total: 2 });
+
+    // Tab counters describe the whole shop on every page, tab, and search.
+    for (const query of ["page=1&pageSize=1", "page=3&pageSize=2", "q=kaisa&pageSize=10", "status=REJECTED&pageSize=10"]) {
+      const response = await getAdminReviewsRoute(new Request(`http://localhost/api/admin/reviews?${query}`, { headers: { cookie: session.headers.get("cookie")! } }));
+      expect((await response.json()).data.summary, query).toEqual({ pending: 3, approved: 2, featured: 1, rejected: 1, all: 6 });
+    }
     resetDatabaseForTests();
   });
 

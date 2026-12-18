@@ -40,6 +40,9 @@ type Review = {
   createdAt: string;
 };
 
+/** Shop-wide review counts by tab, returned with every admin review list page. */
+type ReviewSummary = { pending: number; approved: number; featured: number; rejected: number; all: number };
+
 type RejectionReason = "SPAM" | "PROFANITY" | "UNRELATED" | "COMPETITOR" | "OTHER";
 
 function maskContact(contact: string | null) {
@@ -91,6 +94,7 @@ export function ReviewsWorkspace({
   const [currentPage, setCurrentPage] = useState(initialUrlState.currentPage);
   const [pageSize, setPageSize] = useState(20);
   const [serverTotal, setServerTotal] = useState<number | null>(null);
+  const [summary, setSummary] = useState<ReviewSummary | null>(null);
   // The server owns search, tab filtering, and paging; mutations refetch the page they changed.
   const [listVersion, setListVersion] = useState(0);
   const refreshList = () => setListVersion((version) => version + 1);
@@ -109,7 +113,7 @@ export function ReviewsWorkspace({
       .then(async (response) => {
         const body = await response.json();
         if (!response.ok) throw new Error(body.message ?? "Reviews unavailable");
-        if (!controller.signal.aborted) { setRows(body.data.items ?? []); setServerTotal(body.data.total ?? 0); }
+        if (!controller.signal.aborted) { setRows(body.data.items ?? []); setServerTotal(body.data.total ?? 0); setSummary(body.data.summary ?? null); }
       })
       .catch((error) => { if (!(error instanceof DOMException && error.name === "AbortError")) setErrorMsg(error instanceof Error ? error.message : "Reviews unavailable"); })
       .finally(() => { if (!controller.signal.aborted) setLoading(false); });
@@ -264,12 +268,6 @@ export function ReviewsWorkspace({
     formElement.reset();
   }
 
-  // Calculate Metrics
-  const totalApproved = rows.filter((r) => r.status === "APPROVED");
-  const pendingTriage = rows.filter((r) => r.status === "PENDING" || r.status === "PENDING_CONFIRMATION");
-  const featuredReviews = rows.filter((r) => r.featured && r.status === "APPROVED");
-  const rejectedReviews = rows.filter((r) => r.status === "REJECTED");
-
   return (
     <main className="admin-reviews-workspace shell py-8 space-y-6">
       <div className="min-h-6" aria-live="polite">{loading && <AdminNotice tone="success" live>Loading reviews…</AdminNotice>}</div>
@@ -277,7 +275,7 @@ export function ReviewsWorkspace({
         <AdminPageHeader
           eyebrow="Content and trust"
           title="Review moderation"
-          description={`${pendingTriage.length} awaiting decision · Verify consent and publication identity before publishing.`}
+          description={`${summary ? `${summary.pending} awaiting decision · ` : ""}Verify consent and publication identity before publishing.`}
         />
         <div className="reviews-page-actions">
           {masterVisible !== null && <div className="reviews-storefront-state">
@@ -296,11 +294,11 @@ export function ReviewsWorkspace({
         <div className="review-filter-bar">
           <div className="review-state-tabs" role="tablist" aria-label="Review moderation views">
             {[
-              { id: "pending", label: "Pending", count: pendingTriage.length },
-              { id: "approved", label: "Approved", count: totalApproved.length },
-              { id: "featured", label: "Featured", count: featuredReviews.length },
-              { id: "rejected", label: "Rejected", count: rejectedReviews.length },
-              { id: "all", label: "All", count: rows.length },
+              { id: "pending", label: "Pending", count: summary?.pending },
+              { id: "approved", label: "Approved", count: summary?.approved },
+              { id: "featured", label: "Featured", count: summary?.featured },
+              { id: "rejected", label: "Rejected", count: summary?.rejected },
+              { id: "all", label: "All", count: summary?.all },
             ].map((tab) => (
               <button
                 key={tab.id}
@@ -313,7 +311,7 @@ export function ReviewsWorkspace({
                   setCurrentPage(1);
                 }}
               >
-                <span>{tab.label}</span><b>{tab.count}</b>
+                <span>{tab.label}</span>{tab.count !== undefined && <b>{tab.count}</b>}
               </button>
             ))}
           </div>
