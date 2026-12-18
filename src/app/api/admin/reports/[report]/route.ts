@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { DomainError, fromZodError } from "@/domain/errors";
 import { ORDER_STATUSES } from "@/domain/order-transitions";
-import { getReport, reportCsv, type ReportKey } from "@/domain/reports";
+import { getReport, getReportView, reportCsv, type ReportKey } from "@/domain/reports";
 import { isSupportedCalendarDate } from "@/lib/calendar-date";
 import { env } from "@/lib/env";
 import { todayInTimezone } from "@/lib/format";
@@ -42,15 +42,6 @@ function parseReportQuery(request: Request) {
   return { filters: { from, to, groupBy, ...filters }, format };
 }
 
-function previousPeriod(from: string, to: string) {
-  const start = new Date(`${from}T00:00:00Z`);
-  const end = new Date(`${to}T00:00:00Z`);
-  const days = Math.round((end.getTime() - start.getTime()) / 86400000) + 1;
-  end.setUTCDate(end.getUTCDate() - days);
-  start.setUTCDate(start.getUTCDate() - days);
-  return { from: start.toISOString().slice(0, 10), to: end.toISOString().slice(0, 10) };
-}
-
 export async function GET(request: Request, context: { params: Promise<{ report: string }> }) {
   try {
     const { report: rawReport } = await context.params;
@@ -61,26 +52,15 @@ export async function GET(request: Request, context: { params: Promise<{ report:
       parse: async () => parseReportQuery(request),
       run: async ({ filters: reportFilters, format }, { database }) => {
         const { from, to } = reportFilters;
-        const data = await getReport(database, reportFilters);
-        const previous = previousPeriod(from, to);
-        const previousData = await getReport(database, { ...reportFilters, ...previous });
-        const comparison = {
-          from: previous.from,
-          to: previous.to,
-          fulfilledSalesCents: previousData.sales.fulfilledSalesCents,
-          fulfilledLitresMl: previousData.sales.fulfilledLitresMl,
-          fulfilledOrders: previousData.sales.fulfilledOrders,
-          capacityUtilizationPercent: previousData.capacity.utilizationPercent,
-        };
         if (format === "csv") {
-          return new Response(reportCsv(data, report), {
+          return new Response(reportCsv(await getReport(database, reportFilters), report), {
             headers: {
               "content-type": "text/csv; charset=utf-8",
               "content-disposition": `attachment; filename="metsanilo-${report}-${from}-${to}.csv"`,
             },
           });
         }
-        return { ...data, comparison };
+        return getReportView(database, report, reportFilters);
       },
     });
     if (result instanceof Response) return result;

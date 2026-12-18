@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { migrate } from "drizzle-orm/libsql/migrator";
 import { createDatabaseConnection, resetDatabaseForTests, type Database } from "@/db/client";
-import { customers, orders, packages, products, shops } from "@/db/schema";
+import { availability, customers, orderPayments, orders, packages, products, shops, userPermissions } from "@/db/schema";
 import { getReport, reportCsv } from "@/domain/reports";
 import { ORDER_STATUSES } from "@/domain/order-transitions";
 import { resetEnvForTests } from "@/lib/env";
@@ -84,6 +84,64 @@ describe("report query validation", () => {
     expect(response.status).toBe(200);
     const today = todayInTimezone("Europe/Helsinki");
     expect((await response.json()).data.meta).toMatchObject({ from: today, to: today, groupBy: "day" });
+  });
+});
+
+describe("report authorization", () => {
+  const reports = {
+    sales: "reports.sales.read",
+    capacity: "reports.capacity.read",
+    payments: "reports.payments.read",
+    customers: "reports.customers.read",
+  } as const;
+  const comparisonFields = {
+    sales: ["from", "to", "fulfilledSalesCents", "fulfilledLitresMl", "fulfilledOrders"],
+    capacity: ["from", "to", "capacityUtilizationPercent"],
+    payments: undefined,
+    customers: undefined,
+  };
+
+  async function signInWith(permission: string) {
+    const session = await provisionAuthenticatedTestUser(database, { id: "reader", shopId: "shop-main", role: "CONTENT_CREATOR", email: "reader@example.com", password: "Disposable-test-password-401!" });
+    await database.insert(userPermissions).values({ id: permission, shopId: "shop-main", userId: "reader", permission, granted: true, updatedAt: new Date().toISOString() });
+    return session.headers.get("cookie")!;
+  }
+
+  function get(report: string, cookie: string, query = "from=2026-08-01&to=2026-08-07") {
+    return getReportRoute(new Request(`http://localhost/api/admin/reports/${report}?${query}`, { headers: { cookie } }), { params: Promise.resolve({ report }) });
+  }
+
+  beforeEach(async () => {
+    await database.insert(orders).values([order("o1", { status: "PICKED_UP" }), order("o2", { status: "PICKED_UP", fulfillmentDate: "2026-07-28" })]);
+    await database.insert(orderPayments).values({ id: "p1", shopId: "shop-main", orderId: "o1", amountCents: 1000, method: "CASH", recordedAt: "2026-08-03T10:00:00.000Z", actor: "admin" });
+    await database.insert(availability).values({ id: "a1", shopId: "shop-main", productId: "product-1", businessDate: "2026-08-03", capacityMl: 10000, reservedMl: 1000, updatedAt: "2026-08-01T00:00:00.000Z" });
+  });
+
+  it.each(Object.entries(reports))("serves only the %s section to a reader holding only %s", async (report, permission) => {
+    const cookie = await signInWith(permission);
+
+    const response = await get(report, cookie);
+    expect(response.status).toBe(200);
+    const { data } = await response.json();
+
+    const expected = comparisonFields[report as keyof typeof comparisonFields];
+    expect(Object.keys(data).sort()).toEqual(["meta", report, ...(expected ? ["comparison"] : [])].sort());
+    if (expected) expect(Object.keys(data.comparison).sort()).toEqual([...expected].sort());
+
+    for (const other of Object.keys(reports).filter((key) => key !== report)) {
+      const denied = await get(other, cookie);
+      expect(denied.status).toBe(403);
+      expect(await get(other, cookie, "from=2026-08-01&to=2026-08-07&format=csv").then((r) => r.status)).toBe(403);
+    }
+  });
+
+  it("keeps the sales comparison to the preceding period's sales", async () => {
+    const cookie = await signInWith("reports.sales.read");
+
+    const { data } = await (await get("sales", cookie)).json();
+
+    expect(data.sales.fulfilledOrders).toBe(1);
+    expect(data.comparison).toEqual({ from: "2026-07-25", to: "2026-07-31", fulfilledSalesCents: 1000, fulfilledLitresMl: 1000, fulfilledOrders: 1 });
   });
 });
 
