@@ -17,6 +17,7 @@ const noPermissions = {
   canManageFulfillment: false,
   canReadSources: false,
   canManageSources: false,
+  canReadMedia: false,
   canManageMedia: false,
   canManageTheme: false,
 };
@@ -32,13 +33,26 @@ describe("Settings workspace permissions", () => {
   });
 
   it("keeps identity editing and media upload permissions independent", () => {
-    const readOnlyIdentity = renderSettings("identity", { canManageMedia: true });
-    const noMediaAccess = renderSettings("identity", { canManageMedia: false });
+    const readOnlyIdentity = renderSettings("identity", { canReadMedia: true, canManageMedia: true });
+    const mediaReader = renderSettings("identity", { canReadMedia: true, canManageSettings: true });
+    const writeWithoutRead = renderSettings("identity", { canManageMedia: true });
 
     expect(readOnlyIdentity).toContain("disabled=\"\"");
     expect(readOnlyIdentity).not.toContain("Save identity and contact");
     expect(readOnlyIdentity).toContain("Drop an image or choose a file");
-    expect(noMediaAccess).not.toContain("Drop an image or choose a file");
+    expect(mediaReader).not.toContain("Drop an image or choose a file");
+    expect(mediaReader).not.toContain("permission to view storefront media");
+    expect(writeWithoutRead).not.toContain("Drop an image or choose a file");
+    expect(writeWithoutRead).toContain("You do not have permission to view storefront media.");
+  });
+
+  it("uses media permissions for storefront imagery", () => {
+    const mediaManager = renderSettings("storefront", { canReadMedia: true, canManageMedia: true });
+    const writeWithoutRead = renderSettings("storefront", { canManageMedia: true, canManageSettings: true });
+
+    expect(mediaManager).toContain("Drop an image or choose a file");
+    expect(writeWithoutRead).not.toContain("Drop an image or choose a file");
+    expect(writeWithoutRead).toContain("You do not have permission to view storefront media.");
   });
 
   it("uses fulfillment permissions instead of general settings permission", () => {

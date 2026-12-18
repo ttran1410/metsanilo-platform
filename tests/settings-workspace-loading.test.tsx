@@ -14,6 +14,7 @@ const noPermissions = {
   canManageFulfillment: false,
   canReadSources: false,
   canManageSources: false,
+  canReadMedia: false,
   canManageMedia: false,
   canManageTheme: false,
 };
@@ -65,5 +66,15 @@ describe("Settings workspace loading", () => {
     root = createRoot(container);
     await mount({ canReadSources: true });
     expect(requested).toContain("/api/admin/order-sources");
+  });
+
+  it("requests storefront media only with media read permission", async () => {
+    await mount({ canManageMedia: true });
+    expect(requested).not.toContain("/api/admin/media");
+
+    await act(async () => root.unmount());
+    root = createRoot(container);
+    await mount({ canReadMedia: true });
+    expect(requested.filter((url) => url === "/api/admin/media")).toHaveLength(5);
   });
 });

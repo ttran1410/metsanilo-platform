@@ -182,7 +182,7 @@ function ImageDropzone({
   );
 }
 
-export function OperationsSettings({ canManageSettings, canReadFulfillment, canManageFulfillment, canReadSources, canManageSources, canManageMedia, canManageTheme }: { canManageSettings: boolean; canReadFulfillment: boolean; canManageFulfillment: boolean; canReadSources: boolean; canManageSources: boolean; canManageMedia: boolean; canManageTheme: boolean }) {
+export function OperationsSettings({ canManageSettings, canReadFulfillment, canManageFulfillment, canReadSources, canManageSources, canReadMedia, canManageMedia, canManageTheme }: { canManageSettings: boolean; canReadFulfillment: boolean; canManageFulfillment: boolean; canReadSources: boolean; canManageSources: boolean; canReadMedia: boolean; canManageMedia: boolean; canManageTheme: boolean }) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const [activeSection, setActiveSection] = useState<Section>(() => parseSettingsUrlState(searchParams));
@@ -247,6 +247,7 @@ export function OperationsSettings({ canManageSettings, canReadFulfillment, canM
   }
 
   async function loadPageMedia(pageKey: "logo" | "favicon" | "hero" | "how-it-works" | "about-us", setter: (items: MediaItem[]) => void) {
+    if (!canReadMedia) return;
     await loadSettingsData(pageKey, () => request(`/api/admin/media?pageKey=${pageKey}`), setter, setLoadErrors);
   }
 
@@ -470,6 +471,8 @@ export function OperationsSettings({ canManageSettings, canReadFulfillment, canM
     { id: "themes", label: "Frontstore themes", icon: Palette, desc: "Draft, preview and publish" },
     { id: "danger", label: "System & safety", icon: ShieldAlert, desc: "Emergency intake controls" },
   ];
+  const canEditMedia = canReadMedia && canManageMedia;
+  const mediaAccessNotice = !canReadMedia && <AdminNotice tone="warning">You do not have permission to view storefront media.</AdminNotice>;
   const canManageAnySettings = canManageSettings || canManageFulfillment || canManageSources || canManageMedia || canManageTheme;
 
   return (
@@ -646,6 +649,7 @@ export function OperationsSettings({ canManageSettings, canReadFulfillment, canM
                 </div>
               </div>
 
+              {mediaAccessNotice}
               {loadError("logo")}
               {loadError("favicon")}
 
@@ -658,7 +662,7 @@ export function OperationsSettings({ canManageSettings, canReadFulfillment, canM
                   onUpload={(file, altFi, altEn) => handleMediaUpload("logo", file, altFi, altEn)}
                   onRemove={logoMedia[0] ? () => deleteMediaAttachmentItem(logoMedia[0].attachmentId!, "logo") : undefined}
                   isUploading={uploadingPageKey === "logo"}
-                  disabled={!canManageMedia}
+                  disabled={!canEditMedia}
                 />
 
                 <ImageDropzone
@@ -669,7 +673,7 @@ export function OperationsSettings({ canManageSettings, canReadFulfillment, canM
                   onUpload={(file, altFi, altEn) => handleMediaUpload("favicon", file, altFi, altEn)}
                   onRemove={faviconMedia[0] ? () => deleteMediaAttachmentItem(faviconMedia[0].attachmentId!, "favicon") : undefined}
                   isUploading={uploadingPageKey === "favicon"}
-                  disabled={!canManageMedia}
+                  disabled={!canEditMedia}
                 />
               </div>
             </div>
@@ -1094,6 +1098,7 @@ export function OperationsSettings({ canManageSettings, canReadFulfillment, canM
                 </div>
               </div>
 
+              {mediaAccessNotice}
               {loadError("hero")}
               {loadError("how-it-works")}
               {loadError("about-us")}
@@ -1106,7 +1111,7 @@ export function OperationsSettings({ canManageSettings, canReadFulfillment, canM
                 onUpload={(file, altFi, altEn) => handleMediaUpload("hero", file, altFi, altEn)}
                 onRemove={heroMedia[0] ? () => deleteMediaAttachmentItem(heroMedia[0].attachmentId!, "hero") : undefined}
                 isUploading={uploadingPageKey === "hero"}
-                disabled={!canManageMedia}
+                disabled={!canEditMedia}
               />
 
               <ImageDropzone
@@ -1117,7 +1122,7 @@ export function OperationsSettings({ canManageSettings, canReadFulfillment, canM
                 onUpload={(file, altFi, altEn) => handleMediaUpload("how-it-works", file, altFi, altEn)}
                 onRemove={howMedia[0] ? () => deleteMediaAttachmentItem(howMedia[0].attachmentId!, "how-it-works") : undefined}
                 isUploading={uploadingPageKey === "how-it-works"}
-                disabled={!canManageMedia}
+                disabled={!canEditMedia}
               />
 
               <ImageDropzone
@@ -1128,7 +1133,7 @@ export function OperationsSettings({ canManageSettings, canReadFulfillment, canM
                 onUpload={(file, altFi, altEn) => handleMediaUpload("about-us", file, altFi, altEn)}
                 onRemove={aboutMedia[0] ? () => deleteMediaAttachmentItem(aboutMedia[0].attachmentId!, "about-us") : undefined}
                 isUploading={uploadingPageKey === "about-us"}
-                disabled={!canManageMedia}
+                disabled={!canEditMedia}
               />
             </div>
           </div>
