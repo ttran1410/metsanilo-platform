@@ -31,7 +31,7 @@ const fixture: DashboardData = {
   activity: [],
 };
 
-const capabilities = { canReadOrders: true, canReadAvailability: true, canReadReports: true, canReadNotifications: true };
+const capabilities = { canReadOrders: true, canReadAvailability: true, canReadReports: true, canReadNotifications: true, canTransitionOrders: true };
 
 const meta = { title: "Admin / Dashboard", component: AdminDashboard, args: { capabilities }, parameters: { layout: "fullscreen" }, tags: ["autodocs"] } satisfies Meta<typeof AdminDashboard>;
 export default meta;
