@@ -154,22 +154,34 @@ export function ReviewsWorkspace({
       .catch(() => {});
   }, []);
 
+  /**
+   * Sends one review mutation and never throws: it returns the response data, or null after
+   * showing the API's error or a connection message, so callers can always clear busy state.
+   */
+  async function sendReviewMutation(url: string, init: RequestInit, failureMessage: string) {
+    try {
+      const response = await fetch(url, init);
+      const body = await response.json().catch(() => null);
+      if (response.ok && body?.data) return body.data;
+      setErrorMsg(body?.message || body?.code || failureMessage);
+    } catch {
+      setErrorMsg(`${failureMessage}: the server could not be reached. Check your connection and try again.`);
+    }
+    return null;
+  }
+
   async function updateReview(reviewId: string, patch: Record<string, unknown>) {
     setMessage("");
     setErrorMsg("");
     setBusyReviewId(reviewId);
-    const res = await fetch("/api/admin/reviews", {
+    const updated = await sendReviewMutation("/api/admin/reviews", {
       method: "PATCH",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ id: reviewId, ...patch }),
-    });
-    const body = await res.json();
+    }, "Review action failed");
     setBusyReviewId(null);
-    if (!res.ok) {
-      setErrorMsg(body.message || body.code || "Review action failed");
-      return false;
-    }
-    setRows((current) => current.map((item) => (item.id === reviewId ? body.data : item)));
+    if (!updated) return false;
+    setRows((current) => current.map((item) => (item.id === reviewId ? updated : item)));
     setMessage("Review updated successfully.");
     setEditingDisplayTextId(null);
     setReplyingId(null);
@@ -181,15 +193,9 @@ export function ReviewsWorkspace({
     setMessage("");
     setErrorMsg("");
     setBusyReviewId(reviewId);
-    const res = await fetch(`/api/admin/reviews?id=${encodeURIComponent(reviewId)}`, {
-      method: "DELETE",
-    });
-    const body = await res.json();
+    const deleted = await sendReviewMutation(`/api/admin/reviews?id=${encodeURIComponent(reviewId)}`, { method: "DELETE" }, "Failed to delete review");
     setBusyReviewId(null);
-    if (!res.ok) {
-      setErrorMsg(body.message || body.code || "Failed to delete review");
-      return;
-    }
+    if (!deleted) return;
     setRows((current) => current.filter((r) => r.id !== reviewId));
     setDeletingReview(null);
     setMessage("Review deleted permanently.");
@@ -221,7 +227,7 @@ export function ReviewsWorkspace({
       return;
     }
 
-    const res = await fetch("/api/admin/reviews", {
+    const created = await sendReviewMutation("/api/admin/reviews", {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
@@ -235,13 +241,9 @@ export function ReviewsWorkspace({
         acknowledgementSource: source,
         publicationConsentNote,
       }),
-    });
-    const body = await res.json();
-    if (!res.ok) {
-      setErrorMsg(body.message || body.code || "Failed to import review");
-      return;
-    }
-    setRows((current) => [body.data, ...current]);
+    }, "Failed to import review");
+    if (!created) return;
+    setRows((current) => [created, ...current]);
     setActiveTab("pending");
     setCurrentPage(1);
     setSearchQuery("");
