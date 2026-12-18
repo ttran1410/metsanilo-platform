@@ -1,14 +1,16 @@
 import { randomUUID } from "node:crypto";
 import { and, desc, eq, or, sql } from "drizzle-orm";
 import type { Database } from "@/db/client";
-import { auditEntries, customers, harvestSeasons, orders, products, reviews, shops } from "@/db/schema";
+import { auditEntries, customers, harvestSeasons, orderCustomerIdentityReviews, orders, products, reviews, shops } from "@/db/schema";
 import { env } from "@/lib/env";
+import { isCustomerLinkEligible } from "./customer-link-eligibility";
 import { DomainError } from "./errors";
 import { normalizeEmail, normalizeMobile } from "./order-input";
 
 const now = () => new Date().toISOString();
+type ReviewDatabase = Database | Parameters<Parameters<Database["transaction"]>[0]>[0];
 
-export async function recalculateReviewRollup(database: Database) {
+export async function recalculateReviewRollup(database: ReviewDatabase) {
   const { SHOP_ID } = env();
   const approved = await database
     .select({ rating: reviews.rating })
@@ -667,6 +669,89 @@ export async function setReviewsVisibility(database: Database, visible: boolean)
   return visible;
 }
 
+/**
+ * Resolves the order and customer a review should reference. Editing and identity
+ * linking share these rules: shop isolation, known orders, no order awaiting customer
+ * identity resolution, eligible customers, and matching customer/order pairs.
+ */
+async function resolveReviewAssociation(
+  database: ReviewDatabase,
+  review: typeof reviews.$inferSelect,
+  input: { orderTerm?: string; customerId?: string; matchOrderContact?: boolean },
+) {
+  const { SHOP_ID } = env();
+  const orderTerm = input.orderTerm?.trim();
+  const order = orderTerm
+    ? await database.query.orders.findFirst({
+      where: and(
+        eq(orders.shopId, SHOP_ID),
+        or(
+          eq(orders.id, orderTerm),
+          eq(orders.publicReference, orderTerm),
+          eq(orders.publicReference, orderTerm.replace(/^#/, "")),
+          ...(input.matchOrderContact ? [eq(orders.mobile, orderTerm), eq(orders.email, orderTerm)] : []),
+        ),
+      ),
+    })
+    : input.orderTerm === undefined && review.orderId
+      ? await database.query.orders.findFirst({ where: and(eq(orders.id, review.orderId), eq(orders.shopId, SHOP_ID)) })
+      : undefined;
+  if (orderTerm && !order) throw new DomainError("NOT_FOUND", "Order not found", 404);
+
+  const orderChanged = Boolean(order) && order!.id !== review.orderId;
+  // A newly linked order brings its own customer unless staff chose one explicitly.
+  const explicitCustomerId = input.customerId?.trim() || null;
+  const customerId = explicitCustomerId ?? ((orderChanged && order!.customerId) || review.customerId || order?.customerId || null);
+  const associationChanged = Boolean(explicitCustomerId) || orderChanged || customerId !== review.customerId;
+  // Either side of a link to an order awaiting identity resolution may change only after staff resolve it.
+  // Unchanged historical links are preserved during unrelated edits.
+  if (order && (orderChanged || customerId !== review.customerId)) {
+    const pending = await database.query.orderCustomerIdentityReviews.findFirst({
+      where: and(
+        eq(orderCustomerIdentityReviews.shopId, SHOP_ID),
+        eq(orderCustomerIdentityReviews.orderId, order!.id),
+        eq(orderCustomerIdentityReviews.status, "PENDING"),
+      ),
+    });
+    if (pending) {
+      throw new DomainError("CUSTOMER_IDENTITY_PENDING", "Resolve the order's customer identity before linking a review to it.", 409);
+    }
+  }
+
+  if (customerId && associationChanged) {
+    const customer = await database.query.customers.findFirst({
+      where: and(eq(customers.id, customerId), eq(customers.shopId, SHOP_ID)),
+    });
+    if (!isCustomerLinkEligible(customer)) throw new DomainError("NOT_FOUND", "Customer not found", 404);
+    if (order?.customerId && order.customerId !== customerId) {
+      throw new DomainError("VALIDATION_ERROR", "The order belongs to a different customer.", 422, { customerId: "The order belongs to a different customer." });
+    }
+  }
+
+  // An order supplies the fulfillment date; removing that order removes its date, while a date
+  // recorded without an order (historical import) stays.
+  const fulfillmentDate = order ? order.fulfillmentDate : review.orderId ? null : review.fulfillmentDate;
+  return { orderId: order?.id ?? null, customerId, fulfillmentDate };
+}
+
+type ReviewVerificationType = (typeof reviews.$inferSelect)["verificationType"];
+
+/**
+ * Buyer verification for every staff workflow: an order proves DIGITAL_ORDER; verification
+ * without an order keeps an earlier non-order basis for the same customer or becomes
+ * STAFF_MANUAL; an unverified review carries no verification basis.
+ */
+function reviewVerification(
+  current: { orderId: string | null; customerId: string | null; verificationType: ReviewVerificationType },
+  next: { verified: boolean; orderId: string | null; customerId: string | null },
+): { verifiedBuyer: boolean; verificationType: ReviewVerificationType } {
+  if (!next.verified) return { verifiedBuyer: false, verificationType: "UNVERIFIED" };
+  if (next.orderId) return { verifiedBuyer: true, verificationType: "DIGITAL_ORDER" };
+  const basisUnchanged = !current.orderId && current.customerId === next.customerId
+    && (current.verificationType === "HISTORICAL_MATCH" || current.verificationType === "STAFF_MANUAL");
+  return { verifiedBuyer: true, verificationType: basisUnchanged ? current.verificationType : "STAFF_MANUAL" };
+}
+
 export async function linkReviewToCustomerOrOrder(
   database: Database,
   input: {
@@ -678,105 +763,46 @@ export async function linkReviewToCustomerOrOrder(
   },
 ) {
   const { SHOP_ID } = env();
-  const review = await database.query.reviews.findFirst({
-    where: and(eq(reviews.id, input.reviewId), eq(reviews.shopId, SHOP_ID)),
+  return database.transaction(async (tx) => {
+    const review = await tx.query.reviews.findFirst({
+      where: and(eq(reviews.id, input.reviewId), eq(reviews.shopId, SHOP_ID)),
+    });
+    if (!review) throw new DomainError("NOT_FOUND", "Review not found", 404);
+
+    const { orderId: targetOrderId, customerId: targetCustomerId, fulfillmentDate } = await resolveReviewAssociation(tx, review, { orderTerm: input.orderId?.trim() || undefined, customerId: input.customerId });
+    const { verifiedBuyer: verified, verificationType } = reviewVerification(review, {
+      verified: input.verifiedBuyer ?? Boolean(targetOrderId || targetCustomerId), orderId: targetOrderId, customerId: targetCustomerId,
+    });
+    const timestamp = now();
+
+    // Linking changes only the review. Customer profile changes belong to the CRM workflows (#519).
+    await tx
+      .update(reviews)
+      .set({ orderId: targetOrderId, customerId: targetCustomerId, fulfillmentDate, verifiedBuyer: verified, verificationType, updatedAt: timestamp })
+      .where(and(eq(reviews.id, input.reviewId), eq(reviews.shopId, SHOP_ID)));
+
+    await tx.insert(auditEntries).values({
+      id: randomUUID(),
+      shopId: SHOP_ID,
+      actor: input.actor,
+      action: "review.identity_linked",
+      entityType: "review",
+      entityId: input.reviewId,
+      detailsJson: JSON.stringify({ orderId: targetOrderId, customerId: targetCustomerId, verifiedBuyer: verified, verificationType }),
+      createdAt: timestamp,
+    });
+
+    return (await tx.query.reviews.findFirst({ where: and(eq(reviews.id, input.reviewId), eq(reviews.shopId, SHOP_ID)) }))!;
   });
-
-  if (!review) throw new DomainError("NOT_FOUND", "Review not found", 404);
-
-  let targetOrderId = input.orderId ? input.orderId.trim() : review.orderId;
-  let targetCustomerId = input.customerId ? input.customerId.trim() : review.customerId;
-
-  if (input.orderId && input.orderId.trim()) {
-    const queryTerm = input.orderId.trim();
-    const cleanRef = queryTerm.replace(/^#/, "");
-    const orderMatch = await database.query.orders.findFirst({
-      where: and(
-        eq(orders.shopId, SHOP_ID),
-        or(
-          eq(orders.id, queryTerm),
-          eq(orders.publicReference, queryTerm),
-          eq(orders.publicReference, cleanRef),
-        ),
-      ),
-    });
-    if (orderMatch) {
-      targetOrderId = orderMatch.id;
-      if (!targetCustomerId && orderMatch.customerId) {
-        targetCustomerId = orderMatch.customerId;
-      }
-    }
-  }
-
-  if (input.customerId && input.customerId.trim()) {
-    const custMatch = await database.query.customers.findFirst({
-      where: and(eq(customers.id, input.customerId.trim()), eq(customers.shopId, SHOP_ID)),
-    });
-    if (custMatch) {
-      targetCustomerId = custMatch.id;
-    }
-  }
-
-  const verified = input.verifiedBuyer !== undefined ? input.verifiedBuyer : Boolean(targetOrderId || targetCustomerId);
-  const verificationType = verified
-    ? (targetOrderId ? "DIGITAL_ORDER" : "STAFF_MANUAL")
-    : "UNVERIFIED";
-
-  const timestamp = now();
-
-  await database
-    .update(reviews)
-    .set({
-      orderId: targetOrderId || null,
-      customerId: targetCustomerId || null,
-      verifiedBuyer: verified,
-      verificationType,
-      updatedAt: timestamp,
-    })
-    .where(eq(reviews.id, input.reviewId));
-
-  // Bi-directional CRM enrichment: update customer profile if missing contact fields
-  if (targetCustomerId && review.contact) {
-    const existingCust = await database.query.customers.findFirst({
-      where: and(eq(customers.id, targetCustomerId), eq(customers.shopId, SHOP_ID)),
-    });
-
-    if (existingCust) {
-      let normMobile: string | null = null;
-      try { normMobile = normalizeMobile(review.contact); } catch { /* ignore */ }
-      const normEmail = normalizeEmail(review.contact);
-      const isFb = review.contact.includes("facebook.com/") || review.contact.startsWith("@");
-
-      const updatePayload: Record<string, unknown> = { updatedAt: timestamp };
-      if (!existingCust.mobile && normMobile) updatePayload.mobile = normMobile;
-      if (!existingCust.email && normEmail && review.contact.includes("@")) updatePayload.email = normEmail;
-      if (!existingCust.facebookProfile && isFb) updatePayload.facebookProfile = review.contact;
-
-      if (Object.keys(updatePayload).length > 1) {
-        await database.update(customers).set(updatePayload).where(eq(customers.id, targetCustomerId));
-      }
-    }
-  }
-
-  await database.insert(auditEntries).values({
-    id: randomUUID(),
-    shopId: SHOP_ID,
-    actor: input.actor,
-    action: "review.identity_linked",
-    entityType: "review",
-    entityId: input.reviewId,
-    detailsJson: JSON.stringify({
-      orderId: targetOrderId ?? null,
-      customerId: targetCustomerId ?? null,
-      verifiedBuyer: verified,
-      verificationType,
-    }),
-    createdAt: timestamp,
-  });
-
-  return (await database.query.reviews.findFirst({ where: eq(reviews.id, input.reviewId) }))!;
 }
 
+type ReviewPublicationIdentityInput = { isAnonymous: boolean; reviewerName?: string; consentSource: string; consentNote: string };
+
+/**
+ * Edits a review's content and association, optionally together with its publication identity.
+ * Everything, including moderation, consent, audits, and the rating rollup, commits in one
+ * transaction, so a rejected order association leaves the review unchanged.
+ */
 export async function updateFullReview(
   database: Database,
   input: {
@@ -789,78 +815,62 @@ export async function updateFullReview(
     displayText?: string;
     orderId?: string;
     verifiedBuyer?: boolean;
+    publicationIdentity?: ReviewPublicationIdentityInput;
     actor: string;
   },
 ) {
   const { SHOP_ID } = env();
-  const current = await database.query.reviews.findFirst({
-    where: and(eq(reviews.id, input.id), eq(reviews.shopId, SHOP_ID)),
-  });
-
-  if (!current) throw new DomainError("NOT_FOUND", "Review not found", 404);
-
-  const timestamp = now();
-  const payload: Record<string, unknown> = { updatedAt: timestamp };
-
-  if (input.displayName && input.displayName.trim().length >= 2) {
-    payload.displayName = input.displayName.trim();
-  }
-
-  if (input.rating && Number.isInteger(input.rating) && input.rating >= 1 && input.rating <= 5) {
-    payload.rating = input.rating;
-  }
-
-  if (input.source) payload.source = input.source;
-  if (input.acknowledgementSource !== undefined) payload.acknowledgementSource = input.acknowledgementSource?.trim() || null;
-  if (input.originalText && input.originalText.trim().length >= 10) payload.originalText = input.originalText.trim();
-  if (input.displayText !== undefined) payload.displayText = input.displayText ? input.displayText.trim() : null;
-  if (input.verifiedBuyer !== undefined) payload.verifiedBuyer = input.verifiedBuyer;
-
-  if (input.orderId !== undefined) {
-    const queryTerm = input.orderId?.trim();
-    if (!queryTerm) {
-      payload.orderId = null;
-      payload.fulfillmentDate = null;
-    } else {
-      const cleanRef = queryTerm.replace(/^#/, "");
-      const orderMatch = await database.query.orders.findFirst({
-        where: and(
-          eq(orders.shopId, SHOP_ID),
-          or(
-            eq(orders.id, queryTerm),
-            eq(orders.publicReference, queryTerm),
-            eq(orders.publicReference, cleanRef),
-            eq(orders.mobile, queryTerm),
-            eq(orders.email, queryTerm),
-          ),
-        ),
-      });
-      if (orderMatch) {
-        payload.orderId = orderMatch.id;
-        payload.fulfillmentDate = orderMatch.fulfillmentDate;
-        if (!current.customerId && orderMatch.customerId) {
-          payload.customerId = orderMatch.customerId;
-        }
-      }
+  return database.transaction(async (tx) => {
+    const { publicationIdentity, actor, id, ...fields } = input;
+    if (publicationIdentity) {
+      const identityResult = await applyReviewPublicationIdentity(tx, { id, actor, ...publicationIdentity });
+      if (Object.values(fields).every((value) => value === undefined)) return identityResult;
     }
-  }
 
-  await database.update(reviews).set(payload).where(eq(reviews.id, input.id));
+    const current = await tx.query.reviews.findFirst({
+      where: and(eq(reviews.id, id), eq(reviews.shopId, SHOP_ID)),
+    });
+    if (!current) throw new DomainError("NOT_FOUND", "Review not found", 404);
 
-  await database.insert(auditEntries).values({
-    id: randomUUID(),
-    shopId: SHOP_ID,
-    actor: input.actor,
-    action: "review.updated",
-    entityType: "review",
-    entityId: input.id,
-    detailsJson: JSON.stringify(payload),
-    createdAt: timestamp,
+    const timestamp = now();
+    const payload: Record<string, unknown> = { updatedAt: timestamp };
+
+    if (input.displayName && input.displayName.trim().length >= 2) {
+      payload.displayName = input.displayName.trim();
+    }
+    if (input.rating && Number.isInteger(input.rating) && input.rating >= 1 && input.rating <= 5) {
+      payload.rating = input.rating;
+    }
+    if (input.source) payload.source = input.source;
+    if (input.acknowledgementSource !== undefined) payload.acknowledgementSource = input.acknowledgementSource?.trim() || null;
+    if (input.originalText && input.originalText.trim().length >= 10) payload.originalText = input.originalText.trim();
+    if (input.displayText !== undefined) payload.displayText = input.displayText ? input.displayText.trim() : null;
+
+    const association = input.orderId !== undefined
+      ? await resolveReviewAssociation(tx, current, { orderTerm: input.orderId, matchOrderContact: true })
+      : { orderId: current.orderId, customerId: current.customerId, fulfillmentDate: current.fulfillmentDate };
+    const verification = reviewVerification(current, {
+      verified: input.verifiedBuyer ?? current.verifiedBuyer, orderId: association.orderId, customerId: association.customerId,
+    });
+    Object.assign(payload, association, verification);
+
+    await tx.update(reviews).set(payload).where(and(eq(reviews.id, id), eq(reviews.shopId, SHOP_ID)));
+
+    await tx.insert(auditEntries).values({
+      id: randomUUID(),
+      shopId: SHOP_ID,
+      actor,
+      action: "review.updated",
+      entityType: "review",
+      entityId: id,
+      detailsJson: JSON.stringify(payload),
+      createdAt: timestamp,
+    });
+
+    await recalculateReviewRollup(tx);
+
+    return (await tx.query.reviews.findFirst({ where: and(eq(reviews.id, id), eq(reviews.shopId, SHOP_ID)) }))!;
   });
-
-  await recalculateReviewRollup(database);
-
-  return (await database.query.reviews.findFirst({ where: eq(reviews.id, input.id) }))!;
 }
 
 export async function deleteReview(
@@ -899,14 +909,14 @@ export async function deleteReview(
 
 export async function updateReviewPublicationIdentity(
   database: Database,
-  input: {
-    id: string;
-    isAnonymous: boolean;
-    reviewerName?: string;
-    consentSource: string;
-    consentNote: string;
-    actor: string;
-  },
+  input: ReviewPublicationIdentityInput & { id: string; actor: string },
+) {
+  return database.transaction((tx) => applyReviewPublicationIdentity(tx, input));
+}
+
+async function applyReviewPublicationIdentity(
+  database: ReviewDatabase,
+  input: ReviewPublicationIdentityInput & { id: string; actor: string },
 ) {
   const { SHOP_ID } = env();
   const current = await database.query.reviews.findFirst({ where: and(eq(reviews.id, input.id), eq(reviews.shopId, SHOP_ID)) });
@@ -936,7 +946,7 @@ export async function updateReviewPublicationIdentity(
     status: nextStatus,
     featured: nextStatus === "PENDING_CONFIRMATION" ? false : current.featured,
     updatedAt: timestamp,
-  }).where(eq(reviews.id, input.id));
+  }).where(and(eq(reviews.id, input.id), eq(reviews.shopId, SHOP_ID)));
 
   await database.insert(auditEntries).values({
     id: randomUUID(), shopId: SHOP_ID, actor: input.actor, action: "review.publication_identity_changed",
@@ -945,5 +955,5 @@ export async function updateReviewPublicationIdentity(
     createdAt: timestamp,
   });
   if (nextStatus !== current.status) await recalculateReviewRollup(database);
-  return (await database.query.reviews.findFirst({ where: eq(reviews.id, input.id) }))!;
+  return (await database.query.reviews.findFirst({ where: and(eq(reviews.id, input.id), eq(reviews.shopId, SHOP_ID)) }))!;
 }

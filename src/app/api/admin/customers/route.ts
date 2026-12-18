@@ -1,15 +1,18 @@
+import { hasUserPermission } from "@/domain/access";
+import { customerProfileSchema } from "./profile-schema";
 import { z } from "zod";
 import { createAdminCustomer, getAdminCustomers } from "@/domain/admin-customer-actions";
 import { DomainError } from "@/domain/errors";
-import { executeAdminRoute, parseJson } from "../module";
+import { assertAdminPermission, executeAdminRoute, parseJson } from "../module";
 
 export const runtime = "nodejs";
 
-const createSchema = z.object({
+const createSchema = customerProfileSchema.extend({
   name: z.string().min(2).max(120),
   mobile: z.string().max(40).optional().nullable().or(z.literal("")),
   email: z.string().email().optional().nullable().or(z.literal("")),
   facebookProfile: z.string().max(255).optional().nullable().or(z.literal("")),
+  marketingConsent: z.boolean().optional(),
   notes: z.string().max(2000).optional().nullable(),
 });
 
@@ -42,14 +45,20 @@ export async function POST(request: Request) {
       if (!parsed.success) throw new DomainError("VALIDATION_ERROR", "Invalid customer inputs", 422);
       return parsed.data;
     },
-    run: async (input, { database, context: { actor, shop } }) =>
-      createAdminCustomer(database, { actor, shop: { id: shop.shopId } }, {
-        name: input.name,
-        mobile: input.mobile,
-        email: input.email || undefined,
-        facebookProfile: input.facebookProfile || undefined,
-        notes: input.notes || undefined,
-      }),
+    authorize: async (input, { context }) => {
+      if (input.marketingConsent !== undefined) await assertAdminPermission(context, "customers.consent.write");
+    },
+    run: async (input, { database, context: { actor, shop } }) => {
+      try {
+        return await createAdminCustomer(database, { actor, shop: { id: shop.shopId } }, input);
+      } catch (error) {
+        if (error instanceof DomainError && error.code === "CUSTOMER_ALREADY_EXISTS" &&
+          !(await hasUserPermission(database, actor, "customers.read"))) {
+          throw new DomainError(error.code, error.message, error.status);
+        }
+        throw error;
+      }
+    },
+
   });
 }
-

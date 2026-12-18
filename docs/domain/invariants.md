@@ -88,3 +88,85 @@ The admin notifications inbox tracks read-state actions per notification, applie
 `ADMIN` and `MANAGER` currently receive broad permission behavior in `src/domain/access.ts`; other roles use explicit grants from `user_permissions` plus defaults in `src/lib/permissions.ts`. High-risk operations and user changes must retain existing permission and audit paths. A navigation item being hidden is not authorization.
 
 Evidence: `src/domain/order-input.ts`, `src/domain/orders.ts`, `src/domain/order-transitions.ts`, `src/domain/availability-resolver.ts`, `src/domain/availability.ts`, `src/domain/capacity.ts`, `src/domain/customers.ts`, `src/domain/reviews.ts`, `src/domain/access.ts`, `src/lib/permissions.ts`, `src/db/schema.ts`, and matching tests.
+
+### Customer profile defaults and order identity
+
+Order intake evaluates all matching identifiers within the shop. Phone and email
+are normalized. Numeric Facebook account IDs in Facebook profile URLs can
+match automatically and earn identity claims. Names, Facebook display names, and usernames are staff
+suggestions. An exact weak Facebook match requires review when no strong identifier is supplied.
+
+A public order or a new manual order with unresolved identity keeps its submitted
+snapshot and capacity reservation, with a null customer link and a pending
+identity review. Staff must resolve the link before confirmation. A request to
+create an already-confirmed manual order or completed historical order with
+ambiguous identity returns `CUSTOMER_IDENTITY_AMBIGUOUS`. The resolution action
+requires `customers.identity.resolve`, an order version, and a reason. It changes
+the link and records an audit event without rewriting the snapshot or profiles.
+Public receipts omit match and review information.
+
+Saved addresses, fulfillment preferences, and language are customer defaults.
+Staff may explicitly save replacement defaults against the selected profile
+version. Automatic enrichment of an existing profile also requires
+`customers.write`. Address components are initialized together only when the
+saved address is empty. Order intake requires a complete address for explicit
+replacement. Anonymous checkout can initialize a new profile and record its
+opt-in. A matching existing profile stays read-only during anonymous checkout
+and historical entry. The selected order fulfillment method controls
+pricing and capacity. Profile PATCH preserves omitted fields, treats blank
+address strings as no change, and uses null to clear defaults. Profile and
+consent changes and their audits commit together. Staff consent changes require
+the current consent version and return `STALE_CONSENT` on a mismatch. A
+transition records its source and actor. Staff consent changes require `customers.consent.write`. Explicit default saves through manual orders require `customers.write`. Repeating the current consent decision
+preserves the original consent metadata. Direct creation returns
+`CUSTOMER_ALREADY_EXISTS` for an unambiguous match.
+
+Merges keep the primary defaults and consent and require explicit confirmation
+when saved values conflict and verify both customer versions inside the merge transaction. The audit identifies the precedence, fields under
+review, and retained consent status. Anonymization clears the saved address,
+preferences, identity claims, and candidate references to the customer in
+reviews. Order snapshots remain subject to order retention policy.
+
+#### Existing customer profile policy
+
+| Workflow | Can create a profile | Can change an existing profile |
+| --- | --- | --- |
+| Anonymous checkout | Yes | No. Matching contact details establish an internal order link only. |
+| Staff order creation | Yes | With customer-write permission and version checks for explicit default replacement. |
+| Historical order entry | Yes | No. Historical contact information stays in the order snapshot. |
+| Customer management | Yes | With the relevant profile or consent permission. |
+
+Verified customer self-service is a future capability. A customer who orders
+after anonymization receives a new profile. Staff selection and order-review
+resolution reject anonymized profiles. Direct profile creation supports a partial
+address. Order intake requires a complete address for explicit replacement.
+
+Every customer profile or note edit requires the current customer version.
+The dedicated note action uses the same transaction as ordinary profile edits,
+increments the version, and rolls back on audit failure. General audit records
+store the names of fields whose stored values changed, actor, timestamp, and
+customer reference. Resubmitting an unchanged value does not list it. New note
+updates keep the full note only on the customer record. Full note history is a
+separate future capability requiring its own access and retention policy.
+
+Customer merges reassign associated reviews in the merge transaction, preserving
+review content, moderation, seller replies, buyer verification, and order links.
+Review identity linking and review editing share one association rule. Both
+reject an order or customer that does not resolve in the current shop. They
+reject an anonymized customer, whether staff select it or it comes from a newly
+linked order, and reject a customer and order that belong to different profiles.
+While an order's customer identity review is pending, neither side of a review's
+link to that order may change; the request returns `CUSTOMER_IDENTITY_PENDING`
+until staff resolve the order. Unrelated edits keep an existing link. Linking a
+new order without choosing a customer adopts the order's customer. Linking and
+editing change only the review and never copy review contact data onto a
+customer profile.
+
+Buyer verification follows one rule in both workflows. A verified review with an
+order is `DIGITAL_ORDER`. A verified review without an order keeps an earlier
+`HISTORICAL_MATCH` or `STAFF_MANUAL` basis for the same customer and otherwise
+becomes `STAFF_MANUAL`. An unverified review is `UNVERIFIED`. Removing an order
+removes its fulfillment date. A review edit that also changes publication
+identity commits the identity, consent, moderation status, content, association,
+audits, and rating rollup in one transaction; any rejection leaves all of them
+unchanged. Reviews identity integration is tracked separately in issue #519, related to #383.

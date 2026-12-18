@@ -2,7 +2,7 @@
 
 import { useState, type FormEvent } from "react";
 import { useAdminDialogFocus } from "../../presentation";
-import { saveCustomer, type CustomerSaveInput } from "../actions/use-customer-record-action-controller";
+import { saveCustomer, type CustomerSaveInput, type CustomerSaveResult } from "../actions/use-customer-record-action-controller";
 
 export type CustomerModalProps = {
   editingCustomer?: {
@@ -14,20 +14,26 @@ export type CustomerModalProps = {
     streetAddress?: string | null;
     postalCode?: string | null;
     city?: string | null;
-    preferredMethod?: "PICKUP" | "DELIVERY" | null;
-    preferredLanguage?: "FI" | "EN" | null;
+    preferredFulfillmentMethod?: "PICKUP" | "DELIVERY" | null;
+    preferredLanguage?: "fi" | "en" | null;
+    version?: number;
+    consentVersion?: number;
     marketingConsent?: boolean | null;
     notes?: string | null;
   } | null;
+  canWriteConsent?: boolean;
   onClose: () => void;
   onSaved: () => void;
-  onSave?: (input: CustomerSaveInput) => Promise<{ ok: true } | { ok: false; message: string }>;
+  onOpenExisting?: (customerId: string) => void;
+  onSave?: (input: CustomerSaveInput) => Promise<CustomerSaveResult>;
 };
 
 export function CustomerModal({
   editingCustomer,
+  canWriteConsent = false,
   onClose,
   onSaved,
+  onOpenExisting,
   onSave = saveCustomer,
 }: CustomerModalProps) {
   const isEditing = Boolean(editingCustomer);
@@ -38,17 +44,19 @@ export function CustomerModal({
   const [facebookProfile, setFacebookProfile] = useState(editingCustomer?.facebookProfile ?? "");
   const [streetAddress, setStreetAddress] = useState(editingCustomer?.streetAddress ?? "");
   const [postalCode, setPostalCode] = useState(editingCustomer?.postalCode ?? "");
-  const [city, setCity] = useState(editingCustomer?.city ?? "Pori");
-  const [preferredMethod, setPreferredMethod] = useState<"PICKUP" | "DELIVERY">(editingCustomer?.preferredMethod ?? "PICKUP");
-  const [preferredLanguage, setPreferredLanguage] = useState<"FI" | "EN">(editingCustomer?.preferredLanguage ?? "FI");
+  const [city, setCity] = useState(editingCustomer?.city ?? "");
+  const [preferredFulfillmentMethod, setPreferredMethod] = useState<"" | "PICKUP" | "DELIVERY">(editingCustomer?.preferredFulfillmentMethod ?? "");
+  const [preferredLanguage, setPreferredLanguage] = useState<"" | "fi" | "en">(editingCustomer?.preferredLanguage ?? "");
   const [marketingConsent, setMarketingConsent] = useState(editingCustomer?.marketingConsent ?? false);
   const [notes, setNotes] = useState(editingCustomer?.notes ?? "");
   const [busy, setBusy] = useState(false);
+  const [existingCustomerId, setExistingCustomerId] = useState<string>();
   const [error, setError] = useState("");
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError("");
+    setExistingCustomerId(undefined);
 
     if (!mobile.trim() && !facebookProfile.trim() && !email.trim()) {
       return setError("Please provide at least one contact method: Mobile Phone, Facebook, or Email.");
@@ -58,23 +66,27 @@ export function CustomerModal({
 
     try {
       const payload: CustomerSaveInput = {
-        ...(editingCustomer ? { id: editingCustomer.id } : {}),
+        ...(editingCustomer ? { id: editingCustomer.id, expectedVersion: editingCustomer.version, expectedConsentVersion: editingCustomer.consentVersion } : {}),
         name: name.trim(),
         mobile: mobile.trim(),
         email: email.trim(),
         facebookProfile: facebookProfile.trim(),
-        streetAddress: streetAddress.trim(),
-        postalCode: postalCode.trim(),
-        city: city.trim(),
-        preferredMethod,
-        preferredLanguage,
-        marketingConsent,
+        streetAddress: streetAddress.trim() || null,
+        postalCode: postalCode.trim() || null,
+        city: city.trim() || null,
+        preferredFulfillmentMethod: preferredFulfillmentMethod || null,
+        preferredLanguage: preferredLanguage || null,
+        marketingConsent: canWriteConsent && marketingConsent !== (editingCustomer?.marketingConsent ?? false) ? marketingConsent : undefined,
         notes: notes.trim(),
       };
 
       const result = await onSave(payload);
       setBusy(false);
-      if (!result.ok) return setError(result.message);
+      if (!result.ok) {
+        setExistingCustomerId(result.existingCustomerId);
+        setError(result.message);
+        return;
+      }
 
       onSaved();
       onClose();
@@ -103,6 +115,9 @@ export function CustomerModal({
           </div>
         )}
 
+        {existingCustomerId && onOpenExisting && <button className="btn btn-secondary" type="button" onClick={() => onOpenExisting(existingCustomerId)}>
+          View existing customer
+        </button>}
         <form className="flex flex-col gap-4" onSubmit={handleSubmit}>
           {/* SECTION 1: IDENTITY & CONTACT INFO */}
           <div className="space-y-3">
@@ -150,11 +165,12 @@ export function CustomerModal({
                 <span>Preferred Language</span>
                 <select
                   value={preferredLanguage}
-                  onChange={(e) => setPreferredLanguage(e.target.value as "FI" | "EN")}
+                  onChange={(e) => setPreferredLanguage(e.target.value as "" | "fi" | "en")}
                   className="font-bold text-xs"
                 >
-                  <option value="FI">🇫🇮 Finnish (Suomi)</option>
-                  <option value="EN">🇬🇧 English</option>
+                  <option value="">No preference</option>
+                  <option value="fi">🇫🇮 Finnish (Suomi)</option>
+                  <option value="en">🇬🇧 English</option>
                 </select>
               </label>
             </div>
@@ -194,10 +210,11 @@ export function CustomerModal({
               <label className="field col-span-1 sm:col-span-3">
                 <span>Pinned Preferred Fulfillment Method</span>
                 <select
-                  value={preferredMethod}
-                  onChange={(e) => setPreferredMethod(e.target.value as "PICKUP" | "DELIVERY")}
+                  value={preferredFulfillmentMethod}
+                  onChange={(e) => setPreferredMethod(e.target.value as "" | "PICKUP" | "DELIVERY")}
                   className="font-bold text-xs"
                 >
+                  <option value="">No preference</option>
                   <option value="PICKUP">📍 Pickup (Nouto)</option>
                   <option value="DELIVERY">🚚 Home Delivery (Kotiinkuljetus)</option>
                 </select>
@@ -219,14 +236,14 @@ export function CustomerModal({
               />
             </label>
 
-            <label className="field-checkbox text-xs">
+            {canWriteConsent && <label className="field-checkbox text-xs">
               <input
                 type="checkbox"
                 checked={marketingConsent}
                 onChange={(e) => setMarketingConsent(e.target.checked)}
               />
-              <span className="font-semibold">Harvest Marketing SMS / Email Opt-in Consent</span>
-            </label>
+              <span className="font-semibold">Customer explicitly opted in to seasonal offers by SMS or WhatsApp</span>
+            </label>}
           </div>
 
           <div className="profile-actions justify-end gap-2 border-t border-line pt-4">

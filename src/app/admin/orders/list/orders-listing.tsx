@@ -31,6 +31,7 @@ export type { OrdersView } from "./orders-url-state";
 
 const QUICK_VIEWS: Array<{ key: OrdersView; label: string }> = [
   { key: "TODAY", label: "Today" },
+  { key: "IDENTITY_REVIEW", label: "Identity review" },
   { key: "TRIAGE", label: "Needs attention" },
   { key: "NEEDS_CONFIRMATION", label: "New orders" },
   { key: "PICKUP_TODAY", label: "Pickup today" },
@@ -235,7 +236,7 @@ export function OrdersListing({
       OUT_FOR_DELIVERY: "DELIVERED",
     };
     const target = preferred[order.status as OrderStatus];
-    if (!target) return null;
+    if (!target || (target === "CONFIRMED" && order.pendingIdentityReview)) return null;
     const transition = getLegalOrderTransitions(order).find((item) => item.status === target && item.available);
     return transition ? { target: transition.status, label: transition.label } : null;
   }
@@ -253,6 +254,7 @@ export function OrdersListing({
     if (!hasLoadedOrdersRef.current) setLoading(true);
     try {
       const params = new URLSearchParams({ q: search.trim(), page: String(page), pageSize: String(limit), sort: sortField, direction: sortDirection });
+      if (view === "IDENTITY_REVIEW") params.set("identityReview", "true");
       if (view === "TRIAGE") params.set("triage", "true");
       if (view === "UNPAID") params.set("unpaid", "true");
       if (status !== "ALL") params.set("status", status);
@@ -359,7 +361,7 @@ export function OrdersListing({
       setStatus(customStatus ?? "NEW");
       setMethod("ALL");
       setSource("ALL");
-    } else if (targetView === "TRIAGE" || targetView === "UNPAID" || targetView === "ALL" || targetView === "ARCHIVED") {
+    } else if (targetView === "IDENTITY_REVIEW" || targetView === "TRIAGE" || targetView === "UNPAID" || targetView === "ALL" || targetView === "ARCHIVED") {
       setDatePreset("ALL");
       setFrom("");
       setTo("");
@@ -462,6 +464,7 @@ export function OrdersListing({
     const activeRows = rows.filter((o) => !o.archived);
     return {
       TODAY: activeRows.filter((o) => o.fulfillmentDate === day).length,
+      IDENTITY_REVIEW: activeRows.filter((order) => getOrderTriageReasons(order).some((reason) => reason.code === "IDENTITY_REVIEW")).length,
       TRIAGE: activeRows.filter((o) => getOrderTriageReasons(o).length > 0).length,
       NEEDS_CONFIRMATION: activeRows.filter((o) => o.status === "NEW").length,
       PICKUP_TODAY: activeRows.filter((o) => o.fulfillmentDate === day && o.fulfillmentMethod === "PICKUP").length,
@@ -486,6 +489,7 @@ export function OrdersListing({
     return (
       selectedView === "ALL" ||
       selectedView === "ARCHIVED" ||
+      (selectedView === "IDENTITY_REVIEW" && getOrderTriageReasons(order).some((reason) => reason.code === "IDENTITY_REVIEW")) ||
       (selectedView === "TRIAGE" && getOrderTriageReasons(order).length > 0) ||
       (selectedView === "TODAY" && order.fulfillmentDate === day) ||
       (selectedView === "NEEDS_CONFIRMATION" && order.status === "NEW") ||

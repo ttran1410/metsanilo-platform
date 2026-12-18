@@ -80,12 +80,13 @@ function maskPhone(mobile?: string | null) {
 function CustomerWorkspaceContent({
   initialCustomers,
   canEdit,
+  canWriteConsent,
   canResolveIdentity,
   canAnonymize,
   canRetention,
 }: {
   initialCustomers: CustomerRow[] | { items: CustomerRow[]; summary?: { totalCustomers: number; vipCount: number; totalLitres: number; consentCount: number } };
-  canEdit: boolean;
+  canEdit: boolean; canWriteConsent?: boolean;
   canResolveIdentity: boolean;
   canAnonymize: boolean;
   canRetention: boolean;
@@ -148,7 +149,7 @@ function CustomerWorkspaceContent({
         const list = Array.isArray(data) ? data : data.items;
         setCustomersList(list);
         const targetId = currentIdToSelect ?? selectedId;
-        if (targetId) void loadProfile(targetId);
+        if (targetId) await loadProfile(targetId);
       }
     } catch (error) {
       if (!(error instanceof DOMException && error.name === "AbortError")) { /* refresh is best effort */ }
@@ -256,13 +257,15 @@ function CustomerWorkspaceContent({
 
   // Save Pinned Note
   async function handleSaveNote() {
-    if (!profile) return;
+    if (!profile || savingNote) return;
     setSavingNote(true);
     setError("");
     setMessage("");
-
-    setSavingNote(false);
-    await recordActions.saveNote(profile.customer.id, editingNoteText);
+    try {
+      await recordActions.saveNote(profile.customer.id, editingNoteText, profile.customer.version!);
+    } finally {
+      setSavingNote(false);
+    }
   }
 
   // Anonymize Customer (GDPR Right to be Forgotten)
@@ -756,7 +759,9 @@ function CustomerWorkspaceContent({
                             <ExternalLink aria-hidden="true" />{profile.customer.facebookProfile}
                           </a>
                         )}
-                        <span className="inline-flex items-center gap-1"><MapPin aria-hidden="true" />Preferred: <strong>{profile.metrics.preferredMethod === "DELIVERY" ? "Home delivery" : "Pickup"}</strong></span>
+                        <span>Default address <strong>{[profile.customer.streetAddress, profile.customer.postalCode, profile.customer.city].filter(Boolean).join(", ") || "Unset"}</strong></span>
+                        <span>Saved preference <strong>{profile.customer.preferredFulfillmentMethod === "DELIVERY" ? "Home delivery" : profile.customer.preferredFulfillmentMethod === "PICKUP" ? "Pickup" : "Unset"}</strong></span>
+                        <span className="inline-flex items-center gap-1"><MapPin aria-hidden="true" />Most used: <strong>{profile.metrics.preferredMethod === "DELIVERY" ? "Home delivery" : "Pickup"}</strong></span>
                       </div>
 
                       {/* CUSTOMER PRIMARY DELIVERY ADDRESS CARD */}
@@ -956,6 +961,8 @@ function CustomerWorkspaceContent({
                   <textarea
                     value={editingNoteText}
                     onChange={(e) => setEditingNoteText(e.target.value)}
+                    readOnly={savingNote}
+                    aria-busy={savingNote}
                     rows={3}
                     placeholder="Add operational notes (e.g. Prefers berries for freezing, call daughter if no answer, delivery gate code)…"
                     className="w-full text-xs p-3 rounded-xl border border-amber-300 bg-surface focus:ring-2 focus:ring-amber-400"
@@ -1179,12 +1186,17 @@ function CustomerWorkspaceContent({
       {/* CREATE / EDIT CUSTOMER MODAL */}
       {(showCreateModal || editingCustomer) && (
         <CustomerModal
-          editingCustomer={editingCustomer}
+          editingCustomer={editingCustomer} canWriteConsent={canWriteConsent}
           onClose={() => {
             setShowCreateModal(false);
             setEditingCustomer(null);
           }}
           onSaved={() => void refreshList()}
+          onOpenExisting={(customerId) => {
+            setShowCreateModal(false);
+            setEditingCustomer(null);
+            void loadProfile(customerId);
+          }}
         />
       )}
 

@@ -833,7 +833,9 @@ describe("order operations", () => {
     expect(await database.select().from(customers)).toHaveLength(1);
     const conflict = await submitOrder(database, { ...pickupInput("customer-conflict"), fulfillmentDate: "2099-08-14", email: "different@example.com" });
     const conflictRow = (await database.query.orders.findFirst({ where: eq(orders.publicReference, conflict.publicReference) }))!;
-    expect((await database.query.customers.findFirst({ where: eq(customers.id, conflictRow.customerId!) }))?.matchStatus).toBe("CONFLICT_REVIEW");
+    expect(conflictRow.customerId).toBeNull();
+    expect((await getManagerOrder(database, conflictRow.id)).identityReview?.reason).toBe("AMBIGUOUS_IDENTIFIERS");
+    expect(await database.select().from(customers)).toHaveLength(1);
   });
 
   it("supports MobilePay and blocks disabled payment methods", async () => {

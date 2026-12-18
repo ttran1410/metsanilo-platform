@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AdminNotice, AdminPageHeader } from "../presentation";
@@ -9,6 +9,9 @@ import { CustomerAddressFields } from "@/app/customer-address-fields";
 import { getAdminOrderSources } from "../shared/reference-data-cache";
 import { getAdminQuery } from "../shared/query-cache";
 
+import { CustomerProfilePicker } from "../customers/customer-profile-picker";
+import type { CustomerRow } from "../customers/types/customer-row";
+
 type OrderSource = { key: string; labelEn: string };
 
 type Product = {
@@ -16,8 +19,9 @@ type Product = {
   packages: Array<{ id: string; labelFi: string; volumeMl: number; priceCents: number }>;
 };
 
-export function ManualOrdersWorkspace({ products: initialProducts, loadInitialFromApi = false }: { products: Product[]; loadInitialFromApi?: boolean }) {
+export function ManualOrdersWorkspace({ products: initialProducts, loadInitialFromApi = false, canSaveProfile = false }: { products: Product[]; loadInitialFromApi?: boolean; canSaveProfile?: boolean }) {
   const router = useRouter();
+  const lastSubmission = useRef<{ payload: string; key: string } | null>(null);
   const [products, setProducts] = useState(initialProducts);
   const [historical, setHistorical] = useState(false);
   const [message, setMessage] = useState("");
@@ -37,6 +41,13 @@ export function ManualOrdersWorkspace({ products: initialProducts, loadInitialFr
   const [paymentEurosStr, setPaymentEurosStr] = useState<string | null>(null);
   const [mobileInput, setMobileInput] = useState("");
   const [emailInput, setEmailInput] = useState("");
+  const [customer, setCustomer] = useState<CustomerRow | null>(null);
+  const [customerName, setCustomerName] = useState("");
+  const [facebookProfile, setFacebookProfile] = useState("");
+  const [streetAddress, setStreetAddress] = useState("");
+  const [postalCode, setPostalCode] = useState("");
+  const [saveProfile, setSaveProfile] = useState(false);
+  const [locale, setLocale] = useState<"fi" | "en">("fi");
   const [cityInput, setCityInput] = useState("Pori");
   const [orderSource, setOrderSource] = useState("PHONE");
   const [completedStatus, setCompletedStatus] = useState<"PICKED_UP" | "DELIVERED">("PICKED_UP");
@@ -82,6 +93,22 @@ export function ManualOrdersWorkspace({ products: initialProducts, loadInitialFr
   const deliveryFeeCents = fulfillmentMethod === "PICKUP" ? 0 : deliveryFeeStr ? Math.round(Number(deliveryFeeStr) * 100) : 0;
   const calculatedTotalCents = calculatedSubtotal + deliveryFeeCents;
 
+  function selectCustomer(profile: CustomerRow | null) {
+    setSaveProfile(false);
+    setMobileError("");
+    setDeliveryFeeStr("");
+    setCustomer(profile);
+    setCustomerName(profile?.name ?? "");
+    setMobileInput(profile?.mobile ?? "");
+    setEmailInput(profile?.email ?? "");
+    setFacebookProfile(profile?.facebookProfile ?? "");
+    setStreetAddress(profile?.streetAddress ?? "");
+    setPostalCode(profile?.postalCode ?? "");
+    setCityInput(profile?.city ?? "");
+    setLocale(profile?.preferredLanguage ?? "fi");
+    if (!historical) setFulfillmentMethod(profile?.preferredFulfillmentMethod ?? "PICKUP");
+  }
+
   function selectProduct(value: string) {
     setProductId(value);
     setPackageId(products.find((row) => row.product.id === value)?.packages[0]?.id ?? "");
@@ -120,28 +147,30 @@ export function ManualOrdersWorkspace({ products: initialProducts, loadInitialFr
           return setMessage("Invalid phone number format.");
         }
       }
-    } else if (orderSource !== "FACEBOOK") {
+    } else if (!emailInput.trim() && !facebookProfile.trim()) {
       setMobileError("Enter a valid mobile number (e.g. 040 123 4567 or +358401234567).");
-      return setMessage("Mobile phone is required.");
+      return setMessage("Provide a mobile phone, email, or Facebook profile.");
     }
 
     if (historical && formPaymentStatus === "PAID" && !(paymentEuros > 0 || calculatedTotalCents > 0)) {
       return setMessage("Enter the amount received for a paid historical order.");
     }
 
+    const saveToProfile = !historical && canSaveProfile && saveProfile;
     const common = {
       productId: values.get("productId"),
       packageId: values.get("packageId"),
       quantity,
       fulfillmentDate: values.get("fulfillmentDate"),
       fulfillmentMethod,
+      customerId: customer?.id,
       customerName: values.get("customerName"),
       mobile: normalizedMobile,
       email: normalizeEmail(emailInput) || undefined,
       facebookProfile: String(values.get("facebookProfile") ?? "").trim() || undefined,
       streetAddress: String(values.get("streetAddress") ?? "").trim() || undefined,
       postalCode: String(values.get("postalCode") ?? "").trim() || undefined,
-      city: String(values.get("city") ?? "").trim() || "Pori",
+      city: String(values.get("city") ?? "").trim() || (saveToProfile ? undefined : "Pori"),
       source: String(values.get("source") ?? orderSource),
       deliveryFeeCents: fulfillmentMethod === "PICKUP" ? 0 : deliveryFeeStr ? Math.round(Number(deliveryFeeStr) * 100) : undefined,
 
@@ -154,13 +183,17 @@ export function ManualOrdersWorkspace({ products: initialProducts, loadInitialFr
             paymentAmountCents: formPaymentStatus === "PAID" ? Math.round((paymentEuros > 0 ? paymentEuros : calculatedTotalCents / 100) * 100) : undefined,
             paymentMethod: formPaymentStatus === "PAID" ? (values.get("paymentMethod") ?? paymentMethod) || undefined : undefined,
           }
-        : { status: "NEW" }),
+        : { status: "NEW", locale, expectedCustomerVersion: customer?.version, profileSaveIntent: saveToProfile ? "SAVE" : "ORDER_ONLY" }),
     };
 
+    const payload = JSON.stringify(common);
+    if (!lastSubmission.current || lastSubmission.current.payload !== payload) {
+      lastSubmission.current = { payload, key: crypto.randomUUID() };
+    }
     const response = await fetch(historical ? "/api/admin/orders/historical" : "/api/admin/orders/external", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify(common),
+      body: historical ? payload : JSON.stringify({ ...common, idempotencyKey: lastSubmission.current.key }),
     });
     const body = await response.json();
     if (!response.ok) {
@@ -169,6 +202,10 @@ export function ManualOrdersWorkspace({ products: initialProducts, loadInitialFr
       return setMessage(`${body.message ?? body.code ?? "Request failed"}${fieldDetails}`);
     }
     const createdId = body.data?.id ?? body.data?.order?.id;
+    if (createdId && body.data?.customerId === null) {
+      router.push(`/admin/orders/${encodeURIComponent(createdId)}`);
+      return;
+    }
     router.push(`/admin/orders${createdId ? `?created=${encodeURIComponent(createdId)}` : ""}`);
   }
 
@@ -379,10 +416,12 @@ export function ManualOrdersWorkspace({ products: initialProducts, loadInitialFr
               </div>
             </div>
 
+            <CustomerProfilePicker onSelect={selectCustomer} />
+            {customer && <p>Selected profile {customer.name} <button type="button" onClick={() => selectCustomer(null)}>Clear selection</button></p>}
             <div className="grid gap-4 md:grid-cols-2">
               <label className="field">
                 <span>Customer name</span>
-                <input name="customerName" required placeholder="Full customer name" />
+                <input name="customerName" value={customerName} onChange={(event) => setCustomerName(event.target.value)} required placeholder="Full customer name" />
               </label>
 
               <label className={`field ${mobileError ? "field-invalid" : ""}`}>
@@ -400,7 +439,6 @@ export function ManualOrdersWorkspace({ products: initialProducts, loadInitialFr
                   }}
                   onBlur={handleMobileBlur}
                   placeholder={isFacebookSource ? "Optional for Facebook orders (e.g. 040 123 4567)" : "+358 40 123 4567 or 040 123 4567"}
-                  required={!isFacebookSource}
                 />
                 {mobileError && <small className="field-error-message">{mobileError}</small>}
               </label>
@@ -412,18 +450,35 @@ export function ManualOrdersWorkspace({ products: initialProducts, loadInitialFr
 
               <label className="field">
                 <span>Facebook profile / handle</span>
-                <input name="facebookProfile" required={isFacebookSource} placeholder={isFacebookSource ? "Required for Facebook orders" : "Optional profile URL or name"} />
+                <input name="facebookProfile" value={facebookProfile} onChange={(event) => setFacebookProfile(event.target.value)} required={isFacebookSource} placeholder={isFacebookSource ? "Required for Facebook orders" : "Optional profile URL or name"} />
               </label>
             </div>
 
+            {!historical && <>
+              <label className="field">
+                <span>Order language</span>
+                <select value={locale} onChange={(event) => setLocale(event.target.value === "en" ? "en" : "fi")}>
+                  <option value="fi">Finnish</option>
+                  <option value="en">English</option>
+                </select>
+              </label>
+              {canSaveProfile && <label className="field-checkbox">
+                <input type="checkbox" checked={saveProfile} onChange={(event) => setSaveProfile(event.target.checked)} />
+                Save these details to the customer profile
+              </label>}
+            </>}
             {/* Customer Address Fieldset */}
             <div className="pt-2">
               <CustomerAddressFields
                 fulfillmentMethod={fulfillmentMethod}
+                streetAddress={streetAddress}
+                onStreetAddressChange={setStreetAddress}
+                postalCode={postalCode}
+                onPostalCodeChange={setPostalCode}
                 city={cityInput}
                 onCityChange={setCityInput}
                 showFieldsetWrapper
-                legend="Customer address"
+                legend="Address for this order"
                 locale="en"
               />
             </div>

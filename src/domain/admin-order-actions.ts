@@ -1,3 +1,4 @@
+import { pendingOrderIdentityReview } from "./order-customer-identity-review";
 import { randomUUID } from "node:crypto";
 import { and, count, eq, inArray, isNull, lt, notInArray, or, sql } from "drizzle-orm";
 import type { Database } from "@/db/client";
@@ -15,10 +16,10 @@ import { todayInTimezone } from "@/lib/format";
 import { DEFAULT_ADMIN_ORDERS_SORT, type AdminOrdersSort } from "@/lib/admin-orders-query";
 import { loadAdminOrderSourceSortOrder, sortAdminOrders } from "./admin-order-sort";
 
-export type AdminOrdersQueryFilters = { status?: string; fulfillmentMethod?: string; productId?: string; seasonId?: string; archived?: boolean; historicalEntry?: boolean; source?: string; from?: string; to?: string; triage?: boolean; unpaid?: boolean };
+export type AdminOrdersQueryFilters = { status?: string; fulfillmentMethod?: string; productId?: string; seasonId?: string; archived?: boolean; historicalEntry?: boolean; source?: string; from?: string; to?: string; triage?: boolean; identityReview?: boolean; unpaid?: boolean };
 
 export type AdminOrderQuickViewCounts = {
-  TODAY: number; TRIAGE: number; NEEDS_CONFIRMATION: number; PICKUP_TODAY: number;
+  TODAY: number; TRIAGE: number; IDENTITY_REVIEW?: number; NEEDS_CONFIRMATION: number; PICKUP_TODAY: number;
   DELIVERY_TODAY: number; UNPAID: number; ALL: number; ARCHIVED: number;
 };
 
@@ -48,6 +49,7 @@ export async function countAdminTriageOrders(database: Database, context: AdminA
       and(notInArray(orders.status, [...TRIAGE_CLOSED_STATUSES]), or(
         lt(orders.fulfillmentDate, helsinkiDate(now)),
         deliveryIncomplete,
+        pendingOrderIdentityReview,
       )),
       inArray(orders.status, TRIAGE_EXCEPTION_STATUSES),
       and(inArray(orders.status, TRIAGE_PAYMENT_STATUSES), outstandingPayment),
@@ -72,7 +74,11 @@ export async function getAdminOrderQuickViewCounts(database: Database, context: 
   const triage = await countAdminTriageOrders(database, context);
   const [unpaid] = await database.select({ value: count() }).from(orders)
     .where(and(eq(orders.shopId, context.shop.id), active, outstandingPayment));
-  return { TODAY: Number(today[0]?.value ?? 0), TRIAGE: triage, NEEDS_CONFIRMATION: Number(confirmation[0]?.value ?? 0), PICKUP_TODAY: Number(pickup[0]?.value ?? 0), DELIVERY_TODAY: Number(delivery[0]?.value ?? 0), UNPAID: unpaid?.value ?? 0, ALL: Number(all[0]?.value ?? 0), ARCHIVED: Number(archived[0]?.value ?? 0) };
+  const [identityReview] = await database.select({ value: count() }).from(orders).where(and(
+    eq(orders.shopId, context.shop.id), active, pendingOrderIdentityReview,
+    notInArray(orders.status, [...TRIAGE_CLOSED_STATUSES]),
+  ));
+  return { IDENTITY_REVIEW: Number(identityReview?.value ?? 0), TODAY: Number(today[0]?.value ?? 0), TRIAGE: triage, NEEDS_CONFIRMATION: Number(confirmation[0]?.value ?? 0), PICKUP_TODAY: Number(pickup[0]?.value ?? 0), DELIVERY_TODAY: Number(delivery[0]?.value ?? 0), UNPAID: unpaid?.value ?? 0, ALL: Number(all[0]?.value ?? 0), ARCHIVED: Number(archived[0]?.value ?? 0) };
 }
 export async function getAdminOrderDetail(database: Database, context: AdminActionContext, orderId: string) {
   assertAdminActionContext(context);
@@ -111,9 +117,10 @@ export async function getAdminOrders(database: Database, context: AdminActionCon
   assertAdminActionContext(context);
   if (query?.list) {
     const sort = query.sort ?? DEFAULT_ADMIN_ORDERS_SORT;
-    if (query.filters?.triage || query.filters?.unpaid) {
+    if (query.filters?.triage || query.filters?.unpaid || query.filters?.identityReview) {
       const all = await listManagerOrdersWithPaymentSummary(database);
       const filtered = all.filter((order) => {
+        if (query.filters?.identityReview && (!order.pendingIdentityReview || TRIAGE_CLOSED_STATUSES.some((status) => status === order.status))) return false;
         if (query.filters?.triage && getOrderTriageReasons(order).length === 0) return false;
         if (query.filters?.unpaid && order.paymentStatus !== "UNPAID") return false;
         if (query.list?.q && !`${order.publicReference} ${order.customerName} ${order.mobile} ${order.email ?? ""}`.toLowerCase().includes(query.list.q.toLowerCase())) return false;

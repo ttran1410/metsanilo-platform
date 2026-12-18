@@ -1,5 +1,8 @@
 export type CustomerRow = {
   id: string; name: string; mobile: string | null; email?: string | null; matchStatus: string;
+  streetAddress?: string | null; postalCode?: string | null; city?: string | null;
+  preferredFulfillmentMethod?: "PICKUP" | "DELIVERY" | null; preferredLanguage?: "fi" | "en" | null;
+  version?: number; consentVersion?: number;
   marketingConsent: boolean; marketingConsentStatus: string; marketingConsentAt?: string | null;
   marketingConsentSource?: string | null; marketingConsentUpdatedBy?: string | null; notes?: string | null;
   facebookProfile?: string | null; contactConfirmationExpiresAt?: string | null; contactConfirmedAt?: string | null;

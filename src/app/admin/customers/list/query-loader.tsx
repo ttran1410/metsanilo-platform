@@ -6,7 +6,7 @@ import { AdminLoadingState } from "../../presentation";
 import { CustomersWorkspace, type CustomerRow } from "../customers-workspace";
 import { getAdminQuery } from "../../shared/query-cache";
 
-export function CustomerQueryLoader({ canEdit, canResolveIdentity, canAnonymize, canRetention }: { canEdit: boolean; canResolveIdentity: boolean; canAnonymize: boolean; canRetention: boolean }) {
+export function CustomerQueryLoader({ canEdit, canWriteConsent, canResolveIdentity, canAnonymize, canRetention }: { canEdit: boolean; canWriteConsent?: boolean; canResolveIdentity: boolean; canAnonymize: boolean; canRetention: boolean }) {
   const searchParams = useSearchParams();
   const [initialCustomers, setInitialCustomers] = useState<CustomerRow[] | { items: CustomerRow[]; summary?: { totalCustomers: number; vipCount: number; totalLitres: number; consentCount: number } } | null>(null);
   useEffect(() => {
@@ -19,5 +19,5 @@ export function CustomerQueryLoader({ canEdit, canResolveIdentity, canAnonymize,
     void load();
   }, [searchParams]);
   if (!initialCustomers) return <section className="shell py-8"><AdminLoadingState label="Loading Customer 360 Workspace…" /></section>;
-  return <CustomersWorkspace initialCustomers={initialCustomers} canEdit={canEdit} canResolveIdentity={canResolveIdentity} canAnonymize={canAnonymize} canRetention={canRetention} />;
+  return <CustomersWorkspace initialCustomers={initialCustomers} canEdit={canEdit} canWriteConsent={canWriteConsent} canResolveIdentity={canResolveIdentity} canAnonymize={canAnonymize} canRetention={canRetention} />;
 }

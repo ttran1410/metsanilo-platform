@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { migrate } from "drizzle-orm/libsql/migrator";
+import { customers } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import { createDatabaseConnection, type Database } from "@/db/client";
 import { availability, orders, packages, products, shops } from "@/db/schema";
@@ -123,7 +124,7 @@ describe("Customer Facebook Profile CRM & Order Sync", () => {
 
     expect(created.facebookProfile).toBe("https://facebook.com/maija.m");
 
-    const updated = await updateCustomer(database, created.id, {
+    const updated = await updateCustomer(database, created.id, { expectedVersion: created.version,
       facebookProfile: "@maija.facebook",
     });
 
@@ -225,7 +226,7 @@ describe("Customer Facebook Profile CRM & Order Sync", () => {
 
     expect(created.mobile).toBe("+358409990000");
 
-    const updated = await updateCustomer(database, created.id, {
+    const updated = await updateCustomer(database, created.id, { expectedVersion: created.version,
       mobile: "",
       facebookProfile: "https://facebook.com/new.fb.handle",
     });
@@ -287,9 +288,12 @@ describe("Customer Facebook Profile CRM & Order Sync", () => {
       facebookProfile: "riitta.seppa.6",
     });
 
-    await updateCustomer(database, duplicateFbCustomer.id, {
+    await expect(updateCustomer(database, duplicateFbCustomer.id, { expectedVersion: duplicateFbCustomer.version,
       facebookProfile: "riitta.seppa.5",
-    });
+    })).rejects.toMatchObject({ code: "CUSTOMER_IDENTITY_AMBIGUOUS" });
+
+    // Simulate records already present before identity claims were introduced.
+    await database.update(customers).set({ facebookProfile: "riitta.seppa.5" }).where(eq(customers.id, duplicateFbCustomer.id));
 
     const profile2 = await getCustomerProfile(database, customerNoMobile.id);
     expect(profile2?.identityConflicts).toHaveLength(1);

@@ -1,6 +1,7 @@
 import type { orders } from "@/db/schema";
 
 export type AdminOrder = typeof orders.$inferSelect & {
+  pendingIdentityReview?: boolean;
   paidCents?: number;
   outstandingCents?: number | null;
   paymentStatus?: string;

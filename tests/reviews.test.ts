@@ -2,10 +2,10 @@ import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createDatabaseConnection, type Database } from "@/db/client";
+import { createDatabaseConnection, resetDatabaseForTests, type Database } from "@/db/client";
 import { migrate } from "drizzle-orm/libsql/migrator";
 import { eq } from "drizzle-orm";
-import { customers, orders, packages, products, reviews, shops } from "@/db/schema";
+import { auditEntries, customers, orderCustomerIdentityReviews, orders, packages, products, reviews, shops } from "@/db/schema";
 import { resetEnvForTests } from "@/lib/env";
 import {
   confirmManualReview,
@@ -23,6 +23,8 @@ import {
   updateReviewPublicationIdentity,
 } from "@/domain/reviews";
 import { moderateAdminReview } from "@/domain/admin-review-actions";
+import { PUT as putAdminReview } from "@/app/api/admin/reviews/route";
+import { provisionAuthenticatedTestUser } from "./auth-fixture";
 
 const directory = mkdtempSync(join(tmpdir(), "metsanilo-review-test-"));
 let databaseUrl = "";
@@ -497,6 +499,156 @@ describe("Review Engine & Social Proof Trust System", () => {
 
     expect(updated.verifiedBuyer).toBe(true);
     expect(updated.verificationType).toBe("STAFF_MANUAL");
+  });
+
+  it("rejects unresolved or ineligible review links and never enriches anonymized customers", async () => {
+    const timestamp = new Date().toISOString();
+    await database.insert(shops).values({
+      id: "shop-other", slug: "other", nameFi: "Muu", nameEn: "Other", timezone: "Europe/Helsinki", active: true,
+      pickupNameFi: "Nouto", pickupNameEn: "Pickup", pickupAddress: "Muu 1", pickupInstructionsFi: "Ohje", pickupInstructionsEn: "Instruction", pickupTime: "20:00",
+    });
+    await database.insert(customers).values([
+      { id: "cust-other-shop", shopId: "shop-other", name: "Other shop", email: "other@test.fi", createdAt: timestamp, updatedAt: timestamp },
+      { id: "cust-anonymized", shopId: "shop-main", name: "Anonymized customer", mobile: "ANONYMIZED-cust-ano", createdAt: timestamp, updatedAt: timestamp },
+    ]);
+    await database.insert(reviews).values({
+      id: "rev-link", shopId: "shop-main", customerId: "cust-anonymized", displayName: "Former customer", rating: 5,
+      originalText: "Hyvää", contact: "former@test.fi", status: "PENDING", createdAt: timestamp, updatedAt: timestamp,
+    });
+
+    for (const target of [{ customerId: "cust-other-shop" }, { customerId: "cust-anonymized" }, { orderId: "#UNKNOWN-REF" }]) {
+      await expect(linkReviewToCustomerOrOrder(database, { reviewId: "rev-link", ...target, verifiedBuyer: true, actor: "admin@test.fi" }))
+        .rejects.toMatchObject({ code: "NOT_FOUND" });
+    }
+    expect(await database.query.reviews.findFirst({ where: eq(reviews.id, "rev-link") })).toMatchObject({ customerId: "cust-anonymized", orderId: null, verifiedBuyer: false });
+
+    await linkReviewToCustomerOrOrder(database, { reviewId: "rev-link", verifiedBuyer: true, actor: "admin@test.fi" });
+    expect(await database.query.customers.findFirst({ where: eq(customers.id, "cust-anonymized") })).toMatchObject({ email: null });
+  });
+
+  it("links reviews only to consistent customer and order pairs without changing CRM profiles", async () => {
+    const timestamp = new Date().toISOString();
+    await database.insert(products).values({ id: "prod-l", shopId: "shop-main", code: "PUOLUKKA", slug: "puolukka", nameFi: "Puolukka", nameEn: "Lingonberry", availableFrom: "2026-01-01", availableThrough: "2026-12-31", active: true });
+    await database.insert(packages).values({ id: "pkg-l", shopId: "shop-main", productId: "prod-l", labelFi: "5L", labelEn: "5L", volumeMl: 5000, priceCents: 2500 });
+    await database.insert(customers).values([
+      { id: "cust-a", shopId: "shop-main", name: "Customer A", mobile: "+358401111111", createdAt: timestamp, updatedAt: timestamp },
+      { id: "cust-b", shopId: "shop-main", name: "Customer B", mobile: "+358402222222", createdAt: timestamp, updatedAt: timestamp },
+      { id: "cust-gone", shopId: "shop-main", name: "Anonymized customer", mobile: "ANONYMIZED-cust-gon", createdAt: timestamp, updatedAt: timestamp },
+    ]);
+    const order = (id: string, customerId: string) => ({
+      id, shopId: "shop-main", publicReference: `R-${id}`, idempotencyKey: `idem-${id}`, customerId, productId: "prod-l", packageId: "pkg-l",
+      productNameFi: "Puolukka", productNameEn: "Lingonberry", packageLabelFi: "5L", packageLabelEn: "5L", quantity: 1, volumeMl: 5000,
+      itemSubtotalCents: 2500, fulfillmentDate: "2026-08-20", fulfillmentMethod: "PICKUP" as const, customerName: "Snapshot", mobile: "0401111111",
+      locale: "fi" as const, status: "PICKED_UP" as const, createdAt: timestamp, updatedAt: timestamp,
+    });
+    await database.insert(orders).values([order("ord-b", "cust-b"), order("ord-gone", "cust-gone")]);
+    await database.insert(reviews).values({
+      id: "rev-pair", shopId: "shop-main", customerId: "cust-a", displayName: "A.", rating: 5,
+      originalText: "Hyvää", contact: "a.reviewer@test.fi", status: "PENDING", createdAt: timestamp, updatedAt: timestamp,
+    });
+    const link = (target: { orderId?: string; customerId?: string }) =>
+      linkReviewToCustomerOrOrder(database, { reviewId: "rev-pair", ...target, verifiedBuyer: true, actor: "admin@test.fi" });
+
+    await expect(link({ orderId: "R-ord-gone" })).rejects.toMatchObject({ code: "NOT_FOUND" });
+    await expect(link({ orderId: "ord-b", customerId: "cust-a" })).rejects.toMatchObject({ code: "VALIDATION_ERROR" });
+    expect(await database.query.reviews.findFirst({ where: eq(reviews.id, "rev-pair") })).toMatchObject({ customerId: "cust-a", orderId: null, verifiedBuyer: false });
+
+    expect(await link({ orderId: "#R-ord-b" })).toMatchObject({ customerId: "cust-b", orderId: "ord-b", verificationType: "DIGITAL_ORDER" });
+    await expect(link({ customerId: "cust-a" })).rejects.toMatchObject({ code: "VALIDATION_ERROR" });
+    expect(await database.query.customers.findFirst({ where: eq(customers.id, "cust-b") })).toMatchObject({ email: null, version: 1 });
+  });
+
+  it("applies the same association rules when editing a review and blocks orders awaiting identity resolution", async () => {
+    const timestamp = new Date().toISOString();
+    await database.insert(products).values({ id: "prod-e", shopId: "shop-main", code: "KARPALO", slug: "karpalo", nameFi: "Karpalo", nameEn: "Cranberry", availableFrom: "2026-01-01", availableThrough: "2026-12-31", active: true });
+    await database.insert(packages).values({ id: "pkg-e", shopId: "shop-main", productId: "prod-e", labelFi: "5L", labelEn: "5L", volumeMl: 5000, priceCents: 2500 });
+    await database.insert(customers).values([
+      { id: "cust-a", shopId: "shop-main", name: "Customer A", mobile: "+358401111111", createdAt: timestamp, updatedAt: timestamp },
+      { id: "cust-b", shopId: "shop-main", name: "Customer B", mobile: "+358402222222", createdAt: timestamp, updatedAt: timestamp },
+      { id: "cust-gone", shopId: "shop-main", name: "Anonymized customer", mobile: "ANONYMIZED-cust-gon", createdAt: timestamp, updatedAt: timestamp },
+    ]);
+    const order = (id: string, customerId: string | null) => ({
+      id, shopId: "shop-main", publicReference: `R-${id}`, idempotencyKey: `idem-${id}`, customerId, productId: "prod-e", packageId: "pkg-e",
+      productNameFi: "Karpalo", productNameEn: "Cranberry", packageLabelFi: "5L", packageLabelEn: "5L", quantity: 1, volumeMl: 5000,
+      itemSubtotalCents: 2500, fulfillmentDate: "2026-08-21", fulfillmentMethod: "PICKUP" as const, customerName: "Snapshot", mobile: "+358401111111",
+      locale: "fi" as const, status: "PICKED_UP" as const, createdAt: timestamp, updatedAt: timestamp,
+    });
+    await database.insert(orders).values([order("ord-b", "cust-b"), order("ord-gone", "cust-gone"), order("ord-gone-2", "cust-gone"), order("ord-pending", null)]);
+    await database.insert(orderCustomerIdentityReviews).values({
+      id: "pending-1", shopId: "shop-main", orderId: "ord-pending", reason: "CONFLICTING_IDENTIFIERS", candidateIdsJson: "[\"cust-a\",\"cust-b\"]", status: "PENDING", createdAt: timestamp,
+    });
+    await database.insert(reviews).values([
+      { id: "rev-edit", shopId: "shop-main", customerId: "cust-a", displayName: "A.", rating: 5, originalText: "Hyvää marjaa", status: "APPROVED", createdAt: timestamp, updatedAt: timestamp },
+      { id: "rev-gone", shopId: "shop-main", customerId: "cust-gone", displayName: "G.", rating: 5, originalText: "Hyvää marjaa", status: "PENDING", createdAt: timestamp, updatedAt: timestamp },
+    ]);
+    const edit = (orderId: string) => updateFullReview(database, { id: "rev-edit", orderId, actor: "admin@test.fi" });
+    const auditCount = async () => (await database.select().from(auditEntries)).length;
+
+    await expect(edit("R-UNKNOWN")).rejects.toMatchObject({ code: "NOT_FOUND" });
+    await expect(edit("R-ord-gone")).rejects.toMatchObject({ code: "NOT_FOUND" });
+    await expect(edit("R-ord-pending")).rejects.toMatchObject({ code: "CUSTOMER_IDENTITY_PENDING" });
+    await expect(linkReviewToCustomerOrOrder(database, { reviewId: "rev-edit", orderId: "ord-pending", actor: "admin@test.fi" }))
+      .rejects.toMatchObject({ code: "CUSTOMER_IDENTITY_PENDING" });
+    await expect(linkReviewToCustomerOrOrder(database, { reviewId: "rev-gone", orderId: "ord-gone-2", actor: "admin@test.fi" }))
+      .rejects.toMatchObject({ code: "NOT_FOUND" });
+    expect(await auditCount()).toBe(0);
+    expect(await database.query.reviews.findFirst({ where: eq(reviews.id, "rev-edit") })).toMatchObject({ customerId: "cust-a", orderId: null });
+
+    expect(await edit("#R-ord-b")).toMatchObject({ customerId: "cust-b", orderId: "ord-b", fulfillmentDate: "2026-08-21" });
+    expect(await edit("")).toMatchObject({ customerId: "cust-b", orderId: null });
+    expect(await auditCount()).toBe(2);
+  });
+
+  it("returns an error without committing publication identity when the edit route rejects the order", async () => {
+    resetDatabaseForTests();
+    const timestamp = new Date().toISOString();
+    await database.insert(reviews).values({ id: "rev-route", shopId: "shop-main", displayName: "Anon", reviewerName: "Liisa K.", isAnonymous: true, rating: 5, originalText: "Hyvää marjaa", status: "APPROVED", featured: true, createdAt: timestamp, updatedAt: timestamp });
+    const before = await database.query.reviews.findFirst({ where: eq(reviews.id, "rev-route") });
+    const session = await provisionAuthenticatedTestUser(database, { id: "admin", shopId: "shop-main", role: "ADMIN", email: "admin@example.test", password: "Disposable-test-password-349!" });
+
+    const response = await putAdminReview(new Request("http://localhost/api/admin/reviews", {
+      method: "PUT",
+      headers: { cookie: session.headers.get("cookie")!, "content-type": "application/json" },
+      body: JSON.stringify({ id: "rev-route", action: "publication_identity", isAnonymous: false, reviewerName: "Liisa K.", consentSource: "PHONE", consentNote: "Agreed by phone", orderId: "R-MISSING" }),
+    }));
+
+    expect(response.status).toBe(404);
+    expect(await database.query.reviews.findFirst({ where: eq(reviews.id, "rev-route") })).toEqual(before);
+    expect(await database.select().from(auditEntries)).toHaveLength(0);
+    resetDatabaseForTests();
+  });
+
+  it("keeps verification consistent with the order and blocks association changes on pending orders", async () => {
+    const timestamp = new Date().toISOString();
+    await database.insert(products).values({ id: "prod-v", shopId: "shop-main", code: "VADELMA", slug: "vadelma", nameFi: "Vadelma", nameEn: "Raspberry", availableFrom: "2026-01-01", availableThrough: "2026-12-31", active: true });
+    await database.insert(packages).values({ id: "pkg-v", shopId: "shop-main", productId: "prod-v", labelFi: "5L", labelEn: "5L", volumeMl: 5000, priceCents: 2500 });
+    await database.insert(customers).values({ id: "cust-v", shopId: "shop-main", name: "Customer V", mobile: "+358403333333", createdAt: timestamp, updatedAt: timestamp });
+    const order = (id: string, customerId: string | null) => ({
+      id, shopId: "shop-main", publicReference: `R-${id}`, idempotencyKey: `idem-${id}`, customerId, productId: "prod-v", packageId: "pkg-v",
+      productNameFi: "Vadelma", productNameEn: "Raspberry", packageLabelFi: "5L", packageLabelEn: "5L", quantity: 1, volumeMl: 5000,
+      itemSubtotalCents: 2500, fulfillmentDate: "2026-08-22", fulfillmentMethod: "PICKUP" as const, customerName: "Snapshot", mobile: "+358403333333",
+      locale: "fi" as const, status: "PICKED_UP" as const, createdAt: timestamp, updatedAt: timestamp,
+    });
+    await database.insert(orders).values([order("ord-v", "cust-v"), order("ord-held", null)]);
+    await database.insert(orderCustomerIdentityReviews).values({ id: "pending-v", shopId: "shop-main", orderId: "ord-held", reason: "CONFLICTING_IDENTIFIERS", candidateIdsJson: "[\"cust-v\"]", status: "PENDING", createdAt: timestamp });
+    await database.insert(reviews).values([
+      { id: "rev-v", shopId: "shop-main", customerId: "cust-v", displayName: "V.", rating: 5, originalText: "Hyvää marjaa", status: "APPROVED", verifiedBuyer: true, verificationType: "HISTORICAL_MATCH", createdAt: timestamp, updatedAt: timestamp },
+      { id: "rev-held", shopId: "shop-main", orderId: "ord-held", displayName: "H.", rating: 4, originalText: "Hyvää marjaa", status: "APPROVED", createdAt: timestamp, updatedAt: timestamp },
+    ]);
+    const edit = (input: { orderId?: string; verifiedBuyer?: boolean; displayText?: string }) => updateFullReview(database, { id: "rev-v", actor: "admin@test.fi", ...input });
+    const verification = (review: { verifiedBuyer: boolean; verificationType: string; orderId: string | null; fulfillmentDate: string | null }) =>
+      [review.verifiedBuyer, review.verificationType, review.orderId, review.fulfillmentDate];
+
+    expect(verification(await edit({ displayText: "Text only" }))).toEqual([true, "HISTORICAL_MATCH", null, null]);
+    expect(verification(await edit({ orderId: "R-ord-v", verifiedBuyer: true }))).toEqual([true, "DIGITAL_ORDER", "ord-v", "2026-08-22"]);
+    expect(verification(await edit({ orderId: "", verifiedBuyer: false }))).toEqual([false, "UNVERIFIED", null, null]);
+    expect(verification(await edit({ orderId: "R-ord-v", verifiedBuyer: true }))).toEqual([true, "DIGITAL_ORDER", "ord-v", "2026-08-22"]);
+    expect(verification(await edit({ orderId: "" }))).toEqual([true, "STAFF_MANUAL", null, null]);
+
+    await expect(linkReviewToCustomerOrOrder(database, { reviewId: "rev-held", customerId: "cust-v", actor: "admin@test.fi" }))
+      .rejects.toMatchObject({ code: "CUSTOMER_IDENTITY_PENDING" });
+    expect(await updateFullReview(database, { id: "rev-held", displayText: "Unrelated edit", actor: "admin@test.fi" }))
+      .toMatchObject({ orderId: "ord-held", customerId: null, displayText: "Unrelated edit" });
   });
 
   it("fetches review history and sentiment metrics inside getCustomerProfile", async () => {
