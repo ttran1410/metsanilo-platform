@@ -223,6 +223,7 @@ export function OperationsSettings({ canManageSettings, canReadFulfillment, canM
   const [howMedia, setHowMedia] = useState<MediaItem[]>([]);
   const [aboutMedia, setAboutMedia] = useState<MediaItem[]>([]);
 
+  const [shopLoaded, setShopLoaded] = useState(false);
   const [shopDirty, setShopDirty] = useState(false);
   const [message, setMessage] = useState("");
   const [tone, setTone] = useState<"success" | "error">("success");
@@ -236,12 +237,17 @@ export function OperationsSettings({ canManageSettings, canReadFulfillment, canM
 
   function loadError(key: SettingsLoadErrorKey) {
     const error = loadErrors[key];
-    return error ? <AdminNotice tone="error" live>{error}</AdminNotice> : null;
+    return error ? (
+      <AdminNotice tone="error" live>
+        {error}{" "}
+        <button type="button" className="btn btn-secondary text-xs" onClick={() => void loadAll()}>Retry</button>
+      </AdminNotice>
+    ) : null;
   }
 
   async function request(url: string, options?: RequestInit) {
     const response = await fetch(url, options);
-    const body = await response.json();
+    const body = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(body.message ?? body.code ?? "Request failed");
     return body.data;
   }
@@ -256,6 +262,7 @@ export function OperationsSettings({ canManageSettings, canReadFulfillment, canM
       loadSettingsData("payments", () => request("/api/admin/payment-methods"), setMethods, setLoadErrors),
       loadSettingsData("identity", () => request("/api/admin/contact"), (data) => {
         setShopData(data);
+        setShopLoaded(true);
         setShopDirty(false);
       }, setLoadErrors),
       canReadSources && loadSettingsData("channels", async () => {
@@ -473,6 +480,7 @@ export function OperationsSettings({ canManageSettings, canReadFulfillment, canM
   ];
   const canEditMedia = canReadMedia && canManageMedia;
   const mediaAccessNotice = !canReadMedia && <AdminNotice tone="warning">You do not have permission to view storefront media.</AdminNotice>;
+  const canEditShop = canManageSettings && shopLoaded;
   const canManageAnySettings = canManageSettings || canManageFulfillment || canManageSources || canManageMedia || canManageTheme;
 
   return (
@@ -549,7 +557,7 @@ export function OperationsSettings({ canManageSettings, canReadFulfillment, canM
                   <input
                     name="nameFi"
                     value={shopData.nameFi}
-                    disabled={!canManageSettings}
+                    disabled={!canEditShop}
                     onChange={(e) => setShopData({ ...shopData, nameFi: e.target.value })}
                     required
                   />
@@ -559,7 +567,7 @@ export function OperationsSettings({ canManageSettings, canReadFulfillment, canM
                   <input
                     name="nameEn"
                     value={shopData.nameEn}
-                    disabled={!canManageSettings}
+                    disabled={!canEditShop}
                     onChange={(e) => setShopData({ ...shopData, nameEn: e.target.value })}
                     required
                   />
@@ -573,7 +581,7 @@ export function OperationsSettings({ canManageSettings, canReadFulfillment, canM
                     name="businessName"
                     placeholder="Metsänilo Tmi"
                     value={shopData.businessName}
-                    disabled={!canManageSettings}
+                    disabled={!canEditShop}
                     onChange={(e) => setShopData({ ...shopData, businessName: e.target.value })}
                   />
                 </label>
@@ -583,7 +591,7 @@ export function OperationsSettings({ canManageSettings, canReadFulfillment, canM
                     name="businessId"
                     placeholder="1234567-8"
                     value={shopData.businessId}
-                    disabled={!canManageSettings}
+                    disabled={!canEditShop}
                     onChange={(e) => setShopData({ ...shopData, businessId: e.target.value })}
                   />
                 </label>
@@ -605,7 +613,7 @@ export function OperationsSettings({ canManageSettings, canReadFulfillment, canM
                     name="phone"
                     type="tel"
                     value={shopData.phone}
-                    disabled={!canManageSettings}
+                    disabled={!canEditShop}
                     onChange={(e) => setShopData({ ...shopData, phone: e.target.value })}
                   />
                 </label>
@@ -615,7 +623,7 @@ export function OperationsSettings({ canManageSettings, canReadFulfillment, canM
                     name="email"
                     type="email"
                     value={shopData.email}
-                    disabled={!canManageSettings}
+                    disabled={!canEditShop}
                     onChange={(e) => setShopData({ ...shopData, email: e.target.value })}
                   />
                 </label>
@@ -624,13 +632,13 @@ export function OperationsSettings({ canManageSettings, canReadFulfillment, canM
                   <input
                     name="hours"
                     value={shopData.hours}
-                    disabled={!canManageSettings}
+                    disabled={!canEditShop}
                     onChange={(e) => setShopData({ ...shopData, hours: e.target.value })}
                   />
                 </label>
               </div>
 
-              {canManageSettings && (
+              {canEditShop && (
                 <div className="mt-2">
                   <button type="submit" className="btn font-bold text-xs">
                     <Save aria-hidden="true" /> Save identity and contact
@@ -1044,7 +1052,7 @@ export function OperationsSettings({ canManageSettings, canReadFulfillment, canM
                     <input
                       type="checkbox"
                       checked={shopData.howItWorksVisible}
-                      disabled={!canManageSettings}
+                      disabled={!canEditShop}
                       onChange={(e) => setShopData({ ...shopData, howItWorksVisible: e.target.checked })}
                     />
                   </label>
@@ -1058,7 +1066,7 @@ export function OperationsSettings({ canManageSettings, canReadFulfillment, canM
                     <input
                       type="checkbox"
                       checked={shopData.reviewsVisible}
-                      disabled={!canManageSettings}
+                      disabled={!canEditShop}
                       onChange={(e) => setShopData({ ...shopData, reviewsVisible: e.target.checked })}
                     />
                   </label>
@@ -1072,14 +1080,14 @@ export function OperationsSettings({ canManageSettings, canReadFulfillment, canM
                     <input
                       type="checkbox"
                       checked={shopData.aboutUsVisible}
-                      disabled={!canManageSettings}
+                      disabled={!canEditShop}
                       onChange={(e) => setShopData({ ...shopData, aboutUsVisible: e.target.checked })}
                     />
                   </label>
                 </div>
               </div>
 
-              {canManageSettings && (
+              {canEditShop && (
                 <div>
                   <button type="submit" className="btn text-xs font-bold">
                     <Save aria-hidden="true" /> Save page visibility
@@ -1152,15 +1160,17 @@ export function OperationsSettings({ canManageSettings, canReadFulfillment, canM
               </div>
             </div>
 
+            {loadError("identity")}
+
             <div className="rounded-xl border border-rose-200 bg-surface p-4 flex flex-col gap-3">
               <div className="rounded-xl border border-line bg-surface-muted p-4 flex flex-col gap-3">
                 <div>
                   <h4 className="font-bold text-sm text-ink">Same-day reservation cutoff</h4>
                   <p className="text-xs muted">Apply one local cutoff to pickup and home delivery. Future dates remain available.</p>
                 </div>
-                <label className="field-checkbox"><input type="checkbox" checked={shopData.sameDayCutoffEnabled} disabled={!canManageSettings} onChange={(e) => setShopData({ ...shopData, sameDayCutoffEnabled: e.target.checked })} /><span>Enable same-day reservation cutoff</span></label>
-                <label className="field"><span>Cutoff time (Europe/Helsinki)</span><input type="time" value={shopData.sameDayCutoffTime} disabled={!canManageSettings || !shopData.sameDayCutoffEnabled} onChange={(e) => setShopData({ ...shopData, sameDayCutoffTime: e.target.value })} /></label>
-                {canManageSettings && <button type="button" className="btn btn-secondary self-start" onClick={() => void saveShopIdentity()}><Save aria-hidden="true" />Save cutoff setting</button>}
+                <label className="field-checkbox"><input type="checkbox" checked={shopData.sameDayCutoffEnabled} disabled={!canEditShop} onChange={(e) => setShopData({ ...shopData, sameDayCutoffEnabled: e.target.checked })} /><span>Enable same-day reservation cutoff</span></label>
+                <label className="field"><span>Cutoff time (Europe/Helsinki)</span><input type="time" value={shopData.sameDayCutoffTime} disabled={!canEditShop || !shopData.sameDayCutoffEnabled} onChange={(e) => setShopData({ ...shopData, sameDayCutoffTime: e.target.value })} /></label>
+                {canEditShop && <button type="button" className="btn btn-secondary self-start" onClick={() => void saveShopIdentity()}><Save aria-hidden="true" />Save cutoff setting</button>}
               </div>
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
@@ -1169,12 +1179,14 @@ export function OperationsSettings({ canManageSettings, canReadFulfillment, canM
                     Temporarily stop all public web reservations across all dates during harvest emergencies or storms.
                   </p>
                 </div>
-                <span className={`font-bold text-xs px-3 py-1 rounded-full border ${shopData.active ? "bg-emerald-100 text-emerald-900 border-emerald-300" : "bg-rose-100 text-rose-900 border-rose-300"}`}>
-                  {shopData.active ? "Intake open" : "Intake paused"}
-                </span>
+                {shopLoaded && (
+                  <span className={`font-bold text-xs px-3 py-1 rounded-full border ${shopData.active ? "bg-emerald-100 text-emerald-900 border-emerald-300" : "bg-rose-100 text-rose-900 border-rose-300"}`}>
+                    {shopData.active ? "Intake open" : "Intake paused"}
+                  </span>
+                )}
               </div>
 
-              {canManageSettings && (
+              {canEditShop && (
                 <div>
                   <button
                     type="button"
