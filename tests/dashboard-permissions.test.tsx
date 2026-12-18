@@ -69,6 +69,7 @@ describe("dashboard module links", () => {
 
     expect(html).toContain('href="/admin/orders?view=triage"');
     expect(html).toContain('href="/admin/orders?view=TODAY&amp;status=NEW"');
+    expect(html).toContain('href="/admin/orders?view=TODAY&amp;status=FULFILLED&amp;archive=ALL"');
     expect(html).toContain('href="/admin/availability"');
     expect(html).toContain('href="/admin/reports"');
   });
