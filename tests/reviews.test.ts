@@ -618,6 +618,31 @@ describe("Review Engine & Social Proof Trust System", () => {
     resetDatabaseForTests();
   });
 
+  it("keeps the submitted original text immutable while edits change the display text", async () => {
+    resetDatabaseForTests();
+    const timestamp = new Date().toISOString();
+    await database.insert(reviews).values({ id: "rev-text", shopId: "shop-main", displayName: "Aino", rating: 5, originalText: "Alkuperäinen palaute marjoista", status: "APPROVED", createdAt: timestamp, updatedAt: timestamp });
+    const before = await database.query.reviews.findFirst({ where: eq(reviews.id, "rev-text") });
+    const session = await provisionAuthenticatedTestUser(database, { id: "admin", shopId: "shop-main", role: "ADMIN", email: "admin@example.test", password: "Disposable-test-password-349!" });
+    const put = (body: Record<string, unknown>) => putAdminReview(new Request("http://localhost/api/admin/reviews", {
+      method: "PUT",
+      headers: { cookie: session.headers.get("cookie")!, "content-type": "application/json" },
+      body: JSON.stringify({ id: "rev-text", ...body }),
+    }));
+
+    const rejected = await put({ originalText: "Rewritten feedback text", displayText: "Edited copy" });
+    expect(rejected.status).toBe(422);
+    expect((await rejected.json()).fieldErrors).toHaveProperty("originalText");
+    expect(await database.query.reviews.findFirst({ where: eq(reviews.id, "rev-text") })).toEqual(before);
+    expect(await database.select().from(auditEntries)).toHaveLength(0);
+
+    const edited = await put({ displayText: "Edited copy" });
+    expect(edited.status).toBe(200);
+    expect(await database.query.reviews.findFirst({ where: eq(reviews.id, "rev-text") }))
+      .toMatchObject({ originalText: "Alkuperäinen palaute marjoista", displayText: "Edited copy" });
+    resetDatabaseForTests();
+  });
+
   it("keeps verification consistent with the order and blocks association changes on pending orders", async () => {
     const timestamp = new Date().toISOString();
     await database.insert(products).values({ id: "prod-v", shopId: "shop-main", code: "VADELMA", slug: "vadelma", nameFi: "Vadelma", nameEn: "Raspberry", availableFrom: "2026-01-01", availableThrough: "2026-12-31", active: true });

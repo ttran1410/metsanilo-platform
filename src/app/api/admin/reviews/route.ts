@@ -51,7 +51,8 @@ const editReviewSchema = z.object({
   rating: z.number().int().min(1).max(5).optional(),
   source: z.enum(["PUBLIC_FORM", "MANUAL_IMPORT"]).optional(),
   acknowledgementSource: z.string().max(80).optional(),
-  originalText: z.string().min(10).max(2000).optional(),
+  // The submitted text is the legal record; edits change only displayText.
+  originalText: z.never({ message: "The original review text cannot be edited. Edit the display text instead." }).optional(),
   displayText: z.string().max(2000).optional(),
   orderId: z.string().optional(),
   verifiedBuyer: z.boolean().optional(),
