@@ -1,7 +1,9 @@
 "use client";
 
 import { createContext, useContext, useState, type ReactNode } from "react";
+import { useSearchParams } from "next/navigation";
 import type { UserRoleFilter } from "./list/user-query-toolbar";
+import { parseUsersUrlState, serializeUsersUrlState } from "./url-state";
 
 type UserWorkspaceContextValue = {
   selectedId: string;
@@ -14,38 +16,38 @@ type UserWorkspaceContextValue = {
   setViewMode: (mode: "split" | "table") => void;
   mobileView: "list" | "detail";
   setMobileView: (view: "list" | "detail") => void;
-  currentPage: number;
   setCurrentPage: (page: number) => void;
-  pageSize: number;
   setPageSize: (size: number) => void;
-  splitLimit: number;
-  setSplitLimit: (limit: number | ((previous: number) => number)) => void;
 };
 
 const UserWorkspaceContext = createContext<UserWorkspaceContextValue | null>(null);
 
 export function UserWorkspaceProvider({
   initialSelectedId,
-  initialSearchQuery,
-  initialRoleFilter,
   children,
 }: {
   initialSelectedId: string;
-  initialSearchQuery: string;
-  initialRoleFilter: UserRoleFilter;
   children: ReactNode;
 }) {
-  const [selectedId, setSelectedId] = useState(initialSelectedId);
-  const [searchQuery, setSearchQuery] = useState(initialSearchQuery);
-  const [roleFilter, setRoleFilter] = useState(initialRoleFilter);
+  const searchParams = useSearchParams();
+  const state = parseUsersUrlState(searchParams, initialSelectedId);
+  function updateQuery(update: Partial<typeof state>) {
+    const current = new URLSearchParams(window.location.search);
+    const next = serializeUsersUrlState(current, { ...parseUsersUrlState(current, initialSelectedId), ...update });
+    window.history.replaceState(window.history.state, "", `${window.location.pathname}?${next}`);
+  }
   const [viewMode, setViewMode] = useState<"split" | "table">("split");
   const [mobileView, setMobileView] = useState<"list" | "detail">("list");
-  const [currentPage, setCurrentPage] = useState(1);
-  const [pageSize, setPageSize] = useState(20);
-  const [splitLimit, setSplitLimit] = useState(20);
 
   return (
-    <UserWorkspaceContext.Provider value={{ selectedId, setSelectedId, searchQuery, setSearchQuery, roleFilter, setRoleFilter, viewMode, setViewMode, mobileView, setMobileView, currentPage, setCurrentPage, pageSize, setPageSize, splitLimit, setSplitLimit }}>
+    <UserWorkspaceContext.Provider value={{
+      selectedId: state.selectedId, setSelectedId: (selectedId) => updateQuery({ selectedId }),
+      searchQuery: state.searchQuery, setSearchQuery: (searchQuery) => updateQuery({ searchQuery, page: 1 }),
+      roleFilter: state.roleFilter, setRoleFilter: (roleFilter) => updateQuery({ roleFilter, page: 1 }),
+      setCurrentPage: (page) => updateQuery({ page }),
+      setPageSize: (pageSize) => updateQuery({ pageSize, page: 1 }),
+      viewMode, setViewMode, mobileView, setMobileView,
+    }}>
       {children}
     </UserWorkspaceContext.Provider>
   );

@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
 import { ArrowLeft, Boxes, ChevronDown, ClipboardList, Gauge, KeyRound, LockKeyhole, MapPinned, Pencil, Plus, RefreshCcw, Save, ShieldAlert, ShieldCheck, ShoppingBasket, Store, UserRoundX, UsersRound, type LucideIcon } from "lucide-react";
 import {
   defaultPermissionsForRole,
@@ -10,7 +9,7 @@ import {
   type Role,
 } from "@/lib/permissions";
 import { AdminEmptyState, AdminNotice, AdminStatusBadge } from "../presentation";
-import { AdminPagination, AdminSidebarInfiniteFooter } from "../ui/admin-pagination";
+import { AdminPagination } from "../ui/admin-pagination";
 import { AdminRowActionMenu, IconEye, IconLock, IconPencil } from "../ui/admin-row-action-menu";
 import { UserQueryToolbar } from "./list/user-query-toolbar";
 import { UserWorkspaceProvider, useUserWorkspace } from "./user-workspace-provider";
@@ -19,7 +18,6 @@ import { UserProfileEditDialog } from "./dialogs/user-profile-edit-dialog";
 import { usePermissionEditorController } from "./actions/use-permission-editor-controller";
 import { useUserAccountActionController } from "./actions/use-user-account-action-controller";
 import { useUserProfileEditorController } from "./actions/use-user-profile-editor-controller";
-import { parseUsersUrlState, serializeUsersUrlState } from "./url-state";
 import { formatDateTime } from "@/lib/format";
 
 export type UserRow = {
@@ -38,6 +36,15 @@ export type UserRow = {
 };
 
 export type CreatedUser = Pick<UserRow, "id" | "email" | "displayName" | "role">;
+
+export type UsersPage = {
+  items: UserRow[];
+  total: number;
+  page: number;
+  pageSize: number;
+  totalPages: number;
+  hasNextPage: boolean;
+};
 
 type SessionItem = {
   id: string;
@@ -210,7 +217,7 @@ function permissionName(key: string) {
 }
 
 function UserWorkspaceContent({
-  initialUsers: usersList,
+  usersPage,
   onRefreshUsers,
   actorRole = "MANAGER",
   actorId,
@@ -218,7 +225,7 @@ function UserWorkspaceContent({
   canAssignPermissions,
   canResetPasswords,
 }: {
-  initialUsers: UserRow[];
+  usersPage: UsersPage;
   onRefreshUsers: () => Promise<void>;
   actorRole?: Role;
   actorId?: string;
@@ -226,18 +233,10 @@ function UserWorkspaceContent({
   canAssignPermissions: boolean;
   canResetPasswords: boolean;
 }) {
-  const router = useRouter();
-  const searchParams = useSearchParams();
+  const usersList = usersPage.items;
+  const pageSizeOptions = [...new Set([20, 50, 100, usersPage.pageSize])].sort((a, b) => a - b);
   const workspace = useUserWorkspace();
-  const { selectedId, setSelectedId, searchQuery, setSearchQuery, roleFilter, setRoleFilter, viewMode, setViewMode, mobileView, setMobileView, currentPage, setCurrentPage, pageSize, setPageSize, splitLimit, setSplitLimit } = workspace;
-  const urlQuery = parseUsersUrlState(searchParams, selectedId).searchQuery;
-  const lastUrlSearchRef = useRef(urlQuery);
-
-  useEffect(() => {
-    if (urlQuery === lastUrlSearchRef.current) return;
-    lastUrlSearchRef.current = urlQuery;
-    setSearchQuery(urlQuery);
-  }, [setSearchQuery, urlQuery]);
+  const { selectedId, setSelectedId, searchQuery, setSearchQuery, roleFilter, setRoleFilter, viewMode, setViewMode, mobileView, setMobileView, setCurrentPage, setPageSize } = workspace;
 
   const [sessions, setSessions] = useState<SessionItem[]>([]);
   const [audit, setAudit] = useState<AuditItem[]>([]);
@@ -249,7 +248,7 @@ function UserWorkspaceContent({
   const [confirmation, setConfirmation] = useState<{ title: string; description: string; confirmLabel: string; destructive?: boolean; onConfirm: () => Promise<void> } | null>(null);
 
   const metrics = useMemo(() => {
-    const total = usersList.length;
+    const total = usersPage.total;
     const adminManagers = usersList.filter((u) => u.role === "ADMIN" || u.role === "MANAGER").length;
     const staffPickers = usersList.filter((u) => u.role === "STAFF" || u.role === "CONTENT_CREATOR").length;
     const customOverrides = usersList.filter(
@@ -257,7 +256,7 @@ function UserWorkspaceContent({
     ).length;
 
     return { total, adminManagers, staffPickers, customOverrides };
-  }, [usersList]);
+  }, [usersList, usersPage.total]);
 
   const selectedUser = useMemo(() => {
     return usersList.find((u) => u.id === selectedId) ?? usersList[0];
@@ -305,33 +304,6 @@ function UserWorkspaceContent({
     }
   }
 
-  // Filter Master Roster
-
-  useEffect(() => {
-    const timer = window.setTimeout(() => {
-      const next = serializeUsersUrlState(searchParams, { searchQuery, roleFilter, selectedId, page: currentPage });
-      const applicationParams = new URLSearchParams(searchParams.toString());
-      applicationParams.delete("_rsc");
-      if (next.toString() !== applicationParams.toString()) window.history.replaceState(window.history.state, "", `${window.location.pathname}?${next.toString()}`);
-    }, 300);
-    return () => window.clearTimeout(timer);
-  }, [currentPage, roleFilter, router, searchParams, searchQuery, selectedId]);
-
-  useEffect(() => {
-    // Return to the first page when roster filters change.
-    setCurrentPage(1);
-    setSplitLimit(20);
-  }, [roleFilter, searchQuery, setCurrentPage, setSplitLimit]);
-
-  const filteredUsers = useMemo(() => {
-    return usersList.filter((u) => {
-      const text = `${u.displayName} ${u.email ?? ""} ${u.role}`.toLowerCase();
-      const matchesSearch = !searchQuery || text.includes(searchQuery.toLowerCase());
-      const matchesRole = roleFilter === "ALL" || u.role === roleFilter;
-      return matchesSearch && matchesRole;
-    });
-  }, [usersList, searchQuery, roleFilter]);
-
   const [activeMenuId, setActiveMenuId] = useState<string | null>(null);
 
   useEffect(() => {
@@ -343,15 +315,6 @@ function UserWorkspaceContent({
     document.addEventListener("mousedown", handleOutsideClick);
     return () => document.removeEventListener("mousedown", handleOutsideClick);
   }, [activeMenuId]);
-
-  const sidebarDisplayedUsers = useMemo(() => {
-    return filteredUsers.slice(0, splitLimit);
-  }, [filteredUsers, splitLimit]);
-
-  const paginatedUsers = useMemo(() => {
-    const start = (currentPage - 1) * pageSize;
-    return filteredUsers.slice(start, start + pageSize);
-  }, [filteredUsers, currentPage, pageSize]);
 
   const { pendingPermissions, setPendingPermissions, savingPermissions, stagePermission, savePermissionChanges } =
     usePermissionEditorController(selectedUser, refreshUsersList, setError, setMessage);
@@ -405,7 +368,7 @@ function UserWorkspaceContent({
 
       <div className="admin-user-metrics">
         <div>
-          <span>Total team</span>
+          <span>Matching team</span>
           <strong>{metrics.total}</strong>
           <small>Staff accounts</small>
         </div>
@@ -413,19 +376,19 @@ function UserWorkspaceContent({
         <div>
           <span>Privileged roles</span>
           <strong>{metrics.adminManagers}</strong>
-          <small>Admin and manager</small>
+          <small>Admin and manager on this page</small>
         </div>
 
         <div>
           <span>Operational roles</span>
           <strong>{metrics.staffPickers}</strong>
-          <small>Staff and content</small>
+          <small>Staff and content on this page</small>
         </div>
 
         <div>
           <span>Custom access</span>
           <strong>{metrics.customOverrides}</strong>
-          <small>Users with overrides</small>
+          <small>Users with overrides on this page</small>
         </div>
       </div>
 
@@ -468,9 +431,9 @@ function UserWorkspaceContent({
         /* TABLE MATRIX VIEW */
         <div className="card p-4 overflow-x-auto border border-line">
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line pb-3 mb-3">
-            <UserQueryToolbar query={searchQuery} role={roleFilter} onQueryChange={(query) => { setSearchQuery(query); setCurrentPage(1); }} onRoleChange={(role) => { setRoleFilter(role); setCurrentPage(1); }} />
+            <UserQueryToolbar query={searchQuery} role={roleFilter} onQueryChange={setSearchQuery} onRoleChange={setRoleFilter} />
 
-            <span className="text-xs muted font-semibold">Showing {filteredUsers.length} team members</span>
+            <span className="text-xs muted font-semibold">Showing {usersList.length} of {usersPage.total} team members</span>
           </div>
 
           <table className="w-full text-left text-xs border-collapse">
@@ -484,7 +447,7 @@ function UserWorkspaceContent({
               </tr>
             </thead>
             <tbody className="divide-y divide-line">
-              {paginatedUsers.map((u) => {
+              {usersList.map((u) => {
                 const grantedCount = u.customOverrides?.granted?.length ?? 0;
                 const revokedCount = u.customOverrides?.revoked?.length ?? 0;
                 const hasOverrides = grantedCount > 0 || revokedCount > 0;
@@ -592,7 +555,7 @@ function UserWorkspaceContent({
                   </tr>
                 );
               })}
-              {filteredUsers.length === 0 && (
+              {usersList.length === 0 && (
                 <tr>
                   <td colSpan={5} className="py-8 text-center muted italic">
                     No team members match search query.
@@ -603,9 +566,10 @@ function UserWorkspaceContent({
           </table>
 
           <AdminPagination
-            page={currentPage}
-            limit={pageSize}
-            total={filteredUsers.length}
+            page={usersPage.page}
+            limit={usersPage.pageSize}
+            total={usersPage.total}
+            pageSizeOptions={pageSizeOptions}
             onPageChange={setCurrentPage}
             onLimitChange={setPageSize}
             itemLabel="members"
@@ -621,25 +585,17 @@ function UserWorkspaceContent({
             <div className="flex items-center justify-between border-b border-line pb-2.5">
               <div>
                 <span className="eyebrow text-primary">TEAM ROSTER</span>
-                <h2 className="text-base font-bold text-ink">User Directory ({filteredUsers.length})</h2>
+                <h2 className="text-base font-bold text-ink">User Directory ({usersPage.total})</h2>
               </div>
             </div>
 
-            <UserQueryToolbar query={searchQuery} role={roleFilter} onQueryChange={(query) => { setSearchQuery(query); setCurrentPage(1); }} onRoleChange={(role) => { setRoleFilter(role); setCurrentPage(1); }} />
+            <UserQueryToolbar query={searchQuery} role={roleFilter} onQueryChange={setSearchQuery} onRoleChange={setRoleFilter} />
 
             {/* USER ROSTER LIST */}
             <div
               className="overflow-y-auto flex flex-col divide-y divide-line pr-1 border border-line rounded-xl flex-1"
-              onScroll={(e) => {
-                const target = e.currentTarget;
-                if (target.scrollTop + target.clientHeight >= target.scrollHeight - 40) {
-                  if (splitLimit < filteredUsers.length) {
-                    setSplitLimit((prev) => Math.min(prev + 20, filteredUsers.length));
-                  }
-                }
-              }}
             >
-              {sidebarDisplayedUsers.map((u) => {
+              {usersList.map((u) => {
                 const isSelected = u.id === selectedUser?.id;
 
                 return (
@@ -683,16 +639,19 @@ function UserWorkspaceContent({
                 );
               })}
 
-              {filteredUsers.length === 0 && (
+              {usersList.length === 0 && (
                 <p className="p-6 text-center text-xs muted italic">No users found.</p>
               )}
             </div>
 
-            <AdminSidebarInfiniteFooter
-              displayed={sidebarDisplayedUsers.length}
-              total={filteredUsers.length}
-              onLoadMore={() => setSplitLimit((prev) => Math.min(prev + 20, filteredUsers.length))}
-              itemLabel="users"
+            <AdminPagination
+              compact
+              page={usersPage.page}
+              limit={usersPage.pageSize}
+              total={usersPage.total}
+              pageSizeOptions={pageSizeOptions}
+              onPageChange={setCurrentPage}
+              onLimitChange={setPageSize}
             />
           </aside>
 
@@ -969,7 +928,7 @@ function UserWorkspaceContent({
 }
 
 export function UsersWorkspace(props: {
-  initialUsers: UserRow[];
+  usersPage: UsersPage;
   onRefreshUsers: () => Promise<void>;
   actorRole?: Role;
   actorId?: string;
@@ -977,13 +936,9 @@ export function UsersWorkspace(props: {
   canAssignPermissions: boolean;
   canResetPasswords: boolean;
 }) {
-  const searchParams = useSearchParams();
-  const urlState = parseUsersUrlState(searchParams, props.initialUsers[0]?.id ?? "");
   return (
     <UserWorkspaceProvider
-      initialSelectedId={urlState.selectedId}
-      initialSearchQuery={urlState.searchQuery}
-      initialRoleFilter={urlState.roleFilter}
+      initialSelectedId={props.usersPage.items[0]?.id ?? ""}
     >
       <UserWorkspaceContent {...props} />
     </UserWorkspaceProvider>

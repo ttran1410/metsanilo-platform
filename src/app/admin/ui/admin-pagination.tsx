@@ -171,7 +171,7 @@ export function AdminPagination({
                 onClick={() => onPageChange(num as number)}
                 className={`min-w-[1.85rem] h-[1.85rem] px-2 rounded-md font-bold text-xs transition-colors cursor-pointer ${
                   num === page
-                    ? "bg-forest text-white shadow-xs border border-forest"
+                    ? "bg-[var(--admin-primary)] text-white shadow-xs border border-[var(--admin-primary)]"
                     : "bg-surface text-ink border border-line hover:bg-surface-muted"
                 }`}
               >
