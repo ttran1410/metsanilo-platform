@@ -92,9 +92,6 @@ export async function POST(request: Request) {
     parse: async (incoming) => {
       const parsed = manualReviewSchema.safeParse(await parseJson<unknown>(incoming));
       if (!parsed.success) throw fromZodError(parsed.error, "Invalid manual review payload");
-      if (parsed.data.verifiedBuyer && (!parsed.data.orderId || !parsed.data.orderId.trim())) {
-        throw new DomainError("VALIDATION_ERROR", "Order proof is required when marking as Verified Buyer.", 422);
-      }
       return parsed.data;
     },
     run: async (input, { database, context }) =>

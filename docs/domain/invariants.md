@@ -179,10 +179,15 @@ new order without choosing a customer adopts the order's customer. Linking and
 editing change only the review and never copy review contact data onto a
 customer profile.
 
-Buyer verification follows one rule in both workflows. A verified review with an
-order is `DIGITAL_ORDER`. A verified review without an order keeps an earlier
-`HISTORICAL_MATCH` or `STAFF_MANUAL` basis for the same customer and otherwise
-becomes `STAFF_MANUAL`. An unverified review is `UNVERIFIED`. Removing an order
+Buyer verification follows one rule in manual creation, editing, moderation, and
+linking. Marking a review as a verified buyer requires a linked order or customer
+as evidence; otherwise the command returns `VALIDATION_ERROR` with the field error
+`verifiedBuyer: EVIDENCE_REQUIRED` and changes nothing. A verified review with an
+order is `DIGITAL_ORDER`. A verified review with a customer but no order keeps an
+earlier `HISTORICAL_MATCH` or `STAFF_MANUAL` basis for the same customer and
+otherwise becomes `STAFF_MANUAL`. An unverified review is `UNVERIFIED`, including
+after moderation turns verification off. A review verified without any link before
+this rule keeps that state through unrelated changes. Removing an order
 removes its fulfillment date. A review edit that also changes publication
 identity commits the identity, consent, moderation status, content, association,
 audits, and rating rollup in one transaction; any rejection leaves all of them

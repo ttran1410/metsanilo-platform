@@ -252,7 +252,6 @@ describe("Review Engine & Social Proof Trust System", () => {
       isAnonymous: true,
       rating: 5,
       originalText: "Kiitos marjoista WhatsAppin kautta!",
-      verifiedBuyer: true,
       acknowledgementSource: "WHATSAPP",
       publicationConsentNote: "Reviewer requested anonymous publication in WhatsApp.",
       actor: "staff@test.fi",
@@ -263,8 +262,8 @@ describe("Review Engine & Social Proof Trust System", () => {
     expect(imported.publicationAcknowledgement).toBe(true);
     expect(imported.acknowledgementSource).toBe("WHATSAPP");
     expect(imported.publicNameConsentNote).toBe("Reviewer requested anonymous publication in WhatsApp.");
-    expect(imported.verifiedBuyer).toBe(true);
-    expect(imported.verificationType).toBe("STAFF_MANUAL");
+    expect(imported.verifiedBuyer).toBe(false);
+    expect(imported.verificationType).toBe("UNVERIFIED");
   });
 
   it("supports FACEBOOK and custom channel sources for manual review import and consent confirmation", async () => {
@@ -272,7 +271,6 @@ describe("Review Engine & Social Proof Trust System", () => {
       displayName: "Facebook User",
       rating: 5,
       originalText: "Ihanaa marjasatoa, tilattiin Facebookin kautta!",
-      verifiedBuyer: true,
       acknowledgementSource: "FACEBOOK",
       actor: "staff@test.fi",
     });
@@ -483,7 +481,7 @@ describe("Review Engine & Social Proof Trust System", () => {
     expect(audit?.action).toBe("review.publication_identity_changed");
   });
 
-  it("supports manual linking of review to customer/order via linkReviewToCustomerOrOrder", async () => {
+  it("refuses to verify a buyer through linking without an order or customer", async () => {
     const rev = await createPublicReview(database, {
       displayName: "Liisa K.",
       rating: 5,
@@ -493,14 +491,12 @@ describe("Review Engine & Social Proof Trust System", () => {
       locale: "fi",
     });
 
-    const updated = await linkReviewToCustomerOrOrder(database, {
+    await expect(linkReviewToCustomerOrOrder(database, {
       reviewId: rev.id,
       verifiedBuyer: true,
       actor: "admin@test.fi",
-    });
-
-    expect(updated.verifiedBuyer).toBe(true);
-    expect(updated.verificationType).toBe("STAFF_MANUAL");
+    })).rejects.toMatchObject({ code: "VALIDATION_ERROR", fieldErrors: { verifiedBuyer: "EVIDENCE_REQUIRED" } });
+    expect(await database.query.reviews.findFirst({ where: eq(reviews.id, rev.id) })).toMatchObject({ verifiedBuyer: false, verificationType: "UNVERIFIED" });
   });
 
   it("rejects unresolved or ineligible review links and never enriches anonymized customers", async () => {
@@ -793,6 +789,40 @@ describe("Review Engine & Social Proof Trust System", () => {
     expect(await database.select().from(auditEntries)).toEqual([]);
   });
 
+  it("requires a linked order or customer for verified buyers in every command and resets the type when unverified", async () => {
+    const timestamp = new Date().toISOString();
+    await database.insert(customers).values({ id: "cust-e", shopId: "shop-main", name: "Customer E", email: "e@test.fi", createdAt: timestamp, updatedAt: timestamp });
+    const base = { shopId: "shop-main", displayName: "E.", rating: 5, originalText: "Hyvää marjaa", status: "APPROVED" as const, publicationAcknowledgement: true, createdAt: timestamp, updatedAt: timestamp };
+    await database.insert(reviews).values([
+      { ...base, id: "rev-none" },
+      { ...base, id: "rev-cust", customerId: "cust-e" },
+      { ...base, id: "rev-order-verified", customerId: "cust-e", verifiedBuyer: true, verificationType: "DIGITAL_ORDER" as const },
+      { ...base, id: "rev-legacy", verifiedBuyer: true, verificationType: "STAFF_MANUAL" as const },
+    ]);
+    const actor = "admin@test.fi";
+    const state = async (id: string) => {
+      const row = (await database.query.reviews.findFirst({ where: eq(reviews.id, id) }))!;
+      return [row.verifiedBuyer, row.verificationType];
+    };
+    const evidenceRequired = { code: "VALIDATION_ERROR", fieldErrors: { verifiedBuyer: "EVIDENCE_REQUIRED" } };
+
+    await expect(createManualReview(database, { displayName: "No proof", rating: 5, originalText: "Ei todistetta ostosta", verifiedBuyer: true, actor })).rejects.toMatchObject(evidenceRequired);
+    await expect(updateFullReview(database, { id: "rev-none", verifiedBuyer: true, actor })).rejects.toMatchObject(evidenceRequired);
+    await expect(moderateReview(database, { id: "rev-none", verifiedBuyer: true, actor })).rejects.toMatchObject(evidenceRequired);
+    expect(await state("rev-none")).toEqual([false, "UNVERIFIED"]);
+    expect(await database.select().from(auditEntries)).toEqual([]);
+
+    await moderateReview(database, { id: "rev-cust", verifiedBuyer: true, actor });
+    expect(await state("rev-cust")).toEqual([true, "STAFF_MANUAL"]);
+    await moderateReview(database, { id: "rev-order-verified", verifiedBuyer: false, actor });
+    expect(await state("rev-order-verified")).toEqual([false, "UNVERIFIED"]);
+
+    // A review verified without any link before this rule keeps its state through unrelated changes.
+    await updateFullReview(database, { id: "rev-legacy", displayText: "Muokattu", actor });
+    await moderateReview(database, { id: "rev-legacy", status: "HIDDEN", actor });
+    expect(await state("rev-legacy")).toEqual([true, "STAFF_MANUAL"]);
+  });
+
   it("keeps verification consistent with the order and blocks association changes on pending orders", async () => {
     const timestamp = new Date().toISOString();
     await database.insert(products).values({ id: "prod-v", shopId: "shop-main", code: "VADELMA", slug: "vadelma", nameFi: "Vadelma", nameEn: "Raspberry", availableFrom: "2026-01-01", availableThrough: "2026-12-31", active: true });
@@ -886,14 +916,12 @@ describe("Review Engine & Social Proof Trust System", () => {
       displayName: "Matti M.",
       rating: 5,
       displayText: "Hienot marjat!",
-      verifiedBuyer: true,
       actor: "admin@test.fi",
     });
 
     expect(updated.displayName).toBe("Matti M.");
     expect(updated.rating).toBe(5);
     expect(updated.displayText).toBe("Hienot marjat!");
-    expect(updated.verifiedBuyer).toBe(true);
 
     // 2. Delete Review
     const deleteRes = await deleteReview(database, {
