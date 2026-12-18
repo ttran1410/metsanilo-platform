@@ -139,7 +139,7 @@ export async function DELETE(request: Request) {
 
 export async function PATCH(request: Request) {
   return executeAdminRoute(request, {
-    permissions: ["reviews.moderate", "reviews.write"],
+    permissions: ["reviews.moderate", "reviews.feature"],
     parse: async (incoming) => parseJson<Record<string, unknown>>(incoming),
     run: async (payload, { database, context }) => {
       const actionContext = { actor: context.actor, shop: { id: context.shop.shopId } };
@@ -160,6 +160,16 @@ export async function PATCH(request: Request) {
       const parsed = commandSchema.safeParse(payload);
       if (!parsed.success) throw fromZodError(parsed.error, "Invalid review moderation payload");
 
+      // Authorize every operation in the command before any branch mutates: featuring needs
+      // reviews.feature, and everything else (identity, linking, replies, confirmation, status,
+      // display text, verification) needs reviews.moderate. A pure feature toggle needs only reviews.feature.
+      const featureFields = new Set(["id", "featured", "featuredUntil"]);
+      const changesFeature = parsed.data.featured !== undefined || parsed.data.featuredUntil !== undefined;
+      if (changesFeature) await authenticateAdmin(request, "reviews.feature");
+      if (!changesFeature || Object.entries(parsed.data).some(([field, value]) => value !== undefined && !featureFields.has(field))) {
+        await authenticateAdmin(request, "reviews.moderate");
+      }
+
       if (parsed.data.action === "publication_identity") {
         return updateAdminReviewPublicationIdentity(database, actionContext, {
           id: parsed.data.id,
@@ -169,8 +179,6 @@ export async function PATCH(request: Request) {
           consentNote: parsed.data.consentNote ?? "",
         });
       }
-
-      await authenticateAdmin(request, "reviews.moderate");
 
       if (parsed.data.action === "link_identity" || (parsed.data.orderId !== undefined || parsed.data.customerId !== undefined)) {
         return linkAdminReviewIdentity(database, actionContext, {
