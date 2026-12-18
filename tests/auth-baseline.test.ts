@@ -409,6 +409,39 @@ describe("Better Auth baseline", () => {
     expect(await database.query.users.findFirst({ where: eq(users.id, "immutable-email") })).toMatchObject({ email: credentials.email });
   });
 
+  it("rejects invalid trimmed names through the profile API and saves padded valid names consistently", async () => {
+    const credentials = await provision("profile-name-admin");
+    const signedIn = await signIn(credentials.email, credentials.password);
+    await provision("profile-name-staff", "shop-main", true, "STAFF");
+    const { PATCH } = await import("@/app/api/admin/users/[id]/route");
+    const updateName = (displayName: string, cookie = signedIn.cookie) => PATCH(new Request("http://localhost:3000/api/admin/users/profile-name-staff", {
+      method: "PATCH",
+      headers: { "content-type": "application/json", cookie },
+      body: JSON.stringify({ action: "update", displayName }),
+    }), { params: Promise.resolve({ id: "profile-name-staff" }) });
+
+    for (const name of ["  ", " A ", "X".repeat(121)]) {
+      const response = await updateName(name);
+      expect(response.status).toBe(422);
+      expect(await response.json()).toMatchObject({ code: "VALIDATION_ERROR", correlationId: expect.any(String) });
+    }
+    expect(await database.query.users.findFirst({ where: eq(users.id, "profile-name-staff") })).toMatchObject({ displayName: "profile-name-staff" });
+    expect(await database.query.authUsers.findFirst({ where: eq(authUsers.id, "profile-name-staff") })).toMatchObject({ name: "profile-name-staff" });
+    expect(await database.select().from(auditEntries)).toHaveLength(0);
+    expect((await updateName("Valid Name", "")).status).toBe(401);
+
+    for (const name of ["Li", "X".repeat(120)]) {
+      expect((await updateName(`  ${name}  `)).status).toBe(200);
+      expect(await database.query.users.findFirst({ where: eq(users.id, "profile-name-staff") })).toMatchObject({ displayName: name });
+      expect(await database.query.authUsers.findFirst({ where: eq(authUsers.id, "profile-name-staff") })).toMatchObject({ name });
+    }
+
+    await database.run(sql`CREATE TRIGGER reject_profile_name_audit BEFORE INSERT ON audit_entries WHEN NEW.action = 'user.profile_updated' BEGIN SELECT RAISE(ABORT, 'audit unavailable'); END`);
+    expect((await updateName("Failed Update")).status).toBe(500);
+    expect(await database.query.users.findFirst({ where: eq(users.id, "profile-name-staff") })).toMatchObject({ displayName: "X".repeat(120) });
+    expect(await database.query.authUsers.findFirst({ where: eq(authUsers.id, "profile-name-staff") })).toMatchObject({ name: "X".repeat(120) });
+  });
+
   it("revokes an existing session when the profile editor changes a user's role", async () => {
     const adminCredentials = await provision("profile-role-admin");
     const managerCredentials = await provision("profile-role-manager", "shop-main", true, "MANAGER");

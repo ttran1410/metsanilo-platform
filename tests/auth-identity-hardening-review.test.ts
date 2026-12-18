@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { and, eq } from "drizzle-orm";
 import { migrate } from "drizzle-orm/libsql/migrator";
 import { createDatabase, type Database } from "@/db/client";
-import { auditEntries, authUsers, shops, userPermissions } from "@/db/schema";
+import { auditEntries, authUsers, shops, userPermissions, users } from "@/db/schema";
 import { createUser, executeAdminUserCommand, updateUserPermission, updateUserProfileAndRole } from "@/domain/admin-user-actions";
 
 const SHOP_ID = "shop-main";
@@ -106,6 +106,32 @@ describe("Identity & Access Review Hardening Tests", () => {
 
     expect(audits.some((a) => a.action === "user.profile_updated")).toBe(true);
     expect(audits.some((a) => a.action === "user.role_updated")).toBe(true);
+  });
+
+  it("validates trimmed profile names before changing either profile or role", async () => {
+    const context = {
+      actor: { id: "admin-1", role: "ADMIN" as const, shopId: SHOP_ID },
+      shop: { id: SHOP_ID },
+    };
+    const user = await createUser(database, context, {
+      email: "profile-name@example.test", displayName: "Initial Name", role: "STAFF", password: "ValidPassword123!",
+    });
+    const auditsBefore = await database.select().from(auditEntries);
+
+    for (const displayName of ["  ", " A ", "X".repeat(121)]) {
+      await expect(executeAdminUserCommand(database, context, {
+        action: "update", userId: user.id, displayName, role: "MANAGER",
+      })).rejects.toMatchObject({ code: "VALIDATION_ERROR", status: 422 });
+      expect(await database.query.users.findFirst({ where: eq(users.id, user.id) })).toMatchObject({ displayName: "Initial Name", role: "STAFF" });
+      expect(await database.query.authUsers.findFirst({ where: eq(authUsers.id, user.id) })).toMatchObject({ name: "Initial Name" });
+      expect(await database.select().from(auditEntries)).toEqual(auditsBefore);
+    }
+
+    for (const name of ["Li", "X".repeat(120)]) {
+      const updated = await updateUserProfileAndRole(database, context, { userId: user.id, displayName: `  ${name}  ` });
+      expect(updated).toMatchObject({ displayName: name, role: "STAFF" });
+      expect(await database.query.authUsers.findFirst({ where: eq(authUsers.id, user.id) })).toMatchObject({ name });
+    }
   });
 
   it("updateUserPermission performs Idempotent No-Op when requested permission already matches effective/explicit grant", async () => {
