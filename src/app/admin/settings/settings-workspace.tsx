@@ -182,7 +182,7 @@ function ImageDropzone({
   );
 }
 
-export function OperationsSettings({ canManageSettings, canReadFulfillment, canManageFulfillment, canManageSources, canManageMedia, canManageTheme }: { canManageSettings: boolean; canReadFulfillment: boolean; canManageFulfillment: boolean; canManageSources: boolean; canManageMedia: boolean; canManageTheme: boolean }) {
+export function OperationsSettings({ canManageSettings, canReadFulfillment, canManageFulfillment, canReadSources, canManageSources, canManageMedia, canManageTheme }: { canManageSettings: boolean; canReadFulfillment: boolean; canManageFulfillment: boolean; canReadSources: boolean; canManageSources: boolean; canManageMedia: boolean; canManageTheme: boolean }) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const [activeSection, setActiveSection] = useState<Section>(() => parseSettingsUrlState(searchParams));
@@ -257,7 +257,7 @@ export function OperationsSettings({ canManageSettings, canReadFulfillment, canM
         setShopData(data);
         setShopDirty(false);
       }, setLoadErrors),
-      loadSettingsData("channels", async () => {
+      canReadSources && loadSettingsData("channels", async () => {
         const data = await getAdminOrderSources();
         if (!data) throw new Error("Order channels could not be loaded.");
         return data;
@@ -947,8 +947,11 @@ export function OperationsSettings({ canManageSettings, canReadFulfillment, canM
             </div>
 
             {loadError("channels")}
+            {!canReadSources && (
+              <AdminNotice tone="warning">You do not have permission to view order channels.</AdminNotice>
+            )}
 
-            <div className="flex flex-col gap-3">
+            {canReadSources && <div className="flex flex-col gap-3">
               {sources.map((source) => {
                 const isCoreChannel = ["WEBSITE", "MANUAL", "HISTORICAL"].includes(source.key);
 
@@ -993,9 +996,9 @@ export function OperationsSettings({ canManageSettings, canReadFulfillment, canM
                   </form>
                 );
               })}
-            </div>
+            </div>}
 
-            {canManageSources && (
+            {canReadSources && canManageSources && (
               <form className="rounded-xl border border-dashed border-line p-4 flex flex-col gap-3 mt-2" onSubmit={(e) => void addSource(e)}>
                 <h4 className="font-bold text-xs text-ink uppercase tracking-wider"><Plus aria-hidden="true" /> Add custom order channel</h4>
                 <div className="grid gap-2 md:grid-cols-4">
