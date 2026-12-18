@@ -22,20 +22,31 @@ const customer = { id: "customer-1", name: "Aino", mobile: null, matchStatus: "A
 
 describe("customer list query path", () => {
   it("forwards only the list parameters the API understands", () => {
-    const params = new URLSearchParams({ q: "aino", filter: "vip", sort: "spend_desc", page: "2", limit: "50", selected: "customer-9", view: "table" });
+    const params = new URLSearchParams({ q: "aino", filter: "vip", sort: "spend_desc", page: "2", limit: "50", customer: "customer-9", view: "table" });
     expect(customerListPath(params)).toBe("/api/admin/customers?q=aino&filter=vip&sort=spend_desc&page=2&limit=50");
-    expect(customerListPath(new URLSearchParams())).toBe("/api/admin/customers?");
+  });
+
+  it("always sends the page size so the server and workspace agree on page boundaries", () => {
+    expect(customerListPath(new URLSearchParams())).toBe("/api/admin/customers?limit=20");
+    expect(customerListPath(new URLSearchParams("page=1&limit=7&filter=nope&sort=bad"))).toBe("/api/admin/customers?limit=20");
   });
 });
 
 describe("customer list response shapes", () => {
-  it("accepts a bare array and a paged object, dropping an invalid summary", () => {
-    expect(readCustomerListData([customer])).toEqual({ items: [customer] });
-    expect(readCustomerListData({ items: [customer], summary: { totalCustomers: 1, vipCount: 0, totalLitres: 2.5, consentCount: 1 } })).toEqual({
-      items: [customer],
-      summary: { totalCustomers: 1, vipCount: 0, totalLitres: 2.5, consentCount: 1 },
+  it("accepts a bare array as a single page holding every row", () => {
+    expect(readCustomerListData([customer])).toEqual({ items: [customer], total: 1, page: 1, limit: 1, totalPages: 1, summary: undefined });
+    expect(readCustomerListData([])).toEqual({ items: [], total: 0, page: 1, limit: 1, totalPages: 1, summary: undefined });
+  });
+
+  it("keeps the server's paging metadata and drops an invalid summary", () => {
+    const summary = { totalCustomers: 45, vipCount: 3, conflictCount: 2, totalLitres: 2.5, consentCount: 1 };
+    expect(readCustomerListData({ items: [customer], total: 45, page: 2, limit: 20, totalPages: 3, summary })).toEqual({
+      items: [customer], total: 45, page: 2, limit: 20, totalPages: 3, summary,
     });
-    expect(readCustomerListData({ items: [customer], summary: { totalCustomers: "1" } })).toEqual({ items: [customer], summary: undefined });
+    expect(readCustomerListData({ items: [customer], total: 45, limit: 20, summary: { totalCustomers: "1" } })).toEqual({
+      items: [customer], total: 45, page: 1, limit: 20, totalPages: 3, summary: undefined,
+    });
+    expect(readCustomerListData({ items: [customer], summary: { totalCustomers: 1, vipCount: 0, totalLitres: 2.5, consentCount: 1 } })).toMatchObject({ summary: undefined });
   });
 
   it("rejects responses without customer rows", () => {
@@ -86,7 +97,7 @@ describe("customer list query loading", () => {
 
     await expect(fetchCustomerList("/api/admin/customers?")).resolves.toEqual({
       ok: true,
-      data: { items: [], summary: undefined },
+      data: { items: [], total: 0, page: 1, limit: 1, totalPages: 1, summary: undefined },
       correlationId: undefined,
     });
   });
@@ -107,7 +118,7 @@ describe("customer list query loading", () => {
 
     await loadCustomerList(options);
     expect(onError).toHaveBeenCalledTimes(1);
-    expect(onSuccess).toHaveBeenCalledWith({ items: [customer], summary: undefined });
+    expect(onSuccess).toHaveBeenCalledWith({ items: [customer], total: 1, page: 1, limit: 1, totalPages: 1, summary: undefined });
   });
 
   it("ignores aborted requests and stale responses", async () => {

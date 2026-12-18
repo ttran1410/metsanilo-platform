@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type Dispatch, type SetStateAction } from "react";
 import { useSearchParams } from "next/navigation";
 import { AdminLoadingState, AdminNotice } from "../../presentation";
 import { CustomersWorkspace } from "../customers-workspace";
@@ -9,12 +9,29 @@ import { customerListPath, loadCustomerList, type CustomerListData } from "./cus
 type CustomerLoaderState = {
   status: "loading" | "ready" | "error";
   data: CustomerListData | null;
+  /** The request path `data` answers. It lags behind the URL while a new page loads. */
+  loadedPath: string | null;
   error?: string;
 };
 
+function loadPage(path: string, setState: Dispatch<SetStateAction<CustomerLoaderState>>, signal?: AbortSignal) {
+  return loadCustomerList({
+    path,
+    signal,
+    isCurrentRequest: () => !signal?.aborted,
+    onSuccess: (data) => setState({ status: "ready", data, loadedPath: path }),
+    onError: (message) => setState((current) => ({ ...current, status: "error", error: message })),
+  });
+}
+
+/**
+ * Fetches the customer page the URL describes and refetches whenever that
+ * query changes. The workspace renders the page as-is; a failed refetch keeps
+ * the last loaded page on screen with a warning.
+ */
 export function CustomerQueryLoader({ canEdit, canWriteConsent, canResolveIdentity, canAnonymize, canRetention }: { canEdit: boolean; canWriteConsent?: boolean; canResolveIdentity: boolean; canAnonymize: boolean; canRetention: boolean }) {
   const searchParams = useSearchParams();
-  const [state, setState] = useState<CustomerLoaderState>({ status: "loading", data: null });
+  const [state, setState] = useState<CustomerLoaderState>({ status: "loading", data: null, loadedPath: null });
   const [attempt, setAttempt] = useState(0);
   const path = customerListPath(searchParams);
 
@@ -22,20 +39,20 @@ export function CustomerQueryLoader({ canEdit, canWriteConsent, canResolveIdenti
     const controller = new AbortController();
     queueMicrotask(() => {
       if (controller.signal.aborted) return;
-      setState((current) => ({ status: "loading", data: current.data }));
-      void loadCustomerList({
-        path,
-        signal: controller.signal,
-        isCurrentRequest: () => !controller.signal.aborted,
-        onSuccess: (data) => setState({ status: "ready", data }),
-        onError: (message) => setState((current) => ({ status: "error", data: current.data, error: message })),
-      });
+      setState((current) => ({ ...current, status: "loading" }));
+      void loadPage(path, setState, controller.signal);
     });
     return () => controller.abort();
   }, [path, attempt]);
 
   function retry() {
     setAttempt((version) => version + 1);
+  }
+
+  // Refetches the current page after a mutation. Resolves once the result is
+  // in state, so callers can act on the refreshed list.
+  async function reloadList() {
+    await loadPage(path, setState);
   }
 
   if (!state.data) {
@@ -62,7 +79,16 @@ export function CustomerQueryLoader({ canEdit, canWriteConsent, canResolveIdenti
           </AdminNotice>
         </section>
       )}
-      <CustomersWorkspace initialCustomers={state.data} canEdit={canEdit} canWriteConsent={canWriteConsent} canResolveIdentity={canResolveIdentity} canAnonymize={canAnonymize} canRetention={canRetention} />
+      <CustomersWorkspace
+        initialCustomers={state.data}
+        listQueryPath={state.loadedPath ?? undefined}
+        onReloadList={reloadList}
+        canEdit={canEdit}
+        canWriteConsent={canWriteConsent}
+        canResolveIdentity={canResolveIdentity}
+        canAnonymize={canAnonymize}
+        canRetention={canRetention}
+      />
     </>
   );
 }

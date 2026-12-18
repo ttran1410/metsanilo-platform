@@ -1,4 +1,5 @@
 import type { CustomerRow } from "../types/customer-row";
+import { parseCustomersUrlState } from "../url-state";
 import {
   fetchAdminQuery,
   formatAdminQueryError,
@@ -7,15 +8,23 @@ import {
   type AdminQueryResult,
 } from "../../shared/admin-query-result";
 
+/** Shop-wide counts, independent of the current search, filter, and page. */
 export type CustomerListSummary = {
   totalCustomers: number;
   vipCount: number;
+  conflictCount: number;
   totalLitres: number;
   consentCount: number;
 };
 
+/** One server page of the customer list plus the metadata that describes it. */
 export type CustomerListData = {
   items: CustomerRow[];
+  /** Customers matching the search and filter across every page. */
+  total: number;
+  page: number;
+  limit: number;
+  totalPages: number;
   summary?: CustomerListSummary;
 };
 
@@ -23,34 +32,51 @@ export type CustomerListQueryResult = AdminQueryResult<CustomerListData>;
 
 const CUSTOMER_LIST_SCOPE = "customers-list";
 const CUSTOMER_LIST_FALLBACK_MESSAGE = "Could not load customers";
-const FORWARDED_LIST_PARAMS = ["q", "filter", "sort", "page", "limit"] as const;
 
-export function customerListPath(searchParams: { get(key: string): string | null }) {
+/**
+ * Builds the API request for the list query the URL describes. Values are
+ * normalized the same way the workspace reads them, and the page size is
+ * always sent so the server and the workspace agree on page boundaries.
+ */
+export function customerListPath(searchParams: URLSearchParams | { toString(): string }) {
+  const state = parseCustomersUrlState(new URLSearchParams(searchParams.toString()));
   const params = new URLSearchParams();
-  for (const key of FORWARDED_LIST_PARAMS) {
-    const value = searchParams.get(key);
-    if (value) params.set(key, value);
-  }
+  if (state.searchQuery) params.set("q", state.searchQuery);
+  if (state.filterChip !== "all") params.set("filter", state.filterChip);
+  if (state.sortMode !== "recent") params.set("sort", state.sortMode);
+  if (state.page > 1) params.set("page", String(state.page));
+  params.set("limit", String(state.limit));
   return `/api/admin/customers?${params.toString()}`;
 }
 
 export function isCustomerListSummary(value: unknown): value is CustomerListSummary {
   if (!value || typeof value !== "object") return false;
   const summary = value as Record<string, unknown>;
-  return ["totalCustomers", "vipCount", "totalLitres", "consentCount"].every(
+  return ["totalCustomers", "vipCount", "conflictCount", "totalLitres", "consentCount"].every(
     (key) => typeof summary[key] === "number" && Number.isFinite(summary[key]),
   );
 }
 
+function readCount(value: unknown, fallback: number) {
+  return typeof value === "number" && Number.isInteger(value) && value >= 0 ? value : fallback;
+}
+
 export function readCustomerListData(data: unknown): CustomerListData | null {
-  if (Array.isArray(data)) return { items: data as CustomerRow[] };
-  if (!data || typeof data !== "object") return null;
+  const record: Record<string, unknown> | null = Array.isArray(data)
+    ? { items: data }
+    : data && typeof data === "object" ? (data as Record<string, unknown>) : null;
+  if (!record || !Array.isArray(record.items)) return null;
 
-  const record = data as Record<string, unknown>;
-  if (!Array.isArray(record.items)) return null;
-
+  // A bare array (legacy shape) is the whole result: one page holding every row.
+  const items = record.items as CustomerRow[];
+  const limit = Math.max(1, readCount(record.limit, items.length));
+  const total = readCount(record.total, items.length);
   return {
-    items: record.items as CustomerRow[],
+    items,
+    total,
+    page: Math.max(1, readCount(record.page, 1)),
+    limit,
+    totalPages: Math.max(1, readCount(record.totalPages, Math.ceil(total / limit))),
     summary: isCustomerListSummary(record.summary) ? record.summary : undefined,
   };
 }
