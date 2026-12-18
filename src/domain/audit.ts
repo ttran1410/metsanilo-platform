@@ -1,6 +1,7 @@
-import { and, count, desc, eq, gte, inArray, notInArray, sql, type SQL } from "drizzle-orm";
+import { and, count, desc, eq, gte, inArray, notInArray, or, sql, type SQL } from "drizzle-orm";
 import type { Database } from "@/db/client";
 import { auditEntries, customers, orders, products, users } from "@/db/schema";
+import { normalizeEmail } from "@/lib/email";
 import { env } from "@/lib/env";
 import type { AuditCategory, AuditDateRange, AuditSeverity } from "./audit-query";
 
@@ -327,23 +328,27 @@ export async function listAuditEntries(
   // Load lookup rows only for the entities on this page.
   const idsOfType = (type: string) => [...new Set(paginated.filter((entry) => entry.entityType.toLowerCase() === type).map((entry) => entry.entityId))];
   const userIds = [...new Set([...paginated.map((entry) => entry.actor), ...idsOfType("user")])];
+  // Writers record the actor as a user ID or as the user's email; resolve both against current users.
+  const actorEmails = [...new Set(paginated.map((entry) => entry.actor).filter((actor) => actor.includes("@")).map(normalizeEmail))];
   const orderIds = idsOfType("order");
   const customerIds = idsOfType("customer");
   const productIds = idsOfType("product");
   const [pageUsers, pageOrders, pageCustomers, pageProducts] = await Promise.all([
-    userIds.length ? database.select().from(users).where(and(eq(users.shopId, shopId), inArray(users.id, userIds))) : [],
+    userIds.length ? database.select().from(users).where(and(eq(users.shopId, shopId), or(inArray(users.id, userIds), actorEmails.length ? inArray(sql`lower(${users.email})`, actorEmails) : undefined))) : [],
     orderIds.length ? database.select({ id: orders.id, publicReference: orders.publicReference }).from(orders).where(and(eq(orders.shopId, shopId), inArray(orders.id, orderIds))) : [],
     customerIds.length ? database.select({ id: customers.id, name: customers.name, email: customers.email }).from(customers).where(and(eq(customers.shopId, shopId), inArray(customers.id, customerIds))) : [],
     productIds.length ? database.select({ id: products.id, nameFi: products.nameFi }).from(products).where(and(eq(products.shopId, shopId), inArray(products.id, productIds))) : [],
   ]);
 
   const userMap = new Map(pageUsers.map((u) => [u.id, u]));
+  const usersByEmail = new Map(pageUsers.flatMap((u) => (u.email ? [[normalizeEmail(u.email), u] as const] : [])));
+  const findActorUser = (actor: string) => userMap.get(actor) ?? (actor.includes("@") ? usersByEmail.get(normalizeEmail(actor)) : undefined);
   const orderMap = new Map(pageOrders.map((o) => [o.id, o.publicReference]));
   const customerMap = new Map(pageCustomers.map((c) => [c.id, c]));
   const productMap = new Map(pageProducts.map((p) => [p.id, p.nameFi]));
 
   const formatted: FormattedAuditItem[] = paginated.map((entry) => {
-    const matchedUser = userMap.get(entry.actor);
+    const matchedUser = findActorUser(entry.actor);
     const actionMeta = formatAuditActionTitle(entry.action);
     const actorInfo = formatAuditActor(entry.actor, matchedUser);
     const targetInfo = resolveAuditTargetLabel(
