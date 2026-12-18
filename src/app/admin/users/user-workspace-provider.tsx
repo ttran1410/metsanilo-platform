@@ -34,7 +34,8 @@ export function UserWorkspaceProvider({
   function updateQuery(update: Partial<typeof state>) {
     const current = new URLSearchParams(window.location.search);
     const next = serializeUsersUrlState(current, { ...parseUsersUrlState(current, initialSelectedId), ...update });
-    window.history.replaceState(window.history.state, "", `${window.location.pathname}?${next}`);
+    // Pass null: Next skips syncing useSearchParams when the state already carries its internal marker.
+    window.history.replaceState(null, "", `${window.location.pathname}?${next}`);
   }
   const [viewMode, setViewMode] = useState<"split" | "table">("split");
   const [mobileView, setMobileView] = useState<"list" | "detail">("list");
