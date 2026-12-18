@@ -17,6 +17,13 @@ export const CLOSED_ORDER_STATUSES = [
   "REFUNDED",
 ] as const satisfies readonly OrderStatus[];
 
+/** Statuses that end an order by cancellation (staff, customer, or a declined order). */
+export const CANCELLED_ORDER_STATUSES = ["CUSTOMER_DECLINED", "CANCELLED", "CANCELLED_BY_CUSTOMER"] as const satisfies readonly OrderStatus[];
+
+export function isCancelledOrderStatus(status: string): boolean {
+  return (CANCELLED_ORDER_STATUSES as readonly string[]).includes(status);
+}
+
 export function isClosedOrderStatus(status: string): boolean {
   return (CLOSED_ORDER_STATUSES as readonly string[]).includes(status);
 }
