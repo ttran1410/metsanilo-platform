@@ -147,6 +147,28 @@ describe("Security & Audit Engine", () => {
     expect(await getAuditMetrics(database)).toEqual({ highRisk: 1, sensitiveEdits: 0, opsActions: 6, failedLogins: 0, total7Days: 7 });
   });
 
+  it("resolves ID and email actors to current shop users while keeping the recorded actor", async () => {
+    await database.insert(shops).values({
+      id: "shop-other", slug: "other", nameFi: "Muu", nameEn: "Other", timezone: "Europe/Helsinki", active: true,
+      pickupNameFi: "Nouto", pickupNameEn: "Pickup", pickupAddress: "Katu 2", pickupInstructionsFi: "Ohje", pickupInstructionsEn: "Instruction", pickupTime: "20:00",
+    });
+    await database.insert(users).values({ id: "usr_outsider", shopId: "shop-other", email: "outsider@metsanilo.fi", displayName: "Other Shop", role: "ADMIN", active: true, createdAt: new Date().toISOString() });
+    const actors = ["usr_admin", "Admin@Metsanilo.fi", "gone@metsanilo.fi", "system", "outsider@metsanilo.fi"];
+    await database.insert(auditEntries).values(actors.map((actor, index) => ({
+      id: `aud_actor_${index}`, shopId: "shop-main", actor, action: "product.updated", entityType: "product", entityId: "prd_1", detailsJson: "{}",
+      createdAt: new Date(Date.now() - index * 1000).toISOString(),
+    })));
+
+    const { items } = await listAuditEntries(database, { limit: 10 });
+    const byActor = new Map(items.map((item) => [item.actor, item]));
+    for (const actor of ["usr_admin", "Admin@Metsanilo.fi"]) {
+      expect(byActor.get(actor)).toMatchObject({ actor, actorDisplayName: "Juho Metsä", actorEmail: "admin@metsanilo.fi", actorInfo: { name: "Juho Metsä", type: "STAFF" } });
+    }
+    expect(byActor.get("gone@metsanilo.fi")).toMatchObject({ actorDisplayName: "gone@metsanilo.fi", actorEmail: undefined, actorInfo: { name: "gone", type: "STAFF" } });
+    expect(byActor.get("system")).toMatchObject({ actorDisplayName: "system", actorInfo: { name: "System / Webhook", type: "SYSTEM" } });
+    expect(byActor.get("outsider@metsanilo.fi")).toMatchObject({ actorDisplayName: "outsider@metsanilo.fi", actorEmail: undefined });
+  });
+
   it("classifies audit category correctly", () => {
     expect(getAuditCategory("order")).toBe("ORDERS");
     expect(getAuditCategory("user")).toBe("USERS");
