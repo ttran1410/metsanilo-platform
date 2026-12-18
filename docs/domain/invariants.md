@@ -91,6 +91,10 @@ The admin notifications inbox tracks read-state actions per notification, applie
 
 Only `ADMIN` may create a user with role `ADMIN` or `MANAGER`, or change another user's role to either privileged role. Delegated `shop_users.manage` access permits assigning `STAFF` and `CONTENT_CREATOR` within the existing target hierarchy; it does not grant authority to assign privileged roles. The same domain guard applies to creation and both role-update commands, regardless of UI controls.
 
+Creation and permission resets derive defaults from the role without storing inherited grant rows. Permission edits store only deviations from the current role; restoring a default removes its override, including legacy aliases. A role change preserves deliberate overrides and removes inherited rows only when a shop/user-scoped creation or reset audit proves the same timestamp, role default, and granted value. A matching explicit permission audit takes precedence over default evidence.
+
+Rows without conclusive provenance block either role-update command with `409 PERMISSION_REVIEW_REQUIRED`. Its `detail` contains `fromRole` and the uncertain rows (`id`, `permission`, `granted`, `updatedAt`). Only ADMIN may retry with that exact `permissionReview` snapshot to authorize retaining them. A changed snapshot requires fresh review. Alternatively, cancel and remove/reset overrides before retrying. The role-change transaction records the confirmed snapshot and removed inherited permissions, changes the role, and revokes sessions together; an audit failure rolls everything back. This is lazy reconciliation during role changes, with no blanket historical-row backfill or schema migration.
+
 Evidence: `src/domain/order-input.ts`, `src/domain/orders.ts`, `src/domain/order-transitions.ts`, `src/domain/availability-resolver.ts`, `src/domain/availability.ts`, `src/domain/capacity.ts`, `src/domain/customers.ts`, `src/domain/reviews.ts`, `src/domain/access.ts`, `src/lib/permissions.ts`, `src/db/schema.ts`, and matching tests.
 
 ### Customer profile defaults and order identity

@@ -547,23 +547,83 @@ describe("Better Auth baseline", () => {
     expect((await update("role", "CONTENT_CREATOR")).status).toBe(200);
   });
 
-  it("revokes an existing session when the profile editor changes a user's role", async () => {
+  it.each(["role", "update"])("requires fresh ADMIN review of ambiguous legacy overrides through %s", async (action) => {
+    const admin = await provision("review-admin");
+    const delegate = await provision("review-delegate", "shop-main", true, "MANAGER");
+    const target = await provision("review-target", "shop-main", true, "STAFF");
+    const adminSession = await signIn(admin.email, admin.password);
+    const delegateSession = await signIn(delegate.email, delegate.password);
+    const targetSession = await signIn(target.email, target.password);
+    const row = { id: "uncertain", userId: "review-target", shopId: "shop-main", permission: "cms.publish", granted: true, updatedAt: "2026-01-01T00:00:00.000Z" };
+    await database.insert(userPermissions).values(row);
+    await database.insert(auditEntries).values({ id: "foreign-evidence", shopId: "shop-other", actor: "admin", action: "user.created", entityType: "user", entityId: row.userId, detailsJson: JSON.stringify({ role: "MANAGER" }), createdAt: row.updatedAt });
+    const { PATCH } = await import("@/app/api/admin/users/[id]/route");
+    const update = (cookie: string, permissionReview?: unknown, id = row.userId) => PATCH(new Request(`http://localhost:3000/api/admin/users/${id}`, {
+      method: "PATCH", headers: { "content-type": "application/json", cookie },
+      body: JSON.stringify({ action, role: "CONTENT_CREATOR", permissionReview }),
+    }), { params: Promise.resolve({ id }) });
+    expect((await update("", undefined)).status).toBe(401);
+    expect((await update(adminSession.cookie, { rows: [] })).status).toBe(422);
+    const required = await update(adminSession.cookie);
+    expect(required.status).toBe(409);
+    const body = await required.json();
+    expect(body).toMatchObject({ code: "PERMISSION_REVIEW_REQUIRED", correlationId: expect.any(String), detail: { fromRole: "STAFF", rows: [{ id: row.id, permission: row.permission }] } });
+    expect((await update(delegateSession.cookie, body.detail)).status).toBe(409);
+    expect(await database.query.users.findFirst({ where: eq(users.id, row.userId) })).toMatchObject({ role: "STAFF" });
+    expect(await database.select().from(auditEntries).where(eq(auditEntries.shopId, "shop-main"))).toHaveLength(0);
+    await expect(currentUser(database, new Request("http://localhost/admin", { headers: { cookie: targetSession.cookie } }))).resolves.toMatchObject({ id: row.userId });
+
+    await database.update(userPermissions).set({ updatedAt: "2026-02-01T00:00:00.000Z" }).where(eq(userPermissions.id, row.id));
+    const stale = await update(adminSession.cookie, body.detail);
+    expect(stale.status).toBe(409);
+    const fresh = (await stale.json()).detail;
+    expect(fresh.rows[0].updatedAt).toBe("2026-02-01T00:00:00.000Z");
+    expect((await update(adminSession.cookie, fresh)).status).toBe(200);
+    expect(await database.query.users.findFirst({ where: eq(users.id, row.userId) })).toMatchObject({ role: "CONTENT_CREATOR" });
+    await expect(currentUser(database, new Request("http://localhost/admin", { headers: { cookie: targetSession.cookie } }))).rejects.toMatchObject({ code: "UNAUTHORIZED" });
+    const again = await signIn(target.email, target.password);
+    const actor = await currentUser(database, new Request("http://localhost/admin", { headers: { cookie: again.cookie } }));
+    expect(await hasUserPermission(database, actor, "cms.publish")).toBe(true);
+    const next = await PATCH(new Request("http://localhost/api/admin/users/review-target", {
+      method: "PATCH", headers: { "content-type": "application/json", cookie: adminSession.cookie }, body: JSON.stringify({ action, role: "STAFF" }),
+    }), { params: Promise.resolve({ id: row.userId }) });
+    expect(next.status).toBe(200);
+    expect(await hasUserPermission(database, { ...actor, role: "STAFF" }, "cms.publish")).toBe(true);
+  });
+
+  it("creates a manager then demotes and reauthenticates without inherited privileges", async () => {
     const adminCredentials = await provision("profile-role-admin");
-    const managerCredentials = await provision("profile-role-manager", "shop-main", true, "MANAGER");
     const adminSession = await signIn(adminCredentials.email, adminCredentials.password);
-    const managerSession = await signIn(managerCredentials.email, managerCredentials.password);
+    const { POST } = await import("@/app/api/admin/users/route");
+    const created = await POST(new Request("http://localhost:3000/api/admin/users", {
+      method: "POST", headers: { "content-type": "application/json", cookie: adminSession.cookie },
+      body: JSON.stringify({ email: "demoted-manager@example.test", displayName: "Manager User", role: "MANAGER", password: "InitialPassword123!" }),
+    }));
+    expect(created.status).toBe(201);
+    const manager = (await created.json()).data;
+    const temporarySession = await signIn(manager.email, "InitialPassword123!");
+    expect((await changePassword(new Request("http://localhost:3000/api/auth/change-password", {
+      method: "POST", headers: { "content-type": "application/json", cookie: temporarySession.cookie },
+      body: JSON.stringify({ currentPassword: "InitialPassword123!", newPassword: "PermanentPassword123!" }),
+    }))).status).toBe(200);
+    const managerSession = await signIn(manager.email, "PermanentPassword123!");
     const { PATCH } = await import("@/app/api/admin/users/[id]/route");
 
-    const response = await PATCH(new Request("http://localhost:3000/api/admin/users/profile-role-manager", {
+    const response = await PATCH(new Request(`http://localhost:3000/api/admin/users/${manager.id}`, {
       method: "PATCH",
       headers: { "content-type": "application/json", cookie: adminSession.cookie },
       body: JSON.stringify({ action: "update", displayName: "Staff User", role: "STAFF" }),
-    }), { params: Promise.resolve({ id: "profile-role-manager" }) });
+    }), { params: Promise.resolve({ id: manager.id }) });
 
     expect(response.status).toBe(200);
-    expect(await database.query.users.findFirst({ where: eq(users.id, "profile-role-manager") })).toMatchObject({ role: "STAFF", displayName: "Staff User" });
+    expect(await database.query.users.findFirst({ where: eq(users.id, manager.id) })).toMatchObject({ role: "STAFF", displayName: "Staff User" });
     await expect(currentUser(database, new Request("http://localhost:3000/manager", { headers: { cookie: managerSession.cookie } }))).rejects.toMatchObject({ code: "UNAUTHORIZED" });
-    expect(await database.select().from(authSessions).where(eq(authSessions.userId, "profile-role-manager"))).toHaveLength(0);
+    expect(await database.select().from(authSessions).where(eq(authSessions.userId, manager.id))).toHaveLength(0);
+    const signedInAgain = await signIn(manager.email, "PermanentPassword123!");
+    const actor = await currentUser(database, new Request("http://localhost/admin", { headers: { cookie: signedInAgain.cookie } }));
+    expect(await hasUserPermission(database, actor, "shop_users.manage")).toBe(false);
+    const { GET } = await import("@/app/api/admin/users/route");
+    expect((await GET(new Request("http://localhost/api/admin/users", { headers: { cookie: signedInAgain.cookie } }))).status).toBe(403);
   });
 
   it("provisions the application and Better Auth identities atomically", async () => {

@@ -52,6 +52,48 @@ describe("Users workspace query results", () => {
     expect([...container.querySelectorAll("button")].filter((button) => ["Add", "Remove"].includes(button.textContent ?? ""))).toHaveLength(0);
   });
 
+  it.each(["ADMIN", "MANAGER"] as const)("shows legacy review to %s and requires fresh ADMIN confirmation when rows change", async (actorRole) => {
+    let attempts = 0;
+    const submitted: unknown[] = [];
+    const snapshot = (updatedAt: string) => ({ fromRole: "STAFF", rows: [{ id: "legacy", permission: "cms.publish", granted: true, updatedAt }] });
+    vi.mocked(fetch).mockImplementation(async (_path, init) => {
+      if (init?.method !== "PATCH") return new Response(JSON.stringify({ data: { sessions: [], audit: [] } }));
+      submitted.push(JSON.parse(String(init.body)));
+      attempts++;
+      return attempts < 3 ? new Response(JSON.stringify({ code: "PERMISSION_REVIEW_REQUIRED", detail: snapshot(attempts === 1 ? "old" : "new") }), { status: 409 }) : new Response(JSON.stringify({ data: {} }));
+    });
+    await act(async () => root.render(createElement(UsersWorkspace, {
+      usersPage: page([user("member", "Legacy Member")]), actorRole, actorId: "actor",
+      canManageUsers: true, canAssignPermissions: true, canResetPasswords: false, onRefreshUsers: async () => {},
+    })));
+    await act(async () => [...container.querySelectorAll("button")].find((button) => button.textContent?.includes("Edit profile and role"))!.click());
+    const role = container.querySelector<HTMLSelectElement>('select[name="role"]')!;
+    role.value = "CONTENT_CREATOR";
+    await act(async () => role.dispatchEvent(new Event("change", { bubbles: true })));
+    const submit = () => act(async () => { role.form!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })); });
+    await submit();
+    expect(container.textContent).toContain("cms.publish: Granted");
+    if (actorRole === "MANAGER") {
+      expect(container.querySelector('[name="confirmPermissions"]')).toBeNull();
+      expect([...container.querySelectorAll("button")].find((button) => button.textContent === "Save profile")?.disabled).toBe(true);
+      return;
+    }
+    let checkbox = container.querySelector<HTMLInputElement>('[name="confirmPermissions"]')!;
+    expect(checkbox.required).toBe(true);
+    checkbox.checked = true;
+    await submit();
+    checkbox = container.querySelector<HTMLInputElement>('[name="confirmPermissions"]')!;
+    expect(checkbox.checked).toBe(false);
+    checkbox.checked = true;
+    await submit();
+    expect(submitted).toEqual([
+      { action: "update", displayName: "Legacy Member", role: "CONTENT_CREATOR" },
+      { action: "update", displayName: "Legacy Member", role: "CONTENT_CREATOR", permissionReview: snapshot("old") },
+      { action: "update", displayName: "Legacy Member", role: "CONTENT_CREATOR", permissionReview: snapshot("new") },
+    ]);
+    expect(container.querySelector('input[name="displayName"]')).toBeNull();
+  });
+
   it("accepts successive roster results without closing an open profile editor", async () => {
     const props = { canManageUsers: true, canAssignPermissions: false, canResetPasswords: false, onRefreshUsers: async () => {} };
     await act(async () => root.render(createElement(UsersWorkspace, { ...props, usersPage: page([user("alpha", "Alpha Member")]) })));

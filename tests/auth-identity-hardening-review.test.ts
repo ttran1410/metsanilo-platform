@@ -2,11 +2,12 @@ import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { migrate } from "drizzle-orm/libsql/migrator";
 import { createDatabase, type Database } from "@/db/client";
 import { auditEntries, authUsers, shops, userPermissions, users } from "@/db/schema";
 import { createUser, executeAdminUserCommand, updateUserPermission, updateUserProfileAndRole } from "@/domain/admin-user-actions";
+import { hasUserPermission } from "@/domain/access";
 
 const SHOP_ID = "shop-main";
 const migrationsFolder = join(process.cwd(), "drizzle");
@@ -40,6 +41,53 @@ describe("Identity & Access Review Hardening Tests", () => {
     for (const directory of testDirectories) {
       rmSync(directory, { recursive: true, force: true });
     }
+  });
+
+  it("derives role defaults without persisting grants that survive demotion or reset", async () => {
+    const context = { actor: { id: "admin", role: "ADMIN" as const, shopId: SHOP_ID, displayName: "Admin" }, shop: { id: SHOP_ID } };
+    const user = await createUser(database, context, { email: "demote@example.test", displayName: "Manager", role: "MANAGER", password: "ValidPassword123!" });
+    expect(await database.select().from(userPermissions)).toHaveLength(0);
+    await updateUserPermission(database, context, { userId: user.id, permission: "orders.read", granted: false });
+    await updateUserPermission(database, context, { userId: user.id, permission: "orders.read", granted: true });
+    expect(await database.select().from(userPermissions)).toHaveLength(0);
+    await updateUserPermission(database, context, { userId: user.id, permission: "orders.delete", granted: true });
+    const demoted = await updateUserProfileAndRole(database, context, { userId: user.id, role: "STAFF" });
+    expect(await hasUserPermission(database, demoted, "shop_users.manage")).toBe(false);
+    expect(await hasUserPermission(database, demoted, "orders.delete")).toBe(true);
+    await database.insert(userPermissions).values({ id: "legacy-alias-deny", shopId: SHOP_ID, userId: user.id, permission: "catalog.product.delete_unreferenced", granted: false, updatedAt: user.createdAt });
+    expect(await hasUserPermission(database, demoted, "catalog.product.delete")).toBe(false);
+    await updateUserPermission(database, context, { userId: user.id, permission: "catalog.product.delete", granted: true });
+    expect(await hasUserPermission(database, demoted, "catalog.product.delete")).toBe(true);
+    await executeAdminUserCommand(database, context, { action: "reset_permissions", userId: user.id });
+    expect(await database.select().from(userPermissions)).toHaveLength(0);
+    expect(await hasUserPermission(database, demoted, "orders.read")).toBe(true);
+    expect(await hasUserPermission(database, demoted, "orders.delete")).toBe(false);
+  });
+
+  it.each(["user.created", "user.permissions_reset_to_default"])("reconciles inherited rows proven by %s while preserving deliberate overrides atomically", async (action) => {
+    const context = { actor: { id: "admin", role: "ADMIN" as const, shopId: SHOP_ID, displayName: "Admin" }, shop: { id: SHOP_ID } };
+    const user = await createUser(database, context, { email: "legacy@example.test", displayName: "Legacy Manager", role: "MANAGER", password: "ValidPassword123!" });
+    const timestamp = "2026-01-01T00:00:00.000Z";
+    await database.insert(userPermissions).values([
+      { id: "inherited", shopId: SHOP_ID, userId: user.id, permission: "shop_users.manage", granted: true, updatedAt: timestamp },
+      { id: "deliberate-default", shopId: SHOP_ID, userId: user.id, permission: "cms.publish", granted: true, updatedAt: timestamp },
+      { id: "deliberate-revoke", shopId: SHOP_ID, userId: user.id, permission: "orders.read", granted: false, updatedAt: timestamp },
+    ]);
+    await database.insert(auditEntries).values([
+      { id: "inherited-audit", shopId: SHOP_ID, actor: "admin", action, entityType: "user", entityId: user.id, detailsJson: JSON.stringify({ role: "MANAGER" }), createdAt: timestamp },
+      { id: "deliberate-audit", shopId: SHOP_ID, actor: "admin", action: "user.permission_granted", entityType: "user", entityId: user.id, detailsJson: JSON.stringify({ permission: "cms.publish" }), createdAt: timestamp },
+      { id: "revoke-audit", shopId: SHOP_ID, actor: "admin", action: "user.permission_revoked", entityType: "user", entityId: user.id, detailsJson: JSON.stringify({ permission: "orders.read" }), createdAt: timestamp },
+    ]);
+    await database.run(sql`CREATE TRIGGER reject_role_audit BEFORE INSERT ON audit_entries WHEN NEW.action = 'user.role_updated' BEGIN SELECT RAISE(ABORT, 'audit unavailable'); END`);
+    await expect(updateUserProfileAndRole(database, context, { userId: user.id, role: "STAFF" })).rejects.toThrow();
+    expect(await database.select().from(userPermissions)).toHaveLength(3);
+    expect(await database.query.users.findFirst({ where: eq(users.id, user.id) })).toMatchObject({ role: "MANAGER" });
+    await database.run(sql`DROP TRIGGER reject_role_audit`);
+    const demoted = await updateUserProfileAndRole(database, context, { userId: user.id, role: "STAFF" });
+    expect(await hasUserPermission(database, demoted, "shop_users.manage")).toBe(false);
+    expect(await hasUserPermission(database, demoted, "cms.publish")).toBe(true);
+    expect(await hasUserPermission(database, demoted, "orders.read")).toBe(false);
+    expect((await database.select().from(userPermissions)).map((row) => row.id).sort()).toEqual(["deliberate-default", "deliberate-revoke"]);
   });
 
   it("createUser fails with CONFLICT 409 when authUsers already has the email", async () => {

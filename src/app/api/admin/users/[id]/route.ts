@@ -15,6 +15,10 @@ const commandSchema = z.object({
     )
     .optional(),
   role: z.enum(["ADMIN", "MANAGER", "STAFF", "CONTENT_CREATOR"]).optional(),
+  permissionReview: z.object({
+    fromRole: z.enum(["ADMIN", "MANAGER", "STAFF", "CONTENT_CREATOR"]),
+    rows: z.array(z.object({ id: z.string(), permission: z.string(), granted: z.boolean(), updatedAt: z.string() })),
+  }).optional(),
   active: z.boolean().optional(),
 });
 
@@ -49,12 +53,12 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
 
       if (input.action === "update") {
         if (input.email !== undefined) throw new DomainError("FORBIDDEN", "Email address cannot be changed from User & Permissions", 403);
-        return executeAdminUserCommand(database, actionContext, { action: "update", userId: id, displayName: input.displayName, role: input.role });
+        return executeAdminUserCommand(database, actionContext, { action: "update", userId: id, displayName: input.displayName, role: input.role, permissionReview: input.permissionReview });
       }
 
       if (input.action === "role") {
         if (!input.role) throw new DomainError("VALIDATION_ERROR", "Role is required", 422);
-        return executeAdminUserCommand(database, actionContext, { action: "role", userId: id, role: input.role });
+        return executeAdminUserCommand(database, actionContext, { action: "role", userId: id, role: input.role, permissionReview: input.permissionReview });
       }
 
       if (input.action === "active") {
