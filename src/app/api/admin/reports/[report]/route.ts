@@ -1,5 +1,10 @@
-import { DomainError } from "@/domain/errors";
+import { z } from "zod";
+import { DomainError, fromZodError } from "@/domain/errors";
+import { ORDER_STATUSES } from "@/domain/order-transitions";
 import { getReport, reportCsv, type ReportKey } from "@/domain/reports";
+import { isSupportedCalendarDate } from "@/lib/calendar-date";
+import { env } from "@/lib/env";
+import { todayInTimezone } from "@/lib/format";
 import { failure, success } from "../../../response";
 import { executeAdmin } from "../../module";
 
@@ -12,8 +17,29 @@ const permissions = {
   customers: "reports.customers.read",
 } as const;
 
-function validDate(value: string | null, fallback: string) {
-  return value && /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : fallback;
+// An empty parameter means "not supplied": the workspace sends filters only when set, and "All" options are empty strings.
+const optional = <T extends z.ZodType>(schema: T) => z.preprocess((value) => (value === "" ? undefined : value), schema.optional());
+const calendarDate = z.string().refine(isSupportedCalendarDate, "Must be a valid calendar date (YYYY-MM-DD)");
+
+const reportQuerySchema = z.object({
+  from: optional(calendarDate),
+  to: optional(calendarDate),
+  productId: optional(z.string().max(120)),
+  method: optional(z.enum(["PICKUP", "DELIVERY"])),
+  source: optional(z.string().max(40).regex(/^[A-Z0-9_]+$/, "Must be an order source key")),
+  outcome: optional(z.enum(ORDER_STATUSES)),
+  groupBy: optional(z.enum(["day", "week", "month"])),
+  format: optional(z.enum(["csv"])),
+});
+
+/** Missing dates default to today in the shop's business timezone; supplied values must be valid. */
+function parseReportQuery(request: Request) {
+  const parsed = reportQuerySchema.safeParse(Object.fromEntries(new URL(request.url).searchParams));
+  if (!parsed.success) throw fromZodError(parsed.error, "Invalid report query");
+  const today = todayInTimezone(env().SHOP_TIMEZONE);
+  const { from = today, to = today, groupBy = "day", format, ...filters } = parsed.data;
+  if (from > to) throw new DomainError("VALIDATION_ERROR", "Report start date cannot be after end date", 422, { to: "Must be on or after the start date" });
+  return { filters: { from, to, groupBy, ...filters }, format };
 }
 
 function previousPeriod(from: string, to: string) {
@@ -32,21 +58,9 @@ export async function GET(request: Request, context: { params: Promise<{ report:
     const report = rawReport as ReportKey;
     const result = await executeAdmin(request, {
       permission: permissions[report],
-      parse: async () => new URL(request.url).searchParams,
-      run: async (params, { database }) => {
-        const today = new Date().toISOString().slice(0, 10);
-        const from = validDate(params.get("from"), today);
-        const to = validDate(params.get("to"), today);
-        if (from > to) throw new DomainError("VALIDATION_ERROR", "Report start date cannot be after end date", 422);
-        const reportFilters = {
-          from,
-          to,
-          productId: params.get("productId") || undefined,
-          method: (params.get("method") as "PICKUP" | "DELIVERY" | null) ?? undefined,
-          source: params.get("source") || undefined,
-          outcome: params.get("outcome") || undefined,
-          groupBy: (params.get("groupBy") as "day" | "week" | "month" | null) ?? "day",
-        };
+      parse: async () => parseReportQuery(request),
+      run: async ({ filters: reportFilters, format }, { database }) => {
+        const { from, to } = reportFilters;
         const data = await getReport(database, reportFilters);
         const previous = previousPeriod(from, to);
         const previousData = await getReport(database, { ...reportFilters, ...previous });
@@ -58,7 +72,7 @@ export async function GET(request: Request, context: { params: Promise<{ report:
           fulfilledOrders: previousData.sales.fulfilledOrders,
           capacityUtilizationPercent: previousData.capacity.utilizationPercent,
         };
-        if (params.get("format") === "csv") {
+        if (format === "csv") {
           return new Response(reportCsv(data, report), {
             headers: {
               "content-type": "text/csv; charset=utf-8",

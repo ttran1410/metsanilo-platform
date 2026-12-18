@@ -3,11 +3,14 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { migrate } from "drizzle-orm/libsql/migrator";
-import { createDatabaseConnection, type Database } from "@/db/client";
+import { createDatabaseConnection, resetDatabaseForTests, type Database } from "@/db/client";
 import { customers, orders, packages, products, shops } from "@/db/schema";
 import { getReport, reportCsv } from "@/domain/reports";
 import { ORDER_STATUSES } from "@/domain/order-transitions";
 import { resetEnvForTests } from "@/lib/env";
+import { todayInTimezone } from "@/lib/format";
+import { GET as getReportRoute } from "@/app/api/admin/reports/[report]/route";
+import { provisionAuthenticatedTestUser } from "./auth-fixture";
 
 const directory = mkdtempSync(join(tmpdir(), "metsanilo-reports-"));
 let database: Database;
@@ -18,6 +21,7 @@ beforeEach(async () => {
   process.env.TURSO_DATABASE_URL = url;
   process.env.SHOP_ID = "shop-main";
   resetEnvForTests();
+  resetDatabaseForTests();
   const connection = createDatabaseConnection(url);
   database = connection.database;
   closeDatabase = connection.close;
@@ -36,6 +40,52 @@ function order(id: string, values: Partial<typeof orders.$inferInsert> = {}): ty
 }
 
 const period = { from: "2026-08-01", to: "2026-08-07" };
+
+describe("report query validation", () => {
+  let cookie: string;
+  beforeEach(async () => {
+    const session = await provisionAuthenticatedTestUser(database, { id: "admin", shopId: "shop-main", role: "ADMIN", email: "admin@example.com", password: "Disposable-test-password-402!" });
+    cookie = session.headers.get("cookie")!;
+  });
+
+  function get(query: string, report = "sales") {
+    return getReportRoute(new Request(`http://localhost/api/admin/reports/${report}?${query}`, { headers: { cookie } }), { params: Promise.resolve({ report }) });
+  }
+
+  it.each([
+    ["from=invalid&to=2026-08-07", "from"],
+    ["from=2026-99-99&to=2026-99-99", "from"],
+    ["from=2026-02-29&to=2026-03-01", "from"],
+    ["from=2026-08-01&to=2026-08-32", "to"],
+    ["from=2026-08-01&to=2026-08-07&method=COURIER", "method"],
+    ["from=2026-08-01&to=2026-08-07&groupBy=year", "groupBy"],
+    ["from=2026-08-01&to=2026-08-07&source=website;drop", "source"],
+    ["from=2026-08-01&to=2026-08-07&outcome=LOST", "outcome"],
+    ["from=2026-08-01&to=2026-08-07&format=xlsx", "format"],
+    ["from=2026-08-07&to=2026-08-01", "to"],
+  ])("rejects %s with a 422 field error on %s", async (query, field) => {
+    const response = await get(query);
+    expect(response.status).toBe(422);
+    const body = await response.json();
+    expect(body).toMatchObject({ code: "VALIDATION_ERROR", correlationId: expect.any(String) });
+    expect(body.fieldErrors).toHaveProperty(field);
+  });
+
+  it("accepts a leap day and supported filters, and compares against the preceding period", async () => {
+    const response = await get("from=2028-02-28&to=2028-02-29&method=PICKUP&source=WEBSITE&outcome=PICKED_UP&groupBy=week&productId=");
+    expect(response.status).toBe(200);
+    const { data } = await response.json();
+    expect(data.meta).toMatchObject({ from: "2028-02-28", to: "2028-02-29", groupBy: "week" });
+    expect(data.comparison).toMatchObject({ from: "2028-02-26", to: "2028-02-27" });
+  });
+
+  it("defaults missing dates to today in the shop timezone", async () => {
+    const response = await get("");
+    expect(response.status).toBe(200);
+    const today = todayInTimezone("Europe/Helsinki");
+    expect((await response.json()).data.meta).toMatchObject({ from: today, to: today, groupBy: "day" });
+  });
+});
 
 describe("customer health report", () => {
   async function customer(id: string) {
