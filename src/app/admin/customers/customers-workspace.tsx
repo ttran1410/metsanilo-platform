@@ -19,7 +19,8 @@ import { useCustomerProfileQuery } from "./detail/use-customer-profile-query";
 import { parseCustomersUrlState, serializeCustomersUrlState } from "./url-state";
 import { useCustomerContactActionController } from "./actions/use-customer-contact-action-controller";
 import { useCustomerRecordActionController } from "./actions/use-customer-record-action-controller";
-import { getAdminQuery, invalidateAdminQuery } from "../shared/query-cache";
+import { isAbortError } from "../shared/admin-query-result";
+import { customerListPath, fetchCustomerList, formatCustomerListError } from "./list/customer-list-query";
 import type { CustomerRow } from "./types/customer-row";
 export type { CustomerRow } from "./types/customer-row";
 
@@ -135,24 +136,21 @@ function CustomerWorkspaceContent({
   const profileQuery = useCustomerProfileQuery({ onSelect: setSelectedId, onShowDetail: () => setMobileView("detail"), onError: setError, onProfileLoaded: (loadedProfile) => setEditingNoteText(loadedProfile.customer.notes ?? "") });
   const { profile, setProfile, loadingProfile, loadProfile } = profileQuery;
 
-  // Reload customer list & current profile
+  // Reload customer list & current profile. A failed refresh keeps the last
+  // loaded list and tells the operator it may be stale.
   async function refreshList(currentIdToSelect?: string) {
-    invalidateAdminQuery("customers-list");
     try {
-      const params = new URLSearchParams();
-      for (const key of ["q", "filter", "sort", "page", "limit"]) {
-        const value = searchParams.get(key);
-        if (value) params.set(key, value);
+      const result = await fetchCustomerList(customerListPath(searchParams));
+      if (!result.ok) {
+        setError(`${formatCustomerListError(result)} Showing the last loaded customers.`);
+        return;
       }
-      const data = await getAdminQuery<CustomerRow[] | { items: CustomerRow[] }>(`/api/admin/customers?${params.toString()}`, "customers-list");
-      if (data) {
-        const list = Array.isArray(data) ? data : data.items;
-        setCustomersList(list);
-        const targetId = currentIdToSelect ?? selectedId;
-        if (targetId) await loadProfile(targetId);
-      }
+      setCustomersList(result.data.items);
+      const targetId = currentIdToSelect ?? selectedId;
+      if (targetId) await loadProfile(targetId);
     } catch (error) {
-      if (!(error instanceof DOMException && error.name === "AbortError")) { /* refresh is best effort */ }
+      if (isAbortError(error)) return;
+      setError("Could not refresh customers. Check your connection and try again. Showing the last loaded customers.");
     }
   }
 
