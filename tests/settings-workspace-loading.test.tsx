@@ -12,6 +12,7 @@ const noPermissions = {
   canManageSettings: false,
   canReadFulfillment: false,
   canManageFulfillment: false,
+  canReadSources: false,
   canManageSources: false,
   canManageMedia: false,
   canManageTheme: false,
@@ -54,5 +55,15 @@ describe("Settings workspace loading", () => {
     root = createRoot(container);
     await mount({ canReadFulfillment: true });
     expect(requested).toContain("/api/admin/fulfillment-locations");
+  });
+
+  it("requests order channels only with source read permission", async () => {
+    await mount({ canManageSources: true });
+    expect(requested).not.toContain("/api/admin/order-sources");
+
+    await act(async () => root.unmount());
+    root = createRoot(container);
+    await mount({ canReadSources: true });
+    expect(requested).toContain("/api/admin/order-sources");
   });
 });

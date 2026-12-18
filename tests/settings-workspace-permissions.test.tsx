@@ -15,6 +15,7 @@ const noPermissions = {
   canManageSettings: false,
   canReadFulfillment: false,
   canManageFulfillment: false,
+  canReadSources: false,
   canManageSources: false,
   canManageMedia: false,
   canManageTheme: false,
@@ -53,11 +54,16 @@ describe("Settings workspace permissions", () => {
     expect(manageWithoutRead).toContain("You do not have permission to view fulfilment locations.");
   });
 
-  it("uses source permission instead of general settings permission", () => {
-    const sourceManager = renderSettings("channels", { canManageSources: true });
-    const generalSettingsManager = renderSettings("channels", { canManageSettings: true });
+  it("uses source permissions instead of general settings permission", () => {
+    const sourceManager = renderSettings("channels", { canReadSources: true, canManageSources: true });
+    const sourceReader = renderSettings("channels", { canReadSources: true, canManageSettings: true });
+    const manageWithoutRead = renderSettings("channels", { canManageSources: true });
 
     expect(sourceManager).toContain("Add custom order channel");
-    expect(generalSettingsManager).not.toContain("Add custom order channel");
+    expect(sourceManager).not.toContain("permission to view order channels");
+    expect(sourceReader).not.toContain("Add custom order channel");
+    expect(sourceReader).not.toContain("permission to view order channels");
+    expect(manageWithoutRead).not.toContain("Add custom order channel");
+    expect(manageWithoutRead).toContain("You do not have permission to view order channels.");
   });
 });
