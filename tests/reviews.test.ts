@@ -770,6 +770,29 @@ describe("Review Engine & Social Proof Trust System", () => {
     resetDatabaseForTests();
   });
 
+  it("refuses every review mutation for another shop's review and leaves it unchanged", async () => {
+    const timestamp = new Date().toISOString();
+    await database.insert(shops).values({ id: "shop-other", slug: "other", nameFi: "Toinen", nameEn: "Other", timezone: "Europe/Helsinki", active: true, pickupNameFi: "Nouto", pickupNameEn: "Pickup", pickupAddress: "Katu 2", pickupInstructionsFi: "Ohje", pickupInstructionsEn: "Instruction", pickupTime: "20:00" });
+    await database.insert(reviews).values({ id: "rev-other", shopId: "shop-other", displayName: "Other", rating: 3, originalText: "Toisen kaupan arvio", status: "PENDING", publicationAcknowledgement: true, createdAt: timestamp, updatedAt: timestamp });
+    const before = await database.query.reviews.findFirst({ where: eq(reviews.id, "rev-other") });
+    const actor = "admin@test.fi";
+
+    const mutations: Array<() => Promise<unknown>> = [
+      () => moderateReview(database, { id: "rev-other", status: "APPROVED", featured: true, actor }),
+      () => bulkModerateReviews(database, { ids: ["rev-other"], status: "HIDDEN", actor }),
+      () => replyToReview(database, { id: "rev-other", replyText: "Kiitos", actor }),
+      () => confirmManualReview(database, { id: "rev-other", source: "PHONE", actor }),
+      () => updateFullReview(database, { id: "rev-other", displayText: "Muokattu", actor }),
+      () => updateReviewPublicationIdentity(database, { id: "rev-other", isAnonymous: true, consentSource: "PHONE", consentNote: "Asked by phone", actor }),
+      () => linkReviewToCustomerOrOrder(database, { reviewId: "rev-other", verifiedBuyer: false, actor }),
+      () => deleteReview(database, { id: "rev-other", actor }),
+    ];
+    for (const mutate of mutations) await expect(mutate()).rejects.toMatchObject({ code: "NOT_FOUND" });
+
+    expect(await database.query.reviews.findFirst({ where: eq(reviews.id, "rev-other") })).toEqual(before);
+    expect(await database.select().from(auditEntries)).toEqual([]);
+  });
+
   it("keeps verification consistent with the order and blocks association changes on pending orders", async () => {
     const timestamp = new Date().toISOString();
     await database.insert(products).values({ id: "prod-v", shopId: "shop-main", code: "VADELMA", slug: "vadelma", nameFi: "Vadelma", nameEn: "Raspberry", availableFrom: "2026-01-01", availableThrough: "2026-12-31", active: true });
