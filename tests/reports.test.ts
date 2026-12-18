@@ -8,7 +8,7 @@ import { availability, customers, orderPayments, orders, packages, products, sho
 import { getReport, reportCsv } from "@/domain/reports";
 import { ORDER_STATUSES } from "@/domain/order-transitions";
 import { resetEnvForTests } from "@/lib/env";
-import { todayInTimezone } from "@/lib/format";
+import { formatDateInTimezone, todayInTimezone } from "@/lib/format";
 import { GET as getReportRoute } from "@/app/api/admin/reports/[report]/route";
 import { provisionAuthenticatedTestUser } from "./auth-fixture";
 
@@ -84,6 +84,22 @@ describe("report query validation", () => {
     expect(response.status).toBe(200);
     const today = todayInTimezone("Europe/Helsinki");
     expect((await response.json()).data.meta).toMatchObject({ from: today, to: today, groupBy: "day" });
+  });
+});
+
+describe("payment event dates", () => {
+  it.each([
+    // 22:30 UTC is already the next day in Helsinki summer time (UTC+3).
+    ["2026-08-01T22:30:00.000Z", "02/08/2026", "01/08/2026"],
+    // The last night of summer time: 21:30 UTC is 00:30 in Helsinki.
+    ["2026-10-24T21:30:00.000Z", "25/10/2026", "24/10/2026"],
+    // After summer time ends (UTC+2), 21:30 UTC is 23:30, still the same day.
+    ["2026-10-25T21:30:00.000Z", "25/10/2026", "25/10/2026"],
+    // Summer time starts on 29 March: 22:00 UTC is 01:00 the next day.
+    ["2026-03-29T22:00:00.000Z", "30/03/2026", "29/03/2026"],
+  ])("shows %s as %s in the report timezone, whatever the viewer's timezone", (recordedAt, helsinki, utc) => {
+    expect(formatDateInTimezone(recordedAt, "Europe/Helsinki")).toBe(helsinki);
+    expect(formatDateInTimezone(recordedAt, "UTC")).toBe(utc);
   });
 });
 
