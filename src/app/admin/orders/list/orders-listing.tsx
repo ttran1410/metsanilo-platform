@@ -134,7 +134,7 @@ export function OrdersListing({
   const [rows, setRows] = useState<AdminOrder[]>(initialOrders ?? []);
   const [loading, setLoading] = useState(loadInitialFromApi);
   const [view, setView] = useState<OrdersView>(resolvedView);
-  const [archiveScope, setArchiveScope] = useState<ArchiveScope>(resolvedView === "ARCHIVED" ? "ARCHIVED_ONLY" : "ACTIVE_ONLY");
+  const [archiveScope, setArchiveScope] = useState<ArchiveScope>(parsedUrlState.archive ?? (resolvedView === "ARCHIVED" ? "ARCHIVED_ONLY" : "ACTIVE_ONLY"));
   const [workspaceMode, setWorkspaceMode] = useState<WorkspaceMode>(parsedUrlState.mode);
   const [showPackingSlip, setShowPackingSlip] = useState(false);
   const [showAdvancedFilters, setShowAdvancedFilters] = useState(false);
@@ -146,6 +146,7 @@ export function OrdersListing({
   const [method, setMethod] = useState(parsedUrlState.method);
   const [status, setStatus] = useState(parsedUrlState.status);
   const [source, setSource] = useState(parsedUrlState.source);
+  const [productId, setProductId] = useState(parsedUrlState.productId);
   const [entryType, setEntryType] = useState<EntryTypeFilter>(parsedUrlState.entry);
   const [sources, setSources] = useState<Array<{ key: string; labelEn: string }>>([
     { key: "WEBSITE", labelEn: "Website" },
@@ -182,7 +183,7 @@ export function OrdersListing({
   const [inspectingId, setInspectingId] = useState<string | null>(null);
   const ordersRequestRef = useRef<AbortController | null>(null);
   const hasLoadedOrdersRef = useRef(!loadInitialFromApi || Boolean(initialOrders?.length));
-  const ordersFilterKey = `${search}|${from}|${to}|${method}|${status}|${source}|${entryType}|${view}|${archiveScope}|${sortField}|${sortDirection}`;
+  const ordersFilterKey = `${search}|${from}|${to}|${method}|${status}|${source}|${productId}|${entryType}|${view}|${archiveScope}|${sortField}|${sortDirection}`;
   const lastOrdersFilterKeyRef = useRef(ordersFilterKey);
   const lastUrlSearchRef = useRef(parsedUrlState.query);
   const [serverTotal, setServerTotal] = useState<number | null>(null);
@@ -221,13 +222,13 @@ export function OrdersListing({
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
-      const next = serializeOrdersUrlState(searchParams, { view, mode: workspaceMode, query: search, from, to, preset: datePreset, method, status, source, entry: entryType });
+      const next = serializeOrdersUrlState(searchParams, { view, mode: workspaceMode, query: search, from, to, preset: datePreset, method, status, source, entry: entryType, productId, archive: archiveScope });
       const applicationParams = new URLSearchParams(searchParams.toString());
       applicationParams.delete("_rsc");
       if (next.toString() !== applicationParams.toString()) window.history.replaceState(window.history.state, "", `${window.location.pathname}?${next.toString()}`);
     }, 300);
     return () => window.clearTimeout(timer);
-  }, [datePreset, entryType, from, method, router, search, searchParams, source, status, to, view, workspaceMode]);
+  }, [archiveScope, datePreset, entryType, from, method, productId, router, search, searchParams, source, status, to, view, workspaceMode]);
 
   function getNextQuickAction(order: AdminOrder): { target: OrderStatus; label: string } | null {
     const preferred: Partial<Record<OrderStatus, OrderStatus>> = {
@@ -244,7 +245,7 @@ export function OrdersListing({
   useEffect(() => {
     // Reset pagination after a filter changes; this state sync is intentional.
     setPage(1);
-  }, [search, from, to, method, status, source, entryType, view, archiveScope]);
+  }, [search, from, to, method, status, source, productId, entryType, view, archiveScope]);
 
   const refreshOrders = useCallback(async (announce = false) => {
     ordersRequestRef.current?.abort();
@@ -260,6 +261,7 @@ export function OrdersListing({
       if (status !== "ALL") params.set("status", status);
       if (method !== "ALL") params.set("fulfillmentMethod", method);
       if (source !== "ALL") params.set("source", source);
+      if (productId) params.set("productId", productId);
       if (entryType !== "ALL") params.set("historicalEntry", entryType === "HISTORICAL_ONLY" ? "true" : "false");
       if (archiveScope !== "ALL") params.set("archived", archiveScope === "ARCHIVED_ONLY" ? "true" : "false");
       if (from) params.set("from", from);
@@ -280,7 +282,7 @@ export function OrdersListing({
     } finally {
       if (!controller.signal.aborted) setLoading(false);
     }
-  }, [archiveScope, entryType, from, limit, method, page, search, setError, setNotice, sortDirection, sortField, source, status, to, view]);
+  }, [archiveScope, entryType, from, limit, method, page, productId, search, setError, setNotice, sortDirection, sortField, source, status, to, view]);
 
   useEffect(() => () => ordersRequestRef.current?.abort(), []);
 
@@ -340,6 +342,7 @@ export function OrdersListing({
       setStatus(customStatus ?? "ALL");
       setMethod("ALL");
       setSource("ALL");
+      setProductId("");
     } else if (targetView === "PICKUP_TODAY") {
       setDatePreset("TODAY");
       setFrom(today);
@@ -347,6 +350,7 @@ export function OrdersListing({
       setStatus(customStatus ?? "ALL");
       setMethod("PICKUP");
       setSource("ALL");
+      setProductId("");
     } else if (targetView === "DELIVERY_TODAY") {
       setDatePreset("TODAY");
       setFrom(today);
@@ -354,6 +358,7 @@ export function OrdersListing({
       setStatus(customStatus ?? "ALL");
       setMethod("DELIVERY");
       setSource("ALL");
+      setProductId("");
     } else if (targetView === "NEEDS_CONFIRMATION") {
       setDatePreset("ALL");
       setFrom("");
@@ -361,6 +366,7 @@ export function OrdersListing({
       setStatus(customStatus ?? "NEW");
       setMethod("ALL");
       setSource("ALL");
+      setProductId("");
     } else if (targetView === "IDENTITY_REVIEW" || targetView === "TRIAGE" || targetView === "UNPAID" || targetView === "ALL" || targetView === "ARCHIVED") {
       setDatePreset("ALL");
       setFrom("");
@@ -368,6 +374,7 @@ export function OrdersListing({
       setStatus(customStatus ?? "ALL");
       setMethod("ALL");
       setSource("ALL");
+      setProductId("");
     }
   }, []);
 
@@ -453,11 +460,12 @@ export function OrdersListing({
     if (status !== "ALL") count++;
     if (method !== "ALL") count++;
     if (source !== "ALL") count++;
+    if (productId) count++;
     if (entryType !== "ALL") count++;
     if (archiveScope !== "ACTIVE_ONLY") count++;
     if (search.trim()) count++;
     return count;
-  }, [datePreset, status, method, source, entryType, archiveScope, search]);
+  }, [datePreset, status, method, source, productId, entryType, archiveScope, search]);
 
   const computedQuickViewCounts = useMemo(() => {
     const day = todayStr();
@@ -822,6 +830,17 @@ export function OrdersListing({
                     ))}
                   </select>
                 </label>
+
+                {/* Product filter: set by report drill-downs; Orders has no product list of its own. */}
+                {productId && (
+                  <label className="field">
+                    <span>Product Filter</span>
+                    <select value={productId} onChange={(e) => setProductId(e.target.value)}>
+                      <option value="">All Products</option>
+                      <option value={productId}>{rows.find((order) => order.productId === productId)?.productNameEn ?? "Selected product"}</option>
+                    </select>
+                  </label>
+                )}
 
                 {/* Entry Type Dropdown */}
                 <label className="field">

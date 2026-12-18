@@ -11,6 +11,8 @@ import { resetEnvForTests } from "@/lib/env";
 import { formatDateInTimezone, todayInTimezone } from "@/lib/format";
 import { GET as getReportRoute } from "@/app/api/admin/reports/[report]/route";
 import { provisionAuthenticatedTestUser } from "./auth-fixture";
+import { reportOrdersHref } from "@/app/admin/reports/reports-workspace";
+import { parseOrdersUrlState } from "@/app/admin/orders/list/orders-url-state";
 
 const directory = mkdtempSync(join(tmpdir(), "metsanilo-reports-"));
 let database: Database;
@@ -84,6 +86,27 @@ describe("report query validation", () => {
     expect(response.status).toBe(200);
     const today = todayInTimezone("Europe/Helsinki");
     expect((await response.json()).data.meta).toMatchObject({ from: today, to: today, groupBy: "day" });
+  });
+});
+
+describe("report drill-down links", () => {
+  const ordersDefaults = { view: "TODAY" as const, status: "ALL", from: "", to: "", preset: "TODAY" as const };
+
+  it("carries the applied filters and the fulfilled basis into Orders", () => {
+    const href = reportOrdersHref("from=2026-08-01&to=2026-08-07&groupBy=week&productId=product-1&method=DELIVERY&source=WHATSAPP");
+    const [path, query] = href.split("?");
+
+    expect(path).toBe("/admin/orders");
+    expect(parseOrdersUrlState(new URLSearchParams(query), ordersDefaults)).toMatchObject({
+      view: "ALL", preset: "CUSTOM", from: "2026-08-01", to: "2026-08-07",
+      productId: "product-1", method: "DELIVERY", source: "WHATSAPP", status: "FULFILLED", archive: "ALL",
+    });
+  });
+
+  it("leaves unset report filters open in Orders", () => {
+    const query = reportOrdersHref("from=2026-08-01&to=2026-08-07&groupBy=day").split("?")[1];
+
+    expect(parseOrdersUrlState(new URLSearchParams(query), ordersDefaults)).toMatchObject({ productId: "", method: "ALL", source: "ALL", status: "FULFILLED" });
   });
 });
 

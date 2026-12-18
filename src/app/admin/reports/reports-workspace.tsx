@@ -149,8 +149,22 @@ export function ReportsWorkspace({ permissions }: { permissions: Record<ReportKe
   </main>;
 }
 
+/**
+ * Orders link for a fulfilled-order metric: the applied report filters plus the metric's basis,
+ * picked-up and delivered orders, including archived ones as the report does.
+ */
+export function reportOrdersHref(reportQuery: string) {
+  const applied = new URLSearchParams(reportQuery);
+  const params = new URLSearchParams({ view: "ALL", preset: "CUSTOM", from: applied.get("from") ?? "", to: applied.get("to") ?? "", status: "FULFILLED", archive: "ALL" });
+  for (const key of ["productId", "method", "source"]) {
+    const value = applied.get(key);
+    if (value) params.set(key, value);
+  }
+  return `/admin/orders?${params}`;
+}
+
 function ReportContent({ report, data, query, filterSummary }: { report: ReportKey; data: ReportData; query: string; filterSummary: string }) {
-  const ordersHref = `/admin/orders?view=ALL&preset=CUSTOM&from=${data.meta.from}&to=${data.meta.to}`;
+  const ordersHref = reportOrdersHref(query);
   return <section className="admin-report-content">
     <div className="admin-report-toolbar"><div><strong>Applied result</strong><span>{filterSummary}</span><small>{dateBasis[report]} · Refreshed {new Date(data.meta.generatedAt).toLocaleString("en-GB", { timeZone: data.meta.timezone })}</small></div><a className="btn btn-secondary" href={`/api/admin/reports/${report}?${query}&format=csv`} download={`metsanilo-${report}-${data.meta.from}-${data.meta.to}.csv`}><Download aria-hidden="true" />Export filtered CSV</a></div>
 
