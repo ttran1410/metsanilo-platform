@@ -35,7 +35,7 @@ const data: DashboardData = {
   activity: [],
 };
 
-const allCapabilities: DashboardCapabilities = { canReadOrders: true, canReadAvailability: true, canReadReports: true, canReadNotifications: true };
+const allCapabilities: DashboardCapabilities = { canReadOrders: true, canReadAvailability: true, canReadReports: true, canReadNotifications: true, canTransitionOrders: true };
 
 describe("dashboard page permission", () => {
   beforeEach(() => granted.clear());
@@ -55,11 +55,11 @@ describe("dashboard page permission", () => {
   });
 
   it("passes each linked module's read permission as a separate capability", async () => {
-    ["dashboard.read", "availability.read", "notifications.read"].forEach((permission) => granted.add(permission));
+    ["dashboard.read", "availability.read", "notifications.read", "orders.transition"].forEach((permission) => granted.add(permission));
 
     const content = (await renderPageContent()) as ReactElement<{ capabilities: DashboardCapabilities }>;
 
-    expect(content.props.capabilities).toEqual({ canReadOrders: false, canReadAvailability: true, canReadReports: false, canReadNotifications: true });
+    expect(content.props.capabilities).toEqual({ canReadOrders: false, canReadAvailability: true, canReadReports: false, canReadNotifications: true, canTransitionOrders: true });
   });
 });
 
@@ -81,5 +81,22 @@ describe("dashboard module links", () => {
     expect(html).not.toContain('href="/admin/reports');
     expect(html).toContain("admin-overview-stage");
     expect(html).toContain("admin-overview-day");
+  });
+});
+
+describe("dashboard order actions", () => {
+  it("offers Quick confirm and Run automation to users who can transition orders", () => {
+    const html = renderToStaticMarkup(<AdminDashboard initialData={data} capabilities={allCapabilities} />);
+
+    expect(html).toContain("Quick confirm");
+    expect(html).toContain("Run automation now");
+  });
+
+  it("hides Quick confirm and Run automation from read-only users but still lists the waiting order", () => {
+    const html = renderToStaticMarkup(<AdminDashboard initialData={data} capabilities={{ ...allCapabilities, canTransitionOrders: false }} />);
+
+    expect(html).not.toContain("Quick confirm");
+    expect(html).not.toContain("Run automation now");
+    expect(html).toContain("MN-1");
   });
 });
