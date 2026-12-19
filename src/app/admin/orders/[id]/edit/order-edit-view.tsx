@@ -7,6 +7,7 @@ import { normalizeEmail, normalizeMobile } from "@/domain/order-input";
 import { isClosedOrderStatus } from "@/domain/order-transitions";
 import { CustomerAddressFields } from "@/app/customer-address-fields";
 import { getAdminOrderSources } from "../../../shared/reference-data-cache";
+import { canChangeDeliveryFee, DELIVERY_FEE_LOCKED_REASON } from "../../detail/order-detail-capabilities";
 
 export type Product = {
   product: { id: string; nameFi: string; nameEn: string };
@@ -63,10 +64,12 @@ function addDaysStr(base: string, days: number) {
 export function OrderEditForm({
   initial,
   products,
+  canOverrideDeliveryFee = false,
 }: {
   initial: Order;
   products: Product[];
   availabilityList?: AvailabilityItem[];
+  canOverrideDeliveryFee?: boolean;
 }) {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -87,7 +90,8 @@ export function OrderEditForm({
     postalCode: initial.postalCode ?? "",
     city: initial.city && initial.city.trim() ? initial.city : "Pori",
     agreedItemSubtotal: (initial.itemSubtotalCents / 100).toFixed(2),
-    deliveryFee: initial.deliveryFeeCents === null ? "" : (initial.deliveryFeeCents / 100).toFixed(2),
+    // A pickup order's 0 is not a delivery fee, so switching to delivery starts with a pending fee.
+    deliveryFee: initial.fulfillmentMethod === "PICKUP" || initial.deliveryFeeCents === null ? "" : (initial.deliveryFeeCents / 100).toFixed(2),
     adjustmentReason: "",
   });
 
@@ -277,6 +281,7 @@ export function OrderEditForm({
   }
 
   const isClosedOrder = isClosedOrderStatus(initial.status);
+  const feeEditable = canChangeDeliveryFee(initial, canOverrideDeliveryFee);
 
   return (
     <form className="space-y-5 pb-28 md:pb-10" onSubmit={save}>
@@ -472,9 +477,12 @@ export function OrderEditForm({
                 step="0.01"
                 value={form.deliveryFee}
                 disabled={isClosedOrder}
+                readOnly={!feeEditable}
+                aria-describedby={feeEditable ? undefined : "delivery-fee-locked"}
                 onChange={(e) => update("deliveryFee", e.target.value)}
                 placeholder="To be agreed"
               />
+              {!feeEditable && <small id="delivery-fee-locked" className="muted">{DELIVERY_FEE_LOCKED_REASON}</small>}
             </label>
           )}
         </div>

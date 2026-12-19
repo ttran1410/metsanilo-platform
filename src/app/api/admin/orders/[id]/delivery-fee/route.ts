@@ -8,7 +8,7 @@ const command = z.object({ expectedVersion: z.number().int().positive(), deliver
 
 export async function PUT(request: Request, { params }: { params: Promise<{ id: string }> }) {
   return executeAdminRoute(request, {
-    permission: "delivery.override",
+    permission: "orders.update",
     parse: async (incoming) => {
       const parsed = command.safeParse(await parseJson<unknown>(incoming));
       if (!parsed.success) throw new DomainError("VALIDATION_ERROR", "Invalid delivery fee", 422);

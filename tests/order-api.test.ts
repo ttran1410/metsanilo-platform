@@ -746,6 +746,7 @@ describe("completed order financial lock", () => {
       orderId: openOrder.id,
       expectedVersion: openOrder.version,
       deliveryFeeCents: 700,
+      canOverrideDeliveryFee: true,
     });
     expect(updated).toMatchObject({ deliveryFeeCents: 700, finalTotalCents: openOrder.itemSubtotalCents + 700 });
   });
@@ -784,6 +785,105 @@ describe("completed order financial lock", () => {
     }), { params: Promise.resolve({ id: deliveryOrder.id }) });
     expect(deliveryFeeResponse.status).toBe(409);
     expect(await deliveryFeeResponse.json()).toMatchObject({ code: "ORDER_LOCKED" });
+  });
+});
+
+describe("delivery-fee permission (#455)", () => {
+  type FeePath = "delivery-fee" | "pricing" | "edit";
+  const feeAuditAction: Record<FeePath, string> = { "delivery-fee": "order.delivery_fee_set", pricing: "order.pricing_updated", edit: "order.updated" };
+
+  async function signInUsers() {
+    const adminRequest = await provisionAuthenticatedTestUser(database, { shopId: "shop-main", email: "fee-admin@example.com", password: "Admin!pass123", role: "ADMIN" });
+    const users = { staff: "fee-staff@example.com", override: "fee-override@example.com", readOnly: "fee-readonly@example.com" } as const;
+    const cookies = {} as Record<keyof typeof users, string>;
+    for (const [key, email] of Object.entries(users)) await provisionAuthenticatedTestUser(database, { shopId: "shop-main", email, password: "Staff!pass123", role: "STAFF", id: `fee-${key}` });
+    await setUserPermission(database, adminRequest, { userId: "fee-override", permission: "delivery.override", granted: true });
+    await setUserPermission(database, adminRequest, { userId: "fee-readOnly", permission: "orders.update", granted: false });
+    // Permission changes end the user's sessions, so sign in afterwards.
+    for (const [key, email] of Object.entries(users) as [keyof typeof users, string][]) cookies[key] = (await authenticatedTestRequest(database, email, "Staff!pass123")).headers.get("cookie")!;
+    return { users, cookies };
+  }
+
+  async function deliveryOrder(key: string, method: "DELIVERY" | "PICKUP" = "DELIVERY") {
+    const receipt = await submitOrder(database, method === "DELIVERY"
+      ? { ...pickupInput(key, "2099-08-14"), fulfillmentMethod: "DELIVERY", streetAddress: "Test street 1", postalCode: "00100", city: "Helsinki" }
+      : pickupInput(key, "2099-08-14"));
+    return (await database.query.orders.findFirst({ where: eq(orders.publicReference, receipt.publicReference) }))!;
+  }
+
+  async function sendFee(path: FeePath, cookie: string, order: typeof orders.$inferSelect, deliveryFeeCents: number | null, extra: Record<string, unknown> = {}) {
+    const params = { params: Promise.resolve({ id: order.id }) };
+    const headers = { "content-type": "application/json", cookie };
+    if (path === "delivery-fee") {
+      const { PUT } = await import("@/app/api/admin/orders/[id]/delivery-fee/route");
+      return PUT(new Request(`http://localhost/api/admin/orders/${order.id}/delivery-fee`, { method: "PUT", headers, body: JSON.stringify({ expectedVersion: order.version, deliveryFeeCents }) }), params);
+    }
+    if (path === "pricing") {
+      const { PUT } = await import("@/app/api/admin/orders/[id]/pricing/route");
+      return PUT(new Request(`http://localhost/api/admin/orders/${order.id}/pricing`, { method: "PUT", headers, body: JSON.stringify({ expectedVersion: order.version, itemSubtotalCents: order.itemSubtotalCents, deliveryFeeCents, reason: "Fee agreed" }) }), params);
+    }
+    const { PATCH } = await import("@/app/api/admin/orders/[id]/route");
+    return PATCH(new Request(`http://localhost/api/admin/orders/${order.id}`, { method: "PATCH", headers, body: JSON.stringify({ expectedVersion: order.version, deliveryFeeCents, ...extra }) }), params);
+  }
+
+  const reload = async (id: string) => (await database.query.orders.findFirst({ where: eq(orders.id, id) }))!;
+  const auditFor = (id: string) => database.select().from(auditEntries).where(eq(auditEntries.entityId, id));
+
+  beforeEach(async () => {
+    await database.update(availability).set({ capacityMl: 1_000_000 });
+  });
+
+  it.each<FeePath>(["delivery-fee", "pricing", "edit"])("enforces the fee rule on %s", async (path) => {
+    const { users, cookies } = await signInUsers();
+
+    // STAFF without delivery.override may set a pending fee, recorded under their own name.
+    let order = await deliveryOrder(`fee-${path}-set`);
+    const setResponse = await sendFee(path, cookies.staff, order, 500);
+    expect(setResponse.status).toBe(200);
+    order = await reload(order.id);
+    expect(order).toMatchObject({ deliveryFeeCents: 500, finalTotalCents: order.itemSubtotalCents + 500 });
+    expect((await auditFor(order.id)).find((entry) => entry.action === feeAuditAction[path])?.actor).toBe(users.staff);
+
+    // ...but not change a fee that is already set. Nothing changes.
+    const auditBefore = await auditFor(order.id);
+    const denied = await sendFee(path, cookies.staff, order, 700);
+    expect(denied.status).toBe(403);
+    expect(await denied.json()).toMatchObject({ code: "FORBIDDEN", message: "Permission required: delivery.override" });
+    expect(await reload(order.id)).toMatchObject({ deliveryFeeCents: 500, version: order.version, updatedAt: order.updatedAt });
+    expect(await auditFor(order.id)).toHaveLength(auditBefore.length);
+
+    // Re-sending the same fee is not a change.
+    expect((await sendFee(path, cookies.staff, order, 500)).status).toBe(200);
+    order = await reload(order.id);
+
+    // A granted delivery.override may change it.
+    expect((await sendFee(path, cookies.override, order, 700)).status).toBe(200);
+    expect((await reload(order.id)).deliveryFeeCents).toBe(700);
+
+    // Without orders.update the route refuses before the domain runs.
+    const pending = await deliveryOrder(`fee-${path}-readonly`);
+    const readOnly = await sendFee(path, cookies.readOnly, pending, 500);
+    expect(readOnly.status).toBe(403);
+    expect((await reload(pending.id)).deliveryFeeCents).toBeNull();
+  });
+
+  it("treats clearing a set fee as a change, and a switch from pickup to delivery as a new fee", async () => {
+    const { cookies } = await signInUsers();
+    let order = await deliveryOrder("fee-clear");
+    expect((await sendFee("pricing", cookies.staff, order, 500)).status).toBe(200);
+    order = await reload(order.id);
+    expect((await sendFee("pricing", cookies.staff, order, null)).status).toBe(403);
+    expect((await reload(order.id)).deliveryFeeCents).toBe(500);
+
+    // A pickup order stores 0; switching to delivery leaves the fee pending, and STAFF can then set it.
+    let pickup = await deliveryOrder("fee-switch", "PICKUP");
+    expect(pickup.deliveryFeeCents).toBe(0);
+    const { PATCH } = await import("@/app/api/admin/orders/[id]/route");
+    const switched = await PATCH(new Request(`http://localhost/api/admin/orders/${pickup.id}`, { method: "PATCH", headers: { "content-type": "application/json", cookie: cookies.staff }, body: JSON.stringify({ expectedVersion: pickup.version, fulfillmentMethod: "DELIVERY", streetAddress: "Test street 1", postalCode: "00100", city: "Helsinki" }) }), { params: Promise.resolve({ id: pickup.id }) });
+    expect(switched.status).toBe(200);
+    pickup = await reload(pickup.id);
+    expect(pickup).toMatchObject({ fulfillmentMethod: "DELIVERY", deliveryFeeCents: null, finalTotalCents: null });
+    expect((await sendFee("delivery-fee", cookies.staff, pickup, 650)).status).toBe(200);
   });
 });
 

@@ -5,6 +5,7 @@ import type { Database } from "@/db/client";
 import { auditEntries, orderPayments, orders } from "@/db/schema";
 import { DomainError } from "./errors";
 import { assertAdminActionContext, type AdminActionContext } from "./admin-action-context";
+import { hasUserPermission } from "./access";
 import { getManagerOrder, getOrderQueue, listManagerOrdersWithPaymentSummary } from "./orders";
 import { listManagerProducts } from "./products";
 import { listManagerAvailability } from "./availability";
@@ -145,10 +146,14 @@ export async function getAdminOrders(database: Database, context: AdminActionCon
   }
   return listManagerOrdersWithPaymentSummary(database);
 }
-import { addDeliveryException, addOrderNote, archiveManagerOrder, assertOrderNotLocked, confirmPickup, deleteManagerOrder, orderTotalCents, previewManagerOrderUpdate, recordPayment, recordRefund, setDeliveryFee, transitionOrder, unarchiveManagerOrder, updateManagerOrder } from "./orders";
+import { addDeliveryException, addOrderNote, archiveManagerOrder, assertDeliveryFeeChangeAllowed, assertOrderNotLocked, confirmPickup, deleteManagerOrder, orderTotalCents, previewManagerOrderUpdate, recordPayment, recordRefund, setDeliveryFee, transitionOrder, unarchiveManagerOrder, updateManagerOrder } from "./orders";
 import type { PaymentMethod } from "./payment-methods";
 
 type OrderActionContext = AdminActionContext;
+
+function canOverrideDeliveryFee(database: Database, context: OrderActionContext) {
+  return hasUserPermission(database, context.actor, "delivery.override");
+}
 
 function prepare(context: OrderActionContext) {
   assertAdminActionContext(context);
@@ -186,7 +191,10 @@ export type AdminOrderNoteInput = { orderId: string; body: string };
 export async function addAdminOrderNote(database: Database, context: OrderActionContext, input: AdminOrderNoteInput) { prepare(context); return addOrderNote(database, input); }
 
 export type AdminDeliveryFeeInput = { orderId: string; expectedVersion: number; deliveryFeeCents: number };
-export async function setAdminDeliveryFee(database: Database, context: OrderActionContext, input: AdminDeliveryFeeInput) { prepare(context); return setDeliveryFee(database, input); }
+export async function setAdminDeliveryFee(database: Database, context: OrderActionContext, input: AdminDeliveryFeeInput) {
+  const actor = prepare(context);
+  return setDeliveryFee(database, { ...input, actor, canOverrideDeliveryFee: await canOverrideDeliveryFee(database, context) });
+}
 
 export type AdminDeliveryExceptionInput = { orderId: string; type: string; nextAction: string; note?: string; rescheduledDate?: string };
 export async function addAdminDeliveryException(database: Database, context: OrderActionContext, input: AdminDeliveryExceptionInput) { prepare(context); return addDeliveryException(database, input); }
@@ -197,8 +205,11 @@ export async function previewAdminOrderUpdate(database: Database, context: Order
 export type AdminPickupConfirmationInput = { orderId: string; expectedVersion: number };
 export async function confirmAdminOrderPickup(database: Database, context: OrderActionContext, input: AdminPickupConfirmationInput) { prepare(context); return confirmPickup(database, input); }
 
-export type AdminOrderUpdateInput = Parameters<typeof updateManagerOrder>[1];
-export async function updateAdminOrder(database: Database, context: OrderActionContext, input: AdminOrderUpdateInput) { prepare(context); return updateManagerOrder(database, input); }
+export type AdminOrderUpdateInput = Omit<Parameters<typeof updateManagerOrder>[1], "actor" | "canOverrideDeliveryFee">;
+export async function updateAdminOrder(database: Database, context: OrderActionContext, input: AdminOrderUpdateInput) {
+  const actor = prepare(context);
+  return updateManagerOrder(database, { ...input, actor, canOverrideDeliveryFee: await canOverrideDeliveryFee(database, context) });
+}
 
 export async function deleteAdminOrder(database: Database, context: OrderActionContext, orderId: string) { const actor = prepare(context); return deleteManagerOrder(database, orderId, actor); }
 export async function archiveAdminOrder(database: Database, context: OrderActionContext, orderId: string) { const actor = prepare(context); return archiveManagerOrder(database, orderId, actor); }
@@ -207,6 +218,7 @@ export async function unarchiveAdminOrder(database: Database, context: OrderActi
 export type AdminOrderPricingInput = { orderId: string; expectedVersion: number; itemSubtotalCents: number; deliveryFeeCents?: number | null; reason: string };
 export async function updateAdminOrderPricing(database: Database, context: OrderActionContext, input: AdminOrderPricingInput) {
   const actor = prepare(context);
+  const canOverride = await canOverrideDeliveryFee(database, context);
   return database.transaction(async (tx) => {
     const current = await tx.query.orders.findFirst({ where: and(eq(orders.id, input.orderId), eq(orders.shopId, context.shop.id)) });
     if (!current) throw new DomainError("NOT_FOUND", "Order not found", 404);
@@ -215,6 +227,7 @@ export async function updateAdminOrderPricing(database: Database, context: Order
 
     const fee = input.deliveryFeeCents === undefined ? current.deliveryFeeCents : input.deliveryFeeCents;
     if (current.fulfillmentMethod === "PICKUP" && fee !== 0) throw new DomainError("INVALID_ORDER", "Pickup orders cannot have a delivery fee", 409);
+    assertDeliveryFeeChangeAllowed(current, { fulfillmentMethod: current.fulfillmentMethod, deliveryFeeCents: fee }, canOverride);
     const finalTotalCents = orderTotalCents(input.itemSubtotalCents, fee);
     const now = new Date().toISOString();
     const changed = await tx.update(orders).set({ itemSubtotalCents: input.itemSubtotalCents, deliveryFeeCents: fee, finalTotalCents, version: sql`${orders.version} + 1`, updatedAt: now }).where(and(eq(orders.id, input.orderId), eq(orders.version, input.expectedVersion), eq(orders.shopId, context.shop.id))).run();

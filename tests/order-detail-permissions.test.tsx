@@ -12,6 +12,7 @@ vi.mock("next/navigation", () => ({
 import { OrderDetailView } from "@/app/admin/orders/[id]/order-detail-view";
 import {
   ORDER_DETAIL_CAPABILITY_PERMISSIONS,
+  canChangeDeliveryFee,
   canOpenOrderDetailModal,
   resolveOrderDetailCapabilities,
   type OrderDetailCapabilities,
@@ -22,6 +23,7 @@ const noCapabilities: OrderDetailCapabilities = {
   canTransition: false,
   canRecordPayment: false,
   canDelete: false,
+  canOverrideDeliveryFee: false,
 };
 
 const allCapabilities: OrderDetailCapabilities = {
@@ -29,6 +31,7 @@ const allCapabilities: OrderDetailCapabilities = {
   canTransition: true,
   canRecordPayment: true,
   canDelete: true,
+  canOverrideDeliveryFee: true,
 };
 
 type Detail = Parameters<typeof OrderDetailView>[0]["initial"];
@@ -179,14 +182,24 @@ describe("Orders detail permission capabilities", () => {
       canTransition: "orders.transition",
       canRecordPayment: "orders.payment.write",
       canDelete: "orders.delete",
+      canOverrideDeliveryFee: "delivery.override",
     });
     expect(checked.sort()).toEqual([
+      "delivery.override",
       "orders.delete",
       "orders.payment.write",
       "orders.transition",
       "orders.update",
     ]);
-    expect(result).toEqual({ canUpdate: true, canTransition: false, canRecordPayment: false, canDelete: true });
+    expect(result).toEqual({ canUpdate: true, canTransition: false, canRecordPayment: false, canDelete: true, canOverrideDeliveryFee: false });
+  });
+
+  it("offers the delivery fee input only when the domain fee rule allows the change", () => {
+    expect(canChangeDeliveryFee({ fulfillmentMethod: "DELIVERY", deliveryFeeCents: null }, false)).toBe(true);
+    expect(canChangeDeliveryFee({ fulfillmentMethod: "DELIVERY", deliveryFeeCents: 500 }, false)).toBe(false);
+    expect(canChangeDeliveryFee({ fulfillmentMethod: "DELIVERY", deliveryFeeCents: 0 }, false)).toBe(false);
+    expect(canChangeDeliveryFee({ fulfillmentMethod: "DELIVERY", deliveryFeeCents: 500 }, true)).toBe(true);
+    expect(canChangeDeliveryFee({ fulfillmentMethod: "PICKUP", deliveryFeeCents: 0 }, false)).toBe(true);
   });
 
   it("blocks modal opens that do not match capabilities or order lock state", () => {

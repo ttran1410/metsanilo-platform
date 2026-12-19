@@ -172,6 +172,22 @@ export function orderTotalCents(itemSubtotalCents: number, deliveryFeeCents: num
   return total;
 }
 
+/**
+ * Delivery-fee permission rule (#455). Setting a pending fee needs only the caller's `orders.update`;
+ * changing or clearing a fee that is already set needs `delivery.override`. A pickup order's 0 is not a
+ * delivery fee, so switching to delivery sets a new fee. Leaving the fee unchanged needs nothing extra.
+ */
+export function assertDeliveryFeeChangeAllowed(
+  current: { fulfillmentMethod: string; deliveryFeeCents: number | null },
+  next: { fulfillmentMethod: string; deliveryFeeCents: number | null },
+  canOverrideDeliveryFee: boolean,
+) {
+  if (next.fulfillmentMethod !== "DELIVERY") return;
+  const previous = current.fulfillmentMethod === "DELIVERY" ? current.deliveryFeeCents : null;
+  if (previous === null || previous === next.deliveryFeeCents || canOverrideDeliveryFee) return;
+  throw new DomainError("FORBIDDEN", "Permission required: delivery.override", 403);
+}
+
 export function assertOrderNotLocked(order: { status: string }, changed: boolean) {
   if (changed && isClosedOrderStatus(order.status)) {
     throw new DomainError(
@@ -185,6 +201,10 @@ export function assertOrderNotLocked(order: { status: string }, changed: boolean
 export type ManagerOrderUpdate = {
   orderId: string;
   expectedVersion: number;
+  /** Audit actor; defaults to "manager" for callers without a user context. */
+  actor?: string;
+  /** Whether the caller holds `delivery.override`; fails closed. */
+  canOverrideDeliveryFee?: boolean;
   productId?: string;
   packageId?: string;
   quantity?: number;
@@ -300,7 +320,9 @@ export async function updateManagerOrder(database: Database, input: ManagerOrder
     const preservesExistingAgreedPrice = !pricingBasisChanged && finalItemSubtotal === current.itemSubtotalCents;
     const requiresAdjustmentReason = finalItemSubtotal !== itemSubtotalCents && !preservesExistingAgreedPrice;
     if (requiresAdjustmentReason && (input.adjustmentReason ?? "").trim().length < 2) throw new DomainError("VALIDATION_ERROR", "Adjustment reason is required when changing the catalog price", 422);
-    const deliveryFeeCents = fulfillmentMethod === "PICKUP" ? 0 : (input.deliveryFeeCents === undefined ? current.deliveryFeeCents : input.deliveryFeeCents);
+    // A pickup order's 0 is not a delivery fee, so switching to delivery without a fee leaves it pending.
+    const deliveryFeeCents = fulfillmentMethod === "PICKUP" ? 0 : input.deliveryFeeCents !== undefined ? input.deliveryFeeCents : current.fulfillmentMethod === "PICKUP" ? null : current.deliveryFeeCents;
+    assertDeliveryFeeChangeAllowed(current, { fulfillmentMethod, deliveryFeeCents }, input.canOverrideDeliveryFee ?? false);
     const finalTotalCents = orderTotalCents(finalItemSubtotal, deliveryFeeCents);
     const totalVolumeMl = row.package.volumeMl * quantity;
     const capacityChanged = !current.historicalEntry && (current.productId !== productId || current.fulfillmentDate !== fulfillmentDate || current.volumeMl !== totalVolumeMl);
@@ -334,7 +356,7 @@ export async function updateManagerOrder(database: Database, input: ManagerOrder
     const customerName = input.customerName?.trim() || current.customerName;
     const changed = await tx.update(orders).set({ productId, seasonId: targetSeasonId, packageId, productNameFi: row.product.nameFi, productNameEn: row.product.nameEn, packageLabelFi: row.package.labelFi, packageLabelEn: row.package.labelEn, quantity, volumeMl: totalVolumeMl, itemSubtotalCents: finalItemSubtotal, deliveryFeeCents, finalTotalCents, fulfillmentDate, fulfillmentMethod, orderSource, facebookProfile, customerName, mobile, email, streetAddress: input.streetAddress === undefined ? current.streetAddress : input.streetAddress?.trim() || null, postalCode: input.postalCode === undefined ? current.postalCode : input.postalCode?.trim() || null, city: input.city === undefined ? current.city : input.city?.trim() || null, pickupLocationSnapshotJson: fulfillmentMethod === "PICKUP" ? locationSnapshot : null, deliveryOriginSnapshotJson: fulfillmentMethod === "DELIVERY" ? locationSnapshot : null, version: sql`${orders.version} + 1`, updatedAt: now }).where(and(eq(orders.id, current.id), eq(orders.version, input.expectedVersion))).run();
     if (changed.rowsAffected !== 1) throw new DomainError("STALE_VERSION", "Order changed", 409);
-    await tx.insert(auditEntries).values({ id: randomUUID(), shopId: SHOP_ID, actor: "manager", action: "order.updated", entityType: "order", entityId: current.id, detailsJson: JSON.stringify({ before: { productId: current.productId, packageId: current.packageId, quantity: current.quantity, fulfillmentDate: current.fulfillmentDate, fulfillmentMethod: current.fulfillmentMethod, itemSubtotalCents: current.itemSubtotalCents, deliveryFeeCents: current.deliveryFeeCents }, after: { productId, packageId, quantity, fulfillmentDate, fulfillmentMethod, itemSubtotalCents: finalItemSubtotal, deliveryFeeCents }, adjustmentReason: input.adjustmentReason?.trim() || null, capacityChanged }), createdAt: now });
+    await tx.insert(auditEntries).values({ id: randomUUID(), shopId: SHOP_ID, actor: input.actor ?? "manager", action: "order.updated", entityType: "order", entityId: current.id, detailsJson: JSON.stringify({ before: { productId: current.productId, packageId: current.packageId, quantity: current.quantity, fulfillmentDate: current.fulfillmentDate, fulfillmentMethod: current.fulfillmentMethod, itemSubtotalCents: current.itemSubtotalCents, deliveryFeeCents: current.deliveryFeeCents }, after: { productId, packageId, quantity, fulfillmentDate, fulfillmentMethod, itemSubtotalCents: finalItemSubtotal, deliveryFeeCents }, adjustmentReason: input.adjustmentReason?.trim() || null, capacityChanged }), createdAt: now });
     return { ...current, productId, seasonId: targetSeasonId, packageId, productNameFi: row.product.nameFi, productNameEn: row.product.nameEn, packageLabelFi: row.package.labelFi, packageLabelEn: row.package.labelEn, quantity, volumeMl: totalVolumeMl, itemSubtotalCents: finalItemSubtotal, deliveryFeeCents, finalTotalCents, fulfillmentDate, fulfillmentMethod, orderSource, facebookProfile, customerName, mobile, email, streetAddress: input.streetAddress === undefined ? current.streetAddress : input.streetAddress?.trim() || null, postalCode: input.postalCode === undefined ? current.postalCode : input.postalCode?.trim() || null, city: input.city === undefined ? current.city : input.city?.trim() || null, pickupLocationSnapshotJson: fulfillmentMethod === "PICKUP" ? locationSnapshot : null, deliveryOriginSnapshotJson: fulfillmentMethod === "DELIVERY" ? locationSnapshot : null, version: current.version + 1, updatedAt: now };
   });
 }
@@ -365,7 +387,7 @@ export async function addDeliveryException(database: Database, input: { orderId:
   return { createdAt, type: input.type, nextAction: input.nextAction.trim(), note: input.note?.trim() || null, rescheduledDate: input.rescheduledDate || null };
 }
 
-export async function setDeliveryFee(database: Database, input: { orderId: string; expectedVersion: number; deliveryFeeCents: number }) {
+export async function setDeliveryFee(database: Database, input: { orderId: string; expectedVersion: number; deliveryFeeCents: number; actor?: string; canOverrideDeliveryFee?: boolean }) {
   const { SHOP_ID } = env();
   if (!Number.isSafeInteger(input.deliveryFeeCents) || input.deliveryFeeCents < 0) throw new DomainError("VALIDATION_ERROR", "Delivery fee must be non-negative cents", 422);
   return database.transaction(async (tx) => {
@@ -374,11 +396,12 @@ export async function setDeliveryFee(database: Database, input: { orderId: strin
     if (order.fulfillmentMethod !== "DELIVERY") throw new DomainError("INVALID_ORDER", "Delivery fee applies only to delivery orders", 409);
     if (order.version !== input.expectedVersion) throw new DomainError("STALE_VERSION", "Order changed", 409);
     assertOrderNotLocked(order, true);
+    assertDeliveryFeeChangeAllowed(order, { fulfillmentMethod: order.fulfillmentMethod, deliveryFeeCents: input.deliveryFeeCents }, input.canOverrideDeliveryFee ?? false);
     const finalTotalCents = order.itemSubtotalCents + input.deliveryFeeCents;
     const updatedAt = nowIso();
     const changed = await tx.update(orders).set({ deliveryFeeCents: input.deliveryFeeCents, finalTotalCents, version: sql`${orders.version} + 1`, updatedAt }).where(and(eq(orders.id, order.id), eq(orders.version, input.expectedVersion))).run();
     if (changed.rowsAffected !== 1) throw new DomainError("STALE_VERSION", "Order changed", 409);
-    await tx.insert(auditEntries).values({ id: randomUUID(), shopId: SHOP_ID, actor: "manager", action: "order.delivery_fee_set", entityType: "order", entityId: order.id, detailsJson: JSON.stringify({ fromCents: order.deliveryFeeCents, toCents: input.deliveryFeeCents, finalTotalCents }), createdAt: updatedAt });
+    await tx.insert(auditEntries).values({ id: randomUUID(), shopId: SHOP_ID, actor: input.actor ?? "manager", action: "order.delivery_fee_set", entityType: "order", entityId: order.id, detailsJson: JSON.stringify({ fromCents: order.deliveryFeeCents, toCents: input.deliveryFeeCents, finalTotalCents }), createdAt: updatedAt });
     return { ...order, deliveryFeeCents: input.deliveryFeeCents, finalTotalCents, version: order.version + 1, updatedAt };
   });
 }

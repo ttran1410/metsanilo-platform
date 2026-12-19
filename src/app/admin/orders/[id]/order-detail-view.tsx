@@ -7,7 +7,7 @@ import { AdminNotice, AdminStatusBadge, useAdminDialogFocus } from "../../presen
 import { getLifecycleSteps, isClosedOrderStatus } from "@/domain/order-transitions";
 import { IconCopy } from "../../ui/admin-row-action-menu";
 import type { OrderDetailCapabilities } from "../detail/order-detail-capabilities";
-import { canOpenOrderDetailModal } from "../detail/order-detail-capabilities";
+import { canChangeDeliveryFee, canOpenOrderDetailModal, DELIVERY_FEE_LOCKED_REASON } from "../detail/order-detail-capabilities";
 import { useOrderDeleteActionController } from "../actions/use-order-delete-action-controller";
 import { useOrderDetailActionController, type OrderDetailActionCommand } from "../actions/use-order-detail-action-controller";
 
@@ -818,7 +818,15 @@ export function OrderDetailView({ initial, initialNotice = "", capabilities, can
                 {detail.order.fulfillmentMethod === "DELIVERY" && (
                   <label className="field">
                     <span>Delivery fee (€)</span>
-                    <input name="feeEuros" type="number" min="0" step="0.01" defaultValue={detail.order.deliveryFeeCents === null ? "" : (detail.order.deliveryFeeCents / 100).toFixed(2)} placeholder="To be agreed" />
+                    {canChangeDeliveryFee(detail.order, capabilities.canOverrideDeliveryFee) ? (
+                      <input name="feeEuros" type="number" min="0" step="0.01" defaultValue={detail.order.deliveryFeeCents === null ? "" : (detail.order.deliveryFeeCents / 100).toFixed(2)} placeholder="To be agreed" />
+                    ) : (
+                      <>
+                        {/* Read-only (not disabled) so the unchanged fee is still submitted with the form. */}
+                        <input name="feeEuros" type="number" readOnly aria-describedby="delivery-fee-locked" value={((detail.order.deliveryFeeCents ?? 0) / 100).toFixed(2)} />
+                        <small id="delivery-fee-locked" className="muted">{DELIVERY_FEE_LOCKED_REASON}</small>
+                      </>
+                    )}
                   </label>
                 )}
                 <label className="field">
