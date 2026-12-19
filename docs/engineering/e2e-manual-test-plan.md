@@ -60,7 +60,7 @@ Dashboard, notifications, reports, audit ◄── all of the above
 | SF-02 | Unknown locale | Open `/de` | 404 |
 | SF-03 | Locale switch | On `/fi/reserve` choose English | `/en/reserve` with English copy; same on home, reviews, info pages |
 | SF-04 | Privacy pages | Open `/en/privacy` and `/fi/tietosuoja`; follow the link from the reserve form | Both render; reserve form links to the page for its locale |
-| SF-05 | Info page visibility | Turn off About / How it works in Settings; open both pages | 404; links hidden on home and info pages (see SI-01 for other headers) |
+| SF-05 | Info page visibility | Turn off About / How it works in Settings; open both pages | 404; header, mobile menu and footer on every storefront page drop the hidden links |
 | SF-06 | Home package deep link | Click an orderable package card on home | Reserve opens with that product and package selected |
 | SF-07 | Sold-out deep link | `/en/reserve?product=<id>` where no date fits | Sold-out notice |
 | SF-08 | Invalid selection link | `/en/reserve?package=<id>` without a product | Invalid-selection notice |
@@ -300,7 +300,6 @@ These come from reading the source and have not been confirmed in a browser. Eac
 
 | ID | Suspected issue | Evidence | Issue |
 |---|---|---|---|
-| SI-01 | Reserve and reviews headers still link to hidden About / How it works / Reviews pages | `src/app/[locale]/reserve/page.tsx`, `src/app/[locale]/reviews/page.tsx` | #440 |
 | SI-02 | The reserve form rejects `00358…` and `358…` phone formats that the server accepts | `src/app/[locale]/order-form-validation.ts`, `src/domain/order-input.ts` | #526 |
 | SI-03 | Malformed JSON to public order intake returns 500 instead of 422 | `src/app/api/public/orders/route.ts`, `src/app/api/response.ts` | #442 |
 | SI-04 | Staff and content creators cannot save their own profile because the API needs `shop_users.read` | `src/app/api/admin/profile/route.ts` | #524 |
