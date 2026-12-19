@@ -29,7 +29,7 @@ These questions are unanswered and block or shape future work. Each one lists wh
 
 **Q2. Should order hard-delete be limited to test or draft orders?**
 - Context: ADR-0016 says only test orders or unsubmitted drafts with no dependencies may be deleted.
-- Code today: `deleteManagerOrder` (single delete and `POST /api/admin/orders/batch-delete`, permission `orders.delete`, Admin-only by default) blocks only orders with net payments above zero. It deletes orders in any status together with their notes and payments, and releases capacity for `NEW`, `CONFIRMED`, `PICKING`, and `READY` orders. An `order.permanently_deleted` audit entry remains.
+- Code today: `deleteManagerOrder` (single delete and `POST /api/admin/orders/batch-delete`, permission `orders.delete`, Admin-only by default) blocks only orders with net payments above zero. It deletes orders in any status together with their notes and payments, and releases capacity for active orders (`NEW`–`OUT_FOR_DELIVERY`). An `order.permanently_deleted` audit entry remains.
 - Options:
   - (a) Add a test/draft flag and enforce the rule.
   - (b) Allow only closed or cancelled unpaid orders.
@@ -45,10 +45,6 @@ These questions are unanswered and block or shape future work. Each one lists wh
 
 **Q4. Should Staff get `orders.refund` by default?**
 - Code today: Staff defaults do not include `orders.refund`. Admin and Manager have it, and Admin or Manager can grant it to individual Staff users.
-- Owner: shop owner.
-
-**Q15. Should a late cancellation release reserved capacity?**
-- Code today: cancelling from `PICKING`, `READY`, or `OUT_FOR_DELIVERY` releases nothing, while deleting an order in `NEW`–`READY` does (see Q2). Manual test OL-06 flagged it. Tracked in GitHub issue #528.
 - Owner: shop owner.
 
 **Q16. Should a fully refunded order still count as a fulfilled sale?**
@@ -124,4 +120,5 @@ These looked open in earlier plans. The code now settles them, and the code is t
 
 - **Contact requirement.** A customer must give a mobile number **or** a Facebook profile. Email is optional. The old rule said mobile was mandatory. See `src/domain/order-input.ts`.
 - **Customer anonymisation permission.** The anonymize route enforces `customers.anonymize`, which closes the gap recorded in the old private decision. See `src/app/api/admin/customers/[id]/route.ts`.
+- **Late cancellations release capacity (#528).** Every cancellation, rejection, and no-show from an active status returns the volume to sale for that date, with no write-off prompt. See [orders](../product/orders.md).
 - **Order lifecycle states.** The code implements the states and transitions documented in [orders](../product/orders.md).
