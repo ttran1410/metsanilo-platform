@@ -747,7 +747,7 @@ export function ReviewsWorkspace({
                   name="orderId"
                   required={modalVerifiedChecked}
                   className="text-xs"
-                  placeholder="e.g. H-A1B2C, 0401234567, fb/username"
+                  placeholder="e.g. H-A1B2C, 0401234567, name@example.fi, facebook.com/profile.php?id=…"
                 />
               </label>
 

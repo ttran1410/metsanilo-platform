@@ -203,6 +203,8 @@ Verified in detail on branch `feature/customer-identity-resolution`; repeat thes
 | CI-08 | Merge with conflicting defaults | Requires confirmation and both versions |
 | CI-09 | Anonymized profile | Hidden from picker; cannot be linked |
 | CI-10 | Review linked to pending order | `CUSTOMER_IDENTITY_PENDING` |
+| CI-11 | Manual review with a phone used on several orders | `REVIEW_ORDER_AMBIGUOUS`; entering the order reference links it |
+| CI-12 | Public review with an anonymized customer's old phone | Not linked to the old order or profile; with CRM consent a new unverified profile |
 
 ## 10. Customers (CU)
 
