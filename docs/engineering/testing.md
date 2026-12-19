@@ -40,7 +40,7 @@ Vitest runs every automated test in the Node environment with file-level paralle
 |---|---|
 | Bug fix | A regression test at the lowest owning layer that fails before the fix |
 | Behavior change | Success, validation, authorization, and relevant failure/concurrency paths |
-| Admin API route | Contract test for unauthenticated, missing permission, malformed input, domain conflict, and response shape |
+| Admin API route | Contract test for missing permission, malformed input, domain conflict, and response shape. The unauthenticated case is automatic: `tests/auth-temporary-credentials.test.ts` (Gate 3) calls every exported method of every `src/app/api/admin/**/route.ts` without a session and requires `401 UNAUTHORIZED` with a correlation ID |
 | Order, capacity, or payment logic | Idempotency, expected-version conflict, and transaction rollback cases |
 | Schema change | Full chain on a fresh database (`verify:release`), plus a data-preservation test when a table is rebuilt or backfilled |
 | UI workflow | Component or contract test where possible, and the matching section of the [manual end-to-end test plan](e2e-manual-test-plan.md) |
