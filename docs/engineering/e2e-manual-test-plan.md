@@ -150,7 +150,7 @@ Dashboard, notifications, reports, audit ◄── all of the above
 | OL-07 | Reason required | Staff | Reject / no-show with a 1-character reason | 422 |
 | OL-08 | Illegal transition | API | DELIVERED → PICKING | 409 `INVALID_TRANSITION` |
 | OL-09 | Stale version | Staff, two tabs | Transition in tab A, then tab B | 409 `STALE_VERSION` message |
-| OL-10 | Cancel out for delivery | Staff | Detail → Cancel on OUT_FOR_DELIVERY | See SI-07 |
+| OL-10 | Cancel out for delivery | Staff | Detail → Cancel on OUT_FOR_DELIVERY, pick an outcome, enter a reason | Outcomes are customer-cancelled, rejected and no-show (no staff cancel); the chosen one is saved |
 | OL-11 | Edit order | Staff | Change date and quantity on an open order | Capacity moves from old date to new; audit `order.updated` |
 | OL-12 | Edit closed order | Staff | Open edit on PICKED_UP | Core fields locked; API 409 `ORDER_LOCKED` |
 | OL-13 | Price override | Staff | Change price without a reason | 422 |

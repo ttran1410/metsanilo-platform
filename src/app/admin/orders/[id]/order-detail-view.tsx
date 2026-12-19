@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AdminNotice, AdminStatusBadge, useAdminDialogFocus } from "../../presentation";
 import { permissionLabel } from "@/lib/permissions";
-import { getLifecycleSteps, isClosedOrderStatus } from "@/domain/order-transitions";
+import { getFulfillmentActions, getLifecycleSteps, isClosedOrderStatus } from "@/domain/order-transitions";
 import { IconCopy } from "../../ui/admin-row-action-menu";
 import type { OrderDetailCapabilities } from "../detail/order-detail-capabilities";
 import { canChangeDeliveryFee, canOpenOrderDetailModal, DELIVERY_FEE_LOCKED_REASON, ITEM_PRICE_LOCKED_REASON, orderEditLabel, type OrderDetailModalKind } from "../detail/order-detail-capabilities";
@@ -283,6 +283,9 @@ export function OrderDetailView({ initial, initialNotice = "", capabilities, can
   }
 
   const primaryAction = getPrimaryNextAction();
+  // The cancel dialog offers the closing outcomes the status allows, e.g. no staff cancel once out for delivery (#522).
+  const cancelOutcomes = getFulfillmentActions(detail.order).filter((action) => action.requiresReason);
+  const defaultCancelOutcome = cancelOutcomes.find((action) => action.status === "CANCELLED") ?? cancelOutcomes[0];
   const paymentSummary = detail.paymentSummary;
   // Without payment access the server enforces the paid-order rules, so the UI can't predict them.
   const netPaidCents = detail.payments?.reduce((sum, p) => sum + (p.kind === "PAYMENT" ? p.amountCents : -p.amountCents), 0) ?? 0;
@@ -363,7 +366,7 @@ export function OrderDetailView({ initial, initialNotice = "", capabilities, can
               </button>
             )}
 
-            {canTransition && !isClosed && (
+            {canTransition && cancelOutcomes.length > 0 && (
               <button className="btn btn-danger text-xs py-1.5 px-2.5" type="button" onClick={() => setPendingCancel(true)}>
                 Cancel ✕
               </button>
@@ -951,17 +954,23 @@ export function OrderDetailView({ initial, initialNotice = "", capabilities, can
       )}
 
       {/* Cancel Order Dialog */}
-      {canTransition && pendingCancel && (
+      {canTransition && pendingCancel && defaultCancelOutcome && (
         <div className="admin-dialog-backdrop">
           <form
             ref={cancelDialogRef} className="admin-dialog card space-y-3 p-5 max-w-md w-full" role="dialog" aria-modal="true" aria-label="Cancel order"
             onSubmit={(event) => {
               event.preventDefault();
               const values = new FormData(event.currentTarget);
-              void transition("CANCELLED", String(values.get("reason") ?? ""));
+              void transition(String(values.get("outcome")), String(values.get("reason") ?? ""));
             }}
           >
             <h2 className="text-lg font-bold text-ink">Cancel Order {detail.order.publicReference}?</h2>
+            <label className="field">
+              <span>Outcome</span>
+              <select name="outcome" required defaultValue={defaultCancelOutcome.status}>
+                {cancelOutcomes.map((action) => <option key={action.status} value={action.status}>{action.label}</option>)}
+              </select>
+            </label>
             <label className="field">
               <span>Reason for cancellation</span>
               <textarea name="reason" required placeholder="Explain why the order is being cancelled..." />
