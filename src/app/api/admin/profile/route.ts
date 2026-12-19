@@ -5,11 +5,10 @@ import { updateAdminProfile } from "@/domain/admin-user-actions";
 
 const update = z.object({ displayName: z.string().trim().min(2).max(120), email: z.string().optional() });
 
-const profilePermission = "shop_users.read" as const;
-
 export async function GET(request: Request) {
   return executeAdminRoute(request, {
-    permission: profilePermission,
+    // Your own profile needs only a session, like the profile page (#604 A1).
+    authenticatedOnly: true,
     parse: async () => undefined,
     run: async (_, { context }) => {
       const user = context.actor;
@@ -20,7 +19,7 @@ export async function GET(request: Request) {
 
 export async function PATCH(request: Request) {
   return executeAdminRoute(request, {
-    permission: profilePermission,
+    authenticatedOnly: true,
     parse: async (input) => {
       const parsed = update.safeParse(await parseJson(input));
       if (!parsed.success) throw new DomainError("VALIDATION_ERROR", "Invalid profile details", 422);

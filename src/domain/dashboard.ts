@@ -77,6 +77,7 @@ export async function getDashboard(database: Database, options: { actorId: strin
       facebookProfile: row.facebookProfile,
       orderSource: row.orderSource,
       version: row.version,
+      pendingIdentityReview: row.pendingIdentityReview,
     }));
 
   const unconfirmedDelivery = workflowToday.filter(

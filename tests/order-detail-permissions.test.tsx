@@ -16,6 +16,7 @@ vi.mock("@/app/admin/ui/admin-row-action-menu", async (importOriginal) => ({
 
 import { OrderDetailView } from "@/app/admin/orders/[id]/order-detail-view";
 import { OrderRowActions } from "@/app/admin/orders/list/order-row-actions";
+import { OrderActionBar } from "@/app/admin/orders/detail/order-action-bar";
 import { OrdersListing } from "@/app/admin/orders/list/orders-listing";
 import { OrdersTableHeader } from "@/app/admin/orders/list/orders-table-header";
 import { OrderRowSummaryCells } from "@/app/admin/orders/list/order-row-summary-cells";
@@ -121,6 +122,23 @@ describe("Orders detail permission capabilities", () => {
     expect(html).toContain("Add staff comment");
     expect(html).toContain("title=\"Permanently delete order\"");
     expect(html.match(/Confirm Order ✓/g)).toHaveLength(2);
+  });
+
+  it("tells users who can't resolve a pending identity review that a manager must, and shows the form to those who can (#604 A2)", () => {
+    const detail = { ...makeDetail(), identityReview: { reason: "Several matching customers", candidateIdsJson: "[]" } };
+    const render = (canResolveIdentity: boolean) => renderToStaticMarkup(createElement(OrderDetailView, { initial: detail, capabilities: allCapabilities, canResolveIdentity }));
+
+    expect(render(false)).toContain("Needs a manager to resolve the customer link.");
+    expect(render(false)).not.toContain("Link customer profile");
+    expect(render(true)).toContain("Link customer profile");
+    expect(render(true)).not.toContain("Needs a manager");
+  });
+
+  it("offers no Confirm in the order action bar while a customer identity review is pending (#604 A2)", () => {
+    const bar = (pendingIdentityReview: boolean) => renderToStaticMarkup(createElement(OrderActionBar, { order: { id: "order-1", publicReference: "ORD-1001", status: "NEW", fulfillmentMethod: "PICKUP", finalTotalCents: 2500, version: 1, pendingIdentityReview } }));
+    expect(bar(true)).not.toContain(">Confirmed<");
+    expect(bar(true)).toContain("Cancel order");
+    expect(bar(false)).toContain(">Confirmed<");
   });
 
   it("offers no Confirm action while the order's customer identity review is pending", () => {

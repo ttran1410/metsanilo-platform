@@ -119,7 +119,10 @@ suggestions. An exact weak Facebook match requires review when no strong identif
 
 A public order or a new manual order with unresolved identity keeps its submitted
 snapshot and capacity reservation, with a null customer link and a pending
-identity review. Staff must resolve the link before confirmation. A request to
+identity review. Staff must resolve the link before confirmation. While the
+review is pending, `getLegalOrderTransitions` leaves out Confirm, so no admin
+surface offers it, and users without `customers.identity.resolve` see that a
+manager must resolve the link (#604 A2). A request to
 create an already-confirmed manual order or completed historical order with
 ambiguous identity returns `CUSTOMER_IDENTITY_AMBIGUOUS`. Historical entry has no
 review step, so staff with `customers.identity.resolve` settle the conflict by

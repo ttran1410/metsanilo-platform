@@ -124,3 +124,14 @@ describe("dashboard money figures (#455)", () => {
     expect(render(data.financials)).toContain("Recognized sales");
   });
 });
+
+describe("orders awaiting identity review (#604 A2)", () => {
+  it("offers no Quick confirm for a waiting order whose customer link needs review", () => {
+    const pending = { ...data.overdueNew[0], pendingIdentityReview: true };
+    const html = renderToStaticMarkup(<AdminDashboard initialData={{ ...data, overdueNew: [pending] }} capabilities={allCapabilities} />);
+
+    expect(html).not.toContain("Quick confirm");
+    expect(html).toContain("Customer link needs review");
+    expect(renderToStaticMarkup(<AdminDashboard initialData={data} capabilities={allCapabilities} />)).toContain("Quick confirm");
+  });
+});

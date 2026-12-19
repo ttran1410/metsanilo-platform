@@ -93,8 +93,10 @@ export type AdminResponseAdapter = (result: unknown, status?: number) => NextRes
 
 export type AdminRouteDefinition<TInput, TResult> = Readonly<
   (
-    | { permission: Permission; permissions?: never }
-    | { permissions: readonly Permission[]; permission?: never }
+    | { permission: Permission; permissions?: never; authenticatedOnly?: never }
+    | { permissions: readonly Permission[]; permission?: never; authenticatedOnly?: never }
+    /** Any signed-in, active member of this shop, for routes about the user's own account (#604). */
+    | { authenticatedOnly: true; permission?: never; permissions?: never }
   ) & {
     parse?: (request: Request) => Promise<TInput>;
     authorize?: (input: TInput, context: AdminRequest) => Promise<void>;
@@ -110,9 +112,11 @@ export async function executeAdminRoute<TInput = void, TResult = unknown>(
 ): Promise<NextResponse> {
   let phase: "authentication" | "parse" | "context" | "authorization" | "application" | "response" = "authentication";
   try {
-    const context = definition.permissions
-      ? await authenticateAdminAny(request, definition.permissions)
-      : await authenticateAdmin(request, definition.permission);
+    const context = definition.authenticatedOnly
+      ? await authenticateAdminContext(request)
+      : definition.permissions
+        ? await authenticateAdminAny(request, definition.permissions)
+        : await authenticateAdmin(request, definition.permission);
 
     phase = "parse";
     const input = definition.parse ? await definition.parse(request) : (undefined as unknown as TInput);

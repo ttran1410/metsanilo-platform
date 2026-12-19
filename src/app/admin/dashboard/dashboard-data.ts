@@ -3,7 +3,7 @@ export type DashboardData = {
   asOf: string;
   unreadNotifications: number;
   attentionCount: number;
-  overdueNew: Array<{ id: string; publicReference: string; customerName: string; createdAt: string; ageMinutes: number; mobile: string | null; email?: string | null; facebookProfile?: string | null; orderSource?: string | null; version?: number }>;
+  overdueNew: Array<{ id: string; publicReference: string; customerName: string; createdAt: string; ageMinutes: number; mobile: string | null; email?: string | null; facebookProfile?: string | null; orderSource?: string | null; version?: number; pendingIdentityReview?: boolean }>;
   unconfirmedDeliveryCount: number;
   funnel: { intake: { count: number; volumeLitres: number }; confirm: { count: number; volumeLitres: number }; packing: { count: number; volumeLitres: number }; ready: { count: number; volumeLitres: number }; done: { count: number; volumeLitres: number } };
   volume: { capacityLitres: number; reservedLitres: number; remainingLitres: number; percentage: number; pickupVolumeLitres: number; pickupCrates: number; deliveryVolumeLitres: number; deliveryCrates: number };
