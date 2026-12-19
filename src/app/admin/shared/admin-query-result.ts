@@ -1,6 +1,9 @@
 export type AdminQueryFailure = {
   ok: false;
+  /** HTTP status, or 0 when the request never received a response. */
   status: number;
+  /** Stable API error code, when the server sent one. */
+  code?: string;
   message: string;
   correlationId?: string;
 };
@@ -45,6 +48,7 @@ export async function fetchAdminQuery<T>({
   });
   const body = (await response.json().catch(() => null)) as Record<string, unknown> | null;
   const message = typeof body?.message === "string" ? body.message.trim() : "";
+  const code = typeof body?.code === "string" ? body.code : undefined;
   const correlationId =
     typeof body?.correlationId === "string"
       ? body.correlationId
@@ -54,6 +58,7 @@ export async function fetchAdminQuery<T>({
     return {
       ok: false,
       status: response.status,
+      code,
       message: message || `${fallbackMessage} (HTTP ${response.status}).`,
       correlationId,
     };

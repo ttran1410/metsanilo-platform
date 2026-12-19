@@ -79,9 +79,9 @@ export function ReportsWorkspace({ permissions }: { permissions: Record<ReportKe
 
   useEffect(() => {
     // Report filters have their own endpoint, so report readers need no catalog access.
-    void getAdminQuery<{ products: Array<{ id: string; nameEn: string }> }>("/api/admin/reports/filters", "admin-report-filters")
-      .then((filters) => {
-        if (filters) setProducts(filters.products);
+    void getAdminQuery<{ products: Array<{ id: string; nameEn: string }> }>("/api/admin/reports/filters", "admin-report-filters", "Unable to load report filters")
+      .then((result) => {
+        if (result.ok) setProducts(result.data.products);
         else setProductOptionsFailed(true);
       });
   }, []);

@@ -67,6 +67,7 @@ describe("customer list query loading", () => {
     await expect(fetchCustomerList("/api/admin/customers?")).resolves.toEqual({
       ok: false,
       status: 403,
+      code: "FORBIDDEN",
       message: "Missing permission: customers.read.",
       correlationId: "corr-403",
     });

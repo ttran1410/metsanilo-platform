@@ -7,6 +7,7 @@ import { AdminNotice, AdminPageHeader } from "../presentation";
 import { normalizeEmail, normalizeMobile } from "@/domain/order-input";
 import { CustomerAddressFields } from "@/app/customer-address-fields";
 import { getAdminOrderSources } from "../shared/reference-data-cache";
+import { formatAdminQueryError } from "../shared/admin-query-result";
 import { getAdminQuery } from "../shared/query-cache";
 
 import { CustomerProfilePicker } from "../customers/customer-profile-picker";
@@ -23,6 +24,8 @@ export function ManualOrdersWorkspace({ products: initialProducts, loadInitialFr
   const router = useRouter();
   const lastSubmission = useRef<{ payload: string; key: string } | null>(null);
   const [products, setProducts] = useState(initialProducts);
+  const [productsError, setProductsError] = useState("");
+  const [productsAttempt, setProductsAttempt] = useState(0);
   const [historical, setHistorical] = useState(false);
   const [message, setMessage] = useState("");
   const [mobileError, setMobileError] = useState("");
@@ -63,12 +66,16 @@ export function ManualOrdersWorkspace({ products: initialProducts, loadInitialFr
 
   useEffect(() => {
     if (!loadInitialFromApi) return;
-    void getAdminQuery<Product[]>("/api/admin/products", "admin-products-options")
-      .then((rows) => {
-        if (Array.isArray(rows)) setProducts(rows);
-      })
-      .catch(() => { /* keep the empty state and let the form remain unavailable */ });
-  }, [loadInitialFromApi]);
+    let current = true;
+    void getAdminQuery<Product[]>("/api/admin/products", "admin-products-options", "Unable to load products").then((result) => {
+      if (!current) return;
+      if (result.ok) {
+        setProducts(result.data);
+        setProductsError("");
+      } else setProductsError(formatAdminQueryError(result, "Unable to load products"));
+    });
+    return () => { current = false; };
+  }, [loadInitialFromApi, productsAttempt]);
 
   useEffect(() => {
     if (!productId && products[0]) {
@@ -223,6 +230,13 @@ export function ManualOrdersWorkspace({ products: initialProducts, loadInitialFr
           </Link>
         }
       />
+
+      {productsError && (
+        <AdminNotice tone="error" live>
+          {productsError}{" "}
+          <button type="button" className="btn btn-secondary" onClick={() => setProductsAttempt((attempt) => attempt + 1)}>Retry</button>
+        </AdminNotice>
+      )}
 
       {message && (
         <AdminNotice tone={message.startsWith("Historical") || message.startsWith("Manual") ? "success" : "error"} live>
