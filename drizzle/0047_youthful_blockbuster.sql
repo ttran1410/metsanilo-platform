@@ -1,0 +1,1 @@
+ALTER TABLE `availability` ADD `closed_by_product_window` integer DEFAULT false NOT NULL;

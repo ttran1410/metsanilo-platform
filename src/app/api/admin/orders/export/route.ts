@@ -48,7 +48,7 @@ export async function GET(request: Request) {
         csvTextCell(o.fulfillmentDate),
         csvTextCell(o.pickupTime ?? ""),
         csvTextCell(o.streetAddress || ""),
-        csvTextCell(o.city || "Pori"),
+        csvTextCell(o.city ?? ""),
         csvTextCell(o.packageLabelFi || ""),
         (o.volumeMl / 1000).toFixed(1),
         csvTextCell(o.status),

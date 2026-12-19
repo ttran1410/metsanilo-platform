@@ -1,5 +1,12 @@
 import { z } from "zod";
 
+/** Longest idempotency key any order channel accepts. */
+export const IDEMPOTENCY_KEY_MAX_LENGTH = 64;
+/** Shortest idempotency key the public storefront accepts; it sends a UUID (36 characters). */
+export const PUBLIC_IDEMPOTENCY_KEY_MIN_LENGTH = 16;
+/** Shortest idempotency key the staff external-order channel accepts. */
+export const EXTERNAL_IDEMPOTENCY_KEY_MIN_LENGTH = 1;
+
 export const orderInputSchema = z
   .object({
     locale: z.enum(["fi", "en"]),
@@ -18,7 +25,7 @@ export const orderInputSchema = z
     facebookProfile: z.string().trim().max(200).optional(),
     marketingConsent: z.boolean().optional(),
 
-    idempotencyKey: z.string().min(16).max(100),
+    idempotencyKey: z.string().min(PUBLIC_IDEMPOTENCY_KEY_MIN_LENGTH).max(IDEMPOTENCY_KEY_MAX_LENGTH),
   })
   .superRefine((input, ctx) => {
     if (!input.mobile && !input.facebookProfile) {

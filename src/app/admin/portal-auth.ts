@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { db } from "@/db/client";
 import { currentUser, listUserPermissions, type Permission } from "@/domain/access";
 import { DomainError } from "@/domain/errors";
+import { ADMIN_REQUESTED_PATH_HEADER, adminLoginPath, getSafeAdminRedirect } from "@/lib/safe-redirect";
 
 // React `cache` is scoped to one server request, so the session and permissions below load once per page render
 // no matter how many components ask. Route handlers keep their own server-side permission checks.
@@ -29,13 +30,14 @@ const loadAdminPermissions = cache(async (): Promise<ReadonlySet<Permission>> =>
 
 export async function adminContext() {
   const { request, actor, error } = await loadAdminSession();
+  const requestedPath = request.headers.get(ADMIN_REQUESTED_PATH_HEADER);
   if (!actor) {
     if (error instanceof DomainError && error.code === "UNAUTHORIZED") {
-      redirect("/admin/login?next=%2Fadmin");
+      redirect(adminLoginPath(requestedPath));
     }
     throw error;
   }
-  if (actor.mustChangePassword) redirect("/admin/change-password");
+  if (actor.mustChangePassword) redirect(`/admin/change-password?next=${encodeURIComponent(getSafeAdminRedirect(requestedPath))}`);
   return { actor, request };
 }
 

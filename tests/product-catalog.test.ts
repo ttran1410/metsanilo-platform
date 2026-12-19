@@ -11,7 +11,7 @@ import { createHarvestSeason, deleteHarvestSeason, updateHarvestSeason } from "@
 import { createPackage as createPackageDomain, createProduct as createProductDomain, deletePackage, getProductReadiness, listManagerProducts, moveProduct as moveProductDomain, reorderPackages, reorderProducts as reorderProductsDomain, setDefaultPackage, setProductActive as setProductActiveDomain, updatePackage, updateProduct as updateProductDomain } from "@/domain/products";
 import { archiveProduct, createAdminProduct } from "@/domain/admin-products-actions";
 import { searchManagerProducts } from "@/domain/admin-search";
-import { getPublicCatalog, updateAvailability } from "@/domain/availability";
+import { getPublicCatalog, planAvailability, updateAvailability } from "@/domain/availability";
 import { resetEnvForTests } from "@/lib/env";
 
 const directory = mkdtempSync(join(tmpdir(), "metsanilo-product-catalog-test-"));
@@ -644,6 +644,7 @@ describe("Product Catalog Reordering & Archiving", () => {
       acceptsOrders: false,
       manualSoldOut: true,
       manualSoldOutReason: "Outside product availability window",
+      closedByProductWindow: true,
       version: 2,
     });
     expect(contractedSystemClosedDate?.updatedAt).not.toBe(now);
@@ -671,7 +672,7 @@ describe("Product Catalog Reordering & Archiving", () => {
     const staffClosedDate = expandedRows.find((row) => row.id === "staff-closed-date");
     const audits = await database.select().from(auditEntries).where(eq(auditEntries.entityId, created.product.id));
 
-    expect(systemClosedDate).toMatchObject({ acceptsOrders: true, manualSoldOut: false, manualSoldOutReason: null, version: 3 });
+    expect(systemClosedDate).toMatchObject({ acceptsOrders: true, manualSoldOut: false, manualSoldOutReason: null, closedByProductWindow: false, version: 3 });
     expect(systemClosedDate?.updatedAt).not.toBe(contractedSystemClosedDate?.updatedAt);
     expect(staffClosedDate).toMatchObject({ acceptsOrders: false, manualSoldOut: true, manualSoldOutReason: "Staff closure", version: 1 });
     await expect(updateAvailability(database, {
@@ -683,6 +684,82 @@ describe("Product Catalog Reordering & Archiving", () => {
     })).rejects.toMatchObject({ code: "STALE_VERSION", status: 409 });
     expect(audits.map((entry) => entry.action)).toEqual(["product.created", "product.updated", "product.updated"]);
     expect(audits.slice(1).map((entry) => JSON.parse(entry.detailsJson).impact.systemClosedDatesReopened)).toEqual([0, 1]);
+  });
+
+  it("keeps a staff closure that uses the product-window reason text closed across product edits (#492)", async () => {
+    const created = await createProduct(database, {
+      ...productInput("WINDOW_REASON_COLLISION", "2099-06-01", "2099-08-31"),
+      packages: [{ labelFi: "Box", labelEn: "Box", volumeMl: 1000, priceCents: 1000, active: true }],
+    });
+    const row = (id: string, businessDate: string) => ({
+      id, shopId: "shop-default", productId: created.product.id, businessDate, capacityMl: 5000, reservedMl: 0,
+      acceptsOrders: true, manualSoldOut: false, version: 1, updatedAt: new Date().toISOString(),
+    });
+    await database.insert(availability).values([row("staff-system-reason-date", "2099-07-15"), row("contracted-date", "2099-06-15")]);
+    await updateAvailability(database, {
+      id: "staff-system-reason-date",
+      expectedVersion: 1,
+      operation: "SOLD_OUT",
+      manualSoldOut: true,
+      soldOutReason: "Outside product availability window",
+    });
+    const staffClosed = { acceptsOrders: false, manualSoldOut: true, manualSoldOutReason: "Outside product availability window", closedByProductWindow: false, version: 2 };
+    const reload = (id: string) => database.query.availability.findFirst({ where: eq(availability.id, id) });
+
+    await updateProduct(database, created.product.id, { ...productInput("WINDOW_REASON_COLLISION", "2099-06-01", "2099-08-31"), nameEn: "Renamed berry" });
+    expect(await reload("staff-system-reason-date")).toMatchObject(staffClosed);
+
+    await updateProduct(database, created.product.id, productInput("WINDOW_REASON_COLLISION", "2099-07-01", "2099-08-31"));
+    expect(await reload("contracted-date")).toMatchObject({ acceptsOrders: false, manualSoldOut: true, closedByProductWindow: true, version: 2 });
+
+    await updateProduct(database, created.product.id, productInput("WINDOW_REASON_COLLISION", "2099-06-01", "2099-09-30"));
+    expect(await reload("staff-system-reason-date")).toMatchObject(staffClosed);
+    expect(await reload("contracted-date")).toMatchObject({ acceptsOrders: true, manualSoldOut: false, manualSoldOutReason: null, closedByProductWindow: false, version: 3 });
+    const audits = await database.select().from(auditEntries).where(eq(auditEntries.entityId, created.product.id));
+    expect(audits.map((entry) => entry.action)).toEqual(["product.created", "product.updated", "product.updated", "product.updated"]);
+    expect(audits.slice(1).map((entry) => JSON.parse(entry.detailsJson).impact.systemClosedDatesReopened)).toEqual([0, 0, 1]);
+  });
+
+  it("keeps the product-window marker through capacity and cutoff edits and clears it on explicit staff sold-out changes", async () => {
+    const created = await createProduct(database, {
+      ...productInput("WINDOW_MARKER_LIFECYCLE", "2099-06-01", "2099-08-31"),
+      packages: [{ labelFi: "Box", labelEn: "Box", volumeMl: 1000, priceCents: 1000, active: true }],
+    });
+    // Seeded directly: staff commands reject dates outside the window, so this is the only way to reach a marked row with them.
+    const markedRow = (id: string, businessDate: string) => ({
+      id, shopId: "shop-default", productId: created.product.id, businessDate, capacityMl: 5000, reservedMl: 0,
+      acceptsOrders: false, manualSoldOut: true, manualSoldOutReason: "Outside product availability window", closedByProductWindow: true,
+      version: 1, updatedAt: new Date().toISOString(),
+    });
+    await database.insert(availability).values([
+      markedRow("marker-command-date", "2099-07-10"),
+      markedRow("marker-plan-date", "2099-07-11"),
+      markedRow("marker-plan-capacity-date", "2099-07-12"),
+      markedRow("marker-plan-close-date", "2099-07-13"),
+    ]);
+    const reload = (id: string) => database.query.availability.findFirst({ where: eq(availability.id, id) });
+
+    await updateAvailability(database, { id: "marker-command-date", expectedVersion: 1, operation: "CAPACITY", capacityMl: 6000 });
+    await updateAvailability(database, { id: "marker-command-date", expectedVersion: 2, operation: "CUTOFF", cutoffOverride: "OPEN" });
+    expect(await reload("marker-command-date")).toMatchObject({ capacityMl: 6000, cutoffOverride: "OPEN", closedByProductWindow: true, version: 3 });
+    await updateAvailability(database, { id: "marker-command-date", expectedVersion: 3, operation: "SOLD_OUT", manualSoldOut: true, soldOutReason: "Hail damage" });
+    expect(await reload("marker-command-date")).toMatchObject({ manualSoldOut: true, manualSoldOutReason: "Hail damage", closedByProductWindow: false, version: 4 });
+
+    const plan = (date: string, availabilityId: string, manualSoldOut?: boolean) => planAvailability(database, {
+      productId: created.product.id, frequency: "CUSTOM", startDate: date, endDate: date, dates: [date], capacityMl: 7000,
+      ...(manualSoldOut === undefined ? {} : { manualSoldOut, soldOutReason: manualSoldOut ? "Picker unavailable" : undefined }),
+      expectedRows: [{ date, availabilityId, version: 1 }],
+    });
+    await plan("2099-07-12", "marker-plan-capacity-date");
+    expect(await reload("marker-plan-capacity-date")).toMatchObject({ capacityMl: 7000, manualSoldOut: true, closedByProductWindow: true, version: 2 });
+    await plan("2099-07-11", "marker-plan-date", false);
+    expect(await reload("marker-plan-date")).toMatchObject({ acceptsOrders: true, manualSoldOut: false, closedByProductWindow: false, version: 2 });
+    await plan("2099-07-13", "marker-plan-close-date", true);
+    expect(await reload("marker-plan-close-date")).toMatchObject({ manualSoldOut: true, manualSoldOutReason: "Picker unavailable", closedByProductWindow: false, version: 2 });
+
+    await updateProduct(database, created.product.id, { ...productInput("WINDOW_MARKER_LIFECYCLE", "2099-06-01", "2099-08-31"), nameEn: "Renamed berry" });
+    expect(await reload("marker-command-date")).toMatchObject({ manualSoldOut: true, manualSoldOutReason: "Hail damage", version: 4 });
+    expect(await reload("marker-plan-close-date")).toMatchObject({ manualSoldOut: true, manualSoldOutReason: "Picker unavailable", version: 2 });
   });
 
   it("filters products by status and search with pagination metadata", async () => {
