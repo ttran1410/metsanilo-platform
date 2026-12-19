@@ -142,6 +142,22 @@ export function collectPolicyIssues(rootDir = dirname(dirname(fileURLToPath(impo
     }
   }
 
+  // Installed skills expect a root GLOSSARY.md and docs/adr/; this repository maps them in docs/agents/domain.md.
+  for (const path of ["GLOSSARY.md", "GLOSSARY-MAP.md", "docs/adr"]) {
+    if (existsSync(join(rootDir, path))) {
+      issues.push({ level: "error", message: `${path} must not exist: use docs/product/glossary.md and docs/decisions/ (docs/agents/domain.md)` });
+    }
+  }
+  // Every pinned skill must be installed, so `npx skills install --frozen-lockfile` and the repository agree.
+  if (existsSync(join(rootDir, "skills-lock.json"))) {
+    const lock = JSON.parse(read(rootDir, "skills-lock.json")) as { skills?: Record<string, unknown> };
+    for (const name of Object.keys(lock.skills ?? {})) {
+      if (!existsSync(join(rootDir, ".agents/skills", name, "SKILL.md"))) {
+        issues.push({ level: "error", message: `skills-lock.json pins ${name}, but .agents/skills/${name}/SKILL.md is missing` });
+      }
+    }
+  }
+
   const documents = [
     ...rootDocuments.filter((path) => existsSync(join(rootDir, path))),
     ...nestedDirectories.map((directory) => `${directory}/AGENTS.md`).filter((path) => existsSync(join(rootDir, path))),

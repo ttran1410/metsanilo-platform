@@ -2,6 +2,8 @@
 name: explorer
 description: Traces how an existing feature or area works, from entry point to database and back, and returns the key files to read. Use before planning a change; launch 2-3 in parallel with different focuses (similar features, call path of the area, tests and UI patterns). Read-only.
 tools: Read, Grep, Glob, Bash
+skills:
+  - codebase-design
 model: sonnet
 ---
 

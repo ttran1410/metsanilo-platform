@@ -99,6 +99,22 @@ describe("repository instruction policy", () => {
     }
   });
 
+  it("rejects the installed skills' default glossary and ADR paths and unpinned lock entries", () => {
+    const directory = validRepository();
+    try {
+      writeFileSync(join(directory, "GLOSSARY.md"), "# Glossary\n");
+      mkdirSync(join(directory, "docs/adr"), { recursive: true });
+      writeFileSync(join(directory, "skills-lock.json"), JSON.stringify({ skills: { tdd: {} } }));
+      expect(errors(directory)).toEqual(expect.arrayContaining([
+        "GLOSSARY.md must not exist: use docs/product/glossary.md and docs/decisions/ (docs/agents/domain.md)",
+        "docs/adr must not exist: use docs/product/glossary.md and docs/decisions/ (docs/agents/domain.md)",
+        "skills-lock.json pins tdd, but .agents/skills/tdd/SKILL.md is missing",
+      ]));
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+    }
+  });
+
   it("detects broken links and invalid doc frontmatter", () => {
     const directory = validRepository();
     try {

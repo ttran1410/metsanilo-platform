@@ -122,6 +122,29 @@ Other workflows: production release ([.agents/skills/release/SKILL.md](.agents/s
 
 State assumptions; if product policy is unclear or instructions conflict, stop and ask. Never weaken a test to pass. Squash merge only, by the owner.
 
+## Agent skills
+
+Shared skills live in `.agents/skills/` (installed with `npx skills`, pinned in `skills-lock.json`; restore with `npx skills install --frozen-lockfile -a claude-code`, update only through a PR). Repository settings for them are in `docs/agents/` (GitHub issues, triage labels, and [domain paths](docs/agents/domain.md): the glossary is `docs/product/glossary.md`, decisions are `docs/decisions/`, never a root `GLOSSARY.md` or `docs/adr/`).
+
+| Phase | Skills |
+|---|---|
+| Intake | `triage` |
+| Clarify | `grilling`, `domain-modeling` (both through `grill-with-docs`) |
+| Design | `codebase-design` |
+| Build | `tdd`, `diagnosing-bugs`, `vercel-react-best-practices`, `vercel-composition-patterns`, `playwright-cli` (local E2E) |
+| Review | `code-review` |
+| Docs and instructions | `writing-for-agents`, `domain-modeling` |
+| Release | `wizard` (owner-only steps) |
+| Learn | `retro` |
+| Setup (once) | `setup-matt-pocock-skills` (already applied: `docs/agents/`) |
+
+Repository rules win over any skill. In particular:
+
+- Never apply `server-cache-lru` or any cross-request cache to per-user or per-shop data, never move audit writes into `after()`, and authorize before loading a resource (a 403 before a 404).
+- `playwright-cli` runs against `npm run dev` on `file:local.db` only; never attach to the owner's real browser (`attach --extension`, `--cdp`), save auth state into the repository, or post screenshots of admin or customer pages.
+- `wizard` scripts never read `.env*` files; the owner runs them.
+- `triage` comments, labels, and closes issues only with the owner's yes.
+
 ## Completion report
 
 Finish every task with: what changed and why; the call path touched; exact commands run and results; what was not verified; migration/release impact; docs updated; assumptions and open questions. The PR template has the same sections.

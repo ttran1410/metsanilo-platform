@@ -75,7 +75,8 @@ Docs are part of the change, not a follow-up.
 
 Built on the pattern of Anthropic's `feature-dev` plugin, adapted to this repository:
 
-- **One orchestrator per workflow.** A skill runs the phases and talks to the owner: `/develop` (issue to PR), `/release` (production), `/retro` (improve the process). `/add-migration` is a procedure used inside `/develop`.
+- **One orchestrator per workflow.** A skill runs the phases and talks to the owner: `/develop` (issue to PR) and `/release` (production) are ours; `/retro` (improve the process) is installed. `/add-migration` is a procedure used inside `/develop`.
+- **Popular skills over our own.** Method comes from installed, pinned skills (Matt Pocock's engineering skills, Vercel's React rules, Microsoft's Playwright CLI); see Agent skills in `AGENTS.md`. We write a skill only for what no public skill knows: our release runbook and migration rules.
 - **Agents are read-only workers.** Only the main session edits files, so changes have one author and one place to review. Agents return findings and the 5-10 key files to read; the main session reads those files itself instead of trusting a summary.
 - **Same agent, several focuses, in parallel.** Two or three explorers look at different angles, two or three architects propose minimal, clean, and pragmatic designs, and reviewers each check one focus. Separate contexts catch more than one large agent.
 - **Rules live in one place.** Agents read `AGENTS.md` (non-negotiable rules and review checklist); their own files hold only the role, the method, and the output format.

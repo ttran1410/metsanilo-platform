@@ -9,7 +9,6 @@ coverage
 playwright-report
 storybook-static
 *.tsbuildinfo
-skills-lock.json
 # Local media uploads are runtime data; keep only the directory structure.
 /public/uploads/**/*
 !/public/uploads/products/
