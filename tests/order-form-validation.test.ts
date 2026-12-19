@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { localizeServerFieldErrors, validateReservationFields } from "@/app/[locale]/order-form-validation";
+import { normalizeMobile } from "@/domain/order-input";
 
 const validPickup = {
   productId: "product-berries",
@@ -50,6 +51,19 @@ describe("reservation form validation", () => {
     expect(errors.streetAddress).toBe("Täytä tämä pakollinen kenttä.");
     expect(errors.postalCode).toBe("Anna viisinumeroinen postinumero.");
     expect(errors.city).toBe("Anna vähintään 2 merkkiä.");
+  });
+
+  it.each(["+358401234567", "0401234567", "358401234567", "00358401234567", "+358 (40) 123-4567"])(
+    "accepts the phone format %s that the server normalizes to +358401234567",
+    (mobile) => {
+      expect(validateReservationFields({ ...validPickup, mobile }, "en").mobile).toBeUndefined();
+      expect(normalizeMobile(mobile)).toBe("+358401234567");
+    },
+  );
+
+  it.each(["not-a-number", "040", "+0401234567"])("rejects the phone %s like the server does", (mobile) => {
+    expect(validateReservationFields({ ...validPickup, mobile }, "en").mobile).toBe("Enter a valid phone number.");
+    expect(() => normalizeMobile(mobile)).toThrow("INVALID_PHONE");
   });
 
   it("turns API error codes into localized field messages", () => {

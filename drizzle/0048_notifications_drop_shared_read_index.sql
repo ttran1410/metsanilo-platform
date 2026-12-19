@@ -1,0 +1,1 @@
+DROP INDEX `notifications_shop_read_idx`;
