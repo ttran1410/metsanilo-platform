@@ -1,68 +1,153 @@
-# Metsänilo repository instructions
+# Metsänilo: agent instructions
 
-This is a single-shop seasonal berry commerce and fulfillment application. It has a Finnish/English public storefront and an authenticated operations/admin portal. These instructions are for coding agents acting as maintainers.
+Single-shop commerce for seasonal berries in Satakunta, Finland: a Finnish/English storefront where customers reserve berries for pickup or delivery, and an admin portal for orders, capacity, catalog, customers, reviews, and reports. Next.js 16 App Router, React 19, TypeScript, Drizzle on Turso/libSQL, Better Auth, Vercel (+ Blob), Vitest.
 
-## Before changing code
+This file is the canonical instruction set for every AI tool (Claude Code loads it through `CLAUDE.md`, Gemini through `.gemini/settings.json`, Codex natively). Directories with extra rules have their own `AGENTS.md`, listed under [Directory rules](#directory-rules). Markdown is advice to the model; CI, tests, and runtime authorization are the real enforcement, so never rely on these words alone where a test can check.
 
-1. Inspect `git status --short --branch`. Do not edit on `main`; use a task branch.
-2. Read the relevant source path, nearby tests, and the authoritative document linked from `docs/` before forming a solution.
-3. Trace the complete affected call path: route/UI → parser/adapter → domain action → database transaction → response/read model. Search for an existing pattern before adding an abstraction.
-4. State assumptions that are not proven by source or tests. Do not silently choose product policy.
-5. Keep the change focused. Prefer a root-cause fix in the owning layer over a route-level workaround.
+## Sources of truth
 
-## Source of truth and boundaries
+Code and tests are the truth. When a doc disagrees with code, follow the code and fix the doc in your change. If code looks wrong, report it; do not silently "fix" product behavior.
 
-- Current architecture: [`docs/architecture/system.md`](docs/architecture/system.md).
-- Domain invariants: [`docs/domain/invariants.md`](docs/domain/invariants.md) and executable functions in `src/domain`.
-- Engineering, API, database, security, and operations rules: [`docs/engineering/`](docs/engineering/); start at [`docs/README.md`](docs/README.md).
-- Naming and file conventions: [`docs/engineering/naming-conventions.md`](docs/engineering/naming-conventions.md). Apply them to new/touched code; do not perform unrelated mass renames.
-- Contribution and security policy: [`CONTRIBUTING.md`](CONTRIBUTING.md) and [`SECURITY.md`](SECURITY.md).
-- Database migration runbook: [`docs/engineering/database-migrations.md`](docs/engineering/database-migrations.md).
-- Vercel/Turso production runbook: [`docs/engineering/production-deployment.md`](docs/engineering/production-deployment.md).
-- Historical/approved decisions: [`docs/adr/`](docs/adr/). A local `requirements/` directory may exist, but it is ignored, private, and potentially stale. Never force-add or commit anything from it. Do not cite it as repository authority or make tracked guidance depend on it. Follow [`docs/engineering/documentation-governance.md`](docs/engineering/documentation-governance.md) when reconciling private notes with public Markdown.
-- Visual design: [`DESIGN.md`](DESIGN.md). It is a target design reference and does not prove current UI conformance.
+| Need | Read |
+|---|---|
+| What the product does, per area | [docs/product/](docs/product/overview.md) |
+| How the code is structured | [docs/architecture/system.md](docs/architecture/system.md) |
+| How to work: git flow, task classes, agent roles, completion report | [docs/engineering/workflow.md](docs/engineering/workflow.md) |
+| Coding, API, and error standards | [docs/engineering/standards.md](docs/engineering/standards.md), [naming](docs/engineering/naming-conventions.md) |
+| Tests and verification | [docs/engineering/testing.md](docs/engineering/testing.md) |
+| Schema changes | [docs/engineering/database-migrations.md](docs/engineering/database-migrations.md) |
+| Production release | [docs/engineering/release.md](docs/engineering/release.md) |
+| Environment variables | [docs/engineering/environment.md](docs/engineering/environment.md) |
+| UI and design system | [docs/design/current.md](docs/design/current.md) |
+| Decisions already made | [docs/decisions/](docs/decisions/README.md) |
+| Not built yet; unresolved questions | [docs/roadmap/backlog.md](docs/roadmap/backlog.md), [open questions](docs/roadmap/open-questions.md) |
 
-The dependency direction is: `src/app` composes `src/domain` and `src/lib`; `src/domain` owns business behavior and uses typed database access; `src/db` owns schema/client; `src/lib` owns cross-cutting runtime helpers. Do not put business rules in pages, route handlers, or UI controllers. Do not make domain code depend on React components.
+Every doc's frontmatter lists the `code:` paths it describes; `grep -rl "src/domain/orders.ts" docs` finds the docs for a file. Index: [docs/README.md](docs/README.md). Personal notes and drafts stay outside the repository and are never an authority.
 
-## Non-negotiable safety rules
+## Repository map
 
-- Scope every database query and mutation by `env().SHOP_ID` or validated shop context. Shop isolation is a security boundary even though deployment is currently single-shop.
-- Admin UI visibility is not authorization. Admin API routes must enforce permission at the route boundary; `proxy` is only an early session gate.
-- Enforce Better Auth as the canonical authentication provider. Legacy `metsanilo_session`, Basic Auth fallback, and synthetic identities are decommissioned; credentials and sessions are owned by Better Auth tables, while `users` remains the shop membership and RBAC boundary.
-- Keep money as integer cents and volume as integer millilitres. Preserve order idempotency, transactions, capacity reservations, expected-version checks, legal lifecycle transitions, and audit writes.
-- Use `DomainError` and `src/app/api/response.ts` for API failures. Preserve stable error codes, field errors, and correlation IDs.
-- Use explicit `[locale]` routing and `src/lib/i18n`/locale formatters. Do not branch ad hoc on language or change persisted status codes for display text.
-- Schema changes require a new migration in `drizzle/`; never rewrite an applied migration or edit generated/build output.
-- Run `npm run db:generate` only after changing `src/db/schema.ts`. Inspect generated SQL and test the complete migration chain on a disposable database.
-- Do not log secrets, passwords, session tokens, full payment details, or unnecessary customer PII.
-- Do not run a production migration, seed, release, deploy, promote, rollback, database copy, token creation, or database destroy command without explicit authorization and verified targets.
-- Production credentials and approval follow [`SECURITY.md`](SECURITY.md), ADR-0002, and ADR-0003. Never infer deployment authority from access to a CLI or environment file.
+| Path | Owns |
+|---|---|
+| `src/app/[locale]`, `src/app/fi`, `src/app/en` | Storefront pages (explicit `fi`/`en` routing) |
+| `src/app/admin/<area>` | Admin pages, one folder per area; shared UI in `src/app/admin/ui` |
+| `src/app/api/{public,admin,auth,health}` | Route handlers: parse, authorize, call domain, serialize |
+| `src/domain` | Business rules, transactions, read models |
+| `src/db/schema.ts`, `drizzle/` | Schema and applied migrations |
+| `src/lib` | Cross-cutting helpers: env, permissions, auth, i18n, formatting, media storage |
+| `src/proxy.ts` | Locale headers and an early session gate (not authorization) |
+| `scripts/` | Operator scripts (migrate, status, preflight, seed, verify) |
+| `tests/` | Vitest suites |
+| `.agents/` | Shared AI workflows (`skills/`) and role briefs (`agents/`) for every tool |
+| `.claude/`, `.gemini/` | Tool-only settings, plus symlinks into `.agents/` for Claude Code |
 
-## Change and verification requirements
+Dependencies point one way: `src/app` → `src/domain` + `src/lib` → `src/db`. No business rules in pages, route handlers, or client components; no React in `src/domain`.
 
-- Bug fixes require a regression test that fails before the fix when practical. Behavioral changes require tests for success, validation, authorization, concurrency, and relevant failure paths.
-- Reuse existing domain actions and adapters. Do not update tables directly from a page or route when a domain transaction exists.
-- Run focused tests while iterating, then `npm run verify:quick`, `npm run verify`, or `npm run verify:release -- <base-ref>` according to risk. Database/deployment commands must use disposable/local or explicitly authorized environments.
-- Review the final diff yourself for scope, security, migration safety, localization, accessibility, error contracts, and generated files.
-- Update architecture/domain/engineering/ADR documentation when behavior, boundaries, operational procedure, or an invariant changes.
-- Report what was not verified, including unavailable services, skipped commands, and unresolved `[TODO]`/`[ASK USER]` items.
+## Commands
 
-## Commands and environment
+```bash
+npm ci                                   # install
+npm run dev                              # http://localhost:3000/fi and /admin
+npx vitest run tests/<file>.test.ts      # one test file
+npm run verify:quick                     # typecheck + lint + policy + tests
+npm run verify                           # + production build
+npm run verify:release -- origin/main    # + migration rules and full chain on a throwaway DB
+npm run db:status                        # applied/pending migrations of the local database
+```
 
-Use `npm ci` for a clean install. Local configuration is described by `.env.example`; `src/lib/env.ts` validates part of the runtime configuration. The default database is `file:local.db`; never point tests at production. Follow the [CI/CD process](docs/engineering/ci-cd.md), migration runbook, and deployment runbook instead of relying on script names. `db:release` runs seed and is not a routine migration/deploy command. The canonical production alias is `https://metsanilo.vercel.app/`.
+The local database is `file:local.db`. Tests use their own throwaway databases. Never point anything at production except through [release.md](docs/engineering/release.md).
 
-## Local subsystem rules
+## Non-negotiable rules
 
-- [`src/domain/AGENTS.md`](src/domain/AGENTS.md): business rules, transactions, and invariants.
-- [`src/app/api/AGENTS.md`](src/app/api/AGENTS.md): API boundaries, auth, parsing, and response contracts.
-- [`src/db/AGENTS.md`](src/db/AGENTS.md): schema, migrations, query scope, and data safety.
-- [`scripts/AGENTS.md`](scripts/AGENTS.md): database/release scripts and production operation safety.
+- **Shop isolation.** Scope every query and mutation by `env().SHOP_ID` or validated shop context.
+- **Authorization at the server.** Every admin API route enforces its permission through `executeAdminRoute` in `src/app/api/admin/module.ts`. Hiding UI is not authorization; `src/proxy.ts` is not authorization.
+- **Better Auth only.** It is the sole authentication provider; `users` is the shop membership and RBAC table.
+- **Units.** Money is integer cents; volume is integer millilitres.
+- **Order safety.** Preserve idempotency keys, transactions, capacity reservations, `expectedVersion` checks, legal status transitions (`src/domain/order-transitions.ts`), and audit writes.
+- **Error contract.** Expected failures are `DomainError`; responses go through `success`/`failure` in `src/app/api/response.ts` with stable codes and correlation IDs. No stack traces or SQL to clients.
+- **Localization.** Use `[locale]` routing and `src/lib/i18n` formatters. Translate labels at display time; never change persisted status codes for display.
+- **Migrations.** Schema change ⇒ new generated migration in the same PR. Never edit, reorder, or delete an applied migration. Never run `db:release` as a migration or deploy step.
+- **Secrets and PII.** Never read, print, log, or commit `.env*` values (except `.env.example`), tokens, passwords, session data, or customer personal data.
+- **Production.** Never run a production command (migrate, deploy, promote, rollback, env change, token, database copy/restore/destroy, retention apply) without the owner's explicit approval for that exact operation. Access to a CLI or env file is not authorization.
 
-## Instruction precedence and completion contract
+## Review checklist
 
-If instructions conflict, stop and report the conflict; do not silently choose a product policy. System, developer, and explicit user instructions take precedence over repository guidance. `AGENTS.md` is the canonical repository policy; vendor adapter files only point agents here and must not contain a second policy.
+Every review (human or agent) checks the non-negotiable rules above plus:
 
-Before declaring work complete, report changed files, root cause, affected call path, commands and tests run, migration/deployment classification, assumptions, skipped or unavailable checks, and unresolved `[TODO]`/`[ASK USER]` items.
+- **Audit actor.** State changes record the real actor (`actor.userId`), never a literal such as `"manager"`.
+- **Exports.** CSV cells go through `csvTextCell` (formula neutralization) and have a header row.
+- **Personal data.** None in logs, errors, URLs, audit details, or fixtures. New personal fields follow the retention decisions (ADR-0016, 0018, 0019).
+- **Admin route tests.** Unauthenticated, missing permission, malformed input, and version conflict.
+- **Bug fixes.** A regression test that fails without the fix.
+- **Migrations.** Generated, never hand-edited, and backward compatible with the code still live ([database-migrations.md](docs/engineering/database-migrations.md)).
+- **UI.** Follows [docs/design/current.md](docs/design/current.md); fi and en text; labelled, keyboard-reachable controls.
+- **Docs.** Every doc whose `code:` paths changed is updated.
+- **Scope.** No unrelated changes; pre-existing problems become new issues, not part of this PR.
+
+## Directory rules
+
+Before changing files in one of these directories, read its rules. Not every tool loads them by itself (Codex reads only the files between the repository root and the directory it was started in), so read them explicitly.
+
+| Directory | Rules |
+|---|---|
+| `src/domain` | [src/domain/AGENTS.md](src/domain/AGENTS.md) |
+| `src/db`, `drizzle/` | [src/db/AGENTS.md](src/db/AGENTS.md) |
+| `src/app/api` | [src/app/api/AGENTS.md](src/app/api/AGENTS.md) |
+| `scripts` | [scripts/AGENTS.md](scripts/AGENTS.md) |
+
+The `CLAUDE.md` files next to them contain only `@AGENTS.md`: Claude Code reads `CLAUDE.md`, not `AGENTS.md`, so they import the same rules. Never put rules in a `CLAUDE.md`.
+
+## Working on an issue
+
+Every tool follows the same phases. The full steps are in [.agents/skills/develop/SKILL.md](.agents/skills/develop/SKILL.md); in Claude Code, run `/develop <issue>`.
+
+| Phase | What happens | Role (brief in `.agents/agents/`) | Owner gate |
+|---|---|---|---|
+| 1. Intake | Read the issue, or draft one; create the branch `<feature\|bugfix\|chore>/<issue>-<slug>` from an up-to-date `main`; classify the task | `triage` | Agree the issue |
+| 2. Explore | Trace the call path, a similar feature, and the tests; read the key files | `explorer` ×2-3 | — |
+| 3. Clarify | Ask every open question in one list and wait | — | Answer questions |
+| 4. Design | Compare minimal, clean, and pragmatic approaches; recommend one | `architect` ×2-3 | Choose and approve (behavior, data, production tasks) |
+| 5. Build | Failing test first for bugs; implement in the owning layer; run the verification for the task class | main agent | — |
+| 6. Review | Check the diff per focus: correctness, rules, tests, simplicity, security; only high-confidence findings | `reviewer` ×4-5 | Decide which findings to fix |
+| 7. Docs | Update every doc whose `code:` paths changed | `docs-keeper` | — |
+| 8. PR | Title `<type>(<area>): <summary>`, template filled, `Closes #N`; never merge | main agent | Merge |
+
+Other workflows: production release ([.agents/skills/release/SKILL.md](.agents/skills/release/SKILL.md), roles `release-manager` then `ops-monitor`), schema changes ([.agents/skills/add-migration/SKILL.md](.agents/skills/add-migration/SKILL.md)), and retrospectives ([.agents/skills/retro/SKILL.md](.agents/skills/retro/SKILL.md), role `process-coach`).
+
+**Where shared AI files live.** Anything every tool can use is in `.agents/`: workflows in `.agents/skills/<name>/SKILL.md` (the open Agent Skills format; Codex reads this folder natively) and role briefs in `.agents/agents/<role>.md`. A tool-specific folder holds only what works in that tool alone: `.claude/settings.json` (Claude Code permissions), `.gemini/settings.json` (makes Gemini read `AGENTS.md`), and the symlinks in `.claude/skills/` and `.claude/agents/`, because Claude Code looks only there. Add or edit files in `.agents/`, never through the symlinks.
+
+**How to run a role in any tool.** Each role brief is a Markdown file with frontmatter (`name`, `description`) and instructions. Only the main agent edits files; every role is read-only.
+
+- Tool with subagents (Claude Code loads the briefs through `.claude/agents/`; Gemini CLI and Codex can run a subagent with the brief as its instructions): start one subagent per role, several in parallel when the phase says ×2-3, each with a different focus, and read the key files they return yourself.
+- Tool without subagents: do the role yourself, in order, without editing files during that role, and write its output in the format the brief asks for before moving on.
+
+State assumptions; if product policy is unclear or instructions conflict, stop and ask. Never weaken a test to pass. Squash merge only, by the owner.
+
+## Agent skills
+
+Shared skills live in `.agents/skills/` (installed with `npx skills`, pinned in `skills-lock.json`; restore with `npx skills install --frozen-lockfile -a claude-code`, update only through a PR). Repository settings for them are in `docs/agents/` (GitHub issues, triage labels, and [domain paths](docs/agents/domain.md): the glossary is `docs/product/glossary.md`, decisions are `docs/decisions/`, never a root `GLOSSARY.md` or `docs/adr/`).
+
+| Phase | Skills |
+|---|---|
+| Intake | `triage` |
+| Clarify | `grilling`, `domain-modeling` (both through `grill-with-docs`) |
+| Design | `codebase-design` |
+| Build | `tdd`, `diagnosing-bugs`, `vercel-react-best-practices`, `vercel-composition-patterns`, `playwright-cli` (local E2E) |
+| Review | `code-review` |
+| Docs and instructions | `writing-for-agents`, `domain-modeling` |
+| Release | `wizard` (owner-only steps) |
+| Learn | `retro` |
+| Setup (once) | `setup-matt-pocock-skills` (already applied: `docs/agents/`) |
+
+Repository rules win over any skill. In particular:
+
+- Never apply `server-cache-lru` or any cross-request cache to per-user or per-shop data, never move audit writes into `after()`, and authorize before loading a resource (a 403 before a 404).
+- `playwright-cli` runs against `npm run dev` on `file:local.db` only; never attach to the owner's real browser (`attach --extension`, `--cdp`), save auth state into the repository, or post screenshots of admin or customer pages.
+- `wizard` scripts never read `.env*` files; the owner runs them.
+- `triage` comments, labels, and closes issues only with the owner's yes.
+
+## Completion report
+
+Finish every task with: what changed and why; the call path touched; exact commands run and results; what was not verified; migration/release impact; docs updated; assumptions and open questions. The PR template has the same sections.
 
 <!-- BEGIN:nextjs-agent-rules -->
 

@@ -1,0 +1,81 @@
+---
+status: current
+area: customers
+code:
+  - src/domain/customers.ts
+  - src/domain/customer-identity.ts
+  - src/domain/customer-link-eligibility.ts
+  - src/domain/admin-customer-actions.ts
+  - src/domain/order-customer-identity-review.ts
+  - scripts/customer-retention.ts
+  - src/app/api/admin/customers
+  - src/app/admin/customers
+last_verified: 2026-12-19
+---
+
+# Customers
+
+A customer profile is the deduplicated record of a buyer, separate from the contact snapshot stored on each order. Profiles are matched from phone, email, and Facebook ID at order time; ambiguous matches go to staff review. Profiles carry saved defaults (address, method, language), marketing consent, contact confirmation, retention holds, and can be merged or anonymized. Every audited customer mutation commits its change and audit entry in one shop-scoped transaction.
+
+## Permissions
+
+| Action | Endpoint | Permission |
+| --- | --- | --- |
+| List / profile | `GET /customers`, `GET /customers/{id}` | `customers.read` |
+| Create, edit profile and notes | `POST /customers`, `PATCH /customers/{id}` | `customers.write` |
+| Merge or keep separate | `PATCH /customers/{id}` (merge) or `POST /customers/{id}/identity` | `customers.identity.resolve` |
+| Marketing consent change | `PATCH /customers/{id}` | `customers.consent.write` |
+| Anonymize | `POST /customers/{id}` | `customers.anonymize` |
+| Contact confirmation, renew, retention hold, retention review | `/contact-confirmation`, `/renew`, `/retention-hold`, `/customers/retention-review` | `customers.retention.manage` |
+
+- A profile includes the customer's orders with totals but no payment state. Its review list needs `reviews.read`; New Order, order, and review links show only with `orders.create`, `orders.read`, `reviews.read`.
+- Outside the Orders module, customer name and contact are nulled for users without `orders.read` (dashboard items, availability workspace).
+
+## Identity matching (`src/domain/customer-identity.ts`)
+
+- Phone and email are normalized. A numeric Facebook account ID in a `facebook.com` profile URL is a strong identifier.
+- Strong identifiers are stored as hashed keys in `customer_identity_keys`, unique per shop + type, so concurrent writes resolve to one customer.
+- Names, Facebook display names, and usernames are only suggestions. An exact weak Facebook match with no strong identifier requires review.
+- Matching also checks customer rows directly so pre-existing duplicates stay visible.
+- Conflicts mark `matchStatus = CONFLICT_REVIEW` or create an order identity review (see [orders.md](orders.md#customer-identity-review)). The review stores candidate IDs, not a second copy of the identifiers.
+- Direct creation returns `CUSTOMER_ALREADY_EXISTS` for an unambiguous match.
+- Anonymized profiles are never selectable and never matched; a returning customer gets a new profile.
+
+## Profile defaults and versions
+
+| Workflow | Can create a profile | Can change an existing profile |
+| --- | --- | --- |
+| Anonymous checkout | Yes (and records opt-in) | No; a match only links the order |
+| Staff order creation | Yes | Only with `customers.write`, explicit save intent, and matching profile version |
+| Historical order entry | Yes | No; contact stays in the order snapshot |
+| Customer management | Yes | With the relevant permission |
+
+- Automatic enrichment of an existing profile during staff order entry also needs `customers.write`.
+- Every profile or note edit needs the current `version`; consent changes need the current `consentVersion` (`STALE_CONSENT` on mismatch).
+- PATCH keeps omitted fields, treats blank address strings as no change, and uses `null` to clear.
+- Address components are filled together only when the saved address is empty. Explicit replacement through order intake needs a complete address; direct profile creation allows a partial one.
+- The order's chosen fulfillment method controls pricing and capacity, not the saved preference.
+- Audit entries list only fields whose stored value changed. Notes are stored in full only on the customer row (no note history).
+
+## Merge (`mergeCustomers`)
+
+- Needs `customers.identity.resolve` and a non-blank reason on both routes; self-merge rejected. The identity route also requires matching mobile numbers.
+- Both reviewed profile versions are required (`VALIDATION_ERROR` if missing, `STALE_VERSION` if changed) and re-checked inside the transaction.
+- One transaction reassigns orders and reviews, moves identity keys to the primary, and deletes the duplicate. Review content, moderation, replies, verification, and order links are preserved.
+- Primary keeps its defaults and consent; conflicting saved values need explicit confirmation. Notes: primary text, then the duplicate's under a `Merged Note` separator.
+- Audit `customer.merged` records reason, actor, IDs, precedence, fields under review, retained consent, and moved claim count.
+- `KEEP_SEPARATE` changes only the match status and records its reason in `customer.identity_kept_separate`.
+
+## Consent
+
+- `marketingConsentStatus`: `NOT_CONSENTED`, `CONSENTED`, `REVOKED`; source `ORDER_FORM`, `ADMIN`, or `MANUAL`; actor and time recorded.
+- Repeating the current decision keeps the original consent metadata.
+
+## Retention and anonymization
+
+- Contact confirmation sets `contactConfirmationExpiresAt` to confirmation + 12 months. Renewal needs a previously verified channel (not `MIGRATION`).
+- Retention eligible (`findRetentionEligibleCustomers`): all orders closed, last activity (fulfillment date for fulfilled orders, else last update) ≥ 2 years ago, contact confirmation expired or absent, no active retention hold.
+- `scripts/customer-retention.ts` runs `--dry-run` or `--apply` (with `--batch-limit`) manually; nothing schedules it.
+- Anonymization (`anonymizeCustomer`): name → "Anonymized customer", mobile → `ANONYMIZED-…`, clears email, Facebook, address, preferences, notes; revokes consent; deletes identity keys; removes the customer from identity-review candidate lists. Re-running is a no-op. Order snapshots are not changed.
+
+> Open question: legal retention periods for order-snapshot PII, backups, audit records, and accounting documents are not defined in code and need owner/legal confirmation.

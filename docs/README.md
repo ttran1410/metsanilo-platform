@@ -1,38 +1,60 @@
 ---
-last_updated: 2026-09-11
-document_type: reference
+status: current
+area: docs
+code:
+  - scripts/verify-repository-policy.ts
+last_verified: 2026-12-19
 ---
 
-# Engineering documentation
+# Documentation
 
-Start here when you need repository context. `AGENTS.md` contains mandatory guardrails; these documents provide the evidence and procedures behind them.
+Code and tests are the source of truth. These docs explain what the code does, how to work on it, and what is decided or still open. Agent rules live in [AGENTS.md](../AGENTS.md).
 
-## Current implementation
+## Layout
 
-- [System architecture](architecture/system.md) explains runtime components and data flow.
-- [Domain invariants](domain/invariants.md) lists business facts code must preserve.
-- [Current product scope](domain/current-product-scope.md) distinguishes implemented, partial, deferred, divergent, and unknown behavior.
-- [Repository structure](codebase/STRUCTURE.md) maps directories and runtime entry points.
-- [Technology stack](codebase/STACK.md) inventories runtime and development dependencies.
-- [External integrations](architecture/integrations.md) defines service and reliability boundaries.
-- [Known concerns](codebase/CONCERNS.md) records technical debt and unresolved operational decisions.
+| Folder | Holds | Status |
+|---|---|---|
+| [product/](product/overview.md) | What the system does today, one file per business area | current |
+| [architecture/](architecture/system.md) | Runtime structure, data flow, external services | current |
+| [engineering/](engineering/workflow.md) | How to work: workflow, standards, testing, migrations, release, operations | current |
+| [design/](design/current.md) | The UI and design system as implemented | current |
+| [decisions/](decisions/README.md) | Lasting choices and why (ADRs) | current or historical |
+| [roadmap/](roadmap/backlog.md) | Features not built, open questions, future plans | future |
+| [release-notes/](release-notes/) | Notes the owner must read before the next release; deleted once released | current |
 
-## Engineering procedures
+## Find the right doc
 
-- [Engineering standards](engineering/standards.md) defines coding, API, database, frontend, test, and security expectations.
-- [Naming and file conventions](engineering/naming-conventions.md) defines mandatory identifiers, units, files, and Admin module names.
-- [Testing architecture](engineering/testing.md) maps commands, suites, and known coverage gaps.
-- [Documentation governance](engineering/documentation-governance.md) separates public tracked context from private versioned planning material.
-- [Environment reference](engineering/environment-reference.md) maps runtime and operator variables.
-- [Database migrations](engineering/database-migrations.md) covers generation, validation, production application, verification, and recovery limits.
-- [Production deployment](engineering/production-deployment.md) is the Vercel and Turso CLI runbook.
-- [CI/CD process](engineering/ci-cd.md) defines commit/PR gates, migration detection, owner approval, deployment, alias verification, and rollback boundaries.
-- [Turso token rotation](engineering/turso-token-rotation.md) defines the read-only reminder and owner-approved credential rotation procedure.
-- [Proposed backup and restore policy](engineering/backup-restore-policy.md) gives a reviewable Turso naming, retention, restore, and drill baseline.
-- [Better Auth post-cutover closeout](engineering/auth-post-cutover-closeout.md) records observation, evidence, recovery boundaries, and cleanup gates after migration `0042`.
-- [Customer retention release notes](release-notes/customer-retention.md) cover the existing retention backfill and apply procedure.
-- [Role permissions release note](release-notes/role-permissions.md) lists what each role gains and loses in #603 and which users the shop owner reviews before release.
+| Question | Doc |
+|---|---|
+| How do orders, statuses, payments, refunds work? | [product/orders.md](product/orders.md) |
+| How is capacity and availability calculated? | [product/availability.md](product/availability.md) |
+| Who can do what? | [product/access-control.md](product/access-control.md) |
+| What does a word mean? | [product/glossary.md](product/glossary.md) |
+| How do I start, verify, and hand in a change? | [engineering/workflow.md](engineering/workflow.md) |
+| How do I change the schema? | [engineering/database-migrations.md](engineering/database-migrations.md) |
+| How do I release to production? | [engineering/release.md](engineering/release.md) |
+| Which env var does what? | [engineering/environment.md](engineering/environment.md) |
+| Backups, token rotation, retention runs? | [engineering/operations.md](engineering/operations.md) |
+| Is feature X planned? | [roadmap/backlog.md](roadmap/backlog.md) |
+| Which docs describe file X? | `grep -rl "src/path/to/file.ts" docs` |
 
-## Decisions
+## Writing docs
 
-[Architecture decisions](adr/README.md) records accepted repository authority, production approval/credential ownership, and the current MFA risk decision. Local `requirements/` files are internal, ignored, potentially stale, and not repository authority.
+- **Frontmatter is required** on every file in `docs/`:
+
+  ```yaml
+  ---
+  status: current        # current | future | historical
+  area: orders           # product area, or engineering, design, decisions, roadmap, docs
+  code:                  # paths this doc describes; each must exist
+    - src/domain/orders.ts
+  last_verified: 2026-12-19
+  ---
+  ```
+
+  `npm run verify:policy` (part of `verify:quick` and CI) fails on missing or invalid frontmatter, a `code:` path that does not exist, and broken relative links.
+- **Describe the code as it is.** Short sections, tables, testable rules ("Money is integer cents"), file paths in backticks. No history or issue narratives; Git keeps those.
+- **Update in the same PR** as the code change, and bump `last_verified`.
+- **One home per fact.** Link instead of repeating. If two docs say the same thing, delete one copy.
+- **Future work** goes to [roadmap/backlog.md](roadmap/backlog.md); unresolved choices to [roadmap/open-questions.md](roadmap/open-questions.md); settled choices to a new decision in [decisions/](decisions/README.md).
+- **No private sources.** Personal notes and drafts stay outside the repository and are never cited as authority.

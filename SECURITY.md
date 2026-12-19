@@ -21,7 +21,7 @@ This file defines repository-visible security expectations. Report suspected exp
 
 The repository owner owns Vercel/Turso credentials and approves each production migration, deploy, promotion, rollback, database copy, restore, token creation, or destructive operation. Agents may prepare commands and may use a release-specific, short-lived, least-privilege credential only after approval for the exact target and operation. Credentials must not be persisted in Git or output and must be revoked or allowed to expire as documented.
 
-MFA is not currently a mandatory release gate; this is an accepted risk, not permission to weaken other controls. See `docs/adr/0002-manual-production-approval-and-ephemeral-credentials.md` and `docs/adr/0003-mfa-not-current-release-gate.md`.
+MFA is not currently a mandatory release gate; this is an accepted risk, not permission to weaken other controls. See [decision 0002](docs/decisions/0002-manual-production-approval-and-ephemeral-credentials.md) and [decision 0003](docs/decisions/0003-mfa-not-current-release-gate.md).
 
 ## Incident minimum
 

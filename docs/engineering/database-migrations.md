@@ -1,150 +1,80 @@
 ---
-last_updated: 2026-09-10
-document_type: how-to
+status: current
+area: engineering
+code:
+  - src/db/schema.ts
+  - drizzle
+  - drizzle.config.ts
+  - scripts/migrate.ts
+  - scripts/migration-status.ts
+  - scripts/preflight.ts
+  - scripts/verify-local.mjs
+last_verified: 2026-12-19
 ---
 
-# Run database migrations safely
+# Database migrations
 
-Use this procedure to create and apply forward-only Drizzle migrations without bypassing shop, environment, or production safety checks. `src/db/schema.ts` is the schema source; `drizzle/*.sql` and `drizzle/meta/_journal.json` are the ordered history.
+`src/db/schema.ts` is the schema source of truth. `drizzle/*.sql` plus `drizzle/meta/_journal.json` are the ordered, applied history. Migrations are forward only: there is no down migration, and Vercel rollback never reverts the database. Applying migrations to production is part of the [release runbook](release.md).
 
-## Before you begin
+## Rules
 
-You need a clean task branch, installed dependencies, and a disposable local database for validation. For production, you also need explicit authorization, authenticated Turso access, the exact database name, and production variables in `.env.production.local`.
+- Change `src/db/schema.ts` and generate a migration in the same PR as the behavior that needs it.
+- Run `npm run db:generate` only after changing `src/db/schema.ts`. Never write the journal or snapshots by hand.
+- Never edit, rename, reorder, or delete a committed migration. Fix mistakes with a new migration. `verify:release` enforces this.
+- Every migration must be newer (journal `when`) than all migrations on `main`. Drizzle skips an older one forever. If your branch's migration predates one merged to `main` meanwhile, delete your unmerged migration and regenerate it after rebasing. `tests/migration-status.test.ts` enforces ordering.
+- Every migration must be backward compatible with the code that is live in production (see below).
+- Never use `db:release` to migrate. It runs the seed and can reset the bootstrap admin. It exists for first-time provisioning only.
 
-Do not run `db:generate` unless `src/db/schema.ts` changed. Do not rewrite, reorder, rename, or delete an applied migration.
+## Create a migration
 
-Migration 0044 adds unique partial indexes for availability rows with and without
-a season. Before applying it, run `npm run db:preflight`. If it reports legacy
-availability duplicates, stop and resolve each `(shop_id, product_id,
-business_date)` group manually. The migration intentionally does not merge,
-delete, or choose a winner, because capacity and season semantics require a
-product decision. Re-run preflight after resolution, then apply the migration.
-
-## Create a migration after a schema change
-
-1. Update `src/db/schema.ts` in the same change as the behavior that needs the schema.
-2. Run the generator:
+1. Edit `src/db/schema.ts`.
+2. Generate and inspect:
 
    ```bash
    npm run db:generate
+   git diff -- drizzle
    ```
 
-3. Inspect the new SQL and metadata diff. Check table rebuilds, `DROP TABLE`, foreign-key disable/enable pairs, nullability, defaults, indexes, data copies, and statement order.
-4. Confirm the migration is additive or backward-compatible with the currently deployed application. If it is not, split the rollout into expand, application deploy/backfill, and contract phases.
-5. Add data-preservation tests for any rebuild/backfill. Schema creation alone does not prove existing rows survive.
+   Read the SQL for table rebuilds, `DROP`, foreign-key toggles, nullability, defaults, indexes, data copies, and statement order.
+3. Validate the whole chain on a throwaway database:
 
-## Validate the full chain locally
+   ```bash
+   npm run verify:release -- origin/main
+   ```
 
-From the repository root, apply every migration to a new disposable file database:
+4. If the migration rebuilds a table or changes data, add a test that starts from representative rows, applies the migration, and asserts row counts, constraints, and invariants. Schema creation alone does not prove existing rows survive.
+5. In the PR description, state the migration classification: additive, backward-compatible change, or expand/contract step.
+
+## Backward compatibility
+
+Production runs the migration first and deploys the new code a few minutes later, and a rollback puts old code on the new schema. So during a release both the old and new code must work with the migrated schema.
+
+| Change | Safe in one release? | How |
+|---|---|---|
+| Add table, nullable column, column with default, index | Yes | Normal release |
+| Add a NOT NULL column without default | No | Expand: add nullable + backfill. Contract later: enforce |
+| Rename or drop a column/table still read by live code | No | Expand: add new, write both. Release code that reads new. Contract: drop old in a later release |
+| Tighten a constraint over existing data | Only after the data is clean | Run a read-only check first (as `db:preflight` does for 0044) |
+
+## Check any database
+
+`npm run db:status` reports, without writing, which migrations a database has applied:
 
 ```bash
-MIGRATION_TEST_DIR="$(mktemp -d)"
-TURSO_DATABASE_URL="file:${MIGRATION_TEST_DIR}/migration-test.db" npm run db:migrate
+npm run db:status                            # local database from the shell environment
+npm run db:status:production                 # production; see release.md step 3 for setup
+npm run db:status:production -- --require-current   # exits 1 if anything is pending
 ```
 
-Run the focused domain/API tests affected by the schema, then run the standard quality checks. Remove the temporary directory after verification.
+It prints the target host first. `PENDING` rows will be applied by the next migrate. `PROBLEM` lines mean the migrator would skip or mis-apply something (out-of-order migration, edited migration, database ahead of the code); stop and fix in a PR.
 
-For a migration that changes existing data, also copy representative sanitized fixtures into a disposable database, apply the migration, and assert row counts, constraints, and business invariants.
+## Migration notes
 
-## Prepare a production migration
+Notes that a release operator must know about specific migrations:
 
-Database preflight and migration commands validate database URL, token, and an
-explicit production shop ID through `validateDatabaseEnvironment`. They do not
-start Better Auth or require its signing secret. Web runtime validation remains
-separate and must still pass in the deployed application. Vercel environment
-downloads redact sensitive variables; provide a scoped operator database token
-through the process environment rather than treating redacted placeholders as
-credentials. Never substitute or rotate the web signing secret for a migration.
-Remote database operations require explicit production mode (`RELEASE_PREFLIGHT=true`
-or `NODE_ENV=production`); outside that mode only `file:` databases are accepted.
-Known redacted token placeholders are rejected. Preflight reports sanitized
-failure guidance rather than printing database driver exceptions.
-The non-routine `db:release` command checks the production web runtime first,
-then passes `RELEASE_PREFLIGHT=true` to its migration and seed children. It
-also runs seed, so use it only for explicitly reviewed provisioning/reseed work.
+- **0044 availability legacy unique.** Adds unique indexes for availability rows with and without a season. Before applying, `scripts/preflight.ts` must report no legacy availability duplicates. If it reports some, resolve each `(shop_id, product_id, business_date)` group by hand with the owner. The migration does not merge rows or pick a winner, because capacity and season meaning need a product decision.
+- **0046 customer identity review.** Adds the identity key table and identity review references. Existing duplicate customers are left in place and enter order identity review when encountered. Saved addresses, hashed identity keys, and review references are customer data for backup access and retention.
 
-1. Authenticate and resolve the target without exposing tokens:
+## If a migration fails in production
 
-   ```bash
-   turso auth whoami
-   turso db show <production-db> --url
-   ```
-
-2. Pull the linked Vercel production environment into the ignored file:
-
-   ```bash
-   vercel env pull .env.production.local --environment=production --yes
-   ```
-
-3. Run production preflight explicitly. This command loads the file and forces production validation:
-
-   ```bash
-   RELEASE_PREFLIGHT=true node --env-file=.env.production.local node_modules/tsx/dist/cli.mjs scripts/preflight.ts
-   ```
-
-4. Confirm the preflight reports a remote database. Stop if it reports `local`, a `file:` URL, a missing token, or a target you cannot independently identify.
-5. Create a recoverable Turso copy before a destructive or table-rebuild migration:
-
-   ```bash
-   turso db create <backup-db> --from-db <production-db> --wait
-   ```
-
-   Use the naming and retention baseline in the [proposed Turso backup and restore policy](backup-restore-policy.md). Record the source database, backup database, UTC timestamp, migration commit, purpose, and operator in the restricted release record. The owner must approve or adjust that proposal before treating it as an operational SLA.
-
-## Apply and verify production migrations
-
-After approval and backup verification, apply the repository migration script. This command loads `.env.production.local` and forces production checks:
-
-```bash
-npm run db:migrate:production
-```
-
-Verify the Drizzle migration table and application health:
-
-```bash
-turso db shell <production-db> "select id, created_at from __drizzle_migrations order by created_at desc limit 5;"
-curl -fsS https://metsanilo.vercel.app/api/health
-```
-
-Then run focused smoke tests against safe read paths and one authorized non-destructive admin read. Never create test orders/customers in production unless the runbook explicitly defines cleanup and audit expectations.
-
-## Recover from a failed migration
-
-Vercel rollback changes application code only; it does not reverse Turso schema or data. Drizzle has no repository rollback command.
-
-If a migration fails:
-
-1. Stop deployment and writes when continued traffic can corrupt data.
-2. Capture the migration output, commit SHA, database name, and health response without secrets.
-3. Prefer a forward repair migration when the partially applied state is understood and recoverable.
-4. Restore into a new Turso database and switch only under an approved incident decision, following the [restore procedure](backup-restore-policy.md); this can discard writes made after the snapshot. Do not destroy or overwrite the current production database during diagnosis.
-5. Verify auth, order/capacity, customer, audit, and media-reference invariants before reopening traffic.
-
-Do not edit `__drizzle_migrations` manually to make a failed deployment look successful.
-
-## Evidence
-
-- `src/db/schema.ts`
-- `drizzle/meta/_journal.json`
-- `drizzle/*.sql`
-- `drizzle.config.ts`
-- `scripts/migrate.ts`
-- `src/lib/env.ts`
-- `node_modules/drizzle-orm/libsql/migrator.js`
-- Turso CLI 1.0.32 command help
-
-### Customer identity review migration
-
-Audit duplicate groups by shop and normalized phone, email, and Facebook
-identifier against an approved snapshot or a disposable copy. Report counts
-without printing identifier values. Migration 0046 leaves existing groups and
-profiles in place. It adds uniqueness to the new identity key table, with no
-unique index or deduplication against existing customer rows. Existing duplicate
-matches enter order identity review when encountered. Existing default address,
-fulfillment preference, and language fields start unset.
-
-Treat saved addresses, hashed identity keys, and identity review references as
-customer data in backup access and retention. When validating a restore on a
-disposable copy, check that anonymization clears both saved defaults and
-identity claims and removes the customer from review candidates. Preserve order
-snapshots under the order retention rules.
+Follow [release: if a migration fails](release.md#if-a-migration-fails). Never edit `__drizzle_migrations` by hand.

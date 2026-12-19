@@ -1,0 +1,87 @@
+---
+status: current
+area: availability
+code:
+  - src/domain/availability-resolver.ts
+  - src/domain/availability.ts
+  - src/domain/capacity.ts
+  - src/domain/availability-plan-limits.ts
+  - src/domain/admin-availability-actions.ts
+  - src/domain/seasons.ts
+  - src/app/api/admin/availability
+  - src/app/admin/availability
+last_verified: 2026-12-19
+---
+
+# Availability and capacity
+
+Each product has daily capacity in millilitres per business date. Orders reserve capacity; staff set capacity, lock dates as sold out, override the same-day cutoff, and plan many dates at once. A date can have a season-specific row and/or a legacy row; one resolver decides which row applies so the catalog, checkout, and planning always agree.
+
+## Rows and units
+
+- One `availability` row = shop + product + business date + optional `seasonId`. Unique per (product, season, date) for seasonal rows and per (product, date) for legacy rows.
+- `capacityMl ≥ 0`, `0 ≤ reservedMl ≤ capacityMl` (DB check constraints). Remaining = `capacityMl − reservedMl`.
+- Capacity cannot go below reserved (`BELOW_RESERVED`, `src/domain/capacity.ts`).
+- Units are integer millilitres so reservations add up exactly; customers order in litres (kilograms are in the [backlog](../roadmap/backlog.md)).
+- A row accepts orders only when `acceptsOrders` is true, `manualSoldOut` is false, remaining ≥ order volume, and the cutoff rule allows it.
+- Every row change increments `version`.
+
+## Season resolution (`src/domain/availability-resolver.ts`)
+
+| Seasons covering the date (for that product) | Row used |
+| --- | --- |
+| 0 | The legacy row (`seasonId = null`); more than one → `409 AMBIGUOUS_AVAILABILITY` |
+| 1 | Only that season's row. The legacy row is ignored even if it exists. No seasonal row → date unavailable. |
+| 2+ | None; `409 SEASON_MISMATCH` (date unavailable) |
+
+- An explicitly supplied `seasonId` must be the covering season (`SEASON_MISMATCH`).
+- There is no fallback between seasonal and legacy rows in either direction.
+- Public catalog omits ambiguous dates, seasonal rows without a covering season, legacy rows masked by a season, and dates with no row; the product stays listed without those dates.
+- New rows embed the season in their generated ID so a seasonal row never collides with a legacy row on the same date.
+
+## Same-day cutoff
+
+- When `sameDayCutoffEnabled` and shop local time ≥ `sameDayCutoffTime`, today's date stops accepting orders in both catalog and intake.
+- `cutoffOverride = OPEN` bypasses the cutoff only; it does not bypass a closed date, sold-out lock, or capacity. `null` or `CLOSED` follows the cutoff.
+- Future dates ignore today's cutoff.
+
+## Single-row commands (`PUT /api/admin/availability/{id}`)
+
+Each request needs `expectedVersion` and exactly one `operation`; the server derives next values from the versioned row and keeps other fields.
+
+| Operation | Permission | Fields owned |
+| --- | --- | --- |
+| `CAPACITY` | `availability.write` | `capacityMl` (+ optional audit `source`) |
+| `SOLD_OUT` | `availability.sold_out` | `manualSoldOut`, reason, `acceptsOrders` (inverse) |
+| `CUTOFF` | `availability.cutoff.override` | `cutoffOverride` (explicit `null` clears) |
+
+- Dates before the shop's local today cannot be edited by any command or plan (`HISTORICAL_DATE`), so history is never rewritten.
+- Freeze needs a reason; reopen clears it and needs remaining capacity. Customers see a manual sold-out date exactly like a naturally sold-out one; reports still count the real orders.
+- Capacity and cutoff edits keep existing freezes.
+- A changed `cutoffOverride` writes `availability.cutoff_override.updated` with `{ from, to }`; unchanged writes no audit.
+- Missing operation, mixed fields, or legacy full-row updates → `422 VALIDATION_ERROR`; missing permission → `403`. Rejected writes leave row, version, and audit unchanged.
+
+## Workspace queries
+
+- `GET /api/admin/availability` accepts 1–60 days (default 7) and real calendar dates; out-of-range or malformed values and ranges beyond `9999-12-31` return `422` (no clamping). URL state ignores invalid start dates.
+- Without `orders.read`, the workspace shows per-date order counts and litres but nulls order id, reference, customer, phone, price, and revenue; fulfilment queues show counts only.
+
+## Planning (`/availability/plan`, `/availability/plan/batch`)
+
+- Preview and apply need `availability.write`; an explicit `manualSoldOut` (even `false`) also needs `availability.sold_out`. A reason without an explicit flag is invalid.
+- Omitting `manualSoldOut` keeps existing sold-out state, reason, and acceptance; new rows default to not sold out. Cutoff flags are always kept.
+- Explicit reopening needs planned capacity strictly above reserved; preview marks exhausted dates as blocked and apply re-checks inside the transaction.
+- Apply requires the per-date row snapshot (id + version, or explicit absence) from preview. Any changed, deleted, or new row → `STALE_VERSION`, nothing applied.
+- All dates of one product apply atomically; a blocked date changes nothing.
+- Batch apply is one transaction across all products ([decision 0005](../decisions/0005-atomic-availability-plan-batches.md)); duplicate product IDs rejected; any failure leaves every product unchanged.
+- Limits (`src/domain/availability-plan-limits.ts`): 100 products, 366 dates/rows per plan, 1000 rows total; oversize → `422` before any transaction. The browser checks the same limits before preview.
+- Batch planner: inputs disabled while requests run; a selected season scopes only its owning product; stale previews are discarded; an uncertain 5xx/network result refreshes and requires review before retry.
+
+## Seasons and product windows (`src/domain/seasons.ts`, `src/domain/products.ts`)
+
+- Season member routes are scoped by shop + product + season; another product's season ID cannot be changed through this product's route.
+- Season create/update/delete and product window edits commit season, product, availability, and audit in one transaction.
+- A window change cannot exclude active orders or reserved rows. Shrinking closes out-of-window rows; expanding reopens only rows that a previous shrink closed (staff closures stay).
+- Season changes re-sync the product's `availableFrom`/`availableThrough` from the first `ACTIVE` season, else a date-matched season, else the latest-starting season; with no seasons left the window is unchanged.
+- Deleting a season removes its unreserved rows; orders or reserved rows block deletion.
+- Dashboard capacity and three-day forecast sum all rows for today + 2 days in SQL, no row limit.

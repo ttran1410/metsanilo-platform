@@ -1,0 +1,1 @@
+../../.agents/agents/ops-monitor.md

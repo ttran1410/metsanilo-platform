@@ -1,43 +1,32 @@
 ---
-last_updated: 2026-09-10
-document_type: reference
+status: current
+area: architecture
+code:
+  - src/db/client.ts
+  - src/lib/better-auth.ts
+  - src/lib/media-storage.ts
+  - src/domain/admin-media-actions.ts
+  - src/app/api/health/route.ts
+  - vercel.json
+  - .github/workflows
+last_verified: 2026-12-19
 ---
 
-# External integrations
+# External services
 
-This inventory distinguishes implemented integrations from configured or future intent.
-
-## Integration inventory
-
-| System | Purpose | Configuration | Current caveat |
+| Service | Used for | Configured by | Notes |
 |---|---|---|---|
-| Turso/libSQL | Primary transactional database | `TURSO_DATABASE_URL`, `TURSO_AUTH_TOKEN` | Production operations require explicit target verification, owner approval, and the database runbooks |
-| Better Auth | Admin credential/session provider | `BETTER_AUTH_URL`, `BETTER_AUTH_SECRET`, DB variables | Sole provider after migration `0042`; retired legacy endpoints are removed and cannot authenticate. Production preflight enforces secret (>= 32 chars) and canonical origin |
-| Local filesystem | Development product/page media storage | `MEDIA_STORAGE=local`, `MEDIA_LOCAL_DIR` | Not shared across processes and not durable on Vercel |
-| Vercel Blob | Production product/page media storage | `MEDIA_STORAGE=blob`, `BLOB_READ_WRITE_TOKEN` | Blob token is missing from `.env.example` and production preflight |
-| Vercel | Next.js hosting/deployments | Ignored `.vercel/project.json`, cloud env vars | Local project is linked; auth identity was not confirmed |
+| Turso (libSQL) | The only database: shop, catalog, orders, customers, reviews, auth, permissions, audit, notifications | `TURSO_DATABASE_URL`, `TURSO_AUTH_TOKEN` | Production database `metsanilo-production`. Changed only through [release](../engineering/release.md) and [operations](../engineering/operations.md) |
+| Better Auth | Admin sign-in, sessions, credentials | `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL` | Sole provider; route `/api/auth/better/[...all]`. Its tables live in Turso |
+| Vercel | Hosting (region `dub1`), production deployments | `vercel.json`, Vercel project `metsanilo` | Deployed by hand with the CLI; Git auto-deploy is off |
+| Vercel Blob | Product and page media in production | `BLOB_READ_WRITE_TOKEN` | `src/lib/media-storage.ts` uses the local filesystem (`public/uploads`) outside production |
+| GitHub Actions | `verify.yml` (every PR and push to `main`), weekly Turso token reminder | `.github/workflows/` | Verifies only; never deploys or touches credentials |
 
-No Google Maps/Routes, Meta/Facebook connector, WhatsApp connector, payment gateway, email provider, APM, or external message queue call is evidenced in production source.
+Not integrated: email provider (`src/lib/email.ts` only validates addresses), payment gateway, maps/routing, Facebook or WhatsApp connectors, analytics, error tracking/APM, scheduler, message queue. Planned items are in the [backlog](../roadmap/backlog.md).
 
-## Data and reliability boundaries
+## Boundaries
 
-- Turso holds shop, catalog, orders, customers, reviews, auth, permissions, audit, notifications, and outbox records.
-- `src/lib/media-storage.ts` selects local storage outside production and Blob in production unless `MEDIA_STORAGE` overrides it. Database rows hold media metadata and URLs in both modes.
-- Media deletion removes an orphaned external/local object inside the database transaction before commit, so storage failures roll back the database deletion and can be retried. A successful storage deletion followed by a database commit failure can still leave metadata pointing at a missing object; no compensating job is evidenced.
-- `src/db/client.ts` caches one database instance per process. Do not treat process memory as shared state across Vercel instances.
-
-## Secrets and observability
-
-Environment variables provide credentials. `.env*` and `.vercel` are ignored. API failures include correlation IDs, but no central log retention, alerting, trace collection, or secret-rotation ownership is documented.
-
-## Evidence
-
-- `src/db/client.ts`
-- `src/lib/better-auth.ts`
-- `src/domain/session.ts`
-- `src/domain/admin-media-actions.ts`
-- `src/lib/media-storage.ts`
-- `src/app/api/health/route.ts`
-- `.env.example`
-- `.gitignore`
-- `.vercel/README.txt`
+- `src/db/client.ts` caches one client per server process. Process memory is not shared between Vercel instances; never use it as shared state.
+- Media deletion removes the stored object inside the database transaction before commit, so a storage failure rolls back the row deletion. If storage deletion succeeds and the commit then fails, the row points at a missing object; nothing repairs this automatically (backlog: durable media cleanup).
+- `/api/health` checks runtime configuration and runs `select 1`. It reports `release.version` (from `package.json`), `release.commit` (from `RELEASE_COMMIT_SHA`), and `release.environment`. It does not check Blob, migrations, or auth.
+- Logging is `console` output with correlation IDs on API failures. No central retention, alerting, or tracing exists.

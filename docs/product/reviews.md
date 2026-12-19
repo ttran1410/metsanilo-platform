@@ -1,0 +1,63 @@
+---
+status: current
+area: reviews
+code:
+  - src/domain/reviews.ts
+  - src/domain/admin-review-actions.ts
+  - src/domain/customer-link-eligibility.ts
+  - src/app/api/public/reviews/route.ts
+  - src/app/api/admin/reviews
+  - src/app/admin/reviews
+  - src/app/[locale]/reviews
+last_verified: 2026-12-19
+---
+
+# Reviews
+
+Customers submit reviews on the storefront; staff can also import reviews manually. Every review keeps the original text unchanged for legal/audit purposes, while staff control a separate public text, publication status, featuring, buyer verification, and seller replies. Only approved reviews are public and count toward the rating shown on the storefront.
+
+## Stored facts (`reviews` table)
+
+- `originalText` (never editable) vs `displayText` (public wording staff may change).
+- `status`: `PENDING`, `PENDING_CONFIRMATION`, `APPROVED`, `REJECTED`, `HIDDEN`, `ARCHIVED`.
+- Publication identity: `isAnonymous`, `displayName`, `publicNameConsent*`; publication acknowledgement and source.
+- Verification: `verifiedBuyer` + `verificationType` (`DIGITAL_ORDER`, `HISTORICAL_MATCH`, `STAFF_MANUAL`, `UNVERIFIED`).
+- Moderation actor/time/reason, `rejectionReason` (`SPAM`, `PROFANITY`, `UNRELATED`, `COMPETITOR`, `OTHER`), `featured`/`featuredUntil`, seller reply text/actor/time.
+- Links: optional `customerId`, `orderId`, `productId`, and `fulfillmentDate` (cleared when the order link is removed).
+
+## Submission
+
+| Source | Endpoint | Initial status | Rules |
+| --- | --- | --- | --- |
+| Public form | `POST /api/public/reviews` | `PENDING` | Publication acknowledgement required; rating 1–5; name 2–80 chars unless anonymous; text 10–2000 chars |
+| Manual import | `POST /api/admin/reviews` (`reviews.create`) | `PENDING` with acknowledgement, else `PENDING_CONFIRMATION` | Staff record the acknowledgement source |
+
+- Public submissions auto-verify: a matching order (reference, phone, email, or Facebook) → `DIGITAL_ORDER`; a matching customer only → `HISTORICAL_MATCH`.
+
+## Permissions
+
+| Command | Permission |
+| --- | --- |
+| Read list/detail | `reviews.read` |
+| Feature / unfeature only | `reviews.feature` |
+| Status, display text, verification, publication identity, linking, replies, consent confirmation, delete | `reviews.moderate` |
+| Show/hide the storefront Reviews page | `reviews.visibility` |
+| Link Order / Identity action in UI | also `orders.read` and `customers.read` (it searches both) |
+
+Permissions are checked per operation before any write.
+
+## Rules
+
+- Review edits cannot change `originalText`; the API rejects it with a field error.
+- Publication identity changes need a consent source and note (≥ 2 chars); a named review needs a public name (≥ 2 chars). Making a named review anonymous needs no re-moderation; switching from anonymous to named, or changing the public name, moves the review to `PENDING_CONFIRMATION` and unfeatures it.
+- Buyer verification needs evidence: marking verified without a linked order or customer returns `VALIDATION_ERROR` (`verifiedBuyer: EVIDENCE_REQUIRED`). With an order → `DIGITAL_ORDER`; with a customer only → keeps an earlier `HISTORICAL_MATCH`/`STAFF_MANUAL` for that customer, else `STAFF_MANUAL`; unverified → `UNVERIFIED`. Reviews verified without a link before this rule keep that state through unrelated edits.
+- Linking and editing share one association rule: the order/customer must exist in this shop, the customer must not be anonymized, and order and customer must belong to the same profile. While the linked order has a pending identity review, the link cannot change (`CUSTOMER_IDENTITY_PENDING`). Linking an order without a customer adopts the order's customer. Review contact data is never copied onto a customer profile.
+- Every single-review mutation commits the review change, audit entry, and rating rollup together; bulk moderation runs all reviews in one transaction.
+- Every read/update/delete matches review ID + shop ID; another shop's review is "not found".
+- Customer merges move reviews to the surviving profile (see [customers.md](customers.md#merge-mergecustomers)).
+
+## Public display
+
+- Rollup (`shops.ratingAvg`, `reviewCount`, `starDistributionJson`) counts only `APPROVED` reviews. With none, count and average are 0 and the storefront shows a localized empty state with no score or filled stars.
+- The home page shows up to 3 featured approved reviews.
+- `shops.reviewsVisible = false` hides the Reviews page.
