@@ -90,7 +90,7 @@ Dashboard, notifications, reports, audit ◄── all of the above
 | OI-08 | Invalid phone | Mobile `12` | 422 `VALIDATION_ERROR` with `mobile: INVALID_PHONE` |
 | OI-09 | Payload limits | 17 KB body; malformed JSON | 413 `PAYLOAD_TOO_LARGE`; see SI-03 for malformed JSON |
 | OI-10 | Unknown product | Unknown product or package id | 404 `NOT_AVAILABLE` |
-| OI-11 | Idempotency key length | Key of 80 characters | See SI-19 |
+| OI-11 | Idempotency key length | Keys of 15, 16, 64, and 65 characters | 16 and 64 succeed; 15 and 65 return 422 `VALIDATION_ERROR` with `fieldErrors.idempotencyKey` (fixed in #529, was SI-19) |
 
 ## 3. Public reviews (PRV)
 
