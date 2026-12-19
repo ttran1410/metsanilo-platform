@@ -3,7 +3,7 @@ export const PERMISSIONS = [
   "dashboard.read", "notifications.read",
   "reports.sales.read", "reports.capacity.read", "reports.payments.read", "reports.customers.read",
   "orders.read", "orders.create", "orders.update", "orders.transition", "orders.payment.read", "orders.payment.write", "orders.pricing", "orders.refund", "orders.export", "orders.delete", "orders.archive", "orders.override_closed_date",
-  "catalog.product.read", "catalog.product.write", "catalog.product.delete", "catalog.package.read", "catalog.package.write",
+  "catalog.product.read", "catalog.product.copy", "catalog.product.write", "catalog.product.delete", "catalog.package.read", "catalog.package.write",
   "availability.read", "availability.write", "availability.sold_out", "availability.cutoff.override",
   "delivery.read", "delivery.write", "delivery.override",
   "cms.read", "cms.edit", "cms.publish", "theme.manage",
@@ -52,11 +52,13 @@ export function defaultPermissionsForRole(role: Role): Permission[] {
   if (role === "STAFF") return [
     "dashboard.read", "notifications.read", "reports.capacity.read",
     "orders.read", "orders.create", "orders.update", "orders.transition", "orders.payment.read", "orders.payment.write",
-    "catalog.product.read", "catalog.package.read", "availability.read", "availability.write",
+    // #603: sold-out locks are floor work, capacity planning (availability.write) is the manager's, and review moderation is content work.
+    "catalog.product.read", "catalog.package.read", "availability.read", "availability.sold_out",
     "delivery.read", "delivery.write", "customers.read", "customers.write", "customers.consent.read",
-    "reviews.read", "reviews.create", "reviews.write", "reviews.moderate", "media.read", "media.write",
+    "reviews.read", "reviews.create", "reviews.write", "media.read", "media.write",
   ];
-  if (role === "CONTENT_CREATOR") return ["cms.read", "cms.edit", "media.read", "media.write", "reviews.read", "reviews.create", "reviews.write", "reviews.moderate"];
+  // #603: content creators read the catalog and edit product copy (names and descriptions), not sales dates.
+  if (role === "CONTENT_CREATOR") return ["cms.read", "cms.edit", "media.read", "media.write", "reviews.read", "reviews.create", "reviews.write", "reviews.moderate", "catalog.product.read", "catalog.package.read", "catalog.product.copy"];
   return [];
 }
 
@@ -104,7 +106,8 @@ export const PERMISSION_LABELS: Record<Permission, string> = {
   "orders.delete": "Permanently delete unpaid/test orders",
   "orders.archive": "Archive & restore completed orders",
   "catalog.product.read": "View products",
-  "catalog.product.write": "Edit product copy & dates",
+  "catalog.product.copy": "Edit product names & descriptions",
+  "catalog.product.write": "Edit product codes, dates & visibility",
   "catalog.product.delete": "Delete unreferenced products",
   "catalog.package.read": "View packages",
   "catalog.package.write": "Edit packages & prices",
@@ -171,7 +174,7 @@ export const PERMISSION_GROUP: Record<Permission, PermissionGroup> = {
   "availability.cutoff.override": "availability", "delivery.read": "availability", "delivery.write": "availability", "delivery.override": "availability",
   "customers.read": "customers", "customers.write": "customers", "customers.identity.resolve": "customers", "customers.anonymize": "customers",
   "customers.retention.manage": "customers", "customers.consent.read": "customers", "customers.consent.write": "customers",
-  "catalog.product.read": "catalog", "catalog.product.write": "catalog", "catalog.product.delete": "catalog",
+  "catalog.product.read": "catalog", "catalog.product.copy": "catalog", "catalog.product.write": "catalog", "catalog.product.delete": "catalog",
   "catalog.package.read": "catalog", "catalog.package.write": "catalog",
   "reviews.read": "content", "reviews.create": "content", "reviews.write": "content", "reviews.moderate": "content",
   "reviews.feature": "content", "reviews.visibility": "content", "cms.read": "content", "cms.edit": "content",

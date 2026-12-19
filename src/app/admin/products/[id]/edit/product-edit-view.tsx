@@ -24,7 +24,12 @@ export function ProductEditView({
   impact,
   productId,
   loadInitialFromApi = false,
+  canEditCopy = true,
+  canEditProduct = true,
 }: {
+  /** Names and descriptions need `catalog.product.copy`; codes, dates, and visibility need `catalog.product.write` (#603). */
+  canEditCopy?: boolean;
+  canEditProduct?: boolean;
   initial?: Product;
   impact?: { activeOrders: number; availabilityRows: number };
   productId?: string;
@@ -60,18 +65,21 @@ export function ProductEditView({
     setSaving(true);
 
     const values = new FormData(event.currentTarget);
+    // Disabled fields aren't in the form data; send their current values unchanged.
+    const copy = (name: "nameFi" | "nameEn" | "descriptionFi" | "descriptionEn") => canEditCopy ? String(values.get(name)).trim() : loadedProduct[name];
+    const own = <T,>(value: T, current: T) => canEditProduct ? value : current;
     const payload = {
-      code: String(values.get("code")).trim().toUpperCase(),
-      slug: String(values.get("slug")).trim().toLowerCase(),
-      nameFi: String(values.get("nameFi")).trim(),
-      nameEn: String(values.get("nameEn")).trim(),
-      descriptionFi: String(values.get("descriptionFi")).trim(),
-      descriptionEn: String(values.get("descriptionEn")).trim(),
-      availableFrom: values.get("availableFrom"),
-      availableThrough: values.get("availableThrough"),
-      active: values.get("active") === "on",
-      showOnHomepage: values.get("showOnHomepage") === "on",
-      showOnReserve: values.get("showOnReserve") === "on",
+      code: own(String(values.get("code")).trim().toUpperCase(), loadedProduct.code),
+      slug: own(String(values.get("slug")).trim().toLowerCase(), loadedProduct.slug),
+      nameFi: copy("nameFi"),
+      nameEn: copy("nameEn"),
+      descriptionFi: copy("descriptionFi"),
+      descriptionEn: copy("descriptionEn"),
+      availableFrom: own(values.get("availableFrom"), loadedProduct.availableFrom),
+      availableThrough: own(values.get("availableThrough"), loadedProduct.availableThrough),
+      active: own(values.get("active") === "on", loadedProduct.active),
+      showOnHomepage: own(values.get("showOnHomepage") === "on", loadedProduct.showOnHomepage),
+      showOnReserve: own(values.get("showOnReserve") === "on", loadedProduct.showOnReserve),
     };
 
     const response = await fetch(`/api/admin/products/${loadedProduct.id}`, {
@@ -121,22 +129,22 @@ export function ProductEditView({
           <div className="grid gap-3 md:grid-cols-2">
             <label className="field">
               <span>Product code</span>
-              <input name="code" defaultValue={product.code} required className="uppercase font-medium" />
+              <input name="code" defaultValue={product.code} required disabled={!canEditProduct} className="uppercase font-medium" />
             </label>
 
             <label className="field">
               <span>URL Slug</span>
-              <input name="slug" defaultValue={product.slug} required className="font-medium" />
+              <input name="slug" defaultValue={product.slug} required disabled={!canEditProduct} className="font-medium" />
             </label>
 
             <label className="field">
               <span>Finnish name</span>
-              <input name="nameFi" defaultValue={product.nameFi} required />
+              <input name="nameFi" defaultValue={product.nameFi} required disabled={!canEditCopy} />
             </label>
 
             <label className="field">
               <span>English name</span>
-              <input name="nameEn" defaultValue={product.nameEn} required />
+              <input name="nameEn" defaultValue={product.nameEn} required disabled={!canEditCopy} />
             </label>
           </div>
         </section>
@@ -147,28 +155,28 @@ export function ProductEditView({
           <div className="grid gap-3 md:grid-cols-2">
             <label className="field">
               <span>Available from</span>
-              <input name="availableFrom" type="date" defaultValue={product.availableFrom} required onClick={(e) => e.currentTarget.showPicker?.()} />
+              <input name="availableFrom" type="date" defaultValue={product.availableFrom} required disabled={!canEditProduct} onClick={(e) => e.currentTarget.showPicker?.()} />
             </label>
 
             <label className="field">
               <span>Available through</span>
-              <input name="availableThrough" type="date" defaultValue={product.availableThrough} required onClick={(e) => e.currentTarget.showPicker?.()} />
+              <input name="availableThrough" type="date" defaultValue={product.availableThrough} required disabled={!canEditProduct} onClick={(e) => e.currentTarget.showPicker?.()} />
             </label>
           </div>
 
           <div className="flex flex-wrap items-center gap-6 p-3 bg-surface-muted rounded-xl border border-line">
             <label className="flex items-center gap-2 text-sm font-medium cursor-pointer">
-              <input name="active" type="checkbox" defaultChecked={product.active} />
+              <input name="active" type="checkbox" defaultChecked={product.active} disabled={!canEditProduct} />
               <span>Product Active</span>
             </label>
 
             <label className="flex items-center gap-2 text-sm font-medium cursor-pointer">
-              <input name="showOnHomepage" type="checkbox" defaultChecked={product.showOnHomepage} />
+              <input name="showOnHomepage" type="checkbox" defaultChecked={product.showOnHomepage} disabled={!canEditProduct} />
               <span>🌐 Storefront Visibility</span>
             </label>
 
             <label className="flex items-center gap-2 text-sm font-medium cursor-pointer">
-              <input name="showOnReserve" type="checkbox" defaultChecked={product.showOnReserve} />
+              <input name="showOnReserve" type="checkbox" defaultChecked={product.showOnReserve} disabled={!canEditProduct} />
               <span>📝 Reserve Portal Visibility</span>
             </label>
           </div>
@@ -180,12 +188,12 @@ export function ProductEditView({
           <div className="grid gap-3 md:grid-cols-2">
             <label className="field">
               <span>Finnish description</span>
-              <textarea name="descriptionFi" defaultValue={product.descriptionFi} rows={4} />
+              <textarea name="descriptionFi" defaultValue={product.descriptionFi} rows={4} disabled={!canEditCopy} />
             </label>
 
             <label className="field">
               <span>English description</span>
-              <textarea name="descriptionEn" defaultValue={product.descriptionEn} rows={4} />
+              <textarea name="descriptionEn" defaultValue={product.descriptionEn} rows={4} disabled={!canEditCopy} />
             </label>
           </div>
         </section>

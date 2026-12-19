@@ -660,7 +660,7 @@ describe("Review Engine & Social Proof Trust System", () => {
     resetDatabaseForTests();
     const timestamp = new Date().toISOString();
     await database.insert(reviews).values({ id: "rev-perm", shopId: "shop-main", displayName: "Aino", isAnonymous: true, rating: 5, originalText: "Hyvää marjaa", status: "APPROVED", publicationAcknowledgement: true, createdAt: timestamp, updatedAt: timestamp });
-    // STAFF has reviews.moderate and reviews.write but not reviews.feature by default.
+    // STAFF has reviews.write but neither reviews.moderate (#603) nor reviews.feature by default.
     const account = async (id: string, overrides: Record<string, boolean>) => {
       const session = await provisionAuthenticatedTestUser(database, { id, shopId: "shop-main", role: "STAFF", email: `${id}@example.test`, password: "Disposable-test-password-349!" });
       const grants = Object.entries(overrides).map(([permission, granted]) => ({ id: `${id}-${permission}`, shopId: "shop-main", userId: id, permission, granted, updatedAt: timestamp }));
@@ -671,7 +671,7 @@ describe("Review Engine & Social Proof Trust System", () => {
         body: JSON.stringify({ id: "rev-perm", ...body }),
       }));
     };
-    const moderator = await account("moderator", {});
+    const moderator = await account("moderator", { "reviews.moderate": true });
     const featureOnly = await account("feature-only", { "reviews.moderate": false, "reviews.feature": true });
     const writeOnly = await account("write-only", { "reviews.moderate": false });
     const current = () => database.query.reviews.findFirst({ where: eq(reviews.id, "rev-perm") });

@@ -63,6 +63,7 @@ function todayStr() {
 
 function ProductWorkspaceContent({
   initialProducts,
+  canEditCopy,
   canEditProducts,
   canDeleteProducts,
   canManagePackages,
@@ -71,6 +72,7 @@ function ProductWorkspaceContent({
   loadInitialFromApi = false,
 }: {
   initialProducts: ProductRow[];
+  canEditCopy: boolean;
   canEditProducts: boolean;
   canDeleteProducts: boolean;
   canManagePackages: boolean;
@@ -781,7 +783,7 @@ function ProductWorkspaceContent({
                       <Eye aria-hidden="true" /> Preview
                     </button>
 
-                    {canEditProducts && (
+                    {(canEditProducts || canEditCopy) && (
                       <button
                         type="button"
                         className="btn text-xs py-1.5 px-4 font-bold shadow-sm"
@@ -794,7 +796,8 @@ function ProductWorkspaceContent({
                   </div>
                 </div>
 
-                {!canEditProducts && (activeTab === "general" || activeTab === "channels") && <AdminViewOnlyNotice permission="catalog.product.write" />}
+                {!canEditCopy && activeTab === "general" && <AdminViewOnlyNotice permission="catalog.product.copy" />}
+                {!canEditProducts && activeTab === "channels" && <AdminViewOnlyNotice permission="catalog.product.write" />}
 
                 {/* 4 WORKSPACE TABS */}
                 <nav className="flex items-center gap-2 border-b border-line pb-0 overflow-x-auto" aria-label="Editor Tabs">
@@ -827,7 +830,7 @@ function ProductWorkspaceContent({
                 <div className="flex flex-col gap-4">
                   {/* SYNCHRONIZED BILINGUAL EDITOR */}
                   <BilingualEditor
-                    canEdit={canEditProducts}
+                    canEdit={canEditCopy}
                     nameFi={nameFi}
                     setNameFi={setNameFi}
                     nameEn={nameEn}
@@ -1018,6 +1021,7 @@ function ProductWorkspaceContent({
 
 export function ProductsWorkspace(props: {
   initialProducts: ProductRow[];
+  canEditCopy: boolean;
   canEditProducts: boolean;
   canDeleteProducts: boolean;
   canManagePackages: boolean;

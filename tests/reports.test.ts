@@ -94,7 +94,11 @@ describe("report query validation", () => {
 describe("report filter options", () => {
   async function signIn(...permissions: string[]) {
     const session = await provisionAuthenticatedTestUser(database, { id: "reader", shopId: "shop-main", role: "CONTENT_CREATOR", email: "reader@example.com", password: "Disposable-test-password-405!" });
-    if (permissions.length) await database.insert(userPermissions).values(permissions.map((permission) => ({ id: permission, shopId: "shop-main", userId: "reader", permission, granted: true, updatedAt: new Date().toISOString() })));
+    // CONTENT_CREATOR reads the catalog by default (#603); revoke it so the reader has reports only.
+    await database.insert(userPermissions).values([
+      ...permissions.map((permission) => ({ id: permission, shopId: "shop-main", userId: "reader", permission, granted: true, updatedAt: new Date().toISOString() })),
+      { id: "no-catalog", shopId: "shop-main", userId: "reader", permission: "catalog.product.read", granted: false, updatedAt: new Date().toISOString() },
+    ]);
     return session.headers.get("cookie")!;
   }
   const request = (path: string, cookie: string) => new Request(`http://localhost${path}`, { headers: { cookie } });
