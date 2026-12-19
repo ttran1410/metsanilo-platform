@@ -100,10 +100,9 @@ Pickup path: `NEW → CONFIRMED → PICKING → READY → PICKED_UP`. Delivery p
 - `CONFIRMED` is hidden while an identity review is pending (`CUSTOMER_IDENTITY_AMBIGUOUS` if forced).
 - `PICKED_UP` and `OUT_FOR_DELIVERY` are blocked while `finalTotalCents` is null (`DELIVERY_FEE_PENDING`).
 - A reason (≥ 2 chars) is required for `CUSTOMER_DECLINED`, `CANCELLED`, `CANCELLED_BY_CUSTOMER`, `REJECTED`, `NO_SHOW`, `REFUNDED`.
-- Capacity is released only when cancelling (`CUSTOMER_DECLINED`, `CANCELLED`, `CANCELLED_BY_CUSTOMER`) from `NEW` or `CONFIRMED`. From `PICKING` onward, capacity stays consumed: the berries are already being picked.
+- Every cancellation exit (`CUSTOMER_DECLINED`, `CANCELLED`, `CANCELLED_BY_CUSTOMER`, `REJECTED`, `NO_SHOW`) from an active status (`NEW`–`OUT_FOR_DELIVERY`) releases the order's capacity, with a `capacity.released` audit entry in the same transaction (`releasesCapacity` in `src/domain/order-transitions.ts`, #528). Released volume can be ordered again for that date; there is no write-off prompt. `reservedMl` therefore equals the volume of active orders for the date.
+- Release does not reopen a date: a past date, the same-day cutoff (unless the date has an `OPEN` override), `manualSoldOut`, and `acceptsOrders: false` still block new public orders.
 - A replayed or concurrent transition fails the version check, so capacity is never released twice.
-
-> Open question: cancelling from `PICKING`/`READY`/`OUT_FOR_DELIVERY` releases no capacity, but deleting an order in `NEW`–`READY` does release it (manual test OL-06 in `docs/engineering/e2e-manual-test-plan.md` flagged the cancel case). Confirm whether post-picking cancellation should keep capacity consumed.
 
 - Transitions stamp `contactedAt`, `fulfillmentStartedAt`, `readyAt`, `dispatchedAt`, `completedAt`, `pickupConfirmedAt`.
 - Pickup confirmation (`POST /orders/{id}/pickup-confirm`, `orders.update`) is a separate stamp for `CONFIRMED` pickup orders; it does not change status.
@@ -118,7 +117,7 @@ Pickup path: `NEW → CONFIRMED → PICKING → READY → PICKED_UP`. Delivery p
 
 ## Delete, archive, batches
 
-- Delete (`orders.delete`): blocked when payments minus refunds > 0 (`PAYMENT_EXISTS`); releases capacity if status is `NEW`–`READY`.
+- Delete (`orders.delete`): blocked when payments minus refunds > 0 (`PAYMENT_EXISTS`); releases capacity if the order is active (`NEW`–`OUT_FOR_DELIVERY`), the same rule as cancellation.
 - Archive (`orders.archive`): only closed orders; active ones return `INVALID_TRANSITION`. Archived orders still count in totals.
 - Batch archive/unarchive/delete (`/orders/batch-archive`, `/orders/batch-delete`): 1–100 unique non-empty IDs, unknown fields rejected. Not atomic — each order has its own transaction. Returns one outcome per ID (`succeeded`, `already_done`, `skipped`, `failed`, `not_processed`) plus counts; continues past expected business rejections, stops at an unexpected failure and marks the rest `not_processed`. Failure text never reveals cross-shop existence.
 - The client clears only succeeded/no-op selections and refreshes only if an order changed.

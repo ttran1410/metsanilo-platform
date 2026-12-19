@@ -1322,6 +1322,65 @@ describe("order operations", () => {
     expect((await database.query.availability.findFirst({ where: eq(availability.id, "availability-main") }))?.reservedMl).toBe(0);
   });
 
+  /** Submits a 5 L order on its own date and walks it to `start`; delivery orders get a fee so they can be dispatched. */
+  async function orderAt(start: "NEW" | "CONFIRMED" | "PICKING" | "READY" | "OUT_FOR_DELIVERY", method: "PICKUP" | "DELIVERY", key: string) {
+    const input = method === "PICKUP"
+      ? pickupInput(key)
+      : { ...pickupInput(key, "2099-08-14"), fulfillmentMethod: "DELIVERY" as const, streetAddress: "Test street 1", postalCode: "00100", city: "Helsinki" };
+    let order = (await database.query.orders.findFirst({ where: eq(orders.publicReference, (await submitOrder(database, input)).publicReference) }))!;
+    if (method === "DELIVERY") order = { ...order, ...(await setDeliveryFee(database, { actor: "test-actor", orderId: order.id, expectedVersion: order.version, deliveryFeeCents: 500 })) };
+    const path = ["CONFIRMED", "PICKING", "READY", "OUT_FOR_DELIVERY"] as const;
+    for (const status of path.slice(0, ["NEW", ...path].indexOf(start))) {
+      order = await transitionOrder(database, { actor: "test-actor", orderId: order.id, status, expectedVersion: order.version });
+    }
+    return order;
+  }
+  const reservedOn = async (date: string) => (await database.select().from(availability).where(eq(availability.businessDate, date)))[0]!.reservedMl;
+
+  it.each([
+    ["NEW", "PICKUP", "CUSTOMER_DECLINED"],
+    ["CONFIRMED", "PICKUP", "CANCELLED_BY_CUSTOMER"],
+    ["PICKING", "PICKUP", "CANCELLED"],
+    ["PICKING", "PICKUP", "CANCELLED_BY_CUSTOMER"],
+    ["READY", "PICKUP", "CANCELLED"],
+    ["READY", "PICKUP", "CANCELLED_BY_CUSTOMER"],
+    ["READY", "PICKUP", "REJECTED"],
+    ["READY", "PICKUP", "NO_SHOW"],
+    ["OUT_FOR_DELIVERY", "DELIVERY", "CANCELLED_BY_CUSTOMER"],
+    ["OUT_FOR_DELIVERY", "DELIVERY", "REJECTED"],
+    ["OUT_FOR_DELIVERY", "DELIVERY", "NO_SHOW"],
+  ] as const)("releases capacity when a %s %s order exits to %s (#528)", async (start, method, exit) => {
+    await database.update(availability).set({ capacityMl: 1_000_000 });
+    const order = await orderAt(start, method, `late-${start}-${exit}`);
+    const reservedBefore = await reservedOn(order.fulfillmentDate);
+    expect(reservedBefore).toBe(5000);
+
+    const exited = await transitionOrder(database, { actor: "test-actor", orderId: order.id, status: exit, expectedVersion: order.version, reason: "Late exit" });
+
+    expect(exited.status).toBe(exit);
+    expect(await reservedOn(order.fulfillmentDate)).toBe(0);
+    const released = (await database.select().from(auditEntries).where(eq(auditEntries.entityId, order.id))).filter((entry) => entry.action === "capacity.released");
+    expect(released.map((entry) => JSON.parse(entry.detailsJson))).toEqual([{ volumeMl: 5000, reason: "Late exit" }]);
+  });
+
+  it("refuses a late no-show whose reservation is missing and leaves the order unchanged (#528)", async () => {
+    const order = await orderAt("READY", "PICKUP", "late-no-show-conflict");
+    await database.update(availability).set({ reservedMl: 0 });
+
+    await expect(transitionOrder(database, { actor: "test-actor", orderId: order.id, status: "NO_SHOW", expectedVersion: order.version, reason: "Did not come" }))
+      .rejects.toMatchObject({ code: "CAPACITY_CHANGED", status: 409 });
+    expect(await database.query.orders.findFirst({ where: eq(orders.id, order.id) })).toMatchObject({ status: "READY", version: order.version });
+  });
+
+  it("releases capacity when an unpaid out-for-delivery order is deleted (#528)", async () => {
+    await database.update(availability).set({ capacityMl: 1_000_000 });
+    const order = await orderAt("OUT_FOR_DELIVERY", "DELIVERY", "late-delete");
+
+    await deleteManagerOrder(database, order.id, "test-actor");
+
+    expect(await reservedOn(order.fulfillmentDate)).toBe(0);
+  });
+
   it("sets a manual delivery fee, records payment, and adds a note", async () => {
     const receipt = await submitOrder(database, {
       ...pickupInput("delivery-operations", "2099-08-14"), fulfillmentMethod: "DELIVERY",

@@ -146,7 +146,7 @@ Dashboard, notifications, reports, audit ◄── all of the above
 | OL-03 | Delivery fee gate | Staff | READY delivery order without fee → dispatch | 409 `DELIVERY_FEE_PENDING`; blocked reason shown |
 | OL-04 | Delivery path | Admin | Set fee; READY → OUT_FOR_DELIVERY → DELIVERED | Total = items + fee; DELIVERED |
 | OL-05 | Cancel releases capacity | Staff | Cancel a NEW order with a reason | CANCELLED; capacity released; audit `capacity.released` |
-| OL-06 | Cancel later | Staff | Cancel a READY order | Status changes; see SI-06 for capacity |
+| OL-06 | Cancel later | Staff | Cancel a READY order | CANCELLED; capacity released; audit `capacity.released` |
 | OL-07 | Reason required | Staff | Reject / no-show with a 1-character reason | 422 |
 | OL-08 | Illegal transition | API | DELIVERED → PICKING | 409 `INVALID_TRANSITION` |
 | OL-09 | Stale version | Staff, two tabs | Transition in tab A, then tab B | 409 `STALE_VERSION` message |
@@ -303,7 +303,6 @@ These come from reading the source and have not been confirmed in a browser. Eac
 | SI-03 | Malformed JSON to public order intake returns 500 instead of 422 | `src/app/api/public/orders/route.ts`, `src/app/api/response.ts` | #442 |
 | SI-04 | Staff and content creators cannot save their own profile because the API needs `shop_users.read` | `src/app/api/admin/profile/route.ts` | #524 |
 | SI-05 | Admin and Manager bypass every permission check, so revoking a Manager permission or the Manager default exclusions (`orders.delete`, `audit.export`) has no effect | `src/domain/access.ts`, `src/lib/permissions.ts` | #409 |
-| SI-06 | Cancelling from PICKING or READY, rejecting, and no-show never release reserved capacity | `src/domain/orders.ts` | #528 |
 | SI-07 | The order detail Cancel button sends `CANCELLED`, which is illegal from OUT_FOR_DELIVERY | `src/app/admin/orders/[id]/order-detail-view.tsx`, `src/domain/order-transitions.ts` | #522 |
 | SI-08 | Bulk transitions stop at the first error with no partial-success summary | `src/app/admin/orders/list/use-order-bulk-transition-controller.ts` | — |
 | SI-09 | Staff can set a delivery fee through the pricing endpoint without `delivery.override` | `src/app/api/admin/orders/[id]/pricing/route.ts` | #455 |
