@@ -9,7 +9,8 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ replace: vi.fn() }),
 }));
 
-import { UsersWorkspace, type UserRow, type UsersPage } from "@/app/admin/users/users-workspace";
+import { PERMISSION_GROUPS, UsersWorkspace, type UserRow, type UsersPage } from "@/app/admin/users/users-workspace";
+import { PERMISSIONS, permissionLabel } from "@/lib/permissions";
 import { UserQueryLoader } from "@/app/admin/users/list/query-loader";
 
 function user(id: string, displayName: string): UserRow {
@@ -223,5 +224,16 @@ describe("Users workspace query results", () => {
 
     await act(async () => container.querySelector<HTMLButtonElement>("[aria-label='Next page']")!.click());
     expect(navigation.params.get("page")).toBe("2");
+  });
+});
+
+describe("permission editor coverage (#604 B2)", () => {
+  it("lists every permission the server accepts exactly once, each with its own label", () => {
+    const listed = PERMISSION_GROUPS.flatMap((group) => group.permissions);
+
+    expect([...listed].sort()).toEqual([...PERMISSIONS].sort());
+    expect(new Set(listed).size).toBe(listed.length);
+    for (const permission of PERMISSIONS) expect(permissionLabel(permission), permission).not.toBe(permission.replaceAll(".", " "));
+    expect(PERMISSION_GROUPS.every((group) => group.permissions.length > 0)).toBe(true);
   });
 });

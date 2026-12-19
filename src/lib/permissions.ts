@@ -89,7 +89,7 @@ export function resolveUserPermissions(role: Role, overrides: ReadonlyArray<{ pe
 }
 
 /** User-facing permission names, shared by the Users page and "View only" notices. */
-export const PERMISSION_LABELS: Record<string, string> = {
+export const PERMISSION_LABELS: Record<Permission, string> = {
   "dashboard.read": "View operations overview",
   "notifications.read": "View notifications",
   "orders.read": "View order list & details",
@@ -140,8 +140,43 @@ export const PERMISSION_LABELS: Record<string, string> = {
   "settings.sources.manage": "Manage order sources",
   "settings.fulfillment.manage": "Manage fulfillment locations",
   "audit.read": "View access audit log",
+  "reports.sales.read": "View sales report",
+  "reports.capacity.read": "View capacity report",
+  "reports.payments.read": "View payments report",
+  "reports.customers.read": "View customer report",
+  "orders.override_closed_date": "Override closed dates",
+  "availability.cutoff.override": "Override same-day cutoff",
+  "reviews.write": "Edit reviews",
+  "settings.sources.read": "View order sources",
+  "settings.fulfillment.read": "View fulfillment locations",
+  "audit.export": "Export audit log",
 };
 
 export function permissionLabel(key: string) {
-  return PERMISSION_LABELS[key] ?? key.replaceAll(".", " ");
+  return PERMISSION_LABELS[key as Permission] ?? key.replaceAll(".", " ");
 }
+
+export type PermissionGroup = "overview" | "orders" | "reports" | "availability" | "customers" | "catalog" | "content" | "administration";
+
+/** Where each permission appears in the Users & permissions editor; typed so a new permission can't be left out (#604 B2). */
+export const PERMISSION_GROUP: Record<Permission, PermissionGroup> = {
+  "dashboard.read": "overview", "notifications.read": "overview",
+  "orders.read": "orders", "orders.create": "orders", "orders.update": "orders", "orders.transition": "orders",
+  "orders.payment.read": "orders", "orders.payment.write": "orders", "orders.export": "orders", "orders.delete": "orders",
+  "orders.archive": "orders", "orders.override_closed_date": "orders",
+  "reports.sales.read": "reports", "reports.capacity.read": "reports", "reports.payments.read": "reports", "reports.customers.read": "reports",
+  "availability.read": "availability", "availability.write": "availability", "availability.sold_out": "availability",
+  "availability.cutoff.override": "availability", "delivery.read": "availability", "delivery.write": "availability", "delivery.override": "availability",
+  "customers.read": "customers", "customers.write": "customers", "customers.identity.resolve": "customers", "customers.anonymize": "customers",
+  "customers.retention.manage": "customers", "customers.consent.read": "customers", "customers.consent.write": "customers",
+  "catalog.product.read": "catalog", "catalog.product.write": "catalog", "catalog.product.delete": "catalog",
+  "catalog.package.read": "catalog", "catalog.package.write": "catalog",
+  "reviews.read": "content", "reviews.create": "content", "reviews.write": "content", "reviews.moderate": "content",
+  "reviews.feature": "content", "reviews.visibility": "content", "cms.read": "content", "cms.edit": "content",
+  "cms.publish": "content", "theme.manage": "content", "media.read": "content", "media.write": "content",
+  "shop_users.read": "administration", "shop_users.manage": "administration", "shop_users.password_reset": "administration",
+  "shop_permissions.read": "administration", "shop_permissions.assign": "administration", "settings.read": "administration",
+  "settings.operational": "administration", "settings.sources.read": "administration", "settings.sources.manage": "administration",
+  "settings.fulfillment.read": "administration", "settings.fulfillment.manage": "administration", "audit.read": "administration",
+  "audit.export": "administration",
+};

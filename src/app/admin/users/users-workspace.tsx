@@ -5,8 +5,11 @@ import { ArrowLeft, Boxes, ChevronDown, ClipboardList, Gauge, KeyRound, LockKeyh
 import {
   defaultPermissionsForRole,
   isHighRiskPermission,
+  PERMISSION_GROUP,
+  PERMISSIONS,
   permissionLabel,
   type Permission,
+  type PermissionGroup,
   type Role,
 } from "@/lib/permissions";
 import { AdminEmptyState, AdminNotice, AdminStatusBadge } from "../presentation";
@@ -68,97 +71,23 @@ type AuditItem = {
   createdAt: string;
 };
 
-const PERMISSION_GROUPS: Array<{ label: string; icon: LucideIcon; permissions: Permission[] }> = [
-  {
-    label: "Overview and notifications",
-    icon: Gauge,
-    permissions: ["dashboard.read", "notifications.read"],
-  },
-  {
-    label: "Orders and fulfilment",
-    icon: ShoppingBasket,
-    permissions: [
-      "orders.read",
-      "orders.create",
-      "orders.update",
-      "orders.transition",
-      "orders.payment.read",
-      "orders.payment.write",
-      "orders.export",
-      "orders.delete",
-      "orders.archive",
-    ],
-  },
-  {
-    label: "Availability and delivery",
-    icon: MapPinned,
-    permissions: [
-      "availability.read",
-      "availability.write",
-      "availability.sold_out",
-      "delivery.read",
-      "delivery.write",
-      "delivery.override",
-    ],
-  },
-  {
-    label: "Customer context",
-    icon: UsersRound,
-    permissions: [
-      "customers.read",
-      "customers.write",
-      "customers.identity.resolve",
-      "customers.anonymize",
-      "customers.retention.manage",
-      "customers.consent.read",
-      "customers.consent.write",
-    ],
-  },
-  {
-    label: "Product catalog",
-    icon: Boxes,
-    permissions: [
-      "catalog.product.read",
-      "catalog.product.write",
-      "catalog.product.delete",
-      "catalog.package.read",
-      "catalog.package.write",
-    ],
-  },
-  {
-    label: "Reviews and storefront content",
-    icon: Store,
-    permissions: [
-      "reviews.read",
-      "reviews.create",
-      "reviews.moderate",
-      "reviews.feature",
-      "reviews.visibility",
-      "cms.read",
-      "cms.edit",
-      "cms.publish",
-      "theme.manage",
-      "media.read",
-      "media.write",
-    ],
-  },
-  {
-    label: "System administration",
-    icon: ShieldCheck,
-    permissions: [
-      "shop_users.read",
-      "shop_users.manage",
-      "shop_users.password_reset",
-      "shop_permissions.read",
-      "shop_permissions.assign",
-      "settings.read",
-      "settings.operational",
-      "settings.sources.manage",
-      "settings.fulfillment.manage",
-      "audit.read",
-    ],
-  },
+const PERMISSION_GROUP_DISPLAY: Array<{ key: PermissionGroup; label: string; icon: LucideIcon }> = [
+  { key: "overview", label: "Overview and notifications", icon: Gauge },
+  { key: "orders", label: "Orders and fulfilment", icon: ShoppingBasket },
+  { key: "reports", label: "Reports", icon: ClipboardList },
+  { key: "availability", label: "Availability and delivery", icon: MapPinned },
+  { key: "customers", label: "Customer context", icon: UsersRound },
+  { key: "catalog", label: "Product catalog", icon: Boxes },
+  { key: "content", label: "Reviews and storefront content", icon: Store },
+  { key: "administration", label: "System administration", icon: ShieldCheck },
 ];
+
+/** Built from PERMISSIONS, so the editor shows every permission the server accepts (#604 B2). */
+export const PERMISSION_GROUPS: Array<{ label: string; icon: LucideIcon; permissions: Permission[] }> = PERMISSION_GROUP_DISPLAY.map(({ key, label, icon }) => ({
+  label,
+  icon,
+  permissions: PERMISSIONS.filter((permission) => PERMISSION_GROUP[permission] === key),
+}));
 
 
 
