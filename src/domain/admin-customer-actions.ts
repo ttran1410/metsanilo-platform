@@ -14,9 +14,12 @@ export async function getAdminCustomers(database: Database, context: AdminAction
   return listCustomers(database, query);
 }
 
-export async function getAdminCustomerProfile(database: Database, context: AdminActionContext, id: string) {
+/** The profile's review list needs `reviews.read`; its rating and review count stay in the metrics, as in the customer list (#604 C1). */
+export async function getAdminCustomerProfile(database: Database, context: AdminActionContext, id: string, options: { canReadReviews: boolean }) {
   assertAdminActionContext(context);
-  return getCustomerProfile(database, id);
+  const profile = await getCustomerProfile(database, id);
+  if (!profile || options.canReadReviews) return profile;
+  return { ...profile, reviews: undefined };
 }
 
 export async function getAdminRetentionEligibleCustomers(database: Database, context: AdminActionContext) {

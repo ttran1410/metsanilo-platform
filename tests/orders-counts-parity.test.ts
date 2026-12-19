@@ -145,13 +145,13 @@ describe("Orders quick-count parity", () => {
     const context = { actor: { id: "admin", shopId: "shop-main", role: "ADMIN" as const }, shop: { id: "shop-main" } };
     const queue = await getAdminOrders(database, context, { list: parseAdminListQuery(new Request("http://localhost?page=1&pageSize=50")), filters: { triage: true, archived: false } });
     expect("items" in queue && queue.items.map((row) => row.id).sort()).toEqual(["future-unpaid", "past-fulfillment"]);
-    expect(await getAdminNavigationSummary(database, context, { dashboard: true, notifications: false })).toMatchObject({ triageCount: 2 });
+    expect(await getAdminNavigationSummary(database, context, { orders: true, notifications: false })).toMatchObject({ triageCount: 2 });
     expect(await getDashboard(database, dashboardOptions)).toMatchObject({ attentionCount: 2 });
     expect(await getAdminOrderQuickViewCounts(database, context)).toMatchObject({ TRIAGE: 2 });
 
     await database.delete(orderPayments);
     await database.delete(orders);
-    expect(await getAdminNavigationSummary(database, context, { dashboard: true, notifications: false })).toMatchObject({ triageCount: 0 });
+    expect(await getAdminNavigationSummary(database, context, { orders: true, notifications: false })).toMatchObject({ triageCount: 0 });
     expect(await getDashboard(database, dashboardOptions)).toMatchObject({ attentionCount: 0 });
   });
 
@@ -195,7 +195,7 @@ describe("Orders quick-count parity", () => {
     expect(actual.UNPAID).toBe(expectedUnpaid);
     expect(actual.ALL).toBe(3);
     const context = { actor: { id: "admin", shopId: "shop-main", role: "ADMIN" as const }, shop: { id: "shop-main" } };
-    expect(await getAdminNavigationSummary(database, context, { dashboard: true, notifications: false })).toMatchObject({ triageCount: expectedTriage });
+    expect(await getAdminNavigationSummary(database, context, { orders: true, notifications: false })).toMatchObject({ triageCount: expectedTriage });
     expect(await getDashboard(database, dashboardOptions)).toMatchObject({ attentionCount: expectedTriage });
   });
 });
@@ -216,6 +216,19 @@ it("counts a newly pending identity review in both Dashboard and Orders", async 
   expect(dashboard.attentionCount).toBe(1);
   expect(dashboard.attention).toMatchObject([{ orderId: "pending-identity", code: "IDENTITY_REVIEW" }]);
   expect(counts).toMatchObject({ TRIAGE: dashboard.attentionCount, IDENTITY_REVIEW: 1 });
+});
+
+it("leaves customer names and contact details out of the dashboard without orders.read (#604 B9)", async () => {
+  await database.insert(orders).values(order("waiting-new", { fulfillmentDate: todayInTimezone("Europe/Helsinki"), fulfillmentMethod: "PICKUP", customerName: "Aino Asiakas", mobile: "0401234567", email: "aino@example.com" }));
+
+  const hidden = await getDashboard(database, dashboardOptions);
+  expect(hidden.overdueNew).toMatchObject([{ id: "waiting-new", publicReference: "waiting-new", customerName: null, mobile: null, email: null, facebookProfile: null }]);
+  expect(hidden.attention.length).toBeGreaterThan(0);
+  expect(hidden.attention.every((item) => item.customerName === null)).toBe(true);
+
+  const shown = await getDashboard(database, { ...dashboardOptions, canReadOrders: true });
+  expect(shown.overdueNew).toMatchObject([{ customerName: "Aino Asiakas", mobile: "0401234567", email: "aino@example.com" }]);
+  expect(shown.attention[0].customerName).toBe("Aino Asiakas");
 });
 
 it("keeps archived orders out of Dashboard workflow counts but in today's fulfilled totals, matching each drill-down", async () => {

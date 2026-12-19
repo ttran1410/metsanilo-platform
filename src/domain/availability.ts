@@ -215,9 +215,12 @@ export async function getAvailabilityWorkspace(
     days?: number;
     productId?: string;
     seasonId?: string;
+    /** Without `orders.read`, orders show as counts and litres only: no reference, customer, phone, or price (#604 C3). */
+    canReadOrders?: boolean;
   }
 ) {
   const startDate = options?.startDate;
+  const canReadOrders = options?.canReadOrders ?? true;
   const days = options?.days ?? 7;
   if (
     (startDate !== undefined && !isSupportedCalendarDateRange(startDate, days))
@@ -273,6 +276,10 @@ export async function getAvailabilityWorkspace(
     })
     .filter((row) => row.product && (!options?.productId || options.productId === "ALL" || row.product.id === options.productId));
 
+  const orderIdentity = (order: typeof orderRows[number]) => canReadOrders
+    ? { id: order.id, publicReference: order.publicReference, customerName: order.customerName }
+    : { id: null, publicReference: null, customerName: null };
+
   // Build per-date orders breakdown map
   const ordersByDate: Record<
     string,
@@ -281,17 +288,17 @@ export async function getAvailabilityWorkspace(
       pickupCount: number;
       deliveryVolumeMl: number;
       deliveryCount: number;
-      totalRevenueCents: number;
+      totalRevenueCents: number | null;
       orders: Array<{
-        id: string;
-        publicReference: string;
-        customerName: string;
+        id: string | null;
+        publicReference: string | null;
+        customerName: string | null;
         mobile: string | null;
         productId: string;
         productNameFi: string;
         packageLabelFi: string;
         volumeMl: number;
-        priceCents: number;
+        priceCents: number | null;
         status: string;
         fulfillmentMethod: "PICKUP" | "DELIVERY";
       }>;
@@ -304,7 +311,7 @@ export async function getAvailabilityWorkspace(
       pickupCount: 0,
       deliveryVolumeMl: 0,
       deliveryCount: 0,
-      totalRevenueCents: 0,
+      totalRevenueCents: canReadOrders ? 0 : null,
       orders: [],
     };
   }
@@ -319,17 +326,15 @@ export async function getAvailabilityWorkspace(
         entry.deliveryVolumeMl += order.volumeMl;
         entry.deliveryCount += 1;
       }
-      entry.totalRevenueCents += order.finalTotalCents ?? order.itemSubtotalCents;
+      if (entry.totalRevenueCents !== null) entry.totalRevenueCents += order.finalTotalCents ?? order.itemSubtotalCents;
       entry.orders.push({
-        id: order.id,
-        publicReference: order.publicReference,
-        customerName: order.customerName,
-        mobile: order.mobile,
+        ...orderIdentity(order),
+        mobile: canReadOrders ? order.mobile : null,
         productId: order.productId,
         productNameFi: order.productNameFi,
         packageLabelFi: order.packageLabelFi,
         volumeMl: order.volumeMl,
-        priceCents: order.finalTotalCents ?? order.itemSubtotalCents,
+        priceCents: canReadOrders ? order.finalTotalCents ?? order.itemSubtotalCents : null,
         status: order.status,
         fulfillmentMethod: order.fulfillmentMethod,
       });
@@ -337,9 +342,7 @@ export async function getAvailabilityWorkspace(
   }
 
   const queueOrder = (order: typeof orderRows[number]) => ({
-    id: order.id,
-    publicReference: order.publicReference,
-    customerName: order.customerName,
+    ...orderIdentity(order),
     productNameFi: order.productNameFi,
     packageLabelFi: order.packageLabelFi,
     fulfillmentDate: order.fulfillmentDate,
@@ -368,6 +371,7 @@ export async function getAvailabilityWorkspace(
         seasons: seasonRows.filter((season) => season.productId === product.id),
       })),
     ordersByDate,
+    canReadOrders,
     queues: {
       picking: orderRows.filter((order) => order.status === "CONFIRMED" || order.status === "PICKING").map(queueOrder),
       pickup: orderRows.filter((order) => order.status === "READY" && order.fulfillmentMethod === "PICKUP").map(queueOrder),

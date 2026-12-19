@@ -64,17 +64,18 @@ export async function getDashboard(database: Database, options: { actorId: strin
 
   // 1. URGENT EXCEPTION TRIAGE
   const nowMs = now.getTime();
+  // Customer names and contact details need `orders.read`; `dashboard.read` alone sees references and ages (#604 B9).
+  const contact = (row: (typeof workflowToday)[number]) => options.canReadOrders
+    ? { customerName: row.customerName, mobile: row.mobile, email: row.email, facebookProfile: row.facebookProfile }
+    : { customerName: null, mobile: null, email: null, facebookProfile: null };
   const overdueNew = workflowToday
     .filter((row) => row.status === "NEW" && nowMs - new Date(row.createdAt).getTime() >= 15 * 60 * 1000)
     .map((row) => ({
       id: row.id,
       publicReference: row.publicReference,
-      customerName: row.customerName,
       createdAt: row.createdAt,
       ageMinutes: Math.floor((nowMs - new Date(row.createdAt).getTime()) / 60000),
-      mobile: row.mobile,
-      email: row.email,
-      facebookProfile: row.facebookProfile,
+      ...contact(row),
       orderSource: row.orderSource,
       version: row.version,
       pendingIdentityReview: row.pendingIdentityReview,
@@ -199,7 +200,7 @@ export async function getDashboard(database: Database, options: { actorId: strin
         id: `${row.id}-${reason.code}`,
         orderId: row.id,
         publicReference: row.publicReference,
-        customerName: row.customerName,
+        customerName: options.canReadOrders ? row.customerName : null,
         fulfillmentDate: row.fulfillmentDate,
         status: row.status,
         ...reason,

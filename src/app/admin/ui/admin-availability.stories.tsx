@@ -7,7 +7,7 @@ import { AdminNotice, AdminPageHeader } from "../presentation";
 const dates = ["2026-08-20", "2026-08-21", "2026-08-22", "2026-08-23", "2026-08-24", "2026-08-25", "2026-08-26"];
 const product = { id: "story-product", shopId: "story-shop", code: "BERRY-01", slug: "metsamustikka", nameFi: "Metsamustikka", nameEn: "Wild blueberry", descriptionFi: "", descriptionEn: "", active: true, availableFrom: "2026-07-01", availableThrough: "2026-09-30", showOnHomepage: true, showOnReserve: true, sortOrder: 0 };
 
-const fixture = (soldOut = false): AvailabilityData => ({
+const fixture = (soldOut = false, canReadOrders = true): AvailabilityData => ({
   startDate: dates[0], endDate: dates[dates.length - 1], dates,
   products: [product],
   rows: dates.map((businessDate, index) => {
@@ -16,11 +16,13 @@ const fixture = (soldOut = false): AvailabilityData => ({
     return { availability: { id: `story-availability-${businessDate}`, shopId: "story-shop", productId: product.id, businessDate, capacityMl, reservedMl, acceptsOrders: !soldOut || index !== 2, manualSoldOut: soldOut && index === 2, manualSoldOutReason: soldOut && index === 2 ? "Weather lock" : null, version: 1, updatedAt: "2026-08-20T10:00:00.000Z" }, product, remainingMl: Math.max(0, capacityMl - reservedMl), utilization: Math.round((reservedMl / capacityMl) * 100), nearCapacity: reservedMl >= capacityMl * .8, soldOut: soldOut && index === 2, packages: [] };
   }),
   ordersByDate: {},
-  queues: { picking: [], pickup: [], delivery: [] },
+  canReadOrders,
+  // Without orders.read the queues carry no order identity (#604 C3).
+  queues: canReadOrders ? { picking: [], pickup: [], delivery: [] } : { picking: [{ id: null, publicReference: null, customerName: null, productNameFi: product.nameFi, packageLabelFi: "1 l", fulfillmentDate: dates[0], fulfillmentMethod: "PICKUP", status: "CONFIRMED", quantity: 2 }], pickup: [], delivery: [] },
 } as unknown as AvailabilityData);
 
-function AvailabilityStory({ soldOut = false, canManage = true }: { soldOut?: boolean; canManage?: boolean }) {
-  return <AvailabilityWorkspace initialWorkspace={fixture(soldOut)} canManage={canManage} canSoldOut={canManage} canCutoffOverride={canManage} />;
+function AvailabilityStory({ soldOut = false, canManage = true, canReadOrders = true }: { soldOut?: boolean; canManage?: boolean; canReadOrders?: boolean }) {
+  return <AvailabilityWorkspace initialWorkspace={fixture(soldOut, canReadOrders)} canManage={canManage} canSoldOut={canManage} canCutoffOverride={canManage} />;
 }
 
 const meta = { title: "Admin / Availability", component: AvailabilityStory, parameters: { layout: "fullscreen" }, argTypes: { soldOut: { control: "boolean" }, canManage: { control: "boolean" } } } satisfies Meta<typeof AvailabilityStory>;
@@ -29,6 +31,7 @@ type Story = StoryObj<typeof meta>;
 export const PlanningWindow: Story = { args: { soldOut: false, canManage: true } };
 export const SoldOutException: Story = { args: { soldOut: true, canManage: true } };
 export const ReadOnly: Story = { args: { soldOut: false, canManage: false } };
+export const CountsOnlyWithoutOrderAccess: Story = { args: { soldOut: false, canManage: false, canReadOrders: false }, parameters: { nextjs: { appDirectory: true } } };
 
 function AvailabilitySafetyDemo({ state }: { state: "loading" | "error" | "preview" | "closed" | "conflict" }) {
   const [closed, setClosed] = useState(state === "closed");

@@ -3,7 +3,7 @@
 import { useEffect, useState, type Dispatch, type SetStateAction } from "react";
 import { useSearchParams } from "next/navigation";
 import { AdminLoadingState, AdminNotice } from "../../presentation";
-import { CustomersWorkspace } from "../customers-workspace";
+import { CustomersWorkspace, type CustomerProfileLinks } from "../customers-workspace";
 import { customerListPath, loadCustomerList, type CustomerListData } from "./customer-list-query";
 
 type CustomerLoaderState = {
@@ -29,7 +29,7 @@ function loadPage(path: string, setState: Dispatch<SetStateAction<CustomerLoader
  * query changes. The workspace renders the page as-is; a failed refetch keeps
  * the last loaded page on screen with a warning.
  */
-export function CustomerQueryLoader({ canEdit, canWriteConsent, canResolveIdentity, canAnonymize, canRetention }: { canEdit: boolean; canWriteConsent?: boolean; canResolveIdentity: boolean; canAnonymize: boolean; canRetention: boolean }) {
+export function CustomerQueryLoader({ canEdit, canWriteConsent, canResolveIdentity, canAnonymize, canRetention, links }: { canEdit: boolean; canWriteConsent?: boolean; canResolveIdentity: boolean; canAnonymize: boolean; canRetention: boolean; links?: CustomerProfileLinks }) {
   const searchParams = useSearchParams();
   const [state, setState] = useState<CustomerLoaderState>({ status: "loading", data: null, loadedPath: null });
   const [attempt, setAttempt] = useState(0);
@@ -88,6 +88,7 @@ export function CustomerQueryLoader({ canEdit, canWriteConsent, canResolveIdenti
         canResolveIdentity={canResolveIdentity}
         canAnonymize={canAnonymize}
         canRetention={canRetention}
+        links={links}
       />
     </>
   );

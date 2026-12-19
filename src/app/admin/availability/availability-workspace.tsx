@@ -759,10 +759,12 @@ export function AvailabilityWorkspace({
                 <h3 className="font-bold text-ink text-sm">{title}</h3>
                 <span className="font-bold text-primary text-base ops-tabular">{queue.length}</span>
               </div>
-              {queue.length ? (
+              {!workspace.canReadOrders ? (
+                <p className="text-xs muted py-2">Order details need the View orders permission.</p>
+              ) : queue.length ? (
                 <ul className="divide-y divide-line text-xs">
                   {queue.slice(0, 4).map((item) => (
-                    <li key={item.id} className="py-2 flex items-center justify-between">
+                    <li key={item.id ?? item.publicReference} className="py-2 flex items-center justify-between">
                       <a className="font-bold text-primary hover:underline" href={`/admin/orders/${item.id}`}>
                         {item.publicReference}
                       </a>
@@ -775,9 +777,9 @@ export function AvailabilityWorkspace({
               ) : (
                 <p className="text-xs muted py-2">No orders in this queue.</p>
               )}
-              <a className="btn btn-secondary text-xs mt-2 text-center font-bold" href={`/admin/orders?view=${key}`}>
+              {workspace.canReadOrders && <a className="btn btn-secondary text-xs mt-2 text-center font-bold" href={`/admin/orders?view=${key}`}>
                 Open queue ↗
-              </a>
+              </a>}
             </article>
           ))}
         </div>

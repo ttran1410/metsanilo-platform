@@ -84,6 +84,7 @@ export function AdminNavigation({ role, displayName, email, items }: { role: Rol
   const canReadOrders = items.some((item) => item.id === "orders" && item.enabled);
 
   const refreshBadges = useCallback(async () => {
+    if (!canReadOrders && !canReadNotifications) return;
     summaryRequestRef.current?.abort();
     const request = new AbortController();
     summaryRequestRef.current = request;
@@ -98,7 +99,7 @@ export function AdminNavigation({ role, displayName, email, items }: { role: Rol
       setUnreadCount(summary.unreadCount);
       setSummaryStatus("ready");
     } catch { if (!request.signal.aborted) setSummaryStatus("error"); }
-  }, []);
+  }, [canReadOrders, canReadNotifications]);
 
   const [alertsController] = useState(() => createNavigationAlertsController());
   const alertsState = useSyncExternalStore(alertsController.subscribe, alertsController.getSnapshot, alertsController.getSnapshot);
@@ -238,11 +239,11 @@ export function AdminNavigation({ role, displayName, email, items }: { role: Rol
             <Bell className="w-3.5 h-3.5" />
             {unreadCount > 0 && <b className="admin-header-badge" aria-label={`${unreadCount} unread notifications`}>{formatAlertCount(unreadCount)}</b>}
           </button>}
-          <Link className={`admin-quick-tool admin-icon-button${summaryStatus === "ready" && triageCount > 0 ? " is-attention" : ""}`} href="/admin/orders?view=TRIAGE" aria-label={triageLabel} title={triageLabel}>
+          {canReadOrders && <Link className={`admin-quick-tool admin-icon-button${summaryStatus === "ready" && triageCount > 0 ? " is-attention" : ""}`} href="/admin/orders?view=TRIAGE" aria-label={triageLabel} title={triageLabel}>
             <AlertCircle className="w-3.5 h-3.5" />
             <span className="sr-only" role="status" aria-atomic="true">{triageLabel}</span>
             {(summaryStatus !== "ready" || triageCount > 0) && <span className="admin-header-badge" aria-hidden="true">{summaryStatus === "loading" ? "…" : summaryStatus === "error" ? "!" : formatAlertCount(triageCount)}</span>}
-          </Link>
+          </Link>}
         </div>
         <AdminUserMenu displayName={displayName} email={email} role={role} />
       </div>
