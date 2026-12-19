@@ -68,7 +68,7 @@ Rules (`src/domain/order-intake.ts`):
 
 - Applies to `PUT /orders/{id}/delivery-fee`, `PUT /orders/{id}/pricing`, `PATCH /orders/{id}`; refusal is `403 FORBIDDEN` with no change.
 - Switching pickup → delivery without a fee leaves it pending (pickup's `0` is not a fee).
-- `order.delivery_fee_set`, `order.pricing_updated`, and `order.updated` record the signed-in user. Domain calls to `updateManagerOrder` and `setDeliveryFee` without an actor fall back to `manager`; the admin wrappers always pass one.
+- `order.delivery_fee_set`, `order.pricing_updated`, and `order.updated` record the signed-in user. Every order domain function that writes an actor requires one; there is no literal fallback.
 
 ## Payments and refunds
 
