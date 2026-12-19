@@ -12,7 +12,7 @@ import { GET as getUsers } from "@/app/api/admin/users/route";
 import { GET as getAvailability } from "@/app/api/admin/availability/route";
 import { GET as getNotifications } from "@/app/api/admin/notifications/route";
 import { GET as getAudit } from "@/app/api/admin/audit/route";
-import { GET as getSettings } from "@/app/api/admin/contact/route";
+import { GET as getSettings } from "@/app/api/admin/shop-settings/route";
 import { GET as getDashboard } from "@/app/api/admin/dashboard/route";
 import { GET as getNavigationSummary } from "@/app/api/admin/navigation-summary/route";
 import { GET as getMedia } from "@/app/api/admin/media/route";
@@ -130,7 +130,7 @@ describe("admin request module contract", () => {
       getAvailability(new Request("http://localhost/api/admin/availability")),
       getNotifications(new Request("http://localhost/api/admin/notifications")),
       getAudit(new Request("http://localhost/api/admin/audit")),
-      getSettings(new Request("http://localhost/api/admin/contact")),
+      getSettings(new Request("http://localhost/api/admin/shop-settings")),
       getDashboard(new Request("http://localhost/api/admin/dashboard")),
       getNavigationSummary(new Request("http://localhost/api/admin/navigation-summary")),
       getMedia(new Request("http://localhost/api/admin/media")),

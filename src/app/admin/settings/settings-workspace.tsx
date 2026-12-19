@@ -269,7 +269,7 @@ export function OperationsSettings({ canManageSettings, canReadFulfillment, canM
   async function loadAll() {
     await Promise.all([
       loadSettingsData("payments", () => request("/api/admin/payment-methods"), setMethods, setLoadErrors),
-      loadSettingsData("identity", () => request("/api/admin/contact"), (data) => {
+      loadSettingsData("identity", () => request("/api/admin/shop-settings"), (data) => {
         setShopData(data);
         setSavedShop(data);
         setShopLoaded(true);
@@ -304,7 +304,7 @@ export function OperationsSettings({ canManageSettings, canReadFulfillment, canM
     }
     const pick = (source: ShopIdentity) => Object.fromEntries(changed.map((field) => [field, source[field]]));
     try {
-      const updated: ShopIdentity = await request("/api/admin/contact", {
+      const updated: ShopIdentity = await request("/api/admin/shop-settings", {
         method: "PUT",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ ...pick(nextShopData), expected: pick(savedShop) }),
