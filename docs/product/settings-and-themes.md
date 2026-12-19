@@ -22,7 +22,7 @@ last_verified: 2026-12-19
 
 # Settings and storefront themes
 
-Settings configure the single shop: identity and contact, which storefront info pages are visible, the same-day cutoff, whether public ordering is open, pickup and delivery locations, accepted payment methods, and order channels. The storefront theme is chosen from five presets through a draft → publish → restore flow.
+Settings configure the single shop: identity and contact, which storefront info pages are visible, the same-day cutoff, the refund window, whether public ordering is open, pickup and delivery locations, accepted payment methods, and order channels. The storefront theme is chosen from five presets through a draft → publish → restore flow.
 
 ## Settings workspace (`/admin/settings`)
 
@@ -31,7 +31,7 @@ Settings configure the single shop: identity and contact, which storefront info 
 | Section | Read | Change |
 | --- | --- | --- |
 | Shop settings (identity, page visibility, cutoff, intake) | `settings.read` | `settings.operational` |
-| Payment methods | `settings.read` | `settings.operational` |
+| Payment methods and refund window | `settings.read` | `settings.operational` |
 | Fulfillment locations | `settings.fulfillment.read` | `settings.fulfillment.manage` |
 | Order channels | `settings.sources.read` (or `orders.read`) | `settings.sources.manage` |
 | Brand and storefront imagery | `media.read` | `media.write` |
@@ -44,6 +44,7 @@ Settings configure the single shop: identity and contact, which storefront info 
 | Page visibility | `howItWorksVisible`, `aboutUsVisible`, `reviewsVisible` |
 | Same-day cutoff | `sameDayCutoffEnabled`, `sameDayCutoffTime` (default `15:00`) |
 | Public intake | `active` — `false` pauses all order intake |
+| Refund window (Payments section) | `refundWindowDays`: `0` (Off, no limit, default), `1`, `3` or `7`; any other value is `422 VALIDATION_ERROR`. How refunds use it: [orders](orders.md#payments-and-refunds) |
 
 - A save changes only the fields sent. The client sends loaded values in `expected`; the update applies only if every expected field is unchanged (missing text counts as `""`), else `409 STALE_VERSION`. There is deliberately no `shops.version`/`expectedVersion`, so edits to different fields from stale sessions both succeed ([ADR-0020](../decisions/0020-shop-settings-field-level-concurrency.md)).
 - The workspace saves one section's changed fields at a time so sections never overwrite each other.

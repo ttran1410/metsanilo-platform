@@ -40,6 +40,7 @@ Terms used in code, UI, and these docs. Definitions match current code; stored c
 | Delivery fee | Fee for a delivery order (`deliveryFeeCents`); `null` means pending. Pickup orders store `0`. |
 | Final total | Item subtotal + delivery fee (`finalTotalCents`); `null` while the fee is pending. |
 | Payment / refund | Rows in `order_payments` with `kind` `PAYMENT` or `REFUND`, positive cents. |
+| Refund window | Shop setting `refundWindowDays` (Off, 1, 3 or 7 days): refunds need no override until the end of day N in Helsinki time after `completedAt`; later a late refund needs `orders.refund.override` ([orders](orders.md#payments-and-refunds)). |
 | Outstanding | Final total (or subtotal while fee pending) minus payments, floored at zero. Refunds do not recreate debt. |
 | Closed order | Status in `CLOSED_ORDER_STATUSES`: `PICKED_UP`, `DELIVERED`, `CANCELLED`, `CANCELLED_BY_CUSTOMER`, `REJECTED`, `NO_SHOW`, `CUSTOMER_DECLINED`, `REFUNDED`. |
 | Fulfilled | Status `PICKED_UP` or `DELIVERED` (`FULFILLED_STATUSES`). |

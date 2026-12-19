@@ -39,7 +39,7 @@ afterEach(async () => {
 describe("item price controls follow orders.pricing (#603)", () => {
   it("keeps the item price read-only in Adjust Pricing / Fee without orders.pricing, while the pending fee stays editable", async () => {
     for (const canChangeItemPrice of [false, true]) {
-      const capabilities = { canUpdate: true, canTransition: false, canRecordPayment: false, canRecordRefund: false, canDelete: false, canOverrideDeliveryFee: false, canChangeItemPrice };
+      const capabilities = { canUpdate: true, canTransition: false, canRecordPayment: false, canRecordRefund: false, canOverrideRefundWindow: false, canDelete: false, canOverrideDeliveryFee: false, canChangeItemPrice };
       await act(async () => root.render(createElement(OrderDetailView, { key: String(canChangeItemPrice), initial: { order, notes: [], payments: [], audit: [] } as unknown as Detail, capabilities })));
       await act(async () => [...container.querySelectorAll("button")].find((button) => button.textContent?.includes("Adjust Pricing / Fee"))!.click());
       const price = container.querySelector<HTMLInputElement>('input[name="itemEuros"]')!;
@@ -71,7 +71,7 @@ describe("Record Refund on order detail (#523)", () => {
       payments: [{ id: "p1", amountCents: 2500, method: "MOBILEPAY", kind: "PAYMENT", recordedAt: "2026-12-19T09:00:00.000Z" }],
       paymentSummary: { paidCents: 2500, refundedCents: 0, outstandingCents: 0, status: "PAID" },
     } as unknown as Detail;
-    const capabilities = { canUpdate: false, canTransition: false, canRecordPayment: false, canRecordRefund: true, canDelete: false, canOverrideDeliveryFee: false, canChangeItemPrice: false };
+    const capabilities = { canUpdate: false, canTransition: false, canRecordPayment: false, canRecordRefund: true, canOverrideRefundWindow: false, canDelete: false, canOverrideDeliveryFee: false, canChangeItemPrice: false };
     await act(async () => root.render(createElement(OrderDetailView, { initial: detail, capabilities })));
     await act(async () => [...container.querySelectorAll("button")].find((button) => button.textContent?.includes("Record Refund"))!.click());
 

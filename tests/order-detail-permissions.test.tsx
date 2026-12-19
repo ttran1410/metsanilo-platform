@@ -34,6 +34,7 @@ const noCapabilities: OrderDetailCapabilities = {
   canTransition: false,
   canRecordPayment: false,
   canRecordRefund: false,
+  canOverrideRefundWindow: false,
   canDelete: false,
   canOverrideDeliveryFee: false,
   canChangeItemPrice: false,
@@ -44,6 +45,7 @@ const allCapabilities: OrderDetailCapabilities = {
   canTransition: true,
   canRecordPayment: true,
   canRecordRefund: true,
+  canOverrideRefundWindow: true,
   canDelete: true,
   canOverrideDeliveryFee: true,
   canChangeItemPrice: true,
@@ -227,6 +229,7 @@ describe("Orders detail permission capabilities", () => {
       canTransition: "orders.transition",
       canRecordPayment: "orders.payment.write",
       canRecordRefund: "orders.refund",
+      canOverrideRefundWindow: "orders.refund.override",
       canDelete: "orders.delete",
       canOverrideDeliveryFee: "delivery.override",
       canChangeItemPrice: "orders.pricing",
@@ -237,10 +240,11 @@ describe("Orders detail permission capabilities", () => {
       "orders.payment.write",
       "orders.pricing",
       "orders.refund",
+      "orders.refund.override",
       "orders.transition",
       "orders.update",
     ]);
-    expect(result).toEqual({ canUpdate: true, canTransition: false, canRecordPayment: false, canRecordRefund: false, canDelete: true, canOverrideDeliveryFee: false, canChangeItemPrice: false });
+    expect(result).toEqual({ canUpdate: true, canTransition: false, canRecordPayment: false, canRecordRefund: false, canOverrideRefundWindow: false, canDelete: true, canOverrideDeliveryFee: false, canChangeItemPrice: false });
   });
 
   it("offers the delivery fee input only when the domain fee rule allows the change", () => {
@@ -302,6 +306,35 @@ describe("Orders detail permission capabilities", () => {
     expect(render(delivered(3000, 1000), { ...noCapabilities, canRecordRefund: true })).toContain("Record Refund");
     expect(render(delivered(3000, 3000), { ...noCapabilities, canRecordRefund: true })).not.toContain("Record Refund");
     expect(renderDetail(allCapabilities, { status: "READY", deliveryFeeCents: 500, finalTotalCents: 3000 })).not.toContain("Record Refund");
+  });
+
+  it("shows the refund window's close and offers a late refund only with orders.refund.override (#654)", () => {
+    const delivered = (completedAt: string | null, refundWindowDays: number) => ({
+      ...makeDetail({ status: "DELIVERED", deliveryFeeCents: 500, finalTotalCents: 3000, completedAt }),
+      refundWindowDays,
+      payments: [{ id: "p1", amountCents: 3000, method: "CASH", kind: "PAYMENT", recordedAt: "2026-09-21T10:00:00.000Z" }],
+      paymentSummary: { paidCents: 3000, refundedCents: 0, outstandingCents: 0, status: "PAID" },
+    });
+    const refunder = { ...noCapabilities, canRecordRefund: true };
+    const render = (detail: Detail, capabilities: OrderDetailCapabilities) => renderToStaticMarkup(createElement(OrderDetailView, { initial: detail, capabilities }));
+    const justNow = new Date(Date.now() - 60_000).toISOString();
+
+    const open = render(delivered(justNow, 3), refunder);
+    expect(open).toContain("Record Refund");
+    expect(open).toMatch(/Refund window: until \d{1,2}\.\d{1,2}\. 23:59/);
+
+    // Delivered 21.9.2026 14:00 Helsinki; a 3-day window closed after 24.9. 23:59.
+    const closedWithout = render(delivered("2026-09-21T11:00:00.000Z", 3), refunder);
+    expect(closedWithout).not.toContain("Record Refund");
+    expect(closedWithout).not.toContain("Record Late Refund");
+    expect(closedWithout).toContain("Refund window closed 24.9. 23:59");
+    const closedWith = render(delivered("2026-09-21T11:00:00.000Z", 3), { ...refunder, canOverrideRefundWindow: true });
+    expect(closedWith).toContain("Record Late Refund");
+    expect(render(delivered(null, 3), { ...refunder, canOverrideRefundWindow: true })).toContain("Refund window closed: no pickup or delivery time recorded");
+
+    const off = render(delivered("2026-09-21T11:00:00.000Z", 0), refunder);
+    expect(off).toContain("Record Refund");
+    expect(off).not.toContain("Refund window");
   });
 
   it("wires required capabilities through the server page, loader, guarded modals, and cross-link", () => {

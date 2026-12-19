@@ -24,7 +24,7 @@ const order = (status: string) => ({
   volumeMl: 1000, quantity: 1, itemSubtotalCents: 2500, deliveryFeeCents: 0, finalTotalCents: 2500, streetAddress: null, postalCode: null, city: null,
   pickupLocationSnapshotJson: null, deliveryOriginSnapshotJson: null, createdAt: "2026-12-19T08:00:00.000Z", updatedAt: "2026-12-19T08:00:00.000Z",
 });
-const capabilities = (canUpdate: boolean) => ({ canUpdate, canTransition: false, canRecordPayment: false, canRecordRefund: false, canDelete: false, canOverrideDeliveryFee: false, canChangeItemPrice: false });
+const capabilities = (canUpdate: boolean) => ({ canUpdate, canTransition: false, canRecordPayment: false, canRecordRefund: false, canOverrideRefundWindow: false, canDelete: false, canOverrideDeliveryFee: false, canChangeItemPrice: false });
 
 const surfaces = {
   detail: (status: string, canUpdate: boolean) => renderToStaticMarkup(createElement(OrderDetailView, {

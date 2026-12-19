@@ -7,6 +7,7 @@ code:
   - src/domain/orders.ts
   - src/domain/order-payment-summary.ts
   - src/domain/order-transitions.ts
+  - src/domain/refund-window.ts
   - src/domain/operations.ts
   - src/domain/admin-order-actions.ts
   - src/domain/admin-order-batch.ts
@@ -75,10 +76,12 @@ Rules (`src/domain/order-intake.ts`):
 
 - Payment (`POST /orders/{id}/payment`, `orders.payment.write`): positive cents, enabled payment method, order not `CANCELLED`, total resolved (`DELIVERY_FEE_PENDING`), sum of payments ≤ total (`PAYMENT_EXCEEDS_TOTAL`).
 - A historical order with total 0 gets its subtotal recalculated from the package price on first payment.
-- Refund (`POST /orders/{id}/refund`, `orders.refund`): only `PICKED_UP`, `DELIVERED`, or `REFUNDED` orders; reason required; refunds ≤ payments (`REFUND_EXCEEDS_PAID`). A full refund moves the order to `REFUNDED`.
+- Refund (`POST /orders/{id}/refund`, `orders.refund`): only `PICKED_UP`, `DELIVERED`, or `REFUNDED` orders; reason required; refunds ≤ payments (`REFUND_EXCEEDS_PAID`); inside the refund window unless the user has `orders.refund.override` (`409 REFUND_WINDOW_CLOSED`). A full refund moves the order to `REFUNDED`.
+- Refund window (#654, `src/domain/refund-window.ts`): the shop setting `refundWindowDays` is Off (`0`, no limit, the default), 1, 3 or 7 days. The window runs from `orders.completedAt` until the end of day N in Europe/Helsinki time, where day 0 is the Helsinki calendar day of `completedAt` (picked up 21.9. 14:00 with 3 days: open until 24.9. 23:59:59), following DST. A refundable order without `completedAt` counts as outside the window. `recordRefund` checks it in its transaction with the shop's own setting; `isWithinRefundWindow` is the rule the order detail uses too.
+- Late refund: outside the window, `orders.refund.override` (default Admin and Manager, not Staff) still records the refund with a reason, and the `order.refund_recorded` audit details add `outsideWindow: true` and `windowClosedAt` (when the window closed, or `null` without `completedAt`).
 - `orders.payment.write` records payments only, never refunds.
 - The order detail offers Record Payment to users with `orders.payment.write` only while the payment status is `UNPAID` and the order is not `CANCELLED`; it is hidden for `PAID`, `PARTIALLY_REFUNDED`, `REFUNDED`, and `PENDING_FEE`. It returns without a reload when a pricing change raises the balance above 0.
-- The order detail offers Record Refund (amount, method, reason) to users with `orders.refund` on a refundable order that still has money to refund.
+- The order detail offers Record Refund (amount, method, reason) to users with `orders.refund` on a refundable order that still has money to refund. With a refund window it shows the close next to the button ("Refund window: until 24.9. 23:59"). After the close the button is hidden without `orders.refund.override`; with it, the button and dialog say Record Late Refund and the dialog says the window has closed. The detail response carries `refundWindowDays`.
 - Payment status (`summarizeOrderPayments` in `src/domain/order-payment-summary.ts`) is the same for the detail `paymentSummary`, the list `paymentStatus` and payment sort, and the CSV export. In order: `PENDING_FEE` (total unresolved), `REFUNDED` (refunds ≥ payments, both > 0), `UNPAID` (outstanding > 0), `PARTIALLY_REFUNDED` (any refund), else `PAID`. Outstanding is total − payments, floored at 0; refunds do not reopen a balance.
 - Payment, refund, note, delivery-exception, pickup-confirm, status-change, and `capacity.released` audit entries record the signed-in user (email, else user ID); `order_notes.actor`, `order_payments.actor`, `orders.contactedBy` (on `CONFIRMED`), and `orders.pickupConfirmedBy` (on `PICKED_UP` and pickup confirmation) record the same value. Automation transitions record `system`. Rows written before this change keep `manager`.
 - Payment visibility: without `orders.payment.read` or `orders.payment.write`, order detail/edit omit `payments` and `paymentSummary`; the list omits `paidCents`, `outstandingCents`, `paymentStatus`, ignores the `unpaid` filter and payment sort; triage skips `PAYMENT_DUE`; activity-log payment/refund/pricing/fee events keep action, actor, time but empty details.

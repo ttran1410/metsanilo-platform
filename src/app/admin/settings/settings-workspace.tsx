@@ -12,6 +12,8 @@ import { parseSettingsUrlState, serializeSettingsUrlState } from "./url-state";
 import { getAdminOrderSources } from "../shared/reference-data-cache";
 import { loadSettingsData, type SettingsLoadErrorKey } from "./settings-loaders";
 import { adminRequest } from "../shared/admin-response";
+import { REFUND_WINDOW_DAYS } from "@/domain/refund-window";
+import { permissionLabel } from "@/lib/permissions";
 
 type Method = {
   id?: string;
@@ -36,6 +38,8 @@ type ShopIdentity = {
   active: boolean;
   sameDayCutoffEnabled: boolean;
   sameDayCutoffTime: string;
+  /** 0 is off (no limit); see REFUND_WINDOW_DAYS. */
+  refundWindowDays: number;
   logoUrl?: string | null;
   faviconUrl?: string | null;
 };
@@ -75,6 +79,7 @@ const PLACEHOLDER_SHOP: ShopIdentity = {
   active: true,
   sameDayCutoffEnabled: false,
   sameDayCutoffTime: "15:00",
+  refundWindowDays: 0,
   logoUrl: null,
   faviconUrl: null,
 };
@@ -85,6 +90,7 @@ const IDENTITY_FIELDS: ShopField[] = ["nameFi", "nameEn", "businessName", "busin
 const VISIBILITY_FIELDS: ShopField[] = ["howItWorksVisible", "aboutUsVisible", "reviewsVisible"];
 const CUTOFF_FIELDS: ShopField[] = ["sameDayCutoffEnabled", "sameDayCutoffTime"];
 const INTAKE_FIELDS: ShopField[] = ["active"];
+const REFUND_WINDOW_FIELDS: ShopField[] = ["refundWindowDays"];
 
 type Section = "identity" | "fulfillment" | "payments" | "channels" | "storefront" | "themes" | "danger";
 
@@ -830,6 +836,23 @@ export function OperationsSettings({ canManageSettings, canReadFulfillment, canM
                   </form>
                 );
               })}
+            </div>
+
+            {loadError("identity")}
+            <div className="settings-record-card">
+              <div>
+                <h4 className="font-bold text-sm text-ink">Refund window</h4>
+                <p className="text-xs muted">
+                  How long after pickup or delivery a refund can be recorded normally. The window ends at 23:59 Helsinki time on the last day; the pickup or delivery day doesn&apos;t count. After it, only users with the {permissionLabel("orders.refund.override")} permission can record a late refund, with a reason.
+                </p>
+              </div>
+              <label className="field">
+                <span>Window length</span>
+                <select value={shopData.refundWindowDays} disabled={!canEditShop} onChange={(e) => setShopData({ ...shopData, refundWindowDays: Number(e.target.value) })}>
+                  {REFUND_WINDOW_DAYS.map((days) => <option key={days} value={days}>{days === 0 ? "Off (no limit)" : days === 1 ? "1 day" : `${days} days`}</option>)}
+                </select>
+              </label>
+              {canEditShop && <div className="settings-record-actions"><button type="button" className="btn" onClick={() => void saveShopSettings(REFUND_WINDOW_FIELDS)}><Save aria-hidden="true" />Save refund window</button></div>}
             </div>
           </div>
         )}

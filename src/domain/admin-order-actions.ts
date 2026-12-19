@@ -56,7 +56,7 @@ export type AdminOrderDetail = Omit<ManagerOrderDetail, "payments" | "paymentSum
 
 function visibleOrderDetail(detail: ManagerOrderDetail, canReadPayments: boolean): AdminOrderDetail {
   if (canReadPayments) return detail;
-  return { order: detail.order, notes: detail.notes, identityReview: detail.identityReview, audit: detail.audit.map(withoutPaymentAmounts) };
+  return { order: detail.order, notes: detail.notes, identityReview: detail.identityReview, refundWindowDays: detail.refundWindowDays, audit: detail.audit.map(withoutPaymentAmounts) };
 }
 
 const PAYMENT_ROW_FIELDS: readonly string[] = ["paidCents", "outstandingCents", "paymentStatus"];
@@ -232,7 +232,9 @@ export async function recordAdminOrderPayment(database: Database, context: Order
 export type AdminOrderRefundInput = { orderId: string; amountCents: number; method: PaymentMethod; reason: string };
 
 export async function recordAdminOrderRefund(database: Database, context: OrderActionContext, input: AdminOrderRefundInput) {
-  return recordRefund(database, { ...input, actor: prepare(context) });
+  const actor = prepare(context);
+  const canOverrideRefundWindow = await hasUserPermission(database, context.actor, "orders.refund.override");
+  return recordRefund(database, { ...input, actor, canOverrideRefundWindow });
 }
 
 export type AdminOrderNoteInput = { orderId: string; body: string };

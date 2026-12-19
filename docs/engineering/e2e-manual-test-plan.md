@@ -174,6 +174,8 @@ Dashboard, notifications, reports, audit ◄── all of the above
 | OP-04 | Disabled method | Admin | Disable MobilePay; try paying with it | Refused |
 | OP-05 | Refund | Manager | On a DELIVERED paid order, Record Refund for part, then the rest | Partial: payment status `PARTIALLY_REFUNDED`, no balance due. Full: order and payment status REFUNDED, the same in the detail, the list row ("Refunded") and the CSV export; Record Refund disappears |
 | OP-06 | Refund too large | API | Refund more than paid | 409 `REFUND_EXCEEDS_PAID` |
+| OP-07 | Refund window | Admin, Manager | Settings → Payments: set Refund window to 3 days and save; open a paid order picked up today | The setting saves and is audited; the order shows "Refund window: until <day+3>. 23:59" next to Record Refund |
+| OP-08 | Late refund | Manager, Staff with `orders.refund` | On a paid order completed before the window: as Staff, look for Record Refund and POST a refund; as Manager, record one with a reason | Staff: button hidden and 409 `REFUND_WINDOW_CLOSED`. Manager: Record Late Refund, the dialog says the window has closed, and the audit entry has `outsideWindow: true` |
 
 ## 8. Manual and historical orders (MO)
 

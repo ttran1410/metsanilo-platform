@@ -1,0 +1,1 @@
+ALTER TABLE `shops` ADD `refund_window_days` integer DEFAULT 0 NOT NULL;

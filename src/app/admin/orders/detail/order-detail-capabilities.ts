@@ -1,5 +1,6 @@
 import type { Permission } from "@/domain/access";
 import { isClosedOrderStatus, isDeliveryFeeCorrectionOpen, isRefundableOrderStatus } from "@/domain/order-transitions";
+import { isWithinRefundWindow, refundWindowClosesAt } from "@/domain/refund-window";
 
 export type OrderDetailCapabilities = Readonly<{
   canUpdate: boolean;
@@ -7,6 +8,8 @@ export type OrderDetailCapabilities = Readonly<{
   canRecordPayment: boolean;
   /** Refunds need `orders.refund`, separate from recording payments (#603). */
   canRecordRefund: boolean;
+  /** Refunds after the shop's refund window need `orders.refund.override` (#654). */
+  canOverrideRefundWindow: boolean;
   canDelete: boolean;
   canOverrideDeliveryFee: boolean;
   /** Changing the agreed item price needs `orders.pricing`; fees follow `canUpdate` and the fee rule (#603). */
@@ -18,6 +21,7 @@ export const ORDER_DETAIL_CAPABILITY_PERMISSIONS = {
   canTransition: "orders.transition",
   canRecordPayment: "orders.payment.write",
   canRecordRefund: "orders.refund",
+  canOverrideRefundWindow: "orders.refund.override",
   canDelete: "orders.delete",
   canOverrideDeliveryFee: "delivery.override",
   canChangeItemPrice: "orders.pricing",
@@ -26,16 +30,26 @@ export const ORDER_DETAIL_CAPABILITY_PERMISSIONS = {
 export async function resolveOrderDetailCapabilities(
   hasPermission: (permission: Permission) => Promise<boolean>,
 ): Promise<OrderDetailCapabilities> {
-  const [canUpdate, canTransition, canRecordPayment, canRecordRefund, canDelete, canOverrideDeliveryFee, canChangeItemPrice] = await Promise.all([
+  const [canUpdate, canTransition, canRecordPayment, canRecordRefund, canOverrideRefundWindow, canDelete, canOverrideDeliveryFee, canChangeItemPrice] = await Promise.all([
     hasPermission(ORDER_DETAIL_CAPABILITY_PERMISSIONS.canUpdate),
     hasPermission(ORDER_DETAIL_CAPABILITY_PERMISSIONS.canTransition),
     hasPermission(ORDER_DETAIL_CAPABILITY_PERMISSIONS.canRecordPayment),
     hasPermission(ORDER_DETAIL_CAPABILITY_PERMISSIONS.canRecordRefund),
+    hasPermission(ORDER_DETAIL_CAPABILITY_PERMISSIONS.canOverrideRefundWindow),
     hasPermission(ORDER_DETAIL_CAPABILITY_PERMISSIONS.canDelete),
     hasPermission(ORDER_DETAIL_CAPABILITY_PERMISSIONS.canOverrideDeliveryFee),
     hasPermission(ORDER_DETAIL_CAPABILITY_PERMISSIONS.canChangeItemPrice),
   ]);
-  return { canUpdate, canTransition, canRecordPayment, canRecordRefund, canDelete, canOverrideDeliveryFee, canChangeItemPrice };
+  return { canUpdate, canTransition, canRecordPayment, canRecordRefund, canOverrideRefundWindow, canDelete, canOverrideDeliveryFee, canChangeItemPrice };
+}
+
+/**
+ * The refund window as the order detail shows it, from the rule `recordRefund` enforces: `closesAt` is null when
+ * the window is off or the completion time is missing. After it closes, a refund needs the override and is a late refund.
+ */
+export function orderRefundWindow(completedAt: string | null | undefined, refundWindowDays: number, canOverrideRefundWindow: boolean, now = new Date()) {
+  const open = isWithinRefundWindow(completedAt, refundWindowDays, now);
+  return { limited: refundWindowDays > 0, closesAt: refundWindowClosesAt(completedAt, refundWindowDays), open, canRefund: open || canOverrideRefundWindow };
 }
 
 /**
