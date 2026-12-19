@@ -10,6 +10,7 @@ import { getAdminOrderStatusFilterValues } from "./admin-order-status-filter";
 import { loadAdminOrderSourceSortOrder, sortAdminOrders } from "./admin-order-sort";
 import type { AdminOrdersSort } from "@/lib/admin-orders-query";
 import { listManagerProducts } from "./products";
+import { orderPaymentStatusSql, withPaymentStatus } from "./order-payment-summary";
 
 function contains(value: string) {
   return `%${value.replaceAll("%", "\\%").replaceAll("_", "\\_")}%`;
@@ -125,19 +126,7 @@ export async function searchManagerOrders(database: Database, query: AdminListQu
       const statusOrder = sort.direction === "asc" ? asc(orders.status) : desc(orders.status);
       rows = await orderRows.orderBy(statusOrder, ...stableTieBreak).limit(query.pageSize).offset(query.offset);
     } else {
-      const paidTotal = sql`coalesce((
-        select sum(${orderPayments.amountCents})
-        from ${orderPayments}
-        where ${orderPayments.shopId} = ${orders.shopId}
-          and ${orderPayments.orderId} = ${orders.id}
-          and ${orderPayments.kind} = 'PAYMENT'
-      ), 0)`;
-      const paymentStatus = sql`case
-        when ${orders.finalTotalCents} is null then 'PENDING_FEE'
-        when ${orders.finalTotalCents} > ${paidTotal} then 'UNPAID'
-        else 'PAID'
-      end`;
-      const paymentStatusOrder = sort.direction === "asc" ? asc(paymentStatus) : desc(paymentStatus);
+      const paymentStatusOrder = sort.direction === "asc" ? asc(orderPaymentStatusSql) : desc(orderPaymentStatusSql);
       rows = await orderRows.orderBy(paymentStatusOrder, ...stableTieBreak).limit(query.pageSize).offset(query.offset);
     }
   }
@@ -150,13 +139,7 @@ export async function searchManagerOrders(database: Database, query: AdminListQu
     )),
   ]) : [[], []];
   const pendingIdentity = new Set(identityReviews.map((review) => review.orderId));
-  const paid = new Map<string, number>();
-  for (const payment of payments) if (payment.kind === "PAYMENT") paid.set(payment.orderId, (paid.get(payment.orderId) ?? 0) + payment.amountCents);
-  const items = rows.map((order) => {
-    const paidCents = paid.get(order.id) ?? 0;
-    const outstandingCents = order.finalTotalCents === null ? null : Math.max(0, order.finalTotalCents - paidCents);
-    return { ...order, pendingIdentityReview: pendingIdentity.has(order.id), paidCents, outstandingCents, paymentStatus: outstandingCents === null ? "PENDING_FEE" : outstandingCents > 0 ? "UNPAID" : "PAID" };
-  });
+  const items = withPaymentStatus(rows, payments).map((order) => ({ ...order, pendingIdentityReview: pendingIdentity.has(order.id) }));
   return paged(items, total, query);
 }
 

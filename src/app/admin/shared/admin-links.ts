@@ -9,3 +9,17 @@ export function canOpenAdminHref(href: string, access: AdminModuleAccess) {
   const moduleId = /^\/admin\/([a-z-]+)/.exec(href)?.[1];
   return moduleId === undefined || access[moduleId] !== false;
 }
+
+/** Where an admin navigation item links: the dashboard is `/admin`, every other module is `/admin/<id>`. */
+export function adminNavigationHref(item: { id: string; href?: string }) {
+  return item.href ?? (item.id === "dashboard" ? "/admin" : `/admin/${item.id}`);
+}
+
+/**
+ * The first navigation item the user can open other than the dashboard, so `/admin` can send users without
+ * dashboard access somewhere useful instead of a dead end (#531); `null` when no item is enabled.
+ */
+export function firstPermittedAdminHref(items: readonly { id: string; href?: string; enabled: boolean }[]) {
+  const href = items.filter((item) => item.enabled).map(adminNavigationHref).find((candidate) => candidate !== "/admin");
+  return href ?? null;
+}

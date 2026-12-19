@@ -5,6 +5,7 @@ code:
   - src/domain/order-input.ts
   - src/domain/order-intake.ts
   - src/domain/orders.ts
+  - src/domain/order-payment-summary.ts
   - src/domain/order-transitions.ts
   - src/domain/operations.ts
   - src/domain/admin-order-actions.ts
@@ -76,6 +77,8 @@ Rules (`src/domain/order-intake.ts`):
 - A historical order with total 0 gets its subtotal recalculated from the package price on first payment.
 - Refund (`POST /orders/{id}/refund`, `orders.refund`): only `PICKED_UP`, `DELIVERED`, or `REFUNDED` orders; reason required; refunds ≤ payments (`REFUND_EXCEEDS_PAID`). A full refund moves the order to `REFUNDED`.
 - `orders.payment.write` records payments only, never refunds.
+- The order detail offers Record Refund (amount, method, reason) to users with `orders.refund` on a refundable order that still has money to refund.
+- Payment status (`summarizeOrderPayments` in `src/domain/order-payment-summary.ts`) is the same for the detail `paymentSummary`, the list `paymentStatus` and payment sort, and the CSV export. In order: `PENDING_FEE` (total unresolved), `REFUNDED` (refunds ≥ payments, both > 0), `UNPAID` (outstanding > 0), `PARTIALLY_REFUNDED` (any refund), else `PAID`. Outstanding is total − payments, floored at 0; refunds do not reopen a balance.
 - Payment, refund, note, delivery-exception, pickup-confirm, status-change, and `capacity.released` audit entries record the signed-in user (email, else user ID); `order_notes.actor`, `order_payments.actor`, `orders.contactedBy` (on `CONFIRMED`), and `orders.pickupConfirmedBy` (on `PICKED_UP` and pickup confirmation) record the same value. Automation transitions record `system`. Rows written before this change keep `manager`.
 - Payment visibility: without `orders.payment.read` or `orders.payment.write`, order detail/edit omit `payments` and `paymentSummary`; the list omits `paidCents`, `outstandingCents`, `paymentStatus`, ignores the `unpaid` filter and payment sort; triage skips `PAYMENT_DUE`; activity-log payment/refund/pricing/fee events keep action, actor, time but empty details.
 

@@ -164,19 +164,27 @@ describe("admin orders sorting", () => {
     expect([...ids(await getPage(1, 1, { field: "status", direction: "desc" })), ...ids(await getPage(2, 1, { field: "status", direction: "desc" }))]).toEqual(["website-picking", "sms-new"]);
   });
 
-  it("sorts derived payment states, including pending fee, before pagination", async () => {
+  it("sorts derived payment states, including pending fee and refunds, before pagination", async () => {
     await database.insert(orders).values([
+      order("refunded", { finalTotalCents: 1000, status: "REFUNDED", createdAt: "2026-04-05T00:00:00.000Z" }),
+      order("partly-refunded", { finalTotalCents: 1000, status: "DELIVERED", createdAt: "2026-04-04T00:00:00.000Z" }),
       order("paid", { finalTotalCents: 1000, createdAt: "2026-04-03T00:00:00.000Z" }),
       order("unpaid", { finalTotalCents: 1000, createdAt: "2026-04-02T00:00:00.000Z" }),
       order("pending-fee", { finalTotalCents: null, createdAt: "2026-04-01T00:00:00.000Z" }),
     ]);
-    await database.insert(orderPayments).values({ id: "paid-row", shopId: "shop-main", orderId: "paid", amountCents: 1000, method: "CASH", recordedAt: "2026-04-04T00:00:00.000Z", actor: "admin" });
+    const row = (id: string, orderId: string, amountCents: number, kind: "PAYMENT" | "REFUND" = "PAYMENT") => ({ id, shopId: "shop-main", orderId, amountCents, kind, method: "CASH" as const, recordedAt: "2026-04-06T00:00:00.000Z", actor: "admin" });
+    await database.insert(orderPayments).values([
+      row("paid-row", "paid", 1000),
+      row("partly-paid", "partly-refunded", 1000), row("partly-refund", "partly-refunded", 300, "REFUND"),
+      row("refunded-paid", "refunded", 1000), row("refunded-refund", "refunded", 1000, "REFUND"),
+    ]);
 
-    const ascending = await Promise.all([getPage(1, 1, { field: "payment", direction: "asc" }), getPage(2, 1, { field: "payment", direction: "asc" }), getPage(3, 1, { field: "payment", direction: "asc" })]);
-    const descending = await Promise.all([getPage(1, 1, { field: "payment", direction: "desc" }), getPage(2, 1, { field: "payment", direction: "desc" }), getPage(3, 1, { field: "payment", direction: "desc" })]);
+    const pages = (direction: "asc" | "desc") => Promise.all([1, 2, 3, 4, 5].map((page) => getPage(page, 1, { field: "payment", direction })));
 
-    expect(ascending.flatMap(ids)).toEqual(["paid", "pending-fee", "unpaid"]);
-    expect(descending.flatMap(ids)).toEqual(["unpaid", "pending-fee", "paid"]);
+    // Each row sorts by the status the list shows for it: PAID < PARTIALLY_REFUNDED < PENDING_FEE < REFUNDED < UNPAID.
+    expect((await pages("asc")).flatMap(ids)).toEqual(["paid", "partly-refunded", "pending-fee", "refunded", "unpaid"]);
+    expect((await pages("desc")).flatMap(ids)).toEqual(["unpaid", "refunded", "pending-fee", "partly-refunded", "paid"]);
+    expect((await pages("asc")).map((page) => "items" in page && "paymentStatus" in page.items[0] ? page.items[0].paymentStatus : undefined)).toEqual(["PAID", "PARTIALLY_REFUNDED", "PENDING_FEE", "REFUNDED", "UNPAID"]);
   });
 
   it("keeps missing fulfillment dates last in either direction", () => {
