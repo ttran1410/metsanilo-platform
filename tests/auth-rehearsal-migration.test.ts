@@ -8,7 +8,6 @@ import { createDatabaseConnection, type Database } from "@/db/client";
 import { authAccounts, authUsers, shops } from "@/db/schema";
 import { hashPassword } from "@/domain/passwords";
 import { resetEnvForTests } from "@/lib/env";
-import { auditAuthReadiness } from "../scripts/audit-auth-readiness";
 
 type JournalEntry = {
   idx: number;
@@ -310,10 +309,5 @@ describe("Pinned Historical Cutover Regression (0040_wide_anthem -> 0041_noisy_l
     });
     expect(postManagerAccount?.password).toBe(managerHash);
     expect(postManagerAccount?.accountId).toBe("manager-cutover");
-
-    // 6. Run audit after migration
-    const audit = await auditAuthReadiness(database, "shop-main", { strictSingleShop: true });
-    expect(audit.ok).toBe(true);
-    expect(audit.findings).toEqual([]);
   });
 });

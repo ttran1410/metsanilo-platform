@@ -60,4 +60,3 @@ before applying the migration.
 - `src/domain/admin-user-actions.ts`
 - `src/db/schema.ts`
 - `drizzle/0042_stormy_squadron_supreme.sql`
-- `scripts/verify-schema-contract.ts`

@@ -24,7 +24,7 @@ try {
   try {
     await assertNoOrphanedForcedChangeUsers(database, shopId);
   } catch {
-    failures.push("Credential invariant check failed; inspect credential mappings using the documented readiness procedure.");
+    failures.push("Credential invariant check failed: an active user who must change their password has an invalid temporary-credential state. Reset that user's temporary password before migrating.");
   }
   const duplicates = await database.all(sql`
     SELECT shop_id, product_id, business_date, COUNT(*) AS row_count
@@ -48,7 +48,7 @@ try {
     process.exitCode = 1;
   }
 } catch {
-  console.error("Database preflight failed. Verify connectivity, credentials and schema using the documented readiness procedure.");
+  console.error("Database preflight failed. Check the target and token with `npm run db:status` (docs/engineering/release.md, step 4).");
   process.exitCode = 1;
 } finally {
   client.close();
