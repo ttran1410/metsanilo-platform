@@ -124,6 +124,15 @@ describe("public order transaction and API", () => {
     expect(await database.select().from(orders)).toHaveLength(status === 201 ? 1 : 0);
   });
 
+  it("returns the shop's business date, not the UTC date, near midnight", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2099-08-12T22:30:00Z"));
+
+    const catalog = await getPublicCatalog(database);
+
+    expect(catalog?.today).toBe("2099-08-13");
+  });
+
   it.each([
     ["closed date", { acceptsOrders: false }, "DATE_CLOSED"],
     ["manual freeze", { manualSoldOut: true }, "SOLD_OUT"],
