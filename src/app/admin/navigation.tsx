@@ -32,6 +32,7 @@ import {
 } from "lucide-react";
 import { useAdminDialogFocus } from "./presentation";
 import { SignOutButton } from "./sign-out-button";
+import { adminNavigationHref } from "./shared/admin-links";
 import { clearNavigationReadErrorQuery, createNavigationAlertsController, type TeamAlert } from "./navigation-alerts";
 
 type NavItem = { id: string; label: string; group: string; href?: string; enabled: boolean };
@@ -211,7 +212,7 @@ export function AdminNavigation({ role, displayName, email, items }: { role: Rol
 
   const commands = useMemo(() => {
     const value = query.trim().toLowerCase();
-    const routes = items.filter(({ enabled }) => enabled).map((item) => ({ id: `route-${item.id}`, label: item.label, detail: "Go to module", href: item.href ?? (item.id === "dashboard" ? "/admin" : `/admin/${item.id}`) }));
+    const routes = items.filter(({ enabled }) => enabled).map((item) => ({ id: `route-${item.id}`, label: item.label, detail: "Go to module", href: adminNavigationHref(item) }));
     const orderCommands = canReadOrders ? orders.map((order) => ({ id: `order-${order.id}`, label: `${order.publicReference} · ${order.customerName}`, detail: `${order.status.replaceAll("_", " ")}${order.mobile ? ` · ${order.mobile}` : ""}`, href: `/admin/orders/${order.id}` })) : [];
     return [...routes, ...orderCommands].filter((command) => !value || `${command.label} ${command.detail}`.toLowerCase().includes(value)).slice(0, 10);
   }, [canReadOrders, items, orders, query]);
@@ -269,7 +270,7 @@ export function AdminNavigation({ role, displayName, email, items }: { role: Rol
           <div className="admin-nav-group" key={group}>
             <span className="admin-nav-group-label">{group}</span>
             {items.filter((item) => item.enabled && item.group === group).map((item) => {
-              const href = item.href ?? (item.id === "dashboard" ? "/admin" : `/admin/${item.id}`);
+              const href = adminNavigationHref(item);
               const active = item.id === "dashboard" ? pathname === "/admin" : item.id === "orders" ? pathname === "/admin/orders" : pathname === href || pathname.startsWith(`${href}/`);
               return (
                 <Link
