@@ -227,7 +227,7 @@ export async function updateAdminOrderPricing(database: Database, context: Order
 
     const fee = input.deliveryFeeCents === undefined ? current.deliveryFeeCents : input.deliveryFeeCents;
     if (current.fulfillmentMethod === "PICKUP" && fee !== 0) throw new DomainError("INVALID_ORDER", "Pickup orders cannot have a delivery fee", 409);
-    assertDeliveryFeeChangeAllowed(current, { fulfillmentMethod: current.fulfillmentMethod, deliveryFeeCents: fee }, canOverride);
+    await assertDeliveryFeeChangeAllowed(tx, current, { fulfillmentMethod: current.fulfillmentMethod, deliveryFeeCents: fee }, canOverride);
     const finalTotalCents = orderTotalCents(input.itemSubtotalCents, fee);
     const now = new Date().toISOString();
     const changed = await tx.update(orders).set({ itemSubtotalCents: input.itemSubtotalCents, deliveryFeeCents: fee, finalTotalCents, version: sql`${orders.version} + 1`, updatedAt: now }).where(and(eq(orders.id, input.orderId), eq(orders.version, input.expectedVersion), eq(orders.shopId, context.shop.id))).run();

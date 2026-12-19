@@ -838,27 +838,41 @@ describe("delivery-fee permission (#455)", () => {
 
     // STAFF without delivery.override may set a pending fee, recorded under their own name.
     let order = await deliveryOrder(`fee-${path}-set`);
-    const setResponse = await sendFee(path, cookies.staff, order, 500);
-    expect(setResponse.status).toBe(200);
+    expect((await sendFee(path, cookies.staff, order, 500)).status).toBe(200);
     order = await reload(order.id);
     expect(order).toMatchObject({ deliveryFeeCents: 500, finalTotalCents: order.itemSubtotalCents + 500 });
     expect((await auditFor(order.id)).find((entry) => entry.action === feeAuditAction[path])?.actor).toBe(users.staff);
 
-    // ...but not change a fee that is already set. Nothing changes.
+    // Before dispatch and payment, STAFF may still correct the set fee (#603).
+    expect((await sendFee(path, cookies.staff, order, 550)).status).toBe(200);
+    order = await reload(order.id);
+    expect(order.deliveryFeeCents).toBe(550);
+
+    // After the first payment the fee is locked for STAFF. Nothing changes.
+    await recordPayment(database, { orderId: order.id, amountCents: 1000, method: "CASH" });
+    order = await reload(order.id);
     const auditBefore = await auditFor(order.id);
     const denied = await sendFee(path, cookies.staff, order, 700);
     expect(denied.status).toBe(403);
     expect(await denied.json()).toMatchObject({ code: "FORBIDDEN", message: "Permission required: delivery.override" });
-    expect(await reload(order.id)).toMatchObject({ deliveryFeeCents: 500, version: order.version, updatedAt: order.updatedAt });
+    expect(await reload(order.id)).toMatchObject({ deliveryFeeCents: 550, version: order.version, updatedAt: order.updatedAt });
     expect(await auditFor(order.id)).toHaveLength(auditBefore.length);
 
     // Re-sending the same fee is not a change.
-    expect((await sendFee(path, cookies.staff, order, 500)).status).toBe(200);
+    expect((await sendFee(path, cookies.staff, order, 550)).status).toBe(200);
     order = await reload(order.id);
 
     // A granted delivery.override may change it.
     expect((await sendFee(path, cookies.override, order, 700)).status).toBe(200);
     expect((await reload(order.id)).deliveryFeeCents).toBe(700);
+
+    // Dispatch also closes the window, even without a payment.
+    let dispatched = await deliveryOrder(`fee-${path}-dispatched`);
+    expect((await sendFee(path, cookies.staff, dispatched, 500)).status).toBe(200);
+    await database.update(orders).set({ status: "OUT_FOR_DELIVERY" }).where(eq(orders.id, dispatched.id));
+    dispatched = await reload(dispatched.id);
+    expect((await sendFee(path, cookies.staff, dispatched, 600)).status).toBe(403);
+    expect((await sendFee(path, cookies.override, dispatched, 600)).status).toBe(200);
 
     // Without orders.update the route refuses before the domain runs.
     const pending = await deliveryOrder(`fee-${path}-readonly`);
@@ -872,6 +886,14 @@ describe("delivery-fee permission (#455)", () => {
     let order = await deliveryOrder("fee-clear");
     expect((await sendFee("pricing", cookies.staff, order, 500)).status).toBe(200);
     order = await reload(order.id);
+    // Inside the correction window STAFF may clear it back to pending.
+    expect((await sendFee("pricing", cookies.staff, order, null)).status).toBe(200);
+    order = await reload(order.id);
+    expect(order.deliveryFeeCents).toBeNull();
+    expect((await sendFee("pricing", cookies.staff, order, 500)).status).toBe(200);
+    await recordPayment(database, { orderId: order.id, amountCents: 1000, method: "CASH" });
+    order = await reload(order.id);
+    // After a payment, clearing is a locked change.
     expect((await sendFee("pricing", cookies.staff, order, null)).status).toBe(403);
     expect((await reload(order.id)).deliveryFeeCents).toBe(500);
 

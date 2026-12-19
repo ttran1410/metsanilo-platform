@@ -818,7 +818,7 @@ export function OrderDetailView({ initial, initialNotice = "", capabilities, can
                 {detail.order.fulfillmentMethod === "DELIVERY" && (
                   <label className="field">
                     <span>Delivery fee (€)</span>
-                    {canChangeDeliveryFee(detail.order, capabilities.canOverrideDeliveryFee) ? (
+                    {canChangeDeliveryFee(detail.order, detail.paymentSummary.paidCents > 0, capabilities.canOverrideDeliveryFee) ? (
                       <input name="feeEuros" type="number" min="0" step="0.01" defaultValue={detail.order.deliveryFeeCents === null ? "" : (detail.order.deliveryFeeCents / 100).toFixed(2)} placeholder="To be agreed" />
                     ) : (
                       <>

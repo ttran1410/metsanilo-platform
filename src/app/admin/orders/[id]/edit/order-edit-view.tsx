@@ -64,11 +64,13 @@ function addDaysStr(base: string, days: number) {
 export function OrderEditForm({
   initial,
   products,
+  hasRecordedPayment = false,
   canOverrideDeliveryFee = false,
 }: {
   initial: Order;
   products: Product[];
   availabilityList?: AvailabilityItem[];
+  hasRecordedPayment?: boolean;
   canOverrideDeliveryFee?: boolean;
 }) {
   const router = useRouter();
@@ -281,7 +283,7 @@ export function OrderEditForm({
   }
 
   const isClosedOrder = isClosedOrderStatus(initial.status);
-  const feeEditable = canChangeDeliveryFee(initial, canOverrideDeliveryFee);
+  const feeEditable = canChangeDeliveryFee(initial, hasRecordedPayment, canOverrideDeliveryFee);
 
   return (
     <form className="space-y-5 pb-28 md:pb-10" onSubmit={save}>
