@@ -7,6 +7,7 @@ import { AdminLoadingState, AdminStatusBadge, formatAdminMoney } from "../presen
 import type { DashboardCapabilities } from "./dashboard-capabilities";
 import type { DashboardData } from "./dashboard-data";
 import { useDashboardOverviewActionController } from "./use-dashboard-overview-action-controller";
+import { readAdminResponse } from "@/app/admin/shared/admin-response";
 
 const stages = [
   ["intake", "New", "awaiting review", "NEW"],
@@ -37,7 +38,7 @@ export function AdminDashboard({ initialData, capabilities }: { initialData?: Da
     if (!quiet) setRefreshing(true);
     try {
       const response = await fetch("/api/admin/dashboard", { cache: "no-store", signal: request.signal });
-      const body = await response.json();
+      const body = await readAdminResponse(response);
       if (latestRequest.current !== request) return;
       if (!response.ok) throw new Error(body.message ?? "Dashboard unavailable");
       setData(body.data);

@@ -20,6 +20,7 @@ import { useSaveAvailabilityActionController } from "./actions/use-save-availabi
 import { CapacityEditorDialog } from "./dialogs/capacity-editor-dialog";
 import { clampTablePage, createAvailabilityFilterHandlers, daysForView, invalidateAvailabilityQueries, useAvailabilityQueryController } from "./query/use-availability-query-controller";
 import { filterInspectorOrdersForProduct, resolveInspectedAvailabilityRow, type AvailabilityInspectorSelection } from "./inspector-selection";
+import { readAdminResponse } from "@/app/admin/shared/admin-response";
 
 type Workspace = AvailabilityWorkspace;
 type AvailabilityRow = Workspace["rows"][number];
@@ -218,7 +219,7 @@ export function AvailabilityWorkspace({
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ operation: "CAPACITY", expectedVersion: row.availability.version, capacityMl: nextCapacityMl, source: "QUICK_ADJUST" }),
       });
-      const body = await response.json();
+      const body = await readAdminResponse(response);
       if (!response.ok) {
         if (response.status === 409) {
           invalidateAvailabilityQueries();

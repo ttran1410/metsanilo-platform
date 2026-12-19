@@ -2,6 +2,7 @@
 
 import { useState, type FormEvent } from "react";
 import { useAdminDialogFocus } from "../../presentation";
+import { readAdminResponse } from "@/app/admin/shared/admin-response";
 
 export type ReviewItem = {
   id: string;
@@ -97,7 +98,7 @@ export function EditReviewModal({
         body: JSON.stringify(payload),
       });
 
-      const body = await res.json();
+      const body = await readAdminResponse(res);
       if (!res.ok) throw new Error(body.message || "Failed to update review");
 
       onSaved(body.data);

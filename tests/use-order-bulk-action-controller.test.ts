@@ -20,11 +20,6 @@ function controllerOptions(overrides: Partial<Parameters<typeof useOrderBulkActi
   };
 }
 
-type BatchResponse = {
-  ok: boolean;
-  json: () => Promise<{ data: { outcomes: Array<{ id: string; status: "succeeded" }> } }>;
-};
-
 function deferred<T>() {
   let resolve!: (value: T) => void;
   const promise = new Promise<T>((resolvePromise) => {
@@ -45,8 +40,8 @@ function selectionState(initial: string[]) {
   };
 }
 
-function successfulBatchResponse(id: string): BatchResponse {
-  return { ok: true, json: async () => ({ data: { outcomes: [{ id, status: "succeeded" }] } }) };
+function successfulBatchResponse(id: string) {
+  return new Response(JSON.stringify({ data: { outcomes: [{ id, status: "succeeded" }] } }));
 }
 
 beforeEach(() => {
@@ -57,15 +52,12 @@ describe("order bulk action controller partial results", () => {
   it("keeps skipped, failed, and unprocessed archive selections and refreshes changed orders", async () => {
     const selected = ["order-1", "order-2", "order-3", "order-4"];
     const state = selectionState(selected);
-    vi.stubGlobal("fetch", vi.fn(async () => ({
-      ok: true,
-      json: async () => ({ data: { outcomes: [
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ data: { outcomes: [
         { id: "order-1", status: "succeeded" },
         { id: "order-2", status: "skipped", reason: "Active order" },
         { id: "order-3", status: "failed", reason: "Not found" },
         { id: "order-4", status: "not_processed", reason: "Batch stopped" },
-      ] } }),
-    })));
+      ] } }))));
     const options = controllerOptions({ selected, onSelectedChange: state.onSelectedChange });
     const controller = useOrderBulkActionController(options);
 
@@ -85,13 +77,10 @@ describe("order bulk action controller partial results", () => {
   it("clears successful no-op selections without refreshing unchanged orders", async () => {
     const selected = ["order-1", "order-2"];
     const state = selectionState(selected);
-    vi.stubGlobal("fetch", vi.fn(async () => ({
-      ok: true,
-      json: async () => ({ data: { outcomes: [
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ data: { outcomes: [
         { id: "order-1", status: "already_done", reason: "Already archived" },
         { id: "order-2", status: "skipped", reason: "Active order" },
-      ] } }),
-    })));
+      ] } }))));
     const options = controllerOptions({ selected, onSelectedChange: state.onSelectedChange });
     const controller = useOrderBulkActionController(options);
 
@@ -110,13 +99,10 @@ describe("order bulk action controller partial results", () => {
   it("preserves unpaid selections when batch deletion partially succeeds", async () => {
     const selected = ["order-1", "order-2", "paid-order"];
     const state = selectionState(selected);
-    vi.stubGlobal("fetch", vi.fn(async () => ({
-      ok: true,
-      json: async () => ({ data: { outcomes: [
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ data: { outcomes: [
         { id: "order-1", status: "succeeded" },
         { id: "order-2", status: "failed", reason: "Not found" },
-      ] } }),
-    })));
+      ] } }))));
     const options = controllerOptions({
       selected,
       onSelectedChange: state.onSelectedChange,
@@ -142,7 +128,7 @@ describe("order bulk action controller partial results", () => {
   it("preserves archive selections added while the request is in flight", async () => {
     const selected = ["order-1", "order-2"];
     const state = selectionState(selected);
-    const response = deferred<BatchResponse>();
+    const response = deferred<Response>();
     vi.stubGlobal("fetch", vi.fn(() => response.promise));
     const options = controllerOptions({ selected, onSelectedChange: state.onSelectedChange });
     const controller = useOrderBulkActionController(options);
@@ -163,7 +149,7 @@ describe("order bulk action controller partial results", () => {
   it("preserves delete selections added while the request is in flight", async () => {
     const selected = ["order-1", "order-2"];
     const state = selectionState(selected);
-    const response = deferred<BatchResponse>();
+    const response = deferred<Response>();
     vi.stubGlobal("fetch", vi.fn(() => response.promise));
     const options = controllerOptions({
       selected,

@@ -87,6 +87,17 @@ describe("availability batch plan preview loading", () => {
     resolveFetch(new Response(JSON.stringify({ message: "Capacity preview failed" }), { status: 422 }));
     await expect(pending).resolves.toBeNull();
   });
+
+  it("shows the plain preview failure, not the JSON parser's text, for a non-JSON error body", async () => {
+    const fetchImpl = vi.fn(async () => new Response("<html>502 Bad Gateway</html>", { status: 502 }));
+
+    await expect(loadAvailabilityPlanPreviews({
+      productIds: ["berries"],
+      previewBody: (productId) => ({ productId, capacityMl: 50000 }),
+      isCurrent: () => true,
+      fetchImpl: fetchImpl as unknown as typeof fetch,
+    })).rejects.toThrow(/^Capacity preview failed$/);
+  });
 });
 
 describe("availability batch plan request outcomes", () => {

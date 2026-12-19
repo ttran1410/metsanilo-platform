@@ -8,6 +8,7 @@ import { getAdminQuery } from "../shared/query-cache";
 import { canOpenAdminHref, type AdminModuleAccess } from "../shared/admin-links";
 import { AdminPagination } from "../ui/admin-pagination";
 import { formatDateInTimezone } from "@/lib/format";
+import { readAdminResponse } from "@/app/admin/shared/admin-response";
 
 type ReportKey = "sales" | "capacity" | "payments" | "customers";
 // The API returns only the requested report's section and its own comparison fields.
@@ -100,7 +101,7 @@ export function ReportsWorkspace({ permissions, moduleAccess = {} }: { permissio
     setError("");
     try {
       const response = await fetch(`/api/admin/reports/${report}?${query}`, { cache: "no-store" });
-      const body = await response.json();
+      const body = await readAdminResponse(response);
       if (!response.ok) throw new Error(body.message ?? "Report unavailable");
       if (currentRequest === requestId.current) setLoaded({ report, data: body.data });
     } catch (caught) {

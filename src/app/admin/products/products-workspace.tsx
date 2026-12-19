@@ -25,6 +25,7 @@ import {
 import { AdminEmptyState, AdminNotice, AdminPageHeader, AdminStatusBadge, AdminViewOnlyNotice } from "../presentation";
 import { AdminPagination, AdminSidebarInfiniteFooter } from "../ui/admin-pagination";
 import { AdminRowActionMenu, IconEye, IconLink } from "../ui/admin-row-action-menu";
+import { readAdminResponse } from "@/app/admin/shared/admin-response";
 
 import { BilingualEditor } from "./bilingual-editor";
 import { MediaGalleryTab } from "./media/media-gallery-tab";
@@ -177,7 +178,7 @@ function ProductWorkspaceContent({
       signal: controller.signal,
     })
       .then(async (response) => {
-        const body = await response.json();
+        const body = await readAdminResponse(response);
         if (!response.ok) throw new Error(body.message ?? "Product unavailable");
         if (!controller.signal.aborted) setSelectedProductSnapshot(body.data);
       })

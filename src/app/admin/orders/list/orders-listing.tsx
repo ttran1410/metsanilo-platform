@@ -22,6 +22,7 @@ import { OrdersRecordList } from "./orders-record-list";
 import type { AdminOrder } from "../types/admin-order";
 import { useOrderBulkTransitionController } from "../actions/use-order-bulk-transition-controller";
 import { useOrderBulkActionController, type BatchAction, type BatchOutcome, type BulkActionNotice } from "../actions/use-order-bulk-action-controller";
+import { readAdminResponse } from "@/app/admin/shared/admin-response";
 
 
 export type { AdminOrder } from "../types/admin-order";
@@ -268,7 +269,7 @@ export function OrdersListing({
       if (from) params.set("from", from);
       if (to) params.set("to", to);
       const response = await fetch(`/api/admin/orders?${params.toString()}`, { cache: "no-store", signal: controller.signal, headers: { "x-admin-request-scope": "orders-list" } });
-      const body = await response.json();
+      const body = await readAdminResponse(response);
       if (!response.ok) throw new Error(body.message ?? "Order refresh failed");
       setRows(Array.isArray(body.data) ? body.data : body.data.items ?? []);
       hasLoadedOrdersRef.current = true;
@@ -298,7 +299,7 @@ export function OrdersListing({
       try {
         const response = await fetch("/api/admin/orders/counts", { cache: "no-store", signal: request.signal, headers: { "x-admin-request-scope": "orders-counts" } });
         if (!response.ok) throw new Error("Queue counts unavailable");
-        const { data } = await response.json();
+        const { data } = await readAdminResponse(response);
         if (quickViews.some(({ key }) => !Number.isInteger(data?.[key]) || data[key] < 0)) throw new Error("Invalid queue counts");
         if (request.signal.aborted) return;
         setServerQuickViewCounts(data);

@@ -4,6 +4,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useMemo, useState, type FormEvent } from "react";
 import { Eye, EyeOff } from "lucide-react";
 import { getSafeAdminRedirect } from "@/lib/safe-redirect";
+import { readAdminResponse } from "@/app/admin/shared/admin-response";
 
 export function ForcedPasswordForm() {
   const router = useRouter();
@@ -68,7 +69,7 @@ export function ForcedPasswordForm() {
         }),
       });
 
-      const body = await response.json();
+      const body = await readAdminResponse(response);
       setBusy(false);
 
       if (response.ok) {
