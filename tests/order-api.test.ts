@@ -559,6 +559,20 @@ describe("admin order pricing transaction", () => {
     });
   });
 
+  it("rejects amounts whose total is not a safe integer and leaves the order unchanged", async () => {
+    const receipt = await submitOrder(database, { ...pickupInput("pricing-overflow"), fulfillmentMethod: "DELIVERY", streetAddress: "Test street 1", postalCode: "00100", city: "Helsinki" });
+    const order = (await database.query.orders.findFirst({ where: eq(orders.publicReference, receipt.publicReference) }))!;
+    const attempt = (itemSubtotalCents: number, deliveryFeeCents: number) => updateAdminOrderPricing(database, context, { orderId: order.id, expectedVersion: order.version, itemSubtotalCents, deliveryFeeCents, reason: "Boundary check" });
+
+    // Each amount is a safe integer on its own; only their sum overflows.
+    await expect(attempt(Number.MAX_SAFE_INTEGER, 1)).rejects.toMatchObject({ code: "VALIDATION_ERROR", status: 422 });
+    await expect(attempt(2500.5, 0)).rejects.toMatchObject({ code: "VALIDATION_ERROR", status: 422 });
+    await expect(attempt(2500, -1)).rejects.toMatchObject({ code: "VALIDATION_ERROR", status: 422 });
+    expect(await database.query.orders.findFirst({ where: eq(orders.id, order.id) })).toMatchObject({ itemSubtotalCents: order.itemSubtotalCents, deliveryFeeCents: null, finalTotalCents: null, version: order.version });
+
+    await expect(attempt(Number.MAX_SAFE_INTEGER - 500, 500)).resolves.toMatchObject({ finalTotalCents: Number.MAX_SAFE_INTEGER });
+  });
+
   it("preserves stale-version and foreign-shop protections", async () => {
     const order = await createOrder("pricing-scope");
 

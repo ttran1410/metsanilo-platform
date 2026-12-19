@@ -145,7 +145,7 @@ export async function getAdminOrders(database: Database, context: AdminActionCon
   }
   return listManagerOrdersWithPaymentSummary(database);
 }
-import { addDeliveryException, addOrderNote, archiveManagerOrder, assertOrderNotLocked, confirmPickup, deleteManagerOrder, previewManagerOrderUpdate, recordPayment, recordRefund, setDeliveryFee, transitionOrder, unarchiveManagerOrder, updateManagerOrder } from "./orders";
+import { addDeliveryException, addOrderNote, archiveManagerOrder, assertOrderNotLocked, confirmPickup, deleteManagerOrder, orderTotalCents, previewManagerOrderUpdate, recordPayment, recordRefund, setDeliveryFee, transitionOrder, unarchiveManagerOrder, updateManagerOrder } from "./orders";
 import type { PaymentMethod } from "./payment-methods";
 
 type OrderActionContext = AdminActionContext;
@@ -215,7 +215,7 @@ export async function updateAdminOrderPricing(database: Database, context: Order
 
     const fee = input.deliveryFeeCents === undefined ? current.deliveryFeeCents : input.deliveryFeeCents;
     if (current.fulfillmentMethod === "PICKUP" && fee !== 0) throw new DomainError("INVALID_ORDER", "Pickup orders cannot have a delivery fee", 409);
-    const finalTotalCents = fee === null ? null : input.itemSubtotalCents + fee;
+    const finalTotalCents = orderTotalCents(input.itemSubtotalCents, fee);
     const now = new Date().toISOString();
     const changed = await tx.update(orders).set({ itemSubtotalCents: input.itemSubtotalCents, deliveryFeeCents: fee, finalTotalCents, version: sql`${orders.version} + 1`, updatedAt: now }).where(and(eq(orders.id, input.orderId), eq(orders.version, input.expectedVersion), eq(orders.shopId, context.shop.id))).run();
     if (changed.rowsAffected !== 1) throw new DomainError("STALE_VERSION", "Order changed", 409);

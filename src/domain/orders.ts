@@ -162,6 +162,16 @@ export async function getOrderQueue(database: Database, options?: { productId?: 
   };
 }
 
+/** Validates an item subtotal and delivery fee as safe cent amounts and returns their total; a pending fee (null) leaves the total pending. */
+export function orderTotalCents(itemSubtotalCents: number, deliveryFeeCents: number | null) {
+  if (!Number.isSafeInteger(itemSubtotalCents) || itemSubtotalCents < 0) throw new DomainError("VALIDATION_ERROR", "Items price must be a non-negative amount", 422);
+  if (deliveryFeeCents === null) return null;
+  if (!Number.isSafeInteger(deliveryFeeCents) || deliveryFeeCents < 0) throw new DomainError("VALIDATION_ERROR", "Delivery fee must be non-negative", 422);
+  const total = itemSubtotalCents + deliveryFeeCents;
+  if (!Number.isSafeInteger(total)) throw new DomainError("VALIDATION_ERROR", "Order total is too large", 422);
+  return total;
+}
+
 export function assertOrderNotLocked(order: { status: string }, changed: boolean) {
   if (changed && isClosedOrderStatus(order.status)) {
     throw new DomainError(
@@ -291,8 +301,7 @@ export async function updateManagerOrder(database: Database, input: ManagerOrder
     const requiresAdjustmentReason = finalItemSubtotal !== itemSubtotalCents && !preservesExistingAgreedPrice;
     if (requiresAdjustmentReason && (input.adjustmentReason ?? "").trim().length < 2) throw new DomainError("VALIDATION_ERROR", "Adjustment reason is required when changing the catalog price", 422);
     const deliveryFeeCents = fulfillmentMethod === "PICKUP" ? 0 : (input.deliveryFeeCents === undefined ? current.deliveryFeeCents : input.deliveryFeeCents);
-    if (deliveryFeeCents !== null && (!Number.isSafeInteger(deliveryFeeCents) || deliveryFeeCents < 0)) throw new DomainError("VALIDATION_ERROR", "Delivery fee must be non-negative", 422);
-    const finalTotalCents = deliveryFeeCents === null ? null : finalItemSubtotal + deliveryFeeCents;
+    const finalTotalCents = orderTotalCents(finalItemSubtotal, deliveryFeeCents);
     const totalVolumeMl = row.package.volumeMl * quantity;
     const capacityChanged = !current.historicalEntry && (current.productId !== productId || current.fulfillmentDate !== fulfillmentDate || current.volumeMl !== totalVolumeMl);
     const currentSeasonId = current.seasonId;
