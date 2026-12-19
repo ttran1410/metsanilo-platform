@@ -27,6 +27,8 @@ Follow [Run database migrations safely](database-migrations.md) for generation, 
 
 Follow existing App Router server/client boundaries and feature workspace patterns. Use explicit `fi`/`en` routing, shared formatters, accessible native controls, and the design contract in `DESIGN.md`. Preserve URL state contracts and stable persisted status codes; translate labels at presentation time.
 
+Admin pages treat missing permissions the same way (#455). Hide actions the user can't use: buttons, menu items, and links that start an operation. Don't render them disabled, and don't explain them only in a `title` tooltip, which touch and keyboard users never see. Keep forms visible but read-only, with one `AdminViewOnlyNotice` at the top naming the missing permission through `permissionLabel`. When a user can do their part of a task but a step depends on someone else's permission, show a short explanation in place of the button, as order detail does for a pending delivery fee. If hiding actions leaves a section or toolbar empty, hide it too. The server still enforces every permission; this rule only covers what the UI shows.
+
 The users directory uses server pagination in both roster views. Its URL owns `q`, `role`, `page`, and `pageSize`; the UI defaults to 20 rows and resets the page when filters or page size change. Legacy `limit` links normalize to `pageSize`.
 
 The API clamps pages to the filtered range and orders equal display names by user ID. Render returned rows directly, use the server total for pagination, and label page-local role and override counts accordingly.

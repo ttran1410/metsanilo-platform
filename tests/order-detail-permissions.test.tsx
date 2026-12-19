@@ -8,8 +8,14 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }),
   useSearchParams: () => new URLSearchParams(),
 }));
+// The row menu renders its items only when opened; list them so their labels and states can be asserted.
+vi.mock("@/app/admin/ui/admin-row-action-menu", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/app/admin/ui/admin-row-action-menu")>()),
+  AdminRowActionMenu: ({ items }: { items: { label: string; disabled?: boolean }[] }) => createElement("ul", null, items.map((item) => createElement("li", { key: item.label, "data-disabled": item.disabled ? "true" : undefined }, item.label))),
+}));
 
 import { OrderDetailView } from "@/app/admin/orders/[id]/order-detail-view";
+import { OrderRowActions } from "@/app/admin/orders/list/order-row-actions";
 import { OrdersListing } from "@/app/admin/orders/list/orders-listing";
 import { OrdersTableHeader } from "@/app/admin/orders/list/orders-table-header";
 import { OrderRowSummaryCells } from "@/app/admin/orders/list/order-row-summary-cells";
@@ -97,7 +103,8 @@ describe("Orders detail permission capabilities", () => {
     expect(html).not.toContain("Set Delivery Fee First");
     expect(html).not.toContain("title=\"Permanently delete order\"");
 
-    expect(html).toContain("aria-label=\"Delete order unavailable: requires Permanent Delete permission (orders.delete)\"");
+    // Actions the user can't use are hidden, not disabled (#455).
+    expect(html).not.toMatch(/Delete/);
     expect(html).toContain("Financial Settlement");
     expect(html).toContain("Staff Notes");
     expect(html).toContain("Aino Korhonen");
@@ -113,7 +120,6 @@ describe("Orders detail permission capabilities", () => {
     expect(html).toContain("Cancel ✕");
     expect(html).toContain("Add staff comment");
     expect(html).toContain("title=\"Permanently delete order\"");
-    expect(html).not.toContain("Requires Permanent Delete permission");
     expect(html.match(/Confirm Order ✓/g)).toHaveLength(2);
   });
 
@@ -163,6 +169,16 @@ describe("Orders detail permission capabilities", () => {
 
     for (const expected of visible) expect(html).toContain(expected);
     for (const absent of hidden) expect(html).not.toContain(absent);
+  });
+
+  it("shows Delete in the order row menu only with orders.delete, never disabled", () => {
+    const menu = (canDelete: boolean) => renderToStaticMarkup(createElement(OrderRowActions, {
+      order: makeDetail().order as unknown as Parameters<typeof OrderRowActions>[0]["order"], canUpdate: false, canTransition: false, canDelete, nextAction: null,
+      onInspect: () => {}, onEdit: () => {}, onQuickTransition: () => {}, onDelete: () => {},
+    }));
+    expect(menu(false)).not.toContain("Delete Order");
+    expect(menu(false)).toContain("View Details");
+    expect(menu(true)).toContain("<li>Delete Order</li>");
   });
 
   it("keeps pricing locked on completed orders even with update permission", () => {
@@ -233,7 +249,7 @@ describe("Orders detail permission capabilities", () => {
     expect(view).toContain("canOpenOrderDetailModal");
     expect(view).toContain("activeModal && activeModalAllowed");
     expect(view).toContain("canUpdate ? (");
-    expect(view).toContain("The delivery fee must be set by someone with pricing permission (orders.update)");
+    expect(view).toContain('The delivery fee must be set by someone with the {permissionLabel("orders.update")} permission');
   });
 });
 

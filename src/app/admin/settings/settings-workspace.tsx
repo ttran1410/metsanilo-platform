@@ -5,7 +5,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Building2, CreditCard, ExternalLink, Image as ImageIcon, Inbox, LoaderCircle, LockKeyhole, MapPin, Palette, Pause, Phone, Play, Plus, Save, ShieldAlert, Store, Trash2, UploadCloud, type LucideIcon } from "lucide-react";
-import { AdminConfirmDialog, AdminNotice, AdminPageHeader } from "../presentation";
+import { AdminConfirmDialog, AdminNotice, AdminPageHeader, AdminViewOnlyNotice } from "../presentation";
 import { StorefrontThemeManager } from "./storefront-theme-manager";
 import { SettingsSectionTabs } from "./settings-section-tabs";
 import { parseSettingsUrlState, serializeSettingsUrlState } from "./url-state";
@@ -501,10 +501,9 @@ export function OperationsSettings({ canManageSettings, canReadFulfillment, canM
     { id: "danger", label: "System & safety", icon: ShieldAlert, desc: "Emergency intake controls" },
   ];
   const canEditMedia = canReadMedia && canManageMedia;
-  const mediaAccessNotice = !canReadMedia && <AdminNotice tone="warning">You do not have permission to view storefront media.</AdminNotice>;
+  const mediaAccessNotice = !canReadMedia ? <AdminNotice tone="warning">You do not have permission to view storefront media.</AdminNotice> : !canManageMedia && <AdminViewOnlyNotice permission="media.write" />;
   const canEditShop = canManageSettings && shopLoaded;
   const shopDirty = canEditShop && [...IDENTITY_FIELDS, ...VISIBILITY_FIELDS].some((field) => shopData[field] !== savedShop[field]);
-  const canManageAnySettings = canManageSettings || canManageFulfillment || canManageSources || canManageMedia || canManageTheme;
 
   return (
     <section className="admin-settings-workspace shell pb-20 flex flex-col gap-5">
@@ -525,11 +524,6 @@ export function OperationsSettings({ canManageSettings, canReadFulfillment, canM
       </div>
 
       {message && <AdminNotice tone={tone} live>{message}</AdminNotice>}
-      {!canManageAnySettings && (
-        <AdminNotice tone="success" live>
-          Read-only access. You do not have permission to change any Settings section.
-        </AdminNotice>
-      )}
 
       <SettingsSectionTabs>
         {sections.map((sec) => {
@@ -559,6 +553,7 @@ export function OperationsSettings({ canManageSettings, canReadFulfillment, canM
         {activeSection === "identity" && (
           <div className="flex flex-col gap-6">
             {loadError("identity")}
+            {!canManageSettings && <AdminViewOnlyNotice permission="settings.operational" />}
             <form
               className="card p-5 grid gap-4 border border-line"
               onSubmit={(e) => { e.preventDefault(); void saveShopSettings(IDENTITY_FIELDS); }}
@@ -722,6 +717,7 @@ export function OperationsSettings({ canManageSettings, canReadFulfillment, canM
             </div>
 
             {loadError("fulfillment")}
+            {canReadFulfillment && !canManageFulfillment && <AdminViewOnlyNotice permission="settings.fulfillment.manage" />}
             {!canReadFulfillment && (
               <AdminNotice tone="warning">You do not have permission to view fulfilment locations.</AdminNotice>
             )}
@@ -879,6 +875,7 @@ export function OperationsSettings({ canManageSettings, canReadFulfillment, canM
             </div>
 
             {loadError("payments")}
+            {!canManageSettings && <AdminViewOnlyNotice permission="settings.operational" />}
 
             <div className="flex flex-col gap-4">
               {methods.map((method) => {
@@ -981,6 +978,7 @@ export function OperationsSettings({ canManageSettings, canReadFulfillment, canM
             </div>
 
             {loadError("channels")}
+            {canReadSources && !canManageSources && <AdminViewOnlyNotice permission="settings.sources.manage" />}
             {!canReadSources && (
               <AdminNotice tone="warning">You do not have permission to view order channels.</AdminNotice>
             )}
@@ -1051,6 +1049,7 @@ export function OperationsSettings({ canManageSettings, canReadFulfillment, canM
         {activeSection === "storefront" && (
           <div className="flex flex-col gap-6">
             {loadError("identity")}
+            {!canManageSettings && <AdminViewOnlyNotice permission="settings.operational" />}
             <form
               className="card p-5 flex flex-col gap-4 border border-line"
               onSubmit={(e) => { e.preventDefault(); void saveShopSettings(VISIBILITY_FIELDS); }}
@@ -1182,6 +1181,7 @@ export function OperationsSettings({ canManageSettings, canReadFulfillment, canM
             </div>
 
             {loadError("identity")}
+            {!canManageSettings && <AdminViewOnlyNotice permission="settings.operational" />}
 
             <div className="rounded-xl border border-rose-200 bg-surface p-4 flex flex-col gap-3">
               <div className="rounded-xl border border-line bg-surface-muted p-4 flex flex-col gap-3">

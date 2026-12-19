@@ -4,6 +4,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AdminNotice, AdminStatusBadge, useAdminDialogFocus } from "../../presentation";
+import { permissionLabel } from "@/lib/permissions";
 import { getLifecycleSteps, isClosedOrderStatus } from "@/domain/order-transitions";
 import { IconCopy } from "../../ui/admin-row-action-menu";
 import type { OrderDetailCapabilities } from "../detail/order-detail-capabilities";
@@ -339,7 +340,7 @@ export function OrderDetailView({ initial, initialNotice = "", capabilities, can
               </Link>
             )}
 
-            {canDelete ? (
+            {canDelete && (
               <button
                 type="button"
                 className="btn btn-secondary text-xs py-1.5 px-3 text-rose-700 hover:bg-rose-50 hover:border-rose-300 font-bold"
@@ -347,16 +348,6 @@ export function OrderDetailView({ initial, initialNotice = "", capabilities, can
                 title="Permanently delete order"
               >
                 🗑️ Delete
-              </button>
-            ) : (
-              <button
-                type="button"
-                disabled
-                title="🔒 Requires Permanent Delete permission (orders.delete)."
-                aria-label="Delete order unavailable: requires Permanent Delete permission (orders.delete)"
-                className="btn btn-secondary text-xs py-1.5 px-3 text-ink/30 cursor-not-allowed opacity-50 font-bold"
-              >
-                🔒 🗑️ Delete
               </button>
             )}
 
@@ -761,7 +752,7 @@ export function OrderDetailView({ initial, initialNotice = "", capabilities, can
                       </button>
                     ) : (
                       <p className="leading-relaxed">
-                        The delivery fee must be set by someone with pricing permission (orders.update) before payment can be recorded.
+                        The delivery fee must be set by someone with the {permissionLabel("orders.update")} permission before payment can be recorded.
                       </p>
                     )}
                   </div>

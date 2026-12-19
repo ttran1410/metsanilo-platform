@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { Check, ExternalLink, History, Palette, RotateCcw, Trash2 } from "lucide-react";
-import { AdminConfirmDialog, AdminNotice } from "../presentation";
+import { AdminConfirmDialog, AdminNotice, AdminViewOnlyNotice } from "../presentation";
 import type { StorefrontThemeKey } from "@/domain/storefront-themes";
 
 type ThemeVersion = {
@@ -250,7 +250,7 @@ export function StorefrontThemeManager({ canManageTheme }: { canManageTheme: boo
 
       {message && <AdminNotice tone={tone} live>{message}</AdminNotice>}
       {!canManageTheme && (
-        <AdminNotice>Read-only access. The <code>theme.manage</code> permission is required to draft or publish themes.</AdminNotice>
+        <AdminViewOnlyNotice permission="theme.manage" />
       )}
 
       <div className="theme-manager-grid">

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, type ReactNode } from "react";
+import { permissionLabel, type Permission } from "@/lib/permissions";
 export { AdminCard, AdminConfirmDialog, AdminDataTable, AdminFeedback, AdminFieldError, AdminFilterBar, AdminNotFoundState, AdminPermissionGate, AdminRecordCard, AdminSelectionToolbar, AdminStatusBadge, AdminTimeline, formatAdminMoney, formatAdminReference, useAdminDialogFocus } from "./ui/primitives";
 
 export function AdminPageHeader({ eyebrow, title, description, meta, actions }: { eyebrow?: string; title: string; description?: string; meta?: ReactNode; actions?: ReactNode }) {
@@ -11,6 +12,11 @@ export function AdminNotice({ children, tone = "neutral", live = false }: { chil
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => { if (live && tone === "error") ref.current?.focus(); }, [live, tone, children]);
   return <div ref={ref} className={`admin-notice admin-notice-${tone}`} role={live ? (tone === "error" ? "alert" : "status") : tone === "error" ? "alert" : undefined} tabIndex={tone === "error" ? -1 : undefined}>{children}</div>;
+}
+
+/** A form the user can't change stays visible but read-only, with this notice naming the missing permission (#455). */
+export function AdminViewOnlyNotice({ permission }: { permission: Permission }) {
+  return <AdminNotice>View only: you need the <strong>{permissionLabel(permission)}</strong> permission to change this.</AdminNotice>;
 }
 
 export function AdminLoadingState({ label = "Loading…" }: { label?: string }) {
