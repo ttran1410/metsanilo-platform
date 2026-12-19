@@ -7,13 +7,13 @@ import { DatePickerBootstrap } from "./date-picker-bootstrap";
 import { SessionGuard } from "./session-guard";
 
 export async function AdminRouteFrame({ children, permission }: { children: ReactNode; permission?: Permission }) {
-  const { actor, request } = await adminContext();
-  const allowed = permission ? await hasAdminPermission(request, permission) : true;
+  const { actor } = await adminContext();
+  const allowed = permission ? await hasAdminPermission(permission) : true;
   return (
     <div className="admin-app" data-theme="operations">
       <DatePickerBootstrap />
       <SessionGuard />
-      <AdminNavigation role={actor.role} displayName={actor.displayName} email={actor.email} items={await adminNavigation(request)} />
+      <AdminNavigation role={actor.role} displayName={actor.displayName} email={actor.email} items={await adminNavigation()} />
       <div className="admin-shell-content">{allowed ? children : <AdminPermissionState />}</div>
     </div>
   );

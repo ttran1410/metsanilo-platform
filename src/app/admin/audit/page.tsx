@@ -8,9 +8,9 @@ import { parseAuditUrlState } from "./url-state";
 export const dynamic = "force-dynamic";
 
 export default async function AuditPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
-  const { request } = await adminContext();
+  await adminContext();
 
-  if (!(await hasAdminPermission(request, "audit.read"))) {
+  if (!(await hasAdminPermission("audit.read"))) {
     return (
       <AdminRouteFrame permission="audit.read">
         <div />
@@ -21,7 +21,7 @@ export default async function AuditPage({ searchParams }: { searchParams: Promis
   const query = await searchParams;
   const urlState = parseAuditUrlState(new URLSearchParams(Object.entries(query).flatMap(([key, value]) => value === undefined ? [] : [[key, Array.isArray(value) ? value[0] : value]])));
   const metrics = await getAuditMetrics(db());
-  const canExportAudit = await hasAdminPermission(request, "audit.export");
+  const canExportAudit = await hasAdminPermission("audit.export");
 
   const initialData = {
     items: [], total: 0, page: urlState.currentPage, limit: 15, totalPages: 1, actors: [],

@@ -6,8 +6,8 @@ export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
 export default async function OrdersPage({ searchParams }: { searchParams?: Promise<{ view?: string; status?: string; created?: string }> }) {
-  const { request } = await adminContext();
-  const allowed = await hasAdminPermission(request, "orders.read");
+  await adminContext();
+  const allowed = await hasAdminPermission("orders.read");
   if (!allowed) return <AdminRouteFrame><main className="shell py-10"><p className="card" role="alert">You do not have access to orders.</p></main></AdminRouteFrame>;
   const query = await searchParams;
   const requestedView = query?.view?.toUpperCase();
@@ -21,13 +21,13 @@ export default async function OrdersPage({ searchParams }: { searchParams?: Prom
         initialView={initialView}
         initialStatus={query?.status?.toUpperCase() ?? "ALL"}
         initialCreatedId={query?.created}
-        canExport={await hasAdminPermission(request, "orders.export")}
-        canCreate={await hasAdminPermission(request, "orders.create")}
-        canTransition={await hasAdminPermission(request, "orders.transition")}
-        canRecordPayment={await hasAdminPermission(request, "orders.payment.write")}
-        canUpdate={await hasAdminPermission(request, "orders.update")}
-        canDelete={await hasAdminPermission(request, "orders.delete")}
-        canArchive={await hasAdminPermission(request, "orders.archive")}
+        canExport={await hasAdminPermission("orders.export")}
+        canCreate={await hasAdminPermission("orders.create")}
+        canTransition={await hasAdminPermission("orders.transition")}
+        canRecordPayment={await hasAdminPermission("orders.payment.write")}
+        canUpdate={await hasAdminPermission("orders.update")}
+        canDelete={await hasAdminPermission("orders.delete")}
+        canArchive={await hasAdminPermission("orders.archive")}
       />
     </AdminRouteFrame>
   );

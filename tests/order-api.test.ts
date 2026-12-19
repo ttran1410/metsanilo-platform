@@ -6,7 +6,7 @@ import { migrate } from "drizzle-orm/libsql/migrator";
 import { eq, sql } from "drizzle-orm";
 import { createDatabaseConnection, resetDatabaseForTests, type Database } from "@/db/client";
 import { auditEntries, availability, customers, harvestSeasons, notifications, orderPayments, orders, outboxJobs, packages, products, shops, userPermissions } from "@/db/schema";
-import { createUser, hasUserPermission, requirePermission, setUserPermission } from "@/domain/access";
+import { createUser, hasUserPermission, listUserPermissions, requirePermission, setUserPermission } from "@/domain/access";
 import { createExternalOrder, createHistoricalOrder, runAutomation } from "@/domain/operations";
 import { addOrderNote, archiveManagerOrder, confirmPickup, deleteManagerOrder, getManagerOrder, getOrderQueue, previewManagerOrderUpdate, recordPayment, recordRefund, setDeliveryFee, submitOrder, transitionOrder, unarchiveManagerOrder, updateManagerOrder } from "@/domain/orders";
 import { createProduct as createProductDomain, deleteProduct as deleteProductDomain } from "@/domain/products";
@@ -906,6 +906,25 @@ describe("delivery-fee permission (#455)", () => {
     pickup = await reload(pickup.id);
     expect(pickup).toMatchObject({ fulfillmentMethod: "DELIVERY", deliveryFeeCents: null, finalTotalCents: null });
     expect((await sendFee("delivery-fee", cookies.staff, pickup, 650)).status).toBe(200);
+  });
+});
+
+describe("effective permission list", () => {
+  it("matches hasUserPermission for every role and for a revoked default", async () => {
+    const { PERMISSIONS } = await import("@/lib/permissions");
+    const adminRequest = await provisionAuthenticatedTestUser(database, { shopId: "shop-main", email: "list-admin@example.com", password: "Admin!pass123", role: "ADMIN", id: "list-admin" });
+    for (const role of ["MANAGER", "STAFF", "CONTENT_CREATOR"] as const) await provisionAuthenticatedTestUser(database, { shopId: "shop-main", email: `list-${role.toLowerCase()}@example.com`, password: "Staff!pass123", role, id: `list-${role}` });
+    await provisionAuthenticatedTestUser(database, { shopId: "shop-main", email: "list-revoked@example.com", password: "Staff!pass123", role: "STAFF", id: "list-revoked" });
+    await setUserPermission(database, adminRequest, { userId: "list-revoked", permission: "orders.update", granted: false });
+
+    const actors = [["list-admin", "ADMIN"], ["list-MANAGER", "MANAGER"], ["list-STAFF", "STAFF"], ["list-CONTENT_CREATOR", "CONTENT_CREATOR"], ["list-revoked", "STAFF"]] as const;
+    for (const [id, role] of actors) {
+      const actor = { id, role, shopId: "shop-main" };
+      const listed = new Set(await listUserPermissions(database, actor));
+      for (const permission of PERMISSIONS) expect(listed.has(permission), `${id} ${permission}`).toBe(await hasUserPermission(database, actor, permission));
+    }
+    expect(await listUserPermissions(database, { id: "list-revoked", role: "STAFF", shopId: "shop-main" })).not.toContain("orders.update");
+    expect(await listUserPermissions(database, { id: "list-STAFF", role: "STAFF", shopId: "shop-main" })).toContain("orders.update");
   });
 });
 

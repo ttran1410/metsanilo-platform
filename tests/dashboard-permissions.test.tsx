@@ -6,7 +6,7 @@ const { granted } = vi.hoisted(() => ({ granted: new Set<string>() }));
 
 vi.mock("@/app/admin/portal-auth", () => ({
   adminContext: vi.fn(async () => ({ actor: { id: "actor-1" }, request: new Request("http://internal/admin") })),
-  hasAdminPermission: vi.fn(async (_request: Request, permission: string) => granted.has(permission)),
+  hasAdminPermission: vi.fn(async (permission: string) => granted.has(permission)),
 }));
 vi.mock("@/app/admin/route-frame", () => ({ AdminRouteFrame: ({ children }: { children: ReactNode }) => children }));
 

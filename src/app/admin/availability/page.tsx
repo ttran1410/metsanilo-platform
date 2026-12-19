@@ -11,11 +11,11 @@ export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
 export default async function AvailabilityPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
-  const { request } = await adminContext();
-  const canRead = await hasAdminPermission(request, "availability.read");
-  const canWrite = await hasAdminPermission(request, "availability.write");
-  const canSoldOut = await hasAdminPermission(request, "availability.sold_out");
-  const canCutoffOverride = await hasAdminPermission(request, "availability.cutoff.override");
+  await adminContext();
+  const canRead = await hasAdminPermission("availability.read");
+  const canWrite = await hasAdminPermission("availability.write");
+  const canSoldOut = await hasAdminPermission("availability.sold_out");
+  const canCutoffOverride = await hasAdminPermission("availability.cutoff.override");
   if (!canRead) return <AdminRouteFrame><main className="shell py-10"><p className="card" role="alert">You do not have access to availability.</p></main></AdminRouteFrame>;
   const params = await searchParams;
   const urlState = parseAvailabilityUrlState(new URLSearchParams(Object.entries(params).flatMap(([key, value]) => value === undefined ? [] : [[key, Array.isArray(value) ? value[0] : value]])));

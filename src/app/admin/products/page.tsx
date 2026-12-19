@@ -5,12 +5,12 @@ import { getProductWorkspaceCapabilities } from "./product-workspace-capabilitie
 export const dynamic = "force-dynamic";
 
 export default async function ProductsPage() {
-  const { request } = await adminContext();
-  if (!(await hasAdminPermission(request, "catalog.product.read"))) {
+  await adminContext();
+  if (!(await hasAdminPermission("catalog.product.read"))) {
     return <AdminRouteFrame permission="catalog.product.read"><div /></AdminRouteFrame>;
   }
 
-  const capabilities = await getProductWorkspaceCapabilities((permission) => hasAdminPermission(request, permission));
+  const capabilities = await getProductWorkspaceCapabilities((permission) => hasAdminPermission(permission));
   return (
     <AdminRouteFrame permission="catalog.product.read">
       <ProductModule initialProducts={[]} loadInitialFromApi {...capabilities} />
