@@ -68,7 +68,7 @@ Rules (`src/domain/order-intake.ts`):
 
 - Applies to `PUT /orders/{id}/delivery-fee`, `PUT /orders/{id}/pricing`, `PATCH /orders/{id}`; refusal is `403 FORBIDDEN` with no change.
 - Switching pickup → delivery without a fee leaves it pending (pickup's `0` is not a fee).
-- `order.delivery_fee_set`, `order.pricing_updated`, and `order.updated` record the signed-in user.
+- `order.delivery_fee_set`, `order.pricing_updated`, and `order.updated` record the signed-in user. Domain calls to `updateManagerOrder` and `setDeliveryFee` without an actor fall back to `manager`; the admin wrappers always pass one.
 
 ## Payments and refunds
 
@@ -76,7 +76,7 @@ Rules (`src/domain/order-intake.ts`):
 - A historical order with total 0 gets its subtotal recalculated from the package price on first payment.
 - Refund (`POST /orders/{id}/refund`, `orders.refund`): only `PICKED_UP`, `DELIVERED`, or `REFUNDED` orders; reason required; refunds ≤ payments (`REFUND_EXCEEDS_PAID`). A full refund moves the order to `REFUNDED`.
 - `orders.payment.write` records payments only, never refunds.
-- Payment, refund, and pickup-confirm audit entries record the actor as the literal `manager`, not the user.
+- Payment, refund, note, delivery-exception, pickup-confirm, status-change, and `capacity.released` audit entries record the signed-in user (email, else user ID); `order_notes.actor`, `order_payments.actor`, `orders.contactedBy` (on `CONFIRMED`), and `orders.pickupConfirmedBy` (on `PICKED_UP` and pickup confirmation) record the same value. Automation transitions record `system`. Rows written before this change keep `manager`.
 - Payment visibility: without `orders.payment.read` or `orders.payment.write`, order detail/edit omit `payments` and `paymentSummary`; the list omits `paidCents`, `outstandingCents`, `paymentStatus`, ignores the `unpaid` filter and payment sort; triage skips `PAYMENT_DUE`; activity-log payment/refund/pricing/fee events keep action, actor, time but empty details.
 
 ## Lifecycle (`src/domain/order-transitions.ts`)
@@ -111,7 +111,7 @@ Pickup path: `NEW → CONFIRMED → PICKING → READY → PICKED_UP`. Delivery p
 - The stored `seasonId` is the reservation context (null = legacy row). Edits, cancellation, and deletion release from that context; only edits on the same row reuse the volume. A missing or insufficient original reservation blocks the change (`CAPACITY_CHANGED`).
 - Edit preview (`POST /orders/{id}/preview`) reports target capacity after releasing the original reservation.
 - Closed orders lock items, quantity, date, method, and pricing (`ORDER_LOCKED`, no version or audit change). Source, Facebook profile, and contact details stay editable; the UI labels the link "Edit details".
-- Notes (1–2000 chars) and delivery exceptions are separate audited operations.
+- Notes (1–2000 chars) and delivery exceptions are separate audited operations that record the signed-in user.
 
 ## Delete, archive, batches
 

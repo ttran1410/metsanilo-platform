@@ -369,7 +369,7 @@ export async function updateManagerOrder(database: Database, input: ManagerOrder
 }
 
 
-export async function addOrderNote(database: Database, input: { orderId: string; body: string }) {
+export async function addOrderNote(database: Database, input: { orderId: string; body: string; actor: string }) {
   const { SHOP_ID } = env();
   const body = input.body.trim();
   if (body.length < 1 || body.length > 2000) throw new DomainError("VALIDATION_ERROR", "Note must be 1–2000 characters", 422);
@@ -377,20 +377,20 @@ export async function addOrderNote(database: Database, input: { orderId: string;
   if (!order) throw new DomainError("NOT_FOUND", "Order not found", 404);
   const id = randomUUID(); const createdAt = nowIso();
   await database.transaction(async (tx) => {
-    await tx.insert(orderNotes).values({ id, shopId: SHOP_ID, orderId: input.orderId, body, actor: "manager", createdAt });
-    await tx.insert(auditEntries).values({ id: randomUUID(), shopId: SHOP_ID, actor: "manager", action: "order.note_added", entityType: "order", entityId: input.orderId, detailsJson: JSON.stringify({ noteId: id }), createdAt });
+    await tx.insert(orderNotes).values({ id, shopId: SHOP_ID, orderId: input.orderId, body, actor: input.actor, createdAt });
+    await tx.insert(auditEntries).values({ id: randomUUID(), shopId: SHOP_ID, actor: input.actor, action: "order.note_added", entityType: "order", entityId: input.orderId, detailsJson: JSON.stringify({ noteId: id }), createdAt });
   });
   return (await database.query.orderNotes.findFirst({ where: eq(orderNotes.id, id) }))!;
 }
 
-export async function addDeliveryException(database: Database, input: { orderId: string; type: string; nextAction: string; note?: string; rescheduledDate?: string }) {
+export async function addDeliveryException(database: Database, input: { orderId: string; type: string; nextAction: string; note?: string; rescheduledDate?: string; actor: string }) {
   const { SHOP_ID } = env();
   const allowed = ["CUSTOMER_UNAVAILABLE", "ADDRESS_ISSUE", "DELIVERY_DELAYED", "DELIVERY_FAILED", "RESCHEDULED"];
   if (!allowed.includes(input.type) || input.nextAction.trim().length < 1 || input.nextAction.length > 120) throw new DomainError("VALIDATION_ERROR", "Invalid delivery exception", 422);
   const order = await database.query.orders.findFirst({ where: and(eq(orders.id, input.orderId), eq(orders.shopId, SHOP_ID)) });
   if (!order || order.fulfillmentMethod !== "DELIVERY") throw new DomainError("NOT_FOUND", "Delivery order not found", 404);
   const createdAt = nowIso();
-  await database.insert(auditEntries).values({ id: randomUUID(), shopId: SHOP_ID, actor: "manager", action: `order.delivery_exception.${input.type.toLowerCase()}`, entityType: "order", entityId: order.id, detailsJson: JSON.stringify({ type: input.type, nextAction: input.nextAction.trim(), note: input.note?.trim() || null, rescheduledDate: input.rescheduledDate || null }), createdAt });
+  await database.insert(auditEntries).values({ id: randomUUID(), shopId: SHOP_ID, actor: input.actor, action: `order.delivery_exception.${input.type.toLowerCase()}`, entityType: "order", entityId: order.id, detailsJson: JSON.stringify({ type: input.type, nextAction: input.nextAction.trim(), note: input.note?.trim() || null, rescheduledDate: input.rescheduledDate || null }), createdAt });
   return { createdAt, type: input.type, nextAction: input.nextAction.trim(), note: input.note?.trim() || null, rescheduledDate: input.rescheduledDate || null };
 }
 
@@ -413,7 +413,7 @@ export async function setDeliveryFee(database: Database, input: { orderId: strin
   });
 }
 
-export async function recordPayment(database: Database, input: { orderId: string; amountCents: number; method: PaymentMethod; reference?: string }) {
+export async function recordPayment(database: Database, input: { orderId: string; amountCents: number; method: PaymentMethod; reference?: string; actor: string }) {
   const { SHOP_ID } = env();
   if (!Number.isSafeInteger(input.amountCents) || input.amountCents <= 0) throw new DomainError("VALIDATION_ERROR", "Payment amount must be positive cents", 422);
   return database.transaction(async (tx) => {
@@ -434,13 +434,13 @@ export async function recordPayment(database: Database, input: { orderId: string
     const paidCents = previous.filter((payment) => payment.kind === "PAYMENT").reduce((sum, payment) => sum + payment.amountCents, 0);
     if (paidCents + input.amountCents > effectiveTotalCents) throw new DomainError("PAYMENT_EXCEEDS_TOTAL", "Payment exceeds order total", 409);
     const id = randomUUID(); const recordedAt = nowIso();
-    await tx.insert(orderPayments).values({ id, shopId: SHOP_ID, orderId: order.id, amountCents: input.amountCents, kind: "PAYMENT", method: input.method, reference: input.reference?.trim() || null, recordedAt, actor: "manager" });
-    await tx.insert(auditEntries).values({ id: randomUUID(), shopId: SHOP_ID, actor: "manager", action: "order.payment_recorded", entityType: "order", entityId: order.id, detailsJson: JSON.stringify({ paymentId: id, amountCents: input.amountCents, method: input.method }), createdAt: recordedAt });
+    await tx.insert(orderPayments).values({ id, shopId: SHOP_ID, orderId: order.id, amountCents: input.amountCents, kind: "PAYMENT", method: input.method, reference: input.reference?.trim() || null, recordedAt, actor: input.actor });
+    await tx.insert(auditEntries).values({ id: randomUUID(), shopId: SHOP_ID, actor: input.actor, action: "order.payment_recorded", entityType: "order", entityId: order.id, detailsJson: JSON.stringify({ paymentId: id, amountCents: input.amountCents, method: input.method }), createdAt: recordedAt });
     return (await tx.query.orderPayments.findFirst({ where: eq(orderPayments.id, id) }))!;
   });
 }
 
-export async function recordRefund(database: Database, input: { orderId: string; amountCents: number; method: PaymentMethod; reason: string }) {
+export async function recordRefund(database: Database, input: { orderId: string; amountCents: number; method: PaymentMethod; reason: string; actor: string }) {
   const { SHOP_ID } = env();
   if (!Number.isSafeInteger(input.amountCents) || input.amountCents <= 0 || input.reason.trim().length < 2) throw new DomainError("VALIDATION_ERROR", "Refund amount and reason are required", 422);
   return database.transaction(async (tx) => {
@@ -454,15 +454,15 @@ export async function recordRefund(database: Database, input: { orderId: string;
     const refundedCents = payments.filter((payment) => payment.kind === "REFUND").reduce((sum, payment) => sum + payment.amountCents, 0);
     if (refundedCents + input.amountCents > paidCents) throw new DomainError("REFUND_EXCEEDS_PAID", "Refund exceeds paid amount", 409);
     const id = randomUUID(); const recordedAt = nowIso();
-    await tx.insert(orderPayments).values({ id, shopId: SHOP_ID, orderId: order.id, amountCents: input.amountCents, kind: "REFUND", method: input.method, reference: input.reason.trim(), recordedAt, actor: "manager" });
+    await tx.insert(orderPayments).values({ id, shopId: SHOP_ID, orderId: order.id, amountCents: input.amountCents, kind: "REFUND", method: input.method, reference: input.reason.trim(), recordedAt, actor: input.actor });
     const fullyRefunded = refundedCents + input.amountCents >= paidCents;
     if (fullyRefunded && order.status !== "REFUNDED") await tx.update(orders).set({ status: "REFUNDED", statusReason: input.reason.trim(), version: sql`${orders.version} + 1`, updatedAt: recordedAt }).where(eq(orders.id, order.id));
-    await tx.insert(auditEntries).values({ id: randomUUID(), shopId: SHOP_ID, actor: "manager", action: "order.refund_recorded", entityType: "order", entityId: order.id, detailsJson: JSON.stringify({ amountCents: input.amountCents, reason: input.reason.trim(), fullyRefunded }), createdAt: recordedAt });
+    await tx.insert(auditEntries).values({ id: randomUUID(), shopId: SHOP_ID, actor: input.actor, action: "order.refund_recorded", entityType: "order", entityId: order.id, detailsJson: JSON.stringify({ amountCents: input.amountCents, reason: input.reason.trim(), fullyRefunded }), createdAt: recordedAt });
     return (await tx.query.orderPayments.findFirst({ where: eq(orderPayments.id, id) }))!;
   });
 }
 
-export async function confirmPickup(database: Database, input: { orderId: string; expectedVersion: number }) {
+export async function confirmPickup(database: Database, input: { orderId: string; expectedVersion: number; actor: string }) {
   const { SHOP_ID } = env();
   return database.transaction(async (tx) => {
     const order = await tx.query.orders.findFirst({ where: and(eq(orders.id, input.orderId), eq(orders.shopId, SHOP_ID)) });
@@ -472,10 +472,10 @@ export async function confirmPickup(database: Database, input: { orderId: string
     if (order.pickupConfirmedAt) throw new DomainError("INVALID_TRANSITION", "Pickup is already confirmed", 409);
     if (order.version !== input.expectedVersion) throw new DomainError("STALE_VERSION", "Order changed", 409);
     const confirmedAt = nowIso();
-    const changed = await tx.update(orders).set({ pickupConfirmedAt: confirmedAt, pickupConfirmedBy: "manager", version: sql`${orders.version} + 1`, updatedAt: confirmedAt }).where(and(eq(orders.id, order.id), eq(orders.version, input.expectedVersion))).run();
+    const changed = await tx.update(orders).set({ pickupConfirmedAt: confirmedAt, pickupConfirmedBy: input.actor, version: sql`${orders.version} + 1`, updatedAt: confirmedAt }).where(and(eq(orders.id, order.id), eq(orders.version, input.expectedVersion))).run();
     if (changed.rowsAffected !== 1) throw new DomainError("STALE_VERSION", "Order changed", 409);
-    await tx.insert(auditEntries).values({ id: randomUUID(), shopId: SHOP_ID, actor: "manager", action: "order.pickup_confirmed", entityType: "order", entityId: order.id, detailsJson: JSON.stringify({ confirmedAt }), createdAt: confirmedAt });
-    return { ...order, pickupConfirmedAt: confirmedAt, pickupConfirmedBy: "manager", version: order.version + 1, updatedAt: confirmedAt };
+    await tx.insert(auditEntries).values({ id: randomUUID(), shopId: SHOP_ID, actor: input.actor, action: "order.pickup_confirmed", entityType: "order", entityId: order.id, detailsJson: JSON.stringify({ confirmedAt }), createdAt: confirmedAt });
+    return { ...order, pickupConfirmedAt: confirmedAt, pickupConfirmedBy: input.actor, version: order.version + 1, updatedAt: confirmedAt };
   });
 }
 
@@ -487,7 +487,8 @@ export async function transitionOrder(
     expectedVersion: number;
     reason?: string;
     contactChannel?: "PHONE" | "SMS" | "EMAIL" | "OTHER";
-    actor?: "manager" | "system";
+    /** The signed-in user (email or id), or "system" for automation. */
+    actor: string;
     /** Links a system transition to the automation run, and its initiating operator, that caused it. */
     automationRun?: { id: string; trigger: "SCHEDULED" | "MANUAL"; initiatedBy?: string };
   },
@@ -511,7 +512,7 @@ export async function transitionOrder(
     const reason = input.reason?.trim() || "";
     if (legalTransition.requiresReason && reason.length < 2) throw new DomainError("VALIDATION_ERROR", "A reason is required for this transition", 422);
     const contactChannel = input.contactChannel ?? (input.status === "CONFIRMED" ? "PHONE" : undefined);
-    const actor = input.actor ?? "manager";
+    const actor = input.actor;
     if (input.status === "PICKED_UP" && current.fulfillmentMethod !== "PICKUP") throw new DomainError("INVALID_TRANSITION", "Only pickup orders can be picked up", 409);
     if (input.status === "OUT_FOR_DELIVERY" && current.fulfillmentMethod !== "DELIVERY") throw new DomainError("INVALID_TRANSITION", "Only delivery orders can be dispatched", 409);
     if (input.status === "DELIVERED" && current.fulfillmentMethod !== "DELIVERY") throw new DomainError("INVALID_TRANSITION", "Only delivery orders can be delivered", 409);
@@ -535,7 +536,7 @@ export async function transitionOrder(
         dispatchedAt: input.status === "OUT_FOR_DELIVERY" ? now : current.dispatchedAt,
         completedAt,
         pickupConfirmedAt: input.status === "PICKED_UP" ? now : current.pickupConfirmedAt,
-        pickupConfirmedBy: input.status === "PICKED_UP" ? "manager" : current.pickupConfirmedBy,
+        pickupConfirmedBy: input.status === "PICKED_UP" ? actor : current.pickupConfirmedBy,
         version: sql`${orders.version} + 1`, updatedAt: now,
       })
       .where(
