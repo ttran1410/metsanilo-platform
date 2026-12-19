@@ -554,7 +554,7 @@ describe("Better Auth baseline", () => {
     const adminSession = await signIn(admin.email, admin.password);
     const delegateSession = await signIn(delegate.email, delegate.password);
     const targetSession = await signIn(target.email, target.password);
-    const row = { id: "uncertain", userId: "review-target", shopId: "shop-main", permission: "cms.publish", granted: true, updatedAt: "2026-01-01T00:00:00.000Z" };
+    const row = { id: "uncertain", userId: "review-target", shopId: "shop-main", permission: "reviews.feature", granted: true, updatedAt: "2026-01-01T00:00:00.000Z" };
     await database.insert(userPermissions).values(row);
     await database.insert(auditEntries).values({ id: "foreign-evidence", shopId: "shop-other", actor: "admin", action: "user.created", entityType: "user", entityId: row.userId, detailsJson: JSON.stringify({ role: "MANAGER" }), createdAt: row.updatedAt });
     const { PATCH } = await import("@/app/api/admin/users/[id]/route");
@@ -583,12 +583,12 @@ describe("Better Auth baseline", () => {
     await expect(currentUser(database, new Request("http://localhost/admin", { headers: { cookie: targetSession.cookie } }))).rejects.toMatchObject({ code: "UNAUTHORIZED" });
     const again = await signIn(target.email, target.password);
     const actor = await currentUser(database, new Request("http://localhost/admin", { headers: { cookie: again.cookie } }));
-    expect(await hasUserPermission(database, actor, "cms.publish")).toBe(true);
+    expect(await hasUserPermission(database, actor, "reviews.feature")).toBe(true);
     const next = await PATCH(new Request("http://localhost/api/admin/users/review-target", {
       method: "PATCH", headers: { "content-type": "application/json", cookie: adminSession.cookie }, body: JSON.stringify({ action, role: "STAFF" }),
     }), { params: Promise.resolve({ id: row.userId }) });
     expect(next.status).toBe(200);
-    expect(await hasUserPermission(database, { ...actor, role: "STAFF" }, "cms.publish")).toBe(true);
+    expect(await hasUserPermission(database, { ...actor, role: "STAFF" }, "reviews.feature")).toBe(true);
   });
 
   it("creates a manager then demotes and reauthenticates without inherited privileges", async () => {

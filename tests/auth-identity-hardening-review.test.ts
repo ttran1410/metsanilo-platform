@@ -70,12 +70,12 @@ describe("Identity & Access Review Hardening Tests", () => {
     const timestamp = "2026-01-01T00:00:00.000Z";
     await database.insert(userPermissions).values([
       { id: "inherited", shopId: SHOP_ID, userId: user.id, permission: "shop_users.manage", granted: true, updatedAt: timestamp },
-      { id: "deliberate-default", shopId: SHOP_ID, userId: user.id, permission: "cms.publish", granted: true, updatedAt: timestamp },
+      { id: "deliberate-default", shopId: SHOP_ID, userId: user.id, permission: "reviews.feature", granted: true, updatedAt: timestamp },
       { id: "deliberate-revoke", shopId: SHOP_ID, userId: user.id, permission: "orders.read", granted: false, updatedAt: timestamp },
     ]);
     await database.insert(auditEntries).values([
       { id: "inherited-audit", shopId: SHOP_ID, actor: "admin", action, entityType: "user", entityId: user.id, detailsJson: JSON.stringify({ role: "MANAGER" }), createdAt: timestamp },
-      { id: "deliberate-audit", shopId: SHOP_ID, actor: "admin", action: "user.permission_granted", entityType: "user", entityId: user.id, detailsJson: JSON.stringify({ permission: "cms.publish" }), createdAt: timestamp },
+      { id: "deliberate-audit", shopId: SHOP_ID, actor: "admin", action: "user.permission_granted", entityType: "user", entityId: user.id, detailsJson: JSON.stringify({ permission: "reviews.feature" }), createdAt: timestamp },
       { id: "revoke-audit", shopId: SHOP_ID, actor: "admin", action: "user.permission_revoked", entityType: "user", entityId: user.id, detailsJson: JSON.stringify({ permission: "orders.read" }), createdAt: timestamp },
     ]);
     await database.run(sql`CREATE TRIGGER reject_role_audit BEFORE INSERT ON audit_entries WHEN NEW.action = 'user.role_updated' BEGIN SELECT RAISE(ABORT, 'audit unavailable'); END`);
@@ -85,7 +85,7 @@ describe("Identity & Access Review Hardening Tests", () => {
     await database.run(sql`DROP TRIGGER reject_role_audit`);
     const demoted = await updateUserProfileAndRole(database, context, { userId: user.id, role: "STAFF" });
     expect(await hasUserPermission(database, demoted, "shop_users.manage")).toBe(false);
-    expect(await hasUserPermission(database, demoted, "cms.publish")).toBe(true);
+    expect(await hasUserPermission(database, demoted, "reviews.feature")).toBe(true);
     expect(await hasUserPermission(database, demoted, "orders.read")).toBe(false);
     expect((await database.select().from(userPermissions)).map((row) => row.id).sort()).toEqual(["deliberate-default", "deliberate-revoke"]);
   });
