@@ -50,7 +50,7 @@ Metsänilo is a seasonal berry shop for one configured shop (`env().SHOP_ID`). C
 
 | Area | Path | Read permission |
 | --- | --- | --- |
-| Dashboard | `/admin` | `dashboard.read` |
+| Dashboard | `/admin` | `dashboard.read` (without it, `/admin` redirects to the first module the user can open) |
 | Orders, order detail/edit | `/admin/orders` | `orders.read` |
 | Manual order entry | `/admin/manual-orders` | `orders.create` |
 | Availability | `/admin/availability` | `availability.read` |
