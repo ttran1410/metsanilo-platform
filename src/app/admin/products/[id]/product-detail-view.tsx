@@ -9,7 +9,7 @@ import { ProductPreviewModal } from "../preview-modal";
 import { useProductMediaActionController } from "../media/use-product-media-action-controller";
 import { usePackageActionController } from "../packages/use-package-action-controller";
 import type { AdminProductMedia } from "../types/media";
-import { readAdminResponse } from "@/app/admin/shared/admin-response";
+import { adminLoadErrorMessage, adminRequest, readAdminResponse } from "@/app/admin/shared/admin-response";
 
 import type { packages, products } from "@/db/schema";
 
@@ -53,6 +53,7 @@ export function ProductDetailView({
   const [loadedAvailabilityRows, setLoadedAvailabilityRows] = useState(availabilityRows);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
+  const [loadError, setLoadError] = useState("");
   const [altEditing, setAltEditing] = useState<string | null>(null);
   const [dragging, setDragging] = useState<string | null>(null);
   const [showPackageModal, setShowPackageModal] = useState(false);
@@ -68,14 +69,14 @@ export function ProductDetailView({
     detailRequestRef.current?.abort();
     const controller = new AbortController();
     detailRequestRef.current = controller;
-    fetch(`/api/admin/products/${productId}`, { cache: "no-store", signal: controller.signal, headers: { "x-admin-request-scope": "product-detail" } })
-      .then((response) => response.ok ? response.json() : null)
-      .then((body) => { if (body?.data?.product) { setProduct(body.data); setLoadedAvailabilityRows(body.data.availabilityRows ?? []); } else setError("Product not found."); })
-      .catch((reason) => { if (!(reason instanceof DOMException && reason.name === "AbortError")) setError("Could not load product."); });
+    adminRequest(`/api/admin/products/${productId}`, { cache: "no-store", signal: controller.signal, headers: { "x-admin-request-scope": "product-detail" } }, "Could not load product.")
+      .then((loaded) => { if (loaded?.product) { setProduct(loaded); setLoadedAvailabilityRows(loaded.availabilityRows ?? []); } else setLoadError("Could not load product."); })
+      .catch((reason) => { if (!(reason instanceof DOMException && reason.name === "AbortError")) setLoadError(adminLoadErrorMessage(reason, "Product not found.", "Could not load product.")); });
     return () => controller.abort();
   }, [loadInitialFromApi, productId]);
 
   if (!initial && !productId) return <div className="card" role="status">Product not found.</div>;
+  if (loadError) return <div className="card" role="alert">{loadError}</div>;
   if (!loadedAvailabilityRows || !product?.product) return <div className="card" role="status">Loading product...</div>;
   const currentAvailabilityRows = loadedAvailabilityRows;
 

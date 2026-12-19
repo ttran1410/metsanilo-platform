@@ -52,7 +52,7 @@ Code and tests are the source of truth. These docs explain what the code does, h
   ---
   ```
 
-  `npm run verify:policy` (part of `verify:quick` and CI) fails on missing or invalid frontmatter, a `code:` path that does not exist, and broken relative links.
+  `npm run verify:policy` (part of `verify:quick` and CI) fails on missing or invalid frontmatter, a `code:` path that does not exist, and broken relative links. It also fails on admin code that reads responses with `response.ok ? response.json() : null` (see [standards](engineering/standards.md)).
 - **Describe the code as it is.** Short sections, tables, testable rules ("Money is integer cents"), file paths in backticks. No history or issue narratives; Git keeps those.
 - **Update in the same PR** as the code change, and bump `last_verified`.
 - **One home per fact.** Link instead of repeating. If two docs say the same thing, delete one copy.

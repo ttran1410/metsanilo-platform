@@ -133,6 +133,20 @@ describe("repository instruction policy", () => {
     }
   });
 
+  it("rejects admin code that turns every failed response into null (#655)", () => {
+    const directory = validRepository();
+    try {
+      mkdirSync(join(directory, "src/app/admin/orders"), { recursive: true });
+      writeFileSync(join(directory, "src/app/admin/orders/loader.tsx"), "fetch(path).then((response) => response.ok ? response.json() : null);\n");
+      writeFileSync(join(directory, "src/app/admin/orders/reader.ts"), "fetch(path).then((r) => (r.ok ? readAdminResponse(r) : null));\n");
+      expect(errors(directory)).toEqual([
+        "src/app/admin/orders/loader.tsx reads responses with `response.ok ? response.json() : null`; use adminRequest or readAdminResponse (src/app/admin/shared/admin-response.ts)",
+      ]);
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+    }
+  });
+
   it("parses code lists with comments", () => {
     const frontmatter = parseFrontmatter("---\nstatus: current # note\ncode:\n  - a.ts   # why\n  - b.ts\nlast_verified: 2026-12-19\n---\n");
     expect(frontmatter?.fields.get("status")).toBe("current");

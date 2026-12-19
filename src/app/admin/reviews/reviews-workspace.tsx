@@ -166,7 +166,7 @@ export function ReviewsWorkspace({
 
     if (!canReadVisibility) return;
     fetch("/api/admin/reviews/visibility")
-      .then((r) => (r.ok ? r.json() : null))
+      .then((r) => (r.ok ? readAdminResponse(r) : null))
       .then((body) => setMasterVisible(readReviewsVisibility(body)))
       .catch(() => {});
   }, [canReadVisibility]);
