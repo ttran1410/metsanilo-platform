@@ -8,6 +8,7 @@ import { isClosedOrderStatus } from "@/domain/order-transitions";
 import { CustomerAddressFields } from "@/app/customer-address-fields";
 import { FALLBACK_ORDER_SOURCES, getAdminOrderSources } from "../../../shared/reference-data-cache";
 import { canChangeDeliveryFee, DELIVERY_FEE_LOCKED_REASON, ITEM_PRICE_LOCKED_REASON } from "../../detail/order-detail-capabilities";
+import { readAdminResponse } from "@/app/admin/shared/admin-response";
 
 export type Product = {
   product: { id: string; nameFi: string; nameEn: string };
@@ -264,7 +265,7 @@ export function OrderEditForm({
       }),
     });
 
-    const body = await response.json();
+    const body = await readAdminResponse(response);
     setSaving(false);
     if (!response.ok) return setError(body.message ?? body.code ?? "Could not save order");
 

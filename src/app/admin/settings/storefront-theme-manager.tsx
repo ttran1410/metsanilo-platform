@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Check, ExternalLink, History, Palette, RotateCcw, Trash2 } from "lucide-react";
 import { AdminConfirmDialog, AdminNotice, AdminViewOnlyNotice } from "../presentation";
 import type { StorefrontThemeKey } from "@/domain/storefront-themes";
+import { adminRequest } from "../shared/admin-response";
 
 type ThemeVersion = {
   id: string;
@@ -104,10 +105,7 @@ export function StorefrontThemeManager({ canManageTheme }: { canManageTheme: boo
   );
 
   async function request(url: string, options?: RequestInit) {
-    const response = await fetch(url, options);
-    const body = await response.json();
-    if (!response.ok) throw new Error(body.message ?? body.code ?? "Theme request failed");
-    return body.data as ThemeState;
+    return adminRequest<ThemeState>(url, options, "Theme request failed");
   }
 
   async function load() {

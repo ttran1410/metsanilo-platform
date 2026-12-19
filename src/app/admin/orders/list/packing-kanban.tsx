@@ -5,6 +5,7 @@ import Link from "next/link";
 import { ArrowRight, CircleCheck, MapPin, PackageCheck, Play, Truck } from "lucide-react";
 import type { AdminOrder } from "../types/admin-order";
 import { AdminNotice } from "../../presentation";
+import { readAdminResponse } from "@/app/admin/shared/admin-response";
 
 function cleanLitres(ml: number) {
   return `${(ml / 1000).toLocaleString("fi-FI", { maximumFractionDigits: 1 })} L`;
@@ -35,7 +36,7 @@ export function PackingKanban({ orders, canTransition, onRefresh }: {
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ status: nextStatus, expectedVersion: order.version }),
       });
-      const body = await response.json();
+      const body = await readAdminResponse(response);
       if (!response.ok) throw new Error(body.message ?? "Could not update packing state.");
       window.dispatchEvent(new Event("metsanilo:orders-refreshed"));
       setNotice(`${order.publicReference} moved to ${nextStatus === "PICKING" ? "Packing" : "Ready"}.`);

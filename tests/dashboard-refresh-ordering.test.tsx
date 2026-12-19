@@ -95,6 +95,16 @@ describe("Dashboard refresh ordering", () => {
     expect(container.textContent).not.toContain("OLDER-DAY");
   });
 
+  it("shows a plain failure message, not the JSON parser's text, when a refresh fails with a non-JSON body", async () => {
+    await click("Refresh");
+
+    await act(async () => pending[0].resolve(new Response("Not Found", { status: 404, headers: { "content-type": "text/plain" } })));
+
+    expect(container.textContent).toContain("Dashboard unavailable");
+    expect(container.textContent).not.toContain("JSON");
+    expect(container.textContent).not.toContain("Refreshing…");
+  });
+
   it("aborts an in-flight refresh when the Dashboard unmounts", async () => {
     await click("Refresh");
 

@@ -11,6 +11,7 @@ import type { OrderDetailCapabilities } from "../detail/order-detail-capabilitie
 import { canChangeDeliveryFee, canOpenOrderDetailModal, DELIVERY_FEE_LOCKED_REASON, ITEM_PRICE_LOCKED_REASON, orderEditLabel } from "../detail/order-detail-capabilities";
 import { useOrderDeleteActionController } from "../actions/use-order-delete-action-controller";
 import { useOrderDetailActionController, type OrderDetailActionCommand } from "../actions/use-order-detail-action-controller";
+import { readAdminResponse } from "@/app/admin/shared/admin-response";
 
 import { CustomerProfilePicker } from "../../customers/customer-profile-picker";
 import type { CustomerRow } from "../../customers/types/customer-row";
@@ -119,7 +120,7 @@ export function OrderDetailView({ initial, initialNotice = "", capabilities, can
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ customerId: identityCustomer.id, expectedVersion: detail.order.version, reason: identityReason }),
       });
-      const body = await response.json();
+      const body = await readAdminResponse(response);
       if (!response.ok) {
         setMessage(body.message ?? "Could not resolve customer identity.");
         return;
@@ -168,7 +169,7 @@ export function OrderDetailView({ initial, initialNotice = "", capabilities, can
       cache: "no-store",
       headers: { pragma: "no-cache" },
     });
-    const body = await response.json();
+    const body = await readAdminResponse(response);
     if (response.ok && body.data) {
       setDetail(body.data);
       window.dispatchEvent(new Event("metsanilo:orders-refreshed"));
@@ -181,7 +182,7 @@ export function OrderDetailView({ initial, initialNotice = "", capabilities, can
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ status: next, expectedVersion: detail.order.version, reason, contactChannel: next === "CONFIRMED" ? "PHONE" : undefined }),
     });
-    const body = await response.json();
+    const body = await readAdminResponse(response);
     if (!response.ok) return setMessage(body.message ?? body.code ?? "Status update failed");
     window.dispatchEvent(new Event("metsanilo:orders-refreshed"));
     setPendingCancel(false);

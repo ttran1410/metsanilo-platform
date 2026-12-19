@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { ArrowRight, KeyRound, Laptop, LockKeyhole, Shield, Smartphone } from "lucide-react";
 import { AdminNotice } from "../presentation";
 import { formatDateTime } from "@/lib/format";
+import { readAdminResponse } from "@/app/admin/shared/admin-response";
 
 type Profile = {
   displayName: string;
@@ -55,7 +56,7 @@ export function ProfileForm({ initial }: { initial: Profile }) {
     try {
       const response = await fetch("/api/auth/session", { cache: "no-store" });
       if (response.ok) {
-        const body = await response.json();
+        const body = await readAdminResponse(response);
         setSessionStatus(body.data);
       }
     } catch {
@@ -84,7 +85,7 @@ export function ProfileForm({ initial }: { initial: Profile }) {
         }),
       });
 
-      const body = await response.json();
+      const body = await readAdminResponse(response);
       setBusy(false);
 
       if (!response.ok) {
@@ -109,7 +110,7 @@ export function ProfileForm({ initial }: { initial: Profile }) {
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ scope: "others" }),
       });
-      const body = await response.json();
+      const body = await readAdminResponse(response);
       if (!response.ok) {
         setError(body.message ?? "Could not revoke other sessions.");
       } else {

@@ -11,6 +11,7 @@ import { SettingsSectionTabs } from "./settings-section-tabs";
 import { parseSettingsUrlState, serializeSettingsUrlState } from "./url-state";
 import { getAdminOrderSources } from "../shared/reference-data-cache";
 import { loadSettingsData, type SettingsLoadErrorKey } from "./settings-loaders";
+import { adminRequest } from "../shared/admin-response";
 
 type Method = {
   id?: string;
@@ -131,22 +132,15 @@ export function OperationsSettings({ canManageSettings, canReadFulfillment, canM
     ) : null;
   }
 
-  async function request(url: string, options?: RequestInit) {
-    const response = await fetch(url, options);
-    const body = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(body.message ?? body.code ?? "Request failed");
-    return body.data;
-  }
-
   async function loadPageMedia(pageKey: "logo" | "favicon", setter: (items: MediaItem[]) => void) {
     if (!canReadMedia) return;
-    await loadSettingsData(pageKey, () => request(`/api/admin/media?pageKey=${pageKey}`), setter, setLoadErrors);
+    await loadSettingsData(pageKey, () => adminRequest(`/api/admin/media?pageKey=${pageKey}`), setter, setLoadErrors);
   }
 
   async function loadAll() {
     await Promise.all([
-      loadSettingsData("payments", () => request("/api/admin/payment-methods"), setMethods, setLoadErrors),
-      loadSettingsData("identity", () => request("/api/admin/shop-settings"), (data) => {
+      loadSettingsData("payments", () => adminRequest("/api/admin/payment-methods"), setMethods, setLoadErrors),
+      loadSettingsData("identity", () => adminRequest("/api/admin/shop-settings"), (data) => {
         setShopData(data);
         setSavedShop(data);
         setShopLoaded(true);
@@ -156,7 +150,7 @@ export function OperationsSettings({ canManageSettings, canReadFulfillment, canM
         if (!data) throw new Error("Order channels could not be loaded.");
         return data;
       }, setSources, setLoadErrors),
-      canReadFulfillment && loadSettingsData("fulfillment", () => request("/api/admin/fulfillment-locations"), setLocations, setLoadErrors),
+      canReadFulfillment && loadSettingsData("fulfillment", () => adminRequest("/api/admin/fulfillment-locations"), setLocations, setLoadErrors),
       loadPageMedia("logo", setLogoMedia),
       loadPageMedia("favicon", setFaviconMedia),
     ]);
@@ -178,7 +172,7 @@ export function OperationsSettings({ canManageSettings, canReadFulfillment, canM
     }
     const pick = (source: ShopIdentity) => Object.fromEntries(changed.map((field) => [field, source[field]]));
     try {
-      const updated: ShopIdentity = await request("/api/admin/shop-settings", {
+      const updated: ShopIdentity = await adminRequest("/api/admin/shop-settings", {
         method: "PUT",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ ...pick(nextShopData), expected: pick(savedShop) }),
@@ -203,7 +197,7 @@ export function OperationsSettings({ canManageSettings, canReadFulfillment, canM
     event.preventDefault();
     try {
       const values = new FormData(event.currentTarget);
-      const updated = await request(`/api/admin/fulfillment-locations/${location.id}`, {
+      const updated = await adminRequest(`/api/admin/fulfillment-locations/${location.id}`, {
         method: "PATCH",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
@@ -229,7 +223,7 @@ export function OperationsSettings({ canManageSettings, canReadFulfillment, canM
     event.preventDefault();
     try {
       const values = new FormData(event.currentTarget);
-      const data = await request("/api/admin/fulfillment-locations", {
+      const data = await adminRequest("/api/admin/fulfillment-locations", {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
@@ -252,7 +246,7 @@ export function OperationsSettings({ canManageSettings, canReadFulfillment, canM
 
   async function deleteLocationItem(id: string) {
     setConfirmation({ title: "Delete fulfillment location?", description: "This can affect pickup and delivery operations. Review dependencies before continuing.", confirmLabel: "Delete location", destructive: true, onConfirm: async () => {
-      try { await request(`/api/admin/fulfillment-locations/${id}`, { method: "DELETE" }); feedback("Fulfillment location deleted.", "success"); await loadAll(); }
+      try { await adminRequest(`/api/admin/fulfillment-locations/${id}`, { method: "DELETE" }); feedback("Fulfillment location deleted.", "success"); await loadAll(); }
       catch (error) { feedback(error instanceof Error ? error.message : "Could not delete location", "error"); }
     } });
   }
@@ -260,7 +254,7 @@ export function OperationsSettings({ canManageSettings, canReadFulfillment, canM
   // Save Payment Method
   async function savePaymentMethod(method: Method) {
     try {
-      const updated = await request(`/api/admin/payment-methods/${method.method}`, {
+      const updated = await adminRequest(`/api/admin/payment-methods/${method.method}`, {
         method: "PUT",
         headers: { "content-type": "application/json" },
         body: JSON.stringify(method),
@@ -274,7 +268,7 @@ export function OperationsSettings({ canManageSettings, canReadFulfillment, canM
 
   async function deletePaymentMethodItem(methodKey: string) {
     setConfirmation({ title: "Delete custom payment method?", description: `Remove '${methodKey}' from the shop configuration? Existing orders and audit history are preserved.`, confirmLabel: "Delete method", destructive: true, onConfirm: async () => {
-      try { await request(`/api/admin/payment-methods/${methodKey}`, { method: "DELETE" }); feedback("Payment method deleted.", "success"); await loadAll(); }
+      try { await adminRequest(`/api/admin/payment-methods/${methodKey}`, { method: "DELETE" }); feedback("Payment method deleted.", "success"); await loadAll(); }
       catch (error) { feedback(error instanceof Error ? error.message : "Could not delete payment method", "error"); }
     } });
   }
@@ -284,7 +278,7 @@ export function OperationsSettings({ canManageSettings, canReadFulfillment, canM
     event.preventDefault();
     try {
       const values = new FormData(event.currentTarget);
-      const data = await request(`/api/admin/order-sources/${source.id}`, {
+      const data = await adminRequest(`/api/admin/order-sources/${source.id}`, {
         method: "PATCH",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
@@ -306,7 +300,7 @@ export function OperationsSettings({ canManageSettings, canReadFulfillment, canM
     event.preventDefault();
     try {
       const values = new FormData(event.currentTarget);
-      const data = await request("/api/admin/order-sources", {
+      const data = await adminRequest("/api/admin/order-sources", {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
@@ -326,7 +320,7 @@ export function OperationsSettings({ canManageSettings, canReadFulfillment, canM
 
   async function deleteOrderSourceItem(id: string) {
     setConfirmation({ title: "Delete intake channel?", description: "New orders will no longer be able to use this channel. Existing orders are not changed.", confirmLabel: "Delete channel", destructive: true, onConfirm: async () => {
-      try { await request(`/api/admin/order-sources/${id}`, { method: "DELETE" }); feedback("Order intake channel deleted.", "success"); await loadAll(); }
+      try { await adminRequest(`/api/admin/order-sources/${id}`, { method: "DELETE" }); feedback("Order intake channel deleted.", "success"); await loadAll(); }
       catch (error) { feedback(error instanceof Error ? error.message : "Could not delete channel", "error"); }
     } });
   }
@@ -341,7 +335,7 @@ export function OperationsSettings({ canManageSettings, canReadFulfillment, canM
       formData.append("altFi", altFi || "Kuva");
       formData.append("altEn", altEn || "Image");
 
-      await request("/api/admin/media", {
+      await adminRequest("/api/admin/media", {
         method: "POST",
         body: formData,
       });
@@ -357,7 +351,7 @@ export function OperationsSettings({ canManageSettings, canReadFulfillment, canM
 
   async function deleteMediaAttachmentItem(attachmentId: string, pageKey: string) {
     try {
-      await request(`/api/admin/media?attachmentId=${attachmentId}`, { method: "DELETE" });
+      await adminRequest(`/api/admin/media?attachmentId=${attachmentId}`, { method: "DELETE" });
       feedback(`Media asset deleted for ${pageKey}.`, "success");
       await loadAll();
     } catch (error) {

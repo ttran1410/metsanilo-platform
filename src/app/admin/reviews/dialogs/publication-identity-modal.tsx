@@ -3,6 +3,7 @@
 import { useState, type FormEvent } from "react";
 import type { ReviewItem } from "./edit-review-modal";
 import { useAdminDialogFocus } from "../../presentation";
+import { readAdminResponse } from "@/app/admin/shared/admin-response";
 
 export function PublicationIdentityModal({
   review,
@@ -45,7 +46,7 @@ export function PublicationIdentityModal({
           consentNote: consentNote.trim(),
         }),
       });
-      const body = await response.json();
+      const body = await readAdminResponse(response);
       if (!response.ok) throw new Error(body.message || "Failed to update publication identity");
       onSaved(body.data);
     } catch (caught) {

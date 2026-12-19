@@ -17,6 +17,7 @@ import {
   type NotificationItem,
 } from "./notifications-query";
 import { createNotificationReadStateGate, hasNotificationReadStateTransition, mutateNotificationReadState } from "./notifications-read-state";
+import { readAdminResponse } from "@/app/admin/shared/admin-response";
 
 function labelCategory(value: string) {
   return value.toLowerCase().replaceAll("_", " ").replace(/^./, (letter) => letter.toUpperCase());
@@ -245,7 +246,7 @@ export function NotificationsWorkspace({
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ action: "mark-filtered-read", filters }),
       });
-      const body = await response.json();
+      const body = await readAdminResponse(response);
       if (!response.ok) throw new Error(body.message ?? body.code ?? "Could not update the filtered notifications");
       setTone("success");
       setMessage(`${body.data.count} notification${body.data.count === 1 ? "" : "s"} marked read.`);

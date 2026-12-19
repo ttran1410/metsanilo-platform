@@ -2,6 +2,7 @@
 
 import { useCallback, type Dispatch, type SetStateAction } from "react";
 import type { AdminOrder } from "../types/admin-order";
+import { readAdminResponse } from "@/app/admin/shared/admin-response";
 
 export type BatchAction = "archive" | "unarchive" | "delete";
 export type BatchOutcome = { id: string; status: "succeeded" | "already_done" | "skipped" | "failed" | "not_processed"; reason?: string };
@@ -43,7 +44,7 @@ export function useOrderBulkActionController({ selected, pendingDelete, onSelect
     onDeletingChange(true);
     try {
       const response = await fetch("/api/admin/orders/batch-delete", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ids: pendingDelete.deletable.map((order) => order.id) }) });
-      const body = await response.json();
+      const body = await readAdminResponse(response);
       if (!response.ok) throw new Error(body.message ?? "Batch delete failed.");
       const outcomes = parseOutcomes(body.data);
       const completed = completedIds(outcomes);
@@ -67,7 +68,7 @@ export function useOrderBulkActionController({ selected, pendingDelete, onSelect
     onArchivingChange(true);
     try {
       const response = await fetch("/api/admin/orders/batch-archive", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ids: selected, action }) });
-      const body = await response.json();
+      const body = await readAdminResponse(response);
       if (!response.ok) throw new Error(body.message ?? "Batch archive operation failed.");
       const outcomes = parseOutcomes(body.data);
       const completed = completedIds(outcomes);

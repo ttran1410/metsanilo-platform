@@ -13,6 +13,7 @@ import { EditReviewModal } from "./dialogs/edit-review-modal";
 import { PublicationIdentityModal } from "./dialogs/publication-identity-modal";
 import { parseReviewsUrlState, serializeReviewsUrlState, type ReviewTab } from "./url-state";
 import { FALLBACK_ORDER_SOURCES, getAdminOrderSources } from "../shared/reference-data-cache";
+import { readAdminResponse } from "@/app/admin/shared/admin-response";
 
 type Review = {
   id: string;
@@ -120,7 +121,7 @@ export function ReviewsWorkspace({
     if (activeTab === "featured") { params.set("status", "APPROVED"); params.set("featured", "true"); }
     void fetch(`/api/admin/reviews?${params.toString()}`, { cache: "no-store", signal: controller.signal, headers: { "x-admin-request-scope": "reviews-list" } })
       .then(async (response) => {
-        const body = await response.json();
+        const body = await readAdminResponse(response);
         if (!response.ok) throw new Error(body.message ?? "Reviews unavailable");
         if (!controller.signal.aborted) { setRows(body.data.items ?? []); setServerTotal(body.data.total ?? 0); setSummary(body.data.summary ?? null); }
       })

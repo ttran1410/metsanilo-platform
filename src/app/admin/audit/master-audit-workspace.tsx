@@ -34,6 +34,7 @@ import { AdminRowActionMenu, IconCopy, IconEye, IconLink } from "../ui/admin-row
 import { DiffInspectorDrawer } from "./diff-inspector-drawer";
 import { canOpenAdminHref, type AdminModuleAccess } from "../shared/admin-links";
 import { parseAuditUrlState, serializeAuditUrlState } from "./url-state";
+import { readAdminResponse } from "@/app/admin/shared/admin-response";
 
 function ActionTypeIcon({ name }: { name: string }) {
   const props = { className: "w-3.5 h-3.5 stroke-[1.8] shrink-0" };
@@ -139,7 +140,7 @@ export function MasterAuditWorkspace({
       });
 
       const response = await fetch(`/api/admin/audit?${params.toString()}`, { cache: "no-store", headers: { "x-admin-request-scope": "audit-list" }, signal: request.signal });
-      const body = await response.json();
+      const body = await readAdminResponse(response);
       if (latestRequest.current !== request) return;
 
       if (!response.ok) {
