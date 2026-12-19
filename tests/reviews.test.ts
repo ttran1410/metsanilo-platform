@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { createDatabaseConnection, resetDatabaseForTests, type Database } from "@/db/client";
 import { migrate } from "drizzle-orm/libsql/migrator";
 import { eq, sql } from "drizzle-orm";
-import { auditEntries, customers, orderCustomerIdentityReviews, orders, packages, products, reviews, shops, userPermissions } from "@/db/schema";
+import { auditEntries, customerIdentityKeys, customers, orderCustomerIdentityReviews, orders, packages, products, reviews, shops, userPermissions } from "@/db/schema";
 import { resetEnvForTests } from "@/lib/env";
 import {
   confirmManualReview,
@@ -374,26 +374,144 @@ describe("Review Engine & Social Proof Trust System", () => {
     expect(page2.items.length).toBe(5);
   });
 
-  it("auto-creates a CRM customer profile when public review contact is a new mobile or email", async () => {
-    const rev = await createPublicReview(database, {
-      displayName: "Matti Meikäläinen",
-      rating: 5,
-      originalText: "Huippulaatuista mansikkaa! Suosittelen kaikille.",
-      contact: "+358409998877",
-      crmConsent: true,
-      publicationAcknowledgement: true,
-      locale: "fi",
+  async function seedIdentityFixtures() {
+    const timestamp = new Date().toISOString();
+    await database.insert(products).values({ id: "prod-i", shopId: "shop-main", code: "HILLA", slug: "hilla", nameFi: "Hilla", nameEn: "Cloudberry", availableFrom: "2026-01-01", availableThrough: "2026-12-31", active: true });
+    await database.insert(packages).values({ id: "pkg-i", shopId: "shop-main", productId: "prod-i", labelFi: "2L", labelEn: "2L", volumeMl: 2000, priceCents: 4000 });
+    await database.insert(customers).values([
+      { id: "cust-buyer", shopId: "shop-main", name: "Buyer", mobile: "+358403333333", createdAt: timestamp, updatedAt: timestamp },
+      { id: "cust-profile-only", shopId: "shop-main", name: "Maija Profiili", email: "profile@test.fi", facebookProfile: "https://www.facebook.com/profile.php?id=100012345", createdAt: timestamp, updatedAt: timestamp },
+      { id: "cust-weak-fb", shopId: "shop-main", name: "Weak Facebook", facebookProfile: "facebook.com/maija.marja", createdAt: timestamp, updatedAt: timestamp },
+      { id: "cust-dup-1", shopId: "shop-main", name: "Duplicate One", mobile: "+358404444444", createdAt: timestamp, updatedAt: timestamp },
+      { id: "cust-dup-2", shopId: "shop-main", name: "Duplicate Two", mobile: "+358404444444", createdAt: timestamp, updatedAt: timestamp },
+      { id: "cust-gone", shopId: "shop-main", name: "Anonymized customer", mobile: "ANONYMIZED-cust-gon", createdAt: timestamp, updatedAt: timestamp },
+    ]);
+    const order = (id: string, customerId: string | null, contact: { mobile?: string; email?: string; facebookProfile?: string }) => ({
+      id, shopId: "shop-main", publicReference: `R-${id}`, idempotencyKey: `idem-${id}`, customerId, productId: "prod-i", packageId: "pkg-i",
+      productNameFi: "Hilla", productNameEn: "Cloudberry", packageLabelFi: "2L", packageLabelEn: "2L", quantity: 1, volumeMl: 2000,
+      itemSubtotalCents: 4000, fulfillmentDate: "2026-08-23", fulfillmentMethod: "PICKUP" as const, customerName: "Snapshot", mobile: contact.mobile ?? "+358409999999",
+      email: contact.email ?? null, facebookProfile: contact.facebookProfile ?? null, locale: "fi" as const, status: "PICKED_UP" as const, createdAt: timestamp, updatedAt: timestamp,
     });
+    await database.insert(orders).values([
+      // Two orders by the same buyer: a contact match must not pick either one.
+      order("ord-buyer-1", "cust-buyer", { mobile: "+358403333333" }),
+      order("ord-buyer-2", "cust-buyer", { mobile: "+358403333333" }),
+      order("ord-unique", "cust-buyer", { email: "Unique.Order@Test.fi" }),
+      // The anonymized customer's order snapshot keeps the old contact (ADR-0019).
+      order("ord-gone", "cust-gone", { mobile: "+358405555555" }),
+      // A live order sharing that phone is the only order the phone may match.
+      order("ord-live", null, { mobile: "+358405555555" }),
+      order("ord-fb", null, { facebookProfile: "https://www.facebook.com/profile.php?id=100099" }),
+      order("ord-fb-other", null, { facebookProfile: "facebook.com/profile.php?id=100098" }),
+    ]);
+  }
 
-    expect(rev.verifiedBuyer).toBe(true);
-    expect(rev.verificationType).toBe("HISTORICAL_MATCH");
+  const submitPublic = (contact: string, extra: { crmConsent?: boolean; displayName?: string } = {}) => createPublicReview(database, {
+    displayName: extra.displayName ?? "Reviewer",
+    rating: 5,
+    originalText: "Hyvää marjaa ja ystävällistä palvelua.",
+    publicationAcknowledgement: true,
+    contact,
+    crmConsent: extra.crmConsent,
+    locale: "fi",
+  });
+  const storedReview = (id: string) => database.query.reviews.findFirst({ where: eq(reviews.id, id) });
+  const customerCount = async () => (await database.select().from(customers)).length;
 
-    const cust = await database.query.customers.findFirst({
-      where: eq(customers.mobile, "+358409998877"),
+  it("creates a CRM profile for a new public reviewer through the shared identity rules without verifying a purchase", async () => {
+    const first = await submitPublic("+358409998877", { crmConsent: true, displayName: "Matti Meikäläinen" });
+    const created = await database.query.customers.findFirst({ where: eq(customers.mobile, "+358409998877") });
+    expect(created).toMatchObject({ name: "Matti Meikäläinen", marketingConsentStatus: "NOT_CONSENTED" });
+    expect(first).toMatchObject({ verifiedBuyer: false, verificationType: "UNVERIFIED" });
+    expect(await storedReview(first.id)).toMatchObject({ customerId: created!.id, orderId: null, verifiedBuyer: false });
+    expect(await database.select().from(customerIdentityKeys).where(eq(customerIdentityKeys.customerId, created!.id))).toHaveLength(1);
+
+    // The same phone in another format reuses the profile, and the profile alone still proves no purchase.
+    const second = await submitPublic("040 999 8877", { crmConsent: true });
+    expect(await storedReview(second.id)).toMatchObject({ customerId: created!.id, verifiedBuyer: false, verificationType: "UNVERIFIED" });
+    expect(await database.select().from(customers).where(eq(customers.mobile, "+358409998877"))).toHaveLength(1);
+  });
+
+  it("matches public reviewers only by strong identifiers and resolves orders only when unambiguous", async () => {
+    await seedIdentityFixtures();
+    const before = await customerCount();
+
+    // Names and weak Facebook values never match or create a profile.
+    for (const contact of ["Maija Profiili", "facebook.com/maija.marja", "@maija.marja"]) {
+      const review = await submitPublic(contact, { crmConsent: true });
+      expect(await storedReview(review.id)).toMatchObject({ customerId: null, orderId: null, verifiedBuyer: false });
+    }
+    // Conflicting profiles stay unlinked for staff instead of picking one or creating another.
+    const conflict = await submitPublic("0404444444", { crmConsent: true });
+    expect(await storedReview(conflict.id)).toMatchObject({ customerId: null, orderId: null, verifiedBuyer: false });
+    expect(await customerCount()).toBe(before);
+
+    // A numeric Facebook ID or email identifies the profile; without an order it is not a verified buyer.
+    for (const contact of ["facebook.com/profile.php?id=100012345", "PROFILE@test.fi"]) {
+      const review = await submitPublic(contact);
+      expect(await storedReview(review.id)).toMatchObject({ customerId: "cust-profile-only", verifiedBuyer: false, verificationType: "UNVERIFIED" });
+    }
+
+    // Several orders for one phone: no order is chosen, but the buyer's profile and history verify the review.
+    const several = await submitPublic("0403333333");
+    expect(await storedReview(several.id)).toMatchObject({ orderId: null, customerId: "cust-buyer", verifiedBuyer: true, verificationType: "HISTORICAL_MATCH" });
+    // A contact matching exactly one order, or an exact reference, links that order.
+    const unique = await submitPublic("unique.order@test.fi");
+    expect(await storedReview(unique.id)).toMatchObject({ orderId: "ord-unique", customerId: "cust-buyer", fulfillmentDate: "2026-08-23", verificationType: "DIGITAL_ORDER" });
+    const facebook = await submitPublic("https://m.facebook.com/profile.php?id=100099");
+    expect(await storedReview(facebook.id)).toMatchObject({ orderId: "ord-fb", verificationType: "DIGITAL_ORDER" });
+    const reference = await submitPublic("#R-ord-buyer-2");
+    expect(await storedReview(reference.id)).toMatchObject({ orderId: "ord-buyer-2", customerId: "cust-buyer", verificationType: "DIGITAL_ORDER" });
+  });
+
+  it("never reconnects a new public review to an anonymized profile through its old order data", async () => {
+    await seedIdentityFixtures();
+
+    const byReference = await submitPublic("R-ord-gone", { crmConsent: true });
+    expect(await storedReview(byReference.id)).toMatchObject({ customerId: null, orderId: null, verifiedBuyer: false });
+
+    // The old snapshot phone never counts as a match: the live order is the unique match, not an ambiguous one.
+    const byPhone = await submitPublic("+358405555555", { crmConsent: true });
+    expect(await storedReview(byPhone.id)).toMatchObject({ customerId: null, orderId: "ord-live", verificationType: "DIGITAL_ORDER" });
+    expect(await database.query.customers.findFirst({ where: eq(customers.id, "cust-gone") })).toMatchObject({ mobile: "ANONYMIZED-cust-gon", email: null });
+  });
+
+  it("creates one CRM profile for concurrent public reviews from the same new reviewer", async () => {
+    const results = await Promise.all([
+      submitPublic("same.person@test.fi", { crmConsent: true }),
+      submitPublic(" Same.Person@test.fi ", { crmConsent: true }),
+      submitPublic("same.person@test.fi", { crmConsent: true }),
+    ]);
+    const profiles = await database.select().from(customers).where(eq(customers.email, "same.person@test.fi"));
+    expect(profiles).toHaveLength(1);
+    for (const result of results) expect(await storedReview(result.id)).toMatchObject({ customerId: profiles[0].id, verifiedBuyer: false });
+  });
+
+  it("requires staff to choose among several contact-matched orders and applies identity rules to manual reviews", async () => {
+    await seedIdentityFixtures();
+    const manual = (orderId: string) => createManualReview(database, {
+      displayName: "Imported", rating: 5, originalText: "Tuotu arvostelu puhelimesta.", orderId, acknowledgementSource: "PHONE", actor: "staff@test.fi",
     });
+    const reviewCount = async () => (await database.select().from(reviews)).length;
 
-    expect(cust).toBeDefined();
-    expect(cust?.name).toBe("Matti Meikäläinen");
+    await expect(manual("0403333333")).rejects.toMatchObject({ code: "REVIEW_ORDER_AMBIGUOUS", status: 409 });
+    await expect(manual("0404444444")).rejects.toMatchObject({ code: "CUSTOMER_IDENTITY_AMBIGUOUS" });
+    for (const term of ["Maija Profiili", "facebook.com/maija.marja", "R-ord-gone"]) {
+      await expect(manual(term)).rejects.toMatchObject({ code: "NOT_FOUND" });
+    }
+    expect(await reviewCount()).toBe(0);
+
+    expect(await manual("R-ord-buyer-1")).toMatchObject({ orderId: "ord-buyer-1", customerId: "cust-buyer", verificationType: "DIGITAL_ORDER" });
+    expect(await manual("UNIQUE.ORDER@test.fi")).toMatchObject({ orderId: "ord-unique", verificationType: "DIGITAL_ORDER" });
+    expect(await manual("+358405555555")).toMatchObject({ orderId: "ord-live", customerId: null });
+    expect(await manual("profile@test.fi")).toMatchObject({ orderId: null, customerId: "cust-profile-only", verifiedBuyer: false, verificationType: "UNVERIFIED" });
+    const audit = await database.query.auditEntries.findFirst({ where: eq(auditEntries.action, "review.manual_created"), orderBy: (entries, { desc }) => desc(entries.createdAt) });
+    expect(audit?.detailsJson).not.toContain("profile@test.fi");
+
+    await database.insert(reviews).values({ id: "rev-ambiguous", shopId: "shop-main", displayName: "E.", rating: 4, originalText: "Hyvää marjaa", status: "PENDING", createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() });
+    await expect(updateFullReview(database, { id: "rev-ambiguous", orderId: "+358403333333", actor: "admin@test.fi" }))
+      .rejects.toMatchObject({ code: "REVIEW_ORDER_AMBIGUOUS" });
+    expect(await storedReview("rev-ambiguous")).toMatchObject({ orderId: null, customerId: null });
   });
 
   it("keeps anonymous publication separate from verification and CRM consent", async () => {

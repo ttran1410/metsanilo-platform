@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { createAdminExternalOrder } from "@/domain/admin-order-operations-actions";
 import { fromZodError } from "@/domain/errors";
+import { EXTERNAL_IDEMPOTENCY_KEY_MIN_LENGTH, IDEMPOTENCY_KEY_MAX_LENGTH } from "@/domain/order-input";
 import { assertAdminPermission, executeAdminRoute, parseJson } from "../../module";
 
 export const runtime = "nodejs";
@@ -25,7 +26,7 @@ const command = z.object({
   status: z.enum(["NEW", "CONFIRMED"]),
   source: z.enum(["PHONE", "SMS", "WHATSAPP", "FACEBOOK", "WEBSITE", "OTHER"]),
   deliveryFeeCents: z.number().int().nonnegative().optional(),
-  idempotencyKey: z.string().trim().min(1).max(64),
+  idempotencyKey: z.string().trim().min(EXTERNAL_IDEMPOTENCY_KEY_MIN_LENGTH).max(IDEMPOTENCY_KEY_MAX_LENGTH),
 });
 
 export async function POST(request: Request) {

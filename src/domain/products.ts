@@ -164,14 +164,12 @@ export async function synchronizeProductAvailabilityWindow(
   )).limit(1);
   if (conflictingAvailability.length) throw new DomainError("PRODUCT_WINDOW_CONFLICT", "Availability window would exclude reserved harvest capacity", 409, { availabilityId: conflictingAvailability[0].id });
 
-  // Only reopen rows explicitly closed by a previous product-window contraction.
-  // Staff closures must remain closed when the product window is expanded.
+  // Only reopen rows a previous product-window contraction closed, identified by the
+  // persisted marker, never by reason text: staff may type the same reason (#492).
   const availabilityToReopen = await transaction.select({ id: availability.id }).from(availability).where(and(
     eq(availability.productId, productId),
     eq(availability.shopId, shopId),
-    eq(availability.acceptsOrders, false),
-    eq(availability.manualSoldOut, true),
-    eq(availability.manualSoldOutReason, "Outside product availability window"),
+    eq(availability.closedByProductWindow, true),
     gte(availability.businessDate, availableFrom),
     lte(availability.businessDate, availableThrough),
   ));
@@ -180,6 +178,7 @@ export async function synchronizeProductAvailabilityWindow(
     acceptsOrders: false,
     manualSoldOut: true,
     manualSoldOutReason: "Outside product availability window",
+    closedByProductWindow: true,
     version: sql`${availability.version} + 1`,
     updatedAt: now,
   }).where(and(
@@ -203,14 +202,13 @@ export async function synchronizeProductAvailabilityWindow(
       acceptsOrders: true,
       manualSoldOut: false,
       manualSoldOutReason: null,
+      closedByProductWindow: false,
       version: sql`${availability.version} + 1`,
       updatedAt: now,
     }).where(and(
       eq(availability.productId, productId),
       eq(availability.shopId, shopId),
-      eq(availability.acceptsOrders, false),
-      eq(availability.manualSoldOut, true),
-      eq(availability.manualSoldOutReason, "Outside product availability window"),
+      eq(availability.closedByProductWindow, true),
       gte(availability.businessDate, availableFrom),
       lte(availability.businessDate, availableThrough),
     ));

@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createClient } from "@libsql/client";
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/libsql";
 import { migrate } from "drizzle-orm/libsql/migrator";
 import { createDatabaseConnection, resetDatabaseForTests, type Database } from "@/db/client";
@@ -79,10 +79,10 @@ beforeEach(async () => {
     { id: otherActorId, shopId: "shop-main", displayName: "Other staff", role: "STAFF", createdAt: new Date().toISOString() },
   ]);
   await database.insert(notifications).values([
-    { id: "read-newer", shopId: "shop-main", eventKey: "read-newer", category: "NEW_ORDER", title: "New reservation", body: "A newer event", readAt: "2026-08-23T10:30:00.000Z", createdAt: "2026-08-23T10:00:00.000Z" },
-    { id: "unread-overdue", shopId: "shop-main", eventKey: "unread-overdue", category: "NEW_ORDER_OVERDUE", title: "Reservation overdue", body: "Needs attention", readAt: null, createdAt: "2026-08-23T09:00:00.000Z" },
-    { id: "unread-review", shopId: "shop-main", eventKey: "unread-review", category: "READY_REVIEW", title: "Review ready", body: "Customer feedback is ready", readAt: null, createdAt: "2026-08-23T08:00:00.000Z" },
-    { id: "other-shop", shopId: "shop-other", eventKey: "other-shop", category: "NEW_ORDER", title: "Private event", body: "Must stay isolated", readAt: null, createdAt: "2026-08-23T11:00:00.000Z" },
+    { id: "read-newer", shopId: "shop-main", eventKey: "read-newer", category: "NEW_ORDER", title: "New reservation", body: "A newer event", createdAt: "2026-08-23T10:00:00.000Z" },
+    { id: "unread-overdue", shopId: "shop-main", eventKey: "unread-overdue", category: "NEW_ORDER_OVERDUE", title: "Reservation overdue", body: "Needs attention", createdAt: "2026-08-23T09:00:00.000Z" },
+    { id: "unread-review", shopId: "shop-main", eventKey: "unread-review", category: "READY_REVIEW", title: "Review ready", body: "Customer feedback is ready", createdAt: "2026-08-23T08:00:00.000Z" },
+    { id: "other-shop", shopId: "shop-other", eventKey: "other-shop", category: "NEW_ORDER", title: "Private event", body: "Must stay isolated", createdAt: "2026-08-23T11:00:00.000Z" },
   ]);
 });
 
@@ -108,13 +108,14 @@ describe("notification inbox domain", () => {
         ),
       });
       expect(Boolean(personalRead?.readAt)).toBe(read);
-      expect((await database.query.notifications.findFirst({ where: eq(notifications.id, "unread-review") }))?.readAt).toBeNull();
     }
     const events = await database.select().from(auditEntries);
     expect(events.map((event) => event.action)).toEqual(expect.arrayContaining(["notification.marked_read", "notification.marked_unread"]));
   });
 
   it("keeps shop isolation and does not apply legacy shared reads to personal state", async () => {
+    // The legacy shared column is no longer declared in the schema but still exists until it is dropped (#514).
+    await database.run(sql`UPDATE notifications SET read_at = '2026-08-23T10:30:00.000Z' WHERE id = 'read-newer'`);
     const result = await listNotifications(database, { state: "ALL" });
 
     expect(result.items.map((item) => item.id)).toEqual(["read-newer", "unread-overdue", "unread-review"]);
@@ -122,7 +123,6 @@ describe("notification inbox domain", () => {
     expect(result.unreadCount).toBe(3);
     expect(result.total).toBe(3);
     expect(result.items.some((item) => item.id === "other-shop")).toBe(false);
-    expect((await database.query.notifications.findFirst({ where: eq(notifications.id, "read-newer") }))?.readAt).toBe("2026-08-23T10:30:00.000Z");
   });
 
   it("only exposes order links for existing same-shop orders and preserves dangling notification history", async () => {
@@ -154,8 +154,10 @@ describe("notification inbox domain", () => {
       { id: "valid-order-notification", shopId: "shop-main", eventKey: "valid-order-notification", category: "NEW_ORDER", title: "Valid order", body: "Order exists", orderId: "order-valid", createdAt: "2026-08-23T12:00:00.000Z" },
       { id: "dangling-order-notification", shopId: "shop-main", eventKey: "dangling-order-notification", category: "NEW_ORDER", title: "Deleted order", body: "Order is unavailable", orderId: "order-missing", createdAt: "2026-08-23T12:01:00.000Z" },
       { id: "other-shop-order-notification", shopId: "shop-main", eventKey: "other-shop-order-notification", category: "NEW_ORDER", title: "Other shop order", body: "Must not resolve cross-shop", orderId: "order-other-shop", createdAt: "2026-08-23T12:02:00.000Z" },
-      { id: "read-dangling-order-notification", shopId: "shop-main", eventKey: "read-dangling-order-notification", category: "NEW_ORDER", title: "Deleted read order", body: "Read order is unavailable", orderId: "read-order-missing", readAt: "2026-08-23T12:03:00.000Z", createdAt: "2026-08-23T12:03:00.000Z" },
+      { id: "read-dangling-order-notification", shopId: "shop-main", eventKey: "read-dangling-order-notification", category: "NEW_ORDER", title: "Deleted read order", body: "Read order is unavailable", orderId: "read-order-missing", createdAt: "2026-08-23T12:03:00.000Z" },
     ]);
+
+    await database.run(sql`UPDATE notifications SET read_at = '2026-08-23T12:03:00.000Z' WHERE id = 'read-dangling-order-notification'`);
 
     const history = await listNotifications(database, { state: "ALL" }, { canReadOrders: true });
     const historyById = new Map(history.items.map((item) => [item.id, item]));
@@ -208,11 +210,7 @@ describe("notification inbox domain", () => {
     });
 
     const marked = await markFilteredNotificationsRead(database, { state: "ALL", category: "NEW_ORDER" }, "manager@example.fi", true);
-    const validRow = await database.query.notifications.findFirst({ where: eq(notifications.id, "valid-order-notification") });
-    const danglingRow = await database.query.notifications.findFirst({ where: eq(notifications.id, "dangling-order-notification") });
     expect(marked.count).toBe(2);
-    expect(validRow?.readAt).toBeNull();
-    expect(danglingRow?.readAt).toBeNull();
     expect(await database.query.notificationReads.findFirst({ where: and(eq(notificationReads.notificationId, "valid-order-notification"), eq(notificationReads.userId, testActorId)) })).toBeDefined();
     expect(await database.query.notificationReads.findFirst({ where: and(eq(notificationReads.notificationId, "read-newer"), eq(notificationReads.userId, testActorId)) })).toBeDefined();
     await expect(markNotificationReadState(database, "dangling-order-notification", true, "manager@example.fi", true)).rejects.toMatchObject({
@@ -281,7 +279,6 @@ describe("notification inbox domain", () => {
       category,
       title: query,
       body: "Boundary filter target",
-      readAt: null,
       createdAt: "2026-08-24T12:00:00.000Z",
     });
 
@@ -324,7 +321,6 @@ describe("notification inbox domain", () => {
       category,
       title: query,
       body: "API boundary filter target",
-      readAt: null,
       createdAt: "2026-08-24T12:00:00.000Z",
     });
     const listUrl = new URL("http://localhost/api/admin/notifications");
@@ -348,7 +344,6 @@ describe("notification inbox domain", () => {
     expect(markResponse.status).toBe(200);
     expect((await markResponse.json()).data).toEqual({ count: 1 });
 
-    await database.update(notifications).set({ readAt: null }).where(eq(notifications.id, "api-filter-boundary"));
     const auditsBefore = await database.select().from(auditEntries);
     const overLimitGetCases = [
       { params: { q: `${query}x` }, field: "query" },
@@ -388,7 +383,6 @@ describe("notification inbox domain", () => {
         correlationId: expect.any(String),
       });
     }
-    expect((await database.query.notifications.findFirst({ where: eq(notifications.id, "api-filter-boundary") }))?.readAt).toBeNull();
     expect(await database.select().from(auditEntries)).toEqual(auditsBefore);
   });
 
@@ -428,9 +422,7 @@ describe("notification inbox domain", () => {
     const markedRead = await markNotificationReadState(database, "unread-review", true, "manager@example.fi");
     const markedUnread = await markNotificationReadState(database, "unread-review", false, "manager@example.fi");
 
-    const row = await database.query.notifications.findFirst({ where: eq(notifications.id, "unread-review") });
     const events = await database.select().from(auditEntries);
-    expect(row?.readAt).toBeNull();
     expect(markedRead.readAt).not.toBeNull();
     expect(markedUnread.readAt).toBeNull();
     expect(events.map((event) => event.action)).toEqual(expect.arrayContaining(["notification.marked_read", "notification.marked_unread"]));
@@ -451,14 +443,16 @@ describe("notification inbox domain", () => {
     expect(secondInbox.items.map((item) => item.id)).toContain("unread-review");
     expect(secondInbox.unreadCount).toBe(3);
 
+    await markNotificationReadStateForActor(database, "unread-review", true, "second@example.fi", otherActorId);
     await markNotificationReadStateForActor(database, "unread-review", false, "first@example.fi", testActorId);
     expect((await queryNotifications(database, { state: "UNREAD" }, { actorId: testActorId })).items.map((item) => item.id)).toContain("unread-review");
-    expect((await database.query.notifications.findFirst({ where: eq(notifications.id, "unread-review") }))?.readAt).toBeNull();
+    expect((await queryNotifications(database, { state: "UNREAD" }, { actorId: otherActorId })).items.map((item) => item.id)).not.toContain("unread-review");
+    expect((await database.select().from(notificationReads).where(eq(notificationReads.notificationId, "unread-review"))).map((row) => row.userId)).toEqual([otherActorId]);
 
     const bulk = await markFilteredNotificationsReadForActor(database, { state: "ALL" }, "first@example.fi", testActorId);
     expect(bulk.count).toBe(3);
     expect((await queryNotifications(database, { state: "UNREAD" }, { actorId: testActorId })).unreadCount).toBe(0);
-    expect((await queryNotifications(database, { state: "UNREAD" }, { actorId: otherActorId })).unreadCount).toBe(3);
+    expect((await queryNotifications(database, { state: "UNREAD" }, { actorId: otherActorId })).unreadCount).toBe(2);
   });
 
   it("treats repeated read-state mutations as no-ops without rewriting readAt or auditing", async () => {
@@ -521,8 +515,6 @@ describe("notification inbox domain", () => {
         status: 409,
       });
       expect(injectedConcurrentChange).toBe(true);
-      const row = await database.query.notifications.findFirst({ where: eq(notifications.id, "unread-review") });
-      expect(row?.readAt).toBeNull();
       expect(await database.query.notificationReads.findFirst({ where: eq(notificationReads.notificationId, "unread-review") })).toBeUndefined();
       expect(await database.select().from(auditEntries)).toEqual(auditsBefore);
     } finally {
@@ -592,8 +584,6 @@ describe("notification inbox domain", () => {
       const second = await markNotificationReadState(retryConnection, "unread-review", false, "second@example.fi");
       expect(second.readAt).toBeNull();
 
-      const row = await database.query.notifications.findFirst({ where: eq(notifications.id, "unread-review") });
-      expect(row?.readAt).toBeNull();
       const events = await database.select().from(auditEntries);
       const readEvent = events.find((event) => event.action === "notification.marked_read");
       const unreadEvent = events.find((event) => event.action === "notification.marked_unread");
@@ -667,8 +657,6 @@ describe("notification inbox domain", () => {
       status: 404,
     });
 
-    const foreign = await database.query.notifications.findFirst({ where: eq(notifications.id, "other-shop") });
-    expect(foreign?.readAt).toBeNull();
     expect(await database.query.notificationReads.findFirst({ where: eq(notificationReads.notificationId, "other-shop") })).toBeUndefined();
     expect(await database.select().from(auditEntries)).toEqual(auditsBefore);
 
@@ -683,18 +671,16 @@ describe("notification inbox domain", () => {
     );
     expect(response.status).toBe(404);
     expect(await response.json()).toMatchObject({ code: "NOT_FOUND" });
-    expect((await database.query.notifications.findFirst({ where: eq(notifications.id, "other-shop") }))?.readAt).toBeNull();
   });
 
   it("marks only the filtered unread set and records one audit summary", async () => {
     const result = await markFilteredNotificationsRead(database, { state: "UNREAD", category: "READY_REVIEW" }, "staff@example.fi");
-    const rows = await database.select().from(notifications).where(eq(notifications.shopId, "shop-main"));
     const reads = await database.select().from(notificationReads).where(eq(notificationReads.shopId, "shop-main"));
     const event = await database.query.auditEntries.findFirst({ where: eq(auditEntries.action, "notification.filtered_set_marked_read") });
 
     expect(result.count).toBe(1);
     expect(reads.find((row) => row.notificationId === "unread-review")?.readAt).not.toBeNull();
-    expect(rows.find((row) => row.id === "unread-overdue")?.readAt).toBeNull();
+    expect(reads.some((row) => row.notificationId === "unread-overdue")).toBe(false);
     expect(JSON.parse(event?.detailsJson ?? "{}")).toMatchObject({ count: 1, filters: { category: "READY_REVIEW" } });
   });
 
@@ -749,7 +735,7 @@ describe("notification inbox domain", () => {
       shopId: row.shopId,
       notificationId: row.id,
       userId: testActorId,
-      readAt: row.readAt!,
+      readAt: "2026-08-22T12:00:00.000Z",
     })));
 
     const pageTwo = await listNotifications(database, { state: "READ", page: 2 });
@@ -820,12 +806,12 @@ describe("notification inbox domain", () => {
 
 function searchFixtureRows() {
   return [
-    { id: "search-percent", shopId: "shop-main", eventKey: "search-percent", category: "NEW_ORDER", title: "Capacity 50% full", body: "Percent marker", readAt: null, createdAt: "2026-08-24T10:00:00.000Z" },
-    { id: "search-underscore", shopId: "shop-main", eventKey: "search-underscore", category: "NEW_ORDER", title: "Status_code", body: "Underscore marker", readAt: null, createdAt: "2026-08-24T10:01:00.000Z" },
-    { id: "search-backslash", shopId: "shop-main", eventKey: "search-backslash", category: "NEW_ORDER", title: "Path C:\\temp", body: "Backslash marker", readAt: null, createdAt: "2026-08-24T10:02:00.000Z" },
-    { id: "search-combined", shopId: "shop-main", eventKey: "search-combined", category: "NEW_ORDER", title: "Combined 50%_off\\path", body: "Combined markers", readAt: null, createdAt: "2026-08-24T10:03:00.000Z" },
-    { id: "search-body", shopId: "shop-main", eventKey: "search-body", category: "NEW_ORDER", title: "Body match only", body: "Body has 25%_and\\slash", readAt: null, createdAt: "2026-08-24T10:04:00.000Z" },
-    { id: "search-ordinary", shopId: "shop-main", eventKey: "search-ordinary", category: "NEW_ORDER", title: "Ordinary notice", body: "Plain words only", readAt: null, createdAt: "2026-08-24T10:05:00.000Z" },
+    { id: "search-percent", shopId: "shop-main", eventKey: "search-percent", category: "NEW_ORDER", title: "Capacity 50% full", body: "Percent marker", createdAt: "2026-08-24T10:00:00.000Z" },
+    { id: "search-underscore", shopId: "shop-main", eventKey: "search-underscore", category: "NEW_ORDER", title: "Status_code", body: "Underscore marker", createdAt: "2026-08-24T10:01:00.000Z" },
+    { id: "search-backslash", shopId: "shop-main", eventKey: "search-backslash", category: "NEW_ORDER", title: "Path C:\\temp", body: "Backslash marker", createdAt: "2026-08-24T10:02:00.000Z" },
+    { id: "search-combined", shopId: "shop-main", eventKey: "search-combined", category: "NEW_ORDER", title: "Combined 50%_off\\path", body: "Combined markers", createdAt: "2026-08-24T10:03:00.000Z" },
+    { id: "search-body", shopId: "shop-main", eventKey: "search-body", category: "NEW_ORDER", title: "Body match only", body: "Body has 25%_and\\slash", createdAt: "2026-08-24T10:04:00.000Z" },
+    { id: "search-ordinary", shopId: "shop-main", eventKey: "search-ordinary", category: "NEW_ORDER", title: "Ordinary notice", body: "Plain words only", createdAt: "2026-08-24T10:05:00.000Z" },
   ];
 }
 
@@ -848,7 +834,6 @@ function unreadPadRows(count: number) {
     category: "NEW_ORDER",
     title: `Unread padding ${index}`,
     body: "Padding notification",
-    readAt: null,
     createdAt: `2026-08-22T00:${String(index).padStart(2, "0")}:00.000Z`,
   }));
 }
@@ -861,7 +846,6 @@ function readPadRows(count: number) {
     category: "NEW_ORDER",
     title: `Read padding ${index}`,
     body: "Padding notification",
-    readAt: "2026-08-22T12:00:00.000Z",
     createdAt: `2026-08-22T00:${String(index).padStart(2, "0")}:00.000Z`,
   }));
 }
