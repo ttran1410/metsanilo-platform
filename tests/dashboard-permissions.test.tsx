@@ -101,3 +101,26 @@ describe("dashboard order actions", () => {
     expect(html).toContain("MN-1");
   });
 });
+
+describe("dashboard money figures (#455)", () => {
+  const render = (financials: DashboardData["financials"]) => renderToStaticMarkup(<AdminDashboard initialData={{ ...data, financials }} capabilities={allCapabilities} />);
+
+  it("hides recognized sales and payment figures the server left out, keeping the rest of each panel", () => {
+    const html = render({ fulfilledLitres: 2.5 });
+
+    expect(html).not.toContain("Recognized sales");
+    expect(html).not.toMatch(/Booked|Collected|Due at handover/);
+    expect(html).toContain("Payment figures need the View payment status permission.");
+    expect(html).toContain("Fulfilled litres");
+    expect(html).toContain("Today&#x27;s payments");
+  });
+
+  it("shows each figure the server returned", () => {
+    const html = render({ grossBookedCents: 1000, collectedCents: 0, outstandingCents: 1000, collectedPercentage: 0, fulfilledLitres: 0 });
+
+    expect(html).not.toContain("Recognized sales");
+    expect(html).toContain("Due at handover");
+    expect(html).not.toContain("View payment status permission");
+    expect(render(data.financials)).toContain("Recognized sales");
+  });
+});

@@ -17,7 +17,7 @@ import { todayInTimezone } from "@/lib/format";
 
 const directory = mkdtempSync(join(tmpdir(), "metsanilo-orders-counts-test-"));
 let database: Database;
-const dashboardOptions = { actorId: "test-admin", canReadNotifications: false, canReadOrders: false };
+const dashboardOptions = { actorId: "test-admin", canReadNotifications: false, canReadOrders: false, canReadPayments: true, canReadSales: true };
 let closeDatabase = () => {};
 
 beforeEach(async () => {
