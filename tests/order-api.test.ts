@@ -1281,7 +1281,7 @@ describe("order operations", () => {
       const cells = csv.split("\n")[1].split(",");
       return {
         detail: { status: detail.status, outstandingCents: detail.outstandingCents },
-        list: { status: row.paymentStatus, outstandingCents: row.outstandingCents },
+        list: { status: row.paymentStatus, outstandingCents: row.outstandingCents, paidCents: row.paidCents, refundedCents: row.refundedCents },
         csv: cells[header.indexOf("Payment Status")],
       };
     };
@@ -1289,14 +1289,14 @@ describe("order operations", () => {
     await recordRefund(database, { actor: "test-actor", orderId: order.id, amountCents: 500, method: "CASH", reason: "Quality adjustment" });
     expect(await everywhere()).toEqual({
       detail: { status: "PARTIALLY_REFUNDED", outstandingCents: 0 },
-      list: { status: "PARTIALLY_REFUNDED", outstandingCents: 0 },
+      list: { status: "PARTIALLY_REFUNDED", outstandingCents: 0, paidCents: 2500, refundedCents: 500 },
       csv: "\"PARTIALLY_REFUNDED\"",
     });
     await recordRefund(database, { actor: "test-actor", orderId: order.id, amountCents: 2000, method: "CASH", reason: "Final refund" });
     expect((await getManagerOrder(database, order.id)).order.status).toBe("REFUNDED");
     expect(await everywhere()).toEqual({
       detail: { status: "REFUNDED", outstandingCents: 0 },
-      list: { status: "REFUNDED", outstandingCents: 0 },
+      list: { status: "REFUNDED", outstandingCents: 0, paidCents: 2500, refundedCents: 2500 },
       csv: "\"REFUNDED\"",
     });
   });
@@ -1868,7 +1868,7 @@ describe("payment visibility in order views (#455)", () => {
 
     const hiddenPage = await getJson("/api/admin/orders?page=1&pageSize=20&sort=payment&direction=asc", cookies.none);
     expect(hiddenPage.items).toHaveLength(2);
-    for (const order of hiddenPage.items) for (const field of ["paidCents", "outstandingCents", "paymentStatus"]) expect(order).not.toHaveProperty(field);
+    for (const order of hiddenPage.items) for (const field of ["paidCents", "refundedCents", "outstandingCents", "paymentStatus"]) expect(order).not.toHaveProperty(field);
     // The unpaid filter is ignored, and triage skips the unpaid-balance reason.
     expect(ids(await getJson("/api/admin/orders?page=1&pageSize=20&unpaid=true", cookies.none))).toEqual([due.id, paid.id].sort());
     expect((await getJson("/api/admin/orders?page=1&pageSize=20&triage=true", cookies.none)).items).toEqual([]);
