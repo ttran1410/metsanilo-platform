@@ -48,5 +48,6 @@
   "0046_sour_imperial_guard": "c87662bc8b0e845f54351670667a440d646a0bdfd5b81c6e102974d35dc1b843",
   "0047_youthful_blockbuster": "755211ff60d63111a0db12f6969b808abf7235fccb2c9c8111f469a277dc8b4a",
   "0048_notifications_drop_shared_read_index": "6bf694b926bb81f0066bee9652394b4e2152d8be18e4451d8afd90c1e10eb038",
-  "0049_notifications_drop_shared_read_at": "bb4e1e9279d940ba0e8617da91980f319463648f7bf4e5bcd9d6637e2ea3f893"
+  "0049_notifications_drop_shared_read_at": "bb4e1e9279d940ba0e8617da91980f319463648f7bf4e5bcd9d6637e2ea3f893",
+  "0050_shops_refund_window_days": "0134cfa67c86031a03cbd153afb046336bb79169874103c578d94cfe2166225c"
 }

@@ -5,7 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { and, eq, sql } from "drizzle-orm";
 import { migrate } from "drizzle-orm/libsql/migrator";
 import { createDatabaseConnection, resetDatabaseForTests, type Database } from "@/db/client";
-import { auditEntries, notificationReads, notifications, shops, users } from "@/db/schema";
+import { auditEntries, notificationReads, notifications, users } from "@/db/schema";
 import { listNotifications, markNotificationReadState } from "@/domain/notifications";
 import { resetEnvForTests } from "@/lib/env";
 
@@ -47,11 +47,10 @@ beforeAll(async () => {
   closeDatabase = connection.close;
   await migrate(database, { migrationsFolder: migrationsBeforeDrop });
 
-  const shop = { timezone: "Europe/Helsinki", pickupNameFi: "Nouto", pickupNameEn: "Pickup", pickupAddress: "Torikatu 1", pickupInstructionsFi: "Ohje", pickupInstructionsEn: "Instructions", pickupTime: "20:00" };
-  await database.insert(shops).values([
-    { id: "shop-main", slug: "main", nameFi: "Pää", nameEn: "Main", ...shop },
-    { id: "shop-other", slug: "other", nameFi: "Muu", nameEn: "Other", ...shop },
-  ]);
+  // Raw SQL: the current schema lists shops columns that later migrations add.
+  await database.run(sql`INSERT INTO shops (id, slug, name_fi, name_en, timezone, active, pickup_name_fi, pickup_name_en, pickup_address, pickup_instructions_fi, pickup_instructions_en, pickup_time) VALUES
+    ('shop-main', 'main', 'Pää', 'Main', 'Europe/Helsinki', 1, 'Nouto', 'Pickup', 'Torikatu 1', 'Ohje', 'Instructions', '20:00'),
+    ('shop-other', 'other', 'Muu', 'Other', 'Europe/Helsinki', 1, 'Nouto', 'Pickup', 'Torikatu 1', 'Ohje', 'Instructions', '20:00')`);
   await database.insert(users).values([
     { id: firstUser, shopId: "shop-main", displayName: "First", role: "STAFF", createdAt: "2026-08-01T00:00:00.000Z" },
     { id: secondUser, shopId: "shop-main", displayName: "Second", role: "STAFF", createdAt: "2026-08-01T00:00:00.000Z" },

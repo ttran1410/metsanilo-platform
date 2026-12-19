@@ -177,20 +177,8 @@ describe("Pinned Historical Cutover Regression (0040_wide_anthem -> 0041_noisy_l
     const adminHash = hashPassword("AdminPass123!");
     const managerHash = hashPassword("ManagerPass123!");
 
-    await database.insert(shops).values({
-      id: "shop-main",
-      slug: "main",
-      nameFi: "Main",
-      nameEn: "Main",
-      timezone: "Europe/Helsinki",
-      active: true,
-      pickupNameFi: "Pickup",
-      pickupNameEn: "Pickup",
-      pickupAddress: "Test",
-      pickupInstructionsFi: "Test",
-      pickupInstructionsEn: "Test",
-      pickupTime: "20:00",
-    });
+    // Raw SQL: the current schema lists shops columns that later migrations add.
+    await database.run(sql`INSERT INTO shops (id, slug, name_fi, name_en, timezone, active, pickup_name_fi, pickup_name_en, pickup_address, pickup_instructions_fi, pickup_instructions_en, pickup_time) VALUES ('shop-main', 'main', 'Main', 'Main', 'Europe/Helsinki', 1, 'Pickup', 'Pickup', 'Test', 'Test', 'Test', '20:00')`);
 
     await database.run(sql`INSERT INTO users (id, shop_id, username, email, password_hash, must_change_password, session_version, display_name, role, active, created_at) VALUES
       ('admin-cutover', 'shop-main', 'admin@example.test', 'admin@example.test', ${hashPassword("Password123!")}, 0, 1, 'Admin Cutover', 'ADMIN', 1, ${now.toISOString()}),

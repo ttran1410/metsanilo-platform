@@ -16,6 +16,8 @@ export const shops = sqliteTable("shops", {
   pickupTime: text("pickup_time").notNull().default("20:00"),
   sameDayCutoffEnabled: integer("same_day_cutoff_enabled", { mode: "boolean" }).notNull().default(false),
   sameDayCutoffTime: text("same_day_cutoff_time").notNull().default("15:00"),
+  /** Days after completion that refunds need no override; 0 = off (no limit). See `src/domain/refund-window.ts`. */
+  refundWindowDays: integer("refund_window_days").notNull().default(0),
   contactPhone: text("contact_phone").notNull().default(""),
   contactEmail: text("contact_email").notNull().default(""),
   contactHours: text("contact_hours").notNull().default(""),

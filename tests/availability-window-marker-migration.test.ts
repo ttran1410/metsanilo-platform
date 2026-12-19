@@ -4,7 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { sql } from "drizzle-orm";
 import { migrate } from "drizzle-orm/libsql/migrator";
 import { createDatabaseConnection, type Database } from "@/db/client";
-import { products, shops } from "@/db/schema";
+import { products } from "@/db/schema";
 
 const directory = mkdtempSync(join(process.cwd(), ".tmp-window-marker-migration-"));
 const migrationsFolder = join(directory, "drizzle-0046");
@@ -25,7 +25,8 @@ beforeAll(async () => {
   database = connection.database;
   closeDatabase = connection.close;
   await migrate(database, { migrationsFolder });
-  await database.insert(shops).values({ id: "shop-main", slug: "main", nameFi: "Main", nameEn: "Main", timezone: "Europe/Helsinki", active: true, pickupNameFi: "Pickup", pickupNameEn: "Pickup", pickupAddress: "Test", pickupInstructionsFi: "Test", pickupInstructionsEn: "Test", pickupTime: "20:00" });
+  // Raw SQL: the current schema lists shops columns that later migrations add.
+  await database.run(sql`INSERT INTO shops (id, slug, name_fi, name_en, timezone, active, pickup_name_fi, pickup_name_en, pickup_address, pickup_instructions_fi, pickup_instructions_en, pickup_time) VALUES ('shop-main', 'main', 'Main', 'Main', 'Europe/Helsinki', 1, 'Pickup', 'Pickup', 'Test', 'Test', 'Test', '20:00')`);
   await database.insert(products).values({ id: "product-1", shopId: "shop-main", code: "BERRY", slug: "berry", nameFi: "Marja", nameEn: "Berry", descriptionFi: "", descriptionEn: "", availableFrom: "2099-06-01", availableThrough: "2099-08-31" });
 });
 
