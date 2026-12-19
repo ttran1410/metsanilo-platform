@@ -145,11 +145,11 @@ export default async function ShopPage({ params, searchParams }: { params: Promi
           <nav className="storefront-nav-links" aria-label={locale === "fi" ? "Päävalikko" : "Main navigation"}>
             <Link className="nav-link-active" href={`/${locale}`}>{locale === "fi" ? "Etusivu" : "Home"}</Link>
             <Link href={`/${locale}/reserve`}>{locale === "fi" ? "Varaa marjoja" : "Reserve berries"}</Link>
-            <Link href={`/${locale}/how-it-works`}>{locale === "fi" ? "Miten toimii" : "How it works"}</Link>
+            {data.shop.howItWorksVisible && <Link href={`/${locale}/how-it-works`}>{locale === "fi" ? "Miten toimii" : "How it works"}</Link>}
             {data.shop.reviewsVisible && <Link href={`/${locale}/reviews`}>{locale === "fi" ? "Arvostelut" : "Reviews"}</Link>}
-            <Link href={`/${locale}/about`}>{locale === "fi" ? "Meistä" : "About us"}</Link>
+            {data.shop.aboutUsVisible && <Link href={`/${locale}/about`}>{locale === "fi" ? "Meistä" : "About us"}</Link>}
           </nav>
-          <MobileNav locale={locale} active="home" />
+          <MobileNav locale={locale} active="home" reviewsVisible={data.shop.reviewsVisible} howItWorksVisible={data.shop.howItWorksVisible} aboutUsVisible={data.shop.aboutUsVisible} />
           <Link className="locale-switch" href={`/${otherLocale}`} hrefLang={otherLocale}>
             {t.switchLocale}<ArrowUpRight aria-hidden="true" />
           </Link>
@@ -273,9 +273,9 @@ export default async function ShopPage({ params, searchParams }: { params: Promi
             <nav className="footer-inline-nav" aria-label={locale === "fi" ? "Alatunnisteen valikko" : "Footer links"}>
               <Link href={`/${locale}`}>{locale === "fi" ? "Etusivu" : "Home"}</Link>
               <Link href={`/${locale}/reserve`}>{locale === "fi" ? "Varaa marjoja" : "Reserve berries"}</Link>
-              <Link href={`/${locale}/how-it-works`}>{locale === "fi" ? "Miten toimii" : "How it works"}</Link>
+              {data.shop.howItWorksVisible && <Link href={`/${locale}/how-it-works`}>{locale === "fi" ? "Miten toimii" : "How it works"}</Link>}
               {data.shop.reviewsVisible && <Link href={`/${locale}/reviews`}>{locale === "fi" ? "Arvostelut" : "Reviews"}</Link>}
-              <Link href={`/${locale}/about`}>{locale === "fi" ? "Meistä" : "About us"}</Link>
+              {data.shop.aboutUsVisible && <Link href={`/${locale}/about`}>{locale === "fi" ? "Meistä" : "About us"}</Link>}
               <Link href={locale === "fi" ? "/fi/tietosuoja" : "/en/privacy"}>{locale === "fi" ? "Tietosuojaseloste" : "Privacy notice"}</Link>
             </nav>
             <span className="footer-copy-note">© {seasonYear} METSÄNILO</span>
