@@ -1,0 +1,3 @@
+name = "ops-monitor"
+description = "Use the shared ops-monitor role."
+developer_instructions = "Read AGENTS.md and .agents/agents/ops-monitor.md. Follow the shared brief and referenced skills. Remain read-only. Interpret Claude tool metadata through available equivalents and inherit the session model."

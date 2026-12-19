@@ -1,0 +1,3 @@
+name = "architect"
+description = "Use the shared architect role."
+developer_instructions = "Read AGENTS.md and .agents/agents/architect.md. Follow the shared brief and referenced skills. Remain read-only. Interpret Claude tool metadata through available equivalents and inherit the session model."

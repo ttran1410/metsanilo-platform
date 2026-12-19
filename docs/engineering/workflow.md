@@ -5,6 +5,7 @@ code:
   - .github/workflows/verify.yml
   - .github/pull_request_template.md
   - .githooks/pre-push
+  - .codex/agents
   - .agents/agents
   - .agents/skills
   - scripts/verify-local.mjs
@@ -55,7 +56,7 @@ Classify the task before starting. The class sets the minimum checks.
 3. **Plan** (anything beyond a one-line fix). Write: current behavior or root cause, files to change, tests to add, docs to update, migration/release impact, assumptions. Behavior changes start with a failing test.
 4. **Implement** the smallest coherent change in the owning layer.
 5. **Verify** with the class's minimum check. If a check fails, find the cause; never weaken a test or assertion to get green.
-6. **Self-review and docs.** Review `git diff origin/main...` for scope, security, shop scoping, migration safety, localization, accessibility, error contracts, and stray files. Update every doc whose `code:` paths you changed (see below).
+6. **Self-review and docs.** Review `git diff --merge-base origin/main` for scope, security, shop scoping, migration safety, localization, accessibility, error contracts, and stray files. Update every doc whose `code:` paths you changed (see below).
 7. **PR.** Push, open the PR with the template, title in Conventional Commits form. CI (`verify`) must pass; a reviewer (the owner, or `reviewer` agents) checks it against the review checklist in `AGENTS.md`.
 8. **Merge** with squash once CI is green and review comments are resolved.
 
@@ -122,3 +123,5 @@ Every finished task ends with this report (it is also the PR body):
 - **Migration/release:** none, additive, or expand/contract; anything the release operator must do.
 - **Docs:** files updated, or "none needed" with the reason.
 - **Assumptions and open questions.**
+
+Codex adapters in `.codex/agents/` load shared briefs and inherit the session model. Claude retains its role model settings. Follow cross-tool invocation and batching rules in `AGENTS.md`. Validate adapters with `npx vitest run tests/agent-team-config.test.ts`.

@@ -1,0 +1,3 @@
+name = "process-coach"
+description = "Use the shared process-coach role."
+developer_instructions = "Read AGENTS.md and .agents/agents/process-coach.md. Follow the shared brief and referenced skills. Remain read-only. Interpret Claude tool metadata through available equivalents and inherit the session model."

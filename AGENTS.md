@@ -122,6 +122,18 @@ Other workflows: production release ([.agents/skills/release/SKILL.md](.agents/s
 
 State assumptions; if product policy is unclear or instructions conflict, stop and ask. Never weaken a test to pass. Squash merge only, by the owner.
 
+## Cross-tool execution
+
+Shared role briefs in `.agents/agents/` and skills in `.agents/skills/` remain the source of truth. Codex adapters in `.codex/agents/` load these briefs. Claude symlinks and Gemini configuration keep using the shared files.
+
+Use native skill invocation when available. Otherwise read `.agents/skills/<name>/SKILL.md` and follow it, resolving supporting files relative to its directory. Interpret platform-specific tool names through equivalent capabilities and preserve owner gates.
+
+When agent slots are limited, batch roles and cover every requested focus. Without delegation, perform roles sequentially. Claude model and tool frontmatter applies to Claude. Other tools inherit the session model unless explicitly configured.
+
+Codex custom agents inherit the parent sandbox. Read-only instructions do not create a separate sandbox. Only the main session edits files.
+
+Validate adapters and invocation policies with `npx vitest run tests/agent-team-config.test.ts`.
+
 ## Agent skills
 
 Shared skills live in `.agents/skills/` (installed with `npx skills`, pinned in `skills-lock.json`; restore with `npx skills install --frozen-lockfile -a claude-code`, update only through a PR). Repository settings for them are in `docs/agents/` (GitHub issues, triage labels, and [domain paths](docs/agents/domain.md): the glossary is `docs/product/glossary.md`, decisions are `docs/decisions/`, never a root `GLOSSARY.md` or `docs/adr/`).
