@@ -15,6 +15,7 @@ import { resetEnvForTests } from "@/lib/env";
 import { listPaymentMethods, setPaymentMethod } from "@/domain/payment-methods";
 import { listNotifications } from "@/domain/notifications";
 import { getAdminOrderEditData, updateAdminOrderPricing } from "@/domain/admin-order-actions";
+import { runAdminAutomation } from "@/domain/admin-automation-actions";
 import { CLOSED_ORDER_STATUSES } from "@/domain/order-transitions";
 import { getAdminProductDetail } from "@/domain/admin-products-actions";
 import { authenticatedTestRequest, provisionAuthenticatedTestUser } from "./auth-fixture";
@@ -938,6 +939,31 @@ describe("order operations", () => {
     expect((await database.query.orders.findFirst({ where: eq(orders.id, confirmed.id) }))?.status).toBe("PICKING");
     const jobs = await database.select().from(outboxJobs);
     expect(jobs.some((job) => job.type === "EMAIL")).toBe(false);
+    const run = await database.query.auditEntries.findFirst({ where: eq(auditEntries.action, "automation.run_started") });
+    expect(run).toMatchObject({ actor: "system", entityType: "automation_run", entityId: result.runId });
+    expect(JSON.parse(run!.detailsJson)).toEqual({ trigger: "SCHEDULED", businessDate: "2099-08-13" });
+    const transition = (await database.select().from(auditEntries).where(eq(auditEntries.entityId, order.id))).find((entry) => entry.action === "order.status_changed" && entry.detailsJson.includes("\"to\":\"PICKING\""));
+    expect(transition?.actor).toBe("system");
+    expect(JSON.parse(transition!.detailsJson).automationRun).toEqual({ id: result.runId, trigger: "SCHEDULED" });
+  });
+
+  it("records the operator who started a manual automation run on the run and its transitions", async () => {
+    vi.useFakeTimers({ now: new Date("2099-08-13T10:00:00.000Z"), toFake: ["Date"] });
+    try {
+      const receipt = await submitOrder(database, pickupInput("manual-automation-order", "2099-08-13"));
+      const order = (await database.query.orders.findFirst({ where: eq(orders.publicReference, receipt.publicReference) }))!;
+      await transitionOrder(database, { orderId: order.id, status: "CONFIRMED", expectedVersion: order.version });
+      const result = await runAdminAutomation(database, { actor: { id: "usr_ops", role: "STAFF", shopId: "shop-main", email: "ops@metsanilo.fi" }, shop: { id: "shop-main" } });
+      expect(result.picking).toBe(1);
+      const run = await database.query.auditEntries.findFirst({ where: eq(auditEntries.action, "automation.run_started") });
+      expect(run).toMatchObject({ actor: "ops@metsanilo.fi", entityId: result.runId });
+      expect(JSON.parse(run!.detailsJson).trigger).toBe("MANUAL");
+      const transition = (await database.select().from(auditEntries).where(eq(auditEntries.entityId, order.id))).find((entry) => entry.action === "order.status_changed" && entry.detailsJson.includes("\"to\":\"PICKING\""));
+      expect(transition?.actor).toBe("system");
+      expect(JSON.parse(transition!.detailsJson).automationRun).toEqual({ id: result.runId, trigger: "MANUAL", initiatedBy: "ops@metsanilo.fi" });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("calculates partial and full refund summaries", async () => {
