@@ -43,7 +43,7 @@ Rules (`src/domain/order-intake.ts`):
 
 ## Idempotency
 
-- Every intake request carries an `idempotencyKey` (1–64 chars, trimmed); unique per shop (`orders_shop_idempotency_unique`).
+- Every intake request carries an `idempotencyKey`, trimmed and unique per shop (`orders_shop_idempotency_unique`). Public orders take 16–64 characters (the storefront sends a UUID); staff external orders take 1–64. The limits are the constants in `src/domain/order-input.ts`, shared by the public schema, the external route, and intake. A key outside the limit returns `422 VALIDATION_ERROR` with a `fieldErrors.idempotencyKey` entry.
 - Same key + same payload fingerprint returns the original receipt with no new order or capacity effect.
 - Same key + different payload returns `409 IDEMPOTENCY_CONFLICT`.
 - A concurrent insert race is resolved by re-reading the winner.
