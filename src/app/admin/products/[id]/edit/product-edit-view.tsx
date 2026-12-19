@@ -1,8 +1,17 @@
 "use client";
 
 import { useEffect, useState, type FormEvent } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { AdminNotice } from "../../../presentation";
+import { AdminLoadingState, AdminNotice } from "../../../presentation";
+import { fetchAdminQuery, formatAdminQueryError, isAbortError } from "../../../shared/admin-query-result";
+
+type ProductImpact = { activeOrders: number; availabilityRows: number };
+
+/** Client-side load of the product; errors render before the loading state so a failed load never spins forever (#588). */
+type ProductLoad = { state: "loading" } | { state: "loaded" } | { state: "not-found" } | { state: "failed"; message: string };
+
+const loadFallbackMessage = "Product request failed";
 
 type Product = {
   id: string;
@@ -31,7 +40,7 @@ export function ProductEditView({
   canEditCopy?: boolean;
   canEditProduct?: boolean;
   initial?: Product;
-  impact?: { activeOrders: number; availabilityRows: number };
+  impact?: ProductImpact;
   productId?: string;
   loadInitialFromApi?: boolean;
 }) {
@@ -41,21 +50,55 @@ export function ProductEditView({
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
+  const [load, setLoad] = useState<ProductLoad>({ state: "loading" });
+  const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
     if (!loadInitialFromApi || !productId) return;
-    fetch(`/api/admin/products/${productId}`, { cache: "no-store", headers: { "x-admin-request-scope": "product-edit-detail" } })
-      .then((response) => response.ok ? response.json() : null)
-      .then((body) => {
-        if (body?.data?.product) {
-          setProduct(body.data.product);
-          setProductImpact(body.data.impact);
-        } else setError("Product not found.");
+    const controller = new AbortController();
+    fetchAdminQuery<{ product: Product; impact: ProductImpact }>({
+      path: `/api/admin/products/${productId}`,
+      scope: "product-edit-detail",
+      fallbackMessage: loadFallbackMessage,
+      signal: controller.signal,
+      readData: (data) => {
+        const detail = data as { product?: Product; impact?: ProductImpact } | null;
+        return detail?.product && detail.impact ? { product: detail.product, impact: detail.impact } : null;
+      },
+    })
+      .then((result) => {
+        if (controller.signal.aborted) return;
+        if (result.ok) {
+          setProduct(result.data.product);
+          setProductImpact(result.data.impact);
+          setLoad({ state: "loaded" });
+        } else if (result.status === 404) setLoad({ state: "not-found" });
+        else setLoad({ state: "failed", message: formatAdminQueryError(result, loadFallbackMessage) });
       })
-      .catch(() => setError("Could not load product."));
-  }, [loadInitialFromApi, productId]);
+      .catch((caught: unknown) => {
+        if (controller.signal.aborted || isAbortError(caught)) return;
+        setLoad({ state: "failed", message: `${loadFallbackMessage}. Check your connection and try again.` });
+      });
+    return () => controller.abort();
+  }, [loadInitialFromApi, productId, reloadKey]);
 
-  if (!product || !productImpact) return <div className="card" role="status">Loading product...</div>;
+  if (!product || !productImpact) {
+    if (load.state === "not-found" || load.state === "failed") {
+      return (
+        <AdminNotice tone="error" live>
+          <strong className="block">{load.state === "not-found" ? "Product not found." : "Product could not be loaded."}</strong>
+          <span>{load.state === "not-found" ? "It may have been deleted, or the link is out of date." : load.message}</span>
+          <span className="flex flex-wrap gap-2 mt-3">
+            {load.state === "failed" && (
+              <button type="button" className="btn btn-secondary text-xs" onClick={() => { setLoad({ state: "loading" }); setReloadKey((key) => key + 1); }}>Retry</button>
+            )}
+            <Link className="btn btn-secondary text-xs" href="/admin/products">Back to products</Link>
+          </span>
+        </AdminNotice>
+      );
+    }
+    return <AdminLoadingState label="Loading product…" />;
+  }
   const loadedProduct = product;
 
   async function save(event: FormEvent<HTMLFormElement>) {
