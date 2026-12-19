@@ -4,6 +4,7 @@ import { assertAdminPermission, executeAdminRoute, parseJson } from "../../modul
 import { getAdminCustomerProfile } from "@/domain/admin-customer-actions";
 import { anonymizeAdminCustomer, executeAdminCustomerCommand } from "@/domain/admin-customer-actions";
 import { DomainError } from "@/domain/errors";
+import { hasUserPermission } from "@/domain/access";
 
 export const runtime = "nodejs";
 
@@ -34,7 +35,8 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
     permission: "customers.read",
     parse: async () => (await context.params).id,
     run: async (customerId, { database, context: { actor, shop } }) => {
-      const profile = await getAdminCustomerProfile(database, { actor, shop: { id: shop.shopId } }, customerId);
+      const canReadReviews = await hasUserPermission(database, actor, "reviews.read");
+      const profile = await getAdminCustomerProfile(database, { actor, shop: { id: shop.shopId } }, customerId, { canReadReviews });
       if (!profile) throw new DomainError("NOT_FOUND", "Customer not found", 404);
       return profile;
     },

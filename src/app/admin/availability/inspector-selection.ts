@@ -42,7 +42,7 @@ export function filterInspectorOrdersForProduct(
     pickupCount: pickupOrders.length,
     deliveryVolumeMl: deliveryOrders.reduce((total, order) => total + order.volumeMl, 0),
     deliveryCount: deliveryOrders.length,
-    totalRevenueCents: orders.reduce((total, order) => total + order.priceCents, 0),
+    totalRevenueCents: dateOrders.totalRevenueCents === null ? null : orders.reduce((total, order) => total + (order.priceCents ?? 0), 0),
     orders,
   };
 }

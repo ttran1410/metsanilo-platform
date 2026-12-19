@@ -5,7 +5,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 import { migrate } from "drizzle-orm/libsql/migrator";
 import { eq, sql } from "drizzle-orm";
 import { createDatabaseConnection, resetDatabaseForTests, type Database } from "@/db/client";
-import { auditEntries, availability, harvestSeasons, products, shops, userPermissions } from "@/db/schema";
+import { auditEntries, availability, harvestSeasons, orders, packages, products, shops, userPermissions } from "@/db/schema";
 import { resetEnvForTests } from "@/lib/env";
 import { provisionAuthenticatedTestUser } from "./auth-fixture";
 import { GET as getAvailabilityWorkspace } from "@/app/api/admin/availability/route";
@@ -117,6 +117,25 @@ describe("Availability command authorization", () => {
       expectedRows: data.entries.map(({ date, availabilityId, version }: { date: string; availabilityId: string | null; version: number | null }) => ({ date, availabilityId, version })),
     };
   }
+  it("returns availability orders as counts and litres without orders.read, and their references and customers with it (#604 C3)", async () => {
+    const now = new Date().toISOString();
+    await database.insert(packages).values({ id: "package-1", shopId: "shop-main", productId: "berries", labelFi: "1L", labelEn: "1L", volumeMl: 1000, priceCents: 2000, active: true, sortOrder: 0, isDefault: true });
+    await database.insert(orders).values({ id: "o1", shopId: "shop-main", publicReference: "MN-77", idempotencyKey: "key-o1", productId: "berries", packageId: "package-1", productNameFi: "Test", productNameEn: "Test", packageLabelFi: "1L", packageLabelEn: "1L", quantity: 2, volumeMl: 2000, itemSubtotalCents: 4000, finalTotalCents: 4000, fulfillmentDate: "2099-08-13", fulfillmentMethod: "PICKUP", customerName: "Aino Asiakas", mobile: "0401234567", locale: "fi", status: "CONFIRMED", createdAt: now, updatedAt: now });
+    await grant("availability.read");
+
+    const hidden = (await (await getAvailability("?startDate=2099-08-13&days=1")).json()).data;
+    expect(hidden.canReadOrders).toBe(false);
+    expect(hidden.ordersByDate["2099-08-13"]).toMatchObject({ pickupCount: 1, pickupVolumeMl: 2000, totalRevenueCents: null });
+    expect(hidden.ordersByDate["2099-08-13"].orders).toMatchObject([{ id: null, publicReference: null, customerName: null, mobile: null, priceCents: null, volumeMl: 2000 }]);
+    expect(hidden.queues.picking).toMatchObject([{ id: null, publicReference: null, customerName: null, quantity: 2 }]);
+    expect(JSON.stringify(hidden)).not.toMatch(/MN-77|Aino|0401234567/);
+
+    await grant("orders.read");
+    const shown = (await (await getAvailability("?startDate=2099-08-13&days=1")).json()).data;
+    expect(shown.ordersByDate["2099-08-13"]).toMatchObject({ totalRevenueCents: 4000, orders: [{ id: "o1", publicReference: "MN-77", customerName: "Aino Asiakas", priceCents: 4000 }] });
+    expect(shown.queues.picking).toMatchObject([{ id: "o1", publicReference: "MN-77" }]);
+  });
+
   async function insertSecondProduct(reservedMl: number) {
     await database.insert(products).values({ id: "blueberries", shopId: "shop-main", code: "BLUEBERRIES", slug: "blueberries", nameFi: "Blueberries", nameEn: "Blueberries", availableFrom: "2099-01-01", availableThrough: "2099-12-31", active: true });
     await database.insert(availability).values({ id: "b1", shopId: "shop-main", productId: "blueberries", businessDate: "2099-08-13", capacityMl: 50000, reservedMl, version: 1, updatedAt: new Date().toISOString() });

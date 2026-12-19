@@ -46,6 +46,7 @@ import { PATCH as reorderProductPackages } from "@/app/api/admin/products/[id]/p
 import { DELETE as deleteProduct } from "@/app/api/admin/products/[id]/route";
 import { PATCH as updateMedia } from "@/app/api/admin/media/[id]/route";
 import { DELETE as deleteThemeDraft } from "@/app/api/admin/storefront-theme/drafts/[draftId]/route";
+import { GET as getNavigationSummary } from "@/app/api/admin/navigation-summary/route";
 import { GET as getUserSessions, DELETE as revokeUserSessions } from "@/app/api/admin/users/[id]/sessions/route";
 
 describe("admin route permission contract", () => {
@@ -80,6 +81,13 @@ describe("admin route permission contract", () => {
 
     expect(response.status).toBe(403);
     expect(await response.json()).toMatchObject({ code: "FORBIDDEN", message: expect.stringContaining("catalog.package.write") });
+  });
+
+  it("refuses header counts to a dashboard-only user, since triage counts follow orders.read (#604 B5)", async () => {
+    hasUserPermission.mockImplementation(async (_database: unknown, _actor: unknown, permission: string) => permission === "dashboard.read");
+    const response = await getNavigationSummary(new Request("http://localhost/api/admin/navigation-summary"));
+
+    expect(response.status).toBe(403);
   });
 
   it("returns a safe JSON permission error for sensitive mutations", async () => {

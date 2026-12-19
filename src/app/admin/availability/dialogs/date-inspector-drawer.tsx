@@ -4,16 +4,17 @@ import Link from "next/link";
 import { LockKeyhole, MapPin, Minus, Pencil, Plus, Truck, UnlockKeyhole, X } from "lucide-react";
 import { AdminNotice, AdminStatusBadge, formatAdminMoney, useAdminDialogFocus } from "../../presentation";
 
+/** Identity and price are null without `orders.read`; counts and litres stay (#604 C3). */
 type OrderItem = {
-  id: string;
-  publicReference: string;
-  customerName: string;
-  mobile: string;
+  id: string | null;
+  publicReference: string | null;
+  customerName: string | null;
+  mobile: string | null;
   productId: string;
   productNameFi: string;
   packageLabelFi: string;
   volumeMl: number;
-  priceCents: number;
+  priceCents: number | null;
   status: string;
   fulfillmentMethod: "PICKUP" | "DELIVERY";
 };
@@ -23,7 +24,7 @@ export type DateOrdersEntry = {
   pickupCount: number;
   deliveryVolumeMl: number;
   deliveryCount: number;
-  totalRevenueCents: number;
+  totalRevenueCents: number | null;
   orders: OrderItem[];
 };
 
@@ -191,12 +192,12 @@ export function DateInspectorDrawer({
                 </div>
               </div>
 
-              <div className="flex items-center justify-between p-3 rounded-xl bg-surface-muted border border-line text-xs">
+              {ordersData.totalRevenueCents !== null && <div className="flex items-center justify-between p-3 rounded-xl bg-surface-muted border border-line text-xs">
                 <span className="font-semibold muted uppercase">Total Business Date Revenue</span>
                 <strong className="text-base font-bold text-primary ops-tabular">
                   {formatAdminMoney(ordersData.totalRevenueCents)}
                 </strong>
-              </div>
+              </div>}
             </section>
           )}
 
@@ -212,36 +213,36 @@ export function DateInspectorDrawer({
             </div>
 
             <div className="flex flex-col gap-2">
-              {(ordersData?.orders ?? []).map((order) => (
+              {(ordersData?.orders ?? []).map((order, index) => (
                 <div
-                  key={order.id}
+                  key={order.id ?? index}
                   className="p-3 rounded-xl border border-line bg-surface flex items-center justify-between gap-3 text-xs hover:border-muted transition-colors"
                 >
                   <div>
                     <div className="flex items-center gap-2">
-                      <Link
+                      {order.id ? <Link
                         className="font-bold text-primary hover:underline ops-tabular"
                         href={`/admin/orders/${order.id}`}
                       >
                         {order.publicReference}
-                      </Link>
+                      </Link> : <span className="font-bold text-ink">{order.productNameFi}</span>}
                       <AdminStatusBadge status={order.status} />
                     </div>
-                    <span className="text-ink font-semibold block mt-0.5">{order.customerName}</span>
+                    {order.customerName && <span className="text-ink font-semibold block mt-0.5">{order.customerName}</span>}
                     <span className="muted text-[11px] block">
                       {order.packageLabelFi} ({formatLitres(order.volumeMl)}) · {order.fulfillmentMethod === "PICKUP" ? "Pickup" : "Delivery"}
                     </span>
                   </div>
 
-                  <div className="text-right shrink-0">
-                    <span className="font-bold text-ink block ops-tabular">{formatAdminMoney(order.priceCents)}</span>
+                  {order.id && <div className="text-right shrink-0">
+                    {order.priceCents !== null && <span className="font-bold text-ink block ops-tabular">{formatAdminMoney(order.priceCents)}</span>}
                     <Link
                       className="text-[11px] font-semibold text-primary hover:underline"
                       href={`/admin/orders/${order.id}`}
                     >
                       View order
                     </Link>
-                  </div>
+                  </div>}
                 </div>
               ))}
 

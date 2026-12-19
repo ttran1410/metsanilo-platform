@@ -8,7 +8,7 @@ const initialCustomers = [{
 }];
 
 function CustomersStory({ canEdit = true, canResolveIdentity = true, canAnonymize = true, canRetention = true }: { canEdit?: boolean; canResolveIdentity?: boolean; canAnonymize?: boolean; canRetention?: boolean }) {
-  return <CustomersWorkspace initialCustomers={initialCustomers} canEdit={canEdit} canResolveIdentity={canResolveIdentity} canAnonymize={canAnonymize} canRetention={canRetention} />;
+  return <CustomersWorkspace initialCustomers={initialCustomers} canEdit={canEdit} canResolveIdentity={canResolveIdentity} canAnonymize={canAnonymize} canRetention={canRetention} links={{ createOrder: true, orders: true, reviews: true }} />;
 }
 
 const meta = { title: "Admin / Customers", component: CustomersStory, parameters: { layout: "fullscreen" }, argTypes: { canEdit: { control: "boolean" }, canResolveIdentity: { control: "boolean" }, canAnonymize: { control: "boolean" } } } satisfies Meta<typeof CustomersStory>;

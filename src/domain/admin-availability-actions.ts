@@ -9,7 +9,7 @@ export type AdminAvailabilityUpdateInput = AvailabilityUpdateCommand;
 export type AdminAvailabilityPreviewInput = Omit<Parameters<typeof previewAvailabilityUpdate>[1], "id">;
 export type AdminAvailabilityWorkspaceQuery = Parameters<typeof getAvailabilityWorkspace>[1];
 
-export function getAdminAvailabilityWorkspace(database: Database, context: AdminAvailabilityContext, query: AdminAvailabilityWorkspaceQuery) {
+export function getAdminAvailabilityWorkspace(database: Database, context: AdminAvailabilityContext, query: AdminAvailabilityWorkspaceQuery & { canReadOrders: boolean }) {
   assertAdminActionContext(context);
   return getAvailabilityWorkspace(database, query);
 }

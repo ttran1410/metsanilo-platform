@@ -64,6 +64,8 @@ function updateListQuery(patch: Partial<CustomersUrlState>) {
   return { path: customerListPath(next ?? current), changed: next !== null };
 }
 
+export type CustomerProfileLinks = { createOrder: boolean; orders: boolean; reviews: boolean };
+
 export function CustomersWorkspace(props: Parameters<typeof CustomerWorkspaceContent>[0]) {
   const searchParams = useSearchParams();
   const urlState = parseCustomersUrlState(searchParams);
@@ -105,6 +107,7 @@ function CustomerWorkspaceContent({
   canResolveIdentity,
   canAnonymize,
   canRetention,
+  links = { createOrder: false, orders: false, reviews: false },
 }: {
   initialCustomers: CustomerRow[] | CustomerListData;
   /** The request path `initialCustomers` answers; lets the workspace react when a changed query's page arrives. */
@@ -115,6 +118,8 @@ function CustomerWorkspaceContent({
   canResolveIdentity: boolean;
   canAnonymize: boolean;
   canRetention: boolean;
+  /** Profile links and the reviews card follow the target's permission: `orders.create`, `orders.read`, and `reviews.read` (#604 C1). */
+  links?: CustomerProfileLinks;
 }) {
   const searchParams = useSearchParams();
   const data = useMemo(() => readWorkspaceList(initialCustomers), [initialCustomers]);
@@ -791,10 +796,10 @@ function CustomerWorkspaceContent({
                     )}
 
                     {/* New Order shortcut */}
-                    <Link className="btn text-xs py-1.5 px-3 font-semibold flex items-center gap-1.5 rounded-lg" href="/admin/manual-orders">
+                    {links.createOrder && <Link className="btn text-xs py-1.5 px-3 font-semibold flex items-center gap-1.5 rounded-lg" href="/admin/manual-orders">
                       <PlusCircle className="w-3.5 h-3.5" />
                       <span>New Order</span>
-                    </Link>
+                    </Link>}
                   </div>
                 </div>
               </div>
@@ -918,7 +923,7 @@ function CustomerWorkspaceContent({
               </div>
 
               {/* REVIEWS & SENTIMENT FEEDBACK CARD */}
-              <div className="card p-4 md:p-5 flex flex-col gap-4">
+              {links.reviews && profile.reviews && <div className="card p-4 md:p-5 flex flex-col gap-4">
                 <div className="flex items-center justify-between border-b border-line pb-3">
                   <div>
                     <span className="eyebrow">CUSTOMER SENTIMENT &amp; FEEDBACK</span>
@@ -973,7 +978,7 @@ function CustomerWorkspaceContent({
                          &quot;{rev.displayText || rev.originalText}&quot;
                       </p>
 
-                      {rev.orderId && (
+                      {rev.orderId && links.orders && (
                         <div className="text-[11px] muted flex items-center gap-1 mt-0.5">
                           <span>Linked Order:</span>
                           <Link className="text-primary hover:underline font-bold font-mono" href={`/admin/orders/${rev.orderId}`}>
@@ -1000,7 +1005,7 @@ function CustomerWorkspaceContent({
                     />
                   )}
                 </div>
-              </div>
+              </div>}
 
               {/* YEAR-OVER-YEAR SEASONAL BUYING TIMELINE */}
               <div className="card p-4 md:p-5 flex flex-col gap-4">
@@ -1026,12 +1031,12 @@ function CustomerWorkspaceContent({
                             className="p-3 rounded-xl border border-line bg-surface flex flex-wrap items-center justify-between gap-3 text-xs hover:border-muted transition-colors"
                           >
                             <div className="flex items-center gap-3">
-                              <Link
+                              {links.orders ? <Link
                                 className="font-bold text-primary hover:underline ops-tabular"
                                 href={`/admin/orders/${order.id}`}
                               >
                                 {order.publicReference}
-                              </Link>
+                              </Link> : <strong className="font-bold text-ink ops-tabular">{order.publicReference}</strong>}
                               <AdminStatusBadge status={order.status} />
                               <span className="font-bold text-ink">{order.productNameFi}</span>
                               <span className="muted">({order.packageLabelFi})</span>
@@ -1045,9 +1050,9 @@ function CustomerWorkspaceContent({
                               <strong className="text-primary ops-tabular font-bold">
                                 {formatAdminMoney(order.finalTotalCents ?? order.itemSubtotalCents ?? 0)}
                               </strong>
-                              <Link className="text-[11px] font-semibold text-primary hover:underline" href={`/admin/orders/${order.id}`}>
+                              {links.orders && <Link className="text-[11px] font-semibold text-primary hover:underline" href={`/admin/orders/${order.id}`}>
                                 View<ExternalLink aria-hidden="true" />
-                              </Link>
+                              </Link>}
                             </div>
                           </div>
                         ))}
