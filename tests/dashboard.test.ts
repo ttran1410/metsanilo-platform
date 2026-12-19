@@ -3,14 +3,17 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { migrate } from "drizzle-orm/libsql/migrator";
-import { createDatabaseConnection, type Database } from "@/db/client";
+import { createDatabaseConnection, resetDatabaseForTests, type Database } from "@/db/client";
 import { availability, orderPayments, orders, packages, products, shops } from "@/db/schema";
 import { getDashboard } from "@/domain/dashboard";
+import { setUserPermission } from "@/domain/access";
+import { GET as getDashboardRoute } from "@/app/api/admin/dashboard/route";
+import { authenticatedTestRequest, provisionAuthenticatedTestUser } from "./auth-fixture";
 import { resetEnvForTests } from "@/lib/env";
 import { todayInTimezone } from "@/lib/format";
 
 const directory = mkdtempSync(join(tmpdir(), "metsanilo-dashboard-test-"));
-const dashboardOptions = { actorId: "test-admin", canReadNotifications: false, canReadOrders: false };
+const dashboardOptions = { actorId: "test-admin", canReadNotifications: false, canReadOrders: false, canReadPayments: true, canReadSales: true };
 const shopValues = { nameFi: "Test", nameEn: "Test", timezone: "Europe/Helsinki", active: true, pickupNameFi: "Nouto", pickupNameEn: "Pickup", pickupAddress: "Address", pickupInstructionsFi: "Ohje", pickupInstructionsEn: "Instruction", pickupTime: "20:00" };
 let database: Database;
 let closeDatabase = () => {};
@@ -108,5 +111,35 @@ describe("Dashboard payments", () => {
     const { financials } = await getDashboard(database, dashboardOptions);
 
     expect(financials).toMatchObject({ grossBookedCents: 2000, collectedCents: 2000, outstandingCents: 0 });
+  });
+
+  it("returns recognized sales only with reports.sales.read, and payment figures and unpaid attention only with payment access (#455)", async () => {
+    resetDatabaseForTests();
+    await addCatalog();
+    await database.insert(orders).values([order("ready-unpaid", { status: "READY" }), order("picked-up", { status: "PICKED_UP" })]);
+    await database.insert(orderPayments).values(payment("picked-up", 1000));
+    const adminRequest = await provisionAuthenticatedTestUser(database, { shopId: "shop-main", email: "dash-admin@example.com", password: "Admin!pass123", role: "ADMIN" });
+    const viewers = { staff: [], sales: [["reports.sales.read", true]], none: [["orders.payment.read", false], ["orders.payment.write", false]] } as const;
+    const dashboards: Record<string, { financials: Record<string, unknown>; attention: Array<{ code: string }>; attentionCount: number }> = {};
+    for (const [viewer, overrides] of Object.entries(viewers)) {
+      await provisionAuthenticatedTestUser(database, { shopId: "shop-main", email: `dash-${viewer}@example.com`, password: "Staff!pass123", role: "STAFF", id: `dash-${viewer}` });
+      for (const [permission, granted] of overrides) await setUserPermission(database, adminRequest, { userId: `dash-${viewer}`, permission, granted });
+      // Permission changes end the user's sessions, so sign in afterwards.
+      const cookie = (await authenticatedTestRequest(database, `dash-${viewer}@example.com`, "Staff!pass123")).headers.get("cookie")!;
+      const response = await getDashboardRoute(new Request("http://localhost/api/admin/dashboard", { headers: { cookie } }));
+      expect(response.status).toBe(200);
+      dashboards[viewer] = (await response.json()).data;
+    }
+    const payments = { grossBookedCents: 2000, collectedCents: 1000, outstandingCents: 1000, collectedPercentage: 50 };
+
+    // STAFF by default: today's payments, but not recognized sales.
+    expect(dashboards.staff.financials).toMatchObject(payments);
+    expect(dashboards.staff.financials).not.toHaveProperty("fulfilledSalesCents");
+    expect(dashboards.staff.attention.map((item) => item.code)).toEqual(["PAYMENT_DUE"]);
+    expect(dashboards.sales.financials).toMatchObject({ ...payments, fulfilledSalesCents: 1000, fulfilledLitres: 1 });
+    // Without payment access: neither money figure, and no unpaid-balance attention item.
+    for (const field of [...Object.keys(payments), "fulfilledSalesCents"]) expect(dashboards.none.financials).not.toHaveProperty(field);
+    expect(dashboards.none.financials).toMatchObject({ fulfilledLitres: 1 });
+    expect(dashboards.none).toMatchObject({ attention: [], attentionCount: 0 });
   });
 });

@@ -1,4 +1,4 @@
-import { hasUserPermission } from "@/domain/access";
+import { listUserPermissions } from "@/domain/access";
 import { getDashboard } from "@/domain/dashboard";
 import { executeAdminRoute } from "../module";
 
@@ -9,14 +9,13 @@ export async function GET(request: Request) {
     permission: "dashboard.read",
     parse: async () => undefined,
     run: async (_input, { database, context }) => {
-      const [canReadNotifications, canReadOrders] = await Promise.all([
-        hasUserPermission(database, context.actor, "notifications.read"),
-        hasUserPermission(database, context.actor, "orders.read"),
-      ]);
+      const permissions = await listUserPermissions(database, context.actor);
       return getDashboard(database, {
         actorId: context.actor.id,
-        canReadNotifications,
-        canReadOrders,
+        canReadNotifications: permissions.includes("notifications.read"),
+        canReadOrders: permissions.includes("orders.read"),
+        canReadPayments: permissions.includes("orders.payment.read") || permissions.includes("orders.payment.write"),
+        canReadSales: permissions.includes("reports.sales.read"),
       });
     },
   });

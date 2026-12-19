@@ -7,7 +7,12 @@ import { todayInTimezone } from "@/lib/format";
 import { getOrderTriageReasons, helsinkiDate, TRIAGE_CLOSED_STATUSES, TRIAGE_EXCEPTION_STATUSES, TRIAGE_NEW_MINUTES, TRIAGE_PAYMENT_STATUSES } from "./order-triage";
 import { countUnreadNotifications } from "./notifications";
 
-export async function getDashboard(database: Database, options: { actorId: string; canReadNotifications: boolean; canReadOrders: boolean }) {
+/**
+ * Money figures follow what each one is for (#455): recognized sales needs `canReadSales` (`reports.sales.read`);
+ * today's payment figures and unpaid-balance attention items need `canReadPayments` (payment read or write).
+ * Figures the user can't see are left out.
+ */
+export async function getDashboard(database: Database, options: { actorId: string; canReadNotifications: boolean; canReadOrders: boolean; canReadPayments: boolean; canReadSales: boolean }) {
   const shopId = env().SHOP_ID;
   const shop = await database.query.shops.findFirst({ where: (table, { eq }) => eq(table.id, shopId) });
   const date = shop ? todayInTimezone(shop.timezone) : new Date().toISOString().slice(0, 10);
@@ -30,7 +35,7 @@ export async function getDashboard(database: Database, options: { actorId: strin
       lt(orders.fulfillmentDate, helsinkiDate(now)), deliveryIncomplete, pendingOrderIdentityReview,
     )),
     inArray(orders.status, TRIAGE_EXCEPTION_STATUSES),
-    and(inArray(orders.status, TRIAGE_PAYMENT_STATUSES), sql`${orders.finalTotalCents} > ${paymentSum}`),
+    options.canReadPayments ? and(inArray(orders.status, TRIAGE_PAYMENT_STATUSES), sql`${orders.finalTotalCents} > ${paymentSum}`) : undefined,
   ));
   const [dailyRows, triageRows] = await Promise.all([
     database.select({ order: orders, paidCents: paymentSum, pendingIdentityReview: pendingOrderIdentityReview.mapWith(Boolean) }).from(orders)
@@ -41,7 +46,8 @@ export async function getDashboard(database: Database, options: { actorId: strin
   const enrich = ({ order, paidCents, pendingIdentityReview }: (typeof dailyRows)[number]) => {
     const finalCents = order.finalTotalCents ?? order.itemSubtotalCents ?? 0;
     const outstandingCents = Math.max(0, finalCents - paidCents);
-    const paymentStatus = order.finalTotalCents === null ? "PENDING_FEE" : outstandingCents > 0 ? "UNPAID" : "PAID";
+    // Without payment access, triage leaves out the unpaid-balance reason.
+    const paymentStatus = !options.canReadPayments ? null : order.finalTotalCents === null ? "PENDING_FEE" : outstandingCents > 0 ? "UNPAID" : "PAID";
     return { ...order, pendingIdentityReview, paidCents, finalCents, outstandingCents, paymentStatus };
   };
   const todayRows = dailyRows.map(enrich);
@@ -220,11 +226,13 @@ export async function getDashboard(database: Database, options: { actorId: strin
       deliveryCrates: Math.ceil(deliveryVolumeLitres / 10),
     },
     financials: {
-      grossBookedCents,
-      collectedCents,
-      outstandingCents,
-      collectedPercentage: grossBookedCents > 0 ? Math.round((collectedCents / grossBookedCents) * 100) : 100,
-      fulfilledSalesCents: fulfilledToday.reduce((sum, row) => sum + row.finalCents, 0),
+      ...(options.canReadPayments ? {
+        grossBookedCents,
+        collectedCents,
+        outstandingCents,
+        collectedPercentage: grossBookedCents > 0 ? Math.round((collectedCents / grossBookedCents) * 100) : 100,
+      } : {}),
+      ...(options.canReadSales ? { fulfilledSalesCents: fulfilledToday.reduce((sum, row) => sum + row.finalCents, 0) } : {}),
       fulfilledLitres: fulfilledToday.reduce((sum, row) => sum + row.volumeMl, 0) / 1000,
     },
     lookahead,
