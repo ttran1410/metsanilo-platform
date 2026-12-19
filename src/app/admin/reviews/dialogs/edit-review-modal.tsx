@@ -16,6 +16,7 @@ export type ReviewItem = {
   acknowledgementSource: string | null;
   verifiedBuyer: boolean;
   orderId: string | null;
+  customerId?: string | null;
   status: "PENDING" | "PENDING_CONFIRMATION" | "APPROVED" | "REJECTED" | "HIDDEN" | "ARCHIVED";
   publicationAcknowledgement: boolean;
   acknowledgedAt: string | null;
@@ -52,13 +53,17 @@ export function EditReviewModal({
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
   const identityChanged = isAnonymous !== (review.isAnonymous ?? false) || displayName.trim() !== initialReviewerName;
+  // Mirrors the server rule (reviewVerification): a verified buyer without an order needs a linked
+  // customer, except a review already verified without any order, which keeps its basis through
+  // unrelated edits.
+  const orderEvidenceRequired = verifiedBuyer && !orderId.trim() && !review.customerId && !(review.verifiedBuyer && !review.orderId);
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
     if (!isAnonymous && (!displayName.trim() || displayName.trim().length < 2)) {
       return setErrorMsg("Customer Display Name must be at least 2 characters.");
     }
-    if (verifiedBuyer && !orderId.trim()) {
+    if (orderEvidenceRequired) {
       return setErrorMsg("An order reference, phone, or email that matches an order is required when marking as Verified Buyer.");
     }
     if (identityChanged && consentNote.trim().length < 2) {
@@ -201,7 +206,7 @@ export function EditReviewModal({
             </span>
             <input
               type="text"
-              required={verifiedBuyer}
+              required={orderEvidenceRequired}
               value={orderId}
               onChange={(e) => setOrderId(e.target.value)}
               className="text-xs"

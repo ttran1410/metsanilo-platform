@@ -845,6 +845,8 @@ describe("Review Engine & Social Proof Trust System", () => {
       [review.verifiedBuyer, review.verificationType, review.orderId, review.fulfillmentDate];
 
     expect(verification(await edit({ displayText: "Text only" }))).toEqual([true, "HISTORICAL_MATCH", null, null]);
+    // The edit dialog resubmits an empty order reference and the current verification.
+    expect(verification(await edit({ displayText: "Dialog save", orderId: "", verifiedBuyer: true }))).toEqual([true, "HISTORICAL_MATCH", null, null]);
     expect(verification(await edit({ orderId: "R-ord-v", verifiedBuyer: true }))).toEqual([true, "DIGITAL_ORDER", "ord-v", "2026-08-22"]);
     expect(verification(await edit({ orderId: "", verifiedBuyer: false }))).toEqual([false, "UNVERIFIED", null, null]);
     expect(verification(await edit({ orderId: "R-ord-v", verifiedBuyer: true }))).toEqual([true, "DIGITAL_ORDER", "ord-v", "2026-08-22"]);
