@@ -9,7 +9,7 @@ This current-state reference identifies business facts maintainers must preserve
 
 ## Shop isolation and units
 
-Every read/write must be scoped to `env().SHOP_ID`; action contexts additionally assert actor/shop consistency. Money is integer cents; volume and capacity are integer millilitres. Dates are business dates interpreted using the configured shop timezone, not the browser timezone.
+Every read/write must be scoped to `env().SHOP_ID`; action contexts additionally assert actor/shop consistency. Money is integer cents, and an order total (item subtotal plus delivery fee) must itself be a safe integer; volume and capacity are integer millilitres. Dates are business dates interpreted using the configured shop timezone, not the browser timezone.
 
 ## Orders and capacity
 
