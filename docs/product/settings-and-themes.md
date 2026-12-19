@@ -11,7 +11,6 @@ code:
   - src/domain/admin-storefront-theme-actions.ts
   - src/lib/order-sources.ts
   - src/app/api/admin/shop-settings/route.ts
-  - src/app/api/admin/contact/route.ts
   - src/app/api/admin/fulfillment-locations
   - src/app/api/admin/payment-methods
   - src/app/api/admin/order-sources
@@ -49,7 +48,6 @@ Settings configure the single shop: identity and contact, which storefront info 
 - A save changes only the fields sent. The client sends loaded values in `expected`; the update applies only if every expected field is unchanged (missing text counts as `""`), else `409 STALE_VERSION`. There is deliberately no `shops.version`/`expectedVersion`, so edits to different fields from stale sessions both succeed ([ADR-0020](../decisions/0020-shop-settings-field-level-concurrency.md)).
 - The workspace saves one section's changed fields at a time so sections never overwrite each other.
 - The change and its `shop.settings_updated` audit (actor, before/after of changed fields, valid correlation ID) commit together; a no-op writes no audit; an audit failure rolls back.
-- `/api/admin/contact` is a deprecated alias with the same contract plus `Deprecation` and successor `Link` headers.
 - Info pages (How it works, About, Reviews) are fixed localized pages; settings only toggle visibility and attach media. There is no general CMS.
 - Timezone, pickup defaults (`pickupTime` default `20:00`), and slug are set at seed time; there is no UI for them.
 
