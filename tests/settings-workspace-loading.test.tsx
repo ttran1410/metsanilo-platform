@@ -3,9 +3,10 @@ import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+const navigation = vi.hoisted(() => ({ params: new URLSearchParams() }));
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn() }),
-  useSearchParams: () => new URLSearchParams(),
+  useSearchParams: () => navigation.params,
 }));
 
 const noPermissions = {
@@ -35,6 +36,7 @@ describe("Settings workspace loading", () => {
     Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
     vi.resetModules();
     requested = [];
+    navigation.params = new URLSearchParams();
     failContact = false;
     saves = [];
     vi.spyOn(globalThis, "fetch").mockImplementation(async (path, init) => {
@@ -91,6 +93,15 @@ describe("Settings workspace loading", () => {
     await act(async () => root.unmount());
     root = createRoot(container);
     await mount({ canReadMedia: true });
+    // Logo and favicon load with the page; the storefront images load with the Storefront section (#603).
+    expect(requested.filter((url) => url === "/api/admin/media")).toHaveLength(2);
+
+    await act(async () => root.unmount());
+    root = createRoot(container);
+    requested = [];
+    navigation.params = new URLSearchParams("section=storefront");
+    await mount({ canReadMedia: true });
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
     expect(requested.filter((url) => url === "/api/admin/media")).toHaveLength(5);
   });
 

@@ -16,12 +16,13 @@ describe("role permission defaults (#603)", () => {
     ]);
   });
 
-  it("gives CONTENT_CREATOR the catalog to read, product copy, media, and reviews", () => {
+  it("gives CONTENT_CREATOR the catalog to read, product copy, media, the storefront theme, and reviews", () => {
     expect([...defaultPermissionsForRole("CONTENT_CREATOR")].sort()).toEqual([
       "catalog.package.read", "catalog.product.copy", "catalog.product.read",
       "cms.edit", "cms.read",
       "media.read", "media.write",
       "reviews.create", "reviews.moderate", "reviews.read", "reviews.write",
+      "theme.manage",
     ]);
   });
 

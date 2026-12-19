@@ -11,7 +11,8 @@ export const runtime = "nodejs";
 
 export async function GET(request: Request) {
   return executeAdminRoute(request, {
-    permission: "settings.read",
+    // The theme page opens with theme.manage alone (#603); Settings readers still see it there.
+    permissions: ["settings.read", "theme.manage"],
     parse: async () => undefined,
     run: async (_input, { database, context }) => getAdminStorefrontTheme(database, { actor: context.actor, shop: { id: context.shop.shopId } }),
   });

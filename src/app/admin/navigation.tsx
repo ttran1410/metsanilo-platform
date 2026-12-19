@@ -27,6 +27,8 @@ import {
   MessageSquareQuote,
   UserCog,
   X,
+  Image as ImageIcon,
+  Palette,
 } from "lucide-react";
 import { useAdminDialogFocus } from "./presentation";
 import { SignOutButton } from "./sign-out-button";
@@ -54,6 +56,8 @@ function NavIcon({ id }: { id: string }) {
     case "products": return <Package {...props} />;
     case "users": return <UserCog {...props} />;
     case "settings": return <Settings {...props} />;
+    case "media": return <ImageIcon {...props} />;
+    case "theme": return <Palette {...props} />;
     case "audit": return <Shield {...props} />;
     default: return <Shield {...props} />;
   }
