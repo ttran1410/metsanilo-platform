@@ -73,6 +73,13 @@ describe("Users query recovery", () => {
     expect(container.textContent).not.toContain("Unable to load users");
   });
 
+  it("shows the server's forbidden message and reference instead of a generic failure", async () => {
+    await load();
+    await act(async () => pending[0].resolve(new Response(JSON.stringify({ code: "FORBIDDEN", message: "You do not have permission to view users.", correlationId: "corr-403" }), { status: 403 })));
+    expect(container.textContent).toContain("You do not have permission to view users. (Reference: corr-403)");
+    expect(container.querySelector("aside")).toBeNull();
+  });
+
   it("ignores an older response after the latest query succeeds", async () => {
     await load("q=Alpha");
     await load("q=Beta");

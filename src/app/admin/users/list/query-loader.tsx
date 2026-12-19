@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import type { Role } from "@/lib/permissions";
 import { AdminLoadingState, AdminNotice } from "../../presentation";
+import { formatAdminQueryError } from "../../shared/admin-query-result";
 import { getAdminQuery, invalidateAdminQuery } from "../../shared/query-cache";
 import { UsersWorkspace, type UsersPage } from "../users-workspace";
 import { parseUsersUrlState, serializeUsersUrlState } from "../url-state";
@@ -23,19 +24,14 @@ export function UserQueryLoader({ actorRole, actorId, canManageUsers, canAssignP
     const request = ++requestRef.current;
     setLoading(true);
     setError("");
-    try {
-      const data = await getAdminQuery<UsersPage>(`/api/admin/users?${queryString}`, "users-list");
-      if (request !== requestRef.current) return;
-      if (!data) throw new Error("Unable to load users");
-      setUsersPage(data);
-      const current = new URLSearchParams(window.location.search);
-      const next = serializeUsersUrlState(current, { ...parseUsersUrlState(current), page: data.page });
-      if (next.toString() !== current.toString()) window.history.replaceState(null, "", `${window.location.pathname}?${next}`);
-    } catch {
-      if (request === requestRef.current) setError("Unable to load users. Please retry.");
-    } finally {
-      if (request === requestRef.current) setLoading(false);
-    }
+    const result = await getAdminQuery<UsersPage>(`/api/admin/users?${queryString}`, "users-list", "Unable to load users");
+    if (request !== requestRef.current) return;
+    setLoading(false);
+    if (!result.ok) return setError(formatAdminQueryError(result, "Unable to load users"));
+    setUsersPage(result.data);
+    const current = new URLSearchParams(window.location.search);
+    const next = serializeUsersUrlState(current, { ...parseUsersUrlState(current), page: result.data.page });
+    if (next.toString() !== current.toString()) window.history.replaceState(null, "", `${window.location.pathname}?${next}`);
   }, [queryString]);
   const loadUsersRef = useRef(loadUsers);
   useEffect(() => {

@@ -27,6 +27,7 @@ describe("product list query loading", () => {
     await expect(fetchProductList("/api/admin/products")).resolves.toEqual({
       ok: false,
       status: 403,
+      code: "FORBIDDEN",
       message: "Missing permission: catalog.product.read.",
       correlationId: "corr-403",
     });

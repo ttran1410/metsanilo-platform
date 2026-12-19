@@ -40,6 +40,7 @@ describe("season query loading", () => {
     await expect(fetchSeasonList("product 1")).resolves.toEqual({
       ok: false,
       status: 403,
+      code: "FORBIDDEN",
       message: "Missing permission: catalog.product.read.",
       correlationId: "corr-season-403",
     });
