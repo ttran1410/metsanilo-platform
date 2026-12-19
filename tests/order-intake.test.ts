@@ -664,7 +664,7 @@ it("keeps ambiguous manual work pending and rejects ambiguous historical linkage
   await expect(resolveOrderCustomerIdentity(database, context, {
     orderId: pending.id, customerId: "phone-owner", expectedVersion: pending.version + 1, reason: "Verified contact",
   })).rejects.toMatchObject({ code: "STALE_VERSION" });
-  await transitionOrder(database, { orderId: pending.id, expectedVersion: pending.version, status: "CANCELLED", reason: "Unresolved customer identity" });
+  await transitionOrder(database, { actor: "test-actor", orderId: pending.id, expectedVersion: pending.version, status: "CANCELLED", reason: "Unresolved customer identity" });
   expect((await database.query.availability.findFirst({ where: eq(availability.id, "avail-1") }))?.reservedMl).toBe(0);
   expect(await getAdminOrderQuickViewCounts(database, context)).toMatchObject({ IDENTITY_REVIEW: 0 });
 

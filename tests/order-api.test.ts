@@ -5,7 +5,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vites
 import { migrate } from "drizzle-orm/libsql/migrator";
 import { eq, sql } from "drizzle-orm";
 import { createDatabaseConnection, resetDatabaseForTests, type Database } from "@/db/client";
-import { auditEntries, availability, customers, harvestSeasons, notifications, orderPayments, orders, outboxJobs, packages, products, shops, userPermissions } from "@/db/schema";
+import { auditEntries, availability, customers, harvestSeasons, notifications, orderNotes, orderPayments, orders, outboxJobs, packages, products, shops, userPermissions } from "@/db/schema";
 import { createUser, hasUserPermission, listUserPermissions, requirePermission, setUserPermission } from "@/domain/access";
 import { createExternalOrder, createHistoricalOrder, runAutomation } from "@/domain/operations";
 import { addOrderNote, archiveManagerOrder, confirmPickup, deleteManagerOrder, getManagerOrder, getOrderQueue, previewManagerOrderUpdate, recordPayment, recordRefund, setDeliveryFee, submitOrder, transitionOrder, unarchiveManagerOrder, updateManagerOrder } from "@/domain/orders";
@@ -14,7 +14,7 @@ import { getPublicCatalog, planAvailability, previewAvailabilityPlan, previewAva
 import { resetEnvForTests } from "@/lib/env";
 import { listPaymentMethods, setPaymentMethod } from "@/domain/payment-methods";
 import { listNotifications } from "@/domain/notifications";
-import { getAdminOrderEditData, updateAdminOrderPricing } from "@/domain/admin-order-actions";
+import { addAdminDeliveryException, addAdminOrderNote, confirmAdminOrderPickup, getAdminOrderEditData, recordAdminOrderPayment, recordAdminOrderRefund, transitionAdminOrder, updateAdminOrderPricing } from "@/domain/admin-order-actions";
 import { runAdminAutomation } from "@/domain/admin-automation-actions";
 import { CLOSED_ORDER_STATUSES } from "@/domain/order-transitions";
 import { getAdminProductDetail } from "@/domain/admin-products-actions";
@@ -306,9 +306,9 @@ describe("public order transaction and API", () => {
   it("releases capacity once when a new order is cancelled", async () => {
     const receipt = await submitOrder(database, pickupInput("cancel-order"));
     const [created] = await database.select().from(orders).where(eq(orders.publicReference, receipt.publicReference));
-    await transitionOrder(database, { orderId: created.id, status: "CANCELLED", expectedVersion: 1, reason: "Customer unavailable" });
+    await transitionOrder(database, { actor: "test-actor", orderId: created.id, status: "CANCELLED", expectedVersion: 1, reason: "Customer unavailable" });
     await expect(
-      transitionOrder(database, { orderId: created.id, status: "CANCELLED", expectedVersion: 1 }),
+      transitionOrder(database, { actor: "test-actor", orderId: created.id, status: "CANCELLED", expectedVersion: 1 }),
     ).rejects.toMatchObject({ code: "STALE_VERSION" });
     const row = await database.query.availability.findFirst({ where: eq(availability.id, "availability-main") });
     expect(row?.reservedMl).toBe(0);
@@ -324,7 +324,7 @@ describe("public order transaction and API", () => {
     }
     const availabilityBefore = await database.select().from(availability);
 
-    await expect(transitionOrder(database, {
+    await expect(transitionOrder(database, { actor: "test-actor",
       orderId: order.id, status: "CANCELLED", expectedVersion: order.version, reason: "Customer unavailable",
     })).rejects.toMatchObject({ code: "CAPACITY_CHANGED", status: 409 });
 
@@ -362,7 +362,7 @@ describe("public order transaction and API", () => {
       if (operation === "delete") {
         await deleteManagerOrder(database, created.id);
       } else {
-        await transitionOrder(database, { orderId: created.id, status: "CANCELLED", expectedVersion: version, reason: "Customer unavailable" });
+        await transitionOrder(database, { actor: "test-actor", orderId: created.id, status: "CANCELLED", expectedVersion: version, reason: "Customer unavailable" });
       }
       const legacy = await database.query.availability.findFirst({ where: eq(availability.id, "availability-main") });
       const seasonal = await database.query.availability.findFirst({ where: eq(availability.id, "seasonal-capacity") });
@@ -495,6 +495,60 @@ describe("public order transaction and API", () => {
       method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ...delivery, idempotencyKey: "delivery-minimal", customerName: "Minimal Delivery", mobile: "+358401234568", email: "minimal@example.com", postalCode: "", city: "" }),
     }));
     expect(minimalDelivery.status).toBe(201);
+  });
+});
+
+describe("admin order actions record the signed-in actor (#623)", () => {
+  const actorEmail = "actor-staff@example.com";
+  const context = { actor: { id: "actor-staff", role: "STAFF" as const, shopId: "shop-main", email: actorEmail }, shop: { id: "shop-main" } };
+  const find = async (publicReference: string) => (await database.query.orders.findFirst({ where: eq(orders.publicReference, publicReference) }))!;
+  const actorsFor = async (orderId: string) => ({
+    audit: (await database.select().from(auditEntries).where(eq(auditEntries.entityId, orderId))).map((entry) => [entry.action, entry.actor]),
+    payments: (await database.select().from(orderPayments).where(eq(orderPayments.orderId, orderId))).map((payment) => payment.actor),
+    notes: (await database.select().from(orderNotes).where(eq(orderNotes.orderId, orderId))).map((note) => note.actor),
+  });
+  /** Audit [action, actor] pairs written by staff actions, sorted; drops the customer's own `order.created`. */
+  const staffAudit = async (orderId: string) => (await actorsFor(orderId)).audit.filter(([action]) => action !== "order.created").sort();
+
+  it("records the user on transitions, payments, refunds and notes", async () => {
+    let order = await find((await submitOrder(database, pickupInput("actor-lifecycle"))).publicReference);
+    for (const status of ["CONFIRMED", "PICKING", "READY", "PICKED_UP"] as const) order = await transitionAdminOrder(database, context, { orderId: order.id, status, expectedVersion: order.version });
+    await recordAdminOrderPayment(database, context, { orderId: order.id, amountCents: 2500, method: "CASH" });
+    await recordAdminOrderRefund(database, context, { orderId: order.id, amountCents: 500, method: "CASH", reason: "Quality adjustment" });
+    await addAdminOrderNote(database, context, { orderId: order.id, body: "Customer happy." });
+
+    expect(await find(order.publicReference)).toMatchObject({ contactedBy: actorEmail, pickupConfirmedBy: actorEmail });
+    expect(await staffAudit(order.id)).toEqual([
+      ["order.note_added", actorEmail],
+      ["order.payment_recorded", actorEmail],
+      ["order.refund_recorded", actorEmail],
+      ...Array.from({ length: 4 }, () => ["order.status_changed", actorEmail]),
+    ]);
+    const { payments, notes } = await actorsFor(order.id);
+    expect(payments).toEqual([actorEmail, actorEmail]);
+    expect(notes).toEqual([actorEmail]);
+  });
+
+  it("records the user on pickup confirmation and delivery exceptions", async () => {
+    let pickup = await find((await submitOrder(database, pickupInput("actor-pickup"))).publicReference);
+    pickup = await transitionAdminOrder(database, context, { orderId: pickup.id, status: "CONFIRMED", expectedVersion: pickup.version });
+    const confirmed = await confirmAdminOrderPickup(database, context, { orderId: pickup.id, expectedVersion: pickup.version });
+    expect(confirmed.pickupConfirmedBy).toBe(actorEmail);
+    expect((await find(pickup.publicReference)).pickupConfirmedBy).toBe(actorEmail);
+
+    const delivery = await find((await submitOrder(database, { ...pickupInput("actor-delivery", "2099-08-14"), fulfillmentMethod: "DELIVERY", streetAddress: "Test street 1", postalCode: "00100", city: "Helsinki" })).publicReference);
+    await addAdminDeliveryException(database, context, { orderId: delivery.id, type: "CUSTOMER_UNAVAILABLE", nextAction: "Call again" });
+
+    expect(await staffAudit(pickup.id)).toEqual([["order.pickup_confirmed", actorEmail], ["order.status_changed", actorEmail]]);
+    expect(await staffAudit(delivery.id)).toEqual([["order.delivery_exception.customer_unavailable", actorEmail]]);
+  });
+
+  it("records the user when a cancellation releases capacity", async () => {
+    let order = await find((await submitOrder(database, pickupInput("actor-cancel"))).publicReference);
+    order = await transitionAdminOrder(database, context, { orderId: order.id, status: "CONFIRMED", expectedVersion: order.version });
+    await transitionAdminOrder(database, context, { orderId: order.id, status: "CANCELLED", expectedVersion: order.version, reason: "Business unavailable" });
+
+    expect(await staffAudit(order.id)).toEqual([["capacity.released", actorEmail], ["order.status_changed", actorEmail], ["order.status_changed", actorEmail]]);
   });
 });
 
@@ -849,7 +903,7 @@ describe("delivery-fee permission (#455)", () => {
     expect(order.deliveryFeeCents).toBe(550);
 
     // After the first payment the fee is locked for STAFF. Nothing changes.
-    await recordPayment(database, { orderId: order.id, amountCents: 1000, method: "CASH" });
+    await recordPayment(database, { actor: "test-actor", orderId: order.id, amountCents: 1000, method: "CASH" });
     order = await reload(order.id);
     const auditBefore = await auditFor(order.id);
     const denied = await sendFee(path, cookies.staff, order, 700);
@@ -891,7 +945,7 @@ describe("delivery-fee permission (#455)", () => {
     order = await reload(order.id);
     expect(order.deliveryFeeCents).toBeNull();
     expect((await sendFee("pricing", cookies.staff, order, 500)).status).toBe(200);
-    await recordPayment(database, { orderId: order.id, amountCents: 1000, method: "CASH" });
+    await recordPayment(database, { actor: "test-actor", orderId: order.id, amountCents: 1000, method: "CASH" });
     order = await reload(order.id);
     // After a payment, clearing is a locked change.
     expect((await sendFee("pricing", cookies.staff, order, null)).status).toBe(403);
@@ -1125,16 +1179,16 @@ describe("order operations", () => {
     const receipt = await submitOrder(database, pickupInput("mobilepay-order"));
     const order = (await database.query.orders.findFirst({ where: eq(orders.publicReference, receipt.publicReference) }))!;
     await setPaymentMethod(database, "MOBILEPAY", false, "manager");
-    await expect(recordPayment(database, { orderId: order.id, amountCents: 2500, method: "MOBILEPAY" })).rejects.toMatchObject({ code: "PAYMENT_METHOD_DISABLED" });
+    await expect(recordPayment(database, { actor: "test-actor", orderId: order.id, amountCents: 2500, method: "MOBILEPAY" })).rejects.toMatchObject({ code: "PAYMENT_METHOD_DISABLED" });
     await setPaymentMethod(database, "MOBILEPAY", true, "manager");
-    await expect(recordPayment(database, { orderId: order.id, amountCents: 2500, method: "MOBILEPAY" })).resolves.toMatchObject({ method: "MOBILEPAY" });
+    await expect(recordPayment(database, { actor: "test-actor", orderId: order.id, amountCents: 2500, method: "MOBILEPAY" })).resolves.toMatchObject({ method: "MOBILEPAY" });
     expect((await listPaymentMethods(database)).find((method) => method.method === "MOBILEPAY")?.enabled).toBe(true);
   });
 
   it("moves today confirmed orders to picking through the durable automation runner", async () => {
     const receipt = await submitOrder(database, { ...pickupInput("automation-order", "2099-08-13"), email: "notify@example.com" });
     const order = (await database.query.orders.findFirst({ where: eq(orders.publicReference, receipt.publicReference) }))!;
-    const confirmed = await transitionOrder(database, { orderId: order.id, status: "CONFIRMED", expectedVersion: order.version });
+    const confirmed = await transitionOrder(database, { actor: "test-actor", orderId: order.id, status: "CONFIRMED", expectedVersion: order.version });
     const waiting = await submitOrder(database, pickupInput("automation-overdue", "2099-08-14"));
     const waitingOrder = (await database.query.orders.findFirst({ where: eq(orders.publicReference, waiting.publicReference) }))!;
     const result = await runAutomation(database, new Date("2099-08-13T10:00:00.000Z"));
@@ -1157,7 +1211,7 @@ describe("order operations", () => {
     try {
       const receipt = await submitOrder(database, pickupInput("manual-automation-order", "2099-08-13"));
       const order = (await database.query.orders.findFirst({ where: eq(orders.publicReference, receipt.publicReference) }))!;
-      await transitionOrder(database, { orderId: order.id, status: "CONFIRMED", expectedVersion: order.version });
+      await transitionOrder(database, { actor: "test-actor", orderId: order.id, status: "CONFIRMED", expectedVersion: order.version });
       const result = await runAdminAutomation(database, { actor: { id: "usr_ops", role: "STAFF", shopId: "shop-main", email: "ops@metsanilo.fi" }, shop: { id: "shop-main" } });
       expect(result.picking).toBe(1);
       const run = await database.query.auditEntries.findFirst({ where: eq(auditEntries.action, "automation.run_started") });
@@ -1174,24 +1228,24 @@ describe("order operations", () => {
   it("calculates partial and full refund summaries", async () => {
     const receipt = await submitOrder(database, pickupInput("refund-lifecycle"));
     let order = (await database.query.orders.findFirst({ where: eq(orders.publicReference, receipt.publicReference) }))!;
-    order = await transitionOrder(database, { orderId: order.id, status: "CONFIRMED", expectedVersion: order.version });
-    order = await transitionOrder(database, { orderId: order.id, status: "PICKING", expectedVersion: order.version });
-    order = await transitionOrder(database, { orderId: order.id, status: "READY", expectedVersion: order.version });
-    order = await transitionOrder(database, { orderId: order.id, status: "PICKED_UP", expectedVersion: order.version });
-    await recordPayment(database, { orderId: order.id, amountCents: 2500, method: "CASH" });
-    await recordRefund(database, { orderId: order.id, amountCents: 500, method: "CASH", reason: "Quality adjustment" });
+    order = await transitionOrder(database, { actor: "test-actor", orderId: order.id, status: "CONFIRMED", expectedVersion: order.version });
+    order = await transitionOrder(database, { actor: "test-actor", orderId: order.id, status: "PICKING", expectedVersion: order.version });
+    order = await transitionOrder(database, { actor: "test-actor", orderId: order.id, status: "READY", expectedVersion: order.version });
+    order = await transitionOrder(database, { actor: "test-actor", orderId: order.id, status: "PICKED_UP", expectedVersion: order.version });
+    await recordPayment(database, { actor: "test-actor", orderId: order.id, amountCents: 2500, method: "CASH" });
+    await recordRefund(database, { actor: "test-actor", orderId: order.id, amountCents: 500, method: "CASH", reason: "Quality adjustment" });
     expect((await getManagerOrder(database, order.id)).paymentSummary.status).toBe("PARTIALLY_REFUNDED");
-    await recordRefund(database, { orderId: order.id, amountCents: 2000, method: "CASH", reason: "Final refund" });
+    await recordRefund(database, { actor: "test-actor", orderId: order.id, amountCents: 2000, method: "CASH", reason: "Final refund" });
     expect((await getManagerOrder(database, order.id)).order.status).toBe("REFUNDED");
   });
 
   it("follows pickup fulfillment states without releasing reserved capacity", async () => {
     const receipt = await submitOrder(database, pickupInput("full-pickup-lifecycle"));
     let order = (await database.query.orders.findFirst({ where: eq(orders.publicReference, receipt.publicReference) }))!;
-    order = await transitionOrder(database, { orderId: order.id, status: "CONFIRMED", expectedVersion: order.version });
-    order = await transitionOrder(database, { orderId: order.id, status: "PICKING", expectedVersion: order.version });
-    order = await transitionOrder(database, { orderId: order.id, status: "READY", expectedVersion: order.version });
-    order = await transitionOrder(database, { orderId: order.id, status: "PICKED_UP", expectedVersion: order.version });
+    order = await transitionOrder(database, { actor: "test-actor", orderId: order.id, status: "CONFIRMED", expectedVersion: order.version });
+    order = await transitionOrder(database, { actor: "test-actor", orderId: order.id, status: "PICKING", expectedVersion: order.version });
+    order = await transitionOrder(database, { actor: "test-actor", orderId: order.id, status: "READY", expectedVersion: order.version });
+    order = await transitionOrder(database, { actor: "test-actor", orderId: order.id, status: "PICKED_UP", expectedVersion: order.version });
     expect(order.status).toBe("PICKED_UP");
     expect(order.completedAt).toBeTruthy();
     expect((await database.query.availability.findFirst({ where: eq(availability.id, "availability-main") }))?.reservedMl).toBe(5000);
@@ -1200,8 +1254,8 @@ describe("order operations", () => {
   it("releases capacity for a confirmed business cancellation", async () => {
     const receipt = await submitOrder(database, pickupInput("confirmed-cancellation"));
     let order = (await database.query.orders.findFirst({ where: eq(orders.publicReference, receipt.publicReference) }))!;
-    order = await transitionOrder(database, { orderId: order.id, status: "CONFIRMED", expectedVersion: order.version });
-    order = await transitionOrder(database, { orderId: order.id, status: "CANCELLED", expectedVersion: order.version, reason: "Business unavailable" });
+    order = await transitionOrder(database, { actor: "test-actor", orderId: order.id, status: "CONFIRMED", expectedVersion: order.version });
+    order = await transitionOrder(database, { actor: "test-actor", orderId: order.id, status: "CANCELLED", expectedVersion: order.version, reason: "Business unavailable" });
     expect(order.status).toBe("CANCELLED");
     expect((await database.query.availability.findFirst({ where: eq(availability.id, "availability-main") }))?.reservedMl).toBe(0);
   });
@@ -1211,11 +1265,11 @@ describe("order operations", () => {
       ...pickupInput("delivery-operations", "2099-08-14"), fulfillmentMethod: "DELIVERY",
       streetAddress: "Test street 1", postalCode: "00100", city: "Helsinki",
     });
-    await expect(recordPayment(database, { orderId: (await database.query.orders.findFirst({ where: eq(orders.publicReference, receipt.publicReference) }))!.id, amountCents: 2500, method: "CARD" })).rejects.toMatchObject({ code: "DELIVERY_FEE_PENDING" });
+    await expect(recordPayment(database, { actor: "test-actor", orderId: (await database.query.orders.findFirst({ where: eq(orders.publicReference, receipt.publicReference) }))!.id, amountCents: 2500, method: "CARD" })).rejects.toMatchObject({ code: "DELIVERY_FEE_PENDING" });
     const order = (await database.query.orders.findFirst({ where: eq(orders.publicReference, receipt.publicReference) }))!;
     const updated = await setDeliveryFee(database, { orderId: order.id, expectedVersion: order.version, deliveryFeeCents: 500 });
-    await recordPayment(database, { orderId: order.id, amountCents: 3000, method: "CARD", reference: "terminal-1" });
-    await addOrderNote(database, { orderId: order.id, body: "Customer called about delivery." });
+    await recordPayment(database, { actor: "test-actor", orderId: order.id, amountCents: 3000, method: "CARD", reference: "terminal-1" });
+    await addOrderNote(database, { actor: "test-actor", orderId: order.id, body: "Customer called about delivery." });
     const detail = await getManagerOrder(database, order.id);
     expect(updated.finalTotalCents).toBe(3000);
     expect(detail.payments).toHaveLength(1);
@@ -1226,9 +1280,9 @@ describe("order operations", () => {
   it("confirms pickup only after the order is confirmed", async () => {
     const receipt = await submitOrder(database, pickupInput("pickup-confirm"));
     const order = (await database.query.orders.findFirst({ where: eq(orders.publicReference, receipt.publicReference) }))!;
-    await expect(confirmPickup(database, { orderId: order.id, expectedVersion: order.version })).rejects.toMatchObject({ code: "INVALID_TRANSITION" });
-    const confirmed = await transitionOrder(database, { orderId: order.id, status: "CONFIRMED", expectedVersion: order.version });
-    const picked = await confirmPickup(database, { orderId: order.id, expectedVersion: confirmed.version });
+    await expect(confirmPickup(database, { actor: "test-actor", orderId: order.id, expectedVersion: order.version })).rejects.toMatchObject({ code: "INVALID_TRANSITION" });
+    const confirmed = await transitionOrder(database, { actor: "test-actor", orderId: order.id, status: "CONFIRMED", expectedVersion: order.version });
+    const picked = await confirmPickup(database, { actor: "test-actor", orderId: order.id, expectedVersion: confirmed.version });
     expect(picked.pickupConfirmedAt).toBeTruthy();
   });
 
@@ -1253,7 +1307,7 @@ describe("order operations", () => {
     // Create another order and record payment
     const receipt2 = await submitOrder(database, pickupInput("delete-blocked"));
     const order2 = (await database.query.orders.findFirst({ where: eq(orders.publicReference, receipt2.publicReference) }))!;
-    await recordPayment(database, { orderId: order2.id, amountCents: 2500, method: "CASH" });
+    await recordPayment(database, { actor: "test-actor", orderId: order2.id, amountCents: 2500, method: "CASH" });
 
     // Deleting order with payments -> throws PAYMENT_EXISTS error
     await expect(deleteManagerOrder(database, order2.id)).rejects.toMatchObject({ code: "PAYMENT_EXISTS" });
@@ -1289,10 +1343,10 @@ describe("order operations", () => {
 
     // Complete the order
     let currentVer = activeOrder.version;
-    await transitionOrder(database, { orderId: activeOrder.id, status: "CONFIRMED", expectedVersion: currentVer++ });
-    await transitionOrder(database, { orderId: activeOrder.id, status: "PICKING", expectedVersion: currentVer++ });
-    await transitionOrder(database, { orderId: activeOrder.id, status: "READY", expectedVersion: currentVer++ });
-    await transitionOrder(database, { orderId: activeOrder.id, status: "PICKED_UP", expectedVersion: currentVer++ });
+    await transitionOrder(database, { actor: "test-actor", orderId: activeOrder.id, status: "CONFIRMED", expectedVersion: currentVer++ });
+    await transitionOrder(database, { actor: "test-actor", orderId: activeOrder.id, status: "PICKING", expectedVersion: currentVer++ });
+    await transitionOrder(database, { actor: "test-actor", orderId: activeOrder.id, status: "READY", expectedVersion: currentVer++ });
+    await transitionOrder(database, { actor: "test-actor", orderId: activeOrder.id, status: "PICKED_UP", expectedVersion: currentVer++ });
 
     // Archiving completed order succeeds
     const archiveResult = await archiveManagerOrder(database, activeOrder.id, "manager@example.com");
@@ -1459,10 +1513,10 @@ describe("order operations", () => {
     const order = (await database.query.orders.findFirst({ where: eq(orders.publicReference, receipt.publicReference) }))!;
 
     // Transition to PICKED_UP
-    await transitionOrder(database, { orderId: order.id, status: "CONFIRMED", expectedVersion: order.version });
-    await transitionOrder(database, { orderId: order.id, status: "PICKING", expectedVersion: order.version + 1 });
-    await transitionOrder(database, { orderId: order.id, status: "READY", expectedVersion: order.version + 2 });
-    const pickedUp = await transitionOrder(database, { orderId: order.id, status: "PICKED_UP", expectedVersion: order.version + 3 });
+    await transitionOrder(database, { actor: "test-actor", orderId: order.id, status: "CONFIRMED", expectedVersion: order.version });
+    await transitionOrder(database, { actor: "test-actor", orderId: order.id, status: "PICKING", expectedVersion: order.version + 1 });
+    await transitionOrder(database, { actor: "test-actor", orderId: order.id, status: "READY", expectedVersion: order.version + 2 });
+    const pickedUp = await transitionOrder(database, { actor: "test-actor", orderId: order.id, status: "PICKED_UP", expectedVersion: order.version + 3 });
     expect(pickedUp.status).toBe("PICKED_UP");
 
     // Updating metadata (orderSource, facebookProfile) succeeds on PICKED_UP order
@@ -1634,12 +1688,12 @@ describe("payment visibility in order views (#455)", () => {
     const receipt = await submitOrder(database, { ...pickupInput("pay-visibility-due", "2099-08-14"), fulfillmentMethod: "DELIVERY", streetAddress: "Test street 1", postalCode: "00100", city: "Helsinki" });
     let due = (await database.query.orders.findFirst({ where: eq(orders.publicReference, receipt.publicReference) }))!;
     due = await setDeliveryFee(database, { orderId: due.id, expectedVersion: due.version, deliveryFeeCents: 500 });
-    for (const status of ["CONFIRMED", "PICKING", "READY"] as const) due = await transitionOrder(database, { orderId: due.id, status, expectedVersion: due.version });
-    await recordPayment(database, { orderId: due.id, amountCents: 1000, method: "CASH" });
-    await addOrderNote(database, { orderId: due.id, body: "Call before delivery" });
+    for (const status of ["CONFIRMED", "PICKING", "READY"] as const) due = await transitionOrder(database, { actor: "test-actor", orderId: due.id, status, expectedVersion: due.version });
+    await recordPayment(database, { actor: "test-actor", orderId: due.id, amountCents: 1000, method: "CASH" });
+    await addOrderNote(database, { actor: "test-actor", orderId: due.id, body: "Call before delivery" });
     const paidReceipt = await submitOrder(database, pickupInput("pay-visibility-paid", "2099-08-13"));
     const paid = (await database.query.orders.findFirst({ where: eq(orders.publicReference, paidReceipt.publicReference) }))!;
-    await recordPayment(database, { orderId: paid.id, amountCents: paid.finalTotalCents!, method: "CASH" });
+    await recordPayment(database, { actor: "test-actor", orderId: paid.id, amountCents: paid.finalTotalCents!, method: "CASH" });
     return { due, paid };
   }
 

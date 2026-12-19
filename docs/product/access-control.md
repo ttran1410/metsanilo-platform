@@ -95,7 +95,7 @@ Staff sign in with email and password (Better Auth). Each staff user belongs to 
 
 ## Audit log (`/admin/audit`)
 
-- Audit actors are a user ID, a user email, or a reserved name (`system`, `public`, `manager`). The list resolves ID/email actors to the current user for display without changing the stored actor.
+- Audit actors are a user ID, a user email, or a reserved name (`system`, `public`, `manager`). Order actions record the signed-in user's email (else ID); `manager` remains on older order rows and as the fallback of some domain calls made without an actor. The list resolves ID/email actors to the current user for display without changing the stored actor.
 - Severity comes from `AUDIT_ACTION_SEVERITY` (`src/domain/audit.ts`) by exact action name; unlisted = `STANDARD`. `HIGH`: user creation/activation/suspension, role/permission/credential changes, irreversible deletions, anonymization, auth cutover, exports. `MEDIUM`: pricing, refund, delivery fee, archive, sold-out, merge, review rejection. New sensitive actions must be added to the registry.
 - Query (`GET /api/admin/audit`, `audit.read`; export `/api/admin/audit/export`, `audit.export`) parsed by `src/domain/audit-query.ts`: valid `severity`, `category`, `dateRange`, `format` (`csv`/`json`), `page` 1–10000, `limit` 1–100; `q` (alias `search`). Invalid → `422`.
 - List paginates in the database, newest first, ID tie-break; names loaded only for the returned page. Search is a case-insensitive substring of actor, action, entity, details with `%` and `_` literal (ASCII case folding).
