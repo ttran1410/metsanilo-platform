@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { adminLoadErrorMessage, adminRequest } from "@/app/admin/shared/admin-response";
 import { OrderEditForm, type AvailabilityItem, type Order, type Product } from "./order-edit-view";
 
 export function OrderEditQueryLoader({ orderId, canOverrideDeliveryFee, canChangeItemPrice }: { orderId: string; canOverrideDeliveryFee: boolean; canChangeItemPrice: boolean }) {
@@ -8,10 +9,9 @@ export function OrderEditQueryLoader({ orderId, canOverrideDeliveryFee, canChang
   const [error, setError] = useState("");
 
   useEffect(() => {
-    fetch(`/api/admin/orders/${orderId}?view=edit`, { cache: "no-store", headers: { "x-admin-request-scope": "order-edit-detail" } })
-      .then((response) => response.ok ? response.json() : null)
-      .then((body) => body?.data ? setData(body.data) : setError("Order not found."))
-      .catch(() => setError("Could not load order."));
+    adminRequest(`/api/admin/orders/${orderId}?view=edit`, { cache: "no-store", headers: { "x-admin-request-scope": "order-edit-detail" } }, "Could not load order.")
+      .then((loaded) => loaded ? setData(loaded) : setError("Could not load order."))
+      .catch((reason) => setError(adminLoadErrorMessage(reason, "Order not found.", "Could not load order.")));
   }, [orderId]);
 
   if (error) return <p className="card" role="alert">{error}</p>;

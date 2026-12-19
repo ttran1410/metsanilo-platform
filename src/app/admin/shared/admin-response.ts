@@ -47,6 +47,17 @@ export class AdminRequestError extends Error {
 }
 
 /**
+ * The message a screen shows when loading one record fails: `notFoundMessage` only for a 404 `NOT_FOUND`,
+ * else the request error's message with its correlation ID. Any other error, such as a network failure,
+ * shows `failureMessage`.
+ */
+export function adminLoadErrorMessage(error: unknown, notFoundMessage: string, failureMessage: string): string {
+  if (!(error instanceof AdminRequestError)) return failureMessage;
+  if (error.status === 404 && error.code === "NOT_FOUND") return notFoundMessage;
+  return error.correlationId ? `${error.message} (Reference: ${error.correlationId})` : error.message;
+}
+
+/**
  * Fetches an admin API path and returns the envelope's `data`. A failed response throws an
  * `AdminRequestError` with the envelope message, else its code, else `fallbackMessage`.
  */
