@@ -8,7 +8,8 @@ export const runtime = "nodejs";
 
 export async function GET(request: Request) {
   return executeAdminRoute(request, {
-    permission: "settings.sources.read",
+    // Order screens need the shop's source list as reference data, not only Settings (#604 B1).
+    permissions: ["orders.read", "settings.sources.read"],
     parse: async () => undefined,
     run: async (_, { database, context }) => listAdminOrderSources(database, { actor: context.actor, shop: { id: context.shop.shopId } }),
   });

@@ -70,6 +70,7 @@ vi.mock("@/domain/admin-media-actions", () => ({
 import { DELETE as deleteFulfillmentLocation, PATCH as updateFulfillmentLocation } from "@/app/api/admin/fulfillment-locations/[id]/route";
 import { DELETE as deletePaymentMethod, PUT as updatePaymentMethod } from "@/app/api/admin/payment-methods/[method]/route";
 import { DELETE as deleteOrderSource, PATCH as updateOrderSource } from "@/app/api/admin/order-sources/[id]/route";
+import { GET as listOrderSources, POST as createOrderSource } from "@/app/api/admin/order-sources/route";
 import { GET as getAdminMedia } from "@/app/api/admin/media/route";
 
 const correlationId = "123e4567-e89b-12d3-a456-426614174000";
@@ -281,5 +282,25 @@ describe("Settings member route contracts", () => {
     expect(response.headers.get("x-correlation-id")).toBe(correlationId);
     expect(hasUserPermission).toHaveBeenCalledWith(database, expect.objectContaining({ id: "actor-1" }), "media.read");
     expect(hasUserPermission).not.toHaveBeenCalledWith(database, expect.anything(), "media.write");
+  });
+
+  it.each(["orders.read", "settings.sources.read"])("lets %s read the order-source list, but not change it (#604 B1)", async (granted) => {
+    hasUserPermission.mockImplementation(async (_database, _actor, permission) => permission === granted);
+    listAdminOrderSources.mockResolvedValue([{ id: "source-1", key: "WEBSITE" }]);
+
+    const read = await listOrderSources(authenticatedRequest("http://localhost/api/admin/order-sources", "GET"));
+    expect(read.status).toBe(200);
+    expect(await read.json()).toMatchObject({ data: [{ key: "WEBSITE" }] });
+
+    const create = await createOrderSource(authenticatedRequest("http://localhost/api/admin/order-sources", "POST", JSON.stringify({ key: "INSTAGRAM", labelFi: "Instagram", labelEn: "Instagram", active: true, sortOrder: 9 })));
+    expect(create.status).toBe(403);
+    expect(createAdminOrderSource).not.toHaveBeenCalled();
+  });
+
+  it("refuses the order-source list without orders.read or settings.sources.read", async () => {
+    hasUserPermission.mockImplementation(async (_database, _actor, permission) => permission === "reviews.read");
+
+    expect((await listOrderSources(authenticatedRequest("http://localhost/api/admin/order-sources", "GET"))).status).toBe(403);
+    expect(listAdminOrderSources).not.toHaveBeenCalled();
   });
 });
