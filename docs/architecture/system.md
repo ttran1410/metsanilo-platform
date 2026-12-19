@@ -60,6 +60,8 @@ admin component → /api/admin/<resource> route
   → success/failure response
 ```
 
+Shop settings deliberately use no `expectedVersion`: they compare the loaded field values instead ([ADR-0020](../decisions/0020-shop-settings-field-level-concurrency.md)).
+
 `src/proxy.ts` sets locale headers and turns away obviously unauthenticated admin/API requests early. It is not the authorization boundary; `executeAdminRoute` is.
 
 Availability for a date is resolved by `src/domain/availability-resolver.ts`: when a product season covers the date, only that season's row is used; the legacy row without a season applies only when no season covers the date.

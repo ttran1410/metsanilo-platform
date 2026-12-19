@@ -1,8 +1,9 @@
 import { randomUUID } from "node:crypto";
-import { and, desc, eq, or, sql } from "drizzle-orm";
+import { and, desc, eq, isNotNull, or, sql } from "drizzle-orm";
 import type { Database } from "@/db/client";
 import { auditEntries, customers, harvestSeasons, orderCustomerIdentityReviews, orders, products, reviews, shops } from "@/db/schema";
 import { env } from "@/lib/env";
+import { lookupCustomerIdentity, resolveCustomerIdentity, stableFacebookId } from "./customer-identity";
 import { isCustomerLinkEligible } from "./customer-link-eligibility";
 import { DomainError } from "./errors";
 import { normalizeEmail, normalizeMobile } from "./order-input";
@@ -170,92 +171,42 @@ export async function createPublicReview(
   }
 
   const { SHOP_ID } = env();
+  const contact = input.contact?.trim() || "";
   const timestamp = now();
   const id = randomUUID();
+  let association: ReviewAssociation = NO_ASSOCIATION;
+  let verificationType: ReviewVerificationType = "UNVERIFIED";
 
-  let orderId: string | null = null;
-  let customerId: string | null = null;
-  let verifiedBuyer = false;
-  let verificationType: "DIGITAL_ORDER" | "HISTORICAL_MATCH" | "STAFF_MANUAL" | "UNVERIFIED" = "UNVERIFIED";
-
-  if (input.contact && input.contact.trim().length > 2) {
-    const queryTerm = input.contact.trim();
-    const cleanRef = queryTerm.replace(/^#/, "");
-
-    let normalizedMobile: string | null = null;
-    try {
-      normalizedMobile = normalizeMobile(queryTerm);
-    } catch {
-      /* ignore invalid phone format for general search */
-    }
-    const normalizedEmail = normalizeEmail(queryTerm);
-
-    // 1. Search orders by publicReference, mobile, email, or facebookProfile
-    const orderMatch = await database.query.orders.findFirst({
-      where: and(
-        eq(orders.shopId, SHOP_ID),
-        or(
-          eq(orders.publicReference, queryTerm),
-          eq(orders.publicReference, cleanRef),
-          eq(orders.mobile, queryTerm),
-          normalizedMobile ? eq(orders.mobile, normalizedMobile) : undefined,
-          eq(orders.email, queryTerm),
-          normalizedEmail ? eq(orders.email, normalizedEmail) : undefined,
-          eq(orders.facebookProfile, queryTerm),
-        ),
-      ),
-    });
-
-    if (orderMatch) {
-      orderId = orderMatch.id;
-      customerId = orderMatch.customerId || null;
-      verifiedBuyer = true;
-      verificationType = "DIGITAL_ORDER";
-    } else {
-      // 2. Search customers by mobile, email, facebookProfile, or name
-      const custMatch = await database.query.customers.findFirst({
-        where: and(
-          eq(customers.shopId, SHOP_ID),
-          or(
-            eq(customers.mobile, queryTerm),
-            normalizedMobile ? eq(customers.mobile, normalizedMobile) : undefined,
-            eq(customers.email, queryTerm),
-            normalizedEmail ? eq(customers.email, normalizedEmail) : undefined,
-            eq(customers.facebookProfile, queryTerm),
-            eq(customers.name, queryTerm),
-          ),
-        ),
+  if (contact.length > 2) {
+    // The reviewer gets only the links staff could make: an exact order reference, or a contact
+    // matching exactly one linkable order. Anything else (no order, several orders, an anonymized
+    // profile, an order awaiting identity review) falls back to customer identity matching.
+    const orderLink = await resolveReviewAssociation(database, NO_ASSOCIATION, { orderTerm: contact, matchOrderContact: true })
+      .catch((error: unknown) => {
+        if (error instanceof DomainError) return null;
+        throw error;
       });
-
-      if (custMatch) {
-        customerId = custMatch.id;
-        verifiedBuyer = true;
-        verificationType = "HISTORICAL_MATCH";
-      } else {
-        // 3. Auto-create Customer in CRM if contact looks like valid Phone, Email, or FB profile
-        const isEmail = Boolean(normalizedEmail && queryTerm.includes("@"));
-        const isPhone = Boolean(normalizedMobile);
-        const isFb = queryTerm.includes("facebook.com/") || queryTerm.startsWith("@");
-
-        if ((isEmail || isPhone || isFb) && input.crmConsent) {
-          const newCustomerId = randomUUID();
-          await database.insert(customers).values({
-            id: newCustomerId,
-            shopId: SHOP_ID,
-            name: displayName || "Anonymous customer",
-            mobile: normalizedMobile,
-            email: isEmail ? normalizedEmail : null,
-            facebookProfile: isFb ? queryTerm : null,
-            matchStatus: "ACTIVE",
-            notes: "Auto-created from storefront review submission.",
-            createdAt: timestamp,
-            updatedAt: timestamp,
-          });
-
-          customerId = newCustomerId;
-          verifiedBuyer = true;
-          verificationType = "HISTORICAL_MATCH";
-        }
+    const identity = orderLink ? null : reviewContactIdentity(contact);
+    if (orderLink) {
+      association = orderLink;
+      verificationType = "DIGITAL_ORDER";
+    } else if (identity) {
+      const lookup = await lookupCustomerIdentity(database, { shopId: SHOP_ID, ...identity });
+      // Creating a profile identifies the reviewer; it never proves a purchase.
+      const result = lookup.kind === "NEW" && input.crmConsent
+        ? await resolveCustomerIdentity(database, {
+          shopId: SHOP_ID,
+          name: displayName || "Anonymous customer",
+          ...identity,
+          preserveExistingProfile: true,
+          actor: "public",
+          notes: "Auto-created from storefront review submission.",
+        })
+        : lookup;
+      // A conflict stays unlinked for staff to resolve with Link Identity.
+      if (result.kind === "MATCH" || (result.kind === "NEW" && "customer" in result)) {
+        association = { ...NO_ASSOCIATION, customerId: result.customer.id };
+        if (result.kind === "MATCH" && await customerHasOrder(database, result.customer.id)) verificationType = "HISTORICAL_MATCH";
       }
     }
   }
@@ -279,7 +230,7 @@ export async function createPublicReview(
     publicationAcknowledgement: true,
     acknowledgementSource: "PUBLIC_FORM",
     acknowledgedAt: timestamp,
-    verifiedBuyer,
+    verifiedBuyer: verificationType !== "UNVERIFIED",
     verificationType,
     featured: false,
     featuredUntil: null,
@@ -291,13 +242,12 @@ export async function createPublicReview(
     sellerRepliedAt: null,
     sellerRepliedBy: null,
     productId: input.productId || null,
-    customerId,
-    orderId,
+    ...association,
     createdAt: timestamp,
     updatedAt: timestamp,
   });
 
-  return { id, status: "PENDING" as const, verifiedBuyer, verificationType, isAnonymous };
+  return { id, status: "PENDING" as const, verifiedBuyer: verificationType !== "UNVERIFIED", verificationType, isAnonymous };
 }
 
 export async function listManagerReviews(database: Database) {
@@ -358,74 +308,26 @@ export async function createManualReview(
   const { SHOP_ID } = env();
   const timestamp = now();
   const id = randomUUID();
-
-  let matchedOrderId: string | null = null;
-  let matchedCustomerId: string | null = null;
-  let verificationType: "DIGITAL_ORDER" | "HISTORICAL_MATCH" | "STAFF_MANUAL" | "UNVERIFIED" = "UNVERIFIED";
-
-  if (input.orderId && input.orderId.trim()) {
-    const queryTerm = input.orderId.trim();
-    const cleanRef = queryTerm.replace(/^#/, "");
-
-    const orderMatch = await database.query.orders.findFirst({
-      where: and(
-        eq(orders.shopId, SHOP_ID),
-        or(
-          eq(orders.id, queryTerm),
-          eq(orders.publicReference, queryTerm),
-          eq(orders.publicReference, cleanRef),
-          eq(orders.mobile, queryTerm),
-          eq(orders.email, queryTerm),
-          eq(orders.facebookProfile, queryTerm),
-        ),
-      ),
-    });
-
-    if (orderMatch) {
-      matchedOrderId = orderMatch.id;
-      matchedCustomerId = orderMatch.customerId || null;
-      verificationType = "DIGITAL_ORDER";
-    } else {
-      const custMatch = await database.query.customers.findFirst({
-        where: and(
-          eq(customers.shopId, SHOP_ID),
-          or(
-            eq(customers.mobile, queryTerm),
-            eq(customers.email, queryTerm),
-            eq(customers.facebookProfile, queryTerm),
-            eq(customers.name, queryTerm),
-          ),
-        ),
-      });
-
-      if (custMatch) {
-        matchedCustomerId = custMatch.id;
-        verificationType = "HISTORICAL_MATCH";
-      } else {
-        throw new DomainError(
-          "NOT_FOUND",
-          `No order or customer matching "${queryTerm}" was found. Please check the Order Reference (e.g. H-A1B2C), Facebook profile, phone number, or leave blank.`,
-          404,
-        );
-      }
-    }
-  }
-
   const hasAck = Boolean(input.acknowledgementSource);
-  // The contact match is the new review's starting basis for the shared verification rule.
-  const { verifiedBuyer, verificationType: finalVerificationType } = reviewVerification(
-    { verifiedBuyer: false, orderId: null, customerId: matchedCustomerId, verificationType },
-    { verified: input.verifiedBuyer ?? Boolean(matchedOrderId || matchedCustomerId), orderId: matchedOrderId, customerId: matchedCustomerId },
-  );
-
   const isAnonymous = Boolean(input.isAnonymous);
   const reviewerName = input.reviewerName?.trim() || input.displayName.trim();
   return database.transaction(async (tx) => {
+    const orderTerm = input.orderId?.trim();
+    const association = orderTerm
+      ? await resolveReviewAssociation(tx, NO_ASSOCIATION, { orderTerm, matchOrderContact: true, matchCustomerContact: true })
+      : NO_ASSOCIATION;
+    // A customer matched by contact is the starting basis for the shared verification rule only
+    // when the customer has an order; a profile alone does not prove a purchase.
+    const historicalMatch = !association.orderId && association.customerId !== null && await customerHasOrder(tx, association.customerId);
+    const { verifiedBuyer, verificationType } = reviewVerification(
+      { verifiedBuyer: false, orderId: null, customerId: association.customerId, verificationType: historicalMatch ? "HISTORICAL_MATCH" : "UNVERIFIED" },
+      { verified: input.verifiedBuyer ?? Boolean(association.orderId || historicalMatch), orderId: association.orderId, customerId: association.customerId },
+    );
+
     await tx.insert(reviews).values({
       id,
       shopId: SHOP_ID,
-      customerId: matchedCustomerId,
-      orderId: matchedOrderId,
+      ...association,
       productId: input.productId || null,
       displayName: input.displayName.trim(),
       reviewerName: reviewerName || null,
@@ -444,7 +346,7 @@ export async function createManualReview(
       acknowledgementSource: input.acknowledgementSource || null,
       acknowledgedAt: hasAck ? timestamp : null,
       verifiedBuyer,
-      verificationType: finalVerificationType,
+      verificationType,
       featured: false,
       featuredUntil: null,
       moderationReason: null,
@@ -465,7 +367,7 @@ export async function createManualReview(
       action: "review.manual_created",
       entityType: "review",
       entityId: id,
-      detailsJson: JSON.stringify({ orderId: input.orderId ?? null, acknowledgementSource: input.acknowledgementSource ?? null }),
+      detailsJson: JSON.stringify({ orderId: association.orderId, customerId: association.customerId, acknowledgementSource: input.acknowledgementSource ?? null }),
       createdAt: timestamp,
     });
 
@@ -681,38 +583,110 @@ export async function setReviewsVisibility(database: Database, visible: boolean)
   return visible;
 }
 
+type ReviewAssociation = Pick<typeof reviews.$inferSelect, "orderId" | "customerId" | "fulfillmentDate">;
+const NO_ASSOCIATION: ReviewAssociation = { orderId: null, customerId: null, fulfillmentDate: null };
+
 /**
- * Resolves the order and customer a review should reference. Editing and identity
- * linking share these rules: shop isolation, known orders, no order awaiting customer
- * identity resolution, eligible customers, and matching customer/order pairs.
+ * The strong identifier in a contact a reviewer or staff entered: a phone number, an email, or a
+ * numeric Facebook account ID. Names and other Facebook values never match automatically.
+ */
+function reviewContactIdentity(term: string) {
+  if (term.includes("@")) {
+    const email = normalizeEmail(term);
+    return email && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) ? { mobile: null, email, facebookProfile: null } : null;
+  }
+  if (/^[+\d\s().-]+$/.test(term)) {
+    try {
+      return { mobile: normalizeMobile(term), email: null, facebookProfile: null };
+    } catch {
+      return null;
+    }
+  }
+  return stableFacebookId(term) ? { mobile: null, email: null, facebookProfile: term } : null;
+}
+
+/**
+ * Finds the order a term names. An exact order ID or reference resolves directly. A contact
+ * resolves only when it matches exactly one order; several matches need staff to choose by
+ * reference. Orders of anonymized profiles keep their snapshot but never match a contact.
+ */
+async function findReviewOrder(database: ReviewDatabase, term: string, matchContact: boolean) {
+  const { SHOP_ID } = env();
+  const exact = await database.query.orders.findFirst({
+    where: and(
+      eq(orders.shopId, SHOP_ID),
+      or(eq(orders.id, term), eq(orders.publicReference, term), eq(orders.publicReference, term.replace(/^#/, ""))),
+    ),
+  });
+  const identity = matchContact && !exact ? reviewContactIdentity(term) : null;
+  if (!identity) return exact;
+
+  const facebookId = stableFacebookId(identity.facebookProfile);
+  const rows = await database
+    .select({ order: orders, customerId: customers.id, customerMobile: customers.mobile })
+    .from(orders)
+    .leftJoin(customers, and(eq(customers.id, orders.customerId), eq(customers.shopId, orders.shopId)))
+    .where(and(
+      eq(orders.shopId, SHOP_ID),
+      identity.mobile ? or(eq(orders.mobile, identity.mobile), eq(orders.mobile, term))
+        : identity.email ? sql`lower(trim(${orders.email})) = ${identity.email}`
+          : isNotNull(orders.facebookProfile),
+    ));
+  const candidates = rows.filter((row) =>
+    (!facebookId || stableFacebookId(row.order.facebookProfile) === facebookId) &&
+    (!row.order.customerId || isCustomerLinkEligible(row.customerId ? { mobile: row.customerMobile } : undefined)));
+  if (candidates.length > 1) {
+    throw new DomainError("REVIEW_ORDER_AMBIGUOUS", "Several orders match this contact. Enter the order reference to choose one.", 409, { orderId: "AMBIGUOUS" });
+  }
+  return candidates[0]?.order;
+}
+
+/** Whether the customer has an order in this shop, the evidence a contact match needs to verify a buyer. */
+async function customerHasOrder(database: ReviewDatabase, customerId: string) {
+  const { SHOP_ID } = env();
+  return Boolean(await database.query.orders.findFirst({
+    columns: { id: true },
+    where: and(eq(orders.shopId, SHOP_ID), eq(orders.customerId, customerId)),
+  }));
+}
+
+/**
+ * Resolves the order and customer a review should reference. Creation, editing, and identity
+ * linking share these rules: shop isolation, known orders, unambiguous contact matches, no order
+ * awaiting customer identity resolution, eligible customers, and matching customer/order pairs.
+ * With matchCustomerContact, a term that names no order may name one customer by a strong
+ * identifier through the shared CRM identity lookup.
  */
 async function resolveReviewAssociation(
   database: ReviewDatabase,
-  review: typeof reviews.$inferSelect,
-  input: { orderTerm?: string; customerId?: string; matchOrderContact?: boolean },
-) {
+  review: ReviewAssociation,
+  input: { orderTerm?: string; customerId?: string; matchOrderContact?: boolean; matchCustomerContact?: boolean },
+): Promise<ReviewAssociation> {
   const { SHOP_ID } = env();
   const orderTerm = input.orderTerm?.trim();
   const order = orderTerm
-    ? await database.query.orders.findFirst({
-      where: and(
-        eq(orders.shopId, SHOP_ID),
-        or(
-          eq(orders.id, orderTerm),
-          eq(orders.publicReference, orderTerm),
-          eq(orders.publicReference, orderTerm.replace(/^#/, "")),
-          ...(input.matchOrderContact ? [eq(orders.mobile, orderTerm), eq(orders.email, orderTerm)] : []),
-        ),
-      ),
-    })
+    ? await findReviewOrder(database, orderTerm, Boolean(input.matchOrderContact))
     : input.orderTerm === undefined && review.orderId
       ? await database.query.orders.findFirst({ where: and(eq(orders.id, review.orderId), eq(orders.shopId, SHOP_ID)) })
       : undefined;
-  if (orderTerm && !order) throw new DomainError("NOT_FOUND", "Order not found", 404);
+  let contactCustomerId: string | null = null;
+  if (orderTerm && !order) {
+    const identity = input.matchCustomerContact ? reviewContactIdentity(orderTerm) : null;
+    const lookup = identity ? await lookupCustomerIdentity(database, { shopId: SHOP_ID, ...identity }) : null;
+    if (lookup?.kind === "CONFLICT") {
+      throw new DomainError("CUSTOMER_IDENTITY_AMBIGUOUS", "The contact matches more than one customer. Link the review to the right customer.", 409);
+    }
+    if (lookup?.kind !== "MATCH") {
+      throw new DomainError("NOT_FOUND", input.matchCustomerContact
+        ? "No order or customer matches this reference or contact. Check the order reference (e.g. H-A1B2C), phone number, email, or numeric Facebook profile URL, or leave it blank."
+        : "Order not found", 404);
+    }
+    contactCustomerId = lookup.customer.id;
+  }
 
   const orderChanged = Boolean(order) && order!.id !== review.orderId;
   // A newly linked order brings its own customer unless staff chose one explicitly.
-  const explicitCustomerId = input.customerId?.trim() || null;
+  const explicitCustomerId = input.customerId?.trim() || contactCustomerId;
   const customerId = explicitCustomerId ?? ((orderChanged && order!.customerId) || review.customerId || order?.customerId || null);
   const associationChanged = Boolean(explicitCustomerId) || orderChanged || customerId !== review.customerId;
   // Either side of a link to an order awaiting identity resolution may change only after staff resolve it.
