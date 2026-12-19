@@ -23,7 +23,7 @@ Coding rules for review. The non-negotiable rules are in [AGENTS.md](../../AGENT
 - Validate JSON, query, and path parameters at the boundary with zod; schema failures go through `fromZodError`.
 - Expected domain failures throw `DomainError` with a stable code (`src/domain/errors.ts`). Handlers return `success(data, status)` or `failure(error, request)` from `src/app/api/response.ts`, which keeps the code, HTTP status, field errors, and correlation ID. Never expose stack traces, SQL, or another shop's data.
 - Admin client code reads API responses with `readAdminResponse` or `adminRequest` (`src/app/admin/shared/admin-response.ts`) instead of a bare `response.json()`: a proxy or platform error page is not JSON, and the screen must show the envelope message or its own failure message, not the JSON parser's text.
-- Concurrent edits carry `expectedVersion`; duplicate-sensitive writes carry an idempotency key. Never drop either from an existing contract.
+- Concurrent edits carry `expectedVersion`; duplicate-sensitive writes carry an idempotency key. Never drop either from an existing contract. Shop settings are a deliberate exception: they send `expected` field values instead ([ADR-0020](../decisions/0020-shop-settings-field-level-concurrency.md)).
 - Batch endpoints validate the whole request first (1–100 unique IDs, no unknown fields). See [orders](../product/orders.md) and [availability](../product/availability.md) for their atomicity rules.
 
 ## Database

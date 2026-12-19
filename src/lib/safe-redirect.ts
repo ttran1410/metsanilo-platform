@@ -1,3 +1,10 @@
+/**
+ * Request header that `src/proxy.ts` sets to the requested admin page (pathname + search) so server components can
+ * send an expired session back there after sign-in (#530). Clients can forge headers, so always pass the value
+ * through `getSafeAdminRedirect` (as `adminLoginPath` does).
+ */
+export const ADMIN_REQUESTED_PATH_HEADER = "x-admin-requested-path";
+
 export function getSafeAdminRedirect(targetUrl: string | null | undefined, fallback = "/admin"): string {
   if (!targetUrl || typeof targetUrl !== "string") return fallback;
   if (targetUrl.length > 512) return fallback;
@@ -42,4 +49,9 @@ export function getSafeAdminRedirect(targetUrl: string | null | undefined, fallb
   if (normalizedPath === "/admin/login" || normalizedPath === "/admin/change-password") return fallback;
 
   return `${normalizedPath}${queryPart}`;
+}
+
+/** The login URL that returns to `requestedPath` after sign-in, or to /admin when it is missing or unsafe. */
+export function adminLoginPath(requestedPath: string | null | undefined): string {
+  return `/admin/login?next=${encodeURIComponent(getSafeAdminRedirect(requestedPath))}`;
 }

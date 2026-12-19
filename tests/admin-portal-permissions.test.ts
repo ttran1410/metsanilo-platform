@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const mocks = vi.hoisted(() => ({ currentUser: vi.fn(), listUserPermissions: vi.fn() }));
+const mocks = vi.hoisted(() => ({ currentUser: vi.fn(), listUserPermissions: vi.fn(), redirect: vi.fn(), requestHeaders: new Headers() }));
 
 // Model React's request-scoped `cache`: one memo per simulated request, cleared between tests.
 const requestScope = vi.hoisted(() => ({ memos: new Map<unknown, Promise<unknown>>() }));
@@ -11,16 +11,23 @@ vi.mock("react", async (importOriginal) => ({
     return requestScope.memos.get(fn) as Promise<T>;
   },
 }));
-vi.mock("next/headers", () => ({ headers: async () => new Headers({ cookie: "session=1" }) }));
-vi.mock("next/navigation", () => ({ redirect: vi.fn() }));
+vi.mock("next/headers", () => ({ headers: async () => mocks.requestHeaders }));
+vi.mock("next/navigation", () => ({ redirect: mocks.redirect }));
 vi.mock("@/db/client", () => ({ db: () => ({}) }));
 vi.mock("@/domain/access", () => ({ currentUser: mocks.currentUser, listUserPermissions: mocks.listUserPermissions }));
 
 import { adminContext, adminNavigation, hasAdminPermission } from "@/app/admin/portal-auth";
+import { DomainError } from "@/domain/errors";
+import { ADMIN_REQUESTED_PATH_HEADER } from "@/lib/safe-redirect";
 
 describe("admin portal permission checks", () => {
   beforeEach(() => {
     requestScope.memos.clear();
+    mocks.requestHeaders = new Headers({ cookie: "session=1" });
+    // Like Next's `redirect`, stop rendering by throwing.
+    mocks.redirect.mockReset().mockImplementation((url: string) => {
+      throw new Error(`NEXT_REDIRECT ${url}`);
+    });
     mocks.currentUser.mockReset().mockResolvedValue({ id: "usr_staff", shopId: "shop-main", role: "STAFF", mustChangePassword: false });
     mocks.listUserPermissions.mockReset().mockResolvedValue(["orders.read", "orders.update", "dashboard.read"]);
   });
@@ -43,5 +50,27 @@ describe("admin portal permission checks", () => {
     fail();
     expect(await hasAdminPermission("orders.read")).toBe(false);
     expect((await adminNavigation()).some((item) => item.enabled)).toBe(false);
+  });
+
+  describe("redirects keep the requested page (#530)", () => {
+    const expireSession = () => mocks.currentUser.mockRejectedValue(new DomainError("UNAUTHORIZED", "Session expired", 401));
+
+    it.each([
+      ["a deep link with its query", "/admin/orders?filter=active", "/admin/login?next=%2Fadmin%2Forders%3Ffilter%3Dactive"],
+      ["no header", null, "/admin/login?next=%2Fadmin"],
+      ["an external URL", "https://evil.example/admin", "/admin/login?next=%2Fadmin"],
+      ["a protocol-relative URL", "//evil.example/admin", "/admin/login?next=%2Fadmin"],
+      ["a non-admin path", "/fi/shop", "/admin/login?next=%2Fadmin"],
+    ])("sends an expired session to login with %s", async (_name, requestedPath, expected) => {
+      if (requestedPath) mocks.requestHeaders.set(ADMIN_REQUESTED_PATH_HEADER, requestedPath);
+      expireSession();
+      await expect(adminContext()).rejects.toThrow(`NEXT_REDIRECT ${expected}`);
+    });
+
+    it("keeps the requested page through the forced password change", async () => {
+      mocks.requestHeaders.set(ADMIN_REQUESTED_PATH_HEADER, "/admin/profile");
+      mocks.currentUser.mockResolvedValue({ id: "usr_staff", shopId: "shop-main", role: "STAFF", mustChangePassword: true });
+      await expect(adminContext()).rejects.toThrow("NEXT_REDIRECT /admin/change-password?next=%2Fadmin%2Fprofile");
+    });
   });
 });
