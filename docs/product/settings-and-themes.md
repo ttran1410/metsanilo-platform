@@ -57,6 +57,7 @@ Settings configure the single shop: identity and contact, which storefront info 
 - Type `PICKUP` or `DELIVERY_ORIGIN`; bilingual name and instructions; address; `active`; `isDefault` (one default per type — setting a new default clears the old).
 - The default location cannot be deleted; a location used by orders cannot be deleted (deactivate instead).
 - Orders snapshot the location at creation (`pickupLocationSnapshotJson`, `deliveryOriginSnapshotJson`).
+- Create, update, and delete write one `settings.fulfillment_location.created|updated|deleted` audit (entity `fulfillment_location`, actor, before/after of the audited fields, plus `clearedDefaultIds` when a new default replaced another) in the same transaction; an update that changes nothing and a refused action write no audit.
 
 ## Payment methods (`shop_payment_methods`)
 
@@ -70,7 +71,7 @@ Settings configure the single shop: identity and contact, which storefront info 
 - Bilingual label, `key` unique per shop, `active`, `sortOrder` (used as the order-list sort rank). A shop with no rows is seeded with `DEFAULT_ORDER_SOURCES` on first list.
 - Creating a channel, or changing its key, to a key the shop already has returns 409 `CONFLICT` with a field error on `key`.
 - Core keys `WEBSITE`, `MANUAL`, `HISTORICAL` cannot be deleted; a key used by orders cannot be deleted (deactivate instead). Both refusals return 409 `CONFLICT`.
-- Channel and location changes are not written to the audit log.
+- Create, update, and delete write one `settings.order_source.created|updated|deleted` audit (entity `order_source`, actor, before/after of the audited fields) in the same transaction; an update that changes nothing and a refused action write no audit.
 
 ## Storefront themes (`/admin/theme`, `theme.manage`)
 

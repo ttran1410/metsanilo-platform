@@ -273,8 +273,8 @@ Verified in detail on branch `feature/customer-identity-resolution`; repeat thes
 | ST-01 | Contact settings | Admin | Change phone and hours; invalid email; cutoff `25:00` | Valid change shows on the storefront; invalid input 422 |
 | ST-02 | Page visibility | Admin | Toggle About, How it works | Storefront pages follow |
 | ST-03 | Payment methods | Admin | Disable all methods; delete CASH | 422 for the last enabled; 409 for CASH |
-| ST-04 | Fulfillment locations | Admin | Add a pickup location; make it default; delete the old default | New default used on new pickup orders; deleting a default refused |
-| ST-05 | Order sources | Admin | Add a source; delete WEBSITE | New source selectable in manual orders; WEBSITE delete refused |
+| ST-04 | Fulfillment locations | Admin | Add a pickup location; make it default; delete the old default | New default used on new pickup orders; deleting a default refused; each change writes one `settings.fulfillment_location.*` audit |
+| ST-05 | Order sources | Admin | Add a source; delete WEBSITE | New source selectable in manual orders; WEBSITE delete refused; the add writes one `settings.order_source.created` audit |
 | ST-06 | Theme lifecycle | Admin | Save draft; preview; publish; roll back | Storefront theme changes on publish and rollback; history updated |
 | ST-07 | Logo and favicon | Admin | Upload then delete a logo | Storefront logo appears then disappears |
 | ST-08 | Staff settings access | Staff | Open settings | Read-only or refused per permissions |
