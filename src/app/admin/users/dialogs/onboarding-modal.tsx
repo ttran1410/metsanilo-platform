@@ -26,7 +26,7 @@ const ROLE_PRESETS: Array<{ key: Role; label: string; description: string }> = [
   {
     key: "CONTENT_CREATOR",
     label: "Content creator (Photographer / Writer)",
-    description: "Product names and descriptions, media gallery uploads, and customer review moderation. No prices, dates, or orders.",
+    description: "Product names and descriptions, media gallery uploads, storefront themes, and customer review moderation. No prices, dates, or orders.",
   },
 ];
 

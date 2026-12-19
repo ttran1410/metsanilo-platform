@@ -57,8 +57,8 @@ export function defaultPermissionsForRole(role: Role): Permission[] {
     "delivery.read", "delivery.write", "customers.read", "customers.write", "customers.consent.read",
     "reviews.read", "reviews.create", "reviews.write", "media.read", "media.write",
   ];
-  // #603: content creators read the catalog and edit product copy (names and descriptions), not sales dates.
-  if (role === "CONTENT_CREATOR") return ["cms.read", "cms.edit", "media.read", "media.write", "reviews.read", "reviews.create", "reviews.write", "reviews.moderate", "catalog.product.read", "catalog.package.read", "catalog.product.copy"];
+  // #603: content creators read the catalog, edit product copy (names and descriptions, not sales dates), and manage the storefront theme.
+  if (role === "CONTENT_CREATOR") return ["cms.read", "cms.edit", "media.read", "media.write", "reviews.read", "reviews.create", "reviews.write", "reviews.moderate", "catalog.product.read", "catalog.package.read", "catalog.product.copy", "theme.manage"];
   return [];
 }
 

@@ -1,12 +1,12 @@
 "use client";
 
-import { useEffect, useRef, useState, type FormEvent } from "react";
-import Image from "next/image";
+import { useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Building2, CreditCard, ExternalLink, Image as ImageIcon, Inbox, LoaderCircle, LockKeyhole, MapPin, Palette, Pause, Phone, Play, Plus, Save, ShieldAlert, Store, Trash2, UploadCloud, type LucideIcon } from "lucide-react";
+import { Building2, CreditCard, ExternalLink, Image as ImageIcon, Inbox, LockKeyhole, MapPin, Palette, Pause, Phone, Play, Plus, Save, ShieldAlert, Store, Trash2, type LucideIcon } from "lucide-react";
 import { AdminConfirmDialog, AdminNotice, AdminPageHeader, AdminViewOnlyNotice } from "../presentation";
 import { StorefrontThemeManager } from "./storefront-theme-manager";
+import { ImageDropzone, StorefrontMediaManager, type MediaItem } from "./storefront-media";
 import { SettingsSectionTabs } from "./settings-section-tabs";
 import { parseSettingsUrlState, serializeSettingsUrlState } from "./url-state";
 import { getAdminOrderSources } from "../shared/reference-data-cache";
@@ -60,14 +60,6 @@ type Location = {
   isDefault: boolean;
 };
 
-type MediaItem = {
-  id: string;
-  url: string;
-  altFi: string;
-  altEn: string;
-  attachmentId?: string;
-};
-
 const PLACEHOLDER_SHOP: ShopIdentity = {
   nameFi: "",
   nameEn: "",
@@ -95,118 +87,6 @@ const INTAKE_FIELDS: ShopField[] = ["active"];
 
 type Section = "identity" | "fulfillment" | "payments" | "channels" | "storefront" | "themes" | "danger";
 
-function ImageDropzone({
-  label,
-  description,
-  currentUrl,
-  defaultFallbackUrl = "/metsanilo-leaf.svg",
-  onUpload,
-  onRemove,
-  isUploading,
-  disabled,
-}: {
-  label: string;
-  description: string;
-  currentUrl?: string | null;
-  defaultFallbackUrl?: string;
-  onUpload: (file: File, altFi: string, altEn: string) => Promise<void>;
-  onRemove?: () => Promise<void>;
-  isUploading?: boolean;
-  disabled?: boolean;
-}) {
-  const [isDragOver, setIsDragOver] = useState(false);
-  const [altFi, setAltFi] = useState("");
-  const [altEn, setAltEn] = useState("");
-  const inputRef = useRef<HTMLInputElement>(null);
-
-  const displayUrl = currentUrl || defaultFallbackUrl;
-
-  async function handleFileSelected(file: File) {
-    if (!file || disabled) return;
-    await onUpload(file, altFi || label, altEn || label);
-  }
-
-  return (
-    <div className="settings-asset-card">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <h4 className="font-bold text-sm text-ink">{label}</h4>
-          <p className="text-xs muted">{description}</p>
-        </div>
-        {currentUrl && onRemove && !disabled && (
-          <button
-            type="button"
-            className="btn btn-secondary text-xs text-danger font-bold py-1 px-2.5"
-            onClick={() => void onRemove()}
-          >
-            <Trash2 aria-hidden="true" /> Remove custom asset
-          </button>
-        )}
-      </div>
-
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 items-center">
-        <div className="settings-asset-preview">
-          <div className="w-20 h-20 relative flex items-center justify-center rounded-xl overflow-hidden bg-surface border border-line p-2 shadow-2xs">
-            <Image src={displayUrl} alt={label} width={80} height={80} unoptimized className="max-w-full max-h-full object-contain" />
-          </div>
-          <span className="text-[10px] font-bold text-ink/70 mt-1.5 truncate max-w-[140px]">
-            {currentUrl ? "Custom asset active" : "Default brand asset"}
-          </span>
-        </div>
-
-        {!disabled && (
-          <>
-          <input
-            ref={inputRef}
-            className="sr-only"
-            type="file"
-            accept="image/png,image/svg+xml,image/webp,image/x-icon,image/jpeg"
-            onChange={(event) => {
-              const file = event.target.files?.[0];
-              if (file) void handleFileSelected(file);
-            }}
-          />
-          <div
-            onDragOver={(e) => {
-              e.preventDefault();
-              setIsDragOver(true);
-            }}
-            onDragLeave={() => setIsDragOver(false)}
-            onDrop={(e) => {
-              e.preventDefault();
-              setIsDragOver(false);
-              const file = e.dataTransfer.files[0];
-              if (file) void handleFileSelected(file);
-            }}
-            className={`settings-dropzone ${
-              isDragOver ? "border-primary bg-primary/5" : "border-line hover:border-primary/50 hover:bg-surface-muted/30"
-            }`}
-            role="button"
-            tabIndex={0}
-            onClick={() => inputRef.current?.click()}
-            onKeyDown={(event) => {
-              if (event.key === "Enter" || event.key === " ") inputRef.current?.click();
-            }}
-          >
-            {isUploading ? <LoaderCircle className="settings-upload-spinner" aria-hidden="true" /> : <UploadCloud aria-hidden="true" />}
-            <p className="text-xs font-bold text-ink">
-              {isUploading ? "Uploading asset…" : "Drop an image or choose a file"}
-            </p>
-            <p className="text-[11px] muted mt-0.5">PNG, SVG, WebP, ICO or JPEG · maximum 2 MB</p>
-          </div>
-          </>
-        )}
-      </div>
-      {!disabled && (
-        <div className="settings-alt-grid">
-          <label className="field"><span>Alternative text (FI)</span><input value={altFi} onChange={(event) => setAltFi(event.target.value)} placeholder={`${label} suomeksi`} /></label>
-          <label className="field"><span>Alternative text (EN)</span><input value={altEn} onChange={(event) => setAltEn(event.target.value)} placeholder={label} /></label>
-        </div>
-      )}
-    </div>
-  );
-}
-
 export function OperationsSettings({ canManageSettings, canReadFulfillment, canManageFulfillment, canReadSources, canManageSources, canReadMedia, canManageMedia, canManageTheme }: { canManageSettings: boolean; canReadFulfillment: boolean; canManageFulfillment: boolean; canReadSources: boolean; canManageSources: boolean; canReadMedia: boolean; canManageMedia: boolean; canManageTheme: boolean }) {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -229,9 +109,6 @@ export function OperationsSettings({ canManageSettings, canReadFulfillment, canM
   // Page Media Assets
   const [logoMedia, setLogoMedia] = useState<MediaItem[]>([]);
   const [faviconMedia, setFaviconMedia] = useState<MediaItem[]>([]);
-  const [heroMedia, setHeroMedia] = useState<MediaItem[]>([]);
-  const [howMedia, setHowMedia] = useState<MediaItem[]>([]);
-  const [aboutMedia, setAboutMedia] = useState<MediaItem[]>([]);
 
   const [shopLoaded, setShopLoaded] = useState(false);
   const [message, setMessage] = useState("");
@@ -261,7 +138,7 @@ export function OperationsSettings({ canManageSettings, canReadFulfillment, canM
     return body.data;
   }
 
-  async function loadPageMedia(pageKey: "logo" | "favicon" | "hero" | "how-it-works" | "about-us", setter: (items: MediaItem[]) => void) {
+  async function loadPageMedia(pageKey: "logo" | "favicon", setter: (items: MediaItem[]) => void) {
     if (!canReadMedia) return;
     await loadSettingsData(pageKey, () => request(`/api/admin/media?pageKey=${pageKey}`), setter, setLoadErrors);
   }
@@ -282,9 +159,6 @@ export function OperationsSettings({ canManageSettings, canReadFulfillment, canM
       canReadFulfillment && loadSettingsData("fulfillment", () => request("/api/admin/fulfillment-locations"), setLocations, setLoadErrors),
       loadPageMedia("logo", setLogoMedia),
       loadPageMedia("favicon", setFaviconMedia),
-      loadPageMedia("hero", setHeroMedia),
-      loadPageMedia("how-it-works", setHowMedia),
-      loadPageMedia("about-us", setAboutMedia),
     ]);
   }
 
@@ -1116,54 +990,7 @@ export function OperationsSettings({ canManageSettings, canReadFulfillment, canM
               )}
             </form>
 
-            <div className="card p-5 flex flex-col gap-5 border border-line">
-              <div className="settings-section-heading">
-                <span className="admin-section-icon" aria-hidden="true"><ImageIcon /></span>
-                <div><h3 className="font-bold text-lg text-ink">Storefront media</h3>
-                <p className="text-xs muted">
-                  Upload managed imagery for the homepage hero, How it works and About us.
-                </p>
-                </div>
-              </div>
-
-              {mediaAccessNotice}
-              {loadError("hero")}
-              {loadError("how-it-works")}
-              {loadError("about-us")}
-
-              <ImageDropzone
-                label="Homepage Hero Banner"
-                description="Hero banner image for storefront homepage."
-                currentUrl={heroMedia[0]?.url}
-                defaultFallbackUrl="/metsanilo-leaf.svg"
-                onUpload={(file, altFi, altEn) => handleMediaUpload("hero", file, altFi, altEn)}
-                onRemove={heroMedia[0] ? () => deleteMediaAttachmentItem(heroMedia[0].attachmentId!, "hero") : undefined}
-                isUploading={uploadingPageKey === "hero"}
-                disabled={!canEditMedia}
-              />
-
-              <ImageDropzone
-                label="How It Works Process Media"
-                description="Process step diagrams and illustrations."
-                currentUrl={howMedia[0]?.url}
-                defaultFallbackUrl="/metsanilo-leaf.svg"
-                onUpload={(file, altFi, altEn) => handleMediaUpload("how-it-works", file, altFi, altEn)}
-                onRemove={howMedia[0] ? () => deleteMediaAttachmentItem(howMedia[0].attachmentId!, "how-it-works") : undefined}
-                isUploading={uploadingPageKey === "how-it-works"}
-                disabled={!canEditMedia}
-              />
-
-              <ImageDropzone
-                label="About Us Story & Forest Media"
-                description="Forest harvest photos for brand story page."
-                currentUrl={aboutMedia[0]?.url}
-                defaultFallbackUrl="/metsanilo-leaf.svg"
-                onUpload={(file, altFi, altEn) => handleMediaUpload("about-us", file, altFi, altEn)}
-                onRemove={aboutMedia[0] ? () => deleteMediaAttachmentItem(aboutMedia[0].attachmentId!, "about-us") : undefined}
-                isUploading={uploadingPageKey === "about-us"}
-                disabled={!canEditMedia}
-              />
-            </div>
+            <StorefrontMediaManager canReadMedia={canReadMedia} canManageMedia={canManageMedia} />
           </div>
         )}
 

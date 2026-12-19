@@ -62,6 +62,9 @@ export async function adminNavigation() {
     { id: "products", label: "Product catalog", group: "Catalog & customers", enabled: await hasAdminPermission("catalog.product.read") },
     { id: "customers", label: "Customers", group: "Catalog & customers", enabled: await hasAdminPermission("customers.read") },
     { id: "reviews", label: "Reviews", group: "Catalog & customers", enabled: await hasAdminPermission("reviews.read") },
+    // Content work without Settings (#603).
+    { id: "media", label: "Storefront media", group: "Catalog & customers", enabled: await hasAdminPermission("media.read") },
+    { id: "theme", label: "Storefront theme", group: "Catalog & customers", enabled: await hasAdminPermission("theme.manage") },
     { id: "settings", label: "Settings", group: "Administration", enabled: await hasAdminPermission("settings.read") },
     { id: "users", label: "Users & permissions", group: "Administration", enabled: await hasAdminPermission("shop_users.read") },
     { id: "audit", label: "Security & audit", group: "Administration", enabled: await hasAdminPermission("audit.read") },

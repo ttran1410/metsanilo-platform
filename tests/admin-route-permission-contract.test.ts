@@ -47,6 +47,7 @@ import { DELETE as deleteProduct } from "@/app/api/admin/products/[id]/route";
 import { PATCH as updateMedia } from "@/app/api/admin/media/[id]/route";
 import { DELETE as deleteThemeDraft } from "@/app/api/admin/storefront-theme/drafts/[draftId]/route";
 import { GET as getNavigationSummary } from "@/app/api/admin/navigation-summary/route";
+import { GET as getStorefrontTheme } from "@/app/api/admin/storefront-theme/route";
 import { GET as getUserSessions, DELETE as revokeUserSessions } from "@/app/api/admin/users/[id]/sessions/route";
 
 describe("admin route permission contract", () => {
@@ -88,6 +89,14 @@ describe("admin route permission contract", () => {
     const response = await getNavigationSummary(new Request("http://localhost/api/admin/navigation-summary"));
 
     expect(response.status).toBe(403);
+  });
+
+  it("opens the storefront theme to theme.manage without settings.read, and to neither not at all (#603)", async () => {
+    const themeRequest = () => getStorefrontTheme(new Request("http://localhost/api/admin/storefront-theme"));
+    expect((await themeRequest()).status).toBe(403);
+    hasUserPermission.mockImplementation(async (_database: unknown, _actor: unknown, permission: string) => permission === "theme.manage");
+    // Past the permission check; the mocked database then fails the read itself.
+    expect((await themeRequest()).status).not.toBe(403);
   });
 
   it("returns a safe JSON permission error for sensitive mutations", async () => {
