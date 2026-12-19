@@ -2,10 +2,16 @@ import { isValidElement, type ReactElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { granted } = vi.hoisted(() => ({ granted: new Set<string>() }));
+const { granted, navigation, redirect } = vi.hoisted(() => ({
+  granted: new Set<string>(),
+  navigation: { items: [] as { id: string; enabled: boolean }[] },
+  redirect: vi.fn((href: string) => { throw new Error(`NEXT_REDIRECT ${href}`); }),
+}));
 
+vi.mock("next/navigation", () => ({ redirect }));
 vi.mock("@/app/admin/portal-auth", () => ({
   adminContext: vi.fn(async () => ({ actor: { id: "actor-1" }, request: new Request("http://internal/admin") })),
+  adminNavigation: vi.fn(async () => navigation.items),
   hasAdminPermission: vi.fn(async (permission: string) => granted.has(permission)),
 }));
 vi.mock("@/app/admin/route-frame", () => ({ AdminRouteFrame: ({ children }: { children: ReactNode }) => children }));
@@ -38,7 +44,11 @@ const data: DashboardData = {
 const allCapabilities: DashboardCapabilities = { canReadOrders: true, canReadAvailability: true, canReadReports: true, canReadNotifications: true, canTransitionOrders: true };
 
 describe("dashboard page permission", () => {
-  beforeEach(() => granted.clear());
+  beforeEach(() => {
+    granted.clear();
+    navigation.items = [];
+    redirect.mockClear();
+  });
 
   it.each([
     [[], false],
@@ -60,6 +70,32 @@ describe("dashboard page permission", () => {
     const content = (await renderPageContent()) as ReactElement<{ capabilities: DashboardCapabilities }>;
 
     expect(content.props.capabilities).toEqual({ canReadOrders: false, canReadAvailability: true, canReadReports: false, canReadNotifications: true, canTransitionOrders: true });
+  });
+
+  it("sends a user without the dashboard to the first module they can open (#531)", async () => {
+    navigation.items = [{ id: "dashboard", enabled: false }, { id: "orders", enabled: false }, { id: "reviews", enabled: true }, { id: "media", enabled: true }];
+
+    await expect(renderPageContent()).rejects.toThrow("NEXT_REDIRECT /admin/reviews");
+    expect(redirect).toHaveBeenCalledWith("/admin/reviews");
+  });
+
+  it("renders the dashboard without redirecting when the user has it, whatever else they can open", async () => {
+    granted.add("dashboard.read");
+    navigation.items = [{ id: "dashboard", enabled: true }, { id: "reviews", enabled: true }];
+
+    const content = await renderPageContent();
+
+    expect(isValidElement(content) && content.type === AdminDashboard).toBe(true);
+    expect(redirect).not.toHaveBeenCalled();
+  });
+
+  it("keeps the no-access message when no module is enabled", async () => {
+    navigation.items = [{ id: "dashboard", enabled: false }, { id: "reviews", enabled: false }];
+
+    const content = await renderPageContent();
+
+    expect(redirect).not.toHaveBeenCalled();
+    expect(renderToStaticMarkup(content)).toContain("You do not have access to the dashboard.");
   });
 });
 
