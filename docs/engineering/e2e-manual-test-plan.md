@@ -159,7 +159,7 @@ Dashboard, notifications, reports, audit ◄── all of the above
 | OL-16 | Bulk transition | Staff | Select CONFIRMED orders → PICKING | All move (see SI-08 for errors mid-batch) |
 | OL-17 | Archive | Admin | Bulk archive one active and one closed order | Closed archived; active skipped |
 | OL-18 | Delete | Admin | Delete an unpaid order; try a paid order | Unpaid deleted and capacity released; paid order refused with `PAYMENT_EXISTS` |
-| OL-19 | Export | Admin | Export selected orders | CSV with headers; formula-like cells prefixed with `'` |
+| OL-19 | Export | Admin | Export selected orders | CSV with headers; formula-like cells prefixed with `'`; City empty for orders without a city |
 | OL-20 | Views and counts | Staff | Click each orders view | Tab counts match the rows shown |
 | OL-21 | Kanban and pickup terminal | Staff | Use Kanban next buttons; pickup terminal payment buttons | Status and payments update |
 | OL-22 | Staff restrictions | Staff | Look for archive, delete, export, delivery fee | Hidden or 403 (see SI-09) |
