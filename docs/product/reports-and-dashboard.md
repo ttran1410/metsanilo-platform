@@ -36,7 +36,7 @@ Rules (`src/domain/reports.ts`, `formulaVersion: reporting-v1`):
 - CSV export of a report quotes cells but does not apply `csvTextCell` formula neutralization.
 - Not built: cost, VAT, invoices, profit, staff earnings (see [backlog](../roadmap/backlog.md)).
 
-> Open question: an older reporting decision (private requirements BR-FIN-001 / decision 0015) recognizes sales and litres when an order *first* reaches `PICKED_UP`/`DELIVERED` and refunds by `recordedAt`. Code groups everything by `orders.fulfillmentDate` and selects payments by their order's fulfillment date.
+> Open question: the reporting decision ([0015](../decisions/0015-reporting-v1-scope.md)) recognizes sales and litres when an order *first* reaches `PICKED_UP`/`DELIVERED` and refunds by `recordedAt`. Code groups everything by `orders.fulfillmentDate` and selects payments by their order's fulfillment date.
 
 > Open question: a fully refunded order becomes `REFUNDED` and so drops out of "fulfilled" sales and litres in code, while the older glossary says a refund does not reverse the handover fact.
 

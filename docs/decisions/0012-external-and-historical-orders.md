@@ -34,5 +34,3 @@ Reports include historical orders in their original period.
 - `src/domain/order-intake.ts`
 - `src/domain/operations.ts` (`createHistoricalOrder`)
 - `tests/order-intake.test.ts`
-
-Ported from private requirements decision 0012 on 2026-12-19.

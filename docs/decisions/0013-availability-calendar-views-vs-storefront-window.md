@@ -32,5 +32,3 @@ Deep links should pass `?view=…&startDate=…` and let the server normalize th
 - `src/app/admin/availability/page.tsx`
 - `src/domain/availability.ts`
 - `tests/availability-url-state.test.ts`
-
-Ported from private requirements decision 0013 on 2026-12-19.

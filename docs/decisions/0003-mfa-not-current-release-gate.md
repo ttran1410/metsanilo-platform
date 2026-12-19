@@ -19,8 +19,8 @@ Accepted on 2026-08-30 by the repository owner as a temporary risk decision.
 At the time this decision was recorded, the application used Better Auth and a
 legacy signed session path, but no MFA enrollment, challenge, recovery, or
 enforcement flow existed. The legacy path was subsequently removed as part of
-the Better Auth cutover. Internal requirements previously treated MFA as a
-possible production gate.
+the Better Auth cutover. Earlier plans treated MFA as a possible production
+gate.
 
 The repository owner confirmed that MFA is not mandatory at the current project stage.
 

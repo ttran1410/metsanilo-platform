@@ -89,16 +89,10 @@ export function collectPolicyIssues(rootDir = dirname(dirname(fileURLToPath(impo
 
   if (existsSync(join(rootDir, canonical))) {
     const content = read(rootDir, canonical);
-    if (!/requirements[\s\S]{0,120}(ignored|private|non-authoritative)/i.test(content)) {
-      issues.push({ level: "error", message: `${canonical} must state that local requirements are private and non-authoritative` });
-    }
     if (!/completion report/i.test(content)) {
       issues.push({ level: "error", message: `${canonical} must define a completion report contract` });
     }
   }
-
-  const ignoredRequirements = existsSync(join(rootDir, ".gitignore")) && read(rootDir, ".gitignore").split("\n").some((line) => line.trim() === "/requirements");
-  if (!ignoredRequirements) issues.push({ level: "error", message: ".gitignore must keep /requirements private" });
 
   const documents = [
     ...rootDocuments.filter((path) => existsSync(join(rootDir, path))),

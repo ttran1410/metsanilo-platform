@@ -22,7 +22,7 @@ Code and tests are the truth. When a doc disagrees with code, follow the code an
 | Decisions already made | [docs/decisions/](docs/decisions/README.md) |
 | Not built yet; unresolved questions | [docs/roadmap/backlog.md](docs/roadmap/backlog.md), [open questions](docs/roadmap/open-questions.md) |
 
-Every doc's frontmatter lists the `code:` paths it describes; `grep -rl "src/domain/orders.ts" docs` finds the docs for a file. Index: [docs/README.md](docs/README.md). Private notes (for example a local `requirements/` folder) are ignored, private, and non-authoritative: never cite, commit, or depend on them.
+Every doc's frontmatter lists the `code:` paths it describes; `grep -rl "src/domain/orders.ts" docs` finds the docs for a file. Index: [docs/README.md](docs/README.md). Personal notes and drafts stay outside the repository and are never an authority.
 
 ## Repository map
 

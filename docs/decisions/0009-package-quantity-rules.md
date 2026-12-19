@@ -34,5 +34,3 @@ Order snapshots stay correct even if packages change later.
 - `src/domain/order-input.ts` (`max(100)`)
 - `src/domain/order-intake.ts`, `src/domain/orders.ts` (10 L check)
 - `tests/order-intake.test.ts`
-
-Ported from private requirements decision 0010 on 2026-12-19.

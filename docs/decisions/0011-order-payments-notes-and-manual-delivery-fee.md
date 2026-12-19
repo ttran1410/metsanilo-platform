@@ -36,5 +36,3 @@ The delivery fee depends on staff judgement until a pricing provider is approved
 - `src/domain/orders.ts` (`setDeliveryFee`, `recordPayment`, `recordRefund`)
 - `src/domain/payment-methods.ts`
 - `tests/payment-methods-persistence.test.ts`
-
-Ported from private requirements decisions 0008 and 0005 (delivery section), plus the refund rules of 0012, on 2026-12-19.

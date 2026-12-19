@@ -26,5 +26,3 @@ Each order copies the customer's name, contact details, and address into its sna
 ## Code evidence
 
 - `src/domain/customers.ts` (`anonymizeCustomer` updates `customers` only)
-
-Ported from private requirements decision 0019 on 2026-12-19.

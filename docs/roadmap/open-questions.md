@@ -120,7 +120,7 @@ These questions are unanswered and block or shape future work. Each one lists wh
 
 ## Settled by code
 
-These looked open in the old private requirements. The code now settles them, and the code is the rule.
+These looked open in earlier plans. The code now settles them, and the code is the rule.
 
 - **Contact requirement.** A customer must give a mobile number **or** a Facebook profile. Email is optional. The old rule said mobile was mandatory. See `src/domain/order-input.ts`.
 - **Customer anonymisation permission.** The anonymize route enforces `customers.anonymize`, which closes the gap recorded in the old private decision. See `src/app/api/admin/customers/[id]/route.ts`.

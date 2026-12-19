@@ -10,7 +10,7 @@ last_verified: 2026-12-19
 
 # Naming and file conventions
 
-These conventions are repository policy. They consolidate patterns evidenced in the codebase with the accepted Admin naming notes previously held in internal requirements. Apply them to new code and to files already being changed; do not perform repository-wide renames merely for conformance.
+These conventions are repository policy. They follow the patterns used in the codebase. Apply them to new code and to files already being changed; do not perform repository-wide renames merely for conformance.
 
 ## Language-level names
 

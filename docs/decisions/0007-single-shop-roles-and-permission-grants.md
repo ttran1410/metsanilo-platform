@@ -39,5 +39,3 @@ The pilot needed a usable release fast, so it was scoped to one shop with a smal
 - `src/domain/user-target-rules.ts`
 - `tests/admin-route-permission-contract.test.ts`
 - `tests/admin-portal-permissions.test.ts`
-
-Ported from private requirements decisions 0005 and 0009 on 2026-12-19.

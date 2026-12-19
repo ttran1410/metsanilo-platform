@@ -37,5 +37,3 @@ Permanent deletion destroys audit, finance, and capacity history. The UI-redesig
 - `src/domain/orders.ts` (`deleteManagerOrder`)
 - `src/domain/admin-order-batch.ts`
 - `tests/admin-order-batch-routes.test.ts`
-
-Ported from private requirements decision 0016 on 2026-12-19.

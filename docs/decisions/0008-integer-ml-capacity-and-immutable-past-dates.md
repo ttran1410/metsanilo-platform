@@ -34,5 +34,3 @@ Kilogram units are future work (see backlog). Reports read the final configured 
 
 - `src/domain/availability.ts` (`HISTORICAL_DATE` guards)
 - `tests/availability-adjustment.test.ts`
-
-Ported from private requirements decision 0007 on 2026-12-19.

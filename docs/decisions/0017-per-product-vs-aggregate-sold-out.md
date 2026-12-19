@@ -33,5 +33,3 @@ Changing the product filter reloads the same date window before summaries are dr
 
 - `src/app/admin/availability/availability-workspace.tsx` ("Mixed availability")
 - `tests/availability-workspace.test.ts`
-
-Ported from private requirements decision 0017 on 2026-12-19.

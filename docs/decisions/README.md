@@ -14,13 +14,11 @@ This folder records durable product and architecture decisions that anyone can r
 
 - Use the next free number. Keep the frontmatter, then the sections Status, Context, Decision, Consequences, and Code evidence.
 - To replace a decision, add a new one and set the old one's `status: historical` with a "Superseded by ADR-NNNN" line. Do not delete it.
-- The private `requirements/` folder is not an authority (ADR-0001). Port a rule only after checking it against code and tests.
 
 ## Index
 
 | # | Title | Status | Area |
 |---|---|---|---|
-| [0001](0001-tracked-engineering-authority.md) | Keep private requirements separate; track maintainer context | accepted | governance |
 | [0002](0002-manual-production-approval-and-ephemeral-credentials.md) | Manual production approval and ephemeral credentials | accepted | release |
 | [0003](0003-mfa-not-current-release-gate.md) | MFA is not a gate for the current release | accepted | access |
 | [0004](0004-better-auth-canonical-credential-storage.md) | Better Auth is the only credential and session store | accepted | access |
@@ -39,15 +37,3 @@ This folder records durable product and architecture decisions that anyone can r
 | [0017](0017-per-product-vs-aggregate-sold-out.md) | Per-product vs aggregate sold-out | accepted | availability |
 | [0018](0018-customer-retention-and-contact-confirmation.md) | Customer retention and contact confirmation | accepted | customers |
 | [0019](0019-order-snapshot-pii-retention.md) | Order snapshot PII is kept until legal periods are known | accepted (redaction is future work) | customers |
-
-## Superseded private decisions (not ported)
-
-These came from the private `requirements/decisions/` folder. They were superseded and are not ported. Anything in them that is still wanted is in `docs/roadmap/backlog.md`.
-
-| Private # | Title | Status | Replaced by |
-|---|---|---|---|
-| 0001 | Pre-implementation baseline resolutions | superseded, not ported | 0007, backlog |
-| 0002 | Manager approval and product availability | superseded, not ported | 0007, 0008 |
-| 0003 | Owner authority and sold-out override | superseded, not ported | 0007, 0008 |
-| 0004 | Google driving-distance delivery pricing | superseded, not ported (future) | backlog: delivery pricing |
-| 0006 | Incremental deployable release plan | superseded, not ported | git history, release notes |

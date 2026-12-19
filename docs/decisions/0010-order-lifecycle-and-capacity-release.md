@@ -34,5 +34,3 @@ Permanent order deletion is a separate path. It releases the reservation for `NE
 - `src/domain/order-transitions.ts`
 - `src/domain/orders.ts` (`transitionOrder`)
 - `tests/order-transitions.test.ts`
-
-Ported from private requirements decision 0011 on 2026-12-19.

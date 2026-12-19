@@ -34,5 +34,3 @@ Editing display text and confirming publication are still future work (placehold
 
 - `src/domain/reviews.ts`
 - `tests/reviews.test.ts`, `tests/reviews-api.test.ts`
-
-Ported from private requirements decision 0014 on 2026-12-19.

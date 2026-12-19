@@ -69,7 +69,7 @@ Docs are part of the change, not a follow-up.
 - New lasting decision (a choice between real alternatives that future work must respect): add `docs/decisions/NNNN-title.md` and a row in its index.
 - Decision you cannot make: add it to [roadmap/open-questions.md](../roadmap/open-questions.md) and ask the owner.
 - When a doc and the code disagree, the code is the truth: fix the doc, or report the code bug as an issue.
-- Private notes never enter Git. There is no `requirements/` authority; anything worth keeping becomes a tracked doc.
+- Personal notes never enter Git; anything worth keeping becomes a tracked doc.
 
 ## Agent team
 

@@ -39,5 +39,3 @@ Staff must renew contact confirmations themselves. Scheduled daily runs are in t
 
 - `src/domain/customers.ts` (`findRetentionEligibleCustomers`, `anonymizeCustomer`)
 - `scripts/customer-retention.ts`
-
-Ported from private requirements decision 0018 on 2026-12-19.

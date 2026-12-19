@@ -34,5 +34,3 @@ The shop stores orders, capacity, payments, refunds, and customers. It does not 
 
 - `src/domain/reports.ts`
 - `tests/reports.test.ts`
-
-Ported from private requirements decision 0015 on 2026-12-19.
