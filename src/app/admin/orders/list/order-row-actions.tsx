@@ -10,7 +10,7 @@ export function OrderRowActions({ order, canUpdate, canTransition, canDelete, ne
     { id: "view-details", label: "View Details", icon: <IconEye />, onClick: onInspect },
     ...(canUpdate ? [{ id: "edit-order", label: orderEditLabel(order.status), icon: <IconPencil />, onClick: onEdit }] : []),
     ...(canTransition && nextAction ? [{ id: "quick-transition", label: nextAction.label, icon: <span className="text-emerald-600 font-bold">→</span>, onClick: () => onQuickTransition(nextAction.target) }] : []),
-    { id: "delete-order", label: "Delete Order", icon: <IconTrash />, danger: true, disabled: !canDelete, onClick: onDelete },
+    ...(canDelete ? [{ id: "delete-order", label: "Delete Order", icon: <IconTrash />, danger: true, onClick: onDelete }] : []),
   ];
   return <AdminRowActionMenu items={items} />;
 }

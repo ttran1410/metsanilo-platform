@@ -80,4 +80,25 @@ describe("Settings workspace permissions", () => {
     expect(manageWithoutRead).not.toContain("Add custom order channel");
     expect(manageWithoutRead).toContain("You do not have permission to view order channels.");
   });
+
+  it("names the missing permission once at the top of each read-only section, and not for editors (#455)", () => {
+    const viewOnly = (html: string, label: string) => html.match(new RegExp(`View only: you need the <strong>${label}</strong> permission`, "g"))?.length ?? 0;
+    const cases = [
+      ["identity", "Change operational settings", {}, { canManageSettings: true }],
+      ["payments", "Change operational settings", {}, { canManageSettings: true }],
+      ["storefront", "Change operational settings", {}, { canManageSettings: true }],
+      ["danger", "Change operational settings", {}, { canManageSettings: true }],
+      ["fulfillment", "Manage fulfillment locations", { canReadFulfillment: true }, { canReadFulfillment: true, canManageFulfillment: true }],
+      ["channels", "Manage order sources", { canReadSources: true }, { canReadSources: true, canManageSources: true }],
+    ] as const;
+    for (const [section, label, reader, editor] of cases) {
+      const html = renderSettings(section, reader);
+      expect(viewOnly(html, label), section).toBe(1);
+      expect(renderSettings(section, editor), section).not.toContain("View only");
+    }
+    expect(renderSettings("identity", { canManageSettings: true, canReadMedia: true })).toContain("you need the <strong>Upload &amp; reorder photo gallery</strong> permission");
+    // Without read access the existing "can't view" notice stands alone.
+    expect(renderSettings("fulfillment")).not.toContain("View only");
+    expect(renderSettings("identity")).not.toContain("Read-only access");
+  });
 });

@@ -22,7 +22,7 @@ import {
   Save,
   Trash2,
 } from "lucide-react";
-import { AdminEmptyState, AdminNotice, AdminPageHeader, AdminStatusBadge } from "../presentation";
+import { AdminEmptyState, AdminNotice, AdminPageHeader, AdminStatusBadge, AdminViewOnlyNotice } from "../presentation";
 import { AdminPagination, AdminSidebarInfiniteFooter } from "../ui/admin-pagination";
 import { AdminRowActionMenu, IconEye, IconLink } from "../ui/admin-row-action-menu";
 
@@ -794,6 +794,8 @@ function ProductWorkspaceContent({
                   </div>
                 </div>
 
+                {!canEditProducts && (activeTab === "general" || activeTab === "channels") && <AdminViewOnlyNotice permission="catalog.product.write" />}
+
                 {/* 4 WORKSPACE TABS */}
                 <nav className="flex items-center gap-2 border-b border-line pb-0 overflow-x-auto" aria-label="Editor Tabs">
                   {[
@@ -839,6 +841,7 @@ function ProductWorkspaceContent({
               )}
 
               {/* TAB 2: PACKAGES & PRICING MATRIX */}
+              {activeTab === "packages" && !canManagePackages && <AdminViewOnlyNotice permission="catalog.package.write" />}
               {activeTab === "packages" && (
                 <PricingLadder
                   productId={selectedRow.product.id}

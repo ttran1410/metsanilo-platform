@@ -5,6 +5,7 @@ import { ArrowLeft, Boxes, ChevronDown, ClipboardList, Gauge, KeyRound, LockKeyh
 import {
   defaultPermissionsForRole,
   isHighRiskPermission,
+  permissionLabel,
   type Permission,
   type Role,
 } from "@/lib/permissions";
@@ -159,62 +160,7 @@ const PERMISSION_GROUPS: Array<{ label: string; icon: LucideIcon; permissions: P
   },
 ];
 
-const PERMISSION_LABELS: Record<string, string> = {
-  "dashboard.read": "View operations overview",
-  "notifications.read": "View notifications",
-  "orders.read": "View order list & details",
-  "orders.create": "Create manual orders",
-  "orders.update": "Edit order details",
-  "orders.transition": "Transition order status (Picking/Ready)",
-  "orders.payment.read": "View payment status",
-  "orders.payment.write": "Record payments and refunds",
-  "orders.export": "Export order CSV / Customer data",
-  "orders.delete": "Permanently delete unpaid/test orders",
-  "orders.archive": "Archive & restore completed orders",
-  "catalog.product.read": "View products",
-  "catalog.product.write": "Edit product copy & dates",
-  "catalog.product.delete": "Delete unreferenced products",
-  "catalog.package.read": "View packages",
-  "catalog.package.write": "Edit packages & prices",
-  "availability.read": "View harvest capacity",
-  "availability.write": "Edit capacity & dates",
-  "availability.sold_out": "1-Click Sold Out Emergency Lock",
-  "delivery.read": "View delivery work",
-  "delivery.write": "Update delivery status",
-  "delivery.override": "Override delivery fees",
-  "customers.read": "View customer profiles & history",
-  "customers.write": "Edit customer details & notes",
-  "customers.identity.resolve": "Merge customer profiles after identity verification",
-  "customers.anonymize": "Anonymize customer data (GDPR)",
-  "customers.retention.manage": "Manage customer retention confirmation",
-  "customers.consent.read": "View marketing consent",
-  "customers.consent.write": "Change marketing consent",
-  "reviews.read": "View customer reviews",
-  "reviews.create": "Add manual reviews",
-  "reviews.moderate": "Moderate reviews",
-  "reviews.feature": "Feature reviews on home",
-  "reviews.visibility": "Show/hide Reviews page",
-  "cms.read": "View site copy",
-  "cms.edit": "Edit site copy",
-  "cms.publish": "Publish site copy",
-  "theme.manage": "Draft, publish and restore Frontstore themes",
-  "media.read": "View photo gallery",
-  "media.write": "Upload & reorder photo gallery",
-  "shop_users.read": "View team roster",
-  "shop_users.manage": "Invite & manage staff accounts",
-  "shop_users.password_reset": "Reset staff passwords",
-  "shop_permissions.read": "View RBAC permissions matrix",
-  "shop_permissions.assign": "Assign custom permission overrides",
-  "settings.read": "View shop settings",
-  "settings.operational": "Change operational settings",
-  "settings.sources.manage": "Manage order sources",
-  "settings.fulfillment.manage": "Manage fulfillment locations",
-  "audit.read": "View access audit log",
-};
 
-function permissionName(key: string) {
-  return PERMISSION_LABELS[key] ?? key.replaceAll(".", " ");
-}
 
 function UserWorkspaceContent({
   usersPage,
@@ -778,7 +724,7 @@ function UserWorkspaceContent({
                             <div className="flex flex-col gap-0.5 min-w-0">
                               <div className="flex items-center gap-1.5">
                                 <span className="font-bold text-ink truncate">
-                                  {permissionName(permKey)}
+                                  {permissionLabel(permKey)}
                                 </span>
                                 {isHighRisk && (
                                   <span title="High-risk permission" className="admin-permission-risk"><ShieldAlert aria-hidden="true" /></span>
