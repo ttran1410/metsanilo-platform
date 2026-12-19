@@ -20,7 +20,7 @@ export default async function EditOrderPage({ params }: { params: Promise<{ id: 
           <h1>Edit order</h1>
           <p>Update an open order. Completed and closed orders allow notes, payment corrections, and refunds only.</p>
         </div>
-        <OrderEditQueryLoader orderId={id} />
+        <OrderEditQueryLoader orderId={id} canOverrideDeliveryFee={await hasAdminPermission(request, "delivery.override")} />
       </main>
     </AdminRouteFrame>
   );
