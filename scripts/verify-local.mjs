@@ -2,6 +2,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
+import { migrationChangeSetProblem, migrationHashProblems, readJournalTags, readMigrationFileHashes, readPinnedHashes, readPinnedHashesAt } from "./migration-hashes.ts";
 
 const mode = process.argv[2] ?? "quick";
 const baseRef = process.argv[3] ?? "main";
@@ -61,11 +62,10 @@ function validateDatabaseChangeSet(entries) {
   relevant.forEach((entry) => console.info(`  ${entry}`));
 
   const migrationEntries = relevant.filter((entry) => entry.split("\t").at(-1)?.startsWith("drizzle/"));
-  const changedAppliedSql = migrationEntries.some((entry) => entry.endsWith(".sql") && !entry.startsWith("A\t"));
-  const changedSnapshot = migrationEntries.some((entry) => /drizzle\/meta\/\d+_snapshot\.json$/.test(entry) && !entry.startsWith("A\t"));
-  const changedAppliedMigration = changedAppliedSql || changedSnapshot;
-  if (changedAppliedMigration) {
-    console.error("\nExisting migration files were modified, deleted, or renamed. Add a new migration instead.");
+  // A modified .sql passes here; validateMigrationPins allows it only when it matches its pin.
+  const changeSetProblem = migrationChangeSetProblem(relevant);
+  if (changeSetProblem) {
+    console.error(`\n${changeSetProblem}`);
     process.exit(1);
   }
 
@@ -82,6 +82,17 @@ function validateDatabaseChangeSet(entries) {
   }
 
   return schemaChanged || migrationEntries.length > 0 || relevant.some((entry) => entry.endsWith("scripts/migrate.ts"));
+}
+
+function validateMigrationPins(mergeBase) {
+  const root = process.cwd();
+  const basePins = readPinnedHashesAt(root, mergeBase);
+  const problems = migrationHashProblems({ tags: readJournalTags(root), fileHashes: readMigrationFileHashes(root), pins: readPinnedHashes(root), basePins });
+  if (problems.length) {
+    problems.forEach((problem) => console.error(`\n${problem}`));
+    process.exit(1);
+  }
+  console.info(`\nEvery migration matches its pinned hash${basePins ? "; no existing pin changed" : ""}.`);
 }
 
 function validateMigrationChain() {
@@ -135,6 +146,7 @@ if (mode === "full" || mode === "release") {
 if (mode === "release") {
   const mergeBase = git(["merge-base", baseRef, "HEAD"]);
   const entries = changedEntries(mergeBase);
+  validateMigrationPins(mergeBase);
   if (validateDatabaseChangeSet(entries)) validateMigrationChain();
 }
 

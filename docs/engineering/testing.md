@@ -4,6 +4,8 @@ area: engineering
 code:
   - vitest.config.ts
   - scripts/verify-local.mjs
+  - scripts/migration-hashes.ts
+  - drizzle/migration-hashes.json
   - tests
 last_verified: 2026-12-19
 ---
@@ -22,7 +24,7 @@ Vitest runs every automated test in the Node environment with file-level paralle
 | `npm run verify:release -- origin/main` | full + database-change rules + full migration chain on a throwaway DB | Before merging anything that touches `src/db/schema.ts`, `drizzle/`, or operator scripts. CI runs this on every PR and push to `main` |
 | `npm run build-storybook` | Storybook build | Optional; not a release gate |
 
-`verify:release` fails when an applied migration file is edited, deleted, or renamed, and when `src/db/schema.ts` changes without a new SQL migration. `tests/migration-status.test.ts` fails when the migration journal is out of timestamp order, which would make drizzle skip a migration in production.
+`verify:release` fails when an applied migration file is deleted, renamed, or moved, when a snapshot is modified, when a migration doesn't match its pin in `drizzle/migration-hashes.json` (a restore to the pinned bytes passes) or has no pin (run `npm run db:pin`), when an existing pin differs from the merge base's manifest, and when `src/db/schema.ts` changes without a new SQL migration. `tests/migration-status.test.ts` fails when the migration journal is out of timestamp order, which would make drizzle skip a migration in production.
 
 ## Where tests live
 
@@ -32,7 +34,7 @@ Vitest runs every automated test in the Node environment with file-level paralle
 | API contract | `tests/*-route-contract.test.ts`, `tests/order-api.test.ts` | Parsing, authorization, error shape, status codes |
 | URL state | `tests/*-url-state.test.ts` | Admin query-string contracts |
 | Structure | `tests/repository-policy.test.ts`, decomposition tests | Repository and module boundaries |
-| Migrations | `tests/contract-migration.test.ts`, `tests/migration-status.test.ts` | Chain integrity and data preservation |
+| Migrations | `tests/contract-migration.test.ts`, `tests/migration-status.test.ts`, `tests/migration-hashes.test.ts` | Chain integrity, data preservation, and every migration matching its pinned hash |
 
 ## What a change needs
 

@@ -50,7 +50,7 @@ CREATE TABLE `orders` (
 	`fulfillment_date` text NOT NULL,
 	`fulfillment_method` text NOT NULL,
 	`customer_name` text NOT NULL,
-	`mobile` text,
+	`mobile` text NOT NULL,
 	`email` text,
 	`street_address` text,
 	`postal_code` text,

@@ -4,11 +4,14 @@ area: engineering
 code:
   - src/db/schema.ts
   - drizzle
+  - drizzle/migration-hashes.json
   - drizzle.config.ts
   - scripts/migrate.ts
   - scripts/migration-status.ts
+  - scripts/migration-hashes.ts
   - scripts/preflight.ts
   - scripts/verify-local.mjs
+  - tests/migration-hashes.test.ts
 last_verified: 2026-12-19
 ---
 
@@ -20,7 +23,8 @@ last_verified: 2026-12-19
 
 - Change `src/db/schema.ts` and generate a migration in the same PR as the behavior that needs it.
 - Run `npm run db:generate` only after changing `src/db/schema.ts`. Never write the journal or snapshots by hand.
-- Never edit, rename, reorder, or delete a committed migration. Fix mistakes with a new migration. `verify:release` enforces this.
+- Never edit, rename, reorder, or delete a committed migration. Fix mistakes with a new migration. `verify:release` enforces this: a changed `.sql` passes only when it matches its pin in `drizzle/migration-hashes.json` (a restore to the applied bytes), and deleting, renaming, or moving a migration, or changing a snapshot, always fails.
+- `drizzle/migration-hashes.json` pins drizzle's hash of every migration: the hash `__drizzle_migrations` records and `db:status` compares. Never change an existing pin; `verify:release` fails if one differs from the merge base's manifest.
 - Every migration must be newer (journal `when`) than all migrations on `main`. Drizzle skips an older one forever. If your branch's migration predates one merged to `main` meanwhile, delete your unmerged migration and regenerate it after rebasing. `tests/migration-status.test.ts` enforces ordering.
 - Every migration must be backward compatible with the code that is live in production (see below).
 - Never use `db:release` to migrate. It runs the seed and can reset the bootstrap admin. It exists for first-time provisioning only.
@@ -36,14 +40,21 @@ last_verified: 2026-12-19
    ```
 
    Read the SQL for table rebuilds, `DROP`, foreign-key toggles, nullability, defaults, indexes, data copies, and statement order.
-3. Validate the whole chain on a throwaway database:
+3. Pin the new migration and commit `drizzle/migration-hashes.json`:
+
+   ```bash
+   npm run db:pin
+   ```
+
+   `db:pin` adds pins for new journal entries and never changes an existing pin. Without a pin, `tests/migration-hashes.test.ts` and `verify:release` fail with "has no pinned hash".
+4. Validate the whole chain on a throwaway database:
 
    ```bash
    npm run verify:release -- origin/main
    ```
 
-4. If the migration rebuilds a table or changes data, add a test that starts from representative rows, applies the migration, and asserts row counts, constraints, and invariants. Schema creation alone does not prove existing rows survive.
-5. In the PR description, state the migration classification: additive, backward-compatible change, or expand/contract step.
+5. If the migration rebuilds a table or changes data, add a test that starts from representative rows, applies the migration, and asserts row counts, constraints, and invariants. Schema creation alone does not prove existing rows survive.
+6. In the PR description, state the migration classification: additive, backward-compatible change, or expand/contract step.
 
 ## Backward compatibility
 
@@ -71,7 +82,7 @@ npm run db:status:production                 # production; see release.md step 3
 npm run db:status:production -- --require-current   # exits 1 if anything is pending
 ```
 
-It prints the target host first. `PENDING` rows will be applied by the next migrate. `PROBLEM` lines mean the migrator would skip or mis-apply something (out-of-order migration, edited migration, database ahead of the code); stop and fix in a PR.
+It prints the target host first. `PENDING` rows will be applied by the next migrate. `PROBLEM` lines mean the migrator would skip or mis-apply something (out-of-order migration, edited migration, database ahead of the code); stop and fix in a PR. For an edited migration, restore the `.sql` to the bytes its pin in `drizzle/migration-hashes.json` records.
 
 ## Migration notes
 

@@ -18,6 +18,7 @@
     "db:migrate": "tsx scripts/migrate.ts",
     "db:migrate:production": "RELEASE_PREFLIGHT=true node --env-file=.env.production.local node_modules/tsx/dist/cli.mjs scripts/migrate.ts",
     "db:status": "tsx scripts/migration-status.ts",
+    "db:pin": "tsx scripts/migration-hashes.ts",
     "db:status:production": "RELEASE_PREFLIGHT=true node --env-file=.env.production.local node_modules/tsx/dist/cli.mjs scripts/migration-status.ts",
     "db:seed": "tsx scripts/seed.ts",
     "db:preflight": "tsx scripts/preflight.ts",
