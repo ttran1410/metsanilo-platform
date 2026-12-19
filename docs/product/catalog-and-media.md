@@ -24,6 +24,7 @@ The catalog is a shop-scoped list of products (berry types), each with packages 
 - Fields: `code` (unique per shop), `slug`, `nameFi/En`, `descriptionFi/En`, `availableFrom ≤ availableThrough`, `active`, `showOnHomepage`, `showOnReserve`, `sortOrder`.
 - Create (`POST /api/admin/products`) also creates the first priced package, so it needs `catalog.product.write` and `catalog.package.write`.
 - Edit (`PATCH /api/admin/products/{id}`, action `update`): copy fields (names, descriptions) need `catalog.product.copy`; code, slug, dates, visibility need `catalog.product.write`. `updateProduct` compares normalized input with the stored product and returns `403 FORBIDDEN` if any changed field is outside the caller's permissions, so editors send unchanged values for locked fields.
+- The edit page loads the product client-side (`GET /api/admin/products/{id}`). A 404 shows "Product not found" with a link back to the list; any other failure shows the API message (or the HTTP status for non-JSON bodies) with Retry and the same link, never an endless loading state.
 - Archive/restore (action `active`) needs `catalog.product.write`.
 - Delete (`catalog.product.delete`) is blocked when any availability row or order references the product (`PRODUCT_IN_USE`); archive instead.
 - Reorder moves one product one position in the full shop order (`PATCH /api/admin/products`), independent of the current search, filter, or page; the UI reloads after each command instead of keeping optimistic order.

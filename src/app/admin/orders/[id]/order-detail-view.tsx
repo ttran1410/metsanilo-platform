@@ -8,7 +8,7 @@ import { permissionLabel } from "@/lib/permissions";
 import { getLifecycleSteps, isClosedOrderStatus } from "@/domain/order-transitions";
 import { IconCopy } from "../../ui/admin-row-action-menu";
 import type { OrderDetailCapabilities } from "../detail/order-detail-capabilities";
-import { canChangeDeliveryFee, canOpenOrderDetailModal, DELIVERY_FEE_LOCKED_REASON, ITEM_PRICE_LOCKED_REASON, orderEditLabel } from "../detail/order-detail-capabilities";
+import { canChangeDeliveryFee, canOpenOrderDetailModal, DELIVERY_FEE_LOCKED_REASON, ITEM_PRICE_LOCKED_REASON, orderEditLabel, type OrderDetailModalKind } from "../detail/order-detail-capabilities";
 import { useOrderDeleteActionController } from "../actions/use-order-delete-action-controller";
 import { useOrderDetailActionController, type OrderDetailActionCommand } from "../actions/use-order-detail-action-controller";
 import { readAdminResponse } from "@/app/admin/shared/admin-response";
@@ -102,7 +102,7 @@ function formatSourceLabel(source?: string) {
 }
 
 export function OrderDetailView({ initial, initialNotice = "", capabilities, canResolveIdentity = false }: { initial: Detail; initialNotice?: string; capabilities: OrderDetailCapabilities; canResolveIdentity?: boolean }) {
-  const { canUpdate, canTransition, canRecordPayment, canDelete } = capabilities;
+  const { canUpdate, canTransition, canRecordPayment, canRecordRefund, canDelete } = capabilities;
   const router = useRouter();
   const [detail, setDetail] = useState(initial);
   const [message, setMessage] = useState(initialNotice);
@@ -138,9 +138,9 @@ export function OrderDetailView({ initial, initialNotice = "", capabilities, can
   const [pendingCancel, setPendingCancel] = useState(false);
   const [pendingDelete, setPendingDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
-  const [activeModal, setActiveModal] = useState<null | "pricing" | "payment" | "exception">(null);
+  const [activeModal, setActiveModal] = useState<null | OrderDetailModalKind>(null);
   const isClosed = isClosedOrderStatus(detail.order.status);
-  const activeModalAllowed = activeModal ? canOpenOrderDetailModal(activeModal, capabilities, isClosed) : false;
+  const activeModalAllowed = activeModal ? canOpenOrderDetailModal(activeModal, capabilities, detail.order.status) : false;
   const financialDialogRef = useAdminDialogFocus(activeModal !== null && activeModalAllowed, () => setActiveModal(null));
   const cancelDialogRef = useAdminDialogFocus<HTMLFormElement>(pendingCancel, () => setPendingCancel(false));
   const deleteDialogRef = useAdminDialogFocus(pendingDelete, () => setPendingDelete(false));
@@ -201,13 +201,13 @@ export function OrderDetailView({ initial, initialNotice = "", capabilities, can
   const [modalError, setModalError] = useState("");
   const [submittingAction, setSubmittingAction] = useState(false);
 
-  function openModal(kind: null | "pricing" | "payment" | "exception") {
-    if (kind && !canOpenOrderDetailModal(kind, capabilities, isClosed)) return;
+  function openModal(kind: null | OrderDetailModalKind) {
+    if (kind && !canOpenOrderDetailModal(kind, capabilities, detail.order.status)) return;
     setModalError("");
     setActiveModal(kind);
   }
 
-  async function submitAction(event: FormEvent<HTMLFormElement>, kind: "note" | "payment" | "pricing" | "exception") {
+  async function submitAction(event: FormEvent<HTMLFormElement>, kind: "note" | OrderDetailModalKind) {
     event.preventDefault();
     if (submittingAction) return;
     setSubmittingAction(true);
@@ -223,6 +223,8 @@ export function OrderDetailView({ initial, initialNotice = "", capabilities, can
           ? { body: values.get("body") }
           : kind === "payment"
           ? { amountCents: Math.round(Number(values.get("paymentEuros")) * 100), method: values.get("method"), reference: String(values.get("reference") ?? "").trim() || undefined }
+          : kind === "refund"
+          ? { amountCents: Math.round(Number(values.get("refundEuros")) * 100), method: values.get("method"), reason: String(values.get("reason") ?? "").trim() }
           : kind === "pricing"
           ? {
               expectedVersion: detail.order.version,
@@ -281,10 +283,12 @@ export function OrderDetailView({ initial, initialNotice = "", capabilities, can
   }
 
   const primaryAction = getPrimaryNextAction();
-  const showFinancialActions = canRecordPayment || canUpdate || (canTransition && detail.order.fulfillmentMethod === "DELIVERY");
   const paymentSummary = detail.paymentSummary;
   // Without payment access the server enforces the paid-order rules, so the UI can't predict them.
   const netPaidCents = detail.payments?.reduce((sum, p) => sum + (p.kind === "PAYMENT" ? p.amountCents : -p.amountCents), 0) ?? 0;
+  const showRefundAction = canOpenOrderDetailModal("refund", capabilities, detail.order.status) && (!detail.payments || netPaidCents > 0);
+  const lastPaymentMethod = detail.payments?.find((p) => p.kind === "PAYMENT")?.method ?? "CASH";
+  const showFinancialActions = canRecordPayment || showRefundAction || canUpdate || (canTransition && detail.order.fulfillmentMethod === "DELIVERY");
 
   return (
     <div className="order-detail-workspace flex flex-col gap-4 pb-24 md:pb-6">
@@ -614,6 +618,11 @@ export function OrderDetailView({ initial, initialNotice = "", capabilities, can
                   💵 Record Payment
                 </button>
               )}
+              {showRefundAction && (
+                <button type="button" className="btn btn-secondary text-xs py-1.5 px-3 font-semibold shadow-xs" onClick={() => openModal("refund")}>
+                  ↩️ Record Refund
+                </button>
+              )}
               {canUpdate && (
                 isClosed ? (
                   <span className="text-xs font-semibold text-muted px-1" title="Pricing is locked on completed orders.">🔒 Pricing locked</span>
@@ -701,6 +710,7 @@ export function OrderDetailView({ initial, initialNotice = "", capabilities, can
             <div className="flex items-center justify-between border-b border-line pb-2">
               <h3 className="text-base font-bold text-ink">
                 {activeModal === "payment" && "💵 Record Payment"}
+                {activeModal === "refund" && "↩️ Record Refund"}
                 {activeModal === "pricing" && "✍️ Adjust Price & Fee"}
                 {activeModal === "exception" && "⚠️ Record Delivery Exception"}
               </h3>
@@ -791,6 +801,62 @@ export function OrderDetailView({ initial, initialNotice = "", capabilities, can
                   </button>
                   <button className="btn text-xs font-bold min-w-[130px]" type="submit" disabled={submittingAction}>
                     {submittingAction ? "⏳ Saving…" : "Confirm Payment"}
+                  </button>
+                </div>
+              </form>
+            )}
+
+            {activeModal === "refund" && (
+              <form className="space-y-3 text-sm" onSubmit={(event) => void submitAction(event, "refund")}>
+                {paymentSummary && (
+                  <div className="p-3 bg-surface-muted/80 rounded-xl border border-line space-y-1.5 text-xs">
+                    <div className="flex justify-between items-center text-muted">
+                      <span>Paid to Date:</span>
+                      <span className="text-ink font-semibold ops-tabular">{money(paymentSummary.paidCents)}</span>
+                    </div>
+                    <div className="flex justify-between items-center text-muted">
+                      <span>Refunded So Far:</span>
+                      <span className="text-ink font-semibold ops-tabular">{money(paymentSummary.refundedCents)}</span>
+                    </div>
+                    <div className="flex justify-between items-center border-t border-line/60 pt-1.5 font-bold text-ink">
+                      <span>Refundable:</span>
+                      <span className="ops-tabular font-mono">{money(netPaidCents)}</span>
+                    </div>
+                  </div>
+                )}
+                <p className="muted text-xs">Refunding the full paid amount marks the order as refunded.</p>
+                <label className="field">
+                  <span>Refund amount (€)</span>
+                  <input
+                    name="refundEuros"
+                    type="number"
+                    min="0.01"
+                    step="0.01"
+                    max={detail.payments ? (netPaidCents / 100).toFixed(2) : undefined}
+                    defaultValue={detail.payments ? (netPaidCents / 100).toFixed(2) : undefined}
+                    required
+                  />
+                </label>
+                <label className="field">
+                  <span>Refund method</span>
+                  <select name="method" defaultValue={lastPaymentMethod} required>
+                    <option value="CASH">Cash</option>
+                    <option value="MOBILEPAY">MobilePay</option>
+                    <option value="CARD">Card</option>
+                    <option value="BANK_TRANSFER">Bank transfer</option>
+                    <option value="OTHER">Other</option>
+                  </select>
+                </label>
+                <label className="field">
+                  <span>Reason</span>
+                  <input name="reason" required minLength={2} maxLength={500} placeholder="Why the customer is refunded" />
+                </label>
+                <div className="flex justify-end gap-2 pt-2 border-t border-line">
+                  <button className="btn btn-secondary text-xs" type="button" disabled={submittingAction} onClick={() => setActiveModal(null)}>
+                    Cancel
+                  </button>
+                  <button className="btn text-xs font-bold min-w-[130px]" type="submit" disabled={submittingAction}>
+                    {submittingAction ? "⏳ Saving…" : "Confirm Refund"}
                   </button>
                 </div>
               </form>

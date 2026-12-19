@@ -18,6 +18,8 @@ import { addAdminDeliveryException, addAdminOrderNote, archiveAdminOrder, confir
 import { runAdminAutomation } from "@/domain/admin-automation-actions";
 import { CLOSED_ORDER_STATUSES } from "@/domain/order-transitions";
 import { getAdminProductDetail } from "@/domain/admin-products-actions";
+import { searchManagerOrders } from "@/domain/admin-search";
+import { parseAdminListQuery } from "@/lib/admin-list-query";
 import { authenticatedTestRequest, provisionAuthenticatedTestUser } from "./auth-fixture";
 
 const directory = mkdtempSync(join(tmpdir(), "metsanilo-test-"));
@@ -1261,7 +1263,9 @@ describe("order operations", () => {
     }
   });
 
-  it("calculates partial and full refund summaries", async () => {
+  it("shows the same payment status after refunds in the detail, the list and the CSV export (#523)", async () => {
+    const cookie = (await provisionAuthenticatedTestUser(database, { shopId: "shop-main", email: "refund-admin@example.com", password: "Admin!pass123", role: "ADMIN", id: "refund-admin" })).headers.get("cookie")!;
+    const { GET: exportOrders } = await import("@/app/api/admin/orders/export/route");
     const receipt = await submitOrder(database, pickupInput("refund-lifecycle"));
     let order = (await database.query.orders.findFirst({ where: eq(orders.publicReference, receipt.publicReference) }))!;
     order = await transitionOrder(database, { actor: "test-actor", orderId: order.id, status: "CONFIRMED", expectedVersion: order.version });
@@ -1269,10 +1273,32 @@ describe("order operations", () => {
     order = await transitionOrder(database, { actor: "test-actor", orderId: order.id, status: "READY", expectedVersion: order.version });
     order = await transitionOrder(database, { actor: "test-actor", orderId: order.id, status: "PICKED_UP", expectedVersion: order.version });
     await recordPayment(database, { actor: "test-actor", orderId: order.id, amountCents: 2500, method: "CASH" });
+    const everywhere = async () => {
+      const detail = (await getManagerOrder(database, order.id)).paymentSummary;
+      const [row] = (await searchManagerOrders(database, parseAdminListQuery(new Request("http://localhost?page=1&pageSize=50")))).items.filter((item) => item.id === order.id);
+      const csv = await (await exportOrders(new Request(`http://localhost/api/admin/orders/export?ids=${order.id}`, { headers: { cookie } }))).text();
+      const header = csv.split("\n")[0].split(",");
+      const cells = csv.split("\n")[1].split(",");
+      return {
+        detail: { status: detail.status, outstandingCents: detail.outstandingCents },
+        list: { status: row.paymentStatus, outstandingCents: row.outstandingCents },
+        csv: cells[header.indexOf("Payment Status")],
+      };
+    };
+    // A partial refund on a paid, completed order is a concession: it doesn't reopen a balance.
     await recordRefund(database, { actor: "test-actor", orderId: order.id, amountCents: 500, method: "CASH", reason: "Quality adjustment" });
-    expect((await getManagerOrder(database, order.id)).paymentSummary.status).toBe("PARTIALLY_REFUNDED");
+    expect(await everywhere()).toEqual({
+      detail: { status: "PARTIALLY_REFUNDED", outstandingCents: 0 },
+      list: { status: "PARTIALLY_REFUNDED", outstandingCents: 0 },
+      csv: "\"PARTIALLY_REFUNDED\"",
+    });
     await recordRefund(database, { actor: "test-actor", orderId: order.id, amountCents: 2000, method: "CASH", reason: "Final refund" });
     expect((await getManagerOrder(database, order.id)).order.status).toBe("REFUNDED");
+    expect(await everywhere()).toEqual({
+      detail: { status: "REFUNDED", outstandingCents: 0 },
+      list: { status: "REFUNDED", outstandingCents: 0 },
+      csv: "\"REFUNDED\"",
+    });
   });
 
   it("follows pickup fulfillment states without releasing reserved capacity", async () => {
