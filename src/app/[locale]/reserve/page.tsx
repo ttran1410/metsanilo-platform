@@ -133,17 +133,29 @@ export default async function ReservePage({
             <a className="nav-link-active" href={`/${locale}/reserve`}>
               {locale === "fi" ? "Varaa marjoja" : "Reserve berries"}
             </a>
-            <a href={`/${locale}/how-it-works`}>
-              {locale === "fi" ? "Miten toimii" : "How it works"}
-            </a>
-            <a href={`/${locale}/reviews`}>
-              {locale === "fi" ? "Arvostelut" : "Reviews"}
-            </a>
-            <a href={`/${locale}/about`}>
-              {locale === "fi" ? "Meistä" : "About us"}
-            </a>
+            {data.shop.howItWorksVisible && (
+              <a href={`/${locale}/how-it-works`}>
+                {locale === "fi" ? "Miten toimii" : "How it works"}
+              </a>
+            )}
+            {data.shop.reviewsVisible && (
+              <a href={`/${locale}/reviews`}>
+                {locale === "fi" ? "Arvostelut" : "Reviews"}
+              </a>
+            )}
+            {data.shop.aboutUsVisible && (
+              <a href={`/${locale}/about`}>
+                {locale === "fi" ? "Meistä" : "About us"}
+              </a>
+            )}
           </nav>
-          <MobileNav locale={locale} active="reserve" />
+          <MobileNav
+            locale={locale}
+            active="reserve"
+            reviewsVisible={data.shop.reviewsVisible}
+            howItWorksVisible={data.shop.howItWorksVisible}
+            aboutUsVisible={data.shop.aboutUsVisible}
+          />
           <a
             className="locale-switch"
             href={`/${locale === "fi" ? "en" : "fi"}/reserve`}
@@ -257,17 +269,21 @@ export default async function ReservePage({
               <a href={`/${locale}/reserve`}>
                 {locale === "fi" ? "Varaa marjoja" : "Reserve berries"}
               </a>
-              <a href={`/${locale}/how-it-works`}>
-                {locale === "fi" ? "Miten toimii" : "How it works"}
-              </a>
+              {data.shop.howItWorksVisible && (
+                <a href={`/${locale}/how-it-works`}>
+                  {locale === "fi" ? "Miten toimii" : "How it works"}
+                </a>
+              )}
               {data.shop.reviewsVisible && (
                 <a href={`/${locale}/reviews`}>
                   {locale === "fi" ? "Arvostelut" : "Reviews"}
                 </a>
               )}
-              <a href={`/${locale}/about`}>
-                {locale === "fi" ? "Meistä" : "About us"}
-              </a>
+              {data.shop.aboutUsVisible && (
+                <a href={`/${locale}/about`}>
+                  {locale === "fi" ? "Meistä" : "About us"}
+                </a>
+              )}
               <a href={locale === "fi" ? "/fi/tietosuoja" : "/en/privacy"}>
                 {locale === "fi" ? "Tietosuojaseloste" : "Privacy notice"}
               </a>
