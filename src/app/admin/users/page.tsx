@@ -6,10 +6,10 @@ import { adminContext, hasAdminPermission } from "../portal-auth";
 export const dynamic = "force-dynamic";
 
 export default async function UsersPage() {
-  const { actor, request } = await adminContext();
-  const canManageUsers = await hasAdminPermission(request, "shop_users.manage");
-  const canAssignPermissions = await hasAdminPermission(request, "shop_permissions.assign");
-  const canResetPasswords = await hasAdminPermission(request, "shop_users.password_reset");
+  const { actor } = await adminContext();
+  const canManageUsers = await hasAdminPermission("shop_users.manage");
+  const canAssignPermissions = await hasAdminPermission("shop_permissions.assign");
+  const canResetPasswords = await hasAdminPermission("shop_users.password_reset");
 
   return (
     <AdminRouteFrame permission="shop_users.read">

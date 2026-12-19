@@ -66,6 +66,13 @@ export async function currentUser(database: Database, request: Request, now: Dat
   return context.actor;
 }
 
+/** The actor's effective permissions: role defaults plus their stored grants and revocations. */
+export async function listUserPermissions(database: Database, actor: { id: string; shopId: string; role: Role }): Promise<Permission[]> {
+  const grants = actor.role === "ADMIN" ? [] : await database.select({ permission: userPermissions.permission, granted: userPermissions.granted })
+    .from(userPermissions).where(and(eq(userPermissions.userId, actor.id), eq(userPermissions.shopId, actor.shopId)));
+  return resolveUserPermissions(actor.role, grants).permissions;
+}
+
 export async function hasUserPermission(
   database: Database,
   actor: { id: string; shopId: string; role: Role },
@@ -73,9 +80,7 @@ export async function hasUserPermission(
 ): Promise<boolean> {
   const normalized = normalizePermission(permission);
   if (!normalized) return false;
-  const grants = actor.role === "ADMIN" ? [] : await database.select({ permission: userPermissions.permission, granted: userPermissions.granted })
-    .from(userPermissions).where(and(eq(userPermissions.userId, actor.id), eq(userPermissions.shopId, actor.shopId)));
-  return resolveUserPermissions(actor.role, grants).permissions.includes(normalized);
+  return (await listUserPermissions(database, actor)).includes(normalized);
 }
 
 export async function requirePermission(database: Database, request: Request, permission: Permission) {

@@ -8,9 +8,9 @@ export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
 export default async function EditOrderPage({ params }: { params: Promise<{ id: string }> }) {
-  const { request } = await adminContext();
+  await adminContext();
   const id = (await params).id;
-  if (!(await hasAdminPermission(request, "orders.update"))) return <AdminRouteFrame permission="orders.update"><div /></AdminRouteFrame>;
+  if (!(await hasAdminPermission("orders.update"))) return <AdminRouteFrame permission="orders.update"><div /></AdminRouteFrame>;
   return (
     <AdminRouteFrame permission="orders.update">
       <main className="shell admin-profile-page">
@@ -20,7 +20,7 @@ export default async function EditOrderPage({ params }: { params: Promise<{ id: 
           <h1>Edit order</h1>
           <p>Open orders can be fully edited. On completed and closed orders, only Order Source, Facebook Profile, and customer contact info can change.</p>
         </div>
-        <OrderEditQueryLoader orderId={id} canOverrideDeliveryFee={await hasAdminPermission(request, "delivery.override")} />
+        <OrderEditQueryLoader orderId={id} canOverrideDeliveryFee={await hasAdminPermission("delivery.override")} />
       </main>
     </AdminRouteFrame>
   );
