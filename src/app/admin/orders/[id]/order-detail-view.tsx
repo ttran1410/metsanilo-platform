@@ -7,7 +7,7 @@ import { AdminNotice, AdminStatusBadge, useAdminDialogFocus } from "../../presen
 import { getLifecycleSteps, isClosedOrderStatus } from "@/domain/order-transitions";
 import { IconCopy } from "../../ui/admin-row-action-menu";
 import type { OrderDetailCapabilities } from "../detail/order-detail-capabilities";
-import { canChangeDeliveryFee, canOpenOrderDetailModal, DELIVERY_FEE_LOCKED_REASON } from "../detail/order-detail-capabilities";
+import { canChangeDeliveryFee, canOpenOrderDetailModal, DELIVERY_FEE_LOCKED_REASON, orderEditLabel } from "../detail/order-detail-capabilities";
 import { useOrderDeleteActionController } from "../actions/use-order-delete-action-controller";
 import { useOrderDetailActionController, type OrderDetailActionCommand } from "../actions/use-order-detail-action-controller";
 
@@ -331,7 +331,7 @@ export function OrderDetailView({ initial, initialNotice = "", capabilities, can
                 className="btn btn-secondary text-xs py-1.5 px-3 font-semibold"
                 href={`/admin/orders/${detail.order.id}/edit?from=${encodeURIComponent(`/admin/orders/${detail.order.id}`)}`}
               >
-                Edit order ✏️
+                {orderEditLabel(detail.order.status)} ✏️
               </Link>
             )}
 
