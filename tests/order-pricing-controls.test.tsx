@@ -39,7 +39,7 @@ afterEach(async () => {
 describe("item price controls follow orders.pricing (#603)", () => {
   it("keeps the item price read-only in Adjust Pricing / Fee without orders.pricing, while the pending fee stays editable", async () => {
     for (const canChangeItemPrice of [false, true]) {
-      const capabilities = { canUpdate: true, canTransition: false, canRecordPayment: false, canDelete: false, canOverrideDeliveryFee: false, canChangeItemPrice };
+      const capabilities = { canUpdate: true, canTransition: false, canRecordPayment: false, canRecordRefund: false, canDelete: false, canOverrideDeliveryFee: false, canChangeItemPrice };
       await act(async () => root.render(createElement(OrderDetailView, { key: String(canChangeItemPrice), initial: { order, notes: [], payments: [], audit: [] } as unknown as Detail, capabilities })));
       await act(async () => [...container.querySelectorAll("button")].find((button) => button.textContent?.includes("Adjust Pricing / Fee"))!.click());
       const price = container.querySelector<HTMLInputElement>('input[name="itemEuros"]')!;
@@ -60,5 +60,31 @@ describe("item price controls follow orders.pricing (#603)", () => {
       // Turning the override off (back to the catalog price) stays allowed either way.
       expect(override.disabled).toBe(false);
     }
+  });
+});
+
+describe("Record Refund on order detail (#523)", () => {
+  it("posts the amount in cents, the method and the reason to the refund endpoint", async () => {
+    const delivered = { ...order, status: "DELIVERED", deliveryFeeCents: 500, finalTotalCents: 2500 };
+    const detail = {
+      order: delivered, notes: [], audit: [],
+      payments: [{ id: "p1", amountCents: 2500, method: "MOBILEPAY", kind: "PAYMENT", recordedAt: "2026-12-19T09:00:00.000Z" }],
+      paymentSummary: { paidCents: 2500, refundedCents: 0, outstandingCents: 0, status: "PAID" },
+    } as unknown as Detail;
+    const capabilities = { canUpdate: false, canTransition: false, canRecordPayment: false, canRecordRefund: true, canDelete: false, canOverrideDeliveryFee: false, canChangeItemPrice: false };
+    await act(async () => root.render(createElement(OrderDetailView, { initial: detail, capabilities })));
+    await act(async () => [...container.querySelectorAll("button")].find((button) => button.textContent?.includes("Record Refund"))!.click());
+
+    const amount = container.querySelector<HTMLInputElement>('input[name="refundEuros"]')!;
+    const method = container.querySelector<HTMLSelectElement>('select[name="method"]')!;
+    // Defaults: the refundable amount and the method of the last payment.
+    expect(amount.value).toBe("25.00");
+    expect(method.value).toBe("MOBILEPAY");
+    amount.value = "12.35";
+    container.querySelector<HTMLInputElement>('input[name="reason"]')!.value = " Crushed berries ";
+    await act(async () => { amount.form!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })); });
+
+    expect(vi.mocked(fetch).mock.calls[0]).toEqual(["/api/admin/orders/order-1/refund", expect.objectContaining({ method: "POST" })]);
+    expect(JSON.parse(vi.mocked(fetch).mock.calls[0][1]!.body as string)).toEqual({ amountCents: 1235, method: "MOBILEPAY", reason: "Crushed berries" });
   });
 });

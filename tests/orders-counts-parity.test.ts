@@ -185,15 +185,22 @@ describe("Orders quick-count parity", () => {
       order("unpaid-today", { status: "READY", fulfillmentDate: new Date().toISOString().slice(0, 10), deliveryFeeCents: 0 }),
       order("paid-today", { status: "READY", fulfillmentDate: new Date().toISOString().slice(0, 10), fulfillmentMethod: "PICKUP", deliveryFeeCents: 0 }),
       order("other-shop", { shopId: "shop-other" }),
+      // Partly paid, then fully refunded: REFUNDED, not unpaid, although €6 was never paid (#523).
+      order("refunded-partial", { status: "REFUNDED", fulfillmentMethod: "PICKUP", deliveryFeeCents: 0 }),
     ]);
-    await database.insert(orderPayments).values({ id: "payment-1", shopId: "shop-main", orderId: "paid-today", amountCents: 1000, method: "CASH", recordedAt: new Date().toISOString(), actor: "admin" });
+    await database.insert(orderPayments).values([
+      { id: "payment-1", shopId: "shop-main", orderId: "paid-today", amountCents: 1000, method: "CASH", recordedAt: new Date().toISOString(), actor: "admin" },
+      { id: "payment-2", shopId: "shop-main", orderId: "refunded-partial", amountCents: 400, method: "CASH", recordedAt: new Date().toISOString(), actor: "admin" },
+      { id: "refund-2", shopId: "shop-main", orderId: "refunded-partial", amountCents: 400, kind: "REFUND", method: "CASH", recordedAt: new Date().toISOString(), actor: "admin" },
+    ]);
     const baseline = await listManagerOrdersWithPaymentSummary(database);
     const expectedTriage = baseline.filter((item) => getOrderTriageReasons(item).length > 0).length;
     const expectedUnpaid = baseline.filter((item) => !item.archived && item.paymentStatus === "UNPAID").length;
     const actual = await getAdminOrderQuickViewCounts(database, { actor: { id: "admin", shopId: "shop-main", role: "ADMIN" }, shop: { id: "shop-main" } });
     expect(actual.TRIAGE).toBe(expectedTriage);
     expect(actual.UNPAID).toBe(expectedUnpaid);
-    expect(actual.ALL).toBe(3);
+    expect(baseline.find((item) => item.id === "refunded-partial")?.paymentStatus).toBe("REFUNDED");
+    expect(actual.ALL).toBe(4);
     const context = { actor: { id: "admin", shopId: "shop-main", role: "ADMIN" as const }, shop: { id: "shop-main" } };
     expect(await getAdminNavigationSummary(database, context, { orders: true, notifications: false })).toMatchObject({ triageCount: expectedTriage });
     expect(await getDashboard(database, dashboardOptions)).toMatchObject({ attentionCount: expectedTriage });

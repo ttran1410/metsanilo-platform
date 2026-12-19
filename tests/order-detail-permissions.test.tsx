@@ -33,6 +33,7 @@ const noCapabilities: OrderDetailCapabilities = {
   canUpdate: false,
   canTransition: false,
   canRecordPayment: false,
+  canRecordRefund: false,
   canDelete: false,
   canOverrideDeliveryFee: false,
   canChangeItemPrice: false,
@@ -42,6 +43,7 @@ const allCapabilities: OrderDetailCapabilities = {
   canUpdate: true,
   canTransition: true,
   canRecordPayment: true,
+  canRecordRefund: true,
   canDelete: true,
   canOverrideDeliveryFee: true,
   canChangeItemPrice: true,
@@ -221,6 +223,7 @@ describe("Orders detail permission capabilities", () => {
       canUpdate: "orders.update",
       canTransition: "orders.transition",
       canRecordPayment: "orders.payment.write",
+      canRecordRefund: "orders.refund",
       canDelete: "orders.delete",
       canOverrideDeliveryFee: "delivery.override",
       canChangeItemPrice: "orders.pricing",
@@ -230,10 +233,11 @@ describe("Orders detail permission capabilities", () => {
       "orders.delete",
       "orders.payment.write",
       "orders.pricing",
+      "orders.refund",
       "orders.transition",
       "orders.update",
     ]);
-    expect(result).toEqual({ canUpdate: true, canTransition: false, canRecordPayment: false, canDelete: true, canOverrideDeliveryFee: false, canChangeItemPrice: false });
+    expect(result).toEqual({ canUpdate: true, canTransition: false, canRecordPayment: false, canRecordRefund: false, canDelete: true, canOverrideDeliveryFee: false, canChangeItemPrice: false });
   });
 
   it("offers the delivery fee input only when the domain fee rule allows the change", () => {
@@ -247,13 +251,35 @@ describe("Orders detail permission capabilities", () => {
   });
 
   it("blocks modal opens that do not match capabilities or order lock state", () => {
-    expect(canOpenOrderDetailModal("payment", noCapabilities, false)).toBe(false);
-    expect(canOpenOrderDetailModal("payment", { ...noCapabilities, canRecordPayment: true }, false)).toBe(true);
-    expect(canOpenOrderDetailModal("pricing", { ...noCapabilities, canUpdate: true }, false)).toBe(true);
-    expect(canOpenOrderDetailModal("pricing", { ...noCapabilities, canUpdate: true }, true)).toBe(false);
-    expect(canOpenOrderDetailModal("pricing", noCapabilities, false)).toBe(false);
-    expect(canOpenOrderDetailModal("exception", { ...noCapabilities, canTransition: true }, false)).toBe(true);
-    expect(canOpenOrderDetailModal("exception", noCapabilities, false)).toBe(false);
+    expect(canOpenOrderDetailModal("payment", noCapabilities, "NEW")).toBe(false);
+    expect(canOpenOrderDetailModal("payment", { ...noCapabilities, canRecordPayment: true }, "NEW")).toBe(true);
+    expect(canOpenOrderDetailModal("pricing", { ...noCapabilities, canUpdate: true }, "NEW")).toBe(true);
+    expect(canOpenOrderDetailModal("pricing", { ...noCapabilities, canUpdate: true }, "DELIVERED")).toBe(false);
+    expect(canOpenOrderDetailModal("pricing", noCapabilities, "NEW")).toBe(false);
+    expect(canOpenOrderDetailModal("exception", { ...noCapabilities, canTransition: true }, "NEW")).toBe(true);
+    expect(canOpenOrderDetailModal("exception", noCapabilities, "NEW")).toBe(false);
+    // Refunds follow the domain rule: only completed or already refunded orders (#523).
+    for (const status of ["PICKED_UP", "DELIVERED", "REFUNDED"]) expect(canOpenOrderDetailModal("refund", { ...noCapabilities, canRecordRefund: true }, status)).toBe(true);
+    for (const status of ["READY", "OUT_FOR_DELIVERY", "CANCELLED", "NO_SHOW"]) expect(canOpenOrderDetailModal("refund", { ...noCapabilities, canRecordRefund: true }, status)).toBe(false);
+    expect(canOpenOrderDetailModal("refund", { ...allCapabilities, canRecordRefund: false }, "DELIVERED")).toBe(false);
+  });
+
+  it("offers Record Refund on a paid, completed order only with orders.refund and only while money is left to refund (#523)", () => {
+    const delivered = (paid: number, refunded: number) => ({
+      ...makeDetail({ status: "DELIVERED", deliveryFeeCents: 500, finalTotalCents: 3000 }),
+      payments: [
+        ...(refunded ? [{ id: "r1", amountCents: refunded, method: "CASH", kind: "REFUND", recordedAt: "2026-12-19T10:00:00.000Z" }] : []),
+        { id: "p1", amountCents: paid, method: "MOBILEPAY", kind: "PAYMENT", recordedAt: "2026-12-18T10:00:00.000Z" },
+      ],
+      paymentSummary: { paidCents: paid, refundedCents: refunded, outstandingCents: 0, status: refunded ? "PARTIALLY_REFUNDED" : "PAID" },
+    });
+    const render = (detail: Detail, capabilities: OrderDetailCapabilities) => renderToStaticMarkup(createElement(OrderDetailView, { initial: detail, capabilities }));
+
+    expect(render(delivered(3000, 0), { ...noCapabilities, canRecordRefund: true })).toContain("Record Refund");
+    expect(render(delivered(3000, 0), { ...allCapabilities, canRecordRefund: false })).not.toContain("Record Refund");
+    expect(render(delivered(3000, 1000), { ...noCapabilities, canRecordRefund: true })).toContain("Record Refund");
+    expect(render(delivered(3000, 3000), { ...noCapabilities, canRecordRefund: true })).not.toContain("Record Refund");
+    expect(renderDetail(allCapabilities, { status: "READY", deliveryFeeCents: 500, finalTotalCents: 3000 })).not.toContain("Record Refund");
   });
 
   it("wires required capabilities through the server page, loader, guarded modals, and cross-link", () => {
@@ -309,6 +335,10 @@ describe("payment visibility without payment access (#455)", () => {
     expect(cells(listOrder())).not.toMatch(/Paid|Unpaid/);
     expect(cells(listOrder())).toContain("25,00");
     expect(cells(listOrder(unpaid))).toContain("Unpaid");
+    // The cell labels the shared payment status, so a refunded order with no balance isn't shown as Paid (#523).
+    const refunded = cells(listOrder({ paidCents: 2500, outstandingCents: 0, paymentStatus: "REFUNDED" }));
+    expect(refunded).toContain(">Refunded<");
+    expect(refunded).not.toContain(">Paid<");
 
     const listing = (canReadPayments: boolean) => renderToStaticMarkup(createElement(OrdersListing, { initialOrders: [listOrder()], canExport: false, canCreate: false, canTransition: false, canReadPayments }));
     expect(listing(false)).not.toContain(">Unpaid<");

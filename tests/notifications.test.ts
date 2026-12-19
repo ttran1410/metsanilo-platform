@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createClient } from "@libsql/client";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/libsql";
 import { migrate } from "drizzle-orm/libsql/migrator";
 import { createDatabaseConnection, resetDatabaseForTests, type Database } from "@/db/client";
@@ -113,9 +113,7 @@ describe("notification inbox domain", () => {
     expect(events.map((event) => event.action)).toEqual(expect.arrayContaining(["notification.marked_read", "notification.marked_unread"]));
   });
 
-  it("keeps shop isolation and does not apply legacy shared reads to personal state", async () => {
-    // The legacy shared column is no longer declared in the schema but still exists until it is dropped (#514).
-    await database.run(sql`UPDATE notifications SET read_at = '2026-08-23T10:30:00.000Z' WHERE id = 'read-newer'`);
+  it("keeps shop isolation and starts notifications unread for each user", async () => {
     const result = await listNotifications(database, { state: "ALL" });
 
     expect(result.items.map((item) => item.id)).toEqual(["read-newer", "unread-overdue", "unread-review"]);
@@ -156,8 +154,6 @@ describe("notification inbox domain", () => {
       { id: "other-shop-order-notification", shopId: "shop-main", eventKey: "other-shop-order-notification", category: "NEW_ORDER", title: "Other shop order", body: "Must not resolve cross-shop", orderId: "order-other-shop", createdAt: "2026-08-23T12:02:00.000Z" },
       { id: "read-dangling-order-notification", shopId: "shop-main", eventKey: "read-dangling-order-notification", category: "NEW_ORDER", title: "Deleted read order", body: "Read order is unavailable", orderId: "read-order-missing", createdAt: "2026-08-23T12:03:00.000Z" },
     ]);
-
-    await database.run(sql`UPDATE notifications SET read_at = '2026-08-23T12:03:00.000Z' WHERE id = 'read-dangling-order-notification'`);
 
     const history = await listNotifications(database, { state: "ALL" }, { canReadOrders: true });
     const historyById = new Map(history.items.map((item) => [item.id, item]));
