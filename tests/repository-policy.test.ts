@@ -15,7 +15,7 @@ function validRepository(): string {
   }
   mkdirSync(join(directory, "docs/product"), { recursive: true });
   writeFileSync(join(directory, "src/domain/orders.ts"), "export {};\n");
-  writeFileSync(join(directory, "AGENTS.md"), "Completion report: [docs](docs/README.md)\n");
+  writeFileSync(join(directory, "AGENTS.md"), `Completion report: [docs](docs/README.md)\n${nested.map((path) => `[rules](${path}/AGENTS.md)`).join("\n")}\n`);
   writeFileSync(join(directory, "CLAUDE.md"), "@AGENTS.md\n");
   writeFileSync(join(directory, "docs/README.md"), "---\nstatus: current\narea: docs\ncode:\nlast_verified: 2026-12-19\n---\n\n[orders](product/orders.md#rules)\n");
   writeFileSync(join(directory, "docs/product/orders.md"), "---\nstatus: current\narea: orders\ncode:\n  - src/domain/orders.ts\nlast_verified: 2026-12-19\n---\n\n# Orders\n");
@@ -49,6 +49,27 @@ describe("repository instruction policy", () => {
         "CLAUDE.md must exist and contain the line @AGENTS.md",
         "AGENTS.md must define a completion report contract",
       ]));
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+    }
+  });
+
+  it("requires AGENTS.md to link nested rules and name every agent role and workflow", () => {
+    const directory = validRepository();
+    try {
+      mkdirSync(join(directory, ".claude/agents"), { recursive: true });
+      mkdirSync(join(directory, ".claude/skills/develop"), { recursive: true });
+      writeFileSync(join(directory, ".claude/agents/reviewer.md"), "---\nname: reviewer\n---\n");
+      writeFileSync(join(directory, ".claude/skills/develop/SKILL.md"), "---\nname: develop\n---\n");
+      writeFileSync(join(directory, "AGENTS.md"), "Completion report.\n[rules](scripts/AGENTS.md)\n");
+      expect(errors(directory)).toEqual(expect.arrayContaining([
+        "AGENTS.md must link src/domain/AGENTS.md under Directory rules",
+        "AGENTS.md must name .claude/agents/reviewer.md in Working on an issue",
+        "AGENTS.md must name .claude/skills/develop in Working on an issue",
+      ]));
+      expect(errors(directory)).not.toContain("AGENTS.md must link scripts/AGENTS.md under Directory rules");
+      writeFileSync(join(directory, "AGENTS.md"), `Completion report.\n${nested.map((path) => `[rules](${path}/AGENTS.md)`).join("\n")}\nRole \`reviewer\`, steps in [develop](.claude/skills/develop/SKILL.md).\n`);
+      expect(errors(directory)).toEqual([]);
     } finally {
       rmSync(directory, { recursive: true, force: true });
     }

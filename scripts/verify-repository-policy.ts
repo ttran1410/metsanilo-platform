@@ -92,6 +92,23 @@ export function collectPolicyIssues(rootDir = dirname(dirname(fileURLToPath(impo
     if (!/completion report/i.test(content)) {
       issues.push({ level: "error", message: `${canonical} must define a completion report contract` });
     }
+    // Codex loads only AGENTS.md files between the root and its start directory, so the root must point to every nested file.
+    for (const directory of nestedDirectories) {
+      if (!content.includes(`](${directory}/AGENTS.md)`)) {
+        issues.push({ level: "error", message: `${canonical} must link ${directory}/AGENTS.md under Directory rules` });
+      }
+    }
+    // Tools other than Claude Code learn the agent team only from AGENTS.md, so every role and workflow must be named there.
+    for (const [folder, suffix] of [[".claude/agents", ".md"], [".claude/skills", ""]] as const) {
+      if (!existsSync(join(rootDir, folder))) continue;
+      for (const entry of readdirSync(join(rootDir, folder))) {
+        if (entry.startsWith(".") || (suffix ? !entry.endsWith(suffix) : !statSync(join(rootDir, folder, entry)).isDirectory())) continue;
+        const name = suffix ? entry.slice(0, -suffix.length) : entry;
+        if (!content.includes(`\`${name}\``) && !content.includes(`${folder}/${name}/`)) {
+          issues.push({ level: "error", message: `${canonical} must name ${folder}/${entry} in Working on an issue` });
+        }
+      }
+    }
   }
 
   const documents = [

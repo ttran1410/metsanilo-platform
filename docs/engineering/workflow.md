@@ -95,7 +95,7 @@ Built on the pattern of Anthropic's `feature-dev` plugin, adapted to this reposi
 | Operate | `ops-monitor` | `/release` end, weekly, or on request | — | OK/WARN/FAIL table, incident drafts |
 | Learn | `process-coach` | `/retro` | — | Up to five proposals, test or check before prose |
 
-Findings outside the task's scope (pre-existing bugs, E2E failures, ops FAILs) go to `triage` as new issues, never into the current PR. Other AI tools follow the same phases from this section and the `/develop` steps in `.claude/skills/develop/SKILL.md`.
+Findings outside the task's scope (pre-existing bugs, E2E failures, ops FAILs) go to `triage` as new issues, never into the current PR. Codex, Gemini, and other tools learn the phases, roles, and how to run a role without subagents from "Working on an issue" in [AGENTS.md](../../AGENTS.md); the role briefs and skill steps are plain Markdown any tool can read.
 
 ## Human gates
 

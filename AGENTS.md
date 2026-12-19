@@ -2,7 +2,7 @@
 
 Single-shop commerce for seasonal berries in Satakunta, Finland: a Finnish/English storefront where customers reserve berries for pickup or delivery, and an admin portal for orders, capacity, catalog, customers, reviews, and reports. Next.js 16 App Router, React 19, TypeScript, Drizzle on Turso/libSQL, Better Auth, Vercel (+ Blob), Vitest.
 
-This file is the canonical instruction set for every AI tool (Claude Code loads it through `CLAUDE.md`, Gemini through `.gemini/settings.json`, Codex natively). Nested `AGENTS.md` files add rules for their directory. Markdown is advice to the model; CI, tests, and runtime authorization are the real enforcement, so never rely on these words alone where a test can check.
+This file is the canonical instruction set for every AI tool (Claude Code loads it through `CLAUDE.md`, Gemini through `.gemini/settings.json`, Codex natively). Directories with extra rules have their own `AGENTS.md`, listed under [Directory rules](#directory-rules). Markdown is advice to the model; CI, tests, and runtime authorization are the real enforcement, so never rely on these words alone where a test can check.
 
 ## Sources of truth
 
@@ -81,17 +81,42 @@ Every review (human or agent) checks the non-negotiable rules above plus:
 - **Docs.** Every doc whose `code:` paths changed is updated.
 - **Scope.** No unrelated changes; pre-existing problems become new issues, not part of this PR.
 
-## How to work
+## Directory rules
 
-Follow [docs/engineering/workflow.md](docs/engineering/workflow.md). In short:
+Before changing files in one of these directories, read its rules. Not every tool loads them by itself (Codex reads only the files between the repository root and the directory it was started in), so read them explicitly.
 
-1. Work on a branch `<feature|bugfix|chore>/<issue>-<slug>` from an up-to-date `main`; never on `main`.
-2. Read the area's product doc, the whole call path, and nearby tests before deciding on a solution. Reuse existing domain actions and patterns.
-3. State assumptions. If product policy is unclear or instructions conflict, stop and ask; do not choose silently.
-4. Make the smallest change in the owning layer. Bug fixes start with a failing regression test.
-5. Run the verification for the task class. Never weaken a test to pass.
-6. Update docs whose `code:` paths you changed, in the same PR.
-7. Open a PR titled `<type>(<area>): <summary>` (Conventional Commits) with the template filled in. Squash merge only, by the owner.
+| Directory | Rules |
+|---|---|
+| `src/domain` | [src/domain/AGENTS.md](src/domain/AGENTS.md) |
+| `src/db`, `drizzle/` | [src/db/AGENTS.md](src/db/AGENTS.md) |
+| `src/app/api` | [src/app/api/AGENTS.md](src/app/api/AGENTS.md) |
+| `scripts` | [scripts/AGENTS.md](scripts/AGENTS.md) |
+
+The `CLAUDE.md` files next to them contain only `@AGENTS.md`: Claude Code reads `CLAUDE.md`, not `AGENTS.md`, so they import the same rules. Never put rules in a `CLAUDE.md`.
+
+## Working on an issue
+
+Every tool follows the same phases. The full steps are in [.claude/skills/develop/SKILL.md](.claude/skills/develop/SKILL.md); in Claude Code, run `/develop <issue>`.
+
+| Phase | What happens | Role (brief in `.claude/agents/`) | Owner gate |
+|---|---|---|---|
+| 1. Intake | Read the issue, or draft one; create the branch `<feature\|bugfix\|chore>/<issue>-<slug>` from an up-to-date `main`; classify the task | `triage` | Agree the issue |
+| 2. Explore | Trace the call path, a similar feature, and the tests; read the key files | `explorer` ×2-3 | — |
+| 3. Clarify | Ask every open question in one list and wait | — | Answer questions |
+| 4. Design | Compare minimal, clean, and pragmatic approaches; recommend one | `architect` ×2-3 | Choose and approve (behavior, data, production tasks) |
+| 5. Build | Failing test first for bugs; implement in the owning layer; run the verification for the task class | main agent | — |
+| 6. Review | Check the diff per focus: correctness, rules, tests, simplicity, security; only high-confidence findings | `reviewer` ×4-5 | Decide which findings to fix |
+| 7. Docs | Update every doc whose `code:` paths changed | `docs-keeper` | — |
+| 8. PR | Title `<type>(<area>): <summary>`, template filled, `Closes #N`; never merge | main agent | Merge |
+
+Other workflows: production release ([.claude/skills/release/SKILL.md](.claude/skills/release/SKILL.md), roles `release-manager` then `ops-monitor`), schema changes ([.claude/skills/add-migration/SKILL.md](.claude/skills/add-migration/SKILL.md)), and retrospectives ([.claude/skills/retro/SKILL.md](.claude/skills/retro/SKILL.md), role `process-coach`).
+
+**How to run a role in any tool.** Each role brief is a Markdown file with frontmatter (`name`, `description`) and instructions. Only the main agent edits files; every role is read-only.
+
+- Tool with subagents (Claude Code reads `.claude/agents/` directly; Gemini CLI and Codex can run a subagent with the brief as its instructions): start one subagent per role, several in parallel when the phase says ×2-3, each with a different focus, and read the key files they return yourself.
+- Tool without subagents: do the role yourself, in order, without editing files during that role, and write its output in the format the brief asks for before moving on.
+
+State assumptions; if product policy is unclear or instructions conflict, stop and ask. Never weaken a test to pass. Squash merge only, by the owner.
 
 ## Completion report
 
