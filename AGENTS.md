@@ -67,6 +67,20 @@ The local database is `file:local.db`. Tests use their own throwaway databases. 
 - **Secrets and PII.** Never read, print, log, or commit `.env*` values (except `.env.example`), tokens, passwords, session data, or customer personal data.
 - **Production.** Never run a production command (migrate, deploy, promote, rollback, env change, token, database copy/restore/destroy, retention apply) without the owner's explicit approval for that exact operation. Access to a CLI or env file is not authorization.
 
+## Review checklist
+
+Every review (human or agent) checks the non-negotiable rules above plus:
+
+- **Audit actor.** State changes record the real actor (`actor.userId`), never a literal such as `"manager"`.
+- **Exports.** CSV cells go through `csvTextCell` (formula neutralization) and have a header row.
+- **Personal data.** None in logs, errors, URLs, audit details, or fixtures. New personal fields follow the retention decisions (ADR-0016, 0018, 0019).
+- **Admin route tests.** Unauthenticated, missing permission, malformed input, and version conflict.
+- **Bug fixes.** A regression test that fails without the fix.
+- **Migrations.** Generated, never hand-edited, and backward compatible with the code still live ([database-migrations.md](docs/engineering/database-migrations.md)).
+- **UI.** Follows [docs/design/current.md](docs/design/current.md); fi and en text; labelled, keyboard-reachable controls.
+- **Docs.** Every doc whose `code:` paths changed is updated.
+- **Scope.** No unrelated changes; pre-existing problems become new issues, not part of this PR.
+
 ## How to work
 
 Follow [docs/engineering/workflow.md](docs/engineering/workflow.md). In short:

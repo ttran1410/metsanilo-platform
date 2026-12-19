@@ -16,8 +16,8 @@ last_verified: 2026-12-19
 How every change moves from an issue to production, for people and AI agents alike. [AGENTS.md](../../AGENTS.md) holds the rules; this file holds the process.
 
 ```text
-Issue → Branch → Plan → Implement → Verify → Self-review + docs → PR → CI → Squash merge → Release
-         (start-task)                         (finish-task)                         (release.md)
+Issue → Branch → Explore → Clarify → Design → Build test-first → Review → Docs → PR → CI → Squash merge → Release
+└──────────────────────────────── /develop ────────────────────────────────┘                    (/release)
 ```
 
 ## Git flow
@@ -56,7 +56,7 @@ Classify the task before starting. The class sets the minimum checks.
 4. **Implement** the smallest coherent change in the owning layer.
 5. **Verify** with the class's minimum check. If a check fails, find the cause; never weaken a test or assertion to get green.
 6. **Self-review and docs.** Review `git diff origin/main...` for scope, security, shop scoping, migration safety, localization, accessibility, error contracts, and stray files. Update every doc whose `code:` paths you changed (see below).
-7. **PR.** Push, open the PR with the template, title in Conventional Commits form. CI (`verify`) must pass; a reviewer (human or the `reviewer` agent) checks it.
+7. **PR.** Push, open the PR with the template, title in Conventional Commits form. CI (`verify`) must pass; a reviewer (the owner, or `reviewer` agents) checks it against the review checklist in `AGENTS.md`.
 8. **Merge** with squash once CI is green and review comments are resolved.
 
 ## Keeping docs true
@@ -73,40 +73,33 @@ Docs are part of the change, not a follow-up.
 
 ## Agent team
 
-The team covers the whole development cycle, from a request to production and back into better rules. The same roles work in any AI tool. In Claude Code they are subagents in `.claude/agents/` and procedures in `.claude/skills/`; in other tools, give the agent the role description below with the task.
+Built on the pattern of Anthropic's `feature-dev` plugin, adapted to this repository:
 
-A role is its own agent only when it needs different permissions, an independent view, or different context. A procedure any role can follow is a skill (for example `/add-migration`).
+- **One orchestrator per workflow.** A skill runs the phases and talks to the owner: `/develop` (issue to PR), `/release` (production), `/retro` (improve the process). `/add-migration` is a procedure used inside `/develop`.
+- **Agents are read-only workers.** Only the main session edits files, so changes have one author and one place to review. Agents return findings and the 5-10 key files to read; the main session reads those files itself instead of trusting a summary.
+- **Same agent, several focuses, in parallel.** Two or three explorers look at different angles, two or three architects propose minimal, clean, and pragmatic designs, and reviewers each check one focus. Separate contexts catch more than one large agent.
+- **Rules live in one place.** Agents read `AGENTS.md` (non-negotiable rules and review checklist); their own files hold only the role, the method, and the output format.
+- **Only high-confidence review findings.** Reviewers score each finding 0-100 and report only 80 or more.
+- **Fixed owner gates** (see Human gates): answer clarifying questions, choose the design, approve building, decide on review findings, merge, release.
+- **Workers on a cheaper model.** Explorers, architects, reviewers, triage, docs keeper, and ops monitor run on Sonnet; the release manager and process coach use the session's model.
 
-| # | Phase | Role | Trigger | Does | Never does | Output |
-|---|---|---|---|---|---|---|
-| 1 | Intake | Triage analyst (`triage`, `/triage`) | A request, bug report, E2E failure, or ops alert with no issue | Finds duplicates, confirms against code, classifies, links open questions | Edit files; create issues without the owner's yes | Issue draft or the duplicate's number |
-| 2 | Plan | Planner (`planner`, `/start-task`) | Every task beyond a one-line fix | Steps 1–3: reads issue, docs, and code; maps the call path | Edit files | Plan with files, tests, docs, risks, open questions |
-| 3 | Test | Test engineer (`test-engineer`) | Bug fix (first), behavior change, E2E run | Writes the failing regression test, contract and edge-case tests; runs manual E2E locally | Edit `src/`, `scripts/`, `drizzle/`; weaken tests | Tests and run-log entries |
-| 4 | Build | Implementer (main session) | Approved plan | Steps 4–7 | Production commands; merging | Branch, commits, PR with completion report |
-| 5 | Review | Reviewer (`reviewer`) | Every PR | Correctness, AGENTS.md rules, migrations, tests, docs, UI, scope | Edit files | Findings ranked by severity with file:line |
-| 6 | Review | Security reviewer (`security-reviewer`) | PR touches auth, admin API, permissions, proxy, schema, exports or reports, customer data, audit, uploads, or env | Authorization, shop isolation, audit actor, input/output, personal data, secrets | Edit files; read `.env*` | Findings with exploit scenario and fix |
-| 7 | Document | Docs keeper (`docs-keeper`) | Every PR that changes behavior, schema, config, or process | Updates docs/ for a diff; checks frontmatter and links | Change code | Doc edits in the same branch |
-| 8 | Release | Release manager (`release-manager`, `/release`) | Owner wants to release `main` | Live vs release commit, pending migrations, PR list, exact commands from [release](release.md) | Run deploy, promote, rollback, migrate, or token commands | Release plan for the owner to execute |
-| 9 | Operate | Ops monitor (`ops-monitor`, `/health-check`) | After every release; weekly | Production health, release drift, CI on main, token expiry | Use production credentials; run `vercel` or `turso` | OK/WARN/FAIL table and incident drafts |
-| 10 | Learn | Process coach (`process-coach`, `/retro`) | After a release or incident; every few weeks | Finds repeated problems in PRs, CI, and bugs | Edit files without approval | Up to five proposals, strongest fix first (test or check before prose) |
+| Phase | Agent (`.claude/agents/`) | Launched by | Focuses | Output |
+|---|---|---|---|---|
+| Intake | `triage` | `/develop` phase 1, or on request | — | Issue draft or existing duplicate |
+| Explore | `explorer` ×2-3 | `/develop` phase 2 | call path, similar feature, tests/UI/docs | Call path, patterns, constraints, key files |
+| Design | `architect` ×2-3 | `/develop` phase 4 | minimal, clean, pragmatic | Files, tests, migration impact, build sequence |
+| Build | main session | `/develop` phase 5 | — | Tests first, then code; verification |
+| Review | `reviewer` ×4-5 | `/develop` phase 6 | correctness, rules, tests, simplicity, security (when triggered) | Findings with confidence ≥ 80 |
+| Document | `docs-keeper` | `/develop` phase 7 | — | Exact doc edits for the main session |
+| Release | `release-manager` | `/release` | — | Release plan; the owner runs production commands |
+| Operate | `ops-monitor` | `/release` end, weekly, or on request | — | OK/WARN/FAIL table, incident drafts |
+| Learn | `process-coach` | `/retro` | — | Up to five proposals, test or check before prose |
 
-The loop:
-
-```text
-request / bug / E2E failure / ops alert
-  → Triage → issue
-  → Planner → [owner approves plan: Behavior and above]
-  → Test engineer (failing test first for bugs) → Implementer
-  → Reviewer + Security reviewer (when triggered) → Implementer fixes
-  → Docs keeper → PR → CI → [owner merges]
-  → Release manager → [owner releases]
-  → Ops monitor → problems go back to Triage
-  → Process coach → changes to tests, checks, agents, skills, and AGENTS.md
-```
-
-Findings outside the task's scope (pre-existing bugs from reviews, E2E failures, ops FAILs) always go to Triage as new issues, never into the current PR.
+Findings outside the task's scope (pre-existing bugs, E2E failures, ops FAILs) go to `triage` as new issues, never into the current PR. Other AI tools follow the same phases from this section and the `/develop` steps in `.claude/skills/develop/SKILL.md`.
 
 ## Human gates
+
+Inside `/develop`, the owner answers the clarifying questions (phase 3), chooses the design and approves building for behavior, data, and production tasks (phase 4), and decides which review findings to fix (phase 6).
 
 Agents stop and ask the owner before:
 
