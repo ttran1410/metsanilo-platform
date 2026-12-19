@@ -173,7 +173,7 @@ export function OrderInspector({ order, canTransition, canUpdate, onClose, onPre
             </a>
           )}
         </div>
-        {canTransition && <section className="order-inspector-primary"><span>Allowed next actions</span><OrderActionBar order={current} compact confirmAll onTransition={(next, reason) => actions.transition(next, reason)} /></section>}
+        {canTransition && <section className="order-inspector-primary"><span>Allowed next actions</span><OrderActionBar order={{ ...current, pendingIdentityReview: detail ? Boolean(detail.identityReview) : order.pendingIdentityReview }} compact confirmAll onTransition={(next, reason) => actions.transition(next, reason)} /></section>}
         {canUpdate && <form className="order-inspector-note" onSubmit={(event) => void actions.addNote(event)}><label className="field"><span>Add internal note</span><textarea name="body" rows={2} required /></label><button className="btn btn-secondary" disabled={actions.busy}>Add note</button></form>}
         <section><div className="section-inline-heading"><div><p className="admin-section-kicker">Recent activity</p><h3>Audit trail</h3></div></div><div className="order-inspector-activity">{detail.audit.slice(0, 5).map((event) => <div key={event.id}><strong>{event.action.replace("order.", "").replaceAll("_", " ")}</strong><small>{event.actor} · {new Date(event.createdAt).toLocaleString("fi-FI")}</small></div>)}{detail.audit.length === 0 && <p>No activity recorded.</p>}</div></section>
       </div>}

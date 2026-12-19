@@ -290,6 +290,7 @@ export function OrderDetailView({ initial, initialNotice = "", capabilities, can
       {detail.identityReview && <section className="card space-y-3 p-4">
         <h2>Customer identity review</h2>
         <p>Resolve the customer link before confirming this order.</p>
+        {!canResolveIdentity && <p className="muted" role="note">Needs a manager to resolve the customer link.</p>}
         {canResolveIdentity && <form className="space-y-3" onSubmit={(event) => void resolveIdentity(event)}>
           <CustomerProfilePicker onSelect={setIdentityCustomer} />
           {identityCustomer && <p>Selected profile {identityCustomer.name}</p>}

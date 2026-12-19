@@ -17,6 +17,14 @@ describe("order transition domain", () => {
     expect(delivery.map((action) => action.status)).not.toContain("PICKED_UP");
   });
 
+  it("leaves out Confirm while a customer identity review is pending, keeping the other actions (#604 A2)", () => {
+    const pending = getLegalOrderTransitions({ status: "NEW", fulfillmentMethod: "PICKUP", finalTotalCents: 1200, pendingIdentityReview: true });
+    const clear = getLegalOrderTransitions({ status: "NEW", fulfillmentMethod: "PICKUP", finalTotalCents: 1200, pendingIdentityReview: false });
+
+    expect(pending.map((action) => action.status)).toEqual(["CUSTOMER_DECLINED", "CANCELLED"]);
+    expect(clear.map((action) => action.status)).toEqual(["CONFIRMED", "CUSTOMER_DECLINED", "CANCELLED"]);
+  });
+
   it("blocks handover until the order total is resolved", () => {
     const actions = getLegalOrderTransitions({ status: "READY", fulfillmentMethod: "DELIVERY", finalTotalCents: null });
     const handover = actions.find((action) => action.status === "OUT_FOR_DELIVERY");

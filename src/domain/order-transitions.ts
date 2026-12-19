@@ -32,6 +32,8 @@ export type TransitionOrder = {
   status: string;
   fulfillmentMethod: string;
   finalTotalCents?: number | null;
+  /** An order awaiting a customer identity review can't be confirmed (#604 A2). */
+  pendingIdentityReview?: boolean;
 };
 
 export type OrderTransition = {
@@ -67,6 +69,7 @@ export function getLegalOrderTransitions(order: TransitionOrder): OrderTransitio
   return statuses.filter((status) => {
     if (status === "PICKED_UP") return order.fulfillmentMethod === "PICKUP";
     if (status === "OUT_FOR_DELIVERY") return order.fulfillmentMethod === "DELIVERY";
+    if (status === "CONFIRMED") return !order.pendingIdentityReview;
     return true;
   }).map((status) => {
     const blockedReason = HANDOVER_STATUSES.has(status) && order.finalTotalCents == null ? "Resolve the order total before handover" : undefined;

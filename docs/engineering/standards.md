@@ -11,7 +11,7 @@ Use these standards for implementation and review. Follow the linked runbooks fo
 
 Use `DomainError` for expected domain failures and `fromZodError` for schema failures. Route handlers should return `success(data, status)` or `failure(error, request)` from `src/app/api/response.ts`; preserve error code, HTTP status, field errors, and correlation ID. Do not leak stack traces or secrets to clients.
 
-Admin routes must authenticate and enforce the required permission on the server. Parse JSON/query/path inputs at the boundary. Keep route handlers thin and put reusable behavior in `src/domain`.
+Admin routes must authenticate and enforce the required permission on the server. Routes about the signed-in user's own account, such as `GET`/`PATCH /api/admin/profile`, use `authenticatedOnly: true` in `executeAdminRoute`: they still require an active session in this shop but no permission (#604 A1). Parse JSON/query/path inputs at the boundary. Keep route handlers thin and put reusable behavior in `src/domain`.
 
 Order batch mutation requests must be fully validated before processing: require 1–100 unique, nonempty string IDs and reject unknown fields. These batches are intentionally non-atomic because each order action retains its own transaction. Return one ordered outcome per input ID and aggregate counts; continue after expected item-level business rejections, stop after an unexpected/systemic failure, and mark remaining items `not_processed`. Keep failure details stable and avoid exposing domain messages or cross-shop existence. The admin client clears only successful/no-op selections, retains skipped/failed/unprocessed selections, and refreshes only when an order changed.
 
