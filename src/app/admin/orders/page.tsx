@@ -13,6 +13,7 @@ export default async function OrdersPage({ searchParams }: { searchParams?: Prom
   const requestedView = query?.view?.toUpperCase();
   const validViews = new Set<OrdersView>(["TRIAGE", "IDENTITY_REVIEW", "ALL", "TODAY", "NEEDS_CONFIRMATION", "PICKUP_TODAY", "DELIVERY_TODAY", "UNPAID", "ARCHIVED"]);
   const initialView = validViews.has(requestedView as OrdersView) ? requestedView as OrdersView : undefined;
+  const canRecordPayment = await hasAdminPermission("orders.payment.write");
   return (
     <AdminRouteFrame>
       <OrdersListing
@@ -24,7 +25,8 @@ export default async function OrdersPage({ searchParams }: { searchParams?: Prom
         canExport={await hasAdminPermission("orders.export")}
         canCreate={await hasAdminPermission("orders.create")}
         canTransition={await hasAdminPermission("orders.transition")}
-        canRecordPayment={await hasAdminPermission("orders.payment.write")}
+        canRecordPayment={canRecordPayment}
+        canReadPayments={canRecordPayment || await hasAdminPermission("orders.payment.read")}
         canUpdate={await hasAdminPermission("orders.update")}
         canDelete={await hasAdminPermission("orders.delete")}
         canArchive={await hasAdminPermission("orders.archive")}

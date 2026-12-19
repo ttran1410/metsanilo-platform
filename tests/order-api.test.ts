@@ -1545,3 +1545,108 @@ describe("shop roles and permissions", () => {
     await expect(requirePermission(database, refreshedStaffRequest, "catalog.product.write")).resolves.toMatchObject({ email: "picker@example.com" });
   });
 });
+
+describe("payment visibility in order views (#455)", () => {
+  // STAFF has both payment permissions by default; each user drops one or both.
+  const viewers = {
+    none: { revoke: ["orders.payment.read", "orders.payment.write"] },
+    read: { revoke: ["orders.payment.write"] },
+    write: { revoke: ["orders.payment.read"] },
+  } as const;
+  type Viewer = keyof typeof viewers;
+
+  async function signInViewers() {
+    const adminRequest = await provisionAuthenticatedTestUser(database, { shopId: "shop-main", email: "pay-admin@example.com", password: "Admin!pass123", role: "ADMIN" });
+    const cookies = {} as Record<Viewer, string>;
+    for (const [viewer, { revoke }] of Object.entries(viewers) as [Viewer, (typeof viewers)[Viewer]][]) {
+      await provisionAuthenticatedTestUser(database, { shopId: "shop-main", email: `pay-${viewer}@example.com`, password: "Staff!pass123", role: "STAFF", id: `pay-${viewer}` });
+      for (const permission of revoke) await setUserPermission(database, adminRequest, { userId: `pay-${viewer}`, permission, granted: false });
+    }
+    // Permission changes end the user's sessions, so sign in afterwards.
+    for (const viewer of Object.keys(viewers) as Viewer[]) cookies[viewer] = (await authenticatedTestRequest(database, `pay-${viewer}@example.com`, "Staff!pass123")).headers.get("cookie")!;
+    return cookies;
+  }
+
+  /** A READY delivery order with a set fee, a partial payment and a note, plus a fully paid new pickup order. */
+  async function seedOrders() {
+    await database.update(availability).set({ capacityMl: 1_000_000 });
+    const receipt = await submitOrder(database, { ...pickupInput("pay-visibility-due", "2099-08-14"), fulfillmentMethod: "DELIVERY", streetAddress: "Test street 1", postalCode: "00100", city: "Helsinki" });
+    let due = (await database.query.orders.findFirst({ where: eq(orders.publicReference, receipt.publicReference) }))!;
+    due = await setDeliveryFee(database, { orderId: due.id, expectedVersion: due.version, deliveryFeeCents: 500 });
+    for (const status of ["CONFIRMED", "PICKING", "READY"] as const) due = await transitionOrder(database, { orderId: due.id, status, expectedVersion: due.version });
+    await recordPayment(database, { orderId: due.id, amountCents: 1000, method: "CASH" });
+    await addOrderNote(database, { orderId: due.id, body: "Call before delivery" });
+    const paidReceipt = await submitOrder(database, pickupInput("pay-visibility-paid", "2099-08-13"));
+    const paid = (await database.query.orders.findFirst({ where: eq(orders.publicReference, paidReceipt.publicReference) }))!;
+    await recordPayment(database, { orderId: paid.id, amountCents: paid.finalTotalCents!, method: "CASH" });
+    return { due, paid };
+  }
+
+  async function getJson(path: string, cookie: string, id?: string) {
+    const request = new Request(`http://localhost${path}`, { headers: { cookie } });
+    const response = id
+      ? await (await import("@/app/api/admin/orders/[id]/route")).GET(request, { params: Promise.resolve({ id }) })
+      : path.startsWith("/api/admin/orders/counts")
+        ? await (await import("@/app/api/admin/orders/counts/route")).GET(request)
+        : await (await import("@/app/api/admin/orders/route")).GET(request);
+    expect(response.status).toBe(200);
+    return (await response.json()).data;
+  }
+
+  it("returns payment data only with payment access and keeps notes and the activity log for orders.read", async () => {
+    const cookies = await signInViewers();
+    const { due } = await seedOrders();
+    const moneyAudit = ["order.delivery_fee_set", "order.payment_recorded"];
+
+    const hidden = await getJson(`/api/admin/orders/${due.id}`, cookies.none, due.id);
+    expect(hidden.order.id).toBe(due.id);
+    expect(hidden).not.toHaveProperty("payments");
+    expect(hidden).not.toHaveProperty("paymentSummary");
+    expect(hidden.notes.map((note: { body: string }) => note.body)).toEqual(["Call before delivery"]);
+    const hiddenAudit = hidden.audit as Array<{ action: string; actor: string; createdAt: string; detailsJson: string }>;
+    expect(hiddenAudit.map((entry) => entry.action)).toEqual(expect.arrayContaining([...moneyAudit, "order.status_changed"]));
+    for (const entry of hiddenAudit.filter((item) => moneyAudit.includes(item.action))) {
+      expect(entry.detailsJson).toBe("{}");
+      expect(entry.actor).toBeTruthy();
+      expect(entry.createdAt).toBeTruthy();
+    }
+    expect(JSON.parse(hiddenAudit.find((entry) => entry.action === "order.status_changed")!.detailsJson)).toHaveProperty("to");
+    const hiddenEdit = await getJson(`/api/admin/orders/${due.id}?view=edit`, cookies.none, due.id);
+    expect(hiddenEdit.detail).not.toHaveProperty("paymentSummary");
+    expect(hiddenEdit.detail).not.toHaveProperty("payments");
+
+    for (const viewer of ["read", "write"] as const) {
+      const shown = await getJson(`/api/admin/orders/${due.id}`, cookies[viewer], due.id);
+      expect(shown.payments).toHaveLength(1);
+      expect(shown.paymentSummary).toMatchObject({ paidCents: 1000, outstandingCents: 2000 });
+      expect(JSON.parse(shown.audit.find((entry: { action: string }) => entry.action === "order.payment_recorded").detailsJson)).toMatchObject({ amountCents: 1000 });
+      expect(JSON.parse(shown.audit.find((entry: { action: string }) => entry.action === "order.delivery_fee_set").detailsJson)).toMatchObject({ toCents: 500 });
+      expect((await getJson(`/api/admin/orders/${due.id}?view=edit`, cookies[viewer], due.id)).detail.paymentSummary).toMatchObject({ paidCents: 1000 });
+    }
+  });
+
+  it("filters list payment fields, the unpaid view, payment triage and counts by payment access", async () => {
+    const cookies = await signInViewers();
+    const { due, paid } = await seedOrders();
+    const ids = (page: { items: Array<{ id: string }> }) => page.items.map((order) => order.id).sort();
+
+    const hiddenPage = await getJson("/api/admin/orders?page=1&pageSize=20&sort=payment&direction=asc", cookies.none);
+    expect(hiddenPage.items).toHaveLength(2);
+    for (const order of hiddenPage.items) for (const field of ["paidCents", "outstandingCents", "paymentStatus"]) expect(order).not.toHaveProperty(field);
+    // The unpaid filter is ignored, and triage skips the unpaid-balance reason.
+    expect(ids(await getJson("/api/admin/orders?page=1&pageSize=20&unpaid=true", cookies.none))).toEqual([due.id, paid.id].sort());
+    expect((await getJson("/api/admin/orders?page=1&pageSize=20&triage=true", cookies.none)).items).toEqual([]);
+    const hiddenCounts = await getJson("/api/admin/orders/counts", cookies.none);
+    expect(hiddenCounts).not.toHaveProperty("UNPAID");
+    expect(hiddenCounts).toMatchObject({ TRIAGE: 0, ALL: 2 });
+    expect(await getJson("/api/admin/orders", cookies.none)).toEqual(expect.arrayContaining([expect.not.objectContaining({ paymentStatus: expect.anything() })]));
+
+    for (const viewer of ["read", "write"] as const) {
+      const page = await getJson("/api/admin/orders?page=1&pageSize=20&sort=payment&direction=asc", cookies[viewer]);
+      expect(page.items.map((order: { paymentStatus: string }) => order.paymentStatus)).toEqual(["PAID", "UNPAID"]);
+      expect(ids(await getJson("/api/admin/orders?page=1&pageSize=20&unpaid=true", cookies[viewer]))).toEqual([due.id]);
+      expect(ids(await getJson("/api/admin/orders?page=1&pageSize=20&triage=true", cookies[viewer]))).toEqual([due.id]);
+      expect(await getJson("/api/admin/orders/counts", cookies[viewer])).toMatchObject({ UNPAID: 1, TRIAGE: 1, ALL: 2 });
+    }
+  });
+});

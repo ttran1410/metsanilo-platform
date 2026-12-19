@@ -5,7 +5,7 @@ import type { Database } from "@/db/client";
 import { auditEntries, orderPayments, orders } from "@/db/schema";
 import { DomainError } from "./errors";
 import { assertAdminActionContext, type AdminActionContext } from "./admin-action-context";
-import { hasUserPermission } from "./access";
+import { hasUserPermission, listUserPermissions } from "./access";
 import { getManagerOrder, getOrderQueue, listManagerOrdersWithPaymentSummary } from "./orders";
 import { listManagerProducts } from "./products";
 import { listManagerAvailability } from "./availability";
@@ -21,8 +21,49 @@ export type AdminOrdersQueryFilters = { status?: string; fulfillmentMethod?: str
 
 export type AdminOrderQuickViewCounts = {
   TODAY: number; TRIAGE: number; IDENTITY_REVIEW?: number; NEEDS_CONFIRMATION: number; PICKUP_TODAY: number;
-  DELIVERY_TODAY: number; UNPAID: number; ALL: number; ARCHIVED: number;
+  DELIVERY_TODAY: number; UNPAID?: number; ALL: number; ARCHIVED: number;
 };
+
+/** Payment data needs `orders.payment.read`; recording payments (`orders.payment.write`) includes it (#455). */
+export async function canReadOrderPayments(database: Database, context: AdminActionContext) {
+  const permissions = await listUserPermissions(database, context.actor);
+  return permissions.includes("orders.payment.read") || permissions.includes("orders.payment.write");
+}
+
+/** Order events whose details are payment or refund amounts; without payment access they show only event, actor and time. */
+const PAYMENT_AUDIT_ACTIONS = new Set(["order.payment_recorded", "order.refund_recorded", "order.refund", "order.delivery_fee_set", "order.pricing_updated", "order.price_adjusted", "order.price_override"]);
+
+const withoutCentFields = (value: unknown): unknown => Array.isArray(value)
+  ? value.map(withoutCentFields)
+  : value !== null && typeof value === "object"
+    ? Object.fromEntries(Object.entries(value).filter(([key]) => !key.endsWith("Cents")).map(([key, item]) => [key, withoutCentFields(item)]))
+    : value;
+
+function withoutPaymentAmounts<T extends { action: string; detailsJson: string }>(entry: T): T {
+  if (PAYMENT_AUDIT_ACTIONS.has(entry.action)) return { ...entry, detailsJson: "{}" };
+  if (entry.action !== "order.updated") return entry;
+  try {
+    return { ...entry, detailsJson: JSON.stringify(withoutCentFields(JSON.parse(entry.detailsJson))) };
+  } catch {
+    return { ...entry, detailsJson: "{}" };
+  }
+}
+
+type ManagerOrderDetail = Awaited<ReturnType<typeof getManagerOrder>>;
+/** Payment sections are left out, not emptied, so clients can tell "not allowed" from "none recorded". */
+export type AdminOrderDetail = Omit<ManagerOrderDetail, "payments" | "paymentSummary"> & Partial<Pick<ManagerOrderDetail, "payments" | "paymentSummary">>;
+
+function visibleOrderDetail(detail: ManagerOrderDetail, canReadPayments: boolean): AdminOrderDetail {
+  if (canReadPayments) return detail;
+  return { order: detail.order, notes: detail.notes, identityReview: detail.identityReview, audit: detail.audit.map(withoutPaymentAmounts) };
+}
+
+const PAYMENT_ROW_FIELDS: readonly string[] = ["paidCents", "outstandingCents", "paymentStatus"];
+type PaymentRowField = "paidCents" | "outstandingCents" | "paymentStatus";
+
+function withoutPaymentStatus<T extends Record<PaymentRowField, unknown>>(order: T): Omit<T, PaymentRowField> {
+  return Object.fromEntries(Object.entries(order).filter(([key]) => !PAYMENT_ROW_FIELDS.includes(key))) as Omit<T, PaymentRowField>;
+}
 
 const outstandingPayment = sql`${orders.finalTotalCents} > coalesce((
   select sum(${orderPayments.amountCents})
@@ -34,6 +75,7 @@ const outstandingPayment = sql`${orders.finalTotalCents} > coalesce((
 
 export async function countAdminTriageOrders(database: Database, context: AdminActionContext) {
   assertAdminActionContext(context);
+  const canReadPayments = await canReadOrderPayments(database, context);
   const now = new Date();
   const cutoff = (now.getTime() - TRIAGE_NEW_MINUTES * 60_000) / 1000;
   const deliveryIncomplete = and(eq(orders.fulfillmentMethod, "DELIVERY"), or(
@@ -53,7 +95,7 @@ export async function countAdminTriageOrders(database: Database, context: AdminA
         pendingOrderIdentityReview,
       )),
       inArray(orders.status, TRIAGE_EXCEPTION_STATUSES),
-      and(inArray(orders.status, TRIAGE_PAYMENT_STATUSES), outstandingPayment),
+      canReadPayments ? and(inArray(orders.status, TRIAGE_PAYMENT_STATUSES), outstandingPayment) : undefined,
     ),
   ));
   return result?.value ?? 0;
@@ -72,28 +114,30 @@ export async function getAdminOrderQuickViewCounts(database: Database, context: 
     database.select({ value: count() }).from(orders).where(and(eq(orders.shopId, context.shop.id), active)),
     database.select({ value: count() }).from(orders).where(and(eq(orders.shopId, context.shop.id), eq(orders.archived, true))),
   ]);
-  const triage = await countAdminTriageOrders(database, context);
-  const [unpaid] = await database.select({ value: count() }).from(orders)
-    .where(and(eq(orders.shopId, context.shop.id), active, outstandingPayment));
+  const [triage, canReadPayments] = await Promise.all([countAdminTriageOrders(database, context), canReadOrderPayments(database, context)]);
+  const [unpaid] = canReadPayments ? await database.select({ value: count() }).from(orders)
+    .where(and(eq(orders.shopId, context.shop.id), active, outstandingPayment)) : [];
   const [identityReview] = await database.select({ value: count() }).from(orders).where(and(
     eq(orders.shopId, context.shop.id), active, pendingOrderIdentityReview,
     notInArray(orders.status, [...TRIAGE_CLOSED_STATUSES]),
   ));
-  return { IDENTITY_REVIEW: Number(identityReview?.value ?? 0), TODAY: Number(today[0]?.value ?? 0), TRIAGE: triage, NEEDS_CONFIRMATION: Number(confirmation[0]?.value ?? 0), PICKUP_TODAY: Number(pickup[0]?.value ?? 0), DELIVERY_TODAY: Number(delivery[0]?.value ?? 0), UNPAID: unpaid?.value ?? 0, ALL: Number(all[0]?.value ?? 0), ARCHIVED: Number(archived[0]?.value ?? 0) };
+  return { IDENTITY_REVIEW: Number(identityReview?.value ?? 0), TODAY: Number(today[0]?.value ?? 0), TRIAGE: triage, NEEDS_CONFIRMATION: Number(confirmation[0]?.value ?? 0), PICKUP_TODAY: Number(pickup[0]?.value ?? 0), DELIVERY_TODAY: Number(delivery[0]?.value ?? 0), ...(canReadPayments ? { UNPAID: unpaid?.value ?? 0 } : {}), ALL: Number(all[0]?.value ?? 0), ARCHIVED: Number(archived[0]?.value ?? 0) };
 }
-export async function getAdminOrderDetail(database: Database, context: AdminActionContext, orderId: string) {
+export async function getAdminOrderDetail(database: Database, context: AdminActionContext, orderId: string): Promise<AdminOrderDetail> {
   assertAdminActionContext(context);
-  return getManagerOrder(database, orderId);
+  const [detail, canReadPayments] = await Promise.all([getManagerOrder(database, orderId), canReadOrderPayments(database, context)]);
+  return visibleOrderDetail(detail, canReadPayments);
 }
 
 export async function getAdminOrderEditData(database: Database, context: AdminActionContext, orderId: string) {
   assertAdminActionContext(context);
-  const [detail, products, availabilityList] = await Promise.all([
+  const [detail, products, availabilityList, canReadPayments] = await Promise.all([
     getManagerOrder(database, orderId),
     listManagerProducts(database),
     listManagerAvailability(database),
+    canReadOrderPayments(database, context),
   ]);
-  return { detail, products, availabilityList };
+  return { detail: visibleOrderDetail(detail, canReadPayments), products, availabilityList };
 }
 
 export async function getAdminOrderQueue(database: Database, context: AdminActionContext, filters: Parameters<typeof getOrderQueue>[1] = {}) {
@@ -114,37 +158,43 @@ export async function getAdminOrderCommands(database: Database, context: AdminAc
   return searchOrderCommands(database, context.shop.id, query);
 }
 
+/** Without payment access the list leaves out payment fields, ignores the unpaid filter and payment sort, and triage skips the unpaid reason (#455). */
 export async function getAdminOrders(database: Database, context: AdminActionContext, query?: { list?: AdminListQuery; sort?: AdminOrdersSort; filters?: AdminOrdersQueryFilters }) {
   assertAdminActionContext(context);
+  const canReadPayments = await canReadOrderPayments(database, context);
   if (query?.list) {
-    const sort = query.sort ?? DEFAULT_ADMIN_ORDERS_SORT;
-    if (query.filters?.triage || query.filters?.unpaid || query.filters?.identityReview) {
-      const all = await listManagerOrdersWithPaymentSummary(database);
+    const requestedSort = query.sort ?? DEFAULT_ADMIN_ORDERS_SORT;
+    const sort = !canReadPayments && requestedSort.field === "payment" ? DEFAULT_ADMIN_ORDERS_SORT : requestedSort;
+    const filters = canReadPayments ? query.filters : { ...query.filters, unpaid: false };
+    if (filters?.triage || filters?.unpaid || filters?.identityReview) {
+      const withPayments = await listManagerOrdersWithPaymentSummary(database);
+      const all = canReadPayments ? withPayments : withPayments.map(withoutPaymentStatus);
       const filtered = all.filter((order) => {
-        if (query.filters?.identityReview && (!order.pendingIdentityReview || TRIAGE_CLOSED_STATUSES.some((status) => status === order.status))) return false;
-        if (query.filters?.triage && getOrderTriageReasons(order).length === 0) return false;
-        if (query.filters?.unpaid && order.paymentStatus !== "UNPAID") return false;
+        if (filters?.identityReview && (!order.pendingIdentityReview || TRIAGE_CLOSED_STATUSES.some((status) => status === order.status))) return false;
+        if (filters?.triage && getOrderTriageReasons(order).length === 0) return false;
+        if (filters?.unpaid && "paymentStatus" in order && order.paymentStatus !== "UNPAID") return false;
         if (query.list?.q && !`${order.publicReference} ${order.customerName} ${order.mobile} ${order.email ?? ""}`.toLowerCase().includes(query.list.q.toLowerCase())) return false;
-        if (query.filters?.status && !matchesAdminOrderStatusFilter(order.status, query.filters.status)) return false;
-        if (query.filters?.fulfillmentMethod && order.fulfillmentMethod !== query.filters.fulfillmentMethod) return false;
-        if (query.filters?.source && !((query.filters.source === "FACEBOOK_MESSAGE" || query.filters.source === "FACEBOOK") ? (order.orderSource === "FACEBOOK_MESSAGE" || order.orderSource === "FACEBOOK") : (query.filters.source === "MANUAL" || query.filters.source === "PHONE") ? (order.orderSource === "MANUAL" || order.orderSource === "PHONE") : order.orderSource === query.filters.source)) return false;
-        if (query.filters?.historicalEntry !== undefined && Boolean(order.historicalEntry) !== query.filters.historicalEntry) return false;
-        if (query.filters?.from && order.fulfillmentDate < query.filters.from) return false;
-        if (query.filters?.to && order.fulfillmentDate > query.filters.to) return false;
-        if (query.filters?.archived !== undefined && Boolean(order.archived) !== query.filters.archived) return false;
+        if (filters?.status && !matchesAdminOrderStatusFilter(order.status, filters.status)) return false;
+        if (filters?.fulfillmentMethod && order.fulfillmentMethod !== filters.fulfillmentMethod) return false;
+        if (filters?.source && !((filters.source === "FACEBOOK_MESSAGE" || filters.source === "FACEBOOK") ? (order.orderSource === "FACEBOOK_MESSAGE" || order.orderSource === "FACEBOOK") : (filters.source === "MANUAL" || filters.source === "PHONE") ? (order.orderSource === "MANUAL" || order.orderSource === "PHONE") : order.orderSource === filters.source)) return false;
+        if (filters?.historicalEntry !== undefined && Boolean(order.historicalEntry) !== filters.historicalEntry) return false;
+        if (filters?.from && order.fulfillmentDate < filters.from) return false;
+        if (filters?.to && order.fulfillmentDate > filters.to) return false;
+        if (filters?.archived !== undefined && Boolean(order.archived) !== filters.archived) return false;
         return true;
       });
       const sourceSortOrderByKey = sort.field === "fulfillment"
         ? await loadAdminOrderSourceSortOrder(database, context.shop.id)
         : undefined;
-      const sorted = sortAdminOrders(filtered, sort, Boolean(query.filters?.triage), sourceSortOrderByKey);
+      const sorted = sortAdminOrders(filtered, sort, Boolean(filters?.triage), sourceSortOrderByKey);
       const result = paged(sorted.slice(query.list.offset, query.list.offset + query.list.pageSize), filtered.length, query.list);
       return result;
     }
-    const result = await searchManagerOrders(database, query.list, query.filters, sort);
-    return result;
+    const result = await searchManagerOrders(database, query.list, filters, sort);
+    return canReadPayments ? result : { ...result, items: result.items.map(withoutPaymentStatus) };
   }
-  return listManagerOrdersWithPaymentSummary(database);
+  const all = await listManagerOrdersWithPaymentSummary(database);
+  return canReadPayments ? all : all.map(withoutPaymentStatus);
 }
 import { addDeliveryException, addOrderNote, archiveManagerOrder, assertDeliveryFeeChangeAllowed, assertOrderNotLocked, confirmPickup, deleteManagerOrder, orderTotalCents, previewManagerOrderUpdate, recordPayment, recordRefund, setDeliveryFee, transitionOrder, unarchiveManagerOrder, updateManagerOrder } from "./orders";
 import type { PaymentMethod } from "./payment-methods";

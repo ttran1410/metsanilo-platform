@@ -128,7 +128,7 @@ export function OrderInspector({ order, canTransition, canUpdate, onClose, onPre
             </dd>
           </div>
           <div><dt>Order</dt><dd><strong>{current.productNameFi} · {current.packageLabelFi}</strong><span>{current.quantity} × {current.volumeMl / 1000} L</span></dd></div>
-          <div><dt>Payment</dt><dd><strong>{formatAdminMoney(current.finalTotalCents)}</strong><span>{detail.paymentSummary.status} · {formatAdminMoney(detail.paymentSummary.outstandingCents)} outstanding</span></dd></div>
+          <div><dt>Payment</dt><dd><strong>{formatAdminMoney(current.finalTotalCents)}</strong>{detail.paymentSummary && <span>{detail.paymentSummary.status} · {formatAdminMoney(detail.paymentSummary.outstandingCents)} outstanding</span>}</dd></div>
           {current.fulfillmentMethod === "DELIVERY" && <div>
             <dt>Delivery</dt>
             <dd>

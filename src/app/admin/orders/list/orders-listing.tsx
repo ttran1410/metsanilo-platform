@@ -40,6 +40,7 @@ const QUICK_VIEWS: Array<{ key: OrdersView; label: string }> = [
   { key: "ALL", label: "All orders" },
   { key: "ARCHIVED", label: "Archived" },
 ];
+const QUICK_VIEWS_WITHOUT_PAYMENTS = QUICK_VIEWS.filter(({ key }) => key !== "UNPAID");
 
 const statusLabel = (value: string) =>
   value === "OUT_FOR_DELIVERY" ? "Out for delivery" : value.replaceAll("_", " ");
@@ -106,6 +107,7 @@ export function OrdersListing({
   canCreate,
   canTransition,
   canRecordPayment = false,
+  canReadPayments = true,
   canUpdate = false,
   canDelete = false,
   canArchive = false,
@@ -120,6 +122,8 @@ export function OrdersListing({
   canCreate: boolean;
   canTransition: boolean;
   canRecordPayment?: boolean;
+  /** Payment status, the Unpaid view and payment sorting need payment access (#455). */
+  canReadPayments?: boolean;
   canUpdate?: boolean;
   canDelete?: boolean;
   canArchive?: boolean;
@@ -129,7 +133,8 @@ export function OrdersListing({
   const searchParams = useSearchParams();
   const initialDefaults = getInitialPresetDatesForView(initialView ?? "TODAY");
   const parsedUrlState = parseOrdersUrlState(searchParams, { view: initialView ?? "TODAY", status: initialStatus, from: initialDefaults.from, to: initialDefaults.to, preset: initialDefaults.datePreset });
-  const resolvedView = parsedUrlState.view;
+  const resolvedView = !canReadPayments && parsedUrlState.view === "UNPAID" ? "TODAY" : parsedUrlState.view;
+  const quickViews = canReadPayments ? QUICK_VIEWS : QUICK_VIEWS_WITHOUT_PAYMENTS;
 
   const [rows, setRows] = useState<AdminOrder[]>(initialOrders ?? []);
   const [loading, setLoading] = useState(loadInitialFromApi);
@@ -298,7 +303,7 @@ export function OrdersListing({
         const response = await fetch("/api/admin/orders/counts", { cache: "no-store", signal: request.signal, headers: { "x-admin-request-scope": "orders-counts" } });
         if (!response.ok) throw new Error("Queue counts unavailable");
         const { data } = await response.json();
-        if (QUICK_VIEWS.some(({ key }) => !Number.isInteger(data?.[key]) || data[key] < 0)) throw new Error("Invalid queue counts");
+        if (quickViews.some(({ key }) => !Number.isInteger(data?.[key]) || data[key] < 0)) throw new Error("Invalid queue counts");
         if (request.signal.aborted) return;
         setServerQuickViewCounts(data);
         setCountsStatus("ready");
@@ -312,7 +317,7 @@ export function OrdersListing({
       window.clearTimeout(initial);
       window.removeEventListener("metsanilo:orders-refreshed", syncOrders);
     };
-  }, [loadInitialFromApi]);
+  }, [loadInitialFromApi, quickViews]);
 
   useEffect(() => {
     if (!loadInitialFromApi) return;
@@ -621,15 +626,15 @@ export function OrdersListing({
       )}
 
       {workspaceMode === "TERMINAL" && (
-        <PickupTerminal orders={rows.filter((o) => !o.archived)} canTransition={canTransition} canRecordPayment={canRecordPayment} onRefresh={() => void refreshOrders()} />
+        <PickupTerminal orders={rows.filter((o) => !o.archived)} canTransition={canTransition} canRecordPayment={canRecordPayment} canReadPayments={canReadPayments} onRefresh={() => void refreshOrders()} />
       )}
 
       {workspaceMode === "TABLE" && (
         <div className="flex flex-col gap-3">
           {/* QUICK VIEW CHIPS WITH PROMINENT ACTIVE HIGHLIGHT & NO BORDER OVERLAP */}
-          <label className="orders-mobile-quick-view"><span>Queue view</span><select value={view} onChange={(event) => selectQuickView(event.target.value as OrdersView)}>{QUICK_VIEWS.map((item) => <option key={item.key} value={item.key}>{item.label} ({quickViewCounts?.[item.key] ?? unknownCountLabel})</option>)}</select></label>
+          <label className="orders-mobile-quick-view"><span>Queue view</span><select value={view} onChange={(event) => selectQuickView(event.target.value as OrdersView)}>{quickViews.map((item) => <option key={item.key} value={item.key}>{item.label} ({quickViewCounts?.[item.key] ?? unknownCountLabel})</option>)}</select></label>
           <div className="orders-quick-views">
-            {QUICK_VIEWS.map((chip) => {
+            {quickViews.map((chip) => {
               const isSelected = view === chip.key;
               const count = quickViewCounts?.[chip.key];
 
@@ -869,9 +874,9 @@ export function OrdersListing({
           )}
 
           {/* TABLE DATA DISPLAY */}
-          <OrdersRecordList allSelected={allSelected} onToggleAll={(checked) => setSelected(checked ? visibleRows.map((r) => r.id) : [])} sortField={sortField} sortDirection={sortDirection} onSort={handleHeaderSort} page={page} limit={limit} total={serverTotal ?? sortedRows.length} onPageChange={setPage} onLimitChange={setLimit}>
+          <OrdersRecordList allSelected={allSelected} onToggleAll={(checked) => setSelected(checked ? visibleRows.map((r) => r.id) : [])} sortField={sortField} sortDirection={sortDirection} onSort={handleHeaderSort} canReadPayments={canReadPayments} page={page} limit={limit} total={serverTotal ?? sortedRows.length} onPageChange={setPage} onLimitChange={setLimit}>
                 {visibleRows.map((order) => {
-                  return <OrderRecordRow key={order.id} order={order} selected={selected.includes(order.id)} canUpdate={canUpdate} canTransition={canTransition} canDelete={canDelete} nextAction={getNextQuickAction(order)} onToggleSelected={(checked) => setSelected((cur) => checked ? [...cur, order.id] : cur.filter((id) => id !== order.id))} onCopy={(value) => { void navigator.clipboard.writeText(value); setNotice(`Copied ${value} to clipboard.`); }} onInspect={() => setInspectingId(order.id)} onEdit={() => router.push(`/admin/orders/${order.id}/edit`)} onQuickTransition={(target) => setPending({ target, orders: [order] })} onDelete={() => { setSelected([order.id]); const isPaidOrder = (order.outstandingCents ?? 0) <= 0 || order.paymentStatus === "PAID" || (order.paidCents ?? 0) > 0; setPendingDelete({ deletable: isPaidOrder ? [] : [order], skippedPaid: isPaidOrder ? [order] : [] }); }} />;
+                  return <OrderRecordRow key={order.id} order={order} selected={selected.includes(order.id)} canUpdate={canUpdate} canTransition={canTransition} canDelete={canDelete} nextAction={getNextQuickAction(order)} onToggleSelected={(checked) => setSelected((cur) => checked ? [...cur, order.id] : cur.filter((id) => id !== order.id))} onCopy={(value) => { void navigator.clipboard.writeText(value); setNotice(`Copied ${value} to clipboard.`); }} onInspect={() => setInspectingId(order.id)} onEdit={() => router.push(`/admin/orders/${order.id}/edit`)} onQuickTransition={(target) => setPending({ target, orders: [order] })} onDelete={() => { setSelected([order.id]); const isPaidOrder = order.paymentStatus !== undefined && ((order.outstandingCents ?? 0) <= 0 || order.paymentStatus === "PAID" || (order.paidCents ?? 0) > 0); setPendingDelete({ deletable: isPaidOrder ? [] : [order], skippedPaid: isPaidOrder ? [order] : [] }); }} />;
                 })}
 
                 {visibleRows.length === 0 && (
