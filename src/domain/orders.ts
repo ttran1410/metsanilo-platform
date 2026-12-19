@@ -3,7 +3,7 @@ import { and, asc, desc, eq, gte, inArray, isNull, lte, sql } from "drizzle-orm"
 import type { Database } from "@/db/client";
 import { auditEntries, availability, customers, fulfillmentLocations, orderNotes, orderCustomerIdentityReviews, orderPayments, orders, packages, products, shops } from "@/db/schema";
 import { env } from "@/lib/env";
-import { getLegalOrderTransitions, isCancelledOrderStatus, isClosedOrderStatus } from "./order-transitions";
+import { getLegalOrderTransitions, isCancelledOrderStatus, isClosedOrderStatus, isDeliveryFeeCorrectionOpen } from "./order-transitions";
 import { todayInTimezone } from "@/lib/format";
 import { DomainError } from "./errors";
 import { normalizeEmail, normalizeMobile, orderInputSchema, type OrderInput } from "./order-input";
@@ -173,18 +173,22 @@ export function orderTotalCents(itemSubtotalCents: number, deliveryFeeCents: num
 }
 
 /**
- * Delivery-fee permission rule (#455). Setting a pending fee needs only the caller's `orders.update`;
- * changing or clearing a fee that is already set needs `delivery.override`. A pickup order's 0 is not a
+ * Delivery-fee permission rule (#455, #603). Setting a pending fee needs only the caller's `orders.update`.
+ * Changing or clearing a set fee also needs only `orders.update` until dispatch or the first recorded
+ * payment, whichever comes first; after that it needs `delivery.override`. A pickup order's 0 is not a
  * delivery fee, so switching to delivery sets a new fee. Leaving the fee unchanged needs nothing extra.
  */
-export function assertDeliveryFeeChangeAllowed(
-  current: { fulfillmentMethod: string; deliveryFeeCents: number | null },
+export async function assertDeliveryFeeChangeAllowed(
+  database: { query: Database["query"] },
+  current: { id: string; shopId: string; status: string; fulfillmentMethod: string; deliveryFeeCents: number | null },
   next: { fulfillmentMethod: string; deliveryFeeCents: number | null },
   canOverrideDeliveryFee: boolean,
 ) {
   if (next.fulfillmentMethod !== "DELIVERY") return;
   const previous = current.fulfillmentMethod === "DELIVERY" ? current.deliveryFeeCents : null;
   if (previous === null || previous === next.deliveryFeeCents || canOverrideDeliveryFee) return;
+  const payment = await database.query.orderPayments.findFirst({ where: and(eq(orderPayments.shopId, current.shopId), eq(orderPayments.orderId, current.id), eq(orderPayments.kind, "PAYMENT")) });
+  if (isDeliveryFeeCorrectionOpen(current, Boolean(payment))) return;
   throw new DomainError("FORBIDDEN", "Permission required: delivery.override", 403);
 }
 
@@ -322,7 +326,7 @@ export async function updateManagerOrder(database: Database, input: ManagerOrder
     if (requiresAdjustmentReason && (input.adjustmentReason ?? "").trim().length < 2) throw new DomainError("VALIDATION_ERROR", "Adjustment reason is required when changing the catalog price", 422);
     // A pickup order's 0 is not a delivery fee, so switching to delivery without a fee leaves it pending.
     const deliveryFeeCents = fulfillmentMethod === "PICKUP" ? 0 : input.deliveryFeeCents !== undefined ? input.deliveryFeeCents : current.fulfillmentMethod === "PICKUP" ? null : current.deliveryFeeCents;
-    assertDeliveryFeeChangeAllowed(current, { fulfillmentMethod, deliveryFeeCents }, input.canOverrideDeliveryFee ?? false);
+    await assertDeliveryFeeChangeAllowed(tx, current, { fulfillmentMethod, deliveryFeeCents }, input.canOverrideDeliveryFee ?? false);
     const finalTotalCents = orderTotalCents(finalItemSubtotal, deliveryFeeCents);
     const totalVolumeMl = row.package.volumeMl * quantity;
     const capacityChanged = !current.historicalEntry && (current.productId !== productId || current.fulfillmentDate !== fulfillmentDate || current.volumeMl !== totalVolumeMl);
@@ -396,7 +400,7 @@ export async function setDeliveryFee(database: Database, input: { orderId: strin
     if (order.fulfillmentMethod !== "DELIVERY") throw new DomainError("INVALID_ORDER", "Delivery fee applies only to delivery orders", 409);
     if (order.version !== input.expectedVersion) throw new DomainError("STALE_VERSION", "Order changed", 409);
     assertOrderNotLocked(order, true);
-    assertDeliveryFeeChangeAllowed(order, { fulfillmentMethod: order.fulfillmentMethod, deliveryFeeCents: input.deliveryFeeCents }, input.canOverrideDeliveryFee ?? false);
+    await assertDeliveryFeeChangeAllowed(tx, order, { fulfillmentMethod: order.fulfillmentMethod, deliveryFeeCents: input.deliveryFeeCents }, input.canOverrideDeliveryFee ?? false);
     const finalTotalCents = order.itemSubtotalCents + input.deliveryFeeCents;
     const updatedAt = nowIso();
     const changed = await tx.update(orders).set({ deliveryFeeCents: input.deliveryFeeCents, finalTotalCents, version: sql`${orders.version} + 1`, updatedAt }).where(and(eq(orders.id, order.id), eq(orders.version, input.expectedVersion))).run();

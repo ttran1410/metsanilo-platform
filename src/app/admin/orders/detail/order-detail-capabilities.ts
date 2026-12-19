@@ -1,5 +1,5 @@
 import type { Permission } from "@/domain/access";
-import { isClosedOrderStatus } from "@/domain/order-transitions";
+import { isClosedOrderStatus, isDeliveryFeeCorrectionOpen } from "@/domain/order-transitions";
 
 export type OrderDetailCapabilities = Readonly<{
   canUpdate: boolean;
@@ -30,12 +30,15 @@ export async function resolveOrderDetailCapabilities(
   return { canUpdate, canTransition, canRecordPayment, canDelete, canOverrideDeliveryFee };
 }
 
-/** Mirrors the domain fee rule: a pending fee (or a pickup order's placeholder 0) may be set; a set fee needs `delivery.override`. */
-export function canChangeDeliveryFee(order: { fulfillmentMethod: string; deliveryFeeCents: number | null }, canOverrideDeliveryFee: boolean) {
-  return canOverrideDeliveryFee || order.fulfillmentMethod !== "DELIVERY" || order.deliveryFeeCents === null;
+/**
+ * Mirrors the domain fee rule: a pending fee (or a pickup order's placeholder 0) may be set, and a set fee may be
+ * corrected until dispatch or the first payment; after that it needs `delivery.override`.
+ */
+export function canChangeDeliveryFee(order: { status: string; fulfillmentMethod: string; deliveryFeeCents: number | null }, hasRecordedPayment: boolean, canOverrideDeliveryFee: boolean) {
+  return canOverrideDeliveryFee || order.fulfillmentMethod !== "DELIVERY" || order.deliveryFeeCents === null || isDeliveryFeeCorrectionOpen(order, hasRecordedPayment);
 }
 
-export const DELIVERY_FEE_LOCKED_REASON = "This fee is already set. Changing it requires the Override delivery fees permission.";
+export const DELIVERY_FEE_LOCKED_REASON = "This fee can't be changed after dispatch or a recorded payment without the Override delivery fees permission.";
 
 export type OrderDetailModalKind = "pricing" | "payment" | "exception";
 

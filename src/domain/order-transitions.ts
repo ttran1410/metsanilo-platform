@@ -90,3 +90,11 @@ export const EXCEPTION_BRANCHES: Array<{ status: OrderStatus; label: string; des
   { status: "REJECTED", label: "Rejected", description: "Fulfillment rejected" },
   { status: "NO_SHOW", label: "No-show", description: "Customer did not arrive" },
 ];
+
+/** Statuses before dispatch, during which a set delivery fee may still be corrected (#603). */
+const FEE_CORRECTION_STATUSES: ReadonlySet<string> = new Set(["NEW", "CONFIRMED", "PICKING", "READY"]);
+
+/** True while `orders.update` alone may change or clear a set delivery fee: before dispatch and before any payment. */
+export function isDeliveryFeeCorrectionOpen(order: { status: string }, hasRecordedPayment: boolean) {
+  return FEE_CORRECTION_STATUSES.has(order.status) && !hasRecordedPayment;
+}
