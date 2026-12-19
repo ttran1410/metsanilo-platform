@@ -8,7 +8,7 @@ import { permissionLabel } from "@/lib/permissions";
 import { getLifecycleSteps, isClosedOrderStatus } from "@/domain/order-transitions";
 import { IconCopy } from "../../ui/admin-row-action-menu";
 import type { OrderDetailCapabilities } from "../detail/order-detail-capabilities";
-import { canChangeDeliveryFee, canOpenOrderDetailModal, DELIVERY_FEE_LOCKED_REASON, orderEditLabel } from "../detail/order-detail-capabilities";
+import { canChangeDeliveryFee, canOpenOrderDetailModal, DELIVERY_FEE_LOCKED_REASON, ITEM_PRICE_LOCKED_REASON, orderEditLabel } from "../detail/order-detail-capabilities";
 import { useOrderDeleteActionController } from "../actions/use-order-delete-action-controller";
 import { useOrderDetailActionController, type OrderDetailActionCommand } from "../actions/use-order-detail-action-controller";
 
@@ -810,7 +810,15 @@ export function OrderDetailView({ initial, initialNotice = "", capabilities, can
 
                 <label className="field">
                   <span>Agreed items price (€)</span>
-                  <input name="itemEuros" type="number" min="0" step="0.01" defaultValue={(detail.order.itemSubtotalCents / 100).toFixed(2)} required />
+                  {capabilities.canChangeItemPrice ? (
+                    <input name="itemEuros" type="number" min="0" step="0.01" defaultValue={(detail.order.itemSubtotalCents / 100).toFixed(2)} required />
+                  ) : (
+                    <>
+                      {/* Read-only (not disabled) so the unchanged price is still submitted with the form. */}
+                      <input name="itemEuros" type="number" readOnly aria-describedby="item-price-locked" value={(detail.order.itemSubtotalCents / 100).toFixed(2)} />
+                      <small id="item-price-locked" className="muted">{ITEM_PRICE_LOCKED_REASON}</small>
+                    </>
+                  )}
                 </label>
                 {detail.order.fulfillmentMethod === "DELIVERY" && (
                   <label className="field">

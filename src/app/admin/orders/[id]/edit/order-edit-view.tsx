@@ -7,7 +7,7 @@ import { normalizeEmail, normalizeMobile } from "@/domain/order-input";
 import { isClosedOrderStatus } from "@/domain/order-transitions";
 import { CustomerAddressFields } from "@/app/customer-address-fields";
 import { FALLBACK_ORDER_SOURCES, getAdminOrderSources } from "../../../shared/reference-data-cache";
-import { canChangeDeliveryFee, DELIVERY_FEE_LOCKED_REASON } from "../../detail/order-detail-capabilities";
+import { canChangeDeliveryFee, DELIVERY_FEE_LOCKED_REASON, ITEM_PRICE_LOCKED_REASON } from "../../detail/order-detail-capabilities";
 
 export type Product = {
   product: { id: string; nameFi: string; nameEn: string };
@@ -66,12 +66,15 @@ export function OrderEditForm({
   products,
   hasRecordedPayment = false,
   canOverrideDeliveryFee = false,
+  canChangeItemPrice = false,
 }: {
   initial: Order;
   products: Product[];
   availabilityList?: AvailabilityItem[];
   hasRecordedPayment?: boolean;
   canOverrideDeliveryFee?: boolean;
+  /** Without `orders.pricing` the agreed price can only stay as it is or return to the catalog price (#603). */
+  canChangeItemPrice?: boolean;
 }) {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -372,9 +375,10 @@ export function OrderEditForm({
           <div className="field">
             <label className="checkbox-field">
               <span>Override catalog price</span>
-              <input type="checkbox" checked={overridePrice} onChange={(e) => handleOverrideToggle(e.target.checked)} disabled={isClosedOrder} />
+              <input type="checkbox" checked={overridePrice} onChange={(e) => handleOverrideToggle(e.target.checked)} disabled={isClosedOrder || (!canChangeItemPrice && !overridePrice)} />
             </label>
             <small className="muted">Catalog standard total: {(standardCents / 100).toFixed(2)} €</small>
+            {!canChangeItemPrice && <small className="muted">{ITEM_PRICE_LOCKED_REASON}</small>}
           </div>
 
           <label className="field">
@@ -385,7 +389,7 @@ export function OrderEditForm({
               step="0.01"
               value={form.agreedItemSubtotal}
               onChange={(e) => update("agreedItemSubtotal", e.target.value)}
-              disabled={!overridePrice || isClosedOrder}
+              disabled={!overridePrice || isClosedOrder || !canChangeItemPrice}
               required
             />
           </label>

@@ -35,6 +35,7 @@ const noCapabilities: OrderDetailCapabilities = {
   canRecordPayment: false,
   canDelete: false,
   canOverrideDeliveryFee: false,
+  canChangeItemPrice: false,
 };
 
 const allCapabilities: OrderDetailCapabilities = {
@@ -43,6 +44,7 @@ const allCapabilities: OrderDetailCapabilities = {
   canRecordPayment: true,
   canDelete: true,
   canOverrideDeliveryFee: true,
+  canChangeItemPrice: true,
 };
 
 type Detail = Parameters<typeof OrderDetailView>[0]["initial"];
@@ -221,15 +223,17 @@ describe("Orders detail permission capabilities", () => {
       canRecordPayment: "orders.payment.write",
       canDelete: "orders.delete",
       canOverrideDeliveryFee: "delivery.override",
+      canChangeItemPrice: "orders.pricing",
     });
     expect(checked.sort()).toEqual([
       "delivery.override",
       "orders.delete",
       "orders.payment.write",
+      "orders.pricing",
       "orders.transition",
       "orders.update",
     ]);
-    expect(result).toEqual({ canUpdate: true, canTransition: false, canRecordPayment: false, canDelete: true, canOverrideDeliveryFee: false });
+    expect(result).toEqual({ canUpdate: true, canTransition: false, canRecordPayment: false, canDelete: true, canOverrideDeliveryFee: false, canChangeItemPrice: false });
   });
 
   it("offers the delivery fee input only when the domain fee rule allows the change", () => {

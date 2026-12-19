@@ -8,7 +8,8 @@ const command = z.object({ amountCents: z.number().int().positive(), method: z.e
 
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
   return executeAdminRoute(request, {
-    permission: "orders.payment.write",
+    // Refunds are separate from recording payments (#603).
+    permission: "orders.refund",
     status: 201,
     parse: async (incoming) => {
       const parsed = command.safeParse(await parseJson<unknown>(incoming));

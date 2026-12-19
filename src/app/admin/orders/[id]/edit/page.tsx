@@ -20,7 +20,7 @@ export default async function EditOrderPage({ params }: { params: Promise<{ id: 
           <h1>Edit order</h1>
           <p>Open orders can be fully edited. On completed and closed orders, only Order Source, Facebook Profile, and customer contact info can change.</p>
         </div>
-        <OrderEditQueryLoader orderId={id} canOverrideDeliveryFee={await hasAdminPermission("delivery.override")} />
+        <OrderEditQueryLoader orderId={id} canOverrideDeliveryFee={await hasAdminPermission("delivery.override")} canChangeItemPrice={await hasAdminPermission("orders.pricing")} />
       </main>
     </AdminRouteFrame>
   );

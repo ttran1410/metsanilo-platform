@@ -209,6 +209,8 @@ export type ManagerOrderUpdate = {
   actor?: string;
   /** Whether the caller holds `delivery.override`; fails closed. */
   canOverrideDeliveryFee?: boolean;
+  /** Whether the caller holds `orders.pricing`, needed for a price other than the catalog or current one; fails closed (#603). */
+  canChangeItemPrice?: boolean;
   productId?: string;
   packageId?: string;
   quantity?: number;
@@ -323,6 +325,7 @@ export async function updateManagerOrder(database: Database, input: ManagerOrder
     const finalItemSubtotal = agreed ?? (pricingBasisChanged ? itemSubtotalCents : current.itemSubtotalCents);
     const preservesExistingAgreedPrice = !pricingBasisChanged && finalItemSubtotal === current.itemSubtotalCents;
     const requiresAdjustmentReason = finalItemSubtotal !== itemSubtotalCents && !preservesExistingAgreedPrice;
+    if (requiresAdjustmentReason && !input.canChangeItemPrice) throw new DomainError("FORBIDDEN", "Permission required: orders.pricing", 403);
     if (requiresAdjustmentReason && (input.adjustmentReason ?? "").trim().length < 2) throw new DomainError("VALIDATION_ERROR", "Adjustment reason is required when changing the catalog price", 422);
     // A pickup order's 0 is not a delivery fee, so switching to delivery without a fee leaves it pending.
     const deliveryFeeCents = fulfillmentMethod === "PICKUP" ? 0 : input.deliveryFeeCents !== undefined ? input.deliveryFeeCents : current.fulfillmentMethod === "PICKUP" ? null : current.deliveryFeeCents;

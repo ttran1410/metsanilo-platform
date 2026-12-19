@@ -205,6 +205,11 @@ function canOverrideDeliveryFee(database: Database, context: OrderActionContext)
   return hasUserPermission(database, context.actor, "delivery.override");
 }
 
+/** Agreed item prices other than the catalog or current price need `orders.pricing` (#603). */
+function canChangeItemPrice(database: Database, context: OrderActionContext) {
+  return hasUserPermission(database, context.actor, "orders.pricing");
+}
+
 function prepare(context: OrderActionContext) {
   assertAdminActionContext(context);
   return context.actor.email ?? context.actor.id;
@@ -255,10 +260,10 @@ export async function previewAdminOrderUpdate(database: Database, context: Order
 export type AdminPickupConfirmationInput = { orderId: string; expectedVersion: number };
 export async function confirmAdminOrderPickup(database: Database, context: OrderActionContext, input: AdminPickupConfirmationInput) { prepare(context); return confirmPickup(database, input); }
 
-export type AdminOrderUpdateInput = Omit<Parameters<typeof updateManagerOrder>[1], "actor" | "canOverrideDeliveryFee">;
+export type AdminOrderUpdateInput = Omit<Parameters<typeof updateManagerOrder>[1], "actor" | "canOverrideDeliveryFee" | "canChangeItemPrice">;
 export async function updateAdminOrder(database: Database, context: OrderActionContext, input: AdminOrderUpdateInput) {
   const actor = prepare(context);
-  return updateManagerOrder(database, { ...input, actor, canOverrideDeliveryFee: await canOverrideDeliveryFee(database, context) });
+  return updateManagerOrder(database, { ...input, actor, canOverrideDeliveryFee: await canOverrideDeliveryFee(database, context), canChangeItemPrice: await canChangeItemPrice(database, context) });
 }
 
 export async function deleteAdminOrder(database: Database, context: OrderActionContext, orderId: string) { const actor = prepare(context); return deleteManagerOrder(database, orderId, actor); }
@@ -268,12 +273,13 @@ export async function unarchiveAdminOrder(database: Database, context: OrderActi
 export type AdminOrderPricingInput = { orderId: string; expectedVersion: number; itemSubtotalCents: number; deliveryFeeCents?: number | null; reason: string };
 export async function updateAdminOrderPricing(database: Database, context: OrderActionContext, input: AdminOrderPricingInput) {
   const actor = prepare(context);
-  const canOverride = await canOverrideDeliveryFee(database, context);
+  const [canOverride, canPrice] = await Promise.all([canOverrideDeliveryFee(database, context), canChangeItemPrice(database, context)]);
   return database.transaction(async (tx) => {
     const current = await tx.query.orders.findFirst({ where: and(eq(orders.id, input.orderId), eq(orders.shopId, context.shop.id)) });
     if (!current) throw new DomainError("NOT_FOUND", "Order not found", 404);
     if (current.version !== input.expectedVersion) throw new DomainError("STALE_VERSION", "Order changed", 409);
     assertOrderNotLocked(current, true);
+    if (input.itemSubtotalCents !== current.itemSubtotalCents && !canPrice) throw new DomainError("FORBIDDEN", "Permission required: orders.pricing", 403);
 
     const fee = input.deliveryFeeCents === undefined ? current.deliveryFeeCents : input.deliveryFeeCents;
     if (current.fulfillmentMethod === "PICKUP" && fee !== 0) throw new DomainError("INVALID_ORDER", "Pickup orders cannot have a delivery fee", 409);
