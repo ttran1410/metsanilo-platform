@@ -71,7 +71,7 @@ describe("Users workspace query results", () => {
   it.each(["ADMIN", "MANAGER"] as const)("shows legacy review to %s and requires fresh ADMIN confirmation when rows change", async (actorRole) => {
     let attempts = 0;
     const submitted: unknown[] = [];
-    const snapshot = (updatedAt: string) => ({ fromRole: "STAFF", rows: [{ id: "legacy", permission: "cms.publish", granted: true, updatedAt }] });
+    const snapshot = (updatedAt: string) => ({ fromRole: "STAFF", rows: [{ id: "legacy", permission: "reviews.feature", granted: true, updatedAt }] });
     vi.mocked(fetch).mockImplementation(async (_path, init) => {
       if (init?.method !== "PATCH") return new Response(JSON.stringify({ data: { sessions: [], audit: [] } }));
       submitted.push(JSON.parse(String(init.body)));
@@ -88,7 +88,7 @@ describe("Users workspace query results", () => {
     await act(async () => role.dispatchEvent(new Event("change", { bubbles: true })));
     const submit = () => act(async () => { role.form!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })); });
     await submit();
-    expect(container.textContent).toContain("cms.publish: Granted");
+    expect(container.textContent).toContain("reviews.feature: Granted");
     if (actorRole === "MANAGER") {
       expect(container.querySelector('[name="confirmPermissions"]')).toBeNull();
       expect([...container.querySelectorAll("button")].find((button) => button.textContent === "Save profile")?.disabled).toBe(true);

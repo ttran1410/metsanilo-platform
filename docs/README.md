@@ -31,6 +31,7 @@ Start here when you need repository context. `AGENTS.md` contains mandatory guar
 - [Proposed backup and restore policy](engineering/backup-restore-policy.md) gives a reviewable Turso naming, retention, restore, and drill baseline.
 - [Better Auth post-cutover closeout](engineering/auth-post-cutover-closeout.md) records observation, evidence, recovery boundaries, and cleanup gates after migration `0042`.
 - [Customer retention release notes](release-notes/customer-retention.md) cover the existing retention backfill and apply procedure.
+- [Role permissions release note](release-notes/role-permissions.md) lists what each role gains and loses in #603 and which users the shop owner reviews before release.
 
 ## Decisions
 
