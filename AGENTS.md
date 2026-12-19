@@ -153,7 +153,7 @@ Shared skills live in `.agents/skills/` (installed with `npx skills`, pinned in 
 Repository rules win over any skill. In particular:
 
 - Never apply `server-cache-lru` or any cross-request cache to per-user or per-shop data, never move audit writes into `after()`, and authorize before loading a resource (a 403 before a 404).
-- `playwright-cli` runs against `npm run dev` on `file:local.db` only; never attach to the owner's real browser (`attach --extension`, `--cdp`), save auth state into the repository, or post screenshots of admin or customer pages.
+- `playwright-cli` runs against `npm run dev` on `file:local.db` or a throwaway `file:` database only ([e2e test data](docs/engineering/e2e-test-data.md)); never attach to the owner's real browser (`attach --extension`, `--cdp`), save auth state into the repository, or post screenshots of admin or customer pages.
 - `wizard` scripts never read `.env*` files; the owner runs them.
 - `triage` comments, labels, and closes issues only with the owner's yes.
 
