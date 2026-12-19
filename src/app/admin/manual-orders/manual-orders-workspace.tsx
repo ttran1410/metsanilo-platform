@@ -20,13 +20,17 @@ type Product = {
   packages: Array<{ id: string; labelFi: string; volumeMl: number; priceCents: number }>;
 };
 
-export function ManualOrdersWorkspace({ products: initialProducts, loadInitialFromApi = false, canSaveProfile = false, canReadOrders = false }: { products: Product[]; loadInitialFromApi?: boolean; canSaveProfile?: boolean; /** Without `orders.read` the form stays here after saving instead of opening Orders (#604 C8). */ canReadOrders?: boolean }) {
+export function ManualOrdersWorkspace({ products: initialProducts, loadInitialFromApi = false, canSaveProfile = false, canReadOrders = false, canReadProducts = false }: { products: Product[]; loadInitialFromApi?: boolean; canSaveProfile?: boolean; /** Without `orders.read` the form stays here after saving instead of opening Orders (#604 C8). */ canReadOrders?: boolean; /** Links the empty-catalog notice to Products only with `catalog.product.read`. */ canReadProducts?: boolean }) {
   const router = useRouter();
   const created = useSearchParams().get("created");
   const lastSubmission = useRef<{ payload: string; key: string } | null>(null);
-  const [products, setProducts] = useState(initialProducts);
+  // `null` until the client load succeeds; products passed from the server count as loaded.
+  const [loadedProducts, setProducts] = useState<Product[] | null>(loadInitialFromApi ? null : initialProducts);
   const [productsError, setProductsError] = useState("");
   const [productsAttempt, setProductsAttempt] = useState(0);
+  const products = useMemo(() => loadedProducts ?? [], [loadedProducts]);
+  // Order entry needs a product to order, so it waits for a successful, non-empty load (#589).
+  const productsState = productsError ? "failed" : loadedProducts === null ? "loading" : products.length === 0 ? "empty" : "ready";
   const [historical, setHistorical] = useState(false);
   const [message, setMessage] = useState(created ? `Manual order ${created} saved.` : "");
   const [mobileError, setMobileError] = useState("");
@@ -231,10 +235,17 @@ export function ManualOrdersWorkspace({ products: initialProducts, loadInitialFr
         ) : undefined}
       />
 
-      {productsError && (
+      {productsState === "failed" && (
         <AdminNotice tone="error" live>
           {productsError}{" "}
           <button type="button" className="btn btn-secondary" onClick={() => setProductsAttempt((attempt) => attempt + 1)}>Retry</button>
+        </AdminNotice>
+      )}
+      {productsState === "loading" && <AdminNotice live>Loading products…</AdminNotice>}
+      {productsState === "empty" && (
+        <AdminNotice tone="warning" live>
+          No products are available. Add a product before creating an order.{" "}
+          {canReadProducts && <Link className="btn btn-secondary" href="/admin/products">Open products</Link>}
         </AdminNotice>
       )}
 
@@ -631,7 +642,7 @@ export function ManualOrdersWorkspace({ products: initialProducts, loadInitialFr
           <button className="btn btn-secondary" type="button" onClick={() => router.back()}>
             Cancel
           </button>
-          <button className="btn" type="submit">
+          <button className="btn" type="submit" disabled={productsState !== "ready"}>
             {historical ? "Record historical order" : "Create manual order"}
           </button>
         </div>
@@ -643,7 +654,7 @@ export function ManualOrdersWorkspace({ products: initialProducts, loadInitialFr
               <p className="text-[11px] text-muted uppercase font-bold tracking-wider">Total amount</p>
               <p className="text-lg font-bold text-ink">{(calculatedTotalCents / 100).toFixed(2)} €</p>
             </div>
-            <button className="btn text-sm py-2 px-5 min-h-[44px]" type="submit">
+            <button className="btn text-sm py-2 px-5 min-h-[44px]" type="submit" disabled={productsState !== "ready"}>
               {historical ? "Record Order" : "Create Order"}
             </button>
           </div>
