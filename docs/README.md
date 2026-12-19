@@ -3,7 +3,7 @@ status: current
 area: docs
 code:
   - scripts/verify-repository-policy.ts
-last_verified: 2026-12-19
+last_verified: 2026-12-20
 ---
 
 # Documentation
@@ -35,6 +35,7 @@ Code and tests are the source of truth. These docs explain what the code does, h
 | How do I release to production? | [engineering/release.md](engineering/release.md) |
 | Which env var does what? | [engineering/environment.md](engineering/environment.md) |
 | Backups, token rotation, retention runs? | [engineering/operations.md](engineering/operations.md) |
+| How do I run and record an end-to-end test? | [engineering/e2e-manual-test-plan.md](engineering/e2e-manual-test-plan.md), [engineering/e2e-test-data.md](engineering/e2e-test-data.md) |
 | Is feature X planned? | [roadmap/backlog.md](roadmap/backlog.md) |
 | Which docs describe file X? | `grep -rl "src/path/to/file.ts" docs` |
 
