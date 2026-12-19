@@ -27,7 +27,7 @@ last_verified: 2026-12-19
 ## Orders and fulfilment
 
 - **Pickup time overrides by weekday or date, and active dates for each location.** Today there is one `shops.pickup_time`. Placeholder permissions: `pickup.read`, `pickup.write`.
-- **Google driving-distance delivery pricing.** 5 km by shortest driving route, a free-delivery litre threshold, and a local fee. When anything is unclear, fall back to "Delivery to be agreed". Blockers: Google billing, EEA terms, processor agreement, credential approval; business values (Q11). Placeholder permissions: `delivery.read`, `delivery.write`. Current behavior: ADR-0011.
+- **Google driving-distance delivery pricing.** 5 km by shortest driving route, a free-delivery litre threshold, and a local fee. When anything is unclear, fall back to "Delivery to be agreed". Blockers: Google billing, EEA terms, processor agreement, credential approval; business values (Q11). Placeholder permissions: `delivery.read`, `delivery.write`. Current behavior: [orders](../product/orders.md#pricing-and-totals).
 - **Postal zones and route optimisation.**
 - **Staff picking entries and picker earnings.** Picker records, litre or kg, buy rate, approval and payment. Blockers: Q13. Placeholder permissions: `picking.read`, `picking.write`, `pickers.read`, `pickers.manage`.
 - **Restrict order hard-delete to test or draft orders.** Needs a test/draft classification. Source: ADR-0016, Q2.
@@ -36,8 +36,8 @@ last_verified: 2026-12-19
 ## Availability
 
 - **Availability override.** Placeholder permission: `availability.override`.
-- **Kilogram capacity units.** Today, capacity and orders are litres only (ADR-0008).
-- **Append-only capacity history**, so reports can show the plan as it was at any time. Source: ADR-0015.
+- **Kilogram capacity units.** Today, capacity and orders are litres only ([availability](../product/availability.md)).
+- **Append-only capacity history**, so reports can show the plan as it was at any time.
 
 ## Catalog and media
 
@@ -53,10 +53,10 @@ last_verified: 2026-12-19
 
 ## Reporting and finance
 
-- **Expenses, suppliers, external purchases, quality rates.** Blockers: authoritative source records, approval controls. Source: ADR-0015.
+- **Expenses, suppliers, external purchases, quality rates.** Blockers: authoritative source records, approval controls.
 - **Invoice and order summary PDFs.** Blockers: seller and VAT legal fields, numbering, correction rules (Q7). Placeholder permissions: `invoices.read`, `invoices.issue`, `invoices.download`.
 - **Weekly financial statement, VAT report, PDF report export, accounting integration.** Blockers: Q7, accounting advice.
-- **Profit and cost attribution.** Blockers: Q13. Source: ADR-0015.
+- **Profit and cost attribution.** Blockers: Q13.
 
 ## Channels and integrations
 
@@ -75,7 +75,7 @@ last_verified: 2026-12-19
 
 ## Platform / multi-tenant
 
-- **Multiple shops: Platform Admin, shop provisioning, subscriptions, entitlements.** Today, one `SHOP_ID` (ADR-0007). Blockers: tenant isolation model, billing boundary.
+- **Multiple shops: Platform Admin, shop provisioning, subscriptions, entitlements.** Today, one `SHOP_ID`. Blockers: tenant isolation model, billing boundary.
 
 ## Operations
 

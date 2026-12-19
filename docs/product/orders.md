@@ -52,7 +52,7 @@ Rules (`src/domain/order-intake.ts`):
 ## Pricing and totals
 
 - `itemSubtotalCents = package.priceCents × quantity` unless an agreed price is set.
-- Pickup: `deliveryFeeCents = 0`. Delivery: fee is `null` (pending) unless staff enter it at creation.
+- Pickup: `deliveryFeeCents = 0`. Delivery: fee is `null` (pending) unless staff enter it at creation. The storefront says "Delivery to be agreed" because there is no routing or pricing provider; staff agree the fee with the customer (distance pricing is in the [backlog](../roadmap/backlog.md)).
 - `finalTotalCents = itemSubtotal + deliveryFee`, or `null` while the fee is pending. Every amount and the sum must be a safe non-negative integer (`orderTotalCents`).
 - An agreed item price other than the catalog price or the current price needs `orders.pricing` and a reason (≥ 2 chars), on `PUT /orders/{id}/pricing` and `PATCH /orders/{id}`.
 
@@ -97,7 +97,8 @@ Pickup path: `NEW → CONFIRMED → PICKING → READY → PICKED_UP`. Delivery p
 - `CONFIRMED` is hidden while an identity review is pending (`CUSTOMER_IDENTITY_AMBIGUOUS` if forced).
 - `PICKED_UP` and `OUT_FOR_DELIVERY` are blocked while `finalTotalCents` is null (`DELIVERY_FEE_PENDING`).
 - A reason (≥ 2 chars) is required for `CUSTOMER_DECLINED`, `CANCELLED`, `CANCELLED_BY_CUSTOMER`, `REJECTED`, `NO_SHOW`, `REFUNDED`.
-- Capacity is released only when cancelling (`CUSTOMER_DECLINED`, `CANCELLED`, `CANCELLED_BY_CUSTOMER`) from `NEW` or `CONFIRMED`. From `PICKING` onward, capacity stays consumed.
+- Capacity is released only when cancelling (`CUSTOMER_DECLINED`, `CANCELLED`, `CANCELLED_BY_CUSTOMER`) from `NEW` or `CONFIRMED`. From `PICKING` onward, capacity stays consumed: the berries are already being picked.
+- A replayed or concurrent transition fails the version check, so capacity is never released twice.
 
 > Open question: cancelling from `PICKING`/`READY`/`OUT_FOR_DELIVERY` releases no capacity, but deleting an order in `NEW`–`READY` does release it (manual test OL-06 in `docs/engineering/e2e-manual-test-plan.md` flagged the cancel case). Confirm whether post-picking cancellation should keep capacity consumed.
 
@@ -122,7 +123,7 @@ Pickup path: `NEW → CONFIRMED → PICKING → READY → PICKED_UP`. Delivery p
 ## Historical orders (`createHistoricalOrder`, `src/domain/operations.ts`)
 
 - Completed status must match method (`PICKED_UP` ↔ pickup, `DELIVERED` ↔ delivery); reason required; phone or Facebook profile required.
-- Reference prefix `H-`, `seasonId = null`, no capacity reservation, `historicalEntry = true`, audit `order.historical_created`.
+- Reference prefix `H-`, `seasonId = null`, no capacity reservation, `historicalEntry = true`, audit `order.historical_created`. Past availability is never changed; reports include the order in its original period.
 - Ambiguous identity has no review step: staff with `customers.identity.resolve` choose one of the matched profiles; anything else returns `CUSTOMER_IDENTITY_AMBIGUOUS`. The order is linked only; profiles and snapshot are unchanged.
 
 ## Customer identity review

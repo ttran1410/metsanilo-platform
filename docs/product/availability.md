@@ -22,6 +22,7 @@ Each product has daily capacity in millilitres per business date. Orders reserve
 - One `availability` row = shop + product + business date + optional `seasonId`. Unique per (product, season, date) for seasonal rows and per (product, date) for legacy rows.
 - `capacityMl ≥ 0`, `0 ≤ reservedMl ≤ capacityMl` (DB check constraints). Remaining = `capacityMl − reservedMl`.
 - Capacity cannot go below reserved (`BELOW_RESERVED`, `src/domain/capacity.ts`).
+- Units are integer millilitres so reservations add up exactly; customers order in litres (kilograms are in the [backlog](../roadmap/backlog.md)).
 - A row accepts orders only when `acceptsOrders` is true, `manualSoldOut` is false, remaining ≥ order volume, and the cutoff rule allows it.
 - Every row change increments `version`.
 
@@ -54,7 +55,8 @@ Each request needs `expectedVersion` and exactly one `operation`; the server der
 | `SOLD_OUT` | `availability.sold_out` | `manualSoldOut`, reason, `acceptsOrders` (inverse) |
 | `CUTOFF` | `availability.cutoff.override` | `cutoffOverride` (explicit `null` clears) |
 
-- Freeze needs a reason; reopen clears it and needs remaining capacity.
+- Dates before the shop's local today cannot be edited by any command or plan (`HISTORICAL_DATE`), so history is never rewritten.
+- Freeze needs a reason; reopen clears it and needs remaining capacity. Customers see a manual sold-out date exactly like a naturally sold-out one; reports still count the real orders.
 - Capacity and cutoff edits keep existing freezes.
 - A changed `cutoffOverride` writes `availability.cutoff_override.updated` with `{ from, to }`; unchanged writes no audit.
 - Missing operation, mixed fields, or legacy full-row updates → `422 VALIDATION_ERROR`; missing permission → `403`. Rejected writes leave row, version, and audit unchanged.

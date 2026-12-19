@@ -34,9 +34,10 @@ Rules (`src/domain/reports.ts`, `formulaVersion: reporting-v1`):
 - Each response carries only its own section and comparison; prior period = the same number of days immediately before.
 - Archived orders are included. Report product filter lists every product (including inactive) without needing catalog access.
 - CSV export of a report quotes cells but does not apply `csvTextCell` formula neutralization.
-- Not built: cost, VAT, invoices, profit, staff earnings (see [backlog](../roadmap/backlog.md)).
+- Reports use only records the system stores. Profit, expenses, picker cost, and VAT are never derived from notes or current prices; they are not built (see [backlog](../roadmap/backlog.md)).
+- Capacity reports show the final configured capacity per date; the plan as it looked earlier cannot be reconstructed.
 
-> Open question: the reporting decision ([0015](../decisions/0015-reporting-v1-scope.md)) recognizes sales and litres when an order *first* reaches `PICKED_UP`/`DELIVERED` and refunds by `recordedAt`. Code groups everything by `orders.fulfillmentDate` and selects payments by their order's fulfillment date.
+> Open question ([Q1](../roadmap/open-questions.md)): the original reporting decision recognizes sales and litres when an order *first* reaches `PICKED_UP`/`DELIVERED` and refunds by `recordedAt`. Code groups everything by `orders.fulfillmentDate` and selects payments by their order's fulfillment date.
 
 > Open question: a fully refunded order becomes `REFUNDED` and so drops out of "fulfilled" sales and litres in code, while the older glossary says a refund does not reverse the handover fact.
 

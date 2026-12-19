@@ -20,10 +20,10 @@ These questions are unanswered and block or shape future work. Each one lists wh
 ## Product and engineering
 
 **Q1. Which date should sales and payment reports use?**
-- Context: ADR-0015 said fulfilled sales count on the first `PICKED_UP`/`DELIVERED` completion time, and payments and refunds count on their `recorded_at` time.
+- Context: the original reporting decision said fulfilled sales count on the first `PICKED_UP`/`DELIVERED` completion time, and payments and refunds count on their `recorded_at` time.
 - Code today: `getReport` (`src/domain/reports.ts`) filters and groups every metric by `orders.fulfillmentDate`, and loads only the payments of those orders.
 - Options:
-  - (a) Keep fulfilment date and update ADR-0015.
+  - (a) Keep the fulfilment date (current code).
   - (b) Implement completion time and `recorded_at` per metric.
 - Owner: shop owner (business), then engineering.
 
@@ -100,7 +100,7 @@ These questions are unanswered and block or shape future work. Each one lists wh
 
 **Q11. What are the delivery business values?**
 - Context: delivery origin, maximum distance (5 km proposed), free-delivery litre threshold, and local fee. The previously discussed defaults were 20 L and €3.
-- Code today: every delivery fee is entered manually (ADR-0011).
+- Code today: every delivery fee is entered manually ([orders](../product/orders.md#pricing-and-totals)).
 - Blocks: Google delivery pricing.
 - Owner: shop owner (operations).
 
@@ -124,4 +124,4 @@ These looked open in earlier plans. The code now settles them, and the code is t
 
 - **Contact requirement.** A customer must give a mobile number **or** a Facebook profile. Email is optional. The old rule said mobile was mandatory. See `src/domain/order-input.ts`.
 - **Customer anonymisation permission.** The anonymize route enforces `customers.anonymize`, which closes the gap recorded in the old private decision. See `src/app/api/admin/customers/[id]/route.ts`.
-- **Order lifecycle states.** The code implements exactly the states and transitions in ADR-0010.
+- **Order lifecycle states.** The code implements the states and transitions documented in [orders](../product/orders.md).
