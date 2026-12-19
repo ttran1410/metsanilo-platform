@@ -3,12 +3,13 @@ import { and, asc, desc, eq, gte, inArray, isNull, lte, sql } from "drizzle-orm"
 import type { Database } from "@/db/client";
 import { auditEntries, availability, customers, fulfillmentLocations, orderNotes, orderCustomerIdentityReviews, orderPayments, orders, packages, products, shops } from "@/db/schema";
 import { env } from "@/lib/env";
-import { getLegalOrderTransitions, isCancelledOrderStatus, isClosedOrderStatus, isDeliveryFeeCorrectionOpen } from "./order-transitions";
+import { getLegalOrderTransitions, isCancelledOrderStatus, isClosedOrderStatus, isDeliveryFeeCorrectionOpen, isRefundableOrderStatus } from "./order-transitions";
 import { todayInTimezone } from "@/lib/format";
 import { DomainError } from "./errors";
 import { normalizeEmail, normalizeMobile, orderInputSchema, type OrderInput } from "./order-input";
 import { assertPaymentMethodEnabled, type PaymentMethod } from "./payment-methods";
 import { resolveSeasonForAvailability } from "./availability-resolver";
+import { summarizeOrderPayments, withPaymentStatus } from "./order-payment-summary";
 
 type OrderAvailabilityDatabase = Database | Parameters<Parameters<Database["transaction"]>[0]>[0];
 
@@ -98,13 +99,7 @@ export async function listManagerOrdersWithPaymentSummary(database: Database) {
       .where(and(eq(orderCustomerIdentityReviews.shopId, shopId), eq(orderCustomerIdentityReviews.status, "PENDING"))),
   ]);
   const pendingIdentity = new Set(reviews.map((review) => review.orderId));
-  const byOrder = new Map<string, number>();
-  for (const payment of payments) if (payment.kind === "PAYMENT") byOrder.set(payment.orderId, (byOrder.get(payment.orderId) ?? 0) + payment.amountCents);
-  return rows.map((order) => {
-    const paidCents = byOrder.get(order.id) ?? 0;
-    const outstandingCents = order.finalTotalCents === null ? null : Math.max(0, order.finalTotalCents - paidCents);
-    return { ...order, pendingIdentityReview: pendingIdentity.has(order.id), paidCents, outstandingCents, paymentStatus: outstandingCents === null ? "PENDING_FEE" : outstandingCents > 0 ? "UNPAID" : "PAID" };
-  });
+  return withPaymentStatus(rows, payments).map((order) => ({ ...order, pendingIdentityReview: pendingIdentity.has(order.id) }));
 }
 
 export async function getManagerOrder(database: Database, orderId: string) {
@@ -120,10 +115,8 @@ export async function getManagerOrder(database: Database, orderId: string) {
       columns: { reason: true, candidateIdsJson: true },
     }),
   ]);
-  const paidCents = payments.filter((payment) => payment.kind === "PAYMENT").reduce((sum, payment) => sum + payment.amountCents, 0);
-  const refundedCents = payments.filter((payment) => payment.kind === "REFUND").reduce((sum, payment) => sum + payment.amountCents, 0);
-  const totalCents = order.finalTotalCents ?? 0;
-  return { order, notes, payments, audit, identityReview, paymentSummary: { paidCents, refundedCents, outstandingCents: Math.max(0, totalCents - paidCents + refundedCents), status: refundedCents >= totalCents && totalCents > 0 ? "REFUNDED" : refundedCents > 0 ? "PARTIALLY_REFUNDED" : paidCents >= totalCents && totalCents > 0 ? "PAID" : "PENDING" } };
+  const summary = summarizeOrderPayments(order.finalTotalCents, payments);
+  return { order, notes, payments, audit, identityReview, paymentSummary: { ...summary, outstandingCents: summary.outstandingCents ?? 0 } };
 }
 
 export async function getOrderQueue(database: Database, options?: { productId?: string; seasonId?: string; from?: string; to?: string }) {
@@ -447,7 +440,7 @@ export async function recordRefund(database: Database, input: { orderId: string;
     await assertPaymentMethodEnabled(tx, input.method);
     const order = await tx.query.orders.findFirst({ where: and(eq(orders.id, input.orderId), eq(orders.shopId, SHOP_ID)) });
     if (!order) throw new DomainError("NOT_FOUND", "Order not found", 404);
-    if (!["PICKED_UP", "DELIVERED", "REFUNDED"].includes(order.status)) throw new DomainError("INVALID_ORDER", "Only completed orders can be refunded", 409);
+    if (!isRefundableOrderStatus(order.status)) throw new DomainError("INVALID_ORDER", "Only completed orders can be refunded", 409);
     if (order.finalTotalCents === null) throw new DomainError("INVALID_ORDER", "Order total is unresolved", 409);
     const payments = await tx.select().from(orderPayments).where(and(eq(orderPayments.orderId, order.id), eq(orderPayments.shopId, SHOP_ID)));
     const paidCents = payments.filter((payment) => payment.kind === "PAYMENT").reduce((sum, payment) => sum + payment.amountCents, 0);
