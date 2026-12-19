@@ -10,6 +10,10 @@ vi.mock("next/navigation", () => ({
 }));
 
 import { OrderDetailView } from "@/app/admin/orders/[id]/order-detail-view";
+import { OrdersListing } from "@/app/admin/orders/list/orders-listing";
+import { OrdersTableHeader } from "@/app/admin/orders/list/orders-table-header";
+import { OrderRowSummaryCells } from "@/app/admin/orders/list/order-row-summary-cells";
+import { PickupTerminal } from "@/app/admin/orders/list/pickup-terminal";
 import {
   ORDER_DETAIL_CAPABILITY_PERMISSIONS,
   canChangeDeliveryFee,
@@ -230,5 +234,57 @@ describe("Orders detail permission capabilities", () => {
     expect(view).toContain("activeModal && activeModalAllowed");
     expect(view).toContain("canUpdate ? (");
     expect(view).toContain("The delivery fee must be set by someone with pricing permission (orders.update)");
+  });
+});
+
+describe("payment visibility without payment access (#455)", () => {
+  type ListOrder = Parameters<typeof OrderRowSummaryCells>[0]["order"];
+  const listOrder = (payment: Partial<ListOrder> = {}) => ({
+    ...makeDetail({ status: "READY", fulfillmentMethod: "PICKUP", fulfillmentDate: new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Helsinki" }).format(new Date()), deliveryFeeCents: 0, finalTotalCents: 2500 }).order,
+    orderSource: "WEBSITE", archived: false, createdAt: "2026-12-19T08:00:00.000Z", ...payment,
+  }) as unknown as ListOrder;
+  const unpaid = { paidCents: 0, outstandingCents: 2500, paymentStatus: "UNPAID" };
+
+  it("replaces the payment status and balance on order detail with a permission note, keeping notes and the activity log", () => {
+    const full = makeDetail({ deliveryFeeCents: 500, finalTotalCents: 3000 });
+    const detail = { order: full.order, notes: full.notes, audit: full.audit };
+    const html = renderToStaticMarkup(createElement(OrderDetailView, { initial: detail, capabilities: { ...noCapabilities, canUpdate: true, canDelete: true } }));
+
+    expect(html).toContain("Payment status and balance need the View payment status permission.");
+    expect(html).not.toContain("Balance Due");
+    expect(html).toContain("Total Order");
+    expect(html).toContain("Staff Notes");
+    expect(html).toContain("Activity Log");
+
+    const withPayments = renderDetail(allCapabilities, { deliveryFeeCents: 500, finalTotalCents: 3000 });
+    expect(withPayments).toContain("Balance Due");
+    expect(withPayments).not.toContain("View payment status permission");
+  });
+
+  it("shows the list total without paid state, the payment sort, or the Unpaid view", () => {
+    const header = (canReadPayments: boolean) => renderToStaticMarkup(createElement("table", null, createElement("thead", null, createElement(OrdersTableHeader, { allSelected: false, onToggleAll: () => {}, sortField: "fulfillment", sortDirection: "desc", onSort: () => {}, canReadPayments }))));
+    expect(header(false)).not.toContain("Payment");
+    expect(header(false)).toContain("Total");
+    expect(header(true)).toContain("Payment");
+
+    const cells = (order: ListOrder) => renderToStaticMarkup(createElement("table", null, createElement("tbody", null, createElement("tr", null, createElement(OrderRowSummaryCells, { order })))));
+    expect(cells(listOrder())).not.toMatch(/Paid|Unpaid/);
+    expect(cells(listOrder())).toContain("25,00");
+    expect(cells(listOrder(unpaid))).toContain("Unpaid");
+
+    const listing = (canReadPayments: boolean) => renderToStaticMarkup(createElement(OrdersListing, { initialOrders: [listOrder()], canExport: false, canCreate: false, canTransition: false, canReadPayments }));
+    expect(listing(false)).not.toContain(">Unpaid<");
+    expect(listing(true)).toContain(">Unpaid<");
+  });
+
+  it("shows pickup totals without paid filters or due amounts", () => {
+    const terminal = (canReadPayments: boolean, order: ListOrder) => renderToStaticMarkup(createElement(PickupTerminal, { orders: [order], canTransition: true, canRecordPayment: false, canReadPayments, onRefresh: () => {} }));
+    const hidden = terminal(false, listOrder());
+    expect(hidden).not.toMatch(/Ready · (un)?paid|due|>Paid</);
+    expect(hidden).toContain("25,00");
+
+    const shown = terminal(true, listOrder(unpaid));
+    expect(shown).toContain("Ready · unpaid");
+    expect(shown).toContain("due");
   });
 });

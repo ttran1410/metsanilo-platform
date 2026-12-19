@@ -21,10 +21,12 @@ function paymentAmount(order: AdminOrder) {
 type PaymentMethod = "CASH" | "MOBILEPAY" | "CARD";
 type PendingAction = { type: "PICKUP"; order: AdminOrder } | { type: "PAYMENT"; order: AdminOrder; method: PaymentMethod };
 
-export function PickupTerminal({ orders, canTransition, canRecordPayment, onRefresh }: {
+export function PickupTerminal({ orders, canTransition, canRecordPayment, canReadPayments, onRefresh }: {
   orders: AdminOrder[];
   canTransition: boolean;
   canRecordPayment: boolean;
+  /** Without payment access the terminal shows totals only, with no paid/unpaid state (#455). */
+  canReadPayments: boolean;
   onRefresh: () => void;
 }) {
   const [query, setQuery] = useState("");
@@ -87,19 +89,19 @@ export function PickupTerminal({ orders, canTransition, canRecordPayment, onRefr
 
       <div className="pickup-search"><Search aria-hidden="true" /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search name, reference, or phone" aria-label="Search today's pickups" /></div>
       <div className="pickup-filters" role="tablist" aria-label="Pickup readiness">
-        {([ ["ALL", `All (${pickupOrders.length})`], ["READY_PAID", "Ready · paid"], ["READY_UNPAID", "Ready · unpaid"], ["COMPLETED", "Completed"] ] as const).map(([key, label]) => <button key={key} type="button" role="tab" aria-selected={filterMode === key} className={filterMode === key ? "is-active" : ""} onClick={() => setFilterMode(key)}>{label}</button>)}
+        {([ ["ALL", `All (${pickupOrders.length})`], ...(canReadPayments ? [["READY_PAID", "Ready · paid"], ["READY_UNPAID", "Ready · unpaid"]] as const : []), ["COMPLETED", "Completed"] ] as const).map(([key, label]) => <button key={key} type="button" role="tab" aria-selected={filterMode === key} className={filterMode === key ? "is-active" : ""} onClick={() => setFilterMode(key)}>{label}</button>)}
       </div>
 
       <div className="pickup-order-grid">
         {filteredOrders.map((order) => {
-          const paid = (order.outstandingCents ?? 0) <= 0;
+          const paid = !canReadPayments || (order.outstandingCents ?? 0) <= 0;
           const completedOrder = order.status === "PICKED_UP";
           const ready = order.status === "READY";
           return <article className={`pickup-order-card${completedOrder ? " is-complete" : ""}${!paid ? " has-payment-due" : ""}`} key={order.id}>
             <header><div><h3>{order.customerName}</h3><span>{order.publicReference}</span></div><AdminStatusBadge status={order.status} /></header>
             <dl>
               <div><dt>Order</dt><dd><strong>{order.packageLabelFi}</strong><span>{cleanLitres(order.volumeMl)} · {order.productNameFi}</span></dd></div>
-              <div><dt>Payment</dt><dd><strong>{formatAdminMoney(order.finalTotalCents ?? order.itemSubtotalCents)}</strong><span className={paid ? "is-paid" : "is-due"}>{paid ? "Paid" : `${formatAdminMoney(order.outstandingCents ?? 0)} due`}</span></dd></div>
+              <div><dt>{canReadPayments ? "Payment" : "Total"}</dt><dd><strong>{formatAdminMoney(order.finalTotalCents ?? order.itemSubtotalCents)}</strong>{canReadPayments && <span className={paid ? "is-paid" : "is-due"}>{paid ? "Paid" : `${formatAdminMoney(order.outstandingCents ?? 0)} due`}</span>}</dd></div>
               <div><dt>Phone</dt><dd>{order.mobile ? <a href={`tel:${order.mobile}`}><Phone aria-hidden="true" />{order.mobile}</a> : <span>Not provided</span>}</dd></div>
             </dl>
             {!completedOrder && <div className="pickup-order-actions">

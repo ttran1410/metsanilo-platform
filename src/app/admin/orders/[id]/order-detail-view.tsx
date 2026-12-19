@@ -44,9 +44,10 @@ type Detail = {
   };
   identityReview?: { reason: string; candidateIdsJson: string };
   notes: Array<{ id: string; body: string; actor: string; createdAt: string }>;
-  payments: Array<{ id: string; amountCents: number; method: string; kind: string; recordedAt: string }>;
+  /** `payments` and `paymentSummary` are left out without payment access (#455). */
+  payments?: Array<{ id: string; amountCents: number; method: string; kind: string; recordedAt: string }>;
   audit: Array<{ id: string; action: string; actor: string; createdAt: string; detailsJson: string }>;
-  paymentSummary: { paidCents: number; refundedCents: number; outstandingCents: number; status: string };
+  paymentSummary?: { paidCents: number; refundedCents: number; outstandingCents: number; status: string };
 };
 
 const money = (cents: number | null) =>
@@ -279,6 +280,9 @@ export function OrderDetailView({ initial, initialNotice = "", capabilities, can
 
   const primaryAction = getPrimaryNextAction();
   const showFinancialActions = canRecordPayment || canUpdate || (canTransition && detail.order.fulfillmentMethod === "DELIVERY");
+  const paymentSummary = detail.paymentSummary;
+  // Without payment access the server enforces the paid-order rules, so the UI can't predict them.
+  const netPaidCents = detail.payments?.reduce((sum, p) => sum + (p.kind === "PAYMENT" ? p.amountCents : -p.amountCents), 0) ?? 0;
 
   return (
     <div className="order-detail-workspace flex flex-col gap-4 pb-24 md:pb-6">
@@ -581,9 +585,9 @@ export function OrderDetailView({ initial, initialNotice = "", capabilities, can
             <h2 className="text-sm font-bold uppercase tracking-wider text-muted flex items-center gap-1.5">
               <span>💳</span> Financial Settlement
             </h2>
-            <span className={`text-xs font-bold px-2 py-0.5 rounded ${detail.paymentSummary.outstandingCents > 0 ? "bg-amber-100 text-amber-900 border border-amber-300" : "bg-emerald-100 text-emerald-900 border border-emerald-300"}`}>
-              {detail.paymentSummary.status}
-            </span>
+            {paymentSummary && <span className={`text-xs font-bold px-2 py-0.5 rounded ${paymentSummary.outstandingCents > 0 ? "bg-amber-100 text-amber-900 border border-amber-300" : "bg-emerald-100 text-emerald-900 border border-emerald-300"}`}>
+              {paymentSummary.status}
+            </span>}
           </div>
 
           {/* 1-Row Compact Financial Strip */}
@@ -600,13 +604,14 @@ export function OrderDetailView({ initial, initialNotice = "", capabilities, can
               <span className="muted text-[11px] block font-semibold">Total Order</span>
               <strong className="ops-tabular text-sm font-bold text-ink">{money(detail.order.finalTotalCents)}</strong>
             </div>
-            <div>
+            {paymentSummary && <div>
               <span className="muted text-[11px] block font-semibold">Balance Due</span>
-              <strong className={`ops-tabular text-sm font-bold ${detail.paymentSummary.outstandingCents > 0 ? "text-amber-700" : "text-emerald-700"}`}>
-                {money(detail.paymentSummary.outstandingCents)}
+              <strong className={`ops-tabular text-sm font-bold ${paymentSummary.outstandingCents > 0 ? "text-amber-700" : "text-emerald-700"}`}>
+                {money(paymentSummary.outstandingCents)}
               </strong>
-            </div>
+            </div>}
           </div>
+          {!paymentSummary && <p className="muted text-xs" role="note">Payment status and balance need the View payment status permission.</p>}
 
           {/* Action Trigger Buttons */}
           {showFinancialActions && (
@@ -726,13 +731,13 @@ export function OrderDetailView({ initial, initialNotice = "", capabilities, can
                   <div className="flex justify-between items-center text-muted">
                     <span>Paid to Date:</span>
                     <span className="text-emerald-700 font-semibold ops-tabular">
-                      {money(detail.paymentSummary.paidCents)}
+                      {money(paymentSummary?.paidCents ?? 0)}
                     </span>
                   </div>
                   <div className="flex justify-between items-center border-t border-line/60 pt-1.5 font-bold text-ink">
                     <span>Remaining Balance:</span>
-                    <span className={`ops-tabular ${detail.paymentSummary.outstandingCents > 0 ? "text-amber-700 font-mono" : "text-emerald-700 font-mono"}`}>
-                      {money(detail.paymentSummary.outstandingCents)}
+                    <span className={`ops-tabular ${(paymentSummary?.outstandingCents ?? 0) > 0 ? "text-amber-700 font-mono" : "text-emerald-700 font-mono"}`}>
+                      {money(paymentSummary?.outstandingCents ?? 0)}
                     </span>
                   </div>
                 </div>
@@ -769,7 +774,7 @@ export function OrderDetailView({ initial, initialNotice = "", capabilities, can
                     type="number"
                     min="0.01"
                     step="0.01"
-                    defaultValue={(detail.paymentSummary.outstandingCents / 100).toFixed(2)}
+                    defaultValue={((paymentSummary?.outstandingCents ?? 0) / 100).toFixed(2)}
                     required
                   />
                 </label>
@@ -800,13 +805,13 @@ export function OrderDetailView({ initial, initialNotice = "", capabilities, can
 
             {activeModal === "pricing" && !isClosed && (
               <form className="space-y-3 text-sm" onSubmit={(event) => void submitAction(event, "pricing")}>
-                {detail.paymentSummary.paidCents > 0 && (
+                {paymentSummary && paymentSummary.paidCents > 0 && (
                   <div className="p-3 bg-blue-500/10 border border-blue-500/30 rounded-xl text-xs text-blue-950 space-y-1">
                     <strong className="font-bold flex items-center gap-1 text-blue-900">
                       ℹ️ Payment Recorded Notice
                     </strong>
                     <p className="leading-relaxed">
-                      A payment of <strong>{money(detail.paymentSummary.paidCents)}</strong> has already been recorded. Adjusting total below will update the remaining balance or overpayment status.
+                      A payment of <strong>{money(paymentSummary.paidCents)}</strong> has already been recorded. Adjusting total below will update the remaining balance or overpayment status.
                     </p>
                   </div>
                 )}
@@ -818,7 +823,7 @@ export function OrderDetailView({ initial, initialNotice = "", capabilities, can
                 {detail.order.fulfillmentMethod === "DELIVERY" && (
                   <label className="field">
                     <span>Delivery fee (€)</span>
-                    {canChangeDeliveryFee(detail.order, detail.paymentSummary.paidCents > 0, capabilities.canOverrideDeliveryFee) ? (
+                    {canChangeDeliveryFee(detail.order, (paymentSummary?.paidCents ?? 0) > 0, capabilities.canOverrideDeliveryFee) ? (
                       <input name="feeEuros" type="number" min="0" step="0.01" defaultValue={detail.order.deliveryFeeCents === null ? "" : (detail.order.deliveryFeeCents / 100).toFixed(2)} placeholder="To be agreed" />
                     ) : (
                       <>
@@ -915,7 +920,7 @@ export function OrderDetailView({ initial, initialNotice = "", capabilities, can
               <h3 className="text-lg font-bold text-ink">Delete Order {detail.order.publicReference}</h3>
             </div>
 
-            {detail.payments.reduce((sum, p) => sum + (p.kind === "PAYMENT" ? p.amountCents : -p.amountCents), 0) > 0 ? (
+            {netPaidCents > 0 ? (
               <div className="p-3 bg-amber-50 border border-amber-300 rounded-xl text-xs text-amber-900 flex flex-col gap-1 font-medium">
                 <strong className="font-bold text-amber-950">🔒 Paid Order Protected</strong>
                 <span>
@@ -932,7 +937,7 @@ export function OrderDetailView({ initial, initialNotice = "", capabilities, can
               <button type="button" className="btn btn-secondary text-xs" onClick={() => setPendingDelete(false)} disabled={deleting}>
                 Cancel
               </button>
-              {detail.payments.reduce((sum, p) => sum + (p.kind === "PAYMENT" ? p.amountCents : -p.amountCents), 0) <= 0 && (
+              {netPaidCents <= 0 && (
                 <button type="button" className="btn text-xs font-bold bg-danger text-white py-1.5 px-4 shadow-md" onClick={() => void handleConfirmDeleteOrder()} disabled={deleting}>
                   {deleting ? "Deleting…" : "🗑️ Yes, Permanently Delete"}
                 </button>

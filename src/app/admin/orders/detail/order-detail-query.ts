@@ -5,7 +5,8 @@ export type OrderDetail = {
   order: OrderDetailOrder;
   notes: Array<{ id: string; body: string; actor: string; createdAt: string }>;
   audit: Array<{ id: string; action: string; actor: string; createdAt: string }>;
-  paymentSummary: { paidCents: number; refundedCents: number; outstandingCents: number; status: string };
+  /** Left out without payment access (#455). */
+  paymentSummary?: { paidCents: number; refundedCents: number; outstandingCents: number; status: string };
 };
 
 export async function fetchOrderDetail(orderId: string, signal?: AbortSignal): Promise<OrderDetail> {
