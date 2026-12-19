@@ -162,6 +162,48 @@ describe("public order transaction and API", () => {
   });
 
   it.each([
+    ["one byte over the limit", () => JSON.stringify(pickupInput("over-limit-no-header")).padEnd(16_385, " ")],
+    // 8,200 characters but 16,400+ UTF-8 bytes: the limit counts bytes, not characters.
+    ["over the limit only in UTF-8 bytes", () => JSON.stringify({ ...pickupInput("multibyte-no-header"), notes: "ä".repeat(8_200) })],
+  ])("returns 413 without a length header for a body %s", async (_case, body) => {
+    const { POST } = await import("@/app/api/public/orders/route");
+    const request = new Request("http://localhost/api/public/orders", {
+      method: "POST", headers: { "content-type": "application/json" }, body: body(),
+    });
+    expect(request.headers.get("content-length")).toBeNull();
+
+    const response = await POST(request);
+
+    expect(response.status).toBe(413);
+    expect(await response.json()).toMatchObject({ code: "PAYLOAD_TOO_LARGE", correlationId: expect.any(String) });
+    expect(await database.select().from(orders)).toHaveLength(0);
+  });
+
+  it("stops reading a streamed body once it passes the limit", async () => {
+    const { POST } = await import("@/app/api/public/orders/route");
+    let pulledChunks = 0;
+    let cancelled = false;
+    const endless = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        pulledChunks += 1;
+        controller.enqueue(new TextEncoder().encode(" ".repeat(4_096)));
+      },
+      cancel() {
+        cancelled = true;
+      },
+    });
+
+    const response = await POST(new Request("http://localhost/api/public/orders", {
+      method: "POST", headers: { "content-type": "application/json" }, body: endless, duplex: "half",
+    } as RequestInit));
+
+    expect(response.status).toBe(413);
+    expect(cancelled).toBe(true);
+    expect(pulledChunks).toBeLessThanOrEqual(6);
+    expect(await database.select().from(orders)).toHaveLength(0);
+  });
+
+  it.each([
     ["malformed JSON", "{\"productId\":"],
     ["an empty body", ""],
   ])("returns a client validation error for %s without creating an order", async (_case, body) => {
@@ -193,13 +235,15 @@ describe("public order transaction and API", () => {
     ["just below the limit", "16383"],
     ["at the limit", "16384"],
     ["with no length header", undefined],
+    ["at the limit with no length header", undefined, 16_384],
     ["with a malformed length header", "invalid"],
-  ])("accepts a valid order %s", async (_case, contentLength) => {
+  ])("accepts a valid order %s", async (_case, contentLength, unannouncedBytes?: number) => {
     const { POST } = await import("@/app/api/public/orders/route");
     const headers: Record<string, string> = { "content-type": "application/json" };
     if (contentLength !== undefined) headers["content-length"] = contentLength;
-    const body = JSON.stringify(pickupInput(`length-${contentLength ?? "absent"}`));
-    const paddedBody = contentLength && /^\d+$/.test(contentLength) ? body.padEnd(Number(contentLength), " ") : body;
+    const body = JSON.stringify(pickupInput(`length-${contentLength ?? unannouncedBytes ?? "absent"}`));
+    const padTo = contentLength && /^\d+$/.test(contentLength) ? Number(contentLength) : unannouncedBytes;
+    const paddedBody = padTo ? body.padEnd(padTo, " ") : body;
     const response = await POST(new Request("http://localhost/api/public/orders", {
       method: "POST", headers, body: paddedBody,
     }));
