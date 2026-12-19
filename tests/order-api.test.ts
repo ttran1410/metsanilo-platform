@@ -242,6 +242,30 @@ describe("public order transaction and API", () => {
   });
 
   it.each([
+    [15, 422],
+    [16, 201],
+    [64, 201],
+    [65, 422],
+    [80, 422],
+  ])("enforces the public idempotency key length at the boundary (%i characters -> %i)", async (length, status) => {
+    const { POST } = await import("@/app/api/public/orders/route");
+    const response = await POST(new Request("http://localhost/api/public/orders", {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ ...pickupInput("key"), idempotencyKey: "k".repeat(length) }),
+    }));
+
+    expect(response.status).toBe(status);
+    if (status === 422) {
+      const body = await response.json();
+      expect(body).toMatchObject({ code: "VALIDATION_ERROR", message: "Invalid order request", fieldErrors: { idempotencyKey: expect.any(String) } });
+      expect(Object.keys(body.fieldErrors)).toEqual(["idempotencyKey"]);
+      expect(await database.select().from(orders)).toHaveLength(0);
+    } else {
+      expect(await database.select({ idempotencyKey: orders.idempotencyKey }).from(orders)).toEqual([{ idempotencyKey: "k".repeat(length) }]);
+    }
+  });
+
+  it.each([
     ["just below the limit", "16383"],
     ["at the limit", "16384"],
     ["with no length header", undefined],

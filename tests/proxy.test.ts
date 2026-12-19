@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { NextRequest } from "next/server";
 import { proxy } from "@/proxy";
+import { ADMIN_REQUESTED_PATH_HEADER } from "@/lib/safe-redirect";
 
 describe("proxy routing and security", () => {
   it("attaches storefront locale and correlation ID for localized paths", () => {
@@ -43,4 +44,17 @@ describe("proxy routing and security", () => {
     expect(response.status).toBe(200);
   });
 
+  it("forwards the requested admin path and query to server components, replacing any client value (#530)", () => {
+    const request = new NextRequest("https://example.test/admin/orders/ord_1?tab=history", {
+      headers: { cookie: "better-auth.session_token=test-token", [ADMIN_REQUESTED_PATH_HEADER]: "https://evil.example" },
+    });
+    const response = proxy(request);
+    expect(response.headers.get(`x-middleware-request-${ADMIN_REQUESTED_PATH_HEADER}`)).toBe("/admin/orders/ord_1?tab=history");
+  });
+
+  it("does not forward a client-supplied requested path outside admin pages (#530)", () => {
+    const request = new NextRequest("https://example.test/fi/shop", { headers: { [ADMIN_REQUESTED_PATH_HEADER]: "/admin/users" } });
+    const response = proxy(request);
+    expect(response.headers.get(`x-middleware-request-${ADMIN_REQUESTED_PATH_HEADER}`)).toBeNull();
+  });
 });

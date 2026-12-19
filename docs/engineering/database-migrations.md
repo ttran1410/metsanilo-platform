@@ -56,6 +56,11 @@ Production runs the migration first and deploys the new code a few minutes later
 | Rename or drop a column/table still read by live code | No | Expand: add new, write both. Release code that reads new. Contract: drop old in a later release |
 | Tighten a constraint over existing data | Only after the data is clean | Run a read-only check first (as `db:preflight` does for 0044) |
 
+Drizzle lists every declared column in every query and insert, so code still reads a column for as long as `src/db/schema.ts` declares it. To drop a column, split the work in two:
+
+1. **Expand.** Remove the column and its indexes from `src/db/schema.ts` and run `npm run db:generate`, which also records the final schema in the snapshot. Delete the generated `ALTER TABLE … DROP COLUMN` statement from the new SQL file and keep the rest, such as index drops. This is the only allowed edit to generated SQL. Release this step normally.
+2. **Contract.** Once the expand release is live and nothing older can serve traffic, run `npx drizzle-kit generate --custom --name=<name>` and put the deleted `DROP COLUMN` statement, unchanged, in the new file.
+
 ## Check any database
 
 `npm run db:status` reports, without writing, which migrations a database has applied:
@@ -74,6 +79,7 @@ Notes that a release operator must know about specific migrations:
 
 - **0044 availability legacy unique.** Adds unique indexes for availability rows with and without a season. Before applying, `scripts/preflight.ts` must report no legacy availability duplicates. If it reports some, resolve each `(shop_id, product_id, business_date)` group by hand with the owner. The migration does not merge rows or pick a winner, because capacity and season meaning need a product decision.
 - **0046 customer identity review.** Adds the identity key table and identity review references. Existing duplicate customers are left in place and enter order identity review when encountered. Saved addresses, hashed identity keys, and review references are customer data for backup access and retention.
+- **0048 notifications drop shared read index (expand step of #514).** Drops `notifications_shop_read_idx`. The application schema no longer declares `notifications.read_at`, but the column stays in the database so the release that is live before 0048 (which still lists `read_at` in every notification query and insert, including order intake) keeps working during the release and after a rollback. The Drizzle snapshot already records the final schema, so a later `db:generate` will not drop the column; the contract step drops it with a custom migration containing the generator's `ALTER TABLE notifications DROP COLUMN read_at`. Release that step only after this code is live in production and no older deployment can serve traffic.
 
 ## If a migration fails in production
 
