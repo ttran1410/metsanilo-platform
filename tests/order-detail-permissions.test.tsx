@@ -195,11 +195,13 @@ describe("Orders detail permission capabilities", () => {
   });
 
   it("offers the delivery fee input only when the domain fee rule allows the change", () => {
-    expect(canChangeDeliveryFee({ fulfillmentMethod: "DELIVERY", deliveryFeeCents: null }, false)).toBe(true);
-    expect(canChangeDeliveryFee({ fulfillmentMethod: "DELIVERY", deliveryFeeCents: 500 }, false)).toBe(false);
-    expect(canChangeDeliveryFee({ fulfillmentMethod: "DELIVERY", deliveryFeeCents: 0 }, false)).toBe(false);
-    expect(canChangeDeliveryFee({ fulfillmentMethod: "DELIVERY", deliveryFeeCents: 500 }, true)).toBe(true);
-    expect(canChangeDeliveryFee({ fulfillmentMethod: "PICKUP", deliveryFeeCents: 0 }, false)).toBe(true);
+    const set = { status: "READY", fulfillmentMethod: "DELIVERY", deliveryFeeCents: 500 };
+    expect(canChangeDeliveryFee({ ...set, deliveryFeeCents: null }, true, false)).toBe(true);
+    expect(canChangeDeliveryFee(set, false, false)).toBe(true);
+    expect(canChangeDeliveryFee(set, true, false)).toBe(false);
+    expect(canChangeDeliveryFee({ ...set, status: "OUT_FOR_DELIVERY" }, false, false)).toBe(false);
+    expect(canChangeDeliveryFee({ ...set, status: "OUT_FOR_DELIVERY" }, true, true)).toBe(true);
+    expect(canChangeDeliveryFee({ status: "NEW", fulfillmentMethod: "PICKUP", deliveryFeeCents: 0 }, false, false)).toBe(true);
   });
 
   it("blocks modal opens that do not match capabilities or order lock state", () => {
