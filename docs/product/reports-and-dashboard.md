@@ -33,7 +33,7 @@ Rules (`src/domain/reports.ts`, `formulaVersion: reporting-v1`):
 - Unlinked orders (no customer) share one bucket and are excluded from repeat-customer metrics.
 - Each response carries only its own section and comparison; prior period = the same number of days immediately before.
 - Archived orders are included. Report product filter lists every product (including inactive) without needing catalog access.
-- CSV export of a report quotes cells but does not apply `csvTextCell` formula neutralization.
+- CSV exports include readable English column headers, including for empty reports. Volume columns are integer millilitres and money columns are integer cents. Text cells use `csvTextCell` formula neutralization and quote escaping. Numeric cells retain quoted numeric values.
 - Reports use only records the system stores. Profit, expenses, picker cost, and VAT are never derived from notes or current prices; they are not built (see [backlog](../roadmap/backlog.md)).
 - Capacity reports show the final configured capacity per date; the plan as it looked earlier cannot be reconstructed.
 

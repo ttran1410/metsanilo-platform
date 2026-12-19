@@ -2,6 +2,7 @@ import { and, asc, eq, gte, inArray, lte } from "drizzle-orm";
 import type { Database } from "@/db/client";
 import { availability, orderPayments, orders, products } from "@/db/schema";
 import { env } from "@/lib/env";
+import { csvTextCell } from "@/lib/csv-text-cell";
 import { isCancelledOrderStatus } from "./order-transitions";
 
 export const FULFILLED_STATUSES = ["PICKED_UP", "DELIVERED"] as const;
@@ -152,6 +153,25 @@ export async function getReportView(database: Database, key: ReportKey, filters:
 }
 
 export function reportCsv(report: Awaited<ReturnType<typeof getReport>>, key: ReportKey) {
-  const rows = key === "capacity" ? report.capacity.rows.map((row) => [row.date, row.productId, row.configuredMl, row.reservedMl, row.remainingMl, row.manualSoldOut ? "manual sold-out" : ""]) : key === "sales" ? report.sales.timeline.map((row) => [row.date, row.orders, row.litres, row.salesCents, row.deliveryCents]) : key === "payments" ? report.payments.events.map((row) => [row.recordedAt, row.orderReference, row.kind, row.method, row.amountCents]) : report.customers.groups.map((row) => [row.key, row.orders, row.litres, row.salesCents]);
-  return rows.map((row) => row.map((cell) => `"${String(cell).replaceAll('"', '""')}"`).join(",")).join("\n");
+  let headers: string[];
+  let rows: (string | number)[][];
+  switch (key) {
+    case "capacity":
+      headers = ["Date", "Product ID", "Configured (ml)", "Reserved (ml)", "Remaining (ml)", "Annotation"];
+      rows = report.capacity.rows.map((row) => [row.date, row.productId, row.configuredMl, row.reservedMl, row.remainingMl, row.manualSoldOut ? "manual sold-out" : ""]);
+      break;
+    case "sales":
+      headers = ["Date", "Orders", "Volume (ml)", "Sales (cents)", "Delivery (cents)"];
+      rows = report.sales.timeline.map((row) => [row.date, row.orders, row.litres, row.salesCents, row.deliveryCents]);
+      break;
+    case "payments":
+      headers = ["Recorded at", "Order reference", "Kind", "Method", "Amount (cents)"];
+      rows = report.payments.events.map((row) => [row.recordedAt, row.orderReference, row.kind, row.method, row.amountCents]);
+      break;
+    case "customers":
+      headers = ["Customer key", "Orders", "Volume (ml)", "Sales (cents)"];
+      rows = report.customers.groups.map((row) => [row.key, row.orders, row.litres, row.salesCents]);
+      break;
+  }
+  return [headers, ...rows].map((row) => row.map((cell) => typeof cell === "string" ? csvTextCell(cell) : `"${cell}"`).join(",")).join("\n");
 }

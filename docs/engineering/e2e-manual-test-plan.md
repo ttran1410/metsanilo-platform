@@ -3,7 +3,7 @@ status: current
 area: engineering
 code:
   - src/app
-last_verified: 2026-12-18
+last_verified: 2026-12-19
 ---
 
 # Manual end-to-end test plan
@@ -282,7 +282,7 @@ Verified in detail on branch `feature/customer-identity-resolution`; repeat thes
 | OPS-02 | Quick confirm | Staff | Confirm from the dashboard | Order CONFIRMED |
 | OPS-03 | Run automation | Manager | Run automation after 10:00 with a CONFIRMED order for today | Order moves to PICKING with actor `system`; overdue NEW orders raise notifications |
 | OPS-04 | Notifications | Staff | Mark read, unread, filtered read | Counts update; another user's read state unchanged |
-| OPS-05 | Reports | Manager | Sales, capacity, payments, customers; CSV; `from` after `to` | Each loads; CSV downloads; 422 for the bad range |
+| OPS-05 | Reports | Manager | Sales, capacity, payments, customers; CSV; empty CSV; `from` after `to` | Each loads; CSV downloads with column headers and ml/cents units; empty exports contain headers; formula-like text is neutralized; 422 for the bad range |
 | OPS-06 | Report permissions | Staff | Open the sales report | 403 (see SI-13) |
 | OPS-07 | Audit log | Admin | Filter by category and date range | Only matching entries |
 | OPS-08 | Audit export | Admin | Export CSV and JSON | Files download |
