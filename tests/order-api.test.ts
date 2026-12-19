@@ -162,6 +162,34 @@ describe("public order transaction and API", () => {
   });
 
   it.each([
+    ["malformed JSON", "{\"productId\":"],
+    ["an empty body", ""],
+  ])("returns a client validation error for %s without creating an order", async (_case, body) => {
+    const { POST } = await import("@/app/api/public/orders/route");
+    const correlationId = "aaaaaaaa-bbbb-4ccc-8ddd-ffffffffffff";
+    const response = await POST(new Request("http://localhost/api/public/orders", {
+      method: "POST", headers: { "content-type": "application/json", "x-correlation-id": correlationId }, body,
+    }));
+
+    expect(response.status).toBe(422);
+    expect(response.headers.get("x-correlation-id")).toBe(correlationId);
+    expect(await response.json()).toEqual({ code: "VALIDATION_ERROR", message: "Invalid JSON request body", correlationId });
+    expect(await database.select().from(orders)).toHaveLength(0);
+  });
+
+  it("keeps schema validation errors for well-formed JSON with invalid fields", async () => {
+    const { POST } = await import("@/app/api/public/orders/route");
+    const response = await POST(new Request("http://localhost/api/public/orders", {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ ...pickupInput("invalid-schema"), customerName: "" }),
+    }));
+
+    expect(response.status).toBe(422);
+    expect(await response.json()).toMatchObject({ code: "VALIDATION_ERROR", fieldErrors: { customerName: expect.any(String) } });
+    expect(await database.select().from(orders)).toHaveLength(0);
+  });
+
+  it.each([
     ["just below the limit", "16383"],
     ["at the limit", "16384"],
     ["with no length header", undefined],

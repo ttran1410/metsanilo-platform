@@ -23,13 +23,7 @@ export type AdminDefinition<TInput, TResult> = Readonly<{
   run: (input: TInput, context: AdminRequest) => Promise<TResult>;
 }>;
 
-export async function parseJson<T>(request: Request): Promise<T> {
-  try {
-    return (await request.json()) as T;
-  } catch {
-    throw new DomainError("VALIDATION_ERROR", "Invalid JSON request body", 422);
-  }
-}
+export { parseJson } from "@/app/api/request";
 
 const requestAuthCache = new WeakMap<Request, Promise<AdminExecutionContext>>();
 
