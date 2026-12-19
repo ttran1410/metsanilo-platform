@@ -8,6 +8,7 @@ code:
   - src/domain/availability-plan-limits.ts
   - src/domain/admin-availability-actions.ts
   - src/domain/seasons.ts
+  - src/domain/products.ts
   - src/app/api/admin/availability
   - src/app/admin/availability
 last_verified: 2026-12-19
@@ -81,7 +82,8 @@ Each request needs `expectedVersion` and exactly one `operation`; the server der
 
 - Season member routes are scoped by shop + product + season; another product's season ID cannot be changed through this product's route.
 - Season create/update/delete and product window edits commit season, product, availability, and audit in one transaction.
-- A window change cannot exclude active orders or reserved rows. Shrinking closes out-of-window rows; expanding reopens only rows that a previous shrink closed (staff closures stay).
+- A window change cannot exclude active orders or reserved rows. Shrinking closes out-of-window open rows and sets `closedByProductWindow`; every product or season save reopens rows inside the window that carry the marker and clears it. Staff closures stay closed, even with the reason text "Outside product availability window", because reopening reads only the marker.
+- An explicit staff sold-out change (`SOLD_OUT`, or a plan with explicit `manualSoldOut`) clears the marker; capacity and cutoff edits and plans without `manualSoldOut` keep it. Rows closed before the marker existed migrated unmarked and stay closed until staff reopen them.
 - Season changes re-sync the product's `availableFrom`/`availableThrough` from the first `ACTIVE` season, else a date-matched season, else the latest-starting season; with no seasons left the window is unchanged.
 - Deleting a season removes its unreserved rows; orders or reserved rows block deletion.
 - Dashboard capacity and three-day forecast sum all rows for today + 2 days in SQL, no row limit.

@@ -373,6 +373,8 @@ export const availability = sqliteTable(
     cutoffOverride: text("cutoff_override", { enum: ["OPEN", "CLOSED"] }),
     manualSoldOut: integer("manual_sold_out", { mode: "boolean" }).notNull().default(false),
     manualSoldOutReason: text("manual_sold_out_reason"),
+    /** Set only when a product-window contraction closed this date; marks it eligible for automatic reopening (#492). */
+    closedByProductWindow: integer("closed_by_product_window", { mode: "boolean" }).notNull().default(false),
     version: integer("version").notNull().default(1),
     updatedAt: text("updated_at").notNull(),
   },

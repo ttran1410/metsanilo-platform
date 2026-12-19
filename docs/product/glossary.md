@@ -27,6 +27,7 @@ Terms used in code, UI, and these docs. Definitions match current code; stored c
 | Reserved | Millilitres held by orders (`reservedMl`). |
 | Remaining | `capacityMl − reservedMl`. |
 | Manual sold-out | Staff lock that stops orders for a date without changing capacity (`manualSoldOut`, reason required). |
+| Product-window closure | Sold-out set by shrinking a product window, marked by `closedByProductWindow`; only these dates reopen automatically when the window covers them again. |
 | Same-day cutoff | Shop time after which today's date stops accepting orders (`sameDayCutoffEnabled`, `sameDayCutoffTime`). |
 | Cutoff override | Per-row `OPEN` (ignore cutoff) or `CLOSED`/null (follow cutoff). |
 | Order | A reservation of one package × quantity for one fulfillment date and method (`orders`). |

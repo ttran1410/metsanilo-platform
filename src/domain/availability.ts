@@ -432,6 +432,8 @@ export async function updateAvailability(
       manualSoldOutReason: input.operation === "SOLD_OUT" ? (input.manualSoldOut ? input.soldOutReason!.trim() : null) : current.availability.manualSoldOutReason,
       acceptsOrders: input.operation === "SOLD_OUT" ? !input.manualSoldOut : current.availability.acceptsOrders,
       cutoffOverride: input.operation === "CUTOFF" ? input.cutoffOverride : current.availability.cutoffOverride,
+      // An explicit staff sold-out command takes ownership of the closure (#492).
+      closedByProductWindow: input.operation === "SOLD_OUT" ? false : current.availability.closedByProductWindow,
     };
     if (next.capacityMl < current.availability.reservedMl) {
       throw new DomainError("BELOW_RESERVED", "Capacity cannot be below reserved volume", 409);
@@ -686,6 +688,7 @@ async function planAvailabilityInTransaction(tx: AvailabilityTransaction, prepar
         manualSoldOut: input.manualSoldOut ?? current.manualSoldOut,
         manualSoldOutReason: input.manualSoldOut === undefined ? current.manualSoldOutReason : soldOutReason,
         acceptsOrders: input.manualSoldOut === undefined ? current.acceptsOrders : !input.manualSoldOut,
+        closedByProductWindow: input.manualSoldOut === undefined ? current.closedByProductWindow : false,
         version: sql`${availability.version} + 1`,
         updatedAt: now,
       }).where(and(eq(availability.shopId, SHOP_ID), eq(availability.id, current.id), eq(availability.version, current.version))).run();
