@@ -931,7 +931,7 @@ export function OrdersListing({
           )}
 
           {/* BATCH ARCHIVE / UNARCHIVE BUTTON */}
-          {view === "ARCHIVED" || archiveScope === "ARCHIVED_ONLY" ? (
+          {!canArchive ? null : view === "ARCHIVED" || archiveScope === "ARCHIVED_ONLY" ? (
             <button
               type="button"
               className="btn btn-secondary text-xs py-1.5 px-3 font-bold bg-purple-900 text-purple-100 border-purple-700 hover:bg-purple-800"
@@ -940,7 +940,7 @@ export function OrdersListing({
             >
               {archiving ? "Restoring…" : `↺ Un-archive (${selected.length})`}
             </button>
-          ) : canArchive ? (
+          ) : (
             <button
               type="button"
               className="btn btn-secondary text-xs py-1.5 px-3 font-bold bg-purple-900 text-purple-100 border-purple-700 hover:bg-purple-800"
@@ -949,7 +949,7 @@ export function OrdersListing({
             >
               {archiving ? "Archiving…" : `Archive (${selected.length})`}
             </button>
-          ) : null}
+          )}
 
           {canExport && (
             <button

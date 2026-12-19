@@ -67,12 +67,15 @@ export function ReviewsWorkspace({
   canCreate,
   canModerate,
   canFeature,
+  canLinkIdentity = false,
 }: {
   initial: Review[];
   loadInitialFromApi?: boolean;
   canCreate: boolean;
   canModerate: boolean;
   canFeature: boolean;
+  /** Linking searches orders and customers, so it needs `orders.read` and `customers.read` as well as `reviews.moderate` (#604 B8). */
+  canLinkIdentity?: boolean;
 }) {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -417,12 +420,14 @@ export function ReviewsWorkspace({
                                   : <IconLock className="w-4 h-4 text-violet-600" />,
                                 onClick: () => setIdentityReview(review),
                               },
-                              {
-                                id: "link",
-                                label: "Link Order / Identity",
-                                icon: <IconLink className="w-4 h-4 text-emerald-600" />,
-                                onClick: () => setLinkingReview(review),
-                              },
+                              ...(canLinkIdentity
+                                ? [{
+                                    id: "link",
+                                    label: "Link Order / Identity",
+                                    icon: <IconLink className="w-4 h-4 text-emerald-600" />,
+                                    onClick: () => setLinkingReview(review),
+                                  }]
+                                : []),
                             ]
                           : []),
                         ...(canModerate && review.status !== "APPROVED"

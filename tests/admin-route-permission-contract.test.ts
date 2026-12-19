@@ -20,7 +20,7 @@ vi.mock("@/domain/access", async (importOriginal) => {
 vi.mock("@/lib/env", () => ({ env: () => ({ SHOP_ID: "shop-test" }) }));
 
 import { PUT as updatePaymentMethod } from "@/app/api/admin/payment-methods/[method]/route";
-import { GET as getProducts } from "@/app/api/admin/products/route";
+import { GET as getProducts, POST as createProduct } from "@/app/api/admin/products/route";
 import { GET as getOrders } from "@/app/api/admin/orders/route";
 import { GET as searchOrderCommands } from "@/app/api/admin/orders/command-search/route";
 import { PUT as updateAvailability } from "@/app/api/admin/availability/[id]/route";
@@ -71,6 +71,15 @@ describe("admin route permission contract", () => {
     expect(response.status).toBe(403);
     expect(response.headers.get("content-type")).toContain("application/json");
     expect(await response.json()).toMatchObject({ code: "FORBIDDEN", correlationId: expect.any(String) });
+  });
+
+  it("refuses the one-step product create, which sets package prices, without package write (#604 B7)", async () => {
+    hasUserPermission.mockImplementation(async (_database: unknown, _actor: unknown, permission: string) => permission === "catalog.product.write");
+    const body = JSON.stringify({ code: "B1", slug: "b1", nameFi: "B", nameEn: "B", availableFrom: "2026-07-01", availableThrough: "2026-09-30", packages: [{ labelFi: "1 l", labelEn: "1 l", volumeMl: 1000, priceCents: 4800 }] });
+    const response = await createProduct(new Request("http://localhost/api/admin/products", { method: "POST", body }));
+
+    expect(response.status).toBe(403);
+    expect(await response.json()).toMatchObject({ code: "FORBIDDEN", message: expect.stringContaining("catalog.package.write") });
   });
 
   it("returns a safe JSON permission error for sensitive mutations", async () => {

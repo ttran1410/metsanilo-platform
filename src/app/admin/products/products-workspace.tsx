@@ -376,7 +376,7 @@ function ProductWorkspaceContent({
                 <option value="table">Comparison table</option>
               </select>
             </label>
-            {canEditProducts && (
+            {canEditProducts && canManagePackages && (
               <Link className="btn admin-catalog-create" href="/admin/products/new">
                 <Plus aria-hidden="true" />
                 <span>New product</span>
