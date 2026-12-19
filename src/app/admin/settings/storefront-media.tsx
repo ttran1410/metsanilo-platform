@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import { Image as ImageIcon, LoaderCircle, Trash2, UploadCloud } from "lucide-react";
 import { AdminNotice, AdminViewOnlyNotice } from "../presentation";
+import { adminRequest } from "../shared/admin-response";
 
 export type MediaItem = {
   id: string;
@@ -132,13 +133,6 @@ const STOREFRONT_PAGES = [
 ] as const;
 type StorefrontPageKey = (typeof STOREFRONT_PAGES)[number]["key"];
 
-async function mediaRequest(url: string, options?: RequestInit) {
-  const response = await fetch(url, options);
-  const body = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(body.message ?? body.code ?? "Request failed");
-  return body.data;
-}
-
 /**
  * The storefront page imagery (hero, How it works, About us). Settings and the Media page both render it,
  * so content creators reach it with `media.read` alone (#603). Uploads and removals need `media.write`.
@@ -152,7 +146,7 @@ export function StorefrontMediaManager({ canReadMedia, canManageMedia }: { canRe
   const load = useCallback(async () => {
     if (!canReadMedia) return;
     try {
-      const entries = await Promise.all(STOREFRONT_PAGES.map(async ({ key }) => [key, await mediaRequest(`/api/admin/media?pageKey=${key}`)] as const));
+      const entries = await Promise.all(STOREFRONT_PAGES.map(async ({ key }) => [key, await adminRequest(`/api/admin/media?pageKey=${key}`)] as const));
       setMedia(Object.fromEntries(entries));
       setLoadError("");
     } catch (error) {
@@ -174,7 +168,7 @@ export function StorefrontMediaManager({ canReadMedia, canManageMedia }: { canRe
       formData.append("file", file);
       formData.append("altFi", altFi || "Kuva");
       formData.append("altEn", altEn || "Image");
-      await mediaRequest("/api/admin/media", { method: "POST", body: formData });
+      await adminRequest("/api/admin/media", { method: "POST", body: formData });
       setMessage({ text: `Media asset uploaded for ${pageKey}.`, tone: "success" });
       await load();
     } catch (error) {
@@ -186,7 +180,7 @@ export function StorefrontMediaManager({ canReadMedia, canManageMedia }: { canRe
 
   async function remove(pageKey: StorefrontPageKey, attachmentId: string) {
     try {
-      await mediaRequest(`/api/admin/media?attachmentId=${attachmentId}`, { method: "DELETE" });
+      await adminRequest(`/api/admin/media?attachmentId=${attachmentId}`, { method: "DELETE" });
       setMessage({ text: `Media asset deleted for ${pageKey}.`, tone: "success" });
       await load();
     } catch (error) {

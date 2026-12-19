@@ -1,0 +1,59 @@
+import { CORRELATION_ID_HEADER } from "@/lib/correlation-id";
+
+/**
+ * Fields of the admin API envelope (`success`/`failure` in src/app/api/response.ts).
+ * `data` and `detail` stay untyped, as with `response.json()`; each screen narrows them.
+ */
+export type AdminResponseBody = {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  data?: any;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  detail?: any;
+  code?: string;
+  message?: string;
+  correlationId?: string;
+};
+
+/**
+ * Reads an admin API response body without throwing on a non-JSON body, such as a proxy's 502 page
+ * or a platform "Not Found". Such a body reads as an empty envelope (keeping the correlation ID header
+ * when present), so the screen shows its own failure message instead of the JSON parser's text.
+ * Network and abort errors while reading still throw, as with `response.json()`.
+ */
+export async function readAdminResponse(response: Response): Promise<AdminResponseBody> {
+  const text = await response.text();
+  let body: unknown = null;
+  try {
+    body = text ? JSON.parse(text) : null;
+  } catch {
+    body = null;
+  }
+  if (body && typeof body === "object" && !Array.isArray(body)) return body as AdminResponseBody;
+  const correlationId = response.headers.get(CORRELATION_ID_HEADER) ?? undefined;
+  return correlationId ? { correlationId } : {};
+}
+
+/** A failed admin API request, carrying the envelope's message, code, and correlation ID. */
+export class AdminRequestError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+    readonly code?: string,
+    readonly correlationId?: string,
+  ) {
+    super(message);
+    this.name = "AdminRequestError";
+  }
+}
+
+/**
+ * Fetches an admin API path and returns the envelope's `data`. A failed response throws an
+ * `AdminRequestError` with the envelope message, else its code, else `fallbackMessage`.
+ */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export async function adminRequest<T = any>(path: string, init?: RequestInit, fallbackMessage = "Request failed"): Promise<T> {
+  const response = await fetch(path, init);
+  const body = await readAdminResponse(response);
+  if (!response.ok) throw new AdminRequestError(body.message ?? body.code ?? fallbackMessage, response.status, body.code, body.correlationId);
+  return body.data as T;
+}

@@ -9,6 +9,7 @@ import { ProductPreviewModal } from "../preview-modal";
 import { useProductMediaActionController } from "../media/use-product-media-action-controller";
 import { usePackageActionController } from "../packages/use-package-action-controller";
 import type { AdminProductMedia } from "../types/media";
+import { readAdminResponse } from "@/app/admin/shared/admin-response";
 
 import type { packages, products } from "@/db/schema";
 
@@ -81,7 +82,7 @@ export function ProductDetailView({
   async function refreshProduct() {
     try {
       const response = await fetch(`/api/admin/products/${product.product.id}`);
-      const body = await response.json();
+      const body = await readAdminResponse(response);
       if (response.ok && body.data) {
         setProduct(body.data);
       } else {

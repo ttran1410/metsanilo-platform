@@ -24,6 +24,7 @@ import { useUserAccountActionController } from "./actions/use-user-account-actio
 import { useUserProfileEditorController } from "./actions/use-user-profile-editor-controller";
 import { formatDateTime } from "@/lib/format";
 import { userTargetActions } from "@/domain/user-target-rules";
+import { readAdminResponse } from "@/app/admin/shared/admin-response";
 
 export type UserRow = {
   id: string;
@@ -149,7 +150,7 @@ function UserWorkspaceContent({
     setMobileView("detail");
     try {
       const response = await fetch(`/api/admin/users/${id}`, { cache: "no-store", signal: controller.signal, headers: { "x-admin-request-scope": "user-detail" } });
-      const body = await response.json();
+      const body = await readAdminResponse(response);
       if (controller.signal.aborted) return;
       if (response.ok && body.data) {
         setSessions(body.data.sessions ?? []);

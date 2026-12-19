@@ -4,6 +4,7 @@ import { useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AdminNotice } from "../../presentation";
+import { readAdminResponse } from "@/app/admin/shared/admin-response";
 
 export function ProductCreateView() {
   const router = useRouter();
@@ -81,7 +82,7 @@ export function ProductCreateView() {
       body: JSON.stringify(payload),
     });
 
-    const body = await response.json();
+    const body = await readAdminResponse(response);
     setSaving(false);
 
     if (!response.ok) {

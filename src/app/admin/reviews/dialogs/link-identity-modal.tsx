@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { Search } from "lucide-react";
 import type { ReviewItem } from "./edit-review-modal";
 import { useAdminDialogFocus } from "../../presentation";
+import { readAdminResponse } from "@/app/admin/shared/admin-response";
 
 type OrderItem = {
   id: string;
@@ -55,8 +56,8 @@ export function LinkIdentityModal({
           fetch("/api/admin/customers", { cache: "no-store" }),
         ]);
 
-        const ordersBody = await ordersRes.json();
-        const custBody = await custRes.json();
+        const ordersBody = await readAdminResponse(ordersRes);
+        const custBody = await readAdminResponse(custRes);
 
         const q = query.trim().toLowerCase();
 
@@ -100,7 +101,7 @@ export function LinkIdentityModal({
         }),
       });
 
-      const body = await res.json();
+      const body = await readAdminResponse(res);
       setSubmitting(false);
 
       if (!res.ok) {

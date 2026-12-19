@@ -102,7 +102,8 @@ export async function loadAvailabilityPlanPreviews<T>(options: {
       body = await response.json();
     } catch (error) {
       if (!options.isCurrent()) return null;
-      throw error;
+      // A failed preview with a non-JSON body (proxy or platform error page) gets the plain message below.
+      if (response.ok) throw error;
     }
     if (!options.isCurrent()) return null;
     if (!response.ok) {
