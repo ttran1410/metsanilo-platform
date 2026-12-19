@@ -2,7 +2,8 @@ import { pendingOrderIdentityReview } from "./order-customer-identity-review";
 import { randomUUID } from "node:crypto";
 import { and, count, eq, inArray, isNull, lt, notInArray, or, sql } from "drizzle-orm";
 import type { Database } from "@/db/client";
-import { auditEntries, orderPayments, orders } from "@/db/schema";
+import { auditEntries, orders } from "@/db/schema";
+import { orderPaymentStatusSql } from "./order-payment-summary";
 import { DomainError } from "./errors";
 import { assertAdminActionContext, type AdminActionContext } from "./admin-action-context";
 import { hasUserPermission, listUserPermissions } from "./access";
@@ -65,13 +66,8 @@ function withoutPaymentStatus<T extends Record<PaymentRowField, unknown>>(order:
   return Object.fromEntries(Object.entries(order).filter(([key]) => !PAYMENT_ROW_FIELDS.includes(key))) as Omit<T, PaymentRowField>;
 }
 
-const outstandingPayment = sql`${orders.finalTotalCents} > coalesce((
-  select sum(${orderPayments.amountCents})
-  from ${orderPayments}
-  where ${orderPayments.shopId} = ${orders.shopId}
-    and ${orderPayments.orderId} = ${orders.id}
-    and ${orderPayments.kind} = 'PAYMENT'
-), 0)`;
+// Counts the rows the Unpaid filter shows: a fully refunded order isn't unpaid even with a balance left (#523).
+const outstandingPayment = sql`${orderPaymentStatusSql} = 'UNPAID'`;
 
 export async function countAdminTriageOrders(database: Database, context: AdminActionContext) {
   assertAdminActionContext(context);

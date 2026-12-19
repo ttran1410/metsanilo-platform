@@ -28,6 +28,13 @@ export function isClosedOrderStatus(status: string): boolean {
   return (CLOSED_ORDER_STATUSES as readonly string[]).includes(status);
 }
 
+/** Refunds are recorded only on completed (or already refunded) orders. */
+export const REFUNDABLE_ORDER_STATUSES = ["PICKED_UP", "DELIVERED", "REFUNDED"] as const satisfies readonly OrderStatus[];
+
+export function isRefundableOrderStatus(status: string): boolean {
+  return (REFUNDABLE_ORDER_STATUSES as readonly string[]).includes(status);
+}
+
 export type TransitionOrder = {
   status: string;
   fulfillmentMethod: string;

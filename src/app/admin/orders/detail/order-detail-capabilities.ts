@@ -1,10 +1,12 @@
 import type { Permission } from "@/domain/access";
-import { isClosedOrderStatus, isDeliveryFeeCorrectionOpen } from "@/domain/order-transitions";
+import { isClosedOrderStatus, isDeliveryFeeCorrectionOpen, isRefundableOrderStatus } from "@/domain/order-transitions";
 
 export type OrderDetailCapabilities = Readonly<{
   canUpdate: boolean;
   canTransition: boolean;
   canRecordPayment: boolean;
+  /** Refunds need `orders.refund`, separate from recording payments (#603). */
+  canRecordRefund: boolean;
   canDelete: boolean;
   canOverrideDeliveryFee: boolean;
   /** Changing the agreed item price needs `orders.pricing`; fees follow `canUpdate` and the fee rule (#603). */
@@ -15,6 +17,7 @@ export const ORDER_DETAIL_CAPABILITY_PERMISSIONS = {
   canUpdate: "orders.update",
   canTransition: "orders.transition",
   canRecordPayment: "orders.payment.write",
+  canRecordRefund: "orders.refund",
   canDelete: "orders.delete",
   canOverrideDeliveryFee: "delivery.override",
   canChangeItemPrice: "orders.pricing",
@@ -23,15 +26,16 @@ export const ORDER_DETAIL_CAPABILITY_PERMISSIONS = {
 export async function resolveOrderDetailCapabilities(
   hasPermission: (permission: Permission) => Promise<boolean>,
 ): Promise<OrderDetailCapabilities> {
-  const [canUpdate, canTransition, canRecordPayment, canDelete, canOverrideDeliveryFee, canChangeItemPrice] = await Promise.all([
+  const [canUpdate, canTransition, canRecordPayment, canRecordRefund, canDelete, canOverrideDeliveryFee, canChangeItemPrice] = await Promise.all([
     hasPermission(ORDER_DETAIL_CAPABILITY_PERMISSIONS.canUpdate),
     hasPermission(ORDER_DETAIL_CAPABILITY_PERMISSIONS.canTransition),
     hasPermission(ORDER_DETAIL_CAPABILITY_PERMISSIONS.canRecordPayment),
+    hasPermission(ORDER_DETAIL_CAPABILITY_PERMISSIONS.canRecordRefund),
     hasPermission(ORDER_DETAIL_CAPABILITY_PERMISSIONS.canDelete),
     hasPermission(ORDER_DETAIL_CAPABILITY_PERMISSIONS.canOverrideDeliveryFee),
     hasPermission(ORDER_DETAIL_CAPABILITY_PERMISSIONS.canChangeItemPrice),
   ]);
-  return { canUpdate, canTransition, canRecordPayment, canDelete, canOverrideDeliveryFee, canChangeItemPrice };
+  return { canUpdate, canTransition, canRecordPayment, canRecordRefund, canDelete, canOverrideDeliveryFee, canChangeItemPrice };
 }
 
 /**
@@ -46,15 +50,16 @@ export const ITEM_PRICE_LOCKED_REASON = "Changing the item price needs the Chang
 
 export const DELIVERY_FEE_LOCKED_REASON = "This fee can't be changed after dispatch or a recorded payment without the Override delivery fees permission.";
 
-export type OrderDetailModalKind = "pricing" | "payment" | "exception";
+export type OrderDetailModalKind = "pricing" | "payment" | "refund" | "exception";
 
 export function canOpenOrderDetailModal(
   kind: OrderDetailModalKind,
-  capabilities: Pick<OrderDetailCapabilities, "canUpdate" | "canTransition" | "canRecordPayment">,
-  isClosed: boolean,
+  capabilities: Pick<OrderDetailCapabilities, "canUpdate" | "canTransition" | "canRecordPayment" | "canRecordRefund">,
+  orderStatus: string,
 ): boolean {
   if (kind === "payment") return capabilities.canRecordPayment;
-  if (kind === "pricing") return capabilities.canUpdate && !isClosed;
+  if (kind === "refund") return capabilities.canRecordRefund && isRefundableOrderStatus(orderStatus);
+  if (kind === "pricing") return capabilities.canUpdate && !isClosedOrderStatus(orderStatus);
   return capabilities.canTransition;
 }
 
