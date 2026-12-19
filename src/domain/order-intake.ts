@@ -3,7 +3,7 @@ import { resolveCustomerIdentity } from "./customer-identity";
 import { randomBytes, randomUUID } from "node:crypto";
 import { and, eq, gte, isNull, sql } from "drizzle-orm";
 import type { Database } from "@/db/client";
-import { auditEntries, availability, orderCustomerIdentityReviews, fulfillmentLocations, notifications, orders, outboxJobs, packages, products, shops } from "@/db/schema";
+import { auditEntries, availability, orderCustomerIdentityReviews, fulfillmentLocations, notifications, orders, packages, products, shops } from "@/db/schema";
 import { env } from "@/lib/env";
 import { todayInTimezone } from "@/lib/format";
 import { DomainError } from "./errors";
@@ -609,21 +609,6 @@ async function intakeOrder(
           createdAt,
         })
         .onConflictDoNothing({ target: [notifications.shopId, notifications.eventKey] });
-
-      await tx
-        .insert(outboxJobs)
-        .values({
-          id: randomUUID(),
-          shopId: normalizedInput.shopId,
-          eventKey: `order:${orderId}:new:v1`,
-          type: "NOTIFICATION",
-          payloadJson: JSON.stringify({ category: "NEW_ORDER", orderId, reference }),
-          status: "PENDING",
-          scheduledFor: createdAt,
-          attempts: 0,
-          createdAt,
-        })
-        .onConflictDoNothing({ target: [outboxJobs.shopId, outboxJobs.eventKey] });
     }
 
     const auditList: Array<typeof auditEntries.$inferInsert> = [

@@ -88,7 +88,7 @@ Public order creation is validated by `src/domain/order-input.ts`, resolves the 
 
 Turso/libSQL is the primary relational store. Better Auth is the sole authentication provider; `users` owns shop membership and RBAC, and the retired legacy auth endpoints have been removed. `src/lib/media-storage.ts` selects local filesystem storage outside production and Vercel Blob in production unless configured otherwise.
 
-The repository has no separate worker service or queue consumer. `outbox_jobs` and an authenticated admin automation runner exist, but no tracked scheduler or recovery deployment is evidenced. Migrations, seed, release, retention, and deployment run outside the web process.
+The repository has no separate worker service or queue consumer. The application no longer writes `outbox_jobs`: in-app notifications are stored directly in `notifications`, and nothing ever consumed the outbox copies. The table and any rows written before that change are retained, unused, for a future durable job queue such as media cleanup (#473). An authenticated admin automation runner exists, but no tracked scheduler or recovery deployment is evidenced. Migrations, seed, release, retention, and deployment run outside the web process.
 
 The health endpoint validates runtime environment parsing and database connectivity. It does not validate migration level, Better Auth account mapping, Blob credentials, permissions, or order/capacity behavior.
 

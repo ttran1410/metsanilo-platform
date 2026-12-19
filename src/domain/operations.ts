@@ -2,7 +2,7 @@ import { resolveCustomerIdentity } from "./customer-identity";
 import { randomBytes, randomUUID } from "node:crypto";
 import { and, eq, lt } from "drizzle-orm";
 import type { Database } from "@/db/client";
-import { auditEntries, fulfillmentLocations, notifications, orderPayments, orders, outboxJobs, packages, products, shops } from "@/db/schema";
+import { auditEntries, fulfillmentLocations, notifications, orderPayments, orders, packages, products, shops } from "@/db/schema";
 import { env } from "@/lib/env";
 import { todayInTimezone } from "@/lib/format";
 import { DomainError } from "./errors";
@@ -83,15 +83,9 @@ export async function createHistoricalOrder(database: Database, input: {
 }
 
 
-async function enqueue(database: Database, eventKey: string, type: "EMAIL" | "AUTOMATION" | "NOTIFICATION", payload: Record<string, unknown>, scheduledFor: string) {
-  const shopId = env().SHOP_ID;
-  await database.insert(outboxJobs).values({ id: randomUUID(), shopId, eventKey, type, payloadJson: JSON.stringify(payload), status: "PENDING", scheduledFor, attempts: 0, createdAt: nowIso() }).onConflictDoNothing({ target: [outboxJobs.shopId, outboxJobs.eventKey] });
-}
-
 async function notify(database: Database, eventKey: string, category: string, title: string, body: string, orderId?: string) {
   const shopId = env().SHOP_ID; const createdAt = nowIso();
   await database.insert(notifications).values({ id: randomUUID(), shopId, eventKey, category, title, body, orderId: orderId ?? null, createdAt }).onConflictDoNothing({ target: [notifications.shopId, notifications.eventKey] });
-  await enqueue(database, eventKey, "NOTIFICATION", { category, title, body, orderId }, createdAt);
 }
 
 /** Who started an automation run. Transitions are always executed as `system`; a manual run also records its operator. */

@@ -907,7 +907,7 @@ describe("order operations", () => {
     const historical = await createHistoricalOrder(database, { productId: "product-berries", packageId: "package-5l", quantity: 1, fulfillmentDate: "2099-08-12", fulfillmentMethod: "PICKUP", customerName: "Historical Customer", mobile: "+358401234567", completedStatus: "PICKED_UP", completedAt: "2099-08-12T12:00:00.000Z", source: "OTHER", reason: "Paper record from launch", paymentAmountCents: 2500 });
     expect(historical.historicalEntry).toBe(true);
     const jobs = await database.select().from(outboxJobs);
-    expect(jobs.some((job) => job.type === "EMAIL")).toBe(false);
+    expect(jobs).toHaveLength(0);
   });
 
   it("supports date override permission for external orders on past or closed dates", async () => {
@@ -948,11 +948,15 @@ describe("order operations", () => {
     const receipt = await submitOrder(database, { ...pickupInput("automation-order", "2099-08-13"), email: "notify@example.com" });
     const order = (await database.query.orders.findFirst({ where: eq(orders.publicReference, receipt.publicReference) }))!;
     const confirmed = await transitionOrder(database, { orderId: order.id, status: "CONFIRMED", expectedVersion: order.version });
+    const waiting = await submitOrder(database, pickupInput("automation-overdue", "2099-08-14"));
+    const waitingOrder = (await database.query.orders.findFirst({ where: eq(orders.publicReference, waiting.publicReference) }))!;
     const result = await runAutomation(database, new Date("2099-08-13T10:00:00.000Z"));
     expect(result.picking).toBe(1);
+    expect(result.overdueReminders).toBe(1);
+    expect(await database.select().from(notifications).where(eq(notifications.eventKey, `order:${waitingOrder.id}:new-overdue:v1`))).toHaveLength(1);
     expect((await database.query.orders.findFirst({ where: eq(orders.id, confirmed.id) }))?.status).toBe("PICKING");
     const jobs = await database.select().from(outboxJobs);
-    expect(jobs.some((job) => job.type === "EMAIL")).toBe(false);
+    expect(jobs).toHaveLength(0);
     const run = await database.query.auditEntries.findFirst({ where: eq(auditEntries.action, "automation.run_started") });
     expect(run).toMatchObject({ actor: "system", entityType: "automation_run", entityId: result.runId });
     expect(JSON.parse(run!.detailsJson)).toEqual({ trigger: "SCHEDULED", businessDate: "2099-08-13" });
