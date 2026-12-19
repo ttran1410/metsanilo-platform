@@ -10,6 +10,7 @@ import { suggestedFulfillmentDate } from "@/lib/calendar-date";
 import { CustomerFieldError, customerValidationCopy, focusFirstCustomerFieldError } from "./customer-form-validation";
 import { localizeServerFieldErrors, validateReservationFields, type ReservationField } from "./order-form-validation";
 import { CustomerAddressFields } from "@/app/customer-address-fields";
+import { ReservationDatePicker } from "./reservation-date-picker";
 
 export type PublicProduct = {
   id: string;
@@ -74,8 +75,7 @@ export function OrderForm({
     () => product?.dates.filter((item) => item.acceptsOrders && !item.soldOut && item.remainingMl >= (selectedPackage?.volumeMl ?? Infinity) * quantity) ?? [],
     [product, selectedPackage, quantity],
   );
-  const visibleOrderableDates = orderableDates.slice(0, 7);
-  const defaultDate = suggestedFulfillmentDate(visibleOrderableDates.map((item) => item.date), today) ?? "";
+  const defaultDate = suggestedFulfillmentDate(orderableDates.map((item) => item.date), today) ?? "";
   const selectedDate = date && orderableDates.some((item) => item.date === date) ? date : defaultDate;
   const selectedDateLabel = selectedDate ? formatStorefrontDate(selectedDate, locale) : (locale === "fi" ? "päivä valitsematta" : "date not selected");
 
@@ -281,7 +281,7 @@ export function OrderForm({
 
       <fieldset className="form-step">
         <legend><span>02</span> {t.method}</legend>
-        <div className={`field fulfillment-date-field${fieldErrors.fulfillmentDate ? " field-invalid" : ""}`} data-field="fulfillmentDate" aria-invalid={Boolean(fieldErrors.fulfillmentDate)} aria-describedby={fieldErrors.fulfillmentDate ? "fulfillmentDate-error" : undefined}><span>{t.date}</span><div className="date-chip-grid" role="radiogroup" aria-label={t.date}>{visibleOrderableDates.map((item) => { const label = formatStorefrontDate(item.date, locale, { weekday: "short", day: "numeric", month: "numeric" }); return <label className={`date-chip${selectedDate === item.date ? " selected" : ""}`} key={item.date}><input type="radio" name="fulfillmentDate" value={item.date} checked={selectedDate === item.date} onChange={() => setDate(item.date)} required aria-describedby={fieldErrors.fulfillmentDate ? "fulfillmentDate-error" : undefined} /><span>{label}</span></label>; })}</div>{orderableDates.length === 0 && <small className="availability-hint" aria-live="polite">{locale === "fi" ? "Valitulle määrälle ei ole riittävästi kapasiteettia. Pienennä määrää tai valitse toinen pakkaus." : "There is not enough capacity for this quantity. Reduce the quantity or choose another package."}</small>}<CustomerFieldError field="fulfillmentDate" error={fieldErrors.fulfillmentDate} /></div>
+        <div className={`field fulfillment-date-field${fieldErrors.fulfillmentDate ? " field-invalid" : ""}`} data-field="fulfillmentDate" aria-invalid={Boolean(fieldErrors.fulfillmentDate)} aria-describedby={fieldErrors.fulfillmentDate ? "fulfillmentDate-error" : undefined}><span>{t.date}</span><ReservationDatePicker key={`${productId}:${selectedPackage?.id ?? ""}:${quantity}`} locale={locale} label={t.date} dates={orderableDates.map((item) => item.date)} selectedDate={selectedDate} onSelect={setDate} errorId={fieldErrors.fulfillmentDate ? "fulfillmentDate-error" : undefined} />{orderableDates.length === 0 && <small className="availability-hint" aria-live="polite">{locale === "fi" ? "Valitulle määrälle ei ole riittävästi kapasiteettia. Pienennä määrää tai valitse toinen pakkaus." : "There is not enough capacity for this quantity. Reduce the quantity or choose another package."}</small>}<CustomerFieldError field="fulfillmentDate" error={fieldErrors.fulfillmentDate} /></div>
         <div className="choice-grid">
           <label className={`choice-card${method === "PICKUP" ? " selected" : ""}`}><input type="radio" checked={method === "PICKUP"} onChange={() => setMethod("PICKUP")} /> <span><strong>{t.pickup}</strong><small>{locale === "fi" ? "Nouda sovittuna päivänä Porista" : "Collect on the agreed date in Pori"}</small></span></label>
           <label className={`choice-card${method === "DELIVERY" ? " selected" : ""}`}><input type="radio" checked={method === "DELIVERY"} onChange={() => setMethod("DELIVERY")} /> <span><strong>{t.delivery}</strong><small>{locale === "fi" ? "Sovitaan toimituksesta" : "Delivery to be agreed"}</small></span></label>
