@@ -94,16 +94,22 @@ async function notify(database: Database, eventKey: string, category: string, ti
   await enqueue(database, eventKey, "NOTIFICATION", { category, title, body, orderId }, createdAt);
 }
 
-export async function runAutomation(database: Database, now = new Date()) {
+/** Who started an automation run. Transitions are always executed as `system`; a manual run also records its operator. */
+export type AutomationTrigger = { kind: "SCHEDULED" } | { kind: "MANUAL"; initiatedBy: string };
+
+export async function runAutomation(database: Database, now = new Date(), trigger: AutomationTrigger = { kind: "SCHEDULED" }) {
   const shopId = env().SHOP_ID;
   const shop = await database.query.shops.findFirst({ where: eq(shops.id, shopId) });
   if (!shop) throw new DomainError("NOT_FOUND", "Shop not found", 404);
   const date = todayInTimezone(shop.timezone, now);
   const hour = Number(new Intl.DateTimeFormat("en-GB", { timeZone: shop.timezone, hour: "2-digit", hour12: false }).format(now));
   const counts = { picking: 0, overdueReminders: 0, readyReminders: 0 };
+  const automationRun = { id: randomUUID(), trigger: trigger.kind, ...(trigger.kind === "MANUAL" ? { initiatedBy: trigger.initiatedBy } : {}) };
+  // Recorded before any work so a run that fails part-way still names who started it.
+  await database.insert(auditEntries).values({ id: randomUUID(), shopId, actor: trigger.kind === "MANUAL" ? trigger.initiatedBy : "system", action: "automation.run_started", entityType: "automation_run", entityId: automationRun.id, detailsJson: JSON.stringify({ trigger: trigger.kind, businessDate: date }), createdAt: nowIso() });
   if (hour >= 10) {
     const confirmed = await database.select().from(orders).where(and(eq(orders.shopId, shopId), eq(orders.fulfillmentDate, date), eq(orders.status, "CONFIRMED")));
-    for (const order of confirmed) { await transitionOrder(database, { orderId: order.id, status: "PICKING", expectedVersion: order.version, actor: "system" }); counts.picking += 1; }
+    for (const order of confirmed) { await transitionOrder(database, { orderId: order.id, status: "PICKING", expectedVersion: order.version, actor: "system", automationRun }); counts.picking += 1; }
   }
   const overdueAt = new Date(now.getTime() - 15 * 60 * 1000).toISOString();
   const overdue = await database.select().from(orders).where(and(eq(orders.shopId, shopId), eq(orders.status, "NEW"), lt(orders.createdAt, overdueAt)));
@@ -112,5 +118,5 @@ export async function runAutomation(database: Database, now = new Date()) {
     const picking = await database.select().from(orders).where(and(eq(orders.shopId, shopId), eq(orders.fulfillmentDate, date), eq(orders.status, "PICKING")));
     for (const order of picking) { await notify(database, `order:${order.id}:ready-review:v1`, "READY_REVIEW", "Ready review required", `Order ${order.publicReference} is still PICKING after the ready-review time.`, order.id); counts.readyReminders += 1; }
   }
-  return { date, hour, ...counts };
+  return { runId: automationRun.id, date, hour, ...counts };
 }

@@ -449,6 +449,8 @@ export async function transitionOrder(
     reason?: string;
     contactChannel?: "PHONE" | "SMS" | "EMAIL" | "OTHER";
     actor?: "manager" | "system";
+    /** Links a system transition to the automation run, and its initiating operator, that caused it. */
+    automationRun?: { id: string; trigger: "SCHEDULED" | "MANUAL"; initiatedBy?: string };
   },
 ) {
   const { SHOP_ID } = env();
@@ -536,7 +538,7 @@ export async function transitionOrder(
     await tx.insert(auditEntries).values({
       id: randomUUID(), shopId: SHOP_ID, actor, action: "order.status_changed",
       entityType: "order", entityId: current.id,
-      detailsJson: JSON.stringify({ from: current.status, to: input.status, reason, contactChannel }), createdAt: now,
+      detailsJson: JSON.stringify({ from: current.status, to: input.status, reason, contactChannel, ...(input.automationRun ? { automationRun: input.automationRun } : {}) }), createdAt: now,
     });
     return { ...current, status: input.status, statusReason: reason || null, contactedAt: input.status === "CONFIRMED" ? now : current.contactedAt, contactedBy: input.status === "CONFIRMED" ? actor : current.contactedBy, contactChannel: input.status === "CONFIRMED" ? contactChannel! : current.contactChannel, fulfillmentStartedAt: input.status === "PICKING" ? now : current.fulfillmentStartedAt, readyAt: input.status === "READY" ? now : current.readyAt, dispatchedAt: input.status === "OUT_FOR_DELIVERY" ? now : current.dispatchedAt, completedAt, pickupConfirmedAt: input.status === "PICKED_UP" ? now : current.pickupConfirmedAt, pickupConfirmedBy: input.status === "PICKED_UP" ? actor : current.pickupConfirmedBy, version: current.version + 1, updatedAt: now };
   });
