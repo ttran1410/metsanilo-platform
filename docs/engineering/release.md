@@ -96,7 +96,7 @@ The first line must read `Target: metsanilo-production-<org>.turso.io` (the host
 | `Database schema is current.` | No migration in this release | Go to step 6 |
 | `N migration(s) pending.` with `PENDING` rows | Migrations to apply | Go to step 5 |
 | `PROBLEM: … older than the newest applied migration` | A migration has an out-of-order timestamp; drizzle will skip it forever | Stop. Fix it in a PR (regenerate with a newer timestamp) |
-| `PROBLEM: … was edited after it was applied` | An applied SQL file changed | Stop. Restore the original file in a PR |
+| `PROBLEM: … was edited after it was applied` | An applied SQL file changed | Stop. Restore the original file in a PR; it must match its pin in `drizzle/migration-hashes.json` ([database migrations](database-migrations.md#rules)) |
 | `PROBLEM: … not in this checkout` | The database is ahead of `main` | Stop. Find which branch migrated production |
 | `Target: file:…` or an unexpected host | Wrong environment | Stop. Repeat step 3 in a new terminal |
 
