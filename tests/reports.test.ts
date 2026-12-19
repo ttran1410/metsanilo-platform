@@ -165,7 +165,7 @@ describe("capacity records", () => {
     expect(report.capacity.rows.slice(0, 3).map((row) => [row.date, row.productName])).toEqual([["2026-08-01", "Apple"], ["2026-08-01", "Test"], ["2026-08-02", "Apple"]]);
     expect(report.capacity.rows.at(-1)).toMatchObject({ date: "2026-08-31", productName: "Test" });
     expect(report.capacity.reservedMl).toBe(report.capacity.rows.reduce((sum, row) => sum + row.reservedMl, 0));
-    expect(reportCsv(report, "capacity").split("\n")).toHaveLength(62);
+    expect(reportCsv(report, "capacity").split("\n")).toHaveLength(63);
   });
 });
 
@@ -295,6 +295,21 @@ describe("sales report order outcomes", () => {
 
 
 describe("report CSV export", () => {
+  it("includes headers for empty sales exports", () => {
+    expect(reportCsv({ sales: { timeline: [] } } as never, "sales")).toBe('"Date","Orders","Volume (ml)","Sales (cents)","Delivery (cents)"');
+  });
+  it("neutralizes formula text while preserving negative numeric amounts", () => {
+    const report = { payments: { events: [{ recordedAt: "2026-08-01", orderReference: '=SUM(1,2)', kind: "REFUND", method: "CARD", amountCents: -1250 }] } } as never;
+    expect(reportCsv(report, "payments").split("\n")[1]).toBe('"2026-08-01","\'=SUM(1,2)","REFUND","CARD","-1250"');
+  });
+
+  it("exports empty report headers and escapes customer keys", () => {
+    expect(reportCsv({ capacity: { rows: [] } } as never, "capacity")).toBe('"Date","Product ID","Configured (ml)","Reserved (ml)","Remaining (ml)","Annotation"');
+    expect(reportCsv({ payments: { events: [] } } as never, "payments")).toBe('"Recorded at","Order reference","Kind","Method","Amount (cents)"');
+    expect(reportCsv({ customers: { groups: [] } } as never, "customers")).toBe('"Customer key","Orders","Volume (ml)","Sales (cents)"');
+    const report = { customers: { groups: [{ key: '  @key,"quoted"\nnext', orders: 1, litres: 1000, salesCents: 500 }] } } as never;
+    expect(reportCsv(report, "customers")).toBe('"Customer key","Orders","Volume (ml)","Sales (cents)"\n"\'  @key,""quoted""\nnext","1","1000","500"');
+  });
   it("quotes cells and keeps capacity annotations separate from litres", () => {
     const report = {
       meta: { from: "2026-08-01", to: "2026-08-07", groupBy: "day", currency: "EUR", timezone: "Europe/Helsinki", generatedAt: "2026-08-08T00:00:00.000Z", formulaVersion: "reporting-v1" },
@@ -303,7 +318,7 @@ describe("report CSV export", () => {
       payments: { recordedPaymentsCents: 0, refundsCents: 0, netCashCents: 0, paymentCount: 0, refundCount: 0, events: [] },
       customers: { fulfilledCustomers: 0, repeatCustomers: 0, repeatRatePercent: 0, unlinkedOrders: 0, groups: [] },
     } as never;
-    expect(reportCsv(report, "capacity")).toBe('"2026-08-01","berries","10000","5000","5000","manual sold-out"');
+    expect(reportCsv(report, "capacity")).toBe('"Date","Product ID","Configured (ml)","Reserved (ml)","Remaining (ml)","Annotation"\n"2026-08-01","berries","10000","5000","5000","manual sold-out"');
   });
 
   it("exports the filtered payment-event drill-down instead of an aggregate-only row", () => {
@@ -313,6 +328,6 @@ describe("report CSV export", () => {
       },
     } as never;
 
-    expect(reportCsv(report, "payments")).toBe('"2026-08-07T10:30:00.000Z","MN-1042","REFUND","CARD","1250"');
+    expect(reportCsv(report, "payments")).toBe('"Recorded at","Order reference","Kind","Method","Amount (cents)"\n"2026-08-07T10:30:00.000Z","MN-1042","REFUND","CARD","1250"');
   });
 });
