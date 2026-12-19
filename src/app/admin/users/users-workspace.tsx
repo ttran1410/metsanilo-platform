@@ -100,9 +100,11 @@ function UserWorkspaceContent({
   canManageUsers,
   canAssignPermissions,
   canResetPasswords,
+  canReadPermissions = true,
 }: {
   usersPage: UsersPage;
   onRefreshUsers: () => Promise<void>;
+  canReadPermissions?: boolean;
   actorRole?: Role;
   actorId?: string;
   canManageUsers: boolean;
@@ -601,7 +603,7 @@ function UserWorkspaceContent({
               </div>
             </div>
 
-            <div className="card p-4 md:p-5 flex flex-col gap-4">
+            {canReadPermissions && <div className="card p-4 md:p-5 flex flex-col gap-4">
               <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line pb-3">
                 <div>
                   <span className="eyebrow">Effective access</span>
@@ -707,7 +709,7 @@ function UserWorkspaceContent({
                   </details>;
                 })}
               </div>
-            </div>
+            </div>}
 
             {/* SESSIONS & AUDIT FEED SECTION */}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -810,6 +812,8 @@ function UserWorkspaceContent({
 export function UsersWorkspace(props: {
   usersPage: UsersPage;
   onRefreshUsers: () => Promise<void>;
+  /** The permission matrix needs `shop_permissions.read`; the page passes it, and it defaults on for stories and tests (#604 C9). */
+  canReadPermissions?: boolean;
   actorRole?: Role;
   actorId?: string;
   canManageUsers: boolean;

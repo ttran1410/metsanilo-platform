@@ -32,6 +32,7 @@ import { AdminEmptyState, AdminNotice } from "../presentation";
 import { AdminPagination } from "../ui/admin-pagination";
 import { AdminRowActionMenu, IconCopy, IconEye, IconLink } from "../ui/admin-row-action-menu";
 import { DiffInspectorDrawer } from "./diff-inspector-drawer";
+import { canOpenAdminHref, type AdminModuleAccess } from "../shared/admin-links";
 import { parseAuditUrlState, serializeAuditUrlState } from "./url-state";
 
 function ActionTypeIcon({ name }: { name: string }) {
@@ -67,6 +68,7 @@ export function MasterAuditWorkspace({
   initialData,
   canExportAudit = true,
   loadInitialFromApi = false,
+  moduleAccess = {},
 }: {
   initialData: {
     items: FormattedAuditItem[];
@@ -85,9 +87,13 @@ export function MasterAuditWorkspace({
   };
   canExportAudit?: boolean;
   loadInitialFromApi?: boolean;
+  /** Jump-to-entity links show only for modules the user can open (#604 C6). */
+  moduleAccess?: AdminModuleAccess;
 }) {
   const router = useRouter();
   const searchParams = useSearchParams();
+  const openableTarget = (item: FormattedAuditItem): FormattedAuditItem =>
+    !item.targetInfo?.href || canOpenAdminHref(item.targetInfo.href, moduleAccess) ? item : { ...item, targetInfo: { label: item.targetInfo.label } };
   const [data, setData] = useState(initialData);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -517,7 +523,7 @@ export function MasterAuditWorkspace({
             {data.items.map((item) => {
               const actorType = item.actorInfo?.type ?? "STAFF";
               const targetLabel = item.targetInfo?.label ?? `${item.entityType}: ${item.entityId.slice(0, 8)}`;
-              const targetHref = item.targetInfo?.href;
+              const targetHref = openableTarget(item).targetInfo?.href;
 
               return (
                 <tr
@@ -671,7 +677,7 @@ export function MasterAuditWorkspace({
       {/* EVENT INSPECTOR SIDE DRAWER */}
       {selectedItem && (
         <DiffInspectorDrawer
-          item={selectedItem}
+          item={openableTarget(selectedItem)}
           onClose={() => setSelectedAuditId(null)}
         />
       )}

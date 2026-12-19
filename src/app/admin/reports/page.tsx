@@ -1,5 +1,5 @@
 import { AdminRouteFrame } from "../route-frame";
-import { adminContext, hasAdminPermission } from "../portal-auth";
+import { adminContext, adminModuleAccess, hasAdminPermission } from "../portal-auth";
 import { ReportsWorkspace } from "./reports-workspace";
 
 export default async function ReportsPage() {
@@ -10,5 +10,5 @@ export default async function ReportsPage() {
     payments: await hasAdminPermission("reports.payments.read"),
     customers: await hasAdminPermission("reports.customers.read"),
   };
-  return <AdminRouteFrame><ReportsWorkspace permissions={permissions} /></AdminRouteFrame>;
+  return <AdminRouteFrame><ReportsWorkspace permissions={permissions} moduleAccess={await adminModuleAccess()} /></AdminRouteFrame>;
 }

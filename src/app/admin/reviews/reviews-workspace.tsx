@@ -68,6 +68,8 @@ export function ReviewsWorkspace({
   canModerate,
   canFeature,
   canLinkIdentity = false,
+  canReadVisibility = false,
+  canOpenSettings = false,
 }: {
   initial: Review[];
   loadInitialFromApi?: boolean;
@@ -76,6 +78,9 @@ export function ReviewsWorkspace({
   canFeature: boolean;
   /** Linking searches orders and customers, so it needs `orders.read` and `customers.read` as well as `reviews.moderate` (#604 B8). */
   canLinkIdentity?: boolean;
+  /** The storefront visibility state needs `reviews.visibility`; its Settings link needs `settings.read` (#604 C7). */
+  canReadVisibility?: boolean;
+  canOpenSettings?: boolean;
 }) {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -157,11 +162,12 @@ export function ReviewsWorkspace({
   useEffect(() => {
     void getAdminOrderSources().then((sources) => { if (sources) setSources(sources); });
 
+    if (!canReadVisibility) return;
     fetch("/api/admin/reviews/visibility")
       .then((r) => (r.ok ? r.json() : null))
       .then((body) => setMasterVisible(readReviewsVisibility(body)))
       .catch(() => {});
-  }, []);
+  }, [canReadVisibility]);
 
   /**
    * Sends one review mutation and never throws: it returns the response data, or null after
@@ -278,7 +284,7 @@ export function ReviewsWorkspace({
           {masterVisible !== null && <div className="reviews-storefront-state">
             {masterVisible ? <Eye aria-hidden="true" /> : <EyeOff aria-hidden="true" />}
             <span>{masterVisible ? "Reviews visible" : "Reviews hidden"}</span>
-            <Link href="/admin/settings" className="text-primary hover:underline">Settings</Link>
+            {canOpenSettings && <Link href="/admin/settings" className="text-primary hover:underline">Settings</Link>}
           </div>}
           {canCreate && <button type="button" className="btn btn-secondary" onClick={() => setShowManualModal(true)}><Plus aria-hidden="true" />Import review</button>}
         </div>

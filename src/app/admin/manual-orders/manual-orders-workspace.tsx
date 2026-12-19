@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { AdminNotice, AdminPageHeader } from "../presentation";
 import { normalizeEmail, normalizeMobile } from "@/domain/order-input";
 import { CustomerAddressFields } from "@/app/customer-address-fields";
@@ -20,14 +20,15 @@ type Product = {
   packages: Array<{ id: string; labelFi: string; volumeMl: number; priceCents: number }>;
 };
 
-export function ManualOrdersWorkspace({ products: initialProducts, loadInitialFromApi = false, canSaveProfile = false }: { products: Product[]; loadInitialFromApi?: boolean; canSaveProfile?: boolean }) {
+export function ManualOrdersWorkspace({ products: initialProducts, loadInitialFromApi = false, canSaveProfile = false, canReadOrders = false }: { products: Product[]; loadInitialFromApi?: boolean; canSaveProfile?: boolean; /** Without `orders.read` the form stays here after saving instead of opening Orders (#604 C8). */ canReadOrders?: boolean }) {
   const router = useRouter();
+  const created = useSearchParams().get("created");
   const lastSubmission = useRef<{ payload: string; key: string } | null>(null);
   const [products, setProducts] = useState(initialProducts);
   const [productsError, setProductsError] = useState("");
   const [productsAttempt, setProductsAttempt] = useState(0);
   const [historical, setHistorical] = useState(false);
-  const [message, setMessage] = useState("");
+  const [message, setMessage] = useState(created ? `Manual order ${created} saved.` : "");
   const [mobileError, setMobileError] = useState("");
   const [productId, setProductId] = useState(products[0]?.product.id ?? "");
   const [packageId, setPackageId] = useState(products[0]?.packages[0]?.id ?? "");
@@ -205,6 +206,11 @@ export function ManualOrdersWorkspace({ products: initialProducts, loadInitialFr
       return setMessage(`${body.message ?? body.code ?? "Request failed"}${fieldDetails}`);
     }
     const createdId = body.data?.id ?? body.data?.order?.id;
+    if (!canReadOrders) {
+      // The page keys this form by `created`, so it starts empty with a notice naming the saved order.
+      router.push(`/admin/manual-orders?created=${encodeURIComponent(body.data?.publicReference ?? body.data?.order?.publicReference ?? createdId ?? "")}`);
+      return;
+    }
     if (createdId && body.data?.customerId === null) {
       router.push(`/admin/orders/${encodeURIComponent(createdId)}`);
       return;
@@ -218,11 +224,11 @@ export function ManualOrdersWorkspace({ products: initialProducts, loadInitialFr
         eyebrow="ORDER INTAKE"
         title={historical ? "Record historical order" : "Create manual order"}
         description="Create a manual customer order or record a completed historical order."
-        actions={
+        actions={canReadOrders ? (
           <Link className="btn btn-secondary" href="/admin/orders">
             ← Back to orders
           </Link>
-        }
+        ) : undefined}
       />
 
       {productsError && (

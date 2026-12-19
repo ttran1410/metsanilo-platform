@@ -30,6 +30,7 @@ export default async function OrdersPage({ searchParams }: { searchParams?: Prom
         canUpdate={await hasAdminPermission("orders.update")}
         canDelete={await hasAdminPermission("orders.delete")}
         canArchive={await hasAdminPermission("orders.archive")}
+        canReadCustomers={await hasAdminPermission("customers.read")}
       />
     </AdminRouteFrame>
   );
