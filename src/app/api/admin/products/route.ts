@@ -2,7 +2,7 @@ import { z } from "zod";
 import { createAdminProduct, getAdminProducts, listAdminProducts, moveAdminProduct } from "@/domain/admin-products-actions";
 import { DomainError } from "@/domain/errors";
 import { hasListQuery, parseAdminListQuery } from "@/lib/admin-list-query";
-import { executeAdminRoute, parseJson } from "../module";
+import { assertAdminPermission, executeAdminRoute, parseJson } from "../module";
 
 export const runtime = "nodejs";
 const product = z.object({
@@ -37,6 +37,8 @@ export async function POST(request: Request) {
       if (!parsed.success) throw new DomainError("VALIDATION_ERROR", "Invalid product command", 422);
       return parsed.data;
     },
+    // The one-step create also sets package prices, so it needs package write too (#604 B7).
+    authorize: async (_input, { context }) => assertAdminPermission(context, "catalog.package.write"),
     run: async (input, { database, context }) => createAdminProduct(database, { actor: context.actor, shop: { id: context.shop.shopId } }, input),
   });
 }

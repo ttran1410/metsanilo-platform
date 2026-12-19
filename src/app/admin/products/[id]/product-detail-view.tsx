@@ -33,14 +33,16 @@ export function ProductDetailView({
   availabilityRows,
   productId,
   loadInitialFromApi = false,
-  canEdit,
+  canEditProduct,
+  canEditPackages,
   canMedia,
 }: {
   initial?: Product & { impact?: { activeOrders: number; availabilityRows: number } };
   availabilityRows?: AvailabilityRow[];
   productId?: string;
   loadInitialFromApi?: boolean;
-  canEdit: boolean;
+  canEditProduct: boolean;
+  canEditPackages: boolean;
   canMedia: boolean;
 }) {
   const [product, setProduct] = useState<Product>(initial as Product);
@@ -237,7 +239,7 @@ export function ProductDetailView({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            {canEdit && (
+            {canEditProduct && (
               <Link className="btn text-xs py-1.5 px-3" href={`/admin/products/${product.product.id}/edit`}>
                 Edit product ✏️
               </Link>
@@ -275,7 +277,7 @@ export function ProductDetailView({
                 <p className="text-xs muted">Default package is pre-selected on customer reservation forms.</p>
               </div>
 
-              {canEdit && (
+              {canEditPackages && (
                 <button
                   type="button"
                   className="btn text-xs py-1.5 px-3"
@@ -317,7 +319,7 @@ export function ProductDetailView({
                             </span>
                           ) : (
                             item.active &&
-                            canEdit && (
+                            canEditPackages && (
                               <button
                                 type="button"
                                 className="text-[11px] font-semibold text-primary hover:underline"
@@ -351,7 +353,7 @@ export function ProductDetailView({
                     </div>
 
                     {/* Action Controls */}
-                    {canEdit && (
+                    {canEditPackages && (
                       <div className="flex items-center justify-between border-t border-line/60 pt-2.5 mt-1 text-xs">
                         <button
                           type="button"

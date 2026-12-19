@@ -6,7 +6,7 @@ import { AdminEmptyState, AdminNotice, AdminPageHeader } from "../presentation";
 const initial = [{ id: "story-review", displayName: "Aino Korhonen", contact: "aino@example.com", rating: 5, originalText: "Fresh berries and a smooth pickup experience.", displayText: null, source: "PUBLIC_FORM" as const, status: "PENDING" as const, publicationAcknowledgement: true, acknowledgementSource: "PUBLIC_FORM", acknowledgedAt: "2026-08-20T10:00:00.000Z", verifiedBuyer: true, verificationType: "DIGITAL_ORDER" as const, featured: false, featuredUntil: null, moderationReason: null, rejectionReason: null, sellerReplyText: null, sellerRepliedAt: null, orderId: "story-order", createdAt: "2026-08-20T10:00:00.000Z" }];
 
 function ReviewsStory({ canCreate = true, canModerate = true, canFeature = true, hasConsent = true }: { canCreate?: boolean; canModerate?: boolean; canFeature?: boolean; hasConsent?: boolean }) {
-  return <ReviewsWorkspace initial={initial.map((review) => ({ ...review, publicationAcknowledgement: hasConsent }))} canCreate={canCreate} canModerate={canModerate} canFeature={canFeature} />;
+  return <ReviewsWorkspace initial={initial.map((review) => ({ ...review, publicationAcknowledgement: hasConsent }))} canCreate={canCreate} canModerate={canModerate} canFeature={canFeature} canLinkIdentity={canModerate} />;
 }
 
 const meta = { title: "Admin / Reviews", component: ReviewsStory, parameters: { layout: "fullscreen" }, argTypes: { canCreate: { control: "boolean" }, canModerate: { control: "boolean" }, canFeature: { control: "boolean" }, hasConsent: { control: "boolean" } } } satisfies Meta<typeof ReviewsStory>;
