@@ -1,3 +1,4 @@
+import { normalizeMobile } from "@/domain/order-input";
 import type { Locale } from "@/lib/format";
 import { customerValidationCopy } from "./customer-form-validation";
 
@@ -38,10 +39,14 @@ const messages = {
   },
 } satisfies Record<Locale, Record<string, string>>;
 
+// Same normalizer as the server (order intake), so the form accepts exactly what the API stores.
 function validMobile(value: string) {
-  const compact = value.replace(/[\s()-]/g, "");
-  const normalized = compact.startsWith("0") ? `+358${compact.slice(1)}` : compact;
-  return /^\+[1-9]\d{6,14}$/.test(normalized);
+  try {
+    normalizeMobile(value);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 function validEmail(value: string) {

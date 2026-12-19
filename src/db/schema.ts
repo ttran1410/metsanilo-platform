@@ -526,10 +526,9 @@ export const notifications = sqliteTable(
     title: text("title").notNull(),
     body: text("body").notNull(),
     orderId: text("order_id"),
-    readAt: text("read_at"),
     createdAt: text("created_at").notNull(),
   },
-  (table) => [uniqueIndex("notifications_shop_event_unique").on(table.shopId, table.eventKey), index("notifications_shop_read_idx").on(table.shopId, table.readAt, table.createdAt)],
+  (table) => [uniqueIndex("notifications_shop_event_unique").on(table.shopId, table.eventKey)],
 );
 
 export const notificationReads = sqliteTable(
