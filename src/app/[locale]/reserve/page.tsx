@@ -6,6 +6,7 @@ import { getPublicCatalog } from "@/domain/availability";
 import { isLocale, type Locale } from "@/lib/format";
 import { copy } from "@/lib/i18n";
 import { OrderForm, type PublicProduct } from "../order-form";
+import { resolveReserveSelection } from "./reserve-selection";
 import { LocaleDocument } from "../locale-document";
 import { MobileNav } from "../mobile-nav";
 import { getReviewRollup, listFeaturedReviews } from "@/domain/reviews";
@@ -89,47 +90,7 @@ export default async function ReservePage({
   const theme = isStorefrontThemeKey(query["theme-preview"])
     ? query["theme-preview"]
     : resolveStorefrontTheme(data.shop.storefrontTheme);
-  const requestedProduct = query.product
-    ? products.find((item) => item.id === query.product)
-    : undefined;
-  const productAvailable = (product: PublicProduct) =>
-    product.packages.some((pkg) =>
-      product.dates.some(
-        (date) =>
-          date.acceptsOrders &&
-          !date.soldOut &&
-          date.remainingMl >= pkg.volumeMl,
-      ),
-    );
-  const selectedProduct =
-    requestedProduct && productAvailable(requestedProduct)
-      ? requestedProduct
-      : undefined;
-  const requestedPackage =
-    selectedProduct && query.package
-      ? selectedProduct.packages.find((item) => item.id === query.package)
-      : undefined;
-  const packageAvailable =
-    requestedPackage &&
-    selectedProduct?.dates.some(
-      (date) =>
-        date.acceptsOrders &&
-        !date.soldOut &&
-        date.remainingMl >= requestedPackage.volumeMl,
-    );
-  const initialProductId =
-    query.product === undefined ? undefined : (selectedProduct?.id ?? "");
-  const initialPackageId = packageAvailable ? requestedPackage?.id : undefined;
-  const notice =
-    requestedProduct && !productAvailable(requestedProduct)
-      ? "sold-out"
-      : query.product && !requestedProduct
-        ? "invalid-selection"
-        : query.package && !query.product
-          ? "invalid-selection"
-          : requestedPackage && !packageAvailable
-            ? "sold-out"
-            : query.notice;
+  const { initialProductId, initialPackageId, notice } = resolveReserveSelection(products, query);
   const noticeText =
     notice === "sold-out"
       ? locale === "fi"
@@ -139,7 +100,11 @@ export default async function ReservePage({
         ? locale === "fi"
           ? "Valintaa ei löytynyt. Valitse tuote alla."
           : "We couldn't find that selection. Please choose a product below."
-        : "";
+        : notice === "invalid-package"
+          ? locale === "fi"
+            ? "Pyydettyä pakkausta ei löytynyt tälle tuotteelle. Tarkista alla valittu pakkaus ennen varaamista."
+            : "We couldn't find the requested package for this product. Please check the package selected below before reserving."
+          : "";
   const publishedReviews = data.shop.reviewsVisible
      ? await listFeaturedReviews(db(), 3, locale)
     : [];
