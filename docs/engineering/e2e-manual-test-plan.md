@@ -26,7 +26,7 @@ Create test data through the admin UI or API and name it by the convention in [E
 
 | Actor | Role | Notes |
 |---|---|---|
-| Admin | `ADMIN` | Local bootstrap admin from the local environment file |
+| Admin | `ADMIN` | Bootstrap admin created by `npm run db:seed` from `BOOTSTRAP_ADMIN_*` |
 | Manager | `MANAGER` | Created through Users & Permissions |
 | Staff | `STAFF` | Has `availability.sold_out`; lacks capacity planning (`availability.write`), review moderation, refunds, archive, delete, export, `delivery.override`, consent write, identity resolve ([access control](../product/access-control.md)) |
 | Content creator | `CONTENT_CREATOR` | Reviews and content only; no dashboard or orders |
@@ -313,7 +313,7 @@ Record each run with date, branch, and environment. Use the case IDs above.
 
 ### 2026-12-20 · `main` at `af18db5` · local, throwaway database
 
-`npm run verify:release -- origin/main` passed on a clean worktree: typecheck, lint, 1361 tests in 139 files, production build, all 51 migrations on a fresh database, and every migration hash pin. The flows below ran against `next dev` on a freshly migrated and seeded database: API cases from a script that signs in each role through Better Auth, browser cases with `playwright-cli`.
+`npm run verify:release -- origin/main` passed on a clean worktree: typecheck, lint, 1361 tests in 139 files, production build, all 51 migrations on a fresh database, and every migration hash pin. The flows below ran against `next dev` on a freshly migrated and seeded database: API cases from a script that signs in each role through Better Auth, browser cases with `playwright-cli`. Roles ran one after another (no parallel workers); data used a plain `QA` prefix without a run ID, and Staff was granted `orders.refund` for OP-08.
 
 | Case | Result | Notes |
 |---|---|---|
