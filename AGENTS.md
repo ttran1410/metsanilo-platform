@@ -37,6 +37,8 @@ Every doc's frontmatter lists the `code:` paths it describes; `grep -rl "src/dom
 | `src/proxy.ts` | Locale headers and an early session gate (not authorization) |
 | `scripts/` | Operator scripts (migrate, status, preflight, seed, verify) |
 | `tests/` | Vitest suites |
+| `.agents/` | Shared AI workflows (`skills/`) and role briefs (`agents/`) for every tool |
+| `.claude/`, `.gemini/` | Tool-only settings, plus symlinks into `.agents/` for Claude Code |
 
 Dependencies point one way: `src/app` → `src/domain` + `src/lib` → `src/db`. No business rules in pages, route handlers, or client components; no React in `src/domain`.
 
@@ -96,9 +98,9 @@ The `CLAUDE.md` files next to them contain only `@AGENTS.md`: Claude Code reads 
 
 ## Working on an issue
 
-Every tool follows the same phases. The full steps are in [.claude/skills/develop/SKILL.md](.claude/skills/develop/SKILL.md); in Claude Code, run `/develop <issue>`.
+Every tool follows the same phases. The full steps are in [.agents/skills/develop/SKILL.md](.agents/skills/develop/SKILL.md); in Claude Code, run `/develop <issue>`.
 
-| Phase | What happens | Role (brief in `.claude/agents/`) | Owner gate |
+| Phase | What happens | Role (brief in `.agents/agents/`) | Owner gate |
 |---|---|---|---|
 | 1. Intake | Read the issue, or draft one; create the branch `<feature\|bugfix\|chore>/<issue>-<slug>` from an up-to-date `main`; classify the task | `triage` | Agree the issue |
 | 2. Explore | Trace the call path, a similar feature, and the tests; read the key files | `explorer` ×2-3 | — |
@@ -109,11 +111,13 @@ Every tool follows the same phases. The full steps are in [.claude/skills/develo
 | 7. Docs | Update every doc whose `code:` paths changed | `docs-keeper` | — |
 | 8. PR | Title `<type>(<area>): <summary>`, template filled, `Closes #N`; never merge | main agent | Merge |
 
-Other workflows: production release ([.claude/skills/release/SKILL.md](.claude/skills/release/SKILL.md), roles `release-manager` then `ops-monitor`), schema changes ([.claude/skills/add-migration/SKILL.md](.claude/skills/add-migration/SKILL.md)), and retrospectives ([.claude/skills/retro/SKILL.md](.claude/skills/retro/SKILL.md), role `process-coach`).
+Other workflows: production release ([.agents/skills/release/SKILL.md](.agents/skills/release/SKILL.md), roles `release-manager` then `ops-monitor`), schema changes ([.agents/skills/add-migration/SKILL.md](.agents/skills/add-migration/SKILL.md)), and retrospectives ([.agents/skills/retro/SKILL.md](.agents/skills/retro/SKILL.md), role `process-coach`).
+
+**Where shared AI files live.** Anything every tool can use is in `.agents/`: workflows in `.agents/skills/<name>/SKILL.md` (the open Agent Skills format; Codex reads this folder natively) and role briefs in `.agents/agents/<role>.md`. A tool-specific folder holds only what works in that tool alone: `.claude/settings.json` (Claude Code permissions), `.gemini/settings.json` (makes Gemini read `AGENTS.md`), and the symlinks in `.claude/skills/` and `.claude/agents/`, because Claude Code looks only there. Add or edit files in `.agents/`, never through the symlinks.
 
 **How to run a role in any tool.** Each role brief is a Markdown file with frontmatter (`name`, `description`) and instructions. Only the main agent edits files; every role is read-only.
 
-- Tool with subagents (Claude Code reads `.claude/agents/` directly; Gemini CLI and Codex can run a subagent with the brief as its instructions): start one subagent per role, several in parallel when the phase says ×2-3, each with a different focus, and read the key files they return yourself.
+- Tool with subagents (Claude Code loads the briefs through `.claude/agents/`; Gemini CLI and Codex can run a subagent with the brief as its instructions): start one subagent per role, several in parallel when the phase says ×2-3, each with a different focus, and read the key files they return yourself.
 - Tool without subagents: do the role yourself, in order, without editing files during that role, and write its output in the format the brief asks for before moving on.
 
 State assumptions; if product policy is unclear or instructions conflict, stop and ask. Never weaken a test to pass. Squash merge only, by the owner.

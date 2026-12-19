@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, lstatSync, readdirSync, readFileSync, readlinkSync, statSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -73,6 +73,18 @@ function checkLinks(rootDir: string, path: string, content: string, issues: Poli
   }
 }
 
+function sharedAgentFiles(rootDir: string): Array<{ folder: string; entry: string; name: string }> {
+  const files: Array<{ folder: string; entry: string; name: string }> = [];
+  for (const [folder, suffix] of [[".agents/agents", ".md"], [".agents/skills", ""]] as const) {
+    if (!existsSync(join(rootDir, folder))) continue;
+    for (const entry of readdirSync(join(rootDir, folder))) {
+      if (entry.startsWith(".") || (suffix ? !entry.endsWith(suffix) : !statSync(join(rootDir, folder, entry)).isDirectory())) continue;
+      files.push({ folder, entry, name: suffix ? entry.slice(0, -suffix.length) : entry });
+    }
+  }
+  return files;
+}
+
 export function collectPolicyIssues(rootDir = dirname(dirname(fileURLToPath(import.meta.url)))): PolicyIssue[] {
   const issues: PolicyIssue[] = [];
 
@@ -99,14 +111,33 @@ export function collectPolicyIssues(rootDir = dirname(dirname(fileURLToPath(impo
       }
     }
     // Tools other than Claude Code learn the agent team only from AGENTS.md, so every role and workflow must be named there.
-    for (const [folder, suffix] of [[".claude/agents", ".md"], [".claude/skills", ""]] as const) {
-      if (!existsSync(join(rootDir, folder))) continue;
-      for (const entry of readdirSync(join(rootDir, folder))) {
-        if (entry.startsWith(".") || (suffix ? !entry.endsWith(suffix) : !statSync(join(rootDir, folder, entry)).isDirectory())) continue;
-        const name = suffix ? entry.slice(0, -suffix.length) : entry;
-        if (!content.includes(`\`${name}\``) && !content.includes(`${folder}/${name}/`)) {
-          issues.push({ level: "error", message: `${canonical} must name ${folder}/${entry} in Working on an issue` });
-        }
+    for (const { folder, name } of sharedAgentFiles(rootDir)) {
+      if (!content.includes(`\`${name}\``) && !content.includes(`${folder}/${name}/`)) {
+        issues.push({ level: "error", message: `${canonical} must name ${folder}/${name} in Working on an issue` });
+      }
+    }
+  }
+
+  // Shared AI files live in .agents/; Claude Code only looks in .claude/, so each one needs a symlink there and nothing else.
+  for (const { folder, entry } of sharedAgentFiles(rootDir)) {
+    const claudePath = join(rootDir, folder.replace(".agents/", ".claude/"), entry);
+    const expected = `../../${folder}/${entry}`;
+    let target: string | null = null;
+    try {
+      target = lstatSync(claudePath).isSymbolicLink() ? readlinkSync(claudePath) : null;
+    } catch {
+      target = null;
+    }
+    if (target !== expected) {
+      issues.push({ level: "error", message: `${folder.replace(".agents/", ".claude/")}/${entry} must be a symlink to ${expected}` });
+    }
+  }
+  for (const claudeFolder of [".claude/agents", ".claude/skills"]) {
+    if (!existsSync(join(rootDir, claudeFolder))) continue;
+    for (const entry of readdirSync(join(rootDir, claudeFolder))) {
+      if (entry.startsWith(".")) continue;
+      if (!lstatSync(join(rootDir, claudeFolder, entry)).isSymbolicLink()) {
+        issues.push({ level: "error", message: `${claudeFolder}/${entry} must live in ${claudeFolder.replace(".claude/", ".agents/")} with a symlink here` });
       }
     }
   }

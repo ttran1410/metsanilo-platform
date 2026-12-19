@@ -5,8 +5,8 @@ code:
   - .github/workflows/verify.yml
   - .github/pull_request_template.md
   - .githooks/pre-push
-  - .claude/agents
-  - .claude/skills
+  - .agents/agents
+  - .agents/skills
   - scripts/verify-local.mjs
 last_verified: 2026-12-19
 ---
@@ -83,7 +83,7 @@ Built on the pattern of Anthropic's `feature-dev` plugin, adapted to this reposi
 - **Fixed owner gates** (see Human gates): answer clarifying questions, choose the design, approve building, decide on review findings, merge, release.
 - **Workers on a cheaper model.** Explorers, architects, reviewers, triage, docs keeper, and ops monitor run on Sonnet; the release manager and process coach use the session's model.
 
-| Phase | Agent (`.claude/agents/`) | Launched by | Focuses | Output |
+| Phase | Agent (`.agents/agents/`) | Launched by | Focuses | Output |
 |---|---|---|---|---|
 | Intake | `triage` | `/develop` phase 1, or on request | — | Issue draft or existing duplicate |
 | Explore | `explorer` ×2-3 | `/develop` phase 2 | call path, similar feature, tests/UI/docs | Call path, patterns, constraints, key files |

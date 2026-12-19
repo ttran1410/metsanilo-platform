@@ -16,3 +16,4 @@ skills-lock.json
 !/public/uploads/products/.gitkeep
 !/public/uploads/pages/
 !/public/uploads/pages/.gitkeep
+.DS_Store
