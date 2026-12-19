@@ -69,7 +69,8 @@ function normalizedIdentity(input: Pick<CustomerIdentityInput, "mobile" | "email
   return { mobile, email, facebookProfile };
 }
 
-function stableFacebookId(profile: string | null) {
+/** The numeric account ID in a facebook.com profile URL; every other Facebook value is weak. */
+export function stableFacebookId(profile: string | null) {
   if (!profile) return null;
   try {
     const url = new URL(profile.includes("://") ? profile : `https://${profile}`);
