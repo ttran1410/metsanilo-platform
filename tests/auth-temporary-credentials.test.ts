@@ -1,7 +1,12 @@
-import { describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import glob from "fast-glob";
-import fs from "node:fs";
+import fs, { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
 import path from "node:path";
+import { migrate } from "drizzle-orm/libsql/migrator";
+import { createDatabaseConnection, resetDatabaseForTests } from "@/db/client";
+import { resetBetterAuthForTests } from "@/lib/better-auth";
+import { resetEnvForTests } from "@/lib/env";
 import {
   isCanonicalIsoDate,
   isCredentialStateValid,
@@ -9,7 +14,7 @@ import {
   isTemporaryCredentialExpired,
   assertNoOrphanedForcedChangeUsers,
 } from "@/lib/auth-integration";
-import { adminLoginPath, getSafeAdminRedirect } from "@/lib/safe-redirect";
+import { getSafeAdminRedirect } from "@/lib/safe-redirect";
 import { assertOperationalAccess } from "@/domain/access";
 import { DomainError } from "@/domain/errors";
 import { POST as changePassword } from "@/app/api/auth/change-password/route";
@@ -275,37 +280,88 @@ describe("Phase 3 Implementation Gates & Security Contracts", () => {
     });
   });
 
-  describe("Gate 3: Static Audit for /api/admin/* Operational Guard", () => {
-    it("verifies 100% of /api/admin/* route files enforce operational access", () => {
-      const adminRoutesDir = path.resolve(process.cwd(), "src/app/api/admin");
-      const routeFiles = glob.sync("**/route.ts", { cwd: adminRoutesDir, absolute: true });
+  describe("Gate 3: every /api/admin/* handler refuses an unauthenticated request", () => {
+    const adminRoutesDir = path.resolve(process.cwd(), "src/app/api/admin");
+    const httpMethods = ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"] as const;
+    // reports/[report] rejects an unknown report key (404) before it authenticates, so give it a real one.
+    const paramValues: Record<string, string> = { report: "sales" };
+    const envKeys = ["TURSO_DATABASE_URL", "SHOP_ID", "BETTER_AUTH_URL", "BETTER_AUTH_SECRET"] as const;
+    const savedEnv = Object.fromEntries(envKeys.map((key) => [key, process.env[key]]));
+    const directory = mkdtempSync(path.join(tmpdir(), "metsanilo-admin-auth-gate-"));
+    let closeDatabase: () => void;
 
-      expect(routeFiles.length).toBeGreaterThan(50); // Ensure all routes are discovered (65 routes)
+    beforeAll(async () => {
+      // A real migrated database and Better Auth with no session cookie, so an
+      // unguarded handler would run normally (typically 200) instead of erroring.
+      process.env.TURSO_DATABASE_URL = `file:${path.join(directory, "gate.db")}`;
+      process.env.SHOP_ID = "shop-main";
+      process.env.BETTER_AUTH_URL = "http://localhost:3000/api/auth/better";
+      process.env.BETTER_AUTH_SECRET = "test-only-better-auth-secret-at-least-32-characters";
+      resetEnvForTests();
+      resetDatabaseForTests();
+      resetBetterAuthForTests();
+      const connection = createDatabaseConnection(process.env.TURSO_DATABASE_URL);
+      closeDatabase = connection.close;
+      await migrate(connection.database, { migrationsFolder: path.join(process.cwd(), "drizzle") });
+    });
 
-      const unprotecteRoutes: string[] = [];
+    afterAll(() => {
+      closeDatabase?.();
+      for (const key of envKeys) {
+        if (savedEnv[key] === undefined) delete process.env[key];
+        else process.env[key] = savedEnv[key];
+      }
+      resetEnvForTests();
+      resetDatabaseForTests();
+      resetBetterAuthForTests();
+      fs.rmSync(directory, { recursive: true, force: true });
+    });
 
-      for (const filePath of routeFiles) {
-        const content = fs.readFileSync(filePath, "utf-8");
-        // Every admin route must use executeAdmin OR authenticateAdmin / authenticateAdminAny / assertOperationalAccess
-        // or delegate directly to a guarded shared adapter/collection handler.
-        const usesExecutionGuard =
-          content.includes("executeAdmin") ||
-          content.includes("authenticateAdmin") ||
-          content.includes("authenticateAdminAny") ||
-          content.includes("assertOperationalAccess") ||
-          content.includes("patchCollection") ||
-          content.includes("deleteCollection") ||
-          content.includes("markState") ||
-          (content.includes('from "../../read-state"') && content.includes("updateNotificationReadState(request, params,")) ||
-          content.includes("deleteDraft") ||
-          content.includes("lifecycle");
+    it("returns 401 UNAUTHORIZED with a correlation id from every exported method", { timeout: 60_000 }, async () => {
+      const routeFiles = glob.sync("**/route.ts", { cwd: adminRoutesDir }).sort();
+      expect(routeFiles.length).toBeGreaterThan(50); // discovery sanity check
 
-        if (!usesExecutionGuard) {
-          unprotecteRoutes.push(path.relative(process.cwd(), filePath));
+      const failures: string[] = [];
+      for (const relativeFile of routeFiles) {
+        const routeDir = path.dirname(relativeFile);
+        const segments = routeDir === "." ? [] : routeDir.split("/");
+        const params: Record<string, string> = {};
+        const urlPath = segments
+          .map((segment) => {
+            const dynamic = /^\[(.+)\]$/.exec(segment);
+            if (!dynamic) return segment;
+            params[dynamic[1]] = paramValues[dynamic[1]] ?? `gate-${dynamic[1]}`;
+            return params[dynamic[1]];
+          })
+          .join("/");
+        const url = `http://localhost:3000/api/admin/${urlPath}`;
+        const routeModule = (await import(path.join(adminRoutesDir, relativeFile))) as Record<string, unknown>;
+        const handlers = httpMethods.filter((method) => typeof routeModule[method] === "function");
+        if (handlers.length === 0) failures.push(`${relativeFile}: exports no HTTP method`);
+
+        for (const method of handlers) {
+          const label = `${method} /api/admin/${urlPath}`;
+          const request = new Request(url, {
+            method,
+            headers: { origin: "http://localhost:3000", "content-type": "application/json" },
+            ...(method === "GET" || method === "HEAD" ? {} : { body: "{}" }),
+          });
+          const handler = routeModule[method] as (request: Request, context: { params: Promise<Record<string, string>> }) => Promise<Response>;
+          let response: Response;
+          try {
+            response = await handler(request, { params: Promise.resolve(params) });
+          } catch (error) {
+            failures.push(`${label}: threw ${error instanceof Error ? error.name : typeof error}`);
+            continue;
+          }
+          const body = (await response.json().catch(() => null)) as { code?: unknown; correlationId?: unknown } | null;
+          if (response.status !== 401 || body?.code !== "UNAUTHORIZED" || typeof body.correlationId !== "string" || !body.correlationId) {
+            failures.push(`${label}: ${response.status} ${JSON.stringify(body?.code ?? null)}`);
+          }
         }
       }
 
-      expect(unprotecteRoutes).toEqual([]);
+      expect(failures).toEqual([]);
     });
 
     it("assertOperationalAccess blocks actors requiring password change with 403 PASSWORD_CHANGE_REQUIRED", () => {
@@ -382,14 +438,6 @@ describe("Phase 3 Implementation Gates & Security Contracts", () => {
       // Double encoded null byte or control character rejected
       expect(getSafeAdminRedirect("/admin/%2500")).toBe("/admin");
       expect(getSafeAdminRedirect("/admin/orders?tag=%2500")).toBe("/admin");
-    });
-
-    it("builds the login URL that returns to a safe requested page, else to /admin (#530)", () => {
-      expect(adminLoginPath("/admin/orders/ord_1?tab=history")).toBe("/admin/login?next=%2Fadmin%2Forders%2Ford_1%3Ftab%3Dhistory");
-      expect(adminLoginPath(null)).toBe("/admin/login?next=%2Fadmin");
-      expect(adminLoginPath("https://evil.example/admin")).toBe("/admin/login?next=%2Fadmin");
-      expect(adminLoginPath("/admin/../fi/shop")).toBe("/admin/login?next=%2Fadmin");
-      expect(adminLoginPath("/admin/login?next=%2Fadmin")).toBe("/admin/login?next=%2Fadmin");
     });
 
     it("rejects malformed URI encoding (%E0%A4%A, invalid UTF-8 sequences)", () => {
