@@ -45,7 +45,7 @@ Settings configure the single shop: identity and contact, which storefront info 
 | Same-day cutoff | `sameDayCutoffEnabled`, `sameDayCutoffTime` (default `15:00`) |
 | Public intake | `active` — `false` pauses all order intake |
 
-- A save changes only the fields sent. The client sends loaded values in `expected`; the update applies only if every expected field is unchanged (missing text counts as `""`), else `409 STALE_VERSION`.
+- A save changes only the fields sent. The client sends loaded values in `expected`; the update applies only if every expected field is unchanged (missing text counts as `""`), else `409 STALE_VERSION`. There is deliberately no `shops.version`/`expectedVersion`, so edits to different fields from stale sessions both succeed ([ADR-0020](../decisions/0020-shop-settings-field-level-concurrency.md)).
 - The workspace saves one section's changed fields at a time so sections never overwrite each other.
 - The change and its `shop.settings_updated` audit (actor, before/after of changed fields, valid correlation ID) commit together; a no-op writes no audit; an audit failure rolls back.
 - Info pages (How it works, About, Reviews) are fixed localized pages; settings only toggle visibility and attach media. There is no general CMS.
@@ -67,7 +67,8 @@ Settings configure the single shop: identity and contact, which storefront info 
 ## Order channels (`order_sources`)
 
 - Bilingual label, `key` unique per shop, `active`, `sortOrder` (used as the order-list sort rank). A shop with no rows is seeded with `DEFAULT_ORDER_SOURCES` on first list.
-- Core keys `WEBSITE`, `MANUAL`, `HISTORICAL` cannot be deleted; a key used by orders cannot be deleted (deactivate instead).
+- Creating a channel, or changing its key, to a key the shop already has returns 409 `CONFLICT` with a field error on `key`.
+- Core keys `WEBSITE`, `MANUAL`, `HISTORICAL` cannot be deleted; a key used by orders cannot be deleted (deactivate instead). Both refusals return 409 `CONFLICT`.
 - Channel and location changes are not written to the audit log.
 
 ## Storefront themes (`/admin/theme`, `theme.manage`)

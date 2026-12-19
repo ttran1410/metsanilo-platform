@@ -9,7 +9,7 @@ import {
   isTemporaryCredentialExpired,
   assertNoOrphanedForcedChangeUsers,
 } from "@/lib/auth-integration";
-import { getSafeAdminRedirect } from "@/lib/safe-redirect";
+import { adminLoginPath, getSafeAdminRedirect } from "@/lib/safe-redirect";
 import { assertOperationalAccess } from "@/domain/access";
 import { DomainError } from "@/domain/errors";
 import { POST as changePassword } from "@/app/api/auth/change-password/route";
@@ -382,6 +382,14 @@ describe("Phase 3 Implementation Gates & Security Contracts", () => {
       // Double encoded null byte or control character rejected
       expect(getSafeAdminRedirect("/admin/%2500")).toBe("/admin");
       expect(getSafeAdminRedirect("/admin/orders?tag=%2500")).toBe("/admin");
+    });
+
+    it("builds the login URL that returns to a safe requested page, else to /admin (#530)", () => {
+      expect(adminLoginPath("/admin/orders/ord_1?tab=history")).toBe("/admin/login?next=%2Fadmin%2Forders%2Ford_1%3Ftab%3Dhistory");
+      expect(adminLoginPath(null)).toBe("/admin/login?next=%2Fadmin");
+      expect(adminLoginPath("https://evil.example/admin")).toBe("/admin/login?next=%2Fadmin");
+      expect(adminLoginPath("/admin/../fi/shop")).toBe("/admin/login?next=%2Fadmin");
+      expect(adminLoginPath("/admin/login?next=%2Fadmin")).toBe("/admin/login?next=%2Fadmin");
     });
 
     it("rejects malformed URI encoding (%E0%A4%A, invalid UTF-8 sequences)", () => {

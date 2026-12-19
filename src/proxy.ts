@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { resolveCorrelationId, CORRELATION_ID_HEADER } from "@/lib/correlation-id";
+import { ADMIN_REQUESTED_PATH_HEADER } from "@/lib/safe-redirect";
 
 function sanitizeNextUrl(url: URL): string | null {
   const pathname = url.pathname;
@@ -15,6 +16,13 @@ export function proxy(request: NextRequest) {
   const correlationId = resolveCorrelationId(request);
   const requestHeaders = new Headers(request.headers);
   requestHeaders.set(CORRELATION_ID_HEADER, correlationId);
+  // The requested admin page, so `adminContext` can return an expired session there after sign-in (#530).
+  // Never trust a client-supplied value; `adminContext` validates this one with `getSafeAdminRedirect` too.
+  requestHeaders.delete(ADMIN_REQUESTED_PATH_HEADER);
+  const { pathname, search } = request.nextUrl;
+  if (pathname === "/admin" || pathname.startsWith("/admin/")) {
+    requestHeaders.set(ADMIN_REQUESTED_PATH_HEADER, `${pathname}${search}`);
+  }
 
   const storefrontLocale = request.nextUrl.pathname.split("/")[1];
   if (storefrontLocale === "fi" || storefrontLocale === "en") {

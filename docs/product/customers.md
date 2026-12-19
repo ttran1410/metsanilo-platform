@@ -40,6 +40,7 @@ A customer profile is the deduplicated record of a buyer, separate from the cont
 - Conflicts mark `matchStatus = CONFLICT_REVIEW` or create an order identity review (see [orders.md](orders.md#customer-identity-review)). The review stores candidate IDs, not a second copy of the identifiers.
 - Direct creation returns `CUSTOMER_ALREADY_EXISTS` for an unambiguous match.
 - Anonymized profiles are never selectable and never matched; a returning customer gets a new profile.
+- Storefront and manual review intake use the same lookup, and the review form creates profiles only through it (see [reviews.md](reviews.md#submission)).
 
 ## Profile defaults and versions
 
