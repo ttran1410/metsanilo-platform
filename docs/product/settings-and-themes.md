@@ -69,7 +69,8 @@ Settings configure the single shop: identity and contact, which storefront info 
 ## Order channels (`order_sources`)
 
 - Bilingual label, `key` unique per shop, `active`, `sortOrder` (used as the order-list sort rank). A shop with no rows is seeded with `DEFAULT_ORDER_SOURCES` on first list.
-- Core keys `WEBSITE`, `MANUAL`, `HISTORICAL` cannot be deleted; a key used by orders cannot be deleted (deactivate instead).
+- Creating a channel, or changing its key, to a key the shop already has returns 409 `CONFLICT` with a field error on `key`.
+- Core keys `WEBSITE`, `MANUAL`, `HISTORICAL` cannot be deleted; a key used by orders cannot be deleted (deactivate instead). Both refusals return 409 `CONFLICT`.
 - Channel and location changes are not written to the audit log.
 
 ## Storefront themes (`/admin/theme`, `theme.manage`)
