@@ -10,13 +10,14 @@ const productPackage: typeof packages.$inferSelect = { id: "story-package", shop
 const initialProducts = [{ product, packages: [productPackage], media: [{ id: "story-media", url: "/metsanilo-leaf.svg", altFi: "Metsamustikka", altEn: "Wild blueberry", isPrimary: true }] }];
 
 function CatalogStory({
+  canEditCopy = true,
   canEditProducts = true,
   canDeleteProducts = true,
   canManagePackages = true,
   canManageMedia = true,
   canManageSeasons = true,
 }: Partial<ProductWorkspaceCapabilities>) {
-  return <ProductModule initialProducts={initialProducts} canEditProducts={canEditProducts} canDeleteProducts={canDeleteProducts} canManagePackages={canManagePackages} canManageMedia={canManageMedia} canManageSeasons={canManageSeasons} />;
+  return <ProductModule initialProducts={initialProducts} canEditCopy={canEditCopy} canEditProducts={canEditProducts} canDeleteProducts={canDeleteProducts} canManagePackages={canManagePackages} canManageMedia={canManageMedia} canManageSeasons={canManageSeasons} />;
 }
 
 const meta = {
@@ -34,7 +35,9 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 export const MasterDetail: Story = { args: { canEditProducts: true, canDeleteProducts: true, canManagePackages: true, canManageMedia: true, canManageSeasons: true } };
-export const ReadOnly: Story = { args: { canEditProducts: false, canDeleteProducts: false, canManagePackages: false, canManageMedia: false, canManageSeasons: false } };
+export const ReadOnly: Story = { args: { canEditCopy: false, canEditProducts: false, canDeleteProducts: false, canManagePackages: false, canManageMedia: false, canManageSeasons: false } };
+/** A content creator edits names and descriptions; codes, dates, and visibility stay read-only (#603). */
+export const CopyEditor: Story = { args: { canEditCopy: true, canEditProducts: false, canDeleteProducts: false, canManagePackages: false, canManageMedia: false, canManageSeasons: false }, parameters: { nextjs: { appDirectory: true } } };
 
 function ProductWorkflowDemo({ state }: { state: "readiness" | "pricing" | "archive" | "conflict" }) {
   const [archived, setArchived] = useState(false);

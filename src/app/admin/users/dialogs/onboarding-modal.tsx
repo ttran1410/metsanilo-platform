@@ -11,7 +11,7 @@ const ROLE_PRESETS: Array<{ key: Role; label: string; description: string }> = [
   {
     key: "STAFF",
     label: "Staff (Recommended for Seasonal Workers)",
-    description: "Order transitions, pickup check-off, packing queues, and basic customer context. No access to financial totals or exports.",
+    description: "Order handling, pickup check-off, delivery, taking payments, and sold-out locks. No refunds, price changes, capacity planning, or exports.",
   },
   {
     key: "MANAGER",
@@ -26,7 +26,7 @@ const ROLE_PRESETS: Array<{ key: Role; label: string; description: string }> = [
   {
     key: "CONTENT_CREATOR",
     label: "Content creator (Photographer / Writer)",
-    description: "Product descriptions, media gallery uploads, website copy editing, and customer reviews moderation.",
+    description: "Product names and descriptions, media gallery uploads, and customer review moderation. No prices, dates, or orders.",
   },
 ];
 

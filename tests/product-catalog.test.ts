@@ -119,6 +119,26 @@ describe("Product Catalog Reordering & Archiving", () => {
     showOnReserve: true,
   });
 
+  it("lets copy editors change names and descriptions only, and product writers change the rest only (#603)", async () => {
+    const created = await createProduct(database, {
+      ...productInput("COPY_SPLIT", "2099-06-01", "2099-08-31"),
+      packages: [{ labelFi: "Box", labelEn: "Box", volumeMl: 1000, priceCents: 1000, active: true }],
+    });
+    const base = productInput("COPY_SPLIT", "2099-06-01", "2099-08-31");
+    const copyOnly = { canEditCopy: true, canEditProduct: false };
+    const writeOnly = { canEditCopy: false, canEditProduct: true };
+
+    const renamed = await updateProductDomain(database, created.product.id, { ...base, nameEn: "Wild berry", descriptionFi: "Metsästä." }, "creator", copyOnly);
+    expect(renamed.product).toMatchObject({ nameEn: "Wild berry", descriptionFi: "Metsästä." });
+    await expect(updateProductDomain(database, created.product.id, { ...base, nameEn: "Wild berry", descriptionFi: "Metsästä.", availableThrough: "2099-09-30" }, "creator", copyOnly))
+      .rejects.toMatchObject({ code: "FORBIDDEN", message: "Permission required: catalog.product.write" });
+    await expect(updateProductDomain(database, created.product.id, { ...base, nameEn: "Berry again", descriptionFi: "Metsästä." }, "staff", writeOnly))
+      .rejects.toMatchObject({ code: "FORBIDDEN", message: "Permission required: catalog.product.copy" });
+    // Whitespace and case that normalize to the stored value are not changes.
+    expect((await updateProductDomain(database, created.product.id, { ...base, code: " copy_split ", nameEn: "Wild berry ", descriptionFi: "Metsästä.", showOnReserve: false }, "staff", writeOnly)).product)
+      .toMatchObject({ showOnReserve: false, nameEn: "Wild berry" });
+  });
+
   it("records the authenticated admin identity instead of a generic manager", async () => {
     const firstContext = { actor: { id: "operator-1", role: "ADMIN" as const, shopId: "shop-default", email: "first@example.fi" }, shop: { id: "shop-default" } };
     const secondContext = { actor: { id: "operator-2", role: "MANAGER" as const, shopId: "shop-default" }, shop: { id: "shop-default" } };

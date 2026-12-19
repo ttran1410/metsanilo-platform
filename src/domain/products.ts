@@ -223,11 +223,18 @@ export async function synchronizeProductAvailabilityWindow(
   };
 }
 
-export async function updateProduct(database: Database, id: string, input: ProductInput, actor: string) {
+/** Product copy (names and descriptions) needs `catalog.product.copy`; codes, dates, and visibility need `catalog.product.write` (#603). */
+const PRODUCT_COPY_FIELDS = ["nameFi", "nameEn", "descriptionFi", "descriptionEn"] as const;
+
+export async function updateProduct(database: Database, id: string, input: ProductInput, actor: string, access: { canEditCopy: boolean; canEditProduct: boolean } = { canEditCopy: true, canEditProduct: true }) {
   const shopId = env().SHOP_ID;
   const product = validateProduct(input);
   const current = await database.query.products.findFirst({ where: and(eq(products.id, id), eq(products.shopId, shopId)) });
   if (!current) throw new DomainError("NOT_FOUND", "Product not found", 404);
+  const changed = (Object.keys(product) as Array<keyof typeof product>).filter((field) => product[field] !== current[field]);
+  const isCopy = (field: string) => (PRODUCT_COPY_FIELDS as readonly string[]).includes(field);
+  if (changed.some(isCopy) && !access.canEditCopy) throw new DomainError("FORBIDDEN", "Permission required: catalog.product.copy", 403);
+  if (changed.some((field) => !isCopy(field)) && !access.canEditProduct) throw new DomainError("FORBIDDEN", "Permission required: catalog.product.write", 403);
   await database.transaction(async (tx) => {
     let rowsAffected: number;
     try {

@@ -1,6 +1,8 @@
 import type { Permission } from "@/lib/permissions";
 
 export type ProductWorkspaceCapabilities = {
+  /** Names and descriptions (`catalog.product.copy`); `canEditProducts` covers codes, dates, and visibility (#603). */
+  canEditCopy: boolean;
   canEditProducts: boolean;
   canDeleteProducts: boolean;
   canManagePackages: boolean;
@@ -11,7 +13,8 @@ export type ProductWorkspaceCapabilities = {
 export async function getProductWorkspaceCapabilities(
   hasPermission: (permission: Permission) => Promise<boolean>,
 ): Promise<ProductWorkspaceCapabilities> {
-  const [canEditProducts, canDeleteProducts, canManagePackages, canManageMedia] = await Promise.all([
+  const [canEditCopy, canEditProducts, canDeleteProducts, canManagePackages, canManageMedia] = await Promise.all([
+    hasPermission("catalog.product.copy"),
     hasPermission("catalog.product.write"),
     hasPermission("catalog.product.delete"),
     hasPermission("catalog.package.write"),
@@ -19,6 +22,7 @@ export async function getProductWorkspaceCapabilities(
   ]);
 
   return {
+    canEditCopy,
     canEditProducts,
     canDeleteProducts,
     canManagePackages,

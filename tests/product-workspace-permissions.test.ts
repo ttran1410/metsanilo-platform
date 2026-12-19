@@ -20,10 +20,11 @@ import type { ProductRow } from "@/app/admin/products/products-workspace";
 
 describe("product workspace permissions", () => {
   it.each([
-    ["catalog.product.delete", { canEditProducts: false, canDeleteProducts: true, canManagePackages: false, canManageMedia: false, canManageSeasons: false }],
-    ["catalog.package.write", { canEditProducts: false, canDeleteProducts: false, canManagePackages: true, canManageMedia: false, canManageSeasons: false }],
-    ["media.write", { canEditProducts: false, canDeleteProducts: false, canManagePackages: false, canManageMedia: true, canManageSeasons: false }],
-    ["catalog.product.write", { canEditProducts: true, canDeleteProducts: false, canManagePackages: false, canManageMedia: false, canManageSeasons: true }],
+    ["catalog.product.delete", { canEditCopy: false, canEditProducts: false, canDeleteProducts: true, canManagePackages: false, canManageMedia: false, canManageSeasons: false }],
+    ["catalog.package.write", { canEditCopy: false, canEditProducts: false, canDeleteProducts: false, canManagePackages: true, canManageMedia: false, canManageSeasons: false }],
+    ["media.write", { canEditCopy: false, canEditProducts: false, canDeleteProducts: false, canManagePackages: false, canManageMedia: true, canManageSeasons: false }],
+    ["catalog.product.write", { canEditCopy: false, canEditProducts: true, canDeleteProducts: false, canManagePackages: false, canManageMedia: false, canManageSeasons: true }],
+    ["catalog.product.copy", { canEditCopy: true, canEditProducts: false, canDeleteProducts: false, canManagePackages: false, canManageMedia: false, canManageSeasons: false }],
   ] as const)("maps an isolated %s grant only to its matching capability", async (grantedPermission, expected) => {
     const capabilities = await getProductWorkspaceCapabilities(async (permission) => permission === grantedPermission);
 

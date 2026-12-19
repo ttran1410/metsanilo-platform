@@ -5,6 +5,7 @@ import type { ProductWorkspaceCapabilities } from "./product-workspace-capabilit
 
 export function ProductModule({
   initialProducts,
+  canEditCopy,
   canEditProducts,
   canDeleteProducts,
   canManagePackages,
@@ -13,6 +14,7 @@ export function ProductModule({
   loadInitialFromApi = false,
 }: {
   initialProducts: ProductRow[];
+  canEditCopy: boolean;
   canEditProducts: boolean;
   canDeleteProducts: boolean;
   canManagePackages: boolean;
@@ -21,6 +23,7 @@ export function ProductModule({
   loadInitialFromApi?: boolean;
 }) {
   const capabilities: ProductWorkspaceCapabilities = {
+    canEditCopy,
     canEditProducts,
     canDeleteProducts,
     canManagePackages,

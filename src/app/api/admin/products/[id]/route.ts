@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { getAdminProductDetailWithAvailability, archiveProduct, deleteProduct, restoreProduct, updateProduct } from "@/domain/admin-products-actions";
+import { hasUserPermission } from "@/domain/access";
 import { DomainError } from "@/domain/errors";
 import { assertAdminPermission, executeAdminRoute, parseJson } from "../../module";
 
@@ -21,21 +22,23 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
 
 export async function PATCH(request: Request, { params }: { params: Promise<{ id: string }> }) {
   return executeAdminRoute(request, {
-    permissions: ["catalog.product.write", "catalog.product.delete"],
+    permissions: ["catalog.product.copy", "catalog.product.write", "catalog.product.delete"],
     parse: async (incoming) => {
       const parsed = command.safeParse(await parseJson<unknown>(incoming));
       if (!parsed.success) throw new DomainError("VALIDATION_ERROR", "Invalid product command", 422);
       return parsed.data;
     },
+    // A product update checks copy and other fields separately in the domain (#603).
     authorize: async (input, { context }) => {
-      await assertAdminPermission(context, input.action === "delete" ? "catalog.product.delete" : "catalog.product.write");
+      if (input.action !== "update") await assertAdminPermission(context, input.action === "delete" ? "catalog.product.delete" : "catalog.product.write");
     },
     run: async (input, { database, context }) => {
       const { id } = await params;
       const actionContext = { actor: context.actor, shop: { id: context.shop.shopId } };
       if (input.action === "delete") return deleteProduct(database, actionContext, id);
       if (input.action === "active") return input.active ? restoreProduct(database, actionContext, id) : archiveProduct(database, actionContext, id);
-      return updateProduct(database, actionContext, id, input.product);
+      const [canEditCopy, canEditProduct] = await Promise.all([hasUserPermission(database, context.actor, "catalog.product.copy"), hasUserPermission(database, context.actor, "catalog.product.write")]);
+      return updateProduct(database, actionContext, id, input.product, { canEditCopy, canEditProduct });
     },
   });
 }

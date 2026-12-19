@@ -65,10 +65,10 @@ export async function deleteProduct(database: Database, context: AdminActionCont
   return deleteProductDomain(database, productId, actor);
 }
 
-export async function updateProduct(database: Database, context: AdminActionContext, productId: string, input: ProductInput) {
+export async function updateProduct(database: Database, context: AdminActionContext, productId: string, input: ProductInput, access: { canEditCopy: boolean; canEditProduct: boolean }) {
   const actor = actorName(context);
   if (context.shop.id !== env().SHOP_ID) throw new Error("Admin action shop is not active");
-  return updateProductDomain(database, productId, input, actor);
+  return updateProductDomain(database, productId, input, actor, access);
 }
 
 export async function reorderProducts(database: Database, context: AdminActionContext, productIds: string[]) {
