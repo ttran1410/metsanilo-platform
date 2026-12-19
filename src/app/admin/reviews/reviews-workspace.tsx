@@ -12,7 +12,7 @@ import { LinkIdentityModal } from "./dialogs/link-identity-modal";
 import { EditReviewModal } from "./dialogs/edit-review-modal";
 import { PublicationIdentityModal } from "./dialogs/publication-identity-modal";
 import { parseReviewsUrlState, serializeReviewsUrlState, type ReviewTab } from "./url-state";
-import { getAdminOrderSources } from "../shared/reference-data-cache";
+import { FALLBACK_ORDER_SOURCES, getAdminOrderSources } from "../shared/reference-data-cache";
 
 type Review = {
   id: string;
@@ -139,13 +139,7 @@ export function ReviewsWorkspace({
   const [approvingReview, setApprovingReview] = useState<Review | null>(null);
   const [deletingReview, setDeletingReview] = useState<Review | null>(null);
   const [busyReviewId, setBusyReviewId] = useState<string | null>(null);
-  const [sources, setSources] = useState<Array<{ key: string; labelEn: string }>>([
-    { key: "WHATSAPP", labelEn: "WhatsApp" },
-    { key: "FACEBOOK", labelEn: "Facebook" },
-    { key: "SMS", labelEn: "SMS Text Message" },
-    { key: "PHONE", labelEn: "Phone Call" },
-    { key: "OTHER", labelEn: "Other Direct Consent" },
-  ]);
+  const [sources, setSources] = useState(FALLBACK_ORDER_SOURCES);
 
   useEffect(() => {
     const timer = window.setTimeout(() => {

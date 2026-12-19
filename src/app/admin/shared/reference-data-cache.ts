@@ -1,5 +1,10 @@
 "use client";
 
+import { DEFAULT_ORDER_SOURCES } from "@/lib/order-sources";
+
+/** What order screens show until, or unless, the shop's own source list loads. */
+export const FALLBACK_ORDER_SOURCES: Array<{ key: string; labelEn: string }> = DEFAULT_ORDER_SOURCES.map(({ key, labelEn }) => ({ key, labelEn }));
+
 export type AdminOrderSourceOption = {
   id: string;
   key: string;

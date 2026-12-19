@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { AdminNotice, AdminPageHeader } from "../presentation";
 import { normalizeEmail, normalizeMobile } from "@/domain/order-input";
 import { CustomerAddressFields } from "@/app/customer-address-fields";
-import { getAdminOrderSources } from "../shared/reference-data-cache";
+import { FALLBACK_ORDER_SOURCES, getAdminOrderSources } from "../shared/reference-data-cache";
 import { formatAdminQueryError } from "../shared/admin-query-result";
 import { getAdminQuery } from "../shared/query-cache";
 
@@ -56,13 +56,7 @@ export function ManualOrdersWorkspace({ products: initialProducts, loadInitialFr
   const [completedStatus, setCompletedStatus] = useState<"PICKED_UP" | "DELIVERED">("PICKED_UP");
   const [paymentStatus, setPaymentStatus] = useState<"PAID" | "UNPAID">("PAID");
   const [paymentMethod, setPaymentMethod] = useState("CASH");
-  const [sources, setSources] = useState<OrderSource[]>([
-    { key: "PHONE", labelEn: "Phone" },
-    { key: "SMS", labelEn: "SMS" },
-    { key: "WHATSAPP", labelEn: "WhatsApp" },
-    { key: "FACEBOOK", labelEn: "Facebook" },
-    { key: "OTHER", labelEn: "Other" },
-  ]);
+  const [sources, setSources] = useState<OrderSource[]>(FALLBACK_ORDER_SOURCES);
 
   useEffect(() => {
     if (!loadInitialFromApi) return;

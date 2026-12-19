@@ -15,7 +15,7 @@ import { PackingKanban } from "./packing-kanban";
 import { BatchPackingSlip } from "./batch-packing-slip";
 import { OrderRecordRow } from "./order-record-row";
 import { parseOrdersUrlState, serializeOrdersUrlState, type ArchiveScope, type DatePreset, type EntryTypeFilter, type OrdersView, type WorkspaceMode } from "./orders-url-state";
-import { getAdminOrderSources } from "../../shared/reference-data-cache";
+import { FALLBACK_ORDER_SOURCES, getAdminOrderSources } from "../../shared/reference-data-cache";
 import { OrdersWorkspaceToolbar } from "./orders-workspace-toolbar";
 import type { OrdersSortField } from "./orders-record-list-contract";
 import { OrdersRecordList } from "./orders-record-list";
@@ -153,13 +153,7 @@ export function OrdersListing({
   const [source, setSource] = useState(parsedUrlState.source);
   const [productId, setProductId] = useState(parsedUrlState.productId);
   const [entryType, setEntryType] = useState<EntryTypeFilter>(parsedUrlState.entry);
-  const [sources, setSources] = useState<Array<{ key: string; labelEn: string }>>([
-    { key: "WEBSITE", labelEn: "Website" },
-    { key: "SMS", labelEn: "SMS" },
-    { key: "WHATSAPP", labelEn: "WhatsApp" },
-    { key: "FACEBOOK_MESSAGE", labelEn: "Facebook Message" },
-    { key: "MANUAL", labelEn: "Manual / Phone" },
-  ]);
+  const [sources, setSources] = useState(FALLBACK_ORDER_SOURCES);
 
   const [sortField, setSortField] = useState<OrdersSortField>("fulfillment");
   const [sortDirection, setSortDirection] = useState<"asc" | "desc">("desc");

@@ -6,7 +6,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { normalizeEmail, normalizeMobile } from "@/domain/order-input";
 import { isClosedOrderStatus } from "@/domain/order-transitions";
 import { CustomerAddressFields } from "@/app/customer-address-fields";
-import { getAdminOrderSources } from "../../../shared/reference-data-cache";
+import { FALLBACK_ORDER_SOURCES, getAdminOrderSources } from "../../../shared/reference-data-cache";
 import { canChangeDeliveryFee, DELIVERY_FEE_LOCKED_REASON } from "../../detail/order-detail-capabilities";
 
 export type Product = {
@@ -107,14 +107,7 @@ export function OrderEditForm({
   const [error, setError] = useState("");
   const [mobileError, setMobileError] = useState("");
   const [saving, setSaving] = useState(false);
-  const [sources, setSources] = useState<Array<{ key: string; labelEn: string }>>([
-    { key: "WEBSITE", labelEn: "Website" },
-    { key: "PHONE", labelEn: "Phone" },
-    { key: "SMS", labelEn: "SMS" },
-    { key: "WHATSAPP", labelEn: "WhatsApp" },
-    { key: "FACEBOOK", labelEn: "Facebook" },
-    { key: "OTHER", labelEn: "Other" },
-  ]);
+  const [sources, setSources] = useState(FALLBACK_ORDER_SOURCES);
 
   // Normalise legacy source keys that existed before the settings API
   const normalisedSource = form.orderSource === "MANUAL" ? "PHONE" : form.orderSource === "FACEBOOK_MESSAGE" ? "FACEBOOK" : form.orderSource;
