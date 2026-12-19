@@ -107,7 +107,7 @@ function formatSourceLabel(source?: string) {
 }
 
 export function OrderDetailView({ initial, initialNotice = "", capabilities, canResolveIdentity = false }: { initial: Detail; initialNotice?: string; capabilities: OrderDetailCapabilities; canResolveIdentity?: boolean }) {
-  const { canUpdate, canTransition, canRecordPayment, canRecordRefund, canDelete } = capabilities;
+  const { canUpdate, canTransition, canRecordRefund, canDelete } = capabilities;
   const router = useRouter();
   const [detail, setDetail] = useState(initial);
   const [message, setMessage] = useState(initialNotice);
@@ -145,7 +145,7 @@ export function OrderDetailView({ initial, initialNotice = "", capabilities, can
   const [deleting, setDeleting] = useState(false);
   const [activeModal, setActiveModal] = useState<null | OrderDetailModalKind>(null);
   const isClosed = isClosedOrderStatus(detail.order.status);
-  const activeModalAllowed = activeModal ? canOpenOrderDetailModal(activeModal, capabilities, detail.order.status) : false;
+  const activeModalAllowed = activeModal ? canOpenOrderDetailModal(activeModal, capabilities, detail.order.status, detail.paymentSummary?.status) : false;
   const financialDialogRef = useAdminDialogFocus(activeModal !== null && activeModalAllowed, () => setActiveModal(null));
   const cancelDialogRef = useAdminDialogFocus<HTMLFormElement>(pendingCancel, () => setPendingCancel(false));
   const deleteDialogRef = useAdminDialogFocus(pendingDelete, () => setPendingDelete(false));
@@ -207,7 +207,7 @@ export function OrderDetailView({ initial, initialNotice = "", capabilities, can
   const [submittingAction, setSubmittingAction] = useState(false);
 
   function openModal(kind: null | OrderDetailModalKind) {
-    if (kind && !canOpenOrderDetailModal(kind, capabilities, detail.order.status)) return;
+    if (kind && !canOpenOrderDetailModal(kind, capabilities, detail.order.status, detail.paymentSummary?.status)) return;
     setModalError("");
     setActiveModal(kind);
   }
@@ -303,8 +303,9 @@ export function OrderDetailView({ initial, initialNotice = "", capabilities, can
     : refundWindowEnd ? `Refund window closed ${refundWindowEnd}` : "Refund window closed: no pickup or delivery time recorded";
   const showRefundAction = refundable && refundWindow.canRefund;
   const refundLabel = refundWindow.open ? "Record Refund" : "Record Late Refund";
+  const showPaymentAction = canOpenOrderDetailModal("payment", capabilities, detail.order.status, paymentSummary?.status);
   const lastPaymentMethod = detail.payments?.find((p) => p.kind === "PAYMENT")?.method ?? "CASH";
-  const showFinancialActions = canRecordPayment || showRefundAction || (refundable && refundWindowNote !== null) || canUpdate || (canTransition && detail.order.fulfillmentMethod === "DELIVERY");
+  const showFinancialActions = showPaymentAction || showRefundAction || (refundable && refundWindowNote !== null) || canUpdate || (canTransition && detail.order.fulfillmentMethod === "DELIVERY");
 
   return (
     <div className="order-detail-workspace flex flex-col gap-4 pb-24 md:pb-6">
@@ -629,7 +630,7 @@ export function OrderDetailView({ initial, initialNotice = "", capabilities, can
           {/* Action Trigger Buttons */}
           {showFinancialActions && (
             <div className="flex flex-wrap items-center gap-2 pt-1">
-              {canRecordPayment && (
+              {showPaymentAction && (
                 <button type="button" className="btn text-xs py-1.5 px-3 font-bold shadow-xs" onClick={() => openModal("payment")}>
                   💵 Record Payment
                 </button>

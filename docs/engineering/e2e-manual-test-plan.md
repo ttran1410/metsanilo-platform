@@ -168,9 +168,9 @@ Dashboard, notifications, reports, audit ◄── all of the above
 
 | ID | Flow | Role | Steps | Expected |
 |---|---|---|---|---|
-| OP-01 | Partial payments | Staff | Pay half, then the rest | Payment status `PAID` |
+| OP-01 | Partial payments | Staff | Pay half, then the rest | Payment status `PAID`; Record Payment disappears |
 | OP-02 | Overpayment | Staff | Pay more than the outstanding amount | 409 `PAYMENT_EXCEEDS_TOTAL` |
-| OP-03 | Payment before fee | Staff | Pay a delivery order without a fee | 409 `DELIVERY_FEE_PENDING` |
+| OP-03 | Payment before fee | Staff | Open a delivery order without a fee; call the payment API directly | Record Payment is hidden (`PENDING_FEE`); the API returns 409 `DELIVERY_FEE_PENDING` |
 | OP-04 | Disabled method | Admin | Disable MobilePay; try paying with it | Refused |
 | OP-05 | Refund | Manager | On a DELIVERED paid order, Record Refund for part, then the rest | Partial: payment status `PARTIALLY_REFUNDED`, no balance due. Full: order and payment status REFUNDED, the same in the detail, the list row ("Refunded") and the CSV export; Record Refund disappears |
 | OP-06 | Refund too large | API | Refund more than paid | 409 `REFUND_EXCEEDS_PAID` |

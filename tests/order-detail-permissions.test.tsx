@@ -86,9 +86,12 @@ function makeDetail(overrides: Partial<Detail["order"]> = {}): Detail {
   };
 }
 
-function renderDetail(capabilities: OrderDetailCapabilities, order: Partial<Detail["order"]> = {}) {
+const unpaidSummary: Detail["paymentSummary"] = { paidCents: 0, refundedCents: 0, outstandingCents: 2500, status: "UNPAID" };
+
+function renderDetail(capabilities: OrderDetailCapabilities, order: Partial<Detail["order"]> = {}, paymentSummary?: Detail["paymentSummary"]) {
+  const detail = makeDetail(order);
   return renderToStaticMarkup(
-    createElement(OrderDetailView, { initial: makeDetail(order), capabilities }),
+    createElement(OrderDetailView, { initial: paymentSummary ? { ...detail, paymentSummary } : detail, capabilities }),
   );
 }
 
@@ -118,7 +121,7 @@ describe("Orders detail permission capabilities", () => {
   });
 
   it("keeps all authorized mutation controls and both status CTAs on an open order", () => {
-    const html = renderDetail(allCapabilities);
+    const html = renderDetail(allCapabilities, {}, unpaidSummary);
 
     expect(html).toContain("Edit order");
     expect(html).toContain("Record Payment");
@@ -189,7 +192,7 @@ describe("Orders detail permission capabilities", () => {
       ["Edit order", "Record Payment", "Delivery Exception", "Confirm Order", "Adjust Pricing / Fee"],
     ],
   ])("exposes only %s controls when independently granted", (_permission, capabilities, visible, hidden) => {
-    const html = renderDetail(capabilities);
+    const html = renderDetail(capabilities, {}, unpaidSummary);
 
     for (const expected of visible) expect(html).toContain(expected);
     for (const absent of hidden) expect(html).not.toContain(absent);
@@ -255,8 +258,8 @@ describe("Orders detail permission capabilities", () => {
   });
 
   it("blocks modal opens that do not match capabilities or order lock state", () => {
-    expect(canOpenOrderDetailModal("payment", noCapabilities, "NEW")).toBe(false);
-    expect(canOpenOrderDetailModal("payment", { ...noCapabilities, canRecordPayment: true }, "NEW")).toBe(true);
+    expect(canOpenOrderDetailModal("payment", noCapabilities, "NEW", "UNPAID")).toBe(false);
+    expect(canOpenOrderDetailModal("payment", { ...noCapabilities, canRecordPayment: true }, "NEW", "UNPAID")).toBe(true);
     expect(canOpenOrderDetailModal("pricing", { ...noCapabilities, canUpdate: true }, "NEW")).toBe(true);
     expect(canOpenOrderDetailModal("pricing", { ...noCapabilities, canUpdate: true }, "DELIVERED")).toBe(false);
     expect(canOpenOrderDetailModal("pricing", noCapabilities, "NEW")).toBe(false);
@@ -266,6 +269,25 @@ describe("Orders detail permission capabilities", () => {
     for (const status of ["PICKED_UP", "DELIVERED", "REFUNDED"]) expect(canOpenOrderDetailModal("refund", { ...noCapabilities, canRecordRefund: true }, status)).toBe(true);
     for (const status of ["READY", "OUT_FOR_DELIVERY", "CANCELLED", "NO_SHOW"]) expect(canOpenOrderDetailModal("refund", { ...noCapabilities, canRecordRefund: true }, status)).toBe(false);
     expect(canOpenOrderDetailModal("refund", { ...allCapabilities, canRecordRefund: false }, "DELIVERED")).toBe(false);
+  });
+
+  it("offers Record Payment only while something is owed: payment status UNPAID on an order that isn't cancelled (#653)", () => {
+    const payer = { ...noCapabilities, canRecordPayment: true };
+    expect(canOpenOrderDetailModal("payment", payer, "DELIVERED", "UNPAID")).toBe(true);
+    for (const paymentStatus of ["PAID", "PENDING_FEE", "PARTIALLY_REFUNDED", "REFUNDED", undefined]) {
+      expect(canOpenOrderDetailModal("payment", payer, "DELIVERED", paymentStatus)).toBe(false);
+    }
+    expect(canOpenOrderDetailModal("payment", payer, "CANCELLED", "UNPAID")).toBe(false);
+    expect(canOpenOrderDetailModal("payment", noCapabilities, "DELIVERED", "UNPAID")).toBe(false);
+  });
+
+  it("shows the Record Payment button on an unpaid order and hides it once nothing is owed (#653)", () => {
+    const delivered = { status: "DELIVERED", deliveryFeeCents: 500, finalTotalCents: 3000 };
+    const summary = (status: string, outstandingCents: number) => ({ paidCents: 3000 - outstandingCents, refundedCents: 0, outstandingCents, status });
+    expect(renderDetail(allCapabilities, delivered, summary("UNPAID", 1000))).toContain("Record Payment");
+    expect(renderDetail(allCapabilities, delivered, summary("PAID", 0))).not.toContain("Record Payment");
+    expect(renderDetail(allCapabilities, { deliveryFeeCents: null, finalTotalCents: null }, summary("PENDING_FEE", 0))).not.toContain("Record Payment");
+    expect(renderDetail(allCapabilities, { status: "CANCELLED", deliveryFeeCents: 500, finalTotalCents: 3000 }, summary("UNPAID", 3000))).not.toContain("Record Payment");
   });
 
   it("offers Record Refund on a paid, completed order only with orders.refund and only while money is left to refund (#523)", () => {

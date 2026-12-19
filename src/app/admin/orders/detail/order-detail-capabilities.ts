@@ -66,12 +66,18 @@ export const DELIVERY_FEE_LOCKED_REASON = "This fee can't be changed after dispa
 
 export type OrderDetailModalKind = "pricing" | "payment" | "refund" | "exception";
 
+/**
+ * A payment is offered only while something is owed: the derived payment status (`summarizeOrderPayments`) is UNPAID
+ * and the order isn't cancelled, the same limits `recordPayment` enforces (#653). A pending fee shows a 0 balance, so
+ * the status is used, not the outstanding amount.
+ */
 export function canOpenOrderDetailModal(
   kind: OrderDetailModalKind,
   capabilities: Pick<OrderDetailCapabilities, "canUpdate" | "canTransition" | "canRecordPayment" | "canRecordRefund">,
   orderStatus: string,
+  paymentStatus?: string,
 ): boolean {
-  if (kind === "payment") return capabilities.canRecordPayment;
+  if (kind === "payment") return capabilities.canRecordPayment && paymentStatus === "UNPAID" && orderStatus !== "CANCELLED";
   if (kind === "refund") return capabilities.canRecordRefund && isRefundableOrderStatus(orderStatus);
   if (kind === "pricing") return capabilities.canUpdate && !isClosedOrderStatus(orderStatus);
   return capabilities.canTransition;
