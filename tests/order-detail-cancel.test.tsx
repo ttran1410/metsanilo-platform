@@ -14,7 +14,7 @@ import type { OrderDetailCapabilities } from "@/app/admin/orders/detail/order-de
 type Detail = Parameters<typeof OrderDetailView>[0]["initial"];
 
 const capabilities: OrderDetailCapabilities = {
-  canUpdate: true, canTransition: true, canRecordPayment: true, canRecordRefund: true, canDelete: true, canOverrideDeliveryFee: true, canChangeItemPrice: true,
+  canUpdate: true, canTransition: true, canRecordPayment: true, canRecordRefund: true, canOverrideRefundWindow: true, canDelete: true, canOverrideDeliveryFee: true, canChangeItemPrice: true,
 };
 
 function makeDetail(status: string): Detail {

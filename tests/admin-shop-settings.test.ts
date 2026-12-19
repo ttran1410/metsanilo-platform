@@ -91,6 +91,29 @@ describe("shop settings saves", () => {
     expect(await stored()).toMatchObject({ active: false, nameFi: "Metsänilo" });
     expect((await database.query.shops.findFirst({ where: eq(shops.id, "shop-other") }))!.active).toBe(true);
   });
+
+  it("saves the refund window as Off, 1, 3 or 7 days with the per-field check, audited (#654)", async () => {
+    const loaded = await (await getShopSettings(new Request("http://localhost/api/admin/shop-settings", { headers: { cookie } }))).json();
+    expect(loaded.data.refundWindowDays).toBe(0);
+
+    const response = await save({ refundWindowDays: 3, expected: { refundWindowDays: 0 } });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ data: { refundWindowDays: 3 } });
+    expect(await stored()).toMatchObject({ refundWindowDays: 3 });
+    expect((await database.query.shops.findFirst({ where: eq(shops.id, "shop-other") }))!.refundWindowDays).toBe(0);
+    expect(JSON.parse((await audits())[0].detailsJson)).toMatchObject({ before: { refundWindowDays: 0 }, after: { refundWindowDays: 3 } });
+
+    const stale = await save({ refundWindowDays: 7, expected: { refundWindowDays: 0 } });
+    expect(stale.status).toBe(409);
+    expect(await stale.json()).toMatchObject({ code: "STALE_VERSION" });
+    for (const refundWindowDays of [2, -1, 1.5, "3", null]) {
+      const invalid = await save({ refundWindowDays, expected: { refundWindowDays: 3 } });
+      expect(invalid.status).toBe(422);
+      expect(await invalid.json()).toMatchObject({ code: "VALIDATION_ERROR" });
+    }
+    expect((await save({ refundWindowDays: 0, expected: { refundWindowDays: 3 } })).status).toBe(200);
+    expect(await stored()).toMatchObject({ refundWindowDays: 0 });
+  });
 });
 
 describe("shop settings audit", () => {

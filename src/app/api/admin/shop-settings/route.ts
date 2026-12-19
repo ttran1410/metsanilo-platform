@@ -2,6 +2,7 @@ import { z } from "zod";
 import { shops } from "@/db/schema";
 import { DomainError } from "@/domain/errors";
 import { getAdminSettings, updateAdminSettings } from "@/domain/admin-settings-actions";
+import { isRefundWindowDays } from "@/domain/refund-window";
 import { executeAdminRoute, parseJson } from "@/app/api/admin/module";
 import { incomingCorrelationId } from "@/lib/correlation-id";
 
@@ -21,18 +22,19 @@ const fields = z.object({
   active: z.boolean().optional(),
   sameDayCutoffEnabled: z.boolean().optional(),
   sameDayCutoffTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).optional(),
+  refundWindowDays: z.number().refine(isRefundWindowDays).optional(),
 });
 // Last values the client loaded; compared exactly, so they are not trimmed or format-checked.
-const expectedFields = z.object({ phone: z.string(), email: z.string(), hours: z.string(), nameFi: z.string(), nameEn: z.string(), businessName: z.string(), businessId: z.string(), howItWorksVisible: z.boolean(), aboutUsVisible: z.boolean(), reviewsVisible: z.boolean(), active: z.boolean(), sameDayCutoffEnabled: z.boolean(), sameDayCutoffTime: z.string() }).partial();
+const expectedFields = z.object({ phone: z.string(), email: z.string(), hours: z.string(), nameFi: z.string(), nameEn: z.string(), businessName: z.string(), businessId: z.string(), howItWorksVisible: z.boolean(), aboutUsVisible: z.boolean(), reviewsVisible: z.boolean(), active: z.boolean(), sameDayCutoffEnabled: z.boolean(), sameDayCutoffTime: z.string(), refundWindowDays: z.number() }).partial();
 const command = fields.extend({ expected: expectedFields.optional() });
 type SettingsFields = z.infer<typeof fields>;
 
 function toShopColumns(input: SettingsFields) {
-  return { contactPhone: input.phone, contactEmail: input.email, contactHours: input.hours, nameFi: input.nameFi, nameEn: input.nameEn, businessName: input.businessName, businessId: input.businessId, howItWorksVisible: input.howItWorksVisible, aboutUsVisible: input.aboutUsVisible, reviewsVisible: input.reviewsVisible, active: input.active, sameDayCutoffEnabled: input.sameDayCutoffEnabled, sameDayCutoffTime: input.sameDayCutoffTime };
+  return { contactPhone: input.phone, contactEmail: input.email, contactHours: input.hours, nameFi: input.nameFi, nameEn: input.nameEn, businessName: input.businessName, businessId: input.businessId, howItWorksVisible: input.howItWorksVisible, aboutUsVisible: input.aboutUsVisible, reviewsVisible: input.reviewsVisible, active: input.active, sameDayCutoffEnabled: input.sameDayCutoffEnabled, sameDayCutoffTime: input.sameDayCutoffTime, refundWindowDays: input.refundWindowDays };
 }
 
 function response(shop: typeof shops.$inferSelect, updatedBy?: string) {
-  return { phone: shop.contactPhone ?? "", email: shop.contactEmail ?? "", hours: shop.contactHours ?? "", nameFi: shop.nameFi ?? "", nameEn: shop.nameEn ?? "", businessName: shop.businessName ?? "", businessId: shop.businessId ?? "", howItWorksVisible: shop.howItWorksVisible ?? true, aboutUsVisible: shop.aboutUsVisible ?? true, reviewsVisible: shop.reviewsVisible ?? true, active: shop.active ?? true, sameDayCutoffEnabled: shop.sameDayCutoffEnabled ?? false, sameDayCutoffTime: shop.sameDayCutoffTime ?? "15:00", ...(updatedBy ? { updatedBy } : {}) };
+  return { phone: shop.contactPhone ?? "", email: shop.contactEmail ?? "", hours: shop.contactHours ?? "", nameFi: shop.nameFi ?? "", nameEn: shop.nameEn ?? "", businessName: shop.businessName ?? "", businessId: shop.businessId ?? "", howItWorksVisible: shop.howItWorksVisible ?? true, aboutUsVisible: shop.aboutUsVisible ?? true, reviewsVisible: shop.reviewsVisible ?? true, active: shop.active ?? true, sameDayCutoffEnabled: shop.sameDayCutoffEnabled ?? false, sameDayCutoffTime: shop.sameDayCutoffTime ?? "15:00", refundWindowDays: shop.refundWindowDays ?? 0, ...(updatedBy ? { updatedBy } : {}) };
 }
 
 export async function GET(request: Request) {

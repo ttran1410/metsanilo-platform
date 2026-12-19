@@ -27,22 +27,22 @@ Staff sign in with email and password (Better Auth). Each staff user belongs to 
 
 | Role | Default permissions |
 | --- | --- |
-| `ADMIN` | All 55 permissions; overrides are ignored and cannot be set or reset |
+| `ADMIN` | All 56 permissions; overrides are ignored and cannot be set or reset |
 | `MANAGER` | All except `orders.delete` and `audit.export` |
 | `STAFF` | `dashboard.read`, `notifications.read`, `reports.capacity.read`, `orders.read/create/update/transition`, `orders.payment.read/write`, `catalog.product.read`, `availability.read`, `availability.sold_out`, `customers.read/write`, `reviews.read/create`, `media.read/write` |
 | `CONTENT_CREATOR` | `media.read/write`, `reviews.read/create/moderate`, `catalog.product.read`, `catalog.product.copy`, `theme.manage` |
 
 - Defaults are computed, not stored, so changing them reaches existing users immediately; their explicit overrides remain.
-- STAFF do not get refunds, item pricing, capacity planning (`availability.write`), review moderation, or exports.
+- STAFF do not get refunds (`orders.refund`), late refunds after the refund window (`orders.refund.override`), item pricing, capacity planning (`availability.write`), review moderation, or exports.
 - One shop only (`SHOP_ID`); multi-shop is in the [backlog](../roadmap/backlog.md). External berry pickers are not users.
 - Admin and Manager can create, approve, and mark paid the records they created themselves. This is an accepted pilot choice: there is no separation of duties.
 
-## Permission catalogue (`PERMISSIONS`, 55 entries)
+## Permission catalogue (`PERMISSIONS`, 56 entries)
 
 | Group | Permissions |
 | --- | --- |
 | Overview | `dashboard.read`, `notifications.read` |
-| Orders | `orders.read`, `.create`, `.update`, `.transition`, `.payment.read`, `.payment.write`, `.pricing`, `.refund`, `.export`, `.delete`, `.archive`, `.override_closed_date` |
+| Orders | `orders.read`, `.create`, `.update`, `.transition`, `.payment.read`, `.payment.write`, `.pricing`, `.refund`, `.refund.override`, `.export`, `.delete`, `.archive`, `.override_closed_date` |
 | Reports | `reports.sales.read`, `.capacity.read`, `.payments.read`, `.customers.read` |
 | Availability | `availability.read`, `.write`, `.sold_out`, `.cutoff.override`, `delivery.override` |
 | Customers | `customers.read`, `.write`, `.identity.resolve`, `.anonymize`, `.retention.manage`, `.consent.write` |

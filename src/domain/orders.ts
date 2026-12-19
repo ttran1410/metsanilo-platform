@@ -6,6 +6,7 @@ import { env } from "@/lib/env";
 import { getLegalOrderTransitions, isClosedOrderStatus, isDeliveryFeeCorrectionOpen, isRefundableOrderStatus, releasesCapacity } from "./order-transitions";
 import { todayInTimezone } from "@/lib/format";
 import { DomainError } from "./errors";
+import { isWithinRefundWindow, refundWindowClosesAt } from "./refund-window";
 import { normalizeEmail, normalizeMobile, orderInputSchema, type OrderInput } from "./order-input";
 import { assertPaymentMethodEnabled, type PaymentMethod } from "./payment-methods";
 import { resolveSeasonForAvailability } from "./availability-resolver";
@@ -106,7 +107,7 @@ export async function getManagerOrder(database: Database, orderId: string) {
   const { SHOP_ID } = env();
   const order = await database.query.orders.findFirst({ where: and(eq(orders.id, orderId), eq(orders.shopId, SHOP_ID)) });
   if (!order) throw new DomainError("NOT_FOUND", "Order not found", 404);
-  const [notes, payments, audit, identityReview] = await Promise.all([
+  const [notes, payments, audit, identityReview, shop] = await Promise.all([
     database.select().from(orderNotes).where(and(eq(orderNotes.orderId, orderId), eq(orderNotes.shopId, SHOP_ID))).orderBy(desc(orderNotes.createdAt)),
     database.select().from(orderPayments).where(and(eq(orderPayments.orderId, orderId), eq(orderPayments.shopId, SHOP_ID))).orderBy(desc(orderPayments.recordedAt)),
     database.select().from(auditEntries).where(and(eq(auditEntries.entityType, "order"), eq(auditEntries.entityId, orderId), eq(auditEntries.shopId, SHOP_ID))).orderBy(desc(auditEntries.createdAt)),
@@ -114,9 +115,11 @@ export async function getManagerOrder(database: Database, orderId: string) {
       where: and(eq(orderCustomerIdentityReviews.shopId, SHOP_ID), eq(orderCustomerIdentityReviews.orderId, orderId), eq(orderCustomerIdentityReviews.status, "PENDING")),
       columns: { reason: true, candidateIdsJson: true },
     }),
+    database.query.shops.findFirst({ where: eq(shops.id, SHOP_ID), columns: { refundWindowDays: true } }),
   ]);
   const summary = summarizeOrderPayments(order.finalTotalCents, payments);
-  return { order, notes, payments, audit, identityReview, paymentSummary: { ...summary, outstandingCents: summary.outstandingCents ?? 0 } };
+  // The detail applies the refund window with `isWithinRefundWindow`, the rule `recordRefund` enforces (#654).
+  return { order, notes, payments, audit, identityReview, refundWindowDays: shop?.refundWindowDays ?? 0, paymentSummary: { ...summary, outstandingCents: summary.outstandingCents ?? 0 } };
 }
 
 export async function getOrderQueue(database: Database, options?: { productId?: string; seasonId?: string; from?: string; to?: string }) {
@@ -433,7 +436,8 @@ export async function recordPayment(database: Database, input: { orderId: string
   });
 }
 
-export async function recordRefund(database: Database, input: { orderId: string; amountCents: number; method: PaymentMethod; reason: string; actor: string }) {
+/** After the shop's refund window closes, only `canOverrideRefundWindow` (`orders.refund.override`) records a refund (#654). */
+export async function recordRefund(database: Database, input: { orderId: string; amountCents: number; method: PaymentMethod; reason: string; actor: string; canOverrideRefundWindow?: boolean }) {
   const { SHOP_ID } = env();
   if (!Number.isSafeInteger(input.amountCents) || input.amountCents <= 0 || input.reason.trim().length < 2) throw new DomainError("VALIDATION_ERROR", "Refund amount and reason are required", 422);
   return database.transaction(async (tx) => {
@@ -442,6 +446,11 @@ export async function recordRefund(database: Database, input: { orderId: string;
     if (!order) throw new DomainError("NOT_FOUND", "Order not found", 404);
     if (!isRefundableOrderStatus(order.status)) throw new DomainError("INVALID_ORDER", "Only completed orders can be refunded", 409);
     if (order.finalTotalCents === null) throw new DomainError("INVALID_ORDER", "Order total is unresolved", 409);
+    const shop = await tx.query.shops.findFirst({ where: eq(shops.id, SHOP_ID), columns: { refundWindowDays: true } });
+    const refundWindowDays = shop?.refundWindowDays ?? 0;
+    const outsideWindow = !isWithinRefundWindow(order.completedAt, refundWindowDays, new Date());
+    if (outsideWindow && !input.canOverrideRefundWindow) throw new DomainError("REFUND_WINDOW_CLOSED", "The refund window for this order has closed", 409);
+    const lateRefund = outsideWindow ? { outsideWindow: true, windowClosedAt: refundWindowClosesAt(order.completedAt, refundWindowDays)?.toISOString() ?? null } : {};
     const payments = await tx.select().from(orderPayments).where(and(eq(orderPayments.orderId, order.id), eq(orderPayments.shopId, SHOP_ID)));
     const paidCents = payments.filter((payment) => payment.kind === "PAYMENT").reduce((sum, payment) => sum + payment.amountCents, 0);
     const refundedCents = payments.filter((payment) => payment.kind === "REFUND").reduce((sum, payment) => sum + payment.amountCents, 0);
@@ -450,7 +459,7 @@ export async function recordRefund(database: Database, input: { orderId: string;
     await tx.insert(orderPayments).values({ id, shopId: SHOP_ID, orderId: order.id, amountCents: input.amountCents, kind: "REFUND", method: input.method, reference: input.reason.trim(), recordedAt, actor: input.actor });
     const fullyRefunded = refundedCents + input.amountCents >= paidCents;
     if (fullyRefunded && order.status !== "REFUNDED") await tx.update(orders).set({ status: "REFUNDED", statusReason: input.reason.trim(), version: sql`${orders.version} + 1`, updatedAt: recordedAt }).where(eq(orders.id, order.id));
-    await tx.insert(auditEntries).values({ id: randomUUID(), shopId: SHOP_ID, actor: input.actor, action: "order.refund_recorded", entityType: "order", entityId: order.id, detailsJson: JSON.stringify({ amountCents: input.amountCents, reason: input.reason.trim(), fullyRefunded }), createdAt: recordedAt });
+    await tx.insert(auditEntries).values({ id: randomUUID(), shopId: SHOP_ID, actor: input.actor, action: "order.refund_recorded", entityType: "order", entityId: order.id, detailsJson: JSON.stringify({ amountCents: input.amountCents, reason: input.reason.trim(), fullyRefunded, ...lateRefund }), createdAt: recordedAt });
     return (await tx.query.orderPayments.findFirst({ where: eq(orderPayments.id, id) }))!;
   });
 }
