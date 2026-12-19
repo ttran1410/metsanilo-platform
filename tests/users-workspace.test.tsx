@@ -53,6 +53,21 @@ describe("Users workspace query results", () => {
     expect([...container.querySelectorAll("button")].filter((button) => ["Add", "Remove"].includes(button.textContent ?? ""))).toHaveLength(0);
   });
 
+  it("hides profile, password, and suspend actions a manager can't take on another manager (#604 B3)", async () => {
+    const labels = (): string[] => [...container.querySelectorAll("button, [role=menuitem]")].map((element) => element.textContent?.trim() ?? "");
+    const render = (target: UserRow) => act(async () => root.render(createElement(UsersWorkspace, {
+      usersPage: page([target]), actorRole: "MANAGER", actorId: "manager",
+      canManageUsers: true, canAssignPermissions: true, canResetPasswords: true, onRefreshUsers: async () => {},
+    })));
+    await render({ ...user("manager-2", "Other Manager"), role: "MANAGER" });
+    expect(labels()).not.toContain("Edit profile and role");
+    expect(labels()).not.toContain("Reset password");
+    expect(labels().filter((label) => /^(Suspend|Activate)/.test(label))).toHaveLength(0);
+    await render(user("staff", "Staff Member"));
+    expect(labels()).toContain("Edit profile and role");
+    expect(labels()).toContain("Reset password");
+  });
+
   it.each(["ADMIN", "MANAGER"] as const)("shows legacy review to %s and requires fresh ADMIN confirmation when rows change", async (actorRole) => {
     let attempts = 0;
     const submitted: unknown[] = [];
