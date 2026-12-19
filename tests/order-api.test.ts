@@ -14,7 +14,7 @@ import { getPublicCatalog, planAvailability, previewAvailabilityPlan, previewAva
 import { resetEnvForTests } from "@/lib/env";
 import { listPaymentMethods, setPaymentMethod } from "@/domain/payment-methods";
 import { listNotifications } from "@/domain/notifications";
-import { addAdminDeliveryException, addAdminOrderNote, confirmAdminOrderPickup, getAdminOrderEditData, recordAdminOrderPayment, recordAdminOrderRefund, transitionAdminOrder, updateAdminOrderPricing } from "@/domain/admin-order-actions";
+import { addAdminDeliveryException, addAdminOrderNote, archiveAdminOrder, confirmAdminOrderPickup, deleteAdminOrder, getAdminOrderEditData, recordAdminOrderPayment, recordAdminOrderRefund, transitionAdminOrder, unarchiveAdminOrder, updateAdminOrderPricing } from "@/domain/admin-order-actions";
 import { runAdminAutomation } from "@/domain/admin-automation-actions";
 import { CLOSED_ORDER_STATUSES } from "@/domain/order-transitions";
 import { getAdminProductDetail } from "@/domain/admin-products-actions";
@@ -353,14 +353,14 @@ describe("public order transaction and API", () => {
 
       let version = created.version;
       if (operation === "edit then cancel") {
-        const updated = await updateManagerOrder(database, {
+        const updated = await updateManagerOrder(database, { actor: "test-actor",
           orderId: created.id, expectedVersion: version, customerName: "Updated Customer",
         });
         expect(updated.seasonId).toBeNull();
         version = updated.version;
       }
       if (operation === "delete") {
-        await deleteManagerOrder(database, created.id);
+        await deleteManagerOrder(database, created.id, "test-actor");
       } else {
         await transitionOrder(database, { actor: "test-actor", orderId: created.id, status: "CANCELLED", expectedVersion: version, reason: "Customer unavailable" });
       }
@@ -389,11 +389,11 @@ describe("public order transaction and API", () => {
     expect(preview.capacity).toMatchObject({ targetAvailableMl: available, canReserve: available >= requested });
     expect(await database.select().from(availability)).toEqual(before);
     if (available >= requested) {
-      await updateManagerOrder(database, edit);
+      await updateManagerOrder(database, { ...edit, actor: "test-actor" });
       expect(await database.query.availability.findFirst({ where: eq(availability.id, "availability-main") }))
         .toMatchObject({ reservedMl: reservedMl - initial + requested });
     } else {
-      await expect(updateManagerOrder(database, edit)).rejects.toMatchObject({ code: "CAPACITY_CHANGED" });
+      await expect(updateManagerOrder(database, { ...edit, actor: "test-actor" })).rejects.toMatchObject({ code: "CAPACITY_CHANGED" });
       expect(await database.select().from(availability)).toEqual(before);
     }
   });
@@ -416,7 +416,7 @@ describe("public order transaction and API", () => {
     expect(preview.capacity.canReserve).toBe(false);
     if (move) expect(preview.capacity.targetAvailableMl).toBe(scenario === "missing" ? null : scenario === "missing source" ? 10000 : 5000);
     const code = scenario === "missing" ? "NO_AVAILABILITY" : scenario === "closed" || scenario === "frozen" ? "DATE_CLOSED" : "CAPACITY_CHANGED";
-    await expect(updateManagerOrder(database, edit)).rejects.toMatchObject({ code });
+    await expect(updateManagerOrder(database, { ...edit, actor: "test-actor" })).rejects.toMatchObject({ code });
     expect(await database.select().from(availability)).toEqual(before);
   });
 
@@ -440,7 +440,7 @@ describe("public order transaction and API", () => {
     expect((await previewManagerOrderUpdate(database, edit)).capacity).toMatchObject({
       availabilitySource: "SEASON", targetAvailableMl: 10000, canReserve: true,
     });
-    await updateManagerOrder(database, edit);
+    await updateManagerOrder(database, { ...edit, actor: "test-actor" });
     await expect(previewManagerOrderUpdate(database, edit)).rejects.toMatchObject({ code: "STALE_VERSION" });
     expect(await database.query.availability.findFirst({ where: eq(availability.id, "resize-row") })).toMatchObject({ reservedMl: 10000 });
   });
@@ -460,7 +460,7 @@ describe("public order transaction and API", () => {
       seasonId: "volume-season", businessDate: "2099-08-13", capacityMl: 20000,
       reservedMl: 7000, acceptsOrders: true, version: 1, updatedAt: now,
     });
-    const updated = await updateManagerOrder(database, {
+    const updated = await updateManagerOrder(database, { actor: "test-actor",
       orderId: created.id, expectedVersion: created.version, packageId: "package-10l",
     });
     expect(updated.seasonId).toBeNull();
@@ -549,6 +549,18 @@ describe("admin order actions record the signed-in actor (#623)", () => {
     await transitionAdminOrder(database, context, { orderId: order.id, status: "CANCELLED", expectedVersion: order.version, reason: "Business unavailable" });
 
     expect(await staffAudit(order.id)).toEqual([["capacity.released", actorEmail], ["order.status_changed", actorEmail], ["order.status_changed", actorEmail]]);
+  });
+  it("records the user on archive, unarchive and permanent delete (#628)", async () => {
+    let order = await find((await submitOrder(database, pickupInput("actor-archive"))).publicReference);
+    order = await transitionAdminOrder(database, context, { orderId: order.id, status: "CONFIRMED", expectedVersion: order.version });
+    await transitionAdminOrder(database, context, { orderId: order.id, status: "CANCELLED", expectedVersion: order.version, reason: "Business unavailable" });
+    await archiveAdminOrder(database, context, order.id);
+    expect((await find(order.publicReference)).archivedBy).toBe(actorEmail);
+    await unarchiveAdminOrder(database, context, order.id);
+    await deleteAdminOrder(database, context, order.id);
+
+    const audit = (await database.select().from(auditEntries).where(eq(auditEntries.entityId, order.id))).map((entry) => [entry.action, entry.actor]);
+    for (const action of ["order.archived", "order.unarchived", "order.permanently_deleted"]) expect(audit).toContainEqual([action, actorEmail]);
   });
 });
 
@@ -679,7 +691,7 @@ describe("completed order financial lock", () => {
       city: "Helsinki",
     });
     let order = (await database.query.orders.findFirst({ where: eq(orders.publicReference, receipt.publicReference) }))!;
-    order = await setDeliveryFee(database, { orderId: order.id, expectedVersion: order.version, deliveryFeeCents: 500 });
+    order = await setDeliveryFee(database, { actor: "test-actor", orderId: order.id, expectedVersion: order.version, deliveryFeeCents: 500 });
     await database.update(orders).set({ status }).where(eq(orders.id, order.id));
     return (await database.query.orders.findFirst({ where: eq(orders.id, order.id) }))!;
   }
@@ -690,14 +702,14 @@ describe("completed order financial lock", () => {
       const order = await createOrderInStatus(`closed-lock-${index}`, status);
       const auditBefore = await database.select().from(auditEntries).where(eq(auditEntries.entityId, order.id));
 
-      await expect(updateManagerOrder(database, {
+      await expect(updateManagerOrder(database, { actor: "test-actor",
         orderId: order.id,
         expectedVersion: order.version,
         agreedItemSubtotalCents: order.itemSubtotalCents + 100,
         adjustmentReason: "Completed lock check",
       })).rejects.toMatchObject({ code: "ORDER_LOCKED", status: 409 });
 
-      await expect(updateManagerOrder(database, {
+      await expect(updateManagerOrder(database, { actor: "test-actor",
         orderId: order.id,
         expectedVersion: order.version,
         quantity: order.quantity + 1,
@@ -730,7 +742,7 @@ describe("completed order financial lock", () => {
       const auditAfterRejected = await database.select().from(auditEntries).where(eq(auditEntries.entityId, order.id));
       expect(auditAfterRejected).toHaveLength(auditBefore.length);
 
-      const metadataUpdated = await updateManagerOrder(database, {
+      const metadataUpdated = await updateManagerOrder(database, { actor: "test-actor",
         orderId: order.id,
         expectedVersion: order.version,
         orderSource: "PHONE",
@@ -762,7 +774,7 @@ describe("completed order financial lock", () => {
     let order = await createDeliveryOrderInStatus("closed-delivery-fee", "PICKED_UP");
     const auditBefore = await database.select().from(auditEntries).where(eq(auditEntries.entityId, order.id));
 
-    await expect(setDeliveryFee(database, {
+    await expect(setDeliveryFee(database, { actor: "test-actor",
       orderId: order.id,
       expectedVersion: order.version + 1,
       deliveryFeeCents: 700,
@@ -773,7 +785,7 @@ describe("completed order financial lock", () => {
       order = (await database.query.orders.findFirst({ where: eq(orders.id, order.id) }))!;
       const statusAuditBefore = await database.select().from(auditEntries).where(eq(auditEntries.entityId, order.id));
 
-      await expect(setDeliveryFee(database, {
+      await expect(setDeliveryFee(database, { actor: "test-actor",
         orderId: order.id,
         expectedVersion: order.version,
         deliveryFeeCents: 700,
@@ -796,7 +808,7 @@ describe("completed order financial lock", () => {
 
     await database.update(orders).set({ status: "READY" }).where(eq(orders.id, order.id));
     const openOrder = (await database.query.orders.findFirst({ where: eq(orders.id, order.id) }))!;
-    const updated = await setDeliveryFee(database, {
+    const updated = await setDeliveryFee(database, { actor: "test-actor",
       orderId: openOrder.id,
       expectedVersion: openOrder.version,
       deliveryFeeCents: 700,
@@ -1267,7 +1279,7 @@ describe("order operations", () => {
     });
     await expect(recordPayment(database, { actor: "test-actor", orderId: (await database.query.orders.findFirst({ where: eq(orders.publicReference, receipt.publicReference) }))!.id, amountCents: 2500, method: "CARD" })).rejects.toMatchObject({ code: "DELIVERY_FEE_PENDING" });
     const order = (await database.query.orders.findFirst({ where: eq(orders.publicReference, receipt.publicReference) }))!;
-    const updated = await setDeliveryFee(database, { orderId: order.id, expectedVersion: order.version, deliveryFeeCents: 500 });
+    const updated = await setDeliveryFee(database, { actor: "test-actor", orderId: order.id, expectedVersion: order.version, deliveryFeeCents: 500 });
     await recordPayment(database, { actor: "test-actor", orderId: order.id, amountCents: 3000, method: "CARD", reference: "terminal-1" });
     await addOrderNote(database, { actor: "test-actor", orderId: order.id, body: "Customer called about delivery." });
     const detail = await getManagerOrder(database, order.id);
@@ -1294,7 +1306,7 @@ describe("order operations", () => {
     if (!notification) throw new Error("Expected order creation to retain its notification");
     
     // Delete unpaid order -> success
-    const result = await deleteManagerOrder(database, order.id);
+    const result = await deleteManagerOrder(database, order.id, "test-actor");
     expect(result.success).toBe(true);
     expect(await database.query.orders.findFirst({ where: eq(orders.id, order.id) })).toBeUndefined();
     expect(await database.query.notifications.findFirst({ where: eq(notifications.id, notification.id) })).toBeDefined();
@@ -1310,7 +1322,7 @@ describe("order operations", () => {
     await recordPayment(database, { actor: "test-actor", orderId: order2.id, amountCents: 2500, method: "CASH" });
 
     // Deleting order with payments -> throws PAYMENT_EXISTS error
-    await expect(deleteManagerOrder(database, order2.id)).rejects.toMatchObject({ code: "PAYMENT_EXISTS" });
+    await expect(deleteManagerOrder(database, order2.id, "test-actor")).rejects.toMatchObject({ code: "PAYMENT_EXISTS" });
   });
 
   it.each(["missing", "under-reserved"] as const)("rejects deletion when its reservation is %s", async (reservationState) => {
@@ -1323,7 +1335,7 @@ describe("order operations", () => {
     }
     const availabilityBefore = await database.select().from(availability);
 
-    await expect(deleteManagerOrder(database, order.id)).rejects.toMatchObject({ code: "CAPACITY_CHANGED", status: 409 });
+    await expect(deleteManagerOrder(database, order.id, "test-actor")).rejects.toMatchObject({ code: "CAPACITY_CHANGED", status: 409 });
 
     expect(await database.query.orders.findFirst({ where: eq(orders.id, order.id) })).toBeDefined();
     expect(await database.select().from(availability)).toEqual(availabilityBefore);
@@ -1520,7 +1532,7 @@ describe("order operations", () => {
     expect(pickedUp.status).toBe("PICKED_UP");
 
     // Updating metadata (orderSource, facebookProfile) succeeds on PICKED_UP order
-    const updated = await updateManagerOrder(database, {
+    const updated = await updateManagerOrder(database, { actor: "test-actor",
       orderId: order.id,
       expectedVersion: pickedUp.version,
       orderSource: "FACEBOOK_MESSAGE",
@@ -1533,7 +1545,7 @@ describe("order operations", () => {
 
     // Attempting to change core fields (quantity) on DELIVERED order throws ORDER_LOCKED error
     await expect(
-      updateManagerOrder(database, {
+      updateManagerOrder(database, { actor: "test-actor",
         orderId: order.id,
         expectedVersion: updated.version,
         quantity: 5,
@@ -1544,7 +1556,7 @@ describe("order operations", () => {
   it("preserves an existing agreed price during metadata-only updates", async () => {
     const receipt = await submitOrder(database, pickupInput("agreed-price-metadata"));
     const order = (await database.query.orders.findFirst({ where: eq(orders.publicReference, receipt.publicReference) }))!;
-    const discounted = await updateManagerOrder(database, {
+    const discounted = await updateManagerOrder(database, { actor: "test-actor",
       orderId: order.id,
       expectedVersion: order.version,
       agreedItemSubtotalCents: 2000,
@@ -1552,13 +1564,13 @@ describe("order operations", () => {
       canChangeItemPrice: true,
     });
 
-    const renamed = await updateManagerOrder(database, {
+    const renamed = await updateManagerOrder(database, { actor: "test-actor",
       orderId: order.id,
       expectedVersion: discounted.version,
       customerName: "Updated Customer Name",
       agreedItemSubtotalCents: discounted.itemSubtotalCents,
     });
-    const metadataOnly = await updateManagerOrder(database, {
+    const metadataOnly = await updateManagerOrder(database, { actor: "test-actor",
       orderId: order.id,
       expectedVersion: renamed.version,
       orderSource: "PHONE",
@@ -1574,7 +1586,7 @@ describe("order operations", () => {
     const receipt = await submitOrder(database, pickupInput("catalog-price-basis"));
     const order = (await database.query.orders.findFirst({ where: eq(orders.publicReference, receipt.publicReference) }))!;
 
-    const updated = await updateManagerOrder(database, {
+    const updated = await updateManagerOrder(database, { actor: "test-actor",
       orderId: order.id,
       expectedVersion: order.version,
       packageId: "package-10l",
@@ -1590,7 +1602,7 @@ describe("order operations", () => {
     const receipt = await submitOrder(database, pickupInput("non-catalog-price-basis"));
     const order = (await database.query.orders.findFirst({ where: eq(orders.publicReference, receipt.publicReference) }))!;
 
-    await expect(updateManagerOrder(database, {
+    await expect(updateManagerOrder(database, { actor: "test-actor",
       orderId: order.id,
       expectedVersion: order.version,
       packageId: "package-10l",
@@ -1603,7 +1615,7 @@ describe("order operations", () => {
     const receipt = await submitOrder(database, pickupInput("new-agreed-price"));
     const order = (await database.query.orders.findFirst({ where: eq(orders.publicReference, receipt.publicReference) }))!;
 
-    await expect(updateManagerOrder(database, {
+    await expect(updateManagerOrder(database, { actor: "test-actor",
       orderId: order.id,
       expectedVersion: order.version,
       agreedItemSubtotalCents: 2000,
@@ -1615,11 +1627,11 @@ describe("order operations", () => {
     const receipt = await submitOrder(database, pickupInput("agreed-price-permission"));
     const order = (await database.query.orders.findFirst({ where: eq(orders.publicReference, receipt.publicReference) }))!;
 
-    await expect(updateManagerOrder(database, {
+    await expect(updateManagerOrder(database, { actor: "test-actor",
       orderId: order.id, expectedVersion: order.version, agreedItemSubtotalCents: 2000, adjustmentReason: "Loyalty discount",
     })).rejects.toMatchObject({ code: "FORBIDDEN", message: "Permission required: orders.pricing" });
     // Keeping the current price is not a price change.
-    const renamed = await updateManagerOrder(database, { orderId: order.id, expectedVersion: order.version, customerName: "Renamed", agreedItemSubtotalCents: order.itemSubtotalCents });
+    const renamed = await updateManagerOrder(database, { actor: "test-actor", orderId: order.id, expectedVersion: order.version, customerName: "Renamed", agreedItemSubtotalCents: order.itemSubtotalCents });
     expect(renamed.itemSubtotalCents).toBe(order.itemSubtotalCents);
   });
 });
@@ -1687,7 +1699,7 @@ describe("payment visibility in order views (#455)", () => {
     await database.update(availability).set({ capacityMl: 1_000_000 });
     const receipt = await submitOrder(database, { ...pickupInput("pay-visibility-due", "2099-08-14"), fulfillmentMethod: "DELIVERY", streetAddress: "Test street 1", postalCode: "00100", city: "Helsinki" });
     let due = (await database.query.orders.findFirst({ where: eq(orders.publicReference, receipt.publicReference) }))!;
-    due = await setDeliveryFee(database, { orderId: due.id, expectedVersion: due.version, deliveryFeeCents: 500 });
+    due = await setDeliveryFee(database, { actor: "test-actor", orderId: due.id, expectedVersion: due.version, deliveryFeeCents: 500 });
     for (const status of ["CONFIRMED", "PICKING", "READY"] as const) due = await transitionOrder(database, { actor: "test-actor", orderId: due.id, status, expectedVersion: due.version });
     await recordPayment(database, { actor: "test-actor", orderId: due.id, amountCents: 1000, method: "CASH" });
     await addOrderNote(database, { actor: "test-actor", orderId: due.id, body: "Call before delivery" });
