@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ChevronDown, ChevronUp, ExternalLink, MessageSquare, Pencil, Phone, Share2, X } from "lucide-react";
 import { AdminLoadingState, AdminNotice, AdminStatusBadge, formatAdminMoney } from "../../presentation";
-import { isClosedOrderStatus } from "@/domain/order-transitions";
+import { orderEditLabel } from "./order-detail-capabilities";
 import { OrderActionBar } from "./order-action-bar";
 import { IconCopy } from "../../ui/admin-row-action-menu";
 import { fetchOrderDetail, type OrderDetail, type OrderDetailOrder } from "./order-detail-query";
@@ -70,7 +70,6 @@ export function OrderInspector({ order, canTransition, canUpdate, onClose, onPre
   }
 
   const current = detail?.order ?? order;
-  const isClosed = isClosedOrderStatus(current.status);
 
   return <div className="order-inspector-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
     <aside className="order-inspector" role="dialog" aria-modal="true" aria-labelledby="order-inspector-title">
@@ -90,12 +89,12 @@ export function OrderInspector({ order, canTransition, canUpdate, onClose, onPre
           </div>
         </div>
         <div className="order-inspector-nav">
-          {canUpdate && !isClosed && (
+          {canUpdate && (
             <a
               className="btn btn-secondary text-xs py-1 px-2.5"
               href={`/admin/orders/${order.id}/edit?from=${encodeURIComponent(typeof window !== "undefined" ? window.location.href : `/admin/orders`)}`}
             >
-              <Pencil aria-hidden="true" />Edit order
+              <Pencil aria-hidden="true" />{orderEditLabel(current.status)}
             </a>
           )}
           <button type="button" onClick={onPrevious} disabled={!onPrevious} aria-label="Previous order"><ChevronUp aria-hidden="true" /></button>
@@ -180,12 +179,12 @@ export function OrderInspector({ order, canTransition, canUpdate, onClose, onPre
       </div>}
       <footer className="order-inspector-footer">
         <div className="flex items-center gap-2">
-          {canUpdate && !isClosed && (
+          {canUpdate && (
             <a
               className="btn"
               href={`/admin/orders/${order.id}/edit?from=${encodeURIComponent(typeof window !== "undefined" ? window.location.href : `/admin/orders`)}`}
             >
-              <Pencil aria-hidden="true" />Edit order
+              <Pencil aria-hidden="true" />{orderEditLabel(current.status)}
             </a>
           )}
           <a className="btn btn-secondary" href={`/admin/orders/${order.id}`}>

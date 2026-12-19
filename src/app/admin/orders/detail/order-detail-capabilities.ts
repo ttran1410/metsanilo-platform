@@ -1,5 +1,5 @@
 import type { Permission } from "@/domain/access";
-import { isDeliveryFeeCorrectionOpen } from "@/domain/order-transitions";
+import { isClosedOrderStatus, isDeliveryFeeCorrectionOpen } from "@/domain/order-transitions";
 
 export type OrderDetailCapabilities = Readonly<{
   canUpdate: boolean;
@@ -50,4 +50,9 @@ export function canOpenOrderDetailModal(
   if (kind === "payment") return capabilities.canRecordPayment;
   if (kind === "pricing") return capabilities.canUpdate && !isClosed;
   return capabilities.canTransition;
+}
+
+/** Closed orders keep their edit link for details only (Source, Facebook profile, contact info), so the label says so (#455). */
+export function orderEditLabel(status: string) {
+  return isClosedOrderStatus(status) ? "Edit details" : "Edit order";
 }
