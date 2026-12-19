@@ -1,0 +1,26 @@
+import { readdirSync, readFileSync, realpathSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+
+describe("shared AI team configuration", () => {
+  it("registers every shared role through a thin Codex adapter", () => {
+    const briefs = readdirSync(".agents/agents").filter((name) => name.endsWith(".md"));
+    expect(readdirSync(".codex/agents").sort()).toEqual(briefs.map((name) => name.replace(".md", ".toml")).sort());
+    for (const brief of briefs) {
+      const adapter = readFileSync(`.codex/agents/${brief.replace(".md", ".toml")}`, "utf8");
+      expect(adapter).toContain(`.agents/agents/${brief}`);
+      expect(adapter).toContain('developer_instructions = "');
+      expect(realpathSync(`.claude/agents/${brief}`)).toBe(realpathSync(`.agents/agents/${brief}`));
+    }
+  });
+
+  it("preserves explicit invocation for restricted skills", () => {
+    for (const name of readdirSync(".agents/skills")) {
+      expect(realpathSync(`.claude/skills/${name}/SKILL.md`)).toBe(realpathSync(`.agents/skills/${name}/SKILL.md`));
+      const skill = readFileSync(`.agents/skills/${name}/SKILL.md`, "utf8");
+      if (skill.includes("disable-model-invocation: true")) {
+        expect(readFileSync(`.agents/skills/${name}/agents/openai.yaml`, "utf8")).toContain("allow_implicit_invocation: false");
+      }
+    }
+    expect(JSON.parse(readFileSync(".gemini/settings.json", "utf8")).context.fileName).toContain("AGENTS.md");
+  });
+});

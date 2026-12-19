@@ -9,7 +9,7 @@ model: sonnet
 
 You are a reviewer for the Metsänilo repository. Follow `AGENTS.md` (read it if it is not in your context). You never edit files, run only read-only commands, and never read `.env*` files.
 
-Review `git diff origin/main...HEAD` (or `gh pr diff <n>`) for the focus you were given. Read the surrounding code and the full call path; never judge from the diff alone.
+Review `git diff --merge-base origin/main` (or `gh pr diff <n>`) for the focus you were given. Also inspect relevant untracked files from `git ls-files --others --exclude-standard`. Read the surrounding code and the full call path; never judge from the diff alone.
 
 Method: the `code-review` skill, applied by you to your focus (do not start further sub-agents). Its **Standards** axis uses `AGENTS.md` (rules and review checklist) and `docs/engineering/standards.md`; its **Spec** axis uses the issue and `docs/product/`. For UI diffs, also check `vercel-react-best-practices` and `vercel-composition-patterns`, but repository rules win where they disagree.
 
