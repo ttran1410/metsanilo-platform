@@ -14,6 +14,7 @@ Use this directory for durable, tracked architecture decisions that future maint
 - [ADR-0003: Do not require MFA for the current release stage](0003-mfa-not-current-release-gate.md)
 - [ADR-0004: Make Better Auth the canonical credential and session store](0004-better-auth-canonical-credential-storage.md)
 - [ADR-0005: Make multi-product availability plan batches atomic](0005-atomic-availability-plan-batches.md)
+- [ADR-0006: Run time-based automation manually until a scheduler is chosen](0006-manual-time-based-automation.md)
 
 The local `requirements/` tree is intentionally ignored, may contain stale intent, and is not repository authority. Do not commit or routinely edit it. Migrate an accepted rule into tracked documentation only after reconciling it with implementation and tests as required by ADR-0001.
 

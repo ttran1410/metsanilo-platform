@@ -37,7 +37,7 @@ This reference reconciles maintainers' product context with current code and tes
 | Capability | Implemented portion | Missing or risky portion |
 |---|---|---|
 | Authentication | Better Auth canonical credentials and sessions; retired legacy endpoints are removed | Complete observation sign-off, backup verification, and owner closeout; keep email verification/password recovery deferred |
-| Automation | Notification records, protected manual runner; the `outbox_jobs` table is retained but unused | No committed scheduler/worker recovery deployment |
+| Automation | Notification records, protected manual runner; the `outbox_jobs` table is retained but unused | Runs only when an operator starts it ([ADR-0006](../adr/0006-manual-time-based-automation.md)); no scheduler or worker |
 | Media | Local filesystem storage for development, Vercel Blob for production, and DB metadata | Blob credential preflight and cross-system compensation are missing; local storage isn't suitable for durable Vercel production data |
 | Retention | 24-month eligibility, 12-month contact confirmation, holds, dry-run/apply CLI, audit | Scheduled execution and approved production retention/backup interaction are not documented |
 | Reporting | Existing-data sales, capacity, payment/refund, and customer reports | Accounting-grade cost, VAT, invoice, and profit sources are absent |

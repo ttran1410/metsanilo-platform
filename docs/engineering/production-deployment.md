@@ -174,7 +174,7 @@ curl -I https://metsanilo.vercel.app/fi
 curl -I https://metsanilo.vercel.app/en
 ```
 
-The health endpoint proves environment parsing and a database `select 1`. It does not prove auth mapping, permissions, migrations, Blob credentials, order/capacity behavior, or background automation. Complete a safe smoke checklist for those affected areas.
+The health endpoint proves environment parsing and a database `select 1`. It does not prove auth mapping, permissions, migrations, Blob credentials, order/capacity behavior, or automation. Automation has no scheduler ([ADR-0006](../adr/0006-manual-time-based-automation.md)); when a release changes it, start one run from the Dashboard and check its `automation.run_started` audit entry. Complete a safe smoke checklist for those affected areas.
 
 If the canonical alias is missing or points elsewhere, stop and verify Vercel project/scope/promotion configuration. `vercel alias set <deployment-url> metsanilo.vercel.app` changes production routing and requires separate owner approval.
 
