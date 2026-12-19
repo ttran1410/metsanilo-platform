@@ -2,7 +2,7 @@ import { db } from "@/db/client";
 import { getAuditMetrics } from "@/domain/audit";
 import { MasterAuditWorkspace } from "./master-audit-workspace";
 import { AdminRouteFrame } from "../route-frame";
-import { adminContext, hasAdminPermission } from "../portal-auth";
+import { adminContext, adminModuleAccess, hasAdminPermission } from "../portal-auth";
 import { parseAuditUrlState } from "./url-state";
 
 export const dynamic = "force-dynamic";
@@ -30,7 +30,7 @@ export default async function AuditPage({ searchParams }: { searchParams: Promis
 
   return (
     <AdminRouteFrame permission="audit.read">
-      <MasterAuditWorkspace initialData={initialData} loadInitialFromApi canExportAudit={canExportAudit} />
+      <MasterAuditWorkspace initialData={initialData} loadInitialFromApi canExportAudit={canExportAudit} moduleAccess={await adminModuleAccess()} />
     </AdminRouteFrame>
   );
 }

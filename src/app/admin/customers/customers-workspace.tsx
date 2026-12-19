@@ -493,7 +493,7 @@ function CustomerWorkspaceContent({
                               setMobileView("detail");
                             },
                           },
-                          ...(c.matchStatus === "CONFLICT_REVIEW"
+                          ...(canResolveIdentity && c.matchStatus === "CONFLICT_REVIEW"
                             ? [
                                 {
                                   id: "resolve-conflict",

@@ -9,7 +9,7 @@ import { getAdminQuery, invalidateAdminQuery } from "../../shared/query-cache";
 import { UsersWorkspace, type UsersPage } from "../users-workspace";
 import { parseUsersUrlState, serializeUsersUrlState } from "../url-state";
 
-export function UserQueryLoader({ actorRole, actorId, canManageUsers, canAssignPermissions, canResetPasswords }: { actorRole: Role; actorId?: string; canManageUsers: boolean; canAssignPermissions: boolean; canResetPasswords: boolean }) {
+export function UserQueryLoader({ actorRole, actorId, canManageUsers, canAssignPermissions, canResetPasswords, canReadPermissions }: { canReadPermissions?: boolean; actorRole: Role; actorId?: string; canManageUsers: boolean; canAssignPermissions: boolean; canResetPasswords: boolean }) {
   const searchParams = useSearchParams();
   const [usersPage, setUsersPage] = useState<UsersPage | null>(null);
   const [loading, setLoading] = useState(true);
@@ -43,6 +43,6 @@ export function UserQueryLoader({ actorRole, actorId, canManageUsers, canAssignP
   return <div aria-busy={loading}>
     {error && <section className="shell py-4"><AdminNotice tone="error" live>{error} <button type="button" className="btn btn-secondary" disabled={loading} onClick={() => { invalidateAdminQuery("users-list"); setLoading(true); setRetry((value) => value + 1); }}>Retry</button></AdminNotice></section>}
     {loading && <section className="shell py-4"><AdminLoadingState label={usersPage ? "Refreshing users…" : "Loading Users & Permissions Workspace…"} /></section>}
-    {usersPage && <UsersWorkspace usersPage={usersPage} onRefreshUsers={async () => { invalidateAdminQuery("users-list"); await loadUsersRef.current(); }} actorRole={actorRole} actorId={actorId} canManageUsers={canManageUsers} canAssignPermissions={canAssignPermissions} canResetPasswords={canResetPasswords} />}
+    {usersPage && <UsersWorkspace usersPage={usersPage} onRefreshUsers={async () => { invalidateAdminQuery("users-list"); await loadUsersRef.current(); }} actorRole={actorRole} actorId={actorId} canManageUsers={canManageUsers} canAssignPermissions={canAssignPermissions} canResetPasswords={canResetPasswords} canReadPermissions={canReadPermissions} />}
   </div>;
 }

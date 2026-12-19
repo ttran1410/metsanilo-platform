@@ -10,6 +10,8 @@ export default async function UsersPage() {
   const canManageUsers = await hasAdminPermission("shop_users.manage");
   const canAssignPermissions = await hasAdminPermission("shop_permissions.assign");
   const canResetPasswords = await hasAdminPermission("shop_users.password_reset");
+  // Assigning permissions includes reading them (#604 C9).
+  const canReadPermissions = canAssignPermissions || await hasAdminPermission("shop_permissions.read");
 
   return (
     <AdminRouteFrame permission="shop_users.read">
@@ -26,6 +28,7 @@ export default async function UsersPage() {
             canManageUsers={canManageUsers}
             canAssignPermissions={canAssignPermissions}
             canResetPasswords={canResetPasswords}
+            canReadPermissions={canReadPermissions}
           />
         </div>
       </main>

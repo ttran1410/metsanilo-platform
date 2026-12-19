@@ -36,6 +36,7 @@ export function ProductDetailView({
   canEditProduct,
   canEditPackages,
   canMedia,
+  canReadAvailability = false,
 }: {
   initial?: Product & { impact?: { activeOrders: number; availabilityRows: number } };
   availabilityRows?: AvailabilityRow[];
@@ -44,6 +45,8 @@ export function ProductDetailView({
   canEditProduct: boolean;
   canEditPackages: boolean;
   canMedia: boolean;
+  /** The Manage Harvest Dates link opens Availability, which needs `availability.read` (#604 C12). */
+  canReadAvailability?: boolean;
 }) {
   const [product, setProduct] = useState<Product>(initial as Product);
   const [loadedAvailabilityRows, setLoadedAvailabilityRows] = useState(availabilityRows);
@@ -566,12 +569,12 @@ export function ProductDetailView({
               </div>
             )}
 
-            <Link
+            {canReadAvailability && <Link
               className="btn btn-secondary text-xs py-2 text-center justify-center font-semibold mt-1"
               href={`/admin/availability?product=${product.product.id}`}
             >
               Manage Harvest Dates 📅 ↗
-            </Link>
+            </Link>}
           </section>
         </div>
       </div>

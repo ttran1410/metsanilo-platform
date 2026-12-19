@@ -43,13 +43,22 @@ export async function hasAdminPermission(permission: Permission) {
   return (await loadAdminPermissions()).has(permission);
 }
 
+const REPORT_PERMISSIONS = ["reports.sales.read", "reports.capacity.read", "reports.payments.read", "reports.customers.read"] as const;
+
+/** Whether this user can open each admin module (navigation ids, such as "orders"); see `canOpenAdminHref` (#604). */
+export async function adminModuleAccess(): Promise<Record<string, boolean>> {
+  return Object.fromEntries((await adminNavigation()).map((item) => [item.id, item.enabled]));
+}
+
 export async function adminNavigation() {
   return [
     { id: "dashboard", label: "Dashboard", group: "Operations", enabled: await hasAdminPermission("dashboard.read") },
     { id: "notifications", label: "Notifications", group: "Operations", enabled: await hasAdminPermission("notifications.read") },
     { id: "orders", label: "Orders", group: "Operations", enabled: await hasAdminPermission("orders.read") },
     { id: "availability", label: "Harvest availability", group: "Operations", enabled: await hasAdminPermission("availability.read") },
-    { id: "reports", label: "Reports", group: "Operations", enabled: await hasAdminPermission("reports.capacity.read") },
+    { id: "manual-orders", label: "New order", group: "Operations", enabled: await hasAdminPermission("orders.create") },
+    // The Reports page opens with any one report permission (#604 C8).
+    { id: "reports", label: "Reports", group: "Operations", enabled: (await Promise.all(REPORT_PERMISSIONS.map(hasAdminPermission))).some(Boolean) },
     { id: "products", label: "Product catalog", group: "Catalog & customers", enabled: await hasAdminPermission("catalog.product.read") },
     { id: "customers", label: "Customers", group: "Catalog & customers", enabled: await hasAdminPermission("customers.read") },
     { id: "reviews", label: "Reviews", group: "Catalog & customers", enabled: await hasAdminPermission("reviews.read") },
