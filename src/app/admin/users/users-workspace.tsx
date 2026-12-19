@@ -23,6 +23,7 @@ import { usePermissionEditorController } from "./actions/use-permission-editor-c
 import { useUserAccountActionController } from "./actions/use-user-account-action-controller";
 import { useUserProfileEditorController } from "./actions/use-user-profile-editor-controller";
 import { formatDateTime } from "@/lib/format";
+import { userTargetActions } from "@/domain/user-target-rules";
 
 export type UserRow = {
   id: string;
@@ -226,6 +227,10 @@ function UserWorkspaceContent({
     (actorRole === "ADMIN" || selectedUser.role === "STAFF" || selectedUser.role === "CONTENT_CREATOR") &&
     selectedUser.role !== "ADMIN" && selectedUser.id !== actorId;
 
+  const targetActions = (target: { id: string; role: Role }) => userTargetActions({ id: actorId ?? "", role: actorRole }, target);
+  const selectedActions = selectedUser ? targetActions(selectedUser) : undefined;
+  const canEditSelected = canManageUsers && Boolean(selectedActions && (selectedActions.canEditName || selectedActions.canChangeRole));
+
   const canManageTargetSessions =
     canManageUsers &&
     selectedUser &&
@@ -400,7 +405,7 @@ function UserWorkspaceContent({
                               setViewMode("split");
                             },
                           },
-                          ...(canManageUsers
+                          ...(canManageUsers && (targetActions(u).canEditName || targetActions(u).canChangeRole)
                             ? [
                                 {
                                   id: "edit-profile",
@@ -412,7 +417,7 @@ function UserWorkspaceContent({
                                 },
                               ]
                             : []),
-                          ...(canResetPasswords
+                          ...(canResetPasswords && targetActions(u).canResetPassword
                             ? [
                                 {
                                   id: "reset-password",
@@ -571,9 +576,9 @@ function UserWorkspaceContent({
                 </div>
 
                 <div className="admin-user-lifecycle-actions" aria-label="Account actions">
-                  {canManageUsers && <button type="button" className="btn" onClick={() => setEditingUser(selectedUser)}><Pencil aria-hidden="true" />Edit profile and role</button>}
-                  {canResetPasswords && <button type="button" className="btn btn-secondary" onClick={() => void handleResetPassword()}><KeyRound aria-hidden="true" />Reset password</button>}
-                  {canManageUsers && <button type="button" className={`btn btn-secondary ${selectedUser.active !== false ? "text-danger" : ""}`} onClick={() => void handleToggleActive(selectedUser.active === false)}>{selectedUser.active !== false ? <><UserRoundX aria-hidden="true" />Suspend account</> : <><ShieldCheck aria-hidden="true" />Activate account</>}</button>}
+                  {canEditSelected && <button type="button" className="btn" onClick={() => setEditingUser(selectedUser)}><Pencil aria-hidden="true" />Edit profile and role</button>}
+                  {canResetPasswords && selectedActions?.canResetPassword && <button type="button" className="btn btn-secondary" onClick={() => void handleResetPassword()}><KeyRound aria-hidden="true" />Reset password</button>}
+                  {canManageUsers && selectedActions?.canSetActive && <button type="button" className={`btn btn-secondary ${selectedUser.active !== false ? "text-danger" : ""}`} onClick={() => void handleToggleActive(selectedUser.active === false)}>{selectedUser.active !== false ? <><UserRoundX aria-hidden="true" />Suspend account</> : <><ShieldCheck aria-hidden="true" />Activate account</>}</button>}
               </div>
 
               <div className="admin-user-access-summary">

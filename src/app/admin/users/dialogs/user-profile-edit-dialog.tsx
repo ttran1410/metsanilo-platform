@@ -4,12 +4,13 @@ import type { FormEvent } from "react";
 import { LockKeyhole, Pencil } from "lucide-react";
 import type { Role } from "@/lib/permissions";
 import type { RolePermissionReview } from "@/domain/admin-user-actions";
+import { userTargetActions } from "@/domain/user-target-rules";
 
 type EditableUser = { id: string; displayName: string; email: string | null; role: Role };
 
 export function UserProfileEditDialog({ user, actorId, actorRole, saving, permissionReview, onRoleChange, onCancel, onSubmit }: { user: EditableUser | null; actorId?: string; actorRole: Role; saving: boolean; permissionReview?: RolePermissionReview; onRoleChange?: () => void; onCancel: () => void; onSubmit: (event: FormEvent<HTMLFormElement>) => void }) {
   if (!user) return null;
-  const roleLocked = (actorId !== undefined && user.id === actorId && (actorRole === "ADMIN" || actorRole === "MANAGER")) || (actorRole !== "ADMIN" && user.role === "ADMIN");
+  const roleLocked = !userTargetActions({ id: actorId ?? "", role: actorRole }, user).canChangeRole;
   return <div className="admin-dialog-backdrop"><div className="admin-dialog card max-w-md w-full max-h-[90dvh] overflow-y-auto p-5 flex flex-col gap-4">
     <div className="flex items-center justify-between border-b border-line pb-2"><h3 className="text-base font-bold text-ink flex items-center gap-2"><Pencil aria-hidden="true" /> Edit profile and role</h3><button type="button" className="admin-dialog-close" aria-label="Close edit profile" onClick={onCancel}>×</button></div>
     <form className="space-y-4 text-xs" onSubmit={onSubmit} onChange={(event) => { if (event.target instanceof HTMLSelectElement && event.target.name === "role") onRoleChange?.(); }}>
