@@ -37,6 +37,7 @@ type Review = {
   sellerReplyText: string | null;
   sellerRepliedAt: string | null;
   orderId: string | null;
+  customerId?: string | null;
   createdAt: string;
 };
 

@@ -260,6 +260,7 @@ Verified in detail on branch `feature/customer-identity-resolution`; repeat thes
 | RM-07 | Publication identity | Manager | Change anonymous to named | Back to `PENDING_CONFIRMATION`; unfeatured |
 | RM-08 | Visibility toggle | Admin | Hide reviews | Storefront page 404; admin indicator updates (see SI-11) |
 | RM-09 | Content creator | Content creator | Moderate a review; open orders | Moderation works; orders and dashboard not available (see SI-12) |
+| RM-10 | Edit verified review | Manager | Edit the display text of a `HISTORICAL_MATCH` review with the order field empty; then tick Verified Buyer on an unverified review with no order or customer | First save keeps `HISTORICAL_MATCH`; second is refused until an order reference is entered |
 
 ## 14. Settings (ST)
 
