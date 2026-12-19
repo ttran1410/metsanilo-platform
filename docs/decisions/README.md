@@ -36,3 +36,4 @@ A decision records **why** the system works a certain way when there was a real 
 | [0017](0017-per-product-vs-aggregate-sold-out.md) | Per-product vs aggregate sold-out | accepted | availability |
 | [0018](0018-customer-retention-and-contact-confirmation.md) | Customer retention and contact confirmation | accepted | customers |
 | [0019](0019-order-snapshot-pii-retention.md) | Order snapshot PII is kept until legal periods are known | accepted (redaction is future work) | customers |
+| [0020](0020-shop-settings-field-level-concurrency.md) | Shop settings use per-field compare-and-set, not a row version | accepted | settings |

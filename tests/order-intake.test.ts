@@ -156,6 +156,32 @@ describe("order intake transaction core & policies", () => {
     expect(await database.select().from(auditEntries)).toHaveLength(0);
   });
 
+  it("enforces the idempotency key length per channel: public 16-64, staff external 1-64", async () => {
+    const lengthError = (min: number) => ({
+      code: "VALIDATION_ERROR", status: 422,
+      message: `Idempotency key must be between ${min} and 64 characters`,
+      fieldErrors: { idempotencyKey: "INVALID_IDEMPOTENCY_KEY" },
+    });
+    const external = (key: string) => createExternalOrder(database, {
+      ...defaultPickupInput(key), actor: defaultActor, source: "PHONE", status: "NEW",
+    });
+
+    for (const length of [15, 65]) {
+      await expect(intakeOrderCore(database, { ...defaultPickupInput("p".repeat(length)), channel: "PUBLIC" }))
+        .rejects.toMatchObject(lengthError(16));
+    }
+    await expect(external("e".repeat(65))).rejects.toMatchObject(lengthError(1));
+    expect(await database.select().from(orders)).toHaveLength(0);
+
+    await database.update(availability).set({ capacityMl: 20000 }).where(eq(availability.id, "avail-1"));
+    await intakeOrderCore(database, { ...defaultPickupInput("p".repeat(16)), channel: "PUBLIC" });
+    await intakeOrderCore(database, { ...defaultPickupInput("q".repeat(64)), channel: "PUBLIC" });
+    await external("e");
+    await external("f".repeat(64));
+    expect((await database.select({ key: orders.idempotencyKey }).from(orders)).map((row) => row.key.length).sort((a, b) => a - b))
+      .toEqual([1, 16, 64, 64]);
+  });
+
   it("replays existing external order with same idempotency key and normalized payload with 0 side effects", async () => {
     const input = {
       ...defaultPickupInput("idem-replay-1"),
@@ -671,7 +697,7 @@ it("keeps ambiguous manual work pending and rejects ambiguous historical linkage
 });
 
 it("rolls back a consent and address edit when its audit cannot be saved", async () => {
-  const { order } = await intakeOrderCore(database, { ...defaultPickupInput("audit-failure"), channel: "PUBLIC" });
+  const { order } = await intakeOrderCore(database, { ...defaultPickupInput("audit-failure-rollback"), channel: "PUBLIC" });
   const customerId = order.customerId!;
   const before = await database.query.customers.findFirst({ where: eq(customers.id, customerId) });
   await database.run(sql`CREATE TRIGGER reject_consent_audit BEFORE INSERT ON audit_entries

@@ -13,7 +13,7 @@ const fixture = (soldOut = false, canReadOrders = true): AvailabilityData => ({
   rows: dates.map((businessDate, index) => {
     const capacityMl = index === 2 ? 80000 : 100000;
     const reservedMl = soldOut && index === 2 ? capacityMl : index === 1 ? 82000 : index === 3 ? 0 : 42000;
-    return { availability: { id: `story-availability-${businessDate}`, shopId: "story-shop", productId: product.id, businessDate, capacityMl, reservedMl, acceptsOrders: !soldOut || index !== 2, manualSoldOut: soldOut && index === 2, manualSoldOutReason: soldOut && index === 2 ? "Weather lock" : null, version: 1, updatedAt: "2026-08-20T10:00:00.000Z" }, product, remainingMl: Math.max(0, capacityMl - reservedMl), utilization: Math.round((reservedMl / capacityMl) * 100), nearCapacity: reservedMl >= capacityMl * .8, soldOut: soldOut && index === 2, packages: [] };
+    return { availability: { id: `story-availability-${businessDate}`, shopId: "story-shop", productId: product.id, businessDate, capacityMl, reservedMl, acceptsOrders: !soldOut || index !== 2, manualSoldOut: soldOut && index === 2, manualSoldOutReason: soldOut && index === 2 ? "Weather lock" : null, closedByProductWindow: false, version: 1, updatedAt: "2026-08-20T10:00:00.000Z" }, product, remainingMl: Math.max(0, capacityMl - reservedMl), utilization: Math.round((reservedMl / capacityMl) * 100), nearCapacity: reservedMl >= capacityMl * .8, soldOut: soldOut && index === 2, packages: [] };
   }),
   ordersByDate: {},
   canReadOrders,
