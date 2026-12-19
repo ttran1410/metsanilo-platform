@@ -54,6 +54,3 @@ These are the only variables the running application reads.
 | `RELEASE_PREFLIGHT=true` | Puts `migrate`, `preflight`, and `migration-status` in production mode: remote URL, token, and explicit `SHOP_ID` required. The `:production` npm scripts set it |
 | `NODE_ENV=production` | Same effect for those scripts; set by Next.js/Vercel |
 
-## Left over from the finished Better Auth cutover
-
-`RELEASE_SHA`, `AUTH_CUTOVER_*`, `ADMIN_BOOTSTRAP_USERNAME`, `TURSO_BACKUP_GROUP`, `AUTH_SMOKE_*`, `BETTER_AUTH_ENABLED`, and `GIT_COMMIT_SHA` are read only by the cutover scripts (or by nothing). They are scheduled for removal together with those scripts; do not add new uses. See [backlog: operations](../roadmap/backlog.md).

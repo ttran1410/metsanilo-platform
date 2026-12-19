@@ -82,6 +82,6 @@ last_verified: 2026-12-19
 - **A scheduler and a durable outbox worker** for time-based automation. Today it runs manually (ADR-0006). The `outbox_jobs` table exists but nothing uses it (Q3).
 - **Scheduled customer-retention runs** (for example a daily cron). Today, `scripts/customer-retention.ts` is run manually. Source: ADR-0018.
 - **Redact personal data in order snapshots** with an audited job (dry run, batch limit). Blockers: legal retention periods (Q5). Source: ADR-0019.
-- **Remove the finished Better Auth cutover tooling** (planned as the next PR): the cutover, canary, rehearsal, manifest, backup-verify, and smoke scripts with their npm scripts and tests, and the variables listed under "Left over" in [environment](../engineering/environment.md). Move seed-only shop and product values from `.env.example` into a seed fixture file, make `SHOP_TIMEZONE` a single source of truth, and drop `RELEASE_SHA`/`GIT_COMMIT_SHA` fallbacks.
+- **Tidy the environment template.** Move seed-only shop and product values from `.env.example` into a seed fixture file, and make `SHOP_TIMEZONE` a single source of truth with `shops.timezone`.
 - **Automated encrypted database exports and a restore drill.** Today only pre-migration Turso copies exist ([operations](../engineering/operations.md#backups)).
 - **Automated browser tests** for the flows in the [manual end-to-end test plan](../engineering/e2e-manual-test-plan.md).
