@@ -5,6 +5,7 @@ code:
   - src/domain/order-input.ts
   - src/domain/order-intake.ts
   - src/domain/orders.ts
+  - src/domain/order-payment-summary.ts
   - src/domain/order-transitions.ts
   - src/domain/operations.ts
   - src/domain/admin-order-actions.ts
@@ -32,7 +33,7 @@ An order reserves one package × quantity of one product for a fulfillment date,
 | Historical | `POST /api/admin/orders/historical` | `orders.create` | `PICKED_UP` or `DELIVERED` | none |
 
 Rules (`src/domain/order-intake.ts`):
-- Input is normalized and validated before persistence (`src/domain/order-input.ts`).
+- Input is normalized and validated before persistence (`src/domain/order-input.ts`). Mobile numbers in `+358…`, `0…`, `358…`, and `00358…` form normalize to `+358…`; the storefront reservation form validates with the same `normalizeMobile`, so it accepts exactly the formats the server accepts.
 - Product, package, and shop must all be active; `shops.active = false` pauses all intake (`NOT_AVAILABLE`).
 - Quantity is 1–100; only the 10 L package (10000 ml) allows quantity > 1 (`INVALID_QUANTITY`).
 - Date must be orderable: availability row resolved per [availability.md](availability.md), not closed (`DATE_CLOSED`), not sold out (`SOLD_OUT`), enough remaining capacity (`CAPACITY_CHANGED`), and today's same-day cutoff unless the row has `cutoffOverride = OPEN` (`SAME_DAY_CUTOFF`).
@@ -43,7 +44,7 @@ Rules (`src/domain/order-intake.ts`):
 
 ## Idempotency
 
-- Every intake request carries an `idempotencyKey` (1–64 chars, trimmed); unique per shop (`orders_shop_idempotency_unique`).
+- Every intake request carries an `idempotencyKey`, trimmed and unique per shop (`orders_shop_idempotency_unique`). Public orders take 16–64 characters (the storefront sends a UUID); staff external orders take 1–64. The limits are the constants in `src/domain/order-input.ts`, shared by the public schema, the external route, and intake. A key outside the limit returns `422 VALIDATION_ERROR` with a `fieldErrors.idempotencyKey` entry.
 - Same key + same payload fingerprint returns the original receipt with no new order or capacity effect.
 - Same key + different payload returns `409 IDEMPOTENCY_CONFLICT`.
 - A concurrent insert race is resolved by re-reading the winner.
@@ -76,6 +77,8 @@ Rules (`src/domain/order-intake.ts`):
 - A historical order with total 0 gets its subtotal recalculated from the package price on first payment.
 - Refund (`POST /orders/{id}/refund`, `orders.refund`): only `PICKED_UP`, `DELIVERED`, or `REFUNDED` orders; reason required; refunds ≤ payments (`REFUND_EXCEEDS_PAID`). A full refund moves the order to `REFUNDED`.
 - `orders.payment.write` records payments only, never refunds.
+- The order detail offers Record Refund (amount, method, reason) to users with `orders.refund` on a refundable order that still has money to refund.
+- Payment status (`summarizeOrderPayments` in `src/domain/order-payment-summary.ts`) is the same for the detail `paymentSummary`, the list `paymentStatus` and payment sort, and the CSV export. In order: `PENDING_FEE` (total unresolved), `REFUNDED` (refunds ≥ payments, both > 0), `UNPAID` (outstanding > 0), `PARTIALLY_REFUNDED` (any refund), else `PAID`. Outstanding is total − payments, floored at 0; refunds do not reopen a balance.
 - Payment, refund, note, delivery-exception, pickup-confirm, status-change, and `capacity.released` audit entries record the signed-in user (email, else user ID); `order_notes.actor`, `order_payments.actor`, `orders.contactedBy` (on `CONFIRMED`), and `orders.pickupConfirmedBy` (on `PICKED_UP` and pickup confirmation) record the same value. Automation transitions record `system`. Rows written before this change keep `manager`.
 - Payment visibility: without `orders.payment.read` or `orders.payment.write`, order detail/edit omit `payments` and `paymentSummary`; the list omits `paidCents`, `outstandingCents`, `paymentStatus`, ignores the `unpaid` filter and payment sort; triage skips `PAYMENT_DUE`; activity-log payment/refund/pricing/fee events keep action, actor, time but empty details.
 
@@ -139,6 +142,6 @@ Pickup path: `NEW → CONFIRMED → PICKING → READY → PICKED_UP`. Delivery p
 - Triage reasons (`src/domain/order-triage.ts`): `OVERDUE_NEW`, `OVERDUE_FULFILLMENT`, `ADDRESS_MISSING`, `PAYMENT_DUE`, `IDENTITY_REVIEW`, `DELIVERY_FEE_MISSING`, `EXCEPTION_REVIEW`, ranked by score.
 - Command search (`/orders/command-search`, `orders.read`): at most ten minimal records; client cancels superseded requests.
 - Order sources load from `GET /api/admin/order-sources` (`orders.read` or `settings.sources.read`); on failure screens fall back to `DEFAULT_ORDER_SOURCES` (`src/lib/order-sources.ts`).
-- CSV export needs `orders.export`; cells go through `csvTextCell` (`src/lib/csv-text-cell.ts`).
+- CSV export needs `orders.export`; cells go through `csvTextCell` (`src/lib/csv-text-cell.ts`). The City column is empty when the order has no recorded city (every pickup order); the export never fills in a default.
 
 > Open question: Settings lets staff add custom order-source keys, but `/orders/external` and `/orders/historical` accept only the six default keys (`PHONE`, `SMS`, `WHATSAPP`, `FACEBOOK`, `WEBSITE`, `OTHER`); only `PATCH /orders/{id}` accepts any string.

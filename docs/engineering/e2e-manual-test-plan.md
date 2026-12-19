@@ -90,7 +90,7 @@ Dashboard, notifications, reports, audit ◄── all of the above
 | OI-08 | Invalid phone | Mobile `12` | 422 `VALIDATION_ERROR` with `mobile: INVALID_PHONE` |
 | OI-09 | Payload limits | 17 KB body; malformed JSON | 413 `PAYLOAD_TOO_LARGE`; see SI-03 for malformed JSON |
 | OI-10 | Unknown product | Unknown product or package id | 404 `NOT_AVAILABLE` |
-| OI-11 | Idempotency key length | Key of 80 characters | See SI-19 |
+| OI-11 | Idempotency key length | Keys of 15, 16, 64, and 65 characters | 16 and 64 succeed; 15 and 65 return 422 `VALIDATION_ERROR` with `fieldErrors.idempotencyKey` (fixed in #529, was SI-19) |
 
 ## 3. Public reviews (PRV)
 
@@ -159,7 +159,7 @@ Dashboard, notifications, reports, audit ◄── all of the above
 | OL-16 | Bulk transition | Staff | Select CONFIRMED orders → PICKING | All move (see SI-08 for errors mid-batch) |
 | OL-17 | Archive | Admin | Bulk archive one active and one closed order | Closed archived; active skipped |
 | OL-18 | Delete | Admin | Delete an unpaid order; try a paid order | Unpaid deleted and capacity released; paid order refused with `PAYMENT_EXISTS` |
-| OL-19 | Export | Admin | Export selected orders | CSV with headers; formula-like cells prefixed with `'` |
+| OL-19 | Export | Admin | Export selected orders | CSV with headers; formula-like cells prefixed with `'`; City empty for orders without a city |
 | OL-20 | Views and counts | Staff | Click each orders view | Tab counts match the rows shown |
 | OL-21 | Kanban and pickup terminal | Staff | Use Kanban next buttons; pickup terminal payment buttons | Status and payments update |
 | OL-22 | Staff restrictions | Staff | Look for archive, delete, export, delivery fee | Hidden or 403 (see SI-09) |
@@ -172,7 +172,7 @@ Dashboard, notifications, reports, audit ◄── all of the above
 | OP-02 | Overpayment | Staff | Pay more than the outstanding amount | 409 `PAYMENT_EXCEEDS_TOTAL` |
 | OP-03 | Payment before fee | Staff | Pay a delivery order without a fee | 409 `DELIVERY_FEE_PENDING` |
 | OP-04 | Disabled method | Admin | Disable MobilePay; try paying with it | Refused |
-| OP-05 | Refund | API | Fully refund a DELIVERED paid order | Status REFUNDED; see SI-10 for list status |
+| OP-05 | Refund | Manager | On a DELIVERED paid order, Record Refund for part, then the rest | Partial: payment status `PARTIALLY_REFUNDED`, no balance due. Full: order and payment status REFUNDED, the same in the detail, the list row ("Refunded") and the CSV export; Record Refund disappears |
 | OP-06 | Refund too large | API | Refund more than paid | 409 `REFUND_EXCEEDS_PAID` |
 
 ## 8. Manual and historical orders (MO)
@@ -203,6 +203,8 @@ Verified in detail on branch `feature/customer-identity-resolution`; repeat thes
 | CI-08 | Merge with conflicting defaults | Requires confirmation and both versions |
 | CI-09 | Anonymized profile | Hidden from picker; cannot be linked |
 | CI-10 | Review linked to pending order | `CUSTOMER_IDENTITY_PENDING` |
+| CI-11 | Manual review with a phone used on several orders | `REVIEW_ORDER_AMBIGUOUS`; entering the order reference links it |
+| CI-12 | Public review with an anonymized customer's old phone | Not linked to the old order or profile; with CRM consent a new unverified profile |
 
 ## 10. Customers (CU)
 

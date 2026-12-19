@@ -15,6 +15,7 @@ code:
   - src/app/api/admin/module.ts
   - src/app/admin/portal-auth.ts
   - src/proxy.ts
+  - src/lib/safe-redirect.ts
 last_verified: 2026-12-19
 ---
 
@@ -80,7 +81,8 @@ Staff sign in with email and password (Better Auth). Each staff user belongs to 
 - When a step depends on someone else's permission, show a short explanation instead of the button (e.g. pending delivery fee).
 - Hide a section or toolbar that becomes empty.
 - Links to other admin pages show only when the user can open them (`adminModuleAccess`, `canOpenAdminHref` in `src/app/admin/portal-auth.ts`). Reports opens with any one report permission.
-- Manual order entry (`orders.create`) has its own nav item and keeps users without `orders.read` on the form after saving.
+- `/admin` sends a user without `dashboard.read` to the first navigation item they can open (`firstPermittedAdminHref` over `adminNavigation`), for example Product catalog for a default Content creator; the "no access" message shows only when no item is enabled (#531).
+- Manual order entry (`orders.create`) has its own nav item and keeps users without `orders.read` on the form after saving. Its submit buttons stay disabled until products load and the catalog has at least one product; a failed load shows Retry, and an empty catalog links to Products only with `catalog.product.read`.
 - Self-service routes (`GET/PATCH /api/admin/profile`) use `authenticatedOnly: true`: active session in this shop, no permission.
 
 ## Authentication and sessions
@@ -90,6 +92,7 @@ Staff sign in with email and password (Better Auth). Each staff user belongs to 
 - A session is refused if the user is inactive, in another shop, or has an expired temporary password.
 - Absolute session lifetime 8 hours (no rolling refresh); idle timeout 60 minutes (`src/lib/session-timing.ts`).
 - `mustChangePassword` users are redirected to `/admin/change-password` and blocked from operational actions.
+- Sign-in returns to the requested admin page (path and query) whether the browser had no session cookie (the proxy builds `next`) or an expired one (`adminContext` reads the proxy's `x-admin-requested-path` header). `next` always passes `getSafeAdminRedirect` (`src/lib/safe-redirect.ts`): only same-origin `/admin` paths other than login and change-password; anything else returns to `/admin`. The forced password change keeps the same `next`.
 - Password rule: ≥ 8 chars with upper, lower, digit, and special character (`src/domain/passwords.ts`). Hashing is scrypt.
 - Role changes revoke the user's sessions. MFA, email verification, and self-service password recovery are not built.
 

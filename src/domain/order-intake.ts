@@ -7,7 +7,7 @@ import { auditEntries, availability, orderCustomerIdentityReviews, fulfillmentLo
 import { env } from "@/lib/env";
 import { todayInTimezone } from "@/lib/format";
 import { DomainError } from "./errors";
-import { normalizeEmail, normalizeMobile } from "./order-input";
+import { EXTERNAL_IDEMPOTENCY_KEY_MIN_LENGTH, IDEMPOTENCY_KEY_MAX_LENGTH, normalizeEmail, normalizeMobile, PUBLIC_IDEMPOTENCY_KEY_MIN_LENGTH } from "./order-input";
 import { resolveSeasonForAvailability } from "./availability-resolver";
 import type { AdminActionActor } from "./admin-action-context";
 
@@ -262,8 +262,9 @@ async function intakeOrder(
   }
 
   const key = input.idempotencyKey?.trim();
-  if (!key || key.length < 1 || key.length > 64) {
-    throw new DomainError("VALIDATION_ERROR", "Idempotency key must be between 1 and 64 characters", 422, {
+  const minKeyLength = input.channel === "PUBLIC" ? PUBLIC_IDEMPOTENCY_KEY_MIN_LENGTH : EXTERNAL_IDEMPOTENCY_KEY_MIN_LENGTH;
+  if (!key || key.length < minKeyLength || key.length > IDEMPOTENCY_KEY_MAX_LENGTH) {
+    throw new DomainError("VALIDATION_ERROR", `Idempotency key must be between ${minKeyLength} and ${IDEMPOTENCY_KEY_MAX_LENGTH} characters`, 422, {
       idempotencyKey: "INVALID_IDEMPOTENCY_KEY",
     });
   }

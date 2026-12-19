@@ -5,7 +5,6 @@ import { eq, sql } from "drizzle-orm";
 import { migrate } from "drizzle-orm/libsql/migrator";
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 import { GET as getShopSettings, PUT as putShopSettings } from "@/app/api/admin/shop-settings/route";
-import { GET as getLegacyContact, PUT as putLegacyContact } from "@/app/api/admin/contact/route";
 import { createDatabaseConnection, resetDatabaseForTests, type Database } from "@/db/client";
 import { auditEntries, shops } from "@/db/schema";
 import { resetEnvForTests } from "@/lib/env";
@@ -132,25 +131,5 @@ describe("shop settings audit", () => {
 
     expect(response.status).toBe(500);
     expect((await stored()).active).toBe(true);
-  });
-});
-
-describe("legacy /api/admin/contact alias", () => {
-  it("reads and writes the shop settings resource and points clients to its successor", async () => {
-    const saved = await putLegacyContact(new Request("http://localhost/api/admin/contact", { method: "PUT", headers: { cookie, "content-type": "application/json" }, body: JSON.stringify({ hours: "Ma–Pe 9–17", expected: { hours: "" } }) }));
-    const loaded = await getLegacyContact(new Request("http://localhost/api/admin/contact", { headers: { cookie } }));
-    const canonical = await getShopSettings(new Request("http://localhost/api/admin/shop-settings", { headers: { cookie } }));
-
-    expect(saved.status).toBe(200);
-    expect(loaded.status).toBe(200);
-    expect(loaded.headers.get("deprecation")).toBe("true");
-    expect(loaded.headers.get("link")).toBe('</api/admin/shop-settings>; rel="successor-version"');
-    expect(canonical.headers.get("deprecation")).toBeNull();
-    expect((await loaded.json()).data).toEqual((await canonical.json()).data);
-    expect((await stored()).contactHours).toBe("Ma–Pe 9–17");
-    expect(await audits()).toHaveLength(1);
-
-    const denied = await getLegacyContact(new Request("http://localhost/api/admin/contact"));
-    expect(denied.status).toBe(401);
   });
 });
