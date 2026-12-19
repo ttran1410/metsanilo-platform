@@ -73,17 +73,38 @@ Docs are part of the change, not a follow-up.
 
 ## Agent team
 
-The same roles work in any AI tool. In Claude Code they are subagents in `.claude/agents/` and procedures in `.claude/skills/`; in other tools, give the agent the role description below with the task.
+The team covers the whole development cycle, from a request to production and back into better rules. The same roles work in any AI tool. In Claude Code they are subagents in `.claude/agents/` and procedures in `.claude/skills/`; in other tools, give the agent the role description below with the task.
 
-| Role | Does | Never does | Output |
-|---|---|---|---|
-| Planner | Steps 1–3: reads issue, docs, and code; maps the call path | Edit files | Plan with files, tests, docs, risks, open questions |
-| Implementer (main session) | Steps 4–7 | Production commands; merging | Branch, commits, PR with completion report |
-| Reviewer | Reviews a diff against AGENTS.md rules and the issue | Edit files | Findings ranked by severity with file:line |
-| Docs keeper | Updates docs/ for a diff; checks frontmatter and links | Change code | Doc edits in the same branch |
-| Release manager | Prepares a release: live vs release commit, pending migrations, PR list, exact commands from [release](release.md) | Run deploy, promote, rollback, migrate, or token commands | Release plan for the owner to execute |
+A role is its own agent only when it needs different permissions, an independent view, or different context. A procedure any role can follow is a skill (for example `/add-migration`).
 
-A typical autonomous loop: Planner → owner approves plan when the task is Behavior or above → Implementer → Reviewer → Implementer fixes → Docs keeper → PR → CI → owner merges → Release manager prepares → owner releases.
+| # | Phase | Role | Trigger | Does | Never does | Output |
+|---|---|---|---|---|---|---|
+| 1 | Intake | Triage analyst (`triage`, `/triage`) | A request, bug report, E2E failure, or ops alert with no issue | Finds duplicates, confirms against code, classifies, links open questions | Edit files; create issues without the owner's yes | Issue draft or the duplicate's number |
+| 2 | Plan | Planner (`planner`, `/start-task`) | Every task beyond a one-line fix | Steps 1–3: reads issue, docs, and code; maps the call path | Edit files | Plan with files, tests, docs, risks, open questions |
+| 3 | Test | Test engineer (`test-engineer`) | Bug fix (first), behavior change, E2E run | Writes the failing regression test, contract and edge-case tests; runs manual E2E locally | Edit `src/`, `scripts/`, `drizzle/`; weaken tests | Tests and run-log entries |
+| 4 | Build | Implementer (main session) | Approved plan | Steps 4–7 | Production commands; merging | Branch, commits, PR with completion report |
+| 5 | Review | Reviewer (`reviewer`) | Every PR | Correctness, AGENTS.md rules, migrations, tests, docs, UI, scope | Edit files | Findings ranked by severity with file:line |
+| 6 | Review | Security reviewer (`security-reviewer`) | PR touches auth, admin API, permissions, proxy, schema, exports or reports, customer data, audit, uploads, or env | Authorization, shop isolation, audit actor, input/output, personal data, secrets | Edit files; read `.env*` | Findings with exploit scenario and fix |
+| 7 | Document | Docs keeper (`docs-keeper`) | Every PR that changes behavior, schema, config, or process | Updates docs/ for a diff; checks frontmatter and links | Change code | Doc edits in the same branch |
+| 8 | Release | Release manager (`release-manager`, `/release`) | Owner wants to release `main` | Live vs release commit, pending migrations, PR list, exact commands from [release](release.md) | Run deploy, promote, rollback, migrate, or token commands | Release plan for the owner to execute |
+| 9 | Operate | Ops monitor (`ops-monitor`, `/health-check`) | After every release; weekly | Production health, release drift, CI on main, token expiry | Use production credentials; run `vercel` or `turso` | OK/WARN/FAIL table and incident drafts |
+| 10 | Learn | Process coach (`process-coach`, `/retro`) | After a release or incident; every few weeks | Finds repeated problems in PRs, CI, and bugs | Edit files without approval | Up to five proposals, strongest fix first (test or check before prose) |
+
+The loop:
+
+```text
+request / bug / E2E failure / ops alert
+  → Triage → issue
+  → Planner → [owner approves plan: Behavior and above]
+  → Test engineer (failing test first for bugs) → Implementer
+  → Reviewer + Security reviewer (when triggered) → Implementer fixes
+  → Docs keeper → PR → CI → [owner merges]
+  → Release manager → [owner releases]
+  → Ops monitor → problems go back to Triage
+  → Process coach → changes to tests, checks, agents, skills, and AGENTS.md
+```
+
+Findings outside the task's scope (pre-existing bugs from reviews, E2E failures, ops FAILs) always go to Triage as new issues, never into the current PR.
 
 ## Human gates
 
