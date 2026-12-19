@@ -1,0 +1,95 @@
+---
+status: current
+area: product
+code:
+  - src/app/[locale]
+  - src/app/admin
+  - src/app/api
+  - src/lib/permissions.ts
+  - src/lib/env.ts
+  - src/db/schema.ts
+last_verified: 2026-12-19
+---
+
+# Product overview
+
+Metsänilo is a seasonal berry shop for one configured shop (`env().SHOP_ID`). Customers browse a Finnish/English storefront, reserve a package of berries for a fulfillment date, and choose pickup or delivery. Staff run orders, capacity, catalog, customers, reviews, settings, reports, and users in the `/admin` portal. This folder describes what the code does today; each file lists the code that implements it in its frontmatter.
+
+## Global rules
+
+- Single shop: every read and write is scoped to `env().SHOP_ID`; there is no tenant switcher or platform console.
+- Money is integer cents (EUR). Volume and capacity are integer millilitres.
+- Business dates use the shop's configured timezone (`shops.timezone`), not the browser's.
+- Expected domain failures return a stable error code (`DomainError`, `src/domain/errors.ts`) with HTTP status, field errors, and a correlation ID.
+- Coupled changes and their audit entry commit in one transaction; an audit failure rolls back the change.
+
+## Actors
+
+| Actor | How they use the system | Access |
+| --- | --- | --- |
+| Customer (anonymous) | Storefront: browse, reserve, submit review | Public routes, no account |
+| `ADMIN` | Owner; everything | All permissions, no overrides |
+| `MANAGER` | Runs the shop day to day | All except `orders.delete`, `audit.export` |
+| `STAFF` | Orders, pickup, delivery, payments, sold-out locks | See [access control](access-control.md) |
+| `CONTENT_CREATOR` | Product copy, media, reviews, storefront theme | See [access control](access-control.md) |
+| `system` | Automation run transitions | Audit actor name only |
+
+## Surfaces
+
+### Storefront (`src/app/[locale]`, locales `fi` and `en`)
+
+| Route | Purpose |
+| --- | --- |
+| `/{locale}` | Home: products, featured reviews |
+| `/{locale}/reserve` | Order form (product, package, date, method, contact) |
+| `/{locale}/how-it-works`, `/{locale}/about` | Info pages; can be hidden in settings |
+| `/{locale}/reviews` | Published reviews and review form; can be hidden |
+| `/fi/tietosuoja`, `/en/privacy` | Privacy notice |
+
+### Admin portal (`src/app/admin`)
+
+| Area | Path | Read permission |
+| --- | --- | --- |
+| Dashboard | `/admin` | `dashboard.read` |
+| Orders, order detail/edit | `/admin/orders` | `orders.read` |
+| Manual order entry | `/admin/manual-orders` | `orders.create` |
+| Availability | `/admin/availability` | `availability.read` |
+| Products | `/admin/products` | `catalog.product.read` |
+| Media gallery | `/admin/media` | `media.read` |
+| Theme manager | `/admin/theme` | `theme.manage` |
+| Customers | `/admin/customers` | `customers.read` |
+| Reviews | `/admin/reviews` | `reviews.read` |
+| Reports | `/admin/reports` | any `reports.*.read` |
+| Notifications | `/admin/notifications` | `notifications.read` |
+| Settings | `/admin/settings` | `settings.read` |
+| Users & permissions | `/admin/users` | `shop_users.read` |
+| Security & audit | `/admin/audit` | `audit.read` |
+| Profile, change password, login | `/admin/profile`, `/admin/change-password`, `/admin/login` | signed in |
+
+### API groups (`src/app/api`)
+
+| Group | Notes |
+| --- | --- |
+| `/api/public/orders`, `/api/public/reviews` | Unauthenticated submission |
+| `/api/auth/better/*`, `/api/auth/session`, `/api/auth/change-password` | Better Auth sign-in and session |
+| `/api/admin/*` | One folder per area above; every route runs through `executeAdminRoute` (`src/app/api/admin/module.ts`) with a server-side permission check |
+| `/api/health` | Env parsing and DB connectivity only |
+
+## Business areas
+
+| Doc | Covers |
+| --- | --- |
+| [orders.md](orders.md) | Intake, idempotency, pricing, payments, refunds, lifecycle, batches, historical orders, identity review |
+| [availability.md](availability.md) | Capacity, seasons, resolver, sold-out, cutoff, planning |
+| [catalog-and-media.md](catalog-and-media.md) | Products, packages, product copy, media |
+| [customers.md](customers.md) | Identity matching, merge, consent, retention, anonymization |
+| [reviews.md](reviews.md) | Submission, moderation, verification, rollup |
+| [access-control.md](access-control.md) | Roles, permissions, overrides, UI rule, sessions, audit log |
+| [reports-and-dashboard.md](reports-and-dashboard.md) | Reports, dashboard figures |
+| [settings-and-themes.md](settings-and-themes.md) | Shop settings, locations, payment methods, sources, themes |
+| [notifications-and-automation.md](notifications-and-automation.md) | Inbox, read state, manual automation runner |
+| [glossary.md](glossary.md) | Terms |
+
+## What is NOT built
+
+Capabilities that are deferred or planned (MFA, multi-shop, payment gateway, invoices, CMS, scheduled automation, messaging integrations, admin localization, and others) are listed in [docs/roadmap/backlog.md](../roadmap/backlog.md). Permission names in `COMING_SOON_PERMISSIONS` (`src/lib/permissions.ts`) are placeholders, not features.

@@ -1,0 +1,364 @@
+---
+status: current
+area: engineering
+code:
+  - src/app
+last_verified: 2026-12-18
+---
+
+# Manual end-to-end test plan
+
+This plan lists the end-to-end flows a maintainer verifies in a browser before a release. The repository has no committed browser E2E suite (see [Testing](testing.md)), so these flows are the release-level check of behaviour that unit and contract tests cannot prove: page wiring, permission-gated UI, multi-step workflows, and cross-module effects.
+
+Expected results come from current source and tracked docs. Where source and the expected product behaviour may differ, the case points to an entry in [Suspected issues](#suspected-issues-to-verify) instead of asserting one side.
+
+## How to run
+
+- Run against a local environment only (`TURSO_DATABASE_URL=file:local.db`, `npm run dev`). Never run these flows against production or a shared database.
+- Drive the browser with `playwright-cli` in headed mode, one named session per role, for example `playwright-cli -s=admin open --headed http://localhost:3000/admin/login`. `playwright-cli show` opens the dashboard.
+- Verify each result in the UI first, then in the database or API response when the UI does not show it (status, version, audit row, capacity).
+- Record the outcome in the [Run log](#run-log): `PASS`, `FAIL` (with a short reason), `BLOCKED`, or `NOT RUN`.
+
+## Test data and roles
+
+Create test data through the admin UI or API with an `IDR QA` or `QA` prefix so it is easy to find and clean up. Keep generated passwords out of this file and out of the repository.
+
+| Actor | Role | Notes |
+|---|---|---|
+| Admin | `ADMIN` | Local bootstrap admin from the local environment file |
+| Manager | `MANAGER` | Created through Users & Permissions |
+| Staff | `STAFF` | Lacks archive, delete, export, `delivery.override`, `availability.sold_out`, consent write, identity resolve |
+| Content creator | `CONTENT_CREATOR` | Reviews and content only; no dashboard or orders |
+| Public | none | Separate browser session with no admin cookie |
+
+Data each run needs:
+
+- An active product with a 5 L and a 10 L package and open availability for at least the next 7 days, with free capacity.
+- Customer profiles with distinct phones and emails, plus one pair sharing a phone (a pre-existing duplicate) for merge and review cases.
+- Orders in each status: NEW, CONFIRMED, PICKING, READY, OUT_FOR_DELIVERY, PICKED_UP, DELIVERED, and one cancelled order.
+
+## Flow map
+
+```text
+Storefront (fi/en) ──reserve──► Public order intake ──► NEW order + capacity reserved
+                                        │                     │
+                       identity match / review                ▼
+                                        ▼              Admin orders: confirm → picking → ready
+                               Customer profiles          → picked up / out for delivery → delivered
+                                                               │ payments, refunds, fees, notes
+Products / packages / seasons ──► Availability ──────────────►─┘
+Reviews (public submit) ──► Moderation ──► Storefront reviews
+Users & permissions ──► every admin route
+Dashboard, notifications, reports, audit ◄── all of the above
+```
+
+## 1. Storefront (SF)
+
+| ID | Flow | Steps | Expected |
+|---|---|---|---|
+| SF-01 | Root redirect | Open `/` | Redirects to `/fi` |
+| SF-02 | Unknown locale | Open `/de` | 404 |
+| SF-03 | Locale switch | On `/fi/reserve` choose English | `/en/reserve` with English copy; same on home, reviews, info pages |
+| SF-04 | Privacy pages | Open `/en/privacy` and `/fi/tietosuoja`; follow the link from the reserve form | Both render; reserve form links to the page for its locale |
+| SF-05 | Info page visibility | Turn off About / How it works in Settings; open both pages | 404; links hidden on home and info pages (see SI-01 for other headers) |
+| SF-06 | Home package deep link | Click an orderable package card on home | Reserve opens with that product and package selected |
+| SF-07 | Sold-out deep link | `/en/reserve?product=<id>` where no date fits | Sold-out notice |
+| SF-08 | Invalid selection link | `/en/reserve?package=<id>` without a product | Invalid-selection notice |
+| SF-09 | Closed shop | No orderable product | Closed card with phone and email in place of the form |
+| SF-10 | Quantity stepper | Switch between 5 L and 10 L packages | Stepper only for 10 L; switching resets quantity and date |
+| SF-11 | Capacity-aware dates | Raise 10 L quantity beyond remaining capacity | Dates that cannot fit disappear or a reduce-quantity hint shows |
+| SF-12 | Client validation | Submit empty name and phone | Banner "check the highlighted fields", field errors, focus on first field |
+| SF-13 | Delivery address rules | Choose Delivery; empty street; postal `123` | Street required; postal code must be 5 digits |
+| SF-14 | Phone formats | Try `040 123 4567`, `+358401234567`, `00358401234567` | First two accepted (see SI-02 for the third) |
+| SF-15 | Pickup reservation | Submit a valid pickup order | Receipt with `R-` reference, "pending confirmation", pickup details; capacity reserved |
+| SF-16 | Delivery reservation | Submit a valid delivery order | Receipt shows address and pending delivery fee; admin total is empty until a fee is set |
+| SF-17 | Marketing opt-in | Submit with the opt-in ticked | Customer consent granted with source `ORDER_FORM` |
+| SF-18 | Double submit | Double-click submit | Exactly one order |
+| SF-19 | Finnish receipt | Complete an order on `/fi/reserve` | Finnish receipt; no identity or internal data shown |
+
+## 2. Public order intake API (OI)
+
+| ID | Flow | Steps | Expected |
+|---|---|---|---|
+| OI-01 | Idempotent replay | POST the same payload and key twice | Same receipt both times; one order |
+| OI-02 | Idempotency conflict | Same key, different name | 409 `IDEMPOTENCY_CONFLICT` |
+| OI-03 | Capacity changed | Order 10 L where 5 L remains | 409 `CAPACITY_CHANGED`; no reservation |
+| OI-04 | Sold out | Order on a manually sold-out date | 409 `DATE_CLOSED` (sold out also stops the date accepting orders) |
+| OI-05 | Closed date | Order on a date with `acceptsOrders=false` or outside the product window | 409 `DATE_CLOSED` |
+| OI-06 | Same-day cutoff | Order for today after the cutoff time; then set cutoff override `OPEN` | 409 `SAME_DAY_CUTOFF`; succeeds after override |
+| OI-07 | Quantity rule | Quantity 2 on a non-10 L package | 422 `INVALID_QUANTITY` |
+| OI-08 | Invalid phone | Mobile `12` | 422 `VALIDATION_ERROR` with `mobile: INVALID_PHONE` |
+| OI-09 | Payload limits | 17 KB body; malformed JSON | 413 `PAYLOAD_TOO_LARGE`; see SI-03 for malformed JSON |
+| OI-10 | Unknown product | Unknown product or package id | 404 `NOT_AVAILABLE` |
+| OI-11 | Idempotency key length | Key of 80 characters | See SI-19 |
+
+## 3. Public reviews (PRV)
+
+| ID | Flow | Steps | Expected |
+|---|---|---|---|
+| PRV-01 | Submit review | Fill the review modal and submit | Accepted; status `PENDING`; not shown publicly until approved |
+| PRV-02 | Review validation | Text of 9 characters; name of 1 character | Client error; API 422 |
+| PRV-03 | Anonymous review | Tick anonymous, leave name empty | Accepted; published name is anonymous |
+| PRV-04 | Verified buyer | Use an existing order reference as contact | Review marked verified buyer (`DIGITAL_ORDER`) |
+| PRV-05 | Reviews hidden | Hide reviews in admin; open `/fi/reviews`; POST a review | 404 page; API 404 |
+
+## 4. Authentication and session (AU)
+
+| ID | Flow | Role | Steps | Expected |
+|---|---|---|---|---|
+| AU-01 | Sign in | Admin | Sign in | Lands on `/admin` |
+| AU-02 | Wrong password | — | Sign in with a wrong password | Error shown; stays on login |
+| AU-03 | Return to requested page | Admin | Open `/admin/users` signed out, then sign in | Redirect to login with `next`; lands on `/admin/users` |
+| AU-04 | Open redirect blocked | — | Sign in with `?next=//example.org` | Lands on `/admin` |
+| AU-05 | API without session | — | GET `/api/admin/users` | 401 `UNAUTHORIZED` |
+| AU-06 | Disabled auth endpoints | — | POST `/api/auth/better/sign-up/email` | 404 `ENDPOINT_DISABLED` |
+| AU-07 | Forced password change | New user | Sign in with the temporary password | Redirect to `/admin/change-password`; admin APIs return 403 `PASSWORD_CHANGE_REQUIRED` |
+| AU-08 | Password rules | New user | Weak password; mismatched confirmation; wrong current password | Rule message; mismatch message; 401 for wrong current password |
+| AU-09 | Password change success | New user | Change password | Login page with success banner; all sessions revoked; audit `user.password_changed` |
+| AU-10 | Suspended user | Staff (suspended) | Sign in | Refused |
+| AU-11 | Sign out | Admin | Sign out from navigation | Login page; `/admin` redirects to login |
+| AU-12 | Revoke other sessions | Admin, two browsers | Profile → revoke other sessions | Other browser signed out; audit `user.sessions_revoked` |
+| AU-13 | Profile name | Admin | Change display name | Saved; audit `user.profile_updated` (see SI-04 for Staff) |
+| AU-14 | Session expiry warning | Admin | Shorten idle time locally or wait | "Session Expiring Soon" dialog; "Stay signed in" extends the session |
+
+## 5. Users and permissions (US)
+
+| ID | Flow | Role | Steps | Expected |
+|---|---|---|---|---|
+| US-01 | Create user | Admin | Create a Staff user | Created; one-time password shown once; audit `user.created` |
+| US-02 | Duplicate email | Admin | Create a user with an existing email | 409 |
+| US-03 | Manager creates Admin | Manager | Create an Admin user | 403 |
+| US-04 | Self-protection | Admin | Change own role; suspend self; edit own permissions | 403 each |
+| US-05 | Manager hierarchy | Manager | Edit another Manager or an Admin | 403 |
+| US-06 | Role change | Admin | Change Staff to Manager | Target signed out; audit `user.role_updated` |
+| US-07 | Revoke permission | Admin | Revoke Staff `availability.write` | Staff signed out; availability edit 403 after sign-in |
+| US-08 | Reset permissions | Admin | Reset Staff to defaults | Defaults restored; audit |
+| US-09 | Password reset | Admin | Reset Staff password | Temporary password shown; Staff must change it at next sign-in |
+| US-10 | Users page as Staff | Staff | Open `/admin/users` | Permission message |
+| US-11 | Manager effective permissions | Admin, Manager | Revoke a permission from a Manager; use it | See SI-05 |
+
+## 6. Order lifecycle (OL)
+
+| ID | Flow | Role | Steps | Expected |
+|---|---|---|---|---|
+| OL-01 | Confirm | Staff | NEW order → Confirm | CONFIRMED; contact time and channel recorded; audit `order.status_changed` |
+| OL-02 | Pickup path | Staff | CONFIRMED → PICKING → READY → PICKED_UP | Each timestamp set; order closed |
+| OL-03 | Delivery fee gate | Staff | READY delivery order without fee → dispatch | 409 `DELIVERY_FEE_PENDING`; blocked reason shown |
+| OL-04 | Delivery path | Admin | Set fee; READY → OUT_FOR_DELIVERY → DELIVERED | Total = items + fee; DELIVERED |
+| OL-05 | Cancel releases capacity | Staff | Cancel a NEW order with a reason | CANCELLED; capacity released; audit `capacity.released` |
+| OL-06 | Cancel later | Staff | Cancel a READY order | Status changes; see SI-06 for capacity |
+| OL-07 | Reason required | Staff | Reject / no-show with a 1-character reason | 422 |
+| OL-08 | Illegal transition | API | DELIVERED → PICKING | 409 `INVALID_TRANSITION` |
+| OL-09 | Stale version | Staff, two tabs | Transition in tab A, then tab B | 409 `STALE_VERSION` message |
+| OL-10 | Cancel out for delivery | Staff | Detail → Cancel on OUT_FOR_DELIVERY | See SI-07 |
+| OL-11 | Edit order | Staff | Change date and quantity on an open order | Capacity moves from old date to new; audit `order.updated` |
+| OL-12 | Edit closed order | Staff | Open edit on PICKED_UP | Core fields locked; API 409 `ORDER_LOCKED` |
+| OL-13 | Price override | Staff | Change price without a reason | 422 |
+| OL-14 | Notes | Staff | Add an order note | Note listed; audit `order.note_added` |
+| OL-15 | Delivery exception | Staff | Record "customer unavailable" on a delivery order | Audit entry; status unchanged |
+| OL-16 | Bulk transition | Staff | Select CONFIRMED orders → PICKING | All move (see SI-08 for errors mid-batch) |
+| OL-17 | Archive | Admin | Bulk archive one active and one closed order | Closed archived; active skipped |
+| OL-18 | Delete | Admin | Delete an unpaid order; try a paid order | Unpaid deleted and capacity released; paid order refused with `PAYMENT_EXISTS` |
+| OL-19 | Export | Admin | Export selected orders | CSV with headers; formula-like cells prefixed with `'` |
+| OL-20 | Views and counts | Staff | Click each orders view | Tab counts match the rows shown |
+| OL-21 | Kanban and pickup terminal | Staff | Use Kanban next buttons; pickup terminal payment buttons | Status and payments update |
+| OL-22 | Staff restrictions | Staff | Look for archive, delete, export, delivery fee | Hidden or 403 (see SI-09) |
+
+## 7. Payments and refunds (OP)
+
+| ID | Flow | Role | Steps | Expected |
+|---|---|---|---|---|
+| OP-01 | Partial payments | Staff | Pay half, then the rest | Payment status `PAID` |
+| OP-02 | Overpayment | Staff | Pay more than the outstanding amount | 409 `PAYMENT_EXCEEDS_TOTAL` |
+| OP-03 | Payment before fee | Staff | Pay a delivery order without a fee | 409 `DELIVERY_FEE_PENDING` |
+| OP-04 | Disabled method | Admin | Disable MobilePay; try paying with it | Refused |
+| OP-05 | Refund | API | Fully refund a DELIVERED paid order | Status REFUNDED; see SI-10 for list status |
+| OP-06 | Refund too large | API | Refund more than paid | 409 `REFUND_EXCEEDS_PAID` |
+
+## 8. Manual and historical orders (MO)
+
+| ID | Flow | Role | Steps | Expected |
+|---|---|---|---|---|
+| MO-01 | Manual order | Staff | Create a pickup order from Manual orders | NEW order; capacity reserved; redirected to the order |
+| MO-02 | Profile picker | Admin | Choose a profile on New order | Contact details and saved defaults filled in |
+| MO-03 | Save to profile | Admin | Delivery order with "Save to profile" | Profile address and preference updated; version bumped |
+| MO-04 | Pickup address note | Admin | Choose Pickup | Address fields replaced by the pickup note |
+| MO-05 | Historical order | Staff | Record a completed historical order | `H-` reference; no capacity change |
+| MO-06 | Historical status mismatch | Staff | DELIVERED with Pickup | Refused |
+| MO-07 | Past date warning | Staff | Pick a past date on New order | Suggestion to use historical mode |
+
+## 9. Customer identity resolution (CI)
+
+Verified in detail on branch `feature/customer-identity-resolution`; repeat these on any change to order intake or customers.
+
+| ID | Flow | Expected |
+|---|---|---|
+| CI-01 | Duplicate profile create | Refused with "View existing customer" |
+| CI-02 | Versioned profile edits | `STALE_VERSION` / `STALE_CONSENT` on stale data |
+| CI-03 | Phone-only public match | Order linked; profile unchanged |
+| CI-04 | Ambiguous public order | Pending identity review; no internal data on receipt |
+| CI-05 | Resolve review | Needs `customers.identity.resolve` and a reason; Confirm hidden until resolved |
+| CI-06 | Ambiguous confirmed manual order | `CUSTOMER_IDENTITY_AMBIGUOUS` |
+| CI-07 | Historical with chosen profile | Resolvers may choose one of the matched profiles; audit records the choice |
+| CI-08 | Merge with conflicting defaults | Requires confirmation and both versions |
+| CI-09 | Anonymized profile | Hidden from picker; cannot be linked |
+| CI-10 | Review linked to pending order | `CUSTOMER_IDENTITY_PENDING` |
+
+## 10. Customers (CU)
+
+| ID | Flow | Role | Steps | Expected |
+|---|---|---|---|---|
+| CU-01 | Search and filter | Staff | Search by name, phone; filter VIP, consent | Matching rows |
+| CU-02 | Contact confirmation | Manager | Confirm via SMS; renew | Expiry about one year ahead; audit |
+| CU-03 | Retention hold | Manager | Add a hold; release it | Badge shown then removed; audit both |
+| CU-04 | Hold validation | Manager | Reason of 2 characters | 422 |
+| CU-05 | Anonymize | Admin | Danger zone → confirm | Personal data cleared; consent revoked; repeat is a no-op |
+| CU-06 | Notes | Staff | Edit the staff note | Saved with version check |
+| CU-07 | Staff limits | Staff | Consent change; anonymize; merge | Hidden or 403 |
+
+## 11. Products, packages, seasons (PR)
+
+| ID | Flow | Role | Steps | Expected |
+|---|---|---|---|---|
+| PR-01 | Create product | Admin | Create with code, slug, bilingual names, a package | Listed; audit `product.created` |
+| PR-02 | Validation | Admin | Lower-case code with spaces; bad slug | 422 with field errors |
+| PR-03 | Duplicate code | Admin | Reuse an existing code | 409 `DUPLICATE_PRODUCT` |
+| PR-04 | Window conflict | Admin | Shrink the window past a date with orders | 409 `PRODUCT_WINDOW_CONFLICT` |
+| PR-05 | Delete in use | Admin | Delete a product with orders; archive instead | 409 `PRODUCT_IN_USE`; archive works and hides it from the storefront |
+| PR-06 | Default package | Admin | Deactivate the default package | 409 `DEFAULT_PACKAGE_REQUIRED` |
+| PR-07 | Price change | Admin | Change a package price | New orders use the new price; existing orders keep theirs |
+| PR-08 | Images | Admin | Upload images; a fifth image; delete the primary | 409 `MEDIA_LIMIT`; 409 `PRIMARY_MEDIA_REQUIRED` |
+| PR-09 | Seasons | Admin | Create, clone, extend a season | Clone named "copy"; extend moves end date; product window synced |
+| PR-10 | Season in use | Admin | Delete a season with orders | 409 `SEASON_IN_USE` |
+| PR-11 | Ordering | Admin | Move a product up or down | Storefront order follows |
+
+## 12. Availability (AV)
+
+| ID | Flow | Role | Steps | Expected |
+|---|---|---|---|---|
+| AV-01 | Edit capacity | Staff | Change one day's capacity | Saved; storefront dates reflect it; audit `capacity.updated` |
+| AV-02 | Stale edit | Staff, two tabs | Save in both tabs | Second gets 409 `STALE_VERSION` |
+| AV-03 | Below reserved | Staff | Set capacity under reserved | 409 `BELOW_RESERVED` |
+| AV-04 | Sold out | Manager | Mark sold out with and without a reason | Without reason 422; with reason the storefront hides the date |
+| AV-05 | Sold out as Staff | Staff | Mark sold out | 403 |
+| AV-06 | Cutoff override | Manager | Set today's cutoff to OPEN, then clear it | Storefront accepts today after the cutoff time only while OPEN |
+| AV-07 | Past date | Manager | Edit yesterday | 409 `HISTORICAL_DATE` |
+| AV-08 | Plan | Manager | Preview a weekly plan; apply | Rows created/updated; audit `availability.planned` |
+| AV-09 | Atomic batch | Manager | Apply a two-product batch with one stale row | 409; nothing changed |
+| AV-10 | Views | Staff | Week, month and table views | Same data in each view |
+
+## 13. Review moderation (RM)
+
+| ID | Flow | Role | Steps | Expected |
+|---|---|---|---|---|
+| RM-01 | Approve | Manager | Approve a pending public review | Appears on the storefront reviews page |
+| RM-02 | Feature | Manager | Feature an approved review | Shown first; featuring a non-approved review is refused |
+| RM-03 | Reject and hide | Manager | Reject one; hide another | Neither shown publicly |
+| RM-04 | Bulk moderation | Manager | Bulk reject three | All rejected in one action |
+| RM-05 | Manual review | Staff | Create without publication acknowledgement; approve | `PENDING_CONFIRMATION`; approve refused until confirmed |
+| RM-06 | Seller reply | Manager | Reply | Reply shown under the public review |
+| RM-07 | Publication identity | Manager | Change anonymous to named | Back to `PENDING_CONFIRMATION`; unfeatured |
+| RM-08 | Visibility toggle | Admin | Hide reviews | Storefront page 404; admin indicator updates (see SI-11) |
+| RM-09 | Content creator | Content creator | Moderate a review; open orders | Moderation works; orders and dashboard not available (see SI-12) |
+
+## 14. Settings (ST)
+
+| ID | Flow | Role | Steps | Expected |
+|---|---|---|---|---|
+| ST-01 | Contact settings | Admin | Change phone and hours; invalid email; cutoff `25:00` | Valid change shows on the storefront; invalid input 422 |
+| ST-02 | Page visibility | Admin | Toggle About, How it works | Storefront pages follow |
+| ST-03 | Payment methods | Admin | Disable all methods; delete CASH | 422 for the last enabled; 409 for CASH |
+| ST-04 | Fulfillment locations | Admin | Add a pickup location; make it default; delete the old default | New default used on new pickup orders; deleting a default refused |
+| ST-05 | Order sources | Admin | Add a source; delete WEBSITE | New source selectable in manual orders; WEBSITE delete refused |
+| ST-06 | Theme lifecycle | Admin | Save draft; preview; publish; roll back | Storefront theme changes on publish and rollback; history updated |
+| ST-07 | Logo and favicon | Admin | Upload then delete a logo | Storefront logo appears then disappears |
+| ST-08 | Staff settings access | Staff | Open settings | Read-only or refused per permissions |
+
+## 15. Dashboard, notifications, reports, audit, health (OPS)
+
+| ID | Flow | Role | Steps | Expected |
+|---|---|---|---|---|
+| OPS-01 | Dashboard | Staff | Open `/admin` | Attention count matches the orders "Needs attention" tab |
+| OPS-02 | Quick confirm | Staff | Confirm from the dashboard | Order CONFIRMED |
+| OPS-03 | Run automation | Manager | Run automation after 10:00 with a CONFIRMED order for today | Order moves to PICKING with actor `system`; overdue NEW orders raise notifications |
+| OPS-04 | Notifications | Staff | Mark read, unread, filtered read | Counts update; another user's read state unchanged |
+| OPS-05 | Reports | Manager | Sales, capacity, payments, customers; CSV; `from` after `to` | Each loads; CSV downloads; 422 for the bad range |
+| OPS-06 | Report permissions | Staff | Open the sales report | 403 (see SI-13) |
+| OPS-07 | Audit log | Admin | Filter by category and date range | Only matching entries |
+| OPS-08 | Audit export | Admin | Export CSV and JSON | Files download |
+| OPS-09 | Health | Public | GET `/api/health` | 200 `{status: "ok"}` |
+| OPS-10 | Command search | Staff | Search an order reference from the command palette | Opens the order |
+
+## Suspected issues to verify
+
+These come from reading the source and have not been confirmed in a browser. Each is either confirmed (moved to the run log as a finding) or dismissed during a run.
+
+| ID | Suspected issue | Evidence | Issue |
+|---|---|---|---|
+| SI-01 | Reserve and reviews headers still link to hidden About / How it works / Reviews pages | `src/app/[locale]/reserve/page.tsx`, `src/app/[locale]/reviews/page.tsx` | #440 |
+| SI-02 | The reserve form rejects `00358…` and `358…` phone formats that the server accepts | `src/app/[locale]/order-form-validation.ts`, `src/domain/order-input.ts` | #526 |
+| SI-03 | Malformed JSON to public order intake returns 500 instead of 422 | `src/app/api/public/orders/route.ts`, `src/app/api/response.ts` | #442 |
+| SI-04 | Staff and content creators cannot save their own profile because the API needs `shop_users.read` | `src/app/api/admin/profile/route.ts` | #524 |
+| SI-05 | Admin and Manager bypass every permission check, so revoking a Manager permission or the Manager default exclusions (`orders.delete`, `audit.export`) has no effect | `src/domain/access.ts`, `src/lib/permissions.ts` | #409 |
+| SI-06 | Cancelling from PICKING or READY, rejecting, and no-show never release reserved capacity | `src/domain/orders.ts` | #528 |
+| SI-07 | The order detail Cancel button sends `CANCELLED`, which is illegal from OUT_FOR_DELIVERY | `src/app/admin/orders/[id]/order-detail-view.tsx`, `src/domain/order-transitions.ts` | #522 |
+| SI-08 | Bulk transitions stop at the first error with no partial-success summary | `src/app/admin/orders/list/use-order-bulk-transition-controller.ts` | — |
+| SI-09 | Staff can set a delivery fee through the pricing endpoint without `delivery.override` | `src/app/api/admin/orders/[id]/pricing/route.ts` | #455 |
+| SI-10 | After a full refund the list shows `PAID` while the detail shows `REFUNDED`; the admin UI has no refund action | `src/domain/orders.ts` | #523 |
+| SI-11 | The admin reviews visibility badge always reads "visible" | `src/app/admin/reviews/reviews-workspace.tsx` | #392 |
+| SI-12 | Content creators land on a dashboard they cannot access after sign-in | `src/app/admin/page.tsx`, `src/lib/permissions.ts` | #531 |
+| SI-13 | Any report endpoint returns every report section, so a capacity-only user receives sales and payment data | `src/domain/reports.ts` | #401 |
+| SI-14 | `reviews.feature` is enforced only in the UI; anyone with `reviews.moderate` can feature through the API | `src/app/api/admin/reviews/route.ts` | #391 |
+| SI-15 | A duplicate order-source key returns 500 instead of 409 | `src/domain/admin-order-source-actions.ts` | #525 |
+| SI-16 | Fee-pending delivery orders count as paid in the row Delete action and cannot be deleted from the list | `src/app/admin/orders/list/orders-listing.tsx` | — |
+| SI-17 | The order export writes "Pori" when the city is empty | `src/app/api/admin/orders/export/route.ts` | #527 |
+| SI-18 | No guard keeps at least one active Admin | `src/domain/admin-user-actions.ts` | — |
+| SI-19 | Public intake schema accepts idempotency keys of 16–100 characters, but the domain refuses anything over 64 with "between 1 and 64 characters" | `src/domain/order-input.ts`, `src/domain/order-intake.ts` | #529 |
+| SI-20 | An expired session (cookie still present) always redirects to `/admin/login?next=/admin`, losing the requested page | `src/app/admin/portal-auth.ts` | #530 |
+| SI-21 | The English storefront shows the Finnish name of the 10 L package | Package data / `nameEn` fallback | #328 |
+
+## Run log
+
+Record each run with date, branch, and environment. Use the case IDs above.
+
+### 2026-12-18 · `feature/customer-identity-resolution` · local
+
+Run by driving `playwright-cli` sessions per role (Admin, Manager, Staff, Content creator, Public). API checks were made from the signed-in browser session of the role under test.
+
+| Case | Result | Notes |
+|---|---|---|
+| SF-01 … SF-04 | PASS | Root redirects to `/fi`; `/de` 404; locale switch keeps the page; privacy links follow locale |
+| SF-05 | FAIL | Hidden pages return 404, but home, reserve and reviews still link to them in header, mobile menu and footer (SI-01) |
+| SF-10, SF-11 | PASS | Stepper only for 10 L; dates without room drop out; reduce-quantity hint at 300 L |
+| SF-12, SF-13 | PASS | Banner, field errors, focus on name; street required; postal code 5 digits |
+| SF-14 | FAIL | `+358…` and `040…` accepted; `358…` and `00358…` rejected by the form while the server accepts them (SI-02) |
+| SF-15, SF-17 | PASS | `R-` receipt, 5 L reserved, consent `CONSENTED` / `ORDER_FORM` |
+| SF-16, SF-18 | PASS | Delivery fee and total left empty; double-click created one order |
+| SF-19 | PASS | Verified in the identity-resolution rounds |
+| OI-01 … OI-08, OI-10 | PASS | Replay, conflict, capacity, sold out, closed, same-day cutoff (and override), quantity, phone, unknown product |
+| OI-09 | FAIL | 17 KB → 413 as expected; malformed JSON → 500 `INTERNAL_ERROR` (SI-03) |
+| OI-11 | FAIL | 80-character key → 422 with a misleading 1–64 message (SI-19) |
+| AU-02 … AU-09 | PASS | Wrong password, deep link without cookie, open redirect blocked, 401/404 API guards, forced change, password rules, change success with session revocation and audit |
+| AU-03 (expired session) | FAIL | Deep link lost when an expired cookie is present (SI-20) |
+| AU-13 | FAIL | Staff profile save → 403 `shop_users.read` (SI-04) |
+| US-11 | FAIL | Manager without an `audit.export` grant exported the audit log (SI-05) |
+| OL-01, OL-02 | PASS | Staff UI: confirm (contact time and channel), picking, ready, pickup confirmed; all timestamps set |
+| OL-03, OL-04 | PASS | Dispatch without fee → 409 `DELIVERY_FEE_PENDING`; with fee → out for delivery → delivered |
+| OL-05 | PASS | Cancel from NEW released 5 L and wrote `capacity.released` |
+| OL-06 | FAIL | Cancel from READY released nothing (SI-06; code releases only from NEW/CONFIRMED, the old invariants doc said cancellation releases; see open questions) |
+| OL-07, OL-08 | PASS | One-character reason → 422; DELIVERED → PICKING → 409 `INVALID_TRANSITION` |
+| OL-10 | FAIL | Detail Cancel on OUT_FOR_DELIVERY always fails with "OUT_FOR_DELIVERY cannot transition to CANCELLED" (SI-07) |
+| OL-19 | PASS | CSV headers, formula-escaped phone, Staff 403; empty city exported as "Pori" (SI-17) |
+| OL-22 | FAIL | Staff set a delivery fee through `/pricing` while `/delivery-fee` returns 403 (SI-09) |
+| OP-01 … OP-03 | PASS | Partial then full payment → PAID; overpayment and pay-before-fee refused |
+| OP-05, OP-06 | FAIL / PASS | Refund works by API only; no admin UI action; list and CSV show `PAID` for a refunded order (SI-10). Over-refund → 409 |
+| CI-01 … CI-10 | PASS | Verified across several fix rounds on this branch |
+| PR-09 | PASS | Extend +1 week twice moved season end and product window to 2027-01-08; audit written |
+| AV-01 … AV-08 | PASS | Plan preview/apply (9 days), manual edit, stale, below reserved, sold-out reason and permission, cutoff override, past date |
+| RM-08 | FAIL | Storefront page 404 while hidden, but the admin badge still says "Reviews visible" (SI-11) |
+| RM-09 | PASS | Content creator can moderate; orders page and API refused. Lands on a dashboard dead end after sign-in (SI-12) |
+| OPS-06 | FAIL | Staff refused sales, payments and customers reports, but the capacity report returns all of those sections (SI-13) |
+| ST-05 | FAIL | WEBSITE delete refused (409); duplicate key → 500 (SI-15) |
+| SI-14 | CONFIRMED | Staff featured and unfeatured a review through the API | #391 |
+| OPS-09 | PASS | `/api/health` 200 |
+| Not run | NOT RUN | SF-06 … SF-09, AU-10 … AU-12, AU-14, US-01 … US-10, OL-09, OL-11 … OL-18, OL-20, OL-21, OP-04, MO-*, CU-*, PR-01 … PR-08, PR-10, PR-11, AV-09, AV-10, PRV-*, RM-01 … RM-07, ST-01 … ST-04, ST-06 … ST-08, OPS-01 … OPS-05, OPS-07, OPS-08, OPS-10; SI-08, SI-16, SI-18 unverified |

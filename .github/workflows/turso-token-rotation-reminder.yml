@@ -69,7 +69,7 @@ jobs:
           for reason in "${reasons[@]}"; do
             printf -- '- %s\n' "$reason" >> "$body_file"
           done
-          printf '\nFollow docs/engineering/turso-token-rotation.md. This workflow does not create, replace, or revoke credentials.\n' >> "$body_file"
+          printf '\nFollow docs/engineering/operations.md (Turso token rotation). This workflow does not create, replace, or revoke credentials.\n' >> "$body_file"
 
           issue_number=$(gh issue list --state open --search "in:title ${issue_title}" --json number,title | jq -r --arg title "$issue_title" '.[] | select(.title == $title) | .number' | head -n 1)
           if [[ -z "$issue_number" ]]; then

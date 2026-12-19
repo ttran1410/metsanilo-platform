@@ -1,3 +1,11 @@
+---
+status: current
+area: access-control
+code:
+  - src/lib/permissions.ts
+last_verified: 2026-12-19
+---
+
 # Role permissions release note (#603)
 
 Role defaults changed, and Users & permissions no longer lists permissions nothing checks. Defaults are not stored, so every existing user gets the new defaults on release; explicit grants and revocations a shop owner made stay as they were. Nothing is granted automatically. Before release, the shop owner reads the per-role changes below, lists the affected users, and decides who needs an explicit grant.

@@ -1,0 +1,99 @@
+---
+status: current
+area: access-control
+code:
+  - src/lib/permissions.ts
+  - src/domain/access.ts
+  - src/domain/admin-user-actions.ts
+  - src/domain/user-target-rules.ts
+  - src/domain/passwords.ts
+  - src/domain/audit.ts
+  - src/domain/audit-query.ts
+  - src/lib/better-auth.ts
+  - src/lib/session-timing.ts
+  - src/lib/csv-text-cell.ts
+  - src/app/api/admin/module.ts
+  - src/app/admin/portal-auth.ts
+  - src/proxy.ts
+last_verified: 2026-12-19
+---
+
+# Access control, authentication, and audit
+
+Staff sign in with email and password (Better Auth). Each staff user belongs to the shop with one role; the role gives default permissions, and non-admin users can have per-user grants or revocations. Every admin API route checks permissions on the server; the admin UI hides what a user cannot use. Sensitive actions are written to an audit log that admins can search and export.
+
+## Roles and defaults (`defaultPermissionsForRole`)
+
+| Role | Default permissions |
+| --- | --- |
+| `ADMIN` | All 55 permissions; overrides are ignored and cannot be set or reset |
+| `MANAGER` | All except `orders.delete` and `audit.export` |
+| `STAFF` | `dashboard.read`, `notifications.read`, `reports.capacity.read`, `orders.read/create/update/transition`, `orders.payment.read/write`, `catalog.product.read`, `availability.read`, `availability.sold_out`, `customers.read/write`, `reviews.read/create`, `media.read/write` |
+| `CONTENT_CREATOR` | `media.read/write`, `reviews.read/create/moderate`, `catalog.product.read`, `catalog.product.copy`, `theme.manage` |
+
+- Defaults are computed, not stored, so changing them reaches existing users immediately; their explicit overrides remain.
+- STAFF do not get refunds, item pricing, capacity planning (`availability.write`), review moderation, or exports.
+
+## Permission catalogue (`PERMISSIONS`, 55 entries)
+
+| Group | Permissions |
+| --- | --- |
+| Overview | `dashboard.read`, `notifications.read` |
+| Orders | `orders.read`, `.create`, `.update`, `.transition`, `.payment.read`, `.payment.write`, `.pricing`, `.refund`, `.export`, `.delete`, `.archive`, `.override_closed_date` |
+| Reports | `reports.sales.read`, `.capacity.read`, `.payments.read`, `.customers.read` |
+| Availability | `availability.read`, `.write`, `.sold_out`, `.cutoff.override`, `delivery.override` |
+| Customers | `customers.read`, `.write`, `.identity.resolve`, `.anonymize`, `.retention.manage`, `.consent.write` |
+| Catalog | `catalog.product.read`, `.copy`, `.write`, `.delete`, `catalog.package.write` |
+| Content | `reviews.read`, `.create`, `.moderate`, `.feature`, `.visibility`, `theme.manage`, `media.read`, `media.write` |
+| Administration | `shop_users.read`, `.manage`, `.password_reset`, `shop_permissions.read`, `.assign`, `settings.read`, `.operational`, `.sources.read`, `.sources.manage`, `.fulfillment.read`, `.fulfillment.manage`, `audit.read`, `audit.export` |
+
+- Every entry in `PERMISSIONS` is checked by some code. Names nothing checks yet live in `COMING_SOON_PERMISSIONS` (24 placeholders) and are not shown in the editor.
+- `HIGH_RISK_PERMISSIONS` marks 14 permissions for warning in the UI.
+- `PERMISSION_LABELS` and `PERMISSION_GROUP` are typed over every permission, so any permission the server accepts can be shown and granted.
+- Legacy alias `catalog.product.delete_unreferenced` → `catalog.product.delete`.
+
+## Overrides (`resolveUserPermissions`)
+
+- Effective = role defaults ∪ grants − revocations; revocations win, including over legacy aliases.
+- Permission edits store only deviations from the role; restoring a default removes its override row.
+- Creation and reset store no inherited rows.
+- Role change keeps deliberate overrides and removes inherited rows only when a creation/reset audit proves the same timestamp, role default, and value (an explicit permission audit takes precedence).
+- Rows without conclusive provenance block a role change with `409 PERMISSION_REVIEW_REQUIRED` (`detail`: `fromRole` and rows `id`, `permission`, `granted`, `updatedAt`). Only ADMIN may retry with that exact `permissionReview` snapshot; a changed snapshot needs fresh review. The role change, confirmed snapshot, removed rows, and session revocation commit together.
+
+## User management rules
+
+- Only ADMIN may create or promote a user to `ADMIN` or `MANAGER`. `shop_users.manage` lets others assign `STAFF` and `CONTENT_CREATOR` only.
+- Only ADMIN may change an ADMIN's profile, role, status, or password; a MANAGER may not change another MANAGER.
+- Nobody changes their own role, suspends themselves, or resets their own password here; editing your own display name is allowed.
+- `userTargetActions` (`src/domain/user-target-rules.ts`) tells the UI which actions to hide; `src/domain/admin-user-actions.ts` enforces the same rules.
+- The permission matrix needs `shop_permissions.read` (included in `shop_permissions.assign`).
+- Users directory: server pagination; URL owns `q`, `role`, `page`, `pageSize` (default 20; legacy `limit` → `pageSize`); filter or size change resets the page. The API clamps the page to the filtered range and orders equal display names by user ID; the UI labels role/override counts as page-local.
+
+## Admin UI permission display rule
+
+- Server authorization is authoritative; hiding a nav item or button is not authorization. `src/proxy.ts` only rejects obvious unauthenticated traffic.
+- Hide actions the user cannot use — do not render them disabled or explain them only in a tooltip.
+- Keep forms visible but read-only with one `AdminViewOnlyNotice` naming the missing permission (`permissionLabel`).
+- When a step depends on someone else's permission, show a short explanation instead of the button (e.g. pending delivery fee).
+- Hide a section or toolbar that becomes empty.
+- Links to other admin pages show only when the user can open them (`adminModuleAccess`, `canOpenAdminHref` in `src/app/admin/portal-auth.ts`). Reports opens with any one report permission.
+- Manual order entry (`orders.create`) has its own nav item and keeps users without `orders.read` on the form after saving.
+- Self-service routes (`GET/PATCH /api/admin/profile`) use `authenticatedOnly: true`: active session in this shop, no permission.
+
+## Authentication and sessions
+
+- Better Auth is the only provider (`src/lib/better-auth.ts`, mounted at `/api/auth/better`). Sign-up is disabled; staff accounts are created by admins.
+- The `users` table owns shop membership, role, and active flag; Better Auth tables own credentials and sessions.
+- A session is refused if the user is inactive, in another shop, or has an expired temporary password.
+- Absolute session lifetime 8 hours (no rolling refresh); idle timeout 60 minutes (`src/lib/session-timing.ts`).
+- `mustChangePassword` users are redirected to `/admin/change-password` and blocked from operational actions.
+- Password rule: ≥ 8 chars with upper, lower, digit, and special character (`src/domain/passwords.ts`). Hashing is scrypt.
+- Role changes revoke the user's sessions. MFA, email verification, and self-service password recovery are not built.
+
+## Audit log (`/admin/audit`)
+
+- Audit actors are a user ID, a user email, or a reserved name (`system`, `public`, `manager`). The list resolves ID/email actors to the current user for display without changing the stored actor.
+- Severity comes from `AUDIT_ACTION_SEVERITY` (`src/domain/audit.ts`) by exact action name; unlisted = `STANDARD`. `HIGH`: user creation/activation/suspension, role/permission/credential changes, irreversible deletions, anonymization, auth cutover, exports. `MEDIUM`: pricing, refund, delivery fee, archive, sold-out, merge, review rejection. New sensitive actions must be added to the registry.
+- Query (`GET /api/admin/audit`, `audit.read`; export `/api/admin/audit/export`, `audit.export`) parsed by `src/domain/audit-query.ts`: valid `severity`, `category`, `dateRange`, `format` (`csv`/`json`), `page` 1–10000, `limit` 1–100; `q` (alias `search`). Invalid → `422`.
+- List paginates in the database, newest first, ID tie-break; names loaded only for the returned page. Search is a case-insensitive substring of actor, action, entity, details with `%` and `_` literal (ASCII case folding).
+- Export streams every match in batches of 500 by `(createdAt, id)` cursor; entries written during export are excluded; a later failure aborts the download rather than truncating. CSV cells use `csvTextCell` (quotes doubled; leading `=`, `+`, `-`, `@` prefixed with `'`).

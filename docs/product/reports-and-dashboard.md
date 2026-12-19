@@ -1,0 +1,65 @@
+---
+status: current
+area: reports
+code:
+  - src/domain/reports.ts
+  - src/domain/dashboard.ts
+  - src/domain/order-triage.ts
+  - src/app/api/admin/reports
+  - src/app/api/admin/dashboard/route.ts
+  - src/app/api/admin/navigation-summary/route.ts
+  - src/app/admin/reports
+  - src/app/admin/dashboard
+last_verified: 2026-12-19
+---
+
+# Reports and dashboard
+
+Reports give period figures for sales, capacity, payments, and customers from existing order and availability data; each report has its own permission. The dashboard (`/admin`) is the daily operations view: today's work, money, capacity, and items needing attention, with each figure shown only to users allowed to see it.
+
+## Reports (`GET /api/admin/reports/{report}`)
+
+| Report | Permission | Contents |
+| --- | --- | --- |
+| `sales` | `reports.sales.read` | Fulfilled orders, litres, sales, average order value, timeline, product/method/source mix, prior-period comparison |
+| `capacity` | `reports.capacity.read` | Per date × product configured/reserved/remaining ml, manual sold-out, utilization, prior-period comparison |
+| `payments` | `reports.payments.read` | Recorded payments, refunds, net cash, counts, event list |
+| `customers` | `reports.customers.read` | Fulfilled linked customers, repeat customers and rate, unlinked order count |
+
+Rules (`src/domain/reports.ts`, `formulaVersion: reporting-v1`):
+- Orders are selected by `orders.fulfillmentDate` in `[from, to]`, optional product, method, source, and outcome filters. Grouping by `day`, `week` (ISO Monday), or `month` uses the fulfillment date.
+- "Fulfilled" = status `PICKED_UP` or `DELIVERED`. Sales per order = `finalTotalCents`, or `itemSubtotalCents` while the fee is pending.
+- Payments and refunds are those recorded against orders in the selected fulfillment-date range.
+- Unlinked orders (no customer) share one bucket and are excluded from repeat-customer metrics.
+- Each response carries only its own section and comparison; prior period = the same number of days immediately before.
+- Archived orders are included. Report product filter lists every product (including inactive) without needing catalog access.
+- CSV export of a report quotes cells but does not apply `csvTextCell` formula neutralization.
+- Not built: cost, VAT, invoices, profit, staff earnings (see [backlog](../roadmap/backlog.md)).
+
+> Open question: an older reporting decision (private requirements BR-FIN-001 / decision 0015) recognizes sales and litres when an order *first* reaches `PICKED_UP`/`DELIVERED` and refunds by `recordedAt`. Code groups everything by `orders.fulfillmentDate` and selects payments by their order's fulfillment date.
+
+> Open question: a fully refunded order becomes `REFUNDED` and so drops out of "fulfilled" sales and litres in code, while the older glossary says a refund does not reverse the handover fact.
+
+## Dashboard (`getDashboard`, `GET /api/admin/dashboard`)
+
+Page and API both need `dashboard.read`. Fulfilled litres and order counts need only that.
+
+| Figure | Extra permission | Rule |
+| --- | --- | --- |
+| Fulfillment summary (recognized sales) | `reports.sales.read` | Same basis as the Sales report |
+| Today's payments: Booked, Collected, Due at handover | `orders.payment.read` or `.write` | Hidden with a permission note otherwise |
+| Unpaid-balance attention items | `orders.payment.read` or `.write` | Omitted otherwise |
+| Customer name/phone/email/Facebook on waiting orders and attention items | `orders.read` | Nulled otherwise; references and ages stay |
+
+- Due at handover: for each order today that is not cancelled, rejected, or declined, `max(0, total − payments)` where total is final total or item subtotal while the fee is pending. One order's overpayment never offsets another; refunds are not netted from collected payments.
+- Attention and the navigation shortcut count non-archived orders across all fulfillment dates, matching the unfiltered Needs attention queue; counts aggregate in SQL and match `getOrderTriageReasons`.
+- Capacity and three-day forecast sum every availability row for today + 2 days in SQL.
+- Archived orders are excluded from the open workflow (attention, waiting new orders, unconfirmed deliveries, New–Ready stages) but included in today's fulfilled sales, litres, volume split, payments, and the Done drill-down.
+- Links to Orders, Availability, Reports, Notifications show only with that module's read permission; figures stay as plain cards. Quick confirm and Run automation need `orders.transition`.
+- Refresh, poll, and post-action reloads abort the previous request; only the latest updates state.
+
+## Navigation counts (`GET /api/admin/navigation-summary`)
+
+- Needs `orders.read` or `notifications.read`. Triage count follows `orders.read`; unread count follows `notifications.read`.
+- Loading and unavailable are distinct from a verified zero; counts never fall back to filtered or paginated rows.
+- Successful order mutations refresh counts independently; dashboard, queue, and order-detail reloads also refresh navigation.

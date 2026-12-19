@@ -1,6 +1,11 @@
 ---
-last_updated: 2026-09-11
-document_type: reference
+status: current
+area: engineering
+code:
+  - src/app/admin
+  - src/domain
+  - src/db/schema.ts
+last_verified: 2026-12-19
 ---
 
 # Naming and file conventions

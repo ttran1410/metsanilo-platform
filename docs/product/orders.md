@@ -1,0 +1,143 @@
+---
+status: current
+area: orders
+code:
+  - src/domain/order-input.ts
+  - src/domain/order-intake.ts
+  - src/domain/orders.ts
+  - src/domain/order-transitions.ts
+  - src/domain/operations.ts
+  - src/domain/admin-order-actions.ts
+  - src/domain/admin-order-batch.ts
+  - src/domain/admin-order-sort.ts
+  - src/domain/admin-order-status-filter.ts
+  - src/domain/admin-search.ts
+  - src/domain/order-triage.ts
+  - src/domain/order-customer-identity-review.ts
+  - src/app/api/public/orders/route.ts
+  - src/app/api/admin/orders
+last_verified: 2026-12-19
+---
+
+# Orders
+
+An order reserves one package × quantity of one product for a fulfillment date, by pickup or delivery. Orders come from the public storefront, from staff entry of phone/SMS/social orders ("external"), or as completed historical records. Every order reserves capacity in millilitres (except historical), keeps a snapshot of customer and catalog facts, and moves through a fixed lifecycle. All mutations are versioned, audited, and transactional.
+
+## Intake channels
+
+| Channel | Endpoint | Permission | Initial status | Capacity |
+| --- | --- | --- | --- | --- |
+| Public | `POST /api/public/orders` (body ≤ 16 KB) | none | `NEW` | reserved |
+| External (staff) | `POST /api/admin/orders/external` | `orders.create` | `NEW` or `CONFIRMED` | reserved |
+| Historical | `POST /api/admin/orders/historical` | `orders.create` | `PICKED_UP` or `DELIVERED` | none |
+
+Rules (`src/domain/order-intake.ts`):
+- Input is normalized and validated before persistence (`src/domain/order-input.ts`).
+- Product, package, and shop must all be active; `shops.active = false` pauses all intake (`NOT_AVAILABLE`).
+- Quantity is 1–100; only the 10 L package (10000 ml) allows quantity > 1 (`INVALID_QUANTITY`).
+- Date must be orderable: availability row resolved per [availability.md](availability.md), not closed (`DATE_CLOSED`), not sold out (`SOLD_OUT`), enough remaining capacity (`CAPACITY_CHANGED`), and today's same-day cutoff unless the row has `cutoffOverride = OPEN` (`SAME_DAY_CUTOFF`).
+- External orders may override a closed date with `allowDateOverride` (needs `orders.override_closed_date`).
+- Capacity is reserved with a conditional update; a failed conditional update is a conflict, not a blind retry.
+- Each public order creates one `NEW_ORDER` notification (event key `order:{id}:new:v1`) and an audit entry.
+- Public receipts omit identity match and review information.
+
+## Idempotency
+
+- Every intake request carries an `idempotencyKey` (1–64 chars, trimmed); unique per shop (`orders_shop_idempotency_unique`).
+- Same key + same payload fingerprint returns the original receipt with no new order or capacity effect.
+- Same key + different payload returns `409 IDEMPOTENCY_CONFLICT`.
+- A concurrent insert race is resolved by re-reading the winner.
+- Keys are stored on the order forever; there is no expiry or cleanup.
+
+## Pricing and totals
+
+- `itemSubtotalCents = package.priceCents × quantity` unless an agreed price is set.
+- Pickup: `deliveryFeeCents = 0`. Delivery: fee is `null` (pending) unless staff enter it at creation.
+- `finalTotalCents = itemSubtotal + deliveryFee`, or `null` while the fee is pending. Every amount and the sum must be a safe non-negative integer (`orderTotalCents`).
+- An agreed item price other than the catalog price or the current price needs `orders.pricing` and a reason (≥ 2 chars), on `PUT /orders/{id}/pricing` and `PATCH /orders/{id}`.
+
+### Delivery fee changes (`assertDeliveryFeeChangeAllowed`)
+
+| Change | Needs |
+| --- | --- |
+| Set a pending fee (`null` → value) | `orders.update` |
+| Change/clear a set fee while status is `NEW`–`READY` and no payment exists | `orders.update` |
+| Change/clear a set fee after dispatch or first payment | `delivery.override` |
+| Fee unchanged | nothing extra |
+| Fee entered at creation | `orders.create` |
+
+- Applies to `PUT /orders/{id}/delivery-fee`, `PUT /orders/{id}/pricing`, `PATCH /orders/{id}`; refusal is `403 FORBIDDEN` with no change.
+- Switching pickup → delivery without a fee leaves it pending (pickup's `0` is not a fee).
+- `order.delivery_fee_set`, `order.pricing_updated`, and `order.updated` record the signed-in user.
+
+## Payments and refunds
+
+- Payment (`POST /orders/{id}/payment`, `orders.payment.write`): positive cents, enabled payment method, order not `CANCELLED`, total resolved (`DELIVERY_FEE_PENDING`), sum of payments ≤ total (`PAYMENT_EXCEEDS_TOTAL`).
+- A historical order with total 0 gets its subtotal recalculated from the package price on first payment.
+- Refund (`POST /orders/{id}/refund`, `orders.refund`): only `PICKED_UP`, `DELIVERED`, or `REFUNDED` orders; reason required; refunds ≤ payments (`REFUND_EXCEEDS_PAID`). A full refund moves the order to `REFUNDED`.
+- `orders.payment.write` records payments only, never refunds.
+- Payment, refund, and pickup-confirm audit entries record the actor as the literal `manager`, not the user.
+- Payment visibility: without `orders.payment.read` or `orders.payment.write`, order detail/edit omit `payments` and `paymentSummary`; the list omits `paidCents`, `outstandingCents`, `paymentStatus`, ignores the `unpaid` filter and payment sort; triage skips `PAYMENT_DUE`; activity-log payment/refund/pricing/fee events keep action, actor, time but empty details.
+
+## Lifecycle (`src/domain/order-transitions.ts`)
+
+Pickup path: `NEW → CONFIRMED → PICKING → READY → PICKED_UP`. Delivery path: `… READY → OUT_FOR_DELIVERY → DELIVERED`.
+
+| From | Allowed to |
+| --- | --- |
+| `NEW` | `CONFIRMED`, `CUSTOMER_DECLINED`, `CANCELLED` |
+| `CONFIRMED` | `PICKING`, `CANCELLED`, `CANCELLED_BY_CUSTOMER` |
+| `PICKING` | `READY`, `CANCELLED`, `CANCELLED_BY_CUSTOMER` |
+| `READY` | `PICKED_UP` (pickup), `OUT_FOR_DELIVERY` (delivery), `CANCELLED`, `CANCELLED_BY_CUSTOMER`, `REJECTED`, `NO_SHOW` |
+| `OUT_FOR_DELIVERY` | `DELIVERED`, `CANCELLED_BY_CUSTOMER`, `REJECTED`, `NO_SHOW` |
+| `PICKED_UP`, `DELIVERED` | `REFUNDED` |
+| all others | terminal |
+
+- Endpoint `POST /api/admin/orders/{id}/status` (`orders.transition`) with positive `expectedVersion`; `PATCH /orders/{id}` is for edits, not status.
+- `CONFIRMED` is hidden while an identity review is pending (`CUSTOMER_IDENTITY_AMBIGUOUS` if forced).
+- `PICKED_UP` and `OUT_FOR_DELIVERY` are blocked while `finalTotalCents` is null (`DELIVERY_FEE_PENDING`).
+- A reason (≥ 2 chars) is required for `CUSTOMER_DECLINED`, `CANCELLED`, `CANCELLED_BY_CUSTOMER`, `REJECTED`, `NO_SHOW`, `REFUNDED`.
+- Capacity is released only when cancelling (`CUSTOMER_DECLINED`, `CANCELLED`, `CANCELLED_BY_CUSTOMER`) from `NEW` or `CONFIRMED`. From `PICKING` onward, capacity stays consumed.
+
+> Open question: cancelling from `PICKING`/`READY`/`OUT_FOR_DELIVERY` releases no capacity, but deleting an order in `NEW`–`READY` does release it (manual test OL-06 in `docs/engineering/e2e-manual-test-plan.md` flagged the cancel case). Confirm whether post-picking cancellation should keep capacity consumed.
+
+- Transitions stamp `contactedAt`, `fulfillmentStartedAt`, `readyAt`, `dispatchedAt`, `completedAt`, `pickupConfirmedAt`.
+- Pickup confirmation (`POST /orders/{id}/pickup-confirm`, `orders.update`) is a separate stamp for `CONFIRMED` pickup orders; it does not change status.
+
+## Edits and locking
+
+- Mutations use `orders.version`/`expectedVersion`; stale writes return `409 STALE_VERSION`.
+- The stored `seasonId` is the reservation context (null = legacy row). Edits, cancellation, and deletion release from that context; only edits on the same row reuse the volume. A missing or insufficient original reservation blocks the change (`CAPACITY_CHANGED`).
+- Edit preview (`POST /orders/{id}/preview`) reports target capacity after releasing the original reservation.
+- Closed orders lock items, quantity, date, method, and pricing (`ORDER_LOCKED`, no version or audit change). Source, Facebook profile, and contact details stay editable; the UI labels the link "Edit details".
+- Notes (1–2000 chars) and delivery exceptions are separate audited operations.
+
+## Delete, archive, batches
+
+- Delete (`orders.delete`): blocked when payments minus refunds > 0 (`PAYMENT_EXISTS`); releases capacity if status is `NEW`–`READY`.
+- Archive (`orders.archive`): only closed orders; active ones return `INVALID_TRANSITION`. Archived orders still count in totals.
+- Batch archive/unarchive/delete (`/orders/batch-archive`, `/orders/batch-delete`): 1–100 unique non-empty IDs, unknown fields rejected. Not atomic — each order has its own transaction. Returns one outcome per ID (`succeeded`, `already_done`, `skipped`, `failed`, `not_processed`) plus counts; continues past expected business rejections, stops at an unexpected failure and marks the rest `not_processed`. Failure text never reveals cross-shop existence.
+- The client clears only succeeded/no-op selections and refreshes only if an order changed.
+
+## Historical orders (`createHistoricalOrder`, `src/domain/operations.ts`)
+
+- Completed status must match method (`PICKED_UP` ↔ pickup, `DELIVERED` ↔ delivery); reason required; phone or Facebook profile required.
+- Reference prefix `H-`, `seasonId = null`, no capacity reservation, `historicalEntry = true`, audit `order.historical_created`.
+- Ambiguous identity has no review step: staff with `customers.identity.resolve` choose one of the matched profiles; anything else returns `CUSTOMER_IDENTITY_AMBIGUOUS`. The order is linked only; profiles and snapshot are unchanged.
+
+## Customer identity review
+
+- Intake matches all identifiers in the shop (see [customers.md](customers.md)). An unresolved public or new external order keeps its snapshot and reservation, has `customerId = null`, and gets a `PENDING` row in `order_customer_identity_reviews`.
+- An external order created directly as `CONFIRMED` with ambiguous identity is refused (`CUSTOMER_IDENTITY_AMBIGUOUS`).
+- Resolution (`POST /orders/{id}/customer-identity`, `customers.identity.resolve`) needs the order version and a reason; it sets the link and audits without rewriting the snapshot or profiles. Users without the permission see that a manager must resolve it.
+
+## Order list
+
+- Status filter aliases: `FULFILLED` = `PICKED_UP` + `DELIVERED`; `READY_STAGE` = `READY` + `OUT_FOR_DELIVERY` (`src/domain/admin-order-status-filter.ts`). Applied before pagination and totals; quick-view counts (`/orders/counts`) ignore the selected filter.
+- Default sort `fulfillment DESC` (missing dates last), then `createdAt DESC`, Finnish customer name (case-insensitive, accent-distinct), source rank, `id ASC`. Sorting compares all matching rows before slicing. Sort state is not persisted.
+- Triage reasons (`src/domain/order-triage.ts`): `OVERDUE_NEW`, `OVERDUE_FULFILLMENT`, `ADDRESS_MISSING`, `PAYMENT_DUE`, `IDENTITY_REVIEW`, `DELIVERY_FEE_MISSING`, `EXCEPTION_REVIEW`, ranked by score.
+- Command search (`/orders/command-search`, `orders.read`): at most ten minimal records; client cancels superseded requests.
+- Order sources load from `GET /api/admin/order-sources` (`orders.read` or `settings.sources.read`); on failure screens fall back to `DEFAULT_ORDER_SOURCES` (`src/lib/order-sources.ts`).
+- CSV export needs `orders.export`; cells go through `csvTextCell` (`src/lib/csv-text-cell.ts`).
+
+> Open question: Settings lets staff add custom order-source keys, but `/orders/external` and `/orders/historical` accept only the six default keys (`PHONE`, `SMS`, `WHATSAPP`, `FACEBOOK`, `WEBSITE`, `OTHER`); only `PATCH /orders/{id}` accepts any string.

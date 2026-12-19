@@ -1,52 +1,50 @@
 ---
-last_updated: 2026-09-10
-document_type: reference
+status: current
+area: engineering
+code:
+  - vitest.config.ts
+  - scripts/verify-local.mjs
+  - tests
+last_verified: 2026-12-19
 ---
 
-# Testing architecture
+# Testing
 
-Vitest provides the automated test suite. Tests emphasize domain behavior, API contracts, admin module boundaries, URL transport/state, and workspace decomposition.
+Vitest runs every automated test in the Node environment with file-level parallelism off. Integration tests create and migrate their own disposable `file:` databases; no test may use a shared or remote database.
 
-## Configuration and commands
+## Commands
 
-| Check | Command | Purpose |
+| Command | Runs | Use it |
 |---|---|---|
-| Focused test | `npx vitest run tests/order-api.test.ts` | Fast iteration on one boundary |
-| Full tests | `npm test` | Unit, contract, and libSQL integration tests |
-| Types | `npm run typecheck` | Strict TypeScript without emit |
-| Lint | `npm run lint` | ESLint/Next checks |
-| Production build | `npm run build` | Next.js webpack build |
-| Storybook build | `npm run build-storybook` | [TODO] Not established as a required release check |
-| Local quick gate | `npm run verify:quick` | Typecheck, lint, and full Vitest suite |
-| Policy gate | `npm run verify:policy` | Instruction files, source-of-truth links, and private requirements boundary |
-| Local full gate | `npm run verify` | Quick gate plus production build |
-| Local release gate | `npm run verify:release -- main` | Full gate plus DB-change classification and disposable migration-chain validation |
+| `npx vitest run tests/<file>.test.ts` | One test file | While iterating |
+| `npm run verify:quick` | typecheck, lint, `verify:policy`, all tests | Before every commit/push |
+| `npm run verify` | quick + production build | Before opening a PR |
+| `npm run verify:release -- origin/main` | full + database-change rules + full migration chain on a throwaway DB | Before merging anything that touches `src/db/schema.ts`, `drizzle/`, or operator scripts. CI runs this on every PR and push to `main` |
+| `npm run build-storybook` | Storybook build | Optional; not a release gate |
 
-Vitest uses the Node environment and disables file-level parallelism. Integration tests create and migrate disposable `file:` databases; they must never use a shared remote database.
+`verify:release` fails when an applied migration file is edited, deleted, or renamed, and when `src/db/schema.ts` changes without a new SQL migration. `tests/migration-status.test.ts` fails when the migration journal is out of timestamp order, which would make drizzle skip a migration in production.
 
-## Test organization
+## Where tests live
 
-- `tests/order-api.test.ts` covers public order persistence, idempotency, capacity, and API behavior.
-- Domain tests cover transitions, availability, reviews, customers, reports, seasons, notifications, and storefront themes.
-- Contract tests scan or import admin routes/actions to enforce permission and module boundaries.
-- URL-state tests protect query transport for admin workspaces.
-- Decomposition tests protect the shape of large admin modules.
-- Storybook stories provide visual fixtures but do not prove browser flows or accessibility.
+| Kind | Examples | Protects |
+|---|---|---|
+| Domain | `tests/order-*.test.ts`, `tests/availability*.test.ts`, `tests/seasons.test.ts` | Business rules and transactions |
+| API contract | `tests/*-route-contract.test.ts`, `tests/order-api.test.ts` | Parsing, authorization, error shape, status codes |
+| URL state | `tests/*-url-state.test.ts` | Admin query-string contracts |
+| Structure | `tests/repository-policy.test.ts`, decomposition tests | Repository and module boundaries |
+| Migrations | `tests/contract-migration.test.ts`, `tests/migration-status.test.ts` | Chain integrity and data preservation |
 
-## Coverage gaps
+## What a change needs
 
-No committed Playwright/Cypress suite, coverage threshold, accessibility automation, load test, migration rollback test, production smoke automation, or backup/restore drill is evidenced. Exact test count is recorded only after a fresh run; do not preserve counts as timeless prose.
+| Change | Required tests |
+|---|---|
+| Bug fix | A regression test at the lowest owning layer that fails before the fix |
+| Behavior change | Success, validation, authorization, and relevant failure/concurrency paths |
+| Admin API route | Contract test for unauthenticated, missing permission, malformed input, domain conflict, and response shape |
+| Order, capacity, or payment logic | Idempotency, expected-version conflict, and transaction rollback cases |
+| Schema change | Full chain on a fresh database (`verify:release`), plus a data-preservation test when a table is rebuilt or backfilled |
+| UI workflow | Component or contract test where possible, and the matching section of the [manual end-to-end test plan](e2e-manual-test-plan.md) |
 
-For bugs, add a regression test at the lowest owning layer and an API/contract test when the boundary changes. For migrations, apply the full migration chain to a fresh disposable database and test data preservation separately when a migration rebuilds a table.
+## Known gaps
 
-## Audit verification snapshot
-
-On 2026-08-30, `npm run typecheck`, `npm run lint`, `npm test`, and `npm run build` passed. Vitest reported 41 files and 228 tests. The full migration chain applied to a new disposable libSQL file and recorded 40 entries in `__drizzle_migrations`. Build completed with repeated Better Auth warnings because the local/build fallback secret is low-entropy; no production secret value was inspected.
-
-## Evidence
-
-- `vitest.config.ts`
-- `package.json`
-- `tests`
-- Story files under `src/app/admin`
-- Integration setup in `tests/order-api.test.ts` and related database tests
+No automated browser (Playwright/Cypress) suite, coverage threshold, accessibility automation, load test, or backup-restore drill exists. Browser flows are checked manually with the [manual end-to-end test plan](e2e-manual-test-plan.md).

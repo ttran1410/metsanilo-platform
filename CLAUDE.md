@@ -1,5 +1,7 @@
-# Agent instructions adapter
+@AGENTS.md
 
-Read `AGENTS.md` before changing files. It is the canonical repository policy.
-For files under a subsystem, also read the nearest nested `AGENTS.md`.
-Tracked docs, code, and tests are authoritative; local `requirements/` material is private and may be stale.
+## Claude Code
+
+- Subagents for the roles in `docs/engineering/workflow.md` are in `.claude/agents/` (`planner`, `reviewer`, `docs-keeper`, `release-manager`).
+- Procedures are skills in `.claude/skills/`: `/start-task`, `/finish-task`, `/add-migration`, `/release`.
+- `.claude/settings.json` blocks reading local env files and asks before any production command. Do not try to work around a denied or prompted command.

@@ -1,0 +1,195 @@
+---
+status: current
+area: design
+code:
+  - src/app/globals.css
+  - src/app/admin/route-frame.tsx
+  - src/app/admin/presentation.tsx
+  - src/app/admin/ui/primitives.tsx
+  - src/app/admin/ui/admin-pagination.tsx
+  - src/app/admin/ui/admin-row-action-menu.tsx
+  - src/app/admin/ui/admin-search-field.tsx
+  - src/app/admin/settings/storefront-theme-manager.tsx
+  - src/app/admin/theme/page.tsx
+  - src/domain/storefront-themes.ts
+  - .storybook/main.ts
+  - .storybook/preview.ts
+last_verified: 2026-12-19
+---
+
+# Design system (as implemented)
+
+This page describes the UI the code ships today. Code wins over this page; if they differ, fix this page.
+The unbuilt target design (token layers, new fonts, module redesigns) is in [../roadmap/redesign.md](../roadmap/redesign.md). Do not treat it as current.
+
+## Stack
+
+| Concern | What the code uses |
+|---|---|
+| Styling | Tailwind v4 (`@import "tailwindcss"`) plus one global stylesheet, `src/app/globals.css` (~2,580 lines: tokens, storefront, forms, Admin shell, module styles, Storybook-only styles) |
+| Fonts | No `next/font`, no web fonts. `--sans` = system stack (`-apple-system … Inter … Arial`); `--serif` = `"Iowan Old Style", Baskerville, Georgia, …` used for storefront display headings and some Admin state/profile headings |
+| Icons | `lucide-react` (~47 files). Exception: `src/app/admin/ui/admin-row-action-menu.tsx` ships hand-written inline SVGs (`IconEye`, `IconPencil`, `IconTrash`, …) |
+| Components | Plain React; no component library. Admin primitives in `src/app/admin/ui/` and `src/app/admin/presentation.tsx` |
+| Stories | Storybook 10 (`@storybook/nextjs-vite`), stories glob `src/**/*.stories.*`, preview imports `globals.css`. No addons installed (the `a11y` parameter in `.storybook/preview.ts` has no effect). Not a required release check |
+
+## Theme roots
+
+| Root | Where set | Notes |
+|---|---|---|
+| `:root` | `globals.css` top | Legacy palette, semantic colours, form tokens, fonts, plus both `--ops-*` and `--admin-*` sets |
+| `.storefront[data-theme="<key>"]` | `src/app/[locale]/page.tsx`, `reserve/page.tsx`, `reviews/page.tsx`, `info-page.tsx` (published theme via `resolveStorefrontTheme`); `not-found.tsx`, `privacy-notice.tsx` hard-code `forest-harvest` | Sets `--store-*` and overrides the legacy palette per theme |
+| `.admin-app[data-theme="operations"]` | `src/app/admin/route-frame.tsx` (`AdminRouteFrame`) | `data-theme="operations"` has no CSS selector of its own; styling hangs off `.admin-app` |
+| `.theme-live-preview.storefront[data-theme]` | `storefront-theme-manager.tsx` | In-Admin preview of a storefront theme |
+
+`body` defaults to `background: var(--cream)` and `font-family: var(--sans)`.
+
+## Token families in `globals.css`
+
+| Family | Defined | Consumers | Notes |
+|---|---|---|---|
+| Legacy palette `--forest --moss --cream --paper --oat --berry --berry-soft --ink --muted --line --canvas --surface-muted --primary-soft` | `:root`; re-set by every storefront theme | Storefront and Admin selectors alike | Mixed roles (brand, selection, text). `--forest` is `#17372b` at root, `#14532d` in `forest-harvest` |
+| Semantic `--focus --focus-inverse --success --error --error-surface --error-surface-text` | `:root`; `arctic-mist`/`midnight-spruce` override some | Global `:focus-visible` (3px outline, 3px offset), forms, notices | No warning/info tokens at root level |
+| `--form-control-*`, `--form-field-gap`, `--form-textarea-min-height` | `:root` (56px controls); `.admin-app` overrides (`--ops-control-height` = 44px, 48px on mobile) | Native `input/select/textarea` styling under `.admin-app` and storefront forms | `midnight-spruce` overrides control colours |
+| `--store-*` (canvas, surface, ink, muted, line, footer, on-primary, primary-soft, …) | `.storefront` (derived from legacy palette) and each `[data-theme]` | Storefront CSS and ~100 inline `var(--store-*)` uses in TSX | The only theme-aware family |
+| `--admin-*` (canvas, surface, ink, primary, accent, success, warning, danger, info, border, focus, control-height, radius) | `:root` | Most Admin CSS (~570 uses) | Intended "semantic" Admin set |
+| `--ops-*` (canvas, surface, ink, spruce, focus, success, warning, danger, info, neutral, border, control-height, radius) | `:root` | Admin shell, sidebar, status pills (~115 uses, lines ~518–2283) | **Duplicates `--admin-*` with different values**: e.g. canvas `#f8fafc` vs `#f5f6f4`, focus `#c26b35` vs `#005fcc`, radius `.85rem` vs `.5rem` |
+
+Rules for new code: use `--store-*` on storefront surfaces and `--admin-*` in Admin. Do not add new `--ops-*` consumers or new raw hex values in module CSS. Do not introduce `--sys-*`, `--space-*` or `--action-*`; those belong to the unbuilt redesign.
+
+## Typography (actual)
+
+- Base `body` size `1.0625rem`, system sans.
+- Storefront display/section headings, prices, summary totals: `--serif`.
+- Admin headings are mostly sans (`.admin-app section > h2`), with serif on state panels and profile headings.
+- 43 `text-transform: uppercase` rules remain in `globals.css` (eyebrows, kickers, hero facts). Sentence case is the rule for new UI; see below.
+
+## Storefront themes
+
+Defined in `src/domain/storefront-themes.ts` (`STOREFRONT_THEME_KEYS`), styled by `.storefront[data-theme=…]` in `globals.css`, labelled in `storefront-theme-manager.tsx`.
+
+| Key | Label | Canvas | Brand (`--forest`) | Accent (`--berry`) |
+|---|---|---|---|---|
+| `forest-harvest` (default/fallback) | Forest harvest | `#f7f7f2` | `#14532d` | `#343a75` |
+| `nordic-ink` | Nordic ink | `#ffffff` | `#111111` | `#111111` |
+| `berry-season` | Berry season | `#fff8f4` | `#3f1e2c` | `#8b3f5c` |
+| `arctic-mist` | Arctic mist | `#f3f7f8` | `#24596a` | `#6f8790` |
+| `midnight-spruce` (dark) | Midnight spruce | `#101715` | `#a6c6b2` | `#d7aa63` |
+
+Lifecycle (`storefront-themes.ts`, table `storefrontThemeVersions`, API `src/app/api/admin/storefront-theme/`): save draft → preview in Admin → publish → rollback to a previous version → discard draft. Every step writes an audit entry. Managed at `/admin/theme` (permission `theme.manage`) and inside Settings (`settings-workspace.tsx`). The published key is stored on `shops.storefrontTheme` and server-rendered.
+
+## Admin primitives
+
+Import from `src/app/admin/presentation.tsx` (it re-exports `ui/primitives.tsx`).
+
+| Component | File | Use |
+|---|---|---|
+| `AdminRouteFrame` | `route-frame.tsx` | Every Admin page: shell, navigation, session guard, page-level permission check → `AdminPermissionState` |
+| `AdminPageHeader` | `presentation.tsx` | Eyebrow, title, description, meta, actions |
+| `AdminNotice` | `presentation.tsx` | Inline notice, tones neutral/success/warning/error, optional live region |
+| `AdminViewOnlyNotice` | `presentation.tsx` | One per read-only form; names the missing permission |
+| `AdminLoadingState`, `AdminEmptyState`, `AdminPermissionState` | `presentation.tsx` | Region states |
+| `AdminCard` | `ui/primitives.tsx` | `.card.admin-card` section |
+| `AdminStatusBadge` | `ui/primitives.tsx` | Maps persisted status code → tone (success/warning/danger/info/neutral); always renders text + `aria-label` |
+| `AdminFieldError` | `ui/primitives.tsx` | Field error, `role="alert"` |
+| `AdminPermissionGate` | `ui/primitives.tsx` | Render children only when `allowed` |
+| `AdminDataTable` | `ui/primitives.tsx` | Table wrapper with screen-reader caption |
+| `AdminRecordCard` | `ui/primitives.tsx` | Mobile/list record card, `selected` state |
+| `AdminFilterBar` | `ui/primitives.tsx` | Filter fields + "Clear filters" |
+| `AdminSelectionToolbar` | `ui/primitives.tsx` | "N selected of M" batch region |
+| `AdminConfirmDialog` | `ui/primitives.tsx` | The only confirmation dialog (see rules) |
+| `useAdminDialogFocus` | `ui/primitives.tsx` | Focus trap/Escape/restore for bespoke dialogs and drawers |
+| `AdminTimeline` | `ui/primitives.tsx` | Activity list with `fi-FI` timestamps |
+| `AdminFeedback` | `ui/primitives.tsx` | Status/alert live message |
+| `AdminNotFoundState` | `ui/primitives.tsx` | Missing record page |
+| `formatAdminMoney`, `formatAdminReference` | `ui/primitives.tsx` | `fi-FI` EUR; tabular reference |
+| `AdminPagination`, `AdminSidebarInfiniteFooter` | `ui/admin-pagination.tsx` | List pagination |
+| `AdminRowActionMenu` (+ inline icons) | `ui/admin-row-action-menu.tsx` | Per-row "more actions" menu |
+| `AdminSearchField` | `ui/admin-search-field.tsx` | Search input with icon and required `aria-label` |
+
+Admin is English-only. `window.confirm` is not used anywhere in `src/`.
+
+## Storefront component locations
+
+| Area | Files |
+|---|---|
+| Pages | `src/app/[locale]/page.tsx` (home, includes `.harvest-band`), `reserve/`, `reviews/`, `about/`, `how-it-works/`, `info-page.tsx`, `not-found.tsx` |
+| Reservation form | `src/app/[locale]/order-form.tsx`, `order-form-validation.ts`, `customer-form-validation.tsx`, `reservation-date-picker.tsx`, `src/app/customer-address-fields.tsx` |
+| Other | `product-gallery.tsx`, `mobile-nav.tsx`, `review-form.tsx`, `locale-document.tsx`, `src/app/privacy-notice.tsx` |
+| Copy and formatting | `src/lib/i18n.ts` (fi/en strings), `src/lib/format.ts` |
+
+## Storybook
+
+Admin stories live in `src/app/admin/ui/*.stories.tsx` (audit, auth, availability, catalog, customers, foundation, manual orders, orders, profile, reviews, settings, shell, users) and `src/app/admin/dashboard/dashboard.stories.tsx`. Most cover loading, empty, error, filtered, read-only/permission-limited, success and conflict states. There are no storefront stories. Run `npm run storybook` or `npm run build-storybook`.
+
+## Rules to enforce in review
+
+### Admin permission display (UI only)
+
+Admin pages treat missing permissions the same way (#455).
+- Hide actions the user cannot use: buttons, menu items, and links that start an operation. Don't render them disabled, and don't explain them only in a `title` tooltip (touch and keyboard users never see it).
+- Keep forms visible but read-only, with one `AdminViewOnlyNotice` at the top naming the missing permission through `permissionLabel`.
+- When the user can do their part but a step depends on someone else's permission, show a short explanation in place of the button (as order detail does for a pending delivery fee).
+- If hiding actions leaves a section or toolbar empty, hide it too.
+- The server still enforces every permission; this rule only covers what the UI shows.
+
+### Confirmation dialogs
+
+- Every confirmation uses `AdminConfirmDialog`. No `window.confirm`, no one-off modal markup. Bespoke dialogs/drawers that are not confirmations use `useAdminDialogFocus`.
+- Anatomy: eyebrow (action family) → title (the decision in plain words) → description (immediate consequence) → optional minimal children (reason/impact field) → footer with Cancel (secondary) and a verb-specific confirm label.
+- Confirm label names the action: `Publish theme`, `Archive product`, `Revoke sessions`, `Confirm pickup`. Never `OK`; avoid the default `Confirm`.
+- Pass `destructive` for archive, anonymize, revoke, delete; the description must name the record and the consequence.
+- Behaviour the component provides and callers must not break: `role="alertdialog"`, `aria-modal`, labelled title/description, focus on the first focusable element (Cancel unless children add a field), focus trap, Escape and backdrop dismiss when not busy, focus returns to the trigger, buttons disabled with a progress label while `onConfirm` runs.
+- Don't add a second confirmation after the dialog unless the risk or dependency result changed.
+
+### Copy and content
+
+- Sentence case for navigation, labels, buttons, badges, table headers and metadata. Don't add new `text-transform: uppercase`. Keep legal names, customer-authored text and log status codes as authored.
+- Button labels describe the result ("Save changes", not "Submit"); success feedback mirrors it ("Order confirmed").
+- Storefront uses reservation-request wording: `Lähetä varauspyyntö` / `Send reservation request` (`src/lib/i18n.ts`). Don't use Tilaa/Osta/Order now/Place order for the submit path.
+- Persisted status codes stay unchanged in data and APIs; translate labels at presentation time.
+- Never show stack traces, database keys or protected identifiers in UI errors.
+
+### Colour, icons, motion
+
+- Semantic colour is always paired with text (and an icon or shape where useful). Never communicate state by hue alone. `AdminStatusBadge` already does this.
+- Don't create muted text by putting `opacity` on a container; use a muted colour token on the text.
+- New interface icons come from `lucide-react`. No emoji, text arrows or CSS-drawn icons in chrome; customer-authored emoji stays as content. Icon-only buttons need an accessible name.
+- Honour `prefers-reduced-motion` (two blocks exist in `globals.css`); animate transform/opacity only.
+
+### Accessibility baseline (WCAG 2.2 AA target)
+
+- Visible focus: global `:focus-visible` 3px outline with 3px offset; use `--focus-inverse` on dark surfaces. Don't remove it.
+- Semantic HTML and native controls; visible labels (placeholder never replaces a label); explicit table headers or caption.
+- Errors: `aria-invalid` on the control, `aria-describedby` to help/error text, error right after the affected control, error summary on submit.
+- Async status announced through a live region without stealing focus for routine success.
+- Touch targets ≥ 44px; dense 36px controls only on fine-pointer desktop and never as the only route to a critical action.
+- No horizontal page scrolling; a wide table may scroll inside a labelled region.
+
+### Supported viewports
+
+Check changed UI at these sizes, plus 200% text zoom:
+
+| Surface | Viewports |
+|---|---|
+| Storefront | 320×700, 390×844, 768×1024, 1440×900 |
+| Admin | 390×844, 768×1024, 1280×720, 1440×900 |
+
+### Preserve
+
+- Finnish routes, `fi-FI` price/date formatting, and the English locale switch.
+- Availability, package price, volume, pickup, payment and confirmation terms close to the reserve action.
+- The Metsänilo mark and spruce identity; render the wordmark as an asset or natural-case text.
+- `lucide-react` as the interface icon family.
+- Shared field validation, error summaries, visible labels, minimum touch targets.
+- Permission-aware UI, stable status codes, audit trails, version conflicts, destructive confirmation.
+- Admin lifecycle concept (message → crate → handover).
+- Compact Orders rows, Availability seven-day comparison and window totals, period-first Reports filters, master-detail in Products, Customers and Users.
+- Expressive colour lives in product photography and customer review content.
+
+## Known gaps (not yet fixed)
+
+- `--ops-*` and `--admin-*` duplicate each other with different values; pick `--admin-*` and migrate.
+- `admin-row-action-menu.tsx` uses inline SVG icons instead of Lucide.
+- 43 uppercase transforms and serif headings in some Admin panels conflict with the sentence-case and sans-Admin rules.
+- Home hero copy (`src/app/[locale]/page.tsx`) says "Tilaa … / Order …", which conflicts with reservation-request wording.
+- Storybook has no a11y addon and no storefront stories.
