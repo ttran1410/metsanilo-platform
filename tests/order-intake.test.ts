@@ -397,7 +397,7 @@ describe("order intake transaction core & policies", () => {
     expect(auditsWithoutEmail.every((a) => a.actor === "user-99")).toBe(true);
   });
 
-  it("creates NEW_ORDER notification/outbox for external NEW orders, but NOT for external CONFIRMED orders", async () => {
+  it("creates a NEW_ORDER notification without an outbox job for external NEW orders, but NOT for external CONFIRMED orders", async () => {
     const newOrder = await createExternalOrder(database, {
       ...defaultPickupInput("external-new-notif"),
       shopId: "shop-main",
@@ -410,7 +410,8 @@ describe("order intake transaction core & policies", () => {
     const newNotifs = await database.select().from(notifications).where(eq(notifications.orderId, newOrder.id));
     const newOutbox = await database.select().from(outboxJobs).where(eq(outboxJobs.eventKey, `order:${newOrder.id}:new:v1`));
     expect(newNotifs).toHaveLength(1);
-    expect(newOutbox).toHaveLength(1);
+    // In-app notifications are written directly; nothing consumes outbox jobs (#445).
+    expect(newOutbox).toHaveLength(0);
 
     const confirmedOrder = await createExternalOrder(database, {
       ...defaultPickupInput("external-confirmed-notif"),

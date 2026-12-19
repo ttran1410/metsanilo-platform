@@ -23,7 +23,7 @@ This reference reconciles maintainers' product context with current code and tes
 |---|---|---|
 | Single-shop deployment | All product data is scoped to configured `SHOP_ID`; there is no tenant switcher/platform console | `src/lib/env.ts`, `src/domain`, `src/db/schema.ts` |
 | Public storefront | Finnish and English catalog, information, reservation, and review routes | `src/app/[locale]`, storefront tests |
-| Reservation orders | Shop-scoped idempotency, transactional capacity reservation, snapshots, customer matching, audit, and notification/outbox records | `src/domain/orders.ts`, `tests/order-api.test.ts` |
+| Reservation orders | Shop-scoped idempotency, transactional capacity reservation, snapshots, customer matching, audit, and in-app notification records | `src/domain/orders.ts`, `tests/order-api.test.ts` |
 | Order lifecycle | Pickup/delivery paths plus controlled terminal outcomes and expected-version checks | `src/domain/order-transitions.ts`, transition tests |
 | Availability | Daily integer-ml capacity, reserved volume, manual sold-out, cutoff controls, season-aware row resolution with legacy fallback, preview/planning, version/audit | `src/domain/availability-resolver.ts`, `src/domain/availability.ts`, availability and order tests |
 | Catalog | Products, packages, seasons, bilingual content, ordering/visibility, and media attachments | catalog/season/media modules and tests |
@@ -37,7 +37,7 @@ This reference reconciles maintainers' product context with current code and tes
 | Capability | Implemented portion | Missing or risky portion |
 |---|---|---|
 | Authentication | Better Auth canonical credentials and sessions; retired legacy endpoints are removed | Complete observation sign-off, backup verification, and owner closeout; keep email verification/password recovery deferred |
-| Automation | Outbox table, notification records, protected manual runner | No committed scheduler/worker recovery deployment |
+| Automation | Notification records, protected manual runner; the `outbox_jobs` table is retained but unused | No committed scheduler/worker recovery deployment |
 | Media | Local filesystem storage for development, Vercel Blob for production, and DB metadata | Blob credential preflight and cross-system compensation are missing; local storage isn't suitable for durable Vercel production data |
 | Retention | 24-month eligibility, 12-month contact confirmation, holds, dry-run/apply CLI, audit | Scheduled execution and approved production retention/backup interaction are not documented |
 | Reporting | Existing-data sales, capacity, payment/refund, and customer reports | Accounting-grade cost, VAT, invoice, and profit sources are absent |
