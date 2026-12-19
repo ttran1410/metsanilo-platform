@@ -2,7 +2,7 @@
 export const PERMISSIONS = [
   "dashboard.read", "notifications.read",
   "reports.sales.read", "reports.capacity.read", "reports.payments.read", "reports.customers.read",
-  "orders.read", "orders.create", "orders.update", "orders.transition", "orders.payment.read", "orders.payment.write", "orders.export", "orders.delete", "orders.archive", "orders.override_closed_date",
+  "orders.read", "orders.create", "orders.update", "orders.transition", "orders.payment.read", "orders.payment.write", "orders.pricing", "orders.refund", "orders.export", "orders.delete", "orders.archive", "orders.override_closed_date",
   "catalog.product.read", "catalog.product.write", "catalog.product.delete", "catalog.package.read", "catalog.package.write",
   "availability.read", "availability.write", "availability.sold_out", "availability.cutoff.override",
   "delivery.read", "delivery.write", "delivery.override",
@@ -97,7 +97,9 @@ export const PERMISSION_LABELS: Record<Permission, string> = {
   "orders.update": "Edit order details",
   "orders.transition": "Transition order status (Picking/Ready)",
   "orders.payment.read": "View payment status",
-  "orders.payment.write": "Record payments and refunds",
+  "orders.payment.write": "Record payments",
+  "orders.pricing": "Change agreed item prices",
+  "orders.refund": "Record refunds",
   "orders.export": "Export order CSV / Customer data",
   "orders.delete": "Permanently delete unpaid/test orders",
   "orders.archive": "Archive & restore completed orders",
@@ -162,7 +164,7 @@ export type PermissionGroup = "overview" | "orders" | "reports" | "availability"
 export const PERMISSION_GROUP: Record<Permission, PermissionGroup> = {
   "dashboard.read": "overview", "notifications.read": "overview",
   "orders.read": "orders", "orders.create": "orders", "orders.update": "orders", "orders.transition": "orders",
-  "orders.payment.read": "orders", "orders.payment.write": "orders", "orders.export": "orders", "orders.delete": "orders",
+  "orders.payment.read": "orders", "orders.payment.write": "orders", "orders.pricing": "orders", "orders.refund": "orders", "orders.export": "orders", "orders.delete": "orders",
   "orders.archive": "orders", "orders.override_closed_date": "orders",
   "reports.sales.read": "reports", "reports.capacity.read": "reports", "reports.payments.read": "reports", "reports.customers.read": "reports",
   "availability.read": "availability", "availability.write": "availability", "availability.sold_out": "availability",

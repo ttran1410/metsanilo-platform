@@ -909,6 +909,52 @@ describe("delivery-fee permission (#455)", () => {
   });
 });
 
+describe("item price and refund permissions (#603)", () => {
+  it("requires orders.pricing to change the item price and orders.refund to refund, while STAFF keep fees and payments", async () => {
+    await database.update(availability).set({ capacityMl: 1_000_000 });
+    await provisionAuthenticatedTestUser(database, { shopId: "shop-main", email: "price-admin@example.com", password: "Admin!pass123", role: "ADMIN" });
+    for (const [id, role] of [["price-staff", "STAFF"], ["price-manager", "MANAGER"]] as const) {
+      await provisionAuthenticatedTestUser(database, { shopId: "shop-main", email: `${id}@example.com`, password: "Price!pass123", role, id });
+    }
+    const [staff, manager] = await Promise.all(["price-staff", "price-manager"].map(async (id) => (await authenticatedTestRequest(database, `${id}@example.com`, "Price!pass123")).headers.get("cookie")!));
+    const receipt = await submitOrder(database, { ...pickupInput("price-permission", "2099-08-14"), fulfillmentMethod: "DELIVERY", streetAddress: "Test street 1", postalCode: "00100", city: "Helsinki" });
+    const reload = async () => (await database.query.orders.findFirst({ where: eq(orders.publicReference, receipt.publicReference) }))!;
+    let order = await reload();
+    const params = { params: Promise.resolve({ id: order.id }) };
+    const send = async (route: "pricing" | "payment" | "refund" | "edit", cookie: string, body: Record<string, unknown>) => {
+      const headers = { "content-type": "application/json", cookie };
+      if (route === "edit") return (await import("@/app/api/admin/orders/[id]/route")).PATCH(new Request(`http://localhost/api/admin/orders/${order.id}`, { method: "PATCH", headers, body: JSON.stringify(body) }), params);
+      const url = `http://localhost/api/admin/orders/${order.id}/${route}`;
+      if (route === "pricing") return (await import("@/app/api/admin/orders/[id]/pricing/route")).PUT(new Request(url, { method: "PUT", headers, body: JSON.stringify(body) }), params);
+      const handler = route === "payment" ? await import("@/app/api/admin/orders/[id]/payment/route") : await import("@/app/api/admin/orders/[id]/refund/route");
+      return handler.POST(new Request(url, { method: "POST", headers, body: JSON.stringify(body) }), params);
+    };
+    const discounted = order.itemSubtotalCents - 500;
+
+    // STAFF can't change the item price on either path; nothing changes.
+    const denied = await send("pricing", staff, { expectedVersion: order.version, itemSubtotalCents: discounted, deliveryFeeCents: null, reason: "Discount" });
+    expect(denied.status).toBe(403);
+    expect(await denied.json()).toMatchObject({ code: "FORBIDDEN", message: "Permission required: orders.pricing" });
+    expect((await send("edit", staff, { expectedVersion: order.version, agreedItemSubtotalCents: discounted, adjustmentReason: "Discount" })).status).toBe(403);
+    expect(await reload()).toMatchObject({ itemSubtotalCents: order.itemSubtotalCents, version: order.version });
+
+    // STAFF can still set the pending fee through the pricing form, keeping the item price.
+    expect((await send("pricing", staff, { expectedVersion: order.version, itemSubtotalCents: order.itemSubtotalCents, deliveryFeeCents: 500, reason: "Fee agreed" })).status).toBe(200);
+    order = await reload();
+    // MANAGER has orders.pricing by default.
+    expect((await send("pricing", manager, { expectedVersion: order.version, itemSubtotalCents: discounted, deliveryFeeCents: 500, reason: "Discount" })).status).toBe(200);
+    expect((await reload()).itemSubtotalCents).toBe(discounted);
+
+    // STAFF record payments but can't refund; MANAGER can.
+    expect((await send("payment", staff, { amountCents: 1000, method: "CASH" })).status).toBe(201);
+    await database.update(orders).set({ status: "DELIVERED" }).where(eq(orders.id, order.id));
+    const refundDenied = await send("refund", staff, { amountCents: 500, method: "CASH", reason: "Damaged box" });
+    expect(refundDenied.status).toBe(403);
+    expect(await refundDenied.json()).toMatchObject({ code: "FORBIDDEN", message: "Permission required: orders.refund" });
+    expect((await send("refund", manager, { amountCents: 500, method: "CASH", reason: "Damaged box" })).status).toBe(201);
+  });
+});
+
 describe("effective permission list", () => {
   it("matches hasUserPermission for every role and for a revoked default", async () => {
     const { PERMISSIONS } = await import("@/lib/permissions");
@@ -1449,6 +1495,7 @@ describe("order operations", () => {
       expectedVersion: order.version,
       agreedItemSubtotalCents: 2000,
       adjustmentReason: "Loyalty discount",
+      canChangeItemPrice: true,
     });
 
     const renamed = await updateManagerOrder(database, {
@@ -1494,6 +1541,7 @@ describe("order operations", () => {
       expectedVersion: order.version,
       packageId: "package-10l",
       agreedItemSubtotalCents: order.itemSubtotalCents,
+      canChangeItemPrice: true,
     })).rejects.toMatchObject({ code: "VALIDATION_ERROR", message: "Adjustment reason is required when changing the catalog price" });
   });
 
@@ -1505,7 +1553,20 @@ describe("order operations", () => {
       orderId: order.id,
       expectedVersion: order.version,
       agreedItemSubtotalCents: 2000,
+      canChangeItemPrice: true,
     })).rejects.toMatchObject({ code: "VALIDATION_ERROR", message: "Adjustment reason is required when changing the catalog price" });
+  });
+
+  it("refuses an agreed price other than the catalog or current one without orders.pricing (#603)", async () => {
+    const receipt = await submitOrder(database, pickupInput("agreed-price-permission"));
+    const order = (await database.query.orders.findFirst({ where: eq(orders.publicReference, receipt.publicReference) }))!;
+
+    await expect(updateManagerOrder(database, {
+      orderId: order.id, expectedVersion: order.version, agreedItemSubtotalCents: 2000, adjustmentReason: "Loyalty discount",
+    })).rejects.toMatchObject({ code: "FORBIDDEN", message: "Permission required: orders.pricing" });
+    // Keeping the current price is not a price change.
+    const renamed = await updateManagerOrder(database, { orderId: order.id, expectedVersion: order.version, customerName: "Renamed", agreedItemSubtotalCents: order.itemSubtotalCents });
+    expect(renamed.itemSubtotalCents).toBe(order.itemSubtotalCents);
   });
 });
 

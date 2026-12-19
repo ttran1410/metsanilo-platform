@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { OrderEditForm, type AvailabilityItem, type Order, type Product } from "./order-edit-view";
 
-export function OrderEditQueryLoader({ orderId, canOverrideDeliveryFee }: { orderId: string; canOverrideDeliveryFee: boolean }) {
+export function OrderEditQueryLoader({ orderId, canOverrideDeliveryFee, canChangeItemPrice }: { orderId: string; canOverrideDeliveryFee: boolean; canChangeItemPrice: boolean }) {
   const [data, setData] = useState<{ detail: { order: Order; paymentSummary?: { paidCents: number } }; products: Product[]; availabilityList: AvailabilityItem[] } | null>(null);
   const [error, setError] = useState("");
 
@@ -16,5 +16,5 @@ export function OrderEditQueryLoader({ orderId, canOverrideDeliveryFee }: { orde
 
   if (error) return <p className="card" role="alert">{error}</p>;
   if (!data) return <p className="card" role="status">Loading order...</p>;
-  return <OrderEditForm initial={data.detail.order} products={data.products} availabilityList={data.availabilityList} hasRecordedPayment={(data.detail.paymentSummary?.paidCents ?? 0) > 0} canOverrideDeliveryFee={canOverrideDeliveryFee} />;
+  return <OrderEditForm initial={data.detail.order} products={data.products} availabilityList={data.availabilityList} hasRecordedPayment={(data.detail.paymentSummary?.paidCents ?? 0) > 0} canOverrideDeliveryFee={canOverrideDeliveryFee} canChangeItemPrice={canChangeItemPrice} />;
 }
