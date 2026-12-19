@@ -18,7 +18,7 @@ export default async function EditOrderPage({ params }: { params: Promise<{ id: 
           <Link className="back-link" href={`/admin/orders/${id}`}>← Order detail</Link>
           <p className="eyebrow">ORDER EDIT</p>
           <h1>Edit order</h1>
-          <p>Update an open order. Completed and closed orders allow notes, payment corrections, and refunds only.</p>
+          <p>Open orders can be fully edited. On completed and closed orders, only Order Source, Facebook Profile, and customer contact info can change.</p>
         </div>
         <OrderEditQueryLoader orderId={id} canOverrideDeliveryFee={await hasAdminPermission("delivery.override")} />
       </main>
