@@ -32,7 +32,7 @@ An order reserves one package × quantity of one product for a fulfillment date,
 | Historical | `POST /api/admin/orders/historical` | `orders.create` | `PICKED_UP` or `DELIVERED` | none |
 
 Rules (`src/domain/order-intake.ts`):
-- Input is normalized and validated before persistence (`src/domain/order-input.ts`).
+- Input is normalized and validated before persistence (`src/domain/order-input.ts`). Mobile numbers in `+358…`, `0…`, `358…`, and `00358…` form normalize to `+358…`; the storefront reservation form validates with the same `normalizeMobile`, so it accepts exactly the formats the server accepts.
 - Product, package, and shop must all be active; `shops.active = false` pauses all intake (`NOT_AVAILABLE`).
 - Quantity is 1–100; only the 10 L package (10000 ml) allows quantity > 1 (`INVALID_QUANTITY`).
 - Date must be orderable: availability row resolved per [availability.md](availability.md), not closed (`DATE_CLOSED`), not sold out (`SOLD_OUT`), enough remaining capacity (`CAPACITY_CHANGED`), and today's same-day cutoff unless the row has `cutoffOverride = OPEN` (`SAME_DAY_CUTOFF`).
