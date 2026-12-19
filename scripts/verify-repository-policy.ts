@@ -23,6 +23,16 @@ function markdownFiles(rootDir: string, directory: string): string[] {
   });
 }
 
+function sourceFiles(rootDir: string, directory: string): string[] {
+  const absolute = join(rootDir, directory);
+  if (!existsSync(absolute)) return [];
+  return readdirSync(absolute).flatMap((name) => {
+    const path = join(directory, name);
+    if (statSync(join(rootDir, path)).isDirectory()) return sourceFiles(rootDir, path);
+    return /\.tsx?$/.test(name) ? [path] : [];
+  });
+}
+
 type Frontmatter = { fields: Map<string, string>; code: string[] };
 
 export function parseFrontmatter(content: string): Frontmatter | undefined {
@@ -155,6 +165,13 @@ export function collectPolicyIssues(rootDir = dirname(dirname(fileURLToPath(impo
       if (!existsSync(join(rootDir, ".agents/skills", name, "SKILL.md"))) {
         issues.push({ level: "error", message: `skills-lock.json pins ${name}, but .agents/skills/${name}/SKILL.md is missing` });
       }
+    }
+  }
+
+  // Reading only OK responses turns every API failure into "not found" and drops the envelope message and correlation ID (#655).
+  for (const path of sourceFiles(rootDir, "src/app/admin")) {
+    if (/\.ok\s*\?\s*\w+\.json\(\)\s*:\s*null/.test(read(rootDir, path))) {
+      issues.push({ level: "error", message: `${path} reads responses with \`response.ok ? response.json() : null\`; use adminRequest or readAdminResponse (src/app/admin/shared/admin-response.ts)` });
     }
   }
 
