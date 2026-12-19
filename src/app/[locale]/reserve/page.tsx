@@ -196,6 +196,7 @@ export default async function ReservePage({
             products={products}
             initialProductId={initialProductId}
             initialPackageId={initialPackageId}
+            today={data.today}
             idempotencyKey={randomUUID()}
             privacyNoticeUrl={
               locale === "fi" ? "/fi/tietosuoja" : "/en/privacy"
@@ -235,8 +236,8 @@ export default async function ReservePage({
               <strong>METSÄNILO</strong>
               <p>
                 {locale === "fi"
-                  ? `Satakunnan metsästä pöytään · Kausi ${new Date().getFullYear()}`
-                  : `From Satakunta forest to table · Season ${new Date().getFullYear()}`}
+                  ? `Satakunnan metsästä pöytään · Kausi ${data.today.slice(0, 4)}`
+                  : `From Satakunta forest to table · Season ${data.today.slice(0, 4)}`}
               </p>
             </div>
             <div className="footer-contact-links">
@@ -289,7 +290,7 @@ export default async function ReservePage({
               </a>
             </nav>
             <span className="footer-copy-note">
-              © {new Date().getFullYear()} METSÄNILO
+              © {data.today.slice(0, 4)} METSÄNILO
             </span>
           </div>
         </div>

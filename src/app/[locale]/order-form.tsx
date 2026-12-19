@@ -6,6 +6,7 @@ import { ArrowRight, Check, Minus, Plus } from "lucide-react";
 import type { OrderReceipt } from "@/domain/orders";
 import { formatEuros, formatLitres, formatStorefrontDate, type Locale } from "@/lib/format";
 import { copy } from "@/lib/i18n";
+import { suggestedFulfillmentDate } from "@/lib/calendar-date";
 import { CustomerFieldError, customerValidationCopy, focusFirstCustomerFieldError } from "./customer-form-validation";
 import { localizeServerFieldErrors, validateReservationFields, type ReservationField } from "./order-form-validation";
 import { CustomerAddressFields } from "@/app/customer-address-fields";
@@ -33,6 +34,7 @@ export function OrderForm({
   contact,
   initialProductId,
   initialPackageId,
+  today,
 }: {
   locale: Locale;
   products: PublicProduct[];
@@ -42,6 +44,8 @@ export function OrderForm({
   contact: Contact;
   initialProductId?: string;
   initialPackageId?: string;
+  /** The shop's business date (`YYYY-MM-DD`), so date defaults do not depend on the browser clock. */
+  today: string;
 }) {
   const t = copy[locale];
   const smsNumber = contact.phone.replace(/[^+\d]/g, "");
@@ -71,16 +75,7 @@ export function OrderForm({
     [product, selectedPackage, quantity],
   );
   const visibleOrderableDates = orderableDates.slice(0, 7);
-  const defaultDate = useMemo(() => {
-    if (visibleOrderableDates.length === 0) return "";
-    const toLocalIso = (value: Date) => `${value.getFullYear()}-${String(value.getMonth() + 1).padStart(2, "0")}-${String(value.getDate()).padStart(2, "0")}`;
-    const today = new Date();
-    const todayIso = toLocalIso(today);
-    today.setDate(today.getDate() + 1);
-    const tomorrowIso = toLocalIso(today);
-    const nextAvailableDate = visibleOrderableDates.find((item) => item.date >= tomorrowIso);
-    return nextAvailableDate?.date ?? visibleOrderableDates.find((item) => item.date === todayIso)?.date ?? visibleOrderableDates[0].date;
-  }, [visibleOrderableDates]);
+  const defaultDate = suggestedFulfillmentDate(visibleOrderableDates.map((item) => item.date), today) ?? "";
   const selectedDate = date && orderableDates.some((item) => item.date === date) ? date : defaultDate;
   const selectedDateLabel = selectedDate ? formatStorefrontDate(selectedDate, locale) : (locale === "fi" ? "päivä valitsematta" : "date not selected");
 

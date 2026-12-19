@@ -17,3 +17,20 @@ export function isSupportedCalendarDateRange(startDate: string, days: number) {
   endDate.setUTCDate(endDate.getUTCDate() + days - 1);
   return endDate.getUTCFullYear() <= 9999 && isSupportedCalendarDate(endDate.toISOString().slice(0, 10));
 }
+
+/** Adds whole calendar days to a `YYYY-MM-DD` business date without consulting any clock or timezone. */
+export function addCalendarDays(date: string, days: number) {
+  const value = new Date(`${date}T00:00:00Z`);
+  value.setUTCDate(value.getUTCDate() + days);
+  return value.toISOString().slice(0, 10);
+}
+
+/**
+ * Picks the storefront's suggested fulfillment date from sorted business dates:
+ * the first date from tomorrow on, else today, else the earliest. `today` is the
+ * shop's business date, so every server and browser suggests the same date.
+ */
+export function suggestedFulfillmentDate(dates: string[], today: string) {
+  const tomorrow = addCalendarDays(today, 1);
+  return dates.find((date) => date >= tomorrow) ?? dates.find((date) => date === today) ?? dates[0];
+}
