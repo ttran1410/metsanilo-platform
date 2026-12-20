@@ -31,16 +31,18 @@ export function HighlightReviews({
       eyebrow: "MITÄ ASIAKKAAMME SANOVAT",
       heading: "Aitoja asiakaskokemuksia Satakunnasta",
        score: `${formatDecimal(ratingAvg, locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 })} / ${formatDecimal(5, locale, { minimumFractionDigits: 1 })} Tyytyväisyys`,
-      countNote: `${reviewCount}+ Vahvistettua satakuntalaista varausta`,
-      verifiedBadge: "✓ Vahvistettu tilaus",
+      countNote: reviewCount === 1 ? "1 julkaistu arvostelu" : `${reviewCount} julkaistua arvostelua`,
+      verifiedBadge: "✓ Vahvistettu ostaja",
+      publicReview: "Julkinen arvostelu",
       readAll: "Lue kaikki arvostelut",
     },
     en: {
       eyebrow: "WHAT OUR CUSTOMERS SAY",
       heading: "Real customer experiences from Satakunta",
        score: `${formatDecimal(ratingAvg, locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 })} / ${formatDecimal(5, locale, { minimumFractionDigits: 1 })} Rating`,
-      countNote: `${reviewCount}+ Verified Satakunta reservations`,
-      verifiedBadge: "✓ Verified Order",
+      countNote: reviewCount === 1 ? "1 published review" : `${reviewCount} published reviews`,
+      verifiedBadge: "✓ Verified buyer",
+      publicReview: "Public review",
       readAll: "Read all reviews",
     },
   }[locale];
@@ -82,9 +84,15 @@ export function HighlightReviews({
 
             <div className="mt-6 pt-3.5 border-t border-[var(--store-line)] flex items-center justify-between text-xs">
               <span className="font-bold text-[var(--store-ink)]">— {review.displayName}</span>
-              <span className="bg-[var(--store-primary-soft)] text-[var(--moss)] font-bold px-2.5 py-1 rounded-full border border-[var(--store-primary-soft-strong)] text-[0.75rem]">
-                {copy.verifiedBadge}
-              </span>
+              {review.verifiedBuyer ? (
+                <span className="bg-[var(--store-primary-soft)] text-[var(--moss)] font-bold px-2.5 py-1 rounded-full border border-[var(--store-primary-soft-strong)] text-[0.75rem]">
+                  {copy.verifiedBadge}
+                </span>
+              ) : (
+                <span className="bg-[var(--store-surface-muted)] text-[var(--store-muted)] font-medium px-2.5 py-1 rounded-full text-[0.75rem]">
+                  {copy.publicReview}
+                </span>
+              )}
             </div>
           </article>
         ))}

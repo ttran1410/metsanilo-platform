@@ -49,7 +49,7 @@ export function ReviewsHub({
       sortNewest: "Uusimmat ensin",
       sortHighest: "Korkein arvio",
       sortLabel: "Järjestä:",
-      verifiedOrder: "Vahvistettu tilaus",
+      verifiedBuyer: "Vahvistettu ostaja",
       verifiedCustomer: "Vahvistettu asiakas",
       publicReview: "Julkinen arvostelu",
       sellerReplyTitle: "Vastaus myyjältä (Metsänilo):",
@@ -71,7 +71,7 @@ export function ReviewsHub({
       sortNewest: "Newest first",
       sortHighest: "Highest rated",
       sortLabel: "Sort by:",
-      verifiedOrder: "Verified order",
+      verifiedBuyer: "Verified buyer",
       verifiedCustomer: "Verified customer",
       publicReview: "Public review",
       sellerReplyTitle: "Seller reply (Metsänilo):",
@@ -231,7 +231,7 @@ export function ReviewsHub({
 
                 {review.verifiedBuyer ? (
                   <span className="bg-[var(--store-surface-muted)] text-[var(--forest)] text-xs font-semibold px-2.5 py-0.5 rounded-full border border-[var(--store-line)]">
-                    {copy.verifiedOrder}
+                    {copy.verifiedBuyer}
                   </span>
                 ) : (
                   <span className="bg-[var(--store-surface-muted)] muted text-xs font-medium px-2 py-0.5 rounded">
