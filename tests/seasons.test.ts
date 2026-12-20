@@ -132,10 +132,15 @@ describe("Multi-Harvest Seasons Domain Logic", () => {
       reservedMl: 0,
       updatedAt: new Date().toISOString(),
     });
+    // Planned capacity, even unreserved, keeps the season (#478): staff clear it first or archive.
+    await expect(deleteHarvestSeason(db(), season.id, testProductId, "admin@metsanilo.fi"))
+      .rejects.toMatchObject({ code: "SEASON_IN_USE", status: 409, fieldErrors: { availabilityId: "season-delete-availability" } });
+    expect(await listHarvestSeasons(db(), testProductId)).toHaveLength(1);
+
+    await db().delete(availability).where(eq(availability.id, "season-delete-availability"));
     await deleteHarvestSeason(db(), season.id, testProductId, "admin@metsanilo.fi");
     const remaining = await listHarvestSeasons(db(), testProductId);
     expect(remaining.length).toBe(0);
-    expect(await db().select().from(availability).where(eq(availability.id, "season-delete-availability"))).toHaveLength(0);
     expect(await db().select().from(auditEntries).where(eq(auditEntries.entityId, season.id)))
       .toEqual(expect.arrayContaining([expect.objectContaining({ action: "harvest_season.deleted" })]));
   });

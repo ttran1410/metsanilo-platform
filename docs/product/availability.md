@@ -8,10 +8,11 @@ code:
   - src/domain/availability-plan-limits.ts
   - src/domain/admin-availability-actions.ts
   - src/domain/seasons.ts
+  - src/domain/shared-seasons.ts
   - src/domain/products.ts
   - src/app/api/admin/availability
   - src/app/admin/availability
-last_verified: 2026-12-19
+last_verified: 2026-12-20
 ---
 
 # Availability and capacity
@@ -84,6 +85,9 @@ Each request needs `expectedVersion` and exactly one `operation`; the server der
 - Season create/update/delete and product window edits commit season, product, availability, and audit in one transaction.
 - A window change cannot exclude active orders or reserved rows. Shrinking closes out-of-window open rows and sets `closedByProductWindow`; every product or season save reopens rows inside the window that carry the marker and clears it. Staff closures stay closed, even with the reason text "Outside product availability window", because reopening reads only the marker.
 - An explicit staff sold-out change (`SOLD_OUT`, or a plan with explicit `manualSoldOut`) clears the marker; capacity and cutoff edits and plans without `manualSoldOut` keep it. Rows closed before the marker existed migrated unmarked and stay closed until staff reopen them.
-- Season changes re-sync the product's `availableFrom`/`availableThrough` from the first `ACTIVE` season, else a date-matched season, else the latest-starting season; with no seasons left the window is unchanged.
-- Deleting a season removes its unreserved rows; orders or reserved rows block deletion.
+- Season changes re-sync the product's `availableFrom`/`availableThrough` from the first `ACTIVE` season, else a date-matched season, else the latest-starting season; with no seasons left the window is unchanged. With `SHARED_SEASONS_ENFORCED=true` they no longer touch the product window.
+- A product's harvest seasons never share a day, whatever their status, archive state, or shared season: adjacent days are allowed, a shared endpoint is `SEASON_WINDOW_CONFLICT`. A harvest season in a shared season (`src/domain/shared-seasons.ts`) lies inside the shared season's dates (`SEASON_OUTSIDE_PARENT`, extend the shared season first), and each product joins a shared season at most once (`SEASON_ASSIGNMENT_EXISTS`).
+- A harvest season cannot be completed or archived while an order on it is unfinished (not picked up, delivered, cancelled, rejected, no-show, or refunded): `SEASON_HAS_UNFINISHED_ORDERS`. Archived harvest seasons keep their dates, orders, and capacity, cannot be edited (`SEASON_ARCHIVED`), and no longer set the legacy product window. Archived shared seasons take no new products.
+- Deleting a harvest season is refused (`SEASON_IN_USE`) while any availability row, order, or reporting link uses it, even unreserved capacity; clear the capacity or archive it instead.
+- Shared seasons: pausing or resuming changes only the shared season's status, never its products'. Completing or archiving waits for every product's orders to finish (`SEASON_HAS_UNFINISHED_ORDERS`); archiving requires `COMPLETED` (`SEASON_NOT_COMPLETED`) and leaves the products' harvest seasons unarchived. Shrinking its dates past a product's harvest dates is `SEASON_WINDOW_CONFLICT` with the affected harvest seasons; deletion needs no member products. Every write checks `expectedVersion` (`STALE_VERSION`) and commits with its audit entry. No admin route calls these yet (#479).
 - Dashboard capacity and three-day forecast sum all rows for today + 2 days in SQL, no row limit.

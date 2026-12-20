@@ -8,7 +8,7 @@ code:
   - src/lib/release.ts
   - scripts/seed.ts
   - .env.example
-last_verified: 2026-12-19
+last_verified: 2026-12-20
 ---
 
 # Environment variables
@@ -53,4 +53,5 @@ These are the only variables the running application reads.
 |---|---|
 | `RELEASE_PREFLIGHT=true` | Puts `migrate`, `preflight`, and `migration-status` in production mode: remote URL, token, and explicit `SHOP_ID` required. The `:production` npm scripts set it |
 | `NODE_ENV=production` | Same effect for those scripts; set by Next.js/Vercel |
+| `SHARED_SEASONS_ENFORCED=true` | Shared-seasons rollout switch (#476), default `false`. Harvest season changes stop overwriting the product's `availableFrom`/`availableThrough`. Turn on only at the cutover in [shared seasons](../roadmap/shared-seasons.md) |
 
