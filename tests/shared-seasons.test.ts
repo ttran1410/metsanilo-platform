@@ -170,15 +170,33 @@ describe("season status, archive and delete", () => {
 
     await database.update(orders).set({ status: "PICKED_UP" }).where(eq(orders.id, "open"));
     const completed = await setSharedSeasonStatus(database, summer.id, { status: "COMPLETED", expectedVersion: 1 }, ACTOR);
+    await expect(updateSharedSeason(database, summer.id, { nameEn: "Renamed", expectedVersion: completed.version }, ACTOR)).resolves.toBeDefined();
+    const archived = await archiveSharedSeason(database, summer.id, { expectedVersion: completed.version + 1 }, ACTOR).catch((error) => error);
+    // #682: every window must be completed (or archived) before the season can be archived.
+    expect(archived).toMatchObject({ code: "SEASON_WINDOWS_OPEN", status: 409, detail: { assignmentIds: [window.id] } });
+  });
+
+  it("archives a season only when every window has ended, then freezes those windows", async () => {
+    const summer = await season("Summer", "2027-06-01", "2027-08-31");
+    const finished = await assign(summer.id, "blueberry", "2027-07-01", "2027-07-31");
+    const retired = await assign(summer.id, "raspberry", "2027-07-01", "2027-07-31", "PAUSED");
+    await archiveHarvestSeason(database, retired.id, "raspberry", {}, ACTOR);
+    await updateHarvestSeason(database, finished.id, "blueberry", { status: "COMPLETED" }, ACTOR);
+    const completed = await setSharedSeasonStatus(database, summer.id, { status: "COMPLETED", expectedVersion: 1 }, ACTOR);
+
     const archived = await archiveSharedSeason(database, summer.id, { expectedVersion: completed.version }, ACTOR);
 
     expect(archived.archivedAt).not.toBeNull();
-    expect((await reloadAssignment(window.id)).archivedAt).toBeNull();
+    expect((await reloadAssignment(finished.id)).archivedAt).toBeNull();
     await expect(updateSharedSeason(database, summer.id, { nameEn: "Renamed", expectedVersion: archived.version }, ACTOR)).rejects.toMatchObject({ code: "SEASON_ARCHIVED" });
-    await expect(assign(summer.id, "raspberry", "2027-07-01", "2027-07-31")).rejects.toMatchObject({ code: "SEASON_ARCHIVED" });
+    await expect(assign(summer.id, "raspberry", "2027-08-01", "2027-08-10")).rejects.toMatchObject({ code: "SEASON_ARCHIVED" });
+    await expect(updateHarvestSeason(database, finished.id, "blueberry", { notes: "Too late" }, ACTOR)).rejects.toMatchObject({ code: "SEASON_ARCHIVED" });
+    await expect(updateHarvestSeason(database, finished.id, "blueberry", { status: "ACTIVE" }, ACTOR)).rejects.toMatchObject({ code: "SEASON_ARCHIVED" });
+    await expect(deleteHarvestSeason(database, finished.id, "blueberry", ACTOR)).rejects.toMatchObject({ code: "SEASON_ARCHIVED" });
 
-    await archiveHarvestSeason(database, window.id, "blueberry", {}, ACTOR);
-    await expect(updateHarvestSeason(database, window.id, "blueberry", { notes: "Too late" }, ACTOR)).rejects.toMatchObject({ code: "SEASON_ARCHIVED" });
+    await archiveHarvestSeason(database, finished.id, "blueberry", {}, ACTOR);
+    expect(await reloadAssignment(finished.id)).toMatchObject({ status: "COMPLETED", notes: null });
+    expect((await reloadAssignment(finished.id)).archivedAt).not.toBeNull();
   });
 
   it("permanently deletes only unused seasons and windows", async () => {
