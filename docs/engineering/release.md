@@ -134,16 +134,17 @@ curl -fsS "$DEPLOY_URL/api/health"; echo
 
 A `401` here is Vercel Deployment Protection on the generated URL, not a failure; the check after promotion is the one that counts.
 
-### 7. Promote and prove the alias moved
+### 7. Assign the canonical alias and prove it moved
 
 ```bash
 vercel promote "$DEPLOY_URL" --yes
+vercel alias set "$DEPLOY_URL" metsanilo.vercel.app
 LIVE=$(curl -fsS https://metsanilo.vercel.app/api/health)
 echo "$LIVE"
 echo "$LIVE" | grep -q "\"commit\":\"$RELEASE_SHA\"" && echo "ALIAS OK" || echo "STOP: alias serves another commit"
 ```
 
-The health response must contain `"status":"ok"`, `"environment":"production"`, and the release commit. `vercel promote` also clears the state left by an earlier `vercel rollback`, which otherwise keeps every new production deployment off the domain.
+The explicit `vercel alias set` is required because promotion alone may leave the canonical domain on a different deployment. The health response must contain `"status":"ok"`, `"environment":"production"`, and the release commit. `vercel promote` also clears the state left by an earlier `vercel rollback`, which otherwise keeps every new production deployment off the domain.
 
 ### 8. Smoke test
 
