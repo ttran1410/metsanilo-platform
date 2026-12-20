@@ -39,7 +39,7 @@ Rules (`src/domain/order-intake.ts`):
 - Product, package, and shop must all be active; `shops.active = false` pauses all intake (`NOT_AVAILABLE`).
 - Quantity is 1–100; only the 10 L package (10000 ml) allows quantity > 1 (`INVALID_QUANTITY`).
 - Date must be orderable: availability row resolved per [availability.md](availability.md), not closed (`DATE_CLOSED`), not sold out (`SOLD_OUT`), enough remaining capacity (`CAPACITY_CHANGED`), and today's same-day cutoff unless the row has `cutoffOverride = OPEN` (`SAME_DAY_CUTOFF`).
-- External orders may override a closed date with `allowDateOverride` (needs `orders.override_closed_date`).
+- External orders may override a closed date with `allowDateOverride` (needs `orders.override_closed_date`). With `SHARED_SEASONS_ENFORCED=true` the date still needs a sellable harvest season apart from its status ([availability.md](availability.md)).
 - Capacity is reserved with a conditional update; a failed conditional update is a conflict, not a blind retry.
 - Each public order creates one `NEW_ORDER` notification (event key `order:{id}:new:v1`) and an audit entry.
 - Public receipts omit identity match and review information.

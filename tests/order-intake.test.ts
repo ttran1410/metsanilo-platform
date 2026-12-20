@@ -3,13 +3,13 @@ import { resolveOrderCustomerIdentity } from "@/domain/order-customer-identity-r
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { migrate } from "drizzle-orm/libsql/migrator";
 import { eq, sql } from "drizzle-orm";
 import { createDatabaseConnection, type Database } from "@/db/client";
-import { auditEntries, availability, customerIdentityKeys, customers, harvestSeasons, notifications, orderCustomerIdentityReviews, orderPayments, orders, outboxJobs, packages, products, shops } from "@/db/schema";
+import { auditEntries, availability, customerIdentityKeys, customers, harvestSeasons, notifications, orderCustomerIdentityReviews, orderPayments, orders, outboxJobs, packages, products, seasons, shops } from "@/db/schema";
 import { createExternalOrder, createHistoricalOrder } from "@/domain/operations";
-import { submitOrder } from "@/domain/orders";
+import { submitOrder, transitionOrder } from "@/domain/orders";
 import { intakeOrderCore } from "@/domain/order-intake";
 import { resetEnvForTests } from "@/lib/env";
 import type { AdminActionActor } from "@/domain/admin-action-context";
@@ -887,5 +887,135 @@ it("requires fresh confirmation when a selected customer changes before an expli
   expect(await database.select().from(orders)).toHaveLength(0);
   expect(await database.query.customers.findFirst({ where: eq(customers.id, "selected-profile") })).toMatchObject({
     name: "Edited by another operator", preferredLanguage: null,
+  });
+});
+
+describe("new sales after the shared-seasons cutover (#481)", () => {
+  const now = "2026-01-01T00:00:00.000Z";
+  const publicOrder = (key: string, date: string) => {
+    const input: Record<string, unknown> = defaultPickupInput(`${key}-idempotency-key`, date);
+    delete input.shopId;
+    return input;
+  };
+
+  beforeEach(async () => {
+    process.env.SHARED_SEASONS_ENFORCED = "true";
+    resetEnvForTests();
+    await database.insert(seasons).values({ id: "season-2099", shopId: "shop-main", nameFi: "Kesä", nameEn: "Summer", startDate: "2099-07-01", endDate: "2099-09-30", status: "ACTIVE", createdAt: now, updatedAt: now });
+    await database.insert(harvestSeasons).values([
+      { id: "window-aug", shopId: "shop-main", productId: "product-berries", sharedSeasonId: "season-2099", nameFi: "Elo", nameEn: "August", startDate: "2099-08-10", endDate: "2099-08-20", status: "ACTIVE", createdAt: now, updatedAt: now },
+      // A legacy window with no shared season: never sellable after cutover.
+      { id: "window-sep", shopId: "shop-main", productId: "product-berries", sharedSeasonId: null, nameFi: "Syys", nameEn: "September", startDate: "2099-09-10", endDate: "2099-09-20", status: "ACTIVE", createdAt: now, updatedAt: now },
+    ]);
+  });
+
+  afterEach(() => {
+    delete process.env.SHARED_SEASONS_ENFORCED;
+    resetEnvForTests();
+  });
+
+  async function seasonalRow(id: string, seasonId: string, businessDate: string, values: Partial<typeof availability.$inferInsert> = {}) {
+    await database.insert(availability).values({ id, shopId: "shop-main", productId: "product-berries", seasonId, businessDate, capacityMl: 10000, reservedMl: 0, acceptsOrders: true, manualSoldOut: false, updatedAt: now, ...values });
+  }
+  const reservedOn = async (id: string) => (await database.query.availability.findFirst({ where: eq(availability.id, id) }))?.reservedMl;
+
+  it("sells an advance date from the window's own row and never from the legacy row", async () => {
+    await seasonalRow("aug-13", "window-aug", "2099-08-13");
+    await seasonalRow("aug-20", "window-aug", "2099-08-20");
+    await database.insert(availability).values({ id: "legacy-14", shopId: "shop-main", productId: "product-berries", seasonId: null, businessDate: "2099-08-14", capacityMl: 10000, updatedAt: now });
+
+    await submitOrder(database, publicOrder("advance-sale", "2099-08-13"));
+    await submitOrder(database, publicOrder("last-harvest-day", "2099-08-20"));
+    await expect(submitOrder(database, publicOrder("legacy-only", "2099-08-14"))).rejects.toMatchObject({ code: "DATE_CLOSED", status: 409 });
+
+    expect(await reservedOn("aug-13")).toBe(5000);
+    expect(await reservedOn("aug-20")).toBe(5000);
+    expect(await reservedOn("avail-1")).toBe(0);
+    expect(await reservedOn("legacy-14")).toBe(0);
+    expect(await database.select({ seasonId: orders.seasonId }).from(orders)).toEqual([{ seasonId: "window-aug" }, { seasonId: "window-aug" }]);
+  });
+
+  it("refuses dates in a gap, in a window without a season, and outside every window", async () => {
+    await seasonalRow("sep-15", "window-sep", "2099-09-15");
+    for (const [key, date, reason] of [["gap", "2099-08-25", "NO_ASSIGNMENT"], ["parentless", "2099-09-15", "MISSING_PARENT"], ["outside", "2099-10-01", "NO_ASSIGNMENT"]]) {
+      await expect(submitOrder(database, publicOrder(key, date))).rejects.toMatchObject({ code: "DATE_CLOSED", detail: { reason } });
+    }
+    // An imported overlap is ambiguous, never resolved by picking one window.
+    await database.insert(harvestSeasons).values({ id: "window-import", shopId: "shop-main", productId: "product-berries", sharedSeasonId: null, nameFi: "Tuonti", nameEn: "Import", startDate: "2099-08-15", endDate: "2099-08-15", status: "ACTIVE", createdAt: now, updatedAt: now });
+    await seasonalRow("aug-15", "window-aug", "2099-08-15");
+    await expect(submitOrder(database, publicOrder("ambiguous", "2099-08-15"))).rejects.toMatchObject({ code: "SEASON_MISMATCH", detail: { reason: "AMBIGUOUS_ASSIGNMENT" } });
+    expect(await database.select().from(orders)).toHaveLength(0);
+  });
+
+  it("lets a same-day OPEN override pass only the cutoff, never a closed date, exhausted capacity or a pause", async () => {
+    // 16:30 in Helsinki on 2099-08-14, after the shop's 15:00 same-day cutoff.
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2099-08-14T13:30:00Z"));
+    try {
+      await database.update(shops).set({ sameDayCutoffEnabled: true, sameDayCutoffTime: "15:00" }).where(eq(shops.id, "shop-main"));
+      await seasonalRow("today", "window-aug", "2099-08-14", { cutoffOverride: "OPEN", acceptsOrders: false });
+      const attempt = (key: string) => submitOrder(database, publicOrder(key, "2099-08-14"));
+
+      await expect(attempt("closed")).rejects.toMatchObject({ code: "DATE_CLOSED" });
+      await database.update(availability).set({ acceptsOrders: true, reservedMl: 10000 }).where(eq(availability.id, "today"));
+      await expect(attempt("exhausted")).rejects.toMatchObject({ code: "SOLD_OUT" });
+      await database.update(availability).set({ reservedMl: 0 }).where(eq(availability.id, "today"));
+      await attempt("open-after-cutoff");
+      await database.update(seasons).set({ status: "PAUSED" }).where(eq(seasons.id, "season-2099"));
+      await expect(attempt("paused")).rejects.toMatchObject({ code: "DATE_CLOSED", detail: { reason: "SEASON_NOT_ACTIVE" } });
+      expect(await reservedOn("today")).toBe(5000);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("lets a staff override skip only the ACTIVE requirement, on the window's own row", async () => {
+    const override = (key: string, date: string) => createExternalOrder(database, {
+      ...defaultPickupInput(`${key}-override`, date), actor: defaultActor, source: "PHONE" as const, status: "NEW" as const, allowDateOverride: true,
+    });
+    await database.update(harvestSeasons).set({ status: "PAUSED" }).where(eq(harvestSeasons.id, "window-aug"));
+
+    await override("paused", "2099-08-16");
+    await expect(override("parentless", "2099-09-15")).rejects.toMatchObject({ code: "DATE_CLOSED", detail: { reason: "MISSING_PARENT" } });
+    await expect(override("no-window", "2099-08-25")).rejects.toMatchObject({ code: "DATE_CLOSED", detail: { reason: "NO_ASSIGNMENT" } });
+
+    expect(await database.select({ seasonId: availability.seasonId, reservedMl: availability.reservedMl }).from(availability).where(eq(availability.businessDate, "2099-08-16")))
+      .toEqual([{ seasonId: "window-aug", reservedMl: 5000 }]);
+    expect(await database.select().from(availability).where(eq(availability.businessDate, "2099-08-25"))).toEqual([]);
+
+    await database.update(harvestSeasons).set({ archivedAt: now }).where(eq(harvestSeasons.id, "window-aug"));
+    await expect(override("archived", "2099-08-17")).rejects.toMatchObject({ code: "DATE_CLOSED", detail: { reason: "ARCHIVED" } });
+  });
+
+  it("sells inside the harvest window even where the stale legacy product window ends", async () => {
+    await database.update(products).set({ availableFrom: "2099-08-01", availableThrough: "2099-08-11" }).where(eq(products.id, "product-berries"));
+    await seasonalRow("aug-15", "window-aug", "2099-08-15");
+
+    await submitOrder(database, publicOrder("past-legacy-window", "2099-08-15"));
+    expect(await reservedOn("aug-15")).toBe(5000);
+  });
+
+  it("keeps releasing existing reservations through their stored row after a pause, an archive, or for legacy rows", async () => {
+    await database.insert(availability).values({ id: "legacy-25", shopId: "shop-main", productId: "product-berries", seasonId: null, businessDate: "2099-08-25", capacityMl: 10000, updatedAt: now });
+    process.env.SHARED_SEASONS_ENFORCED = "false";
+    resetEnvForTests();
+    const legacy = await submitOrder(database, publicOrder("before-cutover", "2099-08-25"));
+    process.env.SHARED_SEASONS_ENFORCED = "true";
+    resetEnvForTests();
+    await seasonalRow("aug-14", "window-aug", "2099-08-14");
+    const seasonal = await submitOrder(database, publicOrder("after-cutover", "2099-08-14"));
+    await database.update(seasons).set({ status: "PAUSED" }).where(eq(seasons.id, "season-2099"));
+    // Archive the window and move its start past the order's date: re-resolving 08-14 would now find no window,
+    // so only the order's stored row can release the reservation.
+    await database.update(harvestSeasons).set({ archivedAt: now, startDate: "2099-08-15" }).where(eq(harvestSeasons.id, "window-aug"));
+    expect(await reservedOn("aug-14")).toBe(5000);
+
+    for (const reference of [legacy.publicReference, seasonal.publicReference]) {
+      const order = (await database.query.orders.findFirst({ where: eq(orders.publicReference, reference) }))!;
+      await transitionOrder(database, { orderId: order.id, status: "CANCELLED", expectedVersion: order.version, reason: "Customer asked", actor: "admin@metsanilo.fi" });
+    }
+
+    expect(await reservedOn("legacy-25")).toBe(0);
+    expect(await reservedOn("aug-14")).toBe(0);
   });
 });
