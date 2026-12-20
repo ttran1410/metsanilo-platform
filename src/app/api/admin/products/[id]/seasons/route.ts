@@ -2,15 +2,17 @@ import { z } from "zod";
 import { executeAdminRoute, parseJson } from "../../../module";
 import { DomainError } from "@/domain/errors";
 import { cloneAdminSeason, createAdminSeason, listAdminSeasons } from "@/domain/admin-season-actions";
+import { seasonDateSchema, seasonStatusSchema } from "../../../seasons/schema";
 
 export const runtime = "nodejs";
 
 const createSeasonSchema = z.object({
+  sharedSeasonId: z.string().min(1).optional().nullable(),
   nameFi: z.string().min(2).max(120),
   nameEn: z.string().min(2).max(120),
-  startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
-  endDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
-  status: z.enum(["UPCOMING", "ACTIVE", "PAUSED", "COMPLETED"]).optional(),
+  startDate: seasonDateSchema,
+  endDate: seasonDateSchema,
+  status: seasonStatusSchema.optional(),
   targetVolumeMl: z.number().int().positive().optional().nullable(),
   notes: z.string().max(2000).optional().nullable(),
 });
@@ -20,9 +22,9 @@ const cloneSeasonSchema = z.object({
   sourceSeasonId: z.string().min(1),
   nameFi: z.string().min(2).max(120).optional(),
   nameEn: z.string().min(2).max(120).optional(),
-  startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
-  endDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
-  status: z.enum(["UPCOMING", "ACTIVE", "PAUSED", "COMPLETED"]).optional(),
+  startDate: seasonDateSchema.optional(),
+  endDate: seasonDateSchema.optional(),
+  status: seasonStatusSchema.optional(),
   targetVolumeMl: z.number().int().positive().optional().nullable(),
   notes: z.string().max(2000).optional().nullable(),
 });

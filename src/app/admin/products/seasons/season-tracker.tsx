@@ -411,8 +411,8 @@ export function SeasonTracker({
                         <span><strong className="block text-ink ops-tabular">{(summary.plannedVolumeMl / 1000).toFixed(1)} L</strong>planned</span>
                         <span><strong className="block text-ink ops-tabular">{(summary.reservedVolumeMl / 1000).toFixed(1)} L</strong>reserved</span>
                         <span><strong className="block text-ink ops-tabular">{(summary.remainingVolumeMl / 1000).toFixed(1)} L</strong>remaining</span>
-                        <span><strong className="block text-ink ops-tabular">{summary.orderCount}</strong>orders</span>
-                        {s.targetVolumeMl ? <span><strong className="block text-ink ops-tabular">{Math.min(100, Math.round((summary.orderedVolumeMl / s.targetVolumeMl) * 100))}%</strong>goal progress</span> : null}
+                        {summary.orderCount !== null ? <span><strong className="block text-ink ops-tabular">{summary.orderCount}</strong>orders</span> : null}
+                        {s.targetVolumeMl && summary.orderedVolumeMl !== null ? <span><strong className="block text-ink ops-tabular">{Math.min(100, Math.round((summary.orderedVolumeMl / s.targetVolumeMl) * 100))}%</strong>goal progress</span> : null}
                       </> : <span className="text-muted col-span-full">No season metrics available.</span>}
                     </div>
                   )}

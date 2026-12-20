@@ -201,23 +201,30 @@ async function findHarvestSeason(tx: SeasonTransaction, seasonId: string, produc
   return existing;
 }
 
-export async function createHarvestSeason(
-  database: Database,
-  input: {
-    productId: string;
-    sharedSeasonId?: string | null;
-    nameFi: string;
-    nameEn: string;
-    startDate: string;
-    endDate: string;
-    status?: SeasonStatus;
-    targetVolumeMl?: number | null;
-    notes?: string | null;
-  },
-  actorEmail?: string
-) {
-  const { SHOP_ID } = env();
+export type HarvestSeasonCreateInput = {
+  productId: string;
+  sharedSeasonId?: string | null;
+  nameFi: string;
+  nameEn: string;
+  startDate: string;
+  endDate: string;
+  status?: SeasonStatus;
+  targetVolumeMl?: number | null;
+  notes?: string | null;
+};
+
+export async function createHarvestSeason(database: Database, input: HarvestSeasonCreateInput, actorEmail?: string) {
+  return database.transaction((tx) => insertHarvestSeason(tx, input, actorEmail));
+}
+
+/** Inserts one harvest window with every create rule, inside the caller's transaction. */
+export async function insertHarvestSeason(tx: SeasonTransaction, input: HarvestSeasonCreateInput, actorEmail?: string) {
+  const { SHOP_ID, SHARED_SEASONS_ENFORCED } = env();
   assertValidWindow(input.startDate, input.endDate);
+  // After cutover every new harvest window belongs to a shared season (#479).
+  if (SHARED_SEASONS_ENFORCED && !input.sharedSeasonId) {
+    throw new DomainError("SEASON_REQUIRED", "Choose the season these harvest dates belong to", 422, { sharedSeasonId: "Required" });
+  }
 
   const id = randomUUID();
   const now = new Date().toISOString();
@@ -249,19 +256,16 @@ export async function createHarvestSeason(
     updatedAt: now,
   };
 
-  await database.transaction(async (tx) => {
-    const product = await tx.query.products.findFirst({ where: and(eq(products.id, input.productId), eq(products.shopId, SHOP_ID)), columns: { id: true } });
-    if (!product) throw new DomainError("NOT_FOUND", "Product not found", 404);
-    if (newSeason.sharedSeasonId) {
-      const parent = await tx.query.seasons.findFirst({ where: and(eq(seasons.id, newSeason.sharedSeasonId), eq(seasons.shopId, SHOP_ID)) });
-      if (parent?.archivedAt) throw new DomainError("SEASON_ARCHIVED", "Archived seasons cannot take new products", 409);
-    }
-    await assertAssignmentWindow(tx, newSeason);
-    await tx.insert(harvestSeasons).values(newSeason);
-    await syncLegacyWindowUnlessEnforced(tx, input.productId);
-    await writeSeasonAudit(tx, actorEmail, "harvest_season.created", "harvest_season", id, newSeason, now);
-  });
-
+  const product = await tx.query.products.findFirst({ where: and(eq(products.id, input.productId), eq(products.shopId, SHOP_ID)), columns: { id: true } });
+  if (!product) throw new DomainError("NOT_FOUND", "Product not found", 404);
+  if (newSeason.sharedSeasonId) {
+    const parent = await tx.query.seasons.findFirst({ where: and(eq(seasons.id, newSeason.sharedSeasonId), eq(seasons.shopId, SHOP_ID)) });
+    if (parent?.archivedAt) throw new DomainError("SEASON_ARCHIVED", "Archived seasons cannot take new products", 409);
+  }
+  await assertAssignmentWindow(tx, newSeason);
+  await tx.insert(harvestSeasons).values(newSeason);
+  await syncLegacyWindowUnlessEnforced(tx, input.productId);
+  await writeSeasonAudit(tx, actorEmail, "harvest_season.created", "harvest_season", id, newSeason, now);
   return newSeason;
 }
 

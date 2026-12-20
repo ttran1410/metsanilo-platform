@@ -1,10 +1,10 @@
 import { randomUUID } from "node:crypto";
-import { and, eq, gt, isNull, lt, ne, or, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, gt, inArray, isNotNull, isNull, lt, ne, or, sql, sum } from "drizzle-orm";
 import type { Database } from "@/db/client";
-import { auditEntries, harvestSeasons, seasons } from "@/db/schema";
+import { auditEntries, harvestSeasons, orders, seasons } from "@/db/schema";
 import { env } from "@/lib/env";
 import { DomainError } from "./errors";
-import { assertValidWindow, createHarvestSeason, findUnfinishedOrder, type SeasonStatus, type SeasonTransaction } from "./seasons";
+import { addDaysToDateStr, assertValidWindow, createHarvestSeason, findUnfinishedOrder, insertHarvestSeason, type SeasonStatus, type SeasonTransaction } from "./seasons";
 
 export type SharedSeasonInput = {
   nameFi: string;
@@ -200,4 +200,127 @@ export async function assignProductToSeason(
     targetVolumeMl: input.targetVolumeMl,
     notes: input.notes,
   }, actor);
+}
+
+type HarvestAssignmentRow = typeof harvestSeasons.$inferSelect;
+
+/** Response shape for a product's harvest window: both IDs explicit (#479). */
+export function toHarvestAssignment(row: HarvestAssignmentRow) {
+  return { ...row, assignmentId: row.id };
+}
+
+/** Response shape for a shared season: its ID repeated as `sharedSeasonId` (#479). */
+export function toSharedSeason<T extends { id: string }>(season: T) {
+  return { ...season, sharedSeasonId: season.id };
+}
+
+export async function listSharedSeasons(database: Database) {
+  const { SHOP_ID } = env();
+  const [rows, members] = await Promise.all([
+    database.select().from(seasons).where(eq(seasons.shopId, SHOP_ID)).orderBy(desc(seasons.startDate), asc(seasons.id)),
+    database.select({ sharedSeasonId: harvestSeasons.sharedSeasonId, productCount: count() }).from(harvestSeasons)
+      .where(and(eq(harvestSeasons.shopId, SHOP_ID), isNotNull(harvestSeasons.sharedSeasonId)))
+      .groupBy(harvestSeasons.sharedSeasonId),
+  ]);
+  const counts = new Map(members.map((row) => [row.sharedSeasonId, row.productCount]));
+  return rows.map((season) => ({ ...toSharedSeason(season), productCount: counts.get(season.id) ?? 0 }));
+}
+
+/**
+ * One season with its products' harvest windows. Order metrics are included only when the caller may read
+ * orders; they count non-cancelled orders on each window, like the product season summary.
+ */
+export async function getSharedSeason(database: Database, seasonId: string, options: { includeOrderMetrics: boolean }) {
+  const { SHOP_ID } = env();
+  const season = await database.query.seasons.findFirst({ where: and(eq(seasons.id, seasonId), eq(seasons.shopId, SHOP_ID)) });
+  if (!season) throw new DomainError("NOT_FOUND", "Season not found", 404);
+  const assignments = await database.select().from(harvestSeasons)
+    .where(and(eq(harvestSeasons.shopId, SHOP_ID), eq(harvestSeasons.sharedSeasonId, seasonId)))
+    .orderBy(asc(harvestSeasons.startDate), asc(harvestSeasons.id));
+
+  let metrics: Map<string | null, { orderCount: number; orderedVolumeMl: number }> | null = null;
+  if (options.includeOrderMetrics && assignments.length) {
+    const rows = await database.select({ assignmentId: orders.seasonId, orderCount: count(), orderedVolumeMl: sum(orders.volumeMl) }).from(orders)
+      .where(and(eq(orders.shopId, SHOP_ID), inArray(orders.seasonId, assignments.map((row) => row.id)), ne(orders.status, "CANCELLED")))
+      .groupBy(orders.seasonId);
+    metrics = new Map(rows.map((row) => [row.assignmentId, { orderCount: row.orderCount, orderedVolumeMl: Number(row.orderedVolumeMl ?? 0) }]));
+  }
+
+  return {
+    season: toSharedSeason(season),
+    assignments: assignments.map((row) => ({
+      ...toHarvestAssignment(row),
+      orderMetrics: metrics ? metrics.get(row.id) ?? { orderCount: 0, orderedVolumeMl: 0 } : null,
+    })),
+  };
+}
+
+/** The harvest window a product has in a season, for /seasons/{id}/products/{productId} commands. */
+export async function findSeasonAssignment(database: Database, seasonId: string, productId: string) {
+  const { SHOP_ID } = env();
+  const assignment = await database.query.harvestSeasons.findFirst({
+    where: and(eq(harvestSeasons.shopId, SHOP_ID), eq(harvestSeasons.sharedSeasonId, seasonId), eq(harvestSeasons.productId, productId)),
+  });
+  if (!assignment) throw new DomainError("NOT_FOUND", "This product has no harvest dates in this season", 404);
+  return assignment;
+}
+
+function daysBetween(from: string, to: string) {
+  return Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000);
+}
+
+/**
+ * Copies a season's configuration into a new UPCOMING season: names, notes, and each unarchived product's
+ * window (shifted by the same number of days as the season start), target and notes. Windows start UPCOMING.
+ * Orders, capacity and fulfillment are never copied. Everything commits together or not at all.
+ */
+export async function cloneSharedSeason(
+  database: Database,
+  sourceSeasonId: string,
+  input: { nameFi: string; nameEn: string; startDate: string; endDate: string; notes?: string | null },
+  actor: string,
+) {
+  assertValidWindow(input.startDate, input.endDate);
+  const { SHOP_ID } = env();
+  return database.transaction(async (tx) => {
+    const source = await tx.query.seasons.findFirst({ where: and(eq(seasons.id, sourceSeasonId), eq(seasons.shopId, SHOP_ID)) });
+    if (!source) throw new DomainError("NOT_FOUND", "Season not found", 404);
+    const members = await tx.select().from(harvestSeasons)
+      .where(and(eq(harvestSeasons.shopId, SHOP_ID), eq(harvestSeasons.sharedSeasonId, sourceSeasonId), isNull(harvestSeasons.archivedAt)));
+
+    const now = new Date().toISOString();
+    const season = {
+      id: randomUUID(),
+      shopId: SHOP_ID,
+      nameFi: input.nameFi.trim(),
+      nameEn: input.nameEn.trim(),
+      startDate: input.startDate,
+      endDate: input.endDate,
+      status: "UPCOMING" as const,
+      notes: input.notes !== undefined ? input.notes?.trim() || null : source.notes,
+      version: 1,
+      archivedAt: null,
+      createdAt: now,
+      updatedAt: now,
+    };
+    await tx.insert(seasons).values(season);
+
+    const offset = daysBetween(source.startDate, input.startDate);
+    const assignments = [];
+    for (const member of members) {
+      assignments.push(await insertHarvestSeason(tx, {
+        productId: member.productId,
+        sharedSeasonId: season.id,
+        nameFi: season.nameFi,
+        nameEn: season.nameEn,
+        startDate: addDaysToDateStr(member.startDate, offset),
+        endDate: addDaysToDateStr(member.endDate, offset),
+        status: "UPCOMING",
+        targetVolumeMl: member.targetVolumeMl,
+        notes: member.notes,
+      }, actor));
+    }
+    await audit(tx, actor, "season.cloned", season.id, { sourceSeasonId, assignmentCount: assignments.length }, now);
+    return { season: toSharedSeason(season), assignments: assignments.map(toHarvestAssignment) };
+  });
 }

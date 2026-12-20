@@ -81,6 +81,18 @@ describe("product season route contract", () => {
       expect.objectContaining({ shop: { id: "shop-test" } }),
       "season-1",
       "product-1",
+      { expectedVersion: undefined },
     );
+  });
+
+  it("forwards a valid delete version and refuses a malformed one", async () => {
+    const params = Promise.resolve({ id: "product-1", seasonId: "season-1" });
+    const valid = await DELETE(new Request("http://localhost/api/admin/products/product-1/seasons/season-1?expectedVersion=3", { method: "DELETE" }), { params });
+    const malformed = await DELETE(new Request("http://localhost/api/admin/products/product-1/seasons/season-1?expectedVersion=abc", { method: "DELETE" }), { params });
+
+    expect(valid.status).toBe(200);
+    expect(deleteAdminSeason).toHaveBeenLastCalledWith(database, expect.anything(), "season-1", "product-1", { expectedVersion: 3 });
+    expect(malformed.status).toBe(422);
+    expect(await malformed.json()).toMatchObject({ code: "VALIDATION_ERROR", correlationId: expect.any(String) });
   });
 });
