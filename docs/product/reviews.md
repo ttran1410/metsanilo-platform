@@ -9,7 +9,7 @@ code:
   - src/app/api/admin/reviews
   - src/app/admin/reviews
   - src/app/[locale]/reviews
-last_verified: 2026-12-19
+last_verified: 2026-12-20
 ---
 
 # Reviews
@@ -64,5 +64,6 @@ Permissions are checked per operation before any write.
 ## Public display
 
 - Rollup (`shops.ratingAvg`, `reviewCount`, `starDistributionJson`) counts only `APPROVED` reviews. With none, count and average are 0 and the storefront shows a localized empty state with no score or filled stars.
-- The home page shows up to 3 featured approved reviews.
+- The home and reserve pages show up to 3 featured approved reviews with the published review count.
+- On every public page, a review with `verifiedBuyer` shows "Verified buyer" ("Vahvistettu ostaja"); any other review shows "Public review" ("Julkinen arvostelu"). Public counts never call reviews verified.
 - `shops.reviewsVisible = false` hides the Reviews page.
