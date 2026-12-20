@@ -186,6 +186,13 @@ async function writeSeasonAudit(tx: SeasonTransaction, actor: string | undefined
   });
 }
 
+/** Windows of an archived shared season are frozen (#682): only archiving them is still allowed. */
+async function assertParentNotArchived(tx: SeasonTransaction, sharedSeasonId: string | null) {
+  if (!sharedSeasonId) return;
+  const parent = await tx.query.seasons.findFirst({ where: and(eq(seasons.id, sharedSeasonId), eq(seasons.shopId, env().SHOP_ID)), columns: { archivedAt: true } });
+  if (parent?.archivedAt) throw new DomainError("SEASON_ARCHIVED", "Harvest dates in an archived season cannot change", 409);
+}
+
 async function findHarvestSeason(tx: SeasonTransaction, seasonId: string, productId: string) {
   const existing = await tx.query.harvestSeasons.findFirst({
     where: and(eq(harvestSeasons.id, seasonId), eq(harvestSeasons.shopId, env().SHOP_ID), eq(harvestSeasons.productId, productId)),
@@ -304,6 +311,7 @@ export async function updateHarvestSeason(
     const existing = await findHarvestSeason(tx, seasonId, productId);
     assertExpectedVersion(existing, input.expectedVersion, "Harvest season");
     if (existing.archivedAt) throw new DomainError("SEASON_ARCHIVED", "Archived harvest seasons cannot be edited", 409);
+    await assertParentNotArchived(tx, existing.sharedSeasonId);
 
     const startDate = input.startDate ?? existing.startDate;
     const endDate = input.endDate ?? existing.endDate;
@@ -397,6 +405,7 @@ export async function deleteHarvestSeason(database: Database, seasonId: string, 
   await database.transaction(async (tx) => {
     const existing = await findHarvestSeason(tx, seasonId, productId);
     assertExpectedVersion(existing, input.expectedVersion, "Harvest season");
+    await assertParentNotArchived(tx, existing.sharedSeasonId);
     await assertHarvestSeasonUnused(tx, existing);
 
     const [deleted] = await tx.delete(harvestSeasons).where(and(

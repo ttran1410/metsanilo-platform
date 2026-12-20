@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { and, eq, gt, lt, or, sql } from "drizzle-orm";
+import { and, eq, gt, isNull, lt, ne, or, sql } from "drizzle-orm";
 import type { Database } from "@/db/client";
 import { auditEntries, harvestSeasons, seasons } from "@/db/schema";
 import { env } from "@/lib/env";
@@ -134,12 +134,24 @@ export async function setSharedSeasonStatus(database: Database, seasonId: string
   });
 }
 
-/** Archives a completed season. Its product harvest windows are archived separately (R2). */
+/** Archives a completed season whose windows are all completed or archived; the windows are then frozen but archived separately (R2). */
 export async function archiveSharedSeason(database: Database, seasonId: string, input: { expectedVersion: number }, actor: string) {
   return database.transaction(async (tx) => {
     const season = await findSeasonForWrite(tx, seasonId, input.expectedVersion);
     if (season.archivedAt) return season;
     if (season.status !== "COMPLETED") throw new DomainError("SEASON_NOT_COMPLETED", "Complete the season before archiving it", 409);
+    const openWindows = await tx.select({ id: harvestSeasons.id, productId: harvestSeasons.productId }).from(harvestSeasons).where(and(
+      eq(harvestSeasons.shopId, env().SHOP_ID),
+      eq(harvestSeasons.sharedSeasonId, seasonId),
+      isNull(harvestSeasons.archivedAt),
+      ne(harvestSeasons.status, "COMPLETED"),
+    ));
+    if (openWindows.length) {
+      throw new DomainError("SEASON_WINDOWS_OPEN", "Complete every product's harvest dates before archiving the season", 409, undefined, {
+        assignmentIds: openWindows.map((row) => row.id),
+        productIds: openWindows.map((row) => row.productId),
+      });
+    }
     if (await findUnfinishedOrder(tx, await memberIds(tx, seasonId))) {
       throw new DomainError("SEASON_HAS_UNFINISHED_ORDERS", "Finish or cancel this season's orders before archiving it", 409);
     }
