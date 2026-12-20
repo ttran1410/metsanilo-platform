@@ -68,7 +68,7 @@ Settings configure the single shop: identity and contact, which storefront info 
 
 ## Order channels (`order_sources`)
 
-- Bilingual label, `key` unique per shop, `active`, `sortOrder` (used as the order-list sort rank). A shop with no rows is seeded with `DEFAULT_ORDER_SOURCES` on first list.
+- Bilingual label, `key` unique per shop, `active`, `sortOrder` (used as the order-list sort rank). Listing or creating a channel first seeds the shop: a shop with no rows gets `DEFAULT_ORDER_SOURCES`; any other shop gets `WEBSITE` back when it is missing, so other deleted defaults stay deleted. Seeding writes no audit. `MANUAL` and `HISTORICAL` are kinds of order entry, not seeded channels.
 - Creating a channel, or changing its key, to a key the shop already has returns 409 `CONFLICT` with a field error on `key`.
 - Core keys `WEBSITE`, `MANUAL`, `HISTORICAL` cannot be deleted; a key used by orders cannot be deleted (deactivate instead). Both refusals return 409 `CONFLICT`.
 - Create, update, and delete write one `settings.order_source.created|updated|deleted` audit (entity `order_source`, actor, before/after of the audited fields) in the same transaction; an update that changes nothing and a refused action write no audit.

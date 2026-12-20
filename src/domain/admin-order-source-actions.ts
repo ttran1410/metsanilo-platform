@@ -4,9 +4,25 @@ import type { Database } from "@/db/client";
 import { auditEntries, orderSources, orders } from "@/db/schema";
 import { DomainError } from "./errors";
 import { assertAdminActionContext, type AdminActionContext } from "./admin-action-context";
-import { DEFAULT_ORDER_SOURCES as defaults } from "@/lib/order-sources";
+import { DEFAULT_ORDER_SOURCES } from "@/lib/order-sources";
 function actorName(context: AdminActionContext) { assertAdminActionContext(context); return context.actor.email ?? context.actor.id; }
-export async function listAdminOrderSources(database: Database, context: AdminActionContext) { assertAdminActionContext(context); let rows = await database.select().from(orderSources).where(eq(orderSources.shopId, context.shop.id)); if (!rows.length) { const now = new Date().toISOString(); await database.insert(orderSources).values(defaults.map((item, index) => ({ id: randomUUID(), shopId: context.shop.id, ...item, active: true, sortOrder: index, createdAt: now, updatedAt: now }))); rows = await database.select().from(orderSources).where(eq(orderSources.shopId, context.shop.id)); } return rows.sort((a, b) => a.sortOrder - b.sortOrder); }
+/**
+ * A shop with no sources gets the defaults; any other shop gets WEBSITE back when it is missing, so other defaults
+ * that staff deleted stay deleted (#666). Concurrent callers are safe: the (shop, key) unique index drops duplicates.
+ */
+async function ensureOrderSources(database: Pick<Database, "select" | "insert">, shopId: string) {
+  const existing = new Set((await database.select({ key: orderSources.key }).from(orderSources).where(eq(orderSources.shopId, shopId))).map((row) => row.key));
+  const missing = DEFAULT_ORDER_SOURCES.map((source, index) => ({ ...source, sortOrder: index })).filter((source) => (existing.size === 0 || source.key === "WEBSITE") && !existing.has(source.key));
+  if (!missing.length) return;
+  const now = new Date().toISOString();
+  await database.insert(orderSources).values(missing.map((source) => ({ id: randomUUID(), shopId, ...source, active: true, createdAt: now, updatedAt: now }))).onConflictDoNothing({ target: [orderSources.shopId, orderSources.key] });
+}
+export async function listAdminOrderSources(database: Database, context: AdminActionContext) {
+  assertAdminActionContext(context);
+  await ensureOrderSources(database, context.shop.id);
+  const rows = await database.select().from(orderSources).where(eq(orderSources.shopId, context.shop.id));
+  return rows.sort((a, b) => a.sortOrder - b.sortOrder);
+}
 const CORE_SOURCE_KEYS = ["WEBSITE", "MANUAL", "HISTORICAL"];
 function duplicateKeyError() { return new DomainError("CONFLICT", "An order source with this key already exists", 409, { key: "Key is already in use" }); }
 // Drizzle wraps driver errors, so the SQLite message can sit on `cause`.
@@ -21,6 +37,7 @@ function auditEntry(context: AdminActionContext, action: string, entityId: strin
 export async function createAdminOrderSource(database: Database, context: AdminActionContext, input: { key: string; labelFi: string; labelEn: string; active: boolean; sortOrder: number }) {
   assertAdminActionContext(context);
   const row = await database.transaction(async (tx) => {
+    await ensureOrderSources(tx, context.shop.id);
     await assertKeyAvailable(tx, context.shop.id, input.key);
     const now = new Date().toISOString();
     const [created] = await tx.insert(orderSources).values({ id: randomUUID(), shopId: context.shop.id, ...input, createdAt: now, updatedAt: now }).returning().catch((error: unknown) => { throw isDuplicateKeyViolation(error) ? duplicateKeyError() : error; });

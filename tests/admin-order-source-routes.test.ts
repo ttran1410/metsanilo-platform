@@ -49,6 +49,26 @@ beforeEach(async () => {
 afterEach(() => closeDatabase());
 afterAll(() => rmSync(directory, { recursive: true, force: true }));
 
+async function listedKeys() {
+  const { data } = await (await listOrderSources(jsonRequest("http://localhost/api/admin/order-sources", "GET"))).json();
+  return (data as Array<{ key: string }>).map((source) => source.key).sort();
+}
+
+describe("order source seeding (#666)", () => {
+  it("seeds the defaults when a source is created before the first list", async () => {
+    expect((await createOrderSource(jsonRequest("http://localhost/api/admin/order-sources", "POST", qaSource))).status).toBe(201);
+
+    expect(await listedKeys()).toEqual(["FACEBOOK", "OTHER", "PHONE", "QA_SRC", "SMS", "WEBSITE", "WHATSAPP"]);
+  });
+
+  it("restores WEBSITE for a shop that has sources, without restoring other deleted defaults", async () => {
+    const now = new Date().toISOString();
+    await database.insert(orderSources).values({ id: "qa-src", shopId: "shop-main", ...qaSource, active: true, sortOrder: 0, createdAt: now, updatedAt: now });
+
+    expect(await listedKeys()).toEqual(["QA_SRC", "WEBSITE"]);
+  });
+});
+
 describe("order source conflicts (#525)", () => {
   it("returns 409 CONFLICT with a key field error when creating a duplicate key", async () => {
     expect((await createOrderSource(jsonRequest("http://localhost/api/admin/order-sources", "POST", qaSource))).status).toBe(201);
