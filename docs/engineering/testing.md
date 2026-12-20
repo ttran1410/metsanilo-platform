@@ -7,7 +7,7 @@ code:
   - scripts/migration-hashes.ts
   - drizzle/migration-hashes.json
   - tests
-last_verified: 2026-12-19
+last_verified: 2026-12-20
 ---
 
 # Testing
@@ -49,4 +49,4 @@ Vitest runs every automated test in the Node environment with file-level paralle
 
 ## Known gaps
 
-No automated browser (Playwright/Cypress) suite, coverage threshold, accessibility automation, load test, or backup-restore drill exists. Browser flows are checked manually with the [manual end-to-end test plan](e2e-manual-test-plan.md).
+No automated browser (Playwright/Cypress) suite, coverage threshold, accessibility automation, load test, or backup-restore drill exists. Browser flows are checked manually with the [manual end-to-end test plan](e2e-manual-test-plan.md). [End-to-end test data](e2e-test-data.md) covers users, data, naming, cleanup, and reporting for those runs.
