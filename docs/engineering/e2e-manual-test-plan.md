@@ -157,7 +157,7 @@ Dashboard, notifications, reports, audit ◄── all of the above
 | OL-13 | Price override | Staff | Change price without a reason | 422 |
 | OL-14 | Notes | Staff | Add an order note | Note listed; audit `order.note_added` |
 | OL-15 | Delivery exception | Staff | Record "customer unavailable" on a delivery order | Audit entry; status unchanged |
-| OL-16 | Bulk transition | Staff | Select CONFIRMED orders → PICKING | All move (see KI-02 for errors mid-batch) |
+| OL-16 | Bulk transition | Staff | Select CONFIRMED orders → PICKING | All move. If one fails mid-batch, the notice counts moved and failed orders with each reason, and the list shows the moved ones in their new status (#663) |
 | OL-17 | Archive | Admin | Bulk archive one active and one closed order | Closed archived; active skipped |
 | OL-18 | Delete | Admin | Delete an unpaid order; try an order whose payments exceed its refunds | Unpaid deleted and capacity released; the other skipped with `PAYMENT_EXISTS`. A fully refunded order is deletable (see KI-03 for the list's Delete action) |
 | OL-19 | Export | Admin | Export selected orders | CSV with headers; formula-like cells prefixed with `'`; City empty for orders without a city |

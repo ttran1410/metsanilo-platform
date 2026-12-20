@@ -18,7 +18,8 @@ code:
   - src/domain/order-customer-identity-review.ts
   - src/app/api/public/orders/route.ts
   - src/app/api/admin/orders
-last_verified: 2026-12-19
+  - src/app/admin/orders/actions/use-order-bulk-transition-controller.ts
+last_verified: 2026-12-20
 ---
 
 # Orders
@@ -125,6 +126,7 @@ Pickup path: `NEW → CONFIRMED → PICKING → READY → PICKED_UP`. Delivery p
 - Archive (`orders.archive`): only closed orders; active ones return `INVALID_TRANSITION`. Archived orders still count in totals.
 - Batch archive/unarchive/delete (`/orders/batch-archive`, `/orders/batch-delete`): 1–100 unique non-empty IDs, unknown fields rejected. Not atomic — each order has its own transaction. Returns one outcome per ID (`succeeded`, `already_done`, `skipped`, `failed`, `not_processed`) plus counts; continues past expected business rejections, stops at an unexpected failure and marks the rest `not_processed`. Failure text never reveals cross-shop existence.
 - The client clears only succeeded/no-op selections and refreshes only if an order changed.
+- Bulk status change (list selection or a row's quick action) has no batch endpoint: the browser sends one status request per order and shows the same outcome notice ("Move to READY: Moved 2 · Failed 1"), naming each order by its reference even if it left the current view. It follows the batch rule: a 4xx rejection (stale version, illegal transition, missing fee) marks that order `failed` with the server's message and continues; a 5xx or network failure stops and marks the rest `not_processed`. The dialog's buttons are disabled while it runs and its reason is cleared when it closes. Only moved orders leave the selection; if any moved, the list refreshes and the queue counts refresh once.
 
 ## Historical orders (`createHistoricalOrder`, `src/domain/operations.ts`)
 
