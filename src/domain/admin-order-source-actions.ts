@@ -4,7 +4,7 @@ import type { Database } from "@/db/client";
 import { auditEntries, orderSources, orders } from "@/db/schema";
 import { DomainError } from "./errors";
 import { assertAdminActionContext, type AdminActionContext } from "./admin-action-context";
-import { DEFAULT_ORDER_SOURCES } from "@/lib/order-sources";
+import { CORE_ORDER_SOURCE_KEY, DEFAULT_ORDER_SOURCES } from "@/lib/order-sources";
 function actorName(context: AdminActionContext) { assertAdminActionContext(context); return context.actor.email ?? context.actor.id; }
 /**
  * A shop with no sources gets the defaults; any other shop gets WEBSITE back when it is missing, so other defaults
@@ -12,7 +12,7 @@ function actorName(context: AdminActionContext) { assertAdminActionContext(conte
  */
 async function ensureOrderSources(database: Pick<Database, "select" | "insert">, shopId: string) {
   const existing = new Set((await database.select({ key: orderSources.key }).from(orderSources).where(eq(orderSources.shopId, shopId))).map((row) => row.key));
-  const missing = DEFAULT_ORDER_SOURCES.map((source, index) => ({ ...source, sortOrder: index })).filter((source) => (existing.size === 0 || source.key === "WEBSITE") && !existing.has(source.key));
+  const missing = DEFAULT_ORDER_SOURCES.map((source, index) => ({ ...source, sortOrder: index })).filter((source) => (existing.size === 0 || source.key === CORE_ORDER_SOURCE_KEY) && !existing.has(source.key));
   if (!missing.length) return;
   const now = new Date().toISOString();
   await database.insert(orderSources).values(missing.map((source) => ({ id: randomUUID(), shopId, ...source, active: true, createdAt: now, updatedAt: now }))).onConflictDoNothing({ target: [orderSources.shopId, orderSources.key] });
@@ -23,7 +23,6 @@ export async function listAdminOrderSources(database: Database, context: AdminAc
   const rows = await database.select().from(orderSources).where(eq(orderSources.shopId, context.shop.id));
   return rows.sort((a, b) => a.sortOrder - b.sortOrder);
 }
-const CORE_SOURCE_KEYS = ["WEBSITE", "MANUAL", "HISTORICAL"];
 function duplicateKeyError() { return new DomainError("CONFLICT", "An order source with this key already exists", 409, { key: "Key is already in use" }); }
 // Drizzle wraps driver errors, so the SQLite message can sit on `cause`.
 function isDuplicateKeyViolation(error: unknown) { for (let current = error; current instanceof Error; current = current.cause) { if (current.message.includes("UNIQUE constraint failed: order_sources.shop_id, order_sources.key")) return true; } return false; }
@@ -69,7 +68,7 @@ export async function deleteAdminOrderSource(database: Database, context: AdminA
     const where = and(eq(orderSources.id, id), eq(orderSources.shopId, context.shop.id));
     const current = await tx.query.orderSources.findFirst({ where });
     if (!current) throw new DomainError("NOT_FOUND", "Order source not found", 404);
-    if (CORE_SOURCE_KEYS.includes(current.key)) throw new DomainError("CONFLICT", "Cannot delete system core channel. Deactivate it instead.", 409);
+    if (current.key === CORE_ORDER_SOURCE_KEY) throw new DomainError("CONFLICT", "Cannot delete system core channel. Deactivate it instead.", 409);
     const [{ count }] = await tx.select({ count: sql<number>`count(*)` }).from(orders).where(and(eq(orders.shopId, context.shop.id), eq(orders.orderSource, current.key)));
     if (Number(count) > 0) throw new DomainError("CONFLICT", `Cannot delete channel: used in ${count} historical orders. Deactivate it instead.`, 409);
     await tx.delete(orderSources).where(where);
