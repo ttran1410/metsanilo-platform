@@ -285,12 +285,41 @@ export const products = sqliteTable(
   ],
 );
 
+/** A shop-wide named season. Each product joins it through one harvest_seasons row (its assignment). */
+export const seasons = sqliteTable(
+  "seasons",
+  {
+    id: text("id").primaryKey(),
+    shopId: text("shop_id").notNull().references(() => shops.id),
+    nameFi: text("name_fi").notNull(),
+    nameEn: text("name_en").notNull(),
+    startDate: text("start_date").notNull(),
+    endDate: text("end_date").notNull(),
+    status: text("status", { enum: ["UPCOMING", "ACTIVE", "PAUSED", "COMPLETED"] }).notNull().default("UPCOMING"),
+    notes: text("notes"),
+    version: integer("version").notNull().default(1),
+    archivedAt: text("archived_at"),
+    createdAt: text("created_at").notNull(),
+    updatedAt: text("updated_at").notNull(),
+  },
+  (table) => [
+    index("seasons_shop_start_idx").on(table.shopId, table.startDate),
+    check("seasons_valid_window", sql`${table.startDate} <= ${table.endDate}`),
+    check("seasons_valid_status", sql`${table.status} IN ('UPCOMING', 'ACTIVE', 'PAUSED', 'COMPLETED')`),
+  ],
+);
+
+/**
+ * A product's harvest assignment: its inclusive window, status and target. `id` is the assignment ID that
+ * `orders.season_id` and `availability.season_id` store. Triggers in drizzle/0052 keep `shared_season_id` in the same shop.
+ */
 export const harvestSeasons = sqliteTable(
   "harvest_seasons",
   {
     id: text("id").primaryKey(),
     shopId: text("shop_id").notNull().references(() => shops.id),
     productId: text("product_id").notNull().references(() => products.id),
+    sharedSeasonId: text("shared_season_id").references(() => seasons.id),
     nameFi: text("name_fi").notNull(),
     nameEn: text("name_en").notNull(),
     startDate: text("start_date").notNull(),
@@ -298,11 +327,16 @@ export const harvestSeasons = sqliteTable(
     status: text("status", { enum: ["UPCOMING", "ACTIVE", "PAUSED", "COMPLETED"] }).notNull().default("UPCOMING"),
     targetVolumeMl: integer("target_volume_ml"),
     notes: text("notes"),
+    version: integer("version").notNull().default(1),
+    archivedAt: text("archived_at"),
     createdAt: text("created_at").notNull(),
     updatedAt: text("updated_at").notNull(),
   },
   (table) => [
     index("harvest_seasons_shop_product_idx").on(table.shopId, table.productId, table.startDate),
+    uniqueIndex("harvest_seasons_shop_season_product_unique")
+      .on(table.shopId, table.sharedSeasonId, table.productId)
+      .where(sql`${table.sharedSeasonId} IS NOT NULL`),
     check("harvest_seasons_valid_window", sql`${table.startDate} <= ${table.endDate}`),
   ],
 );
@@ -410,6 +444,8 @@ export const orders = sqliteTable(
     packageId: text("package_id").notNull().references(() => packages.id),
     customerId: text("customer_id").references(() => customers.id),
     seasonId: text("season_id").references(() => harvestSeasons.id),
+    /** Reviewed reporting credit for an order whose `seasonId` is null or wrong for reporting; never used for capacity. Same shop and product (drizzle/0052 triggers). */
+    reportingAssignmentId: text("reporting_assignment_id").references(() => harvestSeasons.id),
     productNameFi: text("product_name_fi").notNull(),
     productNameEn: text("product_name_en").notNull(),
     packageLabelFi: text("package_label_fi").notNull(),
@@ -462,6 +498,7 @@ export const orders = sqliteTable(
     uniqueIndex("orders_shop_idempotency_unique").on(table.shopId, table.idempotencyKey),
     index("orders_shop_created_idx").on(table.shopId, table.createdAt),
     index("orders_shop_archived_idx").on(table.shopId, table.archived),
+    index("orders_shop_reporting_assignment_idx").on(table.shopId, table.reportingAssignmentId),
     check("orders_positive_quantity", sql`${table.quantity} > 0`),
     check("orders_positive_volume", sql`${table.volumeMl} > 0`),
     check("orders_nonnegative_subtotal", sql`${table.itemSubtotalCents} >= 0`),
