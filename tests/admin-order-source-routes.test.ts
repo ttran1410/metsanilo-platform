@@ -107,4 +107,14 @@ describe("order source conflicts (#525)", () => {
     expect(await response.json()).toMatchObject({ code: "CONFLICT" });
     expect(await database.query.orderSources.findFirst({ where: eq(orderSources.id, website.id) })).toBeDefined();
   });
+
+  it("deletes a custom source keyed MANUAL or HISTORICAL, which are entry types rather than core sources (#677)", async () => {
+    for (const key of ["MANUAL", "HISTORICAL"]) {
+      const { data: created } = await (await createOrderSource(jsonRequest("http://localhost/api/admin/order-sources", "POST", { ...qaSource, key }))).json();
+
+      const response = await deleteOrderSource(jsonRequest(`http://localhost/api/admin/order-sources/${created.id}`, "DELETE"), { params: Promise.resolve({ id: created.id }) });
+      expect(response.status).toBe(200);
+      expect(await database.query.orderSources.findFirst({ where: eq(orderSources.id, created.id) })).toBeUndefined();
+    }
+  });
 });

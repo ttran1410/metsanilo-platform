@@ -7,3 +7,6 @@ export const DEFAULT_ORDER_SOURCES = [
   { key: "PHONE", labelFi: "Puhelin", labelEn: "Phone" },
   { key: "OTHER", labelFi: "Muu", labelEn: "Other" },
 ] as const;
+
+/** The one source every shop always has: it cannot be deleted, is restored when missing, and Settings locks its key (#666, #677). */
+export const CORE_ORDER_SOURCE_KEY = "WEBSITE";

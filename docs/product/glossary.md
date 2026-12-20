@@ -35,7 +35,7 @@ Terms used in code, UI, and these docs. Definitions match current code; stored c
 | Fulfillment method | `PICKUP` or `DELIVERY`. |
 | Fulfillment date | Business date the order is handed over (`fulfillmentDate`). |
 | Order snapshot | Customer, product, package, price, and location facts copied onto the order at creation. |
-| Order source | Channel the order came from (`orderSource`): defaults `WEBSITE`, `SMS`, `WHATSAPP`, `FACEBOOK`, `PHONE`, `OTHER`. |
+| Order source | Channel the order came from (`orderSource`): defaults `WEBSITE`, `SMS`, `WHATSAPP`, `FACEBOOK`, `PHONE`, `OTHER`; `WEBSITE` is the core source every shop always has. `MANUAL` and `HISTORICAL` are kinds of order entry, not sources. |
 | Item subtotal | Package price × quantity, or an agreed price (`itemSubtotalCents`). |
 | Delivery fee | Fee for a delivery order (`deliveryFeeCents`); `null` means pending. Pickup orders store `0`. |
 | Final total | Item subtotal + delivery fee (`finalTotalCents`); `null` while the fee is pending. |

@@ -122,7 +122,7 @@ Prefer deleting the throwaway database. On a shared database, the product remove
 | Orders | Delete unpaid ones, or ones fully refunded, with `orders.delete`; archive closed ones |
 | Products, packages | Delete a product only when no order or availability row references it (delete its unused seasons first); delete a package when no order uses it and it is not the default; otherwise archive |
 | Reviews | Reject, hide, archive, or delete |
-| Order sources | Delete ones no order uses; core sources (WEBSITE, MANUAL, HISTORICAL) and used sources can only be deactivated |
+| Order sources | Delete ones no order uses; the core source (WEBSITE) and used sources can only be deactivated |
 | Customers | Anonymize; a duplicate test profile can also be merged into another |
 | Users | Suspend only |
 | Availability rows | Removed with their season (`DELETE /api/admin/products/{id}/seasons/{seasonId}`) only when no order references that season |

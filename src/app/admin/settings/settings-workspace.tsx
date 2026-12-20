@@ -10,6 +10,7 @@ import { ImageDropzone, StorefrontMediaManager, type MediaItem } from "./storefr
 import { SettingsSectionTabs } from "./settings-section-tabs";
 import { parseSettingsUrlState, serializeSettingsUrlState } from "./url-state";
 import { getAdminOrderSources } from "../shared/reference-data-cache";
+import { CORE_ORDER_SOURCE_KEY } from "@/lib/order-sources";
 import { loadSettingsData, type SettingsLoadErrorKey } from "./settings-loaders";
 import { adminRequest } from "../shared/admin-response";
 import { REFUND_WINDOW_DAYS } from "@/domain/refund-window";
@@ -876,7 +877,7 @@ export function OperationsSettings({ canManageSettings, canReadFulfillment, canM
 
             {canReadSources && <div className="flex flex-col gap-3">
               {sources.map((source) => {
-                const isCoreChannel = ["WEBSITE", "MANUAL", "HISTORICAL"].includes(source.key);
+                const isCoreChannel = source.key === CORE_ORDER_SOURCE_KEY;
 
                 return (
                   <form
