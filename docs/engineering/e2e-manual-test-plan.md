@@ -61,7 +61,7 @@ Dashboard, notifications, reports, audit ◄── all of the above
 | SF-02 | Unknown locale | Open `/de` | 404 |
 | SF-03 | Locale switch | On `/fi/reserve` choose English | `/en/reserve` with English copy; same on home, reviews, info pages |
 | SF-04 | Privacy pages | Open `/en/privacy` and `/fi/tietosuoja`; follow the link from the reserve form | Both render; reserve form links to the page for its locale |
-| SF-05 | Info page visibility | Turn off About / How it works in Settings; open both pages | 404; links hidden on every storefront page (see KI-01 for the reviews page) |
+| SF-05 | Info page visibility | Turn off About / How it works in Settings; open both pages | 404; header, mobile menu and footer on every storefront page drop the hidden links |
 | SF-06 | Home package deep link | Click an orderable package card on home | Reserve opens with that product and package selected |
 | SF-07 | Sold-out deep link | `/en/reserve?product=<id>` where no date fits | Sold-out notice |
 | SF-08 | Invalid selection link | `/en/reserve?package=<id>` without a product | Invalid-selection notice |
@@ -301,7 +301,6 @@ Problems found by runs that are not fixed yet. Remove a row when its fix is veri
 
 | ID | Issue | Evidence | Issue |
 |---|---|---|---|
-| KI-01 | The reviews page header, mobile menu and footer always link to About and How it works, even when Settings hides them (the rest of the storefront follows the settings) | `src/app/[locale]/reviews/page.tsx` | #662 |
 | KI-02 | Bulk transitions stop at the first error with no partial-success summary | `src/app/admin/orders/actions/use-order-bulk-transition-controller.ts` | #663 |
 | KI-03 | The orders list Delete action treats fee-pending orders (`outstandingCents` null) and fully refunded orders as paid and refuses them, while the server deletes both | `src/app/admin/orders/list/orders-listing.tsx` | #664 |
 | KI-04 | The review highlights on home and reserve label every review "✓ Verified Order" and count all reviews as verified reservations, ignoring `verifiedBuyer` | `src/app/[locale]/reviews/highlight-reviews.tsx` | #665 |
@@ -310,6 +309,14 @@ Problems found by runs that are not fixed yet. Remove a row when its fix is veri
 ## Run log
 
 Record each run with date, branch, and environment. Use the case IDs above.
+
+### 2026-12-20 · PR #671 (`bugfix/662-reviews-hidden-page-links`), merged to `main` as `ff69ece` · local, copy of `local.db`
+
+Targeted run of SF-05 on the reviews page against `next dev`, once with the page from `af18db5` and once with the fix. Visibility was switched in the database, not through Admin → Settings.
+
+| Case | Result | Notes |
+|---|---|---|
+| SF-05 | PASS | `/en/reviews` and `/fi/reviews`, with About hidden, How it works hidden, both hidden, and both visible: header, mobile menu and footer link only the visible pages; hidden pages return 404. Before the fix, all three regions linked both pages in every case (KI-01 fixed) |
 
 ### 2026-12-20 · `main` at `af18db5` · local, throwaway database
 
