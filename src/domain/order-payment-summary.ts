@@ -33,8 +33,8 @@ export function withPaymentStatus<T extends { id: string; finalTotalCents: numbe
     else byOrder.set(payment.orderId, [payment]);
   }
   return rows.map((order) => {
-    const { paidCents, outstandingCents, status } = summarizeOrderPayments(order.finalTotalCents, byOrder.get(order.id) ?? []);
-    return { ...order, paidCents, outstandingCents, paymentStatus: status };
+    const { paidCents, refundedCents, outstandingCents, status } = summarizeOrderPayments(order.finalTotalCents, byOrder.get(order.id) ?? []);
+    return { ...order, paidCents, refundedCents, outstandingCents, paymentStatus: status };
   });
 }
 

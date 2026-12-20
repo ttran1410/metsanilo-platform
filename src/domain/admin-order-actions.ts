@@ -59,8 +59,8 @@ function visibleOrderDetail(detail: ManagerOrderDetail, canReadPayments: boolean
   return { order: detail.order, notes: detail.notes, identityReview: detail.identityReview, refundWindowDays: detail.refundWindowDays, audit: detail.audit.map(withoutPaymentAmounts) };
 }
 
-const PAYMENT_ROW_FIELDS: readonly string[] = ["paidCents", "outstandingCents", "paymentStatus"];
-type PaymentRowField = "paidCents" | "outstandingCents" | "paymentStatus";
+const PAYMENT_ROW_FIELDS: readonly string[] = ["paidCents", "refundedCents", "outstandingCents", "paymentStatus"];
+type PaymentRowField = "paidCents" | "refundedCents" | "outstandingCents" | "paymentStatus";
 
 function withoutPaymentStatus<T extends Record<PaymentRowField, unknown>>(order: T): Omit<T, PaymentRowField> {
   return Object.fromEntries(Object.entries(order).filter(([key]) => !PAYMENT_ROW_FIELDS.includes(key))) as Omit<T, PaymentRowField>;

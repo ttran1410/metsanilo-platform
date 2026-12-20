@@ -10,6 +10,7 @@ import { shops } from "@/db/schema";
 import { resetEnvForTests } from "@/lib/env";
 import ShopPage from "@/app/[locale]/page";
 import ReservePage from "@/app/[locale]/reserve/page";
+import ReviewsPage from "@/app/[locale]/reviews/page";
 
 const directory = mkdtempSync(join(tmpdir(), "metsanilo-nav-visibility-"));
 let database: Database;
@@ -40,6 +41,7 @@ afterAll(() => {
 const pages = {
   home: () => ShopPage({ params: Promise.resolve({ locale: "en" }), searchParams: Promise.resolve({}) }),
   reserve: () => ReservePage({ params: Promise.resolve({ locale: "en" }), searchParams: Promise.resolve({}) }),
+  reviews: () => ReviewsPage({ params: Promise.resolve({ locale: "en" }) }),
 };
 
 // Counts links across desktop navigation, the mobile menu and the footer.
@@ -50,7 +52,8 @@ const combinations = [true, false].flatMap((reviewsVisible) => [true, false].fla
 
 describe("storefront navigation follows page-visibility settings", () => {
   it.each(Object.keys(pages) as Array<keyof typeof pages>)("links only visible pages on the %s page", async (page) => {
-    for (const visibility of combinations) {
+    // The reviews page itself returns 404 when reviews are hidden.
+    for (const visibility of combinations.filter((v) => page !== "reviews" || v.reviewsVisible)) {
       await database.update(shops).set(visibility).where(eq(shops.id, "shop-main"));
       const html = renderToStaticMarkup(await pages[page]());
       const label = `${page} ${JSON.stringify(visibility)}`;

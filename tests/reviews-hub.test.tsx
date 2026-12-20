@@ -14,8 +14,8 @@ const buyer: PublishedReview = {
 };
 
 describe.each([
-  ["en", "1 published review", "2 published reviews", "Public review", "Verified order"],
-  ["fi", "1 julkaistu arvostelu", "2 julkaistua arvostelua", "Julkinen arvostelu", "Vahvistettu tilaus"],
+  ["en", "1 published review", "2 published reviews", "Public review", "Verified buyer"],
+  ["fi", "1 julkaistu arvostelu", "2 julkaistua arvostelua", "Julkinen arvostelu", "Vahvistettu ostaja"],
 ] as const)("review summary in %s", (locale, singular, plural, publicLabel, verifiedLabel) => {
   it.each([
     { scenario: "guest only", reviews: [guest], average: 3 },

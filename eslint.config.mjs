@@ -5,5 +5,12 @@ import nextTs from "eslint-config-next/typescript";
 export default defineConfig([
   ...nextVitals,
   ...nextTs,
-  globalIgnores([".next/**", "drizzle/**", "storybook-static/**"]),
+  globalIgnores([
+    ".next/**",
+    "drizzle/**",
+    "storybook-static/**",
+    // Local agent worktrees and scratch files; flat config does not read .gitignore.
+    ".claude/worktrees/**",
+    ".amp/**",
+  ]),
 ]);
