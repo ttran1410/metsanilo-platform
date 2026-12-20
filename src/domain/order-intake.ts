@@ -531,6 +531,7 @@ async function intakeOrder(
       productId: row.product.id,
       customerId: identity.kind === "CONFLICT" ? null : identity.customer.id,
       seasonId: season?.id ?? null,
+      reportingAssignmentId: null,
       packageId: row.package.id,
       productNameFi: row.product.nameFi,
       productNameEn: row.product.nameEn,

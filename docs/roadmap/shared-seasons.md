@@ -4,10 +4,10 @@ area: roadmap
 code:
   - src/domain/seasons.ts
   - src/db/schema.ts
-last_verified: 2026-12-19
+last_verified: 2026-12-20
 ---
 
-> **Status: not started.** Tracked by [GitHub epic #476](https://github.com/ttran1410/metsanilo-platform/issues/476) (issues #476–#489). This is a proposed plan, written 2026-12-16; the code does not implement it yet.
+> **Status: in progress.** Tracked by [GitHub epic #476](https://github.com/ttran1410/metsanilo-platform/issues/476) (issues #476–#489). This is a proposed plan, written 2026-12-16. Only the #477 schema expansion exists in code; nothing reads or writes the new columns yet.
 
 # Shared seasons and product harvest assignments
 
