@@ -8,7 +8,7 @@ import { env } from "@/lib/env";
 import { todayInTimezone } from "@/lib/format";
 import { DomainError } from "./errors";
 import { EXTERNAL_IDEMPOTENCY_KEY_MIN_LENGTH, IDEMPOTENCY_KEY_MAX_LENGTH, normalizeEmail, normalizeMobile, PUBLIC_IDEMPOTENCY_KEY_MIN_LENGTH } from "./order-input";
-import { resolveSeasonForAvailability } from "./availability-resolver";
+import { requireSaleAssignment, resolveSeasonForAvailability } from "./availability-resolver";
 import type { AdminActionActor } from "./admin-action-context";
 
 export const nowIso = () => new Date().toISOString();
@@ -329,11 +329,17 @@ async function intakeOrder(
     const totalVolumeMl = row.package.volumeMl * normalizedInput.quantity;
     const itemSubtotalCents = row.package.priceCents * normalizedInput.quantity;
 
-    const season = await resolveSeasonForAvailability(tx, {
-      shopId: normalizedInput.shopId,
-      productId: row.product.id,
-      businessDate: normalizedInput.fulfillmentDate,
-    });
+    const allowOverride = normalizedInput.channel === "EXTERNAL" && Boolean(normalizedInput.allowDateOverride);
+    // After cutover (#481) a sale needs one ACTIVE window in an ACTIVE season and that window's own daily row;
+    // before it, the legacy resolver may fall back to the season-less row.
+    const sharedSeasonsEnforced = env().SHARED_SEASONS_ENFORCED;
+    const season = sharedSeasonsEnforced
+      ? await requireSaleAssignment(tx, { shopId: normalizedInput.shopId, productId: row.product.id, businessDate: normalizedInput.fulfillmentDate, staffOverride: allowOverride })
+      : await resolveSeasonForAvailability(tx, {
+        shopId: normalizedInput.shopId,
+        productId: row.product.id,
+        businessDate: normalizedInput.fulfillmentDate,
+      });
 
     let current = await tx.query.availability.findFirst({
       where: and(
@@ -344,15 +350,14 @@ async function intakeOrder(
       ),
     });
 
-    const allowOverride = normalizedInput.channel === "EXTERNAL" && Boolean(normalizedInput.allowDateOverride);
-
     if (!allowOverride) {
       const today = todayInTimezone(row.shop.timezone);
-      if (
-        normalizedInput.fulfillmentDate < today ||
+      // The legacy product window is not kept in sync after cutover; the harvest window already covers the date.
+      const outsideProductWindow = !sharedSeasonsEnforced && (
         normalizedInput.fulfillmentDate < row.product.availableFrom ||
         normalizedInput.fulfillmentDate > row.product.availableThrough
-      ) {
+      );
+      if (normalizedInput.fulfillmentDate < today || outsideProductWindow) {
         throw new DomainError("DATE_CLOSED", "Date is not orderable", 409);
       }
 

@@ -1,6 +1,6 @@
-import { and, eq, gte, lte } from "drizzle-orm";
+import { and, eq, gte, inArray, lte } from "drizzle-orm";
 import type { Database } from "@/db/client";
-import { harvestSeasons } from "@/db/schema";
+import { harvestSeasons, seasons } from "@/db/schema";
 import { DomainError } from "./errors";
 
 type AvailabilityDatabase = Database | Parameters<Parameters<Database["transaction"]>[0]>[0];
@@ -10,12 +10,7 @@ export function resolveSeasonForAvailabilityFromRows<T extends SeasonWindow>(
   seasons: T[],
   input: { productId: string; businessDate: string; seasonId?: string | null },
 ): T | null {
-  const matches = seasons.filter(
-    (season) =>
-      season.productId === input.productId
-      && season.startDate <= input.businessDate
-      && season.endDate >= input.businessDate,
-  );
+  const matches = matchAssignmentsForDate(seasons, input);
   if (matches.length > 1) throw new DomainError("SEASON_MISMATCH", "More than one harvest season matches the selected date", 409);
   const season = matches[0] ?? null;
   if (input.seasonId && (!season || season.id !== input.seasonId)) {
@@ -48,4 +43,94 @@ export async function resolveSeasonForAvailability(
     .from(harvestSeasons)
     .where(and(eq(harvestSeasons.shopId, input.shopId), eq(harvestSeasons.productId, input.productId), lte(harvestSeasons.startDate, input.businessDate), gte(harvestSeasons.endDate, input.businessDate)));
   return resolveSeasonForAvailabilityFromRows(seasons, input);
+}
+
+// Shared-seasons eligibility (#481). Matching, new sales, planning and reservation lookup are separate on purpose:
+// a date can match a window that may not sell, plan, or still hold reservations from before an archive.
+
+export type AssignmentWindow = SeasonWindow & {
+  sharedSeasonId: string | null;
+  status: "UPCOMING" | "ACTIVE" | "PAUSED" | "COMPLETED";
+  archivedAt: string | null;
+};
+export type ParentSeason = { id: string; status: AssignmentWindow["status"]; archivedAt: string | null };
+
+/** Every harvest window of the product whose inclusive dates cover the business date, whatever its state. */
+export function matchAssignmentsForDate<T extends SeasonWindow>(assignments: T[], input: { productId: string; businessDate: string }): T[] {
+  return assignments.filter((assignment) => assignment.productId === input.productId && assignment.startDate <= input.businessDate && assignment.endDate >= input.businessDate);
+}
+
+export type SaleBlock = "NO_ASSIGNMENT" | "AMBIGUOUS_ASSIGNMENT" | "MISSING_PARENT" | "ARCHIVED" | "ASSIGNMENT_NOT_ACTIVE" | "SEASON_NOT_ACTIVE";
+
+/**
+ * Whether a new sale may use a date once shared seasons are enforced: exactly one covering window, in a shared
+ * season, neither archived, both ACTIVE. A future date inside such a window is an advance sale and is allowed.
+ * `staffOverride` (external staff entry) lets UPCOMING and PAUSED windows and seasons sell, never COMPLETED ones
+ * (a completed season must hold no unfinished orders), and never skips matching, parent or archive.
+ * The sale then uses only that window's own daily row (never a legacy or sibling row); capacity, sold-out,
+ * closed dates and cutoff stay with that row and are checked by the caller.
+ */
+export function classifySaleAssignment<T extends AssignmentWindow>(
+  assignments: T[],
+  parents: ReadonlyMap<string, ParentSeason>,
+  input: { productId: string; businessDate: string; staffOverride?: boolean },
+): { assignment: T } | { block: SaleBlock } {
+  const matches = matchAssignmentsForDate(assignments, input);
+  if (matches.length === 0) return { block: "NO_ASSIGNMENT" };
+  if (matches.length > 1) return { block: "AMBIGUOUS_ASSIGNMENT" };
+  const assignment = matches[0];
+  const parent = assignment.sharedSeasonId ? parents.get(assignment.sharedSeasonId) : undefined;
+  if (!parent) return { block: "MISSING_PARENT" };
+  if (assignment.archivedAt || parent.archivedAt) return { block: "ARCHIVED" };
+  const sells = (status: ParentSeason["status"]) => status === "ACTIVE" || (input.staffOverride === true && status !== "COMPLETED");
+  if (!sells(assignment.status)) return { block: "ASSIGNMENT_NOT_ACTIVE" };
+  if (!sells(parent.status)) return { block: "SEASON_NOT_ACTIVE" };
+  return { assignment };
+}
+
+export type PlanningBlock = "MISSING_PARENT" | "ARCHIVED" | "COMPLETED" | "OUTSIDE_WINDOW";
+
+/**
+ * Whether staff may plan capacity on these dates of a window: inside the window, in an unarchived shared season,
+ * neither level COMPLETED. UPCOMING and PAUSED windows can be prepared; selling is a separate check.
+ */
+export function classifyPlanningAssignment(assignment: AssignmentWindow, parent: ParentSeason | undefined, dates: string[]): PlanningBlock | null {
+  if (!parent || assignment.sharedSeasonId !== parent.id) return "MISSING_PARENT";
+  if (assignment.archivedAt || parent.archivedAt) return "ARCHIVED";
+  if (assignment.status === "COMPLETED" || parent.status === "COMPLETED") return "COMPLETED";
+  if (dates.some((date) => date < assignment.startDate || date > assignment.endDate)) return "OUTSIDE_WINDOW";
+  return null;
+}
+
+const SALE_BLOCK_MESSAGES: Record<SaleBlock, string> = {
+  NO_ASSIGNMENT: "No harvest is planned for this date",
+  AMBIGUOUS_ASSIGNMENT: "More than one harvest season matches the selected date",
+  MISSING_PARENT: "This harvest is not part of a season",
+  ARCHIVED: "This harvest season is archived",
+  ASSIGNMENT_NOT_ACTIVE: "This harvest is not taking orders",
+  SEASON_NOT_ACTIVE: "This season is not taking orders",
+};
+
+/** Loads the covering windows and their seasons, then requires a sellable window (fails closed). */
+export async function requireSaleAssignment(
+  database: AvailabilityDatabase,
+  input: { shopId: string; productId: string; businessDate: string; staffOverride?: boolean },
+) {
+  const assignments = await database.select().from(harvestSeasons).where(and(
+    eq(harvestSeasons.shopId, input.shopId),
+    eq(harvestSeasons.productId, input.productId),
+    lte(harvestSeasons.startDate, input.businessDate),
+    gte(harvestSeasons.endDate, input.businessDate),
+  ));
+  const parentIds = [...new Set(assignments.flatMap((assignment) => assignment.sharedSeasonId ? [assignment.sharedSeasonId] : []))];
+  const parentRows = parentIds.length
+    ? await database.select({ id: seasons.id, status: seasons.status, archivedAt: seasons.archivedAt }).from(seasons)
+      .where(and(eq(seasons.shopId, input.shopId), inArray(seasons.id, parentIds)))
+    : [];
+  const result = classifySaleAssignment(assignments, new Map(parentRows.map((parent) => [parent.id, parent])), input);
+  if ("block" in result) {
+    const code = result.block === "AMBIGUOUS_ASSIGNMENT" ? "SEASON_MISMATCH" : "DATE_CLOSED";
+    throw new DomainError(code, SALE_BLOCK_MESSAGES[result.block], 409, undefined, { reason: result.block });
+  }
+  return result.assignment;
 }
