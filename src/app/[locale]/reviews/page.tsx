@@ -30,6 +30,8 @@ export default async function ReviewsPage({ params }: { params: Promise<{ locale
   const rollup = await getReviewRollup(db());
   const nav = navCopy[locale];
   const other = locale === "fi" ? "en" : "fi";
+  const howItWorksVisible = data?.shop.howItWorksVisible ?? false;
+  const aboutUsVisible = data?.shop.aboutUsVisible ?? false;
 
   return (
     <main className="storefront min-h-screen" data-theme={resolveStorefrontTheme(data?.shop.storefrontTheme)}>
@@ -51,13 +53,18 @@ export default async function ReviewsPage({ params }: { params: Promise<{ locale
           <nav className="storefront-nav-links" aria-label={locale === "fi" ? "Päävalikko" : "Main navigation"}>
             <Link href={`/${locale}`}>{nav.home}</Link>
             <Link href={`/${locale}/reserve`}>{nav.reserve}</Link>
-            <Link href={`/${locale}/how-it-works`}>{nav.how}</Link>
+            {howItWorksVisible && <Link href={`/${locale}/how-it-works`}>{nav.how}</Link>}
             <Link href={`/${locale}/reviews`} className="nav-link-active">
               {nav.reviews}
             </Link>
-            <Link href={`/${locale}/about`}>{nav.about}</Link>
+            {aboutUsVisible && <Link href={`/${locale}/about`}>{nav.about}</Link>}
           </nav>
-          <MobileNav locale={locale} active="reviews" />
+          <MobileNav
+            locale={locale}
+            active="reviews"
+            howItWorksVisible={howItWorksVisible}
+            aboutUsVisible={aboutUsVisible}
+          />
           <Link className="locale-switch" href={`/${other}/reviews`} hrefLang={other}>
             {locale === "fi" ? "English" : "Suomeksi"}
             <span aria-hidden="true">↗</span>
@@ -96,9 +103,9 @@ export default async function ReviewsPage({ params }: { params: Promise<{ locale
             <nav className="footer-inline-nav" aria-label={locale === "fi" ? "Alatunnisteen valikko" : "Footer links"}>
               <Link href={`/${locale}`}>{nav.home}</Link>
               <Link href={`/${locale}/reserve`}>{nav.reserve}</Link>
-              <Link href={`/${locale}/how-it-works`}>{nav.how}</Link>
+              {howItWorksVisible && <Link href={`/${locale}/how-it-works`}>{nav.how}</Link>}
               <Link href={`/${locale}/reviews`}>{nav.reviews}</Link>
-              <Link href={`/${locale}/about`}>{nav.about}</Link>
+              {aboutUsVisible && <Link href={`/${locale}/about`}>{nav.about}</Link>}
               <Link href={locale === "fi" ? "/fi/tietosuoja" : "/en/privacy"}>{locale === "fi" ? "Tietosuojaseloste" : "Privacy notice"}</Link>
             </nav>
             <span className="footer-copy-note">© {new Date().getFullYear()} METSÄNILO</span>
