@@ -1,0 +1,283 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
+import { createClient } from "@libsql/client";
+import { eq } from "drizzle-orm";
+import { migrate } from "drizzle-orm/libsql/migrator";
+import { createDatabaseConnection, type Database } from "@/db/client";
+import { auditEntries, availability, harvestSeasons, orders, packages, products, seasons, shops } from "@/db/schema";
+import { resetEnvForTests } from "@/lib/env";
+import { archiveHarvestSeason, createHarvestSeason, deleteHarvestSeason, updateHarvestSeason } from "@/domain/seasons";
+import {
+  archiveSharedSeason,
+  assignProductToSeason,
+  createSharedSeason,
+  deleteSharedSeason,
+  setSharedSeasonStatus,
+  updateSharedSeason,
+} from "@/domain/shared-seasons";
+
+// #478: shared season lifecycle, membership and safe removal, on a disposable database per test.
+const SHOP = "shop-seasons";
+const ACTOR = "seasons-test@example.fi";
+const directory = mkdtempSync(join(tmpdir(), "metsanilo-shared-seasons-test-"));
+let databaseUrl = "";
+let database: Database;
+let closeDatabase: () => void;
+let testNumber = 0;
+
+const season = (nameEn: string, startDate: string, endDate: string, status: "UPCOMING" | "ACTIVE" = "ACTIVE") =>
+  createSharedSeason(database, { nameFi: nameEn, nameEn, startDate, endDate, status }, ACTOR);
+const assign = (seasonId: string, productId: string, startDate: string, endDate: string, status: "ACTIVE" | "PAUSED" = "ACTIVE") =>
+  assignProductToSeason(database, seasonId, { productId, startDate, endDate, status }, ACTOR);
+const reload = async (id: string) => (await database.query.seasons.findFirst({ where: eq(seasons.id, id) }))!;
+const reloadAssignment = async (id: string) => (await database.query.harvestSeasons.findFirst({ where: eq(harvestSeasons.id, id) }))!;
+
+async function insertOrder(id: string, productId: string, seasonId: string | null, status: typeof orders.$inferInsert.status, fulfillmentDate = "2027-07-15") {
+  const now = new Date().toISOString();
+  await database.insert(orders).values({
+    id, shopId: SHOP, publicReference: id, idempotencyKey: id, productId, packageId: `package-${productId}`, seasonId,
+    productNameFi: "Marja", productNameEn: "Berry", packageLabelFi: "1 l", packageLabelEn: "1 l",
+    quantity: 1, volumeMl: 1000, itemSubtotalCents: 1000, fulfillmentDate, fulfillmentMethod: "PICKUP",
+    customerName: "Customer", locale: "fi", status, createdAt: now, updatedAt: now,
+  });
+}
+
+beforeEach(async () => {
+  testNumber += 1;
+  databaseUrl = `file:${join(directory, `test-${testNumber}.db`)}`;
+  process.env.TURSO_DATABASE_URL = databaseUrl;
+  process.env.SHOP_ID = SHOP;
+  delete process.env.SHARED_SEASONS_ENFORCED;
+  resetEnvForTests();
+  const connection = createDatabaseConnection(databaseUrl);
+  database = connection.database;
+  closeDatabase = connection.close;
+  await migrate(database, { migrationsFolder: "./drizzle" });
+  for (const shopId of [SHOP, "shop-other"]) {
+    await database.insert(shops).values({
+      id: shopId, slug: shopId, nameFi: "Kauppa", nameEn: "Shop", timezone: "Europe/Helsinki",
+      pickupNameFi: "Nouto", pickupNameEn: "Pickup", pickupAddress: "Tie 1", pickupInstructionsFi: "Ohje", pickupInstructionsEn: "Instructions",
+    });
+  }
+  for (const [id, shopId] of [["blueberry", SHOP], ["raspberry", SHOP], ["foreign-berry", "shop-other"]]) {
+    await database.insert(products).values({ id, shopId, code: id, slug: id, nameFi: id, nameEn: id, availableFrom: "2027-06-01", availableThrough: "2027-09-30" });
+    await database.insert(packages).values({ id: `package-${id}`, shopId, productId: id, labelFi: "1 l", labelEn: "1 l", volumeMl: 1000, priceCents: 1000 });
+  }
+});
+
+afterEach(() => closeDatabase());
+
+afterAll(() => {
+  delete process.env.SHARED_SEASONS_ENFORCED;
+  resetEnvForTests();
+  rmSync(directory, { recursive: true, force: true });
+});
+
+describe("harvest windows inside shared seasons", () => {
+  it("allows adjacent windows and other berries but rejects a shared day, even with a legacy or archived window", async () => {
+    const first = await season("2027-1", "2027-06-01", "2027-08-31");
+    const second = await season("2027-2", "2027-08-01", "2027-09-30");
+    const early = await assign(first.id, "blueberry", "2027-07-01", "2027-08-15");
+
+    await expect(assign(second.id, "blueberry", "2027-08-15", "2027-09-15")).rejects.toMatchObject({ code: "SEASON_WINDOW_CONFLICT", status: 409 });
+    await assign(second.id, "blueberry", "2027-08-16", "2027-09-15");
+    await assign(second.id, "raspberry", "2027-08-01", "2027-09-30");
+    await expect(assign(first.id, "raspberry", "2027-06-01", "2027-08-01")).rejects.toMatchObject({ code: "SEASON_WINDOW_CONFLICT" });
+
+    await archiveHarvestSeason(database, early.id, "blueberry", {}, ACTOR);
+    const legacyOverlap = createHarvestSeason(database, { productId: "blueberry", nameFi: "Vanha", nameEn: "Legacy", startDate: "2027-08-10", endDate: "2027-08-12" }, ACTOR);
+    await expect(legacyOverlap).rejects.toMatchObject({ code: "SEASON_WINDOW_CONFLICT" });
+    expect(await database.select().from(harvestSeasons).where(eq(harvestSeasons.productId, "blueberry"))).toHaveLength(2);
+  });
+
+  it("keeps each window inside its season, once per product, including on a leap day", async () => {
+    const leap = await season("Leap", "2028-02-01", "2028-02-29");
+    await assign(leap.id, "blueberry", "2028-02-20", "2028-02-29");
+
+    await expect(assign(leap.id, "raspberry", "2028-02-20", "2028-03-01")).rejects.toMatchObject({ code: "SEASON_OUTSIDE_PARENT", status: 409 });
+    await expect(assign(leap.id, "blueberry", "2028-02-01", "2028-02-05")).rejects.toMatchObject({ code: "SEASON_ASSIGNMENT_EXISTS", status: 409 });
+    await expect(assign(leap.id, "foreign-berry", "2028-02-01", "2028-02-05")).rejects.toMatchObject({ code: "NOT_FOUND", status: 404 });
+    await expect(assign(leap.id, "raspberry", "2028-02-10", "2028-02-01")).rejects.toMatchObject({ code: "VALIDATION_ERROR", status: 422 });
+  });
+
+  it("rejects shrinking a season around its product windows and accepts extending the season first", async () => {
+    const summer = await season("Summer", "2027-06-01", "2027-08-31");
+    const window = await assign(summer.id, "blueberry", "2027-07-01", "2027-08-31");
+
+    const renamed = await updateSharedSeason(database, summer.id, { nameEn: "Summer 2027", expectedVersion: 1 }, ACTOR);
+    await expect(updateSharedSeason(database, summer.id, { endDate: "2027-08-30", expectedVersion: renamed.version }, ACTOR))
+      .rejects.toMatchObject({ code: "SEASON_WINDOW_CONFLICT", detail: { assignmentIds: [window.id] } });
+    await expect(updateHarvestSeason(database, window.id, "blueberry", { endDate: "2027-09-10" }, ACTOR)).rejects.toMatchObject({ code: "SEASON_OUTSIDE_PARENT" });
+
+    await updateSharedSeason(database, summer.id, { endDate: "2027-09-15", expectedVersion: renamed.version }, ACTOR);
+    await updateHarvestSeason(database, window.id, "blueberry", { endDate: "2027-09-10" }, ACTOR);
+    expect(await reloadAssignment(window.id)).toMatchObject({ endDate: "2027-09-10", version: 2 });
+  });
+
+  it("rejects shrinking a window past an unfinished order but not past a finished one", async () => {
+    const summer = await season("Summer", "2027-06-01", "2027-08-31");
+    const window = await assign(summer.id, "blueberry", "2027-07-01", "2027-08-31");
+    await insertOrder("done", "blueberry", window.id, "PICKED_UP", "2027-07-02");
+    await insertOrder("open", "blueberry", window.id, "CONFIRMED", "2027-08-20");
+
+    await expect(updateHarvestSeason(database, window.id, "blueberry", { endDate: "2027-08-19" }, ACTOR))
+      .rejects.toMatchObject({ code: "PRODUCT_WINDOW_CONFLICT", fieldErrors: { orderId: "open" } });
+    await updateHarvestSeason(database, window.id, "blueberry", { startDate: "2027-07-05" }, ACTOR);
+    expect(await reloadAssignment(window.id)).toMatchObject({ startDate: "2027-07-05", endDate: "2027-08-31" });
+
+    await database.update(orders).set({ status: "DELIVERED" }).where(eq(orders.id, "open"));
+    await database.insert(availability).values({ id: "reserved", shopId: SHOP, productId: "blueberry", seasonId: window.id, businessDate: "2027-08-25", capacityMl: 5000, reservedMl: 1000, updatedAt: new Date().toISOString() });
+    await expect(updateHarvestSeason(database, window.id, "blueberry", { endDate: "2027-08-24" }, ACTOR))
+      .rejects.toMatchObject({ code: "PRODUCT_WINDOW_CONFLICT", fieldErrors: { availabilityId: "reserved" } });
+  });
+
+  it("rejects a stale harvest window version without changing it", async () => {
+    const summer = await season("Summer", "2027-06-01", "2027-08-31");
+    const window = await assign(summer.id, "blueberry", "2027-07-01", "2027-07-31");
+    await updateHarvestSeason(database, window.id, "blueberry", { notes: "First", expectedVersion: 1 }, ACTOR);
+
+    await expect(updateHarvestSeason(database, window.id, "blueberry", { notes: "Lost", expectedVersion: 1 }, ACTOR)).rejects.toMatchObject({ code: "STALE_VERSION", status: 409 });
+    await expect(deleteHarvestSeason(database, window.id, "blueberry", ACTOR, { expectedVersion: 1 })).rejects.toMatchObject({ code: "STALE_VERSION" });
+    expect(await reloadAssignment(window.id)).toMatchObject({ notes: "First", version: 2 });
+  });
+});
+
+describe("season status, archive and delete", () => {
+  it("pauses and resumes the season without changing its products' statuses", async () => {
+    const summer = await season("Summer", "2027-06-01", "2027-08-31");
+    const active = await assign(summer.id, "blueberry", "2027-07-01", "2027-07-31", "ACTIVE");
+    const paused = await assign(summer.id, "raspberry", "2027-07-01", "2027-07-31", "PAUSED");
+
+    const pausedSeason = await setSharedSeasonStatus(database, summer.id, { status: "PAUSED", expectedVersion: 1 }, ACTOR);
+    await setSharedSeasonStatus(database, summer.id, { status: "ACTIVE", expectedVersion: pausedSeason.version }, ACTOR);
+
+    expect(await reload(summer.id)).toMatchObject({ status: "ACTIVE", version: 3 });
+    expect((await reloadAssignment(active.id)).status).toBe("ACTIVE");
+    expect((await reloadAssignment(paused.id)).status).toBe("PAUSED");
+  });
+
+  it("blocks completing and archiving while any product has unfinished orders", async () => {
+    const summer = await season("Summer", "2027-06-01", "2027-08-31");
+    const window = await assign(summer.id, "blueberry", "2027-07-01", "2027-07-31");
+    await insertOrder("open", "blueberry", window.id, "READY");
+
+    await expect(setSharedSeasonStatus(database, summer.id, { status: "COMPLETED", expectedVersion: 1 }, ACTOR)).rejects.toMatchObject({ code: "SEASON_HAS_UNFINISHED_ORDERS" });
+    await expect(updateHarvestSeason(database, window.id, "blueberry", { status: "COMPLETED" }, ACTOR)).rejects.toMatchObject({ code: "SEASON_HAS_UNFINISHED_ORDERS" });
+    await expect(archiveHarvestSeason(database, window.id, "blueberry", {}, ACTOR)).rejects.toMatchObject({ code: "SEASON_HAS_UNFINISHED_ORDERS" });
+    await expect(archiveSharedSeason(database, summer.id, { expectedVersion: 1 }, ACTOR)).rejects.toMatchObject({ code: "SEASON_NOT_COMPLETED" });
+
+    await database.update(orders).set({ status: "PICKED_UP" }).where(eq(orders.id, "open"));
+    const completed = await setSharedSeasonStatus(database, summer.id, { status: "COMPLETED", expectedVersion: 1 }, ACTOR);
+    const archived = await archiveSharedSeason(database, summer.id, { expectedVersion: completed.version }, ACTOR);
+
+    expect(archived.archivedAt).not.toBeNull();
+    expect((await reloadAssignment(window.id)).archivedAt).toBeNull();
+    await expect(updateSharedSeason(database, summer.id, { nameEn: "Renamed", expectedVersion: archived.version }, ACTOR)).rejects.toMatchObject({ code: "SEASON_ARCHIVED" });
+    await expect(assign(summer.id, "raspberry", "2027-07-01", "2027-07-31")).rejects.toMatchObject({ code: "SEASON_ARCHIVED" });
+
+    await archiveHarvestSeason(database, window.id, "blueberry", {}, ACTOR);
+    await expect(updateHarvestSeason(database, window.id, "blueberry", { notes: "Too late" }, ACTOR)).rejects.toMatchObject({ code: "SEASON_ARCHIVED" });
+  });
+
+  it("permanently deletes only unused seasons and windows", async () => {
+    const summer = await season("Summer", "2027-06-01", "2027-08-31");
+    const window = await assign(summer.id, "blueberry", "2027-07-01", "2027-07-31");
+    const reported = await assign(summer.id, "raspberry", "2027-07-01", "2027-07-31");
+    await insertOrder("historical", "raspberry", null, "DELIVERED");
+    await database.update(orders).set({ reportingAssignmentId: reported.id }).where(eq(orders.id, "historical"));
+
+    await expect(deleteSharedSeason(database, summer.id, { expectedVersion: 1 }, ACTOR)).rejects.toMatchObject({ code: "SEASON_IN_USE" });
+    await expect(deleteHarvestSeason(database, reported.id, "raspberry", ACTOR)).rejects.toMatchObject({ code: "SEASON_IN_USE" });
+
+    await deleteHarvestSeason(database, window.id, "blueberry", ACTOR);
+    await database.update(orders).set({ reportingAssignmentId: null }).where(eq(orders.id, "historical"));
+    await deleteHarvestSeason(database, reported.id, "raspberry", ACTOR);
+    await deleteSharedSeason(database, summer.id, { expectedVersion: 1 }, ACTOR);
+    expect(await database.select().from(seasons)).toEqual([]);
+  });
+
+  it("rejects a stale version and rolls back the change when its audit write fails", async () => {
+    const summer = await season("Summer", "2027-06-01", "2027-08-31");
+    await updateSharedSeason(database, summer.id, { nameEn: "Summer 2027", expectedVersion: 1 }, ACTOR);
+    await expect(updateSharedSeason(database, summer.id, { nameEn: "Lost update", expectedVersion: 1 }, ACTOR)).rejects.toMatchObject({ code: "STALE_VERSION", status: 409 });
+
+    const faultClient = createClient({ url: databaseUrl });
+    try {
+      await faultClient.execute(`CREATE TRIGGER fail_season_status_audit BEFORE INSERT ON audit_entries
+        WHEN NEW.action = 'season.status_changed' BEGIN SELECT RAISE(ABORT, 'audit failure'); END`);
+      await expect(setSharedSeasonStatus(database, summer.id, { status: "PAUSED", expectedVersion: 2 }, ACTOR)).rejects.toThrow();
+    } finally {
+      faultClient.close();
+    }
+
+    expect(await reload(summer.id)).toMatchObject({ nameEn: "Summer 2027", status: "ACTIVE", version: 2 });
+    expect((await database.select().from(auditEntries).where(eq(auditEntries.entityId, summer.id))).map((entry) => entry.action))
+      .toEqual(["season.created", "season.updated"]);
+  });
+});
+
+// SQLite serializes write transactions: the loser fails with SQLITE_BUSY when it begins, before any domain
+// check. These assert only the end state; the in-transaction rechecks are tested deterministically below.
+describe("concurrent membership writes", () => {
+  it("never commits two overlapping windows for a product", async () => {
+    const first = await season("2027-1", "2027-06-01", "2027-08-31");
+    const second = await season("2027-2", "2027-06-01", "2027-08-31");
+
+    const results = await Promise.allSettled([
+      assign(first.id, "blueberry", "2027-07-01", "2027-07-31"),
+      assign(second.id, "blueberry", "2027-07-15", "2027-08-15"),
+    ]);
+
+    expect(results.filter((result) => result.status === "fulfilled")).toHaveLength(1);
+    expect(await database.select().from(harvestSeasons).where(eq(harvestSeasons.productId, "blueberry"))).toHaveLength(1);
+  });
+
+  it("never leaves a window in a deleted season when delete races an assignment", async () => {
+    const summer = await season("Summer", "2027-06-01", "2027-08-31");
+
+    await Promise.allSettled([
+      deleteSharedSeason(database, summer.id, { expectedVersion: 1 }, ACTOR),
+      assign(summer.id, "blueberry", "2027-07-01", "2027-07-31"),
+    ]);
+
+    const remainingSeasons = await database.select().from(seasons);
+    const windows = await database.select().from(harvestSeasons);
+    expect(remainingSeasons.length === 1 ? windows.length <= 1 : windows.length === 0).toBe(true);
+    expect(windows.every((window) => remainingSeasons.some((row) => row.id === window.sharedSeasonId))).toBe(true);
+  });
+});
+
+describe("in-transaction rechecks", () => {
+  it("rejects a window for a season deleted after the caller read it", async () => {
+    await expect(createHarvestSeason(database, { productId: "blueberry", sharedSeasonId: "deleted-season", nameFi: "Kesä", nameEn: "Summer", startDate: "2027-07-01", endDate: "2027-07-31" }, ACTOR))
+      .rejects.toMatchObject({ code: "NOT_FOUND", status: 404 });
+  });
+});
+
+describe("rollout switch", () => {
+  it("stops harvest windows from overwriting the product window when enforced", async () => {
+    const summer = await season("Summer", "2027-06-01", "2027-08-31");
+    process.env.SHARED_SEASONS_ENFORCED = "true";
+    resetEnvForTests();
+    await assign(summer.id, "blueberry", "2027-07-01", "2027-07-31");
+    expect(await database.query.products.findFirst({ where: eq(products.id, "blueberry") })).toMatchObject({ availableFrom: "2027-06-01", availableThrough: "2027-09-30" });
+
+    delete process.env.SHARED_SEASONS_ENFORCED;
+    resetEnvForTests();
+    await assign(summer.id, "raspberry", "2027-07-01", "2027-07-31");
+    expect(await database.query.products.findFirst({ where: eq(products.id, "raspberry") })).toMatchObject({ availableFrom: "2027-07-01", availableThrough: "2027-07-31" });
+  });
+});
+
+describe("planned capacity", () => {
+  it("keeps a window with planned capacity from being deleted", async () => {
+    const summer = await season("Summer", "2027-06-01", "2027-08-31");
+    const window = await assign(summer.id, "blueberry", "2027-07-01", "2027-07-31");
+    await database.insert(availability).values({ id: "planned", shopId: SHOP, productId: "blueberry", seasonId: window.id, businessDate: "2027-07-10", capacityMl: 5000, updatedAt: new Date().toISOString() });
+
+    await expect(deleteHarvestSeason(database, window.id, "blueberry", ACTOR)).rejects.toMatchObject({ code: "SEASON_IN_USE", fieldErrors: { availabilityId: "planned" } });
+    expect(await reloadAssignment(window.id)).toBeDefined();
+  });
+});

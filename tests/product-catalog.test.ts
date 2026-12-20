@@ -575,7 +575,7 @@ describe("Product Catalog Reordering & Archiving", () => {
       nameFi: "Kesä",
       nameEn: "Summer",
       startDate: "2099-06-01",
-      endDate: "2099-08-31",
+      endDate: "2099-06-30",
       status: "ACTIVE",
     }, TEST_ACTOR);
     await createHarvestSeason(database, {
@@ -593,7 +593,7 @@ describe("Product Catalog Reordering & Archiving", () => {
 
     expect(await database.query.harvestSeasons.findFirst({ where: eq(harvestSeasons.id, activeSeason.id) })).toBeDefined();
     expect(await database.query.products.findFirst({ where: eq(products.id, created.product.id) }))
-      .toMatchObject({ availableFrom: "2099-06-01", availableThrough: "2099-08-31" });
+      .toMatchObject({ availableFrom: "2099-06-01", availableThrough: "2099-06-30" });
     expect((await database.select().from(auditEntries)).filter((entry) => entry.entityType === "harvest_season").map((entry) => entry.action))
       .toEqual(["harvest_season.created", "harvest_season.created"]);
   });
