@@ -1,4 +1,5 @@
 import type { OrderStatus } from "@/domain/order-transitions";
+import { AdminRequestError, readAdminResponse } from "@/app/admin/shared/admin-response";
 
 export type OrderStatusTransitionCommand = {
   orderId: string;
@@ -10,15 +11,16 @@ export type OrderStatusTransitionCommand = {
 export type OrderNoteCommand = { orderId: string; body: string };
 export type OrderPaymentCommand = { orderId: string; amountCents: number; method: "CASH" | "MOBILEPAY" | "CARD"; reference?: string };
 
-export async function transitionOrder(command: OrderStatusTransitionCommand) {
+/** `announce: false` skips the orders-refreshed event, so a caller moving many orders can send it once. */
+export async function transitionOrder(command: OrderStatusTransitionCommand, { announce = true } = {}) {
   const response = await fetch(`/api/admin/orders/${command.orderId}/status`, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ status: command.status, expectedVersion: command.expectedVersion, reason: command.reason?.trim() || undefined }),
   });
-  const body = await response.json().catch(() => ({})) as { data?: unknown; message?: string };
-  if (!response.ok) throw new Error(body.message ?? "Order transition failed.");
-  window.dispatchEvent(new Event("metsanilo:orders-refreshed"));
+  const body = await readAdminResponse(response);
+  if (!response.ok) throw new AdminRequestError(body.message ?? "Order transition failed.", response.status, body.code, body.correlationId);
+  if (announce) window.dispatchEvent(new Event("metsanilo:orders-refreshed"));
   return body.data;
 }
 

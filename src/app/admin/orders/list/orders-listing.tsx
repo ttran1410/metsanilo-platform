@@ -21,7 +21,7 @@ import type { OrdersSortField } from "./orders-record-list-contract";
 import { OrdersRecordList } from "./orders-record-list";
 import type { AdminOrder } from "../types/admin-order";
 import { useOrderBulkTransitionController } from "../actions/use-order-bulk-transition-controller";
-import { useOrderBulkActionController, type BatchAction, type BatchOutcome, type BulkActionNotice } from "../actions/use-order-bulk-action-controller";
+import { batchActionLabel, useOrderBulkActionController, type BatchAction, type BatchOutcome, type BulkActionNotice } from "../actions/use-order-bulk-action-controller";
 import { readAdminResponse } from "@/app/admin/shared/admin-response";
 
 
@@ -47,7 +47,7 @@ const statusLabel = (value: string) =>
   value === "OUT_FOR_DELIVERY" ? "Out for delivery" : value.replaceAll("_", " ");
 
 function batchOutcomeLabel(action: BatchAction, status: BatchOutcome["status"]) {
-  if (status === "succeeded") return action === "archive" ? "Archived" : action === "unarchive" ? "Restored" : "Deleted";
+  if (status === "succeeded") return batchActionLabel(action);
   if (status === "already_done") return "Already done";
   if (status === "not_processed") return "Not processed";
   return status === "skipped" ? "Skipped" : "Failed";
@@ -178,6 +178,7 @@ export function OrdersListing({
   const [pendingDelete, setPendingDelete] = useState<{ deletable: AdminOrder[]; skippedPaid: AdminOrder[] } | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [archiving, setArchiving] = useState(false);
+  const [transitioning, setTransitioning] = useState(false);
   const [reason, setReason] = useState("");
   const [page, setPage] = useState(1);
   const [limit, setLimit] = useState(20);
@@ -576,7 +577,12 @@ export function OrdersListing({
 
   const allSelected = visibleRows.length > 0 && visibleRows.every((order) => selected.includes(order.id));
 
-  const confirmTransition = useOrderBulkTransitionController({ pending, reason, onClearSelection: () => { setSelected([]); setPending(null); }, onComplete: setNotice, onError: setError, refresh: refreshOrders });
+  function closeTransitionDialog() {
+    setPending(null);
+    setReason("");
+  }
+
+  const confirmTransition = useOrderBulkTransitionController({ pending, reason, onSelectedChange: setSelected, onPendingClear: closeTransitionDialog, onTransitioningChange: setTransitioning, onBatchResult: setNotice, refresh: refreshOrders });
 
   const { confirmDelete: handleConfirmDeleteBatch, archive: handleBatchArchive } = useOrderBulkActionController({ selected, pendingDelete, onSelectedChange: setSelected, onDeletePendingClear: () => setPendingDelete(null), onDeletingChange: setDeleting, onArchivingChange: setArchiving, onBatchResult: (result) => setNotice(result), onError: setError, refresh: refreshOrders });
 
@@ -605,7 +611,7 @@ export function OrdersListing({
               <ul className="mt-2 list-disc space-y-1 pl-5 text-sm">
                 {notice.outcomes.map((outcome, index) => (
                   <li key={`${outcome.id}-${index}`}>
-                    <span className="font-semibold">{orderReferences.get(outcome.id) ?? "Order not in current results"}</span>
+                    <span className="font-semibold">{outcome.reference ?? orderReferences.get(outcome.id) ?? "Order not in current results"}</span>
                     {` — ${batchOutcomeLabel(notice.action, outcome.status)}${outcome.reason ? `: ${outcome.reason}` : ""}`}
                   </li>
                 ))}
@@ -1071,11 +1077,11 @@ export function OrdersListing({
             </label>
 
             <div className="profile-actions justify-end gap-2 mt-2">
-              <button className="btn btn-secondary text-xs" type="button" onClick={() => setPending(null)}>
+              <button className="btn btn-secondary text-xs" type="button" onClick={closeTransitionDialog} disabled={transitioning}>
                 Cancel
               </button>
-              <button className="btn text-xs font-bold" type="button" onClick={() => void confirmTransition()}>
-                Confirm Transition
+              <button className="btn text-xs font-bold" type="button" onClick={() => void confirmTransition()} disabled={transitioning}>
+                {transitioning ? "Moving…" : "Confirm Transition"}
               </button>
             </div>
           </div>

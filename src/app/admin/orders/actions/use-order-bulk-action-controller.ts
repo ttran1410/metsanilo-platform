@@ -4,8 +4,8 @@ import { useCallback, type Dispatch, type SetStateAction } from "react";
 import type { AdminOrder } from "../types/admin-order";
 import { readAdminResponse } from "@/app/admin/shared/admin-response";
 
-export type BatchAction = "archive" | "unarchive" | "delete";
-export type BatchOutcome = { id: string; status: "succeeded" | "already_done" | "skipped" | "failed" | "not_processed"; reason?: string };
+export type BatchAction = "archive" | "unarchive" | "delete" | "transition";
+export type BatchOutcome = { id: string; reference?: string; status: "succeeded" | "already_done" | "skipped" | "failed" | "not_processed"; reason?: string };
 export type BulkActionNotice = { action: BatchAction; summary: string; tone: "success" | "warning" | "error"; outcomes: BatchOutcome[] };
 
 function parseOutcomes(data: unknown): BatchOutcome[] {
@@ -15,11 +15,16 @@ function parseOutcomes(data: unknown): BatchOutcome[] {
   return (data as { outcomes: BatchOutcome[] }).outcomes;
 }
 
-function createBatchNotice(action: BatchAction, outcomes: BatchOutcome[]): BulkActionNotice {
+/** What a batch did to an order that succeeded, such as "Archived" or "Moved". */
+export function batchActionLabel(action: BatchAction) {
+  return { archive: "Archived", unarchive: "Restored", delete: "Deleted", transition: "Moved" }[action];
+}
+
+export function createBatchNotice(action: BatchAction, outcomes: BatchOutcome[]): BulkActionNotice {
   const counts = { succeeded: 0, already_done: 0, skipped: 0, failed: 0, not_processed: 0 };
   for (const outcome of outcomes) counts[outcome.status] += 1;
 
-  const actionLabel = action === "archive" ? "Archived" : action === "unarchive" ? "Restored" : "Deleted";
+  const actionLabel = batchActionLabel(action);
   const summary = [
     counts.succeeded > 0 ? `${actionLabel} ${counts.succeeded}` : "",
     counts.already_done > 0 ? `Already done ${counts.already_done}` : "",

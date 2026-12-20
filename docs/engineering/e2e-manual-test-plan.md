@@ -156,7 +156,7 @@ Dashboard, notifications, reports, audit ◄── all of the above
 | OL-13 | Price override | Staff | Change price without a reason | 422 |
 | OL-14 | Notes | Staff | Add an order note | Note listed; audit `order.note_added` |
 | OL-15 | Delivery exception | Staff | Record "customer unavailable" on a delivery order | Audit entry; status unchanged |
-| OL-16 | Bulk transition | Staff | Select CONFIRMED orders → PICKING | All move (see SI-08 for errors mid-batch) |
+| OL-16 | Bulk transition | Staff | Select CONFIRMED orders → PICKING | All move. If one fails mid-batch, the notice counts moved and failed orders with each reason, and the list shows the moved ones in their new status (#663) |
 | OL-17 | Archive | Admin | Bulk archive one active and one closed order | Closed archived; active skipped |
 | OL-18 | Delete | Admin | Delete an unpaid order; try a paid order | Unpaid deleted and capacity released; paid order refused with `PAYMENT_EXISTS` |
 | OL-19 | Export | Admin | Export selected orders | CSV with headers; formula-like cells prefixed with `'`; City empty for orders without a city |
@@ -306,7 +306,7 @@ These come from reading the source and have not been confirmed in a browser. Eac
 | SI-04 | Staff and content creators cannot save their own profile because the API needs `shop_users.read` | `src/app/api/admin/profile/route.ts` | #524 |
 | SI-05 | Admin and Manager bypass every permission check, so revoking a Manager permission or the Manager default exclusions (`orders.delete`, `audit.export`) has no effect | `src/domain/access.ts`, `src/lib/permissions.ts` | #409 |
 | SI-07 | The order detail Cancel button sends `CANCELLED`, which is illegal from OUT_FOR_DELIVERY | `src/app/admin/orders/[id]/order-detail-view.tsx`, `src/domain/order-transitions.ts` | #522 |
-| SI-08 | Bulk transitions stop at the first error with no partial-success summary | `src/app/admin/orders/list/use-order-bulk-transition-controller.ts` | — |
+| SI-08 | Bulk transitions stop at the first error with no partial-success summary | `src/app/admin/orders/actions/use-order-bulk-transition-controller.ts` | #663 |
 | SI-09 | Staff can set a delivery fee through the pricing endpoint without `delivery.override` | `src/app/api/admin/orders/[id]/pricing/route.ts` | #455 |
 | SI-10 | After a full refund the list shows `PAID` while the detail shows `REFUNDED`; the admin UI has no refund action | `src/domain/orders.ts` | #523 |
 | SI-11 | The admin reviews visibility badge always reads "visible" | `src/app/admin/reviews/reviews-workspace.tsx` | #392 |
