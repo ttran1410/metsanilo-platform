@@ -79,6 +79,15 @@ describe("season query loading", () => {
     });
   });
 
+  it("keeps capacity metrics when order metrics are withheld from the viewer", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(jsonResponse({ data: { ...summary, orderCount: null, orderedVolumeMl: null } })));
+
+    await expect(fetchSeasonSummary("product-1", "season-1")).resolves.toMatchObject({
+      ok: true,
+      data: { ...summary, orderCount: null, orderedVolumeMl: null },
+    });
+  });
+
   it("rejects a summary response without metric fields", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(jsonResponse({ data: { season: { id: "season-1" } } })));
 

@@ -7,7 +7,7 @@ code:
 last_verified: 2026-12-20
 ---
 
-> **Status: in progress.** Tracked by [GitHub epic #476](https://github.com/ttran1410/metsanilo-platform/issues/476) (issues #476–#489). This is a proposed plan, written 2026-12-16. #477 (schema) and #478 (domain lifecycle rules) exist in code; no route or screen uses shared seasons yet.
+> **Status: in progress.** Tracked by [GitHub epic #476](https://github.com/ttran1410/metsanilo-platform/issues/476) (issues #476–#489). This is a proposed plan, written 2026-12-16. #477 (schema), #478 (domain lifecycle rules) and #479 (admin APIs) exist in code; no screen uses shared seasons yet.
 
 # Shared seasons and product harvest assignments
 

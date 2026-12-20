@@ -1,7 +1,9 @@
 import { z } from "zod";
 import { executeAdminRoute, parseJson } from "../../../../module";
+import { hasUserPermission } from "@/domain/access";
 import { DomainError } from "@/domain/errors";
 import { deleteAdminSeason, extendAdminSeason, getAdminSeasonSummary, updateAdminSeason } from "@/domain/admin-season-actions";
+import { expectedVersionFromQuery, expectedVersionSchema, seasonDateSchema, seasonStatusSchema } from "../../../../seasons/schema";
 
 export const runtime = "nodejs";
 
@@ -13,7 +15,8 @@ export async function GET(
     permission: "catalog.product.read",
     parse: async () => context.params,
     run: async ({ id, seasonId }, { database, context: execContext }) => {
-      const summary = await getAdminSeasonSummary(database, { actor: execContext.actor, shop: { id: execContext.shop.shopId } }, seasonId);
+      const includeOrderMetrics = await hasUserPermission(database, execContext.actor, "orders.read");
+      const summary = await getAdminSeasonSummary(database, { actor: execContext.actor, shop: { id: execContext.shop.shopId } }, seasonId, { includeOrderMetrics });
       if (summary.season.productId !== id) throw new DomainError("NOT_FOUND", "Harvest season not found", 404);
       return summary;
     },
@@ -24,12 +27,13 @@ const updateSeasonSchema = z.object({
   action: z.enum(["update", "extend"]).optional().default("update"),
   nameFi: z.string().min(2).max(120).optional(),
   nameEn: z.string().min(2).max(120).optional(),
-  startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
-  endDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
-  status: z.enum(["UPCOMING", "ACTIVE", "PAUSED", "COMPLETED"]).optional(),
+  startDate: seasonDateSchema.optional(),
+  endDate: seasonDateSchema.optional(),
+  status: seasonStatusSchema.optional(),
   additionalDays: z.number().min(1).max(90).optional(),
   targetVolumeMl: z.number().int().positive().optional().nullable(),
   notes: z.string().max(2000).optional().nullable(),
+  expectedVersion: expectedVersionSchema.optional(),
 });
 
 export async function PATCH(
@@ -55,6 +59,7 @@ export async function PATCH(
             status: input.status,
             targetVolumeMl: input.targetVolumeMl,
             notes: input.notes,
+            expectedVersion: input.expectedVersion,
           });
     },
   });
@@ -66,9 +71,13 @@ export async function DELETE(
 ) {
   return executeAdminRoute(request, {
     permission: "catalog.product.write",
-    parse: async () => context.params,
-    run: async ({ id, seasonId }, { database, context: { actor, shop } }) => {
-      await deleteAdminSeason(database, { actor, shop: { id: shop.shopId } }, seasonId, id);
+    // expectedVersion is optional here until the product tracker sends it (#485).
+    parse: async (incoming) => ({
+      ...(await context.params),
+      expectedVersion: new URL(incoming.url).searchParams.has("expectedVersion") ? expectedVersionFromQuery(incoming) : undefined,
+    }),
+    run: async ({ id, seasonId, expectedVersion }, { database, context: { actor, shop } }) => {
+      await deleteAdminSeason(database, { actor, shop: { id: shop.shopId } }, seasonId, id, { expectedVersion });
       return { deleted: true };
     },
   });

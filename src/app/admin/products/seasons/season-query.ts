@@ -10,8 +10,9 @@ export type SeasonSummary = {
   plannedVolumeMl: number;
   reservedVolumeMl: number;
   remainingVolumeMl: number;
-  orderCount: number;
-  orderedVolumeMl: number;
+  /** Null when the viewer may not read orders. */
+  orderCount: number | null;
+  orderedVolumeMl: number | null;
 };
 
 export type SeasonListQueryResult = AdminQueryResult<SeasonItem[]>;
@@ -22,9 +23,8 @@ const summaryMetricKeys = [
   "plannedVolumeMl",
   "reservedVolumeMl",
   "remainingVolumeMl",
-  "orderCount",
-  "orderedVolumeMl",
 ] as const;
+const orderMetricKeys = ["orderCount", "orderedVolumeMl"] as const;
 
 export function readSeasonListData(data: unknown): SeasonItem[] | null {
   return Array.isArray(data) ? (data as SeasonItem[]) : null;
@@ -34,13 +34,14 @@ export function readSeasonSummaryData(data: unknown): SeasonSummary | null {
   if (!data || typeof data !== "object") return null;
   const record = data as Record<string, unknown>;
   if (!summaryMetricKeys.every((key) => typeof record[key] === "number")) return null;
+  if (!orderMetricKeys.every((key) => typeof record[key] === "number" || record[key] === null)) return null;
   return {
     availabilityDays: record.availabilityDays as number,
     plannedVolumeMl: record.plannedVolumeMl as number,
     reservedVolumeMl: record.reservedVolumeMl as number,
     remainingVolumeMl: record.remainingVolumeMl as number,
-    orderCount: record.orderCount as number,
-    orderedVolumeMl: record.orderedVolumeMl as number,
+    orderCount: record.orderCount as number | null,
+    orderedVolumeMl: record.orderedVolumeMl as number | null,
   };
 }
 
