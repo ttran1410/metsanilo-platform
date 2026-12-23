@@ -102,6 +102,45 @@ export function classifyPlanningAssignment(assignment: AssignmentWindow, parent:
   return null;
 }
 
+/** A planning date's blocker: no or several covering windows, or a window staff may not plan on. */
+export type PlanDateBlock = PlanningBlock | "NO_ASSIGNMENT" | "AMBIGUOUS_ASSIGNMENT";
+
+const PLAN_BLOCK_MESSAGES: Record<PlanDateBlock, string> = {
+  NO_ASSIGNMENT: "No harvest window covers this date",
+  AMBIGUOUS_ASSIGNMENT: "More than one harvest window covers this date",
+  MISSING_PARENT: "This harvest window is not part of a season",
+  ARCHIVED: "This harvest window or its season is archived",
+  COMPLETED: "This harvest window or its season is completed",
+  OUTSIDE_WINDOW: "This date is outside the harvest window",
+};
+
+export function planningBlockedError(businessDate: string, reason: PlanDateBlock) {
+  return new DomainError("PLANNING_BLOCKED", `${PLAN_BLOCK_MESSAGES[reason]} (${businessDate})`, 409, undefined, { date: businessDate, reason });
+}
+
+export type EffectiveAssignmentStatus = AssignmentWindow["status"] | "ARCHIVED" | "NO_SEASON";
+
+/** The status a window behaves with: archived or parentless first, else the less open of the window and its season. */
+export function effectiveAssignmentStatus(assignment: Pick<AssignmentWindow, "status" | "archivedAt">, parent: ParentSeason | undefined): EffectiveAssignmentStatus {
+  if (assignment.archivedAt || parent?.archivedAt) return "ARCHIVED";
+  if (!parent) return "NO_SEASON";
+  for (const status of ["COMPLETED", "PAUSED", "UPCOMING"] as const) {
+    if (assignment.status === status || parent.status === status) return status;
+  }
+  return "ACTIVE";
+}
+
+/** Staff edits on an existing daily row of a window follow the planning rule (#482): completed or archived windows are read-only. */
+export async function requirePlanningAssignment(database: AvailabilityDatabase, input: { shopId: string; productId: string; assignmentId: string; businessDate: string }) {
+  const assignment = await database.query.harvestSeasons.findFirst({ where: and(eq(harvestSeasons.id, input.assignmentId), eq(harvestSeasons.productId, input.productId), eq(harvestSeasons.shopId, input.shopId)) });
+  if (!assignment) throw planningBlockedError(input.businessDate, "NO_ASSIGNMENT");
+  const parent = assignment.sharedSeasonId
+    ? await database.query.seasons.findFirst({ where: and(eq(seasons.id, assignment.sharedSeasonId), eq(seasons.shopId, input.shopId)) })
+    : undefined;
+  const block = classifyPlanningAssignment(assignment, parent, [input.businessDate]);
+  if (block) throw planningBlockedError(input.businessDate, block);
+}
+
 const SALE_BLOCK_MESSAGES: Record<SaleBlock, string> = {
   NO_ASSIGNMENT: "No harvest is planned for this date",
   AMBIGUOUS_ASSIGNMENT: "More than one harvest season matches the selected date",

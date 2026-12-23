@@ -89,6 +89,7 @@ export function createAvailabilityFilterHandlers({
   setTablePage,
   setProductFilter,
   setSeasonFilter,
+  setSharedSeasonFilter,
   fetchWorkspaceForDates,
 }: {
   currentStartDate: string;
@@ -97,11 +98,13 @@ export function createAvailabilityFilterHandlers({
   setTablePage: (page: number) => void;
   setProductFilter: (productId: string) => void;
   setSeasonFilter: (seasonId: string) => void;
+  setSharedSeasonFilter: (sharedSeasonId: string) => void;
   fetchWorkspaceForDates: (
     start: string,
     days?: number,
     requestedProductId?: string,
     requestedSeasonId?: string,
+    options?: { sharedSeasonId?: string },
   ) => Promise<void> | void;
 }) {
   return {
@@ -124,6 +127,12 @@ export function createAvailabilityFilterHandlers({
       setSeasonFilter(nextFilter.seasonId);
       void fetchWorkspaceForDates(currentStartDate, undefined, nextFilter.productId, nextFilter.seasonId);
     },
+    /** A shared season spans every product, so it survives product changes (#482). */
+    handleSharedSeasonFilterChange(sharedSeasonId: string) {
+      setTablePage(1);
+      setSharedSeasonFilter(sharedSeasonId);
+      void fetchWorkspaceForDates(currentStartDate, undefined, productFilter, seasonFilter, { sharedSeasonId });
+    },
   };
 }
 
@@ -132,6 +141,7 @@ export async function loadAvailabilityWorkspace({
   days,
   productId,
   seasonId,
+  sharedSeasonId = "ALL",
   forceFresh = false,
   showLoading = true,
   isCurrentRequest,
@@ -143,6 +153,7 @@ export async function loadAvailabilityWorkspace({
   days: number;
   productId: string;
   seasonId: string;
+  sharedSeasonId?: string;
   forceFresh?: boolean;
   showLoading?: boolean;
   isCurrentRequest: () => boolean;
@@ -157,6 +168,7 @@ export async function loadAvailabilityWorkspace({
       days: days.toString(),
       productId,
       ...(seasonId !== "ALL" ? { seasonId } : {}),
+      ...(sharedSeasonId !== "ALL" ? { sharedSeasonId } : {}),
     });
     const result = await fetchAvailabilityQuery(`/api/admin/availability?${query}`, forceFresh);
     if (!isCurrentRequest()) return;
@@ -191,6 +203,7 @@ export function useAvailabilityQueryController({
   currentStartDate,
   productFilter,
   seasonFilter,
+  sharedSeasonFilter = "ALL",
   onError,
 }: {
   initialWorkspace: AvailabilityQuery;
@@ -199,6 +212,7 @@ export function useAvailabilityQueryController({
   currentStartDate: string;
   productFilter: string;
   seasonFilter: string;
+  sharedSeasonFilter?: string;
   onError: (message: string) => void;
 }) {
   const [workspace, setWorkspace] = useState(initialWorkspace);
@@ -206,13 +220,14 @@ export function useAvailabilityQueryController({
   const requestIdRef = useRef(0);
   const initialLoadStartedRef = useRef(false);
 
-  const fetchWorkspaceForDates = useCallback(async (start: string, days = daysForView(viewMode, start), requestedProductId = productFilter, requestedSeasonId = seasonFilter, options: { forceFresh?: boolean; showLoading?: boolean } = {}) => {
+  const fetchWorkspaceForDates = useCallback(async (start: string, days = daysForView(viewMode, start), requestedProductId = productFilter, requestedSeasonId = seasonFilter, options: { forceFresh?: boolean; showLoading?: boolean; sharedSeasonId?: string } = {}) => {
     const requestId = ++requestIdRef.current;
     await loadAvailabilityWorkspace({
       start,
       days,
       productId: requestedProductId,
       seasonId: requestedSeasonId,
+      sharedSeasonId: options.sharedSeasonId ?? sharedSeasonFilter,
       forceFresh: options.forceFresh,
       showLoading: options.showLoading,
       isCurrentRequest: () => requestId === requestIdRef.current,
@@ -220,7 +235,7 @@ export function useAvailabilityQueryController({
       onSuccess: setWorkspace,
       onError,
     });
-  }, [onError, productFilter, seasonFilter, viewMode]);
+  }, [onError, productFilter, seasonFilter, sharedSeasonFilter, viewMode]);
 
   const refreshWorkspaceForDates = useCallback((
     start: string,

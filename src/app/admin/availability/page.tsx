@@ -33,7 +33,7 @@ export default async function AvailabilityPage({ searchParams }: { searchParams:
   return (
     <AdminRouteFrame>
       <Suspense fallback={<main className="shell py-10"><p className="card">Loading availability...</p></main>}>
-        <AvailabilityModule initialWorkspace={{ startDate, endDate: startDate, dates: [], rows: [], products: [], ordersByDate: {}, canReadOrders: false, queues: { picking: [], pickup: [], delivery: [] }, today: shopToday }} loadInitialFromApi canManage={canWrite} canSoldOut={canSoldOut} canCutoffOverride={canCutoffOverride} />
+        <AvailabilityModule initialWorkspace={{ startDate, endDate: startDate, dates: [], rows: [], products: [], sharedSeasons: [], sharedSeasonsEnforced: env().SHARED_SEASONS_ENFORCED, ordersByDate: {}, canReadOrders: false, queues: { picking: [], pickup: [], delivery: [] }, today: shopToday }} loadInitialFromApi canManage={canWrite} canSoldOut={canSoldOut} canCutoffOverride={canCutoffOverride} />
       </Suspense>
     </AdminRouteFrame>
   );

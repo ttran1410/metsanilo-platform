@@ -4,13 +4,13 @@ import { parseAvailabilityUrlState, serializeAvailabilityUrlState } from "@/app/
 describe("Availability URL state", () => {
   it("parses view, product, season and start date", () => {
     expect(parseAvailabilityUrlState(new URLSearchParams("view=month&productId=p-1&seasonId=s-1&startDate=2026-08-28"))).toEqual({
-      viewMode: "MONTH", productFilter: "p-1", seasonFilter: "s-1", startDate: "2026-08-28",
+      viewMode: "MONTH", productFilter: "p-1", seasonFilter: "s-1", sharedSeasonFilter: "ALL", startDate: "2026-08-28",
     });
   });
 
   it("falls back to the weekly all-items view", () => {
     expect(parseAvailabilityUrlState(new URLSearchParams("view=calendar"))).toEqual({
-      viewMode: "WEEK", productFilter: "ALL", seasonFilter: "ALL", startDate: "",
+      viewMode: "WEEK", productFilter: "ALL", seasonFilter: "ALL", sharedSeasonFilter: "ALL", startDate: "",
     });
   });
 
@@ -19,6 +19,13 @@ describe("Availability URL state", () => {
     for (const startDate of ["2026-02-29", "2026-02-31", "2026-13-01"]) {
       expect(parseAvailabilityUrlState(new URLSearchParams(`startDate=${startDate}`)).startDate).toBe("");
     }
+  });
+
+  it("round-trips a shared season filter and drops it at ALL (#482)", () => {
+    expect(parseAvailabilityUrlState(new URLSearchParams("sharedSeasonId=summer")).sharedSeasonFilter).toBe("summer");
+    const state = { viewMode: "WEEK" as const, productFilter: "ALL", seasonFilter: "ALL", startDate: "" };
+    expect(serializeAvailabilityUrlState(new URLSearchParams(), { ...state, sharedSeasonFilter: "summer" }).get("sharedSeasonId")).toBe("summer");
+    expect(serializeAvailabilityUrlState(new URLSearchParams("sharedSeasonId=summer"), { ...state, sharedSeasonFilter: "ALL" }).has("sharedSeasonId")).toBe(false);
   });
 
   it("preserves unrelated params and removes all-item defaults", () => {

@@ -1,15 +1,22 @@
 import { randomUUID } from "node:crypto";
-import { and, asc, eq, gte, isNull, lte, or, sql } from "drizzle-orm";
+import { and, asc, eq, gte, inArray, isNull, lte, or, sql } from "drizzle-orm";
 import type { Database } from "@/db/client";
-import { auditEntries, availability, harvestSeasons, mediaAttachments, mediaAssets, orders, packages, products, shops } from "@/db/schema";
+import { auditEntries, availability, harvestSeasons, mediaAttachments, mediaAssets, orders, packages, products, seasons, shops } from "@/db/schema";
 import { DomainError } from "./errors";
 import { env } from "@/lib/env";
 import { todayInTimezone } from "@/lib/format";
 import { isSupportedCalendarDate, isSupportedCalendarDateRange } from "@/lib/calendar-date";
 import {
+  classifyPlanningAssignment,
+  effectiveAssignmentStatus,
+  matchAssignmentsForDate,
+  planningBlockedError,
+  requirePlanningAssignment,
   resolveSeasonForAvailability,
   resolveSeasonForAvailabilityFromRows,
   selectAvailabilityRowForSeason,
+  type EffectiveAssignmentStatus,
+  type PlanDateBlock,
 } from "./availability-resolver";
 import { AVAILABILITY_PLAN_LIMITS } from "./availability-plan-limits";
 import { getDaysInMonth, getStartOfMonth, getStartOfWeek } from "./availability-calendar";
@@ -22,7 +29,118 @@ type AvailabilityPlanExpectation = {
   date: string;
   availabilityId: string | null;
   version: number | null;
+  /** Reviewed harvest window and its season's version; required once shared seasons are enforced (#482). */
+  assignmentId?: string | null;
+  assignmentVersion?: number | null;
+  seasonVersion?: number | null;
 };
+type AvailabilityDatabase = Database | Parameters<Parameters<Database["transaction"]>[0]>[0];
+
+type PlanAssignment = {
+  id: string;
+  version: number;
+  nameFi: string;
+  startDate: string;
+  endDate: string;
+  effectiveStatus: EffectiveAssignmentStatus;
+  seasonNameFi: string | null;
+  seasonVersion: number | null;
+};
+
+/** Where one plan date writes: the daily row's season_id, or no row at all, and why the date cannot be planned. */
+type PlanTarget = {
+  date: string;
+  rowSeasonId: string | null | undefined;
+  assignment: PlanAssignment | null;
+  block: PlanDateBlock | null;
+};
+
+/**
+ * Resolves each plan date to the row it writes. Before the shared-seasons cutover this is the legacy product
+ * window and date-matched season. After it, every date needs the product's own harvest window (the one named by
+ * `seasonId`, the one in `sharedSeasonId`, or the single window covering the date), never a sibling's or a legacy row.
+ */
+async function resolvePlanTargets(
+  database: AvailabilityDatabase,
+  input: { productId: string; seasonId?: string; sharedSeasonId?: string },
+  product: { availableFrom: string; availableThrough: string },
+  dates: string[],
+): Promise<PlanTarget[]> {
+  const { SHOP_ID, SHARED_SEASONS_ENFORCED } = env();
+  if (!SHARED_SEASONS_ENFORCED) {
+    if (input.sharedSeasonId) throw new DomainError("VALIDATION_ERROR", "Planning by shared season starts at the shared-seasons cutover", 422);
+    if (input.seasonId) {
+      const season = await database.query.harvestSeasons.findFirst({ where: and(eq(harvestSeasons.id, input.seasonId), eq(harvestSeasons.productId, input.productId), eq(harvestSeasons.shopId, SHOP_ID)) });
+      if (!season) throw new DomainError("NOT_FOUND", "Harvest season not found for product", 404);
+    }
+    if (dates.some((date) => date < product.availableFrom || date > product.availableThrough)) {
+      throw new DomainError("OUTSIDE_PRODUCT_WINDOW", "A planning date is outside the product window", 409);
+    }
+    const targets: PlanTarget[] = [];
+    for (const date of dates) {
+      const season = await resolveSeasonForAvailability(database, { shopId: SHOP_ID, productId: input.productId, businessDate: date, seasonId: input.seasonId });
+      targets.push({ date, rowSeasonId: season?.id ?? null, assignment: null, block: null });
+    }
+    return targets;
+  }
+
+  const windows = await database.select().from(harvestSeasons).where(and(eq(harvestSeasons.shopId, SHOP_ID), eq(harvestSeasons.productId, input.productId)));
+  const parentIds = [...new Set([input.sharedSeasonId, ...windows.map((window) => window.sharedSeasonId)].filter((id): id is string => Boolean(id)))];
+  const parentRows = parentIds.length
+    ? await database.select().from(seasons).where(and(eq(seasons.shopId, SHOP_ID), inArray(seasons.id, parentIds)))
+    : [];
+  const parents = new Map(parentRows.map((parent) => [parent.id, parent]));
+  if (input.sharedSeasonId && !parents.has(input.sharedSeasonId)) throw new DomainError("NOT_FOUND", "Season not found", 404);
+
+  // A named window must be this product's own: a sibling product's window ID is never accepted (#482).
+  let scoped: typeof windows | null = null;
+  if (input.seasonId) {
+    const named = windows.find((window) => window.id === input.seasonId);
+    if (!named) throw new DomainError("NOT_FOUND", "Harvest season not found for product", 404);
+    if (input.sharedSeasonId && named.sharedSeasonId !== input.sharedSeasonId) {
+      throw new DomainError("SEASON_MISMATCH", "The harvest window is not part of the selected season", 409);
+    }
+    scoped = [named];
+  } else if (input.sharedSeasonId) {
+    scoped = windows.filter((window) => window.sharedSeasonId === input.sharedSeasonId);
+  }
+
+  const describe = (window: (typeof windows)[number]): PlanAssignment => {
+    const parent = window.sharedSeasonId ? parents.get(window.sharedSeasonId) : undefined;
+    return {
+      id: window.id,
+      version: window.version,
+      nameFi: window.nameFi,
+      startDate: window.startDate,
+      endDate: window.endDate,
+      effectiveStatus: effectiveAssignmentStatus(window, parent),
+      seasonNameFi: parent?.nameFi ?? null,
+      seasonVersion: parent?.version ?? null,
+    };
+  };
+
+  return dates.map((date) => {
+    const candidates = scoped ?? matchAssignmentsForDate(windows, { productId: input.productId, businessDate: date });
+    if (candidates.length === 0) return { date, rowSeasonId: undefined, assignment: null, block: "NO_ASSIGNMENT" as const };
+    if (candidates.length > 1) return { date, rowSeasonId: undefined, assignment: null, block: "AMBIGUOUS_ASSIGNMENT" as const };
+    const window = candidates[0];
+    const parent = window.sharedSeasonId ? parents.get(window.sharedSeasonId) : undefined;
+    return { date, rowSeasonId: window.id, assignment: describe(window), block: classifyPlanningAssignment(window, parent, [date]) };
+  });
+}
+
+async function findPlanRow(database: AvailabilityDatabase, productId: string, target: PlanTarget) {
+  if (target.rowSeasonId === undefined) return undefined;
+  const { SHOP_ID } = env();
+  return database.query.availability.findFirst({
+    where: and(
+      eq(availability.shopId, SHOP_ID),
+      eq(availability.productId, productId),
+      target.rowSeasonId ? eq(availability.seasonId, target.rowSeasonId) : isNull(availability.seasonId),
+      eq(availability.businessDate, target.date),
+    ),
+  });
+}
 
 export async function findAvailabilityDuplicateGroups(database: Database) {
   const { SHOP_ID } = env();
@@ -215,6 +333,8 @@ export async function getAvailabilityWorkspace(
     days?: number;
     productId?: string;
     seasonId?: string;
+    /** A shared season: shows each product's own harvest window in it (#482). */
+    sharedSeasonId?: string;
     /** Without `orders.read`, orders show as counts and litres only: no reference, customer, phone, or price (#604 C3). */
     canReadOrders?: boolean;
   }
@@ -231,10 +351,10 @@ export async function getAvailabilityWorkspace(
     throw new DomainError("VALIDATION_ERROR", "Availability date range is invalid", 422);
   }
 
-  const { SHOP_ID } = env();
+  const { SHOP_ID, SHARED_SEASONS_ENFORCED } = env();
   const shop = await database.query.shops.findFirst({ where: eq(shops.id, SHOP_ID) });
   const today = todayInTimezone(shop?.timezone ?? env().SHOP_TIMEZONE);
-  if (!shop) return { startDate: today, endDate: today, dates: [], rows: [], products: [], ordersByDate: {}, queues: { picking: [], pickup: [], delivery: [] }, today };
+  if (!shop) return { startDate: today, endDate: today, dates: [], rows: [], products: [], sharedSeasons: [], sharedSeasonsEnforced: SHARED_SEASONS_ENFORCED, ordersByDate: {}, queues: { picking: [], pickup: [], delivery: [] }, today };
   const start = startDate ?? today;
   if (!isSupportedCalendarDateRange(start, days)) {
     throw new DomainError("VALIDATION_ERROR", "Availability date range is invalid", 422);
@@ -247,19 +367,27 @@ export async function getAvailabilityWorkspace(
   }
   const endDate = dates[dates.length - 1];
 
-  const [productRows, packageRows, seasonRows, availabilityRows, orderRows] = await Promise.all([
+  const [productRows, packageRows, seasonRows, sharedSeasonRows, availabilityRows, orderRows] = await Promise.all([
     database.select().from(products).where(eq(products.shopId, SHOP_ID)),
     database.select().from(packages).where(eq(packages.shopId, SHOP_ID)),
     database.select().from(harvestSeasons).where(eq(harvestSeasons.shopId, SHOP_ID)),
+    database.select().from(seasons).where(eq(seasons.shopId, SHOP_ID)).orderBy(asc(seasons.startDate)),
     database.select().from(availability).where(and(eq(availability.shopId, SHOP_ID), gte(availability.businessDate, start), lte(availability.businessDate, endDate), options?.seasonId ? eq(availability.seasonId, options.seasonId) : undefined)),
     database.select().from(orders).where(and(eq(orders.shopId, SHOP_ID), gte(orders.fulfillmentDate, start), lte(orders.fulfillmentDate, endDate), options?.seasonId ? eq(orders.seasonId, options.seasonId) : undefined)),
   ]);
+  const sharedSeasonById = new Map(sharedSeasonRows.map((season) => [season.id, season]));
+  // A shared season resolves to each product's own window in it; rows and orders of other windows drop out.
+  const inSharedSeason = options?.sharedSeasonId
+    ? new Set(seasonRows.filter((season) => season.sharedSeasonId === options.sharedSeasonId).map((season) => season.id))
+    : null;
+  const inScope = (seasonId: string | null) => !inSharedSeason || (seasonId !== null && inSharedSeason.has(seasonId));
 
   const packageByProduct = new Map<string, typeof packageRows>();
   for (const item of packageRows) packageByProduct.set(item.productId, [...(packageByProduct.get(item.productId) ?? []), item]);
   const productById = new Map(productRows.map((item) => [item.id, item]));
 
   const rows = availabilityRows
+    .filter((item) => inScope(item.seasonId))
     .map((item) => {
       const productPackages = (packageByProduct.get(item.productId) ?? []).filter((pkg) => pkg.active).sort((a, b) => b.volumeMl - a.volumeMl);
       const largestPackageMl = productPackages[0]?.volumeMl ?? 0;
@@ -316,7 +444,8 @@ export async function getAvailabilityWorkspace(
     };
   }
 
-  for (const order of orderRows) {
+  const scopedOrderRows = orderRows.filter((order) => inScope(order.seasonId));
+  for (const order of scopedOrderRows) {
     const entry = ordersByDate[order.fulfillmentDate];
     if (entry && (!options?.productId || options.productId === "ALL" || order.productId === options.productId)) {
       if (order.fulfillmentMethod === "PICKUP") {
@@ -368,14 +497,18 @@ export async function getAvailabilityWorkspace(
         availableThrough: product.availableThrough,
         showOnHomepage: product.showOnHomepage,
         showOnReserve: product.showOnReserve,
-        seasons: seasonRows.filter((season) => season.productId === product.id),
+        seasons: seasonRows
+          .filter((season) => season.productId === product.id)
+          .map((season) => ({ ...season, effectiveStatus: effectiveAssignmentStatus(season, season.sharedSeasonId ? sharedSeasonById.get(season.sharedSeasonId) : undefined) })),
       })),
+    sharedSeasons: sharedSeasonRows.map((season) => ({ id: season.id, nameFi: season.nameFi, nameEn: season.nameEn, startDate: season.startDate, endDate: season.endDate, status: season.status, archivedAt: season.archivedAt })),
+    sharedSeasonsEnforced: SHARED_SEASONS_ENFORCED,
     ordersByDate,
     canReadOrders,
     queues: {
-      picking: orderRows.filter((order) => order.status === "CONFIRMED" || order.status === "PICKING").map(queueOrder),
-      pickup: orderRows.filter((order) => order.status === "READY" && order.fulfillmentMethod === "PICKUP").map(queueOrder),
-      delivery: orderRows.filter((order) => (order.status === "READY" || order.status === "OUT_FOR_DELIVERY") && order.fulfillmentMethod === "DELIVERY").map(queueOrder),
+      picking: scopedOrderRows.filter((order) => order.status === "CONFIRMED" || order.status === "PICKING").map(queueOrder),
+      pickup: scopedOrderRows.filter((order) => order.status === "READY" && order.fulfillmentMethod === "PICKUP").map(queueOrder),
+      delivery: scopedOrderRows.filter((order) => (order.status === "READY" || order.status === "OUT_FOR_DELIVERY") && order.fulfillmentMethod === "DELIVERY").map(queueOrder),
     },
   };
 }
@@ -420,7 +553,11 @@ export async function updateAvailability(
     if (current.availability.businessDate < todayInTimezone(current.shop.timezone)) {
       throw new DomainError("HISTORICAL_DATE", "Historical availability cannot be edited", 409);
     }
-    if (
+    // After the cutover a window's own row follows its window (completed or archived ones are read-only);
+    // legacy rows with no window keep the product-window check so staff can still close or trim them.
+    if (env().SHARED_SEASONS_ENFORCED && current.availability.seasonId) {
+      await requirePlanningAssignment(tx, { shopId: SHOP_ID, productId: current.availability.productId, assignmentId: current.availability.seasonId, businessDate: current.availability.businessDate });
+    } else if (
       current.availability.businessDate < current.product.availableFrom ||
       current.availability.businessDate > current.product.availableThrough
     ) {
@@ -526,6 +663,7 @@ export async function previewAvailabilityPlan(
   input: {
     productId: string;
     seasonId?: string;
+    sharedSeasonId?: string;
     frequency: PlanFrequency;
     startDate: string;
     endDate: string;
@@ -544,42 +682,35 @@ export async function previewAvailabilityPlan(
     database.query.shops.findFirst({ where: eq(shops.id, SHOP_ID) }),
   ]);
   if (!product || !shop) throw new DomainError("NOT_FOUND", "Product not found", 404);
-  if (input.seasonId) {
-    const season = await database.query.harvestSeasons.findFirst({ where: and(eq(harvestSeasons.id, input.seasonId), eq(harvestSeasons.productId, input.productId), eq(harvestSeasons.shopId, SHOP_ID)) });
-    if (!season) throw new DomainError("NOT_FOUND", "Harvest season not found for product", 404);
-  }
   const today = todayInTimezone(shop.timezone);
   if (dates.some((date) => date < today)) throw new DomainError("HISTORICAL_DATE", "Historical availability cannot be edited", 409);
-  if (dates.some((date) => date < product.availableFrom || date > product.availableThrough)) {
-    throw new DomainError("OUTSIDE_PRODUCT_WINDOW", "A planning date is outside the product window", 409);
-  }
+  const targets = await resolvePlanTargets(database, input, product, dates);
   const entries = [];
-  for (const businessDate of dates) {
-    const season = await resolveSeasonForAvailability(database, { shopId: SHOP_ID, productId: input.productId, businessDate, seasonId: input.seasonId });
-    const current = await database.query.availability.findFirst({
-      where: and(
-        eq(availability.shopId, SHOP_ID),
-        eq(availability.productId, input.productId),
-        season ? eq(availability.seasonId, season.id) : isNull(availability.seasonId),
-        eq(availability.businessDate, businessDate),
-      ),
-    });
+  const assignments = new Map<string, PlanAssignment>();
+  for (const target of targets) {
+    const current = await findPlanRow(database, input.productId, target);
+    if (target.assignment) assignments.set(target.assignment.id, target.assignment);
     entries.push({
-      date: businessDate,
+      date: target.date,
       operation: current ? "OVERWRITE" as const : "CREATE" as const,
       availabilityId: current?.id ?? null,
       currentCapacityMl: current?.capacityMl ?? null,
       reservedMl: current?.reservedMl ?? 0,
       nextCapacityMl: input.capacityMl,
       version: current?.version ?? null,
-      canApply: input.manualSoldOut === false
+      assignmentId: target.assignment?.id ?? null,
+      assignmentVersion: target.assignment?.version ?? null,
+      seasonVersion: target.assignment?.seasonVersion ?? null,
+      block: target.block,
+      canApply: !target.block && (input.manualSoldOut === false
         ? input.capacityMl > (current?.reservedMl ?? 0)
-        : !current || input.capacityMl >= current.reservedMl,
+        : !current || input.capacityMl >= current.reservedMl),
     });
   }
   return {
     productId: product.id,
     productName: product.nameFi,
+    assignments: [...assignments.values()],
     entries,
     summary: {
       creates: entries.filter((entry) => entry.operation === "CREATE").length,
@@ -592,6 +723,7 @@ export async function previewAvailabilityPlan(
 export type AvailabilityPlanInput = {
   productId: string;
   seasonId?: string;
+  sharedSeasonId?: string;
   frequency: PlanFrequency;
   startDate: string;
   endDate: string;
@@ -649,15 +781,9 @@ async function planAvailabilityInTransaction(tx: AvailabilityTransaction, prepar
   const product = await tx.query.products.findFirst({ where: and(eq(products.id, input.productId), eq(products.shopId, SHOP_ID)) });
   const shop = await tx.query.shops.findFirst({ where: eq(shops.id, SHOP_ID) });
   if (!product || !shop) throw new DomainError("NOT_FOUND", "Product not found", 404);
-  if (input.seasonId) {
-    const season = await tx.query.harvestSeasons.findFirst({ where: and(eq(harvestSeasons.id, input.seasonId), eq(harvestSeasons.productId, input.productId), eq(harvestSeasons.shopId, SHOP_ID)) });
-    if (!season) throw new DomainError("NOT_FOUND", "Harvest season not found for product", 404);
-  }
   const today = todayInTimezone(shop.timezone);
   if (dates.some((date) => date < today)) throw new DomainError("HISTORICAL_DATE", "Historical availability cannot be edited", 409);
-  if (dates.some((date) => date < product.availableFrom || date > product.availableThrough)) {
-    throw new DomainError("OUTSIDE_PRODUCT_WINDOW", "A planning date is outside the product window", 409);
-  }
+  const targets = await resolvePlanTargets(tx, input, product, dates);
   const now = new Date().toISOString();
   const touched: string[] = [];
   const reviewedRows: Array<{
@@ -665,20 +791,29 @@ async function planAvailabilityInTransaction(tx: AvailabilityTransaction, prepar
     seasonId: string | null;
     current: typeof availability.$inferSelect | undefined;
   }> = [];
-  for (const businessDate of dates) {
-    const season = await resolveSeasonForAvailability(tx, { shopId: SHOP_ID, productId: input.productId, businessDate, seasonId: input.seasonId });
-    const current = await tx.query.availability.findFirst({ where: and(eq(availability.shopId, SHOP_ID), eq(availability.productId, input.productId), season ? eq(availability.seasonId, season.id) : isNull(availability.seasonId), eq(availability.businessDate, businessDate)) });
+  for (const target of targets) {
+    const businessDate = target.date;
+    const current = await findPlanRow(tx, input.productId, target);
     const expected = expectedRows.get(businessDate)!;
     if ((current?.id ?? null) !== expected.availabilityId || (current?.version ?? null) !== expected.version) {
       throw new DomainError("STALE_VERSION", `Availability changed for ${businessDate}`, 409);
     }
+    // The reviewed window and season must be unchanged too: a move, date change, pause or archive since preview fails the whole batch.
+    if (env().SHARED_SEASONS_ENFORCED && (
+      (expected.assignmentId ?? null) !== (target.assignment?.id ?? null)
+      || (expected.assignmentVersion ?? null) !== (target.assignment?.version ?? null)
+      || (expected.seasonVersion ?? null) !== (target.assignment?.seasonVersion ?? null)
+    )) {
+      throw new DomainError("STALE_VERSION", `Harvest window changed for ${businessDate}`, 409);
+    }
+    if (target.block) throw planningBlockedError(businessDate, target.block);
     if (current && input.capacityMl < current.reservedMl) {
       throw new DomainError("BELOW_RESERVED", `Capacity for ${businessDate} cannot be below reserved volume`, 409);
     }
     if (input.manualSoldOut === false && input.capacityMl <= (current?.reservedMl ?? 0)) {
       throw new DomainError("BELOW_RESERVED", `Increase capacity before reopening ${businessDate}`, 409);
     }
-    reviewedRows.push({ businessDate, seasonId: season?.id ?? null, current });
+    reviewedRows.push({ businessDate, seasonId: target.rowSeasonId ?? null, current });
   }
 
   for (const { businessDate, seasonId, current } of reviewedRows) {

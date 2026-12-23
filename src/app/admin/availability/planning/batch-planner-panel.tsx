@@ -3,15 +3,28 @@
 import { useMemo, useRef, useState, type FormEvent } from "react";
 import { CalendarCheck, Check, X } from "lucide-react";
 import { AVAILABILITY_PLAN_LIMITS } from "@/domain/availability-plan-limits";
+import type { EffectiveAssignmentStatus, PlanDateBlock } from "@/domain/availability-resolver";
 import { buildBatchPlanDates } from "./batch-plan-dates";
 import { getAvailabilityPlanBatchLimitError, getScopedAvailabilityPlanSeasonId, loadAvailabilityPlanPreviews, submitAvailabilityPlanBatch } from "./batch-plan-request";
 
 type PlanPreview = {
   productId: string;
   productName: string;
-  entries: Array<{ date: string; operation: "CREATE" | "OVERWRITE"; availabilityId: string | null; currentCapacityMl: number | null; reservedMl: number; nextCapacityMl: number; version: number | null; canApply: boolean }>;
+  assignments?: Array<{ id: string; nameFi: string; startDate: string; endDate: string; effectiveStatus: EffectiveAssignmentStatus; seasonNameFi: string | null }>;
+  entries: Array<{ date: string; operation: "CREATE" | "OVERWRITE"; availabilityId: string | null; currentCapacityMl: number | null; reservedMl: number; nextCapacityMl: number; version: number | null; assignmentId?: string | null; assignmentVersion?: number | null; seasonVersion?: number | null; block?: PlanDateBlock | null; canApply: boolean }>;
   summary: { creates: number; overwrites: number; blocked: number };
 };
+
+const blockLabels: Record<PlanDateBlock, string> = {
+  NO_ASSIGNMENT: "No harvest window",
+  AMBIGUOUS_ASSIGNMENT: "Overlapping harvest windows",
+  MISSING_PARENT: "Window has no season",
+  ARCHIVED: "Archived",
+  COMPLETED: "Completed",
+  OUTSIDE_WINDOW: "Outside harvest window",
+};
+
+const statusLabels: Record<EffectiveAssignmentStatus, string> = { ACTIVE: "Active", UPCOMING: "Upcoming", PAUSED: "Paused", COMPLETED: "Completed", ARCHIVED: "Archived", NO_SEASON: "No season" };
 
 function formatShortDate(dateStr: string) {
   const d = new Date(`${dateStr}T12:00:00Z`);
@@ -27,6 +40,7 @@ export function BatchPlannerPanel({
   initialProductId,
   seasonId,
   seasonProductId,
+  sharedSeasonId,
   onClose,
   onApplied,
   onRefreshAvailability,
@@ -38,6 +52,8 @@ export function BatchPlannerPanel({
   initialProductId?: string;
   seasonId?: string;
   seasonProductId?: string;
+  /** After the shared-seasons cutover: the server resolves it to each product's own window (#482). */
+  sharedSeasonId?: string;
   onClose: () => void;
   onApplied: (summary: { dates: number; products: number }) => void;
   onRefreshAvailability: () => void;
@@ -123,12 +139,14 @@ export function BatchPlannerPanel({
               dates: targetDates,
               capacityMl: Math.round(capacityLitres * 1000),
               ...(scopedSeasonId ? { seasonId: scopedSeasonId } : {}),
+              ...(sharedSeasonId ? { sharedSeasonId } : {}),
             };
           },
         });
         if (!previews) return;
         setPreview(previews);
-        if (previews.some((item) => item.summary.blocked > 0)) setError("Some dates are blocked because the planned capacity is below volume already reserved.");
+        if (previews.some((item) => item.entries.some((entry) => entry.block))) setError("Some dates cannot be planned because of their harvest window. Change the dates or the season and preview again.");
+        else if (previews.some((item) => item.summary.blocked > 0)) setError("Some dates are blocked because the planned capacity is below volume already reserved.");
         return;
       }
 
@@ -142,7 +160,9 @@ export function BatchPlannerPanel({
           dates: targetDates,
           capacityMl: Math.round(capacityLitres * 1000),
           ...(scopedSeasonId ? { seasonId: scopedSeasonId } : {}),
-          expectedRows: preview.find((item) => item.productId === prodId)?.entries.map(({ date, availabilityId, version }) => ({ date, availabilityId, version })) ?? [],
+          ...(sharedSeasonId ? { sharedSeasonId } : {}),
+          // The reviewed window and season versions travel with each row, so a change since preview rolls back the batch.
+          expectedRows: preview.find((item) => item.productId === prodId)?.entries.map(({ date, availabilityId, version, assignmentId, assignmentVersion, seasonVersion }) => ({ date, availabilityId, version, assignmentId, assignmentVersion, seasonVersion })) ?? [],
         };
       });
       const result = await submitAvailabilityPlanBatch(plans);
@@ -303,7 +323,7 @@ export function BatchPlannerPanel({
           </div>
         </div>
 
-        {preview && <section className="availability-plan-preview" aria-label="Batch plan preview"><header><div><span className="eyebrow">Review before applying</span><h4>{preview.reduce((sum, item) => sum + item.summary.creates, 0)} new · {preview.reduce((sum, item) => sum + item.summary.overwrites, 0)} overwritten</h4></div><CalendarCheck aria-hidden="true" /></header><div>{preview.flatMap((item) => item.entries.map((entry) => <article className={entry.canApply ? "" : "is-blocked"} key={`${item.productId}-${entry.date}`}><div><strong>{item.productName}</strong><span>{entry.date} · {entry.operation === "CREATE" ? "New date" : `Overwrite version ${entry.version}`}</span></div><div><span>{entry.currentCapacityMl === null ? "No capacity" : `${entry.currentCapacityMl / 1000} L`} → <strong>{entry.nextCapacityMl / 1000} L</strong></span><small>{entry.reservedMl / 1000} L reserved</small></div></article>))}</div></section>}
+        {preview && <section className="availability-plan-preview" aria-label="Batch plan preview"><header><div><span className="eyebrow">Review before applying</span><h4>{preview.reduce((sum, item) => sum + item.summary.creates, 0)} new · {preview.reduce((sum, item) => sum + item.summary.overwrites, 0)} overwritten</h4></div><CalendarCheck aria-hidden="true" /></header>{preview.some((item) => item.assignments?.length) && <ul className="availability-plan-windows" aria-label="Harvest windows">{preview.flatMap((item) => (item.assignments ?? []).map((window) => <li key={window.id}><strong>{item.productName}</strong> <span>{window.seasonNameFi ?? window.nameFi} · {window.startDate} – {window.endDate} · {statusLabels[window.effectiveStatus]}</span></li>))}</ul>}<div>{preview.flatMap((item) => item.entries.map((entry) => <article className={entry.canApply ? "" : "is-blocked"} key={`${item.productId}-${entry.date}`}><div><strong>{item.productName}</strong><span>{entry.date} · {entry.block ? blockLabels[entry.block] : entry.operation === "CREATE" ? "New date" : `Overwrite version ${entry.version}`}</span></div><div><span>{entry.currentCapacityMl === null ? "No capacity" : `${entry.currentCapacityMl / 1000} L`} → <strong>{entry.nextCapacityMl / 1000} L</strong></span><small>{entry.reservedMl / 1000} L reserved</small></div></article>))}</div></section>}
 
         <div className="flex items-center justify-end gap-3 pt-1">
           <button type="button" className="btn btn-secondary text-xs font-semibold" onClick={onClose} disabled={loading}>

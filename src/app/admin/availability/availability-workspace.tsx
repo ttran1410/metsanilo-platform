@@ -81,7 +81,13 @@ export function AvailabilityWorkspace({
   const initialUrlState = parseAvailabilityUrlState(searchParams);
   const [viewMode, setViewMode] = useState<ViewMode>(initialUrlState.viewMode);
   const [productFilter, setProductFilter] = useState(initialUrlState.productFilter);
-  const [seasonFilter, setSeasonFilter] = useState(initialUrlState.seasonFilter);
+  const [sharedSeasonFilterState, setSharedSeasonFilter] = useState(initialUrlState.sharedSeasonFilter);
+  const [seasonFilterState, setSeasonFilter] = useState(initialUrlState.seasonFilter);
+  // After the cutover the season filter is shop-wide: one shared season, resolved to each product's own window (#482).
+  // Only the filter of the current mode applies, so a hidden one left in the URL never filters silently.
+  const sharedSeasonsEnforced = initialWorkspace.sharedSeasonsEnforced;
+  const seasonFilter = sharedSeasonsEnforced ? "ALL" : seasonFilterState;
+  const sharedSeasonFilter = sharedSeasonsEnforced ? sharedSeasonFilterState : "ALL";
 
   // The server anchors and snaps every view's start date (see page.tsx).
   // Adopt its answer instead of recomputing from the browser clock.
@@ -96,18 +102,18 @@ export function AvailabilityWorkspace({
 
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
-  const { workspace, workspaceLoading, fetchWorkspaceForDates, refreshWorkspaceForDates } = useAvailabilityQueryController({ initialWorkspace, loadInitialFromApi, viewMode, currentStartDate, productFilter, seasonFilter, onError: setError });
+  const { workspace, workspaceLoading, fetchWorkspaceForDates, refreshWorkspaceForDates } = useAvailabilityQueryController({ initialWorkspace, loadInitialFromApi, viewMode, currentStartDate, productFilter, seasonFilter, sharedSeasonFilter, onError: setError });
   const [adjustingAvailabilityId, setAdjustingAvailabilityId] = useState<string | null>(null);
   const updateCutoff = useCutoffActionController({ onError: setError, onSuccess: (value) => { setMessage(value === "OPEN" ? "Same-day cutoff override enabled for this date." : "Same-day cutoff override cleared."); void refreshWorkspaceForDates(currentStartDate); } });
   const updateFreeze = useFreezeActionController({ onError: setError, onSuccess: (locked, reason) => { setFreezingRow(null); setMessage(locked ? `Date ${freezingRow?.availability.businessDate ?? ""} frozen (${reason}).` : "Date reopened."); void refreshWorkspaceForDates(currentStartDate); } });
   const saveAvailabilityAction = useSaveAvailabilityActionController({ onError: setError, onSuccess: () => { setEditing(null); setMessage("Availability saved."); void refreshWorkspaceForDates(currentStartDate); } });
 
   useEffect(() => {
-    const next = serializeAvailabilityUrlState(searchParams, { viewMode, productFilter, seasonFilter, startDate: currentStartDate });
+    const next = serializeAvailabilityUrlState(searchParams, { viewMode, productFilter, seasonFilter, sharedSeasonFilter, startDate: currentStartDate });
     const applicationParams = new URLSearchParams(searchParams.toString());
     applicationParams.delete("_rsc");
     if (next.toString() !== applicationParams.toString()) router.replace(`?${next.toString()}`, { scroll: false });
-  }, [currentStartDate, productFilter, router, searchParams, seasonFilter, viewMode]);
+  }, [currentStartDate, productFilter, router, searchParams, seasonFilter, sharedSeasonFilter, viewMode]);
 
   const today = workspace.today;
   const selectedProduct = workspace.products.find((product) => product.id === productFilter);
@@ -138,13 +144,14 @@ export function AvailabilityWorkspace({
   const [tablePage, setTablePage] = useState(1);
   const [tableLimit, setTableLimit] = useState(20);
 
-  const { handleProductFilterChange, handleSeasonFilterChange } = createAvailabilityFilterHandlers({
+  const { handleProductFilterChange, handleSeasonFilterChange, handleSharedSeasonFilterChange } = createAvailabilityFilterHandlers({
     currentStartDate,
     productFilter,
     seasonFilter,
     setTablePage,
     setProductFilter,
     setSeasonFilter,
+    setSharedSeasonFilter,
     fetchWorkspaceForDates,
   });
 
@@ -179,16 +186,20 @@ export function AvailabilityWorkspace({
       const isPast = date < today;
       const isUnplanned = dayRows.length === 0;
 
-      // Check product harvest window if filtered
+      // Check product harvest window if filtered: after the cutover, its own unarchived windows (in the selected season).
       const selectedProduct = workspace.products.find((p) => p.id === productFilter);
-      const isOffSeason = selectedProduct
-        ? (selectedProduct.availableFrom && date < selectedProduct.availableFrom) ||
-          (selectedProduct.availableThrough && date > selectedProduct.availableThrough)
-        : false;
+      const isOffSeason = !selectedProduct
+        ? false
+        : workspace.sharedSeasonsEnforced
+          ? !selectedProduct.seasons.some((season) => !season.archivedAt
+            && (sharedSeasonFilter === "ALL" || season.sharedSeasonId === sharedSeasonFilter)
+            && season.startDate <= date && date <= season.endDate)
+          : (selectedProduct.availableFrom && date < selectedProduct.availableFrom) ||
+            (selectedProduct.availableThrough && date > selectedProduct.availableThrough);
 
       return { date, dayRows, capacity, reserved, utilization, soldOut, mixedAvailability, freezeReason, isPast, isUnplanned, isOffSeason };
     });
-  }, [workspace.dates, rows, today, productFilter, workspace.products]);
+  }, [workspace.dates, rows, today, productFilter, workspace.products, workspace.sharedSeasonsEnforced, sharedSeasonFilter]);
 
   // Overall Capacity Summary
   const windowCapacityTotalMl = useMemo(() => dateCards.reduce((sum, d) => sum + d.capacity, 0), [dateCards]);
@@ -331,8 +342,9 @@ export function AvailabilityWorkspace({
           products={workspace.products}
           capacityDefaults={batchCapacityDefaults}
           initialProductId={productFilter !== "ALL" ? productFilter : undefined}
-          seasonId={productFilter !== "ALL" && seasonFilter !== "ALL" ? seasonFilter : undefined}
-          seasonProductId={productFilter !== "ALL" && seasonFilter !== "ALL" ? productFilter : undefined}
+          seasonId={!sharedSeasonsEnforced && productFilter !== "ALL" && seasonFilter !== "ALL" ? seasonFilter : undefined}
+          seasonProductId={!sharedSeasonsEnforced && productFilter !== "ALL" && seasonFilter !== "ALL" ? productFilter : undefined}
+          sharedSeasonId={sharedSeasonsEnforced && sharedSeasonFilter !== "ALL" ? sharedSeasonFilter : undefined}
           onClose={() => setBatchPanelOpen(false)}
           onApplied={({ dates, products }) => {
             setBatchPanelOpen(false);
@@ -372,7 +384,19 @@ export function AvailabilityWorkspace({
 
           <label className="availability-filter-field"><span className="availability-product-label">Product {canManage && <span className="availability-product-hint" data-tooltip="Quick adjustments apply to one product. Select a product to add or remove 5 L." aria-label="Quick adjustments apply to one product. Select a product to add or remove 5 litres." role="img" tabIndex={0}><Info aria-hidden="true" /></span>}<LoaderCircle className={`availability-loading-icon ${workspaceLoading ? "is-visible" : ""}`} aria-label={workspaceLoading ? "Refreshing availability" : undefined} /></span><select value={productFilter} onChange={(event) => handleProductFilterChange(event.target.value)}><option value="ALL">All products</option>{workspace.products.map((product) => <option value={product.id} key={product.id}>{product.nameFi}</option>)}</select></label>
 
-          {productFilter !== "ALL" && selectedSeasons.length > 0 && (
+          {sharedSeasonsEnforced && workspace.sharedSeasons.length > 0 && (
+            <label className="availability-filter-field">
+              <span>Season</span>
+              <select value={sharedSeasonFilter} onChange={(event) => handleSharedSeasonFilterChange(event.target.value)}>
+                <option value="ALL">All seasons</option>
+                {workspace.sharedSeasons.map((season) => (
+                  <option key={season.id} value={season.id}>{season.nameFi}{season.archivedAt ? " (archived)" : ""}</option>
+                ))}
+              </select>
+            </label>
+          )}
+
+          {!sharedSeasonsEnforced && productFilter !== "ALL" && selectedSeasons.length > 0 && (
             <label className="availability-filter-field">
               <span>Season</span>
               <select

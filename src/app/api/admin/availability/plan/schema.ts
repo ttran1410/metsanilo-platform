@@ -8,11 +8,15 @@ const availabilityPlanExpectationSchema = z.object({
   date: calendarDateSchema,
   availabilityId: z.string().min(1).nullable(),
   version: z.number().int().positive().nullable(),
+  assignmentId: z.string().min(1).nullable().optional(),
+  assignmentVersion: z.number().int().positive().nullable().optional(),
+  seasonVersion: z.number().int().positive().nullable().optional(),
 });
 
 const availabilityPlanFields = {
   productId: z.string().min(1),
   seasonId: z.string().min(1).optional(),
+  sharedSeasonId: z.string().min(1).optional(),
   frequency: z.enum(["DAY", "WEEK", "MONTH", "CUSTOM"]),
   startDate: calendarDateSchema,
   endDate: calendarDateSchema,
