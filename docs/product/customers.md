@@ -10,7 +10,7 @@ code:
   - scripts/customer-retention.ts
   - src/app/api/admin/customers
   - src/app/admin/customers
-last_verified: 2026-12-19
+last_verified: 2026-12-23
 ---
 
 # Customers
@@ -29,6 +29,7 @@ A customer profile is the deduplicated record of a buyer, separate from the cont
 | Contact confirmation, renew, retention hold, retention review | `/contact-confirmation`, `/renew`, `/retention-hold`, `/customers/retention-review` | `customers.retention.manage` |
 
 - A profile includes the customer's orders with totals but no payment state. Its review list needs `reviews.read`; New Order, order, and review links show only with `orders.create`, `orders.read`, `reviews.read`.
+- The profile's `timelineBySeason` (#487) groups its orders by shared season, latest start date first, orders newest first. An order counts towards its reviewed season link, else the harvest season it was sold from ([orders](orders.md)); with neither, or when that harvest season has no shared season, it is in the last group, Unassigned (`sharedSeasonId: null`), shown with its year only. Each group has `orderCount` (every status) and `fulfilledMl` (`PICKED_UP` and `DELIVERED` only). Like the profile's orders and metrics, it covers the customer's 100 most recently created orders.
 - Outside the Orders module, customer name and contact are nulled for users without `orders.read` (dashboard items, availability workspace).
 
 ## Identity matching (`src/domain/customer-identity.ts`)

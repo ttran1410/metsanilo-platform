@@ -141,7 +141,7 @@ Pickup path: `NEW → CONFIRMED → PICKING → READY → PICKED_UP`. Delivery p
 
 ## Season links (`src/domain/season-reconciliation.ts`, #486)
 
-A reviewed season link (`orders.reportingAssignmentId`) says which harvest season an order counts towards in reports. Without one, the order counts towards the harvest season it was sold from (`seasonId`). A link never changes `seasonId`, capacity, payments, prices, or status, so a later cancellation still releases the original reservation. No report reads links yet (#487, #488).
+A reviewed season link (`orders.reportingAssignmentId`) says which harvest season an order counts towards in reports. Without one, the order counts towards the harvest season it was sold from (`seasonId`). A link never changes `seasonId`, capacity, payments, prices, or status, so a later cancellation still releases the original reservation. The customer timeline reads links ([customers](customers.md), #487); reports do not yet (#488).
 
 - Staff with `orders.season_link` review orders at `/admin/seasons/reconciliation`. `GET /api/admin/seasons/reconciliation/preview?group=&page=` returns one group, 25 orders a page, with counts for all groups. It contains no customer details.
 

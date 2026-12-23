@@ -3,10 +3,12 @@ import { resolveCustomerIdentity, lookupCustomerIdentity, updateCustomerIdentity
 import { randomUUID } from "node:crypto";
 import { and, desc, eq, like, ne, or, sql } from "drizzle-orm";
 import type { Database } from "@/db/client";
-import { auditEntries, customerIdentityKeys, customers, orderCustomerIdentityReviews, orders, reviews } from "@/db/schema";
+import { auditEntries, customerIdentityKeys, customers, harvestSeasons, orderCustomerIdentityReviews, orders, reviews, seasons } from "@/db/schema";
 import { env } from "@/lib/env";
 import { DomainError } from "./errors";
 import { normalizeEmail, normalizeMobile } from "./order-input";
+import { FULFILLED_STATUSES } from "./reports";
+import { reportingHarvestId } from "./season-reconciliation";
 
 export async function searchCustomers(database: Database, query: string) {
   const value = query.trim();
@@ -282,6 +284,36 @@ export async function listCustomers(
   };
 }
 
+type TimelineSeason = Pick<typeof seasons.$inferSelect, "id" | "nameFi" | "nameEn" | "startDate" | "endDate" | "archivedAt">;
+
+const compareText = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+
+/** One group per shared season, latest first, and last the orders without one (`sharedSeasonId: null`). Orders are newest first. */
+function groupOrdersBySeason<T extends { id: string; status: string; fulfillmentDate: string; createdAt: string; volumeMl: number }>(rows: Array<{ order: T; season: TimelineSeason | null }>) {
+  const groups = new Map<string | null, { season: TimelineSeason | null; members: T[] }>();
+  for (const { order, season } of rows) {
+    const key = season?.id ?? null;
+    const group = groups.get(key) ?? { season, members: [] };
+    group.members.push(order);
+    groups.set(key, group);
+  }
+  return [...groups.values()]
+    .sort((a, b) => (a.season && b.season
+      ? compareText(b.season.startDate, a.season.startDate) || compareText(a.season.id, b.season.id)
+      : Number(!a.season) - Number(!b.season)))
+    .map(({ season, members }) => ({
+      sharedSeasonId: season?.id ?? null,
+      nameFi: season?.nameFi ?? null,
+      nameEn: season?.nameEn ?? null,
+      startDate: season?.startDate ?? null,
+      endDate: season?.endDate ?? null,
+      archivedAt: season?.archivedAt ?? null,
+      orderCount: members.length,
+      fulfilledMl: members.reduce((sum, order) => ((FULFILLED_STATUSES as readonly string[]).includes(order.status) ? sum + order.volumeMl : sum), 0),
+      orders: members.sort((a, b) => compareText(b.fulfillmentDate, a.fulfillmentDate) || compareText(b.createdAt, a.createdAt) || compareText(a.id, b.id)),
+    }));
+}
+
 export async function getCustomerProfile(database: Database, customerId: string) {
   const { SHOP_ID } = env();
   const customer = await database.query.customers.findFirst({
@@ -289,28 +321,34 @@ export async function getCustomerProfile(database: Database, customerId: string)
   });
   if (!customer) return null;
 
-  const customerOrders = await database
+  const orderRows = await database
     .select({
-      id: orders.id,
-      publicReference: orders.publicReference,
-      productId: orders.productId,
-      productNameFi: orders.productNameFi,
-      packageLabelFi: orders.packageLabelFi,
-      status: orders.status,
-      fulfillmentDate: orders.fulfillmentDate,
-      fulfillmentMethod: orders.fulfillmentMethod,
-      streetAddress: orders.streetAddress,
-      postalCode: orders.postalCode,
-      city: orders.city,
-      volumeMl: orders.volumeMl,
-      finalTotalCents: orders.finalTotalCents,
-      itemSubtotalCents: orders.itemSubtotalCents,
-      createdAt: orders.createdAt,
+      order: {
+        id: orders.id,
+        publicReference: orders.publicReference,
+        productId: orders.productId,
+        productNameFi: orders.productNameFi,
+        packageLabelFi: orders.packageLabelFi,
+        status: orders.status,
+        fulfillmentDate: orders.fulfillmentDate,
+        fulfillmentMethod: orders.fulfillmentMethod,
+        streetAddress: orders.streetAddress,
+        postalCode: orders.postalCode,
+        city: orders.city,
+        volumeMl: orders.volumeMl,
+        finalTotalCents: orders.finalTotalCents,
+        itemSubtotalCents: orders.itemSubtotalCents,
+        createdAt: orders.createdAt,
+      },
+      season: { id: seasons.id, nameFi: seasons.nameFi, nameEn: seasons.nameEn, startDate: seasons.startDate, endDate: seasons.endDate, archivedAt: seasons.archivedAt },
     })
     .from(orders)
+    .leftJoin(harvestSeasons, and(eq(harvestSeasons.id, reportingHarvestId), eq(harvestSeasons.shopId, orders.shopId)))
+    .leftJoin(seasons, and(eq(seasons.id, harvestSeasons.sharedSeasonId), eq(seasons.shopId, orders.shopId)))
     .where(and(eq(orders.shopId, SHOP_ID), eq(orders.customerId, customerId)))
     .orderBy(desc(orders.createdAt))
     .limit(100);
+  const customerOrders = orderRows.map((row) => row.order);
 
   // Find potential identity conflicts / duplicate records matching phone, email, or facebookProfile
   const hasMobile = Boolean(customer.mobile && customer.mobile.trim());
@@ -402,14 +440,7 @@ export async function getCustomerProfile(database: Database, customerId: string)
   const totalFinished = completed.length + noShows.length;
   const reliabilityRatePercent = totalFinished > 0 ? Math.round((completed.length / totalFinished) * 100) : 100;
 
-  // Group orders by Harvest Season Year (e.g. Summer 2026, Summer 2025)
-  const timelineByYear: Record<string, typeof customerOrders> = {};
-  for (const order of customerOrders) {
-    const year = order.fulfillmentDate ? order.fulfillmentDate.slice(0, 4) : order.createdAt.slice(0, 4);
-    const seasonLabel = `Summer ${year}`;
-    if (!timelineByYear[seasonLabel]) timelineByYear[seasonLabel] = [];
-    timelineByYear[seasonLabel].push(order);
-  }
+  const timelineBySeason = groupOrdersBySeason(orderRows);
 
   const customerReviews = await database
     .select({
@@ -443,7 +474,7 @@ export async function getCustomerProfile(database: Database, customerId: string)
     customer,
     orders: customerOrders,
     reviews: customerReviews,
-    timelineByYear,
+    timelineBySeason,
     audit,
     metrics: {
       lifetimeLitres,
