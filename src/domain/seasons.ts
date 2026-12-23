@@ -64,13 +64,18 @@ export async function getHarvestSeasonSummary(database: Database, seasonId: stri
   };
 }
 
+/**
+ * The harvest that sets a product's sale dates before the cutover: an ACTIVE one, else one covering today, else the
+ * nearest upcoming one (never a later year's copy, #692), else the most recent one. Archived harvests never do.
+ */
 export async function getActiveHarvestSeason(database: SeasonDatabase, productId: string) {
   const seasons = (await listHarvestSeasons(database, productId)).filter((season) => !season.archivedAt);
   const today = todayDateStr();
 
   // Find explicit ACTIVE season or date-matched season
   const active = seasons.find((s) => s.status === "ACTIVE") ?? seasons.find((s) => s.startDate <= today && today <= s.endDate);
-  return active ?? seasons[0] ?? null;
+  // Newest first, so the last upcoming one starts soonest.
+  return active ?? seasons.filter((s) => s.startDate > today).at(-1) ?? seasons[0] ?? null;
 }
 
 export async function getHarvestSeasonForDate(database: SeasonDatabase, productId: string, date: string) {
@@ -217,8 +222,11 @@ export async function createHarvestSeason(database: Database, input: HarvestSeas
   return database.transaction((tx) => insertHarvestSeason(tx, input, actorEmail));
 }
 
-/** Inserts one harvest window with every create rule, inside the caller's transaction. */
-export async function insertHarvestSeason(tx: SeasonTransaction, input: HarvestSeasonCreateInput, actorEmail?: string) {
+/**
+ * Inserts one harvest window with every create rule, inside the caller's transaction. `keepSaleDates` leaves the
+ * product's legacy window alone, for copies that must not affect current sales (#692).
+ */
+export async function insertHarvestSeason(tx: SeasonTransaction, input: HarvestSeasonCreateInput, actorEmail?: string, options: { keepSaleDates?: boolean } = {}) {
   const { SHOP_ID, SHARED_SEASONS_ENFORCED } = env();
   assertValidWindow(input.startDate, input.endDate);
   // After cutover every new harvest window belongs to a shared season (#479).
@@ -264,7 +272,7 @@ export async function insertHarvestSeason(tx: SeasonTransaction, input: HarvestS
   }
   await assertAssignmentWindow(tx, newSeason);
   await tx.insert(harvestSeasons).values(newSeason);
-  await syncLegacyWindowUnlessEnforced(tx, input.productId);
+  if (!options.keepSaleDates) await syncLegacyWindowUnlessEnforced(tx, input.productId);
   await writeSeasonAudit(tx, actorEmail, "harvest_season.created", "harvest_season", id, newSeason, now);
   return newSeason;
 }

@@ -303,6 +303,28 @@ describe("season clone", () => {
     expect(await database.select({ id: availability.id }).from(availability)).toEqual([{ id: "planned" }]);
   });
 
+  it("keeps the product's sale dates before the cutover, also when a harvest is edited afterwards (#692)", async () => {
+    const { body: { data: summer } } = await createSummer();
+    const { body: { data: window } } = await assign(summer.id, "blueberry", "2027-07-01", "2027-07-20");
+    await database.insert(availability).values({ id: "open-day", shopId: SHOP, productId: "blueberry", seasonId: window.id, businessDate: "2027-07-05", capacityMl: 5000, updatedAt: "2027-01-01" });
+    // Sale dates staff set by hand, wider than the harvest.
+    await database.update(products).set({ availableFrom: "2027-06-20", availableThrough: "2027-07-31" }).where(eq(products.id, "blueberry"));
+    const sale = async () => ({
+      product: (await database.select({ from: products.availableFrom, through: products.availableThrough }).from(products).where(eq(products.id, "blueberry")))[0],
+      day: (await database.select({ acceptsOrders: availability.acceptsOrders, version: availability.version }).from(availability))[0],
+    });
+    const before = await sale();
+
+    const clone = await json(await createSeason(call(adminCookie, base, "POST", { action: "clone", sourceSeasonId: summer.id, nameFi: "Kesä 2028", nameEn: "Summer 2028", startDate: "2028-06-01", endDate: "2028-08-31" })));
+    expect(clone.status).toBe(201);
+    expect(await sale()).toEqual(before);
+
+    // An ordinary edit re-syncs to the nearest upcoming harvest, not to the copy.
+    const edited = await json(await commandMember(call(adminCookie, `${base}/${summer.id}/products/blueberry`, "PATCH", { action: "update", expectedVersion: 1, notes: "Edited" }), params({ id: summer.id, productId: "blueberry" })));
+    expect(edited.status).toBe(200);
+    expect(await sale()).toEqual({ product: { from: "2027-07-01", through: "2027-07-20" }, day: { acceptsOrders: true, version: 1 } });
+  });
+
   it("rolls the whole clone back when a shifted window does not fit the new season", async () => {
     const { body: { data: summer } } = await createSummer();
     await assign(summer.id, "blueberry", "2027-08-20", "2027-08-31");
