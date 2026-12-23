@@ -1,0 +1,203 @@
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { migrate } from "drizzle-orm/libsql/migrator";
+import { eq } from "drizzle-orm";
+import { createDatabaseConnection, type Database } from "@/db/client";
+import { availability, harvestSeasons, products, seasons, shops } from "@/db/schema";
+import { getAvailabilityWorkspace, planAvailability, planAvailabilityBatch, previewAvailabilityPlan, updateAvailability, type AvailabilityPlanInput } from "@/domain/availability";
+import { setSharedSeasonStatus } from "@/domain/shared-seasons";
+import { deleteHarvestSeason, updateHarvestSeason } from "@/domain/seasons";
+import { resetEnvForTests } from "@/lib/env";
+import { availabilityPlanBatchCommandSchema } from "@/app/api/admin/availability/plan/schema";
+
+// Planning after the shared-seasons cutover (#482): every planned date writes the product's own harvest window.
+const directory = mkdtempSync(join(tmpdir(), "metsanilo-shared-planning-"));
+const now = "2026-01-01T00:00:00.000Z";
+let database: Database;
+let testNumber = 0;
+
+function product(id: string, code: string) {
+  return { id, shopId: "shop-main", code, slug: code, nameFi: code, nameEn: code, descriptionFi: "", descriptionEn: "", availableFrom: "2099-07-01", availableThrough: "2099-07-31", active: true, showOnHomepage: true, showOnReserve: true, sortOrder: 1 };
+}
+
+function window(id: string, productId: string, startDate: string, endDate: string, values: Partial<typeof harvestSeasons.$inferInsert> = {}) {
+  return { id, shopId: "shop-main", productId, sharedSeasonId: "summer", nameFi: id, nameEn: id, startDate, endDate, status: "ACTIVE" as const, createdAt: now, updatedAt: now, ...values };
+}
+
+beforeEach(async () => {
+  testNumber += 1;
+  const url = `file:${join(directory, `test-${testNumber}.db`)}`;
+  process.env.TURSO_DATABASE_URL = url;
+  process.env.SHOP_ID = "shop-main";
+  process.env.SHARED_SEASONS_ENFORCED = "true";
+  resetEnvForTests();
+  database = createDatabaseConnection(url).database;
+  await migrate(database, { migrationsFolder: join(process.cwd(), "drizzle") });
+  await database.insert(shops).values({ id: "shop-main", slug: "main", nameFi: "Kauppa", nameEn: "Shop", timezone: "Europe/Helsinki", active: true, pickupNameFi: "Nouto", pickupNameEn: "Pickup", pickupAddress: "Tie 1", pickupInstructionsFi: "", pickupInstructionsEn: "", pickupTime: "20:00" });
+  await database.insert(products).values([product("straw", "mansikka"), product("blue", "mustikka"), product("none", "puolukka")]);
+  await database.insert(seasons).values([
+    { id: "summer", shopId: "shop-main", nameFi: "Kesä", nameEn: "Summer", startDate: "2099-06-01", endDate: "2099-08-31", status: "ACTIVE", createdAt: now, updatedAt: now },
+    { id: "autumn", shopId: "shop-main", nameFi: "Syksy", nameEn: "Autumn", startDate: "2099-09-01", endDate: "2099-10-31", status: "ACTIVE", createdAt: now, updatedAt: now },
+  ]);
+  await database.insert(harvestSeasons).values([
+    window("straw-summer", "straw", "2099-07-01", "2099-07-10"),
+    window("blue-summer", "blue", "2099-07-05", "2099-07-20", { status: "UPCOMING" }),
+    window("straw-autumn", "straw", "2099-09-01", "2099-09-10", { sharedSeasonId: "autumn" }),
+  ]);
+});
+
+afterEach(() => {
+  delete process.env.SHARED_SEASONS_ENFORCED;
+  resetEnvForTests();
+});
+
+const days = (startDate: string, endDate: string) => ({ frequency: "DAY" as const, startDate, endDate, capacityMl: 20000 });
+
+async function reviewed(input: Omit<AvailabilityPlanInput, "expectedRows">): Promise<AvailabilityPlanInput> {
+  const preview = await previewAvailabilityPlan(database, input);
+  return { ...input, expectedRows: preview.entries.map(({ date, availabilityId, version, assignmentId, assignmentVersion, seasonVersion }) => ({ date, availabilityId, version, assignmentId, assignmentVersion, seasonVersion })) };
+}
+
+const rowsOf = async (productId: string) => (await database.select({ seasonId: availability.seasonId, businessDate: availability.businessDate }).from(availability).where(eq(availability.productId, productId))).sort((a, b) => a.businessDate.localeCompare(b.businessDate));
+
+describe("assignment-aware planning (#482)", () => {
+  it("resolves one shared season to each berry's own window, with its bounds, status and blockers", async () => {
+    const straw = await previewAvailabilityPlan(database, { productId: "straw", sharedSeasonId: "summer", ...days("2099-07-04", "2099-07-06") });
+    const blue = await previewAvailabilityPlan(database, { productId: "blue", sharedSeasonId: "summer", ...days("2099-07-04", "2099-07-06") });
+
+    expect(straw.entries.map((entry) => [entry.date, entry.assignmentId, entry.block, entry.canApply])).toEqual([
+      ["2099-07-04", "straw-summer", null, true], ["2099-07-05", "straw-summer", null, true], ["2099-07-06", "straw-summer", null, true],
+    ]);
+    // Blue's window starts later and is still UPCOMING: preparing it is allowed, the day before it is not.
+    expect(blue.entries.map((entry) => [entry.date, entry.assignmentId, entry.block, entry.canApply])).toEqual([
+      ["2099-07-04", "blue-summer", "OUTSIDE_WINDOW", false], ["2099-07-05", "blue-summer", null, true], ["2099-07-06", "blue-summer", null, true],
+    ]);
+    expect(blue.assignments).toEqual([expect.objectContaining({ id: "blue-summer", startDate: "2099-07-05", endDate: "2099-07-20", effectiveStatus: "UPCOMING", seasonNameFi: "Kesä" })]);
+    expect(blue.summary.blocked).toBe(1);
+    expect(await rowsOf("blue")).toEqual([]);
+  });
+
+  it("rejects unassigned products and dates outside every window, and rolls back the whole batch", async () => {
+    const none = await previewAvailabilityPlan(database, { productId: "none", ...days("2099-07-04", "2099-07-05") });
+    expect(none.entries.map((entry) => entry.block)).toEqual(["NO_ASSIGNMENT", "NO_ASSIGNMENT"]);
+    const gap = await previewAvailabilityPlan(database, { productId: "straw", ...days("2099-07-10", "2099-07-11") });
+    expect(gap.entries.map((entry) => [entry.assignmentId, entry.block])).toEqual([["straw-summer", null], [null, "NO_ASSIGNMENT"]]);
+
+    // A product with no window in the selected season never falls back to its window in another season.
+    expect((await previewAvailabilityPlan(database, { productId: "blue", sharedSeasonId: "autumn", ...days("2099-07-05", "2099-07-05") })).entries[0]).toMatchObject({ assignmentId: null, block: "NO_ASSIGNMENT" });
+    await expect(previewAvailabilityPlan(database, { productId: "straw", sharedSeasonId: "missing", ...days("2099-07-05", "2099-07-05") })).rejects.toMatchObject({ code: "NOT_FOUND" });
+    // Imported overlapping windows are never resolved by picking one.
+    await database.insert(harvestSeasons).values(window("straw-import", "straw", "2099-07-08", "2099-07-08", { sharedSeasonId: null }));
+    expect((await previewAvailabilityPlan(database, { productId: "straw", ...days("2099-07-08", "2099-07-08") })).entries[0]).toMatchObject({ assignmentId: null, block: "AMBIGUOUS_ASSIGNMENT" });
+    await expect(planAvailability(database, await reviewed({ productId: "straw", ...days("2099-07-08", "2099-07-08") }))).rejects.toMatchObject({ code: "PLANNING_BLOCKED", detail: { reason: "AMBIGUOUS_ASSIGNMENT" } });
+
+    const straw = await reviewed({ productId: "straw", sharedSeasonId: "summer", ...days("2099-07-05", "2099-07-06") });
+    const blue = await reviewed({ productId: "blue", sharedSeasonId: "summer", ...days("2099-07-04", "2099-07-05") });
+    await expect(planAvailabilityBatch(database, { plans: [straw, blue] })).rejects.toMatchObject({ code: "PLANNING_BLOCKED", status: 409, detail: { date: "2099-07-04", reason: "OUTSIDE_WINDOW" } });
+    await expect(planAvailability(database, await reviewed({ productId: "none", ...days("2099-07-04", "2099-07-04") }))).rejects.toMatchObject({ code: "PLANNING_BLOCKED", detail: { reason: "NO_ASSIGNMENT" } });
+    expect(await rowsOf("straw")).toEqual([]);
+  });
+
+  it("writes each berry's own window rows, never a legacy row or a sibling's window", async () => {
+    await database.insert(availability).values({ id: "legacy-05", shopId: "shop-main", productId: "straw", seasonId: null, businessDate: "2099-07-05", capacityMl: 1000, updatedAt: now });
+    const straw = await reviewed({ productId: "straw", sharedSeasonId: "summer", ...days("2099-07-05", "2099-07-06") });
+    const blue = await reviewed({ productId: "blue", sharedSeasonId: "summer", ...days("2099-07-05", "2099-07-06") });
+    expect(straw.expectedRows.map((row) => row.availabilityId)).toEqual([null, null]);
+
+    // The batch API passes the reviewed window snapshot through to the domain.
+    const parsed = availabilityPlanBatchCommandSchema.parse({ plans: [straw, blue] });
+    expect(parsed.plans[1]).toMatchObject({ sharedSeasonId: "summer", expectedRows: [expect.objectContaining({ assignmentId: "blue-summer", assignmentVersion: 1, seasonVersion: 1 }), expect.anything()] });
+    await planAvailabilityBatch(database, { ...parsed, actor: "manager@example.fi" });
+    expect(await rowsOf("straw")).toEqual([
+      { seasonId: null, businessDate: "2099-07-05" }, { seasonId: "straw-summer", businessDate: "2099-07-05" }, { seasonId: "straw-summer", businessDate: "2099-07-06" },
+    ]);
+    expect(await rowsOf("blue")).toEqual([{ seasonId: "blue-summer", businessDate: "2099-07-05" }, { seasonId: "blue-summer", businessDate: "2099-07-06" }]);
+    expect((await database.query.availability.findFirst({ where: eq(availability.id, "legacy-05") }))?.capacityMl).toBe(1000);
+
+    await expect(previewAvailabilityPlan(database, { productId: "blue", seasonId: "straw-summer", ...days("2099-07-05", "2099-07-05") })).rejects.toMatchObject({ code: "NOT_FOUND", status: 404 });
+    await expect(previewAvailabilityPlan(database, { productId: "straw", seasonId: "straw-autumn", sharedSeasonId: "summer", ...days("2099-09-02", "2099-09-02") })).rejects.toMatchObject({ code: "SEASON_MISMATCH" });
+  });
+
+  it("fails the whole batch when a window or its season changed after preview", async () => {
+    const straw = await reviewed({ productId: "straw", sharedSeasonId: "summer", ...days("2099-07-05", "2099-07-06") });
+    const blue = await reviewed({ productId: "blue", sharedSeasonId: "summer", ...days("2099-07-05", "2099-07-06") });
+
+    // Blue leaves the season after review: its planned dates now have no window.
+    await deleteHarvestSeason(database, "blue-summer", "blue", "test");
+    await expect(planAvailabilityBatch(database, { plans: [straw, blue] })).rejects.toMatchObject({ code: "STALE_VERSION" });
+    expect(await rowsOf("straw")).toEqual([]);
+
+    // A window date change bumps its version even when the planned dates stay inside it.
+    const beforeEdit = await reviewed({ productId: "straw", sharedSeasonId: "summer", ...days("2099-07-05", "2099-07-06") });
+    await updateHarvestSeason(database, "straw-summer", "straw", { endDate: "2099-07-09", expectedVersion: 1 }, "test");
+    await expect(planAvailability(database, beforeEdit)).rejects.toMatchObject({ code: "STALE_VERSION" });
+
+    const fresh = await reviewed({ productId: "straw", sharedSeasonId: "summer", ...days("2099-07-05", "2099-07-06") });
+    await setSharedSeasonStatus(database, "summer", { status: "PAUSED", expectedVersion: 1 }, "test");
+    await expect(planAvailability(database, fresh)).rejects.toMatchObject({ code: "STALE_VERSION" });
+    expect(await rowsOf("straw")).toEqual([]);
+
+    // A paused season can still be prepared once reviewed again.
+    await planAvailability(database, await reviewed({ productId: "straw", sharedSeasonId: "summer", ...days("2099-07-05", "2099-07-06") }));
+    expect(await rowsOf("straw")).toHaveLength(2);
+  });
+
+  it("freezes and reopens window rows, keeps cutoff flags and reservation floors, and never plans completed or archived windows", async () => {
+    await database.insert(availability).values({ id: "straw-05", shopId: "shop-main", productId: "straw", seasonId: "straw-summer", businessDate: "2099-07-05", capacityMl: 10000, reservedMl: 8000, cutoffOverride: "OPEN", updatedAt: now });
+    const plan = { productId: "straw", ...days("2099-07-05", "2099-07-05") };
+
+    await expect(planAvailability(database, await reviewed({ ...plan, capacityMl: 5000 }))).rejects.toMatchObject({ code: "BELOW_RESERVED" });
+    await planAvailability(database, await reviewed({ ...plan, manualSoldOut: true, soldOutReason: "Rain" }));
+    await planAvailability(database, await reviewed({ ...plan, manualSoldOut: false }));
+    expect(await database.query.availability.findFirst({ where: eq(availability.id, "straw-05") })).toMatchObject({ acceptsOrders: true, manualSoldOut: false, cutoffOverride: "OPEN", capacityMl: 20000, reservedMl: 8000 });
+
+    await database.update(harvestSeasons).set({ status: "COMPLETED" }).where(eq(harvestSeasons.id, "straw-summer"));
+    expect((await previewAvailabilityPlan(database, plan)).entries[0]).toMatchObject({ block: "COMPLETED", canApply: false });
+    await database.update(harvestSeasons).set({ status: "PAUSED", archivedAt: now }).where(eq(harvestSeasons.id, "straw-summer"));
+    expect((await previewAvailabilityPlan(database, plan)).entries[0]).toMatchObject({ block: "ARCHIVED", canApply: false });
+  });
+
+  it("guards single-row edits by the row's window, and keeps legacy rows on the product window", async () => {
+    // The stale legacy product window no longer decides a window row.
+    await database.update(products).set({ availableFrom: "2099-07-01", availableThrough: "2099-07-02" }).where(eq(products.id, "straw"));
+    await database.insert(availability).values([
+      { id: "straw-05", shopId: "shop-main", productId: "straw", seasonId: "straw-summer", businessDate: "2099-07-05", capacityMl: 10000, updatedAt: now },
+      { id: "legacy-02", shopId: "shop-main", productId: "straw", seasonId: null, businessDate: "2099-07-02", capacityMl: 10000, updatedAt: now },
+      { id: "legacy-05", shopId: "shop-main", productId: "straw", seasonId: null, businessDate: "2099-07-05", capacityMl: 10000, updatedAt: now },
+    ]);
+    await database.update(harvestSeasons).set({ status: "PAUSED" }).where(eq(harvestSeasons.id, "straw-summer"));
+
+    await updateAvailability(database, { id: "straw-05", operation: "CAPACITY", capacityMl: 12000, expectedVersion: 1 });
+    await updateAvailability(database, { id: "legacy-02", operation: "CAPACITY", capacityMl: 12000, expectedVersion: 1 });
+    await expect(updateAvailability(database, { id: "legacy-05", operation: "CAPACITY", capacityMl: 12000, expectedVersion: 1 })).rejects.toMatchObject({ code: "OUTSIDE_PRODUCT_WINDOW" });
+
+    await database.update(harvestSeasons).set({ status: "COMPLETED" }).where(eq(harvestSeasons.id, "straw-summer"));
+    await expect(updateAvailability(database, { id: "straw-05", operation: "SOLD_OUT", manualSoldOut: true, soldOutReason: "Done", expectedVersion: 2 })).rejects.toMatchObject({ code: "PLANNING_BLOCKED", detail: { reason: "COMPLETED" } });
+    await database.update(harvestSeasons).set({ status: "PAUSED", sharedSeasonId: null }).where(eq(harvestSeasons.id, "straw-summer"));
+    await expect(updateAvailability(database, { id: "straw-05", operation: "CUTOFF", cutoffOverride: "OPEN", expectedVersion: 2 })).rejects.toMatchObject({ code: "PLANNING_BLOCKED", detail: { reason: "MISSING_PARENT" } });
+  });
+
+  it("filters the workspace to one shared season's windows across berries", async () => {
+    await database.insert(availability).values([
+      { id: "straw-05", shopId: "shop-main", productId: "straw", seasonId: "straw-summer", businessDate: "2099-07-05", capacityMl: 10000, updatedAt: now },
+      { id: "blue-05", shopId: "shop-main", productId: "blue", seasonId: "blue-summer", businessDate: "2099-07-05", capacityMl: 10000, updatedAt: now },
+      { id: "legacy-05", shopId: "shop-main", productId: "straw", seasonId: null, businessDate: "2099-07-05", capacityMl: 10000, updatedAt: now },
+    ]);
+    const workspace = await getAvailabilityWorkspace(database, { startDate: "2099-07-01", days: 7, sharedSeasonId: "summer" });
+    expect(workspace.rows.map((row) => row.availability.id).sort()).toEqual(["blue-05", "straw-05"]);
+    expect(workspace.sharedSeasonsEnforced).toBe(true);
+    expect(workspace.sharedSeasons.map((season) => season.id)).toEqual(["summer", "autumn"]);
+    expect(workspace.products.find((item) => item.id === "blue")?.seasons).toEqual([expect.objectContaining({ id: "blue-summer", effectiveStatus: "UPCOMING" })]);
+    expect((await getAvailabilityWorkspace(database, { startDate: "2099-07-01", days: 7, sharedSeasonId: "autumn" })).rows).toEqual([]);
+  });
+
+  it("keeps planning by shared season off before the cutover", async () => {
+    process.env.SHARED_SEASONS_ENFORCED = "false";
+    resetEnvForTests();
+    await expect(previewAvailabilityPlan(database, { productId: "straw", sharedSeasonId: "summer", ...days("2099-07-05", "2099-07-05") })).rejects.toMatchObject({ code: "VALIDATION_ERROR" });
+    const legacy = await previewAvailabilityPlan(database, { productId: "straw", ...days("2099-07-05", "2099-07-05") });
+    expect(legacy.entries[0]).toMatchObject({ assignmentId: null, block: null, canApply: true });
+  });
+});

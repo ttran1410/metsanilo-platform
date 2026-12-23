@@ -26,6 +26,7 @@ function parseAvailabilityQuery(request: Request) {
     days,
     productId: searchParams.get("productId") ?? undefined,
     seasonId: searchParams.get("seasonId") ?? undefined,
+    sharedSeasonId: searchParams.get("sharedSeasonId") ?? undefined,
   };
 }
 

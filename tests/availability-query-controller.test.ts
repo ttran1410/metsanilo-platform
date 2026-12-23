@@ -286,6 +286,7 @@ describe("availability query cache", () => {
       setTablePage,
       setProductFilter,
       setSeasonFilter,
+      setSharedSeasonFilter: vi.fn(),
       fetchWorkspaceForDates,
     });
     fromAllSeasons.handleSeasonFilterChange("season-2026");
@@ -301,6 +302,7 @@ describe("availability query cache", () => {
       setTablePage,
       setProductFilter,
       setSeasonFilter,
+      setSharedSeasonFilter: vi.fn(),
       fetchWorkspaceForDates,
     });
     fromSpecificSeason.handleSeasonFilterChange("ALL");
@@ -318,9 +320,32 @@ describe("availability query cache", () => {
       resolve(process.cwd(), "src/app/admin/availability/availability-workspace.tsx"),
       "utf8",
     );
-    expect(workspaceSource).toContain("const { handleProductFilterChange, handleSeasonFilterChange } = createAvailabilityFilterHandlers(");
+    expect(workspaceSource).toContain("const { handleProductFilterChange, handleSeasonFilterChange, handleSharedSeasonFilterChange } = createAvailabilityFilterHandlers(");
+    expect(workspaceSource).toContain("onChange={(event) => handleSharedSeasonFilterChange(event.target.value)}");
     expect(workspaceSource).toContain("onChange={(event) => handleProductFilterChange(event.target.value)}");
     expect(workspaceSource).toContain("onChange={(event) => handleSeasonFilterChange(event.target.value)}");
+  });
+
+  it("requests one shared season across products and keeps it when the product changes (#482)", async () => {
+    const fetchMock = vi.fn().mockImplementation(async () => new Response(JSON.stringify({ data: { version: 1 } })));
+    vi.stubGlobal("fetch", fetchMock);
+    await loadAvailabilityWorkspace({
+      start: "2099-08-19", days: 7, productId: "ALL", seasonId: "ALL", sharedSeasonId: "summer",
+      isCurrentRequest: () => true, onLoadingChange: vi.fn(), onSuccess: vi.fn(), onError: vi.fn(),
+    });
+    expect(fetchMock).toHaveBeenLastCalledWith("/api/admin/availability?startDate=2099-08-19&days=7&productId=ALL&sharedSeasonId=summer");
+
+    const setSharedSeasonFilter = vi.fn();
+    const fetchWorkspaceForDates = vi.fn();
+    const handlers = createAvailabilityFilterHandlers({
+      currentStartDate: "2099-08-19", productFilter: "prod-1", seasonFilter: "ALL",
+      setTablePage: vi.fn(), setProductFilter: vi.fn(), setSeasonFilter: vi.fn(), setSharedSeasonFilter, fetchWorkspaceForDates,
+    });
+    handlers.handleSharedSeasonFilterChange("summer");
+    expect(setSharedSeasonFilter).toHaveBeenLastCalledWith("summer");
+    expect(fetchWorkspaceForDates).toHaveBeenLastCalledWith("2099-08-19", undefined, "prod-1", "ALL", { sharedSeasonId: "summer" });
+    handlers.handleProductFilterChange("prod-2");
+    expect(setSharedSeasonFilter).toHaveBeenCalledTimes(1);
   });
 
   it("computes daysForView for TABLE, WEEK, and MONTH views and clamps table pagination on dataset shrink", () => {

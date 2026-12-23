@@ -2524,6 +2524,8 @@ tbody tr:last-child .row-action-menu .absolute { transform-origin: bottom right;
 .availability-plan-preview article { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 1rem; border-bottom: 1px solid var(--admin-border); padding: .65rem .75rem; }
 .availability-plan-preview article:last-child { border-bottom: 0; }
 .availability-plan-preview article.is-blocked { border-left: 3px solid var(--admin-danger); background: var(--error-surface); }
+.availability-plan-windows { display: grid; gap: .25rem; margin: 0; border-bottom: 1px solid var(--admin-border); padding: .6rem .75rem; list-style: none; font-size: .78rem; }
+.availability-plan-windows span { color: var(--admin-muted, inherit); }
 .availability-plan-preview article > div { display: grid; gap: .1rem; }
 .availability-plan-preview article > div:last-child { justify-items: end; }
 .availability-plan-preview article :is(span, small) { color: var(--admin-ink-muted); font-size: .66rem; }
