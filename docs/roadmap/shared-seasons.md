@@ -4,10 +4,10 @@ area: roadmap
 code:
   - src/domain/seasons.ts
   - src/db/schema.ts
-last_verified: 2026-12-20
+last_verified: 2026-12-23
 ---
 
-> **Status: in progress.** Tracked by [GitHub epic #476](https://github.com/ttran1410/metsanilo-platform/issues/476) (issues #476–#489). This is a proposed plan, written 2026-12-16. #477 (schema), #478 (domain lifecycle rules) and #479 (admin APIs) exist in code; no screen uses shared seasons yet.
+> **Status: in progress.** Tracked by [GitHub epic #476](https://github.com/ttran1410/metsanilo-platform/issues/476) (issues #476–#489). This is a proposed plan, written 2026-12-16. #477 to #483 exist in code: schema, lifecycle rules, admin APIs, the mapping tool for existing harvest seasons, and sales, planning, storefront and order edits behind `SHARED_SEASONS_ENFORCED`. Keep the switch off until every harvest season that should sell is mapped and #489 has rehearsed the cutover: with it on, a harvest season without a shared season cannot sell. The Seasons workspace (#484) and later issues are not built.
 
 # Shared seasons and product harvest assignments
 

@@ -51,10 +51,15 @@ async function audit(tx: SeasonTransaction, actor: string, action: string, seaso
 }
 
 export async function createSharedSeason(database: Database, input: SharedSeasonInput, actor: string) {
+  return database.transaction((tx) => insertSharedSeason(tx, input, actor));
+}
+
+/** Inserts one shared season with its audit entry, inside the caller's transaction. */
+export async function insertSharedSeason(tx: SeasonTransaction, input: SharedSeasonInput & { id?: string }, actor: string) {
   assertValidWindow(input.startDate, input.endDate);
   const now = new Date().toISOString();
   const season = {
-    id: randomUUID(),
+    id: input.id ?? randomUUID(),
     shopId: env().SHOP_ID,
     nameFi: input.nameFi.trim(),
     nameEn: input.nameEn.trim(),
@@ -67,10 +72,8 @@ export async function createSharedSeason(database: Database, input: SharedSeason
     createdAt: now,
     updatedAt: now,
   };
-  await database.transaction(async (tx) => {
-    await tx.insert(seasons).values(season);
-    await audit(tx, actor, "season.created", season.id, season, now);
-  });
+  await tx.insert(seasons).values(season);
+  await audit(tx, actor, "season.created", season.id, season, now);
   return season;
 }
 

@@ -24,6 +24,7 @@
     "db:preflight": "tsx scripts/preflight.ts",
     "db:release": "tsx scripts/release.ts",
     "customer-retention": "tsx scripts/customer-retention.ts",
+    "season-mapping": "tsx scripts/season-mapping.ts",
     "storybook": "storybook dev -p 6006",
     "build-storybook": "storybook build"
   },
