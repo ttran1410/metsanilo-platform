@@ -120,6 +120,32 @@ describe("assignment-aware planning (#482)", () => {
     await expect(previewAvailabilityPlan(database, { productId: "straw", seasonId: "straw-autumn", sharedSeasonId: "summer", ...days("2099-09-02", "2099-09-02") })).rejects.toMatchObject({ code: "SEASON_MISMATCH" });
   });
 
+  it("reports litres already reserved on a day's row without a harvest, before and after the cutover (#703)", async () => {
+    const legacy = (id: string, businessDate: string, capacityMl: number, reservedMl: number, productId = "straw") => ({ id, shopId: "shop-main", productId, seasonId: null, businessDate, capacityMl, reservedMl, updatedAt: now });
+    await database.insert(availability).values([
+      legacy("legacy-05", "2099-07-05", 30000, 12000),
+      legacy("legacy-06", "2099-07-06", 30000, 0),
+      legacy("legacy-blue-07", "2099-07-07", 30000, 5000, "blue"),
+      legacy("legacy-11", "2099-07-11", 30000, 7000),
+    ]);
+    for (const enforced of ["false", "true"]) {
+      process.env.SHARED_SEASONS_ENFORCED = enforced;
+      resetEnvForTests();
+      const preview = await previewAvailabilityPlan(database, { productId: "straw", ...days("2099-07-05", "2099-07-07") });
+      expect(preview.entries.map((entry) => [entry.date, entry.reservedMl, entry.legacyReservation, entry.canApply]), `enforced=${enforced}`).toEqual([
+        ["2099-07-05", 0, { capacityMl: 30000, reservedMl: 12000, remainingMl: 18000 }, true],
+        ["2099-07-06", 0, null, true],
+        ["2099-07-07", 0, null, true],
+      ]);
+    }
+    // A date outside the chosen season's harvest cannot be planned, so its block is the only message.
+    expect((await previewAvailabilityPlan(database, { productId: "straw", sharedSeasonId: "summer", ...days("2099-07-11", "2099-07-11") })).entries[0]).toMatchObject({ block: "OUTSIDE_WINDOW", legacyReservation: null });
+    // Before the cutover a date without a harvest writes the legacy row itself, whose litres are already in reservedMl.
+    process.env.SHARED_SEASONS_ENFORCED = "false";
+    resetEnvForTests();
+    expect((await previewAvailabilityPlan(database, { productId: "straw", ...days("2099-07-11", "2099-07-11") })).entries[0]).toMatchObject({ availabilityId: "legacy-11", reservedMl: 7000, legacyReservation: null });
+  });
+
   it("fails the whole batch when a window or its season changed after preview", async () => {
     const straw = await reviewed({ productId: "straw", sharedSeasonId: "summer", ...days("2099-07-05", "2099-07-06") });
     const blue = await reviewed({ productId: "blue", sharedSeasonId: "summer", ...days("2099-07-05", "2099-07-06") });

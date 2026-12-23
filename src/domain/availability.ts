@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { and, asc, eq, gte, inArray, isNull, lte, or, sql } from "drizzle-orm";
+import { and, asc, eq, gt, gte, inArray, isNull, lte, or, sql } from "drizzle-orm";
 import type { Database } from "@/db/client";
 import { auditEntries, availability, harvestSeasons, mediaAttachments, mediaAssets, orders, packages, products, seasons, shops } from "@/db/schema";
 import { DomainError } from "./errors";
@@ -669,6 +669,20 @@ export async function updateAvailability(
   });
 }
 
+/** Reserved legacy rows (no harvest) by date: those litres stay owed even when a harvest gets its own row that day (#703). */
+async function findLegacyReservations(database: AvailabilityDatabase, productId: string, dates: string[]) {
+  const sorted = [...dates].sort();
+  const rows = await database.select({ businessDate: availability.businessDate, capacityMl: availability.capacityMl, reservedMl: availability.reservedMl }).from(availability).where(and(
+    eq(availability.shopId, env().SHOP_ID),
+    eq(availability.productId, productId),
+    isNull(availability.seasonId),
+    gt(availability.reservedMl, 0),
+    gte(availability.businessDate, sorted[0]),
+    lte(availability.businessDate, sorted[sorted.length - 1]),
+  ));
+  return new Map(rows.map(({ businessDate, capacityMl, reservedMl }) => [businessDate, { capacityMl, reservedMl, remainingMl: Math.max(0, capacityMl - reservedMl) }]));
+}
+
 export async function previewAvailabilityUpdate(database: Database, input: { id: string; expectedVersion: number; capacityMl: number; manualSoldOut: boolean; acceptsOrders?: boolean }) {
   const row = await database.query.availability.findFirst({ where: and(eq(availability.id, input.id), eq(availability.shopId, env().SHOP_ID)) });
   if (!row) throw new DomainError("NOT_FOUND", "Availability not found", 404);
@@ -710,6 +724,7 @@ export async function previewAvailabilityPlan(
   const today = todayInTimezone(shop.timezone);
   if (dates.some((date) => date < today)) throw new DomainError("HISTORICAL_DATE", "Historical availability cannot be edited", 409);
   const targets = await resolvePlanTargets(database, input, product, dates);
+  const legacyReservations = await findLegacyReservations(database, input.productId, dates);
   const entries = [];
   const assignments = new Map<string, PlanAssignment>();
   for (const target of targets) {
@@ -721,6 +736,8 @@ export async function previewAvailabilityPlan(
       availabilityId: current?.id ?? null,
       currentCapacityMl: current?.capacityMl ?? null,
       reservedMl: current?.reservedMl ?? 0,
+      // Only for a harvest's row that can be planned: a plan that writes the legacy row itself already counts these litres in reservedMl.
+      legacyReservation: target.rowSeasonId && !target.block ? legacyReservations.get(target.date) ?? null : null,
       nextCapacityMl: input.capacityMl,
       version: current?.version ?? null,
       assignmentId: target.assignment?.id ?? null,
