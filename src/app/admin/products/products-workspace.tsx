@@ -768,7 +768,7 @@ function ProductWorkspaceContent({
                 {!canEditProducts && activeTab === "channels" && <AdminViewOnlyNotice permission="catalog.product.write" />}
 
                 {/* 4 WORKSPACE TABS */}
-                <nav className="flex items-center gap-2 border-b border-line pb-0 overflow-x-auto" aria-label="Editor Tabs">
+                <nav className="flex items-center gap-2 border-b border-line pb-0 flex-wrap" aria-label="Editor Tabs">
                   {[
                     { key: "general", label: "General and copy", icon: FileText, badge: missingEn },
                     { key: "packages", label: `Packages (${selectedRow.packages.length})`, icon: Package },
