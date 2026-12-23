@@ -6,7 +6,7 @@ code:
   - src/domain/order-transitions.ts
   - src/domain/availability-resolver.ts
   - src/domain/reports.ts
-last_verified: 2026-12-20
+last_verified: 2026-12-23
 ---
 
 # Glossary
@@ -22,7 +22,7 @@ Terms used in code, UI, and these docs. Definitions match current code; stored c
 | Quantity | Whole number of packages, 1–100. Only the 10 L (10000 ml) package allows quantity > 1. |
 | Harvest season | Dated window for one product (`harvest_seasons`), status `UPCOMING`, `ACTIVE`, `PAUSED`, or `COMPLETED`; optional `targetVolumeMl` goal that does not limit capacity. Its `id` is the assignment ID that orders and availability rows store as `seasonId`. |
 | Shared season | Shop-wide named period (`seasons`) with the same statuses and a separate `archivedAt`. A harvest season joins one through `sharedSeasonId`, at most once per product. Lifecycle rules live in `src/domain/shared-seasons.ts` (#478); staff routes are under `/api/admin/seasons` (#479). |
-| Reporting assignment | Reviewed reporting credit for an order (`orders.reportingAssignmentId`), a harvest season of the same shop and product. Never changes `seasonId` or capacity. Not set by any code yet. |
+| Reporting assignment | Reviewed reporting credit for an order (`orders.reportingAssignmentId`), a harvest season of the same shop and product. Never changes `seasonId` or capacity. Set by staff review ([orders](orders.md), #486). |
 | Availability row | Capacity for one product on one business date, optionally tied to a season (`availability`). |
 | Legacy row | An availability row with `seasonId = null`. Used only when no season covers the date. |
 | Capacity | Maximum millilitres accepted for a product/date (`capacityMl`). |

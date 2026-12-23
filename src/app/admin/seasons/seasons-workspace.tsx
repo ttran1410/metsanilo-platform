@@ -13,7 +13,7 @@ export function SeasonsNotEnforcedNotice() {
   return <AdminNotice tone="warning"><strong>Seasons do not control sales yet.</strong> Pausing or completing a season does not stop customers from ordering. Adding, changing, pausing or removing one product&apos;s harvest can still move the dates it sells on and close days outside them.</AdminNotice>;
 }
 
-export function SeasonsWorkspace({ canManage, enforced }: { canManage: boolean; enforced: boolean }) {
+export function SeasonsWorkspace({ canManage, canLinkOrders, enforced }: { canManage: boolean; canLinkOrders: boolean; enforced: boolean }) {
   const router = useRouter();
   const [seasons, setSeasons] = useState<SeasonListItem[] | null>(null);
   const [error, setError] = useState("");
@@ -41,7 +41,7 @@ export function SeasonsWorkspace({ canManage, enforced }: { canManage: boolean; 
   const archivedCount = seasons?.filter((season) => season.archivedAt).length ?? 0;
   const visible = seasons?.filter((season) => showArchived || !season.archivedAt) ?? [];
   return <main className="shell admin-seasons pb-10">
-    <AdminPageHeader eyebrow="Catalog" title="Seasons" description="Shop-wide seasons and the harvest dates of each berry in them." actions={canManage && <button type="button" className="btn" onClick={() => setCreating(true)}>New season</button>} />
+    <AdminPageHeader eyebrow="Catalog" title="Seasons" description="Shop-wide seasons and the harvest dates of each berry in them." actions={(canManage || canLinkOrders) && <>{canLinkOrders && <Link className="btn btn-secondary" href="/admin/seasons/reconciliation">Review orders</Link>}{canManage && <button type="button" className="btn" onClick={() => setCreating(true)}>New season</button>}</>} />
     <div className="mt-5 grid gap-4">
       {!enforced && <SeasonsNotEnforcedNotice />}
       {error && <ErrorActionNotice message={error} actionLabel="Try again" onAction={retry} />}

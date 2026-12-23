@@ -7,5 +7,5 @@ export const dynamic = "force-dynamic";
 
 export default async function SeasonsPage() {
   await adminContext();
-  return <AdminRouteFrame permission="catalog.product.read"><SeasonsWorkspace canManage={await hasAdminPermission("catalog.product.write")} enforced={env().SHARED_SEASONS_ENFORCED} /></AdminRouteFrame>;
+  return <AdminRouteFrame permission="catalog.product.read"><SeasonsWorkspace canManage={await hasAdminPermission("catalog.product.write")} canLinkOrders={await hasAdminPermission("orders.season_link")} enforced={env().SHARED_SEASONS_ENFORCED} /></AdminRouteFrame>;
 }

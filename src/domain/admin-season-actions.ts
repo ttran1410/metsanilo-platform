@@ -16,6 +16,7 @@ import {
   updateSharedSeason,
   type SharedSeasonInput,
 } from "./shared-seasons";
+import { applySeasonReconciliation, previewSeasonReconciliation } from "./season-reconciliation";
 import { DomainError } from "./errors";
 import { assertAdminActionContext, type AdminActionContext } from "./admin-action-context";
 
@@ -123,4 +124,15 @@ export async function deleteAdminSeasonMember(database: Database, context: Admin
   const actor = actorName(context);
   const assignment = await findSeasonAssignment(database, seasonId, productId);
   return deleteHarvestSeason(database, assignment.id, productId, actor, input);
+}
+
+// Reviewed season links for orders (/api/admin/seasons/reconciliation).
+
+export function previewAdminSeasonReconciliation(database: Database, context: AdminSeasonContext, input: Parameters<typeof previewSeasonReconciliation>[1]) {
+  assertAdminActionContext(context);
+  return previewSeasonReconciliation(database, input);
+}
+
+export async function applyAdminSeasonReconciliation(database: Database, context: AdminSeasonContext, input: Parameters<typeof applySeasonReconciliation>[1]) {
+  return applySeasonReconciliation(database, input, actorName(context));
 }
