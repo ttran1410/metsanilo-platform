@@ -312,7 +312,7 @@ function daysBetween(from: string, to: string) {
 /**
  * Copies a season's configuration into a new UPCOMING season: names, notes, and each unarchived product's
  * window (shifted by the same number of days as the season start), target and notes. Windows start UPCOMING.
- * Orders, capacity and fulfillment are never copied. Everything commits together or not at all.
+ * Orders, capacity and fulfillment are never copied, and the products' current sale dates do not move (#692). Everything commits together or not at all.
  */
 export async function cloneSharedSeason(
   database: Database,
@@ -358,7 +358,7 @@ export async function cloneSharedSeason(
         status: "UPCOMING",
         targetVolumeMl: member.targetVolumeMl,
         notes: member.notes,
-      }, actor));
+      }, actor, { keepSaleDates: true }));
     }
     await audit(tx, actor, "season.cloned", season.id, { sourceSeasonId, assignmentCount: assignments.length }, now);
     return { season: toSharedSeason(season), assignments: assignments.map(toHarvestAssignment) };

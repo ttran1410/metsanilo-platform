@@ -182,7 +182,7 @@ export function SeasonDetailView({ seasonId, canManage, moduleAccess, enforced, 
       close();
       succeed("Season saved.");
     }} />}
-    {dialog?.kind === "duplicate" && <SeasonFormDialog title="Duplicate season" description={`Copies the products that are not archived, with their harvest dates moved by the same number of days, targets and notes. Everything starts as upcoming. Orders and capacity are not copied.${saleDatesWarning}`} initial={{ nameFi: season.nameFi, nameEn: season.nameEn, startDate: nextYear(season.startDate), endDate: nextYear(season.endDate), notes: season.notes ?? "" }} submitLabel="Duplicate season" onClose={close} onSave={async (values) => {
+    {dialog?.kind === "duplicate" && <SeasonFormDialog title="Duplicate season" description="Copies the products that are not archived, with their harvest dates moved by the same number of days, targets and notes. Everything starts as upcoming. Orders and capacity are not copied, and current sales do not change." initial={{ nameFi: season.nameFi, nameEn: season.nameEn, startDate: nextYear(season.startDate), endDate: nextYear(season.endDate), notes: season.notes ?? "" }} submitLabel="Duplicate season" onClose={close} onSave={async (values) => {
       const copy = await sendNamed("", "POST", { action: "clone", sourceSeasonId: season.id, ...values }) as { season: SharedSeason };
       router.push(`/admin/seasons/${copy.season.id}`);
     }} />}
