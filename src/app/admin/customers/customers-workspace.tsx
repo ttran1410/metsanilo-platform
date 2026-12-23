@@ -21,6 +21,8 @@ import { useCustomerContactActionController } from "./actions/use-customer-conta
 import { useCustomerRecordActionController } from "./actions/use-customer-record-action-controller";
 import { customerListPath, readCustomerListData, type CustomerListData } from "./list/customer-list-query";
 import type { CustomerRow } from "./types/customer-row";
+import type { SeasonTimelineGroup } from "./types/customer-profile";
+import { formatRange, seasonName } from "../seasons/season-model";
 export type { CustomerRow } from "./types/customer-row";
 
 const SEARCH_DEBOUNCE_MS = 300;
@@ -81,6 +83,15 @@ function useCustomerSelection() {
 
 function formatLitres(ml: number) {
   return `${(ml / 1000).toLocaleString("fi-FI", { maximumFractionDigits: 1 })} L`;
+}
+
+const timelineTitle = (group: SeasonTimelineGroup) => group.nameFi && group.nameEn ? seasonName({ nameFi: group.nameFi, nameEn: group.nameEn }) : "Unassigned";
+
+/** A season's own dates; for unassigned orders only the years they fall in, never a guessed season. */
+function timelineContext(group: SeasonTimelineGroup) {
+  if (group.startDate && group.endDate) return `${formatRange({ startDate: group.startDate, endDate: group.endDate })}${group.archivedAt ? " · Archived" : ""}`;
+  const years = [...new Set(group.orders.map((order) => (order.fulfillmentDate || order.createdAt).slice(0, 4)))];
+  return `Not linked to a season · ${years.join(", ")}`;
 }
 
 function cleanPhoneForWhatsApp(mobile?: string | null) {
@@ -1007,25 +1018,25 @@ function CustomerWorkspaceContent({
                 </div>
               </div>}
 
-              {/* YEAR-OVER-YEAR SEASONAL BUYING TIMELINE */}
+              {/* SEASONAL BUYING TIMELINE */}
               <div className="card p-4 md:p-5 flex flex-col gap-4">
                 <div className="border-b border-line pb-3">
                   <span className="eyebrow">SEASONAL BUYING TIMELINE</span>
-                  <h3 className="text-base font-bold text-ink">Order History Grouped by Harvest Season</h3>
+                  <h3 className="text-base font-bold text-ink">Order history by season</h3>
                 </div>
 
                 <div className="flex flex-col gap-5">
-                  {Object.entries(profile.timelineByYear).map(([seasonLabel, seasonOrders]) => (
-                    <div key={seasonLabel} className="flex flex-col gap-2.5">
-                      <div className="flex items-center justify-between bg-surface-muted/60 px-3 py-1.5 rounded-lg border border-line">
-                        <strong className="text-xs font-bold text-primary uppercase">{seasonLabel} Harvest</strong>
+                  {profile.timelineBySeason.map((group) => (
+                    <div key={group.sharedSeasonId ?? "unassigned"} className="flex flex-col gap-2.5">
+                      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 bg-surface-muted/60 px-3 py-1.5 rounded-lg border border-line">
+                        <div className="text-xs"><h4 className="font-bold text-primary">{timelineTitle(group)}</h4><p className="muted">{timelineContext(group)}</p></div>
                         <span className="text-xs muted font-semibold">
-                          {seasonOrders.length} order(s) · {formatLitres(seasonOrders.reduce((s, o) => s + o.volumeMl, 0))}
+                          {group.orderCount} {group.orderCount === 1 ? "order" : "orders"} · {formatLitres(group.fulfilledMl)} fulfilled
                         </span>
                       </div>
 
                       <div className="flex flex-col gap-2">
-                        {seasonOrders.map((order) => (
+                        {group.orders.map((order) => (
                           <div
                             key={order.id}
                             className="p-3 rounded-xl border border-line bg-surface flex flex-wrap items-center justify-between gap-3 text-xs hover:border-muted transition-colors"
