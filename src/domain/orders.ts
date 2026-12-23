@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { and, asc, desc, eq, gte, inArray, isNull, lte, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNull, lte, sql, type SQL } from "drizzle-orm";
 import type { Database } from "@/db/client";
 import { auditEntries, availability, customers, fulfillmentLocations, harvestSeasons, orderNotes, orderCustomerIdentityReviews, orderPayments, orders, packages, products, shops } from "@/db/schema";
 import { env } from "@/lib/env";
@@ -10,6 +10,7 @@ import { isWithinRefundWindow, refundWindowClosesAt } from "./refund-window";
 import { normalizeEmail, normalizeMobile, orderInputSchema, type OrderInput } from "./order-input";
 import { assertPaymentMethodEnabled, type PaymentMethod } from "./payment-methods";
 import { requireSaleAssignment, resolveSeasonForAvailability } from "./availability-resolver";
+import { orderScopeFilter } from "./season-reporting";
 import { summarizeOrderPayments, withPaymentStatus } from "./order-payment-summary";
 
 type OrderAvailabilityDatabase = Database | Parameters<Parameters<Database["transaction"]>[0]>[0];
@@ -124,13 +125,13 @@ export async function submitOrder(database: Database, unknownInput: unknown, bus
   }
 }
 
-export async function listManagerOrders(database: Database) {
+export async function listManagerOrders(database: Database, filter?: SQL) {
   const { SHOP_ID } = env();
-  return database.select().from(orders).where(eq(orders.shopId, SHOP_ID)).orderBy(desc(orders.createdAt));
+  return database.select().from(orders).where(and(eq(orders.shopId, SHOP_ID), filter)).orderBy(desc(orders.createdAt));
 }
 
-export async function listManagerOrdersWithPaymentSummary(database: Database) {
-  const rows = await listManagerOrders(database);
+export async function listManagerOrdersWithPaymentSummary(database: Database, filter?: SQL) {
+  const rows = await listManagerOrders(database, filter);
   const shopId = env().SHOP_ID;
   const [payments, reviews] = await Promise.all([
     database.select().from(orderPayments).where(eq(orderPayments.shopId, shopId)),
@@ -160,13 +161,12 @@ export async function getManagerOrder(database: Database, orderId: string) {
   return { order, notes, payments, audit, identityReview, refundWindowDays: shop?.refundWindowDays ?? 0, paymentSummary: { ...summary, outstandingCents: summary.outstandingCents ?? 0 } };
 }
 
-export async function getOrderQueue(database: Database, options?: { productId?: string; seasonId?: string; from?: string; to?: string }) {
+export async function getOrderQueue(database: Database, options?: { productId?: string; seasonId?: string; sharedSeasonId?: string; from?: string; to?: string }) {
   const shopId = env().SHOP_ID;
   const rows = await database.select().from(orders).where(and(
     eq(orders.shopId, shopId),
     inArray(orders.status, ["CONFIRMED", "PICKING", "READY", "OUT_FOR_DELIVERY"]),
-    options?.productId ? eq(orders.productId, options.productId) : undefined,
-    options?.seasonId ? eq(orders.seasonId, options.seasonId) : undefined,
+    orderScopeFilter(options),
     options?.from ? gte(orders.fulfillmentDate, options.from) : undefined,
     options?.to ? lte(orders.fulfillmentDate, options.to) : undefined,
   )).orderBy(asc(orders.fulfillmentDate), asc(orders.createdAt));

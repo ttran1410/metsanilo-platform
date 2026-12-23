@@ -14,6 +14,7 @@ export async function GET(request: Request) {
         {
           productId: params.get("productId") ?? undefined,
           seasonId: params.get("seasonId") ?? undefined,
+          sharedSeasonId: params.get("sharedSeasonId") ?? undefined,
           from: params.get("from") ?? undefined,
           to: params.get("to") ?? undefined,
         },

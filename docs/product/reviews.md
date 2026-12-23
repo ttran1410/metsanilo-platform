@@ -24,6 +24,7 @@ Customers submit reviews on the storefront; staff can also import reviews manual
 - Verification: `verifiedBuyer` + `verificationType` (`DIGITAL_ORDER`, `HISTORICAL_MATCH`, `STAFF_MANUAL`, `UNVERIFIED`).
 - Moderation actor/time/reason, `rejectionReason` (`SPAM`, `PROFANITY`, `UNRELATED`, `COMPETITOR`, `OTHER`), `featured`/`featuredUntil`, seller reply text/actor/time.
 - Links: optional `customerId`, `orderId`, `productId`, and `fulfillmentDate` (cleared when the order link is removed).
+- The admin list and detail also return `season`, the season the linked order counts towards ([season figures](reports-and-dashboard.md#season-figures-srcdomainseason-reportingts-488)), or `null`. It is read, never stored on the review.
 
 ## Submission
 

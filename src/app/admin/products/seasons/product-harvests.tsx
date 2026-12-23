@@ -1,13 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { formatLitres } from "@/lib/format";
 import { useCallback, useEffect, useState } from "react";
 import { AdminEmptyState, AdminLoadingState, AdminNotice, AdminRecordCard } from "../../presentation";
 import { adminRequest } from "../../shared/admin-response";
 import { HarvestCloseDialogs, HarvestStatuses, harvestToggle, toAssignmentValues } from "../../seasons/harvest-controls";
 import { AssignmentFormDialog, ErrorActionNotice, toFormFailure } from "../../seasons/season-forms";
-import { formatRange, SALE_DATES_WARNING, SEASON_STATUS_LABELS, seasonName, type SeasonStatus } from "../../seasons/season-model";
+import { formatRange, litres, SALE_DATES_WARNING, SEASON_STATUS_LABELS, seasonName, targetProgress, type SeasonStatus } from "../../seasons/season-model";
 import { AddToSeasonDialog } from "./add-to-season-dialog";
 import { loadSeasonList, loadSeasonSummary, type ProductHarvest, type SeasonSummary } from "./season-query";
 
@@ -15,7 +14,6 @@ import { loadSeasonList, loadSeasonSummary, type ProductHarvest, type SeasonSumm
 type OpenDialog = { kind: "add" } | { kind: "edit" | "archive" | "remove"; harvest: ProductHarvest };
 
 const harvestName = (harvest: ProductHarvest) => seasonName(harvest.season ?? harvest);
-const litres = (volumeMl: number) => `${formatLitres(volumeMl, "en")} L`;
 
 /** Capacity and order totals of one harvest, loaded when staff open them. */
 function HarvestTotals({ productId, harvest }: { productId: string; harvest: ProductHarvest }) {
@@ -39,6 +37,7 @@ function HarvestTotals({ productId, harvest }: { productId: string; harvest: Pro
     ["Remaining", litres(summary.remainingVolumeMl)],
     ...(summary.orderCount === null ? [] : [["Orders", String(summary.orderCount)]]),
     ...(summary.orderedVolumeMl === null ? [] : [["Ordered", litres(summary.orderedVolumeMl)]]),
+    ...(summary.fulfilledVolumeMl === null ? [] : [["Fulfilled", litres(summary.fulfilledVolumeMl)], ...(harvest.targetVolumeMl === null ? [] : [["Progress", targetProgress(summary.fulfilledVolumeMl, harvest.targetVolumeMl)]])]),
   ];
   return <dl className="flex flex-wrap gap-4 text-sm">{totals.map(([label, value]) => <div key={label}><dt className="muted">{label}</dt><dd className="ops-tabular font-bold">{value}</dd></div>)}</dl>;
 }

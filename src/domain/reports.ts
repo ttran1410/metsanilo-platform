@@ -1,16 +1,19 @@
 import { and, asc, eq, gte, inArray, lte } from "drizzle-orm";
 import type { Database } from "@/db/client";
-import { availability, orderPayments, orders, products } from "@/db/schema";
+import { availability, harvestSeasons, orderPayments, orders, products, seasons } from "@/db/schema";
 import { env } from "@/lib/env";
 import { csvTextCell } from "@/lib/csv-text-cell";
-import { isCancelledOrderStatus } from "./order-transitions";
+import { DomainError } from "./errors";
+import { FULFILLED_STATUSES, isCancelledOrderStatus } from "./order-transitions";
+import { countsTowardsSeason, dayInsideHarvest } from "./season-reporting";
 
-export const FULFILLED_STATUSES = ["PICKED_UP", "DELIVERED"] as const;
 export type ReportKey = "sales" | "capacity" | "payments" | "customers";
 
 export type ReportFilters = {
   from: string;
   to: string;
+  /** A season replaces the dates: the report covers exactly the orders and capacity of that season (#488). */
+  sharedSeasonId?: string;
   productId?: string;
   method?: "PICKUP" | "DELIVERY";
   source?: string;
@@ -35,10 +38,13 @@ function dateKey(date: string, groupBy: ReportFilters["groupBy"] = "day") {
 
 export async function getReport(database: Database, filters: ReportFilters) {
   const shopId = env().SHOP_ID;
+  const season = filters.sharedSeasonId
+    ? await database.query.seasons.findFirst({ where: and(eq(seasons.id, filters.sharedSeasonId), eq(seasons.shopId, shopId)), columns: { id: true, nameFi: true, nameEn: true, startDate: true, endDate: true } })
+    : undefined;
+  if (filters.sharedSeasonId && !season) throw new DomainError("NOT_FOUND", "Season not found", 404);
   const orderRows = await database.select().from(orders).where(and(
     eq(orders.shopId, shopId),
-    gte(orders.fulfillmentDate, filters.from),
-    lte(orders.fulfillmentDate, filters.to),
+    season ? countsTowardsSeason(season.id) : and(gte(orders.fulfillmentDate, filters.from), lte(orders.fulfillmentDate, filters.to)),
     ...(filters.productId ? [eq(orders.productId, filters.productId)] : []),
     ...(filters.method ? [eq(orders.fulfillmentMethod, filters.method)] : []),
     ...(filters.source ? [eq(orders.orderSource, filters.source)] : []),
@@ -77,7 +83,8 @@ export async function getReport(database: Database, filters: ReportFilters) {
     .select({ availability, productName: products.nameEn })
     .from(availability)
     .innerJoin(products, and(eq(products.id, availability.productId), eq(products.shopId, shopId)))
-    .where(and(eq(availability.shopId, shopId), gte(availability.businessDate, filters.from), lte(availability.businessDate, filters.to), ...(filters.productId ? [eq(availability.productId, filters.productId)] : [])))
+    .leftJoin(harvestSeasons, dayInsideHarvest)
+    .where(and(eq(availability.shopId, shopId), season ? eq(harvestSeasons.sharedSeasonId, season.id) : and(gte(availability.businessDate, filters.from), lte(availability.businessDate, filters.to)), ...(filters.productId ? [eq(availability.productId, filters.productId)] : [])))
     .orderBy(asc(availability.businessDate), asc(products.nameEn), asc(availability.id));
   const capacity = capacityRows.map(({ availability: row, productName }) => ({
     date: row.businessDate, productId: row.productId, productName, configuredMl: row.capacityMl, reservedMl: row.reservedMl,
@@ -98,7 +105,7 @@ export async function getReport(database: Database, filters: ReportFilters) {
   const repeatCustomers = linkedCustomerRows.filter((row) => row.orders > 1).length;
 
   return {
-    meta: { from: filters.from, to: filters.to, groupBy: filters.groupBy ?? "day", currency: "EUR", timezone: "Europe/Helsinki", generatedAt: new Date().toISOString(), formulaVersion: "reporting-v1" },
+    meta: { from: season?.startDate ?? filters.from, to: season?.endDate ?? filters.to, season: season ? { id: season.id, nameFi: season.nameFi, nameEn: season.nameEn } : null, groupBy: filters.groupBy ?? "day", currency: "EUR", timezone: "Europe/Helsinki", generatedAt: new Date().toISOString(), formulaVersion: "reporting-v1" },
     sales: { fulfilledOrders: fulfilled.length, fulfilledLitresMl: fulfilled.reduce((sum, row) => sum + row.volumeMl, 0), fulfilledSalesCents: fulfilled.reduce((sum, row) => sum + (row.finalTotalCents ?? row.itemSubtotalCents), 0), averageOrderValueCents: fulfilled.length ? Math.round(fulfilled.reduce((sum, row) => sum + (row.finalTotalCents ?? row.itemSubtotalCents), 0) / fulfilled.length) : 0, deliveryFeeCents: fulfilled.reduce((sum, row) => sum + (row.deliveryFeeCents ?? 0), 0), cancelledOrders: cancelled.length, timeline: [...grouped.values()].sort((a, b) => a.date.localeCompare(b.date)), productMix, methodMix, sourceMix },
     capacity: { rows: capacity, configuredMl: capacity.reduce((sum, row) => sum + row.configuredMl, 0), reservedMl: capacity.reduce((sum, row) => sum + row.reservedMl, 0), remainingMl: capacity.reduce((sum, row) => sum + row.remainingMl, 0), utilizationPercent: capacity.reduce((sum, row) => sum + row.configuredMl, 0) ? Math.round((capacity.reduce((sum, row) => sum + row.reservedMl, 0) / capacity.reduce((sum, row) => sum + row.configuredMl, 0)) * 100) : 0 },
     payments: {
@@ -139,13 +146,15 @@ export function previousPeriod(from: string, to: string) {
 
 /**
  * One report's section and its own prior-period comparison. Each report has its own permission,
- * so a response must never carry another report's section or comparison figures.
+ * so a response must never carry another report's section or comparison figures. A season has no comparison,
+ * because the period before it is not another season.
  */
 export async function getReportView(database: Database, key: ReportKey, filters: ReportFilters) {
   const current = await getReport(database, filters);
   const { meta } = current;
   if (key === "payments") return { meta, payments: current.payments };
   if (key === "customers") return { meta, customers: current.customers };
+  if (filters.sharedSeasonId) return key === "capacity" ? { meta, capacity: current.capacity } : { meta, sales: current.sales };
   const period = previousPeriod(filters.from, filters.to);
   const previous = await getReport(database, { ...filters, ...period });
   if (key === "capacity") return { meta, capacity: current.capacity, comparison: { ...period, capacityUtilizationPercent: previous.capacity.utilizationPercent } };

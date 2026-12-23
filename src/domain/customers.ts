@@ -7,8 +7,8 @@ import { auditEntries, customerIdentityKeys, customers, harvestSeasons, orderCus
 import { env } from "@/lib/env";
 import { DomainError } from "./errors";
 import { normalizeEmail, normalizeMobile } from "./order-input";
-import { FULFILLED_STATUSES } from "./reports";
-import { reportingHarvestId } from "./season-reconciliation";
+import { FULFILLED_STATUSES } from "./order-transitions";
+import { reportingHarvestId } from "./season-reporting";
 
 export async function searchCustomers(database: Database, query: string) {
   const value = query.trim();

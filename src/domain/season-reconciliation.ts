@@ -17,9 +17,6 @@ export type ReconciliationReason = "OUTSIDE_HARVEST_DATES" | "HARVEST_WITHOUT_SE
 /** One page and one save: the save is a single transaction with two writes per order, and Turso ends one after 5 seconds. */
 export const RECONCILIATION_BATCH_SIZE = 25;
 
-/** The harvest an order counts towards in reports: its reviewed link, else the one it was sold from, else null. */
-export const reportingHarvestId = sql<string | null>`coalesce(${orders.reportingAssignmentId}, ${orders.seasonId})`;
-
 type Reader = Pick<Database, "select">;
 type Harvest = Awaited<ReturnType<typeof loadHarvests>>[number];
 type OrderLink = { productId: string; fulfillmentDate: string; seasonId: string | null; reportingAssignmentId: string | null };

@@ -27,6 +27,7 @@ const summary = {
   remainingVolumeMl: 200000,
   orderCount: 8,
   orderedVolumeMl: 40000,
+  fulfilledVolumeMl: 30000,
 };
 
 describe("season query loading", () => {
@@ -80,11 +81,11 @@ describe("season query loading", () => {
   });
 
   it("keeps capacity metrics when order metrics are withheld from the viewer", async () => {
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(jsonResponse({ data: { ...summary, orderCount: null, orderedVolumeMl: null } })));
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(jsonResponse({ data: { ...summary, orderCount: null, orderedVolumeMl: null, fulfilledVolumeMl: null } })));
 
     await expect(fetchSeasonSummary("product-1", "season-1")).resolves.toMatchObject({
       ok: true,
-      data: { ...summary, orderCount: null, orderedVolumeMl: null },
+      data: { ...summary, orderCount: null, orderedVolumeMl: null, fulfilledVolumeMl: null },
     });
   });
 

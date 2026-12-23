@@ -144,6 +144,12 @@ describe("report drill-down links", () => {
     });
   });
 
+  it("opens a season report's orders by season, without dates", () => {
+    const query = new URLSearchParams(reportOrdersHref("sharedSeasonId=s1&groupBy=day&productId=product-1").split("?")[1]);
+
+    expect(Object.fromEntries(query)).toEqual({ view: "ALL", sharedSeasonId: "s1", productId: "product-1", status: "FULFILLED", archive: "ALL" });
+  });
+
   it("leaves unset report filters open in Orders", () => {
     const query = reportOrdersHref("from=2026-08-01&to=2026-08-07&groupBy=day").split("?")[1];
 

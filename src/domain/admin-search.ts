@@ -10,6 +10,7 @@ import { loadAdminOrderSourceSortOrder, sortAdminOrders } from "./admin-order-so
 import type { AdminOrdersSort } from "@/lib/admin-orders-query";
 import { loadProductSales, type ProductSaleState } from "./product-sales";
 import { listManagerProducts } from "./products";
+import { loadOrderSeasons, orderScopeFilter } from "./season-reporting";
 import { orderPaymentStatusSql, withPaymentStatus } from "./order-payment-summary";
 
 function contains(value: string) {
@@ -47,7 +48,9 @@ export async function searchManagerReviews(database: Database, query: AdminListQ
       : undefined,
   );
   const [{ total }] = await database.select({ total: count() }).from(reviews).where(filter);
-  const items = await database.select().from(reviews).where(filter).orderBy(desc(reviews.createdAt)).limit(query.pageSize).offset(query.offset);
+  const rows = await database.select().from(reviews).where(filter).orderBy(desc(reviews.createdAt)).limit(query.pageSize).offset(query.offset);
+  const seasonByOrder = await loadOrderSeasons(database, rows.flatMap((review) => review.orderId ?? []));
+  const items = rows.map((review) => ({ ...review, season: seasonByOrder.get(review.orderId ?? "") ?? null }));
   // Tab counters describe the whole shop, independent of the page, tab, and search.
   const countWhere = (condition: ReturnType<typeof sql>) => sql<number>`coalesce(sum(case when ${condition} then 1 else 0 end), 0)`.mapWith(Number);
   const [summary] = await database.select({
@@ -86,14 +89,13 @@ export async function searchUsers(
   return paged(items, total, effectiveQuery);
 }
 
-export async function searchManagerOrders(database: Database, query: AdminListQuery, filters?: { status?: string; fulfillmentMethod?: string; productId?: string; seasonId?: string; archived?: boolean; historicalEntry?: boolean; source?: string; from?: string; to?: string }, sort: AdminOrdersSort = { field: "fulfillment", direction: "desc" }) {
+export async function searchManagerOrders(database: Database, query: AdminListQuery, filters?: { status?: string; fulfillmentMethod?: string; productId?: string; seasonId?: string; sharedSeasonId?: string; archived?: boolean; historicalEntry?: boolean; source?: string; from?: string; to?: string }, sort: AdminOrdersSort = { field: "fulfillment", direction: "desc" }) {
   const shopId = env().SHOP_ID;
   const filter = and(
     eq(orders.shopId, shopId),
     filters?.status ? inArray(orders.status, getAdminOrderStatusFilterValues(filters.status) as Array<typeof orders.status.enumValues[number]>) : undefined,
     filters?.fulfillmentMethod ? eq(orders.fulfillmentMethod, filters.fulfillmentMethod as typeof orders.fulfillmentMethod.enumValues[number]) : undefined,
-    filters?.productId ? eq(orders.productId, filters.productId) : undefined,
-    filters?.seasonId ? eq(orders.seasonId, filters.seasonId) : undefined,
+    orderScopeFilter(filters),
     filters?.archived === undefined ? undefined : eq(orders.archived, filters.archived),
     filters?.historicalEntry === undefined ? undefined : eq(orders.historicalEntry, filters.historicalEntry),
     filters?.source ? eq(orders.orderSource, filters.source as typeof orders.orderSource.enumValues[number]) : undefined,
