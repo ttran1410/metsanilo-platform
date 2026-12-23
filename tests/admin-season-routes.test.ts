@@ -165,7 +165,7 @@ describe("season and member commands", () => {
     expect(summer).toMatchObject({ sharedSeasonId: summer.id, status: "ACTIVE", version: 1 });
     expect(window).toMatchObject({ assignmentId: window.id, sharedSeasonId: summer.id, productId: "blueberry", status: "UPCOMING" });
     expect(fromProduct.body.data).toEqual([expect.objectContaining({ assignmentId: window.id, sharedSeasonId: summer.id, effectiveStatus: "UPCOMING", season: expect.objectContaining({ id: summer.id, nameEn: "Summer 2027" }), usage: { hasUnfinishedOrders: true, hasOrders: true, hasCapacity: false } })]);
-    expect(detail.body.data.assignments[0].orderMetrics).toEqual({ orderCount: 1, orderedVolumeMl: 2000 });
+    expect(detail.body.data.assignments[0].orderMetrics).toEqual({ orderCount: 1, orderedVolumeMl: 2000, fulfilledVolumeMl: 0 });
 
     const productUpdate = await json(await updateProductSeason(call(adminCookie, `http://localhost/api/admin/products/blueberry/seasons/${window.id}`, "PATCH", { action: "update", notes: "Edited", expectedVersion: 1 }), params({ id: "blueberry", seasonId: window.id })));
     const productSummary = await json(await getProductSeason(call(adminCookie, `http://localhost/api/admin/products/blueberry/seasons/${window.id}`), params({ id: "blueberry", seasonId: window.id })));

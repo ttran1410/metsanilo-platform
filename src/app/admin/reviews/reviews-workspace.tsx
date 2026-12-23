@@ -13,6 +13,7 @@ import { EditReviewModal } from "./dialogs/edit-review-modal";
 import { PublicationIdentityModal } from "./dialogs/publication-identity-modal";
 import { parseReviewsUrlState, serializeReviewsUrlState, type ReviewTab } from "./url-state";
 import { FALLBACK_ORDER_SOURCES, getAdminOrderSources } from "../shared/reference-data-cache";
+import { seasonName } from "../seasons/season-model";
 import { readAdminResponse } from "@/app/admin/shared/admin-response";
 
 type Review = {
@@ -39,8 +40,12 @@ type Review = {
   sellerRepliedAt: string | null;
   orderId: string | null;
   customerId?: string | null;
+  /** The season the order counts towards; only the list reads it, so a saved review keeps it until its order changes. */
+  season?: { id: string; nameFi: string; nameEn: string } | null;
   createdAt: string;
 };
+
+const replaceReview = (rows: Review[], updated: Review) => rows.map((row) => row.id === updated.id ? { ...updated, season: updated.orderId === row.orderId ? row.season : null } : row);
 
 /** Shop-wide review counts by tab, returned with every admin review list page. */
 type ReviewSummary = { pending: number; approved: number; featured: number; rejected: number; all: number };
@@ -198,7 +203,7 @@ export function ReviewsWorkspace({
     }, "Review action failed");
     setBusyReviewId(null);
     if (!updated) return false;
-    setRows((current) => current.map((item) => (item.id === reviewId ? updated : item)));
+    setRows((current) => replaceReview(current, updated));
     refreshList();
     setMessage("Review updated successfully.");
     setEditingDisplayTextId(null);
@@ -396,6 +401,7 @@ export function ReviewsWorkspace({
                       <span>Submitted: {new Date(review.createdAt).toLocaleDateString("fi-FI")}</span>
                       {review.contact && <span>Contact: {maskContact(review.contact)}</span>}
                       {review.orderId && <span>Order: #{review.orderId.substring(0, 8)}</span>}
+                      {review.season && <span>Season: {seasonName(review.season)}</span>}
                       <span className={review.publicationAcknowledgement ? "review-consent-ok" : "review-consent-missing"}>
                         {review.publicationAcknowledgement ? <><ShieldCheck aria-hidden="true" />Publication consent recorded</> : <><Ban aria-hidden="true" />Consent evidence missing</>}
                       </span>
@@ -814,7 +820,7 @@ export function ReviewsWorkspace({
           review={editingReview}
           onClose={() => setEditingReview(null)}
           onSaved={(updated) => {
-            setRows((prev) => prev.map((r) => (r.id === updated.id ? updated : r)));
+            setRows((prev) => replaceReview(prev, updated));
             refreshList();
             setEditingReview(null);
             setMessage("Review updated successfully.");
@@ -828,7 +834,7 @@ export function ReviewsWorkspace({
           sources={sources}
           onClose={() => setIdentityReview(null)}
           onSaved={(updated) => {
-            setRows((current) => current.map((review) => (review.id === updated.id ? updated : review)));
+            setRows((current) => replaceReview(current, updated));
             refreshList();
             setIdentityReview(null);
             setMessage(updated.isAnonymous
@@ -844,7 +850,7 @@ export function ReviewsWorkspace({
           review={linkingReview}
           onClose={() => setLinkingReview(null)}
           onLinked={(updated) => {
-            setRows((prev) => prev.map((r) => (r.id === updated.id ? updated : r)));
+            setRows((prev) => replaceReview(prev, updated));
             refreshList();
             setMessage("Review successfully linked to customer/order and verified.");
           }}

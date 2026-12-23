@@ -6,7 +6,7 @@ import { Download, Filter } from "lucide-react";
 import { AdminSearchField } from "../../ui/admin-search-field";
 import { getOrderTriageReasons } from "@/domain/order-triage";
 import { sortAdminOrders } from "@/domain/admin-order-sort";
-import { matchesAdminOrderStatusFilter } from "@/domain/admin-order-status-filter";
+import { matchesAdminOrderStatusFilter, UNASSIGNED_SEASON } from "@/domain/admin-order-status-filter";
 import { getLegalOrderTransitions, type OrderStatus } from "@/domain/order-transitions";
 import { AdminNotice, AdminPageHeader } from "../../presentation";
 import { OrderInspector } from "../detail/order-inspector";
@@ -16,6 +16,8 @@ import { BatchPackingSlip } from "./batch-packing-slip";
 import { OrderRecordRow } from "./order-record-row";
 import { parseOrdersUrlState, serializeOrdersUrlState, type ArchiveScope, type DatePreset, type EntryTypeFilter, type OrdersView, type WorkspaceMode } from "./orders-url-state";
 import { FALLBACK_ORDER_SOURCES, getAdminOrderSources } from "../../shared/reference-data-cache";
+import { getAdminQuery } from "../../shared/query-cache";
+import { seasonOptionLabel, type SeasonOption } from "../../seasons/season-model";
 import { OrdersWorkspaceToolbar } from "./orders-workspace-toolbar";
 import type { OrdersSortField } from "./orders-record-list-contract";
 import { OrdersRecordList } from "./orders-record-list";
@@ -155,6 +157,8 @@ export function OrdersListing({
   const [status, setStatus] = useState(parsedUrlState.status);
   const [source, setSource] = useState(parsedUrlState.source);
   const [productId, setProductId] = useState(parsedUrlState.productId);
+  const [sharedSeasonId, setSharedSeasonId] = useState(parsedUrlState.sharedSeasonId);
+  const [seasonOptions, setSeasonOptions] = useState<SeasonOption[] | "failed" | null>(null);
   const [entryType, setEntryType] = useState<EntryTypeFilter>(parsedUrlState.entry);
   const [sources, setSources] = useState(FALLBACK_ORDER_SOURCES);
 
@@ -186,7 +190,7 @@ export function OrdersListing({
   const [inspectingId, setInspectingId] = useState<string | null>(null);
   const ordersRequestRef = useRef<AbortController | null>(null);
   const hasLoadedOrdersRef = useRef(!loadInitialFromApi || Boolean(initialOrders?.length));
-  const ordersFilterKey = `${search}|${from}|${to}|${method}|${status}|${source}|${productId}|${entryType}|${view}|${archiveScope}|${sortField}|${sortDirection}`;
+  const ordersFilterKey = `${search}|${from}|${to}|${method}|${status}|${source}|${productId}|${sharedSeasonId}|${entryType}|${view}|${archiveScope}|${sortField}|${sortDirection}`;
   const lastOrdersFilterKeyRef = useRef(ordersFilterKey);
   const lastUrlSearchRef = useRef(parsedUrlState.query);
   const [serverTotal, setServerTotal] = useState<number | null>(null);
@@ -225,13 +229,13 @@ export function OrdersListing({
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
-      const next = serializeOrdersUrlState(searchParams, { view, mode: workspaceMode, query: search, from, to, preset: datePreset, method, status, source, entry: entryType, productId, archive: archiveScope });
+      const next = serializeOrdersUrlState(searchParams, { view, mode: workspaceMode, query: search, from, to, preset: datePreset, method, status, source, entry: entryType, productId, sharedSeasonId, archive: archiveScope });
       const applicationParams = new URLSearchParams(searchParams.toString());
       applicationParams.delete("_rsc");
       if (next.toString() !== applicationParams.toString()) window.history.replaceState(window.history.state, "", `${window.location.pathname}?${next.toString()}`);
     }, 300);
     return () => window.clearTimeout(timer);
-  }, [archiveScope, datePreset, entryType, from, method, productId, router, search, searchParams, source, status, to, view, workspaceMode]);
+  }, [archiveScope, datePreset, entryType, from, method, productId, router, search, searchParams, sharedSeasonId, source, status, to, view, workspaceMode]);
 
   function getNextQuickAction(order: AdminOrder): { target: OrderStatus; label: string } | null {
     const preferred: Partial<Record<OrderStatus, OrderStatus>> = {
@@ -248,7 +252,7 @@ export function OrdersListing({
   useEffect(() => {
     // Reset pagination after a filter changes; this state sync is intentional.
     setPage(1);
-  }, [search, from, to, method, status, source, productId, entryType, view, archiveScope]);
+  }, [search, from, to, method, status, source, productId, sharedSeasonId, entryType, view, archiveScope]);
 
   const refreshOrders = useCallback(async (announce = false) => {
     ordersRequestRef.current?.abort();
@@ -265,6 +269,7 @@ export function OrdersListing({
       if (method !== "ALL") params.set("fulfillmentMethod", method);
       if (source !== "ALL") params.set("source", source);
       if (productId) params.set("productId", productId);
+      if (sharedSeasonId) params.set("sharedSeasonId", sharedSeasonId);
       if (entryType !== "ALL") params.set("historicalEntry", entryType === "HISTORICAL_ONLY" ? "true" : "false");
       if (archiveScope !== "ALL") params.set("archived", archiveScope === "ARCHIVED_ONLY" ? "true" : "false");
       if (from) params.set("from", from);
@@ -285,7 +290,7 @@ export function OrdersListing({
     } finally {
       if (!controller.signal.aborted) setLoading(false);
     }
-  }, [archiveScope, entryType, from, limit, method, page, productId, search, setError, setNotice, sortDirection, sortField, source, status, to, view]);
+  }, [archiveScope, entryType, from, limit, method, page, productId, search, setError, setNotice, sharedSeasonId, sortDirection, sortField, source, status, to, view]);
 
   useEffect(() => () => ordersRequestRef.current?.abort(), []);
 
@@ -346,6 +351,7 @@ export function OrdersListing({
       setMethod("ALL");
       setSource("ALL");
       setProductId("");
+      setSharedSeasonId("");
     } else if (targetView === "PICKUP_TODAY") {
       setDatePreset("TODAY");
       setFrom(today);
@@ -354,6 +360,7 @@ export function OrdersListing({
       setMethod("PICKUP");
       setSource("ALL");
       setProductId("");
+      setSharedSeasonId("");
     } else if (targetView === "DELIVERY_TODAY") {
       setDatePreset("TODAY");
       setFrom(today);
@@ -362,6 +369,7 @@ export function OrdersListing({
       setMethod("DELIVERY");
       setSource("ALL");
       setProductId("");
+      setSharedSeasonId("");
     } else if (targetView === "NEEDS_CONFIRMATION") {
       setDatePreset("ALL");
       setFrom("");
@@ -370,6 +378,7 @@ export function OrdersListing({
       setMethod("ALL");
       setSource("ALL");
       setProductId("");
+      setSharedSeasonId("");
     } else if (targetView === "IDENTITY_REVIEW" || targetView === "TRIAGE" || targetView === "UNPAID" || targetView === "ALL" || targetView === "ARCHIVED") {
       setDatePreset("ALL");
       setFrom("");
@@ -378,6 +387,7 @@ export function OrdersListing({
       setMethod("ALL");
       setSource("ALL");
       setProductId("");
+      setSharedSeasonId("");
     }
   }, []);
 
@@ -392,6 +402,15 @@ export function OrdersListing({
     }
     void loadSources();
   }, []);
+
+  useEffect(() => {
+    if (!showAdvancedFilters) return;
+    let current = true;
+    void getAdminQuery<{ seasons: SeasonOption[] }>("/api/admin/orders/filters", "admin-order-filters", "Unable to load seasons")
+      .then((result) => { if (current) setSeasonOptions(result.ok ? result.data.seasons : "failed"); });
+    return () => { current = false; };
+  }, [showAdvancedFilters]);
+  const seasonChoices = Array.isArray(seasonOptions) ? seasonOptions : [];
 
   function handleArchiveScopeChange(newScope: ArchiveScope) {
     setArchiveScope(newScope);
@@ -464,11 +483,12 @@ export function OrdersListing({
     if (method !== "ALL") count++;
     if (source !== "ALL") count++;
     if (productId) count++;
+    if (sharedSeasonId) count++;
     if (entryType !== "ALL") count++;
     if (archiveScope !== "ACTIVE_ONLY") count++;
     if (search.trim()) count++;
     return count;
-  }, [datePreset, status, method, source, productId, entryType, archiveScope, search]);
+  }, [datePreset, status, method, source, productId, sharedSeasonId, entryType, archiveScope, search]);
 
   const computedQuickViewCounts = useMemo(() => {
     const day = todayStr();
@@ -849,6 +869,18 @@ export function OrdersListing({
                     </select>
                   </label>
                 )}
+
+                {/* Season filter: narrows the current view, by the season each order counts towards in reports. */}
+                <label className="field">
+                  <span>Season Filter</span>
+                  <select value={sharedSeasonId} onChange={(e) => setSharedSeasonId(e.target.value)}>
+                    <option value="">All Seasons</option>
+                    <option value={UNASSIGNED_SEASON}>Unassigned (no season)</option>
+                    {seasonChoices.map((season) => <option key={season.id} value={season.id}>{seasonOptionLabel(season)}</option>)}
+                    {sharedSeasonId && sharedSeasonId !== UNASSIGNED_SEASON && !seasonChoices.some((season) => season.id === sharedSeasonId) && <option value={sharedSeasonId}>Selected season</option>}
+                  </select>
+                  {seasonOptions === "failed" && <small role="status">Seasons could not be loaded. Close and reopen the filters to try again.</small>}
+                </label>
 
                 {/* Entry Type Dropdown */}
                 <label className="field">

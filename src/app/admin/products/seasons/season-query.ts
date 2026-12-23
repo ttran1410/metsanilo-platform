@@ -16,6 +16,7 @@ export type SeasonSummary = {
   /** Null when the viewer may not read orders. */
   orderCount: number | null;
   orderedVolumeMl: number | null;
+  fulfilledVolumeMl: number | null;
 };
 
 export type SeasonListQueryResult = AdminQueryResult<ProductHarvest[]>;
@@ -27,7 +28,7 @@ const summaryMetricKeys = [
   "reservedVolumeMl",
   "remainingVolumeMl",
 ] as const;
-const orderMetricKeys = ["orderCount", "orderedVolumeMl"] as const;
+const orderMetricKeys = ["orderCount", "orderedVolumeMl", "fulfilledVolumeMl"] as const;
 
 export function readSeasonListData(data: unknown): ProductHarvest[] | null {
   return Array.isArray(data) ? (data as ProductHarvest[]) : null;
@@ -45,6 +46,7 @@ export function readSeasonSummaryData(data: unknown): SeasonSummary | null {
     remainingVolumeMl: record.remainingVolumeMl as number,
     orderCount: record.orderCount as number | null,
     orderedVolumeMl: record.orderedVolumeMl as number | null,
+    fulfilledVolumeMl: record.fulfilledVolumeMl as number | null,
   };
 }
 

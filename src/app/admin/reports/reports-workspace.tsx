@@ -6,6 +6,7 @@ import { CalendarRange, Download, ExternalLink, RefreshCw, SlidersHorizontal } f
 import { AdminEmptyState, AdminLoadingState, AdminNotice, AdminPageHeader } from "../presentation";
 import { getAdminQuery } from "../shared/query-cache";
 import { canOpenAdminHref, type AdminModuleAccess } from "../shared/admin-links";
+import { seasonOptionLabel, type SeasonOption } from "../seasons/season-model";
 import { AdminPagination } from "../ui/admin-pagination";
 import { formatDateInTimezone } from "@/lib/format";
 import { readAdminResponse } from "@/app/admin/shared/admin-response";
@@ -13,7 +14,7 @@ import { readAdminResponse } from "@/app/admin/shared/admin-response";
 type ReportKey = "sales" | "capacity" | "payments" | "customers";
 // The API returns only the requested report's section and its own comparison fields.
 type ReportData = {
-  meta: { from: string; to: string; groupBy: string; timezone: string; generatedAt: string; formulaVersion: string };
+  meta: { from: string; to: string; season: { id: string; nameFi: string; nameEn: string } | null; groupBy: string; timezone: string; generatedAt: string; formulaVersion: string };
   sales?: { fulfilledOrders: number; fulfilledLitresMl: number; fulfilledSalesCents: number; averageOrderValueCents: number; deliveryFeeCents: number; cancelledOrders: number; timeline: Array<{ date: string; orders: number; litres: number; salesCents: number; deliveryCents: number }>; productMix: Array<{ label: string; orders: number; litres: number }>; methodMix: Array<{ method: string; orders: number; litres: number }>; sourceMix: Array<{ source: string; orders: number; litres: number }> };
   capacity?: { configuredMl: number; reservedMl: number; remainingMl: number; utilizationPercent: number; rows: Array<{ date: string; productId: string; productName: string; configuredMl: number; reservedMl: number; remainingMl: number; manualSoldOut: boolean }> };
   payments?: { recordedPaymentsCents: number; refundsCents: number; netCashCents: number; paymentCount: number; refundCount: number; events: Array<{ id: string; orderId: string; orderReference: string; kind: string; method: string; amountCents: number; recordedAt: string }> };
@@ -33,6 +34,14 @@ const dateBasis: Record<ReportKey, string> = {
   capacity: "Availability business date · configured and reserved capacity",
   payments: "Order fulfilment date · payment events attached to matching orders",
   customers: "Fulfilment date · linked picked-up and delivered orders",
+};
+
+/** A season counts the orders assigned to it, whatever their date. */
+const seasonBasis: Record<ReportKey, string> = {
+  sales: "Orders that count towards this season · picked-up and delivered only",
+  capacity: "Days planned in this season's harvests · configured and reserved capacity",
+  payments: "Orders that count towards this season · their payment events",
+  customers: "Orders that count towards this season · linked picked-up and delivered orders",
 };
 
 function todayInFinland() {
@@ -61,31 +70,33 @@ export function ReportsWorkspace({ permissions, moduleAccess = {} }: { permissio
   const [from, setFrom] = useState(() => addDays(todayInFinland(), -6));
   const [to, setTo] = useState(() => todayInFinland());
   const [groupBy, setGroupBy] = useState<"day" | "week" | "month">("day");
+  const [seasonId, setSeasonId] = useState("");
   const [productId, setProductId] = useState("");
   const [method, setMethod] = useState("");
   const [source, setSource] = useState("");
   const [products, setProducts] = useState<Array<{ id: string; nameEn: string }>>([]);
-  const [productOptionsFailed, setProductOptionsFailed] = useState(false);
+  const [seasons, setSeasons] = useState<SeasonOption[]>([]);
+  const [optionsFailed, setOptionsFailed] = useState(false);
   const [loaded, setLoaded] = useState<{ report: ReportKey; data: ReportData } | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const requestId = useRef(0);
-  const invalidRange = from > to;
+  const invalidRange = !seasonId && from > to;
 
   const query = useMemo(() => {
-    const params = new URLSearchParams({ from, to, groupBy });
+    const params = new URLSearchParams(seasonId ? { sharedSeasonId: seasonId, groupBy } : { from, to, groupBy });
     if (productId) params.set("productId", productId);
     if (method) params.set("method", method);
     if (source) params.set("source", source);
     return params.toString();
-  }, [from, groupBy, method, productId, source, to]);
+  }, [from, groupBy, method, productId, seasonId, source, to]);
 
   useEffect(() => {
     // Report filters have their own endpoint, so report readers need no catalog access.
-    void getAdminQuery<{ products: Array<{ id: string; nameEn: string }> }>("/api/admin/reports/filters", "admin-report-filters", "Unable to load report filters")
+    void getAdminQuery<{ products: Array<{ id: string; nameEn: string }>; seasons: SeasonOption[] }>("/api/admin/reports/filters", "admin-report-filters", "Unable to load report filters")
       .then((result) => {
-        if (result.ok) setProducts(result.data.products);
-        else setProductOptionsFailed(true);
+        if (result.ok) { setProducts(result.data.products); setSeasons(result.data.seasons); }
+        else setOptionsFailed(true);
       });
   }, []);
 
@@ -116,9 +127,10 @@ export function ReportsWorkspace({ permissions, moduleAccess = {} }: { permissio
     return () => window.clearTimeout(timer);
   }, [load]);
 
+  const season = seasons.find((option) => option.id === seasonId);
   const selectedProduct = products.find((product) => product.id === productId)?.nameEn;
   const relevantFilters = [
-    `${from}–${to}`,
+    season ? seasonOptionLabel(season) : `${from}–${to}`,
     report === "sales" ? `Grouped by ${groupBy}` : null,
     selectedProduct ?? (productId ? "Selected product" : "All products"),
     report !== "capacity" ? (method || "All fulfilment methods") : null,
@@ -126,6 +138,7 @@ export function ReportsWorkspace({ permissions, moduleAccess = {} }: { permissio
   ].filter(Boolean).join(" · ");
 
   function applyPreset(days: number) {
+    setSeasonId("");
     setTo(today);
     setFrom(addDays(today, -(days - 1)));
   }
@@ -135,13 +148,14 @@ export function ReportsWorkspace({ permissions, moduleAccess = {} }: { permissio
   }
 
   return <main className="shell admin-report-shell">
-    <AdminPageHeader eyebrow="Operations insight" title="Reports" description="Choose a period, then inspect fulfilment, capacity, cash events, or customer return using the same applied filters." meta={<span className="admin-report-asof">Europe/Helsinki · EUR · reporting-v1</span>} actions={<button className="btn btn-secondary" type="button" onClick={() => void load()} disabled={loading || invalidRange}><RefreshCw aria-hidden="true" />{loading ? "Refreshing…" : "Refresh"}</button>} />
+    <AdminPageHeader eyebrow="Operations insight" title="Reports" description="Choose a period or a season, then inspect fulfilment, capacity, cash events, or customer return using the same applied filters." meta={<span className="admin-report-asof">Europe/Helsinki · EUR · reporting-v1</span>} actions={<button className="btn btn-secondary" type="button" onClick={() => void load()} disabled={loading || invalidRange}><RefreshCw aria-hidden="true" />{loading ? "Refreshing…" : "Refresh"}</button>} />
 
     <section className="admin-report-filterbar" aria-label="Report filters">
       <div className="admin-report-filter-title"><SlidersHorizontal aria-hidden="true" /><span>Period</span></div>
-      <div className="admin-report-presets" aria-label="Period presets"><button type="button" onClick={() => applyPreset(7)}>7 days</button><button type="button" onClick={() => applyPreset(30)}>30 days</button><button type="button" onClick={() => { setFrom(`${today.slice(0, 4)}-06-01`); setTo(today); }}>Season</button></div>
-      <label><span>From</span><input type="date" value={from} max={to} onChange={(event) => setFrom(event.target.value)} /></label>
-      <label><span>To</span><input type="date" value={to} min={from} onChange={(event) => setTo(event.target.value)} /></label>
+      <div className="admin-report-presets" aria-label="Period presets"><button type="button" onClick={() => applyPreset(7)}>7 days</button><button type="button" onClick={() => applyPreset(30)}>30 days</button></div>
+      <label><span>Season</span><select value={seasonId} onChange={(event) => setSeasonId(event.target.value)}><option value="">By dates</option>{seasons.map((option) => <option key={option.id} value={option.id}>{seasonOptionLabel(option)}</option>)}</select></label>
+      {!seasonId && <><label><span>From</span><input type="date" value={from} max={to} onChange={(event) => setFrom(event.target.value)} /></label>
+      <label><span>To</span><input type="date" value={to} min={from} onChange={(event) => setTo(event.target.value)} /></label></>}
       {report === "sales" && <label><span>Group by</span><select value={groupBy} onChange={(event) => setGroupBy(event.target.value as typeof groupBy)}><option value="day">Day</option><option value="week">Week</option><option value="month">Month</option></select></label>}
       <label><span>Product</span><select value={productId} onChange={(event) => setProductId(event.target.value)}><option value="">All products</option>{products.map((product) => <option key={product.id} value={product.id}>{product.nameEn}</option>)}</select></label>
       {report !== "capacity" && <label><span>Fulfilment</span><select value={method} onChange={(event) => setMethod(event.target.value)}><option value="">All methods</option><option value="PICKUP">Pickup</option><option value="DELIVERY">Delivery</option></select></label>}
@@ -150,7 +164,7 @@ export function ReportsWorkspace({ permissions, moduleAccess = {} }: { permissio
     </section>
 
     {invalidRange && <AdminNotice tone="error" live>Start date must be on or before end date.</AdminNotice>}
-    {productOptionsFailed && <AdminNotice tone="warning" live>Product options could not be loaded, so reports cover all products. Reload the page to try again.</AdminNotice>}
+    {optionsFailed && <AdminNotice tone="warning" live>Season and product options could not be loaded, so reports run by dates and cover all products. Reload the page to try again.</AdminNotice>}
 
     <nav className="admin-report-tabs" role="tablist" aria-label="Report lenses">{allowedTabs.map((tab) => <button key={tab.key} type="button" role="tab" aria-selected={report === tab.key} className={report === tab.key ? "is-active" : ""} onClick={() => setReport(tab.key)}>{tab.label}</button>)}</nav>
     {loading ? <AdminLoadingState label="Assembling the period report…" /> : error ? <AdminEmptyState title="Report unavailable" description={error} /> : loaded?.report === report ? <ReportContent moduleAccess={moduleAccess} report={report} data={loaded.data} query={query} filterSummary={relevantFilters} /> : null}
@@ -158,12 +172,14 @@ export function ReportsWorkspace({ permissions, moduleAccess = {} }: { permissio
 }
 
 /**
- * Orders link for a fulfilled-order metric: the applied report filters plus the metric's basis,
+ * Orders link for a fulfilled-order metric: the applied season or dates and report filters plus the metric's basis,
  * picked-up and delivered orders, including archived ones as the report does.
  */
 export function reportOrdersHref(reportQuery: string) {
   const applied = new URLSearchParams(reportQuery);
-  const params = new URLSearchParams({ view: "ALL", preset: "CUSTOM", from: applied.get("from") ?? "", to: applied.get("to") ?? "", status: "FULFILLED", archive: "ALL" });
+  const seasonId = applied.get("sharedSeasonId");
+  const period: Record<string, string> = seasonId ? { sharedSeasonId: seasonId } : { preset: "CUSTOM", from: applied.get("from") ?? "", to: applied.get("to") ?? "" };
+  const params = new URLSearchParams({ view: "ALL", ...period, status: "FULFILLED", archive: "ALL" });
   for (const key of ["productId", "method", "source"]) {
     const value = applied.get(key);
     if (value) params.set(key, value);
@@ -174,13 +190,13 @@ export function reportOrdersHref(reportQuery: string) {
 function ReportContent({ report, data, query, filterSummary, moduleAccess }: { report: ReportKey; data: ReportData; query: string; filterSummary: string; moduleAccess: AdminModuleAccess }) {
   const ordersHref = reportOrdersHref(query);
   return <section className="admin-report-content">
-    <div className="admin-report-toolbar"><div><strong>Applied result</strong><span>{filterSummary}</span><small>{dateBasis[report]} · Refreshed {new Date(data.meta.generatedAt).toLocaleString("en-GB", { timeZone: data.meta.timezone })}</small></div><a className="btn btn-secondary" href={`/api/admin/reports/${report}?${query}&format=csv`} download={`metsanilo-${report}-${data.meta.from}-${data.meta.to}.csv`}><Download aria-hidden="true" />Export filtered CSV</a></div>
+    <div className="admin-report-toolbar"><div><strong>Applied result</strong><span>{filterSummary}</span><small>{(data.meta.season ? seasonBasis : dateBasis)[report]} · Refreshed {new Date(data.meta.generatedAt).toLocaleString("en-GB", { timeZone: data.meta.timezone })}</small></div><a className="btn btn-secondary" href={`/api/admin/reports/${report}?${query}&format=csv`} download={`metsanilo-${report}-${data.meta.season ? "season-" : ""}${data.meta.from}-${data.meta.to}.csv`}><Download aria-hidden="true" />Export filtered CSV</a></div>
 
-    {report === "sales" && data.sales && <><MetricLedger moduleAccess={moduleAccess} items={[{ label: "Fulfilled litres", value: litres(data.sales.fulfilledLitresMl), comparison: delta(data.sales.fulfilledLitresMl, data.comparison?.fulfilledLitresMl), href: ordersHref }, { label: "Fulfilled sales", value: money(data.sales.fulfilledSalesCents), comparison: delta(data.sales.fulfilledSalesCents, data.comparison?.fulfilledSalesCents), href: ordersHref }, { label: "Fulfilled orders", value: String(data.sales.fulfilledOrders), comparison: delta(data.sales.fulfilledOrders, data.comparison?.fulfilledOrders), href: ordersHref }, { label: "Average order value", value: money(data.sales.averageOrderValueCents), href: ordersHref }]} /><div className="admin-report-grid"><Panel title="Fulfilment over time"><Bars rows={data.sales.timeline.map((row) => ({ label: row.date, value: row.litres / 1000, suffix: " L" }))} empty="No fulfilled orders in this period." /></Panel><Panel title="Fulfilment mix"><Mix rows={data.sales.methodMix.map((row) => ({ label: row.method === "PICKUP" ? "Pickup" : "Delivery", value: row.litres / 1000 }))} empty="No fulfilled pickup or delivery volume." /></Panel></div><Panel title="Order source"><Mix rows={data.sales.sourceMix.map((row) => ({ label: row.source, value: row.orders, suffix: " orders" }))} empty="No fulfilled order sources in this period." /></Panel></>}
+    {report === "sales" && data.sales && <><MetricLedger moduleAccess={moduleAccess} items={[{ label: "Fulfilled litres", value: litres(data.sales.fulfilledLitresMl), comparison: data.comparison && delta(data.sales.fulfilledLitresMl, data.comparison.fulfilledLitresMl), href: ordersHref }, { label: "Fulfilled sales", value: money(data.sales.fulfilledSalesCents), comparison: data.comparison && delta(data.sales.fulfilledSalesCents, data.comparison.fulfilledSalesCents), href: ordersHref }, { label: "Fulfilled orders", value: String(data.sales.fulfilledOrders), comparison: data.comparison && delta(data.sales.fulfilledOrders, data.comparison.fulfilledOrders), href: ordersHref }, { label: "Average order value", value: money(data.sales.averageOrderValueCents), href: ordersHref }]} /><div className="admin-report-grid"><Panel title="Fulfilment over time"><Bars rows={data.sales.timeline.map((row) => ({ label: row.date, value: row.litres / 1000, suffix: " L" }))} empty="No fulfilled orders in this period." /></Panel><Panel title="Fulfilment mix"><Mix rows={data.sales.methodMix.map((row) => ({ label: row.method === "PICKUP" ? "Pickup" : "Delivery", value: row.litres / 1000 }))} empty="No fulfilled pickup or delivery volume." /></Panel></div><Panel title="Order source"><Mix rows={data.sales.sourceMix.map((row) => ({ label: row.source, value: row.orders, suffix: " orders" }))} empty="No fulfilled order sources in this period." /></Panel></>}
 
     {report === "capacity" && data.capacity && <><MetricLedger moduleAccess={moduleAccess} items={[{ label: "Configured", value: litres(data.capacity.configuredMl), href: "/admin/availability" }, { label: "Reserved", value: litres(data.capacity.reservedMl), href: "/admin/availability" }, { label: "Remaining", value: litres(data.capacity.remainingMl), href: "/admin/availability" }, { label: "Utilisation", value: `${data.capacity.utilizationPercent}%`, comparison: pointDelta(data.capacity.utilizationPercent, data.comparison?.capacityUtilizationPercent), href: "/admin/availability" }]} /><CapacityRecords rows={data.capacity.rows} /></>}
 
-    {report === "payments" && data.payments && <><MetricLedger moduleAccess={moduleAccess} items={[{ label: "Payments recorded", value: money(data.payments.recordedPaymentsCents) }, { label: "Refunds recorded", value: money(data.payments.refundsCents) }, { label: "Net cash events", value: money(data.payments.netCashCents) }, { label: "Refund count", value: String(data.payments.refundCount) }]} /><Panel title="Payment event drill-down"><ReportTable headers={["Recorded", "Order", "Kind", "Method", "Amount"]} rows={data.payments.events.map((event) => [formatDateInTimezone(event.recordedAt, data.meta.timezone), (canOpenAdminHref("/admin/orders", moduleAccess) ? <Link key={event.id} href={`/admin/orders/${event.orderId}`}>{event.orderReference}<ExternalLink aria-hidden="true" /></Link> : event.orderReference), event.kind, event.method, money(event.amountCents)])} empty="No payment or refund events are attached to orders in this period." /></Panel><Panel title="Recognition basis"><p className="admin-report-copy">Payments are cash events attached to orders whose fulfilment date matches the period. Refunds remain visible and do not reduce fulfilled-sales metrics.</p></Panel></>}
+    {report === "payments" && data.payments && <><MetricLedger moduleAccess={moduleAccess} items={[{ label: "Payments recorded", value: money(data.payments.recordedPaymentsCents) }, { label: "Refunds recorded", value: money(data.payments.refundsCents) }, { label: "Net cash events", value: money(data.payments.netCashCents) }, { label: "Refund count", value: String(data.payments.refundCount) }]} /><Panel title="Payment event drill-down"><ReportTable headers={["Recorded", "Order", "Kind", "Method", "Amount"]} rows={data.payments.events.map((event) => [formatDateInTimezone(event.recordedAt, data.meta.timezone), (canOpenAdminHref("/admin/orders", moduleAccess) ? <Link key={event.id} href={`/admin/orders/${event.orderId}`}>{event.orderReference}<ExternalLink aria-hidden="true" /></Link> : event.orderReference), event.kind, event.method, money(event.amountCents)])} empty="No payment or refund events are attached to orders in this period." /></Panel><Panel title="Recognition basis"><p className="admin-report-copy">Payments are cash events attached to orders {data.meta.season ? "that count towards the season" : "whose fulfilment date matches the period"}. Refunds remain visible and do not reduce fulfilled-sales metrics.</p></Panel></>}
 
     {report === "customers" && data.customers && <><MetricLedger moduleAccess={moduleAccess} items={[{ label: "Fulfilled customers", value: String(data.customers.fulfilledCustomers), href: "/admin/customers" }, { label: "Repeat in period", value: String(data.customers.repeatCustomers), href: "/admin/customers" }, { label: "Repeat rate", value: `${data.customers.repeatRatePercent}%`, href: "/admin/customers" }, { label: "Unlinked orders", value: String(data.customers.unlinkedOrders), href: ordersHref }]} /><Panel title="Customer drill-down"><ReportTable headers={["Customer", "Fulfilled orders", "Volume", "Value"]} rows={data.customers.groups.map((group) => [group.key === "unlinked" ? "Unlinked identity" : (canOpenAdminHref("/admin/customers", moduleAccess) ? <Link key={group.key} href={`/admin/customers?customer=${group.key}`}>Customer {group.key.slice(0, 8)}<ExternalLink aria-hidden="true" /></Link> : `Customer ${group.key.slice(0, 8)}`), String(group.orders), litres(group.litres), money(group.salesCents)])} empty="No fulfilled customer activity in this period." /></Panel><Panel title="Recognition basis"><p className="admin-report-copy">Repeat rate means more than one fulfilled order within this selected period. Unlinked identities are excluded from fulfilled-customer counts and shown separately.</p></Panel></>}
   </section>;

@@ -19,6 +19,7 @@ export async function GET(request: Request) {
             fulfillmentMethod: adminQueryParam(request, "fulfillmentMethod"),
             productId: adminQueryParam(request, "productId"),
             seasonId: adminQueryParam(request, "seasonId"),
+            sharedSeasonId: adminQueryParam(request, "sharedSeasonId"),
             archived: adminQueryParam(request, "archived") === undefined ? undefined : adminQueryParam(request, "archived") === "true",
             historicalEntry: adminQueryParam(request, "historicalEntry") === undefined ? undefined : adminQueryParam(request, "historicalEntry") === "true",
             source: adminQueryParam(request, "source"),

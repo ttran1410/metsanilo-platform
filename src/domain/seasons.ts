@@ -6,6 +6,7 @@ import { env } from "@/lib/env";
 import { DomainError } from "./errors";
 import { CLOSED_ORDER_STATUSES } from "./order-transitions";
 import { synchronizeProductAvailabilityWindow } from "./products";
+import { loadHarvestCapacity, loadHarvestOrders } from "./season-reporting";
 
 type SeasonDatabase = Pick<Database, "select" | "query">;
 
@@ -38,29 +39,13 @@ export async function getHarvestSeasonSummary(database: Database, seasonId: stri
   });
   if (!season) throw new DomainError("NOT_FOUND", "Harvest season not found", 404);
 
-  const [days, seasonOrders] = await Promise.all([
-    database
-      .select({ capacityMl: availability.capacityMl, reservedMl: availability.reservedMl })
-      .from(availability)
-      .where(and(eq(availability.shopId, SHOP_ID), eq(availability.seasonId, seasonId), gte(availability.businessDate, season.startDate), lte(availability.businessDate, season.endDate))),
-    database
-      .select({ volumeMl: orders.volumeMl })
-      .from(orders)
-      .where(and(eq(orders.shopId, SHOP_ID), eq(orders.seasonId, seasonId), ne(orders.status, "CANCELLED"))),
-  ]);
-
-  const plannedVolumeMl = days.reduce((total, day) => total + day.capacityMl, 0);
-  const reservedVolumeMl = days.reduce((total, day) => total + day.reservedMl, 0);
-  const orderedVolumeMl = seasonOrders.reduce((total, order) => total + order.volumeMl, 0);
-
+  const [capacityOf, ordersOf] = await Promise.all([loadHarvestCapacity(database, [seasonId]), loadHarvestOrders(database, [seasonId])]);
+  const capacity = capacityOf(seasonId);
   return {
     season,
-    availabilityDays: days.length,
-    plannedVolumeMl,
-    reservedVolumeMl,
-    remainingVolumeMl: Math.max(0, plannedVolumeMl - reservedVolumeMl),
-    orderCount: seasonOrders.length,
-    orderedVolumeMl,
+    ...capacity,
+    remainingVolumeMl: Math.max(0, capacity.plannedVolumeMl - capacity.reservedVolumeMl),
+    ...ordersOf(seasonId),
   };
 }
 

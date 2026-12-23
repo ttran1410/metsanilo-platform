@@ -7,7 +7,7 @@ const { push } = vi.hoisted(() => ({ push: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push, replace: vi.fn(), refresh: vi.fn() }) }));
 
 import { SeasonDetailView } from "@/app/admin/seasons/[id]/season-detail-view";
-import { availabilityHref, nextYear, ordersHref, type SeasonAssignment, type SharedSeason } from "@/app/admin/seasons/season-model";
+import { availabilityHref, nextYear, ordersHref, targetProgress, type SeasonAssignment, type SeasonTotals, type SharedSeason } from "@/app/admin/seasons/season-model";
 import { SeasonsWorkspace } from "@/app/admin/seasons/seasons-workspace";
 
 let container: HTMLDivElement;
@@ -60,8 +60,20 @@ async function submitDialog() {
   await act(async () => { dialog().querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })); });
 }
 const writes = () => sent.filter((request) => request.method !== "GET");
+/** The totals the server sends for these harvests. */
+function totalsOf(assignments: SeasonAssignment[]): SeasonTotals {
+  const targeted = assignments.filter((row) => row.targetVolumeMl !== null);
+  const add = (rows: SeasonAssignment[], value: (row: SeasonAssignment) => number | null | undefined) => rows.reduce((sum, row) => sum + (value(row) ?? 0), 0);
+  return {
+    harvestCount: assignments.length, targetCount: targeted.length, targetVolumeMl: add(targeted, (row) => row.targetVolumeMl), reservedVolumeMl: add(assignments, (row) => row.reservedVolumeMl),
+    orderMetrics: assignments.some((row) => row.orderMetrics) ? {
+      orderCount: add(assignments, (row) => row.orderMetrics?.orderCount), orderedVolumeMl: add(assignments, (row) => row.orderMetrics?.orderedVolumeMl),
+      fulfilledVolumeMl: add(assignments, (row) => row.orderMetrics?.fulfilledVolumeMl), fulfilledTowardsTargetMl: add(targeted, (row) => row.orderMetrics?.fulfilledVolumeMl),
+    } : null,
+  };
+}
 async function openDetail(assignments: SeasonAssignment[], options: { season?: Partial<SharedSeason>; canManage?: boolean; moduleAccess?: Record<string, boolean>; write?: (request: Sent) => { status?: number; body: unknown } } = {}) {
-  answer = (request) => request.method === "GET" ? { body: { data: { season: { ...season, ...options.season }, assignments } } } : options.write?.(request) ?? { body: { data: {} } };
+  answer = (request) => request.method === "GET" ? { body: { data: { season: { ...season, ...options.season }, totals: totalsOf(assignments), assignments } } } : options.write?.(request) ?? { body: { data: {} } };
   await act(async () => root.render(createElement(SeasonDetailView, { seasonId: "s1", canManage: options.canManage ?? true, moduleAccess: options.moduleAccess ?? {}, enforced: true, today: "2027-05-01" })));
 }
 
@@ -87,7 +99,7 @@ describe("season list (#484)", () => {
 describe("season detail (#484)", () => {
   it("shows own and combined status, and keeps a separately paused product paused when the season resumes", async () => {
     await openDetail([berry("blue", { effectiveStatus: "PAUSED" }), berry("rasp", { status: "PAUSED", effectiveStatus: "PAUSED" })], { season: { status: "PAUSED" } });
-    expect([...container.querySelectorAll("dd")].map((item) => item.textContent)).toEqual(["Active", "Paused", "Paused", "Paused"]);
+    expect([...container.querySelectorAll("dl:not([aria-label]) dd")].map((item) => item.textContent)).toEqual(["Active", "Paused", "Paused", "Paused"]);
 
     await click("Resume season");
     expect(dialog().textContent).toContain("blue: becomes active");
@@ -157,7 +169,7 @@ describe("season detail (#484)", () => {
     let version = 2;
     let releaseToggle = () => {};
     await openDetail([]);
-    const respond = (request: Sent) => request.method === "GET" ? { body: { data: { season, assignments: [berry("blue", { version })] } } } : request.body?.targetVolumeMl === undefined ? { body: { data: {} } } : { status: 409, body: { code: "STALE_VERSION", message: "Harvest season changed" } };
+    const respond = (request: Sent) => request.method === "GET" ? { body: { data: { season, totals: totalsOf([]), assignments: [berry("blue", { version })] } } } : request.body?.targetVolumeMl === undefined ? { body: { data: {} } } : { status: 409, body: { code: "STALE_VERSION", message: "Harvest season changed" } };
     answer = respond;
     await act(async () => root.render(createElement(SeasonDetailView, { key: "again", seasonId: "s1", canManage: true, moduleAccess: {}, enforced: true, today: "2027-05-01" })));
     const send = vi.mocked(globalThis.fetch).getMockImplementation()!;
@@ -178,7 +190,7 @@ describe("season detail (#484)", () => {
 
   it("saves once and stays open while a save is running", async () => {
     await openDetail([]);
-    answer = () => ({ body: { data: { season: { ...season, id: "copy" }, assignments: [] } } });
+    answer = () => ({ body: { data: { season: { ...season, id: "copy" }, totals: totalsOf([]), assignments: [] } } });
     await click("Duplicate season");
     let release = () => {};
     const send = vi.mocked(globalThis.fetch).getMockImplementation()!;
@@ -205,7 +217,7 @@ describe("season detail (#484)", () => {
     answer = (request) => {
       if (request.path === "/api/admin/products") return { body: { data: ["blue", "rasp", "straw"].map((id) => ({ product: { id, nameFi: id, nameEn: id, active: true } })) } };
       if (request.method === "POST" && request.body?.productId === "straw") return { status: 409, body: { code: "SEASON_WINDOW_CONFLICT", message: "Harvest dates overlap another harvest window of this product" } };
-      return { body: { data: { season, assignments: [berry("blue"), berry("rasp")] } } };
+      return { body: { data: { season, totals: totalsOf([]), assignments: [berry("blue"), berry("rasp")] } } };
     };
     await click("Add products");
     const boxes = () => [...dialog().querySelectorAll<HTMLInputElement>("input[type=checkbox]")];
@@ -232,12 +244,43 @@ describe("season detail (#484)", () => {
   });
 });
 
+describe("harvest progress (#488)", () => {
+  const figures = (label: string) => Object.fromEntries([...container.querySelectorAll(`dl[aria-label="${label}"] > div`)].map((row) => [row.querySelector("dt")!.textContent, row.querySelector("dd")!.textContent]));
+  const metrics = (orderCount: number, orderedVolumeMl: number, fulfilledVolumeMl: number) => ({ orderCount, orderedVolumeMl, fulfilledVolumeMl });
+
+  it("compares only harvests with a target, and shows more than 100%", async () => {
+    await openDetail([
+      berry("blue", { targetVolumeMl: 10000, reservedVolumeMl: 1000, orderMetrics: metrics(4, 13000, 12500) }),
+      berry("rasp", { targetVolumeMl: null, reservedVolumeMl: 2000, orderMetrics: metrics(1, 3000, 3000) }),
+    ]);
+    expect(figures("Season totals")).toEqual({ Reserved: "3 L", Orders: "5", Ordered: "16 L", Fulfilled: "15.5 L", Progress: "125% of 10 L" });
+    expect(text()).toContain("1 of 2 harvests have a target.");
+    expect(figures("blue totals")).toMatchObject({ Reserved: "1 L", Ordered: "13 L", Fulfilled: "12.5 L", Progress: "125% of 10 L" });
+    expect(figures("rasp totals")).not.toHaveProperty("Progress");
+  });
+
+  it("shows no progress without targets, and only capacity to staff who cannot read orders", async () => {
+    await openDetail([berry("rasp", { reservedVolumeMl: 2000, orderMetrics: metrics(1, 3000, 3000) })]);
+    expect(figures("Season totals")).not.toHaveProperty("Progress");
+    expect(text()).toContain("No harvest has a target yet.");
+    await act(async () => root.unmount());
+    root = createRoot(container);
+    await openDetail([berry("blue", { targetVolumeMl: 10000, reservedVolumeMl: 1000, orderMetrics: null })]);
+    expect(figures("Season totals")).toEqual({ Reserved: "1 L" });
+    expect(figures("blue totals")).toEqual({ Reserved: "1 L" });
+  });
+
+  it("never rounds up to a target that is not met, and survives a zero target", () => {
+    expect([targetProgress(2900, 10000), targetProgress(9999, 10000), targetProgress(10000, 10000), targetProgress(500, 0), targetProgress(500, null)]).toEqual(["29% of 10 L", "99% of 10 L", "100% of 10 L", "Target 0 L", "No target"]);
+  });
+});
+
 describe("season links and dates", () => {
   it("opens the calendar on today inside the harvest, else on its first day, with the filter the calendar uses", () => {
     const query = (today: string, enforced: boolean) => Object.fromEntries(new URL(availabilityHref(berry("blue"), "s1", { today, enforced }), "http://x").searchParams);
     expect(query("2027-07-31", true)).toEqual({ view: "WEEK", productId: "blue", startDate: "2027-07-31", sharedSeasonId: "s1" });
     expect(query("2027-08-01", false)).toEqual({ view: "WEEK", productId: "blue", startDate: "2027-07-01", seasonId: "a-blue" });
-    expect(Object.fromEntries(new URL(ordersHref(berry("blue")), "http://x").searchParams)).toEqual({ view: "ALL", preset: "CUSTOM", from: "2027-07-01", to: "2027-07-31", productId: "blue", archive: "ALL" });
+    expect(Object.fromEntries(new URL(ordersHref(berry("blue"), "s1"), "http://x").searchParams)).toEqual({ view: "ALL", sharedSeasonId: "s1", productId: "blue", archive: "ALL" });
   });
 
   it("moves a leap day to 28 February", () => {

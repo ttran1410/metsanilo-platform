@@ -10,6 +10,7 @@ code:
   - src/domain/refund-window.ts
   - src/domain/operations.ts
   - src/domain/season-reconciliation.ts
+  - src/domain/season-reporting.ts
   - src/domain/admin-order-actions.ts
   - src/domain/admin-order-batch.ts
   - src/domain/admin-order-sort.ts
@@ -141,7 +142,7 @@ Pickup path: `NEW → CONFIRMED → PICKING → READY → PICKED_UP`. Delivery p
 
 ## Season links (`src/domain/season-reconciliation.ts`, #486)
 
-A reviewed season link (`orders.reportingAssignmentId`) says which harvest season an order counts towards in reports. Without one, the order counts towards the harvest season it was sold from (`seasonId`). A link never changes `seasonId`, capacity, payments, prices, or status, so a later cancellation still releases the original reservation. The customer timeline reads links ([customers](customers.md), #487); reports do not yet (#488).
+A reviewed season link (`orders.reportingAssignmentId`) says which harvest season an order counts towards in reports. Without one, the order counts towards the harvest season it was sold from (`seasonId`). A link never changes `seasonId`, capacity, payments, prices, or status, so a later cancellation still releases the original reservation. The customer timeline ([customers](customers.md), #487), reports, the season filter, and season figures read links ([season figures](reports-and-dashboard.md#season-figures-srcdomainseason-reportingts-488), #488).
 
 - Staff with `orders.season_link` review orders at `/admin/seasons/reconciliation`. `GET /api/admin/seasons/reconciliation/preview?group=&page=` returns one group, 25 orders a page, with counts for all groups. It contains no customer details.
 
@@ -167,6 +168,8 @@ A reviewed season link (`orders.reportingAssignmentId`) says which harvest seaso
 ## Order list
 
 - Status filter aliases: `FULFILLED` = `PICKED_UP` + `DELIVERED`; `READY_STAGE` = `READY` + `OUT_FOR_DELIVERY` (`src/domain/admin-order-status-filter.ts`). Applied before pagination and totals; quick-view counts (`/orders/counts`) ignore the selected filter.
+- Season filter (#488): `sharedSeasonId` on the list and `/orders/queue` keeps orders that count towards that season, or towards none with `UNASSIGNED`. `seasonId` still means the harvest season an order was sold from. Product, harvest season and season filters narrow every view, including Needs attention, Unpaid and Identity review. In the list the season filter keeps the current view and dates, is part of the URL, and is cleared by choosing a quick view. `GET /api/admin/orders/filters` (`orders.read`) lists the seasons.
+- Packing, Pickup and the packing slip show the orders the list has loaded, so its filters apply there. The CSV export does not follow filters: it exports the selected orders, or every order.
 - Default sort `fulfillment DESC` (missing dates last), then `createdAt DESC`, Finnish customer name (case-insensitive, accent-distinct), source rank, `id ASC`. Sorting compares all matching rows before slicing. Sort state is not persisted.
 - Triage reasons (`src/domain/order-triage.ts`): `OVERDUE_NEW`, `OVERDUE_FULFILLMENT`, `ADDRESS_MISSING`, `PAYMENT_DUE`, `IDENTITY_REVIEW`, `DELIVERY_FEE_MISSING`, `EXCEPTION_REVIEW`, ranked by score.
 - Command search (`/orders/command-search`, `orders.read`): at most ten minimal records; client cancels superseded requests.

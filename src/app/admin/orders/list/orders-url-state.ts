@@ -16,6 +16,8 @@ export type OrdersUrlState = {
   source: string;
   entry: EntryTypeFilter;
   productId: string;
+  /** The season orders count towards, or `UNASSIGNED_SEASON`; empty for all. */
+  sharedSeasonId: string;
   /** Only set when the URL names a scope; otherwise the view decides (archived view or active orders). */
   archive?: ArchiveScope;
 };
@@ -43,6 +45,7 @@ export function parseOrdersUrlState(params: URLSearchParams, defaults: Pick<Orde
     source: params.get("source") ?? "ALL",
     entry: requestedEntry && entries.has(requestedEntry) ? requestedEntry : "ALL",
     productId: params.get("productId") ?? "",
+    sharedSeasonId: params.get("sharedSeasonId") ?? "",
     ...(requestedArchive && archiveScopes.has(requestedArchive) ? { archive: requestedArchive } : {}),
   };
 }
@@ -61,6 +64,7 @@ export function serializeOrdersUrlState(current: URLSearchParams, state: OrdersU
   if (state.source !== "ALL") next.set("source", state.source); else next.delete("source");
   if (state.entry !== "ALL") next.set("entry", state.entry); else next.delete("entry");
   if (state.productId) next.set("productId", state.productId); else next.delete("productId");
+  if (state.sharedSeasonId) next.set("sharedSeasonId", state.sharedSeasonId); else next.delete("sharedSeasonId");
   if (state.archive && state.archive !== "ACTIVE_ONLY") next.set("archive", state.archive); else next.delete("archive");
   return next;
 }

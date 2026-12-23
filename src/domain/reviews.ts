@@ -1,12 +1,13 @@
 import { randomUUID } from "node:crypto";
 import { and, desc, eq, isNotNull, or, sql } from "drizzle-orm";
 import type { Database } from "@/db/client";
-import { auditEntries, customers, harvestSeasons, orderCustomerIdentityReviews, orders, products, reviews, shops } from "@/db/schema";
+import { auditEntries, customers, orderCustomerIdentityReviews, orders, products, reviews, shops } from "@/db/schema";
 import { env } from "@/lib/env";
 import { lookupCustomerIdentity, resolveCustomerIdentity, stableFacebookId } from "./customer-identity";
 import { isCustomerLinkEligible } from "./customer-link-eligibility";
 import { DomainError } from "./errors";
 import { normalizeEmail, normalizeMobile } from "./order-input";
+import { loadOrderSeasons } from "./season-reporting";
 
 const now = () => new Date().toISOString();
 type ReviewDatabase = Database | Parameters<Parameters<Database["transaction"]>[0]>[0];
@@ -276,14 +277,7 @@ export async function getManagerReviewDetail(database: Database, reviewId: strin
     review.productId
       ? database.query.products.findFirst({ where: and(eq(products.id, review.productId), eq(products.shopId, SHOP_ID)) })
       : Promise.resolve(null),
-    review.orderId
-      ? database
-          .select({ season: harvestSeasons })
-          .from(orders)
-          .leftJoin(harvestSeasons, eq(harvestSeasons.id, orders.seasonId))
-          .where(and(eq(orders.id, review.orderId), eq(orders.shopId, SHOP_ID)))
-          .then((rows) => rows[0]?.season ?? null)
-      : Promise.resolve(null),
+    review.orderId ? loadOrderSeasons(database, [review.orderId]).then((byOrder) => byOrder.get(review.orderId!) ?? null) : null,
   ]);
 
   return { review, customer, order, product, season };

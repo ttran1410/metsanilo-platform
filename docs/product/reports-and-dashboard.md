@@ -3,6 +3,7 @@ status: current
 area: reports
 code:
   - src/domain/reports.ts
+  - src/domain/season-reporting.ts
   - src/domain/dashboard.ts
   - src/domain/order-triage.ts
   - src/app/api/admin/reports
@@ -10,7 +11,7 @@ code:
   - src/app/api/admin/navigation-summary/route.ts
   - src/app/admin/reports
   - src/app/admin/dashboard
-last_verified: 2026-12-19
+last_verified: 2026-12-23
 ---
 
 # Reports and dashboard
@@ -28,6 +29,8 @@ Reports give period figures for sales, capacity, payments, and customers from ex
 
 Rules (`src/domain/reports.ts`, `formulaVersion: reporting-v1`):
 - Orders are selected by `orders.fulfillmentDate` in `[from, to]`, optional product, method, source, and outcome filters. Grouping by `day`, `week` (ISO Monday), or `month` uses the fulfillment date.
+- A season (`sharedSeasonId`, #488) replaces the dates. The report then covers exactly the orders that [count towards the season](#season-figures-srcdomainseason-reportingts-488), whatever their date, with no prior-period comparison. Capacity covers the days planned in the season's harvest seasons, inside each one's dates. `meta.season` names it, `meta.from`/`to` are its dates, and the CSV file name says `season`. A season the shop does not have is `NOT_FOUND`. The other filters still apply.
+- `GET /api/admin/reports/filters` returns the products and seasons to choose from, archived seasons included, to any report permission. The seven-day, 30-day and custom dates leave the season choice.
 - "Fulfilled" = status `PICKED_UP` or `DELIVERED`. Sales per order = `finalTotalCents`, or `itemSubtotalCents` while the fee is pending.
 - Payments and refunds are those recorded against orders in the selected fulfillment-date range.
 - Unlinked orders (no customer) share one bucket and are excluded from repeat-customer metrics.
@@ -40,6 +43,22 @@ Rules (`src/domain/reports.ts`, `formulaVersion: reporting-v1`):
 > Open question ([Q1](../roadmap/open-questions.md)): the original reporting decision recognizes sales and litres when an order *first* reaches `PICKED_UP`/`DELIVERED` and refunds by `recordedAt`. Code groups everything by `orders.fulfillmentDate` and selects payments by their order's fulfillment date.
 
 > Open question: a fully refunded order becomes `REFUNDED` and so drops out of "fulfilled" sales and litres in code, while the older glossary says a refund does not reverse the handover fact.
+
+## Season figures (`src/domain/season-reporting.ts`, #488)
+
+Reports, the Orders season filter, the Seasons and Products screens, and reviews share one rule: an order counts towards the season of its reviewed link (`reportingAssignmentId`), else of the harvest season it was sold from (`seasonId`), else none ("Unassigned"). The customer timeline follows the same rule.
+
+| Figure | Counts |
+| --- | --- |
+| Reserved | `reservedMl` of the harvest season's own availability days inside its dates |
+| Ordered | Litres of every order except cancelled, customer-cancelled, declined, rejected, and no-show |
+| Fulfilled | Litres of `PICKED_UP` and `DELIVERED` orders; a `REFUNDED` order is ordered, not fulfilled |
+| Progress | Fulfilled ÷ `targetVolumeMl`, rounded down; it may pass 100% |
+
+- Linked historical orders and archived orders count. Volumes are summed in millilitres.
+- A missing target is never zero: the harvest season shows no progress. The season's `totals` compare only harvest seasons with a target (`targetCount` of `harvestCount`, `fulfilledTowardsTargetMl`).
+- Order figures need `orders.read` and are `null` otherwise; reserved litres stay.
+- The dashboard, navigation counts and Orders quick-view counts stay shop-wide.
 
 ## Dashboard (`getDashboard`, `GET /api/admin/dashboard`)
 

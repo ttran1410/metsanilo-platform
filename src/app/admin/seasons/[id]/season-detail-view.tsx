@@ -10,8 +10,8 @@ import { AddProductsDialog } from "../add-products-dialog";
 import { HarvestCloseDialogs, HarvestStatuses, harvestToggle, toAssignmentValues } from "../harvest-controls";
 import { AssignmentFormDialog, ErrorActionNotice, SeasonFormDialog, toFormFailure } from "../season-forms";
 import {
-  availabilityHref, formatRange, nameProducts, nextYear, ordersHref, productName, SALE_DATES_WARNING, SEASON_STATUS_LABELS, seasonBlockers, seasonName, sendSeasonCommand,
-  type SeasonAction, type SeasonAssignment, type SeasonDetail, type SeasonStatus, type SharedSeason,
+  availabilityHref, formatRange, litres, nameProducts, nextYear, ordersHref, productName, SALE_DATES_WARNING, SEASON_STATUS_LABELS, seasonBlockers, seasonName, sendSeasonCommand, targetProgress,
+  type SeasonAction, type SeasonAssignment, type SeasonDetail, type SeasonStatus, type SeasonTotals, type SharedSeason,
 } from "../season-model";
 import { SeasonsNotEnforcedNotice } from "../seasons-workspace";
 
@@ -46,6 +46,25 @@ function salesEffect(action: SeasonAction, enforced: boolean) {
 const actionLabel = (action: SeasonAction, season: SharedSeason) => action !== "ACTIVE" ? ACTION_COPY[action].label
   : season.status === "PAUSED" ? "Resume season" : season.status === "COMPLETED" ? "Reopen season" : ACTION_COPY.ACTIVE.label;
 
+function Figures({ label, rows }: { label: string; rows: Array<[string, string]> }) {
+  return <dl className="flex flex-wrap gap-4 text-sm" aria-label={label}>{rows.map(([term, value]) => <div key={term}><dt className="muted">{term}</dt><dd className="ops-tabular font-bold">{value}</dd></div>)}</dl>;
+}
+
+/** Reserved is capacity held for open and fulfilled orders; ordered and fulfilled follow the season orders count towards. */
+function SeasonProgress({ totals }: { totals: SeasonTotals }) {
+  const { orderMetrics, harvestCount, targetCount } = totals;
+  const coverage = targetCount === 0 ? "No harvest has a target yet." : `${targetCount} of ${harvestCount} ${harvestCount === 1 ? "harvest has" : "harvests have"} a target.`;
+  return <section className="grid gap-2" aria-labelledby="season-progress">
+    <div><h2 id="season-progress" className="text-xl font-bold">Harvest progress</h2></div>
+    <Figures label="Season totals" rows={[
+      ["Reserved", litres(totals.reservedVolumeMl)],
+      ...(orderMetrics ? [["Orders", String(orderMetrics.orderCount)], ["Ordered", litres(orderMetrics.orderedVolumeMl)], ["Fulfilled", litres(orderMetrics.fulfilledVolumeMl)]] as Array<[string, string]> : []),
+      ...(orderMetrics && targetCount > 0 ? [["Progress", targetProgress(orderMetrics.fulfilledTowardsTargetMl, totals.targetVolumeMl)]] as Array<[string, string]> : []),
+    ]} />
+    <p className="muted text-sm">{coverage}{orderMetrics && targetCount > 0 ? " Progress compares only those harvests." : ""}{orderMetrics ? " Ordered leaves out cancelled, rejected and missed orders." : ""}</p>
+  </section>;
+}
+
 function SeasonActionImpact({ action, season, assignments }: { action: SeasonAction; season: SharedSeason; assignments: SeasonAssignment[] }) {
   const blockers = seasonBlockers(action, assignments);
   if (blockers.length) return <div className="mt-4"><AdminNotice tone="warning"><strong>Not possible yet. Sort out {blockers.length === 1 ? "this product" : "these products"} first:</strong><ul className="mt-2 list-disc pl-5">{blockers.map(({ assignment, reason }) => <li key={assignment.id}>{productName(assignment)}: {reason}</li>)}</ul></AdminNotice></div>;
@@ -74,7 +93,7 @@ export function SeasonDetailView({ seasonId, canManage, moduleAccess, enforced, 
       scope: "season-detail",
       fallbackMessage: "Could not load the season",
       signal: controller.signal,
-      readData: (data) => data && typeof data === "object" && "season" in data && "assignments" in data ? data as SeasonDetail : null,
+      readData: (data) => data && typeof data === "object" && "season" in data && "totals" in data && "assignments" in data ? data as SeasonDetail : null,
       isCurrentRequest: () => !controller.signal.aborted,
       onSuccess: (data) => { setDetail(data); setLoadError(""); },
       onError: setLoadError,
@@ -103,7 +122,7 @@ export function SeasonDetailView({ seasonId, canManage, moduleAccess, enforced, 
   const backLink = <Link className="back-link" href="/admin/seasons">← Seasons</Link>;
   if (!detail) return <main className="shell py-6 grid gap-4">{backLink}{loadFailure || <AdminLoadingState label="Loading season…" />}</main>;
 
-  const { season, assignments } = detail;
+  const { season, totals, assignments } = detail;
   const path = `/${season.id}`;
   const range = formatRange(season);
   const harvest = dialog?.kind === "harvest" ? dialog.harvest : null;
@@ -143,9 +162,10 @@ export function SeasonDetailView({ seasonId, canManage, moduleAccess, enforced, 
         {availableActions(season, assignments.length > 0).map((action) => <button key={action} type="button" className="btn btn-secondary" onClick={() => setDialog({ kind: "season", action })}>{actionLabel(action, season)}</button>)}
       </div>}
 
+      {assignments.length > 0 && <SeasonProgress totals={totals} />}
+
       <section className="grid gap-3" aria-labelledby="season-products">
         <div className="flex flex-wrap items-center justify-between gap-3"><h2 id="season-products" className="text-xl font-bold">Products</h2>{canManage && !season.archivedAt && <button type="button" className="btn" onClick={() => setDialog({ kind: "add" })}>Add products</button>}</div>
-        <p className="muted text-sm">Harvest progress will appear here when season reports are ready.</p>
         {!assignments.length && <AdminEmptyState title="No products in this season" description={canManage && !season.archivedAt ? "Add the berries you harvest in it." : undefined} />}
         <ul className="grid gap-3" aria-label="Products in this season">{assignments.map((assignment) => {
           const name = productName(assignment);
@@ -153,13 +173,18 @@ export function SeasonDetailView({ seasonId, canManage, moduleAccess, enforced, 
           const toggle = harvestToggle(assignment.status);
           const links = [
             { label: "Availability", href: availabilityHref(assignment, season.id, { today, enforced }) },
-            { label: "Orders in these dates", href: ordersHref(assignment) },
+            { label: "Orders", href: ordersHref(assignment, season.id) },
           ].filter(({ href }) => canOpenAdminHref(href, moduleAccess));
           return <li key={assignment.id}><AdminRecordCard className="grid gap-3">
             <div className="flex flex-wrap items-start justify-between gap-3">
-              <div className="min-w-0"><h3 className="font-bold">{name}</h3><p className="muted text-sm">{formatRange(assignment)} · {assignment.targetVolumeMl === null ? "No target" : `Target ${assignment.targetVolumeMl / 1000} L`}</p></div>
+              <div className="min-w-0"><h3 className="font-bold">{name}</h3><p className="muted text-sm">{formatRange(assignment)} · {assignment.targetVolumeMl === null ? "No target" : `Target ${litres(assignment.targetVolumeMl)}`}</p></div>
               <HarvestStatuses harvest={assignment} />
             </div>
+            <Figures label={`${name} totals`} rows={[
+              ["Reserved", litres(assignment.reservedVolumeMl ?? 0)],
+              ...(assignment.orderMetrics ? [["Ordered", litres(assignment.orderMetrics.orderedVolumeMl)], ["Fulfilled", litres(assignment.orderMetrics.fulfilledVolumeMl)]] as Array<[string, string]> : []),
+              ...(assignment.orderMetrics && assignment.targetVolumeMl !== null ? [["Progress", targetProgress(assignment.orderMetrics.fulfilledVolumeMl, assignment.targetVolumeMl)]] as Array<[string, string]> : []),
+            ]} />
             {assignment.notes && <p className="text-sm">{assignment.notes}</p>}
             {links.length > 0 && <div className="flex flex-wrap gap-4">{links.map((link) => <Link key={link.label} className="underline" href={link.href} aria-label={`${link.label}: ${name}`}>{link.label}</Link>)}</div>}
             {canManage && !(season.archivedAt && assignment.archivedAt) && <div className="flex flex-wrap gap-2" role="group" aria-label={`${name} actions`}>

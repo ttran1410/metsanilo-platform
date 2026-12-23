@@ -45,6 +45,7 @@ export async function getAdminSeasonSummary(database: Database, context: AdminSe
     season: toHarvestAssignment(summary.season),
     orderCount: options.includeOrderMetrics ? summary.orderCount : null,
     orderedVolumeMl: options.includeOrderMetrics ? summary.orderedVolumeMl : null,
+    fulfilledVolumeMl: options.includeOrderMetrics ? summary.fulfilledVolumeMl : null,
   };
 }
 

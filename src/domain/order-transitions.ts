@@ -28,12 +28,15 @@ export function isClosedOrderStatus(status: string): boolean {
   return (CLOSED_ORDER_STATUSES as readonly string[]).includes(status);
 }
 
+/** Handed over to the customer. */
+export const FULFILLED_STATUSES = ["PICKED_UP", "DELIVERED"] as const satisfies readonly OrderStatus[];
+
 /** Exits that give the order's reserved volume back to sale (#528): every cancellation, rejection, and no-show. */
-const CAPACITY_RELEASING_STATUSES = new Set<string>([...CANCELLED_ORDER_STATUSES, "REJECTED", "NO_SHOW"]);
+export const CAPACITY_RELEASING_STATUSES = [...CANCELLED_ORDER_STATUSES, "REJECTED", "NO_SHOW"] as const satisfies readonly OrderStatus[];
 
 /** Whether moving an order from `from` to `to` releases its capacity: an active (not closed) order leaving by a releasing exit. */
 export function releasesCapacity(from: string, to: string): boolean {
-  return !isClosedOrderStatus(from) && CAPACITY_RELEASING_STATUSES.has(to);
+  return !isClosedOrderStatus(from) && (CAPACITY_RELEASING_STATUSES as readonly string[]).includes(to);
 }
 
 /** Refunds are recorded only on completed (or already refunded) orders. */

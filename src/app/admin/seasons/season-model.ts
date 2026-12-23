@@ -1,4 +1,4 @@
-import { formatStorefrontDate } from "@/lib/format";
+import { formatLitres, formatStorefrontDate } from "@/lib/format";
 import { adminRequest, AdminRequestError } from "../shared/admin-response";
 
 export type SeasonStatus = "UPCOMING" | "ACTIVE" | "PAUSED" | "COMPLETED";
@@ -15,6 +15,9 @@ export type SharedSeason = {
   archivedAt: string | null;
 };
 
+/** A season as a filter choice. */
+export type SeasonOption = Pick<SharedSeason, "id" | "nameFi" | "nameEn" | "startDate" | "endDate">;
+
 export type SeasonListItem = SharedSeason & { productCount: number };
 
 export type SeasonAssignment = {
@@ -29,11 +32,23 @@ export type SeasonAssignment = {
   notes: string | null;
   version: number;
   archivedAt: string | null;
+  /** Season detail only. */
+  reservedVolumeMl?: number;
+  /** Season detail only; null when the viewer may not read orders. */
+  orderMetrics?: OrderMetrics | null;
   /** Null when the viewer can neither change seasons nor read orders. */
   usage: { hasUnfinishedOrders: boolean; hasOrders: boolean; hasCapacity: boolean } | null;
 };
 
-export type SeasonDetail = { season: SharedSeason; assignments: SeasonAssignment[] };
+type OrderMetrics = { orderCount: number; orderedVolumeMl: number; fulfilledVolumeMl: number };
+export type SeasonTotals = {
+  harvestCount: number;
+  targetCount: number;
+  targetVolumeMl: number;
+  reservedVolumeMl: number;
+  orderMetrics: (OrderMetrics & { fulfilledTowardsTargetMl: number }) | null;
+};
+export type SeasonDetail = { season: SharedSeason; totals: SeasonTotals; assignments: SeasonAssignment[] };
 export type SeasonAction = "ACTIVE" | "PAUSED" | "COMPLETED" | "ARCHIVE" | "DELETE";
 
 export const SEASON_STATUS_LABELS: Record<SeasonAssignment["effectiveStatus"], string> = {
@@ -43,6 +58,16 @@ export const SEASON_STATUS_LABELS: Record<SeasonAssignment["effectiveStatus"], s
 export const seasonName = (season: { nameFi: string; nameEn: string }) => season.nameFi === season.nameEn ? season.nameEn : `${season.nameEn} (${season.nameFi})`;
 export const productName = (assignment: SeasonAssignment) => assignment.product?.nameEn ?? "Unknown product";
 export const formatRange = (range: { startDate: string; endDate: string }) => `${formatStorefrontDate(range.startDate, "en")} – ${formatStorefrontDate(range.endDate, "en")}`;
+
+/** Seasons can share a name, so a filter choice also shows the dates. */
+export const seasonOptionLabel = (season: SeasonOption) => `${seasonName(season)} · ${formatRange(season)}`;
+export const litres = (volumeMl: number) => `${formatLitres(volumeMl, "en")} L`;
+
+/** Fulfilled litres against a target, as "70% of 10 L"; rounded down, so 100% always means the target is met. */
+export function targetProgress(fulfilledMl: number, targetMl: number | null) {
+  if (targetMl === null) return "No target";
+  return targetMl > 0 ? `${Math.floor((fulfilledMl * 100) / targetMl)}% of ${litres(targetMl)}` : `Target ${litres(targetMl)}`;
+}
 
 /** The same calendar day a year later; 29 February becomes 28 February. */
 export function nextYear(date: string) {
@@ -96,9 +121,9 @@ export function availabilityHref(assignment: SeasonAssignment, seasonId: string,
   return `/admin/availability?${params}`;
 }
 
-/** Orders cannot filter by season until #488, so this opens the product's orders within its harvest dates. */
-export function ordersHref(assignment: SeasonAssignment) {
-  return `/admin/orders?${new URLSearchParams({ view: "ALL", preset: "CUSTOM", from: assignment.startDate, to: assignment.endDate, productId: assignment.productId, archive: "ALL" })}`;
+/** The orders that count towards one product's harvest in a season, archived ones included as the totals do. */
+export function ordersHref(assignment: SeasonAssignment, seasonId: string) {
+  return `/admin/orders?${new URLSearchParams({ view: "ALL", sharedSeasonId: seasonId, productId: assignment.productId, archive: "ALL" })}`;
 }
 
 const base = "/api/admin/seasons";

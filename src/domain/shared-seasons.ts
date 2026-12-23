@@ -1,11 +1,12 @@
 import { randomUUID } from "node:crypto";
-import { and, asc, count, desc, eq, gt, inArray, isNotNull, isNull, lt, ne, notInArray, or, sql, sum } from "drizzle-orm";
+import { and, asc, count, desc, eq, gt, inArray, isNotNull, isNull, lt, ne, notInArray, or, sql } from "drizzle-orm";
 import type { Database } from "@/db/client";
 import { auditEntries, availability, harvestSeasons, orders, products, seasons } from "@/db/schema";
 import { env } from "@/lib/env";
 import { effectiveAssignmentStatus } from "./availability-resolver";
 import { DomainError } from "./errors";
 import { CLOSED_ORDER_STATUSES } from "./order-transitions";
+import { loadHarvestCapacity, loadHarvestOrders } from "./season-reporting";
 import { addDaysToDateStr, assertValidWindow, createHarvestSeason, findUnfinishedOrder, insertHarvestSeason, type SeasonStatus, type SeasonTransaction } from "./seasons";
 
 export type SharedSeasonInput = {
@@ -257,9 +258,30 @@ function assignmentUsage(usage: Awaited<ReturnType<typeof loadAssignmentUsage>>,
 }
 
 /**
+ * Season-wide litres. Progress compares only harvests that have a target, so `fulfilledTowardsTargetMl` can be lower
+ * than everything fulfilled, and a missing target is never read as zero.
+ */
+function seasonTotals(assignments: HarvestAssignmentRow[], capacityOf: Awaited<ReturnType<typeof loadHarvestCapacity>>, ordersOf: Awaited<ReturnType<typeof loadHarvestOrders>> | null) {
+  const total = (rows: HarvestAssignmentRow[], value: (id: string) => number) => rows.reduce((sum, row) => sum + value(row.id), 0);
+  const targeted = assignments.filter((row) => row.targetVolumeMl !== null);
+  return {
+    harvestCount: assignments.length,
+    targetCount: targeted.length,
+    targetVolumeMl: targeted.reduce((sum, row) => sum + (row.targetVolumeMl ?? 0), 0),
+    reservedVolumeMl: total(assignments, (id) => capacityOf(id).reservedVolumeMl),
+    orderMetrics: ordersOf && {
+      orderCount: total(assignments, (id) => ordersOf(id).orderCount),
+      orderedVolumeMl: total(assignments, (id) => ordersOf(id).orderedVolumeMl),
+      fulfilledVolumeMl: total(assignments, (id) => ordersOf(id).fulfilledVolumeMl),
+      fulfilledTowardsTargetMl: total(targeted, (id) => ordersOf(id).fulfilledVolumeMl),
+    },
+  };
+}
+
+/**
  * One season with its products' harvest windows, each with its effective status and, for callers who may act on
- * it (`includeUsage`), what blocks closing or deleting it. Order metrics are included only when the caller may read orders; they count non-cancelled
- * orders on each window, like the product season summary.
+ * it (`includeUsage`), what blocks closing or deleting it. Order metrics are included only when the caller may read orders and
+ * match the product season summary (`loadHarvestOrders`).
  */
 export async function getSharedSeason(database: Database, seasonId: string, options: { includeOrderMetrics: boolean; includeUsage?: boolean }) {
   const { SHOP_ID } = env();
@@ -269,14 +291,11 @@ export async function getSharedSeason(database: Database, seasonId: string, opti
     .where(and(eq(harvestSeasons.shopId, SHOP_ID), eq(harvestSeasons.sharedSeasonId, seasonId)))
     .orderBy(asc(harvestSeasons.startDate), asc(harvestSeasons.id));
 
-  let metrics: Map<string | null, { orderCount: number; orderedVolumeMl: number }> | null = null;
-  if (options.includeOrderMetrics && assignments.length) {
-    const rows = await database.select({ assignmentId: orders.seasonId, orderCount: count(), orderedVolumeMl: sum(orders.volumeMl) }).from(orders)
-      .where(and(eq(orders.shopId, SHOP_ID), inArray(orders.seasonId, assignments.map((row) => row.id)), ne(orders.status, "CANCELLED")))
-      .groupBy(orders.seasonId);
-    metrics = new Map(rows.map((row) => [row.assignmentId, { orderCount: row.orderCount, orderedVolumeMl: Number(row.orderedVolumeMl ?? 0) }]));
-  }
-
+  const assignmentIds = assignments.map((row) => row.id);
+  const [capacityOf, ordersOf] = await Promise.all([
+    loadHarvestCapacity(database, assignmentIds),
+    options.includeOrderMetrics ? loadHarvestOrders(database, assignmentIds) : null,
+  ]);
   const usage = options.includeUsage ? await loadAssignmentUsage(database, assignments.map((row) => row.id)) : null;
   const productRows = assignments.length
     ? await database.select({ id: products.id, nameFi: products.nameFi, nameEn: products.nameEn }).from(products)
@@ -285,12 +304,14 @@ export async function getSharedSeason(database: Database, seasonId: string, opti
   const productById = new Map(productRows.map((row) => [row.id, row]));
   return {
     season: toSharedSeason(season),
+    totals: seasonTotals(assignments, capacityOf, ordersOf),
     assignments: assignments.map((row) => ({
       ...toHarvestAssignment(row),
       product: productById.get(row.productId) ?? null,
       effectiveStatus: effectiveAssignmentStatus(row, season),
       usage: usage && assignmentUsage(usage, row.id),
-      orderMetrics: metrics ? metrics.get(row.id) ?? { orderCount: 0, orderedVolumeMl: 0 } : null,
+      reservedVolumeMl: capacityOf(row.id).reservedVolumeMl,
+      orderMetrics: ordersOf && ordersOf(row.id),
     })),
   };
 }

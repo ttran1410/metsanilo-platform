@@ -24,6 +24,7 @@ const calendarDate = z.string().refine(isSupportedCalendarDate, "Must be a valid
 const reportQuerySchema = z.object({
   from: optional(calendarDate),
   to: optional(calendarDate),
+  sharedSeasonId: optional(z.string().max(120)),
   productId: optional(z.string().max(120)),
   method: optional(z.enum(["PICKUP", "DELIVERY"])),
   source: optional(z.string().max(40).regex(/^[A-Z0-9_]+$/, "Must be an order source key")),
@@ -32,7 +33,7 @@ const reportQuerySchema = z.object({
   format: optional(z.enum(["csv"])),
 });
 
-/** Missing dates default to today in the shop's business timezone; supplied values must be valid. */
+/** Missing dates default to today in the shop's business timezone; supplied values must be valid. A season replaces them. */
 function parseReportQuery(request: Request) {
   const parsed = reportQuerySchema.safeParse(Object.fromEntries(new URL(request.url).searchParams));
   if (!parsed.success) throw fromZodError(parsed.error, "Invalid report query");
@@ -51,12 +52,13 @@ export async function GET(request: Request, context: { params: Promise<{ report:
       permission: permissions[report],
       parse: async () => parseReportQuery(request),
       run: async ({ filters: reportFilters, format }, { database }) => {
-        const { from, to } = reportFilters;
         if (format === "csv") {
-          return new Response(reportCsv(await getReport(database, reportFilters), report), {
+          const data = await getReport(database, reportFilters);
+          const { from, to, season } = data.meta;
+          return new Response(reportCsv(data, report), {
             headers: {
               "content-type": "text/csv; charset=utf-8",
-              "content-disposition": `attachment; filename="metsanilo-${report}-${from}-${to}.csv"`,
+              "content-disposition": `attachment; filename="metsanilo-${report}-${season ? "season-" : ""}${from}-${to}.csv"`,
             },
           });
         }
