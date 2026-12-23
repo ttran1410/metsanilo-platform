@@ -9,6 +9,7 @@ code:
   - src/domain/order-transitions.ts
   - src/domain/refund-window.ts
   - src/domain/operations.ts
+  - src/domain/season-reconciliation.ts
   - src/domain/admin-order-actions.ts
   - src/domain/admin-order-batch.ts
   - src/domain/admin-order-sort.ts
@@ -18,6 +19,8 @@ code:
   - src/domain/order-customer-identity-review.ts
   - src/app/api/public/orders/route.ts
   - src/app/api/admin/orders
+  - src/app/api/admin/seasons/reconciliation
+  - src/app/admin/seasons/reconciliation
   - src/app/admin/orders/actions/use-order-bulk-transition-controller.ts
 last_verified: 2026-12-23
 ---
@@ -135,6 +138,25 @@ Pickup path: `NEW → CONFIRMED → PICKING → READY → PICKED_UP`. Delivery p
 - Completed status must match method (`PICKED_UP` ↔ pickup, `DELIVERED` ↔ delivery); reason required; phone or Facebook profile required.
 - Reference prefix `H-`, `seasonId = null`, no capacity reservation, `historicalEntry = true`, audit `order.historical_created`. Past availability is never changed; reports include the order in its original period.
 - Ambiguous identity has no review step: staff with `customers.identity.resolve` choose one of the matched profiles; anything else returns `CUSTOMER_IDENTITY_AMBIGUOUS`. The order is linked only; profiles and snapshot are unchanged.
+
+## Season links (`src/domain/season-reconciliation.ts`, #486)
+
+A reviewed season link (`orders.reportingAssignmentId`) says which harvest season an order counts towards in reports. Without one, the order counts towards the harvest season it was sold from (`seasonId`). A link never changes `seasonId`, capacity, payments, prices, or status, so a later cancellation still releases the original reservation. No report reads links yet (#487, #488).
+
+- Staff with `orders.season_link` review orders at `/admin/seasons/reconciliation`. `GET /api/admin/seasons/reconciliation/preview?group=&page=` returns one group, 25 orders a page, with counts for all groups. It contains no customer details.
+
+| Group | Orders |
+| --- | --- |
+| `SUGGESTED` | No season, and one harvest season covers the date |
+| `AMBIGUOUS` | No season, and several cover the date (only possible in data from before shared seasons) |
+| `CONFLICT` | The date is outside the order's harvest season, or its linked harvest season left its shared season |
+| `MISSING` | No season, and no harvest season in a shared season covers the date |
+| `LINKED` | Already reviewed |
+
+- An order inside the harvest season it was sold from needs no review and is not listed. Open, completed, and cancelled orders are included.
+- A link needs a harvest season of the same product that covers the fulfillment date and belongs to a shared season (`SEASON_MISMATCH` with `reason`). Archived ones are allowed. Staff may also confirm the harvest season the order was sold from when the date is outside it.
+- `POST /api/admin/seasons/reconciliation/apply` takes a `reason` and 1–25 `choices` with the reviewed order and harvest season versions; `assignmentId: null` removes a link. It saves all or nothing: any change since the review is `STALE_VERSION`. An order that already has the requested link is skipped, so a retry is safe. Each change audits `order.season_link_changed` with the previous and new link.
+- Changing a linked order's product or date removes the link and records it as `removedReportingAssignmentId` in `order.updated`.
 
 ## Customer identity review
 

@@ -158,6 +158,7 @@ export const AUDIT_ACTION_SEVERITY: Readonly<Record<string, Exclude<AuditSeverit
   "settings.update": "HIGH",
 
   "order.pricing_updated": "MEDIUM",
+  "order.season_link_changed": "MEDIUM",
   "order.refund_recorded": "MEDIUM",
   "order.delivery_fee_set": "MEDIUM",
   "order.archived": "MEDIUM",

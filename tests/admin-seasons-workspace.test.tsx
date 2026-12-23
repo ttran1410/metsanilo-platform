@@ -69,7 +69,7 @@ describe("season list (#484)", () => {
   it("recovers from a failed load, hides archived seasons until asked, and offers creating only to editors", async () => {
     let failing = true;
     answer = () => failing ? { status: 500, body: { message: "Database busy" } } : { body: { data: [{ ...season, productCount: 2 }, { ...season, id: "old", nameFi: "Vanha", nameEn: "Old", archivedAt: "2027-01-01", productCount: 0 }] } };
-    await act(async () => root.render(createElement(SeasonsWorkspace, { canManage: false, enforced: false })));
+    await act(async () => root.render(createElement(SeasonsWorkspace, { canManage: false, canLinkOrders: false, enforced: false })));
     expect(text()).toContain("Database busy");
     expect(text()).not.toContain("No seasons yet");
 

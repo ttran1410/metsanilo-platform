@@ -16,7 +16,7 @@ code:
   - src/app/admin/portal-auth.ts
   - src/proxy.ts
   - src/lib/safe-redirect.ts
-last_verified: 2026-12-19
+last_verified: 2026-12-23
 ---
 
 # Access control, authentication, and audit
@@ -27,22 +27,22 @@ Staff sign in with email and password (Better Auth). Each staff user belongs to 
 
 | Role | Default permissions |
 | --- | --- |
-| `ADMIN` | All 56 permissions; overrides are ignored and cannot be set or reset |
+| `ADMIN` | All 57 permissions; overrides are ignored and cannot be set or reset |
 | `MANAGER` | All except `orders.delete` and `audit.export` |
 | `STAFF` | `dashboard.read`, `notifications.read`, `reports.capacity.read`, `orders.read/create/update/transition`, `orders.payment.read/write`, `catalog.product.read`, `availability.read`, `availability.sold_out`, `customers.read/write`, `reviews.read/create`, `media.read/write` |
 | `CONTENT_CREATOR` | `media.read/write`, `reviews.read/create/moderate`, `catalog.product.read`, `catalog.product.copy`, `theme.manage` |
 
 - Defaults are computed, not stored, so changing them reaches existing users immediately; their explicit overrides remain.
-- STAFF do not get refunds (`orders.refund`), late refunds after the refund window (`orders.refund.override`), item pricing, capacity planning (`availability.write`), review moderation, or exports.
+- STAFF do not get refunds (`orders.refund`), late refunds after the refund window (`orders.refund.override`), item pricing, linking orders to seasons (`orders.season_link`), capacity planning (`availability.write`), review moderation, or exports.
 - One shop only (`SHOP_ID`); multi-shop is in the [backlog](../roadmap/backlog.md). External berry pickers are not users.
 - Admin and Manager can create, approve, and mark paid the records they created themselves. This is an accepted pilot choice: there is no separation of duties.
 
-## Permission catalogue (`PERMISSIONS`, 56 entries)
+## Permission catalogue (`PERMISSIONS`, 57 entries)
 
 | Group | Permissions |
 | --- | --- |
 | Overview | `dashboard.read`, `notifications.read` |
-| Orders | `orders.read`, `.create`, `.update`, `.transition`, `.payment.read`, `.payment.write`, `.pricing`, `.refund`, `.refund.override`, `.export`, `.delete`, `.archive`, `.override_closed_date` |
+| Orders | `orders.read`, `.create`, `.update`, `.transition`, `.payment.read`, `.payment.write`, `.pricing`, `.refund`, `.refund.override`, `.export`, `.delete`, `.archive`, `.override_closed_date`, `.season_link` |
 | Reports | `reports.sales.read`, `.capacity.read`, `.payments.read`, `.customers.read` |
 | Availability | `availability.read`, `.write`, `.sold_out`, `.cutoff.override`, `delivery.override` |
 | Customers | `customers.read`, `.write`, `.identity.resolve`, `.anonymize`, `.retention.manage`, `.consent.write` |
@@ -51,7 +51,7 @@ Staff sign in with email and password (Better Auth). Each staff user belongs to 
 | Administration | `shop_users.read`, `.manage`, `.password_reset`, `shop_permissions.read`, `.assign`, `settings.read`, `.operational`, `.sources.read`, `.sources.manage`, `.fulfillment.read`, `.fulfillment.manage`, `audit.read`, `audit.export` |
 
 - Every entry in `PERMISSIONS` is checked by some code. Names nothing checks yet live in `COMING_SOON_PERMISSIONS` (24 placeholders) and are not shown in the editor.
-- `HIGH_RISK_PERMISSIONS` marks 14 permissions for warning in the UI.
+- `HIGH_RISK_PERMISSIONS` marks 15 permissions for warning in the UI.
 - `PERMISSION_LABELS` and `PERMISSION_GROUP` are typed over every permission, so any permission the server accepts can be shown and granted.
 - Legacy alias `catalog.product.delete_unreferenced` → `catalog.product.delete`.
 
@@ -99,7 +99,7 @@ Staff sign in with email and password (Better Auth). Each staff user belongs to 
 ## Audit log (`/admin/audit`)
 
 - Audit actors are a user ID, a user email, or a reserved name (`system`, `public`, `manager`). Order actions record the signed-in user's email (else ID); `manager` (and `ADMIN`/`MANAGER` on archive and delete entries) remains only on rows written before #627 and #628. The list resolves ID/email actors to the current user for display without changing the stored actor.
-- Severity comes from `AUDIT_ACTION_SEVERITY` (`src/domain/audit.ts`) by exact action name; unlisted = `STANDARD`. `HIGH`: user creation/activation/suspension, role/permission/credential changes, irreversible deletions, anonymization, auth cutover, exports. `MEDIUM`: pricing, refund, delivery fee, archive, sold-out, merge, review rejection. New sensitive actions must be added to the registry.
+- Severity comes from `AUDIT_ACTION_SEVERITY` (`src/domain/audit.ts`) by exact action name; unlisted = `STANDARD`. `HIGH`: user creation/activation/suspension, role/permission/credential changes, irreversible deletions, anonymization, auth cutover, exports. `MEDIUM`: pricing, refund, delivery fee, order season link, archive, sold-out, merge, review rejection. New sensitive actions must be added to the registry.
 - Query (`GET /api/admin/audit`, `audit.read`; export `/api/admin/audit/export`, `audit.export`) parsed by `src/domain/audit-query.ts`: valid `severity`, `category`, `dateRange`, `format` (`csv`/`json`), `page` 1–10000, `limit` 1–100; `q` (alias `search`). Invalid → `422`.
 - List paginates in the database, newest first, ID tie-break; names loaded only for the returned page. Search is a case-insensitive substring of actor, action, entity, details with `%` and `_` literal (ASCII case folding).
 - Export streams every match in batches of 500 by `(createdAt, id)` cursor; entries written during export are excluded; a later failure aborts the download rather than truncating. CSV cells use `csvTextCell` (quotes doubled; leading `=`, `+`, `-`, `@` prefixed with `'`).
