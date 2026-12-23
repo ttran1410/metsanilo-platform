@@ -1,4 +1,10 @@
-import { describe, expect, it } from "vitest";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { resetDatabaseForTests } from "@/db/client";
+import { resetBetterAuthForTests } from "@/lib/better-auth";
+import { resetEnvForTests } from "@/lib/env";
 import { parseJson } from "@/app/api/admin/module";
 import { PUT as updatePaymentMethod } from "@/app/api/admin/payment-methods/[method]/route";
 import { PATCH as updateFulfillmentLocation } from "@/app/api/admin/fulfillment-locations/[id]/route";
@@ -70,6 +76,20 @@ import { POST as markNotificationUnread } from "@/app/api/admin/notifications/[i
 import { PATCH as updatePackage, DELETE as deletePackage } from "@/app/api/admin/packages/[id]/route";
 import { POST as createSeason } from "@/app/api/admin/products/[id]/seasons/route";
 import { PATCH as updateSeason, DELETE as deleteSeason } from "@/app/api/admin/products/[id]/seasons/[seasonId]/route";
+
+// Unauthenticated requests read no rows, so an empty database is enough.
+const directory = mkdtempSync(join(tmpdir(), "metsanilo-admin-module-"));
+beforeAll(() => {
+  process.env.TURSO_DATABASE_URL = `file:${join(directory, "test.db")}`;
+  resetEnvForTests();
+  resetDatabaseForTests();
+  resetBetterAuthForTests();
+});
+afterAll(() => {
+  resetDatabaseForTests();
+  resetBetterAuthForTests();
+  rmSync(directory, { recursive: true, force: true });
+});
 
 describe("admin request module contract", () => {
   it("parses valid JSON bodies", async () => {

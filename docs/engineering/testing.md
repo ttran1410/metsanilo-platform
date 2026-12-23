@@ -12,7 +12,7 @@ last_verified: 2026-12-20
 
 # Testing
 
-Vitest runs every automated test in the Node environment with file-level parallelism off. Integration tests create and migrate their own disposable `file:` databases; no test may use a shared or remote database.
+Vitest runs every automated test in the Node environment with file-level parallelism off. Integration tests create and migrate their own disposable `file:` databases; no test may use a shared or remote database. `vitest.config.ts` points `TURSO_DATABASE_URL` at a path that cannot be opened, so a test that does not choose its own database fails instead of writing to `local.db` (#708).
 
 ## Commands
 

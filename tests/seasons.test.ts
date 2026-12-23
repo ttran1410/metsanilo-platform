@@ -1,6 +1,9 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { migrate } from "drizzle-orm/libsql/migrator";
-import { db } from "@/db/client";
+import { db, resetDatabaseForTests } from "@/db/client";
 import { auditEntries, availability, orders, packages, products, harvestSeasons, shops } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import {
@@ -15,7 +18,19 @@ import {
   updateAdminSeason,
 } from "@/domain/admin-season-actions";
 import { getAvailabilityWorkspace } from "@/domain/availability";
-import { env } from "@/lib/env";
+import { env, resetEnvForTests } from "@/lib/env";
+
+const directory = mkdtempSync(join(tmpdir(), "metsanilo-seasons-"));
+
+beforeAll(() => {
+  process.env.TURSO_DATABASE_URL = `file:${join(directory, "test.db")}`;
+  resetEnvForTests();
+  resetDatabaseForTests();
+});
+afterAll(() => {
+  resetDatabaseForTests();
+  rmSync(directory, { recursive: true, force: true });
+});
 
 describe("Multi-Harvest Seasons Domain Logic", () => {
   const testSuffix = Date.now();
