@@ -10,6 +10,7 @@ import {
   AlertCircle,
   ShoppingBag,
   Calendar,
+  CalendarRange,
   PlusCircle,
   Users,
   Package,
@@ -55,6 +56,7 @@ function NavIcon({ id }: { id: string }) {
     case "customers": return <Users {...props} />;
     case "reviews": return <MessageSquareQuote {...props} />;
     case "products": return <Package {...props} />;
+    case "seasons": return <CalendarRange {...props} />;
     case "users": return <UserCog {...props} />;
     case "settings": return <Settings {...props} />;
     case "media": return <ImageIcon {...props} />;

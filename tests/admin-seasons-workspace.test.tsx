@@ -1,0 +1,246 @@
+// @vitest-environment happy-dom
+import { act, createElement } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const { push } = vi.hoisted(() => ({ push: vi.fn() }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push, replace: vi.fn(), refresh: vi.fn() }) }));
+
+import { SeasonDetailView } from "@/app/admin/seasons/[id]/season-detail-view";
+import { availabilityHref, nextYear, ordersHref, type SeasonAssignment, type SharedSeason } from "@/app/admin/seasons/season-model";
+import { SeasonsWorkspace } from "@/app/admin/seasons/seasons-workspace";
+
+let container: HTMLDivElement;
+let root: Root;
+type Sent = { path: string; method: string; body: Record<string, unknown> | undefined };
+let sent: Sent[];
+let answer: (request: Sent) => { status?: number; body: unknown };
+
+const season: SharedSeason = { id: "s1", nameFi: "Kesä 2027", nameEn: "Summer 2027", startDate: "2027-06-01", endDate: "2027-08-31", status: "ACTIVE", notes: null, version: 4, archivedAt: null };
+const idle = { hasUnfinishedOrders: false, hasOrders: false, hasCapacity: false };
+function berry(id: string, values: Partial<SeasonAssignment> = {}): SeasonAssignment {
+  return { id: `a-${id}`, productId: id, product: { id, nameFi: id, nameEn: id }, startDate: "2027-07-01", endDate: "2027-07-31", status: "ACTIVE", effectiveStatus: "ACTIVE", targetVolumeMl: null, notes: null, version: 2, archivedAt: null, usage: idle, ...values };
+}
+
+beforeEach(() => {
+  Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+  sent = [];
+  push.mockReset();
+  vi.spyOn(globalThis, "fetch").mockImplementation(async (path, init) => {
+    const request = { path: String(path), method: init?.method ?? "GET", body: init?.body ? JSON.parse(String(init.body)) : undefined };
+    sent.push(request);
+    const { status = 200, body } = answer(request);
+    return new Response(JSON.stringify(body), { status });
+  });
+  container = document.createElement("div");
+  document.body.append(container);
+  root = createRoot(container);
+});
+afterEach(async () => {
+  await act(async () => root.unmount());
+  container.remove();
+  vi.restoreAllMocks();
+});
+
+const text = () => container.textContent ?? "";
+const labels = (scope: ParentNode = container) => [...scope.querySelectorAll("button")].map((button) => button.textContent);
+const dialog = () => container.querySelector<HTMLElement>("[role=alertdialog], [role=dialog]")!;
+async function click(label: string, scope: ParentNode = container) {
+  const button = [...scope.querySelectorAll("button")].find((candidate) => candidate.textContent === label);
+  expect(button, label).toBeDefined();
+  await act(async () => button!.click());
+}
+async function type(input: HTMLInputElement, value: string) {
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, value);
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+}
+async function submitDialog() {
+  await act(async () => { dialog().querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })); });
+}
+const writes = () => sent.filter((request) => request.method !== "GET");
+async function openDetail(assignments: SeasonAssignment[], options: { season?: Partial<SharedSeason>; canManage?: boolean; moduleAccess?: Record<string, boolean>; write?: (request: Sent) => { status?: number; body: unknown } } = {}) {
+  answer = (request) => request.method === "GET" ? { body: { data: { season: { ...season, ...options.season }, assignments } } } : options.write?.(request) ?? { body: { data: {} } };
+  await act(async () => root.render(createElement(SeasonDetailView, { seasonId: "s1", canManage: options.canManage ?? true, moduleAccess: options.moduleAccess ?? {}, enforced: true, today: "2027-05-01" })));
+}
+
+describe("season list (#484)", () => {
+  it("recovers from a failed load, hides archived seasons until asked, and offers creating only to editors", async () => {
+    let failing = true;
+    answer = () => failing ? { status: 500, body: { message: "Database busy" } } : { body: { data: [{ ...season, productCount: 2 }, { ...season, id: "old", nameFi: "Vanha", nameEn: "Old", archivedAt: "2027-01-01", productCount: 0 }] } };
+    await act(async () => root.render(createElement(SeasonsWorkspace, { canManage: false, enforced: false })));
+    expect(text()).toContain("Database busy");
+    expect(text()).not.toContain("No seasons yet");
+
+    failing = false;
+    await click("Try again");
+    expect(text()).toContain("Summer 2027 (Kesä 2027)");
+    expect(text()).not.toContain("Old (Vanha)");
+    expect(text()).toContain("Seasons do not control sales yet");
+    expect(labels()).not.toContain("New season");
+    await act(async () => container.querySelector<HTMLInputElement>("input[type=checkbox]")!.click());
+    expect(text()).toContain("Old (Vanha)");
+  });
+});
+
+describe("season detail (#484)", () => {
+  it("shows own and combined status, and keeps a separately paused product paused when the season resumes", async () => {
+    await openDetail([berry("blue", { effectiveStatus: "PAUSED" }), berry("rasp", { status: "PAUSED", effectiveStatus: "PAUSED" })], { season: { status: "PAUSED" } });
+    expect([...container.querySelectorAll("dd")].map((item) => item.textContent)).toEqual(["Active", "Paused", "Paused", "Paused"]);
+
+    await click("Resume season");
+    expect(dialog().textContent).toContain("blue: becomes active");
+    expect(dialog().textContent).toContain("rasp: stays paused");
+    await click("Resume season", dialog());
+    expect(writes()).toEqual([{ path: "/api/admin/seasons/s1", method: "PATCH", body: { action: "status", status: "ACTIVE", expectedVersion: 4 } }]);
+  });
+
+  it("names the products that block completing, archiving and deleting, and sends nothing", async () => {
+    const products = [berry("blue", { usage: { ...idle, hasUnfinishedOrders: true, hasOrders: true } }), berry("rasp", { status: "COMPLETED" })];
+    await openDetail(products);
+    await click("Complete season");
+    expect(dialog().textContent).toContain("blue: Has unfinished orders");
+    expect(dialog().textContent).not.toContain("rasp");
+    expect(labels(dialog())).toEqual(["Cancel"]);
+    await click("Cancel", dialog());
+    await click("Delete season");
+    expect(dialog().textContent).toContain("complete and archive it instead");
+    expect(labels(dialog())).toEqual(["Cancel"]);
+    await click("Cancel", dialog());
+
+    await act(async () => root.unmount());
+    root = createRoot(container);
+    await openDetail([berry("blue"), berry("rasp", { status: "COMPLETED" })], { season: { status: "COMPLETED" } });
+    await click("Archive season");
+    expect(dialog().textContent).toContain("blue: Harvest is active, not completed");
+    expect(labels(dialog())).toEqual(["Cancel"]);
+    expect(writes()).toEqual([]);
+  });
+
+  it("offers archiving instead of removing a product that has orders or capacity", async () => {
+    await openDetail([berry("blue", { usage: { hasUnfinishedOrders: false, hasOrders: true, hasCapacity: true } })]);
+    await click("Remove from season");
+    expect(dialog().textContent).toContain("It has orders and planned capacity");
+    expect(labels(dialog())).toEqual(["Cancel"]);
+  });
+
+  it("does not overwrite someone else's change: it says so and loads the latest", async () => {
+    await openDetail([berry("blue")], { write: () => ({ status: 409, body: { code: "STALE_VERSION", message: "Harvest season changed" } }) });
+    await click("Edit harvest");
+    await submitDialog();
+    expect(dialog().textContent).toContain("Someone else changed this");
+    const reads = sent.filter((request) => request.method === "GET").length;
+    await click("Load latest version", dialog());
+    expect(dialog()).toBeNull();
+    expect(sent.filter((request) => request.method === "GET")).toHaveLength(reads + 1);
+
+    await click("Pause harvest");
+    expect(text()).toContain("nothing was saved");
+  });
+
+  it("keeps the typed values and marks the date when harvest dates conflict", async () => {
+    await openDetail([berry("blue")], { write: () => ({ status: 409, body: { code: "SEASON_WINDOW_CONFLICT", message: "Harvest dates overlap another harvest window of this product", fieldErrors: { startDate: "Overlaps 2027-07-20 to 2027-08-10" } } }) });
+    await click("Edit harvest");
+    await submitDialog();
+    const start = dialog().querySelector<HTMLInputElement>("input[type=date]")!;
+    // Correcting the date must not send focus back to the error.
+    start.focus();
+    await type(start, "2027-07-02");
+    expect(document.activeElement).toBe(start);
+    expect(start.value).toBe("2027-07-02");
+    expect(start.getAttribute("aria-invalid")).toBe("true");
+    expect(document.getElementById(start.getAttribute("aria-describedby")!)?.textContent).toBe("Overlaps 2027-07-20 to 2027-08-10");
+  });
+
+  it("never pairs an open form's old values with a newer version", async () => {
+    let version = 2;
+    let releaseToggle = () => {};
+    await openDetail([]);
+    const respond = (request: Sent) => request.method === "GET" ? { body: { data: { season, assignments: [berry("blue", { version })] } } } : request.body?.targetVolumeMl === undefined ? { body: { data: {} } } : { status: 409, body: { code: "STALE_VERSION", message: "Harvest season changed" } };
+    answer = respond;
+    await act(async () => root.render(createElement(SeasonDetailView, { key: "again", seasonId: "s1", canManage: true, moduleAccess: {}, enforced: true, today: "2027-05-01" })));
+    const send = vi.mocked(globalThis.fetch).getMockImplementation()!;
+    vi.mocked(globalThis.fetch).mockImplementation(async (path, init) => {
+      if (init?.method === "PATCH" && String(init.body).includes('"PAUSED"')) await new Promise<void>((resolve) => { releaseToggle = resolve; });
+      return send(path, init);
+    });
+    await click("Pause harvest");
+    await click("Edit harvest");
+    version = 3;
+    await act(async () => { releaseToggle(); await new Promise((resolve) => setTimeout(resolve, 0)); });
+    // The finished pause reloaded the page behind the form, without closing it.
+    expect(text()).toContain("blue is now paused.");
+    await submitDialog();
+    expect(writes().at(-1)?.body).toMatchObject({ status: "ACTIVE", expectedVersion: 2 });
+    expect(dialog().textContent).toContain("Someone else changed this");
+  });
+
+  it("saves once and stays open while a save is running", async () => {
+    await openDetail([]);
+    answer = () => ({ body: { data: { season: { ...season, id: "copy" }, assignments: [] } } });
+    await click("Duplicate season");
+    let release = () => {};
+    const send = vi.mocked(globalThis.fetch).getMockImplementation()!;
+    vi.mocked(globalThis.fetch).mockImplementationOnce(async (path, init) => { await new Promise<void>((resolve) => { release = resolve; }); return send(path, init); });
+    await submitDialog();
+    await act(async () => { document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); });
+    expect(dialog()).not.toBeNull();
+    await act(async () => { release(); await new Promise((resolve) => setTimeout(resolve, 0)); });
+    expect(push).toHaveBeenCalledWith("/admin/seasons/copy");
+    // The next page is still loading: a second submit must not create a second season.
+    await submitDialog();
+    expect(writes()).toHaveLength(1);
+  });
+
+  it("names the products that stop a change of season dates", async () => {
+    await openDetail([berry("blue"), berry("rasp")], { write: () => ({ status: 409, body: { code: "SEASON_WINDOW_CONFLICT", message: "Season dates would exclude product harvest dates. Change those first.", detail: { productIds: ["rasp"] } } }) });
+    await click("Edit season");
+    await submitDialog();
+    expect(dialog().textContent).toContain("rasp: Season dates would exclude");
+  });
+
+  it("adds several products and leaves only the refused one selected", async () => {
+    await openDetail([berry("blue")]);
+    answer = (request) => {
+      if (request.path === "/api/admin/products") return { body: { data: ["blue", "rasp", "straw"].map((id) => ({ product: { id, nameFi: id, nameEn: id, active: true } })) } };
+      if (request.method === "POST" && request.body?.productId === "straw") return { status: 409, body: { code: "SEASON_WINDOW_CONFLICT", message: "Harvest dates overlap another harvest window of this product" } };
+      return { body: { data: { season, assignments: [berry("blue"), berry("rasp")] } } };
+    };
+    await click("Add products");
+    const boxes = () => [...dialog().querySelectorAll<HTMLInputElement>("input[type=checkbox]")];
+    expect(boxes()).toHaveLength(2); // blue is already in the season
+    for (const box of boxes()) await act(async () => box.click());
+    await submitDialog();
+    expect(writes().map((request) => [request.path, request.body?.productId, request.body?.startDate, request.body?.status])).toEqual([
+      ["/api/admin/seasons/s1/products", "rasp", "2027-06-01", "UPCOMING"], ["/api/admin/seasons/s1/products", "straw", "2027-06-01", "UPCOMING"],
+    ]);
+    expect(dialog().textContent).toContain("1 product was not added");
+    expect(boxes().map((box) => box.checked)).toEqual([true]);
+    expect(text()).toContain("1 product added.");
+  });
+
+  it("shows no actions to a reader, and only links to modules they can open", async () => {
+    await openDetail([berry("blue", { usage: null })], { canManage: false, moduleAccess: { orders: false, availability: true } });
+    expect(labels()).toEqual([]);
+    expect([...container.querySelectorAll("a")].map((link) => link.textContent)).toEqual(["← Seasons", "Availability"]);
+  });
+
+  it("freezes an archived season except for archiving its harvests", async () => {
+    await openDetail([berry("blue", { status: "COMPLETED", effectiveStatus: "ARCHIVED" })], { season: { status: "COMPLETED", archivedAt: "2027-09-01" } });
+    expect(labels()).toEqual(["Duplicate season", "Archive harvest"]);
+  });
+});
+
+describe("season links and dates", () => {
+  it("opens the calendar on today inside the harvest, else on its first day, with the filter the calendar uses", () => {
+    const query = (today: string, enforced: boolean) => Object.fromEntries(new URL(availabilityHref(berry("blue"), "s1", { today, enforced }), "http://x").searchParams);
+    expect(query("2027-07-31", true)).toEqual({ view: "WEEK", productId: "blue", startDate: "2027-07-31", sharedSeasonId: "s1" });
+    expect(query("2027-08-01", false)).toEqual({ view: "WEEK", productId: "blue", startDate: "2027-07-01", seasonId: "a-blue" });
+    expect(Object.fromEntries(new URL(ordersHref(berry("blue")), "http://x").searchParams)).toEqual({ view: "ALL", preset: "CUSTOM", from: "2027-07-01", to: "2027-07-31", productId: "blue", archive: "ALL" });
+  });
+
+  it("moves a leap day to 28 February", () => {
+    expect([nextYear("2028-02-29"), nextYear("2027-12-31")]).toEqual(["2029-02-28", "2028-12-31"]);
+  });
+});

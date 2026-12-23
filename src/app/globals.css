@@ -1459,6 +1459,7 @@ tbody tr:last-child .row-action-menu .absolute { transform-origin: bottom right;
   .admin-user-state { display: none; }
   .admin-workspace-intro { align-items: flex-start; flex-direction: column; }
   .admin-page-header { align-items: flex-start; flex-direction: column; gap: .75rem; }
+  .admin-app .admin-seasons .admin-page-header { align-items: flex-start; }
   .admin-page-meta { justify-items: start; text-align: left; }
   .admin-page-actions { width: 100%; justify-content: flex-start; }
   .admin-page-actions > * { max-width: 100%; }

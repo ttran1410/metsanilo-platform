@@ -1,9 +1,11 @@
 import { randomUUID } from "node:crypto";
-import { and, asc, count, desc, eq, gt, inArray, isNotNull, isNull, lt, ne, or, sql, sum } from "drizzle-orm";
+import { and, asc, count, desc, eq, gt, inArray, isNotNull, isNull, lt, ne, notInArray, or, sql, sum } from "drizzle-orm";
 import type { Database } from "@/db/client";
-import { auditEntries, harvestSeasons, orders, seasons } from "@/db/schema";
+import { auditEntries, availability, harvestSeasons, orders, products, seasons } from "@/db/schema";
 import { env } from "@/lib/env";
+import { effectiveAssignmentStatus } from "./availability-resolver";
 import { DomainError } from "./errors";
+import { CLOSED_ORDER_STATUSES } from "./order-transitions";
 import { addDaysToDateStr, assertValidWindow, createHarvestSeason, findUnfinishedOrder, insertHarvestSeason, type SeasonStatus, type SeasonTransaction } from "./seasons";
 
 export type SharedSeasonInput = {
@@ -229,11 +231,33 @@ export async function listSharedSeasons(database: Database) {
   return rows.map((season) => ({ ...toSharedSeason(season), productCount: counts.get(season.id) ?? 0 }));
 }
 
+/** What stands in the way of completing, archiving (unfinished orders) or deleting (any order or capacity) each window. */
+async function loadAssignmentUsage(database: Database, assignmentIds: string[]) {
+  if (!assignmentIds.length) return { unfinished: new Set<string | null>(), ordered: new Set<string | null>(), planned: new Set<string | null>() };
+  const { SHOP_ID } = env();
+  const [unfinished, ordered, reported, planned] = await Promise.all([
+    database.selectDistinct({ id: orders.seasonId }).from(orders)
+      .where(and(eq(orders.shopId, SHOP_ID), inArray(orders.seasonId, assignmentIds), notInArray(orders.status, [...CLOSED_ORDER_STATUSES]))),
+    database.selectDistinct({ id: orders.seasonId }).from(orders)
+      .where(and(eq(orders.shopId, SHOP_ID), inArray(orders.seasonId, assignmentIds))),
+    database.selectDistinct({ id: orders.reportingAssignmentId }).from(orders)
+      .where(and(eq(orders.shopId, SHOP_ID), inArray(orders.reportingAssignmentId, assignmentIds))),
+    database.selectDistinct({ id: availability.seasonId }).from(availability)
+      .where(and(eq(availability.shopId, SHOP_ID), inArray(availability.seasonId, assignmentIds))),
+  ]);
+  return {
+    unfinished: new Set(unfinished.map((row) => row.id)),
+    ordered: new Set([...ordered, ...reported].map((row) => row.id)),
+    planned: new Set(planned.map((row) => row.id)),
+  };
+}
+
 /**
- * One season with its products' harvest windows. Order metrics are included only when the caller may read
- * orders; they count non-cancelled orders on each window, like the product season summary.
+ * One season with its products' harvest windows, each with its effective status and, for callers who may act on
+ * it (`includeUsage`), what blocks closing or deleting it. Order metrics are included only when the caller may read orders; they count non-cancelled
+ * orders on each window, like the product season summary.
  */
-export async function getSharedSeason(database: Database, seasonId: string, options: { includeOrderMetrics: boolean }) {
+export async function getSharedSeason(database: Database, seasonId: string, options: { includeOrderMetrics: boolean; includeUsage?: boolean }) {
   const { SHOP_ID } = env();
   const season = await database.query.seasons.findFirst({ where: and(eq(seasons.id, seasonId), eq(seasons.shopId, SHOP_ID)) });
   if (!season) throw new DomainError("NOT_FOUND", "Season not found", 404);
@@ -249,10 +273,23 @@ export async function getSharedSeason(database: Database, seasonId: string, opti
     metrics = new Map(rows.map((row) => [row.assignmentId, { orderCount: row.orderCount, orderedVolumeMl: Number(row.orderedVolumeMl ?? 0) }]));
   }
 
+  const usage = options.includeUsage ? await loadAssignmentUsage(database, assignments.map((row) => row.id)) : null;
+  const productRows = assignments.length
+    ? await database.select({ id: products.id, nameFi: products.nameFi, nameEn: products.nameEn }).from(products)
+      .where(and(eq(products.shopId, SHOP_ID), inArray(products.id, assignments.map((row) => row.productId))))
+    : [];
+  const productById = new Map(productRows.map((row) => [row.id, row]));
   return {
     season: toSharedSeason(season),
     assignments: assignments.map((row) => ({
       ...toHarvestAssignment(row),
+      product: productById.get(row.productId) ?? null,
+      effectiveStatus: effectiveAssignmentStatus(row, season),
+      usage: usage && {
+        hasUnfinishedOrders: usage.unfinished.has(row.id),
+        hasOrders: usage.ordered.has(row.id),
+        hasCapacity: usage.planned.has(row.id),
+      },
       orderMetrics: metrics ? metrics.get(row.id) ?? { orderCount: 0, orderedVolumeMl: 0 } : null,
     })),
   };

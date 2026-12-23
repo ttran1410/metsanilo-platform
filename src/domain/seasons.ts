@@ -123,7 +123,7 @@ async function assertAssignmentWindow(
     if (window.startDate < parent.startDate || window.endDate > parent.endDate) {
       throw new DomainError("SEASON_OUTSIDE_PARENT", "Harvest dates must lie inside the season. Extend the season first.", 409, {
         startDate: `Season runs ${parent.startDate} to ${parent.endDate}`,
-      });
+      }, { productId: window.productId });
     }
     const [sibling] = await tx.select({ id: harvestSeasons.id }).from(harvestSeasons).where(and(
       eq(harvestSeasons.shopId, SHOP_ID),
@@ -144,7 +144,7 @@ async function assertAssignmentWindow(
   if (overlapping) {
     throw new DomainError("SEASON_WINDOW_CONFLICT", "Harvest dates overlap another harvest window of this product", 409, {
       startDate: `Overlaps ${overlapping.startDate} to ${overlapping.endDate}`,
-    }, { assignmentId: overlapping.id });
+    }, { assignmentId: overlapping.id, productId: window.productId });
   }
 }
 

@@ -62,6 +62,7 @@ export async function adminNavigation() {
     // The Reports page opens with any one report permission (#604 C8).
     { id: "reports", label: "Reports", group: "Operations", enabled: (await Promise.all(REPORT_PERMISSIONS.map(hasAdminPermission))).some(Boolean) },
     { id: "products", label: "Product catalog", group: "Catalog & customers", enabled: await hasAdminPermission("catalog.product.read") },
+    { id: "seasons", label: "Seasons", group: "Catalog & customers", enabled: await hasAdminPermission("catalog.product.read") },
     { id: "customers", label: "Customers", group: "Catalog & customers", enabled: await hasAdminPermission("customers.read") },
     { id: "reviews", label: "Reviews", group: "Catalog & customers", enabled: await hasAdminPermission("reviews.read") },
     // Content work without Settings (#603).

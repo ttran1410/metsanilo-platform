@@ -72,7 +72,7 @@ export function listAdminSharedSeasons(database: Database, context: AdminSeasonC
   return listSharedSeasons(database);
 }
 
-export function getAdminSharedSeason(database: Database, context: AdminSeasonContext, seasonId: string, options: { includeOrderMetrics: boolean }) {
+export function getAdminSharedSeason(database: Database, context: AdminSeasonContext, seasonId: string, options: Parameters<typeof getSharedSeason>[2]) {
   assertAdminActionContext(context);
   return getSharedSeason(database, seasonId, options);
 }

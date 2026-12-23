@@ -1,0 +1,108 @@
+import { formatStorefrontDate } from "@/lib/format";
+import { adminRequest, AdminRequestError } from "../shared/admin-response";
+
+export type SeasonStatus = "UPCOMING" | "ACTIVE" | "PAUSED" | "COMPLETED";
+
+export type SharedSeason = {
+  id: string;
+  nameFi: string;
+  nameEn: string;
+  startDate: string;
+  endDate: string;
+  status: SeasonStatus;
+  notes: string | null;
+  version: number;
+  archivedAt: string | null;
+};
+
+export type SeasonListItem = SharedSeason & { productCount: number };
+
+export type SeasonAssignment = {
+  id: string;
+  productId: string;
+  product: { id: string; nameFi: string; nameEn: string } | null;
+  startDate: string;
+  endDate: string;
+  status: SeasonStatus;
+  effectiveStatus: SeasonStatus | "ARCHIVED" | "NO_SEASON";
+  targetVolumeMl: number | null;
+  notes: string | null;
+  version: number;
+  archivedAt: string | null;
+  /** Null when the viewer can neither change seasons nor read orders. */
+  usage: { hasUnfinishedOrders: boolean; hasOrders: boolean; hasCapacity: boolean } | null;
+};
+
+export type SeasonDetail = { season: SharedSeason; assignments: SeasonAssignment[] };
+export type SeasonAction = "ACTIVE" | "PAUSED" | "COMPLETED" | "ARCHIVE" | "DELETE";
+
+export const SEASON_STATUS_LABELS: Record<SeasonAssignment["effectiveStatus"], string> = {
+  UPCOMING: "Upcoming", ACTIVE: "Active", PAUSED: "Paused", COMPLETED: "Completed", ARCHIVED: "Archived", NO_SEASON: "No season",
+};
+
+export const seasonName = (season: { nameFi: string; nameEn: string }) => season.nameFi === season.nameEn ? season.nameEn : `${season.nameEn} (${season.nameFi})`;
+export const productName = (assignment: SeasonAssignment) => assignment.product?.nameEn ?? "Unknown product";
+export const formatRange = (range: { startDate: string; endDate: string }) => `${formatStorefrontDate(range.startDate, "en")} – ${formatStorefrontDate(range.endDate, "en")}`;
+
+/** The same calendar day a year later; 29 February becomes 28 February. */
+export function nextYear(date: string) {
+  const [year, month, day] = date.split("-");
+  return `${Number(year) + 1}-${month}-${month === "02" && day === "29" ? "28" : day}`;
+}
+
+export type SeasonBlocker = { assignment: SeasonAssignment; reason: string };
+
+/**
+ * The products that stop a season-wide action, as the server will judge it: completing and archiving need every
+ * order finished, archiving also needs every harvest completed or archived, deleting needs no products at all.
+ */
+export function seasonBlockers(action: SeasonAction, assignments: SeasonAssignment[]): SeasonBlocker[] {
+  return assignments.flatMap((assignment) => {
+    if (action === "DELETE") return [{ assignment, reason: "Still in this season" }];
+    if (action !== "COMPLETED" && action !== "ARCHIVE") return [];
+    const reasons = [
+      ...(assignment.usage?.hasUnfinishedOrders ? ["Has unfinished orders"] : []),
+      ...(action === "ARCHIVE" && !assignment.archivedAt && assignment.status !== "COMPLETED" ? [`Harvest is ${SEASON_STATUS_LABELS[assignment.status].toLowerCase()}, not completed`] : []),
+    ];
+    return reasons.length ? [{ assignment, reason: reasons.join(". ") }] : [];
+  });
+}
+
+/** Before the cutover a harvest change re-syncs its product's sale dates and closes days outside them. */
+export const SALE_DATES_WARNING = "Until seasons control sales, this can change the dates a product sells on and close days outside them.";
+
+/** Puts the products a refused season command is about (`detail.productId(s)`) in front of the server's reason. */
+export function nameProducts(error: unknown, assignments: SeasonAssignment[]) {
+  if (!(error instanceof AdminRequestError) || typeof error.detail !== "object" || error.detail === null) return error;
+  const { productIds, productId } = error.detail as { productIds?: string[]; productId?: string };
+  const ids = productIds ?? (productId ? [productId] : []);
+  const names = assignments.filter((assignment) => ids.includes(assignment.productId)).map(productName);
+  return names.length ? new AdminRequestError(`${names.join(", ")}: ${error.message}`, error.status, error.code, error.correlationId, error.fieldErrors) : error;
+}
+
+/** Why one product cannot leave the season for good; empty when nothing uses its harvest. */
+export function removalBlockers(assignment: SeasonAssignment) {
+  return [
+    ...(assignment.usage?.hasOrders ? ["orders"] : []),
+    ...(assignment.usage?.hasCapacity ? ["planned capacity"] : []),
+  ];
+}
+
+export function availabilityHref(assignment: SeasonAssignment, seasonId: string, options: { today: string; enforced: boolean }) {
+  const startDate = options.today >= assignment.startDate && options.today <= assignment.endDate ? options.today : assignment.startDate;
+  // The calendar filters by shared season after the cutover, and by the product's own harvest before it.
+  const params = new URLSearchParams({ view: "WEEK", productId: assignment.productId, startDate });
+  params.set(options.enforced ? "sharedSeasonId" : "seasonId", options.enforced ? seasonId : assignment.id);
+  return `/admin/availability?${params}`;
+}
+
+/** Orders cannot filter by season until #488, so this opens the product's orders within its harvest dates. */
+export function ordersHref(assignment: SeasonAssignment) {
+  return `/admin/orders?${new URLSearchParams({ view: "ALL", preset: "CUSTOM", from: assignment.startDate, to: assignment.endDate, productId: assignment.productId, archive: "ALL" })}`;
+}
+
+const base = "/api/admin/seasons";
+
+export function sendSeasonCommand<T = unknown>(path: string, method: "POST" | "PATCH" | "DELETE", body?: object) {
+  return adminRequest<T>(`${base}${path}`, { method, headers: { "content-type": "application/json" }, body: body && JSON.stringify(body) }, "The season could not be saved");
+}

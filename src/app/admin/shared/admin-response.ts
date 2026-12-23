@@ -11,6 +11,7 @@ export type AdminResponseBody = {
   detail?: any;
   code?: string;
   message?: string;
+  fieldErrors?: Record<string, string>;
   correlationId?: string;
 };
 
@@ -40,6 +41,8 @@ export class AdminRequestError extends Error {
     readonly status: number,
     readonly code?: string,
     readonly correlationId?: string,
+    readonly fieldErrors?: Record<string, string>,
+    readonly detail?: unknown,
   ) {
     super(message);
     this.name = "AdminRequestError";
@@ -65,6 +68,6 @@ export function adminLoadErrorMessage(error: unknown, notFoundMessage: string, f
 export async function adminRequest<T = any>(path: string, init?: RequestInit, fallbackMessage = "Request failed"): Promise<T> {
   const response = await fetch(path, init);
   const body = await readAdminResponse(response);
-  if (!response.ok) throw new AdminRequestError(body.message ?? body.code ?? fallbackMessage, response.status, body.code, body.correlationId);
+  if (!response.ok) throw new AdminRequestError(body.message ?? body.code ?? fallbackMessage, response.status, body.code, body.correlationId, body.fieldErrors, body.detail);
   return body.data as T;
 }

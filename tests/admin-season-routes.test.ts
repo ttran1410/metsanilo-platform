@@ -114,7 +114,7 @@ describe("season route authorization", () => {
     const memberWrite = await json(await commandMember(call(viewerCookie, `${base}/${summer.id}/products/blueberry`, "PATCH", { action: "archive", expectedVersion: 1 }), params({ id: summer.id, productId: "blueberry" })));
 
     expect(list).toMatchObject({ status: 200, body: { data: [{ id: summer.id, sharedSeasonId: summer.id, productCount: 1 }] } });
-    expect(detail.body.data.assignments).toEqual([expect.objectContaining({ assignmentId: window.assignmentId, sharedSeasonId: summer.id, orderMetrics: null })]);
+    expect(detail.body.data.assignments).toEqual([expect.objectContaining({ assignmentId: window.assignmentId, sharedSeasonId: summer.id, orderMetrics: null, usage: null, product: { id: "blueberry", nameFi: "blueberry", nameEn: "blueberry" } })]);
     expect(write).toMatchObject({ status: 403, body: { code: "FORBIDDEN", correlationId: expect.any(String) } });
     expect(memberWrite).toMatchObject({ status: 403, body: { code: "FORBIDDEN" } });
 
@@ -171,6 +171,29 @@ describe("season and member commands", () => {
     const productSummary = await json(await getProductSeason(call(adminCookie, `http://localhost/api/admin/products/blueberry/seasons/${window.id}`), params({ id: "blueberry", seasonId: window.id })));
     expect(productUpdate.body.data).toMatchObject({ assignmentId: window.id, sharedSeasonId: summer.id, notes: "Edited", version: 2 });
     expect(productSummary.body.data).toMatchObject({ orderCount: 1, orderedVolumeMl: 2000, season: { assignmentId: window.id, sharedSeasonId: summer.id } });
+  });
+
+  it("says per product what blocks closing or removing it, and its status with the season (#484)", async () => {
+    const { body: { data: summer } } = await createSummer();
+    const id = params({ id: summer.id });
+    const { body: { data: blue } } = await assign(summer.id, "blueberry", "2027-07-01", "2027-07-31", "ACTIVE");
+    await assign(summer.id, "raspberry", "2027-07-01", "2027-07-31", "PAUSED");
+    const read = async () => Object.fromEntries((await json(await getSeason(call(adminCookie, `${base}/${summer.id}`), id))).body.data.assignments
+      .map((row: { productId: string; effectiveStatus: string; usage: unknown }) => [row.productId, [row.effectiveStatus, row.usage]]));
+    const unused = { hasUnfinishedOrders: false, hasOrders: false, hasCapacity: false };
+    expect(await read()).toEqual({ blueberry: ["ACTIVE", unused], raspberry: ["PAUSED", unused] });
+
+    await insertOrder("open", blue.id);
+    await database.insert(availability).values({ id: "day", shopId: SHOP, productId: "blueberry", seasonId: blue.id, businessDate: "2027-07-10", capacityMl: 5000, updatedAt: "2027-01-01" });
+    expect((await read()).blueberry).toEqual(["ACTIVE", { hasUnfinishedOrders: true, hasOrders: true, hasCapacity: true }]);
+    await database.update(orders).set({ status: "PICKED_UP" }).where(eq(orders.id, "open"));
+    expect((await read()).blueberry).toEqual(["ACTIVE", { hasUnfinishedOrders: false, hasOrders: true, hasCapacity: true }]);
+
+    // Pausing and resuming the season leaves the separately paused raspberry paused.
+    await commandSeason(call(adminCookie, `${base}/${summer.id}`, "PATCH", { action: "status", expectedVersion: 1, status: "PAUSED" }), id);
+    expect(Object.values(await read()).map((row) => (row as unknown[])[0])).toEqual(["PAUSED", "PAUSED"]);
+    await commandSeason(call(adminCookie, `${base}/${summer.id}`, "PATCH", { action: "status", expectedVersion: 2, status: "ACTIVE" }), id);
+    expect(await read()).toMatchObject({ blueberry: { 0: "ACTIVE" }, raspberry: { 0: "PAUSED" } });
   });
 
   it("archives a completed season and deletes an unused one", async () => {
