@@ -51,7 +51,7 @@ These are the only variables the running application reads.
 
 | Variable | Effect |
 |---|---|
-| `RELEASE_PREFLIGHT=true` | Puts `migrate`, `preflight`, and `migration-status` in production mode: remote URL, token, and explicit `SHOP_ID` required. The `:production` npm scripts set it |
+| `RELEASE_PREFLIGHT=true` | Puts `migrate`, `preflight`, `migration-status`, and `season-mapping` in production mode: remote URL, token, and explicit `SHOP_ID` required. The `:production` npm scripts set it |
 | `NODE_ENV=production` | Same effect for those scripts; set by Next.js/Vercel |
 | `SHARED_SEASONS_ENFORCED=true` | Shared-seasons rollout switch (#476), default `false`. Harvest season changes stop overwriting the product's `availableFrom`/`availableThrough`, and new harvest seasons must name a shared season (`SEASON_REQUIRED`). Turn on only at the cutover in [shared seasons](../roadmap/shared-seasons.md). Once on, sales (#481), capacity planning (#482), the storefront, and order edits and moves (#483) follow harvest seasons |
 
