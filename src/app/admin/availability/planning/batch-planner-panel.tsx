@@ -11,7 +11,7 @@ type PlanPreview = {
   productId: string;
   productName: string;
   assignments?: Array<{ id: string; nameFi: string; startDate: string; endDate: string; effectiveStatus: EffectiveAssignmentStatus; seasonNameFi: string | null }>;
-  entries: Array<{ date: string; operation: "CREATE" | "OVERWRITE"; availabilityId: string | null; currentCapacityMl: number | null; reservedMl: number; nextCapacityMl: number; version: number | null; assignmentId?: string | null; assignmentVersion?: number | null; seasonVersion?: number | null; block?: PlanDateBlock | null; canApply: boolean }>;
+  entries: Array<{ date: string; operation: "CREATE" | "OVERWRITE"; availabilityId: string | null; currentCapacityMl: number | null; reservedMl: number; legacyReservation?: { capacityMl: number; reservedMl: number; remainingMl: number } | null; nextCapacityMl: number; version: number | null; assignmentId?: string | null; assignmentVersion?: number | null; seasonVersion?: number | null; block?: PlanDateBlock | null; canApply: boolean }>;
   summary: { creates: number; overwrites: number; blocked: number };
 };
 
@@ -25,6 +25,11 @@ const blockLabels: Record<PlanDateBlock, string> = {
 };
 
 const statusLabels: Record<EffectiveAssignmentStatus, string> = { ACTIVE: "Active", UPCOMING: "Upcoming", PAUSED: "Paused", COMPLETED: "Completed", ARCHIVED: "Archived", NO_SEASON: "No season" };
+
+/** The plan offers litres already promised to orders outside the harvest. Staff may still apply it if there are more berries. */
+function oversellsLegacyDay(entry: PlanPreview["entries"][number]) {
+  return Boolean(entry.legacyReservation && entry.nextCapacityMl > entry.legacyReservation.remainingMl);
+}
 
 function formatShortDate(dateStr: string) {
   const d = new Date(`${dateStr}T12:00:00Z`);
@@ -182,6 +187,8 @@ export function BatchPlannerPanel({
     }
   }
 
+  const oversoldDates = new Set(preview?.flatMap((item) => item.entries.filter(oversellsLegacyDay).map((entry) => entry.date))).size;
+
   return (
     <div className="card availability-batch-planner">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-primary/20 pb-3">
@@ -323,7 +330,7 @@ export function BatchPlannerPanel({
           </div>
         </div>
 
-        {preview && <section className="availability-plan-preview" aria-label="Batch plan preview"><header><div><span className="eyebrow">Review before applying</span><h4>{preview.reduce((sum, item) => sum + item.summary.creates, 0)} new · {preview.reduce((sum, item) => sum + item.summary.overwrites, 0)} overwritten</h4></div><CalendarCheck aria-hidden="true" /></header>{preview.some((item) => item.assignments?.length) && <ul className="availability-plan-windows" aria-label="Harvest windows">{preview.flatMap((item) => (item.assignments ?? []).map((window) => <li key={window.id}><strong>{item.productName}</strong> <span>{window.seasonNameFi ?? window.nameFi} · {window.startDate} – {window.endDate} · {statusLabels[window.effectiveStatus]}</span></li>))}</ul>}<div>{preview.flatMap((item) => item.entries.map((entry) => <article className={entry.canApply ? "" : "is-blocked"} key={`${item.productId}-${entry.date}`}><div><strong>{item.productName}</strong><span>{entry.date} · {entry.block ? blockLabels[entry.block] : entry.operation === "CREATE" ? "New date" : `Overwrite version ${entry.version}`}</span></div><div><span>{entry.currentCapacityMl === null ? "No capacity" : `${entry.currentCapacityMl / 1000} L`} → <strong>{entry.nextCapacityMl / 1000} L</strong></span><small>{entry.reservedMl / 1000} L reserved</small></div></article>))}</div></section>}
+        {preview && <section className="availability-plan-preview" aria-label="Batch plan preview"><header><div><span className="eyebrow">Review before applying</span><h4>{preview.reduce((sum, item) => sum + item.summary.creates, 0)} new · {preview.reduce((sum, item) => sum + item.summary.overwrites, 0)} overwritten</h4></div><CalendarCheck aria-hidden="true" /></header>{preview.some((item) => item.assignments?.length) && <ul className="availability-plan-windows" aria-label="Harvest windows">{preview.flatMap((item) => (item.assignments ?? []).map((window) => <li key={window.id}><strong>{item.productName}</strong> <span>{window.seasonNameFi ?? window.nameFi} · {window.startDate} – {window.endDate} · {statusLabels[window.effectiveStatus]}</span></li>))}</ul>}{oversoldDates > 0 && <p className="availability-plan-warning" role="status">{oversoldDates === 1 ? "1 date already has" : `${oversoldDates} dates already have`} orders outside this harvest. Applying this plan can sell the same berries twice. Stay within the limit shown for each date, unless you have more berries.</p>}<div>{preview.flatMap((item) => item.entries.map((entry) => <article className={entry.canApply ? "" : "is-blocked"} key={`${item.productId}-${entry.date}`}><div><strong>{item.productName}</strong><span>{entry.date} · {entry.block ? blockLabels[entry.block] : entry.operation === "CREATE" ? "New date" : `Overwrite version ${entry.version}`}</span>{entry.legacyReservation && <small className={oversellsLegacyDay(entry) ? "is-warning" : undefined}>{entry.legacyReservation.reservedMl / 1000} L of {entry.legacyReservation.capacityMl / 1000} L already reserved outside this harvest · plan at most {entry.legacyReservation.remainingMl / 1000} L</small>}</div><div><span>{entry.currentCapacityMl === null ? "No capacity" : `${entry.currentCapacityMl / 1000} L`} → <strong>{entry.nextCapacityMl / 1000} L</strong></span><small>{entry.reservedMl / 1000} L reserved</small></div></article>))}</div></section>}
 
         <div className="flex items-center justify-end gap-3 pt-1">
           <button type="button" className="btn btn-secondary text-xs font-semibold" onClick={onClose} disabled={loading}>
