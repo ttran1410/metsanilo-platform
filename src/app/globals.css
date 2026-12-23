@@ -1621,8 +1621,9 @@ tbody tr:last-child .row-action-menu .absolute { transform-origin: bottom right;
 .availability-product-hint { position: relative; }
 .availability-product-hint::after { position: absolute; z-index: 20; top: calc(100% + .45rem); left: 50%; width: max-content; max-width: 17rem; padding: .5rem .65rem; border-radius: .45rem; background: var(--admin-ink); color: white; content: attr(data-tooltip); font-size: .72rem; font-weight: 500; line-height: 1.35; opacity: 0; pointer-events: none; transform: translate(-50%, -.2rem); transition: opacity .15s ease, transform .15s ease; }
 .availability-product-hint:hover::after, .availability-product-hint:focus-visible::after { opacity: 1; transform: translate(-50%, 0); }
-.customer-section-label { display: inline-flex; align-items: center; gap: .4rem; }
-.customer-info-hint { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 1.2rem; height: 1.2rem; border: 1px solid var(--admin-border); border-radius: 999px; color: var(--admin-muted); cursor: help; }
+/* The tooltip is placed from the label, not its icon, so it stays on a narrow screen (#697). */
+.customer-section-label { position: relative; display: inline-flex; align-items: center; gap: .4rem; }
+.customer-info-hint { display: inline-flex; align-items: center; justify-content: center; width: 1.2rem; height: 1.2rem; border: 1px solid var(--admin-border); border-radius: 999px; color: var(--admin-muted); cursor: help; }
 .customer-info-hint svg { width: .8rem; height: .8rem; }
 .customer-info-hint::after { position: absolute; z-index: 30; top: calc(100% + .45rem); left: 0; width: min(20rem, calc(100vw - 3rem)); padding: .55rem .7rem; border-radius: .45rem; background: var(--admin-ink); color: white; content: attr(data-tooltip); font-size: .72rem; font-weight: 500; line-height: 1.4; opacity: 0; pointer-events: none; transform: translateY(-.2rem); transition: opacity .15s ease, transform .15s ease; }
 .customer-info-hint:hover::after, .customer-info-hint:focus-visible::after { opacity: 1; transform: translateY(0); }
@@ -2025,7 +2026,7 @@ tbody tr:last-child .row-action-menu .absolute { transform-origin: bottom right;
 .admin-catalog-workspace table th { color: var(--admin-ink-muted); letter-spacing: 0; text-transform: none; }
 .admin-catalog-workspace table tbody tr:hover { background: #f4f7f5; }
 .admin-catalog-workspace .admin-product-summary { border-color: var(--admin-border); }
-.admin-catalog-workspace nav[aria-label="Editor Tabs"] { gap: 0; overflow: visible; }
+.admin-catalog-workspace nav[aria-label="Editor Tabs"] { gap: 0; }
 .admin-catalog-workspace nav[aria-label="Editor Tabs"] button { min-height: 2.75rem; gap: .4rem; padding: .65rem .8rem; }
 @media (max-width: 760px) {
   .admin-catalog-workspace { width: min(100% - 1rem, 78rem); padding-inline: 0; }
