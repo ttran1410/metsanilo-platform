@@ -1,6 +1,6 @@
 # Operator script rules
 
-- Scripts that write to a database (`migrate`, `seed`, `release`, `customer-retention`, `season-mapping`) are production code. Read the whole script and how it loads its environment before running it.
+- Scripts that write to a database (`migrate`, `seed`, `release`, `customer-retention`, `season-mapping`, `season-cutover`) are production code. Read the whole script and how it loads its environment before running it.
 - `db:*` scripts read the shell environment only; the `:production` variants load `.env.production.local` with `node --env-file`, which never overrides a variable already set in the shell. Start production work from a clean shell as in `docs/engineering/release.md` step 3.
 - Remote databases require production mode (`RELEASE_PREFLIGHT=true` or `NODE_ENV=production`). Stop if a command reports a `file:` database or a host you cannot confirm. `npm run db:status` prints the target and is read-only: run it before and after any migration.
 - Never run a production command without the owner's approval for that exact operation, and never print secret values.
