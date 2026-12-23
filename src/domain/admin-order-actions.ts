@@ -144,12 +144,20 @@ export async function getAdminOrderQueue(database: Database, context: AdminActio
   return getOrderQueue(database, filters);
 }
 
-export async function getAdminOrdersForExport(database: Database, context: AdminActionContext, selectedIds: string[] = []) {
+/**
+ * The selected orders, else every order the list shows for the same search, filters and sort, across all its pages (#701).
+ * Rows come from the full record, because the list leaves payment status out for staff without payment access.
+ */
+export async function getAdminOrdersForExport(database: Database, context: AdminActionContext, query: { selectedIds: string[]; q: string; sort: AdminOrdersSort; filters: AdminOrdersQueryFilters }) {
   assertAdminActionContext(context);
-  const orders = await listManagerOrdersWithPaymentSummary(database);
-  if (!selectedIds.length) return orders;
-  const selected = new Set(selectedIds);
-  return orders.filter((order) => selected.has(order.id));
+  const all = await listManagerOrdersWithPaymentSummary(database);
+  if (query.selectedIds.length) {
+    const selected = new Set(query.selectedIds);
+    return all.filter((order) => selected.has(order.id));
+  }
+  const listed = await getAdminOrders(database, context, { list: { q: query.q, page: 1, pageSize: Math.max(1, all.length), offset: 0 }, sort: query.sort, filters: query.filters });
+  const byId = new Map(all.map((order) => [order.id, order]));
+  return ("items" in listed ? listed.items : listed).flatMap(({ id }) => byId.get(id) ?? []);
 }
 
 export async function getAdminOrderCommands(database: Database, context: AdminActionContext, query: string) {

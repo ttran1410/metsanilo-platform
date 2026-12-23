@@ -84,7 +84,7 @@ describe("season in Reports", () => {
 });
 
 describe("season filter in Orders", () => {
-  const listing = { initialView: "UNPAID" as const, canExport: false, canCreate: false, canTransition: false, loadInitialFromApi: true };
+  const listing = { initialView: "UNPAID" as const, canExport: true, canCreate: false, canTransition: false, loadInitialFromApi: true };
 
   it("restores from the URL, keeps the chosen view and its shop-wide counts, and clears with a quick view", async () => {
     search.current = "view=UNPAID&sharedSeasonId=s1";
@@ -98,6 +98,9 @@ describe("season filter in Orders", () => {
     await choose("Season Filter", "UNASSIGNED");
     expect(last("/api/admin/orders")).toMatchObject({ unpaid: "true", sharedSeasonId: "UNASSIGNED" });
     expect(new URLSearchParams(window.location.search).get("sharedSeasonId")).toBe("UNASSIGNED");
+
+    const exported = Object.fromEntries(new URL(container.querySelector<HTMLAnchorElement>("a[download]")!.href).searchParams);
+    expect({ ...exported, page: "1", pageSize: "20" }).toEqual(last("/api/admin/orders"));
 
     await click("All orders");
     expect(last("/api/admin/orders")).not.toHaveProperty("sharedSeasonId");
