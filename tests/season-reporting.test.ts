@@ -4,12 +4,13 @@ import { join } from "node:path";
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 import { migrate } from "drizzle-orm/libsql/migrator";
 import { createDatabaseConnection, resetDatabaseForTests, type Database } from "@/db/client";
-import { availability, harvestSeasons, orderCustomerIdentityReviews, orders, packages, products, reviews, seasons, shops, userPermissions } from "@/db/schema";
+import { availability, harvestSeasons, orderCustomerIdentityReviews, orderPayments, orders, packages, products, reviews, seasons, shops, userPermissions } from "@/db/schema";
 import { resetEnvForTests } from "@/lib/env";
 import { GET as getReport } from "@/app/api/admin/reports/[report]/route";
 import { GET as getReportFilters } from "@/app/api/admin/reports/filters/route";
 import { GET as getOrders } from "@/app/api/admin/orders/route";
 import { GET as getOrderFilters } from "@/app/api/admin/orders/filters/route";
+import { GET as exportOrders } from "@/app/api/admin/orders/export/route";
 import { GET as getQueue } from "@/app/api/admin/orders/queue/route";
 import { GET as getSeason } from "@/app/api/admin/seasons/[id]/route";
 import { GET as getProductSeason } from "@/app/api/admin/products/[id]/seasons/[seasonId]/route";
@@ -174,6 +175,43 @@ describe("season filter in Orders", () => {
     expect((await getOrderFilters(request("orders/filters", reader))).status).toBe(403);
     await database.insert(userPermissions).values([["orders.read", true], ["catalog.product.read", false]].map(([permission, granted]) => ({ id: String(permission), shopId: SHOP, userId: "reader", permission: String(permission), granted: Boolean(granted), updatedAt: now })));
     expect((await data(await getOrderFilters(request("orders/filters", reader)))).seasons[1]).toEqual({ id: "early", nameFi: "Kausi", nameEn: "Season", startDate: "2027-06-01", endDate: "2027-08-15" });
+  });
+});
+
+describe("orders CSV export", () => {
+  async function exported(query: string, as = cookie) {
+    const response = await exportOrders(request(`orders/export?${query}`, as));
+    expect(response.status).toBe(200);
+    const [header, ...rows] = (await response.text()).split("\n").map((line) => line.split(",").map((cell) => cell.replaceAll('"', "")));
+    return { ids: rows.map((row) => row[0]), payment: Object.fromEntries(rows.map((row) => [row[0], row[header.indexOf("Payment Status")]])) };
+  }
+  async function listed(query: string, as = cookie) {
+    return (await data(await getOrders(request(`orders?page=1&pageSize=100&${query}`, as)))).items.map((item: { id: string }) => item.id);
+  }
+
+  it.each([
+    "archived=false", "archived=true", "q=no-show", "status=FULFILLED&sort=ref&direction=asc", "productId=rasp", "sharedSeasonId=early&sort=status&direction=asc", "sharedSeasonId=UNASSIGNED",
+    "historicalEntry=true", "from=2027-08-01&to=2027-08-31", "fulfillmentMethod=DELIVERY", "source=PHONE", "unpaid=true&productId=rasp", "triage=true", "identityReview=true",
+  ])("holds the orders the list shows, in its order, for %s", async (query) => {
+    await database.insert(orders).values(order("phone-delivery", { fulfillmentMethod: "DELIVERY", orderSource: "PHONE" }));
+    expect((await exported(query)).ids).toEqual(await listed(query));
+  });
+
+  it("covers every page, ignores paging, and keeps to the selection when there is one", async () => {
+    await database.insert(orders).values(Array.from({ length: 130 }, (_, index) => order(`bulk-${index}`, { status: "NEW", customerName: "Bulk" })));
+    expect((await exported("q=Bulk&page=2&pageSize=10")).ids).toHaveLength(130);
+    expect((await exported("ids=picked,linked&archived=false&q=Bulk")).ids.sort()).toEqual(["linked", "picked"]);
+    expect((await exported("ids=other-shop")).ids).toEqual([]);
+    expect((await exported("")).ids).not.toContain("other-shop");
+    expect((await exportOrders(request("orders/export?sort=nonsense"))).status).toBe(422);
+  });
+
+  it("matches the list of staff without payment access and still states the true payment status", async () => {
+    await database.insert(orderPayments).values({ id: "paid", shopId: SHOP, orderId: "picked", amountCents: 1000, method: "CASH", recordedAt: now, actor: "admin" });
+    const reader = (await provisionAuthenticatedTestUser(database, { shopId: SHOP, email: "exporter@example.com", password: "Valid!pass123", role: "CONTENT_CREATOR", id: "exporter" })).headers.get("cookie")!;
+    await database.insert(userPermissions).values(["orders.read", "orders.export"].map((permission) => ({ id: permission, shopId: SHOP, userId: "exporter", permission, granted: true, updatedAt: now })));
+    expect((await exported("triage=true", reader)).ids).toEqual(await listed("triage=true", reader));
+    expect((await exported("status=FULFILLED", reader)).payment).toMatchObject({ picked: "PAID", delivered: "UNPAID" });
   });
 });
 

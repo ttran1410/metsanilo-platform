@@ -1,6 +1,8 @@
 import { getAdminOrdersForExport } from "@/domain/admin-order-actions";
 import { failure } from "../../../response";
 import { executeAdmin } from "../../module";
+import { adminQueryParam, parseAdminListQuery } from "@/lib/admin-list-query";
+import { parseAdminOrdersFilters, parseAdminOrdersSort } from "@/lib/admin-orders-query";
 import { csvTextCell } from "@/lib/csv-text-cell";
 
 export const runtime = "nodejs";
@@ -9,12 +11,13 @@ export async function GET(request: Request) {
   try {
     const ordersList = await executeAdmin(request, {
       permission: "orders.export",
-      parse: async () => new URL(request.url).searchParams,
-      run: async (searchParams, { database, context }) => {
-        const idsParam = searchParams.get("ids");
-        const selectedIds = idsParam ? idsParam.split(",").filter(Boolean) : [];
-        return getAdminOrdersForExport(database, { actor: context.actor, shop: { id: context.shop.shopId } }, selectedIds);
-      },
+      parse: async () => ({
+        selectedIds: adminQueryParam(request, "ids")?.split(",").filter(Boolean) ?? [],
+        q: parseAdminListQuery(request).q,
+        sort: parseAdminOrdersSort(request),
+        filters: parseAdminOrdersFilters(request),
+      }),
+      run: async (query, { database, context }) => getAdminOrdersForExport(database, { actor: context.actor, shop: { id: context.shop.shopId } }, query),
     });
 
     const headers = [

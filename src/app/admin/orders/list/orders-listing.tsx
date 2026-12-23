@@ -254,6 +254,24 @@ export function OrdersListing({
     setPage(1);
   }, [search, from, to, method, status, source, productId, sharedSeasonId, entryType, view, archiveScope]);
 
+  /** Search, filters and sort of the list without its page; the CSV export uses the same query. */
+  const listQuery = useMemo(() => {
+    const params = new URLSearchParams({ q: search.trim(), sort: sortField, direction: sortDirection });
+    if (view === "IDENTITY_REVIEW") params.set("identityReview", "true");
+    if (view === "TRIAGE") params.set("triage", "true");
+    if (view === "UNPAID") params.set("unpaid", "true");
+    if (status !== "ALL") params.set("status", status);
+    if (method !== "ALL") params.set("fulfillmentMethod", method);
+    if (source !== "ALL") params.set("source", source);
+    if (productId) params.set("productId", productId);
+    if (sharedSeasonId) params.set("sharedSeasonId", sharedSeasonId);
+    if (entryType !== "ALL") params.set("historicalEntry", entryType === "HISTORICAL_ONLY" ? "true" : "false");
+    if (archiveScope !== "ALL") params.set("archived", archiveScope === "ARCHIVED_ONLY" ? "true" : "false");
+    if (from) params.set("from", from);
+    if (to) params.set("to", to);
+    return params.toString();
+  }, [archiveScope, entryType, from, method, productId, search, sharedSeasonId, sortDirection, sortField, source, status, to, view]);
+
   const refreshOrders = useCallback(async (announce = false) => {
     ordersRequestRef.current?.abort();
     const controller = new AbortController();
@@ -261,19 +279,9 @@ export function OrdersListing({
     ordersRequestRef.current = controller;
     if (!hasLoadedOrdersRef.current) setLoading(true);
     try {
-      const params = new URLSearchParams({ q: search.trim(), page: String(page), pageSize: String(limit), sort: sortField, direction: sortDirection });
-      if (view === "IDENTITY_REVIEW") params.set("identityReview", "true");
-      if (view === "TRIAGE") params.set("triage", "true");
-      if (view === "UNPAID") params.set("unpaid", "true");
-      if (status !== "ALL") params.set("status", status);
-      if (method !== "ALL") params.set("fulfillmentMethod", method);
-      if (source !== "ALL") params.set("source", source);
-      if (productId) params.set("productId", productId);
-      if (sharedSeasonId) params.set("sharedSeasonId", sharedSeasonId);
-      if (entryType !== "ALL") params.set("historicalEntry", entryType === "HISTORICAL_ONLY" ? "true" : "false");
-      if (archiveScope !== "ALL") params.set("archived", archiveScope === "ARCHIVED_ONLY" ? "true" : "false");
-      if (from) params.set("from", from);
-      if (to) params.set("to", to);
+      const params = new URLSearchParams(listQuery);
+      params.set("page", String(page));
+      params.set("pageSize", String(limit));
       const response = await fetch(`/api/admin/orders?${params.toString()}`, { cache: "no-store", signal: controller.signal, headers: { "x-admin-request-scope": "orders-list" } });
       const body = await readAdminResponse(response);
       if (!response.ok) throw new Error(body.message ?? "Order refresh failed");
@@ -290,7 +298,7 @@ export function OrdersListing({
     } finally {
       if (!controller.signal.aborted) setLoading(false);
     }
-  }, [archiveScope, entryType, from, limit, method, page, productId, search, setError, setNotice, sharedSeasonId, sortDirection, sortField, source, status, to, view]);
+  }, [limit, listQuery, page, setError, setNotice]);
 
   useEffect(() => () => ordersRequestRef.current?.abort(), []);
 
@@ -739,7 +747,7 @@ export function OrdersListing({
             </button>
 
             {canExport && (
-              <a className="btn btn-secondary text-xs py-1.5 px-3" href="/api/admin/orders/export" download>
+              <a className="btn btn-secondary text-xs py-1.5 px-3" href={`/api/admin/orders/export?${listQuery}`} title="Exports every order that matches the current search and filters" download>
                 <Download aria-hidden="true" />Export CSV
               </a>
             )}

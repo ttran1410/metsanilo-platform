@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { DomainError } from "@/domain/errors";
-import { hasListQuery } from "./admin-list-query";
+import { adminQueryParam, hasListQuery } from "./admin-list-query";
 
 const adminOrdersSortSchema = z.object({
   sort: z.enum(["fulfillment", "ref", "customer", "source", "payment", "status"]).default("fulfillment"),
@@ -27,4 +27,25 @@ export function parseAdminOrdersSort(request: Request): AdminOrdersSort {
 export function hasAdminOrdersListQuery(request: Request) {
   const params = new URL(request.url).searchParams;
   return hasListQuery(request) || params.has("sort") || params.has("direction");
+}
+
+/** The filters of the Orders list, shared by the list and its CSV export. */
+export function parseAdminOrdersFilters(request: Request) {
+  const text = (name: string) => adminQueryParam(request, name);
+  const flag = (name: string) => text(name) === undefined ? undefined : text(name) === "true";
+  return {
+    status: text("status"),
+    fulfillmentMethod: text("fulfillmentMethod"),
+    productId: text("productId"),
+    seasonId: text("seasonId"),
+    sharedSeasonId: text("sharedSeasonId"),
+    archived: flag("archived"),
+    historicalEntry: flag("historicalEntry"),
+    source: text("source"),
+    from: text("from"),
+    to: text("to"),
+    identityReview: flag("identityReview"),
+    triage: flag("triage"),
+    unpaid: flag("unpaid"),
+  };
 }
