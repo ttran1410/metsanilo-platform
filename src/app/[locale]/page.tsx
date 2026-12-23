@@ -80,8 +80,9 @@ export default async function ShopPage({ params, searchParams }: { params: Promi
         id: row.product.id,
         name: locale === "fi" ? row.product.nameFi : row.product.nameEn,
         description: locale === "fi" ? row.product.descriptionFi : row.product.descriptionEn,
-        availableFrom: row.product.availableFrom,
-        availableThrough: row.product.availableThrough,
+        // After the shared-seasons cutover the labels follow the current or next orderable harvest window (#483).
+        availableFrom: data.saleWindows ? data.saleWindows[row.product.id]?.startDate : row.product.availableFrom,
+        availableThrough: data.saleWindows ? data.saleWindows[row.product.id]?.endDate : row.product.availableThrough,
         media: data.media.filter((image) => image.productId === row.product.id).map((image) => ({ id: image.id, url: image.url, alt: locale === "fi" ? image.altFi : image.altEn, isPrimary: image.isPrimary })),
         packages: [],
         dates: [],

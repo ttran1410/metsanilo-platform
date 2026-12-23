@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { and, asc, desc, eq, gte, inArray, isNull, lte, sql } from "drizzle-orm";
 import type { Database } from "@/db/client";
-import { auditEntries, availability, customers, fulfillmentLocations, orderNotes, orderCustomerIdentityReviews, orderPayments, orders, packages, products, shops } from "@/db/schema";
+import { auditEntries, availability, customers, fulfillmentLocations, harvestSeasons, orderNotes, orderCustomerIdentityReviews, orderPayments, orders, packages, products, shops } from "@/db/schema";
 import { env } from "@/lib/env";
 import { getLegalOrderTransitions, isClosedOrderStatus, isDeliveryFeeCorrectionOpen, isRefundableOrderStatus, releasesCapacity } from "./order-transitions";
 import { todayInTimezone } from "@/lib/format";
@@ -9,7 +9,7 @@ import { DomainError } from "./errors";
 import { isWithinRefundWindow, refundWindowClosesAt } from "./refund-window";
 import { normalizeEmail, normalizeMobile, orderInputSchema, type OrderInput } from "./order-input";
 import { assertPaymentMethodEnabled, type PaymentMethod } from "./payment-methods";
-import { resolveSeasonForAvailability } from "./availability-resolver";
+import { requireSaleAssignment, resolveSeasonForAvailability } from "./availability-resolver";
 import { summarizeOrderPayments, withPaymentStatus } from "./order-payment-summary";
 
 type OrderAvailabilityDatabase = Database | Parameters<Parameters<Database["transaction"]>[0]>[0];
@@ -25,6 +25,44 @@ async function findOrderReservation(database: OrderAvailabilityDatabase, input: 
       input.seasonId ? eq(availability.seasonId, input.seasonId) : isNull(availability.seasonId),
     ),
   });
+}
+
+/**
+ * Where an edited order's reservation lands. An unchanged product and date keep the stored context. After the
+ * shared-seasons cutover a move never changes context (#483): an order in a harvest window moves only inside that
+ * window (staff may use UPCOMING or PAUSED dates, never COMPLETED or archived ones), and an order from before the
+ * cutover, which has no window, only to a date that still has a season-less row. To change window, staff cancel the
+ * order and create a new one. Historical entries reserve no capacity and keep the legacy resolution.
+ */
+async function resolveEditedReservationSeason(
+  database: OrderAvailabilityDatabase,
+  current: { productId: string; fulfillmentDate: string; seasonId: string | null; historicalEntry: boolean },
+  input: { productId: string; fulfillmentDate: string },
+): Promise<string | null> {
+  const { SHOP_ID, SHARED_SEASONS_ENFORCED } = env();
+  if (current.productId === input.productId && current.fulfillmentDate === input.fulfillmentDate) return current.seasonId;
+  const target = { shopId: SHOP_ID, productId: input.productId, businessDate: input.fulfillmentDate };
+  if (!SHARED_SEASONS_ENFORCED || current.historicalEntry) return (await resolveSeasonForAvailability(database, target))?.id ?? null;
+  if (!current.seasonId) {
+    if (!await findOrderReservation(database, { ...target, seasonId: null })) {
+      throw new DomainError("DATE_CLOSED", "An order from before seasons can move only to a date that still has its own capacity", 409, undefined, { reason: "NO_LEGACY_AVAILABILITY" });
+    }
+    return null;
+  }
+  const assignment = await requireSaleAssignment(database, { ...target, staffOverride: true });
+  if (assignment.id !== current.seasonId) {
+    throw new DomainError("SEASON_MISMATCH", "An order can move only to dates in its own harvest window. Cancel it and create a new order instead.", 409, undefined, { reason: "DIFFERENT_ASSIGNMENT" });
+  }
+  return assignment.id;
+}
+
+/** What the edit form may offer for a move, mirroring `resolveEditedReservationSeason`; null leaves dates unrestricted. */
+export async function getOrderMoveScope(database: Database, order: { seasonId: string | null; historicalEntry: boolean }) {
+  const { SHOP_ID, SHARED_SEASONS_ENFORCED } = env();
+  if (!SHARED_SEASONS_ENFORCED || order.historicalEntry) return null;
+  if (!order.seasonId) return { kind: "LEGACY" as const };
+  const window = await database.query.harvestSeasons.findFirst({ where: and(eq(harvestSeasons.id, order.seasonId), eq(harvestSeasons.shopId, SHOP_ID)), columns: { nameFi: true, startDate: true, endDate: true } });
+  return window ? { kind: "WINDOW" as const, ...window } : null;
 }
 
 const nowIso = () => new Date().toISOString();
@@ -241,9 +279,16 @@ export async function previewManagerOrderUpdate(database: Database, input: Omit<
   const capacityChanged = !current.historicalEntry && (current.productId !== productId || current.fulfillmentDate !== fulfillmentDate || current.volumeMl !== nextVolumeMl);
   const currentSeasonId = current.seasonId;
   const sameReservation = current.productId === productId && current.fulfillmentDate === fulfillmentDate;
-  const nextSeasonId = sameReservation
-    ? currentSeasonId
-    : (await resolveSeasonForAvailability(database, { shopId, productId, businessDate: fulfillmentDate }))?.id ?? null;
+  let nextSeasonId: string | null = null;
+  let moveBlocked: { code: string; message: string; reason: string | null } | null = null;
+  try {
+    nextSeasonId = await resolveEditedReservationSeason(database, current, { productId, fulfillmentDate });
+  } catch (error) {
+    // After the cutover a refused move is part of the preview; before it, errors keep their old 409 response.
+    if (!env().SHARED_SEASONS_ENFORCED || !(error instanceof DomainError) || !["DATE_CLOSED", "SEASON_MISMATCH"].includes(error.code)) throw error;
+    const detail = error.detail as { reason?: string } | undefined;
+    moveBlocked = { code: error.code, message: error.message, reason: detail?.reason ?? null };
+  }
   const target = capacityChanged ? await findOrderReservation(database, { shopId, productId, businessDate: fulfillmentDate, seasonId: nextSeasonId }) : null;
   const original = capacityChanged && !sameReservation
     ? await findOrderReservation(database, { shopId, productId: current.productId, businessDate: current.fulfillmentDate, seasonId: currentSeasonId })
@@ -251,10 +296,10 @@ export async function previewManagerOrderUpdate(database: Database, input: Omit<
   const canRelease = Boolean(original && original.reservedMl >= current.volumeMl);
   const releasedOnTargetMl = sameReservation && canRelease ? current.volumeMl : 0;
   const targetAvailableMl = target ? Math.max(0, target.capacityMl - target.reservedMl + releasedOnTargetMl) : null;
-  const canReserve = !capacityChanged || Boolean(
+  const canReserve = !moveBlocked && (!capacityChanged || Boolean(
     canRelease && target?.acceptsOrders && !target.manualSoldOut
     && targetAvailableMl !== null && targetAvailableMl >= nextVolumeMl
-  );
+  ));
 
   return {
     orderId: current.id,
@@ -268,6 +313,7 @@ export async function previewManagerOrderUpdate(database: Database, input: Omit<
       targetAvailableMl,
       canReserve,
       availabilitySource: target ? (target.seasonId ? "SEASON" : "LEGACY") : null,
+      moveBlocked,
     },
   };
 }
@@ -309,7 +355,9 @@ export async function updateManagerOrder(database: Database, input: ManagerOrder
       .where(and(eq(products.id, productId), eq(products.shopId, SHOP_ID))).limit(1);
     const row = catalog[0];
     if (!row || !row.product.active || !row.package.active) throw new DomainError("NOT_AVAILABLE", "Product or package is unavailable", 409);
-    if (!isClosed && (fulfillmentDate < row.product.availableFrom || fulfillmentDate > row.product.availableThrough || fulfillmentDate < todayInTimezone(row.shop.timezone))) throw new DomainError("DATE_CLOSED", "Fulfillment date is outside the product window", 409);
+    // After the cutover the harvest window decides the date (below), not the product's single window.
+    const outsideProductWindow = !env().SHARED_SEASONS_ENFORCED && (fulfillmentDate < row.product.availableFrom || fulfillmentDate > row.product.availableThrough);
+    if (!isClosed && (outsideProductWindow || fulfillmentDate < todayInTimezone(row.shop.timezone))) throw new DomainError("DATE_CLOSED", "Fulfillment date is outside the product window", 409);
     if (row.package.volumeMl !== 10000 && quantity !== 1) throw new DomainError("INVALID_QUANTITY", "Only the 10 litre package supports multiple quantity", 422);
     const itemSubtotalCents = row.package.priceCents * quantity;
     const pricingBasisChanged =
@@ -330,9 +378,7 @@ export async function updateManagerOrder(database: Database, input: ManagerOrder
     const totalVolumeMl = row.package.volumeMl * quantity;
     const capacityChanged = !current.historicalEntry && (current.productId !== productId || current.fulfillmentDate !== fulfillmentDate || current.volumeMl !== totalVolumeMl);
     const currentSeasonId = current.seasonId;
-    const targetSeasonId = current.productId === productId && current.fulfillmentDate === fulfillmentDate
-      ? currentSeasonId
-      : (await resolveSeasonForAvailability(tx, { shopId: SHOP_ID, productId, businessDate: fulfillmentDate }))?.id ?? null;
+    const targetSeasonId = await resolveEditedReservationSeason(tx, current, { productId, fulfillmentDate });
     const now = nowIso();
     if (capacityChanged) {
       const currentAvailability = await findOrderReservation(tx, { shopId: SHOP_ID, productId: current.productId, businessDate: current.fulfillmentDate, seasonId: currentSeasonId });

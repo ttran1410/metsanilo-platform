@@ -7,7 +7,7 @@ import { orderPaymentStatusSql } from "./order-payment-summary";
 import { DomainError } from "./errors";
 import { assertAdminActionContext, type AdminActionContext } from "./admin-action-context";
 import { hasUserPermission, listUserPermissions } from "./access";
-import { getManagerOrder, getOrderQueue, listManagerOrdersWithPaymentSummary } from "./orders";
+import { getManagerOrder, getOrderMoveScope, getOrderQueue, listManagerOrdersWithPaymentSummary } from "./orders";
 import { listManagerProducts } from "./products";
 import { listManagerAvailability } from "./availability";
 import { searchManagerOrders, searchOrderCommands } from "./admin-search";
@@ -133,7 +133,7 @@ export async function getAdminOrderEditData(database: Database, context: AdminAc
     listManagerAvailability(database),
     canReadOrderPayments(database, context),
   ]);
-  return { detail: visibleOrderDetail(detail, canReadPayments), products, availabilityList };
+  return { detail: visibleOrderDetail(detail, canReadPayments), products, availabilityList, moveScope: await getOrderMoveScope(database, detail.order) };
 }
 
 export async function getAdminOrderQueue(database: Database, context: AdminActionContext, filters: Parameters<typeof getOrderQueue>[1] = {}) {

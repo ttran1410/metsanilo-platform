@@ -5,11 +5,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { migrate } from "drizzle-orm/libsql/migrator";
-import { eq, sql } from "drizzle-orm";
+import { eq, inArray, sql } from "drizzle-orm";
 import { createDatabaseConnection, type Database } from "@/db/client";
 import { auditEntries, availability, customerIdentityKeys, customers, harvestSeasons, notifications, orderCustomerIdentityReviews, orderPayments, orders, outboxJobs, packages, products, seasons, shops } from "@/db/schema";
 import { createExternalOrder, createHistoricalOrder } from "@/domain/operations";
-import { submitOrder, transitionOrder } from "@/domain/orders";
+import { getOrderMoveScope, previewManagerOrderUpdate, submitOrder, transitionOrder, updateManagerOrder } from "@/domain/orders";
+import { getPublicCatalog } from "@/domain/availability";
 import { intakeOrderCore } from "@/domain/order-intake";
 import { resetEnvForTests } from "@/lib/env";
 import type { AdminActionActor } from "@/domain/admin-action-context";
@@ -1017,5 +1018,120 @@ describe("new sales after the shared-seasons cutover (#481)", () => {
 
     expect(await reservedOn("legacy-25")).toBe(0);
     expect(await reservedOn("aug-14")).toBe(0);
+  });
+
+  describe("storefront dates and order moves (#483)", () => {
+    beforeEach(async () => {
+      // A second sellable window in another season, a paused season, and an upcoming window.
+      await database.insert(seasons).values([
+        { id: "season-autumn", shopId: "shop-main", nameFi: "Syksy", nameEn: "Autumn", startDate: "2099-10-01", endDate: "2099-10-31", status: "ACTIVE", createdAt: now, updatedAt: now },
+        { id: "season-paused", shopId: "shop-main", nameFi: "Talvi", nameEn: "Winter", startDate: "2099-11-01", endDate: "2099-11-30", status: "PAUSED", createdAt: now, updatedAt: now },
+        { id: "season-later", shopId: "shop-main", nameFi: "Joulu", nameEn: "Christmas", startDate: "2099-12-01", endDate: "2099-12-31", status: "ACTIVE", createdAt: now, updatedAt: now },
+      ]);
+      await database.insert(harvestSeasons).values([
+        { id: "window-oct", shopId: "shop-main", productId: "product-berries", sharedSeasonId: "season-autumn", nameFi: "Loka", nameEn: "October", startDate: "2099-10-10", endDate: "2099-10-20", status: "ACTIVE", createdAt: now, updatedAt: now },
+        { id: "window-nov", shopId: "shop-main", productId: "product-berries", sharedSeasonId: "season-paused", nameFi: "Marras", nameEn: "November", startDate: "2099-11-10", endDate: "2099-11-20", status: "ACTIVE", createdAt: now, updatedAt: now },
+        { id: "window-dec", shopId: "shop-main", productId: "product-berries", sharedSeasonId: "season-later", nameFi: "Joulu", nameEn: "December", startDate: "2099-12-10", endDate: "2099-12-20", status: "UPCOMING", createdAt: now, updatedAt: now },
+      ]);
+      // The legacy product window is stale after cutover and must not hide or block anything.
+      await database.update(products).set({ availableFrom: "2099-08-01", availableThrough: "2099-08-11" }).where(eq(products.id, "product-berries"));
+    });
+
+    const catalogDates = async () => (await getPublicCatalog(database))!.rows.flatMap((row) => row.availability ? [row.availability.id] : []);
+    const order = async (reference: string) => (await database.query.orders.findFirst({ where: eq(orders.publicReference, reference) }))!;
+    const move = async (reference: string, values: { fulfillmentDate?: string; productId?: string; customerName?: string }) => {
+      const current = await order(reference);
+      return updateManagerOrder(database, { orderId: current.id, expectedVersion: current.version, actor: "admin@metsanilo.fi", ...values });
+    };
+
+    it("shows customers only dates in an ACTIVE window of an ACTIVE season, from that window's own row", async () => {
+      await seasonalRow("aug-13", "window-aug", "2099-08-13");
+      await seasonalRow("oct-12", "window-oct", "2099-10-12");
+      await seasonalRow("sep-15", "window-sep", "2099-09-15");
+      await seasonalRow("nov-12", "window-nov", "2099-11-12");
+      await seasonalRow("dec-12", "window-dec", "2099-12-12");
+      await database.insert(availability).values({ id: "legacy-14", shopId: "shop-main", productId: "product-berries", seasonId: null, businessDate: "2099-08-14", capacityMl: 10000, updatedAt: now });
+      // On 08-13 the fixture's season-less row avail-1 sits beside the window's own row; only the window's row shows.
+      expect((await catalogDates()).sort()).toEqual(["aug-13", "oct-12"]);
+      expect((await getPublicCatalog(database))!.saleWindows).toEqual({ "product-berries": { startDate: "2099-08-10", endDate: "2099-08-20" } });
+
+      // Both windows book; a pause between display and submit is caught inside the reservation transaction.
+      await submitOrder(database, publicOrder("august", "2099-08-13"));
+      await submitOrder(database, publicOrder("october", "2099-10-12"));
+      await database.update(harvestSeasons).set({ status: "PAUSED" }).where(eq(harvestSeasons.id, "window-oct"));
+      expect(await catalogDates()).toEqual(["aug-13"]);
+      await expect(submitOrder(database, publicOrder("after-pause", "2099-10-12"))).rejects.toMatchObject({ code: "DATE_CLOSED", detail: { reason: "ASSIGNMENT_NOT_ACTIVE" } });
+      expect([await reservedOn("aug-13"), await reservedOn("oct-12")]).toEqual([5000, 5000]);
+    });
+
+    it("moves a window order only inside its window, also while paused, and releases the original row", async () => {
+      await seasonalRow("aug-13", "window-aug", "2099-08-13");
+      await seasonalRow("aug-15", "window-aug", "2099-08-15");
+      await seasonalRow("aug-16", "window-aug", "2099-08-16");
+      await seasonalRow("oct-12", "window-oct", "2099-10-12");
+      const { publicReference } = await submitOrder(database, publicOrder("mover", "2099-08-13"));
+      const snapshot = await order(publicReference);
+
+      // Past the stale product window, inside the harvest window.
+      await move(publicReference, { fulfillmentDate: "2099-08-15" });
+      expect([await reservedOn("aug-13"), await reservedOn("aug-15")]).toEqual([0, 5000]);
+
+      const crossing = await order(publicReference);
+      const preview = await previewManagerOrderUpdate(database, { orderId: crossing.id, expectedVersion: crossing.version, fulfillmentDate: "2099-10-12" });
+      expect(preview.capacity).toMatchObject({ canReserve: false, moveBlocked: { code: "SEASON_MISMATCH", reason: "DIFFERENT_ASSIGNMENT" } });
+      await expect(move(publicReference, { fulfillmentDate: "2099-10-12" })).rejects.toMatchObject({ code: "SEASON_MISMATCH", detail: { reason: "DIFFERENT_ASSIGNMENT" } });
+      await expect(move(publicReference, { fulfillmentDate: "2099-08-25" })).rejects.toMatchObject({ code: "DATE_CLOSED", detail: { reason: "NO_ASSIGNMENT" } });
+      // Another berry is always another window.
+      await database.insert(products).values({ id: "product-blue", shopId: "shop-main", code: "mustikka", slug: "mustikka", nameFi: "Mustikka", nameEn: "Blueberry", descriptionFi: "", descriptionEn: "", availableFrom: "2099-08-01", availableThrough: "2099-08-31", active: true, showOnHomepage: true, showOnReserve: true, sortOrder: 2 });
+      await database.insert(packages).values({ id: "package-blue", shopId: "shop-main", productId: "product-blue", labelFi: "5 litraa", labelEn: "5 litres", volumeMl: 5000, priceCents: 2500, active: true, sortOrder: 1, isDefault: true });
+      await database.insert(harvestSeasons).values({ id: "window-blue", shopId: "shop-main", productId: "product-blue", sharedSeasonId: "season-2099", nameFi: "Mustikka", nameEn: "Blueberry", startDate: "2099-08-10", endDate: "2099-08-20", status: "ACTIVE", createdAt: now, updatedAt: now });
+      await database.insert(availability).values({ id: "blue-15", shopId: "shop-main", productId: "product-blue", seasonId: "window-blue", businessDate: "2099-08-15", capacityMl: 10000, updatedAt: now });
+      const current = await order(publicReference);
+      await expect(updateManagerOrder(database, { orderId: current.id, expectedVersion: current.version, actor: "admin@metsanilo.fi", productId: "product-blue", packageId: "package-blue" })).rejects.toMatchObject({ code: "SEASON_MISMATCH", detail: { reason: "DIFFERENT_ASSIGNMENT" } });
+      expect(await reservedOn("blue-15")).toBe(0);
+      expect([await reservedOn("aug-15"), await reservedOn("oct-12")]).toEqual([5000, 0]);
+
+      // A pause keeps the order editable: details change, and staff may still move it inside the window.
+      await database.update(seasons).set({ status: "PAUSED" }).where(eq(seasons.id, "season-2099"));
+      await move(publicReference, { customerName: "Renamed Customer" });
+      await move(publicReference, { fulfillmentDate: "2099-08-16" });
+      const moved = await order(publicReference);
+      expect(moved).toMatchObject({ seasonId: "window-aug", fulfillmentDate: "2099-08-16", customerName: "Renamed Customer", itemSubtotalCents: snapshot.itemSubtotalCents, productNameFi: snapshot.productNameFi, volumeMl: 5000 });
+      expect([await reservedOn("aug-15"), await reservedOn("aug-16")]).toEqual([0, 5000]);
+      expect(await getOrderMoveScope(database, moved)).toEqual({ kind: "WINDOW", nameFi: "Elo", startDate: "2099-08-10", endDate: "2099-08-20" });
+
+      // Completed or archived windows take no moves, not even for staff.
+      for (const [values, reason] of [[{ status: "COMPLETED" as const }, "ASSIGNMENT_NOT_ACTIVE"], [{ status: "PAUSED" as const, archivedAt: now }, "ARCHIVED"]] as const) {
+        await database.update(harvestSeasons).set(values).where(eq(harvestSeasons.id, "window-aug"));
+        await expect(move(publicReference, { fulfillmentDate: "2099-08-15" })).rejects.toMatchObject({ code: "DATE_CLOSED", detail: { reason } });
+      }
+      expect([await reservedOn("aug-15"), await reservedOn("aug-16")]).toEqual([0, 5000]);
+    });
+
+    it("labels a product whose windows all ended as ended, by its last window", async () => {
+      await database.insert(harvestSeasons).values({ id: "window-past", shopId: "shop-main", productId: "product-berries", sharedSeasonId: null, nameFi: "Ennen", nameEn: "Before", startDate: "2020-06-01", endDate: "2020-06-30", status: "COMPLETED", createdAt: now, updatedAt: now });
+      await database.update(seasons).set({ status: "COMPLETED" }).where(inArray(seasons.id, ["season-2099", "season-autumn", "season-later"]));
+      expect((await getPublicCatalog(database))!.saleWindows).toEqual({ "product-berries": { startDate: "2020-06-01", endDate: "2020-06-30" } });
+    });
+
+    it("moves an order from before the cutover only between season-less rows", async () => {
+      await database.insert(availability).values([
+        { id: "legacy-25", shopId: "shop-main", productId: "product-berries", seasonId: null, businessDate: "2099-08-25", capacityMl: 10000, updatedAt: now },
+        { id: "legacy-26", shopId: "shop-main", productId: "product-berries", seasonId: null, businessDate: "2099-08-26", capacityMl: 10000, updatedAt: now },
+      ]);
+      await seasonalRow("aug-15", "window-aug", "2099-08-15");
+      await database.update(products).set({ availableThrough: "2099-08-31" }).where(eq(products.id, "product-berries"));
+      process.env.SHARED_SEASONS_ENFORCED = "false";
+      resetEnvForTests();
+      const { publicReference } = await submitOrder(database, publicOrder("legacy-order", "2099-08-25"));
+      process.env.SHARED_SEASONS_ENFORCED = "true";
+      resetEnvForTests();
+
+      await expect(move(publicReference, { fulfillmentDate: "2099-08-15" })).rejects.toMatchObject({ code: "DATE_CLOSED", detail: { reason: "NO_LEGACY_AVAILABILITY" } });
+      await move(publicReference, { fulfillmentDate: "2099-08-26" });
+      expect(await order(publicReference)).toMatchObject({ seasonId: null, fulfillmentDate: "2099-08-26" });
+      expect([await reservedOn("legacy-25"), await reservedOn("legacy-26"), await reservedOn("aug-15")]).toEqual([0, 5000, 0]);
+      expect(await getOrderMoveScope(database, await order(publicReference))).toEqual({ kind: "LEGACY" });
+    });
   });
 });
