@@ -64,7 +64,7 @@ Shop settings deliberately use no `expectedVersion`: they compare the loaded fie
 
 `src/proxy.ts` sets locale headers, forwards the requested admin path (`x-admin-requested-path`) so `adminContext` can return an expired session there after sign-in, and turns away obviously unauthenticated admin/API requests early. It is not the authorization boundary; `executeAdminRoute` is.
 
-Availability for a date is resolved by `src/domain/availability-resolver.ts`: when a product season covers the date, only that season's row is used; the legacy row without a season applies only when no season covers the date.
+Availability for a date is resolved by `src/domain/availability-resolver.ts`: when a product season covers the date, only that season's row is used; the legacy row without a season applies only when no season covers the date. With `SHARED_SEASONS_ENFORCED` on, legacy rows never sell; they only hold the reservations of orders placed before the [season cutover](../engineering/operations.md#season-cutover).
 
 ## Frontend structure
 

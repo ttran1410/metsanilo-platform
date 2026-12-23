@@ -45,13 +45,13 @@ These are the only variables the running application reads.
 
 ## Seed and provisioning variables
 
-`scripts/seed.ts` reads `SHOP_NAME_FI`/`EN`, `PICKUP_*`, `CONTACT_*`, `BOOTSTRAP_ADMIN_EMAIL`/`PASSWORD`, `ADMIN_DISPLAY_NAME`, and `SEED_*`. They matter only when creating a shop. The seed refuses an existing shop unless `SEED_ALLOW_EXISTING=true`, and then it resets the bootstrap admin password and forces a password change; `SEED_DRY_RUN=true` validates without writing. Never run it against production as part of a release.
+`scripts/seed.ts` reads `SHOP_NAME_FI`/`EN`, `PICKUP_*`, `CONTACT_*`, `BOOTSTRAP_ADMIN_EMAIL`/`PASSWORD`, `ADMIN_DISPLAY_NAME`, and `SEED_*`. They matter only when creating a shop. The seed refuses an existing shop unless `SEED_ALLOW_EXISTING=true`, and then it resets the bootstrap admin password and forces a password change; `SEED_DRY_RUN=true` validates without writing. A new product gets one active season and harvest over the seed dates, so it sells with `SHARED_SEASONS_ENFORCED` off or on (#489). A product that already has days but no harvest only gets more days without one; a product with harvests keeps its days. Never run it against production as part of a release.
 
 ## Operator flags
 
 | Variable | Effect |
 |---|---|
-| `RELEASE_PREFLIGHT=true` | Puts `migrate`, `preflight`, `migration-status`, and `season-mapping` in production mode: remote URL, token, and explicit `SHOP_ID` required. The `:production` npm scripts set it |
+| `RELEASE_PREFLIGHT=true` | Puts `migrate`, `preflight`, `migration-status`, `season-mapping`, and `season-cutover` in production mode: remote URL, token, and explicit `SHOP_ID` required. The `:production` npm scripts set it |
 | `NODE_ENV=production` | Same effect for those scripts; set by Next.js/Vercel |
-| `SHARED_SEASONS_ENFORCED=true` | Shared-seasons rollout switch (#476), default `false`. Harvest season changes stop overwriting the product's `availableFrom`/`availableThrough`, and new harvest seasons must name a shared season (`SEASON_REQUIRED`). Turn on only at the cutover in [shared seasons](../roadmap/shared-seasons.md). Once on, sales (#481), capacity planning (#482), the storefront, and order edits and moves (#483) follow harvest seasons |
+| `SHARED_SEASONS_ENFORCED=true` | Shared-seasons rollout switch (#476), default `false`. Harvest season changes stop overwriting the product's `availableFrom`/`availableThrough`, and new harvest seasons must name a shared season (`SEASON_REQUIRED`). Turn on only through the [season cutover](operations.md#season-cutover). Once on, sales (#481), capacity planning (#482), the storefront, and order edits and moves (#483) follow harvest seasons |
 

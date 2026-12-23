@@ -1,6 +1,7 @@
 import { createClient } from "@libsql/client";
+import { and, eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/libsql";
-import { availability, packages, products, shops } from "../src/db/schema";
+import { availability, harvestSeasons, packages, products, seasons, shops } from "../src/db/schema";
 import * as schema from "../src/db/schema";
 import { validateRuntimeEnvironment } from "../src/lib/env";
 import { hashPassword } from "../src/domain/passwords";
@@ -150,29 +151,38 @@ await database
     },
   });
 
-for (
-  let cursor = new Date(`${availableFrom}T00:00:00Z`);
-  cursor <= new Date(`${availableThrough}T00:00:00Z`);
-  cursor.setUTCDate(cursor.getUTCDate() + 1)
-) {
-  const businessDate = cursor.toISOString().slice(0, 10);
-  const id = `${shopId}:${productId}:${businessDate}`;
-  await database
-    .insert(availability)
-    .values({
-      id,
-      shopId,
-      productId,
-      businessDate,
-      capacityMl: positiveInteger("SEED_DAILY_CAPACITY_ML"),
-      reservedMl: 0,
-      acceptsOrders: true,
-      manualSoldOut: false,
-      version: 1,
-      updatedAt: now,
-    })
-    .onConflictDoNothing({ target: availability.id });
+function seedDays(seasonId: string | null) {
+  const days: (typeof availability.$inferInsert)[] = [];
+  for (const cursor = new Date(`${availableFrom}T00:00:00Z`); cursor <= new Date(`${availableThrough}T00:00:00Z`); cursor.setUTCDate(cursor.getUTCDate() + 1)) {
+    const businessDate = cursor.toISOString().slice(0, 10);
+    days.push({ id: `${shopId}:${productId}:${businessDate}`, shopId, productId, seasonId, businessDate, capacityMl: positiveInteger("SEED_DAILY_CAPACITY_ML"), reservedMl: 0, acceptsOrders: true, manualSoldOut: false, version: 1, updatedAt: now });
+  }
+  return days;
+}
+
+// A new product sells through a season and its harvest, which SHARED_SEASONS_ENFORCED requires (#489). A product that
+// already has days or harvests keeps its own model: adding a harvest over existing days would stop their sales. Once it
+// has harvests, staff plan its days on the Availability page.
+const harvestId = `harvest-${safeCode}`;
+const inShop = <T extends typeof availability | typeof harvestSeasons>(table: T) => and(eq(table.shopId, shopId), eq(table.productId, productId));
+const [existingDay] = await database.select({ id: availability.id }).from(availability).where(inShop(availability)).limit(1);
+const [existingHarvest] = await database.select({ id: harvestSeasons.id }).from(harvestSeasons).where(inShop(harvestSeasons)).limit(1);
+const newProduct = !existingDay && !existingHarvest;
+if (newProduct) {
+  const year = availableFrom.slice(0, 4);
+  const season = { shopId, nameFi: `Satokausi ${year}`, nameEn: `Season ${year}`, startDate: availableFrom, endDate: availableThrough, status: "ACTIVE" as const, createdAt: now, updatedAt: now };
+  const sharedSeasonId = `season-${safeCode}`;
+  // One batch with the days: a harvest without its days would look like a planned product to the next run.
+  await database.batch([
+    database.insert(seasons).values({ id: sharedSeasonId, ...season }).onConflictDoNothing(),
+    database.insert(harvestSeasons).values({ id: harvestId, productId, sharedSeasonId, ...season }),
+    database.insert(availability).values(seedDays(harvestId)),
+  ]);
+} else if (!existingHarvest) {
+  await database.insert(availability).values(seedDays(null)).onConflictDoNothing();
 }
 
 client.close();
-console.log(`Seeded configured shop, product, package, and ${availableFrom}…${availableThrough} availability.`);
+console.log(existingHarvest
+  ? "Seeded configured shop, product, and package. The product has harvests, so its days were not changed."
+  : `Seeded configured shop, product, package, and ${availableFrom}…${availableThrough} availability.`);
