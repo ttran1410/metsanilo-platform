@@ -5,7 +5,7 @@ import { adminLoadErrorMessage, adminRequest } from "@/app/admin/shared/admin-re
 import { OrderEditForm, type AvailabilityItem, type Order, type OrderMoveScope, type Product } from "./order-edit-view";
 
 export function OrderEditQueryLoader({ orderId, canOverrideDeliveryFee, canChangeItemPrice }: { orderId: string; canOverrideDeliveryFee: boolean; canChangeItemPrice: boolean }) {
-  const [data, setData] = useState<{ detail: { order: Order; paymentSummary?: { paidCents: number } }; products: Product[]; availabilityList: AvailabilityItem[]; moveScope?: OrderMoveScope } | null>(null);
+  const [data, setData] = useState<{ detail: { order: Order; paymentSummary?: { paidCents: number } }; products: Product[]; availabilityList: AvailabilityItem[]; moveScope?: OrderMoveScope; shopToday: string } | null>(null);
   const [error, setError] = useState("");
 
   useEffect(() => {
@@ -16,5 +16,5 @@ export function OrderEditQueryLoader({ orderId, canOverrideDeliveryFee, canChang
 
   if (error) return <p className="card" role="alert">{error}</p>;
   if (!data) return <p className="card" role="status">Loading order...</p>;
-  return <OrderEditForm initial={data.detail.order} products={data.products} availabilityList={data.availabilityList} hasRecordedPayment={(data.detail.paymentSummary?.paidCents ?? 0) > 0} canOverrideDeliveryFee={canOverrideDeliveryFee} canChangeItemPrice={canChangeItemPrice} moveScope={data.moveScope ?? null} />;
+  return <OrderEditForm initial={data.detail.order} products={data.products} availabilityList={data.availabilityList} hasRecordedPayment={(data.detail.paymentSummary?.paidCents ?? 0) > 0} canOverrideDeliveryFee={canOverrideDeliveryFee} canChangeItemPrice={canChangeItemPrice} moveScope={data.moveScope ?? null} shopToday={data.shopToday} />;
 }

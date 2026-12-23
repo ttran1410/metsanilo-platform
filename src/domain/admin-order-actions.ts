@@ -127,13 +127,15 @@ export async function getAdminOrderDetail(database: Database, context: AdminActi
 
 export async function getAdminOrderEditData(database: Database, context: AdminActionContext, orderId: string) {
   assertAdminActionContext(context);
-  const [detail, products, availabilityList, canReadPayments] = await Promise.all([
+  const [detail, products, availabilityList, canReadPayments, shop] = await Promise.all([
     getManagerOrder(database, orderId),
     listManagerProducts(database),
     listManagerAvailability(database),
     canReadOrderPayments(database, context),
+    database.query.shops.findFirst({ where: (table, { eq }) => eq(table.id, context.shop.id), columns: { timezone: true } }),
   ]);
-  return { detail: visibleOrderDetail(detail, canReadPayments), products, availabilityList, moveScope: await getOrderMoveScope(database, detail.order) };
+  // The form takes "today" from the shop's timezone, not the browser clock (#688).
+  return { detail: visibleOrderDetail(detail, canReadPayments), products, availabilityList, moveScope: await getOrderMoveScope(database, detail.order), shopToday: todayInTimezone(shop?.timezone ?? "Europe/Helsinki") };
 }
 
 export async function getAdminOrderQueue(database: Database, context: AdminActionContext, filters: Parameters<typeof getOrderQueue>[1] = {}) {

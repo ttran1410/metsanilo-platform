@@ -51,7 +51,7 @@ describe("item price controls follow orders.pricing (#603)", () => {
 
   it("locks the agreed price on the edit form without orders.pricing", async () => {
     for (const canChangeItemPrice of [false, true]) {
-      await act(async () => root.render(createElement(OrderEditForm, { key: String(canChangeItemPrice), initial: order as never, products: products as never, canChangeItemPrice })));
+      await act(async () => root.render(createElement(OrderEditForm, { key: String(canChangeItemPrice), initial: order as never, products: products as never, canChangeItemPrice, shopToday: "2026-12-23" })));
       const override = [...container.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')].find((input) => input.closest("label")?.textContent?.includes("Override catalog price"))!;
       // The order's agreed 20,00 € differs from the 25,00 € catalog price, so the override starts on.
       expect(override.checked).toBe(true);
@@ -60,6 +60,37 @@ describe("item price controls follow orders.pricing (#603)", () => {
       // Turning the override off (back to the catalog price) stays allowed either way.
       expect(override.disabled).toBe(false);
     }
+  });
+});
+
+describe("order edit dates (#688)", () => {
+  const orderPatches = () => vi.mocked(globalThis.fetch).mock.calls.filter(([, init]) => init?.method === "PATCH");
+  async function submit() {
+    await act(async () => container.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })));
+  }
+
+  it("saves detail edits on an order dated months ahead and checks only a changed date", async () => {
+    // Far beyond the old 7-day limit; a pickup order needs no delivery fee or address.
+    const ahead = { ...order, fulfillmentMethod: "PICKUP", deliveryFeeCents: 0, itemSubtotalCents: 2500 };
+    await act(async () => root.render(createElement(OrderEditForm, { initial: ahead as never, products: products as never, shopToday: "2026-12-23" })));
+    const date = container.querySelector<HTMLInputElement>('input[type="date"]')!;
+    expect([date.min, date.max]).toEqual(["2026-12-23", ""]);
+
+    await submit();
+    expect(container.querySelector('[role="alert"]')?.textContent ?? "").not.toMatch(/Fulfillment date/);
+    expect(orderPatches()).toHaveLength(1);
+  });
+
+  it("keeps a moved date inside the order's harvest window and out of the past", async () => {
+    const { fulfillmentDateError, orderDateBounds } = await import("@/app/admin/orders/[id]/edit/order-edit-view");
+    const window = { kind: "WINDOW" as const, nameFi: "Elo", startDate: "2099-08-10", endDate: "2099-08-20" };
+    expect(orderDateBounds("2026-12-23", "2099-08-14", window)).toEqual({ min: "2099-08-10", max: "2099-08-20" });
+    // An unchanged past date stays valid in the picker, but a new date in the past does not.
+    expect(orderDateBounds("2099-08-16", "2099-08-14", null)).toEqual({ min: "2099-08-14" });
+    expect(fulfillmentDateError("2099-08-14", "2099-08-14", "2099-08-16", null)).toBeNull();
+    expect(fulfillmentDateError("2099-08-15", "2099-08-14", "2099-08-16", null)).toMatch(/2099-08-16 or later/);
+    expect(fulfillmentDateError("2099-08-21", "2099-08-14", "2026-12-23", window)).toMatch(/harvest window/);
+    expect(fulfillmentDateError("2099-08-20", "2099-08-14", "2026-12-23", window)).toBeNull();
   });
 });
 
