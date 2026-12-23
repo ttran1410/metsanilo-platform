@@ -54,15 +54,24 @@ export type Order = {
   historicalEntry?: boolean;
 };
 
-function todayStr() {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+/**
+ * Dates the picker offers (#688): from the shop's today (or the order's own earlier date, so an unchanged past date
+ * stays valid) to the end of the order's harvest window when it has one. No 7-day cap; the server decides.
+ */
+export function orderDateBounds(shopToday: string, initialDate: string, moveScope: OrderMoveScope): { min: string; max?: string } {
+  const earliest = initialDate < shopToday ? initialDate : shopToday;
+  if (moveScope?.kind !== "WINDOW") return { min: earliest };
+  return { min: moveScope.startDate > earliest ? moveScope.startDate : earliest, max: moveScope.endDate };
 }
 
-function addDaysStr(base: string, days: number) {
-  const d = new Date(`${base}T00:00:00Z`);
-  d.setUTCDate(d.getUTCDate() + days);
-  return d.toISOString().slice(0, 10);
+/** Only a changed date is checked, so detail edits always save; a new date must not be in the past or outside the window. */
+export function fulfillmentDateError(date: string, initialDate: string, shopToday: string, moveScope: OrderMoveScope): string | null {
+  if (date === initialDate) return null;
+  if (date < shopToday) return `Fulfillment date must be ${shopToday} or later.`;
+  if (moveScope?.kind === "WINDOW" && (date < moveScope.startDate || date > moveScope.endDate)) {
+    return `Fulfillment date must be inside this order's harvest window (${moveScope.startDate} – ${moveScope.endDate}).`;
+  }
+  return null;
 }
 
 export function OrderEditForm({
@@ -72,6 +81,7 @@ export function OrderEditForm({
   canOverrideDeliveryFee = false,
   canChangeItemPrice = false,
   moveScope = null,
+  shopToday,
 }: {
   initial: Order;
   products: Product[];
@@ -81,18 +91,15 @@ export function OrderEditForm({
   /** Without `orders.pricing` the agreed price can only stay as it is or return to the catalog price (#603). */
   canChangeItemPrice?: boolean;
   moveScope?: OrderMoveScope;
+  shopToday: string;
 }) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const fromParam = searchParams.get("from");
 
   const isHistorical = Boolean(initial.historicalEntry);
-  const today = todayStr();
   const windowScope = moveScope?.kind === "WINDOW" ? moveScope : null;
-  const weekAhead = addDaysStr(today, 7);
-  const maxAllowedDate = windowScope && windowScope.endDate < weekAhead ? windowScope.endDate : weekAhead;
-  const earliest = initial.fulfillmentDate < today ? initial.fulfillmentDate : today;
-  const minAllowedDate = windowScope && windowScope.startDate > earliest ? windowScope.startDate : earliest;
+  const dateBounds = orderDateBounds(shopToday, initial.fulfillmentDate, moveScope);
 
   const [form, setForm] = useState({
     ...initial,
@@ -233,11 +240,10 @@ export function OrderEditForm({
       return setError("Street address is required for Delivery orders.");
     }
 
-    if (!isHistorical && (form.fulfillmentDate < minAllowedDate || form.fulfillmentDate > maxAllowedDate)) {
+    const dateError = isHistorical ? null : fulfillmentDateError(form.fulfillmentDate, initial.fulfillmentDate, shopToday, moveScope);
+    if (dateError) {
       setSaving(false);
-      return setError(windowScope
-        ? `Fulfillment date must be between ${minAllowedDate} and ${maxAllowedDate} (inside this order's harvest window and the next 7 days).`
-        : `Fulfillment date must be between ${minAllowedDate} and ${maxAllowedDate} (next 7 days).`);
+      return setError(dateError);
     }
 
     let normalizedMobile: string | null = null;
@@ -461,8 +467,8 @@ export function OrderEditForm({
             <input
               type="date"
               value={form.fulfillmentDate}
-              min={!isHistorical && !isClosedOrder ? minAllowedDate : undefined}
-              max={!isHistorical && !isClosedOrder ? maxAllowedDate : undefined}
+              min={!isHistorical && !isClosedOrder ? dateBounds.min : undefined}
+              max={!isHistorical && !isClosedOrder ? dateBounds.max : undefined}
               disabled={isClosedOrder}
               onChange={(e) => update("fulfillmentDate", e.target.value)}
               onClick={(e) => {
@@ -473,9 +479,7 @@ export function OrderEditForm({
             />
             {!isHistorical && !isClosedOrder && (
               <small className="muted">
-                {minAllowedDate <= maxAllowedDate
-                  ? <>Allowed window: {minAllowedDate} to {maxAllowedDate}{windowScope ? "" : " (next 7 days)"}</>
-                  : "No date is both inside this order's harvest window and within the next 7 days."}
+                {dateBounds.max ? <>Allowed dates: {dateBounds.min} to {dateBounds.max}</> : <>Allowed dates: from {dateBounds.min}</>}
               </small>
             )}
             {!isHistorical && !isClosedOrder && windowScope && (

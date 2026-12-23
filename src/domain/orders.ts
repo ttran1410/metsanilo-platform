@@ -357,7 +357,11 @@ export async function updateManagerOrder(database: Database, input: ManagerOrder
     if (!row || !row.product.active || !row.package.active) throw new DomainError("NOT_AVAILABLE", "Product or package is unavailable", 409);
     // After the cutover the harvest window decides the date (below), not the product's single window.
     const outsideProductWindow = !env().SHARED_SEASONS_ENFORCED && (fulfillmentDate < row.product.availableFrom || fulfillmentDate > row.product.availableThrough);
-    if (!isClosed && (outsideProductWindow || fulfillmentDate < todayInTimezone(row.shop.timezone))) throw new DomainError("DATE_CLOSED", "Fulfillment date is outside the product window", 409);
+    // Only a change to the reservation (date, product, package or quantity) is checked, so details stay editable on
+    // an order whose date has passed or left the product window (#688); a past date's capacity is never rewritten.
+    const reservationTargetChanged = fulfillmentDate !== current.fulfillmentDate || productId !== current.productId
+      || packageId !== current.packageId || quantity !== current.quantity;
+    if (!isClosed && reservationTargetChanged && (outsideProductWindow || fulfillmentDate < todayInTimezone(row.shop.timezone))) throw new DomainError("DATE_CLOSED", "Fulfillment date is outside the product window", 409);
     if (row.package.volumeMl !== 10000 && quantity !== 1) throw new DomainError("INVALID_QUANTITY", "Only the 10 litre package supports multiple quantity", 422);
     const itemSubtotalCents = row.package.priceCents * quantity;
     const pricingBasisChanged =

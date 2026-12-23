@@ -446,6 +446,22 @@ describe("public order transaction and API", () => {
     expect(await database.select().from(availability)).toEqual(before);
   });
 
+  it("saves detail edits on an open order whose unchanged date has passed or left the product window (#688)", async () => {
+    await submitOrder(database, pickupInput("stale-date-edit"));
+    const [order] = await database.select().from(orders);
+    await database.update(products).set({ availableThrough: "2099-08-10" }).where(eq(products.id, "product-berries"));
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2099-08-14T09:00:00Z"));
+
+    const updated = await updateManagerOrder(database, { actor: "test-actor", orderId: order.id, expectedVersion: order.version, customerName: "Corrected Name" });
+    expect(updated).toMatchObject({ customerName: "Corrected Name", fulfillmentDate: "2099-08-13" });
+    // A real reservation change is still checked: the past and the closed product window stay refused.
+    await expect(updateManagerOrder(database, { actor: "test-actor", orderId: order.id, expectedVersion: updated.version, packageId: "package-10l" })).rejects.toMatchObject({ code: "DATE_CLOSED" });
+    await expect(updateManagerOrder(database, { actor: "test-actor", orderId: order.id, expectedVersion: updated.version, fulfillmentDate: "2099-08-12" })).rejects.toMatchObject({ code: "DATE_CLOSED" });
+    vi.setSystemTime(new Date("2099-08-01T09:00:00Z"));
+    await expect(updateManagerOrder(database, { actor: "test-actor", orderId: order.id, expectedVersion: updated.version, fulfillmentDate: "2099-08-14" })).rejects.toMatchObject({ code: "DATE_CLOSED" });
+  });
+
   it("credits only the seasonal order's own reservation and leaves metadata previews unchanged", async () => {
     const now = new Date().toISOString();
     await database.insert(harvestSeasons).values({
