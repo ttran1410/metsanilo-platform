@@ -461,6 +461,20 @@ describe("Phase 3 Implementation Gates & Security Contracts", () => {
   });
 
   describe("Password Change Cookie Invalidation Contract", () => {
+    // An unauthenticated request reads no rows, so an empty database is enough.
+    const directory = mkdtempSync(path.join(tmpdir(), "metsanilo-change-password-"));
+    beforeAll(() => {
+      process.env.TURSO_DATABASE_URL = `file:${path.join(directory, "test.db")}`;
+      resetEnvForTests();
+      resetDatabaseForTests();
+      resetBetterAuthForTests();
+    });
+    afterAll(() => {
+      resetDatabaseForTests();
+      resetBetterAuthForTests();
+      fs.rmSync(directory, { recursive: true, force: true });
+    });
+
     it("verifies change-password endpoint requires authentication and enforces payload validation", async () => {
       const response = await changePassword(
         new Request("http://localhost/api/auth/change-password", {
