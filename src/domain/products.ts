@@ -24,7 +24,7 @@ export type ProductInput = {
   showOnReserve?: boolean;
 };
 
-type ProductWindowDatabase = Pick<Database, "select" | "update">;
+type ProductWindowDatabase = Pick<Database, "query" | "select" | "update">;
 
 type PackageInput = {
   labelFi: string;
@@ -170,11 +170,14 @@ export async function synchronizeProductAvailabilityWindow(
   const conflictingOrder = activeOrders.find((order) => order.fulfillmentDate < availableFrom || order.fulfillmentDate > availableThrough);
   if (conflictingOrder) throw new DomainError("PRODUCT_WINDOW_CONFLICT", "Availability window would exclude an active order", 409, { orderId: conflictingOrder.id });
 
+  // A finished order keeps its litres reserved, so sold days in the past would block every later date change (#706).
+  const today = await shopToday(transaction, shopId);
   const conflictingAvailability = await transaction.select({ id: availability.id }).from(availability).where(and(
     eq(availability.productId, productId),
     eq(availability.shopId, shopId),
     or(lt(availability.businessDate, availableFrom), gt(availability.businessDate, availableThrough)),
     gt(availability.reservedMl, 0),
+    gte(availability.businessDate, today),
   )).limit(1);
   if (conflictingAvailability.length) throw new DomainError("PRODUCT_WINDOW_CONFLICT", "Availability window would exclude reserved harvest capacity", 409, { availabilityId: conflictingAvailability[0].id });
 
@@ -208,6 +211,7 @@ export async function synchronizeProductAvailabilityWindow(
     eq(availability.shopId, shopId),
     or(lt(availability.businessDate, availableFrom), gt(availability.businessDate, availableThrough)),
     gt(availability.reservedMl, 0),
+    gte(availability.businessDate, today),
   )).limit(1);
   if (newlyReservedAvailability.length) throw new DomainError("PRODUCT_WINDOW_CONFLICT", "Availability window would exclude reserved harvest capacity", 409, { availabilityId: newlyReservedAvailability[0].id });
 

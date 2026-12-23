@@ -14,6 +14,7 @@ import { checkSeasonCutover, closeLegacyDays, findIncompatibleClient } from "@/d
 import { applySeasonMapping, previewSeasonMapping, type SeasonMappingPlan } from "@/domain/season-mapping";
 import { updateHarvestSeason } from "@/domain/seasons";
 import { resetEnvForTests } from "@/lib/env";
+import { todayInTimezone } from "@/lib/format";
 
 // Cutover check, legacy day closing, and the full rehearsal of the shared-seasons switch (#489).
 const directory = mkdtempSync(join(tmpdir(), "metsanilo-season-cutover-"));
@@ -194,6 +195,40 @@ it("treats a live site on any other commit, or no answer, as incompatible", () =
   for (const health of [{ status: "ok", release: { commit: "old" } }, { status: "not_ready", release: { commit: "abc" } }, null]) {
     expect(findIncompatibleClient(health, "abc")).toMatchObject({ code: "INCOMPATIBLE_CLIENT" });
   }
+});
+
+describe("correcting harvests before the cutover (#706)", () => {
+  const today = todayInTimezone("Europe/Helsinki");
+  const shift = (days: number) => new Date(Date.parse(`${today}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
+
+  async function overlapWithSoldDay(businessDate: string) {
+    await database.insert(harvestSeasons).values([
+      harvest({ startDate: shift(-60), endDate: shift(-20), status: "COMPLETED" }),
+      harvest({ id: "second", sharedSeasonId: null, startDate: shift(-40), endDate: shift(60) }),
+    ]);
+    await database.insert(availability).values(day("sold", null, businessDate, { reservedMl: 5000 }));
+  }
+  const moveStart = (startDate: string) => updateHarvestSeason(database, "second", "blue", { startDate, expectedVersion: 1 }, "owner");
+
+  it("moves a harvest past a finished, sold day and keeps that day's litres", async () => {
+    await overlapWithSoldDay(shift(-1));
+    await moveStart(today);
+    expect((await findDay("sold")).reservedMl).toBe(5000);
+    expect(await database.query.products.findFirst({ where: eq(products.id, "blue") })).toMatchObject({ availableFrom: today });
+  });
+
+  it("still refuses to leave out litres reserved today, or an unfinished order on a past day", async () => {
+    await overlapWithSoldDay(today);
+    await expect(moveStart(shift(1))).rejects.toMatchObject({ code: "PRODUCT_WINDOW_CONFLICT", fieldErrors: { availabilityId: "sold" } });
+
+    await database.update(availability).set({ reservedMl: 0 }).where(eq(availability.id, "sold"));
+    await database.insert(availability).values(day("future", null, "2099-07-10"));
+    await database.update(products).set({ availableThrough: "2099-08-31" });
+    const { publicReference } = await buy("2099-07-10");
+    await database.update(availability).set({ reservedMl: 0 }).where(eq(availability.id, "future"));
+    await database.update(orders).set({ fulfillmentDate: shift(-1) }).where(eq(orders.publicReference, publicReference));
+    await expect(moveStart(shift(1))).rejects.toMatchObject({ code: "PRODUCT_WINDOW_CONFLICT", fieldErrors: { orderId: expect.any(String) } });
+  });
 });
 
 describe("closing legacy days", () => {
