@@ -13,14 +13,18 @@ export const runtime = "nodejs";
 
 type Params = { params: Promise<{ id: string }> };
 
-/** Season detail with its products' harvest windows; order metrics only for staff who can read orders. */
+/**
+ * Season detail with its products' harvest windows; order metrics only for staff who can read orders, and what
+ * blocks closing or deleting a window (`usage`) only for them and for staff who can change seasons.
+ */
 export async function GET(request: Request, { params }: Params) {
   return executeAdminRoute(request, {
     permission: "catalog.product.read",
     parse: async () => (await params).id,
     run: async (seasonId, { database, context: { actor, shop } }) => {
       const includeOrderMetrics = await hasUserPermission(database, actor, "orders.read");
-      return getAdminSharedSeason(database, { actor, shop: { id: shop.shopId } }, seasonId, { includeOrderMetrics });
+      const includeUsage = includeOrderMetrics || await hasUserPermission(database, actor, "catalog.product.write");
+      return getAdminSharedSeason(database, { actor, shop: { id: shop.shopId } }, seasonId, { includeOrderMetrics, includeUsage });
     },
   });
 }

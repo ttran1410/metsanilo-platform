@@ -236,6 +236,8 @@ Verified in detail on branch `feature/customer-identity-resolution`; repeat thes
 | PR-09 | Seasons | Admin | Create, clone, extend a season | Clone named "copy"; extend moves end date; product window synced |
 | PR-10 | Season in use | Admin | Delete a season with orders | 409 `SEASON_IN_USE` |
 | PR-11 | Ordering | Admin | Move a product up or down | Storefront order follows |
+| PR-12 | Shared season | Admin | On Seasons, create a season, add two products, pause one harvest, pause and resume the season, duplicate it | The paused harvest stays paused; the copy is upcoming with moved dates and no orders or capacity |
+| PR-13 | Shared season blockers | Admin | Complete a season with an unfinished order; delete one with products | The dialog names the products and offers no confirm button |
 
 ## 12. Availability (AV)
 

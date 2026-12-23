@@ -8,7 +8,7 @@ code:
   - src/lib/permissions.ts
   - src/lib/env.ts
   - src/db/schema.ts
-last_verified: 2026-12-19
+last_verified: 2026-12-23
 ---
 
 # Product overview
@@ -55,6 +55,7 @@ Metsänilo is a seasonal berry shop for one configured shop (`env().SHOP_ID`). C
 | Manual order entry | `/admin/manual-orders` | `orders.create` |
 | Availability | `/admin/availability` | `availability.read` |
 | Products | `/admin/products` | `catalog.product.read` |
+| Seasons, season detail | `/admin/seasons` | `catalog.product.read` |
 | Media gallery | `/admin/media` | `media.read` |
 | Theme manager | `/admin/theme` | `theme.manage` |
 | Customers | `/admin/customers` | `customers.read` |

@@ -12,6 +12,7 @@ const STATUS_TONES: Record<string, "success" | "warning" | "danger" | "info" | "
   CONFIRMED: "success", READY: "success", DELIVERED: "success", PICKED_UP: "success", PAID: "success",
   NEW: "warning", PENDING_FEE: "warning", CONFLICT_REVIEW: "warning", CAPACITY_NEAR_LIMIT: "warning",
   CANCELLED: "danger", REJECTED: "danger", NO_SHOW: "danger", CUSTOMER_DECLINED: "danger", REFUNDED: "danger", DELIVERY_ORIGIN_MISSING: "danger",
+  ACTIVE: "success", PAUSED: "warning", UPCOMING: "info",
   PICKING: "info", OUT_FOR_DELIVERY: "info", UNPAID: "warning", PARTIALLY_REFUNDED: "warning",
 };
 
@@ -54,7 +55,7 @@ export function AdminSelectionToolbar({ count, total, children }: { count: numbe
   return <div className={`admin-selection-toolbar card${count > 0 ? " is-active" : ""}`} role="region" aria-label="Selected records actions"><strong>{count} selected{total != null ? ` of ${total}` : ""}</strong>{count > 0 && children}</div>;
 }
 
-export function AdminConfirmDialog({ open, title, description, confirmLabel = "Confirm", cancelLabel = "Cancel", eyebrow = "Confirm action", destructive = false, onCancel, onConfirm, children }: { open: boolean; title: string; description?: string; confirmLabel?: string; cancelLabel?: string; eyebrow?: string; destructive?: boolean; onCancel: () => void; onConfirm: () => void | Promise<void>; children?: ReactNode }) {
+export function AdminConfirmDialog({ open, title, description, confirmLabel = "Confirm", cancelLabel = "Cancel", eyebrow = "Confirm action", destructive = false, blocked = false, onCancel, onConfirm, children }: { open: boolean; title: string; description?: string; confirmLabel?: string; cancelLabel?: string; eyebrow?: string; destructive?: boolean; /** The action cannot run yet: children say why, and only the cancel button shows. */ blocked?: boolean; onCancel: () => void; onConfirm: () => void | Promise<void>; children?: ReactNode }) {
   const titleId = useId();
   const descriptionId = useId();
   const dialogRef = useRef<HTMLDivElement>(null);
@@ -82,7 +83,7 @@ export function AdminConfirmDialog({ open, title, description, confirmLabel = "C
     try { await onConfirm(); } finally { setBusy(false); }
   }
   if (!open) return null;
-  return <div className="admin-dialog-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) onCancel(); }}><section ref={dialogRef} className="admin-dialog card" role="alertdialog" aria-modal="true" aria-labelledby={titleId} aria-describedby={description ? descriptionId : undefined}><p className="eyebrow">{eyebrow}</p><h2 id={titleId}>{title}</h2>{description && <p id={descriptionId}>{description}</p>}{children}<div className="profile-actions"><button className="btn btn-secondary" type="button" onClick={onCancel} disabled={busy}>{cancelLabel}</button><button className={`btn${destructive ? " btn-danger" : ""}`} type="button" onClick={() => void handleConfirm()} disabled={busy}>{busy ? "Saving…" : confirmLabel}</button></div></section></div>;
+  return <div className="admin-dialog-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) onCancel(); }}><section ref={dialogRef} className="admin-dialog card" role="alertdialog" aria-modal="true" aria-labelledby={titleId} aria-describedby={description ? descriptionId : undefined}><p className="eyebrow">{eyebrow}</p><h2 id={titleId}>{title}</h2>{description && <p id={descriptionId}>{description}</p>}{children}<div className="profile-actions"><button className="btn btn-secondary" type="button" onClick={onCancel} disabled={busy}>{cancelLabel}</button>{!blocked && <button className={`btn${destructive ? " btn-danger" : ""}`} type="button" onClick={() => void handleConfirm()} disabled={busy}>{busy ? "Saving…" : confirmLabel}</button>}</div></section></div>;
 }
 
 /** Focus and keyboard contract for bespoke workflow dialogs and drawers. */
