@@ -35,7 +35,7 @@ function FormFailureNotice({ failure, onLoadLatest }: { failure: FormFailure | n
 }
 
 /** `busy` stays on after success, because the dialog then closes or the page changes and must not save twice. */
-function useSave(save: () => Promise<void>) {
+export function useSave(save: () => Promise<void>) {
   const [failure, setFailure] = useState<FormFailure | null>(null);
   const [busy, setBusy] = useState(false);
   async function submit(event: FormEvent) {
@@ -50,7 +50,7 @@ function useSave(save: () => Promise<void>) {
 
 type FormDialogProps = { title: string; description?: string; onClose: () => void; onLoadLatest?: () => void };
 
-function FormDialog({ title, description, onClose, onLoadLatest, submitLabel, form, children }: FormDialogProps & { submitLabel: string; form: ReturnType<typeof useSave>; children: ReactNode }) {
+export function FormDialog({ title, description, onClose, onLoadLatest, submitLabel, form, children }: FormDialogProps & { submitLabel: string; form: ReturnType<typeof useSave>; children: ReactNode }) {
   return <SeasonDialog title={title} description={description} onClose={() => { if (!form.busy) onClose(); }}>
     <form className="mt-4 grid gap-4" onSubmit={form.submit}>
       <FormFailureNotice failure={form.failure} onLoadLatest={onLoadLatest} />
@@ -60,7 +60,7 @@ function FormDialog({ title, description, onClose, onLoadLatest, submitLabel, fo
   </SeasonDialog>;
 }
 
-function Field({ label, name, error, hint, children }: { label: string; name: string; error?: string; hint?: string; children: (props: { id: string; "aria-invalid": boolean; "aria-describedby"?: string }) => ReactNode }) {
+export function Field({ label, name, error, hint, children }: { label: string; name: string; error?: string; hint?: string; children: (props: { id: string; "aria-invalid": boolean; "aria-describedby"?: string }) => ReactNode }) {
   const id = `${useId()}-${name}`;
   const described = [hint && `${id}-hint`, error && `${id}-error`].filter(Boolean).join(" ");
   return <div className={`field${error ? " field-invalid" : ""}`}>
@@ -109,14 +109,14 @@ export function toAssignmentPayload(values: AssignmentValues) {
 }
 
 /** One product's harvest dates, status, target and notes in a season. */
-export function AssignmentFields({ values, onChange, errors = {}, seasonRange }: { values: AssignmentValues; onChange: (values: AssignmentValues) => void; errors?: Record<string, string>; seasonRange: string }) {
+export function AssignmentFields({ values, onChange, errors = {}, seasonRange }: { values: AssignmentValues; onChange: (values: AssignmentValues) => void; errors?: Record<string, string>; seasonRange?: string }) {
   const set = (key: keyof AssignmentValues) => (event: { target: { value: string } }) => onChange({ ...values, [key]: event.target.value });
   return <div className="grid gap-4">
     <div className="grid gap-4 sm:grid-cols-2">
       <Field label="First harvest day" name="startDate" error={errors.startDate}>{(props) => <input {...props} type="date" required value={values.startDate} onChange={set("startDate")} />}</Field>
       <Field label="Last harvest day" name="endDate" error={errors.endDate}>{(props) => <input {...props} type="date" required value={values.endDate} onChange={set("endDate")} />}</Field>
     </div>
-    <p className="muted text-sm">The season runs {seasonRange}. To use other dates, extend the season first.</p>
+    {seasonRange && <p className="muted text-sm">The season runs {seasonRange}. To use other dates, extend the season first.</p>}
     <div className="grid gap-4 sm:grid-cols-2">
       <StatusField value={values.status} onChange={(status) => onChange({ ...values, status })} />
       <Field label="Target (litres)" name="targetVolumeMl" error={errors.targetVolumeMl} hint="Optional. Does not limit capacity.">{(props) => <input {...props} type="number" min="0.001" step="any" value={values.targetLitres} onChange={set("targetLitres")} />}</Field>
@@ -125,7 +125,7 @@ export function AssignmentFields({ values, onChange, errors = {}, seasonRange }:
   </div>;
 }
 
-export function AssignmentFormDialog({ initial, seasonRange, onSave, ...dialog }: FormDialogProps & { initial: AssignmentValues; seasonRange: string; onSave: (payload: ReturnType<typeof toAssignmentPayload>) => Promise<void> }) {
+export function AssignmentFormDialog({ initial, seasonRange, onSave, ...dialog }: FormDialogProps & { initial: AssignmentValues; seasonRange?: string; onSave: (payload: ReturnType<typeof toAssignmentPayload>) => Promise<void> }) {
   const [values, setValues] = useState(initial);
   const form = useSave(() => onSave(toAssignmentPayload(values)));
   return <FormDialog {...dialog} submitLabel="Save harvest" form={form}><AssignmentFields values={values} onChange={setValues} errors={form.failure?.fields} seasonRange={seasonRange} /></FormDialog>;

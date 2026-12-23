@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { AdminNotice } from "../../presentation";
 import { readAdminResponse } from "@/app/admin/shared/admin-response";
 
-export function ProductCreateView() {
+export function ProductCreateView({ enforced }: { enforced: boolean }) {
   const router = useRouter();
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
@@ -59,8 +59,7 @@ export function ProductCreateView() {
       nameEn: String(values.get("nameEn")).trim(),
       descriptionFi: String(values.get("descriptionFi")).trim(),
       descriptionEn: String(values.get("descriptionEn")).trim(),
-      availableFrom: values.get("availableFrom"),
-      availableThrough: values.get("availableThrough"),
+      ...(enforced ? {} : { availableFrom: values.get("availableFrom"), availableThrough: values.get("availableThrough") }),
       active: true,
       showOnHomepage: values.get("showOnHomepage") === "on",
       showOnReserve: values.get("showOnReserve") === "on",
@@ -97,7 +96,7 @@ export function ProductCreateView() {
       <div>
         <p className="eyebrow">NEW PRODUCT</p>
         <h1 className="text-xl font-bold tracking-tight text-ink">Create Catalog Product</h1>
-        <p className="text-xs muted">Set up product details, availability date window, and initial package option.</p>
+        <p className="text-xs muted">Set up product details and the first package.{enforced ? " Add the product to a season afterwards: customers cannot order it before that." : ""}</p>
       </div>
 
       {error && <AdminNotice tone="error" live>{error}</AdminNotice>}
@@ -146,18 +145,18 @@ export function ProductCreateView() {
 
       {/* AVAILABILITY DATES & CHANNEL VISIBILITY */}
       <section className="grid gap-4 border-t border-line pt-4">
-        <h2 className="text-sm font-bold uppercase tracking-wider text-muted">2. Harvest Window &amp; Storefront Channels</h2>
-        <div className="grid gap-3 md:grid-cols-2">
+        <h2 className="text-sm font-bold uppercase tracking-wider text-muted">2. {enforced ? "Storefront channels" : "Sale dates & storefront channels"}</h2>
+        {!enforced && <div className="grid gap-3 md:grid-cols-2">
           <label className="field">
-            <span>Available from *</span>
+            <span>Sale dates from *</span>
             <input name="availableFrom" type="date" required onClick={(e) => e.currentTarget.showPicker?.()} />
           </label>
 
           <label className="field">
-            <span>Available through *</span>
+            <span>Sale dates through *</span>
             <input name="availableThrough" type="date" required onClick={(e) => e.currentTarget.showPicker?.()} />
           </label>
-        </div>
+        </div>}
 
         <div className="flex flex-wrap items-center gap-6 p-3 bg-surface-muted rounded-xl border border-line">
           <label className="flex items-center gap-2 text-sm font-medium cursor-pointer">

@@ -59,7 +59,7 @@ describe("product list query loading", () => {
       data: {
         items: [product],
         total: 12,
-        statusCounts: { total: 12, inSeason: 4, upcoming: 3, archived: 5 },
+        statusCounts: { total: 12, inSeason: 4, paused: 0, upcoming: 3, noHarvest: 2, archived: 3 },
       },
     })));
 
@@ -68,7 +68,7 @@ describe("product list query loading", () => {
       data: {
         products: [product],
         total: 12,
-        statusCounts: { total: 12, inSeason: 4, upcoming: 3, archived: 5 },
+        statusCounts: { total: 12, inSeason: 4, paused: 0, upcoming: 3, noHarvest: 2, archived: 3 },
       },
       correlationId: undefined,
     });

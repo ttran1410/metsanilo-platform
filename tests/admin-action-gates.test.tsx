@@ -53,7 +53,7 @@ describe("actions follow the permission their request needs (#604)", () => {
 
   it("gates Edit product on product write and package changes on package write (B6)", async () => {
     const product = { id: "p1", shopId: "s", code: "BERRY-01", slug: "mustikka", nameFi: "Mustikka", nameEn: "Blueberry", descriptionFi: "", descriptionEn: "", availableFrom: "2026-07-01", availableThrough: "2026-09-30", active: true, showOnHomepage: true, showOnReserve: true, sortOrder: 0 };
-    const initial = { product, packages: [{ id: "k1", shopId: "s", productId: "p1", labelFi: "1 l", labelEn: "1 l", volumeMl: 1000, priceCents: 4800, active: true, sortOrder: 0, isDefault: true }], media: [] };
+    const initial = { product, packages: [{ id: "k1", shopId: "s", productId: "p1", labelFi: "1 l", labelEn: "1 l", volumeMl: 1000, priceCents: 4800, active: true, sortOrder: 0, isDefault: true }], media: [], sales: { state: "IN_SEASON" as const, windows: [], datesEditable: true } };
     const render = (canEditProduct: boolean, canEditPackages: boolean) => act(async () => root.render(createElement(ProductDetailView, { key: `${canEditProduct}${canEditPackages}`, initial: initial as never, availabilityRows: [], canEditProduct, canEditPackages, canMedia: false })));
 
     await render(true, false);

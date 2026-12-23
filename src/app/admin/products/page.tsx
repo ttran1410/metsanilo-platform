@@ -1,3 +1,4 @@
+import { env } from "@/lib/env";
 import { ProductModule } from "./products-module";
 import { AdminRouteFrame } from "../route-frame";
 import { adminContext, hasAdminPermission } from "../portal-auth";
@@ -13,7 +14,7 @@ export default async function ProductsPage() {
   const capabilities = await getProductWorkspaceCapabilities((permission) => hasAdminPermission(permission));
   return (
     <AdminRouteFrame permission="catalog.product.read">
-      <ProductModule initialProducts={[]} loadInitialFromApi {...capabilities} />
+      <ProductModule initialProducts={[]} loadInitialFromApi enforced={env().SHARED_SEASONS_ENFORCED} {...capabilities} />
     </AdminRouteFrame>
   );
 }

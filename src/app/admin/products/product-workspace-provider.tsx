@@ -26,12 +26,13 @@ type ProductWorkspaceContextValue = {
 
 const ProductWorkspaceContext = createContext<ProductWorkspaceContextValue | null>(null);
 
-export function ProductWorkspaceProvider({ initialSelectedId, initialSearchQuery, initialFilterStatus, initialActiveTab, initialViewMode, children }: {
+export function ProductWorkspaceProvider({ initialSelectedId, initialSearchQuery, initialFilterStatus, initialActiveTab, initialViewMode, initialPage, children }: {
   initialSelectedId: string;
   initialSearchQuery: string;
   initialFilterStatus: ProductFilterOption["key"];
   initialActiveTab: ProductWorkspaceContextValue["activeTab"];
   initialViewMode: "split" | "table";
+  initialPage: number;
   children: ReactNode;
 }) {
   const [selectedId, setSelectedId] = useState(initialSelectedId);
@@ -40,7 +41,7 @@ export function ProductWorkspaceProvider({ initialSelectedId, initialSearchQuery
   const [activeTab, setActiveTab] = useState(initialActiveTab);
   const [viewMode, setViewMode] = useState(initialViewMode);
   const [mobileView, setMobileView] = useState<"list" | "detail">("list");
-  const [currentPage, setCurrentPage] = useState(1);
+  const [currentPage, setCurrentPage] = useState(initialPage);
   const [pageSize, setPageSize] = useState(20);
   const [splitLimit, setSplitLimit] = useState(20);
 

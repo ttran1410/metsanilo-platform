@@ -277,31 +277,6 @@ export async function insertHarvestSeason(tx: SeasonTransaction, input: HarvestS
   return newSeason;
 }
 
-export async function cloneHarvestSeason(
-  database: Database,
-  sourceSeasonId: string,
-  overrides: Partial<Pick<typeof harvestSeasons.$inferInsert, "nameFi" | "nameEn" | "startDate" | "endDate" | "status" | "targetVolumeMl" | "notes">>,
-  actorEmail?: string,
-  expectedProductId?: string,
-) {
-  const source = await database.query.harvestSeasons.findFirst({
-    where: and(eq(harvestSeasons.id, sourceSeasonId), eq(harvestSeasons.shopId, env().SHOP_ID)),
-  });
-  if (!source) throw new DomainError("NOT_FOUND", "Harvest season not found", 404);
-  if (expectedProductId && source.productId !== expectedProductId) throw new DomainError("NOT_FOUND", "Harvest season not found", 404);
-
-  return createHarvestSeason(database, {
-    productId: source.productId,
-    nameFi: overrides.nameFi ?? `${source.nameFi} copy`,
-    nameEn: overrides.nameEn ?? `${source.nameEn} copy`,
-    startDate: overrides.startDate ?? source.startDate,
-    endDate: overrides.endDate ?? source.endDate,
-    status: overrides.status,
-    targetVolumeMl: overrides.targetVolumeMl !== undefined ? overrides.targetVolumeMl : source.targetVolumeMl,
-    notes: overrides.notes !== undefined ? overrides.notes : source.notes,
-  }, actorEmail);
-}
-
 export async function updateHarvestSeason(
   database: Database,
   seasonId: string,
@@ -366,28 +341,6 @@ export async function updateHarvestSeason(
     await writeSeasonAudit(tx, actorEmail, "harvest_season.updated", "harvest_season", seasonId, updatedValues, now);
     return updated;
   });
-}
-
-export async function extendHarvestSeason(
-  database: Database,
-  seasonId: string,
-  productId: string,
-  days: number = 7,
-  actorEmail?: string
-) {
-  const { SHOP_ID } = env();
-  const existing = await database.query.harvestSeasons.findFirst({
-    where: and(
-      eq(harvestSeasons.id, seasonId),
-      eq(harvestSeasons.shopId, SHOP_ID),
-      eq(harvestSeasons.productId, productId),
-    ),
-  });
-
-  if (!existing) throw new DomainError("NOT_FOUND", "Harvest season not found", 404);
-
-  const newEndDate = addDaysToDateStr(existing.endDate, days);
-  return updateHarvestSeason(database, seasonId, productId, { endDate: newEndDate, expectedVersion: existing.version }, actorEmail);
 }
 
 /** Archives one product's harvest window; it keeps its dates, orders and capacity for history. */

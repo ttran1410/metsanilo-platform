@@ -147,7 +147,7 @@ describe("season query loading", () => {
     expect(onSuccess).toHaveBeenCalledWith([{ id: "season-1", productId: "product-1" }]);
   });
 
-  it("ignores aborted responses and wires error/retry states into the tracker", async () => {
+  it("ignores aborted responses", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(jsonResponse({ data: [] })));
     const onSuccess = vi.fn();
     await loadSeasonList({
@@ -157,17 +157,6 @@ describe("season query loading", () => {
       onError: vi.fn(),
     });
     expect(onSuccess).not.toHaveBeenCalled();
-
-    const trackerSource = readFileSync(
-      resolve(process.cwd(), "src/app/admin/products/seasons/season-tracker.tsx"),
-      "utf8",
-    );
-    expect(trackerSource).toContain("seasonsLoading");
-    expect(trackerSource).toContain("seasonsError");
-    expect(trackerSource).toContain("summaryError");
-    expect(trackerSource).toContain("retrySeasons");
-    expect(trackerSource).toContain("retrySummary");
-    expect(trackerSource).toContain("Harvest seasons unavailable.");
 
     const workspaceSource = readFileSync(
       resolve(process.cwd(), "src/app/admin/products/products-workspace.tsx"),

@@ -6,15 +6,12 @@ import { eq } from "drizzle-orm";
 import {
   createHarvestSeason,
   deleteHarvestSeason,
-  extendHarvestSeason,
   getActiveHarvestSeason,
   listHarvestSeasons,
   updateHarvestSeason,
-  cloneHarvestSeason,
 } from "@/domain/seasons";
 import {
   deleteAdminSeason,
-  extendAdminSeason,
   updateAdminSeason,
 } from "@/domain/admin-season-actions";
 import { getAvailabilityWorkspace } from "@/domain/availability";
@@ -94,7 +91,7 @@ describe("Multi-Harvest Seasons Domain Logic", () => {
     expect(allSeasons[0].nameFi).toBe("Kesä 2026 Satokausi");
   });
 
-  it("extends a harvest season by +7 days", async () => {
+  it("moves a harvest season's end date", async () => {
     const season = await createHarvestSeason(db(), {
       productId: testProductId,
       nameFi: "Kesä 2026",
@@ -103,7 +100,7 @@ describe("Multi-Harvest Seasons Domain Logic", () => {
       endDate: "2026-08-31",
     });
 
-    const extended = await extendHarvestSeason(db(), season.id, testProductId, 7, "admin@metsanilo.fi");
+    const extended = await updateHarvestSeason(db(), season.id, testProductId, { endDate: "2026-09-07" }, "admin@metsanilo.fi");
     expect(extended.endDate).toBe("2026-09-07");
 
     const activeSeason = await getActiveHarvestSeason(db(), testProductId);
@@ -237,7 +234,7 @@ describe("Multi-Harvest Seasons Domain Logic", () => {
       .toMatchObject({ reservedMl: 1000 });
   });
 
-  it("scopes update, extend, and delete to the requested product", async () => {
+  it("scopes update and delete to the requested product", async () => {
     const otherProductId = `test-product-raspberry-${testSuffix}`;
     const database = db();
     const { SHOP_ID } = env();
@@ -266,19 +263,13 @@ describe("Multi-Harvest Seasons Domain Logic", () => {
 
     await expect(updateAdminSeason(database, context, season.id, otherProductId, { nameEn: "Wrong product" }))
       .rejects.toMatchObject({ code: "NOT_FOUND", status: 404 });
-    await expect(extendAdminSeason(database, context, season.id, otherProductId, 7))
-      .rejects.toMatchObject({ code: "NOT_FOUND", status: 404 });
     await expect(deleteAdminSeason(database, context, season.id, otherProductId))
       .rejects.toMatchObject({ code: "NOT_FOUND", status: 404 });
     await expect(updateAdminSeason(database, context, "", testProductId, { nameEn: "Missing season" }))
       .rejects.toMatchObject({ code: "NOT_FOUND", status: 404 });
-    await expect(extendAdminSeason(database, context, "", testProductId, 7))
-      .rejects.toMatchObject({ code: "NOT_FOUND", status: 404 });
     await expect(deleteAdminSeason(database, context, "", testProductId))
       .rejects.toMatchObject({ code: "NOT_FOUND", status: 404 });
     await expect(updateAdminSeason(database, context, season.id, "", { nameEn: "Missing product" }))
-      .rejects.toMatchObject({ code: "NOT_FOUND", status: 404 });
-    await expect(extendAdminSeason(database, context, season.id, "", 7))
       .rejects.toMatchObject({ code: "NOT_FOUND", status: 404 });
     await expect(deleteAdminSeason(database, context, season.id, ""))
       .rejects.toMatchObject({ code: "NOT_FOUND", status: 404 });
@@ -288,8 +279,6 @@ describe("Multi-Harvest Seasons Domain Logic", () => {
 
     const updated = await updateAdminSeason(database, context, season.id, testProductId, { nameEn: "Correct product" });
     expect(updated.nameEn).toBe("Correct product");
-    const extended = await extendAdminSeason(database, context, season.id, testProductId, 7);
-    expect(extended.endDate).toBe("2026-09-07");
     await deleteAdminSeason(database, context, season.id, testProductId);
     expect(await database.query.harvestSeasons.findFirst({ where: eq(harvestSeasons.id, season.id) })).toBeUndefined();
   });
@@ -349,8 +338,6 @@ describe("Multi-Harvest Seasons Domain Logic", () => {
     try {
       await expect(updateAdminSeason(database, context, foreignSeasonId, foreignProductId, { nameEn: "Changed" }))
         .rejects.toMatchObject({ code: "NOT_FOUND", status: 404 });
-      await expect(extendAdminSeason(database, context, foreignSeasonId, foreignProductId, 7))
-        .rejects.toMatchObject({ code: "NOT_FOUND", status: 404 });
       await expect(deleteAdminSeason(database, context, foreignSeasonId, foreignProductId))
         .rejects.toMatchObject({ code: "NOT_FOUND", status: 404 });
       const untouched = await database.query.harvestSeasons.findFirst({ where: eq(harvestSeasons.id, foreignSeasonId) });
@@ -362,7 +349,7 @@ describe("Multi-Harvest Seasons Domain Logic", () => {
     }
   });
 
-  it("clones a season and keeps availability reads isolated by season", async () => {
+  it("keeps availability reads isolated by season", async () => {
     const summer = await createHarvestSeason(db(), {
       productId: testProductId,
       nameFi: "Kesä 2026",
@@ -370,7 +357,8 @@ describe("Multi-Harvest Seasons Domain Logic", () => {
       startDate: "2026-07-01",
       endDate: "2026-07-31",
     });
-    const autumn = await cloneHarvestSeason(db(), summer.id, {
+    const autumn = await createHarvestSeason(db(), {
+      productId: testProductId,
       nameFi: "Syksy 2026",
       nameEn: "Autumn 2026",
       startDate: "2026-09-01",

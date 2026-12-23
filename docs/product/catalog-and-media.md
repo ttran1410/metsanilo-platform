@@ -3,6 +3,8 @@ status: current
 area: catalog
 code:
   - src/domain/products.ts
+  - src/domain/product-sales.ts
+  - src/domain/admin-search.ts
   - src/domain/admin-products-actions.ts
   - src/domain/availability.ts
   - src/domain/admin-media-actions.ts
@@ -12,7 +14,7 @@ code:
   - src/app/api/admin/media
   - src/app/admin/products
   - src/app/admin/media
-last_verified: 2026-12-19
+last_verified: 2026-12-23
 ---
 
 # Catalog and media
@@ -22,13 +24,28 @@ The catalog is a shop-scoped list of products (berry types), each with packages 
 ## Products
 
 - Fields: `code` (unique per shop), `slug`, `nameFi/En`, `descriptionFi/En`, `availableFrom ≤ availableThrough`, `active`, `showOnHomepage`, `showOnReserve`, `sortOrder`.
+- Sale dates (`availableFrom`, `availableThrough`) are the product's own only while it has no unarchived harvest and `SHARED_SEASONS_ENFORCED` is off. Otherwise harvests set them: editors show them read-only and leave them out of the save, and a changed date is refused with `409 PRODUCT_DATES_MANAGED`. With the switch on, a new product needs no dates; it can be prepared but cannot sell until it joins a season.
+- Only a changed sale date closes or reopens days. Any other product edit leaves every harvest and its days untouched (#485).
 - Create (`POST /api/admin/products`) also creates the first priced package, so it needs `catalog.product.write` and `catalog.package.write`.
 - Edit (`PATCH /api/admin/products/{id}`, action `update`): copy fields (names, descriptions) need `catalog.product.copy`; code, slug, dates, visibility need `catalog.product.write`. `updateProduct` compares normalized input with the stored product and returns `403 FORBIDDEN` if any changed field is outside the caller's permissions, so editors send unchanged values for locked fields.
 - The edit page loads the product client-side (`GET /api/admin/products/{id}`). A 404 shows "Product not found" with a link back to the list; any other failure shows the API message (or the HTTP status for non-JSON bodies) with Retry and the same link, never an endless loading state.
 - Archive/restore (action `active`) needs `catalog.product.write`.
 - Delete (`catalog.product.delete`) is blocked when any availability row or order references the product (`PRODUCT_IN_USE`); archive instead.
 - Reorder moves one product one position in the full shop order (`PATCH /api/admin/products`), independent of the current search, filter, or page; the UI reloads after each command instead of keeping optimistic order.
-- Workspace status counters (in-season, upcoming, archived) are shop-wide, use the shop timezone, and ignore filters/pagination; loading or failed counts are never shown as zero.
+- Each product is in exactly one group (`src/domain/product-sales.ts`), decided by its current harvest, or the next one when none covers today:
+
+  | Group | Meaning |
+  |---|---|
+  | In season | The harvest covers today and is active together with its season |
+  | Paused | The harvest or its season is paused |
+  | Upcoming | The harvest is still ahead, also during a gap between two harvests, or waits to be activated |
+  | No harvest planned | No current or future harvest in a season |
+  | Archived | The product itself is archived |
+
+  With the switch off the groups follow the product's sale dates, because those still control sales, and Paused stays empty.
+- Groups are computed before filtering and paging. The counters are shop-wide, use the shop timezone, and ignore filters and pagination; loading or failed counts are never shown as zero. The URL restores the filter and the page.
+- The Publishing tab lists the product's harvests with their season, own status and status with the season. Staff with `catalog.product.write` add the product to an existing season and edit, pause, archive or remove a harvest; season names, dates and status change only in Seasons. Older harvests without a season stay editable until they are mapped.
+- The detail page lists what stops a product from selling (`getProductReadiness`). With the switch off it needs current or future sale dates and any planned capacity; with the switch on, a harvest that is active with its season, and capacity from today on in that harvest.
 - Catalog mutation audits record the authenticated actor and commit with the change.
 - Product window edits: see [availability.md](availability.md#seasons-and-product-windows-srcdomainseasonsts-srcdomainproductsts).
 

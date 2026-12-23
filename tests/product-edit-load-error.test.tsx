@@ -87,7 +87,7 @@ describe("Product edit view loading (#588)", () => {
 
   it("renders the form after Retry succeeds", async () => {
     responses.push(json({ code: "INTERNAL", message: "Catalog database unavailable" }, 500));
-    responses.push(json({ data: { product, impact: { activeOrders: 2, availabilityRows: 5 } } }));
+    responses.push(json({ data: { product, impact: { activeOrders: 2, availabilityRows: 5 }, sales: { state: "UPCOMING", windows: [], datesEditable: true } } }));
     await mount();
 
     await act(async () => retryButton()!.click());

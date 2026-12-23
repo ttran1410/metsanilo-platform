@@ -1,9 +1,10 @@
 import { randomUUID } from "node:crypto";
-import { and, asc, eq, gt, gte, inArray, lt, lte, or, sql } from "drizzle-orm";
+import { and, asc, eq, gt, gte, inArray, isNull, lt, lte, or, sql } from "drizzle-orm";
 import type { Database } from "@/db/client";
 import { auditEntries, availability, harvestSeasons, mediaAttachments, mediaAssets, orders, packages, products } from "@/db/schema";
 import { env } from "@/lib/env";
 import { DomainError } from "./errors";
+import { loadProductSales, shopToday } from "./product-sales";
 
 const codePattern = /^[A-Z0-9][A-Z0-9_-]{1,39}$/;
 const datePattern = /^\d{4}-\d{2}-\d{2}$/;
@@ -15,8 +16,9 @@ export type ProductInput = {
   nameEn: string;
   descriptionFi: string;
   descriptionEn: string;
-  availableFrom: string;
-  availableThrough: string;
+  /** Sale dates of a product without harvests, before the cutover. Leave out to keep them. */
+  availableFrom?: string;
+  availableThrough?: string;
   active: boolean;
   showOnHomepage?: boolean;
   showOnReserve?: boolean;
@@ -41,19 +43,21 @@ function cleanText(value: string, field: string, max: number, required = true) {
   return clean;
 }
 
-function validateProduct(input: ProductInput) {
+function validateProduct(input: ProductInput, saleDates?: { availableFrom: string; availableThrough: string }) {
   const code = input.code.trim().toUpperCase();
   const slug = input.slug.trim().toLowerCase();
   if (!codePattern.test(code)) throw new DomainError("VALIDATION_ERROR", "Code must be 2–40 uppercase letters, numbers, hyphens, or underscores", 422, { code: "Invalid code" });
   if (!/^[a-z0-9][a-z0-9-]{1,79}$/.test(slug)) throw new DomainError("VALIDATION_ERROR", "Slug must use lowercase letters, numbers, and hyphens", 422, { slug: "Invalid slug" });
-  if (!datePattern.test(input.availableFrom) || !datePattern.test(input.availableThrough) || input.availableFrom > input.availableThrough) {
+  const availableFrom = input.availableFrom ?? saleDates?.availableFrom ?? "";
+  const availableThrough = input.availableThrough ?? saleDates?.availableThrough ?? "";
+  if (!datePattern.test(availableFrom) || !datePattern.test(availableThrough) || availableFrom > availableThrough) {
     throw new DomainError("VALIDATION_ERROR", "Availability dates are invalid", 422, { availableFrom: "Invalid date window" });
   }
   return {
     code, slug,
     nameFi: cleanText(input.nameFi, "nameFi", 120), nameEn: cleanText(input.nameEn, "nameEn", 120),
     descriptionFi: cleanText(input.descriptionFi, "descriptionFi", 5000, false), descriptionEn: cleanText(input.descriptionEn, "descriptionEn", 5000, false),
-    availableFrom: input.availableFrom, availableThrough: input.availableThrough, active: input.active,
+    availableFrom, availableThrough, active: input.active,
     showOnHomepage: input.showOnHomepage ?? true, showOnReserve: input.showOnReserve ?? true,
   };
 }
@@ -81,7 +85,8 @@ export async function listManagerProducts(database: Database, productIds?: strin
   const media = await database.select({ attachment: mediaAttachments, asset: mediaAssets }).from(mediaAttachments)
     .innerJoin(mediaAssets, eq(mediaAssets.id, mediaAttachments.assetId))
     .where(and(eq(mediaAttachments.shopId, shopId), productIds?.length ? inArray(mediaAttachments.productId, productIds) : undefined)).orderBy(asc(mediaAttachments.sortOrder));
-  return [...grouped.values()].map((item) => ({ ...item, packages: [...item.packages].sort((a, b) => Number(b.isDefault) - Number(a.isDefault) || a.sortOrder - b.sortOrder || b.volumeMl - a.volumeMl), media: media.filter((row) => row.attachment.productId === item.product.id).map((row) => ({ ...row.asset, attachmentId: row.attachment.id, sortOrder: row.attachment.sortOrder, isPrimary: row.attachment.isPrimary })) }));
+  const sales = await loadProductSales(database, shopId, [...grouped.values()].map((item) => item.product));
+  return [...grouped.values()].map((item) => ({ ...item, sales: sales.get(item.product.id)!, packages: [...item.packages].sort((a, b) => Number(b.isDefault) - Number(a.isDefault) || a.sortOrder - b.sortOrder || b.volumeMl - a.volumeMl), media: media.filter((row) => row.attachment.productId === item.product.id).map((row) => ({ ...row.asset, attachmentId: row.attachment.id, sortOrder: row.attachment.sortOrder, isPrimary: row.attachment.isPrimary })) }));
 }
 
 export async function getProductReadiness(database: Database, productId: string) {
@@ -89,19 +94,26 @@ export async function getProductReadiness(database: Database, productId: string)
   const product = await database.query.products.findFirst({ where: and(eq(products.id, productId), eq(products.shopId, shopId)) });
   if (!product) throw new DomainError("NOT_FOUND", "Product not found", 404);
 
-  const [packageRows, seasonRows, availabilityRows] = await Promise.all([
+  const [packageRows, availabilityRows, sales, today] = await Promise.all([
     database.select().from(packages).where(and(eq(packages.productId, productId), eq(packages.shopId, shopId))),
-    database.select({ id: harvestSeasons.id }).from(harvestSeasons).where(and(eq(harvestSeasons.productId, productId), eq(harvestSeasons.shopId, shopId))),
-    database.select({ id: availability.id }).from(availability).where(and(eq(availability.productId, productId), eq(availability.shopId, shopId))),
+    database.select({ seasonId: availability.seasonId, businessDate: availability.businessDate }).from(availability).where(and(eq(availability.productId, productId), eq(availability.shopId, shopId))),
+    loadProductSales(database, shopId, [product]),
+    shopToday(database, shopId),
   ]);
+  // After the cutover only a harvest that is active together with its season can sell, and only from its own days.
+  // Before it the product sells on its own sale dates, with or without a harvest.
+  const enforced = env().SHARED_SEASONS_ENFORCED;
+  const sellable = sales.get(productId)!.windows.filter((window) => !enforced || window.status === "ACTIVE");
 
   const checks = {
     active: product.active,
     bilingualName: Boolean(product.nameFi.trim() && product.nameEn.trim()),
     activePackage: packageRows.some((item) => item.active),
     defaultPackage: packageRows.some((item) => item.active && item.isDefault),
-    harvestSeason: seasonRows.length > 0,
-    availability: availabilityRows.length > 0,
+    harvestSeason: sellable.length > 0,
+    availability: enforced
+      ? availabilityRows.some((row) => row.businessDate >= today && sellable.some((window) => window.assignmentId === row.seasonId && window.startDate <= row.businessDate && row.businessDate <= window.endDate))
+      : availabilityRows.length > 0,
   };
   const blockers = Object.entries(checks).filter(([, passed]) => !passed).map(([key]) => key);
 
@@ -120,7 +132,9 @@ export async function getProductReadiness(database: Database, productId: string)
 
 export async function createProduct(database: Database, input: ProductInput & { packages: PackageInput[] }, actor: string) {
   const shopId = env().SHOP_ID;
-  const product = validateProduct(input);
+  // After the cutover harvests decide when a product sells; the stored sale dates are then unused, so one day is enough.
+  const today = env().SHARED_SEASONS_ENFORCED ? await shopToday(database, shopId) : null;
+  const product = validateProduct(today ? { ...input, availableFrom: today, availableThrough: today } : input);
   if (!input.packages.length) throw new DomainError("VALIDATION_ERROR", "At least one package is required", 422);
   const packageValues = input.packages.map(validatePackage);
   const id = randomUUID();
@@ -221,19 +235,30 @@ export async function synchronizeProductAvailabilityWindow(
   };
 }
 
+/** Once a product has harvest dates they decide when it sells, so its own sale dates are read-only (#485). */
+async function assertSaleDatesEditable(transaction: ProductWindowDatabase, productId: string) {
+  const { SHOP_ID, SHARED_SEASONS_ENFORCED } = env();
+  const [harvest] = SHARED_SEASONS_ENFORCED ? [] : await transaction.select({ id: harvestSeasons.id }).from(harvestSeasons)
+    .where(and(eq(harvestSeasons.shopId, SHOP_ID), eq(harvestSeasons.productId, productId), isNull(harvestSeasons.archivedAt))).limit(1);
+  if (!SHARED_SEASONS_ENFORCED && !harvest) return;
+  throw new DomainError("PRODUCT_DATES_MANAGED", "This product sells on its harvest dates. Change the harvest instead.", 409, { availableFrom: "Set by the product's harvests" });
+}
+
 /** Product copy (names and descriptions) needs `catalog.product.copy`; codes, dates, and visibility need `catalog.product.write` (#603). */
 const PRODUCT_COPY_FIELDS = ["nameFi", "nameEn", "descriptionFi", "descriptionEn"] as const;
 
 export async function updateProduct(database: Database, id: string, input: ProductInput, actor: string, access: { canEditCopy: boolean; canEditProduct: boolean } = { canEditCopy: true, canEditProduct: true }) {
   const shopId = env().SHOP_ID;
-  const product = validateProduct(input);
   const current = await database.query.products.findFirst({ where: and(eq(products.id, id), eq(products.shopId, shopId)) });
   if (!current) throw new DomainError("NOT_FOUND", "Product not found", 404);
+  const product = validateProduct(input, current);
+  const saleDatesChanged = product.availableFrom !== current.availableFrom || product.availableThrough !== current.availableThrough;
   const changed = (Object.keys(product) as Array<keyof typeof product>).filter((field) => product[field] !== current[field]);
   const isCopy = (field: string) => (PRODUCT_COPY_FIELDS as readonly string[]).includes(field);
   if (changed.some(isCopy) && !access.canEditCopy) throw new DomainError("FORBIDDEN", "Permission required: catalog.product.copy", 403);
   if (changed.some((field) => !isCopy(field)) && !access.canEditProduct) throw new DomainError("FORBIDDEN", "Permission required: catalog.product.write", 403);
   await database.transaction(async (tx) => {
+    if (saleDatesChanged) await assertSaleDatesEditable(tx, id);
     let rowsAffected: number;
     try {
       const updateResult = await tx.update(products).set(product).where(and(
@@ -263,7 +288,8 @@ export async function updateProduct(database: Database, id: string, input: Produ
       throw new DomainError("STALE_VERSION", "Product changed", 409);
     }
 
-    const windowImpact = await synchronizeProductAvailabilityWindow(tx, id, product.availableFrom, product.availableThrough);
+    // Only a change of the sale dates may close or reopen days; any other edit leaves every harvest alone (#485).
+    const windowImpact = saleDatesChanged ? await synchronizeProductAvailabilityWindow(tx, id, product.availableFrom, product.availableThrough) : null;
     const now = new Date().toISOString();
 
     await tx.insert(auditEntries).values({

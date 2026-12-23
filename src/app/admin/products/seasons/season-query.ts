@@ -1,9 +1,12 @@
-import type { AdminProductSeason as SeasonItem } from "../types/season";
+import type { SeasonAssignment, SharedSeason } from "../../seasons/season-model";
 import {
   fetchAdminQuery,
   loadAdminQuery,
   type AdminQueryResult,
 } from "../../shared/admin-query-result";
+
+/** One harvest of a product with its season; `season` is null for an older harvest that is not mapped yet. */
+export type ProductHarvest = Omit<SeasonAssignment, "product"> & { nameFi: string; nameEn: string; season: SharedSeason | null };
 
 export type SeasonSummary = {
   availabilityDays: number;
@@ -15,7 +18,7 @@ export type SeasonSummary = {
   orderedVolumeMl: number | null;
 };
 
-export type SeasonListQueryResult = AdminQueryResult<SeasonItem[]>;
+export type SeasonListQueryResult = AdminQueryResult<ProductHarvest[]>;
 export type SeasonSummaryQueryResult = AdminQueryResult<SeasonSummary>;
 
 const summaryMetricKeys = [
@@ -26,8 +29,8 @@ const summaryMetricKeys = [
 ] as const;
 const orderMetricKeys = ["orderCount", "orderedVolumeMl"] as const;
 
-export function readSeasonListData(data: unknown): SeasonItem[] | null {
-  return Array.isArray(data) ? (data as SeasonItem[]) : null;
+export function readSeasonListData(data: unknown): ProductHarvest[] | null {
+  return Array.isArray(data) ? (data as ProductHarvest[]) : null;
 }
 
 export function readSeasonSummaryData(data: unknown): SeasonSummary | null {
@@ -75,7 +78,7 @@ export function loadSeasonList({
   productId: string;
   signal?: AbortSignal;
   isCurrentRequest: () => boolean;
-  onSuccess: (seasons: SeasonItem[]) => void;
+  onSuccess: (seasons: ProductHarvest[]) => void;
   onError: (message: string) => void;
 }) {
   return loadAdminQuery({

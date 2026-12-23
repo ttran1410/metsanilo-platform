@@ -3,9 +3,12 @@
 import { useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import type { ProductSales } from "@/domain/product-sales";
+import { saleDatesText } from "../../product-sales-display";
 import { AdminLoadingState, AdminNotice } from "../../../presentation";
 import { fetchAdminQuery, formatAdminQueryError, isAbortError } from "../../../shared/admin-query-result";
 
+type LoadedDetail = { product: Product; impact: ProductImpact; sales: ProductSales };
 type ProductImpact = { activeOrders: number; availabilityRows: number };
 
 /** Client-side load of the product; errors render before the loading state so a failed load never spins forever (#588). */
@@ -31,6 +34,7 @@ type Product = {
 export function ProductEditView({
   initial,
   impact,
+  sales,
   productId,
   loadInitialFromApi = false,
   canEditCopy = true,
@@ -41,12 +45,14 @@ export function ProductEditView({
   canEditProduct?: boolean;
   initial?: Product;
   impact?: ProductImpact;
+  sales?: ProductSales;
   productId?: string;
   loadInitialFromApi?: boolean;
 }) {
   const router = useRouter();
   const [product, setProduct] = useState(initial);
   const [productImpact, setProductImpact] = useState(impact);
+  const [productSales, setProductSales] = useState(sales);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
@@ -56,14 +62,14 @@ export function ProductEditView({
   useEffect(() => {
     if (!loadInitialFromApi || !productId) return;
     const controller = new AbortController();
-    fetchAdminQuery<{ product: Product; impact: ProductImpact }>({
+    fetchAdminQuery<LoadedDetail>({
       path: `/api/admin/products/${productId}`,
       scope: "product-edit-detail",
       fallbackMessage: loadFallbackMessage,
       signal: controller.signal,
       readData: (data) => {
-        const detail = data as { product?: Product; impact?: ProductImpact } | null;
-        return detail?.product && detail.impact ? { product: detail.product, impact: detail.impact } : null;
+        const detail = data as Partial<LoadedDetail> | null;
+        return detail?.product && detail.impact && detail.sales ? { product: detail.product, impact: detail.impact, sales: detail.sales } : null;
       },
     })
       .then((result) => {
@@ -71,6 +77,7 @@ export function ProductEditView({
         if (result.ok) {
           setProduct(result.data.product);
           setProductImpact(result.data.impact);
+          setProductSales(result.data.sales);
           setLoad({ state: "loaded" });
         } else if (result.status === 404) setLoad({ state: "not-found" });
         else setLoad({ state: "failed", message: formatAdminQueryError(result, loadFallbackMessage) });
@@ -82,7 +89,7 @@ export function ProductEditView({
     return () => controller.abort();
   }, [loadInitialFromApi, productId, reloadKey]);
 
-  if (!product || !productImpact) {
+  if (!product || !productImpact || !productSales) {
     if (load.state === "not-found" || load.state === "failed") {
       return (
         <AdminNotice tone="error" live>
@@ -100,6 +107,7 @@ export function ProductEditView({
     return <AdminLoadingState label="Loading product…" />;
   }
   const loadedProduct = product;
+  const saleDatesEditable = productSales.datesEditable;
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -118,8 +126,11 @@ export function ProductEditView({
       nameEn: copy("nameEn"),
       descriptionFi: copy("descriptionFi"),
       descriptionEn: copy("descriptionEn"),
-      availableFrom: own(values.get("availableFrom"), loadedProduct.availableFrom),
-      availableThrough: own(values.get("availableThrough"), loadedProduct.availableThrough),
+      // Left out while harvests set the dates, so the server keeps the stored ones.
+      ...(saleDatesEditable ? {
+        availableFrom: own(values.get("availableFrom"), loadedProduct.availableFrom),
+        availableThrough: own(values.get("availableThrough"), loadedProduct.availableThrough),
+      } : {}),
       active: own(values.get("active") === "on", loadedProduct.active),
       showOnHomepage: own(values.get("showOnHomepage") === "on", loadedProduct.showOnHomepage),
       showOnReserve: own(values.get("showOnReserve") === "on", loadedProduct.showOnReserve),
@@ -155,7 +166,7 @@ export function ProductEditView({
         </div>
         <p className="text-xs text-amber-800 leading-relaxed">
           This product is currently linked to <strong>{productImpact.activeOrders} active order(s)</strong> and{" "}
-          <strong>{productImpact.availabilityRows} planned harvest availability row(s)</strong>. Date window changes will be rejected if they exclude active orders or reserved capacity.
+          <strong>{productImpact.availabilityRows} planned harvest availability row(s)</strong>.{saleDatesEditable ? " Sale dates cannot leave out active orders or reserved capacity." : " Changes here do not touch its harvests."}
         </p>
       </div>
 
@@ -163,7 +174,7 @@ export function ProductEditView({
         <div>
           <p className="eyebrow">EDIT PRODUCT</p>
           <h1 className="text-xl font-bold tracking-tight text-ink">Edit {product.nameFi}</h1>
-          <p className="text-xs muted">Update core product codes, language descriptions, dates, and publishing channels.</p>
+          <p className="text-xs muted">Update product codes, descriptions and publishing channels.</p>
         </div>
 
         {/* 1. PRODUCT IDENTITY */}
@@ -194,18 +205,18 @@ export function ProductEditView({
 
         {/* 2. DATES & CHANNELS */}
         <section className="grid gap-4 border-t border-line pt-4">
-          <h2 className="text-xs font-bold uppercase tracking-wider text-muted">2. Availability Window &amp; Publishing</h2>
-          <div className="grid gap-3 md:grid-cols-2">
+          <h2 className="text-xs font-bold uppercase tracking-wider text-muted">2. {saleDatesEditable ? "Sale dates & publishing" : "Harvest dates & publishing"}</h2>
+          {saleDatesEditable ? <div className="grid gap-3 md:grid-cols-2">
             <label className="field">
-              <span>Available from</span>
+              <span>Sale dates from</span>
               <input name="availableFrom" type="date" defaultValue={product.availableFrom} required disabled={!canEditProduct} onClick={(e) => e.currentTarget.showPicker?.()} />
             </label>
 
             <label className="field">
-              <span>Available through</span>
+              <span>Sale dates through</span>
               <input name="availableThrough" type="date" defaultValue={product.availableThrough} required disabled={!canEditProduct} onClick={(e) => e.currentTarget.showPicker?.()} />
             </label>
-          </div>
+          </div> : <p className="text-sm">{saleDatesText(productSales)}. <Link className="underline" href={`/admin/products?product=${loadedProduct.id}&tab=channels`}>Change harvests</Link></p>}
 
           <div className="flex flex-wrap items-center gap-6 p-3 bg-surface-muted rounded-xl border border-line">
             <label className="flex items-center gap-2 text-sm font-medium cursor-pointer">

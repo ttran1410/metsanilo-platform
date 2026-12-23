@@ -11,6 +11,7 @@ export function ProductModule({
   canManagePackages,
   canManageMedia,
   canManageSeasons,
+  enforced,
   loadInitialFromApi = false,
 }: {
   initialProducts: ProductRow[];
@@ -20,6 +21,8 @@ export function ProductModule({
   canManagePackages: boolean;
   canManageMedia: boolean;
   canManageSeasons: boolean;
+  /** Whether seasons control sales (`SHARED_SEASONS_ENFORCED`). */
+  enforced: boolean;
   loadInitialFromApi?: boolean;
 }) {
   const capabilities: ProductWorkspaceCapabilities = {
@@ -30,5 +33,5 @@ export function ProductModule({
     canManageMedia,
     canManageSeasons,
   };
-  return <ProductsWorkspace initialProducts={initialProducts} {...capabilities} loadInitialFromApi={loadInitialFromApi} />;
+  return <ProductsWorkspace initialProducts={initialProducts} {...capabilities} enforced={enforced} loadInitialFromApi={loadInitialFromApi} />;
 }

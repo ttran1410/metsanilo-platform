@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import Image from "next/image";
 import type { packages, products } from "@/db/schema";
+import type { ProductSales, ProductSaleState } from "@/domain/product-sales";
 import {
   Archive,
   ArchiveRestore,
@@ -31,7 +32,8 @@ import { BilingualEditor } from "./bilingual-editor";
 import { MediaGalleryTab } from "./media/media-gallery-tab";
 import { PreviewDrawer } from "./preview-drawer";
 import { PricingLadder } from "./packages/pricing-ladder";
-import { SeasonTracker } from "./seasons/season-tracker";
+import { ProductHarvests } from "./seasons/product-harvests";
+import { SaleStateBadge, saleDatesText } from "./product-sales-display";
 import { ProductQueryToolbar, type ProductFilterOption } from "./product-query-toolbar";
 import { ProductWorkspaceProvider, useProductWorkspace } from "./product-workspace-provider";
 import { ProductWorkflowDialogs } from "./dialogs/product-workflow-dialogs";
@@ -45,6 +47,7 @@ import { parseProductsUrlState, serializeProductsUrlState } from "./url-state";
 export type ProductRow = {
   product: typeof products.$inferSelect;
   packages: Array<typeof packages.$inferSelect>;
+  sales: ProductSales;
   media?: Array<{
     id: string;
     attachmentId?: string;
@@ -57,11 +60,6 @@ export type ProductRow = {
 
 type ActiveTab = "general" | "packages" | "media" | "channels";
 
-function todayStr() {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-}
-
 function ProductWorkspaceContent({
   initialProducts,
   canEditCopy,
@@ -70,6 +68,7 @@ function ProductWorkspaceContent({
   canManagePackages,
   canManageMedia,
   canManageSeasons,
+  enforced,
   loadInitialFromApi = false,
 }: {
   initialProducts: ProductRow[];
@@ -79,6 +78,7 @@ function ProductWorkspaceContent({
   canManagePackages: boolean;
   canManageMedia: boolean;
   canManageSeasons: boolean;
+  enforced: boolean;
   loadInitialFromApi?: boolean;
 }) {
   const router = useRouter();
@@ -140,6 +140,8 @@ function ProductWorkspaceContent({
         signal: controller.signal,
         isCurrentRequest: () => !controller.signal.aborted,
         onSuccess: ({ products: nextProducts, total, statusCounts: nextCounts }) => {
+          // A restored or filtered page can lie past the end; show the last page instead of an empty list.
+          if (!nextProducts.length && total > 0 && currentPage > 1) return setCurrentPage(Math.min(currentPage - 1, Math.ceil(total / pageSize)));
           setProductsList(nextProducts);
           if (!selectedIdRef.current && nextProducts[0]) {
             selectedIdRef.current = nextProducts[0].product.id;
@@ -168,7 +170,7 @@ function ProductWorkspaceContent({
       });
     });
     return () => controller.abort();
-  }, [currentPage, filterStatus, loadInitialFromApi, pageSize, productsRefreshVersion, productsRequestKey, searchQuery, setSelectedId]);
+  }, [currentPage, filterStatus, loadInitialFromApi, pageSize, productsRefreshVersion, productsRequestKey, searchQuery, setCurrentPage, setSelectedId]);
 
   useEffect(() => {
     if (!selectedId || resolveSelectedProductRow(productsList, selectedId, selectedProductSnapshot)) return;
@@ -195,20 +197,10 @@ function ProductWorkspaceContent({
     if (next.toString() !== applicationParams.toString()) window.history.replaceState(window.history.state, "", `${window.location.pathname}?${next.toString()}`);
   }, [activeTab, currentPage, filterStatus, router, searchParams, searchQuery, selectedId, viewMode]);
 
-  const today = todayStr();
-
   const localMetrics = useMemo(() => {
-    const total = productsList.length;
-    const inSeason = productsList.filter((row) => {
-      const isPreSeason = today < row.product.availableFrom;
-      const isPostSeason = today > row.product.availableThrough;
-      return row.product.active && !isPreSeason && !isPostSeason;
-    }).length;
-    const upcoming = productsList.filter((row) => row.product.active && today < row.product.availableFrom).length;
-    const archived = productsList.filter((row) => !row.product.active || today > row.product.availableThrough).length;
-
-    return { total, inSeason, upcoming, archived };
-  }, [productsList, today]);
+    const countState = (state: ProductSaleState) => productsList.filter((row) => row.sales.state === state).length;
+    return { total: productsList.length, inSeason: countState("IN_SEASON"), paused: countState("PAUSED"), upcoming: countState("UPCOMING"), noHarvest: countState("NO_HARVEST"), archived: countState("ARCHIVED") };
+  }, [productsList]);
   const metrics = loadInitialFromApi ? statusCounts : localMetrics;
   const metricsStatus = loadInitialFromApi ? statusCountsState : "ready";
 
@@ -289,18 +281,11 @@ function ProductWorkspaceContent({
       const text = `${row.product.nameFi} ${row.product.nameEn} ${row.product.code} ${row.product.slug}`.toLowerCase();
       const matchesSearch = !searchQuery || text.includes(searchQuery.toLowerCase());
 
-      const isPreSeason = today < row.product.availableFrom;
-      const isPostSeason = today > row.product.availableThrough;
-      const isInSeason = row.product.active && !isPreSeason && !isPostSeason;
-
-      let matchesFilter = true;
-      if (filterStatus === "in_season") matchesFilter = isInSeason;
-      else if (filterStatus === "upcoming") matchesFilter = isPreSeason;
-      else if (filterStatus === "archived") matchesFilter = !row.product.active || isPostSeason;
+      const matchesFilter = filterStatus === "all" || row.sales.state === filterStatus.toUpperCase();
 
       return matchesSearch && matchesFilter;
     });
-  }, [filterStatus, loadInitialFromApi, productListState.products, productsList, productsLoadStatus, searchQuery, today]);
+  }, [filterStatus, loadInitialFromApi, productListState.products, productsList, productsLoadStatus, searchQuery]);
 
   const paginatedMasterList = useMemo(() => {
     const start = (currentPage - 1) * pageSize;
@@ -339,17 +324,23 @@ function ProductWorkspaceContent({
 
   const { saving, handleSaveChanges } = useProductEditorController({
     selectedRow,
-    values: { code, slug, nameFi, nameEn, descriptionFi: descFi, descriptionEn: descEn, availableFrom, availableThrough, active, showOnHomepage, showOnReserve },
+    values: { code, slug, nameFi, nameEn, descriptionFi: descFi, descriptionEn: descEn, ...(selectedRow?.sales.datesEditable ? { availableFrom, availableThrough } : {}), active, showOnHomepage, showOnReserve },
     applyProduct,
     setError,
     setMessage,
   });
 
-  // Handle Extend Season
-  function handleExtendSeason(newFrom: string, newThrough: string) {
-    setAvailableFrom(newFrom);
-    setAvailableThrough(newThrough);
-    setMessage("Season extended by 1 week. Click 'Save Changes' to apply.");
+  /** A harvest change can move the product to another group and, before the cutover, change its sale dates. */
+  async function handleHarvestsChanged(productId: string) {
+    setProductsRefreshVersion((version) => version + 1);
+    try {
+      const row = await refreshProduct(productId);
+      if (selectedIdRef.current !== productId) return;
+      setAvailableFrom(row.product.availableFrom);
+      setAvailableThrough(row.product.availableThrough);
+    } catch {
+      if (selectedIdRef.current === productId) setError("Could not refresh product details.");
+    }
   }
 
   const missingEn = !nameEn.trim() || !descEn.trim();
@@ -360,7 +351,9 @@ function ProductWorkspaceContent({
   const filterOptions: ProductFilterOption[] = [
     { key: "all", label: "All", count: metricsStatus === "ready" ? metrics?.total ?? null : null, tone: "neutral" },
     { key: "in_season", label: "In season", count: metricsStatus === "ready" ? metrics?.inSeason ?? null : null, tone: "success" },
+    { key: "paused", label: "Paused", count: metricsStatus === "ready" ? metrics?.paused ?? null : null, tone: "warning" },
     { key: "upcoming", label: "Upcoming", count: metricsStatus === "ready" ? metrics?.upcoming ?? null : null, tone: "warning" },
+    { key: "no_harvest", label: "No harvest planned", count: metricsStatus === "ready" ? metrics?.noHarvest ?? null : null, tone: "neutral" },
     { key: "archived", label: "Archived", count: metricsStatus === "ready" ? metrics?.archived ?? null : null, tone: "neutral" },
   ];
 
@@ -433,7 +426,7 @@ function ProductWorkspaceContent({
               <tr className="border-b border-line text-muted font-bold uppercase text-[10px] tracking-wider">
                 <th className="pb-3 pt-1 px-3">Product Variety</th>
                 <th className="pb-3 pt-1 px-3">Code / Slug</th>
-                <th className="pb-3 pt-1 px-3">Harvest Season Window</th>
+                <th className="pb-3 pt-1 px-3">Harvest dates</th>
                 <th className="pb-3 pt-1 px-3">Active Packages</th>
                 <th className="pb-3 pt-1 px-3">Storefront Channels</th>
                 <th className="pb-3 pt-1 px-3">Status</th>
@@ -458,9 +451,6 @@ function ProductWorkspaceContent({
               )}
               {paginatedMasterList.map((row) => {
                 const primaryImg = row.media?.find((m) => m.isPrimary) ?? row.media?.[0];
-                const isPreSeason = today < row.product.availableFrom;
-                const isPostSeason = today > row.product.availableThrough;
-                const isInSeason = row.product.active && !isPreSeason && !isPostSeason;
                 const activePkgs = row.packages.filter((pkg) => pkg.active);
 
                 return (
@@ -486,8 +476,8 @@ function ProductWorkspaceContent({
                       </span>
                       <span className="block text-[10px] muted truncate mt-0.5">/{row.product.slug}</span>
                     </td>
-                    <td className="py-3 px-3 font-mono text-[11px] muted">
-                      {row.product.availableFrom} → {row.product.availableThrough}
+                    <td className="py-3 px-3 text-[11px] muted">
+                      {saleDatesText(row.sales)}
                     </td>
                     <td className="py-3 px-3">
                       <div className="flex flex-wrap items-center gap-1">
@@ -514,18 +504,7 @@ function ProductWorkspaceContent({
                       </div>
                     </td>
                     <td className="py-3 px-3">
-                      <span
-                        className={`text-[10px] font-bold px-2.5 py-0.5 rounded-full border ${
-                          isInSeason
-                            ? "bg-emerald-100 text-emerald-900 border-emerald-300"
-                            : isPreSeason
-                            ? "bg-amber-100 text-amber-900 border-amber-300"
-                            : "bg-surface-muted text-ink/70 border-line"
-                        }`}
-                      >
-                        <span className={`admin-status-dot ${isInSeason ? "is-success" : isPreSeason ? "is-warning" : "is-neutral"}`} aria-hidden="true" />
-                        {isInSeason ? "In season" : isPreSeason ? "Upcoming" : "Archived"}
-                      </span>
+                      <SaleStateBadge state={row.sales.state} />
                     </td>
                     <td className="py-3 px-3 text-right">
                       <AdminRowActionMenu
@@ -642,9 +621,6 @@ function ProductWorkspaceContent({
               {sidebarDisplayedProducts.map((row) => {
                 const isSelected = row.product.id === selectedId;
                 const primaryImg = row.media?.find((m) => m.isPrimary) ?? row.media?.[0];
-                const isPreSeason = today < row.product.availableFrom;
-                const isPostSeason = today > row.product.availableThrough;
-                const isInSeason = row.product.active && !isPreSeason && !isPostSeason;
                 const activePkgs = row.packages.filter((pkg) => pkg.active);
 
                 return (
@@ -677,16 +653,7 @@ function ProductWorkspaceContent({
                         <span className="admin-product-code">{row.product.code}</span>
 
                         <div className="flex items-center gap-2 mt-1">
-                          <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded-full border ${
-                            isInSeason
-                              ? "bg-emerald-50 text-emerald-800 border-emerald-200"
-                              : isPreSeason
-                              ? "bg-amber-50 text-amber-900 border-amber-200"
-                              : "bg-surface-muted text-muted border-line"
-                          }`}>
-                            <span className={`admin-status-dot ${isInSeason ? "is-success" : isPreSeason ? "is-warning" : "is-neutral"}`} aria-hidden="true" />
-                            {isInSeason ? "In season" : isPreSeason ? "Upcoming" : "Ended"}
-                          </span>
+                          <SaleStateBadge state={row.sales.state} />
 
                           <span className="text-[10px] muted font-medium">
                             {activePkgs.length} pkg{activePkgs.length === 1 ? "" : "s"}
@@ -868,15 +835,13 @@ function ProductWorkspaceContent({
               {/* TAB 4: SEASON & CHANNELS (SEO & DATA SAFETY) */}
               {activeTab === "channels" && (
                 <div className="flex flex-col gap-4">
-                  {/* HARVEST SEASON TIMELINE & FULFILLED LITRE GOAL */}
-                  <SeasonTracker
+                  {/* HARVESTS */}
+                  <ProductHarvests
                     key={selectedRow.product.id}
                     productId={selectedRow.product.id}
-                    availableFrom={availableFrom}
-                    availableThrough={availableThrough}
-                    active={active}
                     canManage={canManageSeasons}
-                    onUpdateDates={canManageSeasons ? handleExtendSeason : undefined}
+                    enforced={enforced}
+                    onChanged={() => void handleHarvestsChanged(selectedRow.product.id)}
                   />
 
                   <div className="card p-4 md:p-5 grid gap-5">
@@ -941,29 +906,37 @@ function ProductWorkspaceContent({
                         />
                       </label>
 
-                      <label className="field">
-                        <span>Available From</span>
-                        <input
-                          type="date"
-                          value={availableFrom}
-                          onChange={(e) => setAvailableFrom(e.target.value)}
-                          onClick={(e) => e.currentTarget.showPicker?.()}
-                          required
-                          disabled={!canEditProducts}
-                        />
-                      </label>
+                      {selectedRow.sales.datesEditable ? <>
+                        <label className="field">
+                          <span>Sale dates from</span>
+                          <input
+                            type="date"
+                            value={availableFrom}
+                            onChange={(e) => setAvailableFrom(e.target.value)}
+                            onClick={(e) => e.currentTarget.showPicker?.()}
+                            required
+                            disabled={!canEditProducts}
+                          />
+                        </label>
 
-                      <label className="field">
-                        <span>Available Through</span>
-                        <input
-                          type="date"
-                          value={availableThrough}
-                          onChange={(e) => setAvailableThrough(e.target.value)}
-                          onClick={(e) => e.currentTarget.showPicker?.()}
-                          required
-                          disabled={!canEditProducts}
-                        />
-                      </label>
+                        <label className="field">
+                          <span>Sale dates through</span>
+                          <input
+                            type="date"
+                            value={availableThrough}
+                            onChange={(e) => setAvailableThrough(e.target.value)}
+                            onClick={(e) => e.currentTarget.showPicker?.()}
+                            required
+                            disabled={!canEditProducts}
+                          />
+                        </label>
+                      </> : (
+                        <div className="md:col-span-2 text-sm">
+                          <strong className="block">Harvest dates</strong>
+                          <span>{saleDatesText(selectedRow.sales)}</span>
+                          <span className="muted block">Set by the harvests above.</span>
+                        </div>
+                      )}
                     </div>
 
                     <div className="flex flex-wrap items-center gap-6 p-3.5 bg-surface-muted rounded-xl border border-line">
@@ -1028,9 +1001,10 @@ export function ProductsWorkspace(props: {
   canManagePackages: boolean;
   canManageMedia: boolean;
   canManageSeasons: boolean;
+  enforced: boolean;
   loadInitialFromApi?: boolean;
 }) {
   const searchParams = useSearchParams();
   const urlState = parseProductsUrlState(searchParams, props.initialProducts[0]?.product.id ?? "");
-  return <ProductWorkspaceProvider initialSelectedId={urlState.selectedId} initialSearchQuery={urlState.searchQuery} initialFilterStatus={urlState.filterStatus} initialActiveTab={urlState.activeTab} initialViewMode={urlState.viewMode}><ProductWorkspaceContent {...props} /></ProductWorkspaceProvider>;
+  return <ProductWorkspaceProvider initialSelectedId={urlState.selectedId} initialSearchQuery={urlState.searchQuery} initialFilterStatus={urlState.filterStatus} initialActiveTab={urlState.activeTab} initialViewMode={urlState.viewMode} initialPage={urlState.page}><ProductWorkspaceContent {...props} /></ProductWorkspaceProvider>;
 }

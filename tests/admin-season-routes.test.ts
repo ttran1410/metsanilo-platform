@@ -164,10 +164,10 @@ describe("season and member commands", () => {
     expect(status).toBe(201);
     expect(summer).toMatchObject({ sharedSeasonId: summer.id, status: "ACTIVE", version: 1 });
     expect(window).toMatchObject({ assignmentId: window.id, sharedSeasonId: summer.id, productId: "blueberry", status: "UPCOMING" });
-    expect(fromProduct.body.data).toEqual([expect.objectContaining({ assignmentId: window.id, sharedSeasonId: summer.id })]);
+    expect(fromProduct.body.data).toEqual([expect.objectContaining({ assignmentId: window.id, sharedSeasonId: summer.id, effectiveStatus: "UPCOMING", season: expect.objectContaining({ id: summer.id, nameEn: "Summer 2027" }), usage: { hasUnfinishedOrders: true, hasOrders: true, hasCapacity: false } })]);
     expect(detail.body.data.assignments[0].orderMetrics).toEqual({ orderCount: 1, orderedVolumeMl: 2000 });
 
-    const productUpdate = await json(await updateProductSeason(call(adminCookie, `http://localhost/api/admin/products/blueberry/seasons/${window.id}`, "PATCH", { notes: "Edited", expectedVersion: 1 }), params({ id: "blueberry", seasonId: window.id })));
+    const productUpdate = await json(await updateProductSeason(call(adminCookie, `http://localhost/api/admin/products/blueberry/seasons/${window.id}`, "PATCH", { action: "update", notes: "Edited", expectedVersion: 1 }), params({ id: "blueberry", seasonId: window.id })));
     const productSummary = await json(await getProductSeason(call(adminCookie, `http://localhost/api/admin/products/blueberry/seasons/${window.id}`), params({ id: "blueberry", seasonId: window.id })));
     expect(productUpdate.body.data).toMatchObject({ assignmentId: window.id, sharedSeasonId: summer.id, notes: "Edited", version: 2 });
     expect(productSummary.body.data).toMatchObject({ orderCount: 1, orderedVolumeMl: 2000, season: { assignmentId: window.id, sharedSeasonId: summer.id } });
@@ -336,10 +336,10 @@ describe("season clone", () => {
   });
 });
 
-describe("product season adapter at cutover", () => {
-  it("requires a season for new harvest dates once shared seasons are enforced", async () => {
+describe("product season adapter", () => {
+  it.each(["false", "true"])("adds harvests only to an existing season (enforced: %s)", async (enforced) => {
     const { body: { data: summer } } = await createSummer();
-    process.env.SHARED_SEASONS_ENFORCED = "true";
+    process.env.SHARED_SEASONS_ENFORCED = enforced;
     resetEnvForTests();
     const url = "http://localhost/api/admin/products/raspberry/seasons";
     const input = { nameFi: "Kesä", nameEn: "Summer", startDate: "2027-07-01", endDate: "2027-07-31" };
@@ -349,6 +349,6 @@ describe("product season adapter at cutover", () => {
 
     expect(withoutParent).toMatchObject({ status: 422, body: { code: "SEASON_REQUIRED" } });
     expect(withParent).toMatchObject({ status: 201, body: { data: { sharedSeasonId: summer.id, assignmentId: expect.any(String) } } });
-    expect(await database.query.products.findFirst({ where: eq(products.id, "raspberry") })).toMatchObject({ availableFrom: "2027-06-01" });
+    expect(await database.query.products.findFirst({ where: eq(products.id, "raspberry") })).toMatchObject({ availableFrom: enforced === "true" ? "2027-06-01" : "2027-07-01" });
   });
 });

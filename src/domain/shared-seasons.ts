@@ -252,6 +252,10 @@ async function loadAssignmentUsage(database: Database, assignmentIds: string[]) 
   };
 }
 
+function assignmentUsage(usage: Awaited<ReturnType<typeof loadAssignmentUsage>>, assignmentId: string) {
+  return { hasUnfinishedOrders: usage.unfinished.has(assignmentId), hasOrders: usage.ordered.has(assignmentId), hasCapacity: usage.planned.has(assignmentId) };
+}
+
 /**
  * One season with its products' harvest windows, each with its effective status and, for callers who may act on
  * it (`includeUsage`), what blocks closing or deleting it. Order metrics are included only when the caller may read orders; they count non-cancelled
@@ -285,14 +289,26 @@ export async function getSharedSeason(database: Database, seasonId: string, opti
       ...toHarvestAssignment(row),
       product: productById.get(row.productId) ?? null,
       effectiveStatus: effectiveAssignmentStatus(row, season),
-      usage: usage && {
-        hasUnfinishedOrders: usage.unfinished.has(row.id),
-        hasOrders: usage.ordered.has(row.id),
-        hasCapacity: usage.planned.has(row.id),
-      },
+      usage: usage && assignmentUsage(usage, row.id),
       orderMetrics: metrics ? metrics.get(row.id) ?? { orderCount: 0, orderedVolumeMl: 0 } : null,
     })),
   };
+}
+
+/** One product's harvest windows, newest first, each with its season (null when unmapped), effective status and `usage`. */
+export async function listProductHarvests(database: Database, productId: string, options: { includeUsage: boolean }) {
+  const { SHOP_ID } = env();
+  const rows = await database.select({ harvest: harvestSeasons, season: seasons }).from(harvestSeasons)
+    .leftJoin(seasons, and(eq(seasons.id, harvestSeasons.sharedSeasonId), eq(seasons.shopId, harvestSeasons.shopId)))
+    .where(and(eq(harvestSeasons.shopId, SHOP_ID), eq(harvestSeasons.productId, productId)))
+    .orderBy(desc(harvestSeasons.startDate), asc(harvestSeasons.id));
+  const usage = options.includeUsage ? await loadAssignmentUsage(database, rows.map((row) => row.harvest.id)) : null;
+  return rows.map(({ harvest, season }) => ({
+    ...toHarvestAssignment(harvest),
+    season: season && toSharedSeason(season),
+    effectiveStatus: effectiveAssignmentStatus(harvest, season ?? undefined),
+    usage: usage && assignmentUsage(usage, harvest.id),
+  }));
 }
 
 /** The harvest window a product has in a season, for /seasons/{id}/products/{productId} commands. */

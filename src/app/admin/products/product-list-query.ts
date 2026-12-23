@@ -8,7 +8,9 @@ import {
 export type ProductStatusCounts = {
   total: number;
   inSeason: number;
+  paused: number;
   upcoming: number;
+  noHarvest: number;
   archived: number;
 };
 
@@ -23,7 +25,7 @@ export type ProductListQueryResult = AdminQueryResult<ProductListData>;
 export function isProductStatusCounts(value: unknown): value is ProductStatusCounts {
   if (!value || typeof value !== "object") return false;
   const counts = value as Record<string, unknown>;
-  return ["total", "inSeason", "upcoming", "archived"].every(
+  return ["total", "inSeason", "paused", "upcoming", "noHarvest", "archived"].every(
     (key) => Number.isInteger(counts[key]) && Number(counts[key]) >= 0,
   );
 }
