@@ -717,7 +717,7 @@ describe("Product Catalog Reordering & Archiving", () => {
     expect(await reload("contracted-date")).toMatchObject({ acceptsOrders: true, manualSoldOut: false, manualSoldOutReason: null, closedByProductWindow: false, version: 3 });
     const audits = await database.select().from(auditEntries).where(eq(auditEntries.entityId, created.product.id));
     expect(audits.map((entry) => entry.action)).toEqual(["product.created", "product.updated", "product.updated", "product.updated"]);
-    expect(audits.slice(1).map((entry) => JSON.parse(entry.detailsJson).impact.systemClosedDatesReopened)).toEqual([0, 0, 1]);
+    expect(audits.slice(1).map((entry) => JSON.parse(entry.detailsJson).impact?.systemClosedDatesReopened ?? null)).toEqual([null, 0, 1]);
   });
 
   it("keeps the product-window marker through capacity and cutoff edits and clears it on explicit staff sold-out changes", async () => {
@@ -774,14 +774,14 @@ describe("Product Catalog Reordering & Archiving", () => {
     const query = { q: "", page: 1, pageSize: 10, offset: 0 };
     const inSeason = await searchManagerProducts(database, query, { status: "in_season" });
     const upcoming = await searchManagerProducts(database, query, { status: "upcoming" });
-    const archived = await searchManagerProducts(database, query, { status: "archived" });
+    const ended = await searchManagerProducts(database, query, { status: "no_harvest" });
     const search = await searchManagerProducts(database, { ...query, q: "Upcoming" });
     expect(inSeason.items).toHaveLength(1);
     expect(upcoming.items).toHaveLength(1);
-    expect(archived.items).toHaveLength(1);
+    expect(ended.items.map((item) => item.product.code)).toEqual(["ARCHIVED"]);
     expect(search.items[0]?.product.code).toBe("UPCOMING");
     expect(upcoming.totalPages).toBe(1);
-    expect(inSeason.statusCounts).toEqual({ total: 3, inSeason: 1, upcoming: 1, archived: 1 });
+    expect(inSeason.statusCounts).toEqual({ total: 3, inSeason: 1, paused: 0, upcoming: 1, noHarvest: 1, archived: 0 });
     expect(search.statusCounts).toEqual(inSeason.statusCounts);
   });
 
@@ -831,7 +831,7 @@ describe("Product Catalog Reordering & Archiving", () => {
     const otherShopResult = await searchManagerProducts(database, { q: "", page: 1, pageSize: 10, offset: 0 }, undefined, "shop-other");
     expect(result.items).toHaveLength(0);
     expect(result.total).toBe(0);
-    expect(result.statusCounts).toEqual({ total: 4, inSeason: 1, upcoming: 1, archived: 2 });
+    expect(result.statusCounts).toEqual({ total: 4, inSeason: 1, paused: 0, upcoming: 1, noHarvest: 1, archived: 1 });
     expect(otherShopResult.total).toBe(1);
     expect(otherShopResult.items[0]?.product.id).toBe("other-shop-product");
   });
@@ -1273,7 +1273,8 @@ describe("Product Catalog Reordering & Archiving", () => {
 
     const before = await getProductReadiness(database, product.product.id);
     expect(before.ready).toBe(false);
-    expect(before.blockers).toContain("harvestSeason");
+    // Before the cutover the product sells on its own sale dates, so a missing harvest does not block it (#485).
+    expect(before.blockers).toEqual(["availability"]);
     expect(before.pricing.seasonAware).toBe(false);
 
     const seasonId = "readiness-season";

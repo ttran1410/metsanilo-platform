@@ -6,7 +6,8 @@ import { env } from "@/lib/env";
 import { assertAdminActionContext, type AdminActionContext } from "./admin-action-context";
 import type { AdminListQuery } from "@/lib/admin-list-query";
 import { createPackage as createPackageDomain, createProduct as createProductDomain, deletePackage as deletePackageDomain, deleteProduct as deleteProductDomain, getProductReadiness, listManagerProducts, moveProduct as moveProductDomain, reorderPackages as reorderPackagesDomain, setDefaultPackage as setDefaultPackageDomain, setProductActive, updatePackage as updatePackageDomain, updateProduct as updateProductDomain, reorderProducts as reorderProductsDomain, type ProductInput } from "./products";
-import { searchManagerProducts } from "./admin-search";
+import { searchManagerProducts, type ProductStatusFilter } from "./admin-search";
+import { shopToday } from "./product-sales";
 type PackageInput = Parameters<typeof createPackageDomain>[2];
 
 function actorName(context: AdminActionContext) {
@@ -29,7 +30,8 @@ export async function getAdminProductDetail(database: Database, context: AdminAc
 export async function getAdminProductDetailWithAvailability(database: Database, context: AdminActionContext, productId: string) {
   const detail = await getAdminProductDetail(database, context, productId);
   if (!detail) return null;
-  const rows = await database.select().from(availability).where(and(eq(availability.productId, productId), eq(availability.shopId, context.shop.id), gte(availability.businessDate, detail.product.availableFrom)));
+  const from = env().SHARED_SEASONS_ENFORCED ? await shopToday(database, context.shop.id) : detail.product.availableFrom;
+  const rows = await database.select().from(availability).where(and(eq(availability.productId, productId), eq(availability.shopId, context.shop.id), gte(availability.businessDate, from)));
   return { ...detail, availabilityRows: rows };
 }
 
@@ -38,7 +40,7 @@ export function listAdminProducts(database: Database, context: AdminActionContex
   return listManagerProducts(database, undefined, context.shop.id);
 }
 
-export async function getAdminProducts(database: Database, context: AdminActionContext, query: AdminListQuery, status?: "in_season" | "upcoming" | "archived") {
+export async function getAdminProducts(database: Database, context: AdminActionContext, query: AdminListQuery, status?: ProductStatusFilter) {
   assertAdminActionContext(context);
   return searchManagerProducts(database, query, { status }, context.shop.id);
 }

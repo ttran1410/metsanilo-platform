@@ -1,16 +1,22 @@
-export type ProductFilterStatus = "all" | "in_season" | "upcoming" | "archived";
+import type { ProductStatusFilter } from "@/domain/admin-search";
+
+export type ProductFilterStatus = "all" | ProductStatusFilter;
+const filterStatuses: readonly string[] = ["in_season", "paused", "upcoming", "no_harvest", "archived"] satisfies ProductStatusFilter[];
 export type ProductTab = "general" | "packages" | "media" | "channels";
 export type ProductView = "split" | "table";
 
 export function parseProductsUrlState(params: URLSearchParams, fallbackSelectedId = "") {
   const status = params.get("status");
   const tab = params.get("tab");
+  const page = Number(params.get("page"));
   return {
     selectedId: params.get("product") ?? fallbackSelectedId,
     searchQuery: params.get("q") ?? "",
-    filterStatus: status === "in_season" || status === "upcoming" || status === "archived" ? status as ProductFilterStatus : "all" as ProductFilterStatus,
+    filterStatus: status && filterStatuses.includes(status) ? status as ProductFilterStatus : "all" as ProductFilterStatus,
     activeTab: tab === "packages" || tab === "media" || tab === "channels" ? tab as ProductTab : "general" as ProductTab,
     viewMode: params.get("view") === "table" ? "table" as ProductView : "split" as ProductView,
+    // Only the table can change page, so the list view always starts at the first one.
+    page: params.get("view") === "table" && Number.isSafeInteger(page) && page > 0 ? page : 1,
   };
 }
 

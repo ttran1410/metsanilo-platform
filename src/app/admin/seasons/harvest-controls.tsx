@@ -1,0 +1,51 @@
+"use client";
+
+import type { ReactNode } from "react";
+import { AdminConfirmDialog, AdminNotice, AdminStatusBadge } from "../presentation";
+import type { AssignmentValues } from "./season-forms";
+import { removalBlockers, SALE_DATES_WARNING, SEASON_STATUS_LABELS, type SeasonAssignment, type SeasonStatus } from "./season-model";
+
+// One harvest looks and closes the same from its season and from its product.
+
+type Harvest = Omit<SeasonAssignment, "product">;
+
+export function HarvestStatuses({ harvest }: { harvest: Harvest }) {
+  return <dl className="flex flex-wrap gap-4 text-sm">
+    <div><dt className="muted">Own status</dt><dd><AdminStatusBadge status={harvest.archivedAt ? "ARCHIVED" : harvest.status} label={harvest.archivedAt ? "Archived" : SEASON_STATUS_LABELS[harvest.status]} /></dd></div>
+    <div><dt className="muted">With season</dt><dd><AdminStatusBadge status={harvest.effectiveStatus} label={SEASON_STATUS_LABELS[harvest.effectiveStatus]} /></dd></div>
+  </dl>;
+}
+
+/** Pausing and resuming; null for a completed harvest, which is reopened through its form. */
+export function harvestToggle(status: SeasonStatus): { label: string; next: SeasonStatus } | null {
+  if (status === "COMPLETED") return null;
+  if (status === "ACTIVE") return { label: "Pause harvest", next: "PAUSED" };
+  return { label: status === "PAUSED" ? "Resume harvest" : "Activate harvest", next: "ACTIVE" };
+}
+
+export function toAssignmentValues(harvest: Harvest): AssignmentValues {
+  return { startDate: harvest.startDate, endDate: harvest.endDate, status: harvest.status, targetLitres: harvest.targetVolumeMl === null ? "" : String(harvest.targetVolumeMl / 1000), notes: harvest.notes ?? "" };
+}
+
+/** Archive and remove confirmations; they offer no confirm button while orders or capacity stand in the way. */
+export function HarvestCloseDialogs({ action, harvest, archiveTitle, remove, enforced, onCancel, onConfirm }: {
+  action: "archive" | "remove" | null;
+  harvest: Harvest | null;
+  archiveTitle: string;
+  remove: { title: string; description: string; label: string };
+  enforced: boolean;
+  onCancel: () => void;
+  onConfirm: (action: "archive" | "remove") => Promise<void>;
+}) {
+  const removalReasons = harvest ? removalBlockers(harvest) : [];
+  const archiveBlocked = Boolean(harvest?.usage?.hasUnfinishedOrders);
+  const warning = (children: ReactNode) => <div className="mt-4"><AdminNotice tone="warning">{children}</AdminNotice></div>;
+  return <>
+    <AdminConfirmDialog open={action === "archive"} eyebrow="Harvest" title={archiveTitle} description={`Archiving keeps its dates, orders and capacity for history. It cannot be edited again.${enforced ? " It takes no new orders." : ""}`} confirmLabel="Archive harvest" destructive blocked={archiveBlocked} onCancel={onCancel} onConfirm={() => onConfirm("archive")}>
+      {archiveBlocked && warning("Finish or cancel its open orders first.")}
+    </AdminConfirmDialog>
+    <AdminConfirmDialog open={action === "remove"} eyebrow="Harvest" title={remove.title} description={`${remove.description}${enforced ? "" : ` ${SALE_DATES_WARNING}`}`} confirmLabel={remove.label} destructive blocked={removalReasons.length > 0} onCancel={onCancel} onConfirm={() => onConfirm("remove")}>
+      {removalReasons.length > 0 && warning(`It has ${removalReasons.join(" and ")}, so it cannot be deleted. Archive the harvest instead to keep its history.`)}
+    </AdminConfirmDialog>
+  </>;
+}

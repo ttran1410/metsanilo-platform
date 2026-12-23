@@ -1,9 +1,10 @@
 "use client";
 
+import type { ProductFilterStatus } from "./url-state";
 import { AdminSearchField } from "../ui/admin-search-field";
 
 export type ProductFilterOption = {
-  key: "all" | "in_season" | "upcoming" | "archived";
+  key: ProductFilterStatus;
   label: string;
   count: number | null;
   tone: string;
@@ -38,6 +39,7 @@ export function ProductQueryToolbar({
           <button
             key={option.key}
             type="button"
+            aria-pressed={filterStatus === option.key}
             className={`px-2.5 py-1 rounded-md font-semibold whitespace-nowrap transition-colors ${
               filterStatus === option.key ? "bg-primary text-on-primary" : "bg-surface-muted text-ink/70 hover:bg-surface-muted/80"
             }`}

@@ -12,11 +12,24 @@ import type { AdminProductMedia } from "../types/media";
 import { adminLoadErrorMessage, adminRequest, readAdminResponse } from "@/app/admin/shared/admin-response";
 
 import type { packages, products } from "@/db/schema";
+import type { ProductSales } from "@/domain/product-sales";
+import { SaleStateBadge, saleDatesText } from "../product-sales-display";
 
 type Product = {
   product: typeof products.$inferSelect;
   packages: Array<typeof packages.$inferSelect>;
   media: Array<AdminProductMedia & { attachmentId: string }>;
+  sales: ProductSales;
+  readiness?: { ready: boolean; blockers: string[] };
+};
+
+const READINESS_LABELS: Record<string, string> = {
+  active: "Product is archived",
+  bilingualName: "Finnish or English name is missing",
+  activePackage: "No active package",
+  defaultPackage: "No default package",
+  harvestSeason: "No harvest or sale dates it can sell on",
+  availability: "No planned capacity",
 };
 
 
@@ -262,12 +275,16 @@ export function ProductDetailView({
 
         {/* Fact Chips Bar */}
         <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-xs">
-          <span>📅 Available Window: <strong className="text-ink font-medium">{product.product.availableFrom} – {product.product.availableThrough}</strong></span>
+          <span>Harvest dates: <strong className="text-ink font-medium">{saleDatesText(product.sales)}</strong></span>
+          <SaleStateBadge state={product.sales.state} />
+          <Link className="underline" href={`/admin/products?product=${product.product.id}&tab=channels`}>Harvests</Link>
           <span>🌐 Storefront Visibility: <strong className={product.product.showOnHomepage ? "text-emerald-700 font-semibold" : "muted"}>{product.product.showOnHomepage ? "Visible" : "Hidden"}</strong></span>
           <span>📝 Reserve Portal: <strong className={product.product.showOnReserve ? "text-purple-700 font-semibold" : "muted"}>{product.product.showOnReserve ? "Visible" : "Hidden"}</strong></span>
           <span>📦 Packages: <strong className="text-ink font-semibold">{product.packages.filter((p) => p.active).length} active</strong></span>
         </div>
       </header>
+
+      {product.readiness && !product.readiness.ready && <AdminNotice tone="warning"><strong>Not ready to sell</strong><ul className="mt-1 list-disc pl-5">{product.readiness.blockers.map((blocker) => <li key={blocker}>{READINESS_LABELS[blocker] ?? blocker}</li>)}</ul></AdminNotice>}
 
       {/* 2-COLUMN DASHBOARD GRID */}
       <div className="grid gap-4 md:grid-cols-3">
@@ -573,7 +590,7 @@ export function ProductDetailView({
 
             {canReadAvailability && <Link
               className="btn btn-secondary text-xs py-2 text-center justify-center font-semibold mt-1"
-              href={`/admin/availability?product=${product.product.id}`}
+              href={`/admin/availability?productId=${product.product.id}`}
             >
               Manage Harvest Dates 📅 ↗
             </Link>}
@@ -622,6 +639,7 @@ export function ProductDetailView({
             product: product.product,
             packages: product.packages,
             media: product.media,
+            sales: product.sales,
           }}
           onClose={() => setShowPreviewModal(false)}
         />

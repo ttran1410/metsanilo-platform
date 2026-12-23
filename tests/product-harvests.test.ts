@@ -1,0 +1,168 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { migrate } from "drizzle-orm/libsql/migrator";
+import { asc, eq } from "drizzle-orm";
+import { createDatabaseConnection, type Database } from "@/db/client";
+import { availability, harvestSeasons, packages, products, seasons, shops } from "@/db/schema";
+import { searchManagerProducts } from "@/domain/admin-search";
+import { createProduct, getProductReadiness, listManagerProducts, updateProduct } from "@/domain/products";
+import { resetEnvForTests } from "@/lib/env";
+
+// #485: product groups, sale dates and edits when a product has several harvests.
+const directory = mkdtempSync(join(tmpdir(), "metsanilo-product-harvests-"));
+const now = "2027-01-01T00:00:00.000Z";
+let database: Database;
+let closeDatabase = () => {};
+let testNumber = 0;
+
+const product = (id: string, sortOrder: number, values: Partial<typeof products.$inferInsert> = {}) => ({ id, shopId: "shop-main", code: id.toUpperCase(), slug: id, nameFi: id, nameEn: id, descriptionFi: "", descriptionEn: "", availableFrom: "2027-07-01", availableThrough: "2027-07-31", active: true, showOnHomepage: true, showOnReserve: true, sortOrder, ...values });
+const harvest = (id: string, productId: string, startDate: string, endDate: string, values: Partial<typeof harvestSeasons.$inferInsert> = {}) => ({ id, shopId: "shop-main", productId, sharedSeasonId: "year", nameFi: id, nameEn: id, startDate, endDate, status: "ACTIVE" as const, createdAt: now, updatedAt: now, ...values });
+const season = (id: string, values: Partial<typeof seasons.$inferInsert> = {}) => ({ id, shopId: "shop-main", nameFi: id, nameEn: id, startDate: "2027-06-01", endDate: "2027-10-31", status: "ACTIVE" as const, createdAt: now, updatedAt: now, ...values });
+const day = (id: string, productId: string, seasonId: string, businessDate: string, reservedMl = 0) => ({ id, shopId: "shop-main", productId, seasonId, businessDate, capacityMl: 20_000, reservedMl, updatedAt: now });
+
+function enforce(value: boolean) {
+  process.env.SHARED_SEASONS_ENFORCED = String(value);
+  resetEnvForTests();
+}
+function setToday(date: string) {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date(`${date}T09:00:00.000Z`));
+}
+
+beforeEach(async () => {
+  testNumber += 1;
+  const url = `file:${join(directory, `test-${testNumber}.db`)}`;
+  process.env.TURSO_DATABASE_URL = url;
+  process.env.SHOP_ID = "shop-main";
+  enforce(true);
+  const connection = createDatabaseConnection(url);
+  database = connection.database;
+  closeDatabase = connection.close;
+  await migrate(database, { migrationsFolder: join(process.cwd(), "drizzle") });
+  await database.insert(shops).values({ id: "shop-main", slug: "main", nameFi: "Kauppa", nameEn: "Shop", timezone: "Europe/Helsinki", pickupNameFi: "Nouto", pickupNameEn: "Pickup", pickupAddress: "Tie 1", pickupInstructionsFi: "", pickupInstructionsEn: "" });
+  await database.insert(seasons).values([season("year"), season("autumn"), season("pending", { status: "UPCOMING" }), season("paused", { status: "PAUSED" }), season("done", { status: "COMPLETED" })]);
+  await database.insert(products).values([
+    product("two-harvests", 1), product("own-pause", 2), product("parent-pause", 3), product("pending", 4), product("unassigned", 5),
+    product("unmapped", 6), product("season-done", 7), product("inactive", 8, { active: false }),
+  ]);
+  await database.insert(harvestSeasons).values([
+    harvest("july", "two-harvests", "2027-07-01", "2027-07-31"),
+    harvest("september", "two-harvests", "2027-09-01", "2027-09-30", { sharedSeasonId: "autumn" }),
+    harvest("own-pause-h", "own-pause", "2027-07-01", "2027-07-31", { status: "PAUSED" }),
+    harvest("parent-pause-h", "parent-pause", "2027-07-01", "2027-07-31", { sharedSeasonId: "paused" }),
+    harvest("pending-h", "pending", "2027-07-01", "2027-07-31", { sharedSeasonId: "pending" }),
+    harvest("unmapped-h", "unmapped", "2027-07-01", "2027-07-31", { sharedSeasonId: null }),
+    harvest("done-h", "season-done", "2027-07-01", "2027-07-31", { sharedSeasonId: "done" }),
+    harvest("inactive-h", "inactive", "2027-07-01", "2027-07-31"),
+  ]);
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+  closeDatabase();
+});
+afterAll(() => {
+  delete process.env.SHARED_SEASONS_ENFORCED;
+  resetEnvForTests();
+  rmSync(directory, { recursive: true, force: true });
+});
+
+const states = async () => Object.fromEntries((await listManagerProducts(database)).map((row) => [row.product.id, row.sales.state]));
+
+describe("product groups", () => {
+  it("puts every product in one group from its current or next harvest and its season", async () => {
+    setToday("2027-07-15");
+    expect(await states()).toEqual({
+      "two-harvests": "IN_SEASON", "own-pause": "PAUSED", "parent-pause": "PAUSED", pending: "UPCOMING", unassigned: "NO_HARVEST",
+      unmapped: "NO_HARVEST", "season-done": "NO_HARVEST", inactive: "ARCHIVED",
+    });
+  });
+
+  it.each([
+    ["2027-06-30", "UPCOMING", 2], ["2027-07-01", "IN_SEASON", 2], ["2027-07-31", "IN_SEASON", 2],
+    ["2027-08-15", "UPCOMING", 1], ["2027-09-01", "IN_SEASON", 1], ["2027-10-01", "NO_HARVEST", 0],
+  ])("follows July and September harvests with an August gap on %s", async (date, state, windows) => {
+    setToday(date);
+    const [row] = await listManagerProducts(database, ["two-harvests"]);
+    expect(row.sales.state).toBe(state);
+    expect(row.sales.windows).toHaveLength(windows);
+  });
+
+  it("filters before paging, so totals, pages and shop-wide counts agree", async () => {
+    setToday("2027-07-15");
+    const page = (pageNumber: number, status?: "paused" | "no_harvest", q = "") => searchManagerProducts(database, { q, page: pageNumber, pageSize: 2, offset: (pageNumber - 1) * 2 }, { status });
+    const first = await page(1, "no_harvest");
+    const second = await page(2, "no_harvest");
+    expect(first).toMatchObject({ total: 3, totalPages: 2 });
+    expect([...first.items, ...second.items].map((row) => row.product.id)).toEqual(["unassigned", "unmapped", "season-done"]);
+    expect(first.statusCounts).toEqual({ total: 8, inSeason: 1, paused: 2, upcoming: 1, noHarvest: 3, archived: 1 });
+
+    const searched = await page(1, "paused", "parent");
+    expect(searched.items.map((row) => row.product.id)).toEqual(["parent-pause"]);
+    expect(searched.statusCounts).toEqual(first.statusCounts);
+  });
+
+  it("follows the product's own sale dates while seasons do not control sales", async () => {
+    enforce(false);
+    setToday("2027-07-15");
+    expect(await states()).toMatchObject({ "two-harvests": "IN_SEASON", "own-pause": "IN_SEASON", unassigned: "IN_SEASON", inactive: "ARCHIVED" });
+    setToday("2027-08-15");
+    expect(await states()).toMatchObject({ "two-harvests": "NO_HARVEST", unassigned: "NO_HARVEST" });
+  });
+});
+
+describe("product edits and harvests", () => {
+  const rows = () => database.select().from(availability).orderBy(asc(availability.id));
+
+  it.each([true, false])("leaves every harvest day alone when a product is renamed (enforced: %s)", async (enforced) => {
+    enforce(enforced);
+    await database.insert(availability).values([day("jul", "two-harvests", "july", "2027-07-10"), day("sep", "two-harvests", "september", "2027-09-10"), day("sep-reserved", "two-harvests", "september", "2027-09-11", 5_000)]);
+    const before = { rows: await rows(), harvests: await database.select().from(harvestSeasons).orderBy(asc(harvestSeasons.id)) };
+
+    const { product: saved } = await updateProduct(database, "two-harvests", { ...product("two-harvests", 1), nameEn: "Renamed" }, "admin");
+
+    expect(saved.nameEn).toBe("Renamed");
+    expect({ rows: await rows(), harvests: await database.select().from(harvestSeasons).orderBy(asc(harvestSeasons.id)) }).toEqual(before);
+  });
+
+  it("keeps sale dates read-only once a product has a harvest, and saves edits that leave them out", async () => {
+    enforce(false);
+    const { availableFrom, availableThrough, ...withoutDates } = product("two-harvests", 1);
+    await expect(updateProduct(database, "two-harvests", { ...withoutDates, availableFrom, availableThrough: "2027-09-30" }, "admin")).rejects.toMatchObject({ code: "PRODUCT_DATES_MANAGED", status: 409 });
+    expect((await updateProduct(database, "two-harvests", { ...withoutDates, showOnReserve: false }, "admin")).product).toMatchObject({ availableFrom, availableThrough, showOnReserve: false });
+
+    // Without a harvest, or with only archived ones, the product's own dates are all it has before the cutover.
+    await database.update(harvestSeasons).set({ archivedAt: now }).where(eq(harvestSeasons.id, "own-pause-h"));
+    for (const id of ["unassigned", "own-pause"]) {
+      expect(await updateProduct(database, id, { ...product(id, 1), availableThrough: "2027-08-15" }, "admin")).toMatchObject({ product: { availableThrough: "2027-08-15" }, sales: { datesEditable: true } });
+    }
+    enforce(true);
+    await expect(updateProduct(database, "unassigned", product("unassigned", 5), "admin")).rejects.toMatchObject({ code: "PRODUCT_DATES_MANAGED" });
+  });
+
+  it("creates a product without sale dates only after the cutover, ready to prepare but not to sell", async () => {
+    setToday("2027-07-15");
+    const input = { ...product("new-berry", 9), availableFrom: undefined, availableThrough: undefined };
+    const create = () => createProduct(database, { ...input, packages: [{ labelFi: "5 l", labelEn: "5 l", volumeMl: 5000, priceCents: 4000, active: true }] }, "admin");
+    enforce(false);
+    await expect(create()).rejects.toMatchObject({ code: "VALIDATION_ERROR" });
+    enforce(true);
+    const created = await create();
+    expect(created.sales).toEqual({ state: "NO_HARVEST", windows: [], datesEditable: false });
+    expect((await getProductReadiness(database, created.product.id)).blockers).toEqual(["harvestSeason", "availability"]);
+  });
+
+  it("is ready only with capacity from today on in a harvest that is active with its season", async () => {
+    setToday("2027-08-15");
+    await database.insert(packages).values(["two-harvests", "parent-pause"].map((productId) => ({ id: `package-${productId}`, shopId: "shop-main", productId, labelFi: "1 l", labelEn: "1 l", volumeMl: 1000, priceCents: 1000, isDefault: true })));
+    await database.insert(availability).values([day("jul", "two-harvests", "july", "2027-07-10"), day("paused", "parent-pause", "parent-pause-h", "2027-07-10")]);
+    const blockers = async (id: string) => (await getProductReadiness(database, id)).blockers;
+    expect(await blockers("two-harvests")).toEqual(["availability"]);
+    await database.insert(availability).values(day("sep", "two-harvests", "september", "2027-09-10"));
+    expect(await blockers("two-harvests")).toEqual([]);
+    setToday("2027-07-05");
+    expect(await blockers("parent-pause")).toEqual(["harvestSeason", "availability"]);
+  });
+});

@@ -17,7 +17,7 @@ const capabilities = { canEditCopy: false, canEditProducts: false, canDeleteProd
 
 function render(tab: "general" | "packages" | "channels", granted: Partial<typeof capabilities> = {}) {
   navigation.search = `tab=${tab}`;
-  return renderToStaticMarkup(createElement(ProductsWorkspace, { initialProducts: [{ product, packages: [productPackage], media: [] }], ...capabilities, ...granted }));
+  return renderToStaticMarkup(createElement(ProductsWorkspace, { initialProducts: [{ product, packages: [productPackage], media: [], sales: { state: "IN_SEASON" as const, windows: [], datesEditable: true } }], enforced: false, ...capabilities, ...granted }));
 }
 
 describe("product editor view-only notice (#455)", () => {

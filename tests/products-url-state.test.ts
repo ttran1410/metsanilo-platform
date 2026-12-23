@@ -3,14 +3,14 @@ import { parseProductsUrlState, serializeProductsUrlState } from "@/app/admin/pr
 
 describe("Products URL state", () => {
   it("parses selection, filter, tab and presentation state", () => {
-    expect(parseProductsUrlState(new URLSearchParams("product=p-1&q=berry&status=upcoming&tab=packages&view=table"))).toEqual({
-      selectedId: "p-1", searchQuery: "berry", filterStatus: "upcoming", activeTab: "packages", viewMode: "table",
+    expect(parseProductsUrlState(new URLSearchParams("product=p-1&q=berry&status=no_harvest&tab=packages&view=table&page=3"))).toEqual({
+      selectedId: "p-1", searchQuery: "berry", filterStatus: "no_harvest", activeTab: "packages", viewMode: "table", page: 3,
     });
   });
 
   it("falls back safely for unsupported values", () => {
-    expect(parseProductsUrlState(new URLSearchParams("status=hidden&tab=pricing&view=kanban"), "p-first")).toEqual({
-      selectedId: "p-first", searchQuery: "", filterStatus: "all", activeTab: "general", viewMode: "split",
+    expect(parseProductsUrlState(new URLSearchParams("status=hidden&tab=pricing&view=kanban&page=2"), "p-first")).toEqual({
+      selectedId: "p-first", searchQuery: "", filterStatus: "all", activeTab: "general", viewMode: "split", page: 1,
     });
   });
 

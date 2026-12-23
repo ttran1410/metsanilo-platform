@@ -228,13 +228,13 @@ Verified in detail on branch `feature/customer-identity-resolution`; repeat thes
 | PR-01 | Create product | Admin | Create with code, slug, bilingual names, a package | Listed; audit `product.created` |
 | PR-02 | Validation | Admin | Lower-case code with spaces; bad slug | 422 with field errors |
 | PR-03 | Duplicate code | Admin | Reuse an existing code | 409 `DUPLICATE_PRODUCT` |
-| PR-04 | Window conflict | Admin | Shrink the window past a date with orders | 409 `PRODUCT_WINDOW_CONFLICT` |
+| PR-04 | Window conflict | Admin | On a product without harvests, switch off, shrink the sale dates past a date with orders | 409 `PRODUCT_WINDOW_CONFLICT` |
 | PR-05 | Delete in use | Admin | Delete a product with orders; archive instead | 409 `PRODUCT_IN_USE`; archive works and hides it from the storefront |
 | PR-06 | Default package | Admin | Deactivate the default package | 409 `DEFAULT_PACKAGE_REQUIRED` |
 | PR-07 | Price change | Admin | Change a package price | New orders use the new price; existing orders keep theirs |
 | PR-08 | Images | Admin | Upload images; a fifth image; delete the primary | 409 `MEDIA_LIMIT`; 409 `PRIMARY_MEDIA_REQUIRED` |
-| PR-09 | Seasons | Admin | Create, clone, extend a season | Clone named "copy"; extend moves end date; product window synced |
-| PR-10 | Season in use | Admin | Delete a season with orders | 409 `SEASON_IN_USE` |
+| PR-09 | Product harvests | Admin | On a product's Publishing tab, add it to a season, edit the harvest dates, pause and resume it | The product moves between the list groups; its sale dates are read-only |
+| PR-10 | Harvest in use | Admin | Remove a harvest with orders or capacity | The dialog says why and offers no confirm button |
 | PR-11 | Ordering | Admin | Move a product up or down | Storefront order follows |
 | PR-12 | Shared season | Admin | On Seasons, create a season, add two products, pause one harvest, pause and resume the season, duplicate it | The paused harvest stays paused; the copy is upcoming with moved dates and no orders or capacity |
 | PR-13 | Shared season blockers | Admin | Complete a season with an unfinished order; delete one with products | The dialog names the products and offers no confirm button |

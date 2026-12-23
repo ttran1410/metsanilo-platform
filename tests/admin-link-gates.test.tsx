@@ -121,10 +121,12 @@ describe("links and requests follow the permission of their target (#604)", () =
 
   it("links Manage Harvest Dates only with availability.read (C12)", async () => {
     const product = { id: "p1", shopId: "s", code: "BERRY-01", slug: "mustikka", nameFi: "Mustikka", nameEn: "Blueberry", descriptionFi: "", descriptionEn: "", availableFrom: "2026-07-01", availableThrough: "2026-09-30", active: true, showOnHomepage: true, showOnReserve: true, sortOrder: 0 };
-    const initial = { product, packages: [], media: [] };
+    const initial = { product, packages: [], media: [], sales: { state: "IN_SEASON" as const, windows: [], datesEditable: true } };
     for (const canReadAvailability of [false, true]) {
       await render(createElement(ProductDetailView, { key: String(canReadAvailability), initial: initial as never, availabilityRows: [], canEditProduct: false, canEditPackages: false, canMedia: false, canReadAvailability }));
       expect(text().includes("Manage Harvest Dates"), `canReadAvailability=${canReadAvailability}`).toBe(canReadAvailability);
+      // The calendar reads `productId`; `product` opened it unfiltered (#485).
+      expect(container.querySelector('a[href="/admin/availability?productId=p1"]') !== null).toBe(canReadAvailability);
     }
   });
 });

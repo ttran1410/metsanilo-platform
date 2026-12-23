@@ -7,7 +7,7 @@ code:
 last_verified: 2026-12-23
 ---
 
-> **Status: in progress.** Tracked by [GitHub epic #476](https://github.com/ttran1410/metsanilo-platform/issues/476) (issues #476–#489). This is a proposed plan, written 2026-12-16. #477 to #484 exist in code: schema, lifecycle rules, admin APIs, the mapping tool for existing harvest seasons, the Seasons screens, and sales, planning, storefront and order edits behind `SHARED_SEASONS_ENFORCED`. Keep the switch off until every harvest season that should sell is mapped and #489 has rehearsed the cutover: with it on, a harvest season without a shared season cannot sell. #485 and later issues are not built; the Products page still uses its own season form until #485.
+> **Status: in progress.** Tracked by [GitHub epic #476](https://github.com/ttran1410/metsanilo-platform/issues/476) (issues #476–#489). This is a proposed plan, written 2026-12-16. #477 to #485 exist in code: schema, lifecycle rules, admin APIs, the mapping tool for existing harvest seasons, the Seasons screens, the Products harvest panel and groups, and sales, planning, storefront and order edits behind `SHARED_SEASONS_ENFORCED`. Keep the switch off until every harvest season that should sell is mapped and #489 has rehearsed the cutover: with it on, a harvest season without a shared season cannot sell. #486 and later issues are not built.
 
 # Shared seasons and product harvest assignments
 

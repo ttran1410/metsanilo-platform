@@ -81,7 +81,7 @@ export function nameProducts(error: unknown, assignments: SeasonAssignment[]) {
 }
 
 /** Why one product cannot leave the season for good; empty when nothing uses its harvest. */
-export function removalBlockers(assignment: SeasonAssignment) {
+export function removalBlockers(assignment: Pick<SeasonAssignment, "usage">) {
   return [
     ...(assignment.usage?.hasOrders ? ["orders"] : []),
     ...(assignment.usage?.hasCapacity ? ["planned capacity"] : []),

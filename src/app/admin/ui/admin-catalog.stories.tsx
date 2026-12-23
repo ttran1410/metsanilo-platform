@@ -7,7 +7,7 @@ import type { packages, products } from "@/db/schema";
 
 const product: typeof products.$inferSelect = { id: "story-product", shopId: "story-shop", code: "BERRY-01", slug: "metsamustikka", nameFi: "Metsamustikka", nameEn: "Wild blueberry", descriptionFi: "Fresh local berries.", descriptionEn: "Fresh local berries.", availableFrom: "2026-07-01", availableThrough: "2026-09-30", active: true, showOnHomepage: true, showOnReserve: true, sortOrder: 0 };
 const productPackage: typeof packages.$inferSelect = { id: "story-package", shopId: "story-shop", productId: product.id, labelFi: "1 litra", labelEn: "1 litre", volumeMl: 1000, priceCents: 4800, active: true, sortOrder: 0, isDefault: true };
-const initialProducts = [{ product, packages: [productPackage], media: [{ id: "story-media", url: "/metsanilo-leaf.svg", altFi: "Metsamustikka", altEn: "Wild blueberry", isPrimary: true }] }];
+const initialProducts = [{ product, packages: [productPackage], sales: { state: "IN_SEASON" as const, windows: [{ assignmentId: "story-harvest", startDate: "2026-07-01", endDate: "2026-09-30", status: "ACTIVE" as const }], datesEditable: false }, media: [{ id: "story-media", url: "/metsanilo-leaf.svg", altFi: "Metsamustikka", altEn: "Wild blueberry", isPrimary: true }] }];
 
 function CatalogStory({
   canEditCopy = true,
@@ -17,7 +17,7 @@ function CatalogStory({
   canManageMedia = true,
   canManageSeasons = true,
 }: Partial<ProductWorkspaceCapabilities>) {
-  return <ProductModule initialProducts={initialProducts} canEditCopy={canEditCopy} canEditProducts={canEditProducts} canDeleteProducts={canDeleteProducts} canManagePackages={canManagePackages} canManageMedia={canManageMedia} canManageSeasons={canManageSeasons} />;
+  return <ProductModule initialProducts={initialProducts} canEditCopy={canEditCopy} canEditProducts={canEditProducts} canDeleteProducts={canDeleteProducts} canManagePackages={canManagePackages} canManageMedia={canManageMedia} canManageSeasons={canManageSeasons} enforced />;
 }
 
 const meta = {
@@ -44,7 +44,7 @@ function ProductWorkflowDemo({ state }: { state: "readiness" | "pricing" | "arch
   const [notice, setNotice] = useState("");
   const [query, setQuery] = useState("");
   const visible = query ? initialProducts.filter((item) => item.product.nameFi.toLowerCase().includes(query.toLowerCase())) : initialProducts;
-  return <main className="admin-page-shell p-6"><AdminPageHeader eyebrow="CATALOG & PRICING" title="Products" description="Product readiness, package pricing, archive impact, and season workflows." />
+  return <main className="admin-page-shell p-6"><AdminPageHeader eyebrow="CATALOG & PRICING" title="Products" description="Product readiness, package pricing, and archive impact." />
     {notice && <AdminNotice tone={state === "conflict" ? "warning" : "success"} live>{notice}</AdminNotice>}
     <label className="field mt-4 max-w-sm"><span>Search products</span><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search catalog" /></label>
     {!visible.length ? <AdminEmptyState title="No products found" description="Clear the search to return to the catalog." /> : visible.map((item) => <section key={item.product.id} className="card mt-4 p-4 flex flex-col gap-3">
@@ -56,13 +56,7 @@ function ProductWorkflowDemo({ state }: { state: "readiness" | "pricing" | "arch
     </section>)}</main>;
 }
 
-function SeasonWorkflowDemo() {
-  const [cloned, setCloned] = useState(false);
-  return <main className="admin-page-shell p-6"><AdminPageHeader eyebrow="HARVEST HISTORY" title="Product seasons" description="Discoverable historical seasons with clone and capacity workflows." /><section className="card mt-4 p-4"><div className="flex items-center justify-between"><div><h2 className="font-bold">Summer 2026 Harvest{cloned ? " copy" : ""}</h2><p className="text-xs muted">2026-07-01 – 2026-08-31 · 240 L planned · 18 orders</p></div><span className="badge badge-success">ACTIVE</span></div><div className="flex gap-2 mt-4"><button type="button" className="btn" onClick={() => setCloned(true)}>Clone season</button><button type="button" className="btn btn-secondary">Open capacity</button></div>{cloned && <AdminNotice tone="success" live>Season cloned. Review dates before publishing capacity.</AdminNotice>}</section></main>;
-}
-
 export const Readiness: Story = { render: () => <ProductWorkflowDemo state="readiness" /> };
 export const Pricing: Story = { render: () => <ProductWorkflowDemo state="pricing" /> };
 export const ArchiveImpact: Story = { render: () => <ProductWorkflowDemo state="archive" /> };
 export const MutationConflict: Story = { render: () => <ProductWorkflowDemo state="conflict" /> };
-export const SeasonWorkflow: Story = { render: () => <SeasonWorkflowDemo /> };

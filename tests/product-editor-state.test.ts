@@ -24,6 +24,7 @@ function productRow(id: string, nameFi: string): ProductRow {
       sortOrder: 1,
     },
     packages: [],
+    sales: { state: "IN_SEASON" as const, windows: [], datesEditable: true },
   };
 }
 

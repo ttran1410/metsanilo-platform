@@ -36,7 +36,7 @@ const loaders: Array<{ name: string; element: ReactElement; notFound: string; fa
     element: createElement(ProductDetailView, { productId: "product-1", loadInitialFromApi: true, canEditProduct: false, canEditPackages: false, canMedia: false }),
     notFound: "Product not found.",
     failure: "Could not load product.",
-    data: { product: { id: "product-1", code: "BLB", nameFi: "Mustikka", nameEn: "Blueberry", active: true }, packages: [], media: [], availabilityRows: [] },
+    data: { product: { id: "product-1", code: "BLB", nameFi: "Mustikka", nameEn: "Blueberry", active: true }, packages: [], media: [], sales: { state: "NO_HARVEST", windows: [], datesEditable: false }, availabilityRows: [] },
     loaded: "Mustikka",
   },
 ];

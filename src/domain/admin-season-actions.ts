@@ -1,5 +1,5 @@
 import type { Database } from "@/db/client";
-import { archiveHarvestSeason, cloneHarvestSeason, createHarvestSeason, deleteHarvestSeason, extendHarvestSeason, getHarvestSeasonSummary, listHarvestSeasons, updateHarvestSeason } from "./seasons";
+import { archiveHarvestSeason, createHarvestSeason, deleteHarvestSeason, getHarvestSeasonSummary, updateHarvestSeason } from "./seasons";
 import {
   archiveSharedSeason,
   assignProductToSeason,
@@ -8,6 +8,7 @@ import {
   deleteSharedSeason,
   findSeasonAssignment,
   getSharedSeason,
+  listProductHarvests,
   listSharedSeasons,
   setSharedSeasonStatus,
   toHarvestAssignment,
@@ -15,6 +16,7 @@ import {
   updateSharedSeason,
   type SharedSeasonInput,
 } from "./shared-seasons";
+import { DomainError } from "./errors";
 import { assertAdminActionContext, type AdminActionContext } from "./admin-action-context";
 
 export type AdminSeasonContext = AdminActionContext;
@@ -28,9 +30,9 @@ function actorName(context: AdminSeasonContext) {
 
 // Product routes: adapters over one product's harvest windows (assignments).
 
-export async function listAdminSeasons(database: Database, context: AdminSeasonContext, productId: string) {
+export function listAdminSeasons(database: Database, context: AdminSeasonContext, productId: string, options: { includeUsage: boolean }) {
   assertAdminActionContext(context);
-  return (await listHarvestSeasons(database, productId)).map(toHarvestAssignment);
+  return listProductHarvests(database, productId, options);
 }
 
 /** Order metrics are null unless the caller may read orders (#479); capacity metrics stay. */
@@ -45,20 +47,18 @@ export async function getAdminSeasonSummary(database: Database, context: AdminSe
   };
 }
 
+/** Staff add harvests only to an existing season, before the cutover too (#485). */
 export async function createAdminSeason(database: Database, context: AdminSeasonContext, input: AdminSeasonCreateInput) {
+  if (!input.sharedSeasonId) throw new DomainError("SEASON_REQUIRED", "Choose the season these harvest dates belong to", 422, { sharedSeasonId: "Required" });
   return toHarvestAssignment(await createHarvestSeason(database, input, actorName(context)));
-}
-
-export async function cloneAdminSeason(database: Database, context: AdminSeasonContext, sourceSeasonId: string, input: Parameters<typeof cloneHarvestSeason>[2], productId: string) {
-  return toHarvestAssignment(await cloneHarvestSeason(database, sourceSeasonId, input, actorName(context), productId));
 }
 
 export async function updateAdminSeason(database: Database, context: AdminSeasonContext, seasonId: string, productId: string, input: AdminSeasonUpdateInput) {
   return toHarvestAssignment(await updateHarvestSeason(database, seasonId, productId, input, actorName(context)));
 }
 
-export async function extendAdminSeason(database: Database, context: AdminSeasonContext, seasonId: string, productId: string, days: number) {
-  return toHarvestAssignment(await extendHarvestSeason(database, seasonId, productId, days, actorName(context)));
+export async function archiveAdminSeason(database: Database, context: AdminSeasonContext, seasonId: string, productId: string, input: { expectedVersion: number }) {
+  return toHarvestAssignment(await archiveHarvestSeason(database, seasonId, productId, input, actorName(context)));
 }
 
 export function deleteAdminSeason(database: Database, context: AdminSeasonContext, seasonId: string, productId: string, input: { expectedVersion?: number } = {}) {

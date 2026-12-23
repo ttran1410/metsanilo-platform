@@ -4,12 +4,15 @@ import Image from "next/image";
 import { useState } from "react";
 import type { packages, products } from "@/db/schema";
 import { AdminStatusBadge, useAdminDialogFocus } from "../presentation";
+import type { ProductSales } from "@/domain/product-sales";
+import { saleDatesText } from "./product-sales-display";
 import type { AdminProductMedia } from "./types/media";
 
 type ProductRow = {
   product: typeof products.$inferSelect;
   packages: Array<typeof packages.$inferSelect>;
   media?: AdminProductMedia[];
+  sales: ProductSales;
 };
 
 export function ProductPreviewModal({ row, onClose }: { row: ProductRow; onClose: () => void }) {
@@ -59,7 +62,7 @@ export function ProductPreviewModal({ row, onClose }: { row: ProductRow; onClose
           {/* Product Header */}
           <div>
             <small className="text-xs font-semibold text-primary uppercase tracking-wider block mb-1">
-              Harvest Window: {row.product.availableFrom} – {row.product.availableThrough}
+              Harvest dates: {saleDatesText(row.sales)}
             </small>
             <h2 className="text-2xl font-bold tracking-tight text-ink">{row.product.nameFi}</h2>
             <p className="text-xs text-muted font-medium mt-0.5">{row.product.nameEn} · Code: {row.product.code}</p>

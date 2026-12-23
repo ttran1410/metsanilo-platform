@@ -11,8 +11,9 @@ type ProductEditorValues = {
   nameEn: string;
   descriptionFi: string;
   descriptionEn: string;
-  availableFrom: string;
-  availableThrough: string;
+  /** Undefined while harvests set the dates; the server then keeps the stored ones. */
+  availableFrom?: string;
+  availableThrough?: string;
   active: boolean;
   showOnHomepage: boolean;
   showOnReserve: boolean;

@@ -66,6 +66,7 @@ export function createProductUpdates(
     const { data } = await response.json();
     if (data?.product?.id !== id) throw new Error("Product unavailable");
     applyProduct(data);
+    return data as ProductRow;
   }
 
   return { applyProduct, refreshProduct };
