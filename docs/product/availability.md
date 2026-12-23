@@ -40,6 +40,7 @@ Each product has daily capacity in millilitres per business date. Orders reserve
 - An explicitly supplied `seasonId` must be the covering season (`SEASON_MISMATCH`).
 - There is no fallback between seasonal and legacy rows in either direction.
 - Public catalog omits ambiguous dates, seasonal rows without a covering season, legacy rows masked by a season, and dates with no row; the product stays listed without those dates.
+- With `SHARED_SEASONS_ENFORCED=true` (#483), the catalog, and so the home, reserve, and order form in Finnish and English, lists only dates a customer can order now: exactly one covering harvest season, in a shared season, neither archived, both `ACTIVE`, from that harvest season's own row. Upcoming, paused, completed, and archived harvest seasons and legacy rows show no dates, and the product's `availableFrom`/`availableThrough` no longer filter. `saleWindows` gives each product's current or next orderable harvest season, else its last ended one, which drives the homepage "season starts" and "ended" labels. Customers never choose a season; intake resolves it and rechecks it inside the reservation transaction.
 - New rows embed the season in their generated ID so a seasonal row never collides with a legacy row on the same date.
 
 ## Same-day cutoff

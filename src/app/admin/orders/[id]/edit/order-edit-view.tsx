@@ -28,6 +28,9 @@ export type AvailabilityItem = {
   product: { id: string; nameFi: string; nameEn: string };
 };
 
+/** Where a move may go after the shared-seasons cutover; the server enforces the same rule (#483). */
+export type OrderMoveScope = { kind: "WINDOW"; nameFi: string; startDate: string; endDate: string } | { kind: "LEGACY" } | null;
+
 export type Order = {
   id: string;
   version: number;
@@ -68,6 +71,7 @@ export function OrderEditForm({
   hasRecordedPayment = false,
   canOverrideDeliveryFee = false,
   canChangeItemPrice = false,
+  moveScope = null,
 }: {
   initial: Order;
   products: Product[];
@@ -76,6 +80,7 @@ export function OrderEditForm({
   canOverrideDeliveryFee?: boolean;
   /** Without `orders.pricing` the agreed price can only stay as it is or return to the catalog price (#603). */
   canChangeItemPrice?: boolean;
+  moveScope?: OrderMoveScope;
 }) {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -83,8 +88,11 @@ export function OrderEditForm({
 
   const isHistorical = Boolean(initial.historicalEntry);
   const today = todayStr();
-  const maxAllowedDate = addDaysStr(today, 7);
-  const minAllowedDate = initial.fulfillmentDate < today ? initial.fulfillmentDate : today;
+  const windowScope = moveScope?.kind === "WINDOW" ? moveScope : null;
+  const weekAhead = addDaysStr(today, 7);
+  const maxAllowedDate = windowScope && windowScope.endDate < weekAhead ? windowScope.endDate : weekAhead;
+  const earliest = initial.fulfillmentDate < today ? initial.fulfillmentDate : today;
+  const minAllowedDate = windowScope && windowScope.startDate > earliest ? windowScope.startDate : earliest;
 
   const [form, setForm] = useState({
     ...initial,
@@ -227,7 +235,9 @@ export function OrderEditForm({
 
     if (!isHistorical && (form.fulfillmentDate < minAllowedDate || form.fulfillmentDate > maxAllowedDate)) {
       setSaving(false);
-      return setError(`Fulfillment date must be between ${minAllowedDate} and ${maxAllowedDate} (next 7 days).`);
+      return setError(windowScope
+        ? `Fulfillment date must be between ${minAllowedDate} and ${maxAllowedDate} (inside this order's harvest window and the next 7 days).`
+        : `Fulfillment date must be between ${minAllowedDate} and ${maxAllowedDate} (next 7 days).`);
     }
 
     let normalizedMobile: string | null = null;
@@ -344,7 +354,7 @@ export function OrderEditForm({
         <div className="grid gap-4 md:grid-cols-3">
           <label className="field">
             <span>Product</span>
-            <select value={form.productId} onChange={(e) => handleProductChange(e.target.value)} disabled={isClosedOrder} required>
+            <select value={form.productId} onChange={(e) => handleProductChange(e.target.value)} disabled={isClosedOrder || Boolean(windowScope)} required>
               {products
                 .filter((item) => item.packages.some((pkg) => pkg.active))
                 .map((item) => (
@@ -463,7 +473,19 @@ export function OrderEditForm({
             />
             {!isHistorical && !isClosedOrder && (
               <small className="muted">
-                Allowed window: Today ({minAllowedDate}) to {maxAllowedDate} (next 7 days)
+                {minAllowedDate <= maxAllowedDate
+                  ? <>Allowed window: {minAllowedDate} to {maxAllowedDate}{windowScope ? "" : " (next 7 days)"}</>
+                  : "No date is both inside this order's harvest window and within the next 7 days."}
+              </small>
+            )}
+            {!isHistorical && !isClosedOrder && windowScope && (
+              <small className="muted block">
+                This order stays in its harvest window {windowScope.nameFi} ({windowScope.startDate} – {windowScope.endDate}). To change the berry or window, cancel it and create a new order.
+              </small>
+            )}
+            {!isHistorical && !isClosedOrder && moveScope?.kind === "LEGACY" && (
+              <small className="muted block">
+                This order is from before seasons. It can move only to a date that still has its own capacity.
               </small>
             )}
           </div>

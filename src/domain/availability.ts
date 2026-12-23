@@ -8,6 +8,7 @@ import { todayInTimezone } from "@/lib/format";
 import { isSupportedCalendarDate, isSupportedCalendarDateRange } from "@/lib/calendar-date";
 import {
   classifyPlanningAssignment,
+  classifySaleAssignment,
   effectiveAssignmentStatus,
   matchAssignmentsForDate,
   planningBlockedError,
@@ -209,7 +210,7 @@ function planDates(input: { frequency: PlanFrequency; startDate: string; endDate
 }
 
 export async function getPublicCatalog(database: Database) {
-  const { SHOP_ID } = env();
+  const { SHOP_ID, SHARED_SEASONS_ENFORCED } = env();
   const shop = await database.query.shops.findFirst({
     where: and(eq(shops.id, SHOP_ID), eq(shops.active, true)),
   });
@@ -229,16 +230,20 @@ export async function getPublicCatalog(database: Database) {
         eq(products.active, true),
         eq(packages.active, true),
         or(eq(products.showOnHomepage, true), eq(products.showOnReserve, true)),
-        or(sql`${availability.id} IS NULL`, and(lte(products.availableFrom, availability.businessDate), gte(products.availableThrough, availability.businessDate))),
+        // After the cutover the harvest windows decide which dates sell, not the product's single window (#483).
+        SHARED_SEASONS_ENFORCED ? undefined : or(sql`${availability.id} IS NULL`, and(lte(products.availableFrom, availability.businessDate), gte(products.availableThrough, availability.businessDate))),
       ),
     )
     .orderBy(asc(products.sortOrder), asc(products.nameFi), asc(availability.businessDate));
-  const seasons = await database
+  const harvestWindows = await database
     .select()
     .from(harvestSeasons)
     .where(eq(harvestSeasons.shopId, SHOP_ID));
-  const seasonsByProduct = new Map<string, typeof seasons>();
-  for (const season of seasons) {
+  const parentSeasons = SHARED_SEASONS_ENFORCED
+    ? new Map((await database.select({ id: seasons.id, status: seasons.status, archivedAt: seasons.archivedAt }).from(seasons).where(eq(seasons.shopId, SHOP_ID))).map((parent) => [parent.id, parent]))
+    : null;
+  const seasonsByProduct = new Map<string, typeof harvestWindows>();
+  for (const season of harvestWindows) {
     seasonsByProduct.set(season.productId, [...(seasonsByProduct.get(season.productId) ?? []), season]);
   }
   const availabilityGroups = new Map<string, {
@@ -259,6 +264,13 @@ export async function getPublicCatalog(database: Database) {
   }
   const selectedAvailabilityIds = new Map<string, string>();
   for (const [key, group] of availabilityGroups) {
+    if (parentSeasons) {
+      // Customers see only dates they can order now: one covering window, both levels ACTIVE, its own row (#483).
+      const result = classifySaleAssignment(seasonsByProduct.get(group.productId) ?? [], parentSeasons, { productId: group.productId, businessDate: group.businessDate });
+      const selected = "assignment" in result ? [...group.rows.values()].find((row) => row.seasonId === result.assignment.id) : undefined;
+      if (selected) selectedAvailabilityIds.set(key, selected.id);
+      continue;
+    }
     try {
       const resolvedSeason = resolveSeasonForAvailabilityFromRows(seasonsByProduct.get(group.productId) ?? [], {
         productId: group.productId,
@@ -302,7 +314,20 @@ export async function getPublicCatalog(database: Database) {
     ? { ...row, availability: { ...row.availability, acceptsOrders: false } }
     : row);
   const media = await database.select({ attachment: mediaAttachments, asset: mediaAssets }).from(mediaAttachments).innerJoin(mediaAssets, eq(mediaAssets.id, mediaAttachments.assetId)).where(and(eq(mediaAttachments.shopId, SHOP_ID), eq(mediaAssets.active, true))).orderBy(asc(mediaAttachments.sortOrder));
-  return { shop, today, rows: adjustedPublicRows, media: media.map((row) => ({ ...row.asset, productId: row.attachment.productId, sortOrder: row.attachment.sortOrder, isPrimary: row.attachment.isPrimary })) };
+  // The window behind the homepage labels: the current or next window customers can order from ("season starts"),
+  // else the last one that ended ("ended"); null when neither exists.
+  const saleWindows = parentSeasons
+    ? Object.fromEntries([...new Set(rows.map((row) => row.product.id))].map((productId) => {
+      const windows = seasonsByProduct.get(productId) ?? [];
+      const next = windows
+        .filter((window) => window.endDate >= today && effectiveAssignmentStatus(window, window.sharedSeasonId ? parentSeasons.get(window.sharedSeasonId) : undefined) === "ACTIVE")
+        .sort((a, b) => a.startDate.localeCompare(b.startDate))[0];
+      const ended = windows.filter((window) => window.endDate < today).sort((a, b) => b.endDate.localeCompare(a.endDate))[0];
+      const shown = next ?? ended;
+      return [productId, shown ? { startDate: shown.startDate, endDate: shown.endDate } : null];
+    }))
+    : null;
+  return { shop, today, rows: adjustedPublicRows, saleWindows, media: media.map((row) => ({ ...row.asset, productId: row.attachment.productId, sortOrder: row.attachment.sortOrder, isPrimary: row.attachment.isPrimary })) };
 }
 
 export async function listManagerAvailability(database: Database) {

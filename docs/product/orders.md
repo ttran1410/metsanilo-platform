@@ -19,7 +19,7 @@ code:
   - src/app/api/public/orders/route.ts
   - src/app/api/admin/orders
   - src/app/admin/orders/actions/use-order-bulk-transition-controller.ts
-last_verified: 2026-12-20
+last_verified: 2026-12-23
 ---
 
 # Orders
@@ -116,7 +116,8 @@ Pickup path: `NEW → CONFIRMED → PICKING → READY → PICKED_UP`. Delivery p
 
 - Mutations use `orders.version`/`expectedVersion`; stale writes return `409 STALE_VERSION`.
 - The stored `seasonId` is the reservation context (null = legacy row). Edits, cancellation, and deletion release from that context; only edits on the same row reuse the volume. A missing or insufficient original reservation blocks the change (`CAPACITY_CHANGED`).
-- Edit preview (`POST /orders/{id}/preview`) reports target capacity after releasing the original reservation.
+- Edit preview (`POST /orders/{id}/preview`) reports target capacity after releasing the original reservation, and `capacity.moveBlocked` (`code`, `message`, `reason`) when the move is refused.
+- With `SHARED_SEASONS_ENFORCED=true` (#483), a change of product or date never changes the reservation context. An order in a harvest season moves only to another date of that same harvest season; staff may use `UPCOMING` or `PAUSED` dates but never `COMPLETED` or archived ones (`DATE_CLOSED` with the sale `reason`). A date in another harvest season, which includes any other product, is `SEASON_MISMATCH` with `reason: "DIFFERENT_ASSIGNMENT"`: cancel the order and create a new one. An order from before the cutover (`seasonId` null) moves only to a date that still has a season-less row (`DATE_CLOSED`, `reason: "NO_LEGACY_AVAILABILITY"`). The product's `availableFrom`/`availableThrough` no longer limit edits. A pause never blocks fulfillment, cancellation, or detail edits. The edit form limits its date picker to the order's harvest season, locks the product, and explains both rules (`moveScope` in the edit data).
 - Closed orders lock items, quantity, date, method, and pricing (`ORDER_LOCKED`, no version or audit change). Source, Facebook profile, and contact details stay editable; the UI labels the link "Edit details".
 - Notes (1–2000 chars) and delivery exceptions are separate audited operations that record the signed-in user.
 
