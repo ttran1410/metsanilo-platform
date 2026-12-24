@@ -1,3 +1,4 @@
+import { addCalendarDays, isSupportedCalendarDate } from "@/lib/calendar-date";
 import { formatLitres, formatStorefrontDate } from "@/lib/format";
 import { adminRequest, AdminRequestError } from "../shared/admin-response";
 
@@ -75,6 +76,23 @@ export function nextYear(date: string) {
   return `${Number(year) + 1}-${month}-${month === "02" && day === "29" ? "28" : day}`;
 }
 
+type DateRange = { startDate: string; endDate: string };
+
+/** The harvests new season dates would leave out. Archived ones cannot move, so the server refuses those dates itself. */
+export function leftOutHarvests(range: DateRange, harvests: SeasonAssignment[]) {
+  if (!isSupportedCalendarDate(range.startDate) || !isSupportedCalendarDate(range.endDate) || range.startDate > range.endDate) return [];
+  return harvests.filter((harvest) => !harvest.archivedAt && (harvest.startDate < range.startDate || harvest.endDate > range.endDate));
+}
+
+/** A harvest moved by as many days as its season's first day, then cut to fit the season. */
+export function suggestHarvestDates(from: DateRange, to: DateRange, harvest: DateRange): DateRange {
+  const days = Math.round((Date.parse(to.startDate) - Date.parse(from.startDate)) / 86_400_000);
+  const moved = { startDate: addCalendarDays(harvest.startDate, days), endDate: addCalendarDays(harvest.endDate, days) };
+  const startDate = moved.startDate < to.startDate ? to.startDate : moved.startDate;
+  const endDate = moved.endDate > to.endDate ? to.endDate : moved.endDate;
+  return startDate <= endDate ? { startDate, endDate } : { startDate: to.startDate, endDate: to.endDate };
+}
+
 export type SeasonBlocker = { assignment: SeasonAssignment; reason: string };
 
 /**
@@ -102,7 +120,18 @@ export function nameProducts(error: unknown, assignments: SeasonAssignment[]) {
   const { productIds, productId } = error.detail as { productIds?: string[]; productId?: string };
   const ids = productIds ?? (productId ? [productId] : []);
   const names = assignments.filter((assignment) => ids.includes(assignment.productId)).map(productName);
-  return names.length ? new AdminRequestError(`${names.join(", ")}: ${error.message}`, error.status, error.code, error.correlationId, error.fieldErrors) : error;
+  return names.length ? new AdminRequestError(`${names.join(", ")}: ${error.message}`, error.status, error.code, error.correlationId, error.fieldErrors, { productNames: names.join(", ") }) : error;
+}
+
+/**
+ * A refused season edit about a harvest the form did not show, or one that is gone, means the form is out of date:
+ * report it as stale, so staff can load the latest version.
+ */
+export function asStaleSeasonForm(error: unknown, shown: SeasonAssignment[], sentIds: string[]) {
+  if (!(error instanceof AdminRequestError)) return error;
+  const { assignmentIds = [] } = (error.detail ?? {}) as { assignmentIds?: string[] };
+  const unknown = error.code === "SEASON_WINDOW_CONFLICT" && assignmentIds.some((id) => !sentIds.includes(id) && !shown.find((harvest) => harvest.id === id)?.archivedAt);
+  return unknown || error.code === "NOT_FOUND" ? new AdminRequestError(error.message, error.status, "STALE_VERSION", error.correlationId) : error;
 }
 
 /** Why one product cannot leave the season for good; empty when nothing uses its harvest. */

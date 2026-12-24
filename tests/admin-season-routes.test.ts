@@ -196,6 +196,18 @@ describe("season and member commands", () => {
     expect(await read()).toMatchObject({ blueberry: { 0: "ACTIVE" }, raspberry: { 0: "PAUSED" } });
   });
 
+  it("moves a season with its harvests in one request, and only with the write permission (#710)", async () => {
+    const { body: { data: summer } } = await createSummer();
+    const { body: { data: blue } } = await assign(summer.id, "blueberry");
+    const send = async (cookie: string, harvest: object) => json(await commandSeason(call(cookie, `${base}/${summer.id}`, "PATCH", { action: "update", expectedVersion: 1, startDate: "2027-08-01", endDate: "2027-09-30", harvests: [{ assignmentId: blue.id, startDate: "2027-08-01", endDate: "2027-08-31", ...harvest }] }), params({ id: summer.id })));
+
+    expect(await send(viewerCookie, { expectedVersion: 1 })).toMatchObject({ status: 403 });
+    expect(await send(adminCookie, {})).toMatchObject({ status: 422, body: { code: "VALIDATION_ERROR" } });
+    expect(await send(adminCookie, { expectedVersion: 2 })).toMatchObject({ status: 409, body: { code: "STALE_VERSION", detail: { productId: "blueberry" } } });
+    expect(await send(adminCookie, { expectedVersion: 1 })).toMatchObject({ status: 200, body: { data: { startDate: "2027-08-01", version: 2 } } });
+    expect((await json(await listMembers(call(adminCookie, `${base}/${summer.id}/products`), params({ id: summer.id })))).body.data).toEqual([expect.objectContaining({ startDate: "2027-08-01", endDate: "2027-08-31", version: 2 })]);
+  });
+
   it("archives a completed season and deletes an unused one", async () => {
     const { body: { data: summer } } = await createSummer();
     const { body: { data: spare } } = await createSummer();

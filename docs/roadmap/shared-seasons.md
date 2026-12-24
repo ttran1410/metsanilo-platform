@@ -23,7 +23,7 @@ A season is a shop-wide named period. An assignment is one berry's harvest windo
 
 | Decision | Required behavior |
 |---|---|
-| R1 | Parent dates contain each independent inclusive harvest window. Extend the parent first. |
+| R1 | Parent dates contain each independent inclusive harvest window. Extend the parent first, or move both in one save (#710). |
 | R2 | Parent and child each support Upcoming, Active, Paused and Completed. Archive separately. Pause never overwrites child status. |
 | R3 | Both levels must be active for sales. Allow advance ordering against a valid future fulfillment date. |
 | R4 | One assignment per product per season. Seasons may overlap. The same product's windows may not share a day. Use daily closures for interruptions. |

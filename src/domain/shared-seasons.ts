@@ -7,7 +7,7 @@ import { effectiveAssignmentStatus } from "./availability-resolver";
 import { DomainError } from "./errors";
 import { CLOSED_ORDER_STATUSES } from "./order-transitions";
 import { loadHarvestCapacity, loadHarvestOrders } from "./season-reporting";
-import { addDaysToDateStr, assertValidWindow, createHarvestSeason, findUnfinishedOrder, insertHarvestSeason, type SeasonStatus, type SeasonTransaction } from "./seasons";
+import { addDaysToDateStr, assertValidWindow, changeHarvestSeason, createHarvestSeason, findUnfinishedOrder, insertHarvestSeason, type SeasonStatus, type SeasonTransaction } from "./seasons";
 
 export type SharedSeasonInput = {
   nameFi: string;
@@ -80,11 +80,50 @@ export async function insertSharedSeason(tx: SeasonTransaction, input: SharedSea
   return season;
 }
 
-/** Edits names, notes and dates. Dates may not shrink past any product's harvest window (R1). */
+/** New dates for one product's harvest, saved together with its season's (#710). */
+export type HarvestMove = { assignmentId: string; startDate: string; endDate: string; expectedVersion: number };
+
+/** Moves harvests inside the season's transaction. A refusal names the product, and its field errors belong to that harvest. */
+async function moveHarvests(tx: SeasonTransaction, seasonId: string, harvests: HarvestMove[], actor: string) {
+  if (!harvests.length) return;
+  const members = await tx.select({ id: harvestSeasons.id, productId: harvestSeasons.productId }).from(harvestSeasons)
+    .where(and(eq(harvestSeasons.shopId, env().SHOP_ID), eq(harvestSeasons.sharedSeasonId, seasonId)));
+  const productOf = new Map(members.map((row) => [row.id, row.productId]));
+  for (const { assignmentId, startDate, endDate, expectedVersion } of harvests) {
+    const productId = productOf.get(assignmentId);
+    if (!productId) throw new DomainError("NOT_FOUND", "This product has no harvest dates in this season", 404);
+    try {
+      await changeHarvestSeason(tx, assignmentId, productId, { startDate, endDate, expectedVersion }, actor);
+    } catch (error) {
+      if (!(error instanceof DomainError)) throw error;
+      const fieldErrors = error.fieldErrors && Object.fromEntries(Object.entries(error.fieldErrors).map(([field, message]) => [`harvests.${assignmentId}.${field}`, message]));
+      throw new DomainError(error.code, error.message, error.status, fieldErrors, { assignmentId, productId });
+    }
+  }
+}
+
+/** Every harvest, archived ones included, lies inside the season's dates (R1). */
+async function assertHarvestsInside(tx: SeasonTransaction, seasonId: string, range: { startDate: string; endDate: string }, which: "archived" | "all") {
+  const outside = await tx.select({ id: harvestSeasons.id, productId: harvestSeasons.productId }).from(harvestSeasons).where(and(
+    eq(harvestSeasons.shopId, env().SHOP_ID),
+    eq(harvestSeasons.sharedSeasonId, seasonId),
+    which === "archived" ? isNotNull(harvestSeasons.archivedAt) : undefined,
+    or(lt(harvestSeasons.startDate, range.startDate), gt(harvestSeasons.endDate, range.endDate)),
+  ));
+  if (!outside.length) return;
+  throw new DomainError("SEASON_WINDOW_CONFLICT", which === "archived"
+    ? "Archived harvest dates are kept for history and cannot change. Choose season dates that still cover them."
+    : "The new season dates leave out these harvest dates. Change them together with the season.", 409, undefined, {
+    assignmentIds: outside.map((row) => row.id),
+    productIds: outside.map((row) => row.productId),
+  });
+}
+
+/** Edits names, notes and dates. `harvests` moves product harvests in the same transaction, so a season can move with its products (#710). */
 export async function updateSharedSeason(
   database: Database,
   seasonId: string,
-  input: Partial<Omit<SharedSeasonInput, "status">> & { expectedVersion: number },
+  input: Partial<Omit<SharedSeasonInput, "status">> & { expectedVersion: number; harvests?: HarvestMove[] },
   actor: string,
 ) {
   return database.transaction(async (tx) => {
@@ -93,18 +132,6 @@ export async function updateSharedSeason(
     const startDate = input.startDate ?? season.startDate;
     const endDate = input.endDate ?? season.endDate;
     assertValidWindow(startDate, endDate);
-
-    const outside = await tx.select({ id: harvestSeasons.id, productId: harvestSeasons.productId }).from(harvestSeasons).where(and(
-      eq(harvestSeasons.shopId, env().SHOP_ID),
-      eq(harvestSeasons.sharedSeasonId, seasonId),
-      or(lt(harvestSeasons.startDate, startDate), gt(harvestSeasons.endDate, endDate)),
-    ));
-    if (outside.length) {
-      throw new DomainError("SEASON_WINDOW_CONFLICT", "Season dates would exclude product harvest dates. Change those first.", 409, undefined, {
-        assignmentIds: outside.map((row) => row.id),
-        productIds: outside.map((row) => row.productId),
-      });
-    }
 
     const now = new Date().toISOString();
     const values = {
@@ -117,6 +144,11 @@ export async function updateSharedSeason(
     };
     const updated = await writeChange(tx, seasonId, season.version, values);
     await audit(tx, actor, "season.updated", seasonId, values, now);
+    // Archived harvests first: they rule these dates out, so staff must not cancel an order for a move that cannot happen.
+    await assertHarvestsInside(tx, seasonId, values, "archived");
+    // After the season, because each harvest is checked against the season's new dates.
+    await moveHarvests(tx, seasonId, input.harvests ?? [], actor);
+    await assertHarvestsInside(tx, seasonId, values, "all");
     return updated;
   });
 }
