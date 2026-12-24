@@ -262,70 +262,69 @@ export async function insertHarvestSeason(tx: SeasonTransaction, input: HarvestS
   return newSeason;
 }
 
-export async function updateHarvestSeason(
-  database: Database,
-  seasonId: string,
-  productId: string,
-  input: {
-    nameFi?: string;
-    nameEn?: string;
-    startDate?: string;
-    endDate?: string;
-    status?: SeasonStatus;
-    targetVolumeMl?: number | null;
-    notes?: string | null;
-    expectedVersion?: number;
-  },
-  actorEmail?: string
-) {
+export type HarvestSeasonUpdateInput = {
+  nameFi?: string;
+  nameEn?: string;
+  startDate?: string;
+  endDate?: string;
+  status?: SeasonStatus;
+  targetVolumeMl?: number | null;
+  notes?: string | null;
+  expectedVersion?: number;
+};
+
+export async function updateHarvestSeason(database: Database, seasonId: string, productId: string, input: HarvestSeasonUpdateInput, actorEmail?: string) {
+  return database.transaction((tx) => changeHarvestSeason(tx, seasonId, productId, input, actorEmail));
+}
+
+/** Changes one harvest window with every edit rule and its audit entry, inside the caller's transaction. */
+export async function changeHarvestSeason(tx: SeasonTransaction, seasonId: string, productId: string, input: HarvestSeasonUpdateInput, actorEmail?: string) {
   const { SHOP_ID } = env();
-  return database.transaction(async (tx) => {
-    const existing = await findHarvestSeason(tx, seasonId, productId);
-    assertExpectedVersion(existing, input.expectedVersion, "Harvest season");
-    if (existing.archivedAt) throw new DomainError("SEASON_ARCHIVED", "Archived harvest seasons cannot be edited", 409);
-    await assertParentNotArchived(tx, existing.sharedSeasonId);
+  const existing = await findHarvestSeason(tx, seasonId, productId);
+  assertExpectedVersion(existing, input.expectedVersion, "Harvest season");
+  if (existing.archivedAt) throw new DomainError("SEASON_ARCHIVED", "Archived harvest seasons cannot be edited", 409);
+  await assertParentNotArchived(tx, existing.sharedSeasonId);
 
-    const startDate = input.startDate ?? existing.startDate;
-    const endDate = input.endDate ?? existing.endDate;
-    const status = input.status ?? existing.status;
-    if (startDate !== existing.startDate || endDate !== existing.endDate) {
-      await assertAssignmentWindow(tx, { id: seasonId, productId, sharedSeasonId: existing.sharedSeasonId, startDate, endDate });
-      await assertNoDependenciesOutside(tx, seasonId, startDate, endDate);
-    } else {
-      assertValidWindow(startDate, endDate);
-    }
-    if (status === "COMPLETED" && existing.status !== "COMPLETED" && await findUnfinishedOrder(tx, [seasonId])) {
-      throw new DomainError("SEASON_HAS_UNFINISHED_ORDERS", "Finish or cancel this harvest's orders before completing it", 409);
-    }
+  const startDate = input.startDate ?? existing.startDate;
+  const endDate = input.endDate ?? existing.endDate;
+  const status = input.status ?? existing.status;
+  if (startDate !== existing.startDate || endDate !== existing.endDate) {
+    await assertAssignmentWindow(tx, { id: seasonId, productId, sharedSeasonId: existing.sharedSeasonId, startDate, endDate });
+    await assertNoDependenciesOutside(tx, seasonId, startDate, endDate);
+  } else {
+    assertValidWindow(startDate, endDate);
+  }
+  if (status === "COMPLETED" && existing.status !== "COMPLETED" && await findUnfinishedOrder(tx, [seasonId])) {
+    throw new DomainError("SEASON_HAS_UNFINISHED_ORDERS", "Finish or cancel this harvest's orders before completing it", 409);
+  }
 
-    const now = new Date().toISOString();
-    const updatedValues = {
-      nameFi: input.nameFi !== undefined ? input.nameFi.trim() : existing.nameFi,
-      nameEn: input.nameEn !== undefined ? input.nameEn.trim() : existing.nameEn,
-      startDate,
-      endDate,
-      status,
-      targetVolumeMl: input.targetVolumeMl !== undefined ? input.targetVolumeMl : existing.targetVolumeMl,
-      notes: input.notes !== undefined ? (input.notes ? input.notes.trim() : null) : existing.notes,
-      updatedAt: now,
-    };
+  const now = new Date().toISOString();
+  const updatedValues = {
+    nameFi: input.nameFi !== undefined ? input.nameFi.trim() : existing.nameFi,
+    nameEn: input.nameEn !== undefined ? input.nameEn.trim() : existing.nameEn,
+    startDate,
+    endDate,
+    status,
+    targetVolumeMl: input.targetVolumeMl !== undefined ? input.targetVolumeMl : existing.targetVolumeMl,
+    notes: input.notes !== undefined ? (input.notes ? input.notes.trim() : null) : existing.notes,
+    updatedAt: now,
+  };
 
-    const [updated] = await tx
-      .update(harvestSeasons)
-      .set({ ...updatedValues, version: sql`${harvestSeasons.version} + 1` })
-      .where(and(
-        eq(harvestSeasons.id, seasonId),
-        eq(harvestSeasons.shopId, SHOP_ID),
-        eq(harvestSeasons.productId, productId),
-        eq(harvestSeasons.version, existing.version),
-      ))
-      .returning();
-    if (!updated) throw new DomainError("STALE_VERSION", "Harvest season changed", 409);
+  const [updated] = await tx
+    .update(harvestSeasons)
+    .set({ ...updatedValues, version: sql`${harvestSeasons.version} + 1` })
+    .where(and(
+      eq(harvestSeasons.id, seasonId),
+      eq(harvestSeasons.shopId, SHOP_ID),
+      eq(harvestSeasons.productId, productId),
+      eq(harvestSeasons.version, existing.version),
+    ))
+    .returning();
+  if (!updated) throw new DomainError("STALE_VERSION", "Harvest season changed", 409);
 
-    await syncLegacyWindowUnlessEnforced(tx, existing.productId);
-    await writeSeasonAudit(tx, actorEmail, "harvest_season.updated", "harvest_season", seasonId, updatedValues, now);
-    return updated;
-  });
+  await syncLegacyWindowUnlessEnforced(tx, existing.productId);
+  await writeSeasonAudit(tx, actorEmail, "harvest_season.updated", "harvest_season", seasonId, updatedValues, now);
+  return updated;
 }
 
 /** Archives one product's harvest window; it keeps its dates, orders and capacity for history. */

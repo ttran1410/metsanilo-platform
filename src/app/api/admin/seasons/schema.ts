@@ -38,6 +38,8 @@ export const sharedSeasonCommandSchema = z.discriminatedUnion("action", [
     startDate: seasonDateSchema.optional(),
     endDate: seasonDateSchema.optional(),
     notes: notesSchema.optional(),
+    /** Harvests that move with the season (#710). */
+    harvests: z.array(z.object({ assignmentId: z.string().min(1), startDate: seasonDateSchema, endDate: seasonDateSchema, expectedVersion: expectedVersionSchema })).max(100).optional(),
   }),
   z.object({ action: z.literal("status"), expectedVersion: expectedVersionSchema, status: seasonStatusSchema }),
   z.object({ action: z.literal("archive"), expectedVersion: expectedVersionSchema }),

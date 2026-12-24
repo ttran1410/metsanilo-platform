@@ -116,6 +116,63 @@ describe("harvest windows inside shared seasons", () => {
     expect(await reloadAssignment(window.id)).toMatchObject({ endDate: "2027-09-10", version: 2 });
   });
 
+  it.each([
+    ["later", "2027-07-01", "2027-09-30"], ["earlier", "2027-05-01", "2027-07-31"], ["to another year", "2028-06-01", "2028-08-31"],
+  ])("moves a season %s together with the harvests its new dates leave out (#710)", async (_label, startDate, endDate) => {
+    const summer = await season("Summer", "2027-06-01", "2027-08-31");
+    const blue = await assign(summer.id, "blueberry", "2027-06-01", "2027-08-31");
+    const alone = { startDate, endDate, expectedVersion: 1 };
+    await expect(updateSharedSeason(database, summer.id, alone, ACTOR)).rejects.toMatchObject({ code: "SEASON_WINDOW_CONFLICT" });
+    await expect(updateHarvestSeason(database, blue.id, "blueberry", alone, ACTOR)).rejects.toMatchObject({ code: "SEASON_OUTSIDE_PARENT" });
+
+    await updateSharedSeason(database, summer.id, { ...alone, harvests: [{ assignmentId: blue.id, ...alone }] }, ACTOR);
+
+    expect(await reload(summer.id)).toMatchObject({ startDate, endDate, version: 2 });
+    expect(await reloadAssignment(blue.id)).toMatchObject({ startDate, endDate, version: 2 });
+    const entries = await database.select().from(auditEntries);
+    expect(entries.filter((row) => row.action.endsWith(".updated")).map((row) => [row.action, row.entityId, row.actor]).sort())
+      .toEqual([["harvest_season.updated", blue.id, ACTOR], ["season.updated", summer.id, ACTOR]]);
+  });
+
+  it("moves nothing when one harvest is refused, and names its product (#710)", async () => {
+    const summer = await season("Summer", "2027-06-01", "2027-08-31");
+    const autumn = await season("Autumn", "2027-09-01", "2027-10-31");
+    const blue = await assign(summer.id, "blueberry", "2027-06-01", "2027-08-31");
+    const rasp = await assign(summer.id, "raspberry", "2027-06-01", "2027-08-31");
+    const other = await assign(autumn.id, "raspberry", "2027-09-15", "2027-10-31");
+    const dates = { startDate: "2027-07-01", endDate: "2027-09-30", expectedVersion: 1 };
+    const move = (raspDates: object, blueDates: object = {}) => updateSharedSeason(database, summer.id, { ...dates, harvests: [{ assignmentId: blue.id, ...dates, ...blueDates }, { assignmentId: rasp.id, ...dates, ...raspDates }] }, ACTOR);
+    const raspberry = { assignmentId: rasp.id, productId: "raspberry" };
+    const auditCount = (await database.select().from(auditEntries)).length;
+
+    await expect(move({})).rejects.toMatchObject({ code: "SEASON_WINDOW_CONFLICT", detail: raspberry, fieldErrors: { [`harvests.${rasp.id}.startDate`]: "Overlaps 2027-09-15 to 2027-10-31" } });
+    await expect(move({ endDate: "2027-09-14", expectedVersion: 9 })).rejects.toMatchObject({ code: "STALE_VERSION", detail: raspberry });
+    // Sending the old dates back must not slip past the season's new ones.
+    await expect(move({ startDate: "2027-06-01", endDate: "2027-08-31" })).rejects.toMatchObject({ code: "SEASON_WINDOW_CONFLICT", detail: { productIds: ["raspberry"] } });
+    await expect(updateSharedSeason(database, summer.id, { ...dates, harvests: [{ assignmentId: other.id, ...dates }] }, ACTOR)).rejects.toMatchObject({ code: "NOT_FOUND" });
+    await insertOrder("open", "raspberry", rasp.id, "CONFIRMED", "2027-06-10");
+    await expect(move({ endDate: "2027-09-14" })).rejects.toMatchObject({ code: "PRODUCT_WINDOW_CONFLICT", detail: raspberry });
+    await database.update(orders).set({ status: "PICKED_UP" }).where(eq(orders.id, "open"));
+    await database.insert(availability).values({ id: "held", shopId: SHOP, productId: "raspberry", seasonId: rasp.id, businessDate: "2027-06-10", capacityMl: 5000, reservedMl: 1000, updatedAt: "2027-01-01" });
+    await expect(move({ endDate: "2027-09-14" })).rejects.toMatchObject({ code: "PRODUCT_WINDOW_CONFLICT", detail: raspberry });
+
+    expect(await reload(summer.id)).toMatchObject({ startDate: "2027-06-01", endDate: "2027-08-31", version: 1 });
+    expect(await reloadAssignment(blue.id)).toMatchObject({ startDate: "2027-06-01", version: 1 });
+    expect(await database.select().from(auditEntries)).toHaveLength(auditCount);
+  });
+
+  it("keeps a season covering its archived harvests and says why (#710)", async () => {
+    const summer = await season("Summer", "2027-06-01", "2027-08-31");
+    const old = await assign(summer.id, "blueberry", "2027-08-01", "2027-08-31");
+    const rasp = await assign(summer.id, "raspberry", "2027-08-01", "2027-08-31");
+    await insertOrder("open", "raspberry", rasp.id, "CONFIRMED", "2027-08-20");
+    await archiveHarvestSeason(database, old.id, "blueberry", {}, ACTOR);
+
+    // Said before the raspberry order, which nobody should cancel for dates that are impossible anyway.
+    await expect(updateSharedSeason(database, summer.id, { endDate: "2027-08-15", expectedVersion: 1, harvests: [{ assignmentId: rasp.id, startDate: "2027-08-01", endDate: "2027-08-15", expectedVersion: 1 }] }, ACTOR))
+      .rejects.toMatchObject({ code: "SEASON_WINDOW_CONFLICT", message: expect.stringContaining("Archived harvest dates"), detail: { productIds: ["blueberry"] } });
+  });
+
   it("rejects shrinking a window past an unfinished order but not past a finished one", async () => {
     const summer = await season("Summer", "2027-06-01", "2027-08-31");
     const window = await assign(summer.id, "blueberry", "2027-07-01", "2027-08-31");

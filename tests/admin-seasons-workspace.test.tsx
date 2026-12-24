@@ -7,7 +7,7 @@ const { push } = vi.hoisted(() => ({ push: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push, replace: vi.fn(), refresh: vi.fn() }) }));
 
 import { SeasonDetailView } from "@/app/admin/seasons/[id]/season-detail-view";
-import { availabilityHref, nextYear, ordersHref, targetProgress, type SeasonAssignment, type SeasonTotals, type SharedSeason } from "@/app/admin/seasons/season-model";
+import { availabilityHref, nextYear, ordersHref, suggestHarvestDates, targetProgress, type SeasonAssignment, type SeasonTotals, type SharedSeason } from "@/app/admin/seasons/season-model";
 import { SeasonsWorkspace } from "@/app/admin/seasons/seasons-workspace";
 
 let container: HTMLDivElement;
@@ -210,6 +210,63 @@ describe("season detail (#484)", () => {
     await click("Edit season");
     await submitDialog();
     expect(dialog().textContent).toContain("rasp: Season dates would exclude");
+  });
+
+  it("saves new dates for the harvests a moved season leaves out, and only those (#710)", async () => {
+    let refuse = true;
+    await openDetail([berry("blue", { startDate: "2027-06-01", endDate: "2027-08-31" }), berry("rasp", { startDate: "2027-06-10" }), berry("fits"), berry("old", { startDate: "2027-06-01", archivedAt: "2027-01-01" })], {
+      write: () => refuse ? { status: 409, body: { code: "SEASON_WINDOW_CONFLICT", message: "Harvest dates overlap another harvest window of this product", fieldErrors: { "harvests.a-rasp.startDate": "Overlaps July" }, detail: { productId: "rasp" } } } : { body: { data: {} } },
+    });
+    await click("Edit season");
+    const dates = () => [...dialog().querySelectorAll<HTMLInputElement>("input[type=date]")];
+    const products = () => [...dialog().querySelectorAll("legend")].map((legend) => legend.textContent);
+    expect(products()).toEqual([]);
+    await type(dates()[0], "2027-07-01");
+    await type(dates()[1], "2027-09-30");
+    expect(products()).toEqual(["blue", "rasp"]);
+    expect(dates().slice(2).map((input) => input.value)).toEqual(["2027-07-01", "2027-09-30", "2027-07-10", "2027-08-30"]);
+
+    await type(dates()[4], "2027-07-20");
+    // Untouched dates keep following the season; typed ones stay. A half-typed year must not break the form.
+    await type(dates()[1], "12027-09-30");
+    expect(products()).toEqual([]);
+    await type(dates()[1], "2027-08-15");
+    expect(dates().slice(2).map((input) => input.value)).toEqual(["2027-07-01", "2027-08-15", "2027-07-20", "2027-08-15"]);
+    await type(dates()[1], "2027-09-30");
+    await submitDialog();
+    expect(dialog().textContent).toContain("rasp: Harvest dates overlap");
+    expect(dates()[4].value).toBe("2027-07-20");
+    expect(dates().map((input) => input.getAttribute("aria-invalid"))).toEqual(["false", "false", "false", "false", "true", "false"]);
+
+    refuse = false;
+    await submitDialog();
+    expect(writes().at(-1)?.body).toMatchObject({ action: "update", expectedVersion: 4, startDate: "2027-07-01", endDate: "2027-09-30", harvests: [
+      { assignmentId: "a-blue", startDate: "2027-07-01", endDate: "2027-09-30", expectedVersion: 2 },
+      { assignmentId: "a-rasp", startDate: "2027-07-20", endDate: "2027-08-30", expectedVersion: 2 },
+    ] });
+    expect(text()).toContain("Season saved with new dates for 2 harvests.");
+  });
+
+  it("offers the latest version when a harvest the form does not show stops the new dates (#710)", async () => {
+    const conflict = { code: "SEASON_WINDOW_CONFLICT", message: "Archived harvest dates are kept", detail: { assignmentIds: ["a-blue"], productIds: ["blue"] } };
+    let detail = { assignmentIds: ["added-later"], productIds: ["new"] };
+    await openDetail([berry("blue", { archivedAt: "2027-01-01" })], { write: () => ({ status: 409, body: { ...conflict, detail } }) });
+    await click("Edit season");
+    await submitDialog();
+    expect(labels(dialog())).toContain("Load latest version");
+
+    // A known archived harvest is a real refusal; reloading would not help.
+    detail = conflict.detail;
+    await submitDialog();
+    expect(dialog().textContent).toContain("blue: Archived harvest dates");
+    expect(labels(dialog())).not.toContain("Load latest version");
+  });
+
+  it("suggests harvest dates that always fit the season (#710)", () => {
+    const from = { startDate: "2027-06-01", endDate: "2027-08-31" };
+    expect(suggestHarvestDates(from, { startDate: "2027-06-01", endDate: "2027-07-31" }, { startDate: "2027-07-10", endDate: "2027-08-20" })).toEqual({ startDate: "2027-07-10", endDate: "2027-07-31" });
+    // Shortened to before the harvest starts: nothing of it is left to keep.
+    expect(suggestHarvestDates(from, { startDate: "2027-06-01", endDate: "2027-06-30" }, { startDate: "2027-07-10", endDate: "2027-08-20" })).toEqual({ startDate: "2027-06-01", endDate: "2027-06-30" });
   });
 
   it("adds several products and leaves only the refused one selected", async () => {

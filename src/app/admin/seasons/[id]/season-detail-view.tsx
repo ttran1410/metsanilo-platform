@@ -10,14 +10,14 @@ import { AddProductsDialog } from "../add-products-dialog";
 import { HarvestCloseDialogs, HarvestStatuses, harvestToggle, toAssignmentValues } from "../harvest-controls";
 import { AssignmentFormDialog, ErrorActionNotice, SeasonFormDialog, toFormFailure } from "../season-forms";
 import {
-  availabilityHref, formatRange, litres, nameProducts, nextYear, ordersHref, productName, SALE_DATES_WARNING, SEASON_STATUS_LABELS, seasonBlockers, seasonName, sendSeasonCommand, targetProgress,
+  asStaleSeasonForm, availabilityHref, formatRange, litres, nameProducts, nextYear, ordersHref, productName, SALE_DATES_WARNING, SEASON_STATUS_LABELS, seasonBlockers, seasonName, sendSeasonCommand, targetProgress,
   type SeasonAction, type SeasonAssignment, type SeasonDetail, type SeasonStatus, type SeasonTotals, type SharedSeason,
 } from "../season-model";
 import { SeasonsNotEnforcedNotice } from "../seasons-workspace";
 
 /** An edit keeps the record it opened with, so a reload behind it cannot pair old values with a newer version. */
 type OpenDialog =
-  | { kind: "edit"; season: SharedSeason } | { kind: "duplicate" } | { kind: "add" }
+  | { kind: "edit"; season: SharedSeason; harvests: SeasonAssignment[] } | { kind: "duplicate" } | { kind: "add" }
   | { kind: "season"; action: SeasonAction }
   | { kind: "harvest"; harvest: SeasonAssignment; action: "edit" | "archive" | "remove" };
 
@@ -157,7 +157,7 @@ export function SeasonDetailView({ seasonId, canManage, moduleAccess, enforced, 
       {notice && <AdminNotice tone={notice.tone} live>{notice.text}</AdminNotice>}
       {season.notes && <p>{season.notes}</p>}
       {canManage && <div className="flex flex-wrap gap-2" role="group" aria-label="Season actions">
-        {!season.archivedAt && <button type="button" className="btn btn-secondary" onClick={() => setDialog({ kind: "edit", season })}>Edit season</button>}
+        {!season.archivedAt && <button type="button" className="btn btn-secondary" onClick={() => setDialog({ kind: "edit", season, harvests: assignments })}>Edit season</button>}
         <button type="button" className="btn btn-secondary" onClick={() => setDialog({ kind: "duplicate" })}>Duplicate season</button>
         {availableActions(season, assignments.length > 0).map((action) => <button key={action} type="button" className="btn btn-secondary" onClick={() => setDialog({ kind: "season", action })}>{actionLabel(action, season)}</button>)}
       </div>}
@@ -198,10 +198,13 @@ export function SeasonDetailView({ seasonId, canManage, moduleAccess, enforced, 
       </section>
     </div>
 
-    {dialog?.kind === "edit" && <SeasonFormDialog title="Edit season" description="Dates cannot leave out any product's harvest." initial={{ ...dialog.season, notes: dialog.season.notes ?? "" }} submitLabel="Save season" onClose={close} onLoadLatest={loadLatest} onSave={async ({ nameFi, nameEn, startDate, endDate, notes }) => {
-      await sendNamed(path, "PATCH", { action: "update", expectedVersion: dialog.season.version, nameFi, nameEn, startDate, endDate, notes });
+    {dialog?.kind === "edit" && <SeasonFormDialog title="Edit season" description="Harvests that do not fit new dates can move with the season." harvests={dialog.harvests} harvestNote={saleDatesWarning.trim() || undefined} initial={{ ...dialog.season, notes: dialog.season.notes ?? "" }} submitLabel="Save season" onClose={close} onLoadLatest={loadLatest} onSave={async ({ nameFi, nameEn, startDate, endDate, notes }, harvests) => {
+      const body = { action: "update", expectedVersion: dialog.season.version, nameFi, nameEn, startDate, endDate, notes, ...(harvests.length > 0 && { harvests }) };
+      try { await sendSeasonCommand(path, "PATCH", body); } catch (error) {
+        throw nameProducts(asStaleSeasonForm(error, dialog.harvests, harvests.map((harvest) => harvest.assignmentId)), dialog.harvests);
+      }
       close();
-      succeed("Season saved.");
+      succeed(harvests.length ? `Season saved with new dates for ${harvests.length} ${harvests.length === 1 ? "harvest" : "harvests"}.` : "Season saved.");
     }} />}
     {dialog?.kind === "duplicate" && <SeasonFormDialog title="Duplicate season" description="Copies the products that are not archived, with their harvest dates moved by the same number of days, targets and notes. Everything starts as upcoming. Orders and capacity are not copied, and current sales do not change." initial={{ nameFi: season.nameFi, nameEn: season.nameEn, startDate: nextYear(season.startDate), endDate: nextYear(season.endDate), notes: season.notes ?? "" }} submitLabel="Duplicate season" onClose={close} onSave={async (values) => {
       const copy = await sendNamed("", "POST", { action: "clone", sourceSeasonId: season.id, ...values }) as { season: SharedSeason };

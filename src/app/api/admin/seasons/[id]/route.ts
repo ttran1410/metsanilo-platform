@@ -29,7 +29,7 @@ export async function GET(request: Request, { params }: Params) {
   });
 }
 
-/** `action`: "update" (names, notes, dates), "status", or "archive". Every command needs `expectedVersion`. */
+/** `action`: "update" (names, notes, dates, and `harvests` that move with them), "status", or "archive". Every command needs `expectedVersion`. */
 export async function PATCH(request: Request, { params }: Params) {
   return executeAdminRoute(request, {
     permission: "catalog.product.write",
