@@ -164,7 +164,7 @@ describe("assignment-aware planning (#482)", () => {
     await expect(planAvailability(database, beforeEdit)).rejects.toMatchObject({ code: "STALE_VERSION" });
 
     const fresh = await reviewed({ productId: "straw", sharedSeasonId: "summer", ...days("2099-07-05", "2099-07-06") });
-    await setSharedSeasonStatus(database, "summer", { status: "PAUSED", expectedVersion: 1 }, "test");
+    await setSharedSeasonStatus(database, "summer", { status: "PAUSED", reason: "Heavy rain", expectedVersion: 1 }, "test");
     await expect(planAvailability(database, fresh)).rejects.toMatchObject({ code: "STALE_VERSION" });
     expect(await rowsOf("straw")).toEqual([]);
 

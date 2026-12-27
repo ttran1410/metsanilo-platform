@@ -15,6 +15,7 @@ import {
   createSharedSeason,
   deleteSharedSeason,
   getSharedSeason,
+  listProductHarvests,
   setSharedSeasonStatus,
   updateSharedSeason,
 } from "@/domain/shared-seasons";
@@ -208,7 +209,7 @@ describe("season status, archive and delete", () => {
     const active = await assign(summer.id, "blueberry", "2027-07-01", "2027-07-31", "ACTIVE");
     const paused = await assign(summer.id, "raspberry", "2027-07-01", "2027-07-31", "PAUSED");
 
-    const pausedSeason = await setSharedSeasonStatus(database, summer.id, { status: "PAUSED", expectedVersion: 1 }, ACTOR);
+    const pausedSeason = await setSharedSeasonStatus(database, summer.id, { status: "PAUSED", reason: "Heavy rain", expectedVersion: 1 }, ACTOR);
     await setSharedSeasonStatus(database, summer.id, { status: "ACTIVE", expectedVersion: pausedSeason.version }, ACTOR);
 
     expect(await reload(summer.id)).toMatchObject({ status: "ACTIVE", version: 3 });
@@ -254,7 +255,7 @@ describe("season status, archive and delete", () => {
     expect({ audits: await database.select().from(auditEntries), harvests: await database.select().from(harvestSeasons), seasons: await database.select().from(seasons) }).toEqual(before);
 
     // Pausing never waits for orders; finishing the order unblocks every action.
-    await setSharedSeasonStatus(database, autumn.id, { status: "PAUSED", expectedVersion: 1 }, ACTOR);
+    await setSharedSeasonStatus(database, autumn.id, { status: "PAUSED", reason: "Heavy rain", expectedVersion: 1 }, ACTOR);
     await database.update(orders).set({ status: "PICKED_UP" }).where(eq(orders.id, "moved"));
     for (const [parent, window, version] of [[summer, sold, 1], [autumn, credited, 2]] as const) {
       await updateHarvestSeason(database, window.id, "blueberry", { status: "COMPLETED" }, ACTOR);
@@ -332,16 +333,42 @@ describe("season status, archive and delete", () => {
     const summer = await season("Summer", "2027-06-01", "2027-08-31");
     const blue = await assign(summer.id, "blueberry", "2027-07-01", "2027-07-31");
     const link = { productId: "blueberry", sharedSeasonId: summer.id };
-    await updateHarvestSeason(database, blue.id, "blueberry", { status: "PAUSED", expectedVersion: 1 }, ACTOR);
+    await updateHarvestSeason(database, blue.id, "blueberry", { status: "PAUSED", reason: "Heavy rain", expectedVersion: 1 }, ACTOR);
     await updateHarvestSeason(database, blue.id, "blueberry", { status: "ACTIVE", targetVolumeMl: 0, expectedVersion: 2 }, ACTOR);
     await updateHarvestSeason(database, blue.id, "blueberry", { targetVolumeMl: null, notes: "", expectedVersion: 3 }, ACTOR);
     await updateHarvestSeason(database, blue.id, "blueberry", { status: "ACTIVE", endDate: "2027-07-31", expectedVersion: 4 }, ACTOR);
 
     expect(await updateDetails(blue.id)).toEqual([
-      { ...link, from: "ACTIVE", to: "PAUSED", before: { status: "ACTIVE" }, after: { status: "PAUSED" } },
+      { ...link, from: "ACTIVE", to: "PAUSED", reason: "Heavy rain", before: { status: "ACTIVE" }, after: { status: "PAUSED" } },
       { ...link, from: "PAUSED", to: "ACTIVE", before: { status: "PAUSED", targetVolumeMl: null }, after: { status: "ACTIVE", targetVolumeMl: 0 } },
       { ...link, before: { targetVolumeMl: 0 }, after: { targetVolumeMl: null } },
     ]);
+  });
+
+  it("shows the reason of the current pause only, on the season and on the product (#779)", async () => {
+    const summer = await season("Summer", "2027-06-01", "2027-08-31");
+    const blue = await assign(summer.id, "blueberry", "2027-07-01", "2027-07-31");
+    // Created paused, so nobody gave a reason.
+    await assign(summer.id, "raspberry", "2027-07-01", "2027-07-31", "PAUSED");
+    const shown = async () => {
+      const detail = await getSharedSeason(database, summer.id, { includeOrderMetrics: false });
+      const [onProduct] = await listProductHarvests(database, "blueberry", { includeUsage: false });
+      expect([onProduct.season?.pauseReason, onProduct.pauseReason]).toEqual([detail.season.pauseReason, detail.assignments.find((row) => row.id === blue.id)!.pauseReason]);
+      return [detail.season.pauseReason, ...["blueberry", "raspberry"].map((id) => detail.assignments.find((row) => row.productId === id)!.pauseReason)];
+    };
+    const setBlue = (status: "PAUSED" | "ACTIVE", reason?: string) => updateHarvestSeason(database, blue.id, "blueberry", { status, reason }, ACTOR);
+    expect(await shown()).toEqual([null, null, null]);
+
+    await setBlue("PAUSED", "  Heavy rain  ");
+    await updateHarvestSeason(database, blue.id, "blueberry", { notes: "Edited while paused" }, ACTOR);
+    expect(await shown()).toEqual([null, "Heavy rain", null]);
+    await setSharedSeasonStatus(database, summer.id, { status: "PAUSED", reason: "Van broken", expectedVersion: 1 }, ACTOR);
+    expect(await shown()).toEqual(["Van broken", "Heavy rain", null]);
+    await setSharedSeasonStatus(database, summer.id, { status: "ACTIVE", expectedVersion: 2 }, ACTOR);
+    await setBlue("ACTIVE");
+    expect(await shown()).toEqual([null, null, null]);
+    await setBlue("PAUSED", "Frost");
+    expect(await shown()).toEqual([null, "Frost", null]);
   });
 
   it("rejects a stale version and rolls back the change when its audit write fails", async () => {
@@ -353,7 +380,7 @@ describe("season status, archive and delete", () => {
     try {
       await faultClient.execute(`CREATE TRIGGER fail_season_status_audit BEFORE INSERT ON audit_entries
         WHEN NEW.action = 'season.status_changed' BEGIN SELECT RAISE(ABORT, 'audit failure'); END`);
-      await expect(setSharedSeasonStatus(database, summer.id, { status: "PAUSED", expectedVersion: 2 }, ACTOR)).rejects.toThrow();
+      await expect(setSharedSeasonStatus(database, summer.id, { status: "PAUSED", reason: "Heavy rain", expectedVersion: 2 }, ACTOR)).rejects.toThrow();
     } finally {
       faultClient.close();
     }

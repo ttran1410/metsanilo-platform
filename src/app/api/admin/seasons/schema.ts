@@ -8,6 +8,8 @@ const nameSchema = z.string().trim().min(2).max(120);
 const notesSchema = z.string().max(2000).nullable();
 const targetSchema = z.number().int().positive().nullable();
 export const expectedVersionSchema = z.number().int().positive();
+/** Whether a pause has a long enough reason depends on the current status, so the domain checks it (#779). */
+const pauseReasonSchema = z.string().optional();
 const assignmentIdSchema = z.string().min(1);
 
 export const createSharedSeasonSchema = z.object({
@@ -44,7 +46,7 @@ export const sharedSeasonCommandSchema = z.discriminatedUnion("action", [
     harvests: z.array(z.strictObject({ assignmentId: assignmentIdSchema, startDate: seasonDateSchema, endDate: seasonDateSchema, expectedVersion: expectedVersionSchema })).max(100)
       .refine((moves) => new Set(moves.map((move) => move.assignmentId)).size === moves.length, "Each harvest can be moved only once").optional(),
   }),
-  z.object({ action: z.literal("status"), expectedVersion: expectedVersionSchema, status: seasonStatusSchema }),
+  z.object({ action: z.literal("status"), expectedVersion: expectedVersionSchema, status: seasonStatusSchema, reason: pauseReasonSchema }),
   z.object({ action: z.literal("archive"), expectedVersion: expectedVersionSchema }),
 ]);
 
@@ -70,6 +72,7 @@ export const seasonMemberCommandSchema = z.discriminatedUnion("action", [
     status: seasonStatusSchema.optional(),
     targetVolumeMl: targetSchema.optional(),
     notes: notesSchema.optional(),
+    reason: pauseReasonSchema,
   }),
   z.object({ action: z.literal("archive"), expectedVersion: expectedVersionSchema }),
 ]);

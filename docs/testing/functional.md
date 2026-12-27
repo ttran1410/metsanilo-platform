@@ -114,6 +114,7 @@ Run every case with `SHARED_SEASONS_ENFORCED` off and on. Restart the app to cha
 | Harvests of one product in different seasons never share a day | Next one starts the same day, or the day after | `409 SEASON_WINDOW_CONFLICT`; saved | SE-04 |
 | Default status | Add without a status | `UPCOMING` | SE-05 |
 | Pause | Harvest, season, both | New orders refused; open orders continue | SE-06 |
+| Pause reason | None, 1, 2, 500 and 501 characters | `422 VALIDATION_ERROR` on `reason` below 2 or above 500; otherwise saved and shown until resumed | SE-06 |
 | Complete or archive | With an unfinished order | `409 SEASON_HAS_UNFINISHED_ORDERS` | SE-07 |
 | Delete a harvest | With planned or reserved litres, an order or a link; with only 0 L days | `409 SEASON_IN_USE`; deleted with its days | PR-10, SE-08 |
 | Archive a season | Before it is completed | `409 SEASON_NOT_COMPLETED` | SE-09 |

@@ -183,6 +183,16 @@ export function changedFields<Values extends object>(current: Values, next: Valu
   return { before: pick(current), after: pick(next) };
 }
 
+/** The reason to store when a season or harvest becomes paused; undefined for any other change (#779). */
+export function newPauseReason(from: SeasonStatus, to: SeasonStatus, reason: string | undefined) {
+  if (to !== "PAUSED" || from === "PAUSED") return undefined;
+  const trimmed = reason?.trim() ?? "";
+  if (trimmed.length < 2 || trimmed.length > 500) {
+    throw new DomainError("VALIDATION_ERROR", "Give a reason for the pause", 422, { reason: "Write 2 to 500 characters" });
+  }
+  return trimmed;
+}
+
 /** Windows of an archived shared season are frozen (#682): only archiving them is still allowed. */
 async function assertParentNotArchived(tx: SeasonTransaction, sharedSeasonId: string | null) {
   if (!sharedSeasonId) return;
@@ -280,6 +290,8 @@ export type HarvestSeasonUpdateInput = HarvestTarget & {
   status?: SeasonStatus;
   targetVolumeMl?: number | null;
   notes?: string | null;
+  /** Why sales stop; required when the harvest becomes PAUSED, otherwise ignored. */
+  reason?: string;
 };
 
 export async function updateHarvestSeason(database: Database, seasonId: string, productId: string, input: HarvestSeasonUpdateInput, actor?: string) {
@@ -305,6 +317,8 @@ export async function changeHarvestSeason(tx: SeasonTransaction, seasonId: strin
   if (status === "COMPLETED" && existing.status !== "COMPLETED" && await findUnfinishedOrder(tx, [seasonId])) {
     throw new DomainError("SEASON_HAS_UNFINISHED_ORDERS", "Finish or cancel this harvest's orders before completing it", 409);
   }
+
+  const reason = newPauseReason(existing.status, status, input.reason);
 
   const now = new Date().toISOString();
   const values = {
@@ -335,7 +349,7 @@ export async function changeHarvestSeason(tx: SeasonTransaction, seasonId: strin
     await writeSeasonAudit(tx, actor, "harvest_season.updated", "harvest_season", seasonId, {
       productId,
       sharedSeasonId: existing.sharedSeasonId,
-      ...(status !== existing.status ? { from: existing.status, to: status } : {}),
+      ...(status !== existing.status ? { from: existing.status, to: status, reason } : {}),
       ...changes,
     }, now);
   }

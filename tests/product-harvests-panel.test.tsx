@@ -45,6 +45,12 @@ async function click(label: string, scope: ParentNode = container) {
   expect(button, label).toBeDefined();
   await act(async () => button!.click());
 }
+async function type(input: HTMLInputElement | HTMLTextAreaElement, value: string) {
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(Object.getPrototypeOf(input), "value")!.set!.call(input, value);
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+}
 const submit = () => act(async () => { dialog().querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })); });
 const render = (productId = "blue", canManage = true) => act(async () => root.render(createElement(ProductHarvests, { key: productId, productId, canManage, enforced: true, onChanged })));
 
@@ -76,8 +82,22 @@ describe("product harvests panel (#485)", () => {
     await render();
     expect([...container.querySelectorAll("h4 a")].map((link) => link.getAttribute("href"))).toEqual(["/admin/seasons/season-sept", "/admin/seasons/season-july"]);
     await act(async () => [...container.querySelectorAll("button")].filter((button) => button.textContent === "Pause harvest")[1].click());
-    expect(writes()).toEqual([{ path: "/api/admin/products/blue/seasons/july", method: "PATCH", body: { action: "update", status: "PAUSED", expectedVersion: 3 } }]);
+    expect(dialog().textContent).toContain("Pause the season-july harvest?");
+    expect(writes()).toEqual([]);
+    await type(dialog().querySelector("textarea")!, "Heavy rain");
+    await submit();
+    expect(writes()).toEqual([{ path: "/api/admin/products/blue/seasons/july", method: "PATCH", body: { action: "update", status: "PAUSED", reason: "Heavy rain", expectedVersion: 3 } }]);
+    expect(dialog()).toBeNull();
     expect(onChanged).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows why the season and the harvest are paused, and says when no reason is known (#779)", async () => {
+    answer = () => ({ body: { data: [harvest("july", { status: "PAUSED", pauseReason: null, season: season("summer", { status: "PAUSED", pauseReason: "Van broken" }) }), harvest("sept", { pauseReason: null })] } });
+    await render();
+    const [july, sept] = [...container.querySelectorAll("li")].map((item) => item.textContent);
+    expect(july).toContain("Season paused: Van broken");
+    expect(july).toContain("Harvest paused: no reason was recorded.");
+    expect(sept).not.toContain("paused:");
   });
 
   it("offers only seasons it can join, starts from their dates, and keeps the form open on a conflict", async () => {

@@ -252,7 +252,7 @@ Run with `SHARED_SEASONS_ENFORCED` off and on. The [selling table](../testing/fu
 | SE-03 | Same product twice | Manager | Add a product that is already in the season | 409 `SEASON_ASSIGNMENT_EXISTS` |
 | SE-04 | Harvests that touch | Manager | A second harvest of the product, in another season, starts on the last day of the first; then one day later | 409 `SEASON_WINDOW_CONFLICT`; saved |
 | SE-05 | Default status | API | Add a harvest without a status | `UPCOMING` |
-| SE-06 | Pause | Manager | Pause a harvest, then its season, with an open order | New public and phone orders 409 `DATE_CLOSED`; the open order can be finished |
+| SE-06 | Pause | Manager | Pause a harvest, then its season, with an open order; leave the reason empty once | 422 without a reason; both reasons shown until resumed; new public and phone orders 409 `DATE_CLOSED`; the open order can be finished |
 | SE-07 | Complete with an open order | Manager | Complete the harvest, then the season | 409 `SEASON_HAS_UNFINISHED_ORDERS` |
 | SE-08 | Delete a used season | Manager | Delete a season with products | 409 `SEASON_IN_USE` |
 | SE-09 | Archive too early | Manager | Archive a season that is not completed | 409 `SEASON_NOT_COMPLETED` |

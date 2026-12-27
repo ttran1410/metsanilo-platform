@@ -14,6 +14,8 @@ export type SharedSeason = {
   notes: string | null;
   version: number;
   archivedAt: string | null;
+  /** Why it is paused now; not in the season list. */
+  pauseReason?: string | null;
 };
 
 /** A season as a filter choice. */
@@ -33,6 +35,8 @@ export type SeasonAssignment = {
   notes: string | null;
   version: number;
   archivedAt: string | null;
+  /** Why the harvest itself is paused now. */
+  pauseReason?: string | null;
   /** Season detail only. */
   reservedVolumeMl?: number;
   /** Season detail only; null when the viewer may not read orders. */

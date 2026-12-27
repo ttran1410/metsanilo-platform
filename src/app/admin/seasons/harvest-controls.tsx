@@ -16,6 +16,21 @@ export function HarvestStatuses({ harvest }: { harvest: Harvest }) {
   </dl>;
 }
 
+/** Why sales are paused, while they are (#779). */
+export function PauseReason({ label, record }: { label: string; record: Pick<Harvest, "status" | "archivedAt" | "pauseReason"> }) {
+  if (record.status !== "PAUSED" || record.archivedAt) return null;
+  return <p className="text-sm"><strong>{label} paused:</strong> {record.pauseReason ?? "no reason was recorded."}</p>;
+}
+
+/** What the harvest pause dialog says; `name` is the product or the season it is seen from. */
+export function pauseHarvestCopy(name: string, enforced: boolean) {
+  return {
+    title: `Pause the ${name} harvest?`,
+    description: `Nobody can place a new order for this product's harvest until you resume it, not even staff by phone. Existing orders can still be fulfilled.${enforced ? "" : ` ${SALE_DATES_WARNING}`}`,
+    submitLabel: "Pause harvest",
+  };
+}
+
 /** Pausing and resuming; null for a completed harvest, which is reopened through its form. */
 export function harvestToggle(status: SeasonStatus): { label: string; next: SeasonStatus } | null {
   if (status === "COMPLETED") return null;

@@ -21,7 +21,7 @@ Staff can override a closed day for a phone order. Extending that exception to a
 
 ## Decision
 
-A pause on either the shared season or the product harvest blocks every new order, including staff overrides. Resume the affected level to sell again. Pausing the parent preserves each product's state. This decision leaves the separate Upcoming exception unchanged.
+A pause on either the shared season or the product harvest blocks every new order, including staff overrides. Resume the affected level to sell again. Pausing the parent preserves each product's state. Pausing either level needs a short reason, which staff see while the pause lasts (#779); resuming and completing need none. This decision leaves the separate Upcoming exception unchanged.
 
 Keep the original reservation assignment for the lifetime of an order. Reject transfers between assignments, including within a shared season. To book another harvest, cancel the original where permitted and place a separate order. A reporting correction changes attribution only.
 

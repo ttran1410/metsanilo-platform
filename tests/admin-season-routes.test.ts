@@ -196,7 +196,7 @@ describe("season and member commands", () => {
     expect((await read()).blueberry).toEqual(["ACTIVE", { hasUnfinishedOrders: false, hasOrders: true, hasCapacity: true }]);
 
     // Pausing and resuming the season leaves the separately paused raspberry paused.
-    await commandSeason(call(adminCookie, `${base}/${summer.id}`, "PATCH", { action: "status", expectedVersion: 1, status: "PAUSED" }), id);
+    await commandSeason(call(adminCookie, `${base}/${summer.id}`, "PATCH", { action: "status", expectedVersion: 1, status: "PAUSED", reason: "Heavy rain" }), id);
     expect(Object.values(await read()).map((row) => (row as unknown[])[0])).toEqual(["PAUSED", "PAUSED"]);
     await commandSeason(call(adminCookie, `${base}/${summer.id}`, "PATCH", { action: "status", expectedVersion: 2, status: "ACTIVE" }), id);
     expect(await read()).toMatchObject({ blueberry: { 0: "ACTIVE" }, raspberry: { 0: "PAUSED" } });
@@ -252,7 +252,7 @@ describe("season and member commands", () => {
     const id = params({ id: summer.id });
     await commandSeason(call(adminCookie, `${base}/${summer.id}`, "PATCH", { action: "update", expectedVersion: 1, nameEn: "Summer 2027" }), id);
 
-    const stale = await json(await commandSeason(call(adminCookie, `${base}/${summer.id}`, "PATCH", { action: "status", expectedVersion: 1, status: "PAUSED" }), id));
+    const stale = await json(await commandSeason(call(adminCookie, `${base}/${summer.id}`, "PATCH", { action: "status", expectedVersion: 1, status: "PAUSED", reason: "Heavy rain" }), id));
     const duplicate = await assign(summer.id, "blueberry", "2027-08-01", "2027-08-10");
     const missingParent = await assign("no-such-season", "raspberry");
     const foreignProduct = await assign(summer.id, "foreign-berry");
@@ -291,7 +291,7 @@ describe("season and member commands", () => {
     const { body: { data: rasp } } = await assign(summer.id, "raspberry");
     const blueberry = params({ id: summer.id, productId: "blueberry" });
 
-    const edited = await json(await commandMember(call(adminCookie, `${base}/${summer.id}/products/blueberry`, "PATCH", { action: "update", assignmentId, expectedVersion: 1, endDate: "2027-08-15", status: "PAUSED" }), blueberry));
+    const edited = await json(await commandMember(call(adminCookie, `${base}/${summer.id}/products/blueberry`, "PATCH", { action: "update", assignmentId, expectedVersion: 1, endDate: "2027-08-15", status: "PAUSED", reason: "Heavy rain" }), blueberry));
     const archived = await json(await commandMember(call(adminCookie, `${base}/${summer.id}/products/blueberry`, "PATCH", { action: "archive", assignmentId, expectedVersion: 2 }), blueberry));
     const deleted = await json(await deleteMember(call(adminCookie, `${base}/${summer.id}/products/raspberry?assignmentId=${rasp.assignmentId}&expectedVersion=1`, "DELETE"), params({ id: summer.id, productId: "raspberry" })));
     const members = await json(await listMembers(call(adminCookie, `${base}/${summer.id}/products`), params({ id: summer.id })));
@@ -346,7 +346,7 @@ describe("season command integrity", () => {
     const { body: { data: blue } } = await assign(summer.id, "blueberry");
     const id = params({ id: summer.id });
     await database.update(users).set({ email: "renamed@example.com" }).where(eq(users.id, "admin-user"));
-    await commandSeason(call(adminCookie, `${base}/${summer.id}`, "PATCH", { action: "status", expectedVersion: 1, status: "PAUSED" }), id);
+    await commandSeason(call(adminCookie, `${base}/${summer.id}`, "PATCH", { action: "status", expectedVersion: 1, status: "PAUSED", reason: "Heavy rain" }), id);
     await commandSeason(call(adminCookie, `${base}/${summer.id}`, "PATCH", { action: "update", expectedVersion: 2, notes: "Rain" }), id);
     await createSeason(call(adminCookie, base, "POST", { action: "clone", sourceSeasonId: summer.id, nameFi: "Kesä 2028", nameEn: "Summer 2028", startDate: "2028-06-01", endDate: "2028-08-31" }));
     const productMember = params({ id: "blueberry", seasonId: blue.id });
@@ -357,6 +357,35 @@ describe("season command integrity", () => {
     expect(entries.map((entry) => entry.action).sort()).toEqual(["harvest_season.created", "harvest_season.created", "harvest_season.deleted", "harvest_season.updated", "season.cloned", "season.created", "season.status_changed", "season.updated"].sort());
     expect(new Set(entries.map((entry) => entry.actor))).toEqual(new Set(["admin-user"]));
     expect(JSON.stringify(entries)).not.toContain("@example.com");
+  });
+
+  it("pauses a season or harvest only with a reason, through every route (#779)", async () => {
+    const { body: { data: summer } } = await createSummer();
+    const { body: { data: blue } } = await assign(summer.id, "blueberry", "2027-07-01", "2027-07-31", "ACTIVE");
+    const memberUrl = `${base}/${summer.id}/products/blueberry`;
+    const routes = {
+      season: (cookie: string, body: object) => commandSeason(call(cookie, `${base}/${summer.id}`, "PATCH", { action: "status", ...body }), params({ id: summer.id })),
+      member: (cookie: string, body: object) => commandMember(call(cookie, memberUrl, "PATCH", { action: "update", assignmentId: blue.id, ...body }), params({ id: summer.id, productId: "blueberry" })),
+      product: (cookie: string, body: object) => updateProductSeason(call(cookie, `${base}/x`, "PATCH", { action: "update", ...body }), params({ id: "blueberry", seasonId: blue.id })),
+    };
+    const before = await database.select().from(auditEntries);
+    for (const send of Object.values(routes)) {
+      for (const reason of [undefined, "   ", " x ", "x".repeat(501)]) {
+        expect(await json(await send(adminCookie, { status: "PAUSED", expectedVersion: 1, reason }))).toMatchObject({ status: 422, body: { code: "VALIDATION_ERROR", fieldErrors: { reason: expect.any(String) } } });
+      }
+      expect(await json(await send(viewerCookie, { status: "PAUSED", expectedVersion: 1, reason: "Rain" }))).toMatchObject({ status: 403 });
+      expect(await json(await send(adminCookie, { status: "PAUSED", expectedVersion: 9, reason: "Rain" }))).toMatchObject({ status: 409, body: { code: "STALE_VERSION" } });
+    }
+    expect(await database.select().from(auditEntries)).toEqual(before);
+
+    expect((await routes.season(adminCookie, { status: "PAUSED", expectedVersion: 1, reason: "xy" })).status).toBe(200);
+    expect((await routes.member(adminCookie, { status: "PAUSED", expectedVersion: 1, reason: "x".repeat(500) })).status).toBe(200);
+    expect((await routes.product(adminCookie, { status: "PAUSED", expectedVersion: 2 })).status).toBe(200);
+    expect((await routes.product(adminCookie, { status: "ACTIVE", expectedVersion: 3 })).status).toBe(200);
+    expect((await routes.product(adminCookie, { status: "PAUSED", expectedVersion: 4, reason: " Frost " })).status).toBe(200);
+    // Repeating a pause that is already in place adds no entry.
+    const added = (await database.select().from(auditEntries)).slice(before.length).map((entry) => JSON.parse(entry.detailsJson));
+    expect(added.map(({ to, reason }) => [to, reason])).toEqual([["PAUSED", "xy"], ["PAUSED", "x".repeat(500)], ["ACTIVE", undefined], ["PAUSED", "Frost"]]);
   });
 
   it("refuses a combined move that names a harvest twice or carries unknown fields, before any write (#763)", async () => {
