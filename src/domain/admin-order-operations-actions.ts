@@ -3,6 +3,7 @@ import { hasUserPermission } from "./access";
 import { assertAdminActionContext, type AdminActionContext } from "./admin-action-context";
 import { DomainError } from "./errors";
 import { createExternalOrder, createHistoricalOrder } from "./operations";
+import { checkOrderDay } from "./order-day-check";
 
 export async function createAdminHistoricalOrder(database: Database, context: AdminActionContext, input: Omit<Parameters<typeof createHistoricalOrder>[1], "allowIdentityResolution">) {
   assertAdminActionContext(context);
@@ -27,4 +28,9 @@ export async function createAdminExternalOrder(
     actor: context.actor,
     allowCustomerProfileWrite,
   });
+}
+
+export function checkAdminOrderDay(database: Database, context: AdminActionContext, input: Omit<Parameters<typeof checkOrderDay>[1], "shopId">) {
+  assertAdminActionContext(context);
+  return checkOrderDay(database, { ...input, shopId: context.shop.id });
 }

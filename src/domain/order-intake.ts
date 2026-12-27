@@ -125,6 +125,8 @@ export type OrderIntakeResult = {
   order: typeof orders.$inferSelect;
 };
 
+export const NOT_ENOUGH_LITRES = "Not enough litres left on this day. Add capacity in Availability first.";
+
 type SaleReader = Database | Parameters<Parameters<Database["transaction"]>[0]>[0];
 export type SaleRequest = { shopId: string; productId: string; packageId: string; quantity: number; fulfillmentDate: string; /** Staff take a closed, unplanned or past day for this one order. */ allowOverride: boolean };
 
@@ -446,7 +448,7 @@ async function intakeOrder(
       .run();
 
     if (reserved.rowsAffected !== 1) {
-      throw new DomainError("CAPACITY_CHANGED", allowOverride ? "Not enough litres left on this day. Add capacity in Availability first." : "Capacity changed", 409);
+      throw new DomainError("CAPACITY_CHANGED", allowOverride ? NOT_ENOUGH_LITRES : "Capacity changed", 409);
     }
 
     if (hooks?.afterReservation) {

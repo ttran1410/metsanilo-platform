@@ -156,7 +156,7 @@ Does a planned day sell?
 
 ## 7. Orders
 
-**UI** `/admin/orders`, `/admin/orders/{id}`, `/admin/orders/{id}/edit`, `/admin/manual-orders` · **API** `/orders`, `/orders/{id}`, `/orders/{id}/status`, `/orders/external`, `/orders/historical`, `/orders/batch-*`, `/orders/export` · **Permissions** `orders.*`, `delivery.override` · **Rules** [orders](../product/orders.md) · **Tests** `order-api`, `order-transitions`, `order-triage`, `admin-order-batch-routes`
+**UI** `/admin/orders`, `/admin/orders/{id}`, `/admin/orders/{id}/edit`, `/admin/manual-orders` · **API** `/orders`, `/orders/{id}`, `/orders/{id}/status`, `/orders/external`, `/orders/external/check`, `/orders/historical`, `/orders/batch-*`, `/orders/export` · **Permissions** `orders.*`, `delivery.override` · **Rules** [orders](../product/orders.md) · **Tests** `order-api`, `order-transitions`, `order-triage`, `admin-order-batch-routes`
 
 Allowed next statuses. Test every "—" as a refusal: `409 INVALID_TRANSITION`.
 
@@ -179,6 +179,7 @@ Allowed next statuses. Test every "—" as a refusal: `409 INVALID_TRANSITION`.
 | Edit closed order | Quantity; phone | `409 ORDER_LOCKED`; saved | OL-12 |
 | Item price | Staff; Manager without a reason | `403`; `422` | OL-13 |
 | Phone order | All six channels; New and Confirmed | Saved; a custom channel gives `422` | MO-01 |
+| Day shown before saving | A day on sale, full, closed, sold out, without capacity, outside every harvest, in a paused season and a paused harvest; more litres than are left; override on and off; season switch on and off | The season, state and litres left; the reason it would be refused, the same as saving gives; an exception with the override | — |
 | Confirmation of a phone order | For today, a later day and a historical one; unknown or repeated `created` in the address; reload and Back | The orders list names and links the order whatever its filters show, once; an unknown ID says nothing | MO-01 |
 | Closed day | Staff; Manager without and with **Override closed day** | `403`; refused; saved | — |
 | Override limits | Frozen day, paused harvest | Still refused | — |

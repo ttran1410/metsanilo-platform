@@ -110,3 +110,70 @@ describe("override closed day (#712)", () => {
     expect(box()?.checked).toBe(false);
   });
 });
+
+describe("the chosen day before saving (#825)", () => {
+  const onSale = { season: { nameFi: "Kesä", nameEn: "Summer" }, status: "ACTIVE", remainingMl: 12_500, refusal: null, overrideRefusal: null };
+  const closed = { ...onSale, refusal: { code: "DATE_CLOSED", message: "Date is closed" } };
+  let checks: Array<{ query: Record<string, string>; answer: (data: unknown, status?: number) => Promise<void> }>;
+  const region = () => container.querySelector('input[name="fulfillmentDate"]')!.closest(".card")!.querySelector("[role=status]");
+  const pick = async (name: string, value: string) => {
+    const input = container.querySelector<HTMLInputElement>(`input[name="${name}"]`)!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, value);
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await act(async () => { await vi.advanceTimersByTimeAsync(300); });
+  };
+  beforeEach(() => {
+    vi.useFakeTimers();
+    checks = [];
+    vi.mocked(fetch).mockImplementation((input) => {
+      const url = new URL(String(input), "http://localhost");
+      if (!url.pathname.endsWith("/external/check")) return Promise.resolve(new Response(JSON.stringify({ data: [] })));
+      return new Promise<Response>((done) => checks.push({ query: Object.fromEntries(url.searchParams), answer: (data, status = 200) => act(async () => done(new Response(JSON.stringify({ data }), { status }))) }));
+    });
+  });
+  afterEach(() => vi.useRealTimers());
+  const open = (props = {}) => render({ products: catalog, loadInitialFromApi: false, ...props });
+
+  it("shows the season, its state and the litres left, and never an older answer", async () => {
+    await open();
+    expect(checks).toHaveLength(0);
+    await pick("fulfillmentDate", "2099-07-01");
+    expect(checks[0].query).toEqual({ productId: "p1", packageId: "k1", quantity: "1", fulfillmentDate: "2099-07-01" });
+    await pick("quantity", "2");
+    await checks[1].answer(onSale);
+    await checks[0].answer({ ...onSale, remainingMl: 99_000 });
+    expect(region()!.textContent).toBe("Summer (Kesä) · Active · 12.5 L left");
+  });
+
+  it("says why the order would be refused, and offers the override only to staff who may use it", async () => {
+    await open();
+    await pick("fulfillmentDate", "2099-07-01");
+    await checks[0].answer(closed);
+    expect(region()!.textContent).toContain("This order would be refused: Date is closed");
+    expect(region()!.textContent).not.toContain("Override closed day");
+  });
+
+  it("calls an order with the override an exception, unless that is refused too", async () => {
+    await open({ canOverrideClosedDay: true });
+    await pick("fulfillmentDate", "2099-07-01");
+    await checks[0].answer(closed);
+    expect(region()!.textContent).toContain("You can still take it with Override closed day.");
+    await act(async () => container.querySelector<HTMLInputElement>('input[aria-describedby="override-closed-day-help"]')!.click());
+    expect(region()!.textContent).toContain("This order is an exception: Date is closed");
+    await pick("fulfillmentDate", "2099-07-02");
+    await checks[1].answer({ ...closed, overrideRefusal: { code: "SOLD_OUT", message: "Product is sold out" } });
+    expect(region()!.textContent).toContain("This order would be refused: Product is sold out");
+  });
+
+  it("lets staff save when the check fails, and says nothing about sale for a historical record", async () => {
+    await open();
+    await pick("fulfillmentDate", "2099-07-01");
+    await checks[0].answer(null, 500);
+    expect(region()!.textContent).toContain("You can still save the order");
+    expect(submitButtons().every((button) => !button.disabled)).toBe(true);
+    await act(async () => [...container.querySelectorAll("button")].find((button) => button.textContent?.includes("Historical Record"))!.click());
+    expect(region()).toBeNull();
+  });
+});
