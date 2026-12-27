@@ -18,6 +18,9 @@ import { HighlightReviews, type FeaturedReviewItem } from "./reviews/highlight-r
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
+/** `seasonEnded`: staff completed or archived the last harvest, maybe before its last day (#784). */
+type HomeProduct = PublicProduct & { seasonEnded?: boolean };
+
 type AvailabilityStatus = "upcoming" | "available" | "batches_updating" | "season_ended";
 
 const availabilityLabels: Record<Locale, Record<AvailabilityStatus, (fromDateFormatted?: string) => string>> = {
@@ -35,7 +38,7 @@ const availabilityLabels: Record<Locale, Record<AvailabilityStatus, (fromDateFor
   },
 };
 
-function getAvailabilityStatus(product: PublicProduct, locale: Locale, today: string, volumeMl?: number): { status: AvailabilityStatus; fromDateFormatted?: string } {
+function getAvailabilityStatus(product: HomeProduct, locale: Locale, today: string, volumeMl?: number): { status: AvailabilityStatus; fromDateFormatted?: string } {
   const from = product.availableFrom;
   const through = product.availableThrough;
 
@@ -43,7 +46,7 @@ function getAvailabilityStatus(product: PublicProduct, locale: Locale, today: st
     return { status: "upcoming", fromDateFormatted: formatStorefrontDate(from, locale, { day: "numeric", month: "numeric" }) };
   }
 
-  if (through && today > through) {
+  if (product.seasonEnded || (through && today > through)) {
     return { status: "season_ended" };
   }
 
@@ -71,7 +74,7 @@ export default async function ShopPage({ params, searchParams }: { params: Promi
     return <main className="shell py-12"><div className="card">{locale === "fi" ? "Kauppaa ei ole määritetty." : "Shop is not configured."}</div></main>;
   }
 
-  const productMap = new Map<string, PublicProduct>();
+  const productMap = new Map<string, HomeProduct>();
   for (const row of data.rows) {
     if (!row.product.showOnHomepage) continue;
     let product = productMap.get(row.product.id);
@@ -83,6 +86,7 @@ export default async function ShopPage({ params, searchParams }: { params: Promi
         // After the shared-seasons cutover the labels follow the current or next orderable harvest window (#483).
         availableFrom: data.saleWindows ? data.saleWindows[row.product.id]?.startDate : row.product.availableFrom,
         availableThrough: data.saleWindows ? data.saleWindows[row.product.id]?.endDate : row.product.availableThrough,
+        seasonEnded: data.saleWindows?.[row.product.id]?.ended,
         media: data.media.filter((image) => image.productId === row.product.id).map((image) => ({ id: image.id, url: image.url, alt: locale === "fi" ? image.altFi : image.altEn, isPrimary: image.isPrimary })),
         packages: [],
         dates: [],

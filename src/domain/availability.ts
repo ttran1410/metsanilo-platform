@@ -17,6 +17,7 @@ import {
   type EffectiveAssignmentStatus,
   type PlanDateBlock,
   rowMask,
+  storefrontSaleWindow,
 } from "./availability-resolver";
 import { AVAILABILITY_PLAN_LIMITS } from "./availability-plan-limits";
 import { getDaysInMonth, getStartOfMonth, getStartOfWeek } from "./availability-calendar";
@@ -298,18 +299,8 @@ export async function getPublicCatalog(database: Database) {
     ? { ...row, availability: { ...row.availability, acceptsOrders: false } }
     : row);
   const media = await database.select({ attachment: mediaAttachments, asset: mediaAssets }).from(mediaAttachments).innerJoin(mediaAssets, eq(mediaAssets.id, mediaAttachments.assetId)).where(and(eq(mediaAttachments.shopId, SHOP_ID), eq(mediaAssets.active, true))).orderBy(asc(mediaAttachments.sortOrder));
-  // The window behind the homepage labels: the current or next window customers can order from ("season starts"),
-  // else the last one that ended ("ended"); null when neither exists.
   const saleWindows = SHARED_SEASONS_ENFORCED
-    ? Object.fromEntries([...new Set(rows.map((row) => row.product.id))].map((productId) => {
-      const windows = seasonsByProduct.get(productId) ?? [];
-      const next = windows
-        .filter((window) => window.endDate >= today && effectiveAssignmentStatus(window, window.sharedSeasonId ? parentSeasons.get(window.sharedSeasonId) : undefined) === "ACTIVE")
-        .sort((a, b) => a.startDate.localeCompare(b.startDate))[0];
-      const ended = windows.filter((window) => window.endDate < today).sort((a, b) => b.endDate.localeCompare(a.endDate))[0];
-      const shown = next ?? ended;
-      return [productId, shown ? { startDate: shown.startDate, endDate: shown.endDate } : null];
-    }))
+    ? Object.fromEntries([...new Set(rows.map((row) => row.product.id))].map((productId) => [productId, storefrontSaleWindow(seasonsByProduct.get(productId) ?? [], parentSeasons, today)]))
     : null;
   return { shop, today, rows: adjustedPublicRows, saleWindows, media: media.map((row) => ({ ...row.asset, productId: row.attachment.productId, sortOrder: row.attachment.sortOrder, isPrimary: row.attachment.isPrimary })) };
 }
