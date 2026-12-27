@@ -4,7 +4,7 @@ import type { Database } from "@/db/client";
 import { auditEntries, availability, harvestSeasons, mediaAttachments, mediaAssets, orders, packages, products, seasons, shops } from "@/db/schema";
 import { DomainError } from "./errors";
 import { env } from "@/lib/env";
-import { todayInTimezone } from "@/lib/format";
+import { formatStorefrontDate, todayInTimezone } from "@/lib/format";
 import { isSupportedCalendarDate, isSupportedCalendarDateRange } from "@/lib/calendar-date";
 import {
   classifyPlanningAssignment,
@@ -839,7 +839,7 @@ async function planAvailabilityInTransaction(tx: AvailabilityTransaction, prepar
     const current = rowOf(target);
     const expected = expectedRows.get(businessDate)!;
     if ((current?.id ?? null) !== expected.availabilityId || (current?.version ?? null) !== expected.version) {
-      throw new DomainError("STALE_VERSION", `Availability changed for ${businessDate}`, 409);
+      throw new DomainError("STALE_VERSION", `Availability changed for ${formatStorefrontDate(businessDate, "en")}`, 409);
     }
     // The reviewed window and season must be unchanged too: a move, date change, pause or archive since preview fails the whole batch.
     if (env().SHARED_SEASONS_ENFORCED && (
@@ -847,14 +847,14 @@ async function planAvailabilityInTransaction(tx: AvailabilityTransaction, prepar
       || (expected.assignmentVersion ?? null) !== (target.assignment?.version ?? null)
       || (expected.seasonVersion ?? null) !== (target.assignment?.seasonVersion ?? null)
     )) {
-      throw new DomainError("STALE_VERSION", `Harvest window changed for ${businessDate}`, 409);
+      throw new DomainError("STALE_VERSION", `Harvest window changed for ${formatStorefrontDate(businessDate, "en")}`, 409);
     }
     if (target.block) throw planningBlockedError(businessDate, target.block);
     if (current && input.capacityMl < current.reservedMl) {
-      throw new DomainError("BELOW_RESERVED", `Capacity for ${businessDate} cannot be below reserved volume`, 409);
+      throw new DomainError("BELOW_RESERVED", `Capacity for ${formatStorefrontDate(businessDate, "en")} cannot be below reserved volume`, 409);
     }
     if (input.manualSoldOut === false && input.capacityMl <= (current?.reservedMl ?? 0)) {
-      throw new DomainError("BELOW_RESERVED", `Increase capacity before reopening ${businessDate}`, 409);
+      throw new DomainError("BELOW_RESERVED", `Increase capacity before reopening ${formatStorefrontDate(businessDate, "en")}`, 409);
     }
     reviewedRows.push({ businessDate, seasonId: target.rowSeasonId ?? null, current });
   }

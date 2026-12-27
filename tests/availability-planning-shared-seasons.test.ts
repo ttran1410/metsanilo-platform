@@ -174,6 +174,23 @@ describe("assignment-aware planning (#482)", () => {
     expect(await rowsOf("straw")).toHaveLength(2);
   });
 
+  it("writes the date of a refused plan as the admin pages do (#829)", async () => {
+    await database.insert(availability).values({ id: "straw-05", shopId: "shop-main", productId: "straw", seasonId: "straw-summer", businessDate: "2099-07-05", capacityMl: 20000, reservedMl: 8000, acceptsOrders: true, updatedAt: now });
+    const plan = { productId: "straw", ...days("2099-07-05", "2099-07-05") };
+    const refusal = async (input: AvailabilityPlanInput) => planAvailability(database, input).then(() => null, (error: Error) => error.message);
+
+    expect(await refusal(await reviewed({ ...plan, capacityMl: 5000 }))).toBe("Capacity for 5 Jul 2099 cannot be below reserved volume");
+    expect(await refusal(await reviewed({ ...plan, capacityMl: 8000, manualSoldOut: false }))).toBe("Increase capacity before reopening 5 Jul 2099");
+    const beforeHarvestEdit = await reviewed(plan);
+    await database.update(harvestSeasons).set({ version: 2 }).where(eq(harvestSeasons.id, "straw-summer"));
+    expect(await refusal(beforeHarvestEdit)).toBe("Harvest window changed for 5 Jul 2099");
+    const beforeDayEdit = await reviewed(plan);
+    await database.update(availability).set({ version: 2 }).where(eq(availability.id, "straw-05"));
+    expect(await refusal(beforeDayEdit)).toBe("Availability changed for 5 Jul 2099");
+    // The structured date stays ISO.
+    await expect(planAvailability(database, await reviewed({ productId: "none", ...days("2099-07-05", "2099-07-05") }))).rejects.toMatchObject({ message: "No harvest window covers this date (5 Jul 2099)", detail: { date: "2099-07-05" } });
+  });
+
   it("freezes and reopens window rows, keeps cutoff flags and reservation floors, and never plans completed or archived windows", async () => {
     await database.insert(availability).values({ id: "straw-05", shopId: "shop-main", productId: "straw", seasonId: "straw-summer", businessDate: "2099-07-05", capacityMl: 10000, reservedMl: 8000, cutoffOverride: "OPEN", updatedAt: now });
     const plan = { productId: "straw", ...days("2099-07-05", "2099-07-05") };
