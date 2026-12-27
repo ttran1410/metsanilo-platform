@@ -656,7 +656,7 @@ describe("Availability command authorization", () => {
     const row = { date: "2099-08-13", availabilityId: null, version: null };
     const before = await snapshot();
 
-    const tooManyPlans = Array.from({ length: 101 }, (_, index) => ({ ...base, productId: `product-${index}` }));
+    const tooManyPlans = Array.from({ length: 21 }, (_, index) => ({ ...base, productId: `product-${index}` }));
     await expectError(await sendBatch(tooManyPlans), 422, "VALIDATION_ERROR");
 
     const tooManyRowsForOnePlan = Array.from({ length: 367 }, () => row);
