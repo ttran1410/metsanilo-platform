@@ -220,7 +220,9 @@ export function OrdersListing({
   }, []);
 
   // The address decides, because Back can restore this page with the order it was first opened with (#824).
-  const [showCreated] = useState(createdOrder !== undefined && searchParams.get("created") === createdOrder.id);
+  const [showCreated, setShowCreated] = useState(createdOrder !== undefined && searchParams.get("created") === createdOrder.id);
+  // Any later message replaces the confirmation for good, so dismissing that message does not bring it back.
+  if (showCreated && notice) setShowCreated(false);
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -624,7 +626,7 @@ export function OrdersListing({
         <OrdersWorkspaceToolbar mode={workspaceMode} canCreate={canCreate} onModeChange={setWorkspaceMode} onOpenPackingSlip={() => setShowPackingSlip(true)} />
       </div>
 
-      {showCreated && createdOrder && !notice && <AdminNotice tone="success" live>Order <Link className="font-semibold underline" href={`/admin/orders/${createdOrder.id}`}>{createdOrder.publicReference}</Link> for {formatStorefrontDate(createdOrder.fulfillmentDate, "en")} was created.</AdminNotice>}
+      {showCreated && createdOrder && <AdminNotice tone="success" live>Order <Link className="font-semibold underline" href={`/admin/orders/${createdOrder.id}`}>{createdOrder.publicReference}</Link> for {formatStorefrontDate(createdOrder.fulfillmentDate, "en")} was created.</AdminNotice>}
       {typeof notice === "string" ? notice && <AdminNotice tone="success" live>{notice}</AdminNotice> : (
         <AdminNotice tone={notice.tone} live>
           <div className="flex items-start justify-between gap-4">
