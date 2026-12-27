@@ -25,6 +25,12 @@ export function addCalendarDays(date: string, days: number) {
   return value.toISOString().slice(0, 10);
 }
 
+/** The same calendar day some years later; 29 February becomes 28 February where the year has none. */
+export function addCalendarYears(date: string, years: number) {
+  const moved = `${String(Number(date.slice(0, 4)) + years).padStart(4, "0")}${date.slice(4)}`;
+  return isSupportedCalendarDate(moved) ? moved : `${moved.slice(0, 8)}28`;
+}
+
 /**
  * Picks the storefront's suggested fulfillment date from sorted business dates:
  * the first date from tomorrow on, else today, else the earliest. `today` is the
