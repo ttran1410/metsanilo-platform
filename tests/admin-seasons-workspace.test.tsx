@@ -79,9 +79,9 @@ function totalsOf(assignments: SeasonAssignment[]): SeasonTotals {
     } : null,
   };
 }
-async function openDetail(assignments: SeasonAssignment[], options: { season?: Partial<SharedSeason>; canManage?: boolean; canPlanCapacity?: boolean; openComplete?: boolean; moduleAccess?: Record<string, boolean>; write?: (request: Sent) => { status?: number; body: unknown } } = {}) {
+async function openDetail(assignments: SeasonAssignment[], options: { season?: Partial<SharedSeason>; canManage?: boolean; canPlanCapacity?: boolean; openComplete?: boolean; enforced?: boolean; moduleAccess?: Record<string, boolean>; write?: (request: Sent) => { status?: number; body: unknown } } = {}) {
   answer = (request) => request.method === "GET" ? { body: { data: { season: { ...season, ...options.season }, totals: totalsOf(assignments), assignments } } } : options.write?.(request) ?? { body: { data: {} } };
-  await act(async () => root.render(createElement(SeasonDetailView, { seasonId: "s1", canManage: options.canManage ?? true, canPlanCapacity: options.canPlanCapacity ?? true, moduleAccess: options.moduleAccess ?? {}, enforced: true, today: "2027-05-01", openComplete: options.openComplete })));
+  await act(async () => root.render(createElement(SeasonDetailView, { seasonId: "s1", canManage: options.canManage ?? true, canPlanCapacity: options.canPlanCapacity ?? true, moduleAccess: options.moduleAccess ?? {}, enforced: options.enforced ?? true, today: "2027-05-01", openComplete: options.openComplete })));
 }
 
 describe("season list (#484)", () => {
@@ -279,6 +279,14 @@ describe("season detail (#484)", () => {
     expect(dialog().textContent).toContain("blue: Harvest is active, not completed");
     expect(labels(dialog())).toEqual(["Cancel"]);
     expect(writes()).toEqual([]);
+  });
+
+  it("warns before archiving a harvest that the sale dates can move, and still says what blocks it (#835)", async () => {
+    await openDetail([berry("blue", { usage: { ...idle, hasUnfinishedOrders: true, hasOrders: true, orderCount: 1 } })], { enforced: false });
+    await pick("blue", "Archive harvest");
+    expect(dialog().textContent).toContain("this can change the dates a product sells on");
+    expect(dialog().textContent).toContain("Finish or cancel its open orders first.");
+    expect(labels(dialog())).toEqual(["Cancel"]);
   });
 
   it("offers archiving instead of removing a product that has orders or capacity", async () => {

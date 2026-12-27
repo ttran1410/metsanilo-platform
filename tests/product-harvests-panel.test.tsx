@@ -52,7 +52,7 @@ async function type(input: HTMLInputElement | HTMLTextAreaElement, value: string
   });
 }
 const submit = () => act(async () => { dialog().querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })); });
-const render = (productId = "blue", canManage = true) => act(async () => root.render(createElement(ProductHarvests, { key: productId, productId, canManage, canPlanCapacity: canManage, enforced: true, today: "2027-07-10", onChanged })));
+const render = (productId = "blue", canManage = true, enforced = true) => act(async () => root.render(createElement(ProductHarvests, { key: productId, productId, canManage, canPlanCapacity: canManage, enforced, today: "2027-07-10", onChanged })));
 
 describe("product harvests panel (#485)", () => {
   it("shows a failed load as a failure, never as a product without harvests, and recovers", async () => {
@@ -134,6 +134,16 @@ describe("product harvests panel (#485)", () => {
     expect(writes().at(-1)).toEqual({ path: "/api/admin/seasons/autumn/products", method: "POST", body: { productId: "blue", startDate: "2027-09-01", endDate: "2027-10-31", status: "UPCOMING", targetVolumeMl: null, notes: null } });
     expect(dialog()).toBeNull();
     expect(text()).toContain("Added to autumn.");
+  });
+
+  it("warns before archiving that the sale dates can move, until seasons control sales (#835)", async () => {
+    answer = () => ({ body: { data: [harvest("july")] } });
+    for (const [productId, enforced] of [["blue", false], ["other", true]] as const) {
+      await render(productId, true, enforced);
+      await click("Archive harvest");
+      expect(dialog().textContent!.includes("this can change the dates a product sells on")).toBe(!enforced);
+      await click("Cancel", dialog());
+    }
   });
 
   it("blocks removing a used harvest, and offers readers no changes", async () => {
