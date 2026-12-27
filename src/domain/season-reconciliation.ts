@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { and, desc, asc, eq, gt, inArray, isNotNull, isNull, lt, or, sql } from "drizzle-orm";
+import { and, desc, asc, eq, gt, gte, inArray, isNotNull, isNull, lt, lte, or, sql } from "drizzle-orm";
 import type { Database } from "@/db/client";
 import { auditEntries, harvestSeasons, orders, products, seasons } from "@/db/schema";
 import { env } from "@/lib/env";
@@ -81,11 +81,12 @@ function toOption(harvest: Harvest) {
 
 /**
  * Orders whose season needs a review, or already had one, in one group and page. An order still inside the harvest it
- * was sold from needs no review and is left out. No customer details are read.
+ * was sold from needs no review and is left out. The product and the first and last day narrow every group, its count
+ * and its litres. No customer details are read.
  */
-export async function previewSeasonReconciliation(database: Database, input: { group: ReconciliationGroup; page: number }) {
+export async function previewSeasonReconciliation(database: Database, input: { group: ReconciliationGroup; page: number; productId?: string; from?: string; to?: string }) {
   const { SHOP_ID } = env();
-  const [rows, harvests] = await Promise.all([
+  const [rows, harvests, productOptions] = await Promise.all([
     database.select({
       id: orders.id, version: orders.version, publicReference: orders.publicReference, productId: orders.productId,
       productNameEn: products.nameEn, productNameFi: products.nameFi, fulfillmentDate: orders.fulfillmentDate, volumeMl: orders.volumeMl,
@@ -93,14 +94,21 @@ export async function previewSeasonReconciliation(database: Database, input: { g
     }).from(orders)
       .innerJoin(products, and(eq(products.id, orders.productId), eq(products.shopId, orders.shopId)))
       .leftJoin(harvestSeasons, and(eq(harvestSeasons.id, orders.seasonId), eq(harvestSeasons.shopId, orders.shopId)))
-      .where(and(eq(orders.shopId, SHOP_ID), or(
-        isNull(orders.seasonId),
-        isNotNull(orders.reportingAssignmentId),
-        lt(orders.fulfillmentDate, harvestSeasons.startDate),
-        gt(orders.fulfillmentDate, harvestSeasons.endDate),
-      )))
+      .where(and(
+        eq(orders.shopId, SHOP_ID),
+        input.productId ? eq(orders.productId, input.productId) : undefined,
+        input.from ? gte(orders.fulfillmentDate, input.from) : undefined,
+        input.to ? lte(orders.fulfillmentDate, input.to) : undefined,
+        or(
+          isNull(orders.seasonId),
+          isNotNull(orders.reportingAssignmentId),
+          lt(orders.fulfillmentDate, harvestSeasons.startDate),
+          gt(orders.fulfillmentDate, harvestSeasons.endDate),
+        ),
+      ))
       .orderBy(desc(orders.fulfillmentDate), asc(orders.id)),
     loadHarvests(database),
+    database.select({ id: products.id, nameFi: products.nameFi, nameEn: products.nameEn }).from(products).where(eq(products.shopId, SHOP_ID)).orderBy(asc(products.nameEn), asc(products.id)),
   ]);
 
   const counts: Record<ReconciliationGroup, number> = { SUGGESTED: 0, AMBIGUOUS: 0, CONFLICT: 0, MISSING: 0, LINKED: 0 };
@@ -117,6 +125,9 @@ export async function previewSeasonReconciliation(database: Database, input: { g
     page,
     pageSize: RECONCILIATION_BATCH_SIZE,
     total: members.length,
+    totalVolumeMl: members.reduce((sum, { order }) => sum + order.volumeMl, 0),
+    /** The product filter's choices. */
+    products: productOptions,
     orders: members.slice((page - 1) * RECONCILIATION_BATCH_SIZE, page * RECONCILIATION_BATCH_SIZE).map(({ order, reason, options, finishFirst }) => {
       const { seasonId, reportingAssignmentId, ...rest } = order;
       const current = byId.get(reportingAssignmentId ?? seasonId ?? "");

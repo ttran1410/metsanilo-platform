@@ -131,6 +131,51 @@ describe("reconciliation preview", () => {
   });
 });
 
+describe("reconciliation filters (#789)", () => {
+  const five = { volumeMl: 5000, quantity: 5 };
+  beforeEach(async () => {
+    await insertHarvest("rasp-overlap", { productId: "raspberry", sharedSeasonId: "old", startDate: "2027-07-20", endDate: "2027-08-05" });
+    const raspberry = { productId: "raspberry", packageId: "package-raspberry" };
+    await insertOrder("blue-first", { fulfillmentDate: "2027-07-05" });
+    await insertOrder("blue-last", { fulfillmentDate: "2027-07-20", ...five });
+    await insertOrder("blue-after", { fulfillmentDate: "2027-07-21" });
+    await insertOrder("blue-none", { fulfillmentDate: "2027-08-20", ...five });
+    await insertOrder("blue-linked", { fulfillmentDate: "2027-07-04", reportingAssignmentId: "blue-july" });
+    await insertOrder("blue-moved", { fulfillmentDate: "2027-08-12", seasonId: "blue-july" });
+    await insertOrder("rasp-one", { ...raspberry, fulfillmentDate: "2027-07-05", ...five });
+    await insertOrder("rasp-two", { ...raspberry, fulfillmentDate: "2027-07-20" });
+  });
+
+  it.each([
+    ["nothing", "", { SUGGESTED: 4, AMBIGUOUS: 1, CONFLICT: 1, MISSING: 1, LINKED: 1 }, ["blue-after", "blue-last", "blue-first", "rasp-one"], 12_000],
+    ["a product", "productId=blueberry", { SUGGESTED: 3, AMBIGUOUS: 0, CONFLICT: 1, MISSING: 1, LINKED: 1 }, ["blue-after", "blue-last", "blue-first"], 7000],
+    ["both days of a range", "from=2027-07-05&to=2027-07-20", { SUGGESTED: 3, AMBIGUOUS: 1, CONFLICT: 0, MISSING: 0, LINKED: 0 }, ["blue-last", "blue-first", "rasp-one"], 11_000],
+    ["only a first day", "from=2027-07-21", { SUGGESTED: 1, AMBIGUOUS: 0, CONFLICT: 1, MISSING: 1, LINKED: 0 }, ["blue-after"], 1000],
+    ["only a last day", "to=2027-07-04", { SUGGESTED: 0, AMBIGUOUS: 0, CONFLICT: 0, MISSING: 0, LINKED: 1 }, [], 0],
+    ["a product and one day", "productId=raspberry&from=2027-07-20&to=2027-07-20", { SUGGESTED: 0, AMBIGUOUS: 1, CONFLICT: 0, MISSING: 0, LINKED: 0 }, [], 0],
+    ["an unknown product", "productId=foreign", { SUGGESTED: 0, AMBIGUOUS: 0, CONFLICT: 0, MISSING: 0, LINKED: 0 }, [], 0],
+  ])("filters the counts, orders and litres of every group by %s", async (_label, query, counts, ids, volumeMl) => {
+    const { status, body } = await preview(`?${query}`);
+    expect(status).toBe(200);
+    expect(body.data).toMatchObject({ counts, total: ids.length, totalVolumeMl: volumeMl });
+    expect(body.data.orders.map((order: { id: string }) => order.id)).toEqual(ids);
+    for (const [group, count] of Object.entries(counts)) expect((await preview(`?group=${group}&${query}`)).body.data.orders).toHaveLength(count);
+  });
+
+  it("offers this shop's products and counts the litres of every page", async () => {
+    for (let index = 0; index < 26; index += 1) await insertOrder(`more-${index}`, { fulfillmentDate: "2027-07-25" });
+    const { data } = (await preview("?from=2027-07-25&page=2")).body;
+    expect(data).toMatchObject({ page: 2, total: 26, totalVolumeMl: 26_000 });
+    expect(data.orders).toHaveLength(1);
+    expect(data.products.map((product: { id: string }) => product.id)).toEqual(["blueberry", "raspberry"]);
+  });
+
+  it("refuses dates that do not exist or are in the wrong order", async () => {
+    for (const query of ["?from=2027-02-30", "?to=soon"]) expect(await preview(query)).toMatchObject({ status: 422, body: { code: "VALIDATION_ERROR" } });
+    expect(await preview("?from=2027-07-02&to=2027-07-01")).toMatchObject({ status: 422, body: { fieldErrors: { to: "The last day cannot be before the first day" } } });
+  });
+});
+
 describe("applying reviewed links", () => {
   it("links manual and archived-season orders without touching capacity, money or the original season", async () => {
     await insertHarvest("blue-old", { sharedSeasonId: "old", startDate: "2026-07-01", endDate: "2026-07-31", archivedAt: "2026-09-01" });

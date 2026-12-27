@@ -75,7 +75,7 @@ export async function getHarvestSeasonForDate(database: SeasonDatabase, productI
 export type SeasonTransaction = Parameters<Parameters<Database["transaction"]>[0]>[0];
 type HarvestSeasonRow = typeof harvestSeasons.$inferSelect;
 
-const LAST_DAY_FIRST = "The last day cannot be before the first day";
+export const LAST_DAY_FIRST = "The last day cannot be before the first day";
 
 export function assertValidWindow(startDate: string, endDate: string) {
   if (startDate > endDate) throw new DomainError("VALIDATION_ERROR", LAST_DAY_FIRST, 422, { endDate: LAST_DAY_FIRST });

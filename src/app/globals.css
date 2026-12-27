@@ -618,6 +618,7 @@ input[type="date"], input[type="date"]::-webkit-calendar-picker-indicator { curs
 .admin-selection-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; min-height: 4rem; margin-top: 1rem; border: 1px solid var(--admin-border); border-radius: var(--admin-radius); background: var(--admin-surface); color: var(--admin-ink); padding: .7rem .9rem; }
 .admin-selection-toolbar strong { margin-right: auto; }
 .admin-selection-toolbar.is-active { position: sticky; bottom: 1rem; z-index: 15; border-color: var(--admin-primary); box-shadow: 0 12px 30px rgb(23 55 43 / 22%); }
+@media (max-width: 480px) { .admin-selection-toolbar strong { flex-basis: 100%; } }
 html:has(.admin-selection-toolbar.is-active) { scroll-padding-bottom: 8rem; }
 .admin-confirm-dialog { width: min(100%, 32rem); }
 .admin-timeline { display: grid; gap: .8rem; margin: 0; padding: .25rem 0 .25rem .7rem; list-style: none; }
