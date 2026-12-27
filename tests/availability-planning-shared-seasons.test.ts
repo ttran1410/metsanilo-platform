@@ -3,8 +3,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { migrate } from "drizzle-orm/libsql/migrator";
+import { createClient } from "@libsql/client";
 import { eq } from "drizzle-orm";
+import { drizzle } from "drizzle-orm/libsql";
 import { createDatabaseConnection, type Database } from "@/db/client";
+import * as schema from "@/db/schema";
 import { availability, harvestSeasons, products, seasons, shops } from "@/db/schema";
 import { getAvailabilityWorkspace, planAvailability, planAvailabilityBatch, previewAvailabilityPlan, updateAvailability, type AvailabilityPlanInput } from "@/domain/availability";
 import { setSharedSeasonStatus } from "@/domain/shared-seasons";
@@ -217,6 +220,43 @@ describe("assignment-aware planning (#482)", () => {
     expect(workspace.sharedSeasons.map((season) => season.id)).toEqual(["summer", "autumn"]);
     expect(workspace.products.find((item) => item.id === "blue")?.seasons).toEqual([expect.objectContaining({ id: "blue-summer", effectiveStatus: "UPCOMING" })]);
     expect((await getAvailabilityWorkspace(database, { startDate: "2099-07-01", days: 7, sharedSeasonId: "autumn" })).rows).toEqual([]);
+  });
+
+  it.each([["true"], ["false"]])("saves a large plan with the same number of database calls as a small one, all or nothing (#798, enforced: %s)", async (enforced) => {
+    process.env.SHARED_SEASONS_ENFORCED = enforced;
+    resetEnvForTests();
+    await database.update(seasons).set({ startDate: "2099-01-01", endDate: "2099-12-31" }).where(eq(seasons.id, "summer"));
+    await database.delete(harvestSeasons).where(eq(harvestSeasons.id, "straw-autumn"));
+    await database.update(harvestSeasons).set({ startDate: "2099-01-01", endDate: "2099-12-31" }).where(eq(harvestSeasons.id, "straw-summer"));
+    await database.update(products).set({ availableFrom: "2099-01-01", availableThrough: "2099-12-31" }).where(eq(products.id, "straw"));
+    const statements: string[] = [];
+    const url = process.env.TURSO_DATABASE_URL!;
+    const logged = drizzle(createClient({ url }), { schema, logger: { logQuery: (query) => { statements.push(query); } } });
+    // Half of the days exist already, with their own sold-out state and cutoff.
+    await planAvailability(database, await reviewed({ productId: "straw", frequency: "DAY", startDate: "2099-01-01", endDate: "2099-06-30", capacityMl: 5000, manualSoldOut: true, soldOutReason: "Rain" }));
+    await database.update(availability).set({ cutoffOverride: "OPEN" });
+    const callsFor = async (startDate: string, endDate: string) => {
+      const plan = await reviewed({ productId: "straw", ...days(startDate, endDate) });
+      statements.length = 0;
+      await planAvailability(logged, plan);
+      return statements.length;
+    };
+    const small = await callsFor("2099-06-30", "2099-07-01");
+    expect(await callsFor("2099-01-01", "2099-12-31")).toBe(small);
+    const saved = await database.select().from(availability);
+    expect(saved).toHaveLength(365);
+    expect(saved.every((row) => row.capacityMl === 20000 && row.seasonId === "straw-summer")).toBe(true);
+    expect(saved.find((row) => row.businessDate === "2099-03-01")).toMatchObject({ version: 2, manualSoldOut: true, manualSoldOutReason: "Rain", acceptsOrders: false, cutoffOverride: "OPEN" });
+    expect(saved.find((row) => row.businessDate === "2099-09-01")).toMatchObject({ version: 1, manualSoldOut: false, acceptsOrders: true });
+
+    // One changed or oversold day among 365 leaves every day as it was.
+    const plan = await reviewed({ productId: "straw", ...days("2099-01-01", "2099-12-31"), capacityMl: 3000 });
+    const change = (values: Partial<typeof availability.$inferInsert>) => database.update(availability).set(values).where(eq(availability.businessDate, "2099-11-11"));
+    await change({ version: 9 });
+    await expect(planAvailability(database, plan)).rejects.toMatchObject({ code: "STALE_VERSION" });
+    await change({ version: 1, reservedMl: 4000 });
+    await expect(planAvailability(database, plan)).rejects.toMatchObject({ code: "BELOW_RESERVED" });
+    expect((await database.select().from(availability)).every((row) => row.capacityMl === 20000)).toBe(true);
   });
 
   it("keeps planning by shared season off before the cutover", async () => {
