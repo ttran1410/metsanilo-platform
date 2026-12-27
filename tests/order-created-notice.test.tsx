@@ -21,9 +21,9 @@ let container: HTMLDivElement;
 let root: Root;
 const createdOrder = { id: "o-later", publicReference: "R-LATER", fulfillmentDate: "2027-07-20" };
 const link = () => container.querySelector<HTMLAnchorElement>("[role=status] a[href='/admin/orders/o-later']");
-const open = async (query: string, order?: typeof createdOrder) => {
+const open = async (query: string, order?: typeof createdOrder, props: object = {}) => {
   window.history.replaceState(null, "", `/admin/orders?${query}`);
-  await act(async () => root.render(createElement(OrdersListing, { key: Math.random(), createdOrder: order, initialOrders: [], canExport: false, canCreate: false, canTransition: false })));
+  await act(async () => root.render(createElement(OrdersListing, { key: Math.random(), createdOrder: order, initialOrders: [], canExport: false, canCreate: false, canTransition: false, ...props })));
   // The list writes its state to the address after a short pause.
   await act(async () => { await new Promise((done) => setTimeout(done, 350)); });
 };
@@ -62,5 +62,23 @@ describe("confirmation of a new manual order (#824)", () => {
     await open("created=someone-elses");
     expect(container.querySelector("[role=status] a, [role=alert]")).toBeNull();
     expect(window.location.search).not.toContain("created");
+  });
+
+  it("does not return when a later message on the list is dismissed", async () => {
+    const listed = { id: "o-today", publicReference: "R-TODAY", status: "NEW", fulfillmentMethod: "PICKUP", fulfillmentDate: "2027-07-18", customerName: "QA", orderSource: "PHONE", createdAt: "2027-07-18T08:00:00.000Z", itemSubtotalCents: 2500, volumeMl: 2000, items: [], version: 1 };
+    vi.mocked(globalThis.fetch).mockImplementation(async () => new Response(JSON.stringify({ data: { items: [listed], total: 1, outcomes: [{ id: "o-today", status: "skipped", reason: "Not finished" }] } })));
+    await open("view=ALL&created=o-later", createdOrder, { initialView: "ALL", initialOrders: [listed], canArchive: true });
+    expect(link()).not.toBeNull();
+    const press = async (label: RegExp) => {
+      const button = [...container.querySelectorAll("button")].find((item) => label.test(item.textContent ?? ""));
+      expect(button, String(label)).toBeDefined();
+      await act(async () => button!.click());
+    };
+    await act(async () => container.querySelector<HTMLInputElement>("input[type=checkbox]")!.click());
+    await press(/^Archive \(1\)/);
+    expect(container.textContent).toContain("Skipped 1");
+    await press(/^Dismiss$/);
+    expect(container.textContent).not.toContain("Skipped 1");
+    expect(link()).toBeNull();
   });
 });
