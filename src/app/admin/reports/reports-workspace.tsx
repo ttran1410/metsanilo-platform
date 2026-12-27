@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { CalendarRange, Download, ExternalLink, RefreshCw, SlidersHorizontal } from "lucide-react";
 import { AdminEmptyState, AdminLoadingState, AdminNotice, AdminPageHeader } from "../presentation";
 import { getAdminQuery } from "../shared/query-cache";
@@ -10,8 +11,8 @@ import { seasonOptionLabel, type SeasonOption } from "../seasons/season-model";
 import { AdminPagination } from "../ui/admin-pagination";
 import { formatDateInTimezone } from "@/lib/format";
 import { readAdminResponse } from "@/app/admin/shared/admin-response";
+import { parseReportsUrlState, serializeReportsUrlState, type ReportGrouping, type ReportKey, type ReportsUrlState } from "./url-state";
 
-type ReportKey = "sales" | "capacity" | "payments" | "customers";
 // The API returns only the requested report's section and its own comparison fields.
 type ReportData = {
   meta: { from: string; to: string; season: { id: string; nameFi: string; nameEn: string } | null; groupBy: string; timezone: string; generatedAt: string; formulaVersion: string };
@@ -54,6 +55,18 @@ function addDays(date: string, amount: number) {
   return value.toISOString().slice(0, 10);
 }
 
+function lastDays(days: number) {
+  const to = todayInFinland();
+  return { from: addDays(to, -(days - 1)), to };
+}
+
+/** Each choice is a step for Back and Forward; typing a date replaces the current one. */
+function updateReportUrl(patch: Partial<ReportsUrlState>, write: "pushState" | "replaceState" = "pushState") {
+  const current = parseReportsUrlState(new URLSearchParams(window.location.search), lastDays(7));
+  // Pass null, not window.history.state: with its own state Next would skip updating useSearchParams.
+  window.history[write](null, "", `${window.location.pathname}?${serializeReportsUrlState({ ...current, ...patch })}`);
+}
+
 function money(cents: number) {
   return new Intl.NumberFormat("en-GB", { style: "currency", currency: "EUR" }).format(cents / 100);
 }
@@ -65,21 +78,15 @@ function litres(ml: number) {
 /** Drill-down links show only for modules the user can open (#604 C4). */
 export function ReportsWorkspace({ permissions, moduleAccess = {} }: { permissions: Record<ReportKey, boolean>; moduleAccess?: AdminModuleAccess }) {
   const allowedTabs = tabs.filter((tab) => permissions[tab.key]);
-  const [report, setReport] = useState<ReportKey>(allowedTabs[0]?.key ?? "sales");
-  const today = todayInFinland();
-  const [from, setFrom] = useState(() => addDays(todayInFinland(), -6));
-  const [to, setTo] = useState(() => todayInFinland());
-  const [groupBy, setGroupBy] = useState<"day" | "week" | "month">("day");
-  const [seasonId, setSeasonId] = useState("");
-  const [productId, setProductId] = useState("");
-  const [method, setMethod] = useState("");
-  const [source, setSource] = useState("");
+  const { report: requestedReport, sharedSeasonId: seasonId, from, to, groupBy, productId, method, source } = parseReportsUrlState(useSearchParams(), lastDays(7));
+  const report = useMemo(() => tabs.find((tab) => tab.key === requestedReport && permissions[tab.key])?.key ?? tabs.find((tab) => permissions[tab.key])?.key ?? "sales", [permissions, requestedReport]);
   const [products, setProducts] = useState<Array<{ id: string; nameEn: string }>>([]);
   const [seasons, setSeasons] = useState<SeasonOption[]>([]);
   const [optionsFailed, setOptionsFailed] = useState(false);
   const [loaded, setLoaded] = useState<{ report: ReportKey; data: ReportData } | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [seasonMissing, setSeasonMissing] = useState(false);
   const requestId = useRef(0);
   const invalidRange = !seasonId && from > to;
 
@@ -110,9 +117,11 @@ export function ReportsWorkspace({ permissions, moduleAccess = {} }: { permissio
     const currentRequest = ++requestId.current;
     setLoading(true);
     setError("");
+    setSeasonMissing(false);
     try {
       const response = await fetch(`/api/admin/reports/${report}?${query}`, { cache: "no-store" });
       const body = await readAdminResponse(response);
+      if (response.status === 404 && seasonId && currentRequest === requestId.current) setSeasonMissing(true);
       if (!response.ok) throw new Error(body.message ?? "Report unavailable");
       if (currentRequest === requestId.current) setLoaded({ report, data: body.data });
     } catch (caught) {
@@ -120,7 +129,7 @@ export function ReportsWorkspace({ permissions, moduleAccess = {} }: { permissio
     } finally {
       if (currentRequest === requestId.current) setLoading(false);
     }
-  }, [invalidRange, permissions, query, report]);
+  }, [invalidRange, permissions, query, report, seasonId]);
 
   useEffect(() => {
     const timer = window.setTimeout(() => void load(), 0);
@@ -130,18 +139,12 @@ export function ReportsWorkspace({ permissions, moduleAccess = {} }: { permissio
   const season = seasons.find((option) => option.id === seasonId);
   const selectedProduct = products.find((product) => product.id === productId)?.nameEn;
   const relevantFilters = [
-    season ? seasonOptionLabel(season) : `${from}–${to}`,
+    season ? seasonOptionLabel(season) : seasonId ? "Selected season" : `${from}–${to}`,
     report === "sales" ? `Grouped by ${groupBy}` : null,
     selectedProduct ?? (productId ? "Selected product" : "All products"),
     report !== "capacity" ? (method || "All fulfilment methods") : null,
     report !== "capacity" ? (source || "All sources") : null,
   ].filter(Boolean).join(" · ");
-
-  function applyPreset(days: number) {
-    setSeasonId("");
-    setTo(today);
-    setFrom(addDays(today, -(days - 1)));
-  }
 
   if (!allowedTabs.length) {
     return <main className="shell admin-report-shell"><AdminPageHeader eyebrow="Operations insight" title="Reports" description="Period-based operational reporting." /><AdminEmptyState title="No report access" description="Ask an administrator for access to at least one reporting lens." /></main>;
@@ -152,22 +155,22 @@ export function ReportsWorkspace({ permissions, moduleAccess = {} }: { permissio
 
     <section className="admin-report-filterbar" aria-label="Report filters">
       <div className="admin-report-filter-title"><SlidersHorizontal aria-hidden="true" /><span>Period</span></div>
-      <div className="admin-report-presets" aria-label="Period presets"><button type="button" onClick={() => applyPreset(7)}>7 days</button><button type="button" onClick={() => applyPreset(30)}>30 days</button></div>
-      <label><span>Season</span><select value={seasonId} onChange={(event) => setSeasonId(event.target.value)}><option value="">By dates</option>{seasons.map((option) => <option key={option.id} value={option.id}>{seasonOptionLabel(option)}</option>)}</select></label>
-      {!seasonId && <><label><span>From</span><input type="date" value={from} max={to} onChange={(event) => setFrom(event.target.value)} /></label>
-      <label><span>To</span><input type="date" value={to} min={from} onChange={(event) => setTo(event.target.value)} /></label></>}
-      {report === "sales" && <label><span>Group by</span><select value={groupBy} onChange={(event) => setGroupBy(event.target.value as typeof groupBy)}><option value="day">Day</option><option value="week">Week</option><option value="month">Month</option></select></label>}
-      <label><span>Product</span><select value={productId} onChange={(event) => setProductId(event.target.value)}><option value="">All products</option>{products.map((product) => <option key={product.id} value={product.id}>{product.nameEn}</option>)}</select></label>
-      {report !== "capacity" && <label><span>Fulfilment</span><select value={method} onChange={(event) => setMethod(event.target.value)}><option value="">All methods</option><option value="PICKUP">Pickup</option><option value="DELIVERY">Delivery</option></select></label>}
-      {report !== "capacity" && <label><span>Source</span><select value={source} onChange={(event) => setSource(event.target.value)}><option value="">All sources</option><option value="WEBSITE">Website</option><option value="WHATSAPP">WhatsApp</option><option value="MESSENGER">Messenger</option><option value="SMS">SMS</option><option value="PHONE">Phone</option><option value="OTHER">Other</option></select></label>}
+      <div className="admin-report-presets" aria-label="Period presets"><button type="button" onClick={() => updateReportUrl({ sharedSeasonId: "", ...lastDays(7) })}>7 days</button><button type="button" onClick={() => updateReportUrl({ sharedSeasonId: "", ...lastDays(30) })}>30 days</button></div>
+      <label><span>Season</span><select value={seasonId} onChange={(event) => updateReportUrl({ sharedSeasonId: event.target.value })}><option value="">By dates</option>{seasonId && !season && <option value={seasonId}>{seasonMissing ? "Season not available" : "Selected season"}</option>}{seasons.map((option) => <option key={option.id} value={option.id}>{seasonOptionLabel(option)}</option>)}</select></label>
+      {!seasonId && <><label><span>From</span><input type="date" value={from} max={to} onChange={(event) => updateReportUrl({ from: event.target.value }, "replaceState")} /></label>
+      <label><span>To</span><input type="date" value={to} min={from} onChange={(event) => updateReportUrl({ to: event.target.value }, "replaceState")} /></label></>}
+      {report === "sales" && <label><span>Group by</span><select value={groupBy} onChange={(event) => updateReportUrl({ groupBy: event.target.value as ReportGrouping })}><option value="day">Day</option><option value="week">Week</option><option value="month">Month</option></select></label>}
+      <label><span>Product</span><select value={productId} onChange={(event) => updateReportUrl({ productId: event.target.value })}><option value="">All products</option>{productId && !selectedProduct && <option value={productId}>Selected product</option>}{products.map((product) => <option key={product.id} value={product.id}>{product.nameEn}</option>)}</select></label>
+      {report !== "capacity" && <label><span>Fulfilment</span><select value={method} onChange={(event) => updateReportUrl({ method: event.target.value })}><option value="">All methods</option><option value="PICKUP">Pickup</option><option value="DELIVERY">Delivery</option></select></label>}
+      {report !== "capacity" && <label><span>Source</span><select value={source} onChange={(event) => updateReportUrl({ source: event.target.value })}><option value="">All sources</option><option value="WEBSITE">Website</option><option value="WHATSAPP">WhatsApp</option><option value="MESSENGER">Messenger</option><option value="SMS">SMS</option><option value="PHONE">Phone</option><option value="OTHER">Other</option></select></label>}
       <div className="admin-report-applied"><CalendarRange aria-hidden="true" /><span><strong>Applied instantly</strong>{relevantFilters}</span></div>
     </section>
 
     {invalidRange && <AdminNotice tone="error" live>Start date must be on or before end date.</AdminNotice>}
-    {optionsFailed && <AdminNotice tone="warning" live>Season and product options could not be loaded, so reports run by dates and cover all products. Reload the page to try again.</AdminNotice>}
+    {optionsFailed && <AdminNotice tone="warning" live>Season and product options could not be loaded, so you cannot choose them here. Reload the page to try again.</AdminNotice>}
 
-    <nav className="admin-report-tabs" role="tablist" aria-label="Report lenses">{allowedTabs.map((tab) => <button key={tab.key} type="button" role="tab" aria-selected={report === tab.key} className={report === tab.key ? "is-active" : ""} onClick={() => setReport(tab.key)}>{tab.label}</button>)}</nav>
-    {loading ? <AdminLoadingState label="Assembling the period report…" /> : error ? <AdminEmptyState title="Report unavailable" description={error} /> : loaded?.report === report ? <ReportContent moduleAccess={moduleAccess} report={report} data={loaded.data} query={query} filterSummary={relevantFilters} /> : null}
+    <nav className="admin-report-tabs" role="tablist" aria-label="Report lenses">{allowedTabs.map((tab) => <button key={tab.key} type="button" role="tab" aria-selected={report === tab.key} className={report === tab.key ? "is-active" : ""} onClick={() => updateReportUrl({ report: tab.key })}>{tab.label}</button>)}</nav>
+    {loading ? <AdminLoadingState label="Assembling the period report…" /> : seasonMissing ? <AdminEmptyState title="Season not available" description="This link names a season that does not exist in this shop. Choose another season or a date period above." /> : error ? <AdminEmptyState title="Report unavailable" description={error} /> : loaded?.report === report ? <ReportContent moduleAccess={moduleAccess} report={report} data={loaded.data} query={query} filterSummary={relevantFilters} /> : null}
   </main>;
 }
 

@@ -3,12 +3,19 @@ import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const { search } = vi.hoisted(() => ({ search: { current: "" } }));
-vi.mock("next/navigation", () => ({
-  useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }),
-  useSearchParams: () => new URLSearchParams(search.current),
-  usePathname: () => "/admin",
-}));
+// Like Next, useSearchParams follows pushState, replaceState and Back/Forward.
+vi.mock("next/navigation", async () => {
+  const { useSyncExternalStore } = await import("react");
+  const subscribe = (notify: () => void) => {
+    window.addEventListener("popstate", notify);
+    return () => window.removeEventListener("popstate", notify);
+  };
+  return {
+    useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }),
+    useSearchParams: () => new URLSearchParams(useSyncExternalStore(subscribe, () => window.location.search)),
+    usePathname: () => "/admin",
+  };
+});
 
 import { OrdersListing } from "@/app/admin/orders/list/orders-listing";
 import { ReportsWorkspace } from "@/app/admin/reports/reports-workspace";
@@ -20,18 +27,27 @@ let root: Root;
 let requests: URL[];
 const seasons = [{ id: "s1", nameFi: "Kesä", nameEn: "Summer", startDate: "2027-06-01", endDate: "2027-08-31" }];
 
+const openUrl = (query: string) => window.history.replaceState(null, "", `/admin?${query}`);
+const address = () => Object.fromEntries(new URLSearchParams(window.location.search));
+
 beforeEach(() => {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
   vi.useFakeTimers();
   requests = [];
+  openUrl("");
+  for (const write of ["pushState", "replaceState"] as const) {
+    const original = window.history[write].bind(window.history);
+    vi.spyOn(window.history, write).mockImplementation((...args) => { original(...args); window.dispatchEvent(new Event("popstate")); });
+  }
   for (const scope of ["admin-order-filters", "admin-report-filters"]) invalidateAdminQuery(scope);
   vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
     const url = new URL(String(input), "http://localhost");
     requests.push(url);
     const sales = { fulfilledOrders: 1, fulfilledLitresMl: 1000, fulfilledSalesCents: 1000, averageOrderValueCents: 1000, deliveryFeeCents: 0, cancelledOrders: 0, timeline: [], productMix: [], methodMix: [], sourceMix: [] };
+    if (url.searchParams.get("sharedSeasonId") === "unknown") return new Response(JSON.stringify({ code: "NOT_FOUND", message: "Season not found" }), { status: 404 });
     const bySeason = url.searchParams.has("sharedSeasonId");
     const data = url.pathname.endsWith("/filters") ? { products: [], seasons }
-      : url.pathname.endsWith("/reports/sales") ? { meta: { from: "2027-06-01", to: "2027-08-31", season: bySeason ? seasons[0] : null, groupBy: "day", timezone: "Europe/Helsinki", generatedAt: "2027-09-01T00:00:00.000Z", formulaVersion: "v1" }, sales, ...(bySeason ? {} : { comparison: { from: "2027-01-01", to: "2027-01-07", fulfilledSalesCents: 500, fulfilledLitresMl: 500, fulfilledOrders: 1 } }) }
+      : url.pathname.includes("/reports/") ? { meta: { from: "2027-06-01", to: "2027-08-31", season: bySeason ? seasons[0] : null, groupBy: "day", timezone: "Europe/Helsinki", generatedAt: "2027-09-01T00:00:00.000Z", formulaVersion: "v1" }, sales, capacity: { configuredMl: 0, reservedMl: 0, remainingMl: 0, utilizationPercent: 0, rows: [] }, ...(bySeason ? {} : { comparison: { from: "2027-01-01", to: "2027-01-07", fulfilledSalesCents: 500, fulfilledLitresMl: 500, fulfilledOrders: 1 } }) }
         : url.pathname.endsWith("/counts") ? { TODAY: 1, TRIAGE: 0, IDENTITY_REVIEW: 0, NEEDS_CONFIRMATION: 0, PICKUP_TODAY: 0, DELIVERY_TODAY: 0, UNPAID: 7, ALL: 9, ARCHIVED: 0 }
           : { items: [], total: 0 };
     return new Response(JSON.stringify({ data }));
@@ -81,13 +97,56 @@ describe("season in Reports", () => {
     expect(last("/api/admin/reports/sales")).not.toHaveProperty("sharedSeasonId");
     expect(container.querySelectorAll("input[type=date]")).toHaveLength(2);
   });
+
+  const reports = { permissions: { sales: true, capacity: true, payments: false, customers: false }, moduleAccess: { orders: true } };
+  const exported = () => Object.fromEntries(new URL(container.querySelector<HTMLAnchorElement>("a[download]")!.href).searchParams);
+
+  // #759: a reload fell back to the last seven days.
+  it("restores the season and other filters from the URL for the figures and the export", async () => {
+    openUrl("sharedSeasonId=s1&from=2027-01-01&to=2027-01-07&method=PICKUP");
+    await act(async () => root.render(createElement(ReportsWorkspace, reports)));
+    await settle();
+    expect(selectLabelled("Season").value).toBe("s1");
+    expect(last("/api/admin/reports/sales")).toEqual({ sharedSeasonId: "s1", groupBy: "day", method: "PICKUP" });
+    expect(exported()).toEqual({ ...last("/api/admin/reports/sales"), format: "csv" });
+
+    await click("Capacity");
+    expect(address()).toEqual({ report: "capacity", sharedSeasonId: "s1", method: "PICKUP" });
+  });
+
+  it("follows Back between a date preset and the season", async () => {
+    openUrl("sharedSeasonId=s1");
+    await act(async () => root.render(createElement(ReportsWorkspace, reports)));
+    await settle();
+    await click("7 days");
+    expect(Object.keys(address())).toEqual(["from", "to"]);
+    expect(window.history.pushState).toHaveBeenCalledTimes(1);
+
+    await act(async () => openUrl("sharedSeasonId=s1"));
+    await settle();
+    expect(selectLabelled("Season").value).toBe("s1");
+    expect(last("/api/admin/reports/sales")).toEqual({ sharedSeasonId: "s1", groupBy: "day" });
+  });
+
+  it("says when the season in the URL is not available, and leaves it with a preset", async () => {
+    openUrl("sharedSeasonId=unknown");
+    await act(async () => root.render(createElement(ReportsWorkspace, reports)));
+    await settle();
+    expect(container.querySelector(".admin-state-card")?.textContent).toContain("Season not available");
+    expect(selectLabelled("Season").value).toBe("unknown");
+    expect(container.querySelector("a[download]")).toBeNull();
+
+    await click("7 days");
+    expect(container.textContent).not.toContain("Season not available");
+    expect(container.querySelector("a[download]")).not.toBeNull();
+  });
 });
 
 describe("season filter in Orders", () => {
   const listing = { initialView: "UNPAID" as const, canExport: true, canCreate: false, canTransition: false, loadInitialFromApi: true };
 
   it("restores from the URL, keeps the chosen view and its shop-wide counts, and clears with a quick view", async () => {
-    search.current = "view=UNPAID&sharedSeasonId=s1";
+    openUrl("view=UNPAID&sharedSeasonId=s1");
     await act(async () => root.render(createElement(OrdersListing, listing)));
     await settle();
     expect(last("/api/admin/orders")).toMatchObject({ unpaid: "true", sharedSeasonId: "s1" });
