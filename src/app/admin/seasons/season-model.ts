@@ -49,7 +49,7 @@ export type SeasonAssignment = {
   /** Season detail only; null when the viewer may not read orders. */
   orderMetrics?: OrderMetrics | null;
   /** Null when the viewer can neither change seasons nor read orders. */
-  usage: { hasUnfinishedOrders: boolean; hasOrders: boolean; hasCapacity: boolean } | null;
+  usage: { hasUnfinishedOrders: boolean; hasSales: boolean; hasOrders: boolean; hasCapacity: boolean } | null;
 };
 
 type OrderMetrics = { orderCount: number; orderedVolumeMl: number; fulfilledVolumeMl: number };

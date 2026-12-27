@@ -118,6 +118,11 @@ describe("products a season can still take (#826)", () => {
   });
 });
 
+it("says at the last day that the dates are in the wrong order (#827)", async () => {
+  const wrong = { nameFi: "Kesä", nameEn: "Summer", startDate: "2027-08-31", endDate: "2027-06-01" };
+  expect(await json(await createSeason(call(adminCookie, base, "POST", wrong)))).toMatchObject({ status: 422, body: { code: "VALIDATION_ERROR", fieldErrors: { endDate: "The last day cannot be before the first day" } } });
+});
+
 describe("season route authorization", () => {
   it("refuses every season route without a session", async () => {
     const id = params({ id: "season-1" });
@@ -200,7 +205,7 @@ describe("season and member commands", () => {
     expect(status).toBe(201);
     expect(summer).toMatchObject({ sharedSeasonId: summer.id, status: "ACTIVE", version: 1 });
     expect(window).toMatchObject({ assignmentId: window.id, sharedSeasonId: summer.id, productId: "blueberry", status: "UPCOMING" });
-    expect(fromProduct.body.data).toEqual([expect.objectContaining({ assignmentId: window.id, sharedSeasonId: summer.id, effectiveStatus: "UPCOMING", season: expect.objectContaining({ id: summer.id, nameEn: "Summer 2027" }), usage: { hasUnfinishedOrders: true, hasOrders: true, hasCapacity: false } })]);
+    expect(fromProduct.body.data).toEqual([expect.objectContaining({ assignmentId: window.id, sharedSeasonId: summer.id, effectiveStatus: "UPCOMING", season: expect.objectContaining({ id: summer.id, nameEn: "Summer 2027" }), usage: { hasUnfinishedOrders: true, hasSales: true, hasOrders: true, hasCapacity: false } })]);
     expect(detail.body.data.assignments[0].orderMetrics).toEqual({ orderCount: 1, orderedVolumeMl: 2000, fulfilledVolumeMl: 0 });
 
     const productUpdate = await json(await updateProductSeason(call(adminCookie, `http://localhost/api/admin/products/blueberry/seasons/${window.id}`, "PATCH", { action: "update", notes: "Edited", expectedVersion: 1 }), params({ id: "blueberry", seasonId: window.id })));
@@ -216,14 +221,20 @@ describe("season and member commands", () => {
     await assign(summer.id, "raspberry", "2027-07-01", "2027-07-31", "PAUSED");
     const read = async () => Object.fromEntries((await json(await getSeason(call(adminCookie, `${base}/${summer.id}`), id))).body.data.assignments
       .map((row: { productId: string; effectiveStatus: string; usage: unknown }) => [row.productId, [row.effectiveStatus, row.usage]]));
-    const unused = { hasUnfinishedOrders: false, hasOrders: false, hasCapacity: false };
+    const unused = { hasUnfinishedOrders: false, hasSales: false, hasOrders: false, hasCapacity: false };
     expect(await read()).toEqual({ blueberry: ["ACTIVE", unused], raspberry: ["PAUSED", unused] });
 
     await insertOrder("open", blue.id);
     await database.insert(availability).values({ id: "day", shopId: SHOP, productId: "blueberry", seasonId: blue.id, businessDate: "2027-07-10", capacityMl: 5000, updatedAt: "2027-01-01" });
-    expect((await read()).blueberry).toEqual(["ACTIVE", { hasUnfinishedOrders: true, hasOrders: true, hasCapacity: true }]);
+    expect((await read()).blueberry).toEqual(["ACTIVE", { hasUnfinishedOrders: true, hasSales: true, hasOrders: true, hasCapacity: true }]);
     await database.update(orders).set({ status: "PICKED_UP" }).where(eq(orders.id, "open"));
-    expect((await read()).blueberry).toEqual(["ACTIVE", { hasUnfinishedOrders: false, hasOrders: true, hasCapacity: true }]);
+    expect((await read()).blueberry).toEqual(["ACTIVE", { hasUnfinishedOrders: false, hasSales: true, hasOrders: true, hasCapacity: true }]);
+
+    // An order only credited here by a reviewed link blocks removal too, but staff can remove that link (#827).
+    const raspberry = (await json(await getSeason(call(adminCookie, `${base}/${summer.id}`), id))).body.data.assignments.find((row: { productId: string }) => row.productId === "raspberry");
+    await insertOrder("credited", blue.id);
+    await database.update(orders).set({ status: "PICKED_UP", productId: "raspberry", packageId: "package-raspberry", seasonId: null, reportingAssignmentId: raspberry.id }).where(eq(orders.id, "credited"));
+    expect((await read()).raspberry).toEqual(["PAUSED", { hasUnfinishedOrders: false, hasSales: false, hasOrders: true, hasCapacity: false }]);
 
     // Pausing and resuming the season leaves the separately paused raspberry paused.
     await commandSeason(call(adminCookie, `${base}/${summer.id}`, "PATCH", { action: "status", expectedVersion: 1, status: "PAUSED", reason: "Heavy rain" }), id);

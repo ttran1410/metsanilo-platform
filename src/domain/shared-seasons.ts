@@ -301,7 +301,7 @@ export async function listSharedSeasons(database: Database) {
 
 /** What stands in the way of completing, archiving (unfinished orders) or deleting (any order or capacity) each window. */
 async function loadAssignmentUsage(database: Database, assignmentIds: string[]) {
-  if (!assignmentIds.length) return { unfinished: new Set<string | null>(), ordered: new Set<string | null>(), planned: new Set<string | null>() };
+  if (!assignmentIds.length) return { unfinished: new Set<string | null>(), sold: new Set<string | null>(), ordered: new Set<string | null>(), planned: new Set<string | null>() };
   const { SHOP_ID } = env();
   const isUnfinished = notInArray(orders.status, [...CLOSED_ORDER_STATUSES]);
   const [unfinished, unfinishedReported, ordered, reported, planned] = await Promise.all([
@@ -318,13 +318,15 @@ async function loadAssignmentUsage(database: Database, assignmentIds: string[]) 
   ]);
   return {
     unfinished: new Set([...unfinished, ...unfinishedReported].map((row) => row.id)),
+    sold: new Set(ordered.map((row) => row.id)),
     ordered: new Set([...ordered, ...reported].map((row) => row.id)),
     planned: new Set(planned.map((row) => row.id)),
   };
 }
 
+/** `hasSales`: orders were sold from it, so it cannot be deleted while they exist. Other `hasOrders` are reviewed links, which staff can remove. */
 function assignmentUsage(usage: Awaited<ReturnType<typeof loadAssignmentUsage>>, assignmentId: string) {
-  return { hasUnfinishedOrders: usage.unfinished.has(assignmentId), hasOrders: usage.ordered.has(assignmentId), hasCapacity: usage.planned.has(assignmentId) };
+  return { hasUnfinishedOrders: usage.unfinished.has(assignmentId), hasSales: usage.sold.has(assignmentId), hasOrders: usage.ordered.has(assignmentId), hasCapacity: usage.planned.has(assignmentId) };
 }
 
 /**
