@@ -1,3 +1,4 @@
+import type { RowMask } from "@/domain/availability-resolver";
 import type { DateOrdersEntry } from "./dialogs/date-inspector-drawer";
 
 export type AvailabilityInspectorSelection = {
@@ -9,10 +10,23 @@ type AvailabilityRowLike = {
   availability: {
     id: string;
     businessDate: string;
-    capacityMl: number;
-    reservedMl: number;
   };
+  mask: RowMask | null;
 };
+
+/** The row the day's actions change: the one customers buy from, never another row of the date (#722). */
+export function dayActionRow<TRow extends AvailabilityRowLike>(dayRows: readonly TRow[]): TRow | null {
+  return dayRows.find((row) => row.mask === null) ?? null;
+}
+
+/** Why a day that has rows offers no action. */
+export function dayActionBlock(dayRows: readonly AvailabilityRowLike[]): string | null {
+  if (!dayRows.length || dayActionRow(dayRows)) return null;
+  const masks = new Set(dayRows.map((row) => row.mask));
+  if (masks.has("AMBIGUOUS")) return "More than one harvest covers this date. Correct the harvest dates first.";
+  if (masks.has("HARVEST_COVERS")) return "The harvest has no capacity on this date yet. Plan capacity to open it.";
+  return "No harvest covers this date.";
+}
 
 export function resolveInspectedAvailabilityRow<TRow extends AvailabilityRowLike>(
   rows: readonly TRow[],
@@ -25,7 +39,7 @@ export function resolveInspectedAvailabilityRow<TRow extends AvailabilityRowLike
     return dateRows.find((row) => row.availability.id === selection.availabilityId) ?? null;
   }
 
-  return dateRows.find((row) => row.availability.capacityMl > 0 || row.availability.reservedMl > 0) ?? dateRows[0] ?? null;
+  return dayActionRow(dateRows);
 }
 
 export function filterInspectorOrdersForProduct(

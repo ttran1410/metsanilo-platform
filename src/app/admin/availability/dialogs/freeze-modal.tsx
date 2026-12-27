@@ -14,6 +14,7 @@ const REASON_PRESETS = [
 export function FreezeModal({
   date,
   productName,
+  masked = false,
   mode = "freeze",
   initialReason,
   onClose,
@@ -21,6 +22,8 @@ export function FreezeModal({
 }: {
   date: string;
   productName: string;
+  /** The row is not the one customers buy from. */
+  masked?: boolean;
   mode?: "freeze" | "reopen";
   initialReason?: string;
   onClose: () => void;
@@ -57,7 +60,7 @@ export function FreezeModal({
         </div>
 
         <p className="text-xs muted leading-relaxed mb-4">
-          {mode === "reopen"
+          {masked ? "Customers do not buy from this row, so this does not open or close sales on this date." : mode === "reopen"
             ? "Reopening allows new customer reservations again when remaining capacity can fit an active package. Existing reservations remain protected."
             : "Freezing stops new customer reservations for this product and date. Existing reservations remain protected. Select the reason recorded in the audit trail."}
         </p>

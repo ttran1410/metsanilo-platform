@@ -19,7 +19,7 @@ import { useFreezeActionController } from "./actions/use-freeze-action-controlle
 import { useSaveAvailabilityActionController } from "./actions/use-save-availability-action-controller";
 import { CapacityEditorDialog } from "./dialogs/capacity-editor-dialog";
 import { clampTablePage, createAvailabilityFilterHandlers, daysForView, invalidateAvailabilityQueries, useAvailabilityQueryController } from "./query/use-availability-query-controller";
-import { filterInspectorOrdersForProduct, resolveInspectedAvailabilityRow, type AvailabilityInspectorSelection } from "./inspector-selection";
+import { dayActionBlock, dayActionRow, filterInspectorOrdersForProduct, resolveInspectedAvailabilityRow, type AvailabilityInspectorSelection } from "./inspector-selection";
 import { readAdminResponse } from "@/app/admin/shared/admin-response";
 
 type Workspace = AvailabilityWorkspace;
@@ -104,9 +104,18 @@ export function AvailabilityWorkspace({
   const [error, setError] = useState("");
   const { workspace, workspaceLoading, fetchWorkspaceForDates, refreshWorkspaceForDates } = useAvailabilityQueryController({ initialWorkspace, loadInitialFromApi, viewMode, currentStartDate, productFilter, seasonFilter, sharedSeasonFilter, onError: setError });
   const [adjustingAvailabilityId, setAdjustingAvailabilityId] = useState<string | null>(null);
-  const updateCutoff = useCutoffActionController({ onError: setError, onSuccess: (value) => { setMessage(value === "OPEN" ? "Same-day cutoff override enabled for this date." : "Same-day cutoff override cleared."); void refreshWorkspaceForDates(currentStartDate); } });
-  const updateFreeze = useFreezeActionController({ onError: setError, onSuccess: (locked, reason) => { setFreezingRow(null); setMessage(locked ? `Date ${freezingRow?.availability.businessDate ?? ""} frozen (${reason}).` : "Date reopened."); void refreshWorkspaceForDates(currentStartDate); } });
-  const saveAvailabilityAction = useSaveAvailabilityActionController({ onError: setError, onSuccess: () => { setEditing(null); setMessage("Availability saved."); void refreshWorkspaceForDates(currentStartDate); } });
+  function handleActionError(message: string, stale = false) {
+    setError(message);
+    if (!stale) return;
+    // The dialogs hold the outdated row; close them so staff review the refreshed day.
+    setFreezingRow(null);
+    setEditing(null);
+    invalidateAvailabilityQueries();
+    void refreshWorkspaceForDates(currentStartDate);
+  }
+  const updateCutoff = useCutoffActionController({ onError: handleActionError, onSuccess: (value) => { setMessage(value === "OPEN" ? "Same-day cutoff override enabled for this date." : "Same-day cutoff override cleared."); void refreshWorkspaceForDates(currentStartDate); } });
+  const updateFreeze = useFreezeActionController({ onError: handleActionError, onSuccess: (locked, reason) => { setFreezingRow(null); setMessage(freezingRow?.mask ? `Unused row on ${freezingRow.availability.businessDate} ${locked ? "frozen" : "reopened"}. Sales on this date did not change.` : locked ? `Date ${freezingRow?.availability.businessDate ?? ""} frozen (${reason}).` : "Date reopened."); void refreshWorkspaceForDates(currentStartDate); } });
+  const saveAvailabilityAction = useSaveAvailabilityActionController({ onError: handleActionError, onSuccess: () => { setEditing(null); setMessage("Availability saved."); void refreshWorkspaceForDates(currentStartDate); } });
 
   useEffect(() => {
     const next = serializeAvailabilityUrlState(searchParams, { viewMode, productFilter, seasonFilter, sharedSeasonFilter, startDate: currentStartDate });
@@ -169,20 +178,20 @@ export function AvailabilityWorkspace({
     return rows.slice((effectiveTablePage - 1) * tableLimit, effectiveTablePage * tableLimit);
   }, [rows, effectiveTablePage, tableLimit]);
 
-  function editableRow(dayRows: AvailabilityRow[]) {
-    return dayRows.find((row) => row.availability.capacityMl > 0 || row.availability.reservedMl > 0) ?? dayRows[0];
-  }
-
   // Daily cards calculation
   const dateCards = useMemo(() => {
     return workspace.dates.map((date) => {
       const dayRows = rows.filter((row) => row.availability.businessDate === date);
-      const capacity = dayRows.reduce((sum, row) => sum + row.availability.capacityMl, 0);
+      // As in the capacity report (#755): next to the row customers buy from, another row adds only what its orders hold.
+      const actionRows = dayRows.filter((row) => row.mask === null);
+      const inUse = (row: AvailabilityRow) => row.mask === null || !actionRows.some((other) => other.product.id === row.product.id);
+      const statusRows = dayRows.filter(inUse);
+      const capacity = dayRows.reduce((sum, row) => sum + (inUse(row) ? row.availability.capacityMl : row.availability.reservedMl), 0);
       const reserved = dayRows.reduce((sum, row) => sum + row.availability.reservedMl, 0);
       const utilization = capacity ? Math.round((reserved / capacity) * 100) : 0;
-      const soldOut = dayRows.length > 0 && dayRows.every((row) => row.soldOut);
-      const mixedAvailability = dayRows.some((row) => row.soldOut) && !soldOut;
-      const freezeReason = dayRows.find((r) => r.availability.manualSoldOutReason)?.availability.manualSoldOutReason;
+      const soldOut = dayRows.length > 0 && statusRows.every((row) => row.soldOut);
+      const mixedAvailability = statusRows.some((row) => row.soldOut) && !soldOut;
+      const freezeReason = statusRows.find((r) => r.availability.manualSoldOutReason)?.availability.manualSoldOutReason;
       const isPast = date < today;
       const isUnplanned = dayRows.length === 0;
 
@@ -205,6 +214,11 @@ export function AvailabilityWorkspace({
   const windowCapacityTotalMl = useMemo(() => dateCards.reduce((sum, d) => sum + d.capacity, 0), [dateCards]);
   const windowReservedTotalMl = useMemo(() => dateCards.reduce((sum, d) => sum + d.reserved, 0), [dateCards]);
   const windowUtilization = windowCapacityTotalMl > 0 ? Math.round((windowReservedTotalMl / windowCapacityTotalMl) * 100) : 0;
+
+  function rowOrigin(row: AvailabilityRow) {
+    if (row.availability.seasonId === null) return "Old row without a harvest";
+    return workspace.products.find((product) => product.id === row.product.id)?.seasons.find((season) => season.id === row.availability.seasonId)?.nameFi ?? "Harvest";
+  }
 
   function openCapacityEditor(row: AvailabilityRow) {
     setError("");
@@ -281,7 +295,10 @@ export function AvailabilityWorkspace({
   }
 
   const inspectedDayRow = resolveInspectedAvailabilityRow(rows, inspectorSelection);
-  const selectedInspectionRow = inspectorSelection?.availabilityId ? inspectedDayRow : null;
+  // With one product in view the inspector shows the row its buttons change.
+  const selectedInspectionRow = inspectorSelection?.availabilityId || productFilter !== "ALL" ? inspectedDayRow : null;
+  const inspectedDayRows = rows.filter((row) => row.availability.businessDate === inspectingDate && row.product.id === inspectedDayRow?.product.id);
+  const otherReservedMl = selectedInspectionRow ? inspectedDayRows.reduce((sum, row) => sum + (row === selectedInspectionRow ? 0 : row.availability.reservedMl), 0) : 0;
   const inspectedDateCard = dateCards.find((day) => day.date === inspectingDate);
   const hasSpecificAvailabilityContext = productFilter !== "ALL" || Boolean(inspectorSelection?.availabilityId);
   const dateOrdersData = inspectingDate && workspace.ordersByDate
@@ -294,7 +311,7 @@ export function AvailabilityWorkspace({
     : dateOrdersData;
   const inspectedProductName = inspectorSelection?.availabilityId
     ? inspectedDayRow?.product.nameFi ?? "Selected product"
-    : productFilter === "ALL" ? "All products" : inspectedDayRow?.product.nameFi ?? "Selected product";
+    : productFilter === "ALL" ? "All products" : selectedProduct?.nameFi ?? "Selected product";
   const batchCapacityDefaults = useMemo(() => {
     if (productFilter === "ALL") return {};
     const capacities = rows
@@ -447,6 +464,8 @@ export function AvailabilityWorkspace({
           {dateCards.map((day) => {
             const tone = fillTone(day.utilization, day.soldOut);
             const remainingLitres = Math.max(0, day.capacity - day.reserved);
+            const actionRow = dayActionRow(day.dayRows);
+            const actionBlock = dayActionBlock(day.dayRows);
             const dayOrders = workspace.ordersByDate
               ? (workspace.ordersByDate as OrdersByDate)[day.date]
               : undefined;
@@ -560,22 +579,23 @@ export function AvailabilityWorkspace({
                   {day.dayRows[0] && !day.isPast ? (
                     <>
                       <button type="button" className="btn btn-secondary" onClick={() => openInspector(day.date)}><Eye aria-hidden="true" />Inspect</button>
-                      {productFilter !== "ALL" && canManage && (
+                      {productFilter !== "ALL" && actionBlock && <p className="text-[11px] muted">{actionBlock}</p>}
+                      {productFilter !== "ALL" && canManage && actionRow && (
                         <>
-                          {editableRow(day.dayRows) && <div className="availability-quick-adjust" aria-label="Quickly adjust capacity by 5 litres">
-                            <button type="button" className="btn btn-secondary availability-quick-adjust-button" aria-label="Remove 5 litres" disabled={adjustingAvailabilityId !== null || editableRow(day.dayRows)!.availability.capacityMl - 5000 < editableRow(day.dayRows)!.availability.reservedMl} onClick={() => requestCapacityAdjustment(editableRow(day.dayRows)!, -5000)}><Minus aria-hidden="true" />5 L</button>
-                            <button type="button" className="btn btn-secondary availability-quick-adjust-button" aria-label="Add 5 litres" disabled={adjustingAvailabilityId !== null} onClick={() => requestCapacityAdjustment(editableRow(day.dayRows)!, 5000)}><Plus aria-hidden="true" />5 L</button>
-                          </div>}
-                          <button type="button" className="btn btn-secondary" onClick={() => { const row = editableRow(day.dayRows); if (row) openCapacityEditor(row); }}><Pencil aria-hidden="true" />Edit capacity</button>
+                          <div className="availability-quick-adjust" aria-label="Quickly adjust capacity by 5 litres">
+                            <button type="button" className="btn btn-secondary availability-quick-adjust-button" aria-label="Remove 5 litres" disabled={adjustingAvailabilityId !== null || actionRow.availability.capacityMl - 5000 < actionRow.availability.reservedMl} onClick={() => requestCapacityAdjustment(actionRow, -5000)}><Minus aria-hidden="true" />5 L</button>
+                            <button type="button" className="btn btn-secondary availability-quick-adjust-button" aria-label="Add 5 litres" disabled={adjustingAvailabilityId !== null} onClick={() => requestCapacityAdjustment(actionRow, 5000)}><Plus aria-hidden="true" />5 L</button>
+                          </div>
+                          <button type="button" className="btn btn-secondary" onClick={() => openCapacityEditor(actionRow)}><Pencil aria-hidden="true" />Edit capacity</button>
                         </>
                       )}
-                      {productFilter !== "ALL" && canSoldOut && (
+                      {productFilter !== "ALL" && canSoldOut && actionRow && (
                         <button
                           type="button"
-                          className={`btn ${day.soldOut ? "btn-secondary" : "btn-danger"}`}
-                          onClick={() => setFreezingRow(day.dayRows[0])}
+                          className={`btn ${actionRow.soldOut ? "btn-secondary" : "btn-danger"}`}
+                          onClick={() => setFreezingRow(actionRow)}
                         >
-                          {day.soldOut ? <UnlockKeyhole aria-hidden="true" /> : <LockKeyhole aria-hidden="true" />}{day.soldOut ? "Reopen" : "Freeze"}
+                          {actionRow.soldOut ? <UnlockKeyhole aria-hidden="true" /> : <LockKeyhole aria-hidden="true" />}{actionRow.soldOut ? "Reopen" : "Freeze"}
                         </button>
                       )}
                     </>
@@ -682,7 +702,9 @@ export function AvailabilityWorkspace({
                     <td data-label="Business date" className="p-3 font-bold text-ink ops-tabular">
                       {row.availability.businessDate} ({formatDay(row.availability.businessDate).weekday})
                     </td>
-                    <td data-label="Product" className="p-3 font-semibold text-ink">{row.product.nameFi}</td>
+                    <td data-label="Product" className="p-3 font-semibold text-ink">
+                      <span>{row.product.nameFi}<small className="block font-normal muted">{rowOrigin(row)}{row.mask && " · not used for sales"}</small></span>
+                    </td>
                     <td data-label="Capacity" className="p-3 text-right font-bold text-ink ops-tabular">
                       {litres(row.availability.capacityMl)}
                     </td>
@@ -824,7 +846,10 @@ export function AvailabilityWorkspace({
         productName={inspectedProductName}
         ordersData={inspectedOrdersData}
         canManage={canManage}
-        canSoldOut={canSoldOut && hasSpecificAvailabilityContext}
+        notice={selectedInspectionRow?.mask ? "Customers do not buy from this row, so changing it does not open or close sales on this date."
+          : otherReservedMl > 0 ? `Orders on this date's other rows hold ${litres(otherReservedMl)} more. They are not part of these figures.`
+            : productFilter !== "ALL" && inspectedDateCard ? dayActionBlock(inspectedDateCard.dayRows) : null}
+        canSoldOut={canSoldOut && hasSpecificAvailabilityContext && inspectedDayRow !== null}
         onCloseInspector={() => setInspectorSelection(null)}
         onEditCapacity={hasSpecificAvailabilityContext && inspectedDayRow ? () => openCapacityEditor(inspectedDayRow) : undefined}
         onFreeze={() => { if (inspectedDayRow) setFreezingRow(inspectedDayRow); }}
