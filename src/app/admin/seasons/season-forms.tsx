@@ -9,7 +9,8 @@ export type FormFailure = { message: string; stale: boolean; fields: Record<stri
 
 export function toFormFailure(error: unknown): FormFailure {
   if (!(error instanceof AdminRequestError)) return { message: "The server did not answer. Check your connection and whether the change was saved, then try again.", stale: false, fields: {} };
-  const stale = error.code === "STALE_VERSION";
+  // A record that is gone was removed, or removed and added again, since the page loaded (#761).
+  const stale = error.code === "STALE_VERSION" || error.code === "NOT_FOUND";
   const named = (error.detail as { productNames?: string } | null | undefined)?.productNames;
   const message = stale ? `${named ? `${named}: ` : ""}Someone else changed this since you opened it. Load the latest version before you save.` : error.message;
   return { message: error.correlationId && error.status >= 500 ? `${message} (Reference: ${error.correlationId})` : message, stale, fields: error.fieldErrors ?? {} };

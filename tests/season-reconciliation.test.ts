@@ -147,7 +147,7 @@ describe("applying reviewed links", () => {
     expect(await reload(manual.id)).toEqual({ ...manual, reportingAssignmentId: "blue-old", version: 2, updatedAt: expect.any(String) });
     expect((await reload("legacy")).seasonId).toBeNull();
     const audit = (await linkAudit()).find((entry) => entry.entityId === "legacy")!;
-    expect(audit).toMatchObject({ actor: ADMIN, shopId: SHOP });
+    expect(audit).toMatchObject({ actor: "admin", shopId: SHOP });
     expect(JSON.parse(audit.detailsJson)).toEqual({ before: { reportingAssignmentId: null }, after: { reportingAssignmentId: "blue-july" }, originalAssignmentId: null, reason: "Checked the delivery list" });
   });
 

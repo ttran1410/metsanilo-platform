@@ -182,11 +182,23 @@ async function assertParentNotArchived(tx: SeasonTransaction, sharedSeasonId: st
   if (parent?.archivedAt) throw new DomainError("SEASON_ARCHIVED", "Harvest dates in an archived season cannot change", 409);
 }
 
-async function findHarvestSeason(tx: SeasonTransaction, seasonId: string, productId: string) {
+/**
+ * What a harvest command was sent for. A harvest removed and added again has a new ID but may repeat the version,
+ * so commands name the ID too, and those sent through a season also name that season (#761).
+ */
+type HarvestTarget = { expectedVersion?: number; sharedSeasonId?: string };
+
+async function findHarvestSeason(tx: SeasonTransaction, seasonId: string, productId: string, target: HarvestTarget) {
   const existing = await tx.query.harvestSeasons.findFirst({
-    where: and(eq(harvestSeasons.id, seasonId), eq(harvestSeasons.shopId, env().SHOP_ID), eq(harvestSeasons.productId, productId)),
+    where: and(
+      eq(harvestSeasons.id, seasonId),
+      eq(harvestSeasons.shopId, env().SHOP_ID),
+      eq(harvestSeasons.productId, productId),
+      target.sharedSeasonId ? eq(harvestSeasons.sharedSeasonId, target.sharedSeasonId) : undefined,
+    ),
   });
   if (!existing) throw new DomainError("NOT_FOUND", "Harvest season not found", 404);
+  assertExpectedVersion(existing, target.expectedVersion, "Harvest season");
   return existing;
 }
 
@@ -202,15 +214,15 @@ export type HarvestSeasonCreateInput = {
   notes?: string | null;
 };
 
-export async function createHarvestSeason(database: Database, input: HarvestSeasonCreateInput, actorEmail?: string) {
-  return database.transaction((tx) => insertHarvestSeason(tx, input, actorEmail));
+export async function createHarvestSeason(database: Database, input: HarvestSeasonCreateInput, actor?: string) {
+  return database.transaction((tx) => insertHarvestSeason(tx, input, actor));
 }
 
 /**
  * Inserts one harvest window with every create rule, inside the caller's transaction. `keepSaleDates` leaves the
  * product's legacy window alone, for copies that must not affect current sales (#692).
  */
-export async function insertHarvestSeason(tx: SeasonTransaction, input: HarvestSeasonCreateInput, actorEmail?: string, options: { keepSaleDates?: boolean } = {}) {
+export async function insertHarvestSeason(tx: SeasonTransaction, input: HarvestSeasonCreateInput, actor?: string, options: { keepSaleDates?: boolean } = {}) {
   const { SHOP_ID, SHARED_SEASONS_ENFORCED } = env();
   assertValidWindow(input.startDate, input.endDate);
   // After cutover every new harvest window belongs to a shared season (#479).
@@ -221,15 +233,6 @@ export async function insertHarvestSeason(tx: SeasonTransaction, input: HarvestS
   const id = randomUUID();
   const now = new Date().toISOString();
 
-  // Determine initial status based on dates if not specified
-  const today = await shopToday(tx, SHOP_ID);
-  let defaultStatus: SeasonStatus = "UPCOMING";
-  if (input.startDate <= today && today <= input.endDate) {
-    defaultStatus = "ACTIVE";
-  } else if (today > input.endDate) {
-    defaultStatus = "COMPLETED";
-  }
-
   const newSeason = {
     id,
     shopId: SHOP_ID,
@@ -239,7 +242,7 @@ export async function insertHarvestSeason(tx: SeasonTransaction, input: HarvestS
     nameEn: input.nameEn.trim(),
     startDate: input.startDate,
     endDate: input.endDate,
-    status: input.status ?? defaultStatus,
+    status: input.status ?? "UPCOMING",
     targetVolumeMl: input.targetVolumeMl ?? null,
     notes: input.notes?.trim() ?? null,
     version: 1,
@@ -257,11 +260,11 @@ export async function insertHarvestSeason(tx: SeasonTransaction, input: HarvestS
   await assertAssignmentWindow(tx, newSeason);
   await tx.insert(harvestSeasons).values(newSeason);
   if (!options.keepSaleDates) await syncLegacyWindowUnlessEnforced(tx, input.productId);
-  await writeSeasonAudit(tx, actorEmail, "harvest_season.created", "harvest_season", id, newSeason, now);
+  await writeSeasonAudit(tx, actor, "harvest_season.created", "harvest_season", id, newSeason, now);
   return newSeason;
 }
 
-export type HarvestSeasonUpdateInput = {
+export type HarvestSeasonUpdateInput = HarvestTarget & {
   nameFi?: string;
   nameEn?: string;
   startDate?: string;
@@ -269,18 +272,16 @@ export type HarvestSeasonUpdateInput = {
   status?: SeasonStatus;
   targetVolumeMl?: number | null;
   notes?: string | null;
-  expectedVersion?: number;
 };
 
-export async function updateHarvestSeason(database: Database, seasonId: string, productId: string, input: HarvestSeasonUpdateInput, actorEmail?: string) {
-  return database.transaction((tx) => changeHarvestSeason(tx, seasonId, productId, input, actorEmail));
+export async function updateHarvestSeason(database: Database, seasonId: string, productId: string, input: HarvestSeasonUpdateInput, actor?: string) {
+  return database.transaction((tx) => changeHarvestSeason(tx, seasonId, productId, input, actor));
 }
 
 /** Changes one harvest window with every edit rule and its audit entry, inside the caller's transaction. */
-export async function changeHarvestSeason(tx: SeasonTransaction, seasonId: string, productId: string, input: HarvestSeasonUpdateInput, actorEmail?: string) {
+export async function changeHarvestSeason(tx: SeasonTransaction, seasonId: string, productId: string, input: HarvestSeasonUpdateInput, actor?: string) {
   const { SHOP_ID } = env();
-  const existing = await findHarvestSeason(tx, seasonId, productId);
-  assertExpectedVersion(existing, input.expectedVersion, "Harvest season");
+  const existing = await findHarvestSeason(tx, seasonId, productId, input);
   if (existing.archivedAt) throw new DomainError("SEASON_ARCHIVED", "Archived harvest seasons cannot be edited", 409);
   await assertParentNotArchived(tx, existing.sharedSeasonId);
 
@@ -322,16 +323,15 @@ export async function changeHarvestSeason(tx: SeasonTransaction, seasonId: strin
   if (!updated) throw new DomainError("STALE_VERSION", "Harvest season changed", 409);
 
   await syncLegacyWindowUnlessEnforced(tx, existing.productId);
-  await writeSeasonAudit(tx, actorEmail, "harvest_season.updated", "harvest_season", seasonId, updatedValues, now);
+  await writeSeasonAudit(tx, actor, "harvest_season.updated", "harvest_season", seasonId, updatedValues, now);
   return updated;
 }
 
 /** Archives one product's harvest window; it keeps its dates, orders and capacity for history. */
-export async function archiveHarvestSeason(database: Database, seasonId: string, productId: string, input: { expectedVersion?: number }, actorEmail?: string) {
+export async function archiveHarvestSeason(database: Database, seasonId: string, productId: string, input: HarvestTarget, actor?: string) {
   const { SHOP_ID } = env();
   return database.transaction(async (tx) => {
-    const existing = await findHarvestSeason(tx, seasonId, productId);
-    assertExpectedVersion(existing, input.expectedVersion, "Harvest season");
+    const existing = await findHarvestSeason(tx, seasonId, productId, input);
     if (existing.archivedAt) return existing;
     if (await findUnfinishedOrder(tx, [seasonId])) {
       throw new DomainError("SEASON_HAS_UNFINISHED_ORDERS", "Finish or cancel this harvest's orders before archiving it", 409);
@@ -343,17 +343,16 @@ export async function archiveHarvestSeason(database: Database, seasonId: string,
       .returning();
     if (!archived) throw new DomainError("STALE_VERSION", "Harvest season changed", 409);
     await syncLegacyWindowUnlessEnforced(tx, productId);
-    await writeSeasonAudit(tx, actorEmail, "harvest_season.archived", "harvest_season", seasonId, { productId, sharedSeasonId: existing.sharedSeasonId }, now);
+    await writeSeasonAudit(tx, actor, "harvest_season.archived", "harvest_season", seasonId, { productId, sharedSeasonId: existing.sharedSeasonId }, now);
     return archived;
   });
 }
 
 /** Permanently deletes a harvest window only when nothing uses it: no capacity rows, orders or reporting links. */
-export async function deleteHarvestSeason(database: Database, seasonId: string, productId: string, actorEmail?: string, input: { expectedVersion?: number } = {}) {
+export async function deleteHarvestSeason(database: Database, seasonId: string, productId: string, actor?: string, input: HarvestTarget = {}) {
   const { SHOP_ID } = env();
   await database.transaction(async (tx) => {
-    const existing = await findHarvestSeason(tx, seasonId, productId);
-    assertExpectedVersion(existing, input.expectedVersion, "Harvest season");
+    const existing = await findHarvestSeason(tx, seasonId, productId, input);
     await assertParentNotArchived(tx, existing.sharedSeasonId);
     await assertHarvestSeasonUnused(tx, existing);
 
@@ -365,7 +364,7 @@ export async function deleteHarvestSeason(database: Database, seasonId: string, 
     if (!deleted) throw new DomainError("NOT_FOUND", "Harvest season not found", 404);
 
     await syncLegacyWindowUnlessEnforced(tx, existing.productId);
-    await writeSeasonAudit(tx, actorEmail, "harvest_season.deleted", "harvest_season", seasonId, { seasonId, productId: existing.productId }, new Date().toISOString());
+    await writeSeasonAudit(tx, actor, "harvest_season.deleted", "harvest_season", seasonId, { seasonId, productId: existing.productId }, new Date().toISOString());
   });
 
   return true;

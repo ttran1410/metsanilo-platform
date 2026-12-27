@@ -123,15 +123,12 @@ export function nameProducts(error: unknown, assignments: SeasonAssignment[]) {
   return names.length ? new AdminRequestError(`${names.join(", ")}: ${error.message}`, error.status, error.code, error.correlationId, error.fieldErrors, { productNames: names.join(", ") }) : error;
 }
 
-/**
- * A refused season edit about a harvest the form did not show, or one that is gone, means the form is out of date:
- * report it as stale, so staff can load the latest version.
- */
+/** A refused season edit about a harvest the form did not show means the form is out of date: report it as stale, so staff can load the latest version. */
 export function asStaleSeasonForm(error: unknown, shown: SeasonAssignment[], sentIds: string[]) {
   if (!(error instanceof AdminRequestError)) return error;
   const { assignmentIds = [] } = (error.detail ?? {}) as { assignmentIds?: string[] };
   const unknown = error.code === "SEASON_WINDOW_CONFLICT" && assignmentIds.some((id) => !sentIds.includes(id) && !shown.find((harvest) => harvest.id === id)?.archivedAt);
-  return unknown || error.code === "NOT_FOUND" ? new AdminRequestError(error.message, error.status, "STALE_VERSION", error.correlationId) : error;
+  return unknown ? new AdminRequestError(error.message, error.status, "STALE_VERSION", error.correlationId) : error;
 }
 
 /** Why one product cannot leave the season for good; empty when nothing uses its harvest. */

@@ -144,7 +144,7 @@ export function SeasonDetailView({ seasonId, canManage, moduleAccess, enforced, 
 
   async function toggleHarvest(assignment: SeasonAssignment, status: SeasonStatus) {
     setTogglingId(assignment.id);
-    await runCommand(() => sendSeasonCommand(memberPath(assignment), "PATCH", { action: "update", status, expectedVersion: assignment.version }), () => succeed(`${productName(assignment)} is now ${SEASON_STATUS_LABELS[status].toLowerCase()}.`));
+    await runCommand(() => sendSeasonCommand(memberPath(assignment), "PATCH", { action: "update", status, assignmentId: assignment.id, expectedVersion: assignment.version }), () => succeed(`${productName(assignment)} is now ${SEASON_STATUS_LABELS[status].toLowerCase()}.`));
     setTogglingId(null);
   }
 
@@ -213,7 +213,7 @@ export function SeasonDetailView({ seasonId, canManage, moduleAccess, enforced, 
     }} />}
     {dialog?.kind === "add" && <AddProductsDialog season={season} memberProductIds={assignments.map((assignment) => assignment.productId)} enforced={enforced} onAdded={(count) => succeed(`${count} ${count === 1 ? "product" : "products"} added.`)} onClose={close} />}
     {harvest && harvestAction === "edit" && <AssignmentFormDialog title={`Edit ${productName(harvest)} harvest`} description={saleDatesWarning.trim() || undefined} seasonRange={range} initial={toAssignmentValues(harvest)} onClose={close} onLoadLatest={loadLatest} onSave={async (payload) => {
-      await sendSeasonCommand(memberPath(harvest), "PATCH", { action: "update", expectedVersion: harvest.version, ...payload });
+      await sendSeasonCommand(memberPath(harvest), "PATCH", { action: "update", assignmentId: harvest.id, expectedVersion: harvest.version, ...payload });
       close();
       succeed(`${productName(harvest)} harvest saved.`);
     }} />}
@@ -225,8 +225,8 @@ export function SeasonDetailView({ seasonId, canManage, moduleAccess, enforced, 
       remove={{ title: `Remove ${harvest ? productName(harvest) : ""} from this season?`, description: "This permanently deletes its harvest dates, target and notes here. The product itself stays in the catalog.", label: "Remove from season" }}
       onConfirm={async (action) => {
         if (harvest) await (action === "archive"
-          ? runCommand(() => sendSeasonCommand(memberPath(harvest), "PATCH", { action: "archive", expectedVersion: harvest.version }), () => succeed(`${productName(harvest)} harvest archived.`))
-          : runCommand(() => sendSeasonCommand(`${memberPath(harvest)}?expectedVersion=${harvest.version}`, "DELETE"), () => succeed(`${productName(harvest)} removed.`)));
+          ? runCommand(() => sendSeasonCommand(memberPath(harvest), "PATCH", { action: "archive", assignmentId: harvest.id, expectedVersion: harvest.version }), () => succeed(`${productName(harvest)} harvest archived.`))
+          : runCommand(() => sendSeasonCommand(`${memberPath(harvest)}?assignmentId=${encodeURIComponent(harvest.id)}&expectedVersion=${harvest.version}`, "DELETE"), () => succeed(`${productName(harvest)} removed.`)));
         close();
       }} />
   </main>;

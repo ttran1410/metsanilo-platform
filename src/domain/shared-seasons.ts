@@ -86,6 +86,8 @@ export type HarvestMove = { assignmentId: string; startDate: string; endDate: st
 /** Moves harvests inside the season's transaction. A refusal names the product, and its field errors belong to that harvest. */
 async function moveHarvests(tx: SeasonTransaction, seasonId: string, harvests: HarvestMove[], actor: string) {
   if (!harvests.length) return;
+  // Otherwise the second move would edit and audit the harvest again (#763).
+  if (new Set(harvests.map((move) => move.assignmentId)).size !== harvests.length) throw new DomainError("VALIDATION_ERROR", "Each harvest can be moved only once", 422, { harvests: "Each harvest can be moved only once" });
   const members = await tx.select({ id: harvestSeasons.id, productId: harvestSeasons.productId }).from(harvestSeasons)
     .where(and(eq(harvestSeasons.shopId, env().SHOP_ID), eq(harvestSeasons.sharedSeasonId, seasonId)));
   const productOf = new Map(members.map((row) => [row.id, row.productId]));
@@ -234,7 +236,7 @@ export async function assignProductToSeason(
     nameEn: input.nameEn ?? season.nameEn,
     startDate: input.startDate,
     endDate: input.endDate,
-    status: input.status ?? "UPCOMING",
+    status: input.status,
     targetVolumeMl: input.targetVolumeMl,
     notes: input.notes,
   }, actor);
@@ -351,6 +353,8 @@ export async function getSharedSeason(database: Database, seasonId: string, opti
 /** One product's harvest windows, newest first, each with its season (null when unmapped), effective status and `usage`. */
 export async function listProductHarvests(database: Database, productId: string, options: { includeUsage: boolean }) {
   const { SHOP_ID } = env();
+  const product = await database.query.products.findFirst({ where: and(eq(products.id, productId), eq(products.shopId, SHOP_ID)), columns: { id: true } });
+  if (!product) throw new DomainError("NOT_FOUND", "Product not found", 404);
   const rows = await database.select({ harvest: harvestSeasons, season: seasons }).from(harvestSeasons)
     .leftJoin(seasons, and(eq(seasons.id, harvestSeasons.sharedSeasonId), eq(seasons.shopId, harvestSeasons.shopId)))
     .where(and(eq(harvestSeasons.shopId, SHOP_ID), eq(harvestSeasons.productId, productId)))
@@ -362,16 +366,6 @@ export async function listProductHarvests(database: Database, productId: string,
     effectiveStatus: effectiveAssignmentStatus(harvest, season ?? undefined),
     usage: usage && assignmentUsage(usage, harvest.id),
   }));
-}
-
-/** The harvest window a product has in a season, for /seasons/{id}/products/{productId} commands. */
-export async function findSeasonAssignment(database: Database, seasonId: string, productId: string) {
-  const { SHOP_ID } = env();
-  const assignment = await database.query.harvestSeasons.findFirst({
-    where: and(eq(harvestSeasons.shopId, SHOP_ID), eq(harvestSeasons.sharedSeasonId, seasonId), eq(harvestSeasons.productId, productId)),
-  });
-  if (!assignment) throw new DomainError("NOT_FOUND", "This product has no harvest dates in this season", 404);
-  return assignment;
 }
 
 function daysBetween(from: string, to: string) {
