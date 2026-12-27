@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { CalendarRange, Download, ExternalLink, RefreshCw, SlidersHorizontal } from "lucide-react";
 import { AdminEmptyState, AdminLoadingState, AdminNotice, AdminPageHeader } from "../presentation";
+import { DayInput } from "../shared/day-input";
 import { getAdminQuery } from "../shared/query-cache";
 import { canOpenAdminHref, type AdminModuleAccess } from "../shared/admin-links";
 import { seasonOptionLabel, type SeasonOption } from "../seasons/season-model";
@@ -157,8 +158,8 @@ export function ReportsWorkspace({ permissions, moduleAccess = {} }: { permissio
       <div className="admin-report-filter-title"><SlidersHorizontal aria-hidden="true" /><span>Period</span></div>
       <div className="admin-report-presets" aria-label="Period presets"><button type="button" onClick={() => updateReportUrl({ sharedSeasonId: "", ...lastDays(7) })}>7 days</button><button type="button" onClick={() => updateReportUrl({ sharedSeasonId: "", ...lastDays(30) })}>30 days</button></div>
       <label><span>Season</span><select value={seasonId} onChange={(event) => updateReportUrl({ sharedSeasonId: event.target.value })}><option value="">By dates</option>{seasonId && !season && <option value={seasonId}>{seasonMissing ? "Season not available" : "Selected season"}</option>}{seasons.map((option) => <option key={option.id} value={option.id}>{seasonOptionLabel(option)}</option>)}</select></label>
-      {!seasonId && <><label><span>From</span><input type="date" value={from} max={to} onChange={(event) => updateReportUrl({ from: event.target.value }, "replaceState")} /></label>
-      <label><span>To</span><input type="date" value={to} min={from} onChange={(event) => updateReportUrl({ to: event.target.value }, "replaceState")} /></label></>}
+      {!seasonId && <><label><span>From</span><DayInput value={from} max={to} onDay={(from) => { if (from) updateReportUrl({ from }, "replaceState"); }} /></label>
+      <label><span>To</span><DayInput value={to} min={from} onDay={(to) => { if (to) updateReportUrl({ to }, "replaceState"); }} /></label></>}
       {report === "sales" && <label><span>Group by</span><select value={groupBy} onChange={(event) => updateReportUrl({ groupBy: event.target.value as ReportGrouping })}><option value="day">Day</option><option value="week">Week</option><option value="month">Month</option></select></label>}
       <label><span>Product</span><select value={productId} onChange={(event) => updateReportUrl({ productId: event.target.value })}><option value="">All products</option>{productId && !selectedProduct && <option value={productId}>Selected product</option>}{products.map((product) => <option key={product.id} value={product.id}>{product.nameEn}</option>)}</select></label>
       {report !== "capacity" && <label><span>Fulfilment</span><select value={method} onChange={(event) => updateReportUrl({ method: event.target.value })}><option value="">All methods</option><option value="PICKUP">Pickup</option><option value="DELIVERY">Delivery</option></select></label>}
