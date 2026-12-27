@@ -1,12 +1,12 @@
 import { randomUUID } from "node:crypto";
-import { and, asc, count, eq, gte, inArray, isNull, notInArray, or, sql, sum } from "drizzle-orm";
+import { and, asc, count, eq, gte, inArray, isNotNull, isNull, notInArray, or, sql, sum } from "drizzle-orm";
 import type { Database } from "@/db/client";
 import { auditEntries, availability, harvestSeasons, orders, products, seasons, shops } from "@/db/schema";
 import { env } from "@/lib/env";
 import { todayInTimezone } from "@/lib/format";
 import { CUTOVER_CLOSE_REASON, effectiveAssignmentStatus } from "./availability-resolver";
 import { DomainError } from "./errors";
-import { CAPACITY_RELEASING_STATUSES } from "./order-transitions";
+import { CAPACITY_RELEASING_STATUSES, CLOSED_ORDER_STATUSES } from "./order-transitions";
 import { getMappingInvariants } from "./season-mapping";
 
 /** One batch is one transaction of three calls; Turso ends an interactive transaction after 5 seconds. */
@@ -17,7 +17,7 @@ type Day = typeof availability.$inferSelect;
 
 export type CutoverIssue = {
   code:
-    | "HARVEST_WITHOUT_SEASON" | "OVERLAPPING_HARVESTS" | "OPEN_LEGACY_DAY" | "UNPLANNED_HARVEST_DAY" | "DOUBLE_SALE" | "BALANCE_MISMATCH" | "INCOMPATIBLE_CLIENT"
+    | "HARVEST_WITHOUT_SEASON" | "OVERLAPPING_HARVESTS" | "OPEN_LEGACY_DAY" | "UNPLANNED_HARVEST_DAY" | "DOUBLE_SALE" | "BALANCE_MISMATCH" | "UNFINISHED_ORDERS" | "INCOMPATIBLE_CLIENT"
     | "DAY_WITHOUT_HARVEST" | "HARVEST_NOT_SELLING" | "HIDDEN_HARVEST_DAY" | "ORDERS_WITHOUT_SEASON";
   message: string;
   /** Harvest season or availability row IDs. */
@@ -82,7 +82,16 @@ export async function checkSeasonCutover(database: Database) {
   )).groupBy(orders.productId, orders.seasonId, orders.fulfillmentDate).orderBy(asc(orders.fulfillmentDate), asc(orders.productId));
   const unlinkedQuery = database.select({ total: count() }).from(orders)
     .where(and(eq(orders.shopId, SHOP_ID), isNull(orders.seasonId), isNull(orders.reportingAssignmentId)));
-  const [productRows, harvests, days, orderTotals, [unlinked]] = await database.batch([productQuery, harvestQuery, dayQuery, orderQuery, unlinkedQuery]);
+  // Past days too: an order left open last month is stuck just the same (#782).
+  const unfinishedQuery = database.select({ orderId: orders.id, date: orders.fulfillmentDate, soldFrom: orders.seasonId, harvest: harvestSeasons, parent: seasons }).from(orders)
+    .innerJoin(harvestSeasons, and(eq(harvestSeasons.shopId, orders.shopId), or(eq(harvestSeasons.id, orders.seasonId), eq(harvestSeasons.id, orders.reportingAssignmentId))))
+    .leftJoin(seasons, and(eq(seasons.id, harvestSeasons.sharedSeasonId), eq(seasons.shopId, harvestSeasons.shopId)))
+    .where(and(
+      eq(orders.shopId, SHOP_ID),
+      notInArray(orders.status, [...CLOSED_ORDER_STATUSES]),
+      or(isNotNull(harvestSeasons.archivedAt), eq(harvestSeasons.status, "COMPLETED"), isNotNull(seasons.archivedAt), eq(seasons.status, "COMPLETED")),
+    )).orderBy(asc(orders.fulfillmentDate), asc(harvestSeasons.id));
+  const [productRows, harvests, days, orderTotals, [unlinked], unfinished] = await database.batch([productQuery, harvestQuery, dayQuery, orderQuery, unlinkedQuery, unfinishedQuery]);
 
   const names = new Map(productRows.map((product) => [product.id, product.nameFi]));
   const nameOf = (productId: string) => names.get(productId) ?? productId;
@@ -121,6 +130,23 @@ export async function checkSeasonCutover(database: Database) {
     if (ordersMl !== row.reservedMl) mismatch({ productId: row.productId, date: row.businessDate }, [row.id], row.reservedMl, ordersMl);
   }
   for (const row of ordered.values()) mismatch(row, [], 0, row.volumeMl);
+
+  // An order sold from one closed harvest and credited to another counts once, under the one it was sold from.
+  const soldFromClosed = new Set(unfinished.filter((row) => row.soldFrom === row.harvest.id).map((row) => row.orderId));
+  const stuck = new Map<string, { harvest: typeof harvestSeasons.$inferSelect; archived: boolean; date: string; orders: number }>();
+  for (const { orderId, date, soldFrom, harvest, parent } of unfinished) {
+    if (soldFrom !== harvest.id && soldFromClosed.has(orderId)) continue;
+    const key = JSON.stringify([harvest.id, date]);
+    const group = stuck.get(key) ?? { harvest, archived: Boolean(harvest.archivedAt ?? parent?.archivedAt), date, orders: 0 };
+    group.orders += 1;
+    stuck.set(key, group);
+  }
+  for (const { harvest, archived, date, orders: total } of stuck.values()) {
+    blockers.push({
+      code: "UNFINISHED_ORDERS", ids: [harvest.id], product: nameOf(harvest.productId), date, detail: { orders: total },
+      message: `Unfinished orders belong to a harvest or season that is already ${archived ? "archived. Finish or cancel them." : "completed. Finish or cancel them, or reopen it."}`,
+    });
+  }
 
   for (const { productId, date, legacy, harvests: harvestDays } of byDate.values()) {
     if (!legacy) continue;

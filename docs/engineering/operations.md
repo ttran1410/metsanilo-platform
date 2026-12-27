@@ -138,6 +138,7 @@ cutover() { RELEASE_PREFLIGHT=true node --env-file=.env.production.local node_mo
 | `OPEN_LEGACY_DAY` | Close the old days (step 4) |
 | `UNPLANNED_HARVEST_DAY` | Old orders hold litres on a harvest date without harvest capacity, where a phone order that overrides the closed day would sell its litres on top of them. Plan the harvest day with at most `unsoldMl`, or mark it sold out |
 | `DOUBLE_SALE` | The harvest offers litres that old orders already hold. Lower the harvest day's capacity by `excessMl`, or mark it sold out. If there really are more berries, raise the old day's capacity |
+| `UNFINISHED_ORDERS` | Orders on this date, past dates included, are not finished although their harvest or its season is completed or archived. They could no longer move to another day. Fulfil or cancel them. A completed harvest or season can be reopened instead; an archived one cannot |
 | `BALANCE_MISMATCH` | Reserved litres differ from the orders. Stop and find the cause; never edit the numbers to pass the check. Known cause: deleting an order after handover keeps its litres reserved, so its day blocks until the date has passed |
 
 Warnings do not block. `DAY_WITHOUT_HARVEST`: customers cannot order that day after the cutover; plan a harvest if they should. `HARVEST_NOT_SELLING`: the harvest or its season is not active. `HIDDEN_HARVEST_DAY`: the product's sale dates closed days of this harvest, and nothing reopens them once the switch is on; reopen them in Availability after step 7. `ORDERS_WITHOUT_SEASON`: past orders keep no season until someone reviews them.

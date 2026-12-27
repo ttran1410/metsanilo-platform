@@ -178,6 +178,58 @@ describe("cutover check", () => {
     ]);
   });
 
+  describe("unfinished orders in closed harvests and seasons (#782)", () => {
+    const closedOrders = async () => (await check()).blockers.filter((issue) => issue.code === "UNFINISHED_ORDERS").map((issue) => [issue.ids, issue.product, issue.date, issue.detail]);
+    async function order(id: string, values: Partial<typeof orders.$inferInsert>) {
+      await database.insert(orders).values({
+        id, shopId: SHOP, publicReference: id, idempotencyKey: id, productId: "blue", packageId: "package-blue", productNameFi: "blue", productNameEn: "blue", packageLabelFi: "5 l", packageLabelEn: "5 l",
+        quantity: 1, volumeMl: 5000, itemSubtotalCents: 2500, fulfillmentDate: "2020-07-10", fulfillmentMethod: "PICKUP", customerName: "Secret Customer", locale: "fi", status: "NEW", createdAt: now, updatedAt: now, ...values,
+      });
+    }
+
+    it.each([
+      ["a completed harvest", { status: "COMPLETED" as const }, {}, true],
+      ["an archived harvest", { archivedAt: now }, {}, false],
+      ["an active harvest in a completed season", {}, { status: "COMPLETED" as const }, true],
+      ["an active harvest in an archived season", {}, { status: "COMPLETED" as const, archivedAt: now }, false],
+    ])("blocks on %s that ended long ago, until the order is finished", async (_label, harvestValues, seasonValues, canReopen) => {
+      if (Object.keys(seasonValues).length) await database.update(seasons).set(seasonValues);
+      await database.insert(harvestSeasons).values(harvest({ startDate: "2020-07-01", endDate: "2020-07-31", ...harvestValues }));
+      await order("late", { seasonId: "blue-summer" });
+      await order("collected", { seasonId: "blue-summer", status: "PICKED_UP" });
+
+      const report = await check();
+      expect(report.ready).toBe(false);
+      expect(report.blockers).toEqual([{ code: "UNFINISHED_ORDERS", ids: ["blue-summer"], product: "blue", date: "2020-07-10", detail: { orders: 1 }, message: expect.stringContaining("Finish or cancel") }]);
+      expect(report.blockers[0].message.includes("reopen")).toBe(canReopen);
+      expect(JSON.stringify(report)).not.toContain("Secret");
+
+      await database.update(orders).set({ status: "NO_SHOW" }).where(eq(orders.id, "late"));
+      expect(await check()).toMatchObject({ ready: true, totals: report.totals });
+    });
+
+    it("counts each order once per day, through either link, and leaves out open harvests and other shops", async () => {
+      await database.insert(harvestSeasons).values([
+        harvest({ id: "open", startDate: "2020-06-01", endDate: "2020-06-30" }),
+        harvest({ id: "done", sharedSeasonId: null, startDate: "2020-07-01", endDate: "2020-07-31", status: "COMPLETED" }),
+        harvest({ id: "older", sharedSeasonId: null, startDate: "2019-07-01", endDate: "2019-07-31", status: "COMPLETED" }),
+        harvest({ id: "theirs", shopId: "shop-other", productId: "foreign", sharedSeasonId: null, startDate: "2020-07-01", endDate: "2020-07-31", status: "COMPLETED" }),
+      ]);
+      await order("both", { seasonId: "done", reportingAssignmentId: "older" });
+      await order("same-day", { seasonId: "done" });
+      await order("linked", { reportingAssignmentId: "older", fulfillmentDate: "2020-07-11" });
+      await order("sold-open", { seasonId: "open", reportingAssignmentId: "done", fulfillmentDate: "2020-07-12" });
+      await order("fine", { seasonId: "open" });
+      await order("foreign", { shopId: "shop-other", productId: "foreign", packageId: "package-foreign", seasonId: "theirs" });
+
+      expect(await closedOrders()).toEqual([
+        [["done"], "blue", "2020-07-10", { orders: 2 }],
+        [["older"], "blue", "2020-07-11", { orders: 1 }],
+        [["done"], "blue", "2020-07-12", { orders: 1 }],
+      ]);
+    });
+  });
+
   it("only warns about unlinked orders, days that stop selling, and harvests that are not on sale", async () => {
     await database.insert(harvestSeasons).values(harvest({ endDate: "2099-07-15" }));
     await database.insert(availability).values([day("h-10", "blue-summer", "2099-07-10"), day("legacy", null, "2099-08-01")]);
