@@ -21,7 +21,8 @@ export type DailyStock = {
  * Stock per date and product, ordered by both, for the dashboard and the capacity report (#755). A date can hold a
  * harvest's row next to older rows that can no longer sell: those add only the litres their orders still hold, so
  * stock is never counted twice and every commitment stays visible. From today on, remaining litres are what a customer
- * can still order; before today they are what was left unsold. A season covers its own harvests' rows only.
+ * can still order, leaving out the same-day cutoff, after which staff can still sell today's litres (#847); before
+ * today they are what was left unsold. A season covers its own harvests' rows only.
  */
 export async function loadDailyStock(database: Database, scope: ({ sharedSeasonId: string } | { from: string; to: string }) & { productId?: string }): Promise<DailyStock[]> {
   const { SHOP_ID, SHARED_SEASONS_ENFORCED } = env();
