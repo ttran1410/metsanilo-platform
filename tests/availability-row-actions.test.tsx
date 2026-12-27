@@ -23,7 +23,7 @@ const DATE = "2099-08-10";
 
 function row(id: string, seasonId: string | null, mask: Row["mask"], patch: Partial<Row["availability"]> = {}): Row {
   const availability = { id, shopId: "shop", productId: "berry", businessDate: DATE, seasonId, capacityMl: 70000, reservedMl: 0, acceptsOrders: true, manualSoldOut: false, manualSoldOutReason: null, cutoffOverride: null, version: 4, ...patch };
-  return { availability, product: { id: "berry", nameFi: "Mustikka" }, mask, remainingMl: availability.capacityMl - availability.reservedMl, utilization: 0, nearCapacity: false, soldOut: availability.manualSoldOut, packages: [] } as unknown as Row;
+  return { availability, product: { id: "berry", nameFi: "Mustikka", nameEn: "Blueberry" }, mask, remainingMl: availability.capacityMl - availability.reservedMl, utilization: 0, nearCapacity: false, soldOut: availability.manualSoldOut, packages: [] } as unknown as Row;
 }
 const old = row("old", null, "HARVEST_COVERS", { capacityMl: 100000, reservedMl: 30000, manualSoldOut: true, manualSoldOutReason: "Season cutover", version: 9 });
 const harvest = row("harvest", "h1", null);
@@ -31,7 +31,7 @@ const harvest = row("harvest", "h1", null);
 function workspace(rows: Row[]): Workspace {
   return {
     startDate: DATE, endDate: DATE, today: "2099-08-01", dates: [DATE], rows,
-    products: [{ id: "berry", nameFi: "Mustikka", nameEn: "Blueberry", active: true, availableFrom: "2099-08-01", availableThrough: "2099-08-31", showOnHomepage: true, showOnReserve: true, seasons: [{ id: "h1", nameFi: "Pääsato" }] }],
+    products: [{ id: "berry", nameFi: "Mustikka", nameEn: "Blueberry", active: true, availableFrom: "2099-08-01", availableThrough: "2099-08-31", showOnHomepage: true, showOnReserve: true, seasons: [{ id: "h1", nameFi: "Pääsato", nameEn: "Main harvest", sharedSeasonId: null, startDate: "2099-08-01", endDate: "2099-08-31" }] }],
     sharedSeasons: [], sharedSeasonsEnforced: false, canReadOrders: true, ordersByDate: {}, queues: { picking: [], pickup: [], delivery: [] },
   } as unknown as Workspace;
 }
@@ -57,7 +57,7 @@ async function open(rows: Row[]) {
     writes.push({ url: String(input), body: JSON.parse(String(init.body)) });
     return respond();
   });
-  await act(async () => root.render(createElement(AvailabilityWorkspace, { initialWorkspace: workspace(rows), canManage: true, canSoldOut: true, canCutoffOverride: true })));
+  await act(async () => root.render(createElement(AvailabilityWorkspace, { initialWorkspace: workspace(rows), canManage: true, canSoldOut: true, canCutoffOverride: true, moduleAccess: {} })));
 }
 const button = (name: string, scope: ParentNode = container) => [...scope.querySelectorAll("button")].find((item) => (item.getAttribute("aria-label") ?? item.textContent)?.trim() === name);
 const click = (name: string, scope?: ParentNode) => act(async () => button(name, scope)!.click());

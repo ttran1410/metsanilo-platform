@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { AdminEmptyState, AdminLoadingState } from "../presentation";
 import { loadAdminQuery } from "../shared/admin-query-result";
 import { AssignmentFields, ErrorActionNotice, SeasonDialog, toAssignmentPayload, toFormFailure, type AssignmentValues, type FormFailure } from "./season-forms";
-import { formatRange, SALE_DATES_WARNING, sendSeasonCommand, type SharedSeason } from "./season-model";
+import { bilingualName, formatRange, SALE_DATES_WARNING, sendSeasonCommand, type SharedSeason } from "./season-model";
 
 type ProductOption = { id: string; nameFi: string; nameEn: string; active: boolean };
 
@@ -79,8 +79,8 @@ export function AddProductsDialog({ season, memberProductIds, enforced, onAdded,
       {!products && !loadError && <AdminLoadingState label="Loading products…" />}
       {products && !options.length && <AdminEmptyState title="No more products to add" description="Every active product is already in this season." />}
       {options.map((product) => <fieldset key={product.id} className="admin-record-card grid gap-4" disabled={busy}>
-        <legend className="sr-only">{product.nameEn}</legend>
-        <label className="field-checkbox"><input type="checkbox" checked={Boolean(selected[product.id])} onChange={(event) => toggle(product.id, event.target.checked)} /><span><strong>{product.nameEn}</strong> <span className="muted">{product.nameFi}</span></span></label>
+        <legend className="sr-only">{bilingualName(product)}</legend>
+        <label className="field-checkbox"><input type="checkbox" checked={Boolean(selected[product.id])} onChange={(event) => toggle(product.id, event.target.checked)} /><span><strong>{bilingualName(product)}</strong></span></label>
         {selected[product.id] && <>
           {failures[product.id] && <p className="admin-field-error">{failures[product.id].message}</p>}
           <AssignmentFields values={selected[product.id]} onChange={(values) => setSelected((current) => ({ ...current, [product.id]: values }))} errors={failures[product.id]?.fields} seasonRange={formatRange(season)} />

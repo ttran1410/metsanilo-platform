@@ -60,6 +60,7 @@ describe("order season review (#486)", () => {
   it("preselects nothing and saves only the ticked orders with the versions that were reviewed", async () => {
     expect(boxes().map((box) => box.checked)).toEqual([false, false]);
     expect(button("Save ")).toBeUndefined();
+    expect(container.querySelector("li")!.textContent).toContain("Blueberry (Mustikka) · 10 Jul 2027 · 2.5 L · Entered afterwards");
     await act(async () => boxes()[1].click());
     await saveWith("Delivery list");
     expect(posts()).toEqual([{ reason: "Delivery list", choices: [{ orderId: "B", expectedVersion: 3, assignmentId: "july", assignmentVersion: 7 }] }]);

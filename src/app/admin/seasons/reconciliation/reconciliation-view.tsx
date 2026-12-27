@@ -3,11 +3,11 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import type { previewSeasonReconciliation, ReconciliationGroup, ReconciliationReason } from "@/domain/season-reconciliation";
-import { formatLitres, formatStorefrontDate } from "@/lib/format";
+import { formatStorefrontDate } from "@/lib/format";
 import { AdminEmptyState, AdminLoadingState, AdminNotice, AdminPageHeader, AdminRecordCard, AdminSelectionToolbar, AdminStatusBadge } from "../../presentation";
 import { loadAdminQuery } from "../../shared/admin-query-result";
 import { ErrorActionNotice, Field, FormDialog, useSave } from "../season-forms";
-import { formatRange, seasonName, sendSeasonCommand } from "../season-model";
+import { bilingualName, formatRange, litres, sendSeasonCommand } from "../season-model";
 
 type Preview = Awaited<ReturnType<typeof previewSeasonReconciliation>>;
 type ReviewOrder = Preview["orders"][number];
@@ -30,7 +30,7 @@ const REASONS: Record<ReconciliationReason, string> = {
 };
 
 const REMOVE = "remove";
-const harvestLabel = (option: Option) => `${option.season ? seasonName(option.season) : "No season"}, ${formatRange(option)}${option.archived ? ", archived" : ""}`;
+const harvestLabel = (option: Option) => `${option.season ? bilingualName(option.season) : "No season"}, ${formatRange(option)}${option.archived ? ", archived" : ""}`;
 const orderCount = (count: number) => `${count} ${count === 1 ? "order" : "orders"}`;
 const statusLabel = (status: string) => { const words = status.replaceAll("_", " ").toLowerCase(); return words[0].toUpperCase() + words.slice(1); };
 
@@ -116,7 +116,7 @@ export function ReconciliationView({ canReadOrders, canReadSeasons }: { canReadO
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="min-w-0">
               <h2 className="font-bold">{canReadOrders ? <Link className="underline" href={`/admin/orders/${order.id}`}>{order.publicReference}</Link> : order.publicReference}</h2>
-              <p className="muted text-sm">{order.productNameEn} · {formatStorefrontDate(order.fulfillmentDate, "en")} · {formatLitres(order.volumeMl, "en")} l{order.historicalEntry && " · Entered afterwards"}</p>
+              <p className="muted text-sm">{bilingualName({ nameFi: order.productNameFi, nameEn: order.productNameEn })} · {formatStorefrontDate(order.fulfillmentDate, "en")} · {litres(order.volumeMl)}{order.historicalEntry && " · Entered afterwards"}</p>
             </div>
             <AdminStatusBadge status={order.status} label={statusLabel(order.status)} />
           </div>

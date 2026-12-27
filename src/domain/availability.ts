@@ -41,10 +41,12 @@ type PlanAssignment = {
   id: string;
   version: number;
   nameFi: string;
+  nameEn: string;
   startDate: string;
   endDate: string;
   effectiveStatus: EffectiveAssignmentStatus;
   seasonNameFi: string | null;
+  seasonNameEn: string | null;
   seasonVersion: number | null;
 };
 
@@ -111,10 +113,12 @@ async function resolvePlanTargets(
       id: window.id,
       version: window.version,
       nameFi: window.nameFi,
+      nameEn: window.nameEn,
       startDate: window.startDate,
       endDate: window.endDate,
       effectiveStatus: effectiveAssignmentStatus(window, parent),
       seasonNameFi: parent?.nameFi ?? null,
+      seasonNameEn: parent?.nameEn ?? null,
       seasonVersion: parent?.version ?? null,
     };
   };
@@ -430,6 +434,7 @@ export async function getAvailabilityWorkspace(
         mobile: string | null;
         productId: string;
         productNameFi: string;
+        productNameEn: string;
         packageLabelFi: string;
         volumeMl: number;
         priceCents: number | null;
@@ -467,6 +472,7 @@ export async function getAvailabilityWorkspace(
         mobile: canReadOrders ? order.mobile : null,
         productId: order.productId,
         productNameFi: order.productNameFi,
+        productNameEn: order.productNameEn,
         packageLabelFi: order.packageLabelFi,
         volumeMl: order.volumeMl,
         priceCents: canReadOrders ? order.finalTotalCents ?? order.itemSubtotalCents : null,
@@ -745,6 +751,7 @@ export async function previewAvailabilityPlan(
   return {
     productId: product.id,
     productName: product.nameFi,
+    productNameEn: product.nameEn,
     assignments: [...assignments.values()],
     entries,
     // A blocked date is neither new nor overwritten: nothing can be saved on it (#822).

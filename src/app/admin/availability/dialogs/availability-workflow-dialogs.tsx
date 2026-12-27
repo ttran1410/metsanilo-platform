@@ -2,6 +2,7 @@
 
 import { DateInspectorDrawer, type DateOrdersEntry } from "./date-inspector-drawer";
 import { FreezeModal } from "./freeze-modal";
+import { bilingualName } from "../../seasons/season-model";
 import type { AvailabilityWorkspace } from "@/domain/availability";
 
 type AvailabilityRow = AvailabilityWorkspace["rows"][number];
@@ -30,6 +31,6 @@ export function AvailabilityWorkflowDialogs({ inspectingDate, freezingRow, capac
 }) {
   return <>
     {inspectingDate && <DateInspectorDrawer date={inspectingDate} capacityMl={capacityMl} reservedMl={reservedMl} soldOut={soldOut} soldOutReason={soldOutReason} productName={productName} notice={notice} ordersData={ordersData} canManage={canManage} canSoldOut={canSoldOut} onClose={onCloseInspector} onEditCapacity={onEditCapacity} onFreeze={onFreeze} cutoffOverride={cutoffOverride} onCutoffOverride={onCutoffOverride} onQuickAdjust={onQuickAdjust} quickAdjustDisabled={quickAdjustDisabled} />}
-    {freezingRow && <FreezeModal date={freezingRow.availability.businessDate} productName={freezingRow.product.nameFi} masked={freezingRow.mask !== null} mode={freezingRow.soldOut ? "reopen" : "freeze"} initialReason={freezingRow.availability.manualSoldOutReason ?? undefined} onClose={onCloseFreeze} onConfirm={onConfirmFreeze} />}
+    {freezingRow && <FreezeModal date={freezingRow.availability.businessDate} productName={bilingualName(freezingRow.product)} masked={freezingRow.mask !== null} mode={freezingRow.soldOut ? "reopen" : "freeze"} initialReason={freezingRow.availability.manualSoldOutReason ?? undefined} onClose={onCloseFreeze} onConfirm={onConfirmFreeze} />}
   </>;
 }

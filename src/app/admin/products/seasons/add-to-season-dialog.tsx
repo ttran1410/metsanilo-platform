@@ -5,7 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 import { AdminEmptyState, AdminLoadingState } from "../../presentation";
 import { loadAdminQuery } from "../../shared/admin-query-result";
 import { AssignmentFields, ErrorActionNotice, Field, FormDialog, SeasonDialog, toAssignmentPayload, useSave, type AssignmentValues } from "../../seasons/season-forms";
-import { formatRange, SALE_DATES_WARNING, seasonName, sendSeasonCommand, type SeasonListItem } from "../../seasons/season-model";
+import { formatRange, SALE_DATES_WARNING, bilingualName, sendSeasonCommand, type SeasonListItem } from "../../seasons/season-model";
 
 const TITLE = "Add to season";
 
@@ -49,7 +49,7 @@ function AddToSeasonForm({ productId, options, enforced, onAdded, onClose }: { p
   const [values, setValues] = useState<AssignmentValues>({ startDate: season.startDate, endDate: season.endDate, status: "UPCOMING", targetLitres: "", notes: "" });
   const form = useSave(async () => {
     await sendSeasonCommand(`/${season.id}/products`, "POST", { productId, ...toAssignmentPayload(values) });
-    onAdded(seasonName(season));
+    onAdded(bilingualName(season));
   });
 
   function chooseSeason(seasonId: string) {
@@ -61,7 +61,7 @@ function AddToSeasonForm({ productId, options, enforced, onAdded, onClose }: { p
   }
 
   return <FormDialog title={TITLE} description={enforced ? "Harvest dates decide when this product sells." : SALE_DATES_WARNING} onClose={onClose} submitLabel={TITLE} form={form}>
-    <Field label="Season" name="season">{(props) => <select {...props} value={season.id} onChange={(event) => chooseSeason(event.target.value)}>{options.map((option) => <option key={option.id} value={option.id}>{seasonName(option)}, {formatRange(option)}</option>)}</select>}</Field>
+    <Field label="Season" name="season">{(props) => <select {...props} value={season.id} onChange={(event) => chooseSeason(event.target.value)}>{options.map((option) => <option key={option.id} value={option.id}>{bilingualName(option)}, {formatRange(option)}</option>)}</select>}</Field>
     <AssignmentFields values={values} onChange={setValues} errors={form.failure?.fields} seasonRange={formatRange(season)} />
   </FormDialog>;
 }

@@ -22,7 +22,7 @@ import { useCustomerRecordActionController } from "./actions/use-customer-record
 import { customerListPath, readCustomerListData, type CustomerListData } from "./list/customer-list-query";
 import type { CustomerRow } from "./types/customer-row";
 import type { OrderItem, SeasonTimelineGroup } from "./types/customer-profile";
-import { formatRange, seasonName } from "../seasons/season-model";
+import { formatRange, bilingualName } from "../seasons/season-model";
 export type { CustomerRow } from "./types/customer-row";
 
 const SEARCH_DEBOUNCE_MS = 300;
@@ -85,7 +85,7 @@ function formatLitres(ml: number) {
   return `${(ml / 1000).toLocaleString("fi-FI", { maximumFractionDigits: 1 })} L`;
 }
 
-const timelineTitle = (group: SeasonTimelineGroup) => group.nameFi && group.nameEn ? seasonName({ nameFi: group.nameFi, nameEn: group.nameEn }) : "Unassigned";
+const timelineTitle = (group: SeasonTimelineGroup) => group.nameFi && group.nameEn ? bilingualName({ nameFi: group.nameFi, nameEn: group.nameEn }) : "Unassigned";
 
 /** A season's own dates; for unassigned orders only the years they fall in, never a guessed season. */
 function timelineContext(group: SeasonTimelineGroup) {

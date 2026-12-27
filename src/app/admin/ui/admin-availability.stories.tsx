@@ -22,7 +22,7 @@ const fixture = (soldOut = false, canReadOrders = true): AvailabilityData => ({
 } as unknown as AvailabilityData);
 
 function AvailabilityStory({ soldOut = false, canManage = true, canReadOrders = true }: { soldOut?: boolean; canManage?: boolean; canReadOrders?: boolean }) {
-  return <AvailabilityWorkspace initialWorkspace={fixture(soldOut, canReadOrders)} canManage={canManage} canSoldOut={canManage} canCutoffOverride={canManage} />;
+  return <AvailabilityWorkspace initialWorkspace={fixture(soldOut, canReadOrders)} canManage={canManage} canSoldOut={canManage} canCutoffOverride={canManage} moduleAccess={{}} />;
 }
 
 const meta = { title: "Admin / Availability", component: AvailabilityStory, parameters: { layout: "fullscreen" }, argTypes: { soldOut: { control: "boolean" }, canManage: { control: "boolean" } } } satisfies Meta<typeof AvailabilityStory>;

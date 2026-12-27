@@ -147,6 +147,7 @@ Admin pages treat missing permissions the same way (#455).
 - Button labels describe the result ("Save changes", not "Submit"); success feedback mirrors it ("Order confirmed").
 - Storefront uses reservation-request wording: `Lähetä varauspyyntö` / `Send reservation request` (`src/lib/i18n.ts`). Don't use Tilaa/Osta/Order now/Place order for the submit path.
 - Persisted status codes stay unchanged in data and APIs; translate labels at presentation time.
+- Admin pages about seasons (Seasons, Availability, New order, Review orders) write a product or season as English with Finnish in brackets, once when both are the same: "Raspberry (Vadelma)". Use `bilingualName`, `formatRange` and `litres` from `src/app/admin/seasons/season-model.ts`, and `formatStorefrontDate(date, "en")` for one date. URLs, API values and CSV files keep ISO dates and IDs (#829).
 - Never show stack traces, database keys or protected identifiers in UI errors.
 
 ### Colour, icons, motion

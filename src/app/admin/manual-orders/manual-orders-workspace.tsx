@@ -9,6 +9,7 @@ import { CustomerAddressFields } from "@/app/customer-address-fields";
 import { FALLBACK_ORDER_SOURCES, getAdminOrderSources } from "../shared/reference-data-cache";
 import { formatAdminQueryError } from "../shared/admin-query-result";
 import { getAdminQuery } from "../shared/query-cache";
+import { bilingualName } from "../seasons/season-model";
 
 import { CustomerProfilePicker } from "../customers/customer-profile-picker";
 import type { CustomerRow } from "../customers/types/customer-row";
@@ -16,7 +17,7 @@ import type { CustomerRow } from "../customers/types/customer-row";
 type OrderSource = { key: string; labelEn: string };
 
 type Product = {
-  product: { id: string; nameFi: string };
+  product: { id: string; nameFi: string; nameEn: string };
   packages: Array<{ id: string; labelFi: string; volumeMl: number; priceCents: number }>;
 };
 
@@ -322,7 +323,7 @@ export function ManualOrdersWorkspace({ products: initialProducts, loadInitialFr
               <select name="productId" value={productId} onChange={(e) => selectProduct(e.target.value)} required>
                 {products.map((row) => (
                   <option key={row.product.id} value={row.product.id}>
-                    {row.product.nameFi}
+                    {bilingualName(row.product)}
                   </option>
                 ))}
               </select>
