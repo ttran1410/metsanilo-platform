@@ -3,6 +3,7 @@ import type { Database } from "@/db/client";
 import { and, asc, desc, eq, gt, gte, inArray, lt, lte, ne, notInArray, or, sql } from "drizzle-orm";
 import { auditEntries, availability, harvestSeasons, orders, products, seasons } from "@/db/schema";
 import { env } from "@/lib/env";
+import { bilingualName, formatDateRange } from "@/lib/format";
 import { DomainError } from "./errors";
 import { CLOSED_ORDER_STATUSES } from "./order-transitions";
 import { shopToday } from "./product-sales";
@@ -93,6 +94,11 @@ export async function findUnfinishedOrder(tx: SeasonTransaction, assignmentIds: 
   return order;
 }
 
+/** A harvest as staff know it, by its season or else its own name: "Summer 2027 (Kesä 2027), 1 Jul 2027 – 31 Jul 2027". */
+export function harvestLabel(harvest: Pick<HarvestSeasonRow, "nameFi" | "nameEn" | "startDate" | "endDate" | "archivedAt">, season: { nameFi: string; nameEn: string } | null) {
+  return `${bilingualName(season ?? harvest)}, ${formatDateRange(harvest, "en")}${harvest.archivedAt ? ", archived" : ""}`;
+}
+
 /**
  * Checks one harvest window against R1 and R4: it lies inside its shared season, the product has no other
  * window in that season, and it shares no day with any other window of the product (legacy, paused,
@@ -110,7 +116,7 @@ async function assertAssignmentWindow(
     if (!parent) throw new DomainError("NOT_FOUND", "Season not found", 404);
     if (window.startDate < parent.startDate || window.endDate > parent.endDate) {
       throw new DomainError("SEASON_OUTSIDE_PARENT", "Harvest dates must lie inside the season. Extend the season first.", 409, {
-        startDate: `Season runs ${parent.startDate} to ${parent.endDate}`,
+        startDate: `The season runs ${formatDateRange(parent, "en")}`,
       }, { productId: window.productId });
     }
     const [sibling] = await tx.select({ id: harvestSeasons.id }).from(harvestSeasons).where(and(
@@ -122,7 +128,8 @@ async function assertAssignmentWindow(
     if (sibling) throw new DomainError("SEASON_ASSIGNMENT_EXISTS", "This product already has harvest dates in this season", 409, undefined, { assignmentId: sibling.id });
   }
 
-  const [overlapping] = await tx.select({ id: harvestSeasons.id, startDate: harvestSeasons.startDate, endDate: harvestSeasons.endDate }).from(harvestSeasons).where(and(
+  const [overlapping] = await tx.select({ harvest: harvestSeasons, season: seasons }).from(harvestSeasons)
+    .leftJoin(seasons, and(eq(seasons.id, harvestSeasons.sharedSeasonId), eq(seasons.shopId, harvestSeasons.shopId))).where(and(
     eq(harvestSeasons.shopId, SHOP_ID),
     eq(harvestSeasons.productId, window.productId),
     lte(harvestSeasons.startDate, window.endDate),
@@ -131,8 +138,8 @@ async function assertAssignmentWindow(
   )).limit(1);
   if (overlapping) {
     throw new DomainError("SEASON_WINDOW_CONFLICT", "Harvest dates overlap another harvest window of this product", 409, {
-      startDate: `Overlaps ${overlapping.startDate} to ${overlapping.endDate}`,
-    }, { assignmentId: overlapping.id, productId: window.productId });
+      startDate: `Overlaps ${harvestLabel(overlapping.harvest, overlapping.season)}`,
+    }, { assignmentId: overlapping.harvest.id, productId: window.productId });
   }
 }
 

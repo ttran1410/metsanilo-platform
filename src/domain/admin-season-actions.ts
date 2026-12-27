@@ -8,6 +8,7 @@ import {
   deleteSharedSeason,
   getSharedSeason,
   listProductHarvests,
+  listSeasonProductOptions,
   listSharedSeasons,
   setSharedSeasonStatus,
   toHarvestAssignment,
@@ -104,6 +105,11 @@ export function deleteAdminSharedSeason(database: Database, context: AdminSeason
 }
 
 // Season member routes (/api/admin/seasons/{id}/products/{productId}).
+
+export function listAdminSeasonProductOptions(database: Database, context: AdminSeasonContext, seasonId: string) {
+  assertAdminActionContext(context);
+  return listSeasonProductOptions(database, seasonId);
+}
 
 export async function assignAdminProductToSeason(database: Database, context: AdminSeasonContext, seasonId: string, input: Parameters<typeof assignProductToSeason>[2]) {
   return toHarvestAssignment(await assignProductToSeason(database, seasonId, input, actorId(context)));

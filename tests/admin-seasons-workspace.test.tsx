@@ -320,24 +320,66 @@ describe("season detail (#484)", () => {
     expect(suggestHarvestDates(from, { startDate: "2027-06-01", endDate: "2027-06-30" }, { startDate: "2027-07-10", endDate: "2027-08-20" })).toEqual({ startDate: "2027-06-01", endDate: "2027-06-30" });
   });
 
-  it("adds several products and leaves only the refused one selected", async () => {
-    await openDetail([berry("blue")]);
-    answer = (request) => {
-      if (request.path === "/api/admin/products") return { body: { data: ["blue", "rasp", "straw"].map((id) => ({ product: { id, nameFi: id, nameEn: id, active: true } })) } };
-      if (request.method === "POST" && request.body?.productId === "straw") return { status: 409, body: { code: "SEASON_WINDOW_CONFLICT", message: "Harvest dates overlap another harvest window of this product" } };
-      return { body: { data: { season, totals: totalsOf([]), assignments: [berry("blue"), berry("rasp")] } } };
-    };
-    await click("Add products");
+  describe("adding products (#826)", () => {
+    const winter = { startDate: "2027-05-20", endDate: "2027-06-10", label: "Spring 2027 (Kevät 2027), 20 May 2027 – 10 Jun 2027" };
+    const option = (id: string, harvests: object[] = []) => ({ id, nameFi: `${id}-fi`, nameEn: id, harvests });
     const boxes = () => [...dialog().querySelectorAll<HTMLInputElement>("input[type=checkbox]")];
-    expect(boxes()).toHaveLength(2); // blue is already in the season
-    for (const box of boxes()) await act(async () => box.click());
-    await submitDialog();
-    expect(writes().map((request) => [request.path, request.body?.productId, request.body?.startDate, request.body?.status])).toEqual([
-      ["/api/admin/seasons/s1/products", "rasp", "2027-06-01", "UPCOMING"], ["/api/admin/seasons/s1/products", "straw", "2027-06-01", "UPCOMING"],
-    ]);
-    expect(dialog().textContent).toContain("1 product was not added");
-    expect(boxes().map((box) => box.checked)).toEqual([true]);
-    expect(text()).toContain("1 product added.");
+    const row = (index: number) => dialog().querySelectorAll("fieldset")[index];
+    const dates = (index: number) => [...row(index).querySelectorAll<HTMLInputElement>("input[type=date]")];
+    async function openAdd(options: object[], refuse: (productId: unknown) => object | undefined = () => undefined) {
+      await openDetail([berry("blue")]);
+      answer = (request) => {
+        if (request.path === "/api/admin/seasons/s1/product-options") return { body: { data: options } };
+        const refusal = request.method === "POST" && refuse(request.body?.productId);
+        if (refusal) return { status: 409, body: refusal };
+        return { body: { data: { season, totals: totalsOf([]), assignments: [berry("blue")] } } };
+      };
+      await click("Add products");
+    }
+
+    it("adds several products and leaves only the refused one, with one reason", async () => {
+      const conflict = { code: "SEASON_WINDOW_CONFLICT", message: "Harvest dates overlap another harvest window of this product", fieldErrors: { startDate: `Overlaps ${winter.label}` } };
+      await openAdd([option("rasp"), option("straw"), option("cloud")], (id) => id === "straw" ? conflict : undefined);
+      await act(async () => boxes()[0].click());
+      await act(async () => boxes()[1].click());
+      expect(dialog().textContent).toContain("2 of 3 chosen");
+      await submitDialog();
+      expect(writes().map((request) => [request.path, request.body?.productId, request.body?.startDate, request.body?.status])).toEqual([
+        ["/api/admin/seasons/s1/products", "rasp", "2027-06-01", "UPCOMING"], ["/api/admin/seasons/s1/products", "straw", "2027-06-01", "UPCOMING"],
+      ]);
+      expect(dialog().textContent).toContain("1 product was not added");
+      expect(boxes().map((box) => box.checked)).toEqual([true, false]);
+      expect(row(0).textContent!.match(/overlap/gi)).toHaveLength(1);
+      expect(row(0).textContent).toContain(`Overlaps ${winter.label}`);
+      expect(text()).toContain("1 product added.");
+      // The reason was about the old dates.
+      await type(dates(0)[0], "2027-06-11");
+      expect(row(0).textContent).not.toContain("Overlaps");
+    });
+
+    it("shows an overlap before saving, until the dates no longer share a day", async () => {
+      await openAdd([option("rasp", [winter])]);
+      expect(dialog().textContent).not.toContain("Overlaps");
+      await act(async () => boxes()[0].click());
+      expect(row(0).textContent).toContain("Overlaps Spring 2027 (Kevät 2027), 20 May 2027 – 10 Jun 2027");
+      expect(dates(0)[0].getAttribute("aria-invalid")).toBe("true");
+      await type(dates(0)[0], "2027-06-10");
+      expect(row(0).textContent).toContain("Overlaps");
+      await type(dates(0)[0], "2027-06-11");
+      expect(row(0).textContent).not.toContain("Overlaps");
+      expect(writes()).toEqual([]);
+    });
+
+    it("keeps target, status and notes behind More options, and starts only as upcoming or active", async () => {
+      await openAdd([option("rasp")]);
+      await act(async () => boxes()[0].click());
+      const more = row(0).querySelector("details")!;
+      expect(more.open).toBe(false);
+      expect([...more.querySelectorAll("option")].map((item) => item.textContent)).toEqual(["Upcoming", "Active"]);
+      // The browser refuses the target; hidden, nobody would see why the form does not save.
+      await act(async () => more.querySelector("input")!.dispatchEvent(new Event("invalid", { cancelable: true })));
+      expect(more.open).toBe(true);
+    });
   });
 
   it("shows no actions to a reader, and only links to modules they can open", async () => {

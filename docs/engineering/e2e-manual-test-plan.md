@@ -261,6 +261,7 @@ Run with `SHARED_SEASONS_ENFORCED` off and on. The [selling table](../testing/fu
 | SE-12 | Review order seasons | Manager | Link an order to a season with a reason | Counts in that season's report; reserved litres unchanged; audit `order.season_link_changed` |
 | SE-13 | What a product still needs | Manager | Create a season, add a product, activate the season, activate the harvest, plan a day; look at the product after each step | The card lists what is missing with its button; after activating, the message names it; On sale once the shop offers the day |
 | SE-14 | Start a season with its products | Manager | Season with an upcoming, a paused and an unplanned product → **Activate season** | Upcoming ones ticked, the paused one not; a warning for the unplanned one; the ticked ones become active with the season |
+| SE-15 | Add several products | Manager | Season that overlaps another one → **Add products**, tick three, one of them with a harvest in the other season; save, then correct its dates and save again | The overlap is named before saving; two are added; the third stays with one reason and is added after the correction |
 
 ## 12. Availability (AV)
 

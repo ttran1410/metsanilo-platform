@@ -242,7 +242,7 @@ export function SeasonDetailView({ seasonId, canManage, canPlanCapacity, moduleA
       const copy = await sendNamed("", "POST", { action: "clone", sourceSeasonId: season.id, ...values }) as { season: SharedSeason };
       router.push(`/admin/seasons/${copy.season.id}`);
     }} />}
-    {dialog?.kind === "add" && <AddProductsDialog season={season} memberProductIds={assignments.map((assignment) => assignment.productId)} enforced={enforced} onAdded={(count) => succeed(`${count} ${count === 1 ? "product" : "products"} added.`)} onClose={close} />}
+    {dialog?.kind === "add" && <AddProductsDialog season={season} enforced={enforced} onAdded={(count) => succeed(`${count} ${count === 1 ? "product" : "products"} added.`)} onClose={close} />}
     {harvest && harvestAction === "edit" && <AssignmentFormDialog title={`Edit ${productName(harvest)} harvest`} description={saleDatesWarning.trim() || undefined} seasonRange={range} initial={toAssignmentValues(harvest)} onClose={close} onLoadLatest={loadLatest} onSave={async (payload) => {
       await sendSeasonCommand(memberPath(harvest), "PATCH", { action: "update", assignmentId: harvest.id, expectedVersion: harvest.version, ...payload });
       close();
