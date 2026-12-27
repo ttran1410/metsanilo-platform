@@ -44,18 +44,20 @@ export const dayInsideHarvest = and(
   lte(availability.businessDate, harvestSeasons.endDate),
 );
 
-export type HarvestCapacity = { availabilityDays: number; plannedVolumeMl: number; reservedVolumeMl: number };
+/** `lastPlannedDate` is the last day with litres planned on it. */
+export type HarvestCapacity = { availabilityDays: number; plannedVolumeMl: number; reservedVolumeMl: number; lastPlannedDate: string | null };
 export type HarvestOrders = { orderCount: number; orderedVolumeMl: number; fulfilledVolumeMl: number };
 
 /** Capacity of each harvest; a harvest without days reads as zero. */
 export async function loadHarvestCapacity(database: Reader, harvestIds: string[]) {
   const rows = harvestIds.length ? await database.select({
     id: harvestSeasons.id, availabilityDays: count(), plannedVolumeMl: sum(availability.capacityMl).mapWith(Number), reservedVolumeMl: sum(availability.reservedMl).mapWith(Number),
+    lastPlannedDate: sql<string | null>`max(case when ${availability.capacityMl} > 0 then ${availability.businessDate} end)`,
   }).from(availability).innerJoin(harvestSeasons, dayInsideHarvest)
     .where(and(eq(availability.shopId, env().SHOP_ID), inArray(harvestSeasons.id, harvestIds)))
     .groupBy(harvestSeasons.id) : [];
   const byId = new Map<string, HarvestCapacity>(rows.map(({ id, ...capacity }) => [id, capacity]));
-  return (id: string): HarvestCapacity => byId.get(id) ?? { availabilityDays: 0, plannedVolumeMl: 0, reservedVolumeMl: 0 };
+  return (id: string): HarvestCapacity => byId.get(id) ?? { availabilityDays: 0, plannedVolumeMl: 0, reservedVolumeMl: 0, lastPlannedDate: null };
 }
 
 /**

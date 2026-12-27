@@ -14,7 +14,7 @@ let answer: (request: Sent) => { status?: number; body: unknown } | Promise<{ st
 const onChanged = vi.fn();
 
 const season = (id: string, values: Partial<SharedSeason> = {}): SharedSeason => ({ id, nameFi: id, nameEn: id, startDate: "2027-06-01", endDate: "2027-08-31", status: "ACTIVE", notes: null, version: 1, archivedAt: null, ...values });
-const harvest = (id: string, values: Partial<ProductHarvest> = {}): ProductHarvest => ({ id, productId: "blue", nameFi: id, nameEn: id, season: season(`season-${id}`), startDate: "2027-07-01", endDate: "2027-07-31", status: "ACTIVE", effectiveStatus: "ACTIVE", targetVolumeMl: null, notes: null, version: 3, archivedAt: null, usage: { hasUnfinishedOrders: false, hasOrders: false, hasCapacity: false }, ...values });
+const harvest = (id: string, values: Partial<ProductHarvest> = {}): ProductHarvest => ({ id, productId: "blue", nameFi: id, nameEn: id, season: season(`season-${id}`), startDate: "2027-07-01", endDate: "2027-07-31", status: "ACTIVE", effectiveStatus: "ACTIVE", sale: { state: "ON_SALE", missing: [] }, targetVolumeMl: null, notes: null, version: 3, archivedAt: null, usage: { hasUnfinishedOrders: false, hasOrders: false, hasCapacity: false }, ...values });
 
 beforeEach(() => {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
@@ -52,7 +52,7 @@ async function type(input: HTMLInputElement | HTMLTextAreaElement, value: string
   });
 }
 const submit = () => act(async () => { dialog().querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })); });
-const render = (productId = "blue", canManage = true) => act(async () => root.render(createElement(ProductHarvests, { key: productId, productId, canManage, enforced: true, onChanged })));
+const render = (productId = "blue", canManage = true) => act(async () => root.render(createElement(ProductHarvests, { key: productId, productId, canManage, canPlanCapacity: canManage, enforced: true, today: "2027-07-10", onChanged })));
 
 describe("product harvests panel (#485)", () => {
   it("shows a failed load as a failure, never as a product without harvests, and recovers", async () => {
@@ -98,6 +98,23 @@ describe("product harvests panel (#485)", () => {
     expect(july).toContain("Season paused: Van broken");
     expect(july).toContain("Harvest paused: no reason was recorded.");
     expect(sept).not.toContain("paused:");
+  });
+
+  it("shows the same sale state and steps as the season page, and what is missing after activating (#820)", async () => {
+    let status: "UPCOMING" | "ACTIVE" = "UPCOMING";
+    answer = (request) => {
+      if (request.method === "PATCH") { status = "ACTIVE"; return { body: { data: {} } }; }
+      return { body: { data: [harvest("july", { status, sale: status === "UPCOMING" ? { state: "SEASON_PAUSED", missing: ["SEASON_PAUSED", "HARVEST_NOT_STARTED", "NO_CAPACITY"] } : { state: "NO_CAPACITY", missing: ["NO_CAPACITY"] } })] } };
+    };
+    await render();
+    expect(container.querySelector(".status-pill")!.textContent).toBe("Paused with the season");
+    expect([...container.querySelectorAll("ol a, ol button")].map((item) => [item.textContent, item.getAttribute("href")])).toEqual([
+      ["Open season", "/admin/seasons/season-july"], ["Activate harvest", null], ["Plan capacity", "/admin/availability?view=WEEK&productId=blue&startDate=2027-07-10&sharedSeasonId=season-july"],
+    ]);
+    await click("Activate harvest");
+    expect(container.querySelector("[role=status]")!.textContent).toBe("The season-july harvest is now active. It is not on sale yet: no capacity planned.");
+    await render("other", false);
+    expect(container.querySelectorAll("ol a, ol button")).toHaveLength(0);
   });
 
   it("offers only seasons it can join, starts from their dates, and keeps the form open on a conflict", async () => {

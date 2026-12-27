@@ -68,7 +68,9 @@ function ProductWorkspaceContent({
   canManagePackages,
   canManageMedia,
   canManageSeasons,
+  canPlanCapacity,
   enforced,
+  today,
   loadInitialFromApi = false,
 }: {
   initialProducts: ProductRow[];
@@ -78,7 +80,9 @@ function ProductWorkspaceContent({
   canManagePackages: boolean;
   canManageMedia: boolean;
   canManageSeasons: boolean;
+  canPlanCapacity: boolean;
   enforced: boolean;
+  today: string;
   loadInitialFromApi?: boolean;
 }) {
   const router = useRouter();
@@ -840,7 +844,9 @@ function ProductWorkspaceContent({
                     key={selectedRow.product.id}
                     productId={selectedRow.product.id}
                     canManage={canManageSeasons}
+                    canPlanCapacity={canPlanCapacity}
                     enforced={enforced}
+                    today={today}
                     onChanged={() => void handleHarvestsChanged(selectedRow.product.id)}
                   />
 
@@ -1001,7 +1007,9 @@ export function ProductsWorkspace(props: {
   canManagePackages: boolean;
   canManageMedia: boolean;
   canManageSeasons: boolean;
+  canPlanCapacity: boolean;
   enforced: boolean;
+  today: string;
   loadInitialFromApi?: boolean;
 }) {
   const searchParams = useSearchParams();

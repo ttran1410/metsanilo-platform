@@ -17,7 +17,7 @@ function CatalogStory({
   canManageMedia = true,
   canManageSeasons = true,
 }: Partial<ProductWorkspaceCapabilities>) {
-  return <ProductModule initialProducts={initialProducts} canEditCopy={canEditCopy} canEditProducts={canEditProducts} canDeleteProducts={canDeleteProducts} canManagePackages={canManagePackages} canManageMedia={canManageMedia} canManageSeasons={canManageSeasons} enforced />;
+  return <ProductModule initialProducts={initialProducts} canEditCopy={canEditCopy} canEditProducts={canEditProducts} canDeleteProducts={canDeleteProducts} canManagePackages={canManagePackages} canManageMedia={canManageMedia} canManageSeasons={canManageSeasons} canPlanCapacity={canManageSeasons} enforced today="2026-07-01" />;
 }
 
 const meta = {

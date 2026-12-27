@@ -19,7 +19,7 @@ let answer: (request: Sent) => { status?: number; body: unknown };
 const season: SharedSeason = { id: "s1", nameFi: "Kesä 2027", nameEn: "Summer 2027", startDate: "2027-06-01", endDate: "2027-08-31", status: "ACTIVE", notes: null, version: 4, archivedAt: null };
 const idle = { hasUnfinishedOrders: false, hasOrders: false, hasCapacity: false };
 function berry(id: string, values: Partial<SeasonAssignment> = {}): SeasonAssignment {
-  return { id: `a-${id}`, productId: id, product: { id, nameFi: id, nameEn: id }, startDate: "2027-07-01", endDate: "2027-07-31", status: "ACTIVE", effectiveStatus: "ACTIVE", targetVolumeMl: null, notes: null, version: 2, archivedAt: null, usage: idle, ...values };
+  return { id: `a-${id}`, productId: id, product: { id, nameFi: id, nameEn: id }, startDate: "2027-07-01", endDate: "2027-07-31", status: "ACTIVE", effectiveStatus: "ACTIVE", sale: { state: "ON_SALE", missing: [] }, targetVolumeMl: null, notes: null, version: 2, archivedAt: null, usage: idle, ...values };
 }
 
 beforeEach(() => {
@@ -72,9 +72,9 @@ function totalsOf(assignments: SeasonAssignment[]): SeasonTotals {
     } : null,
   };
 }
-async function openDetail(assignments: SeasonAssignment[], options: { season?: Partial<SharedSeason>; canManage?: boolean; moduleAccess?: Record<string, boolean>; write?: (request: Sent) => { status?: number; body: unknown } } = {}) {
+async function openDetail(assignments: SeasonAssignment[], options: { season?: Partial<SharedSeason>; canManage?: boolean; canPlanCapacity?: boolean; moduleAccess?: Record<string, boolean>; write?: (request: Sent) => { status?: number; body: unknown } } = {}) {
   answer = (request) => request.method === "GET" ? { body: { data: { season: { ...season, ...options.season }, totals: totalsOf(assignments), assignments } } } : options.write?.(request) ?? { body: { data: {} } };
-  await act(async () => root.render(createElement(SeasonDetailView, { seasonId: "s1", canManage: options.canManage ?? true, moduleAccess: options.moduleAccess ?? {}, enforced: true, today: "2027-05-01" })));
+  await act(async () => root.render(createElement(SeasonDetailView, { seasonId: "s1", canManage: options.canManage ?? true, canPlanCapacity: options.canPlanCapacity ?? true, moduleAccess: options.moduleAccess ?? {}, enforced: true, today: "2027-05-01" })));
 }
 
 describe("season list (#484)", () => {
@@ -97,9 +97,8 @@ describe("season list (#484)", () => {
 });
 
 describe("season detail (#484)", () => {
-  it("shows own and combined status, and keeps a separately paused product paused when the season resumes", async () => {
+  it("keeps a separately paused product paused when the season resumes", async () => {
     await openDetail([berry("blue", { effectiveStatus: "PAUSED" }), berry("rasp", { status: "PAUSED", effectiveStatus: "PAUSED" })], { season: { status: "PAUSED" } });
-    expect([...container.querySelectorAll("dl:not([aria-label]) dd")].map((item) => item.textContent)).toEqual(["Active", "Paused", "Paused", "Paused"]);
 
     await click("Resume season");
     expect(dialog().textContent).toContain("blue: becomes active");
@@ -223,7 +222,7 @@ describe("season detail (#484)", () => {
     await openDetail([]);
     const respond = (request: Sent) => request.method === "GET" ? { body: { data: { season, totals: totalsOf([]), assignments: [berry("blue", { version, status: "PAUSED", effectiveStatus: "PAUSED" })] } } } : request.body?.targetVolumeMl === undefined ? { body: { data: {} } } : { status: 409, body: { code: "STALE_VERSION", message: "Harvest season changed" } };
     answer = respond;
-    await act(async () => root.render(createElement(SeasonDetailView, { key: "again", seasonId: "s1", canManage: true, moduleAccess: {}, enforced: true, today: "2027-05-01" })));
+    await act(async () => root.render(createElement(SeasonDetailView, { key: "again", seasonId: "s1", canManage: true, canPlanCapacity: true, moduleAccess: {}, enforced: true, today: "2027-05-01" })));
     const send = vi.mocked(globalThis.fetch).getMockImplementation()!;
     vi.mocked(globalThis.fetch).mockImplementation(async (path, init) => {
       if (init?.method === "PATCH" && String(init.body).includes('"ACTIVE"')) await new Promise<void>((resolve) => { releaseToggle = resolve; });
@@ -353,6 +352,63 @@ describe("season detail (#484)", () => {
   });
 });
 
+describe("what a product still needs (#820)", () => {
+  const card = (index = 0) => container.querySelectorAll<HTMLElement>("ul[aria-label='Products in this season'] > li")[index];
+  const badges = () => [...container.querySelectorAll("ul[aria-label='Products in this season'] .status-pill")].map((item) => item.textContent);
+  const steps = (index = 0) => [...card(index).querySelectorAll("ol > li")].map((item) => [item.querySelector("span")!.textContent, item.querySelector("button, a")?.textContent ?? null]);
+  const setup = berry("rasp", { status: "UPCOMING", effectiveStatus: "UPCOMING", sale: { state: "SEASON_NOT_STARTED", missing: ["SEASON_NOT_STARTED", "HARVEST_NOT_STARTED", "NO_CAPACITY", "PRODUCT_INACTIVE"] } });
+
+  it("shows one state per product and a button for each step the viewer may do", async () => {
+    await openDetail([setup, berry("blue", { plannedVolumeMl: 80_000, lastPlannedDate: "2027-07-20", reservedVolumeMl: 5000 })], { season: { status: "UPCOMING" } });
+    expect(badges()).toEqual(["Not started", "On sale"]);
+    expect(steps()).toEqual([["The season is not active", "Activate season"], ["Its harvest is not active", "Activate harvest"], ["No capacity planned", "Plan capacity"], ["The product is inactive", null]]);
+    expect(steps(1)).toEqual([]);
+    expect(card().querySelector("ol a")!.getAttribute("href")).toBe("/admin/availability?view=WEEK&productId=rasp&startDate=2027-07-01&sharedSeasonId=s1");
+    expect(labels(card()).filter((label) => label === "Activate harvest")).toHaveLength(1);
+    expect(card(1).textContent).toContain("Planned80 L");
+    expect(card(1).textContent).toContain("Last planned day20 Jul 2027");
+
+    await click("Activate season", card());
+    expect(dialog().textContent).toContain("Activate this season?");
+    await click("Cancel", dialog());
+    await click("Activate harvest", card());
+    expect(writes()).toEqual([{ path: "/api/admin/seasons/s1/products/rasp", method: "PATCH", body: { action: "update", status: "ACTIVE", assignmentId: "a-rasp", expectedVersion: 2 } }]);
+  });
+
+  it("shows readers the steps without buttons, and plans only for staff who may", async () => {
+    await openDetail([setup], { season: { status: "UPCOMING" }, canManage: false, canPlanCapacity: false });
+    expect(steps().map(([, action]) => action)).toEqual([null, null, null, null]);
+    await act(async () => root.unmount());
+    root = createRoot(container);
+    await openDetail([setup], { season: { status: "UPCOMING" }, canPlanCapacity: false });
+    expect(steps().map(([, action]) => action)).toEqual(["Activate season", "Activate harvest", null, null]);
+  });
+
+  it("says after activating the season which products still cannot be ordered, from the reloaded state", async () => {
+    let saved = false;
+    await openDetail([setup], { season: { status: "UPCOMING" } });
+    answer = (request) => {
+      if (request.method !== "GET") { saved = true; return { body: { data: {} } }; }
+      const assignments = [saved ? berry("rasp", { sale: { state: "NO_CAPACITY", missing: ["NO_CAPACITY", "NO_PACKAGE"] } }) : setup, berry("blue"), berry("old", { sale: { state: "ENDED", missing: [] } })];
+      return { body: { data: { season, totals: totalsOf(assignments), assignments } } };
+    };
+    await click("Activate season");
+    await click("Activate season", dialog());
+    expect(container.querySelector("[role=status]")!.textContent).toBe("Season activated. rasp is not on sale yet: no capacity planned, it has no active package.");
+  });
+
+  it("still confirms the activation when the page cannot reload", async () => {
+    let saved = false;
+    await openDetail([setup], { season: { status: "UPCOMING" } });
+    const load = answer;
+    answer = (request) => { if (request.method !== "GET") saved = true; return saved && request.method === "GET" ? { status: 500, body: { message: "Database busy" } } : load(request); };
+    await click("Activate season");
+    await click("Activate season", dialog());
+    expect(text()).toContain("Season activated.");
+    expect(text()).toContain("Database busy");
+  });
+});
+
 describe("harvest progress (#488)", () => {
   const figures = (label: string) => Object.fromEntries([...container.querySelectorAll(`dl[aria-label="${label}"] > div`)].map((row) => [row.querySelector("dt")!.textContent, row.querySelector("dd")!.textContent]));
   const metrics = (orderCount: number, orderedVolumeMl: number, fulfilledVolumeMl: number) => ({ orderCount, orderedVolumeMl, fulfilledVolumeMl });
@@ -376,7 +432,7 @@ describe("harvest progress (#488)", () => {
     root = createRoot(container);
     await openDetail([berry("blue", { targetVolumeMl: 10000, reservedVolumeMl: 1000, orderMetrics: null })]);
     expect(figures("Season totals")).toEqual({ Reserved: "1 L" });
-    expect(figures("blue totals")).toEqual({ Reserved: "1 L" });
+    expect(figures("blue totals")).toEqual({ Planned: "0 L", "Last planned day": "None", Reserved: "1 L" });
   });
 
   it("never rounds up to a target that is not met, and survives a zero target", () => {

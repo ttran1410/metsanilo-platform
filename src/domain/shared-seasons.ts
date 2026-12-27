@@ -5,6 +5,7 @@ import { auditEntries, availability, harvestSeasons, orders, products, seasons }
 import { env } from "@/lib/env";
 import { effectiveAssignmentStatus } from "./availability-resolver";
 import { DomainError } from "./errors";
+import { loadHarvestSales } from "./harvest-sale-state";
 import { CLOSED_ORDER_STATUSES } from "./order-transitions";
 import { loadHarvestCapacity, loadHarvestOrders } from "./season-reporting";
 import { addDaysToDateStr, assertValidWindow, changedFields, changeHarvestSeason, createHarvestSeason, dayHoldsLitres, findUnfinishedOrder, insertHarvestSeason, newPauseReason, type SeasonStatus, type SeasonTransaction } from "./seasons";
@@ -335,7 +336,7 @@ function seasonTotals(assignments: HarvestAssignmentRow[], capacityOf: Awaited<R
 }
 
 /**
- * One season with its products' harvest windows, each with its effective status and, for callers who may act on
+ * One season with its products' harvest windows, each with its effective status, sale state and, for callers who may act on
  * it (`includeUsage`), what blocks closing or deleting it. Order metrics are included only when the caller may read orders and
  * match the product season summary (`loadHarvestOrders`).
  */
@@ -348,10 +349,11 @@ export async function getSharedSeason(database: Database, seasonId: string, opti
     .orderBy(asc(harvestSeasons.startDate), asc(harvestSeasons.id));
 
   const assignmentIds = assignments.map((row) => row.id);
-  const [pauseReasonOf, capacityOf, ordersOf] = await Promise.all([
+  const [pauseReasonOf, capacityOf, ordersOf, saleOf] = await Promise.all([
     loadPauseReasons(database, [season, ...assignments]),
     loadHarvestCapacity(database, assignmentIds),
     options.includeOrderMetrics ? loadHarvestOrders(database, assignmentIds) : null,
+    loadHarvestSales(database, assignments.map((harvest) => ({ harvest, season }))),
   ]);
   const usage = options.includeUsage ? await loadAssignmentUsage(database, assignments.map((row) => row.id)) : null;
   const productRows = assignments.length
@@ -366,15 +368,18 @@ export async function getSharedSeason(database: Database, seasonId: string, opti
       ...toHarvestAssignment(row),
       product: productById.get(row.productId) ?? null,
       effectiveStatus: effectiveAssignmentStatus(row, season),
+      sale: saleOf(row.id),
       pauseReason: pauseReasonOf(row.id),
       usage: usage && assignmentUsage(usage, row.id),
+      plannedVolumeMl: capacityOf(row.id).plannedVolumeMl,
+      lastPlannedDate: capacityOf(row.id).lastPlannedDate,
       reservedVolumeMl: capacityOf(row.id).reservedVolumeMl,
       orderMetrics: ordersOf && ordersOf(row.id),
     })),
   };
 }
 
-/** One product's harvest windows, newest first, each with its season (null when unmapped), effective status, pause reason and `usage`. */
+/** One product's harvest windows, newest first, each with its season (null when unmapped), effective status, sale state, pause reason and `usage`. */
 export async function listProductHarvests(database: Database, productId: string, options: { includeUsage: boolean }) {
   const { SHOP_ID } = env();
   const product = await database.query.products.findFirst({ where: and(eq(products.id, productId), eq(products.shopId, SHOP_ID)), columns: { id: true } });
@@ -385,10 +390,12 @@ export async function listProductHarvests(database: Database, productId: string,
     .orderBy(desc(harvestSeasons.startDate), asc(harvestSeasons.id));
   const usage = options.includeUsage ? await loadAssignmentUsage(database, rows.map((row) => row.harvest.id)) : null;
   const pauseReasonOf = await loadPauseReasons(database, rows.flatMap(({ harvest, season }) => season ? [harvest, season] : [harvest]));
+  const saleOf = await loadHarvestSales(database, rows);
   return rows.map(({ harvest, season }) => ({
     ...toHarvestAssignment(harvest),
     season: season && { ...toSharedSeason(season), pauseReason: pauseReasonOf(season.id) },
     effectiveStatus: effectiveAssignmentStatus(harvest, season ?? undefined),
+    sale: saleOf(harvest.id),
     pauseReason: pauseReasonOf(harvest.id),
     usage: usage && assignmentUsage(usage, harvest.id),
   }));

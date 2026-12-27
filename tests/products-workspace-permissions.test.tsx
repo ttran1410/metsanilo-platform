@@ -13,11 +13,11 @@ import { ProductsWorkspace } from "@/app/admin/products/products-workspace";
 
 const product: typeof products.$inferSelect = { id: "product-1", shopId: "shop-main", code: "BERRY-01", slug: "mustikka", nameFi: "Mustikka", nameEn: "Blueberry", descriptionFi: "Tuoreita marjoja.", descriptionEn: "Fresh berries.", availableFrom: "2026-07-01", availableThrough: "2026-09-30", active: true, showOnHomepage: true, showOnReserve: true, sortOrder: 0 };
 const productPackage: typeof packages.$inferSelect = { id: "package-1", shopId: "shop-main", productId: product.id, labelFi: "1 litra", labelEn: "1 litre", volumeMl: 1000, priceCents: 4800, active: true, sortOrder: 0, isDefault: true };
-const capabilities = { canEditCopy: false, canEditProducts: false, canDeleteProducts: false, canManagePackages: false, canManageMedia: false, canManageSeasons: false };
+const capabilities = { canEditCopy: false, canEditProducts: false, canDeleteProducts: false, canManagePackages: false, canManageMedia: false, canManageSeasons: false, canPlanCapacity: false };
 
 function render(tab: "general" | "packages" | "channels", granted: Partial<typeof capabilities> = {}) {
   navigation.search = `tab=${tab}`;
-  return renderToStaticMarkup(createElement(ProductsWorkspace, { initialProducts: [{ product, packages: [productPackage], media: [], sales: { state: "IN_SEASON" as const, windows: [], datesEditable: true } }], enforced: false, ...capabilities, ...granted }));
+  return renderToStaticMarkup(createElement(ProductsWorkspace, { initialProducts: [{ product, packages: [productPackage], media: [], sales: { state: "IN_SEASON" as const, windows: [], datesEditable: true } }], enforced: false, today: "2026-07-01", ...capabilities, ...granted }));
 }
 
 describe("product editor view-only notice (#455)", () => {

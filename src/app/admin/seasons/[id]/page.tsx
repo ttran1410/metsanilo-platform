@@ -11,6 +11,6 @@ export default async function SeasonDetailPage({ params }: { params: Promise<{ i
   const { id } = await params;
   const { SHARED_SEASONS_ENFORCED, SHOP_TIMEZONE } = env();
   return <AdminRouteFrame permission="catalog.product.read">
-    <SeasonDetailView key={id} seasonId={id} canManage={await hasAdminPermission("catalog.product.write")} moduleAccess={await adminModuleAccess()} enforced={SHARED_SEASONS_ENFORCED} today={todayInTimezone(SHOP_TIMEZONE)} />
+    <SeasonDetailView key={id} seasonId={id} canManage={await hasAdminPermission("catalog.product.write")} canPlanCapacity={await hasAdminPermission("availability.read") && await hasAdminPermission("availability.write")} moduleAccess={await adminModuleAccess()} enforced={SHARED_SEASONS_ENFORCED} today={todayInTimezone(SHOP_TIMEZONE)} />
   </AdminRouteFrame>;
 }

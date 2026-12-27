@@ -108,7 +108,7 @@ Nine flows cover how the shop earns money and stays safe. Each step has a UI act
 | 1 | Manager | Seasons → **New season** | `POST /seasons` | Upcoming |
 | 2 | Manager | **Add products**, harvest dates | `POST /seasons/{id}/products` | Upcoming |
 | 3 | Manager | Harvest availability → **Plan capacity** → preview, apply | `POST /availability/plan` twice | Days planned |
-| 4 | Manager | Activate the season and the harvest | `PATCH /seasons/{id}` `status`; `PATCH /seasons/{id}/products/{productId}` | Active |
+| 4 | Manager | Activate the season and the harvest | `PATCH /seasons/{id}` `status`; `PATCH /seasons/{id}/products/{productId}` | Active; the product shows On sale |
 | 5 | Customer | Order a day | `POST /api/public/orders` | `201` |
 | 6 | Manager | **Pause season**, with a reason | `PATCH /seasons/{id}` `status`, `reason` | Paused; the page shows the reason |
 | 7 | Customer | Order again | same | `409 DATE_CLOSED`, `SEASON_NOT_ACTIVE` |

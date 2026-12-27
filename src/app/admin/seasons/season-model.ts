@@ -1,3 +1,4 @@
+import type { HarvestSale, SaleGap } from "@/domain/harvest-sale-state";
 import { addCalendarDays, isSupportedCalendarDate } from "@/lib/calendar-date";
 import { formatLitres, formatStorefrontDate } from "@/lib/format";
 import { adminRequest, AdminRequestError } from "../shared/admin-response";
@@ -31,6 +32,8 @@ export type SeasonAssignment = {
   endDate: string;
   status: SeasonStatus;
   effectiveStatus: SeasonStatus | "ARCHIVED" | "NO_SEASON";
+  /** Whether customers can order it now, and every step still missing. */
+  sale: HarvestSale;
   targetVolumeMl: number | null;
   notes: string | null;
   version: number;
@@ -38,6 +41,8 @@ export type SeasonAssignment = {
   /** Why the harvest itself is paused now. */
   pauseReason?: string | null;
   /** Season detail only. */
+  plannedVolumeMl?: number;
+  lastPlannedDate?: string | null;
   reservedVolumeMl?: number;
   /** Season detail only; null when the viewer may not read orders. */
   orderMetrics?: OrderMetrics | null;
@@ -59,6 +64,25 @@ export type SeasonAction = "ACTIVE" | "PAUSED" | "COMPLETED" | "ARCHIVE" | "DELE
 export const SEASON_STATUS_LABELS: Record<SeasonAssignment["effectiveStatus"], string> = {
   UPCOMING: "Upcoming", ACTIVE: "Active", PAUSED: "Paused", COMPLETED: "Completed", ARCHIVED: "Archived", NO_SEASON: "No season",
 };
+
+export const SALE_STATE_LABELS: Record<HarvestSale["state"], string> = {
+  ON_SALE: "On sale", ENDED: "Ended", COMPLETED: "Completed", ARCHIVED: "Archived",
+  NO_SEASON: "Not in a season", SEASON_NOT_STARTED: "Not started", HARVEST_NOT_STARTED: "Not started",
+  SEASON_PAUSED: "Paused with the season", HARVEST_PAUSED: "Paused (this product only)",
+  NO_CAPACITY: "No capacity planned", NO_OPEN_DAY: "Fully booked or closed",
+  PRODUCT_INACTIVE: "Product inactive", NO_PACKAGE: "No active package", SHOP_PAUSED: "Shop closed for orders",
+};
+
+/** Each missing step, worded to follow "is not on sale yet:". */
+export const SALE_GAP_REASONS: Record<SaleGap, string> = {
+  NO_SEASON: "its harvest is not in a season", SEASON_NOT_STARTED: "the season is not active", SEASON_PAUSED: "the season is paused",
+  HARVEST_NOT_STARTED: "its harvest is not active", HARVEST_PAUSED: "its harvest is paused",
+  NO_CAPACITY: "no capacity planned", NO_OPEN_DAY: "every planned day is full or closed",
+  PRODUCT_INACTIVE: "the product is inactive", NO_PACKAGE: "it has no active package", SHOP_PAUSED: "the shop is closed for all orders",
+};
+
+/** What to add to a success message while a product still cannot be ordered; empty when it can, or is over. */
+export const stillMissing = (name: string, { missing }: HarvestSale) => missing.length ? ` ${name} is not on sale yet: ${missing.map((gap) => SALE_GAP_REASONS[gap]).join(", ")}.` : "";
 
 export const seasonName = (season: { nameFi: string; nameEn: string }) => season.nameFi === season.nameEn ? season.nameEn : `${season.nameEn} (${season.nameFi})`;
 export const productName = (assignment: SeasonAssignment) => assignment.product?.nameEn ?? "Unknown product";
@@ -143,7 +167,7 @@ export function removalBlockers(assignment: Pick<SeasonAssignment, "usage">) {
   ];
 }
 
-export function availabilityHref(assignment: SeasonAssignment, seasonId: string, options: { today: string; enforced: boolean }) {
+export function availabilityHref(assignment: Pick<SeasonAssignment, "id" | "productId" | "startDate" | "endDate">, seasonId: string, options: { today: string; enforced: boolean }) {
   const startDate = options.today >= assignment.startDate && options.today <= assignment.endDate ? options.today : assignment.startDate;
   // The calendar filters by shared season after the cutover, and by the product's own harvest before it.
   const params = new URLSearchParams({ view: "WEEK", productId: assignment.productId, startDate });
