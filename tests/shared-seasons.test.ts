@@ -377,7 +377,7 @@ describe("season status, archive and delete", () => {
     await assign(summer.id, "raspberry", "2027-07-01", "2027-07-31", "PAUSED");
     const shown = async () => {
       const detail = await getSharedSeason(database, summer.id, { includeOrderMetrics: false });
-      const [onProduct] = await listProductHarvests(database, "blueberry", { includeUsage: false });
+      const [onProduct] = await listProductHarvests(database, "blueberry", { includeUsage: false, includeOrderMetrics: false });
       expect([onProduct.season?.pauseReason, onProduct.pauseReason]).toEqual([detail.season.pauseReason, detail.assignments.find((row) => row.id === blue.id)!.pauseReason]);
       return [detail.season.pauseReason, ...["blueberry", "raspberry"].map((id) => detail.assignments.find((row) => row.productId === id)!.pauseReason)];
     };
@@ -492,13 +492,13 @@ describe("planned capacity", () => {
     ]);
     const usage = async () => (await getSharedSeason(database, summer.id, { includeOrderMetrics: false, includeUsage: true })).assignments.find((row) => row.id === window.id)!.usage;
 
-    expect(await usage()).toMatchObject({ hasCapacity: true });
+    expect(await usage()).toMatchObject({ plannedDays: 1 });
     await expect(deleteHarvestSeason(database, window.id, "blueberry", ACTOR)).rejects.toMatchObject({ code: "SEASON_IN_USE", fieldErrors: { availabilityId: "planned" } });
     expect((await database.select().from(availability)).length).toBe(4);
 
     // Following the message: set the day to 0 L, then remove the harvest.
     await database.update(availability).set({ capacityMl: 0 }).where(eq(availability.id, "planned"));
-    expect(await usage()).toMatchObject({ hasCapacity: false });
+    expect(await usage()).toMatchObject({ plannedDays: 0 });
     await deleteHarvestSeason(database, window.id, "blueberry", ACTOR);
     expect((await database.select().from(availability)).map((row) => row.id).sort()).toEqual(["legacy", "sibling"]);
     const [entry] = await database.select().from(auditEntries).where(eq(auditEntries.action, "harvest_season.deleted"));

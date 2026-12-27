@@ -7,7 +7,7 @@ import { migrate } from "drizzle-orm/libsql/migrator";
 import { createDatabaseConnection, type Database } from "@/db/client";
 import { availability, harvestSeasons, packages, products, seasons, shops } from "@/db/schema";
 import { getPublicCatalog } from "@/domain/availability";
-import { getSharedSeason, listProductHarvests } from "@/domain/shared-seasons";
+import { getSharedSeason, listSharedSeasons, listProductHarvests } from "@/domain/shared-seasons";
 import { resetEnvForTests } from "@/lib/env";
 
 // #820: one sale state per product of a season, and every step still missing, by the rules a real sale follows.
@@ -38,7 +38,7 @@ const setSeason = (values: Partial<typeof seasons.$inferInsert>) => database.upd
 async function sale() {
   const detail = await getSharedSeason(database, "summer", { includeOrderMetrics: false });
   const shown = detail.assignments.find((row) => row.productId === "rasp")!;
-  const onProduct = (await listProductHarvests(database, "rasp", { includeUsage: false })).find((row) => row.id === shown.id)!;
+  const onProduct = (await listProductHarvests(database, "rasp", { includeUsage: false, includeOrderMetrics: false })).find((row) => row.id === shown.id)!;
   expect(onProduct.sale).toEqual(shown.sale);
   const catalog = await getPublicCatalog(database);
   const orderable = Boolean(catalog?.rows.some(({ product: { id }, availability: row }) => id === "rasp" && row?.seasonId === shown.id && row.acceptsOrders && !row.manualSoldOut && row.capacityMl > row.reservedMl));
@@ -158,7 +158,7 @@ describe("sale state with the season switch on", () => {
   it("needs a season for an older harvest without one", async () => {
     await setHarvest({ sharedSeasonId: null });
     await plan(day("2027-07-20"));
-    const [older] = await listProductHarvests(database, "rasp", { includeUsage: false });
+    const [older] = await listProductHarvests(database, "rasp", { includeUsage: false, includeOrderMetrics: false });
     expect(older.sale).toEqual({ state: "NO_SEASON", missing: ["NO_SEASON"] });
   });
 });
@@ -192,11 +192,12 @@ describe("season page figures", () => {
     expect([shown.plannedVolumeMl, shown.lastPlannedDate]).toEqual([10_000, "2027-07-20"]);
   });
 
-  it("uses the same number of queries for one product and for several", async () => {
+  it("uses the same number of queries for one product or season and for several", async () => {
     const countQueries = async () => {
       const client = (database as unknown as { $client: { execute: (...args: unknown[]) => unknown } }).$client;
       const execute = vi.spyOn(client, "execute");
       await getSharedSeason(database, "summer", { includeOrderMetrics: true, includeUsage: true });
+      await listSharedSeasons(database, { includeOrderMetrics: true });
       const calls = execute.mock.calls.length;
       execute.mockRestore();
       return calls;
@@ -208,6 +209,8 @@ describe("season page figures", () => {
       await database.insert(packages).values(pack(id));
       await database.insert(harvestSeasons).values(harvest(id));
     }
+    const [summer] = await database.select().from(seasons);
+    await database.insert(seasons).values({ ...summer!, id: "next-summer" });
     expect(await countQueries()).toBe(one);
   });
 });

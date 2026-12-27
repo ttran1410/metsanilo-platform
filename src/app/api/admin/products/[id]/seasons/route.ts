@@ -18,14 +18,15 @@ const createSeasonSchema = z.object({
   notes: z.string().max(2000).optional().nullable(),
 });
 
-/** The product's harvests with their seasons; `usage` only for staff who can change them or read orders. */
+/** The product's harvests with their seasons; `usage` only for staff who can change them or read orders, its order count only for the latter. */
 export async function GET(request: Request, context: { params: Promise<{ id: string }> }) {
   return executeAdminRoute(request, {
     permission: "catalog.product.read",
     parse: async () => (await context.params).id,
     run: async (productId, { database, context: { actor, shop } }) => {
-      const includeUsage = await hasUserPermission(database, actor, "catalog.product.write") || await hasUserPermission(database, actor, "orders.read");
-      return listAdminSeasons(database, { actor, shop: { id: shop.shopId } }, productId, { includeUsage });
+      const includeOrderMetrics = await hasUserPermission(database, actor, "orders.read");
+      const includeUsage = includeOrderMetrics || await hasUserPermission(database, actor, "catalog.product.write");
+      return listAdminSeasons(database, { actor, shop: { id: shop.shopId } }, productId, { includeUsage, includeOrderMetrics });
     },
   });
 }

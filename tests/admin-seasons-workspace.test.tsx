@@ -4,7 +4,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const { push } = vi.hoisted(() => ({ push: vi.fn() }));
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push, replace: vi.fn(), refresh: vi.fn() }) }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push, replace: vi.fn(), refresh: vi.fn() }), useSearchParams: () => new URLSearchParams(window.location.search) }));
 
 import { SeasonDetailView } from "@/app/admin/seasons/[id]/season-detail-view";
 import { availabilityHref, nextYear, ordersHref, suggestHarvestDates, targetProgress, type SeasonAssignment, type SeasonTotals, type SharedSeason } from "@/app/admin/seasons/season-model";
@@ -17,7 +17,7 @@ let sent: Sent[];
 let answer: (request: Sent) => { status?: number; body: unknown };
 
 const season: SharedSeason = { id: "s1", nameFi: "Kesä 2027", nameEn: "Summer 2027", startDate: "2027-06-01", endDate: "2027-08-31", status: "ACTIVE", notes: null, version: 4, archivedAt: null };
-const idle = { hasUnfinishedOrders: false, hasSales: false, hasOrders: false, hasCapacity: false };
+const idle = { hasUnfinishedOrders: false, hasSales: false, hasOrders: false, orderCount: 0, plannedDays: 0 };
 function berry(id: string, values: Partial<SeasonAssignment> = {}): SeasonAssignment {
   return { id: `a-${id}`, productId: id, product: { id, nameFi: id, nameEn: id }, startDate: "2027-07-01", endDate: "2027-07-31", status: "ACTIVE", effectiveStatus: "ACTIVE", sale: { state: "ON_SALE", missing: [] }, targetVolumeMl: null, notes: null, version: 2, archivedAt: null, usage: idle, ...values };
 }
@@ -85,9 +85,9 @@ async function openDetail(assignments: SeasonAssignment[], options: { season?: P
 }
 
 describe("season list (#484)", () => {
-  it("recovers from a failed load, hides archived seasons until asked, and offers creating only to editors", async () => {
+  it("recovers from a failed load, and offers creating only to editors", async () => {
     let failing = true;
-    answer = () => failing ? { status: 500, body: { message: "Database busy" } } : { body: { data: [{ ...season, productCount: 2, activeCount: 1, pausedCount: 1 }, { ...season, id: "old", nameFi: "Vanha", nameEn: "Old", archivedAt: "2027-01-01", productCount: 0, activeCount: 0, pausedCount: 0 }] } };
+    answer = () => failing ? { status: 500, body: { message: "Database busy" } } : { body: { data: [{ ...season, productCount: 2, activeCount: 1, pausedCount: 1 }] } };
     await act(async () => root.render(createElement(SeasonsWorkspace, { canManage: false, canLinkOrders: false, enforced: false, today: "2027-07-01" })));
     expect(text()).toContain("Database busy");
     expect(text()).not.toContain("No seasons yet");
@@ -95,12 +95,55 @@ describe("season list (#484)", () => {
     failing = false;
     await click("Try again");
     expect(text()).toContain("Summer 2027 (Kesä 2027)");
-    expect(text()).not.toContain("Old (Vanha)");
     expect(text()).toContain("2 products: 1 active, 1 paused");
     expect(text()).toContain("Seasons do not control sales yet");
     expect(labels()).not.toContain("New season");
-    await act(async () => container.querySelector<HTMLInputElement>("input[type=checkbox]")!.click());
-    expect(text()).toContain("Old (Vanha)");
+  });
+});
+
+describe("season tabs and progress (#790)", () => {
+  const listed = (nameEn: string, values: object = {}) => ({ ...season, id: nameEn, nameFi: nameEn, nameEn, productCount: 3, activeCount: 3, pausedCount: 0, progress: null, ...values });
+  const all = [listed("a", { status: "UPCOMING" }), listed("b"), listed("c", { status: "PAUSED" }), listed("d", { status: "COMPLETED" }), listed("e", { status: "COMPLETED", archivedAt: "2027-01-01" })];
+  const list = async (rows: unknown[], search = "") => {
+    window.history.replaceState(null, "", `/admin/seasons${search}`);
+    answer = () => ({ body: { data: rows } });
+    await act(async () => root.unmount());
+    root = createRoot(container);
+    await act(async () => root.render(createElement(SeasonsWorkspace, { canManage: true, canLinkOrders: false, enforced: true, today: "2027-07-01" })));
+  };
+  const names = () => [...container.querySelectorAll("li h2")].map((heading) => heading.textContent);
+  const tabs = () => [...container.querySelectorAll("nav[aria-label='Season status'] a")];
+  afterEach(() => window.history.replaceState(null, "", "/"));
+
+  it("shows the seasons of the tab in the address, and archived ones only under Archived", async () => {
+    await list(all);
+    expect(tabs().map((tab) => tab.textContent)).toEqual(["All", "Upcoming", "Active", "Paused", "Completed", "Archived"]);
+    const shown: Record<string, unknown> = {};
+    for (const [label, href] of tabs().map((tab) => [tab.textContent!, tab.getAttribute("href")!])) {
+      await list(all, new URL(href, "http://localhost").search);
+      expect(tabs().filter((tab) => tab.getAttribute("aria-current") === "page").map((tab) => tab.textContent)).toEqual([label]);
+      shown[label] = names();
+    }
+    expect(shown).toEqual({ All: ["a", "b", "c", "d"], Upcoming: ["a"], Active: ["b"], Paused: ["c"], Completed: ["d"], Archived: ["e"] });
+    await list(all, "?status=nonsense");
+    expect(names()).toEqual(["a", "b", "c", "d"]);
+  });
+
+  it("says when a tab is empty, and offers no tabs before the first season", async () => {
+    await list([all[1]], "?status=PAUSED");
+    expect(text()).toContain("No paused seasons");
+    await list([all[4]]);
+    expect(text()).toContain("No open seasons");
+    await list([]);
+    expect(text()).toContain("No seasons yet");
+    expect(tabs()).toEqual([]);
+  });
+
+  it("compares only products with a target, and shows nothing it was not sent", async () => {
+    const progress = (targetCount: number, targetVolumeMl: number, fulfilledTowardsTargetMl: number) => ({ progress: { targetCount, targetVolumeMl, fulfilledTowardsTargetMl } });
+    await list([listed("some", progress(2, 10_000, 12_000)), listed("one", progress(1, 60_000, 0)), listed("every", progress(3, 10_000, 9_999)), listed("none", progress(0, 0, 0)), listed("hidden"), listed("empty", { ...progress(0, 0, 0), productCount: 0 })]);
+    const line = (name: string) => [...container.querySelectorAll("li")].find((item) => item.querySelector("h2")!.textContent === name)!.querySelectorAll("p")[1]?.textContent;
+    expect(["some", "one", "every", "none", "hidden", "empty"].map(line)).toEqual(["Target progress: 120% of 10 L · 2 of 3 products have a target", "Target progress: 0% of 60 L · 1 of 3 products has a target", "Target progress: 99% of 10 L", "No targets yet", undefined, undefined]);
   });
 });
 
@@ -239,9 +282,12 @@ describe("season detail (#484)", () => {
   });
 
   it("offers archiving instead of removing a product that has orders or capacity", async () => {
-    await openDetail([berry("blue", { usage: { ...idle, hasOrders: true, hasCapacity: true } })]);
+    await openDetail([berry("blue", { usage: { ...idle, hasOrders: true, orderCount: 3, plannedDays: 1 } }), berry("rasp", { usage: { ...idle, hasOrders: true, orderCount: null, plannedDays: 4 } })]);
     await pick("blue", "Remove from season");
-    expect(dialog().textContent).toContain("It has orders and planned capacity");
+    expect(dialog().textContent).toContain("It has 3 orders and 1 day with planned or reserved litres, so");
+    await click("Cancel", dialog());
+    await pick("rasp", "Remove from season");
+    expect(dialog().textContent).toContain("It has orders and 4 days with planned or reserved litres, so");
     expect(labels(dialog())).toEqual(["Cancel"]);
   });
 
