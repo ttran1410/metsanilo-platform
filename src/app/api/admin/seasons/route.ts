@@ -1,13 +1,15 @@
 import { executeAdminRoute, parseJson } from "../module";
+import { hasUserPermission } from "@/domain/access";
 import { cloneAdminSharedSeason, createAdminSharedSeason, listAdminSharedSeasons } from "@/domain/admin-season-actions";
 import { cloneSharedSeasonSchema, createSharedSeasonSchema, parseWith } from "./schema";
 
 export const runtime = "nodejs";
 
+/** Seasons with their product counts; target progress only for staff who can read orders. */
 export async function GET(request: Request) {
   return executeAdminRoute(request, {
     permission: "catalog.product.read",
-    run: async (_input, { database, context: { actor, shop } }) => listAdminSharedSeasons(database, { actor, shop: { id: shop.shopId } }),
+    run: async (_input, { database, context: { actor, shop } }) => listAdminSharedSeasons(database, { actor, shop: { id: shop.shopId } }, { includeOrderMetrics: await hasUserPermission(database, actor, "orders.read") }),
   });
 }
 

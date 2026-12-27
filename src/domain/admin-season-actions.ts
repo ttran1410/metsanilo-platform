@@ -32,7 +32,7 @@ function actorId(context: AdminSeasonContext) {
 
 // Product routes: adapters over one product's harvest windows (assignments).
 
-export function listAdminSeasons(database: Database, context: AdminSeasonContext, productId: string, options: { includeUsage: boolean }) {
+export function listAdminSeasons(database: Database, context: AdminSeasonContext, productId: string, options: Parameters<typeof listProductHarvests>[2]) {
   assertAdminActionContext(context);
   return listProductHarvests(database, productId, options);
 }
@@ -70,9 +70,9 @@ export function deleteAdminSeason(database: Database, context: AdminSeasonContex
 
 // Shared season routes (/api/admin/seasons).
 
-export function listAdminSharedSeasons(database: Database, context: AdminSeasonContext) {
+export function listAdminSharedSeasons(database: Database, context: AdminSeasonContext, options: Parameters<typeof listSharedSeasons>[1]) {
   assertAdminActionContext(context);
-  return listSharedSeasons(database);
+  return listSharedSeasons(database, options);
 }
 
 export function getAdminSharedSeason(database: Database, context: AdminSeasonContext, seasonId: string, options: Parameters<typeof getSharedSeason>[2]) {

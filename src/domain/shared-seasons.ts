@@ -289,50 +289,56 @@ export function toSharedSeason<T extends { id: string }>(season: T) {
 }
 
 /** Every season with its number of products, and how many of them behave as active or paused, the season's own state included (#790). */
-export async function listSharedSeasons(database: Database) {
+export async function listSharedSeasons(database: Database, options: { includeOrderMetrics: boolean }) {
   const { SHOP_ID } = env();
   const archived = sql<string | null>`max(${harvestSeasons.archivedAt})`;
-  const [rows, groups] = await Promise.all([
+  const [rows, groups, targeted] = await Promise.all([
     database.select().from(seasons).where(eq(seasons.shopId, SHOP_ID)).orderBy(desc(seasons.startDate), asc(seasons.id)),
     database.select({ sharedSeasonId: harvestSeasons.sharedSeasonId, status: harvestSeasons.status, archivedAt: archived, products: count() }).from(harvestSeasons)
       .where(and(eq(harvestSeasons.shopId, SHOP_ID), isNotNull(harvestSeasons.sharedSeasonId)))
       .groupBy(harvestSeasons.sharedSeasonId, harvestSeasons.status, isNull(harvestSeasons.archivedAt)),
+    options.includeOrderMetrics ? database.select({ id: harvestSeasons.id, sharedSeasonId: harvestSeasons.sharedSeasonId, targetVolumeMl: harvestSeasons.targetVolumeMl }).from(harvestSeasons)
+      .where(and(eq(harvestSeasons.shopId, SHOP_ID), isNotNull(harvestSeasons.sharedSeasonId), isNotNull(harvestSeasons.targetVolumeMl))) : [],
   ]);
+  const ordersOf = options.includeOrderMetrics ? await loadHarvestOrders(database, targeted.map((row) => row.id)) : null;
   return rows.map((season) => {
     const own = groups.filter((group) => group.sharedSeasonId === season.id);
     const total = (status?: "ACTIVE" | "PAUSED") => own.reduce((sum, group) => sum + (!status || effectiveAssignmentStatus(group, season) === status ? group.products : 0), 0);
-    return { ...toSharedSeason(season), productCount: total(), activeCount: total("ACTIVE"), pausedCount: total("PAUSED") };
+    return { ...toSharedSeason(season), productCount: total(), activeCount: total("ACTIVE"), pausedCount: total("PAUSED"), progress: ordersOf && targetTotals(targeted.filter((row) => row.sharedSeasonId === season.id), (id) => ordersOf(id).fulfilledVolumeMl) };
   });
 }
 
 /** What stands in the way of completing, archiving (unfinished orders) or deleting (any order or capacity) each window. */
 async function loadAssignmentUsage(database: Database, assignmentIds: string[]) {
-  if (!assignmentIds.length) return { unfinished: new Set<string | null>(), sold: new Set<string | null>(), ordered: new Set<string | null>(), planned: new Set<string | null>() };
+  if (!assignmentIds.length) return { unfinished: new Set<string | null>(), sold: new Map<string | null, number>(), credited: new Map<string | null, number>(), planned: new Map<string | null, number>() };
   const { SHOP_ID } = env();
   const isUnfinished = notInArray(orders.status, [...CLOSED_ORDER_STATUSES]);
-  const [unfinished, unfinishedReported, ordered, reported, planned] = await Promise.all([
+  const [unfinished, unfinishedReported, sold, credited, planned] = await Promise.all([
     database.selectDistinct({ id: orders.seasonId }).from(orders)
       .where(and(eq(orders.shopId, SHOP_ID), inArray(orders.seasonId, assignmentIds), isUnfinished)),
     database.selectDistinct({ id: orders.reportingAssignmentId }).from(orders)
       .where(and(eq(orders.shopId, SHOP_ID), inArray(orders.reportingAssignmentId, assignmentIds), isUnfinished)),
-    database.selectDistinct({ id: orders.seasonId }).from(orders)
-      .where(and(eq(orders.shopId, SHOP_ID), inArray(orders.seasonId, assignmentIds))),
-    database.selectDistinct({ id: orders.reportingAssignmentId }).from(orders)
-      .where(and(eq(orders.shopId, SHOP_ID), inArray(orders.reportingAssignmentId, assignmentIds))),
-    database.selectDistinct({ id: availability.seasonId }).from(availability)
-      .where(and(eq(availability.shopId, SHOP_ID), inArray(availability.seasonId, assignmentIds), dayHoldsLitres)),
+    database.select({ id: orders.seasonId, rows: count() }).from(orders)
+      .where(and(eq(orders.shopId, SHOP_ID), inArray(orders.seasonId, assignmentIds))).groupBy(orders.seasonId),
+    // An order sold from the harvest it is credited to counts once.
+    database.select({ id: orders.reportingAssignmentId, rows: count() }).from(orders)
+      .where(and(eq(orders.shopId, SHOP_ID), inArray(orders.reportingAssignmentId, assignmentIds), sql`${orders.seasonId} is not ${orders.reportingAssignmentId}`)).groupBy(orders.reportingAssignmentId),
+    database.select({ id: availability.seasonId, rows: count() }).from(availability)
+      .where(and(eq(availability.shopId, SHOP_ID), inArray(availability.seasonId, assignmentIds), dayHoldsLitres)).groupBy(availability.seasonId),
   ]);
   return {
     unfinished: new Set([...unfinished, ...unfinishedReported].map((row) => row.id)),
-    sold: new Set(ordered.map((row) => row.id)),
-    ordered: new Set([...ordered, ...reported].map((row) => row.id)),
-    planned: new Set(planned.map((row) => row.id)),
+    sold: new Map(sold.map((row) => [row.id, row.rows])),
+    credited: new Map(credited.map((row) => [row.id, row.rows])),
+    planned: new Map(planned.map((row) => [row.id, row.rows])),
   };
 }
 
-/** `hasSales`: orders were sold from it, so it cannot be deleted while they exist. Other `hasOrders` are reviewed links, which staff can remove. */
-function assignmentUsage(usage: Awaited<ReturnType<typeof loadAssignmentUsage>>, assignmentId: string) {
-  return { hasUnfinishedOrders: usage.unfinished.has(assignmentId), hasSales: usage.sold.has(assignmentId), hasOrders: usage.ordered.has(assignmentId), hasCapacity: usage.planned.has(assignmentId) };
+/** `hasSales`: orders were sold from it, so it cannot be deleted while they exist. Other `hasOrders` are reviewed links, which staff can remove. `orderCount` is null for callers who may not read orders. */
+function assignmentUsage(usage: Awaited<ReturnType<typeof loadAssignmentUsage>>, assignmentId: string, includeOrderMetrics: boolean) {
+  const sold = usage.sold.get(assignmentId) ?? 0;
+  const orderCount = sold + (usage.credited.get(assignmentId) ?? 0);
+  return { hasUnfinishedOrders: usage.unfinished.has(assignmentId), hasSales: sold > 0, hasOrders: orderCount > 0, orderCount: includeOrderMetrics ? orderCount : null, plannedDays: usage.planned.get(assignmentId) ?? 0 };
 }
 
 /**
@@ -354,22 +360,31 @@ async function loadPauseReasons(database: Database, records: { id: string; statu
 }
 
 /**
- * Season-wide litres. Progress compares only harvests that have a target, so `fulfilledTowardsTargetMl` can be lower
- * than everything fulfilled, and a missing target is never read as zero.
+ * Progress of a season, the same in the list and on its page: it compares only harvests that have a target, so
+ * `fulfilledTowardsTargetMl` can be lower than everything fulfilled, and a missing target is never read as zero.
  */
-function seasonTotals(assignments: HarvestAssignmentRow[], capacityOf: Awaited<ReturnType<typeof loadHarvestCapacity>>, ordersOf: Awaited<ReturnType<typeof loadHarvestOrders>> | null) {
-  const total = (rows: HarvestAssignmentRow[], value: (id: string) => number) => rows.reduce((sum, row) => sum + value(row.id), 0);
-  const targeted = assignments.filter((row) => row.targetVolumeMl !== null);
+function targetTotals(harvests: Pick<HarvestAssignmentRow, "id" | "targetVolumeMl">[], fulfilledOf: (id: string) => number) {
+  const targeted = harvests.filter((row) => row.targetVolumeMl !== null);
   return {
-    harvestCount: assignments.length,
     targetCount: targeted.length,
     targetVolumeMl: targeted.reduce((sum, row) => sum + (row.targetVolumeMl ?? 0), 0),
+    fulfilledTowardsTargetMl: targeted.reduce((sum, row) => sum + fulfilledOf(row.id), 0),
+  };
+}
+
+/** Season-wide litres. */
+function seasonTotals(assignments: HarvestAssignmentRow[], capacityOf: Awaited<ReturnType<typeof loadHarvestCapacity>>, ordersOf: Awaited<ReturnType<typeof loadHarvestOrders>> | null) {
+  const total = (rows: HarvestAssignmentRow[], value: (id: string) => number) => rows.reduce((sum, row) => sum + value(row.id), 0);
+  const { fulfilledTowardsTargetMl, ...targets } = targetTotals(assignments, (id) => ordersOf?.(id).fulfilledVolumeMl ?? 0);
+  return {
+    harvestCount: assignments.length,
+    ...targets,
     reservedVolumeMl: total(assignments, (id) => capacityOf(id).reservedVolumeMl),
     orderMetrics: ordersOf && {
       orderCount: total(assignments, (id) => ordersOf(id).orderCount),
       orderedVolumeMl: total(assignments, (id) => ordersOf(id).orderedVolumeMl),
       fulfilledVolumeMl: total(assignments, (id) => ordersOf(id).fulfilledVolumeMl),
-      fulfilledTowardsTargetMl: total(targeted, (id) => ordersOf(id).fulfilledVolumeMl),
+      fulfilledTowardsTargetMl,
     },
   };
 }
@@ -409,7 +424,7 @@ export async function getSharedSeason(database: Database, seasonId: string, opti
       effectiveStatus: effectiveAssignmentStatus(row, season),
       sale: saleOf(row.id),
       pauseReason: pauseReasonOf(row.id),
-      usage: usage && assignmentUsage(usage, row.id),
+      usage: usage && assignmentUsage(usage, row.id, options.includeOrderMetrics),
       plannedVolumeMl: capacityOf(row.id).plannedVolumeMl,
       lastPlannedDate: capacityOf(row.id).lastPlannedDate,
       reservedVolumeMl: capacityOf(row.id).reservedVolumeMl,
@@ -419,7 +434,7 @@ export async function getSharedSeason(database: Database, seasonId: string, opti
 }
 
 /** One product's harvest windows, newest first, each with its season (null when unmapped), effective status, sale state, pause reason and `usage`. */
-export async function listProductHarvests(database: Database, productId: string, options: { includeUsage: boolean }) {
+export async function listProductHarvests(database: Database, productId: string, options: { includeUsage: boolean; includeOrderMetrics: boolean }) {
   const { SHOP_ID } = env();
   const product = await database.query.products.findFirst({ where: and(eq(products.id, productId), eq(products.shopId, SHOP_ID)), columns: { id: true } });
   if (!product) throw new DomainError("NOT_FOUND", "Product not found", 404);
@@ -436,7 +451,7 @@ export async function listProductHarvests(database: Database, productId: string,
     effectiveStatus: effectiveAssignmentStatus(harvest, season ?? undefined),
     sale: saleOf(harvest.id),
     pauseReason: pauseReasonOf(harvest.id),
-    usage: usage && assignmentUsage(usage, harvest.id),
+    usage: usage && assignmentUsage(usage, harvest.id, options.includeOrderMetrics),
   }));
 }
 

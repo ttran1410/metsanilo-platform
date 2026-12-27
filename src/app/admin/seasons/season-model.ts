@@ -24,8 +24,8 @@ export type SharedSeason = {
 /** A season as a filter choice. */
 export type SeasonOption = Pick<SharedSeason, "id" | "nameFi" | "nameEn" | "startDate" | "endDate">;
 
-/** `activeCount` and `pausedCount` follow the state each product behaves with. */
-export type SeasonListItem = SharedSeason & { productCount: number; activeCount: number; pausedCount: number };
+/** `activeCount` and `pausedCount` follow the state each product behaves with; `progress` is null when the viewer may not read orders. */
+export type SeasonListItem = SharedSeason & { productCount: number; activeCount: number; pausedCount: number; progress: { targetCount: number; targetVolumeMl: number; fulfilledTowardsTargetMl: number } | null };
 
 export type SeasonAssignment = {
   id: string;
@@ -50,7 +50,7 @@ export type SeasonAssignment = {
   /** Season detail only; null when the viewer may not read orders. */
   orderMetrics?: OrderMetrics | null;
   /** Null when the viewer can neither change seasons nor read orders. */
-  usage: { hasUnfinishedOrders: boolean; hasSales: boolean; hasOrders: boolean; hasCapacity: boolean } | null;
+  usage: { hasUnfinishedOrders: boolean; hasSales: boolean; hasOrders: boolean; /** Null when the viewer may not read orders. */ orderCount: number | null; plannedDays: number } | null;
 };
 
 type OrderMetrics = { orderCount: number; orderedVolumeMl: number; fulfilledVolumeMl: number };
@@ -167,10 +167,12 @@ export function asStaleSeasonForm(error: unknown, shown: SeasonAssignment[], sen
 }
 
 /** Why one product cannot leave the season for good; empty when nothing uses its harvest. */
-export function removalBlockers(assignment: Pick<SeasonAssignment, "usage">) {
+export function removalBlockers({ usage }: Pick<SeasonAssignment, "usage">) {
+  if (!usage) return [];
+  const { hasOrders, orderCount, plannedDays } = usage;
   return [
-    ...(assignment.usage?.hasOrders ? ["orders"] : []),
-    ...(assignment.usage?.hasCapacity ? ["planned capacity"] : []),
+    ...(hasOrders ? [orderCount === null ? "orders" : `${orderCount} ${orderCount === 1 ? "order" : "orders"}`] : []),
+    ...(plannedDays > 0 ? [`${plannedDays} ${plannedDays === 1 ? "day" : "days"} with planned or reserved litres`] : []),
   ];
 }
 
