@@ -41,13 +41,13 @@ A season is a shop-wide named period. An assignment is one berry's harvest windo
 |---|---|
 | R1 | Parent dates contain each independent inclusive harvest window. Extend the parent first, or move both in one save (#710). |
 | R2 | Parent and child each support Upcoming, Active, Paused and Completed. Archive separately. Pause never overwrites child status. |
-| R3 | Both levels must be active for sales. Allow advance ordering against a valid future fulfillment date. |
+| R3 | Both levels must be active for regular sales. Allow advance ordering against a valid future fulfillment date. |
 | R4 | One assignment per product per season. Seasons may overlap. The same product's windows may not share a day. Use daily closures for interruptions. |
 | R5 | Sum individual targets. Measure progress by fulfilled volume. Display ordered and reserved separately. |
 | R6 | Block completion and archive with unfinished orders. Allow immediate pause and existing fulfillment. Permanently delete only unused records. |
 | R7 | Include reconciled historical fulfillment in performance without changing capacity history. |
 | R8 | Packages and prices remain product-wide. Preserve existing order snapshots. |
-| R9 | No new orders during a parent or harvest pause. No transfers between seasons. |
+| R9 | No new orders during a parent or harvest pause. No transfers between seasons or harvest assignments. |
 
 ## 4. Interfaces and data contracts
 
@@ -57,39 +57,12 @@ Product routes resolve the exact assignment and parent. Shared routes own parent
 
 Timeline response shape: `timelineBySeason: Array<{ sharedSeasonId: string | null, nameFi, nameEn, startDate, endDate, archivedAt, orderCount, fulfilledMl, orders }>`. Sort by start date descending then stable ID, unassigned last. Sort orders by fulfillment date then creation time and ID. Never synthesize membership from a year. Resolve explicit reviewed attribution first, otherwise use original assignment, otherwise unassigned. Use one shared projection for all consumers. Expose only fields allowed by existing customer permissions.
 
-### Database and migration
+### Architecture and API references
 
-```mermaid
-erDiagram
-  seasons o|--o{ harvest_seasons : groups
-  products ||--o{ harvest_seasons : participates
-  harvest_seasons o|--o{ availability : plans
-  harvest_seasons o|--o{ orders : reserves
-  harvest_seasons o|--o{ orders : attributes
-```
-
-| Storage | Meaning and constraints |
-|---|---|
-| seasons | Shop, ID, FI/EN names, inclusive dates, status, notes, version, archive and timestamps. |
-| harvest_seasons | Existing ID, product, nullable shared_season_id, harvest dates, status, target in ml, notes, version and archive. Unique shop/season/product membership. Migration 0052 guards shop ownership. |
-| availability | Keep season_id as the assignment. One row per shop/product/assignment/day and a separate unique legacy day. |
-| orders | Keep season_id as the original reservation. reporting_assignment_id optionally changes credit. Preserve package, price in cents and volume in ml. |
-
-Example upgrade: map blueberry H1 and raspberry H2 to S1 after review. Existing H1 capacity and orders keep H1. A legacy delivery can gain reporting link H2 while its reservation stays null. Never infer membership from labels alone.
-
-### API contracts
-
-All paths below are relative to /api/admin/seasons. Use executeAdminRoute, shop-scoped actions and correlation IDs. Catalog reads require catalog.product.read and writes require catalog.product.write. Guard order metrics separately.
-
-| Resource | Contract |
-|---|---|
-| / | GET list. POST create or clone with sourceSeasonId. Clone configuration into Upcoming without reservations. |
-| /{id} | GET details. PATCH update, status or archive with expectedVersion. An update may move harvests by assignmentId, dates and expectedVersion atomically. DELETE unused season with expectedVersion. |
-| /{id}/products | GET assignments. POST productId, dates and optional status, targetVolumeMl and notes. |
-| /{id}/products/{productId} | PATCH update or archive. DELETE unused membership. Version alone can match a replacement. Require original identity too under #761. |
-| /reconciliation/preview and /reconciliation/apply | GET suggestions, POST reviewed choices and reason with orders.season_link. Recheck order and assignment versions. Retry without duplicate effects. |
-
-Use 403 before lookup, 404 for mismatched ownership, 422 for malformed commands and 409 for conflicts. Maintain product-route adapters and distinct sharedSeasonId filters.
+- [Shared season storage and ER diagram](../architecture/system.md#shared-season-storage)
+- [API contracts, clone payload and permission matrix](../product/availability.md#shared-season-api)
+- [Order edits](../product/orders.md#edits-and-locking) and [ADR-0021](../decisions/0021-shared-season-ordering-policy.md)
+- [Cutover and rollback](../engineering/operations.md#season-cutover)
 
 ### Operator decisions and workflows
 
@@ -276,7 +249,7 @@ Extend product-catalog, order-intake and order-api tests. Book both windows and 
 
 Depends on #479, #481.
 
-Add permission-aware navigation and /admin/seasons list, detail, create, clone and edit. Multi-select products, set windows, targets and states. Link to filtered availability and orders. Show configured and effective status separately.
+Add permission-aware navigation and /admin/seasons list, detail, create, clone and edit. Multi-select products, set windows, targets and states. Test partial success by assigning two products with one conflict. Retry only the failed product. Link to filtered availability and orders. Show configured and effective status separately.
 
 **Acceptance criteria**
 
@@ -304,7 +277,7 @@ Test a berry with July and September windows, August gap, pending season, paused
 
 Depends on #480, #481.
 
-Add /api/admin/seasons/reconciliation/preview and /apply with a restricted admin review screen. Resolve reporting assignment from reviewed historical link or original assignment. Match by shop, product and fulfillment date. Preserve historicalEntry and original nulls.
+Use GET /api/admin/seasons/reconciliation/preview and POST /api/admin/seasons/reconciliation/apply with a restricted admin review screen. Resolve reporting assignment from reviewed historical link or original assignment. Match by shop, product and fulfillment date. Preserve historicalEntry and original nulls.
 
 **Acceptance criteria**
 
