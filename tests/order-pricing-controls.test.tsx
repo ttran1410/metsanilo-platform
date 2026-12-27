@@ -63,6 +63,27 @@ describe("item price controls follow orders.pricing (#603)", () => {
   });
 });
 
+describe("order edit keeps what was sold (#713, #720)", () => {
+  it("offers the order's own inactive package and needs no price reason until the item or price changes", async () => {
+    const resized = [{ product: { ...products[0].product, active: false }, packages: [{ ...products[0].packages[0], volumeMl: 3000, active: false }, { ...products[0].packages[0], id: "package-2", active: false }] }];
+    await act(async () => root.render(createElement(OrderEditForm, { initial: order as never, products: resized as never, canChangeItemPrice: true, shopToday: "2026-12-23" })));
+    const [product, variant] = [...container.querySelectorAll("select")];
+    expect([product.value, variant.value]).toEqual(["product-1", "package-1"]);
+    expect([...variant.options].map((option) => option.value)).toEqual(["package-1"]);
+    expect(container.textContent).toContain("No volume capacity change required");
+    const reason = container.querySelector<HTMLInputElement>('input[placeholder^="Discount"]')!;
+    expect(reason.required).toBe(false);
+
+    const quantity = [...container.querySelectorAll<HTMLInputElement>('input[type="number"]')].find((input) => input.closest("label")?.textContent?.includes("Quantity"))!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(quantity, "2");
+      quantity.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    expect(reason.required).toBe(true);
+    expect(container.textContent).not.toContain("No volume capacity change required");
+  });
+});
+
 describe("order edit dates (#688)", () => {
   const orderPatches = () => vi.mocked(globalThis.fetch).mock.calls.filter(([, init]) => init?.method === "PATCH");
   async function submit() {

@@ -4,6 +4,9 @@ import { harvestSeasons, seasons } from "@/db/schema";
 import { DomainError } from "./errors";
 
 type AvailabilityDatabase = Database | Parameters<Parameters<Database["transaction"]>[0]>[0];
+/** Stored as the sold-out reason of a day closed for the shared-seasons cutover, unless staff had given their own. */
+export const CUTOVER_CLOSE_REASON = "Season cutover";
+
 type SeasonWindow = { id: string; productId: string; startDate: string; endDate: string };
 
 export function resolveSeasonForAvailabilityFromRows<T extends SeasonWindow>(

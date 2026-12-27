@@ -19,7 +19,7 @@ These questions are unanswered and block or shape future work. Each one lists wh
 
 ## Settled policy awaiting implementation
 
-[ADR-0021](../decisions/0021-shared-season-ordering-policy.md) resolves the policy. [#757](https://github.com/ttran1410/metsanilo-platform/issues/757) covers pause bypasses and [#760](https://github.com/ttran1410/metsanilo-platform/issues/760) covers reservation transfers. Remove this tracking note once both rollout modes enforce the decisions.
+[ADR-0021](../decisions/0021-shared-season-ordering-policy.md) resolves the policy. [#757](https://github.com/ttran1410/metsanilo-platform/issues/757) covers pause bypasses. Order edits already keep their harvest in both modes (#760). Remove this tracking note once a pause blocks every new order.
 
 ## Product and engineering
 

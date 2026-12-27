@@ -4,7 +4,7 @@ import type { Database } from "@/db/client";
 import { auditEntries, availability, harvestSeasons, orders, products, seasons, shops } from "@/db/schema";
 import { env } from "@/lib/env";
 import { todayInTimezone } from "@/lib/format";
-import { effectiveAssignmentStatus } from "./availability-resolver";
+import { CUTOVER_CLOSE_REASON, effectiveAssignmentStatus } from "./availability-resolver";
 import { DomainError } from "./errors";
 import { CAPACITY_RELEASING_STATUSES } from "./order-transitions";
 import { getMappingInvariants } from "./season-mapping";
@@ -200,7 +200,7 @@ export async function closeLegacyDays(database: Database, actor: string) {
       await tx.update(availability).set({
         acceptsOrders: false,
         manualSoldOut: true,
-        manualSoldOutReason: sql`COALESCE(${availability.manualSoldOutReason}, 'Season cutover')`,
+        manualSoldOutReason: sql`COALESCE(${availability.manualSoldOutReason}, ${CUTOVER_CLOSE_REASON})`,
         closedByProductWindow: false,
         version: sql`${availability.version} + 1`,
         updatedAt: now,

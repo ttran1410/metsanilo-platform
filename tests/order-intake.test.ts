@@ -9,7 +9,7 @@ import { eq, inArray, sql } from "drizzle-orm";
 import { createDatabaseConnection, type Database } from "@/db/client";
 import { auditEntries, availability, customerIdentityKeys, customers, harvestSeasons, notifications, orderCustomerIdentityReviews, orderPayments, orders, outboxJobs, packages, products, seasons, shops } from "@/db/schema";
 import { createExternalOrder, createHistoricalOrder } from "@/domain/operations";
-import { getOrderMoveScope, previewManagerOrderUpdate, submitOrder, transitionOrder, updateManagerOrder } from "@/domain/orders";
+import { getOrderMoveScope, submitOrder, transitionOrder, updateManagerOrder } from "@/domain/orders";
 import { getPublicCatalog } from "@/domain/availability";
 import { intakeOrderCore } from "@/domain/order-intake";
 import { resetEnvForTests } from "@/lib/env";
@@ -1076,9 +1076,6 @@ describe("new sales after the shared-seasons cutover (#481)", () => {
       await move(publicReference, { fulfillmentDate: "2099-08-15" });
       expect([await reservedOn("aug-13"), await reservedOn("aug-15")]).toEqual([0, 5000]);
 
-      const crossing = await order(publicReference);
-      const preview = await previewManagerOrderUpdate(database, { orderId: crossing.id, expectedVersion: crossing.version, fulfillmentDate: "2099-10-12" });
-      expect(preview.capacity).toMatchObject({ canReserve: false, moveBlocked: { code: "SEASON_MISMATCH", reason: "DIFFERENT_ASSIGNMENT" } });
       await expect(move(publicReference, { fulfillmentDate: "2099-10-12" })).rejects.toMatchObject({ code: "SEASON_MISMATCH", detail: { reason: "DIFFERENT_ASSIGNMENT" } });
       await expect(move(publicReference, { fulfillmentDate: "2099-08-25" })).rejects.toMatchObject({ code: "DATE_CLOSED", detail: { reason: "NO_ASSIGNMENT" } });
       // Another berry is always another window.
