@@ -300,7 +300,7 @@ export function SeasonDetailView({ seasonId, canManage, canPlanCapacity, moduleA
     </AdminConfirmDialog>
     <HarvestCloseDialogs action={harvestAction === "archive" || harvestAction === "remove" ? harvestAction : null} harvest={harvest} enforced={enforced} onCancel={close}
       archiveTitle={`Archive ${harvest ? productName(harvest) : ""} harvest?`}
-      remove={{ title: `Remove ${harvest ? productName(harvest) : ""} from this season?`, description: "This permanently deletes its harvest dates, target and notes here. The product itself stays in the catalog.", label: "Remove from season" }}
+      remove={{ title: `Remove ${harvest ? productName(harvest) : ""} from this season?`, description: "This permanently deletes its harvest dates, target, notes and unused days here. The product itself stays in the catalog.", label: "Remove from season" }}
       onConfirm={async (action) => {
         if (harvest) await (action === "archive"
           ? runCommand(() => sendSeasonCommand(memberPath(harvest), "PATCH", { action: "archive", assignmentId: harvest.id, expectedVersion: harvest.version }), () => succeed(`${productName(harvest)} harvest archived.`))

@@ -127,8 +127,8 @@ describe("Multi-Harvest Seasons Domain Logic", () => {
       productId: testProductId,
       nameFi: "Syksy 2026",
       nameEn: "Autumn 2026",
-      startDate: "2026-09-01",
-      endDate: "2026-09-30",
+      startDate: "2099-09-01",
+      endDate: "2099-09-30",
     });
 
     const updated = await updateHarvestSeason(db(), season.id, testProductId, { nameEn: "Autumn 2026 Extended" });
@@ -139,7 +139,7 @@ describe("Multi-Harvest Seasons Domain Logic", () => {
       shopId: env().SHOP_ID,
       productId: testProductId,
       seasonId: season.id,
-      businessDate: "2026-09-10",
+      businessDate: "2099-09-10",
       capacityMl: 10000,
       reservedMl: 0,
       updatedAt: new Date().toISOString(),

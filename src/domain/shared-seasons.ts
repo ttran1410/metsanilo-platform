@@ -8,8 +8,9 @@ import { effectiveAssignmentStatus } from "./availability-resolver";
 import { DomainError } from "./errors";
 import { loadHarvestSales } from "./harvest-sale-state";
 import { CLOSED_ORDER_STATUSES } from "./order-transitions";
+import { shopToday } from "./product-sales";
 import { loadHarvestCapacity, loadHarvestOrders } from "./season-reporting";
-import { addDaysToDateStr, assertValidWindow, changedFields, changeHarvestSeason, createHarvestSeason, dayHoldsLitres, findUnfinishedOrder, harvestLabel, insertHarvestSeason, newPauseReason, type SeasonStatus, type SeasonTransaction } from "./seasons";
+import { addDaysToDateStr, assertValidWindow, changedFields, changeHarvestSeason, createHarvestSeason, dayBlocksRemoval, findUnfinishedOrder, harvestLabel, insertHarvestSeason, newPauseReason, type SeasonStatus, type SeasonTransaction } from "./seasons";
 
 export type SharedSeasonInput = {
   nameFi: string;
@@ -308,11 +309,12 @@ export async function listSharedSeasons(database: Database, options: { includeOr
   });
 }
 
-/** What stands in the way of completing, archiving (unfinished orders) or deleting (any order or capacity) each window. */
+/** What stands in the way of completing, archiving (unfinished orders) or deleting (any order, or a day that blocks removal) each window. */
 async function loadAssignmentUsage(database: Database, assignmentIds: string[]) {
   if (!assignmentIds.length) return { unfinished: new Set<string | null>(), sold: new Map<string | null, number>(), credited: new Map<string | null, number>(), planned: new Map<string | null, number>() };
   const { SHOP_ID } = env();
   const isUnfinished = notInArray(orders.status, [...CLOSED_ORDER_STATUSES]);
+  const today = await shopToday(database, SHOP_ID);
   const [unfinished, unfinishedReported, sold, credited, planned] = await Promise.all([
     database.selectDistinct({ id: orders.seasonId }).from(orders)
       .where(and(eq(orders.shopId, SHOP_ID), inArray(orders.seasonId, assignmentIds), isUnfinished)),
@@ -324,7 +326,7 @@ async function loadAssignmentUsage(database: Database, assignmentIds: string[]) 
     database.select({ id: orders.reportingAssignmentId, rows: count() }).from(orders)
       .where(and(eq(orders.shopId, SHOP_ID), inArray(orders.reportingAssignmentId, assignmentIds), sql`${orders.seasonId} is not ${orders.reportingAssignmentId}`)).groupBy(orders.reportingAssignmentId),
     database.select({ id: availability.seasonId, rows: count() }).from(availability)
-      .where(and(eq(availability.shopId, SHOP_ID), inArray(availability.seasonId, assignmentIds), dayHoldsLitres)).groupBy(availability.seasonId),
+      .where(and(eq(availability.shopId, SHOP_ID), inArray(availability.seasonId, assignmentIds), dayBlocksRemoval(today))).groupBy(availability.seasonId),
   ]);
   return {
     unfinished: new Set([...unfinished, ...unfinishedReported].map((row) => row.id)),
