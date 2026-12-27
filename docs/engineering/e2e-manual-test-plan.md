@@ -276,6 +276,7 @@ Run with `SHARED_SEASONS_ENFORCED` off and on. The [selling table](../testing/fu
 | AV-08 | Plan | Manager | Preview a weekly plan; apply | Rows created/updated; audit `availability.planned` |
 | AV-09 | Atomic batch | Manager | Apply a two-product batch with one stale row | 409; nothing changed |
 | AV-10 | Views | Staff | Week, month and table views | Same data in each view |
+| AV-11 | Plan from the harvest | Manager | Season page → **Plan capacity** for a product → **Plan capacity**; set the end five days past the harvest; preview; **Plan only the harvest dates** | Rest of the harvest suggested; five days blocked as one range; the shorter plan needs a new preview |
 
 ## 13. Review moderation (RM)
 

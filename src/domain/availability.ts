@@ -747,9 +747,10 @@ export async function previewAvailabilityPlan(
     productName: product.nameFi,
     assignments: [...assignments.values()],
     entries,
+    // A blocked date is neither new nor overwritten: nothing can be saved on it (#822).
     summary: {
-      creates: entries.filter((entry) => entry.operation === "CREATE").length,
-      overwrites: entries.filter((entry) => entry.operation === "OVERWRITE").length,
+      creates: entries.filter((entry) => entry.canApply && entry.operation === "CREATE").length,
+      overwrites: entries.filter((entry) => entry.canApply && entry.operation === "OVERWRITE").length,
       blocked: entries.filter((entry) => !entry.canApply).length,
     },
   };

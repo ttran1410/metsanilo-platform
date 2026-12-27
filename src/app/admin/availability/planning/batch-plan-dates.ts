@@ -55,3 +55,23 @@ export function buildBatchPlanDates(input: {
   }
   return { dates, exceedsLimit: false };
 }
+
+type PlanRange = { startDate: string; endDate: string };
+
+/** What is left of a harvest to plan, from today on (#822); null once it has ended. */
+export function remainingHarvest(harvest: PlanRange, today: string): PlanRange | null {
+  const startDate = harvest.startDate < today ? today : harvest.startDate;
+  return startDate <= harvest.endDate ? { startDate, endDate: harvest.endDate } : null;
+}
+
+/** Planned dates in a row that share a block, as ranges. `entries` are in date order, so days a preset skips do not split a range. */
+export function groupBlockedDates<Block extends string>(entries: { date: string; block?: Block | null }[]): (PlanRange & { block: Block })[] {
+  const ranges: (PlanRange & { block: Block })[] = [];
+  let previous: Block | null = null;
+  for (const { date, block = null } of entries) {
+    if (block && block === previous) ranges[ranges.length - 1].endDate = date;
+    else if (block) ranges.push({ startDate: date, endDate: date, block });
+    previous = block;
+  }
+  return ranges;
+}
