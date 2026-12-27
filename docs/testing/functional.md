@@ -115,7 +115,7 @@ Run every case with `SHARED_SEASONS_ENFORCED` off and on. Restart the app to cha
 | Default status | Add without a status | `UPCOMING` | SE-05 |
 | Pause | Harvest, season, both | New orders refused; open orders continue | SE-06 |
 | Complete or archive | With an unfinished order | `409 SEASON_HAS_UNFINISHED_ORDERS` | SE-07 |
-| Delete | With a day, order or link | `409 SEASON_IN_USE` | PR-10, SE-08 |
+| Delete a harvest | With planned or reserved litres, an order or a link; with only 0 L days | `409 SEASON_IN_USE`; deleted with its days | PR-10, SE-08 |
 | Archive a season | Before it is completed | `409 SEASON_NOT_COMPLETED` | SE-09 |
 | Duplicate | Season with orders and capacity | New dates; no orders, no capacity | PR-12 |
 
