@@ -124,7 +124,7 @@ Run every case with `SHARED_SEASONS_ENFORCED` off and on. Restart the app to cha
 | Complete or archive | With an unfinished order | `409 SEASON_HAS_UNFINISHED_ORDERS` | SE-07 |
 | Delete a harvest | With planned or reserved litres, an order or a link; with only 0 L days | `409 SEASON_IN_USE`; deleted with its days | PR-10, SE-08 |
 | Archive a season | Before it is completed | `409 SEASON_NOT_COMPLETED` | SE-09 |
-| Duplicate | Season with orders and capacity; a full-year season into and out of a leap year; a harvest on 29 February | New dates, on the same calendar days when the season moves by whole years; no orders, no capacity | PR-12 |
+| Duplicate | Season with orders and capacity; with products and targets, products only, and neither; an archived product; a full-year season into and out of a leap year; a harvest on 29 February | New dates, on the same calendar days when the season moves by whole years; only what was chosen, never an archived product, orders or capacity; `422` for targets without products from the API | PR-12 |
 
 Does a planned day sell?
 

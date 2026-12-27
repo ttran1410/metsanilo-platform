@@ -108,7 +108,7 @@ export type SeasonHarvestMove = Days & { assignmentId: string; expectedVersion: 
  * Names, dates and notes of a shared season; used to create, duplicate and edit one. When editing, `harvests` that the
  * new dates leave out get their own dates here, because neither can be saved without the other (#710).
  */
-export function SeasonFormDialog({ initial, submitLabel, harvests = [], harvestNote, onSave, ...dialog }: FormDialogProps & { initial: SeasonFormValues; submitLabel: string; harvests?: SeasonAssignment[]; harvestNote?: string; onSave: (values: Omit<SeasonFormValues, "notes"> & { notes: string | null }, moves: SeasonHarvestMove[]) => Promise<void> }) {
+export function SeasonFormDialog({ initial, submitLabel, harvests = [], harvestNote, onSave, children, ...dialog }: FormDialogProps & { initial: SeasonFormValues; submitLabel: string; children?: ReactNode; harvests?: SeasonAssignment[]; harvestNote?: string; onSave: (values: Omit<SeasonFormValues, "notes"> & { notes: string | null }, moves: SeasonHarvestMove[]) => Promise<void> }) {
   const [values, setValues] = useState(initial);
   // Only dates staff typed; the others keep following the season dates.
   const [typed, setTyped] = useState<Record<string, Partial<Days>>>({});
@@ -129,7 +129,25 @@ export function SeasonFormDialog({ initial, submitLabel, harvests = [], harvestN
       </fieldset>)}
     </section>}
     <Field label="Staff notes" name="notes" error={errors?.notes}>{(props) => <textarea {...props} rows={2} maxLength={2000} value={values.notes} onChange={set("notes")} />}</Field>
+    {children}
   </FormDialog>;
+}
+
+type DuplicateSeasonValues = Parameters<Parameters<typeof SeasonFormDialog>[0]["onSave"]>[0] & { copyProducts: boolean; copyTargets: boolean };
+
+/** Duplicating a season: its new names and dates, and what to copy (#788). */
+export function DuplicateSeasonDialog({ onSave, ...dialog }: Pick<FormDialogProps, "onClose"> & { initial: SeasonFormValues; onSave: (values: DuplicateSeasonValues) => Promise<void> }) {
+  const [copyProducts, setCopyProducts] = useState(true);
+  const [targets, setTargets] = useState(true);
+  const copyTargets = copyProducts && targets;
+  return <SeasonFormDialog {...dialog} title="Duplicate season" description="Creates an upcoming season from this one. Orders and capacity are not copied, and current sales do not change." submitLabel="Duplicate season" onSave={(values) => onSave({ ...values, copyProducts, copyTargets })}>
+    <fieldset className="grid gap-3">
+      <legend className="mb-2 font-bold">What to copy</legend>
+      <label className="field-checkbox"><input type="checkbox" checked={copyProducts} onChange={(event) => setCopyProducts(event.target.checked)} />Copy products</label>
+      <label className="field-checkbox"><input type="checkbox" checked={copyTargets} disabled={!copyProducts} onChange={(event) => setTargets(event.target.checked)} />Copy their targets</label>
+      <p className="muted text-sm">{copyProducts ? "Products that are not archived start as upcoming, with their notes and with harvest dates moved along with the season." : "The new season starts without products."}</p>
+    </fieldset>
+  </SeasonFormDialog>;
 }
 
 const PAUSE_REASON_LENGTH = { minLength: 2, maxLength: 500 };

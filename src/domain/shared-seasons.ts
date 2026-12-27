@@ -446,22 +446,25 @@ function daysBetween(from: string, to: string) {
 
 /**
  * Copies a season's configuration into a new UPCOMING season: names, notes, and each unarchived product's
- * window (moved with the season start), target and notes. Windows start UPCOMING.
+ * window (moved with the season start), target and notes. Windows start UPCOMING. `copyProducts: false` leaves the new
+ * season empty, and `copyTargets: false` leaves out the targets (#788).
  * Orders, capacity and fulfillment are never copied, and the products' current sale dates do not move (#692). Everything commits together or not at all.
  */
 export async function cloneSharedSeason(
   database: Database,
   sourceSeasonId: string,
-  input: { nameFi: string; nameEn: string; startDate: string; endDate: string; notes?: string | null },
+  input: { nameFi: string; nameEn: string; startDate: string; endDate: string; notes?: string | null; copyProducts?: boolean; copyTargets?: boolean },
   actor: string,
 ) {
   assertValidWindow(input.startDate, input.endDate);
   const { SHOP_ID } = env();
+  const copyProducts = input.copyProducts ?? true;
+  const copyTargets = copyProducts && (input.copyTargets ?? true);
   return database.transaction(async (tx) => {
     const source = await tx.query.seasons.findFirst({ where: and(eq(seasons.id, sourceSeasonId), eq(seasons.shopId, SHOP_ID)) });
     if (!source) throw new DomainError("NOT_FOUND", "Season not found", 404);
-    const members = await tx.select().from(harvestSeasons)
-      .where(and(eq(harvestSeasons.shopId, SHOP_ID), eq(harvestSeasons.sharedSeasonId, sourceSeasonId), isNull(harvestSeasons.archivedAt)));
+    const members = copyProducts ? await tx.select().from(harvestSeasons)
+      .where(and(eq(harvestSeasons.shopId, SHOP_ID), eq(harvestSeasons.sharedSeasonId, sourceSeasonId), isNull(harvestSeasons.archivedAt))) : [];
 
     const now = new Date().toISOString();
     const season = {
@@ -494,11 +497,11 @@ export async function cloneSharedSeason(
         startDate: move(member.startDate),
         endDate: move(member.endDate),
         status: "UPCOMING",
-        targetVolumeMl: member.targetVolumeMl,
+        targetVolumeMl: copyTargets ? member.targetVolumeMl : null,
         notes: member.notes,
       }, actor, { keepSaleDates: true }));
     }
-    await audit(tx, actor, "season.cloned", season.id, { sourceSeasonId, assignmentCount: assignments.length }, now);
+    await audit(tx, actor, "season.cloned", season.id, { sourceSeasonId, copyProducts, copyTargets, assignmentCount: assignments.length }, now);
     return { season: toSharedSeason(season), assignments: assignments.map(toHarvestAssignment) };
   });
 }
