@@ -388,6 +388,23 @@ describe("season command integrity", () => {
     expect(added.map(({ to, reason }) => [to, reason])).toEqual([["PAUSED", "xy"], ["PAUSED", "x".repeat(500)], ["ACTIVE", undefined], ["PAUSED", "Frost"]]);
   });
 
+  it("starts products with their season only for staff who may change it, from a well-formed request (#821)", async () => {
+    const { body: { data: summer } } = await json(await createSeason(call(adminCookie, base, "POST", { nameFi: "Kesä", nameEn: "Summer", startDate: "2027-06-01", endDate: "2027-08-31" })));
+    const { body: { data: blue } } = await assign(summer.id, "blueberry");
+    const start = { assignmentId: blue.id, expectedVersion: 1 };
+    const send = async (cookie: string, body: object) => json(await commandSeason(call(cookie, `${base}/${summer.id}`, "PATCH", { action: "status", status: "ACTIVE", expectedVersion: 1, harvests: [start], ...body }), params({ id: summer.id })));
+
+    expect((await send("", {})).status).toBe(401);
+    expect((await send(viewerCookie, {})).status).toBe(403);
+    for (const body of [{ harvests: [start, start] }, { harvests: [{ assignmentId: blue.id }] }, { harvests: [{ ...start, status: "COMPLETED" }] }, { status: "PAUSED", reason: "Heavy rain" }]) {
+      expect(await send(adminCookie, body)).toMatchObject({ status: 422, body: { code: "VALIDATION_ERROR" } });
+    }
+    const detail = async () => (await json(await getSeason(call(adminCookie, `${base}/${summer.id}`), params({ id: summer.id })))).body.data;
+    expect(await detail()).toMatchObject({ season: { status: "UPCOMING", version: 1 }, assignments: [{ status: "UPCOMING", version: 1 }] });
+    expect(await send(adminCookie, {})).toMatchObject({ status: 200, body: { data: { status: "ACTIVE", version: 2 } } });
+    expect(await detail()).toMatchObject({ season: { status: "ACTIVE" }, assignments: [{ status: "ACTIVE", version: 2 }] });
+  });
+
   it("refuses a combined move that names a harvest twice or carries unknown fields, before any write (#763)", async () => {
     const { body: { data: summer } } = await createSummer();
     const { body: { data: blue } } = await assign(summer.id, "blueberry");

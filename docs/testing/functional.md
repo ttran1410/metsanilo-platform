@@ -115,6 +115,7 @@ Run every case with `SHARED_SEASONS_ENFORCED` off and on. Restart the app to cha
 | Default status | Add without a status | `UPCOMING` | SE-05 |
 | Pause | Harvest, season, both | New orders refused; open orders continue | SE-06 |
 | Pause reason | None, 1, 2, 500 and 501 characters | `422 VALIDATION_ERROR` on `reason` below 2 or above 500; otherwise saved and shown until resumed | SE-06 |
+| Start a season with products | All, some and none ticked; one paused; one changed by someone else meanwhile | Season and ticked products active together; a stale one gives `409 STALE_VERSION` and nothing changes | SE-14 |
 | Sale state | Set up a season step by step; then a full day, a pause, an inactive product, no active package, a closed shop | One state per product, every missing step listed; "On sale" only when the shop offers a day | SE-13 |
 | Complete or archive | With an unfinished order | `409 SEASON_HAS_UNFINISHED_ORDERS` | SE-07 |
 | Delete a harvest | With planned or reserved litres, an order or a link; with only 0 L days | `409 SEASON_IN_USE`; deleted with its days | PR-10, SE-08 |

@@ -217,6 +217,31 @@ describe("season status, archive and delete", () => {
     expect((await reloadAssignment(paused.id)).status).toBe("PAUSED");
   });
 
+  it("starts the chosen products with the season in one transaction, each with its audit entry (#821)", async () => {
+    const summer = await season("Summer", "2027-06-01", "2027-08-31", "UPCOMING");
+    const add = (productId: string, status: "UPCOMING" | "PAUSED") => assignProductToSeason(database, summer.id, { productId, startDate: "2027-07-01", endDate: "2027-07-31", status }, ACTOR);
+    const blue = await add("blueberry", "UPCOMING");
+    const rasp = await add("raspberry", "PAUSED");
+    const start = (harvests: { assignmentId: string; expectedVersion: number }[], expectedVersion = 1) => setSharedSeasonStatus(database, summer.id, { status: "ACTIVE", expectedVersion, harvests }, "staff-7");
+    const before = await database.select().from(auditEntries);
+    const statuses = async () => [(await reload(summer.id)).status, (await reloadAssignment(blue.id)).status, (await reloadAssignment(rasp.id)).status];
+
+    // The first harvest is valid and already written when the second one is refused.
+    await expect(start([{ assignmentId: blue.id, expectedVersion: 1 }, { assignmentId: rasp.id, expectedVersion: 9 }])).rejects.toMatchObject({ code: "STALE_VERSION", detail: { assignmentId: rasp.id, productId: "raspberry" } });
+    await expect(start([{ assignmentId: blue.id, expectedVersion: 1 }, { assignmentId: "elsewhere", expectedVersion: 1 }])).rejects.toMatchObject({ code: "NOT_FOUND" });
+    expect(await statuses()).toEqual(["UPCOMING", "UPCOMING", "PAUSED"]);
+    expect(await database.select().from(auditEntries)).toEqual(before);
+
+    await start([{ assignmentId: blue.id, expectedVersion: 1 }]);
+    expect(await statuses()).toEqual(["ACTIVE", "ACTIVE", "PAUSED"]);
+    const added = (await database.select().from(auditEntries)).slice(before.length);
+    expect(added.map((entry) => [entry.action, entry.entityId, entry.actor, JSON.parse(entry.detailsJson).from, JSON.parse(entry.detailsJson).to])).toEqual([
+      ["season.status_changed", summer.id, "staff-7", "UPCOMING", "ACTIVE"], ["harvest_season.updated", blue.id, "staff-7", "UPCOMING", "ACTIVE"],
+    ]);
+    // The same request again is out of date.
+    await expect(start([{ assignmentId: blue.id, expectedVersion: 1 }])).rejects.toMatchObject({ code: "STALE_VERSION" });
+  });
+
   it("blocks completing and archiving while any product has unfinished orders", async () => {
     const summer = await season("Summer", "2027-06-01", "2027-08-31");
     const window = await assign(summer.id, "blueberry", "2027-07-01", "2027-07-31");

@@ -84,19 +84,22 @@ export async function insertSharedSeason(tx: SeasonTransaction, input: SharedSea
 /** New dates for one product's harvest, saved together with its season's (#710). */
 export type HarvestMove = { assignmentId: string; startDate: string; endDate: string; expectedVersion: number };
 
-/** Moves harvests inside the season's transaction. A refusal names the product, and its field errors belong to that harvest. */
-async function moveHarvests(tx: SeasonTransaction, seasonId: string, harvests: HarvestMove[], actor: string) {
+/** One product's harvest to activate together with its season (#821). */
+export type HarvestStart = { assignmentId: string; expectedVersion: number };
+
+/** Changes harvests inside the season's transaction. A refusal names the product, and its field errors belong to that harvest. */
+async function changeHarvests(tx: SeasonTransaction, seasonId: string, harvests: (HarvestStart & { startDate?: string; endDate?: string; status?: SeasonStatus })[], actor: string) {
   if (!harvests.length) return;
-  // Otherwise the second move would edit and audit the harvest again (#763).
-  if (new Set(harvests.map((move) => move.assignmentId)).size !== harvests.length) throw new DomainError("VALIDATION_ERROR", "Each harvest can be moved only once", 422, { harvests: "Each harvest can be moved only once" });
+  // Otherwise the second change would edit and audit the harvest again (#763).
+  if (new Set(harvests.map((harvest) => harvest.assignmentId)).size !== harvests.length) throw new DomainError("VALIDATION_ERROR", "Each harvest can be listed only once", 422, { harvests: "Each harvest can be listed only once" });
   const members = await tx.select({ id: harvestSeasons.id, productId: harvestSeasons.productId }).from(harvestSeasons)
     .where(and(eq(harvestSeasons.shopId, env().SHOP_ID), eq(harvestSeasons.sharedSeasonId, seasonId)));
   const productOf = new Map(members.map((row) => [row.id, row.productId]));
-  for (const { assignmentId, startDate, endDate, expectedVersion } of harvests) {
+  for (const { assignmentId, ...change } of harvests) {
     const productId = productOf.get(assignmentId);
     if (!productId) throw new DomainError("NOT_FOUND", "This product has no harvest dates in this season", 404);
     try {
-      await changeHarvestSeason(tx, assignmentId, productId, { startDate, endDate, expectedVersion }, actor);
+      await changeHarvestSeason(tx, assignmentId, productId, change, actor);
     } catch (error) {
       if (!(error instanceof DomainError)) throw error;
       const fieldErrors = error.fieldErrors && Object.fromEntries(Object.entries(error.fieldErrors).map(([field, message]) => [`harvests.${assignmentId}.${field}`, message]));
@@ -150,28 +153,31 @@ export async function updateSharedSeason(
     // Archived harvests first: they rule these dates out, so staff must not cancel an order for a move that cannot happen.
     await assertHarvestsInside(tx, seasonId, values, "archived");
     // After the season, because each harvest is checked against the season's new dates.
-    await moveHarvests(tx, seasonId, input.harvests ?? [], actor);
+    await changeHarvests(tx, seasonId, input.harvests ?? [], actor);
     await assertHarvestsInside(tx, seasonId, values, "all");
     return updated;
   });
 }
 
 /**
- * Changes only the season's own status; product statuses are never touched, so resuming a paused season
- * keeps a separately paused product paused (R2). Pausing needs a reason (#779). Completing requires every product's orders to be finished (R6).
+ * Changes the season's own status. A product's status changes only when `harvests` names it, which activates it in the
+ * same transaction (#821), so resuming a paused season keeps a separately paused product paused (R2). Pausing needs a reason (#779). Completing requires every product's orders to be finished (R6).
  */
-export async function setSharedSeasonStatus(database: Database, seasonId: string, input: { status: SeasonStatus; expectedVersion: number; reason?: string }, actor: string) {
+export async function setSharedSeasonStatus(database: Database, seasonId: string, input: { status: SeasonStatus; expectedVersion: number; reason?: string; harvests?: HarvestStart[] }, actor: string) {
+  const starts = input.harvests ?? [];
+  if (starts.length && input.status !== "ACTIVE") throw new DomainError("VALIDATION_ERROR", "Products can only start when the season becomes active", 422, { harvests: "Only with status ACTIVE" });
   return database.transaction(async (tx) => {
     const season = await findSeasonForWrite(tx, seasonId, input.expectedVersion);
     if (season.archivedAt) throw new DomainError("SEASON_ARCHIVED", "Archived seasons cannot change status", 409);
-    if (season.status === input.status) return season;
+    if (season.status === input.status && !starts.length) return season;
     const reason = newPauseReason(season.status, input.status, input.reason);
     if (input.status === "COMPLETED" && await findUnfinishedOrder(tx, await memberIds(tx, seasonId))) {
       throw new DomainError("SEASON_HAS_UNFINISHED_ORDERS", "Finish or cancel this season's orders before completing it", 409);
     }
     const now = new Date().toISOString();
     const updated = await writeChange(tx, seasonId, season.version, { status: input.status, updatedAt: now });
-    await audit(tx, actor, "season.status_changed", seasonId, { from: season.status, to: input.status, reason }, now);
+    if (season.status !== input.status) await audit(tx, actor, "season.status_changed", seasonId, { from: season.status, to: input.status, reason }, now);
+    await changeHarvests(tx, seasonId, starts.map((harvest) => ({ ...harvest, status: "ACTIVE" })), actor);
     return updated;
   });
 }

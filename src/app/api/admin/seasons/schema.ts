@@ -12,6 +12,8 @@ export const expectedVersionSchema = z.number().int().positive();
 const pauseReasonSchema = z.string().optional();
 const assignmentIdSchema = z.string().min(1);
 
+const uniqueHarvests = (harvests: { assignmentId: string }[]) => new Set(harvests.map((harvest) => harvest.assignmentId)).size === harvests.length;
+
 export const createSharedSeasonSchema = z.object({
   action: z.literal("create").optional(),
   nameFi: nameSchema,
@@ -44,9 +46,16 @@ export const sharedSeasonCommandSchema = z.discriminatedUnion("action", [
     notes: notesSchema.optional(),
     /** Harvests that move with the season (#710), each at most once. */
     harvests: z.array(z.strictObject({ assignmentId: assignmentIdSchema, startDate: seasonDateSchema, endDate: seasonDateSchema, expectedVersion: expectedVersionSchema })).max(100)
-      .refine((moves) => new Set(moves.map((move) => move.assignmentId)).size === moves.length, "Each harvest can be moved only once").optional(),
+      .refine(uniqueHarvests, "Each harvest can be listed only once").optional(),
   }),
-  z.object({ action: z.literal("status"), expectedVersion: expectedVersionSchema, status: seasonStatusSchema, reason: pauseReasonSchema }),
+  z.object({
+    action: z.literal("status"),
+    expectedVersion: expectedVersionSchema,
+    status: seasonStatusSchema,
+    reason: pauseReasonSchema,
+    /** Harvests to activate with the season (#821), each at most once. */
+    harvests: z.array(z.strictObject({ assignmentId: assignmentIdSchema, expectedVersion: expectedVersionSchema })).max(100).refine(uniqueHarvests, "Each harvest can be listed only once").optional(),
+  }),
   z.object({ action: z.literal("archive"), expectedVersion: expectedVersionSchema }),
 ]);
 
