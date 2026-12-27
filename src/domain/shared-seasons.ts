@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { and, asc, count, desc, eq, gt, gte, inArray, isNotNull, isNull, lt, lte, ne, notInArray, or, sql } from "drizzle-orm";
 import type { Database } from "@/db/client";
 import { auditEntries, availability, harvestSeasons, orders, products, seasons } from "@/db/schema";
+import { addCalendarYears } from "@/lib/calendar-date";
 import { env } from "@/lib/env";
 import { effectiveAssignmentStatus } from "./availability-resolver";
 import { DomainError } from "./errors";
@@ -445,7 +446,7 @@ function daysBetween(from: string, to: string) {
 
 /**
  * Copies a season's configuration into a new UPCOMING season: names, notes, and each unarchived product's
- * window (shifted by the same number of days as the season start), target and notes. Windows start UPCOMING.
+ * window (moved with the season start), target and notes. Windows start UPCOMING.
  * Orders, capacity and fulfillment are never copied, and the products' current sale dates do not move (#692). Everything commits together or not at all.
  */
 export async function cloneSharedSeason(
@@ -479,7 +480,10 @@ export async function cloneSharedSeason(
     };
     await tx.insert(seasons).values(season);
 
-    const offset = daysBetween(source.startDate, input.startDate);
+    // A season on the same calendar day of another year keeps its harvests' calendar days too, across leap years (#736).
+    const years = Number(input.startDate.slice(0, 4)) - Number(source.startDate.slice(0, 4));
+    const days = daysBetween(source.startDate, input.startDate);
+    const move = (date: string) => addCalendarYears(source.startDate, years) === input.startDate ? addCalendarYears(date, years) : addDaysToDateStr(date, days);
     const assignments = [];
     for (const member of members) {
       assignments.push(await insertHarvestSeason(tx, {
@@ -487,8 +491,8 @@ export async function cloneSharedSeason(
         sharedSeasonId: season.id,
         nameFi: season.nameFi,
         nameEn: season.nameEn,
-        startDate: addDaysToDateStr(member.startDate, offset),
-        endDate: addDaysToDateStr(member.endDate, offset),
+        startDate: move(member.startDate),
+        endDate: move(member.endDate),
         status: "UPCOMING",
         targetVolumeMl: member.targetVolumeMl,
         notes: member.notes,

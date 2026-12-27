@@ -550,6 +550,22 @@ describe("season clone", () => {
     expect(await sale()).toEqual({ product: { from: "2027-07-01", through: "2027-07-20" }, day: { acceptsOrders: true, version: 1 } });
   });
 
+  it.each([
+    ["a full leap year", ["2028-01-01", "2028-12-31"], ["2028-01-01", "2028-12-31"], ["2029-01-01", "2029-12-31"], ["2029-01-01", "2029-12-31"]],
+    ["into a leap year", ["2027-01-01", "2027-12-31"], ["2027-07-15", "2027-07-31"], ["2028-01-01", "2028-12-31"], ["2028-07-15", "2028-07-31"]],
+    ["a harvest that ends on 29 February", ["2028-02-01", "2028-06-30"], ["2028-02-10", "2028-02-29"], ["2029-02-01", "2029-06-30"], ["2029-02-10", "2029-02-28"]],
+    ["a season that starts on 29 February", ["2028-02-29", "2028-06-30"], ["2028-02-29", "2028-05-15"], ["2029-02-28", "2029-06-30"], ["2029-02-28", "2029-05-15"]],
+    ["four years ahead", ["2028-02-01", "2028-06-30"], ["2028-02-29", "2028-05-15"], ["2032-02-01", "2032-06-30"], ["2032-02-29", "2032-05-15"]],
+    ["to another day, by the same number of days", ["2027-01-01", "2027-12-31"], ["2027-07-15", "2027-07-31"], ["2028-01-02", "2028-12-31"], ["2028-07-15", "2028-07-31"]],
+  ])("keeps calendar dates when the season moves by whole years: %s (#736)", async (_label, season, harvest, target, expected) => {
+    const names = { nameFi: "Vuosi", nameEn: "Year" };
+    const { body: { data: source } } = await json(await createSeason(call(adminCookie, base, "POST", { ...names, startDate: season[0], endDate: season[1] })));
+    await assign(source.id, "blueberry", harvest[0], harvest[1]);
+    const clone = await json(await createSeason(call(adminCookie, base, "POST", { action: "clone", sourceSeasonId: source.id, ...names, startDate: target[0], endDate: target[1] })));
+    expect(clone.status).toBe(201);
+    expect(clone.body.data.assignments.map((row: { startDate: string; endDate: string }) => [row.startDate, row.endDate])).toEqual([expected]);
+  });
+
   it("rolls the whole clone back when a shifted window does not fit the new season", async () => {
     const { body: { data: summer } } = await createSummer();
     await assign(summer.id, "blueberry", "2027-08-20", "2027-08-31");

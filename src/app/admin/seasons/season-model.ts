@@ -1,5 +1,5 @@
 import type { HarvestSale, SaleGap } from "@/domain/harvest-sale-state";
-import { addCalendarDays, isSupportedCalendarDate } from "@/lib/calendar-date";
+import { addCalendarDays, addCalendarYears, isSupportedCalendarDate } from "@/lib/calendar-date";
 import { bilingualName, formatDateRange, formatLitres, formatStorefrontDate } from "@/lib/format";
 import { adminRequest, AdminRequestError } from "../shared/admin-response";
 
@@ -109,11 +109,7 @@ export function targetProgress(fulfilledMl: number, targetMl: number | null) {
   return targetMl > 0 ? `${Math.floor((fulfilledMl * 100) / targetMl)}% of ${litres(targetMl)}` : `Target ${litres(targetMl)}`;
 }
 
-/** The same calendar day a year later; 29 February becomes 28 February. */
-export function nextYear(date: string) {
-  const [year, month, day] = date.split("-");
-  return `${Number(year) + 1}-${month}-${month === "02" && day === "29" ? "28" : day}`;
-}
+export const nextYear = (date: string) => addCalendarYears(date, 1);
 
 type DateRange = { startDate: string; endDate: string };
 
