@@ -86,7 +86,7 @@ Customers → Buying timeline → 2027-1 · 2 orders · 8 L fulfilled
                             → Unassigned
 ```
 
-A delivered 5 L and picked-up 3 L count together. A reviewed 4 L historical delivery raises 8 L to 12 L without changing capacity. Test 101 orders, two identical season names, archived groups and unassigned records. The current profile truncates before grouping (#756).
+A delivered 5 L and picked-up 3 L count together. A reviewed 4 L historical delivery raises 8 L to 12 L without changing capacity. Test 101 orders, two identical season names, archived groups and unassigned records. The profile groups the whole history (#756).
 
 ### Implementation phases and dependencies
 
@@ -133,7 +133,7 @@ The diagram records original delivery order. Reopened acceptance tickets depend 
 | [#489](https://github.com/ttran1410/metsanilo-platform/issues/489) | Cutover rehearsal | `domain/season-cutover.ts` | Check double-sale blockers and rollback on disposable data. Dashboard accuracy (#755) remains separate from the database balance check. No production approval implied.  |
 | [#713](https://github.com/ttran1410/metsanilo-platform/issues/713) | Snapshot integrity | `domain/orders.ts:382` | Resize a package after booking. Metadata edits must preserve volume, labels and price even on past or cancelled orders. Fixed. |
 | [#755](https://github.com/ttran1410/metsanilo-platform/issues/755) | Dashboard | `domain/daily-stock.ts` | Closed legacy 100 L with 30 L owed plus 70 L replacement yields 70 L sellable, then 60 L after a 10 L sale. All commitments stay visible, and the capacity report shows the same figures. Fixed. |
-| [#756](https://github.com/ttran1410/metsanilo-platform/issues/756) | Complete timeline | `domain/customers.ts:350` | Compute totals before paging. Compare a reconciled oldest order and identical season names across pages with Reports.  |
+| [#756](https://github.com/ttran1410/metsanilo-platform/issues/756) | Complete timeline | `domain/customers.ts:350` | Compute totals before paging. Compare a reconciled oldest order and identical season names across pages with Reports. Fixed. |
 | [#757](https://github.com/ttran1410/metsanilo-platform/issues/757) | Pause | `domain/availability-resolver.ts:85` | Test phone override, public submit and admin create after either level pauses. No new row, order or reservation. Replaying an accepted idempotency key must not create another sale. Fixed. |
 | [#758](https://github.com/ttran1410/metsanilo-platform/issues/758) | Preview | `domain/availability.ts:696` | Preview and apply must agree at equal versions. Revalidate if parent changes between requests.  |
 | [#759](https://github.com/ttran1410/metsanilo-platform/issues/759) | Report navigation | `app/admin/reports/reports-workspace.tsx:73` | Reload a bookmarked archived season and compare exported totals. Clear the ID on selecting a date preset.  |

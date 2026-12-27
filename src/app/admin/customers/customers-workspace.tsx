@@ -21,7 +21,7 @@ import { useCustomerContactActionController } from "./actions/use-customer-conta
 import { useCustomerRecordActionController } from "./actions/use-customer-record-action-controller";
 import { customerListPath, readCustomerListData, type CustomerListData } from "./list/customer-list-query";
 import type { CustomerRow } from "./types/customer-row";
-import type { SeasonTimelineGroup } from "./types/customer-profile";
+import type { OrderItem, SeasonTimelineGroup } from "./types/customer-profile";
 import { formatRange, seasonName } from "../seasons/season-model";
 export type { CustomerRow } from "./types/customer-row";
 
@@ -92,6 +92,48 @@ function timelineContext(group: SeasonTimelineGroup) {
   if (group.startDate && group.endDate) return `${formatRange({ startDate: group.startDate, endDate: group.endDate })}${group.archivedAt ? " · Archived" : ""}`;
   const years = [...new Set(group.orders.map((order) => (order.fulfillmentDate || order.createdAt).slice(0, 4)))];
   return `Not linked to a season · ${years.join(", ")}`;
+}
+
+const TIMELINE_STEP = 20;
+
+/** A season's orders, newest first; a long season opens in steps because its totals already cover every order. */
+function TimelineOrders({ orders, label, canOpenOrders }: { orders: OrderItem[]; label: string; canOpenOrders: boolean }) {
+  const [shown, setShown] = useState(TIMELINE_STEP);
+  const hidden = orders.length - shown;
+  return <div className="flex flex-col gap-2">
+    {orders.slice(0, shown).map((order) => (
+      <div
+        key={order.id}
+        className="p-3 rounded-xl border border-line bg-surface flex flex-wrap items-center justify-between gap-3 text-xs hover:border-muted transition-colors"
+      >
+        <div className="flex items-center gap-3">
+          {canOpenOrders ? <Link
+            className="font-bold text-primary hover:underline ops-tabular"
+            href={`/admin/orders/${order.id}`}
+          >
+            {order.publicReference}
+          </Link> : <strong className="font-bold text-ink ops-tabular">{order.publicReference}</strong>}
+          <AdminStatusBadge status={order.status} />
+          <span className="font-bold text-ink">{order.productNameFi}</span>
+          <span className="muted">({order.packageLabelFi})</span>
+        </div>
+
+        <div className="flex items-center gap-4 text-xs">
+          <span className="muted">{order.fulfillmentDate}</span>
+          <span className="font-bold text-ink ops-tabular">
+            {formatLitres(order.volumeMl)}
+          </span>
+          <strong className="text-primary ops-tabular font-bold">
+            {formatAdminMoney(order.finalTotalCents ?? order.itemSubtotalCents ?? 0)}
+          </strong>
+          {canOpenOrders && <Link className="text-[11px] font-semibold text-primary hover:underline" href={`/admin/orders/${order.id}`}>
+            View<ExternalLink aria-hidden="true" />
+          </Link>}
+        </div>
+      </div>
+    ))}
+    {hidden > 0 && <button type="button" className="btn btn-secondary self-start" aria-label={`Show ${Math.min(hidden, TIMELINE_STEP)} more (${hidden} left): ${label}`} onClick={() => setShown((current) => current + TIMELINE_STEP)}>Show {Math.min(hidden, TIMELINE_STEP)} more ({hidden} left)</button>}
+  </div>;
 }
 
 function cleanPhoneForWhatsApp(mobile?: string | null) {
@@ -1035,39 +1077,7 @@ function CustomerWorkspaceContent({
                         </span>
                       </div>
 
-                      <div className="flex flex-col gap-2">
-                        {group.orders.map((order) => (
-                          <div
-                            key={order.id}
-                            className="p-3 rounded-xl border border-line bg-surface flex flex-wrap items-center justify-between gap-3 text-xs hover:border-muted transition-colors"
-                          >
-                            <div className="flex items-center gap-3">
-                              {links.orders ? <Link
-                                className="font-bold text-primary hover:underline ops-tabular"
-                                href={`/admin/orders/${order.id}`}
-                              >
-                                {order.publicReference}
-                              </Link> : <strong className="font-bold text-ink ops-tabular">{order.publicReference}</strong>}
-                              <AdminStatusBadge status={order.status} />
-                              <span className="font-bold text-ink">{order.productNameFi}</span>
-                              <span className="muted">({order.packageLabelFi})</span>
-                            </div>
-
-                            <div className="flex items-center gap-4 text-xs">
-                              <span className="muted">{order.fulfillmentDate}</span>
-                              <span className="font-bold text-ink ops-tabular">
-                                {formatLitres(order.volumeMl)}
-                              </span>
-                              <strong className="text-primary ops-tabular font-bold">
-                                {formatAdminMoney(order.finalTotalCents ?? order.itemSubtotalCents ?? 0)}
-                              </strong>
-                              {links.orders && <Link className="text-[11px] font-semibold text-primary hover:underline" href={`/admin/orders/${order.id}`}>
-                                View<ExternalLink aria-hidden="true" />
-                              </Link>}
-                            </div>
-                          </div>
-                        ))}
-                      </div>
+                      <TimelineOrders key={profile.customer.id} orders={group.orders} label={timelineTitle(group)} canOpenOrders={links.orders} />
                     </div>
                   ))}
 

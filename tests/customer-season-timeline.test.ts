@@ -7,6 +7,7 @@ import { createDatabaseConnection, resetDatabaseForTests, type Database } from "
 import { customers, harvestSeasons, orders, packages, products, seasons, shops } from "@/db/schema";
 import { resetEnvForTests } from "@/lib/env";
 import { GET as getProfile } from "@/app/api/admin/customers/[id]/route";
+import { getReport } from "@/domain/reports";
 import { applySeasonReconciliation } from "@/domain/season-reconciliation";
 import { provisionAuthenticatedTestUser } from "./auth-fixture";
 
@@ -96,6 +97,29 @@ describe("customer timeline by season", () => {
     expect(data.orders).toHaveLength(8);
     // Lifetime metrics keep their own rule: every order that was not cancelled, rejected or missed.
     expect(data.metrics).toMatchObject({ totalOrders: 8, completedOrders: 6, lifetimeLitres: 12000 });
+  });
+
+  it.each([101, 1000])("covers all %i orders of a customer, so an old season shows and totals match Reports (#756)", async (total) => {
+    const at = (index: number) => new Date(Date.parse(now) + index * 60_000).toISOString();
+    // The oldest order is a delivery from before seasons, linked by review; every tenth later one was cancelled.
+    await insertOrder("oldest", { historicalEntry: true, volumeMl: 4000, status: "DELIVERED", reportingAssignmentId: "blue-late", fulfillmentDate: "2027-08-05" });
+    const template = (await database.query.orders.findFirst())!;
+    const later = Array.from({ length: total - 1 }, (_, index) => ({
+      ...template, id: `o-${index}`, publicReference: `o-${index}`, idempotencyKey: `o-${index}`, historicalEntry: false, volumeMl: 1000, reportingAssignmentId: null, fulfillmentDate: "2027-07-10",
+      seasonId: index === 0 ? null : "blue-early", status: index % 10 === 1 ? "CANCELLED" as const : "PICKED_UP" as const, createdAt: at(index + 1),
+    }));
+    for (let start = 0; start < later.length; start += 100) await database.insert(orders).values(later.slice(start, start + 100));
+    await insertOrder("other-shop", { shopId: "shop-other", productId: "foreign" });
+
+    const data = await profile();
+    const groups: Group[] = data.timelineBySeason;
+    const cancelled = later.filter((order) => order.status === "CANCELLED").length;
+    expect(groups.map((group) => [group.sharedSeasonId, group.orderCount, group.fulfilledMl])).toEqual([["s-late-b", 1, 4000], ["s-early", total - 2, (total - 2 - cancelled) * 1000], [null, 1, 1000]]);
+    expect(new Set(groups.flatMap((group) => group.orders.map((order) => order.id))).size).toBe(total);
+    for (const group of groups.slice(0, 2)) {
+      expect((await getReport(database, { from: "", to: "", sharedSeasonId: group.sharedSeasonId! })).sales.fulfilledLitresMl).toBe(group.fulfilledMl);
+    }
+    expect(data.metrics).toMatchObject({ totalOrders: total, lifetimeLitres: 4000 + (total - 1 - cancelled) * 1000 });
   });
 
   it("never shows a season of another shop, even through a corrupt order link", async () => {
