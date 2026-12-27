@@ -45,7 +45,7 @@ export function HarvestCloseDialogs({ action, harvest, archiveTitle, remove, enf
       {archiveBlocked && warning("Finish or cancel its open orders first.")}
     </AdminConfirmDialog>
     <AdminConfirmDialog open={action === "remove"} eyebrow="Harvest" title={remove.title} description={`${remove.description}${enforced ? "" : ` ${SALE_DATES_WARNING}`}`} confirmLabel={remove.label} destructive blocked={removalReasons.length > 0} onCancel={onCancel} onConfirm={() => onConfirm("remove")}>
-      {removalReasons.length > 0 && warning(`It has ${removalReasons.join(" and ")}, so it cannot be deleted. Archive the harvest instead to keep its history.`)}
+      {removalReasons.length > 0 && warning(`It has ${removalReasons.join(" and ")}, so it cannot be deleted. ${harvest?.usage?.hasOrders ? "Archive the harvest instead to keep its history." : "Set its days to 0 L in Availability first, or archive the harvest."}`)}
     </AdminConfirmDialog>
   </>;
 }
