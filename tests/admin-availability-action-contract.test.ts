@@ -5,11 +5,12 @@ import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 import { migrate } from "drizzle-orm/libsql/migrator";
 import { eq, sql } from "drizzle-orm";
 import { createDatabaseConnection, resetDatabaseForTests, type Database } from "@/db/client";
-import { auditEntries, availability, harvestSeasons, orders, packages, products, shops, userPermissions } from "@/db/schema";
+import { auditEntries, availability, harvestSeasons, orders, packages, products, seasons, shops, userPermissions } from "@/db/schema";
 import { resetEnvForTests } from "@/lib/env";
 import { provisionAuthenticatedTestUser } from "./auth-fixture";
 import { GET as getAvailabilityWorkspace } from "@/app/api/admin/availability/route";
 import { PUT } from "@/app/api/admin/availability/[id]/route";
+import { POST as previewDay } from "@/app/api/admin/availability/[id]/preview/route";
 import { POST } from "@/app/api/admin/availability/plan/route";
 import { POST as planBatch } from "@/app/api/admin/availability/plan/batch/route";
 import { planAdminAvailability, planAdminAvailabilityBatch, updateAdminAvailability } from "@/domain/admin-availability-actions";
@@ -147,6 +148,63 @@ describe("Availability command authorization", () => {
     expect(response.status).toBe(status);
     expect(await response.json()).toMatchObject({ code, correlationId: expect.any(String) });
   }
+
+  describe("the single-day preview names the blocker the save gives (#758)", () => {
+    const now = "2098-01-01T00:00:00.000Z";
+    const change = (day: Partial<typeof availability.$inferInsert>) => async () => { await database.update(availability).set(day).where(eq(availability.id, "a1")); };
+    const harvest = (values: Partial<typeof harvestSeasons.$inferInsert> = {}, parent: Partial<typeof seasons.$inferInsert> = {}) => async () => {
+      await database.insert(seasons).values({ id: "season", shopId: "shop-main", nameFi: "Kausi", nameEn: "Season", startDate: "2099-01-01", endDate: "2099-12-31", status: "ACTIVE", createdAt: now, updatedAt: now, ...parent });
+      await database.insert(harvestSeasons).values({ id: "harvest", shopId: "shop-main", productId: "berries", sharedSeasonId: "season", nameFi: "Sato", nameEn: "Harvest", startDate: "2099-08-01", endDate: "2099-08-31", status: "ACTIVE", createdAt: now, updatedAt: now, ...values });
+      await change({ seasonId: "harvest" })();
+    };
+    const preview = async (body: object = {}) => (await previewDay(request("/api/admin/availability/a1/preview", "POST", { expectedVersion: 1, capacityMl: 20000, manualSoldOut: true, ...body }), { params: Promise.resolve({ id: "a1" }) }));
+    beforeEach(() => grant("availability.write", "availability.sold_out"));
+    afterEach(() => { delete process.env.SHARED_SEASONS_ENFORCED; resetEnvForTests(); });
+
+    it.each([
+      ["active", harvest(), null], ["upcoming", harvest({ status: "UPCOMING" }), null], ["paused", harvest({ status: "PAUSED" }), null],
+      ["completed", harvest({ status: "COMPLETED" }), "PLANNING_BLOCKED"], ["archived", harvest({ archivedAt: now }), "PLANNING_BLOCKED"],
+      ["completed season", harvest({}, { status: "COMPLETED" }), "PLANNING_BLOCKED"], ["no season", harvest({ sharedSeasonId: null }), "PLANNING_BLOCKED"],
+      ["outside the harvest", harvest({ endDate: "2099-08-12" }), "PLANNING_BLOCKED"], ["past day", change({ businessDate: "2020-08-13" }), "HISTORICAL_DATE"],
+      ["old row outside the sale dates", change({ businessDate: "2100-01-01" }), "OUTSIDE_PRODUCT_WINDOW"],
+    ] as const)("%s", async (_label, prepare, code) => {
+      process.env.SHARED_SEASONS_ENFORCED = "true";
+      resetEnvForTests();
+      await prepare();
+      const before = await snapshot();
+      const { impact } = (await (await preview()).json()).data;
+      expect(await snapshot()).toEqual(before);
+      expect([impact.canApply, impact.blocker?.code ?? null]).toEqual([code === null, code]);
+
+      const saved = await update({ operation: "CAPACITY", capacityMl: 20000 });
+      const body = await saved.json();
+      if (code === null) { expect(saved.status).toBe(200); return; }
+      expect(body).toMatchObject(impact.blocker);
+      expect(await snapshot()).toEqual(before);
+    });
+
+    it("agrees on the reserved floor and on reopening a full day, at the exact litre", async () => {
+      const reopen = { manualSoldOut: false, acceptsOrders: true };
+      for (const [body, allowed] of [[{ capacityMl: 2999 }, false], [{ capacityMl: 3000 }, true], [{ capacityMl: 3000, ...reopen }, false], [{ capacityMl: 3000, manualSoldOut: false }, false], [{ capacityMl: 3001, ...reopen }, true]] as const) {
+        expect((await (await preview(body)).json()).data.impact, JSON.stringify(body)).toMatchObject({ canApply: allowed, blocker: allowed ? null : { code: "BELOW_RESERVED" } });
+      }
+      await expectError(await update({ operation: "CAPACITY", capacityMl: 2999 }), 409, "BELOW_RESERVED");
+      await change({ capacityMl: 3000 })();
+      await expectError(await update({ operation: "SOLD_OUT", manualSoldOut: false }), 409, "BELOW_RESERVED");
+    });
+
+    it("refuses a stale version in both, and the save checks a season that closed after the preview", async () => {
+      process.env.SHARED_SEASONS_ENFORCED = "true";
+      resetEnvForTests();
+      await harvest()();
+      await expectError(await preview({ expectedVersion: 2 }), 409, "STALE_VERSION");
+      expect((await (await preview()).json()).data.impact.canApply).toBe(true);
+      await database.update(seasons).set({ status: "COMPLETED" });
+      const before = await snapshot();
+      await expectError(await update({ operation: "CAPACITY", capacityMl: 20000 }), 409, "PLANNING_BLOCKED");
+      expect(await snapshot()).toEqual(before);
+    });
+  });
 
   it.each([
     "days=abc",
