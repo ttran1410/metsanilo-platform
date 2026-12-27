@@ -313,6 +313,37 @@ describe("season status, archive and delete", () => {
     expect(await database.select().from(seasons)).toEqual([]);
   });
 
+  const updateDetails = async (entityId: string) => (await database.select().from(auditEntries).where(eq(auditEntries.entityId, entityId)))
+    .filter((entry) => entry.action.endsWith(".updated")).map((entry) => JSON.parse(entry.detailsJson));
+
+  it("audits only the season fields an edit changed, with their old values (#780)", async () => {
+    const summer = await season("Summer", "2027-06-01", "2027-08-31");
+    await updateSharedSeason(database, summer.id, { nameEn: "Summer", endDate: "2027-09-15", notes: " Late berries ", expectedVersion: 1 }, ACTOR);
+    await updateSharedSeason(database, summer.id, { notes: null, expectedVersion: 2 }, ACTOR);
+    await updateSharedSeason(database, summer.id, { nameEn: "Summer", startDate: "2027-06-01", expectedVersion: 3 }, ACTOR);
+
+    expect(await updateDetails(summer.id)).toEqual([
+      { before: { notes: null, endDate: "2027-08-31" }, after: { notes: "Late berries", endDate: "2027-09-15" } },
+      { before: { notes: "Late berries" }, after: { notes: null } },
+    ]);
+  });
+
+  it("audits a harvest status change apart from other edits, with the harvest's product and season (#780)", async () => {
+    const summer = await season("Summer", "2027-06-01", "2027-08-31");
+    const blue = await assign(summer.id, "blueberry", "2027-07-01", "2027-07-31");
+    const link = { productId: "blueberry", sharedSeasonId: summer.id };
+    await updateHarvestSeason(database, blue.id, "blueberry", { status: "PAUSED", expectedVersion: 1 }, ACTOR);
+    await updateHarvestSeason(database, blue.id, "blueberry", { status: "ACTIVE", targetVolumeMl: 0, expectedVersion: 2 }, ACTOR);
+    await updateHarvestSeason(database, blue.id, "blueberry", { targetVolumeMl: null, notes: "", expectedVersion: 3 }, ACTOR);
+    await updateHarvestSeason(database, blue.id, "blueberry", { status: "ACTIVE", endDate: "2027-07-31", expectedVersion: 4 }, ACTOR);
+
+    expect(await updateDetails(blue.id)).toEqual([
+      { ...link, from: "ACTIVE", to: "PAUSED", before: { status: "ACTIVE" }, after: { status: "PAUSED" } },
+      { ...link, from: "PAUSED", to: "ACTIVE", before: { status: "PAUSED", targetVolumeMl: null }, after: { status: "ACTIVE", targetVolumeMl: 0 } },
+      { ...link, before: { targetVolumeMl: 0 }, after: { targetVolumeMl: null } },
+    ]);
+  });
+
   it("rejects a stale version and rolls back the change when its audit write fails", async () => {
     const summer = await season("Summer", "2027-06-01", "2027-08-31");
     await updateSharedSeason(database, summer.id, { nameEn: "Summer 2027", expectedVersion: 1 }, ACTOR);

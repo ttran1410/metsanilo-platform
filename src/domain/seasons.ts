@@ -175,6 +175,14 @@ async function writeSeasonAudit(tx: SeasonTransaction, actor: string | undefined
   });
 }
 
+/** The fields an edit changed, with their values before and after; undefined when it changed none (#780). */
+export function changedFields<Values extends object>(current: Values, next: Values) {
+  const keys = (Object.keys(next) as (keyof Values)[]).filter((key) => current[key] !== next[key]);
+  if (!keys.length) return undefined;
+  const pick = (values: Values) => Object.fromEntries(keys.map((key) => [key, values[key]]));
+  return { before: pick(current), after: pick(next) };
+}
+
 /** Windows of an archived shared season are frozen (#682): only archiving them is still allowed. */
 async function assertParentNotArchived(tx: SeasonTransaction, sharedSeasonId: string | null) {
   if (!sharedSeasonId) return;
@@ -299,7 +307,7 @@ export async function changeHarvestSeason(tx: SeasonTransaction, seasonId: strin
   }
 
   const now = new Date().toISOString();
-  const updatedValues = {
+  const values = {
     nameFi: input.nameFi !== undefined ? input.nameFi.trim() : existing.nameFi,
     nameEn: input.nameEn !== undefined ? input.nameEn.trim() : existing.nameEn,
     startDate,
@@ -307,12 +315,11 @@ export async function changeHarvestSeason(tx: SeasonTransaction, seasonId: strin
     status,
     targetVolumeMl: input.targetVolumeMl !== undefined ? input.targetVolumeMl : existing.targetVolumeMl,
     notes: input.notes !== undefined ? (input.notes ? input.notes.trim() : null) : existing.notes,
-    updatedAt: now,
   };
 
   const [updated] = await tx
     .update(harvestSeasons)
-    .set({ ...updatedValues, version: sql`${harvestSeasons.version} + 1` })
+    .set({ ...values, updatedAt: now, version: sql`${harvestSeasons.version} + 1` })
     .where(and(
       eq(harvestSeasons.id, seasonId),
       eq(harvestSeasons.shopId, SHOP_ID),
@@ -323,7 +330,15 @@ export async function changeHarvestSeason(tx: SeasonTransaction, seasonId: strin
   if (!updated) throw new DomainError("STALE_VERSION", "Harvest season changed", 409);
 
   await syncLegacyWindowUnlessEnforced(tx, existing.productId);
-  await writeSeasonAudit(tx, actor, "harvest_season.updated", "harvest_season", seasonId, updatedValues, now);
+  const changes = changedFields<typeof values>(existing, values);
+  if (changes) {
+    await writeSeasonAudit(tx, actor, "harvest_season.updated", "harvest_season", seasonId, {
+      productId,
+      sharedSeasonId: existing.sharedSeasonId,
+      ...(status !== existing.status ? { from: existing.status, to: status } : {}),
+      ...changes,
+    }, now);
+  }
   return updated;
 }
 
