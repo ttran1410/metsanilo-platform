@@ -12,7 +12,7 @@ let orders: Record<string, unknown[]>;
 let applyAnswer: { status: number; body: unknown };
 
 const option = (assignmentId: string, version = 1) => ({ assignmentId, version, startDate: "2027-07-01", endDate: "2027-07-31", season: { id: "s", nameFi: assignmentId, nameEn: assignmentId }, archived: false });
-const order = (id: string, values: object = {}) => ({ id, version: 3, publicReference: id, productId: "blue", productNameEn: "Blueberry", productNameFi: "Mustikka", fulfillmentDate: "2027-07-10", volumeMl: 2500, status: "PICKED_UP", historicalEntry: true, reason: null, originalAssignmentId: null, linkedAssignmentId: null, current: null, options: [option("july", 7)], ...values });
+const order = (id: string, values: object = {}) => ({ id, version: 3, publicReference: id, productId: "blue", productNameEn: "Blueberry", productNameFi: "Mustikka", fulfillmentDate: "2027-07-10", volumeMl: 2500, status: "PICKED_UP", historicalEntry: true, reason: null, finishFirst: false, originalAssignmentId: null, linkedAssignmentId: null, current: null, options: [option("july", 7)], ...values });
 
 beforeEach(async () => {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
@@ -66,6 +66,16 @@ describe("order season review (#486)", () => {
     expect(dialog()).toBeNull();
     expect(container.textContent).toContain("Saved 1 order.");
     expect(sent.at(-1)!.method).toBe("GET");
+  });
+
+  it("says an unfinished order must be finished before it can join a closed harvest, and offers no choice (#778)", async () => {
+    orders.MISSING = [order("E", { status: "READY", finishFirst: true, options: [] })];
+    orders.CONFLICT = [order("F", { status: "READY", finishFirst: true, reason: "OUTSIDE_HARVEST_DATES", options: [] })];
+    for (const group of ["No match", "Date conflict"]) {
+      await click(group);
+      expect(container.textContent).toContain("Finish or cancel the order first, then link it.");
+      expect(container.querySelectorAll("li select, li input")).toHaveLength(0);
+    }
   });
 
   it("asks for a harvest per order when several match, and can remove a link", async () => {

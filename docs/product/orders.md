@@ -162,7 +162,7 @@ A reviewed season link (`orders.reportingAssignmentId`) says which harvest seaso
 | `LINKED` | Already reviewed |
 
 - An order inside the harvest season it was sold from needs no review and is not listed. Open, completed, and cancelled orders are included.
-- A link needs a harvest season of the same product that covers the fulfillment date and belongs to a shared season (`SEASON_MISMATCH` with `reason`). Archived ones are allowed. Staff may also confirm the harvest season the order was sold from when the date is outside it.
+- A link needs a harvest season of the same product that covers the fulfillment date and belongs to a shared season (`SEASON_MISMATCH` with `reason`). Archived and completed ones are allowed for finished orders. An unfinished order cannot join a completed or archived harvest season, or one in a completed or archived shared season (`SEASON_HAS_UNFINISHED_ORDERS`, naming the order); the page does not offer it and `finishFirst` says why (owner decision, 27 December 2026, #778). Links saved earlier stay, and removing one is always possible. Staff may also confirm the harvest season the order was sold from when the date is outside it.
 - `POST /api/admin/seasons/reconciliation/apply` takes a `reason` and 1–25 `choices` with the reviewed order and harvest season versions; `assignmentId: null` removes a link. It saves all or nothing: any change since the review is `STALE_VERSION`. An order that already has the requested link is skipped, so a retry is safe. Each change audits `order.season_link_changed` with the previous and new link.
 - Changing a linked order's product or date removes the link and records it as `removedReportingAssignmentId` in `order.updated`.
 

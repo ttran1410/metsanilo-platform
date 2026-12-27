@@ -82,12 +82,12 @@ function assertExpectedVersion(current: { version: number }, expectedVersion: nu
   if (expectedVersion !== undefined && current.version !== expectedVersion) throw new DomainError("STALE_VERSION", `${label} changed`, 409);
 }
 
-/** Orders that still need work: every status outside CLOSED_ORDER_STATUSES. */
+/** An order that still needs work and was sold from, or is credited to, one of these harvests (R6, #778). */
 export async function findUnfinishedOrder(tx: SeasonTransaction, assignmentIds: string[]) {
   if (!assignmentIds.length) return undefined;
   const [order] = await tx.select({ id: orders.id }).from(orders).where(and(
     eq(orders.shopId, env().SHOP_ID),
-    inArray(orders.seasonId, assignmentIds),
+    or(inArray(orders.seasonId, assignmentIds), inArray(orders.reportingAssignmentId, assignmentIds)),
     notInArray(orders.status, [...CLOSED_ORDER_STATUSES]),
   )).limit(1);
   return order;

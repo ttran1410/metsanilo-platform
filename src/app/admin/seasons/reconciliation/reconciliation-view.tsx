@@ -121,6 +121,7 @@ export function ReconciliationView({ canReadOrders, canReadSeasons }: { canReadO
             <AdminStatusBadge status={order.status} label={statusLabel(order.status)} />
           </div>
           {order.reason && <p className="text-sm">{REASONS[order.reason]}{order.current && ` Now: ${harvestLabel(order.current)}.`}</p>}
+          {order.finishFirst && <p className="text-sm">A completed or archived harvest fits this order. Finish or cancel the order first, then link it.</p>}
           <OrderChoice order={order} group={query.group} choice={choices[order.id]} onChoose={(option) => choose(order.id, option)} />
         </AdminRecordCard>
       </li>)}</ul>}
@@ -141,7 +142,7 @@ function OrderChoice({ order, group, choice, onChoose }: { order: ReviewOrder; g
     return <label className="field-checkbox"><input type="checkbox" checked={choice !== undefined} onChange={(event) => onChoose(event.target.checked ? option : undefined)} /><span><span className="sr-only">Link {order.publicReference} to </span>{harvestLabel(option)}</span></label>;
   }
   const options = order.options.filter((option) => option.assignmentId !== order.linkedAssignmentId);
-  if (!options.length && !order.linkedAssignmentId) return <p className="muted text-sm">No harvest can be chosen for this date yet.</p>;
+  if (!options.length && !order.linkedAssignmentId) return order.finishFirst ? null : <p className="muted text-sm">No harvest can be chosen for this date yet.</p>;
   return <Field label={`Harvest for ${order.publicReference}`} name="harvest">{(props) => <select {...props} value={choice === undefined ? "" : choice?.assignmentId ?? REMOVE} onChange={(event) => {
     const { value } = event.target;
     onChoose(value === REMOVE ? null : options.find((option) => option.assignmentId === value));
