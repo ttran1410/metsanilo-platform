@@ -79,6 +79,25 @@ export function ReconciliationView({ canReadOrders, canReadSeasons }: { canReadO
     return () => controller.abort();
   }, [query, dayError, reloads]);
 
+  // Days in the wrong order load no orders, but a page opened with them still needs the product filter's choices.
+  const needsProducts = Boolean(dayError) && !products.length;
+  useEffect(() => {
+    if (!needsProducts) return;
+    const controller = new AbortController();
+    void loadAdminQuery<Preview>({
+      // One day keeps the orders it reads few.
+      path: `/api/admin/seasons/reconciliation/preview?from=${view.to}&to=${view.to}`,
+      scope: "season-reconciliation",
+      fallbackMessage: "Could not load products",
+      signal: controller.signal,
+      readData: (data) => data ? data as Preview : null,
+      isCurrentRequest: () => !controller.signal.aborted,
+      onSuccess: (data) => setProducts(data.products),
+      onError: setError,
+    });
+    return () => controller.abort();
+  }, [needsProducts, view.to, reloads]);
+
   /** Each choice is a step for Back; typing a date replaces the current one. A changed group or filter starts at page 1. */
   function show(patch: Partial<ReviewUrlState>, write: "pushState" | "replaceState" = "pushState") {
     // Pass null, not window.history.state: with its own state Next would skip updating useSearchParams.
