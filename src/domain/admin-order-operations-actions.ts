@@ -1,6 +1,7 @@
 import type { Database } from "@/db/client";
 import { hasUserPermission } from "./access";
 import { assertAdminActionContext, type AdminActionContext } from "./admin-action-context";
+import { DomainError } from "./errors";
 import { createExternalOrder, createHistoricalOrder } from "./operations";
 
 export async function createAdminHistoricalOrder(database: Database, context: AdminActionContext, input: Omit<Parameters<typeof createHistoricalOrder>[1], "allowIdentityResolution">) {
@@ -12,18 +13,18 @@ export async function createAdminHistoricalOrder(database: Database, context: Ad
 export async function createAdminExternalOrder(
   database: Database,
   context: AdminActionContext,
-  input: Omit<Parameters<typeof createExternalOrder>[1], "actor" | "shopId" | "allowDateOverride" | "allowCustomerProfileWrite">,
+  input: Omit<Parameters<typeof createExternalOrder>[1], "actor" | "shopId" | "allowCustomerProfileWrite">,
 ) {
   assertAdminActionContext(context);
-  const [allowDateOverride, allowCustomerProfileWrite] = await Promise.all([
-    hasUserPermission(database, context.actor, "orders.override_closed_date"),
-    hasUserPermission(database, context.actor, "customers.write"),
-  ]);
+  // Holding the permission is not a choice: staff ask for the exception on each order (#712).
+  if (input.allowDateOverride && !await hasUserPermission(database, context.actor, "orders.override_closed_date")) {
+    throw new DomainError("FORBIDDEN", "Permission required: orders.override_closed_date", 403);
+  }
+  const allowCustomerProfileWrite = await hasUserPermission(database, context.actor, "customers.write");
   return createExternalOrder(database, {
     ...input,
     shopId: context.shop.id,
     actor: context.actor,
-    allowDateOverride,
     allowCustomerProfileWrite,
   });
 }

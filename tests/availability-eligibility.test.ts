@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { classifyPlanningAssignment, classifySaleAssignment, type AssignmentWindow, type ParentSeason } from "@/domain/availability-resolver";
+import { classifyPlanningAssignment, classifySaleAssignment, type AssignmentWindow, type ParentSeason, type SaleException } from "@/domain/availability-resolver";
 
 // #481: which harvest window a new sale or a capacity plan may use once shared seasons are enforced.
 type Status = AssignmentWindow["status"];
@@ -7,8 +7,8 @@ const window = (id: string, startDate: string, endDate: string, overrides: Parti
   ({ id, productId: "blueberry", sharedSeasonId: "season-a", startDate, endDate, status: "ACTIVE", archivedAt: null, ...overrides });
 const parents = (...rows: ParentSeason[]) => new Map(rows.map((row) => [row.id, row]));
 const activeParent: ParentSeason = { id: "season-a", status: "ACTIVE", archivedAt: null };
-const sale = (assignments: AssignmentWindow[], businessDate: string, parentMap = parents(activeParent), staffOverride = false) => {
-  const result = classifySaleAssignment(assignments, parentMap, { productId: "blueberry", businessDate, staffOverride });
+const sale = (assignments: AssignmentWindow[], businessDate: string, parentMap = parents(activeParent), exception?: SaleException) => {
+  const result = classifySaleAssignment(assignments, parentMap, { productId: "blueberry", businessDate, exception });
   return "block" in result ? result.block : result.assignment.id;
 };
 
@@ -43,18 +43,19 @@ describe("new sale eligibility", () => {
     expect(sale([window("july", "2027-07-01", "2027-07-31")], "2027-07-15", parents({ ...activeParent, archivedAt: "2027-09-01T00:00:00.000Z" }))).toBe("ARCHIVED");
   });
 
-  it("lets staff overrides sell UPCOMING and PAUSED but never COMPLETED windows or seasons", () => {
-    const at = (child: Status, parent: Status) => sale([window("july", "2027-07-01", "2027-07-31", { status: child })], "2027-07-15", parents({ ...activeParent, status: parent }), true);
-    expect([at("UPCOMING", "PAUSED"), at("PAUSED", "UPCOMING"), at("COMPLETED", "ACTIVE"), at("ACTIVE", "COMPLETED")])
-      .toEqual(["july", "july", "ASSIGNMENT_NOT_ACTIVE", "SEASON_NOT_ACTIVE"]);
+  it("lets a staff override sell UPCOMING, lets an existing order also stay in PAUSED, and neither use COMPLETED", () => {
+    const at = (exception: SaleException) => (child: Status, parent: Status) => sale([window("july", "2027-07-01", "2027-07-31", { status: child })], "2027-07-15", parents({ ...activeParent, status: parent }), exception);
+    const pairs: Array<[Status, Status]> = [["UPCOMING", "UPCOMING"], ["UPCOMING", "PAUSED"], ["PAUSED", "UPCOMING"], ["COMPLETED", "ACTIVE"], ["ACTIVE", "COMPLETED"]];
+    expect(pairs.map((pair) => at("STAFF_OVERRIDE")(...pair))).toEqual(["july", "SEASON_NOT_ACTIVE", "ASSIGNMENT_NOT_ACTIVE", "ASSIGNMENT_NOT_ACTIVE", "SEASON_NOT_ACTIVE"]);
+    expect(pairs.map((pair) => at("EXISTING_ORDER")(...pair))).toEqual(["july", "july", "july", "ASSIGNMENT_NOT_ACTIVE", "SEASON_NOT_ACTIVE"]);
   });
 
-  it("ignores other products and lets staff overrides skip only the ACTIVE requirement", () => {
+  it("ignores other products and lets exceptions skip only the ACTIVE requirement", () => {
     const windows = [window("raspberry", "2027-07-01", "2027-07-31", { productId: "raspberry" }), window("paused", "2027-07-01", "2027-07-31", { status: "PAUSED" })];
     expect(sale(windows, "2027-07-15")).toBe("ASSIGNMENT_NOT_ACTIVE");
-    expect(sale(windows, "2027-07-15", parents({ ...activeParent, status: "PAUSED" }), true)).toBe("paused");
-    expect(sale([window("legacy", "2027-07-01", "2027-07-31", { sharedSeasonId: null })], "2027-07-15", parents(activeParent), true)).toBe("MISSING_PARENT");
-    expect(sale([window("archived", "2027-07-01", "2027-07-31", { archivedAt: "2027-09-01T00:00:00.000Z" })], "2027-07-15", parents(activeParent), true)).toBe("ARCHIVED");
+    expect(sale(windows, "2027-07-15", parents({ ...activeParent, status: "PAUSED" }), "EXISTING_ORDER")).toBe("paused");
+    expect(sale([window("legacy", "2027-07-01", "2027-07-31", { sharedSeasonId: null })], "2027-07-15", parents(activeParent), "STAFF_OVERRIDE")).toBe("MISSING_PARENT");
+    expect(sale([window("archived", "2027-07-01", "2027-07-31", { archivedAt: "2027-09-01T00:00:00.000Z" })], "2027-07-15", parents(activeParent), "STAFF_OVERRIDE")).toBe("ARCHIVED");
   });
 });
 

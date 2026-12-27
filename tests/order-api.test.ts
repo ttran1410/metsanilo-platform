@@ -1330,6 +1330,27 @@ describe("order operations", () => {
     expect(overrideOrder.fulfillmentDate).toBe("2020-01-01");
   });
 
+  it("overrides a closed day only when staff with the permission ask for it on that order (#712)", async () => {
+    const { POST } = await import("@/app/api/admin/orders/external/route");
+    const manager = await provisionAuthenticatedTestUser(database, { id: "override-manager", shopId: "shop-main", email: "override-manager@example.com", password: "Password123!", role: "MANAGER" });
+    const staff = await provisionAuthenticatedTestUser(database, { id: "override-staff", shopId: "shop-main", email: "override-staff@example.com", password: "Password123!", role: "STAFF" });
+    await database.update(availability).set({ acceptsOrders: false }).where(eq(availability.id, "availability-main"));
+    const send = async (user: typeof manager, values: Record<string, unknown>) => {
+      const response = await POST(new Request("http://localhost/api/admin/orders/external", {
+        method: "POST", headers: { "content-type": "application/json", cookie: user.headers.get("cookie")! },
+        body: JSON.stringify({ ...pickupInput(`override-${JSON.stringify(values)}-${user === staff}`.slice(0, 60)), source: "PHONE", status: "NEW", ...values }),
+      }));
+      return { status: response.status, code: (await response.json()).code };
+    };
+    expect(await send(manager, {})).toEqual({ status: 409, code: "DATE_CLOSED" });
+    expect(await send(manager, { fulfillmentDate: "2099-09-01" })).toEqual({ status: 409, code: "DATE_CLOSED" });
+    expect(await send(manager, { allowDateOverride: true, fulfillmentDate: "2099-02-31" })).toEqual({ status: 422, code: "VALIDATION_ERROR" });
+    expect(await send(staff, { allowDateOverride: true })).toEqual({ status: 403, code: "FORBIDDEN" });
+    expect(await database.select().from(orders)).toEqual([]);
+    expect((await send(manager, { allowDateOverride: true })).status).toBe(201);
+    expect(await database.query.availability.findFirst({ where: eq(availability.id, "availability-main") })).toMatchObject({ acceptsOrders: false, capacityMl: 5000, reservedMl: 5000 });
+  });
+
   it("matches repeat customers and flags conflicting identifiers for review", async () => {
     const first = await submitOrder(database, pickupInput("customer-match-one"));
     const second = await submitOrder(database, { ...pickupInput("customer-match-two"), fulfillmentDate: "2099-08-14" });

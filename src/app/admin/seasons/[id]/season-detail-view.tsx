@@ -39,8 +39,9 @@ function availableActions(season: SharedSeason, hasProducts: boolean): SeasonAct
 
 function salesEffect(action: SeasonAction, enforced: boolean) {
   if (action !== "PAUSED" && action !== "COMPLETED") return "";
-  if (!enforced) return " Customers can still order, because seasons do not control sales yet.";
-  return action === "PAUSED" ? " Customers cannot order until you resume it." : " Its products take no new orders or capacity plans.";
+  if (action === "PAUSED") return " Nobody can place a new order until you resume it, not even staff by phone.";
+  if (!enforced) return " Customers can still order, because completing a season does not control sales yet.";
+  return " Its products take no new orders or capacity plans.";
 }
 
 const actionLabel = (action: SeasonAction, season: SharedSeason) => action !== "ACTIVE" ? ACTION_COPY[action].label

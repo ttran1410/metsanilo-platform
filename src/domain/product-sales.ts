@@ -3,7 +3,7 @@ import type { Database } from "@/db/client";
 import { harvestSeasons, products, seasons, shops } from "@/db/schema";
 import { env } from "@/lib/env";
 import { todayInTimezone } from "@/lib/format";
-import { effectiveAssignmentStatus, type EffectiveAssignmentStatus } from "./availability-resolver";
+import { effectiveAssignmentStatus, salePause, type EffectiveAssignmentStatus } from "./availability-resolver";
 
 export const PRODUCT_SALE_STATES = ["IN_SEASON", "PAUSED", "UPCOMING", "NO_HARVEST", "ARCHIVED"] as const;
 export type ProductSaleState = typeof PRODUCT_SALE_STATES[number];
@@ -36,7 +36,7 @@ function saleState(active: boolean, windows: ProductSaleWindow[], today: string)
 
 /**
  * Where each product stands today, one state per product (#485). After the cutover its harvests in shared seasons
- * decide; before it, the product's own sale dates, because those still control sales.
+ * decide; before it, the product's own sale dates, because those still control sales, except during a pause (#757).
  */
 export async function loadProductSales(database: Database, shopId: string, productRows: ProductDates[]) {
   const { SHARED_SEASONS_ENFORCED } = env();
@@ -47,6 +47,7 @@ export async function loadProductSales(database: Database, shopId: string, produ
       .where(and(eq(harvestSeasons.shopId, shopId), isNull(harvestSeasons.archivedAt)))
       .orderBy(asc(harvestSeasons.startDate), asc(harvestSeasons.id)),
   ]);
+  const pausedToday = (own: typeof rows) => own.some(({ harvest, parent }) => harvest.startDate <= today && harvest.endDate >= today && salePause(harvest, parent ?? undefined));
   const harvests = Map.groupBy(rows, (row) => row.harvest.productId);
 
   return new Map(productRows.map((product) => {
@@ -55,7 +56,7 @@ export async function loadProductSales(database: Database, shopId: string, produ
       ? own.map(({ harvest, parent }) => ({
         assignmentId: harvest.id, startDate: harvest.startDate, endDate: harvest.endDate, status: effectiveAssignmentStatus(harvest, parent ?? undefined),
       })).filter((window) => window.status !== "COMPLETED" && window.status !== "ARCHIVED" && window.status !== "NO_SEASON")
-      : [{ assignmentId: null, startDate: product.availableFrom, endDate: product.availableThrough, status: null }];
+      : [{ assignmentId: null, startDate: product.availableFrom, endDate: product.availableThrough, status: pausedToday(own) ? "PAUSED" : null }];
     const windows = planned.filter((window) => window.endDate >= today);
     const sales: ProductSales = { state: saleState(product.active, windows, today), windows, datesEditable: !SHARED_SEASONS_ENFORCED && own.length === 0 };
     return [product.id, sales];

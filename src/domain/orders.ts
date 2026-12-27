@@ -52,7 +52,7 @@ async function resolveEditedReservationSeason(
     return null;
   }
   const assignment = SHARED_SEASONS_ENFORCED
-    ? await requireSaleAssignment(database, { ...target, staffOverride: true })
+    ? await requireSaleAssignment(database, { ...target, exception: "EXISTING_ORDER" })
     : await resolveSeasonForAvailability(database, target);
   if (assignment?.id !== current.seasonId) {
     throw new DomainError("SEASON_MISMATCH", "An order can move only to dates in its own harvest window. Cancel it and create a new order instead.", 409, undefined, { reason: "DIFFERENT_ASSIGNMENT" });
@@ -80,7 +80,7 @@ import { intakeOrderCore, type OrderReceipt, toReceipt } from "./order-intake";
 
 export { type OrderReceipt, toReceipt };
 
-export async function submitOrder(database: Database, unknownInput: unknown, busyRetry = 0, options?: { allowDateOverride?: boolean }) {
+export async function submitOrder(database: Database, unknownInput: unknown, busyRetry = 0) {
   const parsed = orderInputSchema.safeParse(unknownInput);
   if (!parsed.success) {
     const fieldErrors = Object.fromEntries(
@@ -124,7 +124,7 @@ export async function submitOrder(database: Database, unknownInput: unknown, bus
     ) {
       if (busyRetry >= 4) throw new DomainError("CAPACITY_CHANGED", "Capacity changed", 409);
       await new Promise((resolve) => setTimeout(resolve, 15 * (busyRetry + 1)));
-      return submitOrder(database, unknownInput, busyRetry + 1, options);
+      return submitOrder(database, unknownInput, busyRetry + 1);
     }
     const replay = await database.query.orders.findFirst({
       where: and(eq(orders.shopId, SHOP_ID), eq(orders.idempotencyKey, input.idempotencyKey)),

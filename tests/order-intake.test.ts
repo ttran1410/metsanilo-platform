@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { migrate } from "drizzle-orm/libsql/migrator";
-import { eq, inArray, sql } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { createDatabaseConnection, type Database } from "@/db/client";
 import { auditEntries, availability, customerIdentityKeys, customers, harvestSeasons, notifications, orderCustomerIdentityReviews, orderPayments, orders, outboxJobs, packages, products, seasons, shops } from "@/db/schema";
 import { createExternalOrder, createHistoricalOrder } from "@/domain/operations";
@@ -891,6 +891,74 @@ it("requires fresh confirmation when a selected customer changes before an expli
   });
 });
 
+describe.each([false, true])("a pause stops every new order (#757, enforced: %s)", (enforced) => {
+  const now = "2026-01-01T00:00:00.000Z";
+  const online = (key: string, date = "2099-08-13") => { const input: Record<string, unknown> = defaultPickupInput(`${key}-idempotency-key`, date); delete input.shopId; return submitOrder(database, input); };
+  const phone = (key: string, allowDateOverride: boolean, date = "2099-08-13") => createExternalOrder(database, { ...defaultPickupInput(`${key}-phone`, date), actor: defaultActor, source: "PHONE", status: "NEW", allowDateOverride });
+  const pause = (level: "harvest" | "season", status: "PAUSED" | "ACTIVE") => level === "harvest"
+    ? database.update(harvestSeasons).set({ status }).where(eq(harvestSeasons.id, "h1"))
+    : database.update(seasons).set({ status }).where(eq(seasons.id, "s1"));
+  const offered = async () => (await getPublicCatalog(database))!.rows.flatMap((row) => row.availability ? [row.availability.id] : []);
+
+  beforeEach(async () => {
+    process.env.SHARED_SEASONS_ENFORCED = String(enforced);
+    resetEnvForTests();
+    await database.insert(seasons).values({ id: "s1", shopId: "shop-main", nameFi: "Kesä", nameEn: "Summer", startDate: "2099-08-01", endDate: "2099-08-31", status: "ACTIVE", createdAt: now, updatedAt: now });
+    await database.insert(harvestSeasons).values({ id: "h1", shopId: "shop-main", productId: "product-berries", sharedSeasonId: "s1", nameFi: "Elo", nameEn: "August", startDate: "2099-08-10", endDate: "2099-08-20", status: "ACTIVE", createdAt: now, updatedAt: now });
+    // The day's own row, next to the fixture's season-less avail-1.
+    await database.insert(availability).values({ id: "h1-13", shopId: "shop-main", productId: "product-berries", seasonId: "h1", businessDate: "2099-08-13", capacityMl: 20000, cutoffOverride: "OPEN", updatedAt: now });
+  });
+  afterEach(() => {
+    delete process.env.SHARED_SEASONS_ENFORCED;
+    resetEnvForTests();
+  });
+
+  it.each([["harvest"], ["season"], ["harvest", "season"]] as Array<Array<"harvest" | "season">>)("paused: %s %s", async (...levels) => {
+    const accepted = await online("before-pause");
+    for (const level of levels) await pause(level, "PAUSED");
+    const before = [await database.select().from(orders), await database.select().from(availability), await database.select().from(auditEntries)];
+    const refusal = { code: "DATE_CLOSED", status: 409, detail: { reason: levels[0] === "harvest" ? "ASSIGNMENT_NOT_ACTIVE" : "SEASON_NOT_ACTIVE" }, message: expect.stringContaining("paused") };
+
+    expect(await offered()).toEqual([]);
+    await expect(online("during-pause")).rejects.toMatchObject(refusal);
+    await expect(phone("during-pause", false)).rejects.toMatchObject(refusal);
+    await expect(phone("during-pause-override", true)).rejects.toMatchObject(refusal);
+    // No row exists for this day, so an override would otherwise create one.
+    await expect(phone("during-pause-unplanned", true, "2099-08-14")).rejects.toMatchObject(refusal);
+    // A replay of the accepted order returns its receipt and sells nothing more.
+    expect(await online("before-pause")).toEqual(accepted);
+    expect([await database.select().from(orders), await database.select().from(availability), await database.select().from(auditEntries)]).toEqual(before);
+
+    const existing = (await database.query.orders.findFirst({ where: eq(orders.publicReference, accepted.publicReference) }))!;
+    const renamed = await updateManagerOrder(database, { orderId: existing.id, expectedVersion: 1, actor: "admin-1", customerName: "Still editable" });
+    await transitionOrder(database, { orderId: existing.id, status: "CONFIRMED", expectedVersion: renamed.version, actor: "admin-1" });
+
+    // Resuming the season keeps a separately paused harvest paused.
+    await pause("season", "ACTIVE");
+    if (levels.includes("harvest")) {
+      await expect(online("still-paused")).rejects.toMatchObject(refusal);
+      await pause("harvest", "ACTIVE");
+    }
+    expect(await offered()).toEqual(["h1-13"]);
+    await online("after-resume");
+    expect((await database.query.availability.findFirst({ where: eq(availability.id, "h1-13") }))?.reservedMl).toBe(10000);
+  });
+
+  it("takes a phone order on an unplanned day with exactly its litres, closed to the public also after a cancellation (#712)", async () => {
+    await expect(phone("unplanned", false, "2099-08-14")).rejects.toMatchObject({ code: "DATE_CLOSED" });
+    expect(await database.select().from(availability).where(eq(availability.businessDate, "2099-08-14"))).toEqual([]);
+
+    const order = await phone("unplanned", true, "2099-08-14");
+    const day = async () => (await database.select().from(availability).where(eq(availability.businessDate, "2099-08-14")));
+    expect(await day()).toMatchObject([{ seasonId: "h1", capacityMl: 5000, reservedMl: 5000, acceptsOrders: false }]);
+    expect(JSON.parse((await database.query.auditEntries.findFirst({ where: and(eq(auditEntries.entityId, order.id), eq(auditEntries.action, "order.created")) }))!.detailsJson!)).toMatchObject({ closedDateOverride: true });
+    await transitionOrder(database, { orderId: order.id, status: "CUSTOMER_DECLINED", expectedVersion: 1, reason: "Changed mind", actor: "admin-1" });
+    expect(await day()).toMatchObject([{ capacityMl: 5000, reservedMl: 0, acceptsOrders: false }]);
+    await expect(online("public-on-exception-day", "2099-08-14")).rejects.toMatchObject({ code: "DATE_CLOSED" });
+    expect((await getPublicCatalog(database))!.rows.filter((row) => row.availability?.acceptsOrders).map((row) => row.availability!.id)).toEqual(["h1-13"]);
+  });
+});
+
 describe("new sales after the shared-seasons cutover (#481)", () => {
   const now = "2026-01-01T00:00:00.000Z";
   const publicOrder = (key: string, date: string) => {
@@ -970,13 +1038,13 @@ describe("new sales after the shared-seasons cutover (#481)", () => {
     }
   });
 
-  it("lets a staff override skip only the ACTIVE requirement, on the window's own row", async () => {
+  it("lets a staff override sell only an UPCOMING window besides an ACTIVE one, on the window's own closed row", async () => {
     const override = (key: string, date: string) => createExternalOrder(database, {
       ...defaultPickupInput(`${key}-override`, date), actor: defaultActor, source: "PHONE" as const, status: "NEW" as const, allowDateOverride: true,
     });
-    await database.update(harvestSeasons).set({ status: "PAUSED" }).where(eq(harvestSeasons.id, "window-aug"));
+    await database.update(harvestSeasons).set({ status: "UPCOMING" }).where(eq(harvestSeasons.id, "window-aug"));
 
-    await override("paused", "2099-08-16");
+    await override("upcoming", "2099-08-16");
     await expect(override("parentless", "2099-09-15")).rejects.toMatchObject({ code: "DATE_CLOSED", detail: { reason: "MISSING_PARENT" } });
     await expect(override("no-window", "2099-08-25")).rejects.toMatchObject({ code: "DATE_CLOSED", detail: { reason: "NO_ASSIGNMENT" } });
 
