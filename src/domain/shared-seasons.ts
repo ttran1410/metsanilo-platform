@@ -7,7 +7,7 @@ import { effectiveAssignmentStatus } from "./availability-resolver";
 import { DomainError } from "./errors";
 import { CLOSED_ORDER_STATUSES } from "./order-transitions";
 import { loadHarvestCapacity, loadHarvestOrders } from "./season-reporting";
-import { addDaysToDateStr, assertValidWindow, changeHarvestSeason, createHarvestSeason, dayHoldsLitres, findUnfinishedOrder, insertHarvestSeason, type SeasonStatus, type SeasonTransaction } from "./seasons";
+import { addDaysToDateStr, assertValidWindow, changedFields, changeHarvestSeason, createHarvestSeason, dayHoldsLitres, findUnfinishedOrder, insertHarvestSeason, type SeasonStatus, type SeasonTransaction } from "./seasons";
 
 export type SharedSeasonInput = {
   nameFi: string;
@@ -142,10 +142,10 @@ export async function updateSharedSeason(
       notes: input.notes !== undefined ? input.notes?.trim() || null : season.notes,
       startDate,
       endDate,
-      updatedAt: now,
     };
-    const updated = await writeChange(tx, seasonId, season.version, values);
-    await audit(tx, actor, "season.updated", seasonId, values, now);
+    const updated = await writeChange(tx, seasonId, season.version, { ...values, updatedAt: now });
+    const changes = changedFields<typeof values>(season, values);
+    if (changes) await audit(tx, actor, "season.updated", seasonId, changes, now);
     // Archived harvests first: they rule these dates out, so staff must not cancel an order for a move that cannot happen.
     await assertHarvestsInside(tx, seasonId, values, "archived");
     // After the season, because each harvest is checked against the season's new dates.
