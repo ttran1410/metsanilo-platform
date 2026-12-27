@@ -4,6 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { sql } from "drizzle-orm";
 import { migrate } from "drizzle-orm/libsql/migrator";
 import { createDatabaseConnection, type Database } from "@/db/client";
+import { findHarvestLinkProblems } from "../scripts/harvest-link-check";
 
 // #477: upgrade a database from just before the shared-seasons migrations (0051, 0052) and check that
 // assignment IDs, reservations and money survive, old writes still work, and the new links stay consistent.
@@ -33,6 +34,10 @@ const insertOldHarvestSeason = (id: string, shopId: string, productId: string, s
   INSERT INTO harvest_seasons (id, shop_id, product_id, name_fi, name_en, start_date, end_date, status, target_volume_ml, notes, created_at, updated_at)
   VALUES (${id}, ${shopId}, ${productId}, 'Kesä', 'Summer', ${startDate}, ${endDate}, 'ACTIVE', 500000, NULL,
     '2027-01-01T00:00:00.000Z', '2027-01-01T00:00:00.000Z')`;
+
+const insertDay = (id: string, shopId: string, productId: string, seasonId: string | null, date = "2027-07-20") => sql`
+  INSERT INTO availability (id, shop_id, product_id, season_id, business_date, capacity_ml, reserved_ml, accepts_orders, version, updated_at)
+  VALUES (${id}, ${shopId}, ${productId}, ${seasonId}, ${date}, 10000, 0, 1, 1, '2027-06-01T10:00:00.000Z')`;
 
 const insertSeason = (id: string, shopId: string, startDate = "2027-06-01", endDate = "2027-09-30", status = "UPCOMING") => sql`
   INSERT INTO seasons (id, shop_id, name_fi, name_en, start_date, end_date, status, created_at, updated_at)
@@ -82,6 +87,27 @@ afterAll(() => {
 });
 
 describe("shared seasons migration", () => {
+  // #781: the preflight runs this before 0053, on a database that may still accept inconsistent links.
+  it("lists the rows 0053 would refuse, before it is applied", async () => {
+    await expect(findHarvestLinkProblems(database)).resolves.toEqual([]);
+    await database.run(insertOldHarvestSeason("bad-product", "shop-a", "blueberry-b", "2027-07-01", "2027-07-05"));
+    await database.run(insertOldHarvestSeason("bad-values", "shop-a", "blueberry-a", "2027-09-01", "2027-09-05"));
+    await database.run(sql`UPDATE harvest_seasons SET status = 'BOGUS', target_volume_ml = 0 WHERE id = 'bad-values'`);
+    await database.run(insertDay("bad-day-product", "shop-a", "raspberry-a", "assignment-blueberry-a"));
+    await database.run(insertDay("bad-day-shop", "shop-a", "blueberry-a", "assignment-blueberry-b"));
+    await database.run(insertOldOrder("bad-order", "shop-a", "raspberry-a", "package-raspberry-a", "assignment-blueberry-a"));
+
+    await expect(findHarvestLinkProblems(database)).resolves.toEqual([
+      { source: "availability", id: "bad-day-product", problem: "harvest of another shop or product" },
+      { source: "availability", id: "bad-day-shop", problem: "harvest of another shop or product" },
+      { source: "harvest_seasons", id: "bad-product", problem: "product of another shop" },
+      { source: "harvest_seasons", id: "bad-values", problem: "target is not positive" },
+      { source: "harvest_seasons", id: "bad-values", problem: "unknown status" },
+      { source: "orders", id: "bad-order", problem: "harvest of another shop or product" },
+    ]);
+    for (const table of ["availability", "orders", "harvest_seasons"]) await database.run(sql.raw(`DELETE FROM ${table} WHERE id LIKE 'bad-%'`));
+  });
+
   it("keeps assignment IDs, nulls, reservations and money, and gives existing assignments no parent", async () => {
     const before = await Promise.all([preservedHarvestSeasons, preservedAvailability, preservedOrders].map((query) => database.all(query)));
 
@@ -106,7 +132,7 @@ describe("shared seasons migration", () => {
     await database.run(insertOldHarvestSeason("assignment-old-write", "shop-a", "raspberry-a", "2027-09-01", "2027-09-20"));
     await database.run(sql`UPDATE harvest_seasons SET status = 'PAUSED', end_date = '2027-09-25', updated_at = '2027-06-02T00:00:00.000Z' WHERE id = 'assignment-old-write' AND shop_id = 'shop-a'`);
     await database.run(insertOldOrder("order-old-write", "shop-a", "blueberry-a", "package-blueberry-a", "assignment-blueberry-a"));
-    await database.run(sql`UPDATE orders SET product_id = 'raspberry-a', package_id = 'package-raspberry-a' WHERE id = 'order-old-write'`);
+    await database.run(sql`UPDATE orders SET product_id = 'raspberry-a', season_id = 'assignment-old-write', package_id = 'package-raspberry-a' WHERE id = 'order-old-write'`);
 
     await expect(database.all(sql`SELECT shared_season_id, version, status, end_date FROM harvest_seasons WHERE id = 'assignment-old-write'`)).resolves.toEqual([
       { shared_season_id: null, version: 1, status: "PAUSED", end_date: "2027-09-25" },
@@ -143,7 +169,7 @@ describe("shared seasons migration", () => {
     await expectRejected(sql`UPDATE harvest_seasons SET shared_season_id = 'season-b' WHERE id = 'assignment-old-write'`, sameShop);
     await expectRejected(sql`INSERT INTO harvest_seasons (id, shop_id, product_id, shared_season_id, name_fi, name_en, start_date, end_date, created_at, updated_at)
       VALUES ('assignment-cross-shop', 'shop-a', 'raspberry-a', 'season-b', 'Kesä', 'Summer', '2027-07-01', '2027-07-05', '2027-01-01', '2027-01-01')`, sameShop);
-    await expectRejected(sql`UPDATE harvest_seasons SET shop_id = 'shop-b' WHERE id = 'assignment-raspberry-a'`, sameShop);
+    await expectRejected(sql`UPDATE harvest_seasons SET shop_id = 'shop-b' WHERE id = 'assignment-raspberry-a'`, /must reference a (season|product) in the same shop/);
     await expectRejected(sql`UPDATE seasons SET shop_id = 'shop-b' WHERE id = 'season-a'`, /must match the shop of its harvest assignments/);
 
     const sameProduct = /must reference a harvest assignment of the same shop and product/;
@@ -155,7 +181,9 @@ describe("shared seasons migration", () => {
         package_label_fi, package_label_en, quantity, volume_ml, item_subtotal_cents, fulfillment_date, fulfillment_method, customer_name, locale, created_at, updated_at)
       VALUES ('order-cross-product', 'shop-a', 'REF-cross', 'key-cross', 'blueberry-a', 'package-blueberry-a', 'assignment-raspberry-a', 'Mustikka', 'Blueberry',
         '10 l', '10 l', 1, 10000, 4500, '2027-07-15', 'PICKUP', 'Test Customer', 'fi', '2027-06-01', '2027-06-01')`, sameProduct);
-    await expectRejected(sql`UPDATE harvest_seasons SET product_id = 'raspberry-a' WHERE id = 'assignment-blueberry-a'`, /must match orders that report to it/);
+    // Only reporting credit on this harvest: its own days and orders are covered by 0053 below.
+    await database.run(sql`UPDATE orders SET reporting_assignment_id = 'assignment-raspberry-a' WHERE id = 'order-old-write'`);
+    await expectRejected(sql`UPDATE harvest_seasons SET product_id = 'blueberry-a' WHERE id = 'assignment-raspberry-a'`, /must match orders that report to it/);
 
     await expect(database.all(sql`SELECT id, shared_season_id FROM harvest_seasons WHERE id IN ('assignment-old-write', 'assignment-blueberry-a') ORDER BY id`)).resolves.toEqual([
       { id: "assignment-blueberry-a", shared_season_id: "season-a" },
@@ -165,6 +193,54 @@ describe("shared seasons migration", () => {
       { id: "order-historical", product_id: "blueberry-a", reporting_assignment_id: "assignment-blueberry-a" },
       { id: "order-legacy", product_id: "blueberry-a", reporting_assignment_id: null },
     ]);
+  });
+
+  // #781: the links that decide what is sold, by insert and by update.
+  it("rejects days and orders on a harvest of another shop or product", async () => {
+    const day = /availability.season_id must reference a harvest of the same shop and product/;
+    await expectRejected(insertDay("day-product", "shop-a", "raspberry-a", "assignment-blueberry-a"), day);
+    await expectRejected(insertDay("day-shop", "shop-a", "blueberry-a", "assignment-blueberry-b"), day);
+    await expectRejected(sql`UPDATE availability SET season_id = 'assignment-raspberry-a' WHERE id = 'row-legacy'`, day);
+    await expectRejected(sql`UPDATE availability SET product_id = 'raspberry-a' WHERE id = 'row-seasonal'`, day);
+    await expectRejected(sql`UPDATE availability SET shop_id = 'shop-b' WHERE id = 'row-seasonal'`, day);
+
+    const order = /orders.season_id must reference a harvest of the same shop and product/;
+    await expectRejected(insertOldOrder("order-product", "shop-a", "raspberry-a", "package-raspberry-a", "assignment-blueberry-a"), order);
+    await expectRejected(insertOldOrder("order-shop", "shop-a", "blueberry-a", "package-blueberry-a", "assignment-blueberry-b"), order);
+    await expectRejected(sql`UPDATE orders SET season_id = 'assignment-raspberry-a' WHERE id = 'order-legacy'`, order);
+    await expectRejected(sql`UPDATE orders SET product_id = 'raspberry-a' WHERE id = 'order-seasonal'`, order);
+    await expectRejected(sql`UPDATE orders SET shop_id = 'shop-b' WHERE id = 'order-seasonal'`, order);
+
+    await database.run(insertDay("day-without-harvest", "shop-a", "raspberry-a", null));
+    await expect(findHarvestLinkProblems(database)).resolves.toEqual([]);
+  });
+
+  it("rejects a harvest of another shop's product, an unknown status and a target that is not positive", async () => {
+    const product = /must reference a product in the same shop/;
+    await expectRejected(insertOldHarvestSeason("harvest-shop", "shop-a", "blueberry-b", "2027-07-01", "2027-07-05"), product);
+    await expectRejected(sql`UPDATE harvest_seasons SET product_id = 'blueberry-b' WHERE id = 'assignment-raspberry-a'`, product);
+    const insertHarvest = (status: string, target: number | null) => sql`INSERT INTO harvest_seasons (id, shop_id, product_id, name_fi, name_en, start_date, end_date, status, target_volume_ml, created_at, updated_at)
+      VALUES ('harvest-values', 'shop-a', 'raspberry-a', 'Kesä', 'Summer', '2027-10-01', '2027-10-05', ${status}, ${target}, '2027-01-01', '2027-01-01')`;
+    await expectRejected(insertHarvest("BOGUS", null), /not a known status/);
+    await expectRejected(insertHarvest("ACTIVE", 0), /must be positive/);
+    await database.run(insertHarvest("ACTIVE", null));
+    await expectRejected(sql`UPDATE harvest_seasons SET status = 'BOGUS' WHERE id = 'harvest-values'`, /not a known status/);
+    await expectRejected(sql`UPDATE harvest_seasons SET target_volume_ml = -1 WHERE id = 'harvest-values'`, /must be positive/);
+    await database.run(sql`UPDATE harvest_seasons SET target_volume_ml = 1 WHERE id = 'harvest-values'`);
+  });
+
+  it("moves a harvest to another product only while no day or order uses it", async () => {
+    const inUse = /must match its days and orders/;
+    const move = sql`UPDATE harvest_seasons SET product_id = 'blueberry-a' WHERE id = 'harvest-values'`;
+    await database.run(insertDay("day-in-use", "shop-a", "raspberry-a", "harvest-values", "2027-10-02"));
+    await expectRejected(move, inUse);
+    await database.run(insertOldOrder("order-in-use", "shop-a", "raspberry-a", "package-raspberry-a", "harvest-values"));
+    await expectRejected(move, inUse);
+    await database.run(sql`DELETE FROM availability WHERE id = 'day-in-use'`);
+    await expectRejected(move, inUse);
+    await database.run(sql`DELETE FROM orders WHERE id = 'order-in-use'`);
+    await database.run(move);
+    await expectRejected(sql`UPDATE products SET shop_id = 'shop-b' WHERE id = 'blueberry-a'`, /must match the shop of its harvests/);
   });
 
   it("is a no-op when the full chain runs again", async () => {
