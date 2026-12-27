@@ -50,7 +50,7 @@ unreadable responses are treated as uncertain: the UI clears the stale preview,
 refreshes availability, and asks the operator to review current state before
 retrying instead of claiming nothing changed.
 
-Batch requests are bounded before database processing: at most 100 products,
+Batch requests are bounded before database processing: at most 20 products (100 until #842),
 366 dates/reviewed rows per product, and 1000 planned rows per batch. Domain
 planning also bounds generated date ranges, so oversized requests return
 `422 VALIDATION_ERROR` without opening a transaction. Both the domain and the

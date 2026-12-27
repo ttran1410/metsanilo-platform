@@ -9,7 +9,7 @@ import { drizzle } from "drizzle-orm/libsql";
 import { createDatabaseConnection, type Database } from "@/db/client";
 import * as schema from "@/db/schema";
 import { availability, harvestSeasons, products, seasons, shops } from "@/db/schema";
-import { getAvailabilityWorkspace, planAvailability, planAvailabilityBatch, previewAvailabilityPlan, updateAvailability, type AvailabilityPlanInput } from "@/domain/availability";
+import { AVAILABILITY_PLAN_LIMITS, getAvailabilityWorkspace, planAvailability, planAvailabilityBatch, previewAvailabilityPlan, updateAvailability, type AvailabilityPlanInput } from "@/domain/availability";
 import { setSharedSeasonStatus } from "@/domain/shared-seasons";
 import { deleteHarvestSeason, updateHarvestSeason } from "@/domain/seasons";
 import { resetEnvForTests } from "@/lib/env";
@@ -257,6 +257,29 @@ describe("assignment-aware planning (#482)", () => {
     await change({ version: 1, reservedMl: 4000 });
     await expect(planAvailability(database, plan)).rejects.toMatchObject({ code: "BELOW_RESERVED" });
     expect((await database.select().from(availability)).every((row) => row.capacityMl === 20000)).toBe(true);
+  });
+
+  it.each([["true"], ["false"]])("keeps the largest plan to eight database calls per product (#842, enforced: %s)", async (enforced) => {
+    process.env.SHARED_SEASONS_ENFORCED = enforced;
+    resetEnvForTests();
+    const ids = Array.from({ length: AVAILABILITY_PLAN_LIMITS.maxPlans }, (_, index) => `berry-${index}`);
+    await database.insert(products).values(ids.map((id) => product(id, id)));
+    await database.insert(harvestSeasons).values(ids.map((id) => window(`harvest-${id}`, id, "2099-07-01", "2099-07-10")));
+    const plans = await Promise.all(ids.map((productId) => reviewed({ productId, ...days("2099-07-01", "2099-07-02") })));
+    let calls = 0;
+    const counted = drizzle(createClient({ url: process.env.TURSO_DATABASE_URL! }), { schema, logger: { logQuery: () => { calls += 1; } } });
+
+    // One product whose days changed since the review stops all of them.
+    await planAvailability(database, plans[19]);
+    await expect(planAvailabilityBatch(counted, { plans })).rejects.toMatchObject({ code: "STALE_VERSION" });
+    expect(await database.select().from(availability)).toHaveLength(2);
+
+    plans[19] = await reviewed({ productId: ids[19], ...days("2099-07-01", "2099-07-02") });
+    calls = 0;
+    await planAvailabilityBatch(counted, { plans });
+    expect(await database.select().from(availability)).toHaveLength(40);
+    expect(calls).toBeLessThanOrEqual(ids.length * 8);
+    await expect(planAvailabilityBatch(database, { plans: [...plans, { ...plans[0], productId: "straw" }] })).rejects.toMatchObject({ code: "VALIDATION_ERROR", status: 422 });
   });
 
   it("keeps planning by shared season off before the cutover", async () => {

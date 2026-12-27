@@ -5,23 +5,23 @@ const reviewedPlans = [{ productId: "berries" }];
 
 describe("availability batch plan preflight limits", () => {
   it("accepts selections at the product and row limits", () => {
-    expect(getAvailabilityPlanBatchLimitError({ productCount: 100, dateCount: 10 })).toBeNull();
+    expect(getAvailabilityPlanBatchLimitError({ productCount: 20, dateCount: 50 })).toBeNull();
     expect(getAvailabilityPlanBatchLimitError({ productCount: 3, dateCount: 333 })).toBeNull();
   });
 
   it("rejects selections over product or total row limits before fetching previews", async () => {
-    expect(getAvailabilityPlanBatchLimitError({ productCount: 101, dateCount: 1 })).toContain("100 product plans");
+    expect(getAvailabilityPlanBatchLimitError({ productCount: 21, dateCount: 1 })).toContain("at most 20 products");
     expect(getAvailabilityPlanBatchLimitError({ productCount: 3, dateCount: 334 })).toContain("1000 planned rows");
     expect(getAvailabilityPlanBatchLimitError({ productCount: 2, dateCount: 367 })).toContain("366 dates");
 
     const fetchImpl = vi.fn(async () => new Response(JSON.stringify({ data: { productId: "berries" } }), { status: 200 }));
     await expect(loadAvailabilityPlanPreviews({
-      productIds: Array.from({ length: 101 }, (_, index) => `product-${index}`),
+      productIds: Array.from({ length: 21 }, (_, index) => `product-${index}`),
       previewBody: (productId) => ({ productId, dates: ["2099-08-13"] }),
       dateCount: 1,
       isCurrent: () => true,
       fetchImpl: fetchImpl as unknown as typeof fetch,
-    })).rejects.toThrow("100 product plans");
+    })).rejects.toThrow("at most 20 products");
     expect(fetchImpl).not.toHaveBeenCalled();
 
     await expect(loadAvailabilityPlanPreviews({

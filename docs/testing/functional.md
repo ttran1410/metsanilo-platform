@@ -145,7 +145,7 @@ Does a planned day sell?
 | Plan | Preview, then apply | Days created | AV-08 |
 | Plan | Apply the same preview twice | `409 STALE_VERSION`, nothing changed | AV-08 |
 | Several products | One changed since the preview | All or nothing | AV-09 |
-| Size | 366 and 367 days; 100 and 101 products; 1,000 and 1,001 rows | `422` above the limit | — |
+| Size | 366 and 367 days; 20 and 21 products; 1,000 and 1,001 rows | `422` above the limit | — |
 
 ## 7. Orders
 

@@ -27,7 +27,7 @@ export function getAvailabilityPlanBatchLimitError(input: {
     return `A plan can include at most ${AVAILABILITY_PLAN_LIMITS.maxDatesPerPlan} dates. Shorten the selected range.`;
   }
   if (input.productCount > AVAILABILITY_PLAN_LIMITS.maxPlans) {
-    return `A batch can include at most ${AVAILABILITY_PLAN_LIMITS.maxPlans} product plans. Select fewer products.`;
+    return `A batch can include at most ${AVAILABILITY_PLAN_LIMITS.maxPlans} products. Choose one product and plan it separately.`;
   }
   if (input.productCount * input.dateCount > AVAILABILITY_PLAN_LIMITS.maxBatchRows) {
     return `A batch can include at most ${AVAILABILITY_PLAN_LIMITS.maxBatchRows} planned rows. Shorten the date range or select fewer products.`;
