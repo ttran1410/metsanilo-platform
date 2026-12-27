@@ -3,12 +3,10 @@
 import { useState } from "react";
 import type { AvailabilityWorkspace } from "@/domain/availability";
 import { AdminNotice, useAdminDialogFocus } from "../../presentation";
+import { formatStorefrontDate } from "@/lib/format";
+import { bilingualName, litres } from "../../seasons/season-model";
 
 type AvailabilityRow = AvailabilityWorkspace["rows"][number];
-
-function litres(value: number) {
-  return `${(value / 1000).toLocaleString("fi-FI", { maximumFractionDigits: 1 })} L`;
-}
 
 export function CapacityEditorDialog({ editing, error, onClose, onSave }: { editing: AvailabilityRow | null; error: string; onClose: () => void; onSave: (row: AvailabilityRow, capacityMl: number) => Promise<void> }) {
   const [capacityLitres, setCapacityLitres] = useState(() => editing?.availability.capacityMl ? editing.availability.capacityMl / 1000 : 0);
@@ -20,7 +18,7 @@ export function CapacityEditorDialog({ editing, error, onClose, onSave }: { edit
   return <div className="admin-dialog-backdrop">
     <form ref={dialogRef} className="admin-dialog card availability-dialog" role="dialog" aria-modal="true" aria-labelledby="availability-edit-title" onSubmit={(event) => { event.preventDefault(); if (!Number.isFinite(capacityMl) || capacityMl < editing.availability.reservedMl) return; void onSave(editing, capacityMl); }}>
       <p className="eyebrow">Capacity change</p>
-      <h2 id="availability-edit-title">{editing.product.nameFi} · {editing.availability.businessDate}</h2>
+      <h2 id="availability-edit-title">{bilingualName(editing.product)} · {formatStorefrontDate(editing.availability.businessDate, "en")}</h2>
       <p className="muted text-xs">Review the effect before saving. This record is currently version {editing.availability.version}.</p>
       {error && <AdminNotice tone="error" live>{error}</AdminNotice>}
       <label className="field"><span>Capacity (litres)</span><input type="number" min={editing.availability.reservedMl / 1000} step="0.1" value={capacityLitres} onChange={(event) => setCapacityLitres(Number(event.target.value))} required /></label>

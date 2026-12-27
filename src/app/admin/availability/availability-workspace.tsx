@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { parseAvailabilityUrlState, serializeAvailabilityUrlState } from "./url-state";
 import { useRouter } from "next/navigation";
@@ -21,6 +22,9 @@ import { CapacityEditorDialog } from "./dialogs/capacity-editor-dialog";
 import { clampTablePage, createAvailabilityFilterHandlers, daysForView, invalidateAvailabilityQueries, useAvailabilityQueryController } from "./query/use-availability-query-controller";
 import { dayActionBlock, dayActionRow, filterInspectorOrdersForProduct, resolveInspectedAvailabilityRow, type AvailabilityInspectorSelection } from "./inspector-selection";
 import { readAdminResponse } from "@/app/admin/shared/admin-response";
+import { canOpenAdminHref, type AdminModuleAccess } from "../shared/admin-links";
+import { bilingualName, formatRange, litres, seasonOptionLabel } from "../seasons/season-model";
+import { formatStorefrontDate } from "@/lib/format";
 
 type Workspace = AvailabilityWorkspace;
 type AvailabilityRow = Workspace["rows"][number];
@@ -30,13 +34,8 @@ type ViewMode = "WEEK" | "MONTH" | "TABLE";
 
   const dayNames = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
-function litres(value: number) {
-  return `${(value / 1000).toLocaleString("fi-FI", { maximumFractionDigits: 1 })} L`;
-}
-
 function formatDay(date: string) {
-  const parsed = new Date(`${date}T12:00:00Z`);
-  return { weekday: dayNames[parsed.getUTCDay()], short: `${parsed.getUTCDate()}.${parsed.getUTCMonth() + 1}.` };
+  return { weekday: dayNames[new Date(`${date}T12:00:00Z`).getUTCDay()], short: formatStorefrontDate(date, "en", { day: "numeric", month: "short" }) };
 }
 
 function fillTone(utilization: number, soldOut: boolean) {
@@ -69,12 +68,14 @@ export function AvailabilityWorkspace({
   canManage,
   canSoldOut,
   canCutoffOverride,
+  moduleAccess,
 }: {
   initialWorkspace: Workspace;
   loadInitialFromApi?: boolean;
   canManage: boolean;
   canSoldOut: boolean;
   canCutoffOverride: boolean;
+  moduleAccess: AdminModuleAccess;
 }) {
   const searchParams = useSearchParams();
   const router = useRouter();
@@ -114,7 +115,7 @@ export function AvailabilityWorkspace({
     void refreshWorkspaceForDates(currentStartDate);
   }
   const updateCutoff = useCutoffActionController({ onError: handleActionError, onSuccess: (value) => { setMessage(value === "OPEN" ? "Same-day cutoff override enabled for this date." : "Same-day cutoff override cleared."); void refreshWorkspaceForDates(currentStartDate); } });
-  const updateFreeze = useFreezeActionController({ onError: handleActionError, onSuccess: (locked, reason) => { setFreezingRow(null); setMessage(freezingRow?.mask ? `Unused row on ${freezingRow.availability.businessDate} ${locked ? "frozen" : "reopened"}. Sales on this date did not change.` : locked ? `Date ${freezingRow?.availability.businessDate ?? ""} frozen (${reason}).` : "Date reopened."); void refreshWorkspaceForDates(currentStartDate); } });
+  const updateFreeze = useFreezeActionController({ onError: handleActionError, onSuccess: (locked, reason) => { setFreezingRow(null); setMessage(freezingRow?.mask ? `Unused row on ${formatStorefrontDate(freezingRow.availability.businessDate, "en")} ${locked ? "frozen" : "reopened"}. Sales on this date did not change.` : locked ? `${freezingRow ? formatStorefrontDate(freezingRow.availability.businessDate, "en") : "Date"} frozen (${reason}).` : "Date reopened."); void refreshWorkspaceForDates(currentStartDate); } });
   const saveAvailabilityAction = useSaveAvailabilityActionController({ onError: handleActionError, onSuccess: () => { setEditing(null); setMessage("Availability saved."); void refreshWorkspaceForDates(currentStartDate); } });
 
   useEffect(() => {
@@ -133,6 +134,17 @@ export function AvailabilityWorkspace({
     if (sharedSeasonsEnforced) return sharedSeasonFilter === "ALL" ? undefined : harvests.find((harvest) => harvest.sharedSeasonId === sharedSeasonFilter);
     return seasonFilter === "ALL" ? undefined : harvests.find((harvest) => harvest.id === seasonFilter);
   }
+
+  /** A harvest goes by the name of its season, as on the product page; one without a season has only its own. */
+  function seasonNames(harvest: { nameFi: string; nameEn: string; sharedSeasonId: string | null }) {
+    const { nameFi, nameEn } = workspace.sharedSeasons.find((season) => season.id === harvest.sharedSeasonId) ?? harvest;
+    return { nameFi, nameEn };
+  }
+
+  // Before the cutover the filter holds a harvest, so the link goes to the season that harvest is in.
+  const chosenSeasonId = sharedSeasonsEnforced ? sharedSeasonFilter : harvestOf(productFilter)?.sharedSeasonId;
+  const chosenSeason = workspace.sharedSeasons.find((season) => season.id === chosenSeasonId);
+  const seasonHref = chosenSeason && canOpenAdminHref("/admin/seasons", moduleAccess) ? `/admin/seasons/${chosenSeason.id}` : undefined;
 
   function handleNavigate(direction: -1 | 1) {
     const nextStart = viewMode === "WEEK"
@@ -223,7 +235,8 @@ export function AvailabilityWorkspace({
 
   function rowOrigin(row: AvailabilityRow) {
     if (row.availability.seasonId === null) return "Old row without a harvest";
-    return workspace.products.find((product) => product.id === row.product.id)?.seasons.find((season) => season.id === row.availability.seasonId)?.nameFi ?? "Harvest";
+    const harvest = workspace.products.find((product) => product.id === row.product.id)?.seasons.find((season) => season.id === row.availability.seasonId);
+    return harvest ? bilingualName(seasonNames(harvest)) : "Harvest";
   }
 
   function openCapacityEditor(row: AvailabilityRow) {
@@ -261,7 +274,7 @@ export function AvailabilityWorkspace({
       }
       invalidateAvailabilityQueries();
       await refreshWorkspaceForDates(currentStartDate);
-      setMessage(`${deltaMl > 0 ? "Added" : "Removed"} 5 L for ${row.product.nameFi} on ${row.availability.businessDate}.`);
+      setMessage(`${deltaMl > 0 ? "Added" : "Removed"} 5 L for ${bilingualName(row.product)} on ${formatStorefrontDate(row.availability.businessDate, "en")}.`);
     } catch {
       setError("Could not adjust capacity. Check your connection and try again.");
     } finally {
@@ -316,8 +329,8 @@ export function AvailabilityWorkspace({
       : undefined
     : dateOrdersData;
   const inspectedProductName = inspectorSelection?.availabilityId
-    ? inspectedDayRow?.product.nameFi ?? "Selected product"
-    : productFilter === "ALL" ? "All products" : selectedProduct?.nameFi ?? "Selected product";
+    ? inspectedDayRow ? bilingualName(inspectedDayRow.product) : "Selected product"
+    : productFilter === "ALL" ? "All products" : selectedProduct ? bilingualName(selectedProduct) : "Selected product";
   const batchCapacityDefaults = useMemo(() => {
     if (productFilter === "ALL") return {};
     const capacities = rows
@@ -333,13 +346,14 @@ export function AvailabilityWorkspace({
         eyebrow="Operations"
         title="Harvest availability"
         description="See what can still be promised, then safely adjust one product and business date at a time."
-        actions={
-          canManage ? (
+        actions={(seasonHref || canManage) && <>
+          {seasonHref && <Link className="btn btn-secondary" href={seasonHref}>Open season</Link>}
+          {canManage && (
             <button className="btn" type="button" aria-expanded={batchPanelOpen} aria-controls={batchPanelOpen ? "capacity-planner" : undefined} onClick={() => setBatchPanelOpen((prev) => !prev)}>
               <CalendarRange aria-hidden="true" />Plan capacity
             </button>
-          ) : undefined
-        }
+          )}
+        </>}
       />
 
       <div className="min-h-[3.25rem]">
@@ -408,7 +422,7 @@ export function AvailabilityWorkspace({
             ))}
           </div>
 
-          <label className="availability-filter-field"><span className="availability-product-label">Product {canManage && <span className="availability-product-hint" data-tooltip="Quick adjustments apply to one product. Select a product to add or remove 5 L." aria-label="Quick adjustments apply to one product. Select a product to add or remove 5 litres." role="img" tabIndex={0}><Info aria-hidden="true" /></span>}<LoaderCircle className={`availability-loading-icon ${workspaceLoading ? "is-visible" : ""}`} aria-label={workspaceLoading ? "Refreshing availability" : undefined} /></span><select value={productFilter} onChange={(event) => handleProductFilterChange(event.target.value)}><option value="ALL">All products</option>{workspace.products.map((product) => <option value={product.id} key={product.id}>{product.nameFi}</option>)}</select></label>
+          <label className="availability-filter-field"><span className="availability-product-label">Product {canManage && <span className="availability-product-hint" data-tooltip="Quick adjustments apply to one product. Select a product to add or remove 5 L." aria-label="Quick adjustments apply to one product. Select a product to add or remove 5 litres." role="img" tabIndex={0}><Info aria-hidden="true" /></span>}<LoaderCircle className={`availability-loading-icon ${workspaceLoading ? "is-visible" : ""}`} aria-label={workspaceLoading ? "Refreshing availability" : undefined} /></span><select value={productFilter} onChange={(event) => handleProductFilterChange(event.target.value)}><option value="ALL">All products</option>{workspace.products.map((product) => <option value={product.id} key={product.id}>{bilingualName(product)}</option>)}</select></label>
 
           {sharedSeasonsEnforced && workspace.sharedSeasons.length > 0 && (
             <label className="availability-filter-field">
@@ -416,7 +430,7 @@ export function AvailabilityWorkspace({
               <select value={sharedSeasonFilter} onChange={(event) => handleSharedSeasonFilterChange(event.target.value)}>
                 <option value="ALL">All seasons</option>
                 {workspace.sharedSeasons.map((season) => (
-                  <option key={season.id} value={season.id}>{season.nameFi}{season.archivedAt ? " (archived)" : ""}</option>
+                  <option key={season.id} value={season.id}>{seasonOptionLabel(season)}{season.archivedAt ? " (archived)" : ""}</option>
                 ))}
               </select>
             </label>
@@ -431,7 +445,7 @@ export function AvailabilityWorkspace({
               >
                 <option value="ALL">All seasons</option>
                 {selectedSeasons.map((season) => (
-                  <option key={season.id} value={season.id}>{season.nameFi}</option>
+                  <option key={season.id} value={season.id}>{seasonOptionLabel({ ...season, ...seasonNames(season) })}</option>
                 ))}
               </select>
             </label>
@@ -445,7 +459,7 @@ export function AvailabilityWorkspace({
               <ChevronLeft aria-hidden="true" /> <span>Previous</span>
             </button>
             <strong>
-              {workspace.startDate} – {workspace.endDate}
+              {formatRange(workspace)}
             </strong>
             <button type="button" className="btn btn-secondary" onClick={() => handleNavigate(1)} aria-label={viewMode === "WEEK" ? "Next week" : viewMode === "MONTH" ? "Next month" : "Next range"}>
               <span>Next</span> <ChevronRight aria-hidden="true" />
@@ -500,12 +514,12 @@ export function AvailabilityWorkspace({
               >
                 <div>
                   {/* Card Date Header */}
-                  <div className="flex items-start justify-between gap-1 border-b border-line/60 pb-2">
+                  <div className="flex flex-wrap items-start justify-between gap-1 border-b border-line/60 pb-2">
                     <div>
                       <span className="text-[10px] font-bold uppercase tracking-wider muted block">
                         {formatDay(day.date).weekday}
                       </span>
-                      <h3 className="text-base font-bold text-ink">{formatDay(day.date).short}</h3>
+                      <h3 className="whitespace-nowrap text-base font-bold text-ink">{formatDay(day.date).short}</h3>
                     </div>
 
                     <AdminStatusBadge
@@ -709,10 +723,10 @@ export function AvailabilityWorkspace({
                 return (
                   <tr key={row.availability.id} className="hover:bg-surface-muted/50 transition-colors">
                     <td data-label="Business date" className="p-3 font-bold text-ink ops-tabular">
-                      {row.availability.businessDate} ({formatDay(row.availability.businessDate).weekday})
+                      {formatStorefrontDate(row.availability.businessDate, "en")} ({formatDay(row.availability.businessDate).weekday})
                     </td>
                     <td data-label="Product" className="p-3 font-semibold text-ink">
-                      <span>{row.product.nameFi}<small className="block font-normal muted">{rowOrigin(row)}{row.mask && " · not used for sales"}</small></span>
+                      <span>{bilingualName(row.product)}<small className="block font-normal muted">{rowOrigin(row)}{row.mask && " · not used for sales"}</small></span>
                     </td>
                     <td data-label="Capacity" className="p-3 text-right font-bold text-ink ops-tabular">
                       {litres(row.availability.capacityMl)}
@@ -801,7 +815,7 @@ export function AvailabilityWorkspace({
         <div className="admin-section-heading">
           <div>
             <p className="admin-section-kicker">FULFILMENT QUEUES</p>
-            <h2>Active Order Pipeline ({workspace.startDate} – {workspace.endDate})</h2>
+            <h2>Active Order Pipeline ({formatRange(workspace)})</h2>
           </div>
         </div>
         <div className="availability-queue-grid">

@@ -6,7 +6,7 @@ import { useCallback, useEffect, useState } from "react";
 import { AdminEmptyState, AdminLoadingState, AdminNotice, AdminPageHeader, AdminRecordCard, AdminStatusBadge } from "../presentation";
 import { loadAdminQuery } from "../shared/admin-query-result";
 import { ErrorActionNotice, SeasonFormDialog } from "./season-forms";
-import { formatRange, seasonName, SEASON_STATUS_LABELS, sendSeasonCommand, type SeasonListItem, type SharedSeason } from "./season-model";
+import { formatRange, bilingualName, SEASON_STATUS_LABELS, sendSeasonCommand, type SeasonListItem, type SharedSeason } from "./season-model";
 
 /** Before the cutover only a pause gates sales (#757), but harvest changes still set the product's sale dates. */
 export function SeasonsNotEnforcedNotice() {
@@ -50,7 +50,7 @@ export function SeasonsWorkspace({ canManage, canLinkOrders, enforced }: { canMa
       {seasons && !visible.length && <AdminEmptyState title={archivedCount ? "No open seasons" : "No seasons yet"} description={canManage ? "Create a season, then add the berries you harvest in it." : undefined} />}
       {visible.length > 0 && <ul className="grid gap-3" aria-label="Seasons">{visible.map((season) => <li key={season.id}><AdminRecordCard className="flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0">
-          <h2 className="font-bold"><Link className="underline" href={`/admin/seasons/${season.id}`}>{seasonName(season)}</Link></h2>
+          <h2 className="font-bold"><Link className="underline" href={`/admin/seasons/${season.id}`}>{bilingualName(season)}</Link></h2>
           <p className="muted text-sm">{formatRange(season)} · {season.productCount} {season.productCount === 1 ? "product" : "products"}</p>
         </div>
         <AdminStatusBadge status={season.archivedAt ? "ARCHIVED" : season.status} label={season.archivedAt ? "Archived" : SEASON_STATUS_LABELS[season.status]} />

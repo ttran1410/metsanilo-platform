@@ -14,9 +14,9 @@ const dateOrders: DateOrdersEntry = {
   deliveryCount: 1,
   totalRevenueCents: 10000,
   orders: [
-    { id: "mustikka-pickup", publicReference: "QA-1", customerName: "Test", mobile: "000", productId: "blueberries", productNameFi: "Mustikka", packageLabelFi: "1 L", volumeMl: 1000, priceCents: 2500, status: "CONFIRMED", fulfillmentMethod: "PICKUP" },
-    { id: "mustikka-delivery", publicReference: "QA-2", customerName: "Test", mobile: "000", productId: "blueberries", productNameFi: "Mustikka", packageLabelFi: "2 L", volumeMl: 2000, priceCents: 5000, status: "CONFIRMED", fulfillmentMethod: "DELIVERY" },
-    { id: "vadelma-pickup", publicReference: "QA-3", customerName: "Test", mobile: "000", productId: "raspberries", productNameFi: "Vadelma", packageLabelFi: "2 L", volumeMl: 2000, priceCents: 2500, status: "CONFIRMED", fulfillmentMethod: "PICKUP" },
+    { id: "mustikka-pickup", publicReference: "QA-1", customerName: "Test", mobile: "000", productId: "blueberries", productNameFi: "Mustikka", productNameEn: "Blueberry", packageLabelFi: "1 L", volumeMl: 1000, priceCents: 2500, status: "CONFIRMED", fulfillmentMethod: "PICKUP" },
+    { id: "mustikka-delivery", publicReference: "QA-2", customerName: "Test", mobile: "000", productId: "blueberries", productNameFi: "Mustikka", productNameEn: "Blueberry", packageLabelFi: "2 L", volumeMl: 2000, priceCents: 5000, status: "CONFIRMED", fulfillmentMethod: "DELIVERY" },
+    { id: "vadelma-pickup", publicReference: "QA-3", customerName: "Test", mobile: "000", productId: "raspberries", productNameFi: "Vadelma", productNameEn: "Raspberry", packageLabelFi: "2 L", volumeMl: 2000, priceCents: 2500, status: "CONFIRMED", fulfillmentMethod: "PICKUP" },
   ],
 };
 

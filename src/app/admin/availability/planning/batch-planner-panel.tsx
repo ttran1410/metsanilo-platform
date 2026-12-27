@@ -5,14 +5,15 @@ import { CalendarCheck, Check, X } from "lucide-react";
 import { AVAILABILITY_PLAN_LIMITS } from "@/domain/availability-plan-limits";
 import type { EffectiveAssignmentStatus, PlanDateBlock } from "@/domain/availability-resolver";
 import { formatStorefrontDate } from "@/lib/format";
-import { formatRange } from "../../seasons/season-model";
+import { bilingualName, formatRange, litres } from "../../seasons/season-model";
 import { buildBatchPlanDates, groupBlockedDates, remainingHarvest } from "./batch-plan-dates";
 import { getAvailabilityPlanBatchLimitError, getScopedAvailabilityPlanSeasonId, loadAvailabilityPlanPreviews, submitAvailabilityPlanBatch } from "./batch-plan-request";
 
 type PlanPreview = {
   productId: string;
   productName: string;
-  assignments?: Array<{ id: string; nameFi: string; startDate: string; endDate: string; effectiveStatus: EffectiveAssignmentStatus; seasonNameFi: string | null }>;
+  productNameEn: string;
+  assignments?: Array<{ id: string; nameFi: string; nameEn: string; startDate: string; endDate: string; effectiveStatus: EffectiveAssignmentStatus; seasonNameFi: string | null; seasonNameEn: string | null }>;
   entries: Array<{ date: string; operation: "CREATE" | "OVERWRITE"; availabilityId: string | null; currentCapacityMl: number | null; reservedMl: number; legacyReservation?: { capacityMl: number; reservedMl: number; remainingMl: number } | null; nextCapacityMl: number; version: number | null; assignmentId?: string | null; assignmentVersion?: number | null; seasonVersion?: number | null; block?: PlanDateBlock | null; canApply: boolean }>;
   summary: { creates: number; overwrites: number; blocked: number };
 };
@@ -33,11 +34,11 @@ function oversellsLegacyDay(entry: PlanPreview["entries"][number]) {
   return Boolean(entry.legacyReservation && entry.nextCapacityMl > entry.legacyReservation.remainingMl);
 }
 
-function formatShortDate(dateStr: string) {
-  const d = new Date(`${dateStr}T12:00:00Z`);
-  const days = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-  return `${days[d.getUTCDay()]} ${d.getUTCDate()}.${d.getUTCMonth() + 1}.`;
+function formatShortDate(date: string) {
+  return formatStorefrontDate(date, "en", { weekday: "short", day: "numeric", month: "short" });
 }
+
+const planProduct = (item: PlanPreview) => bilingualName({ nameFi: item.productName, nameEn: item.productNameEn });
 
 /** Blocks that go away when the plan stays inside the harvest dates. */
 const OUTSIDE_HARVEST: readonly PlanDateBlock[] = ["NO_ASSIGNMENT", "OUTSIDE_WINDOW"];
@@ -62,7 +63,7 @@ export function BatchPlannerPanel({
   /** The dates on screen, used unless one product's harvest is known. */
   initialStartDate: string;
   initialEndDate: string;
-  products: Array<{ id: string; nameFi: string }>;
+  products: Array<{ id: string; nameFi: string; nameEn: string }>;
   capacityDefaults?: Record<string, number>;
   initialProductId?: string;
   seasonId?: string;
@@ -316,7 +317,7 @@ export function BatchPlannerPanel({
               <option value="ALL">All Active Products ({products.length})</option>
               {products.map((p) => (
                 <option key={p.id} value={p.id}>
-                  {p.nameFi}
+                  {bilingualName(p)}
                 </option>
               ))}
             </select>
@@ -354,7 +355,7 @@ export function BatchPlannerPanel({
               Target dates ({targetDates.length})
             </span>
             <span className="font-bold text-primary">
-              Planned total: {dateLimitExceeded || batchLimitError ? "—" : `${totalCalculatedLitres.toLocaleString("fi-FI")} L`}
+              Planned total: {dateLimitExceeded || batchLimitError ? "—" : litres(totalCalculatedLitres * 1000)}
             </span>
           </div>
 
@@ -371,7 +372,7 @@ export function BatchPlannerPanel({
           </div>
         </div>
 
-        {preview && <section className="availability-plan-preview" aria-label="Batch plan preview"><header><div><span className="eyebrow">Review before applying</span><h4>{total("creates")} new · {total("overwrites")} overwritten · {total("blocked")} blocked</h4></div><CalendarCheck aria-hidden="true" /></header>{preview.some((item) => item.assignments?.length) && <ul className="availability-plan-windows" aria-label="Harvest windows">{preview.flatMap((item) => (item.assignments ?? []).map((window) => <li key={window.id}><strong>{item.productName}</strong> <span>{window.seasonNameFi ?? window.nameFi} · {formatRange(window)} · {statusLabels[window.effectiveStatus]}</span></li>))}</ul>}{reviewed.some((item) => item.blockedRanges.length > 0) && <section className="availability-plan-blocked" aria-label="Blocked dates"><strong>These dates cannot be planned</strong><ul>{reviewed.flatMap((item) => item.blockedRanges.map((range) => <li key={`${item.productId}-${range.startDate}`}>{item.productName}, {range.startDate === range.endDate ? formatStorefrontDate(range.startDate, "en") : formatRange(range)}: {blockLabels[range.block].toLowerCase()}</li>))}</ul>{canCut && cut && <button type="button" className="btn btn-secondary" disabled={loading} onClick={() => setDates(cut)}>Plan only the harvest dates</button>}</section>}{oversoldDates > 0 && <p className="availability-plan-warning" role="status">{oversoldDates === 1 ? "1 date already has" : `${oversoldDates} dates already have`} orders outside this harvest. Applying this plan can sell the same berries twice. Stay within the limit shown for each date, unless you have more berries.</p>}<div>{reviewed.flatMap((item) => item.rows.map((entry) => <article className={entry.canApply ? "" : "is-blocked"} key={`${item.productId}-${entry.date}`}><div><strong>{item.productName}</strong><span>{formatStorefrontDate(entry.date, "en")} · {!entry.canApply ? "Below the litres already reserved" : entry.operation === "CREATE" ? "New date" : `Overwrite version ${entry.version}`}</span>{entry.legacyReservation && <small className={oversellsLegacyDay(entry) ? "is-warning" : undefined}>{entry.legacyReservation.reservedMl / 1000} L of {entry.legacyReservation.capacityMl / 1000} L already reserved outside this harvest · plan at most {entry.legacyReservation.remainingMl / 1000} L</small>}</div><div><span>{entry.currentCapacityMl === null ? "No capacity" : `${entry.currentCapacityMl / 1000} L`} → <strong>{entry.nextCapacityMl / 1000} L</strong></span><small>{entry.reservedMl / 1000} L reserved</small></div></article>))}</div></section>}
+        {preview && <section className="availability-plan-preview" aria-label="Batch plan preview"><header><div><span className="eyebrow">Review before applying</span><h4>{total("creates")} new · {total("overwrites")} overwritten · {total("blocked")} blocked</h4></div><CalendarCheck aria-hidden="true" /></header>{preview.some((item) => item.assignments?.length) && <ul className="availability-plan-windows" aria-label="Harvest windows">{preview.flatMap((item) => (item.assignments ?? []).map((window) => <li key={window.id}><strong>{planProduct(item)}</strong> <span>{bilingualName({ nameFi: window.seasonNameFi ?? window.nameFi, nameEn: window.seasonNameEn ?? window.nameEn })} · {formatRange(window)} · {statusLabels[window.effectiveStatus]}</span></li>))}</ul>}{reviewed.some((item) => item.blockedRanges.length > 0) && <section className="availability-plan-blocked" aria-label="Blocked dates"><strong>These dates cannot be planned</strong><ul>{reviewed.flatMap((item) => item.blockedRanges.map((range) => <li key={`${item.productId}-${range.startDate}`}>{planProduct(item)}, {range.startDate === range.endDate ? formatStorefrontDate(range.startDate, "en") : formatRange(range)}: {blockLabels[range.block].toLowerCase()}</li>))}</ul>{canCut && cut && <button type="button" className="btn btn-secondary" disabled={loading} onClick={() => setDates(cut)}>Plan only the harvest dates</button>}</section>}{oversoldDates > 0 && <p className="availability-plan-warning" role="status">{oversoldDates === 1 ? "1 date already has" : `${oversoldDates} dates already have`} orders outside this harvest. Applying this plan can sell the same berries twice. Stay within the limit shown for each date, unless you have more berries.</p>}<div>{reviewed.flatMap((item) => item.rows.map((entry) => <article className={entry.canApply ? "" : "is-blocked"} key={`${item.productId}-${entry.date}`}><div><strong>{planProduct(item)}</strong><span>{formatStorefrontDate(entry.date, "en")} · {!entry.canApply ? "Below the litres already reserved" : entry.operation === "CREATE" ? "New date" : `Overwrite version ${entry.version}`}</span>{entry.legacyReservation && <small className={oversellsLegacyDay(entry) ? "is-warning" : undefined}>{litres(entry.legacyReservation.reservedMl)} of {litres(entry.legacyReservation.capacityMl)} already reserved outside this harvest · plan at most {litres(entry.legacyReservation.remainingMl)}</small>}</div><div><span>{entry.currentCapacityMl === null ? "No capacity" : litres(entry.currentCapacityMl)} → <strong>{litres(entry.nextCapacityMl)}</strong></span><small>{litres(entry.reservedMl)} reserved</small></div></article>))}</div></section>}
 
         <div className="flex items-center justify-end gap-3 pt-1">
           <button type="button" className="btn btn-secondary text-xs font-semibold" onClick={onClose} disabled={loading}>

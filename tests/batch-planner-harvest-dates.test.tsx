@@ -9,7 +9,7 @@ import { BatchPlannerPanel } from "@/app/admin/availability/planning/batch-plann
 const HARVESTS: Record<string, { startDate: string; endDate: string }> = {
   rasp: { startDate: "2026-12-25", endDate: "2027-02-10" }, blue: { startDate: "2027-01-05", endDate: "2027-01-20" }, old: { startDate: "2026-07-01", endDate: "2026-07-31" },
 };
-const products = [{ id: "rasp", nameFi: "Vadelma" }, { id: "blue", nameFi: "Mustikka" }, { id: "old", nameFi: "Lakka" }, { id: "none", nameFi: "Puolukka" }];
+const products = [{ id: "rasp", nameFi: "Vadelma", nameEn: "Raspberry" }, { id: "blue", nameFi: "Mustikka", nameEn: "Blueberry" }, { id: "old", nameFi: "Lakka", nameEn: "Cloudberry" }, { id: "none", nameFi: "Puolukka", nameEn: "Lingonberry" }];
 let container: HTMLDivElement;
 let root: Root;
 
@@ -41,7 +41,7 @@ function answerPreview(blockOf: (date: string) => Block | null, reserved: string
     const { productId, dates: planned } = JSON.parse(String(init!.body)) as { productId: string; dates: string[] };
     const entries = planned.map((date) => ({ date, operation: "CREATE", availabilityId: null, currentCapacityMl: null, reservedMl: 0, nextCapacityMl: 50000, version: null, block: blockOf(date), canApply: !blockOf(date) && !reserved.includes(date) }));
     const blocked = entries.filter((entry) => !entry.canApply).length;
-    return Response.json({ data: { productId, productName: "Vadelma", assignments: [], entries, summary: { creates: entries.length - blocked, overwrites: 0, blocked } } });
+    return Response.json({ data: { productId, productName: "Vadelma", productNameEn: "Raspberry", assignments: [], entries, summary: { creates: entries.length - blocked, overwrites: 0, blocked } } });
   });
 }
 
@@ -89,7 +89,7 @@ describe("blocked dates in a preview", () => {
     await submit();
     const review = container.querySelector("section[aria-label='Batch plan preview']")!;
     expect(review.querySelector("h4")!.textContent).toBe("46 new · 0 overwritten · 5 blocked");
-    expect([...review.querySelectorAll("section[aria-label='Blocked dates'] li")].map((item) => item.textContent)).toEqual(["Vadelma, 11 Feb 2027 – 15 Feb 2027: outside harvest window"]);
+    expect([...review.querySelectorAll("section[aria-label='Blocked dates'] li")].map((item) => item.textContent)).toEqual(["Raspberry (Vadelma), 11 Feb 2027 – 15 Feb 2027: outside harvest window"]);
     expect(review.querySelectorAll("article")).toHaveLength(46);
     expect(container.querySelector<HTMLButtonElement>("button[type=submit]")!.disabled).toBe(true);
 

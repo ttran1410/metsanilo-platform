@@ -10,7 +10,7 @@ import { AddProductsDialog } from "../add-products-dialog";
 import { HarvestCloseDialogs, HarvestSaleBadge, HarvestSaleSteps, harvestToggle, pauseHarvestCopy, PauseReason, toAssignmentValues, toggleIsStep } from "../harvest-controls";
 import { AssignmentFormDialog, ErrorActionNotice, PauseDialog, SeasonFormDialog, toFormFailure } from "../season-forms";
 import {
-  asStaleSeasonForm, availabilityHref, formatRange, litres, nameProducts, nextYear, ordersHref, productName, SALE_DATES_WARNING, SEASON_STATUS_LABELS, seasonBlockers, seasonName, sendSeasonCommand, stillMissing, targetProgress,
+  asStaleSeasonForm, availabilityHref, formatRange, litres, nameProducts, nextYear, ordersHref, productName, SALE_DATES_WARNING, SEASON_STATUS_LABELS, seasonBlockers, bilingualName, sendSeasonCommand, stillMissing, targetProgress,
   type SeasonAction, type SeasonAssignment, type SeasonDetail, type SeasonStatus, type SeasonTotals, type SharedSeason,
 } from "../season-model";
 import { formatStorefrontDate } from "@/lib/format";
@@ -170,7 +170,7 @@ export function SeasonDetailView({ seasonId, canManage, canPlanCapacity, moduleA
   const seasonAction = dialog?.kind === "season" ? dialog.action : null;
   return <main className="shell admin-seasons pb-10">
     <div className="pt-6">{backLink}</div>
-    <AdminPageHeader eyebrow="Season" title={seasonName(season)} description={range} meta={<AdminStatusBadge status={season.archivedAt ? "ARCHIVED" : season.status} label={season.archivedAt ? "Archived" : SEASON_STATUS_LABELS[season.status]} />} />
+    <AdminPageHeader eyebrow="Season" title={bilingualName(season)} description={range} meta={<AdminStatusBadge status={season.archivedAt ? "ARCHIVED" : season.status} label={season.archivedAt ? "Archived" : SEASON_STATUS_LABELS[season.status]} />} />
     <div className="mt-5 grid gap-5">
       {!enforced && <SeasonsNotEnforcedNotice />}
       {loadFailure}

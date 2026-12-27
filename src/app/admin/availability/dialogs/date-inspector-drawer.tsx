@@ -3,6 +3,8 @@
 import Link from "next/link";
 import { LockKeyhole, MapPin, Minus, Pencil, Plus, Truck, UnlockKeyhole, X } from "lucide-react";
 import { AdminNotice, AdminStatusBadge, formatAdminMoney, useAdminDialogFocus } from "../../presentation";
+import { formatStorefrontDate } from "@/lib/format";
+import { bilingualName, litres } from "../../seasons/season-model";
 
 /** Identity and price are null without `orders.read`; counts and litres stay (#604 C3). */
 type OrderItem = {
@@ -12,6 +14,7 @@ type OrderItem = {
   mobile: string | null;
   productId: string;
   productNameFi: string;
+  productNameEn: string;
   packageLabelFi: string;
   volumeMl: number;
   priceCents: number | null;
@@ -27,10 +30,6 @@ export type DateOrdersEntry = {
   totalRevenueCents: number | null;
   orders: OrderItem[];
 };
-
-function formatLitres(ml: number) {
-  return `${(ml / 1000).toLocaleString("fi-FI", { maximumFractionDigits: 1 })} L`;
-}
 
 export function DateInspectorDrawer({
   date,
@@ -73,8 +72,7 @@ export function DateInspectorDrawer({
   const remainingMl = Math.max(0, capacityMl - reservedMl);
   const utilization = capacityMl > 0 ? Math.round((reservedMl / capacityMl) * 100) : 0;
 
-  const dayParsed = new Date(`${date}T12:00:00Z`);
-  const formattedDate = dayParsed.toLocaleDateString("en-GB", {
+  const formattedDate = formatStorefrontDate(date, "en", {
     weekday: "long",
     day: "numeric",
     month: "long",
@@ -115,17 +113,17 @@ export function DateInspectorDrawer({
             <div className="grid grid-cols-3 gap-2 text-center my-1">
               <div className="bg-surface p-2.5 rounded-xl border border-line">
                 <span className="text-xs muted font-semibold uppercase block">Total</span>
-                <span className="text-lg font-bold text-ink ops-tabular">{formatLitres(capacityMl)}</span>
+                <span className="text-lg font-bold text-ink ops-tabular">{litres(capacityMl)}</span>
               </div>
               <div className="bg-surface p-2.5 rounded-xl border border-line">
                 <span className="text-xs muted font-semibold uppercase block">Reserved</span>
                 <span className="text-lg font-bold text-primary ops-tabular">
-                  {formatLitres(reservedMl)} ({utilization}%)
+                  {litres(reservedMl)} ({utilization}%)
                 </span>
               </div>
               <div className="bg-surface p-2.5 rounded-xl border border-line">
                 <span className="text-xs muted font-semibold uppercase block">Remaining</span>
-                <span className="text-lg font-bold text-emerald-700 ops-tabular">{formatLitres(remainingMl)}</span>
+                <span className="text-lg font-bold text-emerald-700 ops-tabular">{litres(remainingMl)}</span>
               </div>
             </div>
 
@@ -183,14 +181,14 @@ export function DateInspectorDrawer({
                 <div className="p-3 rounded-xl bg-emerald-50/60 border border-emerald-200">
                   <span className="font-bold text-emerald-900 flex items-center gap-1.5 text-sm"><MapPin aria-hidden="true" />Pickup</span>
                   <span className="text-emerald-800 font-semibold block mt-1">
-                    {formatLitres(ordersData.pickupVolumeMl)} ({ordersData.pickupCount} orders)
+                    {litres(ordersData.pickupVolumeMl)} ({ordersData.pickupCount} orders)
                   </span>
                 </div>
 
                 <div className="p-3 rounded-xl bg-blue-50/60 border border-blue-200">
                   <span className="font-bold text-blue-900 flex items-center gap-1.5 text-sm"><Truck aria-hidden="true" />Home delivery</span>
                   <span className="text-blue-800 font-semibold block mt-1">
-                    {formatLitres(ordersData.deliveryVolumeMl)} ({ordersData.deliveryCount} orders)
+                    {litres(ordersData.deliveryVolumeMl)} ({ordersData.deliveryCount} orders)
                   </span>
                 </div>
               </div>
@@ -228,12 +226,12 @@ export function DateInspectorDrawer({
                         href={`/admin/orders/${order.id}`}
                       >
                         {order.publicReference}
-                      </Link> : <span className="font-bold text-ink">{order.productNameFi}</span>}
+                      </Link> : <span className="font-bold text-ink">{bilingualName({ nameFi: order.productNameFi, nameEn: order.productNameEn })}</span>}
                       <AdminStatusBadge status={order.status} />
                     </div>
                     {order.customerName && <span className="text-ink font-semibold block mt-0.5">{order.customerName}</span>}
                     <span className="muted text-[11px] block">
-                      {order.packageLabelFi} ({formatLitres(order.volumeMl)}) · {order.fulfillmentMethod === "PICKUP" ? "Pickup" : "Delivery"}
+                      {order.packageLabelFi} ({litres(order.volumeMl)}) · {order.fulfillmentMethod === "PICKUP" ? "Pickup" : "Delivery"}
                     </span>
                   </div>
 

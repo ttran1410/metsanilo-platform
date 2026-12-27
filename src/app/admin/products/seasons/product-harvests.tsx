@@ -6,14 +6,14 @@ import { AdminEmptyState, AdminLoadingState, AdminNotice, AdminRecordCard } from
 import { adminRequest } from "../../shared/admin-response";
 import { HarvestCloseDialogs, HarvestSaleBadge, HarvestSaleSteps, harvestToggle, pauseHarvestCopy, PauseReason, toAssignmentValues, toggleIsStep } from "../../seasons/harvest-controls";
 import { AssignmentFormDialog, ErrorActionNotice, PauseDialog, toFormFailure } from "../../seasons/season-forms";
-import { availabilityHref, formatRange, litres, SALE_DATES_WARNING, SEASON_STATUS_LABELS, seasonName, stillMissing, targetProgress, type SeasonStatus } from "../../seasons/season-model";
+import { availabilityHref, formatRange, litres, SALE_DATES_WARNING, SEASON_STATUS_LABELS, bilingualName, stillMissing, targetProgress, type SeasonStatus } from "../../seasons/season-model";
 import { AddToSeasonDialog } from "./add-to-season-dialog";
 import { loadSeasonList, loadSeasonSummary, type ProductHarvest, type SeasonSummary } from "./season-query";
 
 /** An edit keeps the record it opened with, so a reload behind it cannot pair old values with a newer version. */
 type OpenDialog = { kind: "add" } | { kind: "edit" | "pause" | "archive" | "remove"; harvest: ProductHarvest };
 
-const harvestName = (harvest: ProductHarvest) => seasonName(harvest.season ?? harvest);
+const harvestName = (harvest: ProductHarvest) => bilingualName(harvest.season ?? harvest);
 
 /** Capacity and order totals of one harvest, loaded when staff open them. */
 function HarvestTotals({ productId, harvest }: { productId: string; harvest: ProductHarvest }) {

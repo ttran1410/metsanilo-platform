@@ -84,12 +84,13 @@ export const SALE_GAP_REASONS: Record<SaleGap, string> = {
 /** What to add to a success message while a product still cannot be ordered; empty when it can, or is over. */
 export const stillMissing = (name: string, { missing }: HarvestSale) => missing.length ? ` ${name} is not on sale yet: ${missing.map((gap) => SALE_GAP_REASONS[gap]).join(", ")}.` : "";
 
-export const seasonName = (season: { nameFi: string; nameEn: string }) => season.nameFi === season.nameEn ? season.nameEn : `${season.nameEn} (${season.nameFi})`;
-export const productName = (assignment: SeasonAssignment) => assignment.product?.nameEn ?? "Unknown product";
+/** How admin pages write a product or season: English first, Finnish in brackets, once when they are the same (#829). */
+export const bilingualName = ({ nameFi, nameEn }: { nameFi: string; nameEn: string }) => nameFi === nameEn ? nameEn : `${nameEn} (${nameFi})`;
+export const productName = (assignment: SeasonAssignment) => assignment.product ? bilingualName(assignment.product) : "Unknown product";
 export const formatRange = (range: { startDate: string; endDate: string }) => `${formatStorefrontDate(range.startDate, "en")} – ${formatStorefrontDate(range.endDate, "en")}`;
 
 /** Seasons can share a name, so a filter choice also shows the dates. */
-export const seasonOptionLabel = (season: SeasonOption) => `${seasonName(season)} · ${formatRange(season)}`;
+export const seasonOptionLabel = (season: SeasonOption) => `${bilingualName(season)} · ${formatRange(season)}`;
 export const litres = (volumeMl: number) => `${formatLitres(volumeMl, "en")} L`;
 
 /** Fulfilled litres against a target, as "70% of 10 L"; rounded down, so 100% always means the target is met. */

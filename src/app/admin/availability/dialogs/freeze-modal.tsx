@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { LockKeyhole, X } from "lucide-react";
 import { useAdminDialogFocus } from "../../presentation";
+import { formatStorefrontDate } from "@/lib/format";
 
 const REASON_PRESETS = [
   "Unsafe weather / Sääeste",
@@ -51,7 +52,7 @@ export function FreezeModal({
         <div className="flex items-center justify-between border-b border-line pb-3 mb-4">
           <div>
             <p className={`eyebrow ${mode === "reopen" ? "text-primary" : "text-danger"}`}>Reservation intake</p>
-            <h3 id="availability-freeze-title" className="text-lg font-bold text-ink">{mode === "reopen" ? `Reopen ${date}?` : `Freeze ${date}?`}</h3>
+            <h3 id="availability-freeze-title" className="text-lg font-bold text-ink">{`${mode === "reopen" ? "Reopen" : "Freeze"} ${formatStorefrontDate(date, "en")}?`}</h3>
             <span className="text-xs muted font-semibold block">{productName}</span>
           </div>
           <button type="button" className="admin-icon-button" onClick={onClose} aria-label="Close freeze dialog">

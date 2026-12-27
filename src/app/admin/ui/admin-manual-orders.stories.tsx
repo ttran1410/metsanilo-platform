@@ -4,7 +4,7 @@ import { AdminEmptyState, AdminNotice, AdminPageHeader } from "../presentation";
 
 const products = [
   {
-    product: { id: "story-product", nameFi: "Metsamustikka" },
+    product: { id: "story-product", nameFi: "Metsamustikka", nameEn: "Wild blueberry" },
     packages: [
       { id: "story-package-1", labelFi: "1 litra", volumeMl: 1000, priceCents: 4800 },
       { id: "story-package-5", labelFi: "5 litraa", volumeMl: 5000, priceCents: 22000 },

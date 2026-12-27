@@ -12,7 +12,7 @@ vi.mock("next/navigation", () => ({
 import { ManualOrdersWorkspace } from "@/app/admin/manual-orders/manual-orders-workspace";
 import { invalidateAdminQuery } from "@/app/admin/shared/query-cache";
 
-const catalog = [{ product: { id: "p1", nameFi: "Mustikka" }, packages: [{ id: "k1", labelFi: "10 l", volumeMl: 10_000, priceCents: 4500 }] }];
+const catalog = [{ product: { id: "p1", nameFi: "Mustikka", nameEn: "Blueberry" }, packages: [{ id: "k1", labelFi: "10 l", volumeMl: 10_000, priceCents: 4500 }] }];
 
 let container: HTMLDivElement;
 let root: Root;
@@ -54,6 +54,7 @@ describe("manual order product load (#589)", () => {
 
     await act(async () => resolve(new Response(JSON.stringify({ data: catalog }))));
     expect(productOptions()).toBe(1);
+    expect(container.querySelector("select[name='productId'] option")!.textContent).toBe("Blueberry (Mustikka)");
     expect(submitButtons().every((button) => !button.disabled)).toBe(true);
     expect(text()).not.toContain("Loading products");
   });

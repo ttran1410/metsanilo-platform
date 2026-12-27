@@ -13,7 +13,7 @@ import { EditReviewModal } from "./dialogs/edit-review-modal";
 import { PublicationIdentityModal } from "./dialogs/publication-identity-modal";
 import { parseReviewsUrlState, serializeReviewsUrlState, type ReviewTab } from "./url-state";
 import { FALLBACK_ORDER_SOURCES, getAdminOrderSources } from "../shared/reference-data-cache";
-import { seasonName } from "../seasons/season-model";
+import { bilingualName } from "../seasons/season-model";
 import { readAdminResponse } from "@/app/admin/shared/admin-response";
 
 type Review = {
@@ -401,7 +401,7 @@ export function ReviewsWorkspace({
                       <span>Submitted: {new Date(review.createdAt).toLocaleDateString("fi-FI")}</span>
                       {review.contact && <span>Contact: {maskContact(review.contact)}</span>}
                       {review.orderId && <span>Order: #{review.orderId.substring(0, 8)}</span>}
-                      {review.season && <span>Season: {seasonName(review.season)}</span>}
+                      {review.season && <span>Season: {bilingualName(review.season)}</span>}
                       <span className={review.publicationAcknowledgement ? "review-consent-ok" : "review-consent-missing"}>
                         {review.publicationAcknowledgement ? <><ShieldCheck aria-hidden="true" />Publication consent recorded</> : <><Ban aria-hidden="true" />Consent evidence missing</>}
                       </span>
