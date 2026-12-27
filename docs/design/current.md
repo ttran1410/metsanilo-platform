@@ -103,7 +103,7 @@ Import from `src/app/admin/presentation.tsx` (it re-exports `ui/primitives.tsx`)
 | `AdminNotFoundState` | `ui/primitives.tsx` | Missing record page |
 | `formatAdminMoney`, `formatAdminReference` | `ui/primitives.tsx` | `fi-FI` EUR; tabular reference |
 | `AdminPagination`, `AdminSidebarInfiniteFooter` | `ui/admin-pagination.tsx` | List pagination |
-| `AdminRowActionMenu` (+ inline icons) | `ui/admin-row-action-menu.tsx` | Per-row "more actions" menu |
+| `AdminRowActionMenu` (+ inline icons) | `ui/admin-row-action-menu.tsx` | Per-row "more actions" menu. With `label` it is a **More** button next to at most two direct buttons, and destructive items come last, apart from the others (#827). Arrow keys, Home and End move; Escape returns to the button |
 | `AdminSearchField` | `ui/admin-search-field.tsx` | Search input with icon and required `aria-label` |
 
 Admin is English-only. `window.confirm` is not used anywhere in `src/`.

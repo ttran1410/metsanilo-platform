@@ -4,13 +4,16 @@ import { useCallback, useEffect, useId, useState, type FormEvent } from "react";
 import type { listSeasonProductOptions } from "@/domain/shared-seasons";
 import { AdminEmptyState, AdminFieldError, AdminLoadingState } from "../presentation";
 import { loadAdminQuery } from "../shared/admin-query-result";
-import { ErrorActionNotice, Field, HarvestOptionFields, SeasonDialog, toAssignmentPayload, toFormFailure, type AssignmentValues, type FormFailure } from "./season-forms";
+import { ErrorActionNotice, Field, HARVEST_DAYS, harvestDayError, HarvestOptionFields, SeasonDialog, toAssignmentPayload, toFormFailure, type AssignmentValues, type FormFailure } from "./season-forms";
 import { bilingualName, formatRange, SALE_DATES_WARNING, sendSeasonCommand, type SharedSeason } from "./season-model";
 
 type ProductOption = Awaited<ReturnType<typeof listSeasonProductOptions>>[number];
 
-/** The one thing to fix before this product can join: an overlap we already know of, else why the server refused it. */
-function problemOf(product: ProductOption, { startDate, endDate }: AssignmentValues, failure: FormFailure | undefined) {
+/** The one thing to fix before this product can join: wrong or taken dates we already know of, else why the server refused it. */
+function problemOf(product: ProductOption, values: AssignmentValues, failure: FormFailure | undefined) {
+  const { startDate, endDate } = values;
+  const order = harvestDayError(values);
+  if (order) return order;
   const taken = startDate && startDate <= endDate && product.harvests.find((harvest) => harvest.startDate <= endDate && startDate <= harvest.endDate);
   if (taken) return `Overlaps ${taken.label}`;
   return failure && (Object.values(failure.fields).join(". ") || failure.message);
@@ -98,11 +101,11 @@ function ProductRow({ product, values, problem, disabled, onToggle, onChange }: 
   const problemId = useId();
   const name = bilingualName(product);
   const checkbox = <label className="field-checkbox col-span-2 sm:col-span-1"><input type="checkbox" checked={Boolean(values)} onChange={(event) => onToggle(event.target.checked)} /><span><strong>{name}</strong></span></label>;
-  const dateField = (key: "startDate" | "endDate", label: string) => values && <Field label={label} name={key}>{(props) => <input {...props} type="date" required max="9999-12-31" aria-invalid={Boolean(problem)} aria-describedby={problem ? problemId : undefined} value={values[key]} onChange={(event) => onChange({ ...values, [key]: event.target.value })} />}</Field>;
+  const dateField = (key: "startDate" | "endDate", label: string) => values && <Field label={label} name={key}>{(props) => <input {...props} type="date" required min={key === "endDate" ? values.startDate : undefined} max="9999-12-31" aria-invalid={Boolean(problem)} aria-describedby={problem ? problemId : undefined} value={values[key]} onChange={(event) => onChange({ ...values, [key]: event.target.value })} />}</Field>;
   return <fieldset className="admin-record-card grid gap-2" disabled={disabled}>
     <legend className="sr-only">{name}</legend>
     <div>
-      <div className="grid grid-cols-2 items-center gap-x-3 gap-y-2 sm:grid-cols-[minmax(0,1fr)_auto_auto]">{checkbox}{dateField("startDate", "First harvest day")}{dateField("endDate", "Last harvest day")}</div>
+      <div className="grid grid-cols-2 items-center gap-x-3 gap-y-2 sm:grid-cols-[minmax(0,1fr)_auto_auto]">{checkbox}{dateField("startDate", HARVEST_DAYS[0])}{dateField("endDate", HARVEST_DAYS[1])}</div>
       <AdminFieldError id={problemId} message={problem} />
     </div>
     {/* A value the browser refuses must be on screen, or the form would not say why it does not save. */}

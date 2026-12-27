@@ -6,6 +6,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { AdminConfirmDialog, AdminEmptyState, AdminLoadingState, AdminNotice, AdminPageHeader, AdminRecordCard, AdminStatusBadge } from "../../presentation";
 import { canOpenAdminHref, type AdminModuleAccess } from "../../shared/admin-links";
 import { loadAdminQuery } from "../../shared/admin-query-result";
+import { AdminRowActionMenu, type ActionMenuItem } from "../../ui/admin-row-action-menu";
 import { AddProductsDialog } from "../add-products-dialog";
 import { HarvestCloseDialogs, HarvestSaleBadge, HarvestSaleSteps, harvestToggle, pauseHarvestCopy, PauseReason, toAssignmentValues, toggleIsStep } from "../harvest-controls";
 import { AssignmentFormDialog, ErrorActionNotice, PauseDialog, SeasonFormDialog, toFormFailure } from "../season-forms";
@@ -26,20 +27,24 @@ type OpenDialog =
   | { kind: "season"; action: ClosingAction } | { kind: "pause"; season: SharedSeason } | { kind: "start"; season: SharedSeason; harvests: SeasonAssignment[] }
   | { kind: "harvest"; harvest: SeasonAssignment; action: "edit" | "pause" | "archive" | "remove" };
 
-const ACTION_COPY: Record<SeasonAction, { label: string; title: string; description: string; done: string }> = {
-  ACTIVE: { label: "Activate season", title: "Activate this season?", description: "Products whose own harvest is already active start with the season.", done: "Season activated." },
+const ACTION_COPY: Record<Exclude<SeasonAction, "ACTIVE">, { label: string; title: string; description: string; done: string }> = {
   PAUSED: { label: "Pause season", title: "Pause this season?", description: "Every product in the season is paused with it. Each product keeps its own status for when you resume. Existing orders can still be fulfilled.", done: "Season paused." },
-  COMPLETED: { label: "Complete season", title: "Complete this season?", description: "You can activate the season again until you archive it.", done: "Season completed." },
+  COMPLETED: { label: "Complete season", title: "Complete this season?", description: "You can reopen the season until you archive it.", done: "Season completed." },
   ARCHIVE: { label: "Archive season", title: "Archive this season?", description: "Archiving keeps the season, its orders and its capacity for history, and locks its harvest dates. It cannot be undone. Delete is only for a season that was never used.", done: "Season archived." },
   DELETE: { label: "Delete season", title: "Delete this season?", description: "Deleting removes the season permanently and only works while it has no products. To keep its history, complete and archive it instead.", done: "Season deleted." },
 };
 
-/** The status changes and closing steps that make sense from the season's current state. */
-function availableActions(season: SharedSeason, hasProducts: boolean): SeasonAction[] {
-  // An archived season's products are frozen, so one that has any can never be emptied and deleted.
-  if (season.archivedAt) return hasProducts ? [] : ["DELETE"];
-  if (season.status === "COMPLETED") return ["ACTIVE", "ARCHIVE", "DELETE"];
-  return [season.status === "ACTIVE" ? "PAUSED" : "ACTIVE", "COMPLETED", "DELETE"];
+/** Starting a season has three names, by where it starts from; the button, the dialog and the message all use the same one (#827). */
+function startCopy({ status }: SharedSeason) {
+  const [verb, done] = status === "PAUSED" ? ["Resume", "resumed"] : status === "COMPLETED" ? ["Reopen", "reopened"] : ["Activate", "activated"];
+  return { label: `${verb} season`, title: `${verb} this season?`, description: "Products whose own harvest is already active start with the season.", done: `Season ${done}.` };
+}
+
+/** The closing steps that can work from the season's current state, now or after its products are sorted out. */
+function closingActions(season: SharedSeason, assignments: SeasonAssignment[]): ClosingAction[] {
+  // Deleting needs a season without products. One with sales never leaves it, and an archived season's products are frozen.
+  const canEmpty = season.archivedAt ? !assignments.length : !assignments.some((assignment) => assignment.usage?.hasSales);
+  return [...(season.archivedAt ? [] : [season.status === "COMPLETED" ? "ARCHIVE" as const : "COMPLETED" as const]), ...(canEmpty ? ["DELETE" as const] : [])];
 }
 
 function salesEffect(action: SeasonAction, enforced: boolean) {
@@ -49,8 +54,15 @@ function salesEffect(action: SeasonAction, enforced: boolean) {
   return " Its products take no new orders or capacity plans.";
 }
 
-const actionLabel = (action: SeasonAction, season: SharedSeason) => action !== "ACTIVE" ? ACTION_COPY[action].label
-  : season.status === "PAUSED" ? "Resume season" : season.status === "COMPLETED" ? "Reopen season" : ACTION_COPY.ACTIVE.label;
+/** At most two buttons; the rest is in a menu with the destructive ones last (#827). */
+function Actions({ name, direct, more }: { name: string; direct: ActionMenuItem[]; more: ActionMenuItem[] }) {
+  const [buttons, menu] = direct.length ? [direct, more] : [more, []];
+  if (!buttons.length) return null;
+  return <div className="flex flex-wrap gap-2" role="group" aria-label={`${name} actions`}>
+    {buttons.map((item) => <button key={item.id} type="button" className="btn btn-secondary" disabled={item.disabled} onClick={item.onClick}>{item.label}</button>)}
+    {menu.length > 0 && <AdminRowActionMenu label={`More actions: ${name}`} items={menu} />}
+  </div>;
+}
 
 function Figures({ label, rows }: { label: string; rows: Array<[string, string]> }) {
   return <dl className="flex flex-wrap gap-4 text-sm" aria-label={label}>{rows.map(([term, value]) => <div key={term}><dt className="muted">{term}</dt><dd className="ops-tabular font-bold">{value}</dd></div>)}</dl>;
@@ -67,7 +79,8 @@ function SeasonProgress({ totals }: { totals: SeasonTotals }) {
       ...(orderMetrics ? [["Orders", String(orderMetrics.orderCount)], ["Ordered", litres(orderMetrics.orderedVolumeMl)], ["Fulfilled", litres(orderMetrics.fulfilledVolumeMl)]] as Array<[string, string]> : []),
       ...(orderMetrics && targetCount > 0 ? [["Progress", targetProgress(orderMetrics.fulfilledTowardsTargetMl, totals.targetVolumeMl)]] as Array<[string, string]> : []),
     ]} />
-    <p className="muted text-sm">{coverage}{orderMetrics && targetCount > 0 ? " Progress compares only those harvests." : ""}{orderMetrics ? " Ordered leaves out cancelled, rejected and missed orders." : ""}</p>
+    <p className="muted text-sm">{coverage}{orderMetrics && targetCount > 0 ? " Progress compares only those harvests." : ""}</p>
+    <p className="muted text-sm"><strong>Reserved</strong> is planned capacity held by orders placed in this season.{orderMetrics && <> <strong>Ordered</strong> adds up the orders that count towards this season in reports, without cancelled, rejected and missed ones.</>}</p>
   </section>;
 }
 
@@ -150,6 +163,7 @@ export function SeasonDetailView({ seasonId, canManage, canPlanCapacity, moduleA
     try { return await sendSeasonCommand(commandPath, method, body); } catch (error) { throw nameProducts(error, assignments); }
   }
 
+  const start = startCopy(season);
   const openStart = () => setDialog({ kind: "start", season, harvests: assignments });
 
   function confirmSeasonAction(action: ClosingAction) {
@@ -167,6 +181,16 @@ export function SeasonDetailView({ seasonId, canManage, canPlanCapacity, moduleA
     setTogglingId(null);
   }
 
+  const duplicate: ActionMenuItem = { id: "duplicate", label: "Duplicate season", onClick: () => setDialog({ kind: "duplicate" }) };
+  const closing = closingActions(season, assignments).map((action): ActionMenuItem => ({ id: action, label: ACTION_COPY[action].label, danger: action !== "COMPLETED", onClick: () => setDialog({ kind: "season", action }) }));
+  const seasonActions = season.archivedAt ? { direct: [duplicate], more: closing } : {
+    direct: [
+      { id: "edit", label: "Edit season", onClick: () => setDialog({ kind: "edit", season, harvests: assignments }) },
+      season.status === "ACTIVE" ? { id: "pause", label: ACTION_COPY.PAUSED.label, onClick: () => setDialog({ kind: "pause", season }) } : { id: "start", label: start.label, onClick: openStart },
+    ],
+    more: [duplicate, ...closing],
+  };
+
   const seasonAction = dialog?.kind === "season" ? dialog.action : null;
   return <main className="shell admin-seasons pb-10">
     <div className="pt-6">{backLink}</div>
@@ -177,11 +201,7 @@ export function SeasonDetailView({ seasonId, canManage, canPlanCapacity, moduleA
       {notice && <AdminNotice tone={notice.tone} live>{notice.text}</AdminNotice>}
       <PauseReason label="Season" record={season} />
       {season.notes && <p>{season.notes}</p>}
-      {canManage && <div className="flex flex-wrap gap-2" role="group" aria-label="Season actions">
-        {!season.archivedAt && <button type="button" className="btn btn-secondary" onClick={() => setDialog({ kind: "edit", season, harvests: assignments })}>Edit season</button>}
-        <button type="button" className="btn btn-secondary" onClick={() => setDialog({ kind: "duplicate" })}>Duplicate season</button>
-        {availableActions(season, assignments.length > 0).map((action) => <button key={action} type="button" className="btn btn-secondary" onClick={() => action === "ACTIVE" ? openStart() : setDialog(action === "PAUSED" ? { kind: "pause", season } : { kind: "season", action })}>{actionLabel(action, season)}</button>)}
-      </div>}
+      {canManage && <Actions name="Season" {...seasonActions} />}
 
       {assignments.length > 0 && <SeasonProgress totals={totals} />}
 
@@ -195,7 +215,7 @@ export function SeasonDetailView({ seasonId, canManage, canPlanCapacity, moduleA
           const stepAction = (step: SeasonAssignment["sale"]["missing"][number]) => {
             if (step === "NO_CAPACITY" || step === "NO_OPEN_DAY") return canPlanCapacity && <Link className="btn btn-secondary" href={availabilityHref(assignment, season.id, { today, enforced })}>Plan capacity</Link>;
             if (!editable) return null;
-            if (step === "SEASON_NOT_STARTED" || step === "SEASON_PAUSED") return <button type="button" className="btn btn-secondary" onClick={openStart}>{actionLabel("ACTIVE", season)}</button>;
+            if (step === "SEASON_NOT_STARTED" || step === "SEASON_PAUSED") return <button type="button" className="btn btn-secondary" onClick={openStart}>{start.label}</button>;
             if (toggle && (step === "HARVEST_NOT_STARTED" || step === "HARVEST_PAUSED")) return <button type="button" className="btn btn-secondary" disabled={togglingId !== null} onClick={() => void toggleHarvest(assignment, toggle.next)}>{toggle.label}</button>;
             return null;
           };
@@ -203,6 +223,17 @@ export function SeasonDetailView({ seasonId, canManage, canPlanCapacity, moduleA
             { label: "Availability", href: availabilityHref(assignment, season.id, { today, enforced }) },
             { label: "Orders", href: ordersHref(assignment, season.id) },
           ].filter(({ href }) => canOpenAdminHref(href, moduleAccess));
+          const openHarvest = (action: "edit" | "pause" | "archive" | "remove") => () => setDialog({ kind: "harvest", harvest: assignment, action });
+          const harvestActions: { direct: ActionMenuItem[]; more: ActionMenuItem[] } = {
+            direct: !editable || assignment.archivedAt ? [] : [
+              { id: "edit", label: "Edit harvest", onClick: openHarvest("edit") },
+              ...(toggle && !toggleIsStep(assignment.sale) ? [{ id: "toggle", label: toggle.label, disabled: togglingId !== null, onClick: toggle.next === "PAUSED" ? openHarvest("pause") : () => void toggleHarvest(assignment, toggle.next) }] : []),
+            ],
+            more: [
+              ...(assignment.archivedAt ? [] : [{ id: "archive", label: "Archive harvest", danger: true, onClick: openHarvest("archive") }]),
+              ...(editable && !assignment.usage?.hasSales ? [{ id: "remove", label: "Remove from season", danger: true, onClick: openHarvest("remove") }] : []),
+            ],
+          };
           return <li key={assignment.id}><AdminRecordCard className="grid gap-3">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div className="min-w-0"><h3 className="font-bold">{name}</h3><p className="muted text-sm">{formatRange(assignment)} · {assignment.targetVolumeMl === null ? "No target" : `Target ${litres(assignment.targetVolumeMl)}`}</p></div>
@@ -218,13 +249,8 @@ export function SeasonDetailView({ seasonId, canManage, canPlanCapacity, moduleA
             ]} />
             <PauseReason label="Harvest" record={assignment} />
             {assignment.notes && <p className="text-sm">{assignment.notes}</p>}
-            {links.length > 0 && <div className="flex flex-wrap gap-4">{links.map((link) => <Link key={link.label} className="underline" href={link.href} aria-label={`${link.label}: ${name}`}>{link.label}</Link>)}</div>}
-            {canManage && !(season.archivedAt && assignment.archivedAt) && <div className="flex flex-wrap gap-2" role="group" aria-label={`${name} actions`}>
-              {editable && !assignment.archivedAt && <button type="button" className="btn btn-secondary" onClick={() => setDialog({ kind: "harvest", harvest: assignment, action: "edit" })}>Edit harvest</button>}
-              {editable && !assignment.archivedAt && toggle && !toggleIsStep(assignment.sale) && <button type="button" className="btn btn-secondary" disabled={togglingId !== null} onClick={() => toggle.next === "PAUSED" ? setDialog({ kind: "harvest", harvest: assignment, action: "pause" }) : void toggleHarvest(assignment, toggle.next)}>{toggle.label}</button>}
-              {!assignment.archivedAt && <button type="button" className="btn btn-secondary" onClick={() => setDialog({ kind: "harvest", harvest: assignment, action: "archive" })}>Archive harvest</button>}
-              {editable && <button type="button" className="btn btn-secondary" onClick={() => setDialog({ kind: "harvest", harvest: assignment, action: "remove" })}>Remove from season</button>}
-            </div>}
+            {links.length > 0 && <div className="flex flex-wrap gap-4">{links.map((link) => <Link key={link.label} className="inline-flex min-h-11 items-center underline sm:min-h-6" href={link.href} aria-label={`${link.label}: ${name}`}>{link.label}</Link>)}</div>}
+            {canManage && <Actions name={name} {...harvestActions} />}
           </AdminRecordCard></li>;
         })}</ul>
       </section>
@@ -248,10 +274,10 @@ export function SeasonDetailView({ seasonId, canManage, canPlanCapacity, moduleA
       close();
       succeed(`${productName(harvest)} harvest saved.`);
     }} />}
-    {dialog?.kind === "start" && <StartSeasonDialog title={ACTION_COPY.ACTIVE.title} description={ACTION_COPY.ACTIVE.description} submitLabel={actionLabel("ACTIVE", dialog.season)} season={dialog.season} harvests={dialog.harvests} enforced={enforced} onClose={close} onLoadLatest={loadLatest} onSave={async (harvests) => {
+    {dialog?.kind === "start" && <StartSeasonDialog title={startCopy(dialog.season).title} description={startCopy(dialog.season).description} submitLabel={startCopy(dialog.season).label} season={dialog.season} harvests={dialog.harvests} enforced={enforced} onClose={close} onLoadLatest={loadLatest} onSave={async (harvests) => {
       try { await sendSeasonCommand(path, "PATCH", { action: "status", status: "ACTIVE", expectedVersion: dialog.season.version, ...(harvests.length > 0 && { harvests }) }); } catch (error) { throw nameProducts(error, dialog.harvests); }
       close();
-      succeedWithSteps(ACTION_COPY.ACTIVE.done, (loaded) => loaded.assignments.map((row) => stillMissing(productName(row), row.sale)).join(""));
+      succeedWithSteps(startCopy(dialog.season).done, (loaded) => loaded.assignments.map((row) => stillMissing(productName(row), row.sale)).join(""));
     }} />}
     {dialog?.kind === "pause" && <PauseDialog title={ACTION_COPY.PAUSED.title} description={`${ACTION_COPY.PAUSED.description}${salesEffect("PAUSED", enforced)}`} submitLabel={ACTION_COPY.PAUSED.label} onClose={close} onLoadLatest={loadLatest} onSave={async (reason) => {
       await sendSeasonCommand(path, "PATCH", { action: "status", status: "PAUSED", reason, expectedVersion: dialog.season.version });
@@ -263,7 +289,7 @@ export function SeasonDetailView({ seasonId, canManage, canPlanCapacity, moduleA
       close();
       succeed(`${productName(harvest)} is now paused.`);
     }} />}
-    <AdminConfirmDialog open={seasonAction !== null} eyebrow="Season" title={seasonAction ? ACTION_COPY[seasonAction].title : ""} description={seasonAction ? `${ACTION_COPY[seasonAction].description}${salesEffect(seasonAction, enforced)}` : ""} confirmLabel={seasonAction ? actionLabel(seasonAction, season) : ""} destructive={seasonAction === "ARCHIVE" || seasonAction === "DELETE"} blocked={seasonAction !== null && seasonBlockers(seasonAction, assignments).length > 0} onCancel={close} onConfirm={async () => { if (seasonAction) await confirmSeasonAction(seasonAction); close(); }}>
+    <AdminConfirmDialog open={seasonAction !== null} eyebrow="Season" title={seasonAction ? ACTION_COPY[seasonAction].title : ""} description={seasonAction ? `${ACTION_COPY[seasonAction].description}${salesEffect(seasonAction, enforced)}` : ""} confirmLabel={seasonAction ? ACTION_COPY[seasonAction].label : ""} destructive={seasonAction === "ARCHIVE" || seasonAction === "DELETE"} blocked={seasonAction !== null && seasonBlockers(seasonAction, assignments).length > 0} onCancel={close} onConfirm={async () => { if (seasonAction) await confirmSeasonAction(seasonAction); close(); }}>
       {seasonAction && <SeasonActionImpact action={seasonAction} season={season} assignments={assignments} />}
     </AdminConfirmDialog>
     <HarvestCloseDialogs action={harvestAction === "archive" || harvestAction === "remove" ? harvestAction : null} harvest={harvest} enforced={enforced} onCancel={close}

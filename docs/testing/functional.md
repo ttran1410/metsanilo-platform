@@ -108,7 +108,8 @@ Run every case with `SHARED_SEASONS_ENFORCED` off and on. Restart the app to cha
 
 | Rule | Try | Expected | Case |
 |---|---|---|---|
-| Dates | Last day before first day | `422` | SE-01 |
+| Dates | Last day before first day, in New, Edit and Duplicate season, Edit harvest and Add products | Shown at the last day until corrected; `422` on `endDate` from the API | SE-01 |
+| Actions | Season and product in every status, with sales, with a credited order only, with capacity only, unused; by keyboard | At most two buttons and **More**; Delete and Remove only without sales; Escape and closing a dialog return to the button | — |
 | Harvest inside its season | One day too early or late | `409 SEASON_OUTSIDE_PARENT` | SE-02 |
 | One harvest per product and season | Add the product twice | `409 SEASON_ASSIGNMENT_EXISTS` | SE-03 |
 | Harvests of one product in different seasons never share a day | Next one starts the same day, or the day after | `409 SEASON_WINDOW_CONFLICT`; saved | SE-04 |

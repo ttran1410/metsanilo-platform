@@ -3,6 +3,7 @@
 import { memo, useId, useState, type FormEvent, type ReactNode } from "react";
 import { AdminFieldError, AdminNotice, useAdminDialogFocus } from "../presentation";
 import { AdminRequestError } from "../shared/admin-response";
+import { isSupportedCalendarDate } from "@/lib/calendar-date";
 import { formatRange, leftOutHarvests, productName, SEASON_STATUS_LABELS, suggestHarvestDates, type SeasonAssignment, type SeasonStatus } from "./season-model";
 
 export type FormFailure = { message: string; stale: boolean; fields: Record<string, string> };
@@ -74,6 +75,25 @@ export function Field({ label, name, error, hint, children }: { label: string; n
   </div>;
 }
 
+type Days = { startDate: string; endDate: string };
+
+function dayOrderError([first, last]: readonly [string, string], { startDate, endDate }: Days) {
+  // A year still being typed is not a wrong order yet.
+  const complete = [startDate, endDate].every((date) => isSupportedCalendarDate(date) && date >= "1000");
+  return complete && endDate < startDate ? `The ${last.toLowerCase()} cannot be before the ${first.toLowerCase()}` : undefined;
+}
+
+export const HARVEST_DAYS = ["First harvest day", "Last harvest day"] as const;
+export const harvestDayError = (days: Days) => dayOrderError(HARVEST_DAYS, days);
+
+/** A first and a last day. The wrong order shows at the last day until it is corrected, and the browser does not send it (#827). */
+function DayFields({ labels, names = ["startDate", "endDate"], values, errors = {}, onChange }: { labels: readonly [string, string]; names?: readonly [string, string]; values: Days; errors?: Record<string, string>; onChange: (days: Partial<Days>) => void }) {
+  return <div className="grid gap-4 sm:grid-cols-2">
+    <Field label={labels[0]} name={names[0]} error={errors[names[0]]}>{(props) => <input {...props} type="date" required max="9999-12-31" value={values.startDate} onChange={(event) => onChange({ startDate: event.target.value })} />}</Field>
+    <Field label={labels[1]} name={names[1]} error={dayOrderError(labels, values) ?? errors[names[1]]}>{(props) => <input {...props} type="date" required min={values.startDate} max="9999-12-31" value={values.endDate} onChange={(event) => onChange({ endDate: event.target.value })} />}</Field>
+  </div>;
+}
+
 function StatusField({ value, onChange, isNew }: { value: SeasonStatus; onChange: (status: SeasonStatus) => void; isNew: boolean }) {
   return <Field label="Status" name="status">{(props) => <select {...props} value={value} onChange={(event) => onChange(event.target.value as SeasonStatus)}>
     {(isNew ? ["UPCOMING", "ACTIVE"] as const : ["UPCOMING", "ACTIVE", "PAUSED", "COMPLETED"] as const).map((status) => <option key={status} value={status}>{SEASON_STATUS_LABELS[status]}</option>)}
@@ -82,8 +102,7 @@ function StatusField({ value, onChange, isNew }: { value: SeasonStatus; onChange
 
 export type SeasonFormValues = { nameFi: string; nameEn: string; startDate: string; endDate: string; notes: string };
 
-type HarvestDates = { startDate: string; endDate: string };
-export type SeasonHarvestMove = HarvestDates & { assignmentId: string; expectedVersion: number };
+export type SeasonHarvestMove = Days & { assignmentId: string; expectedVersion: number };
 
 /**
  * Names, dates and notes of a shared season; used to create, duplicate and edit one. When editing, `harvests` that the
@@ -92,28 +111,21 @@ export type SeasonHarvestMove = HarvestDates & { assignmentId: string; expectedV
 export function SeasonFormDialog({ initial, submitLabel, harvests = [], harvestNote, onSave, ...dialog }: FormDialogProps & { initial: SeasonFormValues; submitLabel: string; harvests?: SeasonAssignment[]; harvestNote?: string; onSave: (values: Omit<SeasonFormValues, "notes"> & { notes: string | null }, moves: SeasonHarvestMove[]) => Promise<void> }) {
   const [values, setValues] = useState(initial);
   // Only dates staff typed; the others keep following the season dates.
-  const [typed, setTyped] = useState<Record<string, Partial<HarvestDates>>>({});
+  const [typed, setTyped] = useState<Record<string, Partial<Days>>>({});
   const moves = leftOutHarvests(values, harvests).map((harvest) => ({ harvest, dates: { ...suggestHarvestDates(initial, values, harvest), ...typed[harvest.id] } }));
   const form = useSave(() => onSave({ ...values, notes: values.notes.trim() || null }, moves.map(({ harvest, dates }) => ({ assignmentId: harvest.id, expectedVersion: harvest.version, ...dates }))));
   const errors = form.failure?.fields;
-  const setHarvest = (id: string, key: keyof HarvestDates) => (event: { target: { value: string } }) => setTyped((current) => ({ ...current, [id]: { ...current[id], [key]: event.target.value } }));
   const set = (key: keyof SeasonFormValues) => (event: { target: { value: string } }) => setValues((current) => ({ ...current, [key]: event.target.value }));
   return <FormDialog {...dialog} submitLabel={submitLabel} form={form}>
     <Field label="Finnish name" name="nameFi" error={errors?.nameFi}>{(props) => <input {...props} required minLength={2} maxLength={120} value={values.nameFi} onChange={set("nameFi")} />}</Field>
     <Field label="English name" name="nameEn" error={errors?.nameEn}>{(props) => <input {...props} required minLength={2} maxLength={120} value={values.nameEn} onChange={set("nameEn")} />}</Field>
-    <div className="grid gap-4 sm:grid-cols-2">
-      <Field label="First day" name="startDate" error={errors?.startDate}>{(props) => <input {...props} type="date" required max="9999-12-31" value={values.startDate} onChange={set("startDate")} />}</Field>
-      <Field label="Last day" name="endDate" error={errors?.endDate}>{(props) => <input {...props} type="date" required max="9999-12-31" value={values.endDate} onChange={set("endDate")} />}</Field>
-    </div>
+    <DayFields labels={["First day", "Last day"]} values={values} errors={errors} onChange={(days) => setValues((current) => ({ ...current, ...days }))} />
     {moves.length > 0 && <section className="grid gap-3" aria-label="Harvests to move">
       <p>These harvests do not fit the new season dates. Check their new dates; they are saved together with the season.{harvestNote && ` ${harvestNote}`}</p>
       {moves.map(({ harvest, dates }) => <fieldset key={harvest.id} className="admin-record-card grid gap-3">
         <legend className="sr-only">{productName(harvest)}</legend>
         <div><strong>{productName(harvest)}</strong><p className="muted text-sm">Now {formatRange(harvest)}</p></div>
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="First harvest day" name={`${harvest.id}-start`} error={errors?.[`harvests.${harvest.id}.startDate`]}>{(props) => <input {...props} type="date" required max="9999-12-31" value={dates.startDate} onChange={setHarvest(harvest.id, "startDate")} />}</Field>
-          <Field label="Last harvest day" name={`${harvest.id}-end`} error={errors?.[`harvests.${harvest.id}.endDate`]}>{(props) => <input {...props} type="date" required max="9999-12-31" value={dates.endDate} onChange={setHarvest(harvest.id, "endDate")} />}</Field>
-        </div>
+        <DayFields labels={HARVEST_DAYS} names={[`harvests.${harvest.id}.startDate`, `harvests.${harvest.id}.endDate`]} values={dates} errors={errors} onChange={(days) => setTyped((current) => ({ ...current, [harvest.id]: { ...current[harvest.id], ...days } }))} />
       </fieldset>)}
     </section>}
     <Field label="Staff notes" name="notes" error={errors?.notes}>{(props) => <textarea {...props} rows={2} maxLength={2000} value={values.notes} onChange={set("notes")} />}</Field>
@@ -152,13 +164,9 @@ type AssignmentFieldsProps = { values: AssignmentValues; onChange: (values: Assi
 
 /** One product's harvest dates, status, target and notes in a season. */
 export function AssignmentFields({ seasonRange, ...options }: AssignmentFieldsProps & { seasonRange?: string }) {
-  const { values, onChange, errors = {} } = options;
-  const set = (key: keyof AssignmentValues) => (event: { target: { value: string } }) => onChange({ ...values, [key]: event.target.value });
+  const { values, onChange, errors } = options;
   return <div className="grid gap-4">
-    <div className="grid gap-4 sm:grid-cols-2">
-      <Field label="First harvest day" name="startDate" error={errors.startDate}>{(props) => <input {...props} type="date" required value={values.startDate} onChange={set("startDate")} />}</Field>
-      <Field label="Last harvest day" name="endDate" error={errors.endDate}>{(props) => <input {...props} type="date" required value={values.endDate} onChange={set("endDate")} />}</Field>
-    </div>
+    <DayFields labels={HARVEST_DAYS} values={values} errors={errors} onChange={(days) => onChange({ ...values, ...days })} />
     {seasonRange && <p className="muted text-sm">The season runs {seasonRange}. To use other dates, extend the season first.</p>}
     <HarvestOptionFields {...options} />
   </div>;

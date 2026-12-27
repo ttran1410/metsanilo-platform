@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 
 export function IconEye({ className = "w-4 h-4 text-slate-500" }: { className?: string }) {
@@ -121,18 +121,26 @@ export type ActionMenuItem = {
   disabled?: boolean;
 };
 
+/**
+ * A menu of row actions, opened by hover or the kebab button. With `label`, its accessible name, it is a "More" button that
+ * opens on click only and keeps destructive items apart. Arrow keys move, Escape returns to the button.
+ */
 export function AdminRowActionMenu({
   items,
   align = "right",
+  label,
 }: {
   items: ActionMenuItem[];
   align?: "left" | "right";
+  label?: string;
 }) {
   const [isOpen, setIsOpen] = useState(false);
   const [coords, setCoords] = useState<{ top: number; left: number; openUpwards: boolean } | null>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const leaveTimerRef = useRef<NodeJS.Timeout | null>(null);
+  // Hovering must not take the focus from where staff are working.
+  const focusMenuRef = useRef(false);
 
   const calculatePosition = () => {
     if (!buttonRef.current) return null;
@@ -189,6 +197,35 @@ export function AdminRowActionMenu({
     };
   }, [isOpen]);
 
+  const menuItems = () => Array.from(menuRef.current?.querySelectorAll<HTMLElement>("[role=menuitem]:not(:disabled)") ?? []);
+
+  useEffect(() => {
+    if (!isOpen || !focusMenuRef.current) return;
+    focusMenuRef.current = false;
+    menuItems()[0]?.focus({ preventScroll: true });
+  }, [isOpen]);
+
+  /** Back on the button, so a dialog the action opens returns there too. */
+  const closeToButton = () => {
+    setIsOpen(false);
+    buttonRef.current?.focus({ preventScroll: true });
+  };
+
+  const handleKeyDown = (event: React.KeyboardEvent) => {
+    if (!isOpen) return;
+    // Tab moves on from the button, because the menu itself is at the end of the page.
+    if (event.key === "Tab") return closeToButton();
+    if (event.key === "Escape") { event.preventDefault(); return closeToButton(); }
+    const all = menuItems();
+    const index = all.indexOf(document.activeElement as HTMLElement);
+    const target = event.key === "ArrowDown" ? all[(index + 1) % all.length]
+      : event.key === "ArrowUp" ? all.at(index <= 0 ? -1 : index - 1)
+        : event.key === "Home" ? all[0] : event.key === "End" ? all.at(-1) : undefined;
+    if (!target) return;
+    event.preventDefault();
+    target.focus({ preventScroll: true });
+  };
+
   const handleMouseEnter = () => {
     if (leaveTimerRef.current) clearTimeout(leaveTimerRef.current);
     const pos = calculatePosition();
@@ -207,6 +244,7 @@ export function AdminRowActionMenu({
     if (!isOpen) {
       const pos = calculatePosition();
       if (pos) setCoords(pos);
+      focusMenuRef.current = true;
     }
     setIsOpen((prev) => !prev);
   };
@@ -214,21 +252,24 @@ export function AdminRowActionMenu({
   return (
     <div
       className="relative inline-block text-left row-action-menu"
-      onMouseEnter={handleMouseEnter}
-      onMouseLeave={handleMouseLeave}
+      onMouseEnter={label ? undefined : handleMouseEnter}
+      onMouseLeave={label ? undefined : handleMouseLeave}
+      onKeyDown={handleKeyDown}
     >
       <button
         ref={buttonRef}
         type="button"
         onClick={toggleMenu}
+        aria-haspopup="menu"
         aria-expanded={isOpen}
-        aria-label="Actions menu"
-        className={`w-8 h-8 rounded-lg flex items-center justify-center transition-all ${
+        aria-label={label ?? "Actions menu"}
+        className={label ? "btn btn-secondary" : `w-8 h-8 rounded-lg flex items-center justify-center transition-all ${
           isOpen
             ? "bg-slate-900 text-white shadow-md ring-2 ring-slate-400/40"
             : "text-slate-500 hover:text-slate-900 hover:bg-slate-100 border border-slate-200/90 bg-white shadow-2xs"
         }`}
       >
+        {label && "More"}
         {/* Modern Kebab SVG Icon (3 Vertical Dots) */}
         <svg className="w-4 h-4" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
           <circle cx="8" cy="3" r="1.5" />
@@ -246,7 +287,7 @@ export function AdminRowActionMenu({
             onMouseEnter={() => {
               if (leaveTimerRef.current) clearTimeout(leaveTimerRef.current);
             }}
-            onMouseLeave={handleMouseLeave}
+            onMouseLeave={label ? undefined : handleMouseLeave}
             style={{
               position: "fixed",
               top: coords.openUpwards ? "auto" : `${coords.top}px`,
@@ -257,15 +298,16 @@ export function AdminRowActionMenu({
             }}
             className="rounded-xl border border-slate-200 bg-white/95 backdrop-blur-md p-1.5 shadow-2xl animate-in fade-in zoom-in-95 duration-100"
           >
-            <div className="flex flex-col gap-0.5" role="menu">
-              {items.map((item) => (
+            <div className="flex flex-col gap-0.5" role="menu" aria-label={label}>
+              {items.map((item, index) => (
+                <Fragment key={item.id}>
+                {label && item.danger && index > 0 && !items[index - 1].danger && <div role="separator" className="my-1 border-t border-slate-200" />}
                 <button
-                  key={item.id}
                   type="button"
                   disabled={item.disabled}
                   onClick={(e) => {
                     e.stopPropagation();
-                    setIsOpen(false);
+                    closeToButton();
                     item.onClick();
                   }}
                   className={`w-full flex items-center gap-2.5 px-3 py-2 text-xs font-semibold rounded-lg transition-colors text-left ${
@@ -278,6 +320,7 @@ export function AdminRowActionMenu({
                   {item.icon && <span className="w-4 h-4 flex items-center justify-center shrink-0">{item.icon}</span>}
                   <span className="truncate">{item.label}</span>
                 </button>
+                </Fragment>
               ))}
             </div>
           </div>,

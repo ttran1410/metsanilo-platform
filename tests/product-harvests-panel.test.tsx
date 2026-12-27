@@ -14,7 +14,7 @@ let answer: (request: Sent) => { status?: number; body: unknown } | Promise<{ st
 const onChanged = vi.fn();
 
 const season = (id: string, values: Partial<SharedSeason> = {}): SharedSeason => ({ id, nameFi: id, nameEn: id, startDate: "2027-06-01", endDate: "2027-08-31", status: "ACTIVE", notes: null, version: 1, archivedAt: null, ...values });
-const harvest = (id: string, values: Partial<ProductHarvest> = {}): ProductHarvest => ({ id, productId: "blue", nameFi: id, nameEn: id, season: season(`season-${id}`), startDate: "2027-07-01", endDate: "2027-07-31", status: "ACTIVE", effectiveStatus: "ACTIVE", sale: { state: "ON_SALE", missing: [] }, targetVolumeMl: null, notes: null, version: 3, archivedAt: null, usage: { hasUnfinishedOrders: false, hasOrders: false, hasCapacity: false }, ...values });
+const harvest = (id: string, values: Partial<ProductHarvest> = {}): ProductHarvest => ({ id, productId: "blue", nameFi: id, nameEn: id, season: season(`season-${id}`), startDate: "2027-07-01", endDate: "2027-07-31", status: "ACTIVE", effectiveStatus: "ACTIVE", sale: { state: "ON_SALE", missing: [] }, targetVolumeMl: null, notes: null, version: 3, archivedAt: null, usage: { hasUnfinishedOrders: false, hasSales: false, hasOrders: false, hasCapacity: false }, ...values });
 
 beforeEach(() => {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
@@ -137,7 +137,7 @@ describe("product harvests panel (#485)", () => {
   });
 
   it("blocks removing a used harvest, and offers readers no changes", async () => {
-    answer = () => ({ body: { data: [harvest("july", { usage: { hasUnfinishedOrders: true, hasOrders: true, hasCapacity: false } })] } });
+    answer = () => ({ body: { data: [harvest("july", { usage: { hasUnfinishedOrders: true, hasSales: true, hasOrders: true, hasCapacity: false } })] } });
     await render();
     await click("Remove harvest");
     expect(dialog().textContent).toContain("It has orders, so it cannot be deleted");

@@ -17,7 +17,7 @@ let sent: Sent[];
 let answer: (request: Sent) => { status?: number; body: unknown };
 
 const season: SharedSeason = { id: "s1", nameFi: "Kesä 2027", nameEn: "Summer 2027", startDate: "2027-06-01", endDate: "2027-08-31", status: "ACTIVE", notes: null, version: 4, archivedAt: null };
-const idle = { hasUnfinishedOrders: false, hasOrders: false, hasCapacity: false };
+const idle = { hasUnfinishedOrders: false, hasSales: false, hasOrders: false, hasCapacity: false };
 function berry(id: string, values: Partial<SeasonAssignment> = {}): SeasonAssignment {
   return { id: `a-${id}`, productId: id, product: { id, nameFi: id, nameEn: id }, startDate: "2027-07-01", endDate: "2027-07-31", status: "ACTIVE", effectiveStatus: "ACTIVE", sale: { state: "ON_SALE", missing: [] }, targetVolumeMl: null, notes: null, version: 2, archivedAt: null, usage: idle, ...values };
 }
@@ -49,6 +49,13 @@ async function click(label: string, scope: ParentNode = container) {
   const button = [...scope.querySelectorAll("button")].find((candidate) => candidate.textContent === label);
   expect(button, label).toBeDefined();
   await act(async () => button!.click());
+}
+const menuItems = () => [...document.querySelectorAll<HTMLElement>("[role=menu] [role=menuitem], [role=menu] [role=separator]")];
+const openMenu = (name: string) => act(async () => container.querySelector<HTMLButtonElement>(`button[aria-label="More actions: ${name}"]`)!.click());
+/** Picks an action from the More menu of the season or of one product. */
+async function pick(name: string, label: string) {
+  await openMenu(name);
+  await act(async () => menuItems().find((item) => item.textContent === label)!.click());
 }
 async function type(input: HTMLInputElement | HTMLTextAreaElement, value: string) {
   await act(async () => {
@@ -154,12 +161,12 @@ describe("season detail (#484)", () => {
   it("names the products that block completing, archiving and deleting, and sends nothing", async () => {
     const products = [berry("blue", { usage: { ...idle, hasUnfinishedOrders: true, hasOrders: true } }), berry("rasp", { status: "COMPLETED" })];
     await openDetail(products);
-    await click("Complete season");
+    await pick("Season", "Complete season");
     expect(dialog().textContent).toContain("blue: Has unfinished orders");
     expect(dialog().textContent).not.toContain("rasp");
     expect(labels(dialog())).toEqual(["Cancel"]);
     await click("Cancel", dialog());
-    await click("Delete season");
+    await pick("Season", "Delete season");
     expect(dialog().textContent).toContain("complete and archive it instead");
     expect(labels(dialog())).toEqual(["Cancel"]);
     await click("Cancel", dialog());
@@ -167,15 +174,15 @@ describe("season detail (#484)", () => {
     await act(async () => root.unmount());
     root = createRoot(container);
     await openDetail([berry("blue"), berry("rasp", { status: "COMPLETED" })], { season: { status: "COMPLETED" } });
-    await click("Archive season");
+    await pick("Season", "Archive season");
     expect(dialog().textContent).toContain("blue: Harvest is active, not completed");
     expect(labels(dialog())).toEqual(["Cancel"]);
     expect(writes()).toEqual([]);
   });
 
   it("offers archiving instead of removing a product that has orders or capacity", async () => {
-    await openDetail([berry("blue", { usage: { hasUnfinishedOrders: false, hasOrders: true, hasCapacity: true } })]);
-    await click("Remove from season");
+    await openDetail([berry("blue", { usage: { ...idle, hasOrders: true, hasCapacity: true } })]);
+    await pick("blue", "Remove from season");
     expect(dialog().textContent).toContain("It has orders and planned capacity");
     expect(labels(dialog())).toEqual(["Cancel"]);
   });
@@ -242,7 +249,7 @@ describe("season detail (#484)", () => {
   it("saves once and stays open while a save is running", async () => {
     await openDetail([]);
     answer = () => ({ body: { data: { season: { ...season, id: "copy" }, totals: totalsOf([]), assignments: [] } } });
-    await click("Duplicate season");
+    await pick("Season", "Duplicate season");
     let release = () => {};
     const send = vi.mocked(globalThis.fetch).getMockImplementation()!;
     vi.mocked(globalThis.fetch).mockImplementationOnce(async (path, init) => { await new Promise<void>((resolve) => { release = resolve; }); return send(path, init); });
@@ -391,6 +398,66 @@ describe("season detail (#484)", () => {
   it("freezes an archived season except for archiving its harvests", async () => {
     await openDetail([berry("blue", { status: "COMPLETED", effectiveStatus: "ARCHIVED" })], { season: { status: "COMPLETED", archivedAt: "2027-09-01" } });
     expect(labels()).toEqual(["Duplicate season", "Archive harvest"]);
+  });
+});
+
+describe("season page actions (#827)", () => {
+  const offered = async (name: string) => { await openMenu(name); const found = menuItems().map((item) => item.getAttribute("role") === "separator" ? "—" : item.textContent); await openMenu(name); return found; };
+  const direct = (name: string) => labels(container.querySelector(`[role=group][aria-label="${name} actions"]`)!);
+
+  it("shows two actions at most, the rest in a menu with the destructive ones apart", async () => {
+    await openDetail([berry("blue")]);
+    expect(direct("Season")).toEqual(["Edit season", "Pause season", "More"]);
+    expect(await offered("Season")).toEqual(["Duplicate season", "Complete season", "—", "Delete season"]);
+    expect(direct("blue")).toEqual(["Edit harvest", "Pause harvest", "More"]);
+    expect(await offered("blue")).toEqual(["Archive harvest", "Remove from season"]);
+  });
+
+  it("leaves out what cannot work: deleting a season, or removing a product, that has sales", async () => {
+    await openDetail([berry("blue", { usage: { ...idle, hasSales: true, hasOrders: true } }), berry("rasp")], { season: { status: "COMPLETED" } });
+    expect(await offered("Season")).toEqual(["Duplicate season", "—", "Archive season"]);
+    expect(await offered("blue")).toEqual(["Archive harvest"]);
+    expect(await offered("rasp")).toEqual(["Archive harvest", "Remove from season"]);
+  });
+
+  it("works by keyboard and gives the focus back to the menu button", async () => {
+    await openDetail([berry("blue")]);
+    const button = container.querySelector<HTMLButtonElement>('button[aria-label="More actions: Season"]')!;
+    const press = (key: string) => act(async () => { document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true })); });
+    await openMenu("Season");
+    const at = [document.activeElement!.textContent];
+    for (const key of ["ArrowDown", "ArrowDown", "ArrowDown", "ArrowUp", "Home", "End"]) { await press(key); at.push(document.activeElement!.textContent); }
+    expect(at).toEqual(["Duplicate season", "Complete season", "Delete season", "Duplicate season", "Delete season", "Duplicate season", "Delete season"]);
+    await press("Escape");
+    expect(menuItems()).toEqual([]);
+    expect(document.activeElement).toBe(button);
+    await pick("Season", "Complete season");
+    await click("Cancel", dialog());
+    expect(document.activeElement).toBe(button);
+  });
+
+  it.each([["UPCOMING", "Activate", "activated"], ["PAUSED", "Resume", "resumed"], ["COMPLETED", "Reopen", "reopened"]] as const)("starts a season that is %s with one word: %s", async (status, verb, done) => {
+    await openDetail([], { season: { status } });
+    await click(`${verb} season`);
+    expect(dialog().textContent).toContain(`${verb} this season?`);
+    await click(`${verb} season`, dialog());
+    expect(text()).toContain(`Season ${done}.`);
+  });
+
+  it("shows a wrong date order at the last day, in the words of its label, until it is corrected", async () => {
+    await openDetail([berry("blue")]);
+    const wrongAt = (label: string) => { const field = [...dialog().querySelectorAll("label")].find((item) => item.textContent === label)!; const input = document.getElementById(field.htmlFor) as HTMLInputElement; return { input, error: document.getElementById(`${input.id}-error`)?.textContent }; };
+    for (const [open, last, message] of [[() => click("Edit season"), "Last day", "The last day cannot be before the first day"], [() => pick("Season", "Duplicate season"), "Last day", "The last day cannot be before the first day"], [() => click("Edit harvest"), "Last harvest day", "The last harvest day cannot be before the first harvest day"]] as const) {
+      await open();
+      const { input } = wrongAt(last);
+      const right = input.value;
+      await type(input, "2026-01-01");
+      expect(wrongAt(last).error).toBe(message);
+      expect(input.value < input.min).toBe(true);
+      await type(input, right);
+      expect(wrongAt(last).error).toBeUndefined();
+      await click("Cancel", dialog());
+    }
   });
 });
 
