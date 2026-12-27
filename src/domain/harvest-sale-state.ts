@@ -1,0 +1,71 @@
+import { and, eq, gt, gte, inArray } from "drizzle-orm";
+import type { Database } from "@/db/client";
+import { availability, harvestSeasons, packages, products, shops } from "@/db/schema";
+import { env } from "@/lib/env";
+import { todayInTimezone } from "@/lib/format";
+import { effectiveAssignmentStatus, rowMask, salePause, selectSaleRow, type AssignmentWindow, type ParentSeason } from "./availability-resolver";
+import { localTimeInTimezone } from "./order-intake";
+import { dayInsideHarvest } from "./season-reporting";
+
+/** What still stops customers from ordering a harvest, in the order staff should sort it out. */
+export type SaleGap =
+  | "NO_SEASON" | "SEASON_NOT_STARTED" | "SEASON_PAUSED" | "HARVEST_NOT_STARTED" | "HARVEST_PAUSED"
+  | "NO_CAPACITY" | "NO_OPEN_DAY" | "PRODUCT_INACTIVE" | "NO_PACKAGE" | "SHOP_PAUSED";
+
+/** `state` is the first of `missing`, else on sale; a harvest that is over has nothing missing. */
+export type HarvestSale = { state: "ON_SALE" | "ENDED" | "COMPLETED" | "ARCHIVED" | SaleGap; missing: SaleGap[] };
+
+/**
+ * Whether customers can order each harvest now, and if not, why (#820). A sellable day is found as the storefront finds
+ * it: from today, open, with litres left, before the same-day cutoff, from the row `selectSaleRow` picks. With the
+ * season switch off only a pause is ever given as a status that stops sales. Four queries, whatever the number of harvests.
+ */
+export async function loadHarvestSales(database: Database, entries: { harvest: AssignmentWindow; season: ParentSeason | null | undefined }[]) {
+  const { SHOP_ID, SHOP_TIMEZONE, SHARED_SEASONS_ENFORCED: enforced } = env();
+  const harvestIds = entries.map(({ harvest }) => harvest.id);
+  const productIds = [...new Set(entries.map(({ harvest }) => harvest.productId))];
+  const shop = await database.query.shops.findFirst({ where: eq(shops.id, SHOP_ID) });
+  const timezone = shop?.timezone ?? SHOP_TIMEZONE;
+  const today = todayInTimezone(timezone);
+  const pastCutoff = Boolean(shop?.sameDayCutoffEnabled) && localTimeInTimezone(timezone) >= shop!.sameDayCutoffTime;
+  const [days, windows, productRows] = await Promise.all([
+    database.select({ row: availability }).from(availability).innerJoin(harvestSeasons, dayInsideHarvest)
+      .where(and(eq(availability.shopId, SHOP_ID), inArray(availability.seasonId, harvestIds), gte(availability.businessDate, today), gt(availability.capacityMl, 0))),
+    database.select().from(harvestSeasons).where(and(eq(harvestSeasons.shopId, SHOP_ID), inArray(harvestSeasons.productId, productIds))),
+    database.select({ product: products, packageId: packages.id }).from(products)
+      .leftJoin(packages, and(eq(packages.productId, products.id), eq(packages.shopId, products.shopId), eq(packages.active, true)))
+      .where(and(eq(products.shopId, SHOP_ID), inArray(products.id, productIds))),
+  ]);
+
+  function saleOf(harvest: AssignmentWindow, season: ParentSeason | undefined): HarvestSale {
+    const product = productRows.find((row) => row.product.id === harvest.productId)?.product;
+    const planned = days.map(({ row }) => row).filter((row) => row.seasonId === harvest.id);
+    const open = planned.filter((row) => row.acceptsOrders && !row.manualSoldOut && row.capacityMl > row.reservedMl
+      && !(row.businessDate === today && pastCutoff && row.cutoffOverride !== "OPEN")
+      && (enforced || (product && product.availableFrom <= row.businessDate && row.businessDate <= product.availableThrough))
+      && rowMask(row, windows) === null);
+    const parents = new Map(season ? [[season.id, season]] : []);
+    const sells = open.some((row) => selectSaleRow([row], windows, parents, row, enforced));
+
+    const status = effectiveAssignmentStatus(harvest, season);
+    // Before the cutover a closed harvest can still sell, so its status is shown only when it does not.
+    if ((status === "ARCHIVED" || status === "COMPLETED") && (enforced || !sells)) return { state: status, missing: [] };
+    if (harvest.endDate < today) return { state: "ENDED", missing: [] };
+
+    const missing: SaleGap[] = [];
+    if (enforced && !season) missing.push("NO_SEASON");
+    if (enforced && season?.status === "UPCOMING") missing.push("SEASON_NOT_STARTED");
+    if (salePause({ status: "ACTIVE" }, season)) missing.push("SEASON_PAUSED");
+    if (enforced && harvest.status === "UPCOMING") missing.push("HARVEST_NOT_STARTED");
+    if (salePause(harvest, undefined)) missing.push("HARVEST_PAUSED");
+    if (!planned.length) missing.push("NO_CAPACITY");
+    else if (!open.length) missing.push("NO_OPEN_DAY");
+    if (!product?.active) missing.push("PRODUCT_INACTIVE");
+    if (!productRows.some((row) => row.product.id === harvest.productId && row.packageId)) missing.push("NO_PACKAGE");
+    if (!shop?.active) missing.push("SHOP_PAUSED");
+    return { state: missing[0] ?? "ON_SALE", missing };
+  }
+
+  const byId = new Map(entries.map(({ harvest, season }) => [harvest.id, saleOf(harvest, season ?? undefined)]));
+  return (id: string) => byId.get(id)!;
+}

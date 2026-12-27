@@ -117,6 +117,7 @@ One meaning per word, for business, technical and test talk. Definitions match c
 | Payment | `PENDING_FEE` (total not known), `UNPAID` (also partly paid), `PAID`, `PARTIALLY_REFUNDED`, `REFUNDED` |
 | Season, harvest | `UPCOMING`, `ACTIVE`, `PAUSED`, `COMPLETED`; archived is separate |
 | With season | The less open of the harvest's and its season's status (`effectiveStatus`) |
+| Sale state | On sale, or the first step that stops orders: Not started, Paused with the season, Paused (this product only), No capacity planned, Fully booked or closed, and [more](availability.md#sale-state-of-a-harvest-srcdomainharvest-sale-statets-820); Ended, Completed, Archived |
 | Product group | In season, Paused, Upcoming, No harvest planned, Archived |
 | Review | `PENDING`, `PENDING_CONFIRMATION`, `APPROVED`, `REJECTED`, `HIDDEN`, `ARCHIVED` |
 | Theme | `DRAFT`, `PUBLISHED`, `SUPERSEDED`, `DISCARDED` |

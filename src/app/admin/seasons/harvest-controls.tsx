@@ -1,20 +1,33 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { type ReactNode } from "react";
 import { AdminConfirmDialog, AdminNotice, AdminStatusBadge } from "../presentation";
 import type { AssignmentValues } from "./season-forms";
-import { removalBlockers, SALE_DATES_WARNING, SEASON_STATUS_LABELS, type SeasonAssignment, type SeasonStatus } from "./season-model";
+import { removalBlockers, SALE_DATES_WARNING, SALE_GAP_REASONS, SALE_STATE_LABELS, type SeasonAssignment, type SeasonStatus } from "./season-model";
 
 // One harvest looks and closes the same from its season and from its product.
 
 type Harvest = Omit<SeasonAssignment, "product">;
 
-export function HarvestStatuses({ harvest }: { harvest: Harvest }) {
-  return <dl className="flex flex-wrap gap-4 text-sm">
-    <div><dt className="muted">Own status</dt><dd><AdminStatusBadge status={harvest.archivedAt ? "ARCHIVED" : harvest.status} label={harvest.archivedAt ? "Archived" : SEASON_STATUS_LABELS[harvest.status]} /></dd></div>
-    <div><dt className="muted">With season</dt><dd><AdminStatusBadge status={harvest.effectiveStatus} label={SEASON_STATUS_LABELS[harvest.effectiveStatus]} /></dd></div>
-  </dl>;
+type SaleStep = Harvest["sale"]["missing"][number];
+
+/** Whether customers can order the harvest now (#820). */
+export function HarvestSaleBadge({ sale }: { sale: Harvest["sale"] }) {
+  const tone = sale.state === "ON_SALE" ? "ACTIVE" : !sale.missing.length ? sale.state : sale.state === "SEASON_NOT_STARTED" || sale.state === "HARVEST_NOT_STARTED" ? "UPCOMING" : "PAUSED";
+  return <AdminStatusBadge status={tone} label={SALE_STATE_LABELS[sale.state]} />;
 }
+
+/** Everything that stops customers from ordering, first thing to do first; `action` returns the step's button for staff who may do it. */
+export function HarvestSaleSteps({ name, sale, action }: { name: string; sale: Harvest["sale"]; action: (step: SaleStep) => ReactNode }) {
+  if (!sale.missing.length) return null;
+  return <div className="grid gap-2 text-sm">
+    <p className="font-bold">Customers cannot order this now</p>
+    <ol className="grid gap-2" aria-label={`${name}: what stops orders`}>{sale.missing.map((step) => <li key={step} className="flex flex-wrap items-center justify-between gap-2"><span>{SALE_GAP_REASONS[step].replace(/^./, (first) => first.toUpperCase())}</span>{action(step)}</li>)}</ol>
+  </div>;
+}
+
+/** Whether the steps already offer the harvest's activate or resume button. */
+export const toggleIsStep = (sale: Harvest["sale"]) => sale.missing.includes("HARVEST_NOT_STARTED") || sale.missing.includes("HARVEST_PAUSED");
 
 /** Why sales are paused, while they are (#779). */
 export function PauseReason({ label, record }: { label: string; record: Pick<Harvest, "status" | "archivedAt" | "pauseReason"> }) {

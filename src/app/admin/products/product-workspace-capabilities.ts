@@ -8,17 +8,21 @@ export type ProductWorkspaceCapabilities = {
   canManagePackages: boolean;
   canManageMedia: boolean;
   canManageSeasons: boolean;
+  /** Opens and changes capacity in Availability. */
+  canPlanCapacity: boolean;
 };
 
 export async function getProductWorkspaceCapabilities(
   hasPermission: (permission: Permission) => Promise<boolean>,
 ): Promise<ProductWorkspaceCapabilities> {
-  const [canEditCopy, canEditProducts, canDeleteProducts, canManagePackages, canManageMedia] = await Promise.all([
+  const [canEditCopy, canEditProducts, canDeleteProducts, canManagePackages, canManageMedia, canReadAvailability, canWriteAvailability] = await Promise.all([
     hasPermission("catalog.product.copy"),
     hasPermission("catalog.product.write"),
     hasPermission("catalog.product.delete"),
     hasPermission("catalog.package.write"),
     hasPermission("media.write"),
+    hasPermission("availability.read"),
+    hasPermission("availability.write"),
   ]);
 
   return {
@@ -28,5 +32,6 @@ export async function getProductWorkspaceCapabilities(
     canManagePackages,
     canManageMedia,
     canManageSeasons: canEditProducts,
+    canPlanCapacity: canReadAvailability && canWriteAvailability,
   };
 }

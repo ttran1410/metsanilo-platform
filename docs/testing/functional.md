@@ -102,7 +102,7 @@ What each standard user can open:
 
 ## 5. Seasons and harvests
 
-**UI** `/admin/seasons`, `/admin/seasons/{id}`, product → Publishing → Harvests, `/admin/seasons/reconciliation` · **API** `/seasons`, `/seasons/{id}`, `/seasons/{id}/products`, `/products/{id}/seasons`, `/seasons/reconciliation/*` · **Permissions** `catalog.product.read`, `catalog.product.write`, `orders.season_link` · **Rules** [seasons](../product/availability.md#seasons-and-product-windows-srcdomainseasonsts-srcdomainproductsts), [ADR-0021](../decisions/0021-shared-season-ordering-policy.md) · **Tests** `shared-seasons`, `season-sale-dates`, `admin-season-routes`, `season-reconciliation`
+**UI** `/admin/seasons`, `/admin/seasons/{id}`, product → Publishing → Harvests, `/admin/seasons/reconciliation` · **API** `/seasons`, `/seasons/{id}`, `/seasons/{id}/products`, `/products/{id}/seasons`, `/seasons/reconciliation/*` · **Permissions** `catalog.product.read`, `catalog.product.write`, `orders.season_link` · **Rules** [seasons](../product/availability.md#seasons-and-product-windows-srcdomainseasonsts-srcdomainproductsts), [ADR-0021](../decisions/0021-shared-season-ordering-policy.md) · **Tests** `shared-seasons`, `harvest-sale-state`, `season-sale-dates`, `admin-season-routes`, `season-reconciliation`
 
 Run every case with `SHARED_SEASONS_ENFORCED` off and on. Restart the app to change it.
 
@@ -115,6 +115,7 @@ Run every case with `SHARED_SEASONS_ENFORCED` off and on. Restart the app to cha
 | Default status | Add without a status | `UPCOMING` | SE-05 |
 | Pause | Harvest, season, both | New orders refused; open orders continue | SE-06 |
 | Pause reason | None, 1, 2, 500 and 501 characters | `422 VALIDATION_ERROR` on `reason` below 2 or above 500; otherwise saved and shown until resumed | SE-06 |
+| Sale state | Set up a season step by step; then a full day, a pause, an inactive product, no active package, a closed shop | One state per product, every missing step listed; "On sale" only when the shop offers a day | SE-13 |
 | Complete or archive | With an unfinished order | `409 SEASON_HAS_UNFINISHED_ORDERS` | SE-07 |
 | Delete a harvest | With planned or reserved litres, an order or a link; with only 0 L days | `409 SEASON_IN_USE`; deleted with its days | PR-10, SE-08 |
 | Archive a season | Before it is completed | `409 SEASON_NOT_COMPLETED` | SE-09 |

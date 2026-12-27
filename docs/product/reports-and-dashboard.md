@@ -54,6 +54,7 @@ Reports, the Orders season filter, the Seasons and Products screens, and reviews
 
 | Figure | Counts |
 | --- | --- |
+| Planned, last planned day | `capacityMl` of the harvest season's own availability days inside its dates, past ones included; the last of them with litres |
 | Reserved | `reservedMl` of the harvest season's own availability days inside its dates |
 | Ordered | Litres of every order except cancelled, customer-cancelled, declined, rejected, and no-show |
 | Fulfilled | Litres of `PICKED_UP` and `DELIVERED` orders; a `REFUNDED` order is ordered, not fulfilled |

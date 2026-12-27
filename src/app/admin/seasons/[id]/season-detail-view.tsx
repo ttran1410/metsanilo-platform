@@ -2,17 +2,18 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { AdminConfirmDialog, AdminEmptyState, AdminLoadingState, AdminNotice, AdminPageHeader, AdminRecordCard, AdminStatusBadge } from "../../presentation";
 import { canOpenAdminHref, type AdminModuleAccess } from "../../shared/admin-links";
 import { loadAdminQuery } from "../../shared/admin-query-result";
 import { AddProductsDialog } from "../add-products-dialog";
-import { HarvestCloseDialogs, HarvestStatuses, harvestToggle, pauseHarvestCopy, PauseReason, toAssignmentValues } from "../harvest-controls";
+import { HarvestCloseDialogs, HarvestSaleBadge, HarvestSaleSteps, harvestToggle, pauseHarvestCopy, PauseReason, toAssignmentValues, toggleIsStep } from "../harvest-controls";
 import { AssignmentFormDialog, ErrorActionNotice, PauseDialog, SeasonFormDialog, toFormFailure } from "../season-forms";
 import {
-  asStaleSeasonForm, availabilityHref, formatRange, litres, nameProducts, nextYear, ordersHref, productName, SALE_DATES_WARNING, SEASON_STATUS_LABELS, seasonBlockers, seasonName, sendSeasonCommand, targetProgress,
+  asStaleSeasonForm, availabilityHref, formatRange, litres, nameProducts, nextYear, ordersHref, productName, SALE_DATES_WARNING, SEASON_STATUS_LABELS, seasonBlockers, seasonName, sendSeasonCommand, stillMissing, targetProgress,
   type SeasonAction, type SeasonAssignment, type SeasonDetail, type SeasonStatus, type SeasonTotals, type SharedSeason,
 } from "../season-model";
+import { formatStorefrontDate } from "@/lib/format";
 import { SeasonsNotEnforcedNotice } from "../seasons-workspace";
 
 /** An edit keeps the record it opened with, so a reload behind it cannot pair old values with a newer version. */
@@ -78,17 +79,26 @@ function SeasonActionImpact({ action, season, assignments }: { action: SeasonAct
   }</li>)}</ul></div>;
 }
 
-export function SeasonDetailView({ seasonId, canManage, moduleAccess, enforced, today }: { seasonId: string; canManage: boolean; moduleAccess: AdminModuleAccess; enforced: boolean; today: string }) {
+export function SeasonDetailView({ seasonId, canManage, canPlanCapacity, moduleAccess, enforced, today }: { seasonId: string; canManage: boolean; canPlanCapacity: boolean; moduleAccess: AdminModuleAccess; enforced: boolean; today: string }) {
   const router = useRouter();
   const [detail, setDetail] = useState<SeasonDetail | null>(null);
   const [loadError, setLoadError] = useState("");
   const [request, setRequest] = useState(0);
   const [dialog, setDialog] = useState<OpenDialog | null>(null);
-  const [notice, setNotice] = useState<{ tone: "success" | "error"; text: string } | null>(null);
+  const [notice, setNotice] = useState<{ tone: "success" | "warning" | "error"; text: string } | null>(null);
+  /** A success message that waits for the reload, to add what is still missing. */
+  const pendingNotice = useRef<{ text: string; missing: (detail: SeasonDetail) => string } | null>(null);
   const [togglingId, setTogglingId] = useState<string | null>(null);
 
   useEffect(() => {
     const controller = new AbortController();
+    const showPending = (loaded?: SeasonDetail) => {
+      const pending = pendingNotice.current;
+      if (!pending) return;
+      pendingNotice.current = null;
+      const missing = loaded ? pending.missing(loaded) : "";
+      setNotice({ tone: missing ? "warning" : "success", text: `${pending.text}${missing}` });
+    };
     void loadAdminQuery<SeasonDetail>({
       path: `/api/admin/seasons/${encodeURIComponent(seasonId)}`,
       scope: "season-detail",
@@ -96,8 +106,8 @@ export function SeasonDetailView({ seasonId, canManage, moduleAccess, enforced, 
       signal: controller.signal,
       readData: (data) => data && typeof data === "object" && "season" in data && "totals" in data && "assignments" in data ? data as SeasonDetail : null,
       isCurrentRequest: () => !controller.signal.aborted,
-      onSuccess: (data) => { setDetail(data); setLoadError(""); },
-      onError: setLoadError,
+      onSuccess: (data) => { setDetail(data); setLoadError(""); showPending(data); },
+      onError: (message) => { setLoadError(message); showPending(); },
     });
     return () => controller.abort();
   }, [request, seasonId]);
@@ -108,6 +118,7 @@ export function SeasonDetailView({ seasonId, canManage, moduleAccess, enforced, 
   const loadLatest = useCallback(() => { setDialog(null); setNotice(null); setRequest((current) => current + 1); }, []);
   const retryLoad = useCallback(() => { setLoadError(""); setRequest((current) => current + 1); }, []);
   function succeed(text: string) { setNotice({ tone: "success", text }); reload(); }
+  function succeedWithSteps(text: string, missing: (detail: SeasonDetail) => string) { setNotice(null); pendingNotice.current = { text, missing }; reload(); }
   /** A refused command says why and reloads, because the reason is usually newer than the page. */
   async function runCommand(command: () => Promise<unknown>, done: () => void) {
     try { await command(); } catch (error) {
@@ -139,12 +150,17 @@ export function SeasonDetailView({ seasonId, canManage, moduleAccess, enforced, 
   function confirmSeasonAction(action: Exclude<SeasonAction, "PAUSED">) {
     const expectedVersion = season.version;
     if (action === "DELETE") return runCommand(() => sendSeasonCommand(`${path}?expectedVersion=${expectedVersion}`, "DELETE"), () => router.push("/admin/seasons"));
-    return runCommand(() => sendSeasonCommand(path, "PATCH", action === "ARCHIVE" ? { action: "archive", expectedVersion } : { action: "status", status: action, expectedVersion }), () => succeed(ACTION_COPY[action].done));
+    return runCommand(() => sendSeasonCommand(path, "PATCH", action === "ARCHIVE" ? { action: "archive", expectedVersion } : { action: "status", status: action, expectedVersion }), () => action === "ACTIVE"
+      ? succeedWithSteps(ACTION_COPY.ACTIVE.done, (loaded) => loaded.assignments.map((row) => stillMissing(productName(row), row.sale)).join(""))
+      : succeed(ACTION_COPY[action].done));
   }
 
   async function toggleHarvest(assignment: SeasonAssignment, status: SeasonStatus) {
     setTogglingId(assignment.id);
-    await runCommand(() => sendSeasonCommand(memberPath(assignment), "PATCH", { action: "update", status, assignmentId: assignment.id, expectedVersion: assignment.version }), () => succeed(`${productName(assignment)} is now ${SEASON_STATUS_LABELS[status].toLowerCase()}.`));
+    await runCommand(() => sendSeasonCommand(memberPath(assignment), "PATCH", { action: "update", status, assignmentId: assignment.id, expectedVersion: assignment.version }), () => succeedWithSteps(`${productName(assignment)} is now ${SEASON_STATUS_LABELS[status].toLowerCase()}.`, (loaded) => {
+      const row = loaded.assignments.find((candidate) => candidate.id === assignment.id);
+      return row ? stillMissing("It", row.sale) : "";
+    }));
     setTogglingId(null);
   }
 
@@ -173,6 +189,13 @@ export function SeasonDetailView({ seasonId, canManage, moduleAccess, enforced, 
           const name = productName(assignment);
           const editable = canManage && !season.archivedAt;
           const toggle = harvestToggle(assignment.status);
+          const stepAction = (step: SeasonAssignment["sale"]["missing"][number]) => {
+            if (step === "NO_CAPACITY" || step === "NO_OPEN_DAY") return canPlanCapacity && <Link className="btn btn-secondary" href={availabilityHref(assignment, season.id, { today, enforced })}>Plan capacity</Link>;
+            if (!editable) return null;
+            if (step === "SEASON_NOT_STARTED" || step === "SEASON_PAUSED") return <button type="button" className="btn btn-secondary" onClick={() => setDialog({ kind: "season", action: "ACTIVE" })}>{actionLabel("ACTIVE", season)}</button>;
+            if (toggle && (step === "HARVEST_NOT_STARTED" || step === "HARVEST_PAUSED")) return <button type="button" className="btn btn-secondary" disabled={togglingId !== null} onClick={() => void toggleHarvest(assignment, toggle.next)}>{toggle.label}</button>;
+            return null;
+          };
           const links = [
             { label: "Availability", href: availabilityHref(assignment, season.id, { today, enforced }) },
             { label: "Orders", href: ordersHref(assignment, season.id) },
@@ -180,9 +203,12 @@ export function SeasonDetailView({ seasonId, canManage, moduleAccess, enforced, 
           return <li key={assignment.id}><AdminRecordCard className="grid gap-3">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div className="min-w-0"><h3 className="font-bold">{name}</h3><p className="muted text-sm">{formatRange(assignment)} · {assignment.targetVolumeMl === null ? "No target" : `Target ${litres(assignment.targetVolumeMl)}`}</p></div>
-              <HarvestStatuses harvest={assignment} />
+              <HarvestSaleBadge sale={assignment.sale} />
             </div>
+            <HarvestSaleSteps name={name} sale={assignment.sale} action={stepAction} />
             <Figures label={`${name} totals`} rows={[
+              ["Planned", litres(assignment.plannedVolumeMl ?? 0)],
+              ["Last planned day", assignment.lastPlannedDate ? formatStorefrontDate(assignment.lastPlannedDate, "en") : "None"],
               ["Reserved", litres(assignment.reservedVolumeMl ?? 0)],
               ...(assignment.orderMetrics ? [["Ordered", litres(assignment.orderMetrics.orderedVolumeMl)], ["Fulfilled", litres(assignment.orderMetrics.fulfilledVolumeMl)]] as Array<[string, string]> : []),
               ...(assignment.orderMetrics && assignment.targetVolumeMl !== null ? [["Progress", targetProgress(assignment.orderMetrics.fulfilledVolumeMl, assignment.targetVolumeMl)]] as Array<[string, string]> : []),
@@ -192,7 +218,7 @@ export function SeasonDetailView({ seasonId, canManage, moduleAccess, enforced, 
             {links.length > 0 && <div className="flex flex-wrap gap-4">{links.map((link) => <Link key={link.label} className="underline" href={link.href} aria-label={`${link.label}: ${name}`}>{link.label}</Link>)}</div>}
             {canManage && !(season.archivedAt && assignment.archivedAt) && <div className="flex flex-wrap gap-2" role="group" aria-label={`${name} actions`}>
               {editable && !assignment.archivedAt && <button type="button" className="btn btn-secondary" onClick={() => setDialog({ kind: "harvest", harvest: assignment, action: "edit" })}>Edit harvest</button>}
-              {editable && !assignment.archivedAt && toggle && <button type="button" className="btn btn-secondary" disabled={togglingId !== null} onClick={() => toggle.next === "PAUSED" ? setDialog({ kind: "harvest", harvest: assignment, action: "pause" }) : void toggleHarvest(assignment, toggle.next)}>{toggle.label}</button>}
+              {editable && !assignment.archivedAt && toggle && !toggleIsStep(assignment.sale) && <button type="button" className="btn btn-secondary" disabled={togglingId !== null} onClick={() => toggle.next === "PAUSED" ? setDialog({ kind: "harvest", harvest: assignment, action: "pause" }) : void toggleHarvest(assignment, toggle.next)}>{toggle.label}</button>}
               {!assignment.archivedAt && <button type="button" className="btn btn-secondary" onClick={() => setDialog({ kind: "harvest", harvest: assignment, action: "archive" })}>Archive harvest</button>}
               {editable && <button type="button" className="btn btn-secondary" onClick={() => setDialog({ kind: "harvest", harvest: assignment, action: "remove" })}>Remove from season</button>}
             </div>}

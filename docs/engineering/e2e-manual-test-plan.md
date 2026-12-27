@@ -259,6 +259,7 @@ Run with `SHARED_SEASONS_ENFORCED` off and on. The [selling table](../testing/fu
 | SE-10 | Next harvest, switch off | Manager | Activate the next harvest during the current one | Sale dates stay; the current harvest keeps selling |
 | SE-11 | Archive the current harvest, switch off | Manager | Product → Publishing → **Archive harvest** | Sale dates move to the next harvest; a day frozen by staff stays frozen |
 | SE-12 | Review order seasons | Manager | Link an order to a season with a reason | Counts in that season's report; reserved litres unchanged; audit `order.season_link_changed` |
+| SE-13 | What a product still needs | Manager | Create a season, add a product, activate the season, activate the harvest, plan a day; look at the product after each step | The card lists what is missing with its button; after activating, the message names it; On sale once the shop offers the day |
 
 ## 12. Availability (AV)
 
