@@ -13,7 +13,6 @@ import {
   matchAssignmentsForDate,
   planningBlockedError,
   requirePlanningAssignment,
-  resolveSeasonForAvailability,
   resolveSeasonForAvailabilityFromRows,
   selectAvailabilityRowForSeason,
   type EffectiveAssignmentStatus,
@@ -78,12 +77,11 @@ async function resolvePlanTargets(
     if (dates.some((date) => date < product.availableFrom || date > product.availableThrough)) {
       throw new DomainError("OUTSIDE_PRODUCT_WINDOW", "A planning date is outside the product window", 409);
     }
-    const targets: PlanTarget[] = [];
-    for (const date of dates) {
-      const season = await resolveSeasonForAvailability(database, { shopId: SHOP_ID, productId: input.productId, businessDate: date, seasonId: input.seasonId });
-      targets.push({ date, rowSeasonId: season?.id ?? null, assignment: null, block: null });
-    }
-    return targets;
+    const windows = await database.select().from(harvestSeasons).where(and(eq(harvestSeasons.shopId, SHOP_ID), eq(harvestSeasons.productId, input.productId)));
+    return dates.map((date) => {
+      const season = resolveSeasonForAvailabilityFromRows(windows, { productId: input.productId, businessDate: date, seasonId: input.seasonId });
+      return { date, rowSeasonId: season?.id ?? null, assignment: null, block: null };
+    });
   }
 
   const windows = await database.select().from(harvestSeasons).where(and(eq(harvestSeasons.shopId, SHOP_ID), eq(harvestSeasons.productId, input.productId)));
@@ -131,17 +129,19 @@ async function resolvePlanTargets(
   });
 }
 
-async function findPlanRow(database: AvailabilityDatabase, productId: string, target: PlanTarget) {
-  if (target.rowSeasonId === undefined) return undefined;
-  const { SHOP_ID } = env();
-  return database.query.availability.findFirst({
-    where: and(
-      eq(availability.shopId, SHOP_ID),
-      eq(availability.productId, productId),
-      target.rowSeasonId ? eq(availability.seasonId, target.rowSeasonId) : isNull(availability.seasonId),
-      eq(availability.businessDate, target.date),
-    ),
-  });
+const planRowKey = (seasonId: string | null, date: string) => `${date}:${seasonId ?? "legacy"}`;
+
+/** The rows the plan would overwrite, read in one call: Turso ends an interactive transaction after 5 seconds (#798). */
+async function loadPlanRows(database: AvailabilityDatabase, productId: string, dates: string[]) {
+  const sorted = [...dates].sort();
+  const rows = await database.select().from(availability).where(and(
+    eq(availability.shopId, env().SHOP_ID),
+    eq(availability.productId, productId),
+    gte(availability.businessDate, sorted[0]),
+    lte(availability.businessDate, sorted[sorted.length - 1]),
+  ));
+  const byKey = new Map(rows.map((row) => [planRowKey(row.seasonId, row.businessDate), row]));
+  return (target: PlanTarget) => target.rowSeasonId === undefined ? undefined : byKey.get(planRowKey(target.rowSeasonId, target.date));
 }
 
 export async function findAvailabilityDuplicateGroups(database: Database) {
@@ -726,10 +726,11 @@ export async function previewAvailabilityPlan(
   if (dates.some((date) => date < today)) throw new DomainError("HISTORICAL_DATE", "Historical availability cannot be edited", 409);
   const targets = await resolvePlanTargets(database, input, product, dates);
   const legacyReservations = await findLegacyReservations(database, input.productId, dates);
+  const rowOf = await loadPlanRows(database, input.productId, dates);
   const entries = [];
   const assignments = new Map<string, PlanAssignment>();
   for (const target of targets) {
-    const current = await findPlanRow(database, input.productId, target);
+    const current = rowOf(target);
     if (target.assignment) assignments.set(target.assignment.id, target.assignment);
     entries.push({
       date: target.date,
@@ -827,8 +828,8 @@ async function planAvailabilityInTransaction(tx: AvailabilityTransaction, prepar
   const today = todayInTimezone(shop.timezone);
   if (dates.some((date) => date < today)) throw new DomainError("HISTORICAL_DATE", "Historical availability cannot be edited", 409);
   const targets = await resolvePlanTargets(tx, input, product, dates);
+  const rowOf = await loadPlanRows(tx, input.productId, dates);
   const now = new Date().toISOString();
-  const touched: string[] = [];
   const reviewedRows: Array<{
     businessDate: string;
     seasonId: string | null;
@@ -836,7 +837,7 @@ async function planAvailabilityInTransaction(tx: AvailabilityTransaction, prepar
   }> = [];
   for (const target of targets) {
     const businessDate = target.date;
-    const current = await findPlanRow(tx, input.productId, target);
+    const current = rowOf(target);
     const expected = expectedRows.get(businessDate)!;
     if ((current?.id ?? null) !== expected.availabilityId || (current?.version ?? null) !== expected.version) {
       throw new DomainError("STALE_VERSION", `Availability changed for ${businessDate}`, 409);
@@ -859,28 +860,35 @@ async function planAvailabilityInTransaction(tx: AvailabilityTransaction, prepar
     reviewedRows.push({ businessDate, seasonId: target.rowSeasonId ?? null, current });
   }
 
-  for (const { businessDate, seasonId, current } of reviewedRows) {
-    if (current) {
-      const result = await tx.update(availability).set({
-        capacityMl: input.capacityMl,
-        manualSoldOut: input.manualSoldOut ?? current.manualSoldOut,
-        manualSoldOutReason: input.manualSoldOut === undefined ? current.manualSoldOutReason : soldOutReason,
-        acceptsOrders: input.manualSoldOut === undefined ? current.acceptsOrders : !input.manualSoldOut,
-        closedByProductWindow: input.manualSoldOut === undefined ? current.closedByProductWindow : false,
-        version: sql`${availability.version} + 1`,
-        updatedAt: now,
-      }).where(and(eq(availability.shopId, SHOP_ID), eq(availability.id, current.id), eq(availability.version, current.version))).run();
-      if (result.rowsAffected !== 1) throw new DomainError("STALE_VERSION", `Availability changed for ${businessDate}`, 409);
-      touched.push(current.id);
-    } else {
-      const id = `${SHOP_ID}:${input.productId}:${seasonId ?? "legacy"}:${businessDate}`;
-      await tx.insert(availability).values({ id, shopId: SHOP_ID, productId: input.productId, seasonId, businessDate, capacityMl: input.capacityMl, reservedMl: 0, acceptsOrders: input.manualSoldOut !== true, manualSoldOut: input.manualSoldOut ?? false, manualSoldOutReason: soldOutReason, version: 1, updatedAt: now });
-      touched.push(id);
-    }
+  // One statement per kind of write, whatever the number of dates (#798). Omitted columns keep their value.
+  const existing = reviewedRows.flatMap(({ current }) => current ?? []);
+  if (existing.length) {
+    const result = await tx.update(availability).set({
+      capacityMl: input.capacityMl,
+      ...(input.manualSoldOut !== undefined && {
+        manualSoldOut: input.manualSoldOut,
+        manualSoldOutReason: soldOutReason,
+        acceptsOrders: !input.manualSoldOut,
+        closedByProductWindow: false,
+      }),
+      version: sql`${availability.version} + 1`,
+      updatedAt: now,
+    }).where(and(
+      eq(availability.shopId, SHOP_ID),
+      sql`(${availability.id}, ${availability.version}) in (values ${sql.join(existing.map((row) => sql`(${row.id}, ${row.version})`), sql`, `)})`,
+    )).run();
+    if (result.rowsAffected !== existing.length) throw new DomainError("STALE_VERSION", "Availability changed while saving the plan", 409);
   }
+  const created = reviewedRows.filter(({ current }) => !current).map(({ businessDate, seasonId }) => ({
+    id: `${SHOP_ID}:${input.productId}:${seasonId ?? "legacy"}:${businessDate}`,
+    shopId: SHOP_ID, productId: input.productId, seasonId, businessDate, capacityMl: input.capacityMl, reservedMl: 0,
+    acceptsOrders: input.manualSoldOut !== true, manualSoldOut: input.manualSoldOut ?? false, manualSoldOutReason: soldOutReason, version: 1, updatedAt: now,
+  }));
+  if (created.length) await tx.insert(availability).values(created);
+  const touched = new Set([...existing, ...created].map((row) => row.id));
   await tx.insert(auditEntries).values({ id: randomUUID(), shopId: SHOP_ID, actor: input.actor ?? "system", action: "availability.planned", entityType: "product", entityId: input.productId, detailsJson: JSON.stringify({ frequency: input.frequency, dates, capacityMl: input.capacityMl, manualSoldOut: input.manualSoldOut }), createdAt: now });
   const rows = await tx.select().from(availability).where(and(eq(availability.shopId, SHOP_ID), eq(availability.productId, input.productId), input.seasonId ? eq(availability.seasonId, input.seasonId) : undefined));
-  return rows.filter((row) => touched.includes(row.id));
+  return rows.filter((row) => touched.has(row.id));
 }
 
 export async function planAvailability(database: Database, input: AvailabilityPlanInput) {
