@@ -4,10 +4,26 @@ area: roadmap
 code:
   - src/domain/seasons.ts
   - src/db/schema.ts
-last_verified: 2026-12-23
+  - src/domain/shared-seasons.ts
+  - src/domain/admin-season-actions.ts
+  - src/domain/season-mapping.ts
+  - src/domain/availability-resolver.ts
+  - src/domain/availability.ts
+  - src/domain/orders.ts
+  - src/app/admin/seasons/[id]/season-detail-view.tsx
+  - src/domain/admin-search.ts
+  - src/domain/season-reconciliation.ts
+  - src/domain/customers.ts
+  - src/app/admin/reports/reports-workspace.tsx
+  - src/domain/season-cutover.ts
+  - src/domain/dashboard.ts
+  - src/app/api/admin/seasons/schema.ts
+  - src/app/api/admin/products/[id]/route.ts
+  - src/domain/order-intake.ts
+last_verified: 2026-12-27
 ---
 
-> **Status: in progress.** Tracked by [GitHub epic #476](https://github.com/ttran1410/metsanilo-platform/issues/476) (issues #476–#489). This is a proposed plan, written 2026-12-16. #477 to #489 exist in code: schema, lifecycle rules, admin APIs, the mapping tool for existing harvest seasons, the Seasons screens, the Products harvest panel and groups, the review of order season links, the customer timeline by season, season reports, order filters and target progress, and sales, planning, storefront and order edits behind `SHARED_SEASONS_ENFORCED`. #489 adds the cutover check, the closing of days without a harvest season, and a rehearsal test. Keep the switch off in production until the owner runs the [season cutover](../engineering/operations.md#season-cutover): with it on, a harvest season without a shared season cannot sell. Removing the old columns is not planned yet.
+> **Status: in progress.** Tracked by [GitHub epic #476](https://github.com/ttran1410/metsanilo-platform/issues/476) (implementation #477–#489, follow-ups #713 and #755–#764). The original plan dates from 2026-12-16. The review below distinguishes approved behavior from gaps at b9e0343. #477 to #489 exist in code: schema, lifecycle rules, admin APIs, the mapping tool for existing harvest seasons, the Seasons screens, the Products harvest panel and groups, the review of order season links, the customer timeline by season, season reports, order filters and target progress, and sales, planning, storefront and order edits behind `SHARED_SEASONS_ENFORCED`. #489 adds the cutover check, the closing of days without a harvest season, and a rehearsal test. Keep the switch off in production until the owner runs the [season cutover](../engineering/operations.md#season-cutover): with it on, a harvest season without a shared season cannot sell. Removing the old columns is not planned yet.
 
 # Shared seasons and product harvest assignments
 
@@ -31,6 +47,7 @@ A season is a shop-wide named period. An assignment is one berry's harvest windo
 | R6 | Block completion and archive with unfinished orders. Allow immediate pause and existing fulfillment. Permanently delete only unused records. |
 | R7 | Include reconciled historical fulfillment in performance without changing capacity history. |
 | R8 | Packages and prices remain product-wide. Preserve existing order snapshots. |
+| R9 | No new orders during a parent or harvest pause. No transfers between seasons. |
 
 ## 4. Interfaces and data contracts
 
@@ -38,7 +55,120 @@ Keep harvest_seasons.id stable. Expose sharedSeasonId and assignmentId explicitl
 
 Product routes resolve the exact assignment and parent. Shared routes own parent changes. Validate membership before responding. Return 404 for mismatched ownership, 403 for denied grants, 422 for invalid payloads and 409 for conflicting state through the existing response adapter. Preview/apply carries reviewed IDs and versions including explicit absences. Require authenticated shop context on every read and write.
 
-Timeline response proposal: `timelineBySeason: Array<{ sharedSeasonId: string | null, nameFi, nameEn, startDate, endDate, archivedAt, orderCount, fulfilledMl, orders }>`. Sort by start date descending then stable ID, unassigned last. Sort orders by fulfillment date then creation time and ID. Never synthesize membership from a year. Resolve explicit reviewed attribution first, otherwise use original assignment, otherwise unassigned. Use one shared projection for all consumers. Expose only fields allowed by existing customer permissions.
+Timeline response shape: `timelineBySeason: Array<{ sharedSeasonId: string | null, nameFi, nameEn, startDate, endDate, archivedAt, orderCount, fulfilledMl, orders }>`. Sort by start date descending then stable ID, unassigned last. Sort orders by fulfillment date then creation time and ID. Never synthesize membership from a year. Resolve explicit reviewed attribution first, otherwise use original assignment, otherwise unassigned. Use one shared projection for all consumers. Expose only fields allowed by existing customer permissions.
+
+### Database and migration
+
+```mermaid
+erDiagram
+  seasons o|--o{ harvest_seasons : groups
+  products ||--o{ harvest_seasons : participates
+  harvest_seasons o|--o{ availability : plans
+  harvest_seasons o|--o{ orders : reserves
+  harvest_seasons o|--o{ orders : attributes
+```
+
+| Storage | Meaning and constraints |
+|---|---|
+| seasons | Shop, ID, FI/EN names, inclusive dates, status, notes, version, archive and timestamps. |
+| harvest_seasons | Existing ID, product, nullable shared_season_id, harvest dates, status, target in ml, notes, version and archive. Unique shop/season/product membership. Migration 0052 guards shop ownership. |
+| availability | Keep season_id as the assignment. One row per shop/product/assignment/day and a separate unique legacy day. |
+| orders | Keep season_id as the original reservation. reporting_assignment_id optionally changes credit. Preserve package, price in cents and volume in ml. |
+
+Example upgrade: map blueberry H1 and raspberry H2 to S1 after review. Existing H1 capacity and orders keep H1. A legacy delivery can gain reporting link H2 while its reservation stays null. Never infer membership from labels alone.
+
+### API contracts
+
+All paths below are relative to /api/admin/seasons. Use executeAdminRoute, shop-scoped actions and correlation IDs. Catalog reads require catalog.product.read and writes require catalog.product.write. Guard order metrics separately.
+
+| Resource | Contract |
+|---|---|
+| / | GET list. POST create or clone with sourceSeasonId. Clone configuration into Upcoming without reservations. |
+| /{id} | GET details. PATCH update, status or archive with expectedVersion. An update may move harvests by assignmentId, dates and expectedVersion atomically. DELETE unused season with expectedVersion. |
+| /{id}/products | GET assignments. POST productId, dates and optional status, targetVolumeMl and notes. |
+| /{id}/products/{productId} | PATCH update or archive. DELETE unused membership. Version alone can match a replacement. Require original identity too under #761. |
+| /reconciliation/preview and /reconciliation/apply | GET suggestions, POST reviewed choices and reason with orders.season_link. Recheck order and assignment versions. Retry without duplicate effects. |
+
+Use 403 before lookup, 404 for mismatched ownership, 422 for malformed commands and 409 for conflicts. Maintain product-route adapters and distinct sharedSeasonId filters.
+
+### Operator decisions and workflows
+
+A parent pause preserves individual statuses so resuming the shop-wide season cannot reopen a separately paused berry. The approved pause rule applies to all channels. At b9e0343 the legacy resolver can admit public orders during pauses with enforcement off. With enforcement on, staff overrides can still bypass a pause (#757). The owner also ruled out transfers after the initial move proposal. Enforced mode rejects different assignments but compatibility mode can re-resolve them (#760). Never move an existing order between seasons. Cancel and separately book if needed. Reconciliation changes reporting only.
+
+| State or dependency | Operator outcome |
+|---|---|
+| Active parent and harvest | Allow advance sales for eligible fulfillment days with sufficient capacity. |
+| Upcoming | Prepare availability. Regular storefront ordering stays closed. Existing staff date exceptions for Upcoming are outside the pause decision. |
+| Either level paused | No new orders, including phone overrides. Continue fulfillment, cancellation and metadata edits. |
+| Unfinished orders | Refuse completion and archive. |
+| Completed or archived | No new sales. Archive the completed parent only after every harvest is completed or archived. Retain history. |
+| Child assignments, capacity, orders or attribution links | Block hard deletion of the referenced record. Only remove unused records. |
+
+```text
+Seasons → 2027-1 → Blueberry · Active → Edit dates / Pause
+                 → Raspberry · Paused → Resume
+Products → Blueberry → Publishing → Add to season → Dates and target
+Customers → Buying timeline → 2027-1 · 2 orders · 8 L fulfilled
+                            → 2027-2 · 1 cancelled · 0 L fulfilled
+                            → Unassigned
+```
+
+A delivered 5 L and picked-up 3 L count together. A reviewed 4 L historical delivery raises 8 L to 12 L without changing capacity. Test 101 orders, two identical season names, archived groups and unassigned records. The current profile truncates before grouping (#756).
+
+### Implementation phases and dependencies
+
+```mermaid
+graph TD
+  477 --> 478
+  478 --> 479 & 481
+  479 --> 480 & 482 & 484
+  481 --> 482 & 483 & 484 & 486
+  482 --> 483 & 489
+  484 --> 485 & 488
+  481 --> 485
+  480 --> 486 & 489
+  486 --> 487 & 488
+  483 --> 488 & 489
+  485 --> 489
+  487 --> 489
+  488 --> 489
+```
+
+1. Expand schema and preserve old reads (#477). Add lifecycle and API checks (#478–479).
+2. Map reviewed groups with undo plans (#480). Build eligibility, planning, checkout and staff screens (#481–485).
+3. Reconcile attribution and verify timeline, reports and aggregate targets (#486–488). Keep global operational queues independent.
+4. Rehearse on populated disposable data (#489). Compare per-day balances and financial totals, test interrupted retries and rollback. Hold disputed dates closed. Production requires separate approval.
+
+The diagram records original delivery order. Reopened acceptance tickets depend on their corrective work. Do not make fixes wait for the original ticket to close again.
+
+### System-wide review at b9e0343
+
+| Ticket | Area | Evidence in src/ | Acceptance check or gap |
+|---|---|---|---|
+| [#477](https://github.com/ttran1410/metsanilo-platform/issues/477) | Schema | `db/schema.ts` | 0052 preserves harvest IDs and nullable reservation links. Verify foreign shop rejection and two products sharing one parent after upgrading populated data.  |
+| [#478](https://github.com/ttran1410/metsanilo-platform/issues/478) | Lifecycle | `domain/shared-seasons.ts` | Inclusive overlap checks and unfinished-order guards exist. Move a parent with two children, fail the second and verify all dates and audits roll back. See #763 for duplicate input.  |
+| [#479](https://github.com/ttran1410/metsanilo-platform/issues/479) | Member API | `domain/admin-season-actions.ts:114` | Version alone can target a replacement assignment. Require immutable identity for edit, archive and delete. Reject duplicate batch members and use stable audit actors. #761 #763 #762 |
+| [#480](https://github.com/ttran1410/metsanilo-platform/issues/480) | Mapping | `domain/season-mapping.ts` | Preview groups before linking existing IDs. Retry the same approved batch and verify inverse mapping detects subsequent edits.  |
+| [#481](https://github.com/ttran1410/metsanilo-platform/issues/481) | Eligibility | `domain/availability-resolver.ts:85` | Staff overrides allow PAUSED. Reject new sales at either pause level while preserving eligible advance orders and existing fulfillment. #757 |
+| [#482](https://github.com/ttran1410/metsanilo-platform/issues/482) | Planning | `domain/availability.ts:686` | Single-row preview checks volume without applying the save eligibility rules. Compare both on completed, archived and parentless windows. #758 |
+| [#483](https://github.com/ttran1410/metsanilo-platform/issues/483) | Checkout and edits | `domain/orders.ts:46` | Compatibility mode resolves a new assignment on a move. Enforce the original identity in both modes, reject paused intake and preserve stored volume after a package resize. #713 #757 #760 |
+| [#484](https://github.com/ttran1410/metsanilo-platform/issues/484) | Seasons UI | `app/admin/seasons/[id]/season-detail-view.tsx` | Exercise parent pause and child resume indicators. Verify refreshed identity after replacement through #761.  |
+| [#485](https://github.com/ttran1410/metsanilo-platform/issues/485) | Products | `domain/admin-search.ts` | Check current, gap and upcoming filters before pagination. Verify the product editor returns to the parent. Separate authorization follow-up in #764.  |
+| [#486](https://github.com/ttran1410/metsanilo-platform/issues/486) | Attribution | `domain/season-reconciliation.ts:145` | Preview a legacy delivery, link it with a reason, retry and reverse. Confirm totals change once and reservation IDs never change.  |
+| [#487](https://github.com/ttran1410/metsanilo-platform/issues/487) | Customer timeline | `domain/customers.ts:350` | Grouping follows attribution but runs after LIMIT 100. Reconcile the oldest of 101 orders and check full counts and litres against Reports. #756 |
+| [#488](https://github.com/ttran1410/metsanilo-platform/issues/488) | Reports | `app/admin/reports/reports-workspace.tsx:73` | The selected season is lost on reload. Preserve selection through history and verify exports, order lists and date presets. #759 |
+| [#489](https://github.com/ttran1410/metsanilo-platform/issues/489) | Cutover rehearsal | `domain/season-cutover.ts` | Check double-sale blockers and rollback on disposable data. Dashboard accuracy (#755) remains separate from the database balance check. No production approval implied.  |
+| [#713](https://github.com/ttran1410/metsanilo-platform/issues/713) | Snapshot integrity | `domain/orders.ts:382` | Resize a package after booking. Metadata edits must preserve volume, labels and price even on past or cancelled orders.  |
+| [#755](https://github.com/ttran1410/metsanilo-platform/issues/755) | Dashboard | `domain/dashboard.ts:135` | Closed legacy 100 L with 30 L owed plus 70 L replacement yields 70 L sellable, then 60 L after a 10 L sale. Keep all commitments visible.  |
+| [#756](https://github.com/ttran1410/metsanilo-platform/issues/756) | Complete timeline | `domain/customers.ts:350` | Compute totals before paging. Compare a reconciled oldest order and identical season names across pages with Reports.  |
+| [#757](https://github.com/ttran1410/metsanilo-platform/issues/757) | Pause | `domain/availability-resolver.ts:85` | Test phone override, public submit and admin create after either level pauses. No new row, order or reservation. Replaying an accepted idempotency key must not create another sale.  |
+| [#758](https://github.com/ttran1410/metsanilo-platform/issues/758) | Preview | `domain/availability.ts:696` | Preview and apply must agree at equal versions. Revalidate if parent changes between requests.  |
+| [#759](https://github.com/ttran1410/metsanilo-platform/issues/759) | Report navigation | `app/admin/reports/reports-workspace.tsx:73` | Reload a bookmarked archived season and compare exported totals. Clear the ID on selecting a date preset.  |
+| [#760](https://github.com/ttran1410/metsanilo-platform/issues/760) | No transfers | `domain/orders.ts:46` | Enforced mode checks assignment. Compatibility mode re-resolves the destination. Reject changes of reservation identity in both modes, with unchanged balances, payments and audit.  |
+| [#761](https://github.com/ttran1410/metsanilo-platform/issues/761) | Replacement safety | `domain/admin-season-actions.ts:114` | Recreate an assignment at version 1. All stale commands for the first ID must fail without touching its replacement.  |
+| [#762](https://github.com/ttran1410/metsanilo-platform/issues/762) | Audit identity | `domain/admin-season-actions.ts:29` | Change staff email between writes. Verify stable shop user ID and preserved historical evidence.  |
+| [#763](https://github.com/ttran1410/metsanilo-platform/issues/763) | Batch validation | `app/api/admin/seasons/schema.ts:42` | Submit one assignment twice with consecutive versions. Reject the batch before any writes.  |
+| [#764](https://github.com/ttran1410/metsanilo-platform/issues/764) | Product authorization | `app/api/admin/products/[id]/route.ts:33` | Delete-only users must get 403 before lookup for updates, including a no-op. Check no audit and preserve valid copy-only edits.  |
 
 ## 5. Acceptance criteria and execution order
 
@@ -136,11 +266,11 @@ Update availability.ts catalog, localized home/reserve/order form, order-intake.
 
 **Acceptance criteria**
 
-Only eligible dates display in FI/EN. No customer season selector. Recheck eligibility inside reservation transaction. Preserve idempotency, prices and integer units. Moves validate destination and release original context. Pause permits existing fulfillment, cancellation and metadata edits. No legacy fallback for new sales.
+Only eligible dates display in FI/EN. No customer season selector. Recheck eligibility inside reservation transaction. Preserve idempotency, prices and integer units. Permit eligible date changes within the original assignment only. Pause permits existing fulfillment, cancellation and metadata edits. No legacy fallback for new sales.
 
 **Verification**
 
-Extend product-catalog, order-intake and order-api tests. Book both windows and reject gap. Pause between display and submit. Race last capacity and retry idempotency. Move across seasons, fail a move, cancel/delete legacy and seasonal orders after mapping. Assert exact balances, audit and unchanged snapshots.
+Extend product-catalog, order-intake and order-api tests. Book both windows and reject gap. Pause between display and submit. Race last capacity and retry idempotency. Reject cross-season moves without releasing stock, test a same-window move, cancel/delete legacy and seasonal orders after mapping. Assert exact balances, audit and unchanged snapshots.
 
 ### [#484](https://github.com/ttran1410/metsanilo-platform/issues/484) Build Seasons workspace and operator lifecycle controls
 
@@ -253,7 +383,7 @@ Blueberry ends August 15 in 2027-1 and begins August 16 in 2027-2. August 15 as 
 
 ## 10. Validation criteria
 
-Require all issue checks, no duplicate attribution, unchanged financial totals, explainable per-day capacity, zero unresolved future sellable rows and a successful populated rollback rehearsal. Proposed details to confirm during implementation include reconciliation grants, display of partial targets and treatment of refunded deliveries. Default to existing fulfilled statuses and flag incomplete targets. No production data was inspected.
+Require all issue checks, no duplicate attribution, unchanged financial totals, explainable per-day capacity, zero unresolved future sellable rows and a successful populated rollback rehearsal. Require orders.season_link for reconciliation. Count PICKED_UP and DELIVERED toward fulfillment. Distinguish missing targets and use only targeted harvests for target progress. No production data was inspected.
 
 ## 11. Related references
 
