@@ -530,6 +530,38 @@ export type AvailabilityUpdateCommand = { expectedVersion: number } & (
   | { operation: "CUTOFF"; cutoffOverride: "OPEN" | "CLOSED" | null }
 );
 
+async function loadDayForEdit(reader: AvailabilityDatabase, input: { id: string; expectedVersion: number }) {
+  const [current] = await reader
+    .select({ availability, product: products, shop: shops })
+    .from(availability)
+    .innerJoin(products, and(eq(products.id, availability.productId), eq(products.shopId, availability.shopId)))
+    .innerJoin(shops, eq(shops.id, availability.shopId))
+    .where(and(eq(availability.id, input.id), eq(availability.shopId, env().SHOP_ID)))
+    .limit(1);
+  if (!current) throw new DomainError("NOT_FOUND", "Availability not found", 404);
+  if (current.availability.version !== input.expectedVersion) throw new DomainError("STALE_VERSION", "Availability changed", 409);
+  return current;
+}
+
+/** Whether staff may change this day at all; the preview and the save share it (#758). */
+async function assertDayEditable(reader: AvailabilityDatabase, { availability: day, product, shop }: Awaited<ReturnType<typeof loadDayForEdit>>) {
+  if (day.businessDate < todayInTimezone(shop.timezone)) {
+    throw new DomainError("HISTORICAL_DATE", "Historical availability cannot be edited", 409);
+  }
+  // After the cutover a window's own row follows its window (completed or archived ones are read-only);
+  // legacy rows with no window keep the product-window check so staff can still close or trim them.
+  if (env().SHARED_SEASONS_ENFORCED && day.seasonId) {
+    await requirePlanningAssignment(reader, { shopId: day.shopId, productId: day.productId, assignmentId: day.seasonId, businessDate: day.businessDate });
+  } else if (day.businessDate < product.availableFrom || day.businessDate > product.availableThrough) {
+    throw new DomainError("OUTSIDE_PRODUCT_WINDOW", "Date is outside the product window", 409);
+  }
+}
+
+function assertDayCapacity(reservedMl: number, capacityMl: number, reopens: boolean) {
+  if (capacityMl < reservedMl) throw new DomainError("BELOW_RESERVED", "Capacity cannot be below reserved volume", 409);
+  if (reopens && capacityMl <= reservedMl) throw new DomainError("BELOW_RESERVED", "Increase capacity before reopening this date", 409);
+}
+
 export async function updateAvailability(
   database: Database,
   input: AvailabilityUpdateCommand & { id: string; actor?: string },
@@ -543,34 +575,8 @@ export async function updateAvailability(
   }
 
   return database.transaction(async (tx) => {
-    const row = await tx
-      .select({ availability, product: products, shop: shops })
-      .from(availability)
-      .innerJoin(
-        products,
-        and(eq(products.id, availability.productId), eq(products.shopId, availability.shopId)),
-      )
-      .innerJoin(shops, eq(shops.id, availability.shopId))
-      .where(and(eq(availability.id, input.id), eq(availability.shopId, SHOP_ID)))
-      .limit(1);
-    const current = row[0];
-    if (!current) throw new DomainError("NOT_FOUND", "Availability not found", 404);
-    if (current.availability.version !== input.expectedVersion) {
-      throw new DomainError("STALE_VERSION", "Availability changed", 409);
-    }
-    if (current.availability.businessDate < todayInTimezone(current.shop.timezone)) {
-      throw new DomainError("HISTORICAL_DATE", "Historical availability cannot be edited", 409);
-    }
-    // After the cutover a window's own row follows its window (completed or archived ones are read-only);
-    // legacy rows with no window keep the product-window check so staff can still close or trim them.
-    if (env().SHARED_SEASONS_ENFORCED && current.availability.seasonId) {
-      await requirePlanningAssignment(tx, { shopId: SHOP_ID, productId: current.availability.productId, assignmentId: current.availability.seasonId, businessDate: current.availability.businessDate });
-    } else if (
-      current.availability.businessDate < current.product.availableFrom ||
-      current.availability.businessDate > current.product.availableThrough
-    ) {
-      throw new DomainError("OUTSIDE_PRODUCT_WINDOW", "Date is outside the product window", 409);
-    }
+    const current = await loadDayForEdit(tx, input);
+    await assertDayEditable(tx, current);
     const next = {
       capacityMl: input.operation === "CAPACITY" ? input.capacityMl : current.availability.capacityMl,
       manualSoldOut: input.operation === "SOLD_OUT" ? input.manualSoldOut : current.availability.manualSoldOut,
@@ -580,12 +586,7 @@ export async function updateAvailability(
       // An explicit staff sold-out command takes ownership of the closure (#492).
       closedByProductWindow: input.operation === "SOLD_OUT" ? false : current.availability.closedByProductWindow,
     };
-    if (next.capacityMl < current.availability.reservedMl) {
-      throw new DomainError("BELOW_RESERVED", "Capacity cannot be below reserved volume", 409);
-    }
-    if (input.operation === "SOLD_OUT" && !input.manualSoldOut && next.capacityMl <= current.availability.reservedMl) {
-      throw new DomainError("BELOW_RESERVED", "Increase capacity before reopening this date", 409);
-    }
+    assertDayCapacity(current.availability.reservedMl, next.capacityMl, input.operation === "SOLD_OUT" && !input.manualSoldOut);
 
     const updatedAt = new Date().toISOString();
     const changed = await tx
@@ -666,17 +667,26 @@ async function findLegacyReservations(database: AvailabilityDatabase, productId:
   return new Map(rows.map(({ businessDate, capacityMl, reservedMl }) => [businessDate, { capacityMl, reservedMl, remainingMl: Math.max(0, capacityMl - reservedMl) }]));
 }
 
+/** Read-only. `blocker` is the refusal the save would give for the same day and versions; the save checks again (#758). */
 export async function previewAvailabilityUpdate(database: Database, input: { id: string; expectedVersion: number; capacityMl: number; manualSoldOut: boolean; acceptsOrders?: boolean }) {
-  const row = await database.query.availability.findFirst({ where: and(eq(availability.id, input.id), eq(availability.shopId, env().SHOP_ID)) });
-  if (!row) throw new DomainError("NOT_FOUND", "Availability not found", 404);
-  if (row.version !== input.expectedVersion) throw new DomainError("STALE_VERSION", "Availability changed", 409);
+  const current = await loadDayForEdit(database, input);
+  const row = current.availability;
   if (!Number.isInteger(input.capacityMl) || input.capacityMl < 0) throw new DomainError("VALIDATION_ERROR", "Capacity must be non-negative millilitres", 422);
+  const reopensOrders = !input.manualSoldOut && (input.acceptsOrders === true || (row.manualSoldOut && input.acceptsOrders !== false));
+  let blocker: Pick<DomainError, "code" | "message" | "detail"> | null = null;
+  try {
+    await assertDayEditable(database, current);
+    assertDayCapacity(row.reservedMl, input.capacityMl, reopensOrders);
+  } catch (error) {
+    if (!(error instanceof DomainError)) throw error;
+    blocker = { code: error.code, message: error.message, detail: error.detail };
+  }
   return {
     id: row.id,
     expectedVersion: row.version,
     current: { capacityMl: row.capacityMl, reservedMl: row.reservedMl, acceptsOrders: row.acceptsOrders, manualSoldOut: row.manualSoldOut },
     next: { capacityMl: input.capacityMl, acceptsOrders: input.acceptsOrders ?? row.acceptsOrders, manualSoldOut: input.manualSoldOut },
-    impact: { capacityDeltaMl: input.capacityMl - row.capacityMl, reservedMl: row.reservedMl, closesOrders: input.acceptsOrders === false || input.manualSoldOut, reopensOrders: input.acceptsOrders === true && !input.manualSoldOut, canApply: input.capacityMl >= row.reservedMl },
+    impact: { capacityDeltaMl: input.capacityMl - row.capacityMl, reservedMl: row.reservedMl, closesOrders: input.acceptsOrders === false || input.manualSoldOut, reopensOrders, canApply: !blocker, blocker },
   };
 }
 

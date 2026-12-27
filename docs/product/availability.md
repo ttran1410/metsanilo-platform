@@ -67,6 +67,7 @@ Each request needs `expectedVersion` and exactly one `operation`; the server der
 - Freeze needs a reason; reopen clears it and needs remaining capacity. Customers see a manual sold-out date exactly like a naturally sold-out one; reports still count the real orders.
 - Capacity and cutoff edits keep existing freezes.
 - A changed `cutoffOverride` writes `availability.cutoff_override.updated` with `{ from, to }`; unchanged writes no audit.
+- `POST /api/admin/availability/{id}/preview` (`availability.write`) writes nothing and runs the same date, harvest and volume checks as the save. `impact.canApply` is false when the save would be refused, and `impact.blocker` holds that refusal's `code`, `message` and `detail` (#758). An unknown day or a stale version is an error, as in the save. The save always checks again.
 - Missing operation, mixed fields, or legacy full-row updates → `422 VALIDATION_ERROR`; missing permission → `403`. Rejected writes leave row, version, and audit unchanged.
 
 ## Workspace queries
