@@ -9,7 +9,9 @@ const command = z.object({
   productId: z.string(),
   packageId: z.string(),
   quantity: z.number().int().min(1).max(100),
-  fulfillmentDate: z.string(),
+  fulfillmentDate: z.iso.date(),
+  /** "Override closed day" for this order; needs `orders.override_closed_date` (#712). */
+  allowDateOverride: z.boolean().optional(),
   fulfillmentMethod: z.enum(["PICKUP", "DELIVERY"]),
   customerId: z.string().min(1).optional(),
   expectedCustomerVersion: z.number().int().positive().optional(),

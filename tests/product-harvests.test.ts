@@ -104,10 +104,10 @@ describe("product groups", () => {
     expect(searched.statusCounts).toEqual(first.statusCounts);
   });
 
-  it("follows the product's own sale dates while seasons do not control sales", async () => {
+  it("follows the product's own sale dates while seasons do not control sales, except during a pause (#757)", async () => {
     enforce(false);
     setToday("2027-07-15");
-    expect(await states()).toMatchObject({ "two-harvests": "IN_SEASON", "own-pause": "IN_SEASON", unassigned: "IN_SEASON", inactive: "ARCHIVED" });
+    expect(await states()).toMatchObject({ "two-harvests": "IN_SEASON", "own-pause": "PAUSED", "parent-pause": "PAUSED", unassigned: "IN_SEASON", inactive: "ARCHIVED" });
     setToday("2027-08-15");
     expect(await states()).toMatchObject({ "two-harvests": "NO_HARVEST", unassigned: "NO_HARVEST" });
   });

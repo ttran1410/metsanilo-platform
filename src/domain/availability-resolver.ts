@@ -63,20 +63,32 @@ export function matchAssignmentsForDate<T extends SeasonWindow>(assignments: T[]
   return assignments.filter((assignment) => assignment.productId === input.productId && assignment.startDate <= input.businessDate && assignment.endDate >= input.businessDate);
 }
 
+/** Which level a pause stops new sales at, whatever the rollout mode (ADR-0021); the harvest's own pause comes first. */
+export function salePause(assignment: Pick<AssignmentWindow, "status">, parent: Pick<ParentSeason, "status"> | undefined): "ASSIGNMENT_NOT_ACTIVE" | "SEASON_NOT_ACTIVE" | null {
+  if (assignment.status === "PAUSED") return "ASSIGNMENT_NOT_ACTIVE";
+  return parent?.status === "PAUSED" ? "SEASON_NOT_ACTIVE" : null;
+}
+
+/**
+ * Who may use a window that is not ACTIVE: a staff date override sells UPCOMING ones, an existing order also keeps
+ * moving inside a PAUSED one. A pause stops every new order (ADR-0021).
+ */
+export type SaleException = "STAFF_OVERRIDE" | "EXISTING_ORDER";
+
 export type SaleBlock = "NO_ASSIGNMENT" | "AMBIGUOUS_ASSIGNMENT" | "MISSING_PARENT" | "ARCHIVED" | "ASSIGNMENT_NOT_ACTIVE" | "SEASON_NOT_ACTIVE";
 
 /**
  * Whether a new sale may use a date once shared seasons are enforced: exactly one covering window, in a shared
  * season, neither archived, both ACTIVE. A future date inside such a window is an advance sale and is allowed.
- * `staffOverride` (external staff entry) lets UPCOMING and PAUSED windows and seasons sell, never COMPLETED ones
- * (a completed season must hold no unfinished orders), and never skips matching, parent or archive.
+ * `exception` relaxes only the ACTIVE requirement (see `SaleException`), never for COMPLETED ones (a completed
+ * season must hold no unfinished orders), and never skips matching, parent or archive.
  * The sale then uses only that window's own daily row (never a legacy or sibling row); capacity, sold-out,
  * closed dates and cutoff stay with that row and are checked by the caller.
  */
 export function classifySaleAssignment<T extends AssignmentWindow>(
   assignments: T[],
   parents: ReadonlyMap<string, ParentSeason>,
-  input: { productId: string; businessDate: string; staffOverride?: boolean },
+  input: { productId: string; businessDate: string; exception?: SaleException },
 ): { assignment: T } | { block: SaleBlock } {
   const matches = matchAssignmentsForDate(assignments, input);
   if (matches.length === 0) return { block: "NO_ASSIGNMENT" };
@@ -85,7 +97,7 @@ export function classifySaleAssignment<T extends AssignmentWindow>(
   const parent = assignment.sharedSeasonId ? parents.get(assignment.sharedSeasonId) : undefined;
   if (!parent) return { block: "MISSING_PARENT" };
   if (assignment.archivedAt || parent.archivedAt) return { block: "ARCHIVED" };
-  const sells = (status: ParentSeason["status"]) => status === "ACTIVE" || (input.staffOverride === true && status !== "COMPLETED");
+  const sells = (status: ParentSeason["status"]) => status === "ACTIVE" || (input.exception !== undefined && status === "UPCOMING") || (input.exception === "EXISTING_ORDER" && status === "PAUSED");
   if (!sells(assignment.status)) return { block: "ASSIGNMENT_NOT_ACTIVE" };
   if (!sells(parent.status)) return { block: "SEASON_NOT_ACTIVE" };
   return { assignment };
@@ -153,10 +165,24 @@ const SALE_BLOCK_MESSAGES: Record<SaleBlock, string> = {
   SEASON_NOT_ACTIVE: "This season is not taking orders",
 };
 
+const PAUSE_MESSAGES = {
+  ASSIGNMENT_NOT_ACTIVE: "This harvest is paused and takes no new orders. Resume it to sell again.",
+  SEASON_NOT_ACTIVE: "This season is paused and takes no new orders. Resume it to sell again.",
+};
+
+/** Before the cutover other statuses do not control sales, but a pause already stops every new order (#757). */
+export async function requireUnpausedAssignment(database: AvailabilityDatabase, shopId: string, assignment: Pick<AssignmentWindow, "status" | "sharedSeasonId">) {
+  const parent = assignment.sharedSeasonId
+    ? await database.query.seasons.findFirst({ where: and(eq(seasons.id, assignment.sharedSeasonId), eq(seasons.shopId, shopId)), columns: { status: true } })
+    : undefined;
+  const reason = salePause(assignment, parent);
+  if (reason) throw new DomainError("DATE_CLOSED", PAUSE_MESSAGES[reason], 409, undefined, { reason });
+}
+
 /** Loads the covering windows and their seasons, then requires a sellable window (fails closed). */
 export async function requireSaleAssignment(
   database: AvailabilityDatabase,
-  input: { shopId: string; productId: string; businessDate: string; staffOverride?: boolean },
+  input: { shopId: string; productId: string; businessDate: string; exception?: SaleException },
 ) {
   const assignments = await database.select().from(harvestSeasons).where(and(
     eq(harvestSeasons.shopId, input.shopId),
@@ -169,10 +195,13 @@ export async function requireSaleAssignment(
     ? await database.select({ id: seasons.id, status: seasons.status, archivedAt: seasons.archivedAt }).from(seasons)
       .where(and(eq(seasons.shopId, input.shopId), inArray(seasons.id, parentIds)))
     : [];
-  const result = classifySaleAssignment(assignments, new Map(parentRows.map((parent) => [parent.id, parent])), input);
+  const parents = new Map(parentRows.map((parent) => [parent.id, parent]));
+  const result = classifySaleAssignment(assignments, parents, input);
   if ("block" in result) {
     const code = result.block === "AMBIGUOUS_ASSIGNMENT" ? "SEASON_MISMATCH" : "DATE_CLOSED";
-    throw new DomainError(code, SALE_BLOCK_MESSAGES[result.block], 409, undefined, { reason: result.block });
+    const { block } = result;
+    const pause = assignments.length === 1 ? salePause(assignments[0], parents.get(assignments[0].sharedSeasonId ?? "")) : null;
+    throw new DomainError(code, block === pause ? PAUSE_MESSAGES[pause] : SALE_BLOCK_MESSAGES[block], 409, undefined, { reason: result.block });
   }
   return result.assignment;
 }

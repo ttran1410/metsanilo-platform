@@ -17,10 +17,6 @@ These questions are unanswered and block or shape future work. Each one lists wh
 
 "Owner" means the person or role who must decide. Business, Legal, and Operations are all the shop owner unless someone else is named.
 
-## Settled policy awaiting implementation
-
-[ADR-0021](../decisions/0021-shared-season-ordering-policy.md) resolves the policy. [#757](https://github.com/ttran1410/metsanilo-platform/issues/757) covers pause bypasses. Order edits already keep their harvest in both modes (#760). Remove this tracking note once a pause blocks every new order.
-
 ## Product and engineering
 
 **Q1. Which date should sales and payment reports use?**

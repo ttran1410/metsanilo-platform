@@ -8,7 +8,7 @@ import { env } from "@/lib/env";
 import { todayInTimezone } from "@/lib/format";
 import { DomainError } from "./errors";
 import { EXTERNAL_IDEMPOTENCY_KEY_MIN_LENGTH, IDEMPOTENCY_KEY_MAX_LENGTH, normalizeEmail, normalizeMobile, PUBLIC_IDEMPOTENCY_KEY_MIN_LENGTH } from "./order-input";
-import { requireSaleAssignment, resolveSeasonForAvailability } from "./availability-resolver";
+import { requireSaleAssignment, requireUnpausedAssignment, resolveSeasonForAvailability } from "./availability-resolver";
 import type { AdminActionActor } from "./admin-action-context";
 
 export const nowIso = () => new Date().toISOString();
@@ -109,6 +109,7 @@ export type ExternalOrderChannelInput = {
   source: "PHONE" | "SMS" | "WHATSAPP" | "FACEBOOK" | "WEBSITE" | "OTHER";
   status: "NEW" | "CONFIRMED";
   deliveryFeeCents?: number | null;
+  /** Staff chose "Override closed day" for this order; the caller has checked `orders.override_closed_date` (#712). */
   allowDateOverride?: boolean;
   customerId?: string;
   allowCustomerProfileWrite?: boolean;
@@ -334,12 +335,14 @@ async function intakeOrder(
     // before it, the legacy resolver may fall back to the season-less row.
     const sharedSeasonsEnforced = env().SHARED_SEASONS_ENFORCED;
     const season = sharedSeasonsEnforced
-      ? await requireSaleAssignment(tx, { shopId: normalizedInput.shopId, productId: row.product.id, businessDate: normalizedInput.fulfillmentDate, staffOverride: allowOverride })
+      ? await requireSaleAssignment(tx, { shopId: normalizedInput.shopId, productId: row.product.id, businessDate: normalizedInput.fulfillmentDate, exception: allowOverride ? "STAFF_OVERRIDE" : undefined })
       : await resolveSeasonForAvailability(tx, {
         shopId: normalizedInput.shopId,
         productId: row.product.id,
         businessDate: normalizedInput.fulfillmentDate,
       });
+
+    if (season && !sharedSeasonsEnforced) await requireUnpausedAssignment(tx, normalizedInput.shopId, season);
 
     let current = await tx.query.availability.findFirst({
       where: and(
@@ -378,6 +381,7 @@ async function intakeOrder(
       }
     } else {
       if (!current) {
+        // An unplanned day gets exactly this order's litres and stays closed to the public, also after a cancellation (#712).
         const availId = randomUUID();
         const now = nowIso();
         await tx
@@ -388,9 +392,9 @@ async function intakeOrder(
             productId: normalizedInput.productId,
             seasonId: season?.id ?? null,
             businessDate: normalizedInput.fulfillmentDate,
-            capacityMl: 100000,
+            capacityMl: totalVolumeMl,
             reservedMl: 0,
-            acceptsOrders: true,
+            acceptsOrders: false,
             manualSoldOut: false,
             updatedAt: now,
           })
@@ -426,7 +430,7 @@ async function intakeOrder(
       .run();
 
     if (reserved.rowsAffected !== 1) {
-      throw new DomainError("CAPACITY_CHANGED", "Capacity changed", 409);
+      throw new DomainError("CAPACITY_CHANGED", allowOverride ? "Not enough litres left on this day. Add capacity in Availability first." : "Capacity changed", 409);
     }
 
     if (hooks?.afterReservation) {
@@ -633,6 +637,7 @@ async function intakeOrder(
           volumeMl: totalVolumeMl,
           channel: normalizedInput.channel,
           source: orderSource,
+          ...(allowOverride ? { closedDateOverride: true } : {}),
         }),
         createdAt,
       },

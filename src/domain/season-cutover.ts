@@ -133,7 +133,7 @@ export async function checkSeasonCutover(database: Database) {
       warnings.push({ code: "DAY_WITHOUT_HARVEST", ids: [legacy.id], product, date, message: "No harvest has capacity on this day, so customers cannot order it after the cutover.", detail: { unsoldMl: legacy.capacityMl - legacy.reservedMl } });
     }
     if (legacy.reservedMl === 0) continue;
-    // A phone order on a harvest date without a row creates one with its own default capacity (order-intake.ts).
+    // A phone order that overrides a harvest date without a row creates one for its own litres (order-intake.ts).
     if (covering.some(({ harvest }) => !isFinished(harvest) && !harvestDays.some((day) => day.seasonId === harvest.id))) {
       blockers.push({
         code: "UNPLANNED_HARVEST_DAY", ids: [legacy.id], product, date, detail: { legacyReservedMl: legacy.reservedMl, unsoldMl: Math.max(0, legacy.capacityMl - legacy.reservedMl) },

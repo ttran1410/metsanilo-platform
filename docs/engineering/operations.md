@@ -128,7 +128,7 @@ cutover() { RELEASE_PREFLIGHT=true node --env-file=.env.production.local node_mo
    If it stops partway, run it again: closed days are skipped.
 5. **Resolve the remaining blockers and check again** until `ready` is `true`. Compare `totals` and `days` with step 3: closing changes no litres or money, so only new or cancelled orders and your own capacity edits may differ.
 6. **Turn the switch on** (approval). Run `vercel env add SHARED_SEASONS_ENFORCED production` with the value `true`, then release steps [6](release.md#6-deploy-without-moving-the-domain) and [7](release.md#7-assign-the-canonical-alias-and-prove-it-moved). First note the URL of the deployment that is live now (`vercel inspect https://metsanilo.vercel.app`): it has the switch off and is the one to switch back to. A deployment keeps the value it was built with.
-7. **Check again and look at the shop.** Run step 3 once more. Both deployments have the same commit, so `ALIAS OK` does not prove the switch changed: `vercel inspect https://metsanilo.vercel.app` must show the new deployment. `/fi` and `/en` list only harvest dates, and the Seasons page no longer warns that season status does not control sales.
+7. **Check again and look at the shop.** Run step 3 once more. Both deployments have the same commit, so `ALIAS OK` does not prove the switch changed: `vercel inspect https://metsanilo.vercel.app` must show the new deployment. `/fi` and `/en` list only harvest dates, and the Seasons page no longer warns that seasons do not control sales yet.
 
 | Blocker | Resolve it |
 |---|---|
@@ -136,7 +136,7 @@ cutover() { RELEASE_PREFLIGHT=true node --env-file=.env.production.local node_mo
 | `HARVEST_WITHOUT_SEASON` | Map it (step 2), or complete or archive it. Fix an overlap first: an archived harvest cannot be edited |
 | `OVERLAPPING_HARVESTS` | Change the dates of the harvest that can still be edited. Two finished harvests do not block |
 | `OPEN_LEGACY_DAY` | Close the old days (step 4) |
-| `UNPLANNED_HARVEST_DAY` | Old orders hold litres on a harvest date without harvest capacity, where a phone order would open 100 L. Plan the harvest day with at most `unsoldMl`, or mark it sold out |
+| `UNPLANNED_HARVEST_DAY` | Old orders hold litres on a harvest date without harvest capacity, where a phone order that overrides the closed day would sell its litres on top of them. Plan the harvest day with at most `unsoldMl`, or mark it sold out |
 | `DOUBLE_SALE` | The harvest offers litres that old orders already hold. Lower the harvest day's capacity by `excessMl`, or mark it sold out. If there really are more berries, raise the old day's capacity |
 | `BALANCE_MISMATCH` | Reserved litres differ from the orders. Stop and find the cause; never edit the numbers to pass the check. Known cause: deleting an order after handover keeps its litres reserved, so its day blocks until the date has passed |
 
@@ -155,6 +155,6 @@ vercel env rm SHARED_SEASONS_ENFORCED production
 
 - Never return to a deployment older than step 1.
 - Old days stay closed. Do not reopen them, and do not plan a date without a harvest: that would sell berries the harvest already offers.
-- Confirm it: `vercel inspect https://metsanilo.vercel.app` shows the earlier deployment, and the Seasons page warns again that season status does not control sales.
+- Confirm it: `vercel inspect https://metsanilo.vercel.app` shows the earlier deployment, and the Seasons page warns again that seasons do not control sales yet. A paused season or harvest still refuses new orders.
 - The product's own sale dates control sales again and may be outdated, which hides valid harvest days. Compare them with the harvests on the Products page. Saving a harvest sets them from the product's active harvest, but is refused (`PRODUCT_WINDOW_CONFLICT`) while an unfinished order, or a day from today on with reserved litres, lies outside those dates. Until those orders are cancelled, or finished and past, the hidden days stay hidden. That loses sales but never sells a berry twice.
 - Mappings, orders and audit entries stay. Run `--check` before trying again.

@@ -92,3 +92,20 @@ describe("manual order product load (#589)", () => {
     expect(submitButtons().every((button) => !button.disabled)).toBe(true);
   });
 });
+
+describe("override closed day (#712)", () => {
+  const box = () => [...container.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')].find((input) => input.closest("label")?.textContent?.includes("Override closed day"));
+  it("is offered only with the permission, starts off, and never applies to a historical record", async () => {
+    await render();
+    expect(box()).toBeUndefined();
+    await render({ canOverrideClosedDay: true, key: "allowed" });
+    expect(box()?.checked).toBe(false);
+    await act(async () => box()!.click());
+    expect(box()?.checked).toBe(true);
+    await act(async () => [...container.querySelectorAll("button")].find((button) => button.textContent?.includes("Historical Record"))!.click());
+    expect(box()).toBeUndefined();
+    // The page remounts the form for the next order, so the choice is not remembered.
+    await render({ canOverrideClosedDay: true, key: "next-order" });
+    expect(box()?.checked).toBe(false);
+  });
+});

@@ -42,7 +42,7 @@ The catalog is a shop-scoped list of products (berry types), each with packages 
   | No harvest planned | No current or future harvest in a season |
   | Archived | The product itself is archived |
 
-  With the switch off the groups follow the product's sale dates, because those still control sales, and Paused stays empty.
+  With the switch off the groups follow the product's sale dates, because those still control sales. Paused then lists products whose harvest covering today is paused, or whose season is.
 - Groups are computed before filtering and paging. The counters are shop-wide, use the shop timezone, and ignore filters and pagination; loading or failed counts are never shown as zero. The URL restores the filter and the page.
 - The Publishing tab lists the product's harvests with their season, own status and status with the season. Staff with `catalog.product.write` add the product to an existing season and edit, pause, archive or remove a harvest; season names, dates and status change only in Seasons. Older harvests without a season stay editable until they are mapped.
 - The detail page lists what stops a product from selling (`getProductReadiness`). With the switch off it needs current or future sale dates and any planned capacity; with the switch on, a harvest that is active with its season, and capacity from today on in that harvest.

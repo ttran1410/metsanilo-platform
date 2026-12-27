@@ -20,7 +20,7 @@ type Product = {
   packages: Array<{ id: string; labelFi: string; volumeMl: number; priceCents: number }>;
 };
 
-export function ManualOrdersWorkspace({ products: initialProducts, loadInitialFromApi = false, canSaveProfile = false, canReadOrders = false, canReadProducts = false }: { products: Product[]; loadInitialFromApi?: boolean; canSaveProfile?: boolean; /** Without `orders.read` the form stays here after saving instead of opening Orders (#604 C8). */ canReadOrders?: boolean; /** Links the empty-catalog notice to Products only with `catalog.product.read`. */ canReadProducts?: boolean }) {
+export function ManualOrdersWorkspace({ products: initialProducts, loadInitialFromApi = false, canSaveProfile = false, canOverrideClosedDay = false, canReadOrders = false, canReadProducts = false }: { products: Product[]; loadInitialFromApi?: boolean; canSaveProfile?: boolean; /** Offers "Override closed day", chosen again for every order (#712). */ canOverrideClosedDay?: boolean; /** Without `orders.read` the form stays here after saving instead of opening Orders (#604 C8). */ canReadOrders?: boolean; /** Links the empty-catalog notice to Products only with `catalog.product.read`. */ canReadProducts?: boolean }) {
   const router = useRouter();
   const created = useSearchParams().get("created");
   const lastSubmission = useRef<{ payload: string; key: string } | null>(null);
@@ -39,6 +39,7 @@ export function ManualOrdersWorkspace({ products: initialProducts, loadInitialFr
   const [quantity, setQuantity] = useState(1);
   const [fulfillmentMethod, setFulfillmentMethod] = useState<"PICKUP" | "DELIVERY">("PICKUP");
   const [fulfillmentDateInput, setFulfillmentDateInput] = useState("");
+  const [overrideClosedDay, setOverrideClosedDay] = useState(false);
   const [deliveryFeeStr, setDeliveryFeeStr] = useState("");
 
   const isPastDate = useMemo(() => {
@@ -191,7 +192,7 @@ export function ManualOrdersWorkspace({ products: initialProducts, loadInitialFr
             paymentAmountCents: formPaymentStatus === "PAID" ? Math.round((paymentEuros > 0 ? paymentEuros : calculatedTotalCents / 100) * 100) : undefined,
             paymentMethod: formPaymentStatus === "PAID" ? (values.get("paymentMethod") ?? paymentMethod) || undefined : undefined,
           }
-        : { status: "NEW", locale, expectedCustomerVersion: customer?.version, profileSaveIntent: saveToProfile ? "SAVE" : "ORDER_ONLY" }),
+        : { status: "NEW", allowDateOverride: canOverrideClosedDay && overrideClosedDay ? true : undefined, locale, expectedCustomerVersion: customer?.version, profileSaveIntent: saveToProfile ? "SAVE" : "ORDER_ONLY" }),
     };
 
     const payload = JSON.stringify(common);
@@ -394,6 +395,16 @@ export function ManualOrdersWorkspace({ products: initialProducts, loadInitialFr
                 className="w-full"
               />
             </div>
+
+            {!historical && canOverrideClosedDay && (
+              <div className="md:col-span-2">
+                <label className="field-checkbox">
+                  <input type="checkbox" checked={overrideClosedDay} onChange={(e) => setOverrideClosedDay(e.target.checked)} aria-describedby="override-closed-day-help" />
+                  Override closed day
+                </label>
+                <p id="override-closed-day-help" className="pt-1 text-xs text-muted">Take this one order on a closed, unplanned or past day. The day stays closed to customers. It cannot override a sold-out day or a paused season or harvest.</p>
+              </div>
+            )}
 
             {!historical && isPastDate && (
               <div className="md:col-span-2 rounded-xl border border-amber-300/80 bg-amber-50/90 p-3.5 text-xs text-amber-950 flex flex-wrap items-center justify-between gap-2.5 shadow-xs">

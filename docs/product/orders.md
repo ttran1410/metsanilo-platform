@@ -43,7 +43,9 @@ Rules (`src/domain/order-intake.ts`):
 - Product, package, and shop must all be active; `shops.active = false` pauses all intake (`NOT_AVAILABLE`).
 - Quantity is 1–100; only the 10 L package (10000 ml) allows quantity > 1 (`INVALID_QUANTITY`).
 - Date must be orderable: availability row resolved per [availability.md](availability.md), not closed (`DATE_CLOSED`), not sold out (`SOLD_OUT`), enough remaining capacity (`CAPACITY_CHANGED`), and today's same-day cutoff unless the row has `cutoffOverride = OPEN` (`SAME_DAY_CUTOFF`).
-- External orders may override a closed date with `allowDateOverride` (needs `orders.override_closed_date`). With `SHARED_SEASONS_ENFORCED=true` the date still needs a sellable harvest season apart from its status ([availability.md](availability.md)).
+- A pause of the shared season or the product's harvest refuses every new order on its days, on every channel and with the season switch on or off: `DATE_CLOSED` with `reason` `SEASON_NOT_ACTIVE` or `ASSIGNMENT_NOT_ACTIVE` (#757, [ADR-0021](../decisions/0021-shared-season-ordering-policy.md)). A replay of an accepted order still returns its receipt.
+- Staff take an external order on a closed, unplanned or past day only by ticking **Override closed day** for that order (`allowDateOverride`). The box shows only with `orders.override_closed_date`, starts off for each order, and the server checks the permission (`403`); holding the permission alone overrides nothing (#712). It never passes a sold-out day, missing capacity or a pause. With `SHARED_SEASONS_ENFORCED=true` the date still needs a harvest season that is active or upcoming ([availability.md](availability.md)).
+- An override on a day without a row creates one with exactly the order's litres and `acceptsOrders: false`, so nothing goes on public sale, also after a cancellation. For another order that day, staff first add capacity in Availability; planning keeps the day closed until they reopen it. The `order.created` audit entry records `closedDateOverride: true`.
 - Capacity is reserved with a conditional update; a failed conditional update is a conflict, not a blind retry.
 - Each public order creates one `NEW_ORDER` notification (event key `order:{id}:new:v1`) and an audit entry.
 - Public receipts omit identity match and review information.
@@ -118,7 +120,7 @@ Pickup path: `NEW → CONFIRMED → PICKING → READY → PICKED_UP`. Delivery p
 
 ## Edits and locking
 
-An order keeps its reservation context for life ([ADR-0021](../decisions/0021-shared-season-ordering-policy.md)). See [current staff exceptions](availability.md#shared-season-api) for intake during a pause (#757).
+An order keeps its reservation context for life ([ADR-0021](../decisions/0021-shared-season-ordering-policy.md)).
 
 - Mutations use `orders.version`/`expectedVersion`; stale writes return `409 STALE_VERSION`.
 - The stored `seasonId` is the reservation context (null = legacy row). Edits, cancellation, and deletion release from that context; only edits on the same row reuse the volume. A missing or insufficient original reservation blocks the change (`CAPACITY_CHANGED`).
