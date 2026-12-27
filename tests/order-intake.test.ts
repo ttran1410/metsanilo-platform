@@ -1121,7 +1121,7 @@ describe("new sales after the shared-seasons cutover (#481)", () => {
       await database.insert(availability).values({ id: "legacy-14", shopId: "shop-main", productId: "product-berries", seasonId: null, businessDate: "2099-08-14", capacityMl: 10000, updatedAt: now });
       // On 08-13 the fixture's season-less row avail-1 sits beside the window's own row; only the window's row shows.
       expect((await catalogDates()).sort()).toEqual(["aug-13", "oct-12"]);
-      expect((await getPublicCatalog(database))!.saleWindows).toEqual({ "product-berries": { startDate: "2099-08-10", endDate: "2099-08-20" } });
+      expect((await getPublicCatalog(database))!.saleWindows).toEqual({ "product-berries": { startDate: "2099-08-10", endDate: "2099-08-20", ended: false } });
 
       // Both windows book; a pause between display and submit is caught inside the reservation transaction.
       await submitOrder(database, publicOrder("august", "2099-08-13"));
@@ -1176,7 +1176,10 @@ describe("new sales after the shared-seasons cutover (#481)", () => {
     it("labels a product whose windows all ended as ended, by its last window", async () => {
       await database.insert(harvestSeasons).values({ id: "window-past", shopId: "shop-main", productId: "product-berries", sharedSeasonId: null, nameFi: "Ennen", nameEn: "Before", startDate: "2020-06-01", endDate: "2020-06-30", status: "COMPLETED", createdAt: now, updatedAt: now });
       await database.update(seasons).set({ status: "COMPLETED" }).where(inArray(seasons.id, ["season-2099", "season-autumn", "season-later"]));
-      expect((await getPublicCatalog(database))!.saleWindows).toEqual({ "product-berries": { startDate: "2020-06-01", endDate: "2020-06-30" } });
+      // A paused season is still ahead, so the past harvest must not say "ended" (#784).
+      expect((await getPublicCatalog(database))!.saleWindows).toEqual({ "product-berries": null });
+      await database.update(seasons).set({ archivedAt: now }).where(eq(seasons.id, "season-paused"));
+      expect((await getPublicCatalog(database))!.saleWindows).toEqual({ "product-berries": { startDate: "2020-06-01", endDate: "2020-06-30", ended: true } });
     });
 
     it("moves an order from before the cutover only between season-less rows", async () => {

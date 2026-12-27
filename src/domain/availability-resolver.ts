@@ -167,6 +167,28 @@ export function effectiveAssignmentStatus(assignment: Pick<AssignmentWindow, "st
   return "ACTIVE";
 }
 
+/**
+ * The harvest behind a product's storefront label once shared seasons are enforced (#784): the current or next ACTIVE
+ * one, or the last one with `ended` when no harvest is still to be sold. Null while a current harvest is paused or not
+ * activated, or when only harvests that are not ACTIVE are ahead: customers then learn neither an end nor a start date.
+ * A harvest outside any season cannot sell, so it counts only once its dates have passed.
+ */
+export function storefrontSaleWindow(windows: AssignmentWindow[], parents: ReadonlyMap<string, ParentSeason>, today: string): { startDate: string; endDate: string; ended: boolean } | null {
+  const status = (window: AssignmentWindow) => effectiveAssignmentStatus(window, window.sharedSeasonId ? parents.get(window.sharedSeasonId) : undefined);
+  const pending = windows
+    .filter((window) => window.endDate >= today && ["UPCOMING", "ACTIVE", "PAUSED"].includes(status(window)))
+    .sort((a, b) => a.startDate.localeCompare(b.startDate));
+  if (pending.length) {
+    const current = pending.filter((window) => window.startDate <= today);
+    const next = (current.length ? current : pending).find((window) => status(window) === "ACTIVE");
+    return next ? { startDate: next.startDate, endDate: next.endDate, ended: false } : null;
+  }
+  const last = windows
+    .filter((window) => window.endDate < today || (window.startDate <= today && ["COMPLETED", "ARCHIVED"].includes(status(window))))
+    .sort((a, b) => b.endDate.localeCompare(a.endDate))[0];
+  return last ? { startDate: last.startDate, endDate: last.endDate, ended: true } : null;
+}
+
 /** Staff edits on an existing daily row of a window follow the planning rule (#482): completed or archived windows are read-only. */
 export async function requirePlanningAssignment(database: AvailabilityDatabase, input: { shopId: string; productId: string; assignmentId: string; businessDate: string }) {
   const assignment = await database.query.harvestSeasons.findFirst({ where: and(eq(harvestSeasons.id, input.assignmentId), eq(harvestSeasons.productId, input.productId), eq(harvestSeasons.shopId, input.shopId)) });
