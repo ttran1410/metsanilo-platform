@@ -8,7 +8,7 @@ code:
   - src/domain/customers.ts
   - src/lib/permissions.ts
   - src/db/schema.ts
-last_verified: 2026-12-19
+last_verified: 2026-12-27
 ---
 
 # Open questions
@@ -16,6 +16,10 @@ last_verified: 2026-12-19
 These questions are unanswered and block or shape future work. Each one lists what the code does **today**; that behavior stays the rule until the question is answered. When one is answered, record the answer in `docs/decisions/` and delete the entry here.
 
 "Owner" means the person or role who must decide. Business, Legal, and Operations are all the shop owner unless someone else is named.
+
+## Settled policy awaiting implementation
+
+[ADR-0021](../decisions/0021-shared-season-ordering-policy.md) resolves the policy. [#757](https://github.com/ttran1410/metsanilo-platform/issues/757) covers pause bypasses and [#760](https://github.com/ttran1410/metsanilo-platform/issues/760) covers reservation transfers. Remove this tracking note once both rollout modes enforce the decisions.
 
 ## Product and engineering
 

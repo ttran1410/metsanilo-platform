@@ -23,7 +23,7 @@ code:
   - src/app/api/admin/seasons/reconciliation
   - src/app/admin/seasons/reconciliation
   - src/app/admin/orders/actions/use-order-bulk-transition-controller.ts
-last_verified: 2026-12-23
+last_verified: 2026-12-27
 ---
 
 # Orders
@@ -117,6 +117,8 @@ Pickup path: `NEW → CONFIRMED → PICKING → READY → PICKED_UP`. Delivery p
 - Pickup confirmation (`POST /orders/{id}/pickup-confirm`, `orders.update`) is a separate stamp for `CONFIRMED` pickup orders; it does not change status.
 
 ## Edits and locking
+
+[ADR-0021](../decisions/0021-shared-season-ordering-policy.md) records the approved cross-channel pause and no-transfer rules. With enforcement off, a product or date edit can still resolve a different harvest (#760). See [current staff exceptions](availability.md#shared-season-api) for intake (#757).
 
 - Mutations use `orders.version`/`expectedVersion`; stale writes return `409 STALE_VERSION`.
 - The stored `seasonId` is the reservation context (null = legacy row). Edits, cancellation, and deletion release from that context; only edits on the same row reuse the volume. A missing or insufficient original reservation blocks the change (`CAPACITY_CHANGED`).

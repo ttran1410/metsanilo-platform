@@ -13,7 +13,7 @@ code:
   - src/db/client.ts
   - src/db/schema.ts
   - src/lib/admin-list-query.ts
-last_verified: 2026-12-19
+last_verified: 2026-12-27
 ---
 
 # System architecture
@@ -65,6 +65,28 @@ Shop settings deliberately use no `expectedVersion`: they compare the loaded fie
 `src/proxy.ts` sets locale headers, forwards the requested admin path (`x-admin-requested-path`) so `adminContext` can return an expired session there after sign-in, and turns away obviously unauthenticated admin/API requests early. It is not the authorization boundary; `executeAdminRoute` is.
 
 Availability for a date is resolved by `src/domain/availability-resolver.ts`: when a product season covers the date, only that season's row is used; the legacy row without a season applies only when no season covers the date. With `SHARED_SEASONS_ENFORCED` on, legacy rows never sell; they only hold the reservations of orders placed before the [season cutover](../engineering/operations.md#season-cutover).
+
+## Shared season storage
+
+```mermaid
+erDiagram
+  seasons o|--o{ harvest_seasons : groups
+  products ||--o{ harvest_seasons : participates
+  harvest_seasons o|--o{ availability : plans
+  harvest_seasons o|--o{ orders : reserves
+  harvest_seasons o|--o{ orders : attributes
+```
+
+| Storage | Meaning and constraints |
+|---|---|
+| seasons | Shop, ID, FI/EN names, inclusive dates, status, notes, version, archive and timestamps. |
+| harvest_seasons | Existing ID, product, nullable shared_season_id, harvest dates, status, target in ml, notes, version and archive. Unique shop/season/product membership. Migration 0052 guards shop ownership. |
+| availability | Keep season_id as the assignment. One row per shop/product/assignment/day and a separate unique legacy day. |
+| orders | Keep season_id as the original reservation. reporting_assignment_id optionally changes credit. Preserve package, price in cents and volume in ml. |
+
+Example upgrade: map blueberry H1 and raspberry H2 to S1 after review. Existing H1 capacity and orders keep H1. A legacy delivery can gain reporting link H2 while its reservation stays null. Never infer membership from labels alone.
+
+See [season operations](../product/availability.md#shared-season-api) and [ordering decisions](../decisions/0021-shared-season-ordering-policy.md).
 
 ## Frontend structure
 

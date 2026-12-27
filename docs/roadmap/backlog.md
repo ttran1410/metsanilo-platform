@@ -3,7 +3,7 @@ status: future
 area: roadmap
 code:
   - src/lib/permissions.ts
-last_verified: 2026-12-19
+last_verified: 2026-12-27
 ---
 
 # Feature backlog (not built)
@@ -31,7 +31,7 @@ last_verified: 2026-12-19
 - **Postal zones and route optimisation.**
 - **Staff picking entries and picker earnings.** Picker records, litre or kg, buy rate, approval and payment. Blockers: Q13. Placeholder permissions: `picking.read`, `picking.write`, `pickers.read`, `pickers.manage`.
 - **Restrict order hard-delete to test or draft orders.** Needs a test/draft classification. Source: ADR-0016, Q2.
-- **Shared seasons across products.** Source: [`shared-seasons.md`](shared-seasons.md), GitHub epic #476 (issues #476–#489).
+- **Shared season follow-ups.** [Delivery and acceptance checks](shared-seasons.md) under #476 cover #713 and #755–#764. See [current behavior](../product/availability.md#shared-season-api) and [ADR-0021](../decisions/0021-shared-season-ordering-policy.md).
 
 ## Availability
 
