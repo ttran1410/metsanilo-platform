@@ -273,7 +273,7 @@ describe("season and member commands", () => {
     expect(await read()).toEqual({ blueberry: ["ACTIVE", unused], raspberry: ["PAUSED", unused] });
 
     await insertOrder("open", blue.id);
-    await database.insert(availability).values({ id: "day", shopId: SHOP, productId: "blueberry", seasonId: blue.id, businessDate: "2027-07-10", capacityMl: 5000, updatedAt: "2027-01-01" });
+    await database.insert(availability).values({ id: "day", shopId: SHOP, productId: "blueberry", seasonId: blue.id, businessDate: "2027-07-10", capacityMl: 5000, reservedMl: 2000, updatedAt: "2027-01-01" });
     expect((await read()).blueberry).toEqual(["ACTIVE", { hasUnfinishedOrders: true, hasSales: true, hasOrders: true, orderCount: 1, plannedDays: 1 }]);
     await database.update(orders).set({ status: "PICKED_UP" }).where(eq(orders.id, "open"));
     expect((await read()).blueberry).toEqual(["ACTIVE", { hasUnfinishedOrders: false, hasSales: true, hasOrders: true, orderCount: 1, plannedDays: 1 }]);

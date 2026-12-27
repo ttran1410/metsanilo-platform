@@ -386,7 +386,7 @@ export async function archiveHarvestSeason(database: Database, seasonId: string,
   });
 }
 
-/** Permanently deletes a harvest window only when nothing uses it: no orders, reporting links or litres. Its empty days go with it (#733). */
+/** Permanently deletes a harvest window only when nothing uses it: no orders, reporting links, reserved litres or litres planned from today on. Its other days go with it (#733, #839). */
 export async function deleteHarvestSeason(database: Database, seasonId: string, productId: string, actor?: string, input: HarvestTarget = {}) {
   const { SHOP_ID } = env();
   await database.transaction(async (tx) => {
@@ -409,8 +409,8 @@ export async function deleteHarvestSeason(database: Database, seasonId: string, 
   return true;
 }
 
-/** A day that is not empty: litres are planned or reserved on it. */
-export const dayHoldsLitres = or(gt(availability.capacityMl, 0), gt(availability.reservedMl, 0));
+/** A day that keeps its harvest from being deleted: litres are reserved on it, or planned from today on. Staff cannot empty a past day, so an unused one goes with the harvest (#839). */
+export const dayBlocksRemoval = (today: string) => or(gt(availability.reservedMl, 0), and(gt(availability.capacityMl, 0), gte(availability.businessDate, today)));
 
 async function assertHarvestSeasonUnused(tx: SeasonTransaction, season: HarvestSeasonRow) {
   const { SHOP_ID } = env();
@@ -427,7 +427,7 @@ async function assertHarvestSeasonUnused(tx: SeasonTransaction, season: HarvestS
   const [plannedDay] = await tx.select({ id: availability.id }).from(availability).where(and(
     eq(availability.shopId, SHOP_ID),
     eq(availability.seasonId, season.id),
-    dayHoldsLitres,
+    dayBlocksRemoval(await shopToday(tx, SHOP_ID)),
   )).orderBy(asc(availability.businessDate)).limit(1);
   if (plannedDay) {
     throw new DomainError("SEASON_IN_USE", "Harvest season cannot be deleted while it has planned capacity. Set its days to 0 L in Availability, or archive it.", 409, {

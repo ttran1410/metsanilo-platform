@@ -264,7 +264,7 @@ Prefer deleting the throwaway database. On a shared database, the product remove
 | Order sources | Delete ones no order uses; the core source (WEBSITE) and used sources can only be deactivated |
 | Customers | Anonymize; a duplicate test profile can also be merged into another |
 | Users | Suspend only |
-| Availability rows | Removed with their season (`DELETE /api/admin/products/{id}/seasons/{seasonId}`) only when no order references that season and every day is set to 0 L |
+| Availability rows | Removed with their season (`DELETE /api/admin/products/{id}/seasons/{seasonId}`) only when no order references that season and every day from today on is set to 0 L |
 | Audit entries | Cannot be removed |
 
 Search each admin list for the run ID to find what is left.

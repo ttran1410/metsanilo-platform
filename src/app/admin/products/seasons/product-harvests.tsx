@@ -170,7 +170,7 @@ export function ProductHarvests({ productId, canManage, canPlanCapacity, enforce
     }} />}
     <HarvestCloseDialogs action={dialog?.kind === "archive" || dialog?.kind === "remove" ? dialog.kind : null} harvest={chosen} enforced={enforced} onCancel={close}
       archiveTitle={`Archive the ${chosen ? harvestName(chosen) : ""} harvest?`}
-      remove={{ title: `Remove the ${chosen ? harvestName(chosen) : ""} harvest?`, description: "This permanently deletes this product's harvest dates, target and notes there. The product and the season stay.", label: "Remove harvest" }}
+      remove={{ title: `Remove the ${chosen ? harvestName(chosen) : ""} harvest?`, description: "This permanently deletes this product's harvest dates, target, notes and unused days there. The product and the season stay.", label: "Remove harvest" }}
       onConfirm={async (action) => {
         if (chosen) await (action === "archive"
           ? runCommand(() => send(chosen, "PATCH", { action: "archive" }), `${harvestName(chosen)} harvest archived.`)
