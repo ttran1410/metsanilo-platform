@@ -165,6 +165,14 @@ describe("season detail (#484)", () => {
     expect(document.getElementById(start.getAttribute("aria-describedby")!)?.textContent).toBe("Overlaps 2027-07-20 to 2027-08-10");
   });
 
+  it("asks for the latest version when the harvest was removed or replaced meanwhile (#761)", async () => {
+    await openDetail([berry("blue")]);
+    answer = (request) => request.method === "GET" ? { body: { data: { season, totals: totalsOf([]), assignments: [] } } } : { status: 404, body: { code: "NOT_FOUND", message: "Harvest season not found" } };
+    await click("Edit harvest");
+    await submitDialog();
+    expect(dialog().textContent).toContain("Load the latest version before you save.");
+  });
+
   it("never pairs an open form's old values with a newer version", async () => {
     let version = 2;
     let releaseToggle = () => {};
@@ -184,7 +192,7 @@ describe("season detail (#484)", () => {
     // The finished pause reloaded the page behind the form, without closing it.
     expect(text()).toContain("blue is now paused.");
     await submitDialog();
-    expect(writes().at(-1)?.body).toMatchObject({ status: "ACTIVE", expectedVersion: 2 });
+    expect(writes().map((write) => write.body)).toMatchObject([{ status: "PAUSED", assignmentId: "a-blue", expectedVersion: 2 }, { status: "ACTIVE", assignmentId: "a-blue", expectedVersion: 2 }]);
     expect(dialog().textContent).toContain("Someone else changed this");
   });
 

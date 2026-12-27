@@ -8,6 +8,7 @@ const nameSchema = z.string().trim().min(2).max(120);
 const notesSchema = z.string().max(2000).nullable();
 const targetSchema = z.number().int().positive().nullable();
 export const expectedVersionSchema = z.number().int().positive();
+const assignmentIdSchema = z.string().min(1);
 
 export const createSharedSeasonSchema = z.object({
   action: z.literal("create").optional(),
@@ -30,7 +31,8 @@ export const cloneSharedSeasonSchema = z.object({
 });
 
 export const sharedSeasonCommandSchema = z.discriminatedUnion("action", [
-  z.object({
+  // Strict, because a harvest that moves with its season changes its dates only (#763).
+  z.strictObject({
     action: z.literal("update"),
     expectedVersion: expectedVersionSchema,
     nameFi: nameSchema.optional(),
@@ -38,8 +40,9 @@ export const sharedSeasonCommandSchema = z.discriminatedUnion("action", [
     startDate: seasonDateSchema.optional(),
     endDate: seasonDateSchema.optional(),
     notes: notesSchema.optional(),
-    /** Harvests that move with the season (#710). */
-    harvests: z.array(z.object({ assignmentId: z.string().min(1), startDate: seasonDateSchema, endDate: seasonDateSchema, expectedVersion: expectedVersionSchema })).max(100).optional(),
+    /** Harvests that move with the season (#710), each at most once. */
+    harvests: z.array(z.strictObject({ assignmentId: assignmentIdSchema, startDate: seasonDateSchema, endDate: seasonDateSchema, expectedVersion: expectedVersionSchema })).max(100)
+      .refine((moves) => new Set(moves.map((move) => move.assignmentId)).size === moves.length, "Each harvest can be moved only once").optional(),
   }),
   z.object({ action: z.literal("status"), expectedVersion: expectedVersionSchema, status: seasonStatusSchema }),
   z.object({ action: z.literal("archive"), expectedVersion: expectedVersionSchema }),
@@ -71,6 +74,9 @@ export const seasonMemberCommandSchema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("archive"), expectedVersion: expectedVersionSchema }),
 ]);
 
+/** The same commands through a season's address, which names the product but not which of its harvests (#761). */
+export const seasonMemberTargetCommandSchema = seasonMemberCommandSchema.and(z.object({ assignmentId: assignmentIdSchema }));
+
 export function parseWith<T extends z.ZodType>(schema: T, value: unknown): z.infer<T> {
   const parsed = schema.safeParse(value);
   if (!parsed.success) throw fromZodError(parsed.error, "Invalid season inputs");
@@ -85,4 +91,9 @@ export function expectedVersionFromQuery(request: Request) {
     throw new DomainError("VALIDATION_ERROR", "expectedVersion is required", 422, { expectedVersion: "Required positive integer" });
   }
   return version;
+}
+
+/** DELETE through a season's address also carries the harvest's ID as ?assignmentId=. */
+export function assignmentIdFromQuery(request: Request) {
+  return parseWith(z.object({ assignmentId: assignmentIdSchema }), Object.fromEntries(new URL(request.url).searchParams)).assignmentId;
 }

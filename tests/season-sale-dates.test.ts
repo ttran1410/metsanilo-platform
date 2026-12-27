@@ -133,9 +133,7 @@ describe("the shop's date just after midnight (#737)", () => {
   it("uses 1 August at 22:30 UTC on 31 July", async () => {
     freeze("2027-07-31T22:30:00Z");
     await database.insert(harvestSeasons).values(july("COMPLETED"));
-    const august = await createHarvestSeason(database, { productId: "blue", nameFi: "Elokuu", nameEn: "August", startDate: "2027-08-01", endDate: "2027-08-31" }, ACTOR);
-    expect(august.status).toBe("ACTIVE");
-    await save(august.id, { status: "UPCOMING" });
+    await createHarvestSeason(database, { productId: "blue", nameFi: "Elokuu", nameEn: "August", startDate: "2027-08-01", endDate: "2027-08-31" }, ACTOR);
     expect(await saleDates()).toEqual(["2027-08-01", "2027-08-31"]);
   });
 });

@@ -6,7 +6,6 @@ import {
   cloneSharedSeason,
   createSharedSeason,
   deleteSharedSeason,
-  findSeasonAssignment,
   getSharedSeason,
   listProductHarvests,
   listSharedSeasons,
@@ -24,9 +23,10 @@ export type AdminSeasonContext = AdminActionContext;
 export type AdminSeasonCreateInput = Parameters<typeof createHarvestSeason>[1];
 export type AdminSeasonUpdateInput = Parameters<typeof updateHarvestSeason>[3];
 
-function actorName(context: AdminSeasonContext) {
+/** The shop membership ID: an email can change or be reused (#762). */
+function actorId(context: AdminSeasonContext) {
   assertAdminActionContext(context);
-  return context.actor.email ?? context.actor.id;
+  return context.actor.id;
 }
 
 // Product routes: adapters over one product's harvest windows (assignments).
@@ -52,19 +52,19 @@ export async function getAdminSeasonSummary(database: Database, context: AdminSe
 /** Staff add harvests only to an existing season, before the cutover too (#485). */
 export async function createAdminSeason(database: Database, context: AdminSeasonContext, input: AdminSeasonCreateInput) {
   if (!input.sharedSeasonId) throw new DomainError("SEASON_REQUIRED", "Choose the season these harvest dates belong to", 422, { sharedSeasonId: "Required" });
-  return toHarvestAssignment(await createHarvestSeason(database, input, actorName(context)));
+  return toHarvestAssignment(await createHarvestSeason(database, input, actorId(context)));
 }
 
 export async function updateAdminSeason(database: Database, context: AdminSeasonContext, seasonId: string, productId: string, input: AdminSeasonUpdateInput) {
-  return toHarvestAssignment(await updateHarvestSeason(database, seasonId, productId, input, actorName(context)));
+  return toHarvestAssignment(await updateHarvestSeason(database, seasonId, productId, input, actorId(context)));
 }
 
 export async function archiveAdminSeason(database: Database, context: AdminSeasonContext, seasonId: string, productId: string, input: { expectedVersion: number }) {
-  return toHarvestAssignment(await archiveHarvestSeason(database, seasonId, productId, input, actorName(context)));
+  return toHarvestAssignment(await archiveHarvestSeason(database, seasonId, productId, input, actorId(context)));
 }
 
 export function deleteAdminSeason(database: Database, context: AdminSeasonContext, seasonId: string, productId: string, input: { expectedVersion?: number } = {}) {
-  return deleteHarvestSeason(database, seasonId, productId, actorName(context), input);
+  return deleteHarvestSeason(database, seasonId, productId, actorId(context), input);
 }
 
 // Shared season routes (/api/admin/seasons).
@@ -80,51 +80,48 @@ export function getAdminSharedSeason(database: Database, context: AdminSeasonCon
 }
 
 export async function createAdminSharedSeason(database: Database, context: AdminSeasonContext, input: SharedSeasonInput) {
-  return toSharedSeason(await createSharedSeason(database, input, actorName(context)));
+  return toSharedSeason(await createSharedSeason(database, input, actorId(context)));
 }
 
 export function cloneAdminSharedSeason(database: Database, context: AdminSeasonContext, sourceSeasonId: string, input: Parameters<typeof cloneSharedSeason>[2]) {
-  return cloneSharedSeason(database, sourceSeasonId, input, actorName(context));
+  return cloneSharedSeason(database, sourceSeasonId, input, actorId(context));
 }
 
 export async function updateAdminSharedSeason(database: Database, context: AdminSeasonContext, seasonId: string, input: Parameters<typeof updateSharedSeason>[2]) {
-  return toSharedSeason(await updateSharedSeason(database, seasonId, input, actorName(context)));
+  return toSharedSeason(await updateSharedSeason(database, seasonId, input, actorId(context)));
 }
 
 export async function setAdminSharedSeasonStatus(database: Database, context: AdminSeasonContext, seasonId: string, input: Parameters<typeof setSharedSeasonStatus>[2]) {
-  return toSharedSeason(await setSharedSeasonStatus(database, seasonId, input, actorName(context)));
+  return toSharedSeason(await setSharedSeasonStatus(database, seasonId, input, actorId(context)));
 }
 
 export async function archiveAdminSharedSeason(database: Database, context: AdminSeasonContext, seasonId: string, input: { expectedVersion: number }) {
-  return toSharedSeason(await archiveSharedSeason(database, seasonId, input, actorName(context)));
+  return toSharedSeason(await archiveSharedSeason(database, seasonId, input, actorId(context)));
 }
 
 export function deleteAdminSharedSeason(database: Database, context: AdminSeasonContext, seasonId: string, input: { expectedVersion: number }) {
-  return deleteSharedSeason(database, seasonId, input, actorName(context));
+  return deleteSharedSeason(database, seasonId, input, actorId(context));
 }
 
 // Season member routes (/api/admin/seasons/{id}/products/{productId}).
 
 export async function assignAdminProductToSeason(database: Database, context: AdminSeasonContext, seasonId: string, input: Parameters<typeof assignProductToSeason>[2]) {
-  return toHarvestAssignment(await assignProductToSeason(database, seasonId, input, actorName(context)));
+  return toHarvestAssignment(await assignProductToSeason(database, seasonId, input, actorId(context)));
 }
 
-export async function updateAdminSeasonMember(database: Database, context: AdminSeasonContext, seasonId: string, productId: string, input: AdminSeasonUpdateInput) {
-  const actor = actorName(context);
-  const assignment = await findSeasonAssignment(database, seasonId, productId);
-  return toHarvestAssignment(await updateHarvestSeason(database, assignment.id, productId, input, actor));
+/** Which harvest of the season the command is for; checked together with the season, product and version (#761). */
+type SeasonMemberTarget = { assignmentId: string; expectedVersion: number };
+
+export async function updateAdminSeasonMember(database: Database, context: AdminSeasonContext, seasonId: string, productId: string, { assignmentId, ...input }: AdminSeasonUpdateInput & SeasonMemberTarget) {
+  return toHarvestAssignment(await updateHarvestSeason(database, assignmentId, productId, { ...input, sharedSeasonId: seasonId }, actorId(context)));
 }
 
-export async function archiveAdminSeasonMember(database: Database, context: AdminSeasonContext, seasonId: string, productId: string, input: { expectedVersion?: number }) {
-  const actor = actorName(context);
-  const assignment = await findSeasonAssignment(database, seasonId, productId);
-  return toHarvestAssignment(await archiveHarvestSeason(database, assignment.id, productId, input, actor));
+export async function archiveAdminSeasonMember(database: Database, context: AdminSeasonContext, seasonId: string, productId: string, { assignmentId, expectedVersion }: SeasonMemberTarget) {
+  return toHarvestAssignment(await archiveHarvestSeason(database, assignmentId, productId, { expectedVersion, sharedSeasonId: seasonId }, actorId(context)));
 }
 
-export async function deleteAdminSeasonMember(database: Database, context: AdminSeasonContext, seasonId: string, productId: string, input: { expectedVersion?: number }) {
-  const actor = actorName(context);
-  const assignment = await findSeasonAssignment(database, seasonId, productId);
-  return deleteHarvestSeason(database, assignment.id, productId, actor, input);
+export async function deleteAdminSeasonMember(database: Database, context: AdminSeasonContext, seasonId: string, productId: string, { assignmentId, expectedVersion }: SeasonMemberTarget) {
+  return deleteHarvestSeason(database, assignmentId, productId, actorId(context), { expectedVersion, sharedSeasonId: seasonId });
 }
 
 // Reviewed season links for orders (/api/admin/seasons/reconciliation).
@@ -135,5 +132,5 @@ export function previewAdminSeasonReconciliation(database: Database, context: Ad
 }
 
 export async function applyAdminSeasonReconciliation(database: Database, context: AdminSeasonContext, input: Parameters<typeof applySeasonReconciliation>[1]) {
-  return applySeasonReconciliation(database, input, actorName(context));
+  return applySeasonReconciliation(database, input, actorId(context));
 }

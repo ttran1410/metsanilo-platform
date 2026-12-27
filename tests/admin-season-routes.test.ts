@@ -3,16 +3,17 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 import { migrate } from "drizzle-orm/libsql/migrator";
-import { eq, inArray } from "drizzle-orm";
+import { eq, inArray, like } from "drizzle-orm";
 import { createDatabaseConnection, resetDatabaseForTests, type Database } from "@/db/client";
-import { availability, orders, packages, products, seasons, shops } from "@/db/schema";
+import { auditEntries, availability, orders, packages, products, seasons, shops, userPermissions, users } from "@/db/schema";
 import { resetEnvForTests } from "@/lib/env";
 import { GET as listSeasons, POST as createSeason } from "@/app/api/admin/seasons/route";
 import { DELETE as deleteSeason, GET as getSeason, PATCH as commandSeason } from "@/app/api/admin/seasons/[id]/route";
 import { GET as listMembers, POST as assignMember } from "@/app/api/admin/seasons/[id]/products/route";
 import { DELETE as deleteMember, PATCH as commandMember } from "@/app/api/admin/seasons/[id]/products/[productId]/route";
 import { GET as listProductSeasons, POST as createProductSeason } from "@/app/api/admin/products/[id]/seasons/route";
-import { GET as getProductSeason, PATCH as updateProductSeason } from "@/app/api/admin/products/[id]/seasons/[seasonId]/route";
+import { DELETE as deleteProductSeason, GET as getProductSeason, PATCH as updateProductSeason } from "@/app/api/admin/products/[id]/seasons/[seasonId]/route";
+import { PATCH as updateProduct } from "@/app/api/admin/products/[id]/route";
 import { provisionAuthenticatedTestUser } from "./auth-fixture";
 
 // #479: /api/admin/seasons routes and the product season adapters, end to end on a disposable database.
@@ -49,6 +50,11 @@ async function insertOrder(id: string, seasonId: string) {
 
 async function assign(seasonId: string, productId: string, startDate = "2027-07-01", endDate = "2027-07-31", status?: string) {
   return json(await assignMember(call(adminCookie, `${base}/${seasonId}/products`, "POST", { productId, startDate, endDate, targetVolumeMl: 50000, status }), params({ id: seasonId })));
+}
+
+async function setPermissions(userId: string, grants: Record<string, boolean>) {
+  await database.delete(userPermissions).where(eq(userPermissions.userId, userId));
+  await database.insert(userPermissions).values(Object.entries(grants).map(([permission, granted]) => ({ id: `${userId}-${permission}`, shopId: SHOP, userId, permission, granted, updatedAt: new Date().toISOString() })));
 }
 
 beforeEach(async () => {
@@ -250,7 +256,7 @@ describe("season and member commands", () => {
     const duplicate = await assign(summer.id, "blueberry", "2027-08-01", "2027-08-10");
     const missingParent = await assign("no-such-season", "raspberry");
     const foreignProduct = await assign(summer.id, "foreign-berry");
-    const notAMember = await json(await commandMember(call(adminCookie, `${base}/${summer.id}/products/raspberry`, "PATCH", { action: "update", expectedVersion: 1, notes: "x" }), params({ id: summer.id, productId: "raspberry" })));
+    const notAMember = await json(await commandMember(call(adminCookie, `${base}/${summer.id}/products/raspberry`, "PATCH", { action: "update", assignmentId: "none", expectedVersion: 1, notes: "x" }), params({ id: summer.id, productId: "raspberry" })));
 
     expect(stale).toMatchObject({ status: 409, body: { code: "STALE_VERSION", correlationId: expect.any(String) } });
     expect(duplicate).toMatchObject({ status: 409, body: { code: "SEASON_ASSIGNMENT_EXISTS" } });
@@ -261,37 +267,139 @@ describe("season and member commands", () => {
 
   it("enforces expected versions on member commands", async () => {
     const { body: { data: summer } } = await createSummer();
-    await assign(summer.id, "blueberry");
+    const { body: { data: { assignmentId } } } = await assign(summer.id, "blueberry");
     const url = `${base}/${summer.id}/products/blueberry`;
     const member = params({ id: summer.id, productId: "blueberry" });
 
-    const staleUpdate = await json(await commandMember(call(adminCookie, url, "PATCH", { action: "update", expectedVersion: 9, notes: "x" }), member));
-    const staleArchive = await json(await commandMember(call(adminCookie, url, "PATCH", { action: "archive", expectedVersion: 9 }), member));
-    const staleDelete = await json(await deleteMember(call(adminCookie, `${url}?expectedVersion=9`, "DELETE"), member));
-    const missingUpdate = await json(await commandMember(call(adminCookie, url, "PATCH", { action: "update", notes: "x" }), member));
-    const missingDelete = await json(await deleteMember(call(adminCookie, url, "DELETE"), member));
+    const staleUpdate = await json(await commandMember(call(adminCookie, url, "PATCH", { action: "update", assignmentId, expectedVersion: 9, notes: "x" }), member));
+    const staleArchive = await json(await commandMember(call(adminCookie, url, "PATCH", { action: "archive", assignmentId, expectedVersion: 9 }), member));
+    const staleDelete = await json(await deleteMember(call(adminCookie, `${url}?assignmentId=${assignmentId}&expectedVersion=9`, "DELETE"), member));
+    const missingUpdate = await json(await commandMember(call(adminCookie, url, "PATCH", { action: "update", assignmentId, notes: "x" }), member));
+    const missingDelete = await json(await deleteMember(call(adminCookie, `${url}?assignmentId=${assignmentId}`, "DELETE"), member));
+    const noAssignment = await json(await commandMember(call(adminCookie, url, "PATCH", { action: "archive", expectedVersion: 1 }), member));
+    const deleteNoAssignment = await json(await deleteMember(call(adminCookie, `${url}?expectedVersion=1`, "DELETE"), member));
 
     for (const response of [staleUpdate, staleArchive, staleDelete]) expect(response).toMatchObject({ status: 409, body: { code: "STALE_VERSION" } });
-    for (const response of [missingUpdate, missingDelete]) expect(response).toMatchObject({ status: 422, body: { code: "VALIDATION_ERROR" } });
+    for (const response of [missingUpdate, missingDelete, noAssignment, deleteNoAssignment]) expect(response).toMatchObject({ status: 422, body: { code: "VALIDATION_ERROR" } });
     expect((await json(await listMembers(call(adminCookie, `${base}/${summer.id}/products`), params({ id: summer.id })))).body.data)
       .toEqual([expect.objectContaining({ version: 1, notes: null, archivedAt: null })]);
   });
 
   it("edits, archives and deletes a product's window through its season", async () => {
     const { body: { data: summer } } = await createSummer();
-    await assign(summer.id, "blueberry");
-    await assign(summer.id, "raspberry");
+    const { body: { data: { assignmentId } } } = await assign(summer.id, "blueberry");
+    const { body: { data: rasp } } = await assign(summer.id, "raspberry");
     const blueberry = params({ id: summer.id, productId: "blueberry" });
 
-    const edited = await json(await commandMember(call(adminCookie, `${base}/${summer.id}/products/blueberry`, "PATCH", { action: "update", expectedVersion: 1, endDate: "2027-08-15", status: "PAUSED" }), blueberry));
-    const archived = await json(await commandMember(call(adminCookie, `${base}/${summer.id}/products/blueberry`, "PATCH", { action: "archive", expectedVersion: 2 }), blueberry));
-    const deleted = await json(await deleteMember(call(adminCookie, `${base}/${summer.id}/products/raspberry?expectedVersion=1`, "DELETE"), params({ id: summer.id, productId: "raspberry" })));
+    const edited = await json(await commandMember(call(adminCookie, `${base}/${summer.id}/products/blueberry`, "PATCH", { action: "update", assignmentId, expectedVersion: 1, endDate: "2027-08-15", status: "PAUSED" }), blueberry));
+    const archived = await json(await commandMember(call(adminCookie, `${base}/${summer.id}/products/blueberry`, "PATCH", { action: "archive", assignmentId, expectedVersion: 2 }), blueberry));
+    const deleted = await json(await deleteMember(call(adminCookie, `${base}/${summer.id}/products/raspberry?assignmentId=${rasp.assignmentId}&expectedVersion=1`, "DELETE"), params({ id: summer.id, productId: "raspberry" })));
     const members = await json(await listMembers(call(adminCookie, `${base}/${summer.id}/products`), params({ id: summer.id })));
 
     expect(edited.body.data).toMatchObject({ endDate: "2027-08-15", status: "PAUSED", version: 2 });
     expect(archived.body.data.archivedAt).toEqual(expect.any(String));
     expect(deleted).toMatchObject({ status: 200, body: { data: { deleted: true } } });
     expect(members.body.data.map((row: { productId: string }) => row.productId)).toEqual(["blueberry"]);
+  });
+});
+
+describe("season command integrity", () => {
+  it("never lets a stale command reach the harvest that replaced its target (#761)", async () => {
+    const { body: { data: summer } } = await createSummer();
+    const member = params({ id: summer.id, productId: "blueberry" });
+    const url = `${base}/${summer.id}/products/blueberry`;
+    const { body: { data: first } } = await assign(summer.id, "blueberry");
+    await deleteMember(call(adminCookie, `${url}?assignmentId=${first.id}&expectedVersion=1`, "DELETE"), member);
+    const { body: { data: second } } = await assign(summer.id, "blueberry");
+    const audits = () => database.select().from(auditEntries).where(eq(auditEntries.entityId, second.id));
+    const auditsBefore = await audits();
+    expect(second.version).toBe(first.version);
+
+    const productUrl = `http://localhost/api/admin/products/blueberry/seasons/${first.id}`;
+    const productMember = params({ id: "blueberry", seasonId: first.id });
+    const stale = await Promise.all([
+      commandMember(call(adminCookie, url, "PATCH", { action: "update", assignmentId: first.id, expectedVersion: 1, notes: "Old tab" }), member),
+      commandMember(call(adminCookie, url, "PATCH", { action: "update", assignmentId: first.id, expectedVersion: 1, status: "PAUSED" }), member),
+      commandMember(call(adminCookie, url, "PATCH", { action: "archive", assignmentId: first.id, expectedVersion: 1 }), member),
+      deleteMember(call(adminCookie, `${url}?assignmentId=${first.id}&expectedVersion=1`, "DELETE"), member),
+      updateProductSeason(call(adminCookie, productUrl, "PATCH", { action: "archive", expectedVersion: 1 }), productMember),
+      deleteProductSeason(call(adminCookie, `${productUrl}?expectedVersion=1`, "DELETE"), productMember),
+    ]);
+    expect(stale.map((response) => response.status)).toEqual([404, 404, 404, 404, 404, 404]);
+
+    // The right harvest through another season's or product's address is refused too.
+    const { body: { data: autumn } } = await createSummer();
+    const elsewhere = [{ id: autumn.id, productId: "blueberry" }, { id: summer.id, productId: "raspberry" }];
+    for (const address of elsewhere) {
+      const response = await commandMember(call(adminCookie, url, "PATCH", { action: "archive", assignmentId: second.id, expectedVersion: 1 }), params(address));
+      expect(response.status).toBe(404);
+    }
+    expect((await json(await listMembers(call(adminCookie, `${base}/${summer.id}/products`), params({ id: summer.id })))).body.data).toEqual([expect.objectContaining({ id: second.id, version: 1, notes: null, status: second.status, archivedAt: null })]);
+    expect(await audits()).toEqual(auditsBefore);
+
+    const current = await json(await commandMember(call(adminCookie, url, "PATCH", { action: "update", assignmentId: second.id, expectedVersion: 1, notes: "Current" }), member));
+    expect(current).toMatchObject({ status: 200, body: { data: { notes: "Current", version: 2 } } });
+  });
+
+  it("records the staff ID on every season change, also after the email changes (#762)", async () => {
+    const { body: { data: summer } } = await createSummer();
+    const { body: { data: blue } } = await assign(summer.id, "blueberry");
+    const id = params({ id: summer.id });
+    await database.update(users).set({ email: "renamed@example.com" }).where(eq(users.id, "admin-user"));
+    await commandSeason(call(adminCookie, `${base}/${summer.id}`, "PATCH", { action: "status", expectedVersion: 1, status: "PAUSED" }), id);
+    await commandSeason(call(adminCookie, `${base}/${summer.id}`, "PATCH", { action: "update", expectedVersion: 2, notes: "Rain" }), id);
+    await createSeason(call(adminCookie, base, "POST", { action: "clone", sourceSeasonId: summer.id, nameFi: "Kesä 2028", nameEn: "Summer 2028", startDate: "2028-06-01", endDate: "2028-08-31" }));
+    const productMember = params({ id: "blueberry", seasonId: blue.id });
+    await updateProductSeason(call(adminCookie, `${base}/x`, "PATCH", { action: "update", expectedVersion: 1, notes: "Rain" }), productMember);
+    await deleteProductSeason(call(adminCookie, `${base}/x?expectedVersion=2`, "DELETE"), productMember);
+
+    const entries = await database.select().from(auditEntries).where(like(auditEntries.action, "%season.%"));
+    expect(entries.map((entry) => entry.action).sort()).toEqual(["harvest_season.created", "harvest_season.created", "harvest_season.deleted", "harvest_season.updated", "season.cloned", "season.created", "season.status_changed", "season.updated"].sort());
+    expect(new Set(entries.map((entry) => entry.actor))).toEqual(new Set(["admin-user"]));
+    expect(JSON.stringify(entries)).not.toContain("@example.com");
+  });
+
+  it("refuses a combined move that names a harvest twice or carries unknown fields, before any write (#763)", async () => {
+    const { body: { data: summer } } = await createSummer();
+    const { body: { data: blue } } = await assign(summer.id, "blueberry");
+    const before = await database.select().from(auditEntries);
+    const move = (expectedVersion: number, extra: object = {}) => ({ assignmentId: blue.id, startDate: "2027-07-02", endDate: "2027-07-30", expectedVersion, ...extra });
+    const bodies = [{ harvests: [move(1), move(1)] }, { harvests: [move(1), move(2)] }, { harvests: [move(1, { status: "PAUSED" })] }, { harvests: [move(1)], status: "PAUSED" }];
+    for (const body of bodies) {
+      const response = await json(await commandSeason(call(adminCookie, `${base}/${summer.id}`, "PATCH", { action: "update", expectedVersion: 1, ...body }), params({ id: summer.id })));
+      expect(response).toMatchObject({ status: 422, body: { code: "VALIDATION_ERROR" } });
+    }
+    expect(await database.select().from(auditEntries)).toEqual(before);
+    expect((await json(await getSeason(call(adminCookie, `${base}/${summer.id}`), params({ id: summer.id })))).body.data).toMatchObject({ season: { version: 1 }, assignments: [{ version: 1, startDate: "2027-07-01" }] });
+  });
+
+  it.each([["past", "2020-07-01", "2020-07-31"], ["covering today", "2020-01-01", "2090-12-31"], ["future", "2090-07-01", "2090-07-31"]])("adds a harvest without a status as upcoming through both routes, dates %s (#785)", async (_label, startDate, endDate) => {
+    const { body: { data: season } } = await json(await createSeason(call(adminCookie, base, "POST", { nameFi: "Pitkä", nameEn: "Long", startDate: "2020-01-01", endDate: "2090-12-31", status: "ACTIVE" })));
+    const names = { nameFi: "Sato", nameEn: "Harvest", startDate, endDate };
+    const viaSeason = await assign(season.id, "blueberry", startDate, endDate);
+    const viaProduct = await json(await createProductSeason(call(adminCookie, `${base}/x`, "POST", { sharedSeasonId: season.id, ...names }), params({ id: "raspberry" })));
+    expect([viaSeason.body.data.status, viaProduct.body.data.status]).toEqual(["UPCOMING", "UPCOMING"]);
+  });
+
+  it("answers 404 for the harvests of an unknown or foreign product, after the permission check (#786)", async () => {
+    const list = async (cookie: string, id: string) => json(await listProductSeasons(call(cookie, `http://localhost/api/admin/products/${id}/seasons`), params({ id })));
+    for (const id of ["nope", "foreign-berry"]) expect(await list(adminCookie, id)).toMatchObject({ status: 404, body: { code: "NOT_FOUND", message: "Product not found", correlationId: expect.any(String) } });
+    expect(await list(adminCookie, "blueberry")).toMatchObject({ status: 200, body: { data: [] } });
+    await setPermissions("viewer-user", { "catalog.product.read": false });
+    for (const id of ["nope", "blueberry"]) expect((await list(viewerCookie, id)).status).toBe(403);
+  });
+
+  it("refuses a product update from delete-only staff before looking the product up (#764)", async () => {
+    const staff = await provisionAuthenticatedTestUser(database, { shopId: SHOP, email: "deleter@example.com", password: "Deleter!pass123", role: "STAFF", id: "delete-only" });
+    await setPermissions("delete-only", { "catalog.product.delete": true, "catalog.product.copy": false, "catalog.product.write": false });
+    const product = { code: "blueberry", slug: "blueberry", nameFi: "blueberry", nameEn: "blueberry", descriptionFi: "", descriptionEn: "", active: true };
+    const send = async (cookie: string, id: string, values: object = {}) => (await updateProduct(call(cookie, `http://localhost/api/admin/products/${id}`, "PATCH", { action: "update", product: { ...product, ...values } }), params({ id }))).status;
+    const cookie = staff.headers.get("cookie")!;
+    const audits = await database.select().from(auditEntries).where(eq(auditEntries.action, "product.updated"));
+    for (const id of ["blueberry", "nope", "foreign-berry"]) expect(await send(cookie, id)).toBe(403);
+    expect(await database.select().from(auditEntries).where(eq(auditEntries.action, "product.updated"))).toEqual(audits);
+    // Copy editors still get past the check and meet the per-field one.
+    expect(await send(viewerCookie, "nope")).toBe(404);
   });
 });
 
@@ -332,7 +440,7 @@ describe("season clone", () => {
     expect(await sale()).toEqual(before);
 
     // An ordinary edit re-syncs to the nearest upcoming harvest, not to the copy.
-    const edited = await json(await commandMember(call(adminCookie, `${base}/${summer.id}/products/blueberry`, "PATCH", { action: "update", expectedVersion: 1, notes: "Edited" }), params({ id: summer.id, productId: "blueberry" })));
+    const edited = await json(await commandMember(call(adminCookie, `${base}/${summer.id}/products/blueberry`, "PATCH", { action: "update", assignmentId: window.id, expectedVersion: 1, notes: "Edited" }), params({ id: summer.id, productId: "blueberry" })));
     expect(edited.status).toBe(200);
     expect(await sale()).toEqual({ product: { from: "2027-07-01", through: "2027-07-20" }, day: { acceptsOrders: true, version: 1 } });
   });

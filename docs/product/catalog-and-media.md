@@ -47,6 +47,7 @@ The catalog is a shop-scoped list of products (berry types), each with packages 
 - The Publishing tab lists the product's harvests with their season, own status and status with the season. Staff with `catalog.product.write` add the product to an existing season and edit, pause, archive or remove a harvest; season names, dates and status change only in Seasons. Older harvests without a season stay editable until they are mapped.
 - The detail page lists what stops a product from selling (`getProductReadiness`). With the switch off it needs current or future sale dates and any planned capacity; with the switch on, a harvest that is active with its season, and capacity from today on in that harvest.
 - Catalog mutation audits record the authenticated actor and commit with the change.
+- A product update needs `catalog.product.copy` or `catalog.product.write` before the product is looked up; staff who may only delete get `403` for any ID (#764).
 - Product window edits: see [availability.md](availability.md#seasons-and-product-windows-srcdomainseasonsts-srcdomainproductsts).
 
 ## Packages
