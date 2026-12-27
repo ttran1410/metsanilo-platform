@@ -1,0 +1,195 @@
+---
+status: current
+area: testing
+code:
+  - src/app/[locale]/reserve
+  - src/app/admin/orders
+  - src/app/admin/manual-orders
+  - src/app/admin/seasons
+  - src/app/admin/availability
+  - src/app/api/public
+  - src/app/api/admin
+last_verified: 2026-12-27
+---
+
+# End-to-end flows
+
+Nine flows cover how the shop earns money and stays safe. Each step has a UI action and the API call that does the same, so one flow serves manual and automated tests. Users and data are in [Test data](../engineering/e2e-test-data.md#standard-users). Admin API paths start with `/api/admin`.
+
+| Flow | Business value | Roles | Run it |
+|---|---|---|---|
+| E2E-01 Pickup order | The main sale | Customer, Staff, Content creator, Manager | Every release |
+| E2E-02 Delivery order with refund | Fee, payment, money back | Customer, Staff, Manager | Every release |
+| E2E-03 Last litres | Never sell the same berries twice | Two customers, Staff | Every release |
+| E2E-04 Phone order | Sales outside the website | Staff, Manager | Every release |
+| E2E-05 Open and pause a season | Start and stop sales | Manager, Customer | Season or capacity changes |
+| E2E-06 Unclear customer | Right person, right order | Customer, Staff, Manager | Customer changes |
+| E2E-07 Change an order | Correct mistakes safely | Staff, Manager | Order changes |
+| E2E-08 Settings reach the shop | The owner controls the shop | Admin, Customer | Setting changes |
+| E2E-09 Daily run and records | Morning work and bookkeeping | Staff, Manager, Admin | Every release |
+
+**Smoke test:** E2E-01, then steps 1 to 7 of E2E-02.
+
+## E2E-01 Pickup order
+
+**Data:** open day with capacity; 5 L package at 35.00 €.
+
+| # | Role | UI | API | Expected |
+|---|---|---|---|---|
+| 1 | Customer | `/en/reserve`: choose product, 5 L, day, Pickup; name and phone; **Send reservation request** | `POST /api/public/orders` | `201`; `R-` reference; Pending confirmation |
+| 2 | Staff | Harvest availability, that day | `GET /availability` | Reserved +5 L |
+| 3 | Staff | Bell, then **Open inbox** | `GET /notifications` | "New order" |
+| 4 | Staff | Orders → New orders → order → **Confirm Order** | `POST /orders/{id}/status` `CONFIRMED` | Confirmed |
+| 5 | Staff | **Start Picking**, **Mark Ready** | `PICKING`, `READY` | Ready |
+| 6 | Staff | **Record Payment** → Cash → **Confirm Payment** | `POST /orders/{id}/payment` | Paid, balance 0 |
+| 7 | Staff | **Confirm Pickup** | `PICKED_UP` | Picked up; litres stay reserved |
+| 8 | Customer | `/en/reviews`: write a review with the reference as contact | `POST /api/public/reviews` | `201`, waiting |
+| 9 | Content creator | Reviews → Pending → approve | `PATCH /reviews` `APPROVED` | Public, "Verified buyer" |
+| 10 | Manager | Reports → Sales, the pickup day | `GET /reports/sales` | 35.00 €, 5 L |
+
+**Audit:** `order.created`, `capacity.reserved`, `order.status_changed` × 4, `order.payment_recorded`.
+
+**Variations:** in Finnish; 3 × 10 L; pay after pickup; customer with only a Facebook profile.
+
+## E2E-02 Delivery order with refund
+
+**Data:** as above, plus the user Staff with `orders.refund`.
+
+| # | Role | UI | API | Expected |
+|---|---|---|---|---|
+| 1 | Customer | Choose Delivery; street and 5-digit postal code | `POST /api/public/orders` | Fee "to be agreed" |
+| 2 | Staff | Open the order | `POST /orders/{id}/payment` | No Record Payment button; API `409 DELIVERY_FEE_PENDING` |
+| 3 | Staff | Confirm, pick, mark ready | `/status` × 3 | Ready |
+| 4 | Staff | **Dispatch Delivery** | `OUT_FOR_DELIVERY` | Refused, `409 DELIVERY_FEE_PENDING` |
+| 5 | Staff | **Adjust Pricing / Fee**: 9 €, a reason, **Save Pricing** | `PUT /orders/{id}/pricing` with both amounts and `reason`, or `PUT /orders/{id}/delivery-fee`, which takes no reason | Total 44.00 € |
+| 6 | Staff | **Dispatch Delivery**, **Mark Delivered** | `OUT_FOR_DELIVERY`, `DELIVERED` | Delivered |
+| 7 | Staff | **Record Payment** 44.00 € | `/payment` | Paid |
+| 8 | Staff | Look for Record Refund | `/refund` | Hidden; `403` |
+| 9 | Staff with `orders.refund` | **Record Refund** 4 € | `/refund` | Partially refunded |
+| 10 | Manager | Refund 40.01 €, then 40 € | `/refund` | `409 REFUND_EXCEEDS_PAID`; then Refunded |
+
+**Variations:** [refund window](../product/orders.md#payments-and-refunds) of 1 day and an order from last month; customer not at home (**Delivery Exception**); no-show while out for delivery.
+
+## E2E-03 Last litres
+
+**Data:** one day with exactly 5 L left.
+
+| # | Role | UI | API | Expected |
+|---|---|---|---|---|
+| 1 | Two customers | Both open the form, both send | Two `POST /api/public/orders` at once | One `201`, one `409` |
+| 2 | Customer | Open the form again | `GET /en/reserve` | The day is gone |
+| 3 | Manager | Set capacity to 4 L | `PUT /availability/{id}` `CAPACITY` | `409 BELOW_RESERVED` |
+| 4 | Staff | **Cancel** without, then with a reason | `/status` `CANCELLED` | `422`; then cancelled, reserved 0 |
+| 5 | Customer | Order the day | `POST /api/public/orders` | `201` |
+
+**Variations:** 10 L wanted, 5 L left → `CAPACITY_CHANGED`; the same request sent twice → one order.
+
+## E2E-04 Phone order
+
+**Data:** one open day, one day to freeze, one day without a plan.
+
+| # | Role | UI | API | Expected |
+|---|---|---|---|---|
+| 1 | Staff | Harvest availability → day → **Freeze** with a reason | `PUT /availability/{id}` `SOLD_OUT` | Frozen; customers get `DATE_CLOSED` |
+| 2 | Staff | New order → Phone → open day → **Create manual order** (on a phone: **Create Order**) | `POST /orders/external` | `201`, litres reserved |
+| 3 | Staff | Same for the day without a plan | with `allowDateOverride: true` | No override box; `403` |
+| 4 | Manager | Tick **Override closed day** | same | `201`; the day stays closed to customers |
+| 5 | Manager | Override on the frozen day | same | `409 SOLD_OUT` |
+| 6 | Staff | New order → **Historical Record** → **Record historical order** | `POST /orders/historical` | `H-` reference; no litres reserved |
+
+**Variations:** each of the six channels; save details to the profile; paused harvest with override → refused.
+
+## E2E-05 Open and pause a season
+
+**Data:** product with packages and no harvest; dates in the future.
+
+| # | Role | UI | API | Expected |
+|---|---|---|---|---|
+| 1 | Manager | Seasons → **New season** | `POST /seasons` | Upcoming |
+| 2 | Manager | **Add products**, harvest dates | `POST /seasons/{id}/products` | Upcoming |
+| 3 | Manager | Harvest availability → **Plan capacity** → preview, apply | `POST /availability/plan` twice | Days planned |
+| 4 | Manager | Activate the season and the harvest | `PATCH /seasons/{id}` `status`; `PATCH /seasons/{id}/products/{productId}` | Active |
+| 5 | Customer | Order a day | `POST /api/public/orders` | `201` |
+| 6 | Manager | **Pause season** | `PATCH /seasons/{id}` | Paused |
+| 7 | Customer | Order again | same | `409 DATE_CLOSED`, `SEASON_NOT_ACTIVE` |
+| 8 | Manager | **Resume season**; customer orders | same | `201` |
+| 9 | Manager | **Complete season** | `PATCH /seasons/{id}` | `409 SEASON_HAS_UNFINISHED_ORDERS` |
+| 10 | Staff, Manager | Finish the orders, complete the season, then archive it | same | Completed; archive refused with `409 SEASON_WINDOWS_OPEN` while a harvest is still open |
+| 11 | Manager | Complete each harvest, then archive the season | `PATCH /seasons/{id}/products/{productId}`; `PATCH /seasons/{id}` | Archived |
+
+**Variations:** switch on and off; two harvests of one product; staff finish an order during the pause.
+
+## E2E-06 Unclear customer
+
+**Data:** profile A with a phone; profile B with an email.
+
+| # | Role | UI | API | Expected |
+|---|---|---|---|---|
+| 1 | Customer | Order with A's phone and B's email | `POST /api/public/orders` | `201`; the receipt says nothing about it |
+| 2 | Staff | Orders → Identity review | `/status` `CONFIRMED` | No confirm button; `409 CUSTOMER_IDENTITY_AMBIGUOUS` |
+| 3 | Staff | Try to resolve | `POST /orders/{id}/customer-identity` | A manager must do it; `403` |
+| 4 | Manager | Choose A, give a reason | same | Linked; contact on the order unchanged |
+| 5 | Staff | **Confirm Order** | `/status` | Confirmed |
+| 6 | Admin | Customers → B → **Start anonymization** | `POST /customers/{id}` | Personal data gone |
+
+**Variations:** merge A and B; order again with the old email of B → new profile.
+
+## E2E-07 Change an order
+
+**Data:** New order of 5 L; another open day in the same harvest.
+
+| # | Role | UI | API | Expected |
+|---|---|---|---|---|
+| 1 | Staff | **Edit order**: other day, 2 × 10 L | `PATCH /orders/{id}` | Old day 0 L, new day 20 L |
+| 2 | Staff | Save from an old tab | same, old version | `409 STALE_VERSION` |
+| 3 | Staff | Another berry | same | Product is locked; `409 SEASON_MISMATCH` |
+| 4 | Staff | Change the item price | `PUT /orders/{id}/pricing` | Locked; `403` |
+| 5 | Manager | Price 140 € with a reason | same | New total |
+| 6 | Staff | Finish the order; change quantity, then phone | `PATCH /orders/{id}` | `409 ORDER_LOCKED`; phone saved |
+
+**Variations:** package archived since the order; frozen day; day in the past.
+
+## E2E-08 Settings reach the shop
+
+Restore every setting afterwards. Do not run this next to other flows.
+
+| # | Role | UI | API | Expected |
+|---|---|---|---|---|
+| 1 | Admin | Same-day cutoff on, time in the past | `PUT /shop-settings` | Saved |
+| 2 | Customer | Order for today | `POST /api/public/orders` | `409 SAME_DAY_CUTOFF` |
+| 3 | Manager | Open today with the cutoff override | `PUT /availability/{id}` `CUTOFF` | Customer order `201` |
+| 4 | Admin | System & safety: stop orders | `active: false` | Customer order `404 NOT_AVAILABLE` |
+| 5 | Admin | Open again; hide About us | `aboutUsVisible: false` | `/en/about` is 404; no links to it |
+| 6 | Admin | Turn off MobilePay | `PUT /payment-methods/MOBILEPAY` | Payment with it is refused |
+| 7 | Admin | Theme: draft, publish, restore | `/storefront-theme` | The shop changes on publish and restore |
+
+## E2E-09 Daily run and records
+
+**Data:** a Confirmed order for today; an older New order. Run after 10:00 shop time.
+
+| # | Role | UI | API | Expected |
+|---|---|---|---|---|
+| 1 | Staff | Dashboard → **Run automation** | `POST /automation/run` | Today's order is Picking; waiting order raises a notification |
+| 2 | Staff | Orders → Packing, Pickup | `GET /orders/queue` | The order is in the queue |
+| 3 | Staff | Reports | `GET /reports/capacity`, `/reports/sales` | Capacity opens; sales `403` |
+| 4 | Manager | Reports → each tab → CSV | `GET /reports/{report}?format=csv` | Headers, ml and cents |
+| 5 | Manager | Export orders | `GET /orders/export` | CSV; Staff get `403` |
+| 6 | Admin | Audit → export | `GET /audit/export?format=csv` | File; Manager gets `403` |
+
+## What was checked
+
+On 27 December 2026 at `796dde1`, on a throwaway database:
+
+| Flows | Checked through the API | Checked in the browser |
+|---|---|---|
+| E2E-01 | All steps | Steps 1 and 4 to 5 |
+| E2E-02 | All steps | Steps 2 to 7, except the refused dispatch in 4 |
+| E2E-03 | Steps 1, 3 to 5 | — |
+| E2E-04 | All steps, except that the day in step 4 stays closed to customers | — |
+| E2E-05 | Steps 1 to 9 | Activating the harvest in step 4 |
+| E2E-06 | All steps | — |
+| E2E-07 | Steps 1 to 5 | — |
+| E2E-08 | Steps 1 to 5 | — |
+| E2E-09 | Steps 1 (without the waiting order), 3, 5 and 6 | — |
+
+Steps and **Variations** not listed come from the code and the product docs. Update this table when you run them.

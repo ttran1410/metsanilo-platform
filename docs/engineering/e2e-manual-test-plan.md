@@ -3,10 +3,12 @@ status: current
 area: engineering
 code:
   - src/app
-last_verified: 2026-12-20
+last_verified: 2026-12-27
 ---
 
 # Manual end-to-end test plan
+
+This page is the catalogue of case IDs and the run log. The [test guide](../testing/README.md) explains the test levels and how to change a plan; whole flows across roles are in [End-to-end flows](../testing/e2e-flows.md), and links between modules in [Integration tests](../testing/integration.md).
 
 This plan lists the end-to-end flows a maintainer verifies in a browser before a release. The repository has no committed browser E2E suite (see [Testing](testing.md)), so these flows are the release-level check of behaviour that unit and contract tests cannot prove: page wiring, permission-gated UI, multi-step workflows, and cross-module effects.
 
@@ -159,7 +161,7 @@ Dashboard, notifications, reports, audit ◄── all of the above
 | OL-15 | Delivery exception | Staff | Record "customer unavailable" on a delivery order | Audit entry; status unchanged |
 | OL-16 | Bulk transition | Staff | Select CONFIRMED orders → PICKING | All move. If one fails mid-batch, the notice counts moved and failed orders with each reason, and the list shows the moved ones in their new status (#663) |
 | OL-17 | Archive | Admin | Bulk archive one active and one closed order | Closed archived; active skipped |
-| OL-18 | Delete | Admin | Delete an unpaid order; try an order whose payments exceed its refunds | Unpaid deleted and capacity released; the other skipped with `PAYMENT_EXISTS`. A fully refunded order is deletable (see KI-03 for the list's Delete action) |
+| OL-18 | Delete | Admin | Delete an unpaid order; try an order whose payments exceed its refunds | Unpaid deleted and capacity released; the other skipped with `PAYMENT_EXISTS`. A fully refunded order is deletable |
 | OL-19 | Export | Admin | Export selected orders | CSV with headers; formula-like cells prefixed with `'`; City empty for orders without a city |
 | OL-20 | Views and counts | Staff | Click each orders view | Tab counts match the rows shown |
 | OL-21 | Kanban and pickup terminal | Staff | Use Kanban next buttons; pickup terminal payment buttons | Status and payments update |
@@ -239,6 +241,25 @@ Verified in detail on branch `feature/customer-identity-resolution`; repeat thes
 | PR-12 | Shared season | Admin | On Seasons, create a season, add two products, pause one harvest, pause and resume the season, duplicate it | The paused harvest stays paused; the copy is upcoming with moved dates and no orders or capacity |
 | PR-13 | Shared season blockers | Admin | Complete a season with an unfinished order; delete one with products | The dialog names the products and offers no confirm button |
 
+### Seasons and harvests (SE)
+
+Run with `SHARED_SEASONS_ENFORCED` off and on. The [selling table](../testing/functional.md#5-seasons-and-harvests) shows what differs.
+
+| ID | Flow | Role | Steps | Expected |
+|---|---|---|---|---|
+| SE-01 | Season dates | Manager | Last day before the first day | 422 |
+| SE-02 | Harvest outside its season | Manager | Add a harvest that starts before the season | 409 `SEASON_OUTSIDE_PARENT` |
+| SE-03 | Same product twice | Manager | Add a product that is already in the season | 409 `SEASON_ASSIGNMENT_EXISTS` |
+| SE-04 | Harvests that touch | Manager | A second harvest of the product, in another season, starts on the last day of the first; then one day later | 409 `SEASON_WINDOW_CONFLICT`; saved |
+| SE-05 | Default status | API | Add a harvest without a status | `UPCOMING` |
+| SE-06 | Pause | Manager | Pause a harvest, then its season, with an open order | New public and phone orders 409 `DATE_CLOSED`; the open order can be finished |
+| SE-07 | Complete with an open order | Manager | Complete the harvest, then the season | 409 `SEASON_HAS_UNFINISHED_ORDERS` |
+| SE-08 | Delete a used season | Manager | Delete a season with products | 409 `SEASON_IN_USE` |
+| SE-09 | Archive too early | Manager | Archive a season that is not completed | 409 `SEASON_NOT_COMPLETED` |
+| SE-10 | Next harvest, switch off | Manager | Activate the next harvest during the current one | Sale dates stay; the current harvest keeps selling |
+| SE-11 | Archive the current harvest, switch off | Manager | Product → Publishing → **Archive harvest** | Sale dates move to the next harvest; a day frozen by staff stays frozen |
+| SE-12 | Review order seasons | Manager | Link an order to a season with a reason | Counts in that season's report; reserved litres unchanged; audit `order.season_link_changed` |
+
 ## 12. Availability (AV)
 
 | ID | Flow | Role | Steps | Expected |
@@ -303,14 +324,31 @@ Problems found by runs that are not fixed yet. Remove a row when its fix is veri
 
 | ID | Issue | Evidence | Issue |
 |---|---|---|---|
-| KI-02 | Bulk transitions stop at the first error with no partial-success summary | `src/app/admin/orders/actions/use-order-bulk-transition-controller.ts` | #663 |
-| KI-03 | The orders list Delete action treats fee-pending orders (`outstandingCents` null) and fully refunded orders as paid and refuses them, while the server deletes both | `src/app/admin/orders/list/orders-listing.tsx` | #664 |
-| KI-04 | The review highlights on home and reserve label every review "✓ Verified Order" and count all reviews as verified reservations, ignoring `verifiedBuyer` | `src/app/[locale]/reviews/highlight-reviews.tsx` | #665 |
-| KI-05 | The core order sources (WEBSITE, MANUAL, HISTORICAL) are created by the first source list request; creating a source through the API before any list leaves the shop without them. Settings lists first, so the UI does not hit this | `src/domain/admin-order-source-actions.ts` | #666 |
+| KI-02 | Bulk transitions stopped at the first error with no partial-success summary. Fixed in code; confirm in the next run, then remove this row | `src/app/admin/orders/actions/use-order-bulk-transition-controller.ts` | #663 |
 
 ## Run log
 
 Record each run with date, branch, and environment. Use the case IDs above.
+
+### 2026-12-27 · `main` at `796dde1` · local, throwaway database
+
+Run while writing the [test guide](../testing/README.md): nine flows, limits and the role matrix through the API, screens and one delivery order in the browser. Coverage per flow is in [What was checked](../testing/e2e-flows.md#what-was-checked).
+
+| Case | Result | Notes |
+|---|---|---|
+| OI-01, OI-02, OI-03, OI-06 … OI-11 | PASS | A full day gives `SOLD_OUT`; a day with too few litres gives `CAPACITY_CHANGED` |
+| OL-01 … OL-05, OL-09, OL-11 | PASS | Staff; delivery path also in the browser |
+| OP-01 … OP-03, OP-05, OP-06 | PASS (partial) | OP-01 with one full payment; refunds through the API only |
+| US-01 … US-05, US-07, AU-07, AU-09, AU-10 | PASS (partial) | AU-10 checked with an open session; US-04 without the permission edit |
+| PRV-01 … PRV-04, RM-01 | PASS (partial) | API only |
+| PR-02, PR-03, PR-05, AV-01, AV-03 … AV-06, AV-08 | PASS (partial) | API only; PR-05 without archiving the same product |
+| SE-01 … SE-03, SE-06, SE-07 | PASS (partial) | SE-06 and SE-07 for the season; new orders by public intake |
+| SE-10, SE-11 | PASS | Browser |
+| OPS-03, OPS-06, OPS-08, OPS-09 | PASS (partial) | OPS-03 without an overdue order |
+| ST-01, ST-02, ST-05 | PASS (partial) | ST-01 for an invalid cutoff time; ST-05 for adding, a duplicate key, and default channels created on the first API call (#666, KI-05 fixed) |
+| Known issues KI-03, KI-04 | PASS | The list's Delete accepts a fully refunded order (#664); an unverified review shows "Public review" and the count says "published reviews" (#665). Fee-pending order not checked |
+| Mobile width, no case ID | PASS (partial) | Finnish home and English reserve page at 375 px: right language, no sideways scrolling |
+| Media upload with a body that is not a form | FAIL | 500 instead of 422 (#751) |
 
 ### 2026-12-20 · PR #671 (`bugfix/662-reviews-hidden-page-links`), merged to `main` as `ff69ece` · local, copy of `local.db`
 

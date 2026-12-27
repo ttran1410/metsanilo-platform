@@ -14,7 +14,7 @@ Code and tests are the truth. When a doc disagrees with code, follow the code an
 | How the code is structured | [docs/architecture/system.md](docs/architecture/system.md) |
 | How to work: git flow, task classes, agent roles, completion report | [docs/engineering/workflow.md](docs/engineering/workflow.md) |
 | Coding, API, and error standards | [docs/engineering/standards.md](docs/engineering/standards.md), [naming](docs/engineering/naming-conventions.md) |
-| Tests and verification | [docs/engineering/testing.md](docs/engineering/testing.md) |
+| Tests and verification | [docs/engineering/testing.md](docs/engineering/testing.md); test cases, plans and data: [docs/testing/](docs/testing/README.md) |
 | Schema changes | [docs/engineering/database-migrations.md](docs/engineering/database-migrations.md) |
 | Production release | [docs/engineering/release.md](docs/engineering/release.md) |
 | Environment variables | [docs/engineering/environment.md](docs/engineering/environment.md) |
