@@ -1,11 +1,12 @@
 import { and, asc, eq, gte, inArray, lte } from "drizzle-orm";
 import type { Database } from "@/db/client";
-import { availability, harvestSeasons, orderPayments, orders, products, seasons } from "@/db/schema";
+import { orderPayments, orders, products, seasons } from "@/db/schema";
 import { env } from "@/lib/env";
 import { csvTextCell } from "@/lib/csv-text-cell";
+import { loadDailyStock } from "./daily-stock";
 import { DomainError } from "./errors";
 import { FULFILLED_STATUSES, isCancelledOrderStatus } from "./order-transitions";
-import { countsTowardsSeason, dayInsideHarvest } from "./season-reporting";
+import { countsTowardsSeason } from "./season-reporting";
 
 export type ReportKey = "sales" | "capacity" | "payments" | "customers";
 
@@ -79,17 +80,7 @@ export async function getReport(database: Database, filters: ReportFilters) {
   const sourceMix = [...new Set(fulfilled.map((row) => row.orderSource))].map((source) => ({ source, orders: fulfilled.filter((row) => row.orderSource === source).length, litres: fulfilled.filter((row) => row.orderSource === source).reduce((sum, row) => sum + row.volumeMl, 0) }));
 
   // Date then product, so the table pages and the chart window are stable across requests.
-  const capacityRows = await database
-    .select({ availability, productName: products.nameEn })
-    .from(availability)
-    .innerJoin(products, and(eq(products.id, availability.productId), eq(products.shopId, shopId)))
-    .leftJoin(harvestSeasons, dayInsideHarvest)
-    .where(and(eq(availability.shopId, shopId), season ? eq(harvestSeasons.sharedSeasonId, season.id) : and(gte(availability.businessDate, filters.from), lte(availability.businessDate, filters.to)), ...(filters.productId ? [eq(availability.productId, filters.productId)] : [])))
-    .orderBy(asc(availability.businessDate), asc(products.nameEn), asc(availability.id));
-  const capacity = capacityRows.map(({ availability: row, productName }) => ({
-    date: row.businessDate, productId: row.productId, productName, configuredMl: row.capacityMl, reservedMl: row.reservedMl,
-    remainingMl: Math.max(0, row.capacityMl - row.reservedMl), manualSoldOut: row.manualSoldOut, manualSoldOutReason: row.manualSoldOutReason,
-  }));
+  const capacity = await loadDailyStock(database, { ...(season ? { sharedSeasonId: season.id } : { from: filters.from, to: filters.to }), productId: filters.productId });
 
   const customerGroups = new Map<string, { key: string; orders: number; litres: number; salesCents: number; firstFulfilledDate: string }>();
   for (const row of fulfilled) {

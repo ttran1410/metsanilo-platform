@@ -1,8 +1,9 @@
 import { pendingOrderIdentityReview } from "./order-customer-identity-review";
-import { and, desc, eq, gte, inArray, isNull, lt, lte, notInArray, or, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, lt, notInArray, or, sql } from "drizzle-orm";
 import type { Database } from "@/db/client";
-import { auditEntries, availability, orders } from "@/db/schema";
+import { auditEntries, orders } from "@/db/schema";
 import { env } from "@/lib/env";
+import { loadDailyStock } from "./daily-stock";
 import { todayInTimezone } from "@/lib/format";
 import { getOrderTriageReasons, helsinkiDate, TRIAGE_CLOSED_STATUSES, TRIAGE_EXCEPTION_STATUSES, TRIAGE_NEW_MINUTES, TRIAGE_PAYMENT_STATUSES } from "./order-triage";
 import { countUnreadNotifications } from "./notifications";
@@ -130,16 +131,11 @@ export async function getDashboard(database: Database, options: { actorId: strin
   const date2 = day2.toISOString().slice(0, 10);
   const date3 = day3.toISOString().slice(0, 10);
 
-  const capacity = await database
-    .select({
-      businessDate: availability.businessDate,
-      capacityMl: sql<number>`sum(${availability.capacityMl})`.mapWith(Number),
-      reservedMl: sql<number>`sum(${availability.reservedMl})`.mapWith(Number),
-    })
-    .from(availability)
-    .where(and(eq(availability.shopId, shopId), gte(availability.businessDate, date1), lte(availability.businessDate, date3)))
-    .groupBy(availability.businessDate);
-  const capacityOn = (businessDate: string) => capacity.find((row) => row.businessDate === businessDate) ?? { capacityMl: 0, reservedMl: 0 };
+  const stock = await loadDailyStock(database, { from: date1, to: date3 });
+  const capacityOn = (businessDate: string) => stock.filter((row) => row.date === businessDate).reduce(
+    (sum, row) => ({ capacityMl: sum.capacityMl + row.configuredMl, reservedMl: sum.reservedMl + row.reservedMl, remainingMl: sum.remainingMl + row.remainingMl }),
+    { capacityMl: 0, reservedMl: 0, remainingMl: 0 },
+  );
 
   const totalCapacityLitres = capacityOn(date).capacityMl / 1000;
   const totalReservedLitres = capacityOn(date).reservedMl / 1000;
@@ -158,7 +154,7 @@ export async function getDashboard(database: Database, options: { actorId: strin
   const lookahead = [date1, date2, date3].map((businessDate, idx) => {
     const capL = capacityOn(businessDate).capacityMl / 1000;
     const resL = capacityOn(businessDate).reservedMl / 1000;
-    const remL = Math.max(0, capL - resL);
+    const remL = capacityOn(businessDate).remainingMl / 1000;
     const percent = capL > 0 ? Math.round((resL / capL) * 100) : 0;
 
     return {
@@ -220,7 +216,7 @@ export async function getDashboard(database: Database, options: { actorId: strin
     volume: {
       capacityLitres: totalCapacityLitres,
       reservedLitres: totalReservedLitres,
-      remainingLitres: Math.max(0, totalCapacityLitres - totalReservedLitres),
+      remainingLitres: capacityOn(date).remainingMl / 1000,
       percentage: totalCapacityLitres > 0 ? Math.round((totalReservedLitres / totalCapacityLitres) * 100) : 0,
       pickupVolumeLitres,
       pickupCrates: Math.ceil(pickupVolumeLitres / 10),

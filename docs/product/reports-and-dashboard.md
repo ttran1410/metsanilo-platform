@@ -3,6 +3,7 @@ status: current
 area: reports
 code:
   - src/domain/reports.ts
+  - src/domain/daily-stock.ts
   - src/domain/season-reporting.ts
   - src/domain/dashboard.ts
   - src/domain/order-triage.ts
@@ -11,7 +12,7 @@ code:
   - src/app/api/admin/navigation-summary/route.ts
   - src/app/admin/reports
   - src/app/admin/dashboard
-last_verified: 2026-12-23
+last_verified: 2026-12-27
 ---
 
 # Reports and dashboard
@@ -38,6 +39,8 @@ Rules (`src/domain/reports.ts`, `formulaVersion: reporting-v1`):
 - Archived orders are included. Report product filter lists every product (including inactive) without needing catalog access.
 - CSV exports include readable English column headers, including for empty reports. Volume columns are integer millilitres and money columns are integer cents. Text cells use `csvTextCell` formula neutralization and quote escaping. Numeric cells retain quoted numeric values.
 - Reports use only records the system stores. Profit, expenses, picker cost, and VAT are never derived from notes or current prices; they are not built (see [backlog](../roadmap/backlog.md)).
+- Capacity has one row per date and product (`src/domain/daily-stock.ts`, #755), the same figures as the dashboard. A date can hold an old row without a harvest next to the harvest's own row. The harvest's row then sets the configured litres, and the old row adds only the litres its orders still hold: an old row of 100 L with 30 L reserved plus a harvest row of 70 L is 100 L configured, 30 L reserved, 70 L remaining. Without a harvest row, the old row's capacity counts.
+- From today on, remaining litres are what a customer can still order, by the rule checkout uses: 0 for a day that is sold out or closed, a paused harvest, or an inactive product, and with the season switch on also for an old row or a harvest that is not active. Before today they are the litres left unsold. A season report covers its own harvests' rows only, so commitments on old rows show in the report by dates.
 - Capacity reports show the final configured capacity per date; the plan as it looked earlier cannot be reconstructed.
 
 > Open question ([Q1](../roadmap/open-questions.md)): the original reporting decision recognizes sales and litres when an order *first* reaches `PICKED_UP`/`DELIVERED` and refunds by `recordedAt`. Code groups everything by `orders.fulfillmentDate` and selects payments by their order's fulfillment date.
@@ -73,7 +76,7 @@ Page and API both need `dashboard.read`. Fulfilled litres and order counts need 
 
 - Due at handover: for each order today that is not cancelled, rejected, or declined, `max(0, total − payments)` where total is final total or item subtotal while the fee is pending. One order's overpayment never offsets another; refunds are not netted from collected payments.
 - Attention and the navigation shortcut count non-archived orders across all fulfillment dates, matching the unfiltered Needs attention queue; counts aggregate in SQL and match `getOrderTriageReasons`.
-- Capacity and three-day forecast sum every availability row for today + 2 days in SQL.
+- Capacity and three-day forecast sum the capacity report's rows for today + 2 days, so an old row next to a harvest is not counted twice.
 - Archived orders are excluded from the open workflow (attention, waiting new orders, unconfirmed deliveries, New–Ready stages) but included in today's fulfilled sales, litres, volume split, payments, and the Done drill-down.
 - Links to Orders, Availability, Reports, Notifications show only with that module's read permission; figures stay as plain cards. Quick confirm and Run automation need `orders.transition`.
 - Refresh, poll, and post-action reloads abort the previous request; only the latest updates state.

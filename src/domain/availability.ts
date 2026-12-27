@@ -8,16 +8,14 @@ import { todayInTimezone } from "@/lib/format";
 import { isSupportedCalendarDate, isSupportedCalendarDateRange } from "@/lib/calendar-date";
 import {
   classifyPlanningAssignment,
-  classifySaleAssignment,
   effectiveAssignmentStatus,
   matchAssignmentsForDate,
   planningBlockedError,
   requirePlanningAssignment,
   resolveSeasonForAvailabilityFromRows,
-  selectAvailabilityRowForSeason,
+  selectSaleRow,
   type EffectiveAssignmentStatus,
   type PlanDateBlock,
-  salePause,
 } from "./availability-resolver";
 import { AVAILABILITY_PLAN_LIMITS } from "./availability-plan-limits";
 import { getDaysInMonth, getStartOfMonth, getStartOfWeek } from "./availability-calendar";
@@ -263,25 +261,9 @@ export async function getPublicCatalog(database: Database) {
   }
   const selectedAvailabilityIds = new Map<string, string>();
   for (const [key, group] of availabilityGroups) {
-    if (SHARED_SEASONS_ENFORCED) {
-      // Customers see only dates they can order now: one covering window, both levels ACTIVE, its own row (#483).
-      const result = classifySaleAssignment(seasonsByProduct.get(group.productId) ?? [], parentSeasons, { productId: group.productId, businessDate: group.businessDate });
-      const selected = "assignment" in result ? [...group.rows.values()].find((row) => row.seasonId === result.assignment.id) : undefined;
-      if (selected) selectedAvailabilityIds.set(key, selected.id);
-      continue;
-    }
-    try {
-      const resolvedSeason = resolveSeasonForAvailabilityFromRows(seasonsByProduct.get(group.productId) ?? [], {
-        productId: group.productId,
-        businessDate: group.businessDate,
-      });
-      // A pause stops every new order before the cutover too, so its dates are not offered (#757).
-      if (resolvedSeason && salePause(resolvedSeason, parentSeasons.get(resolvedSeason.sharedSeasonId ?? ""))) continue;
-      const selected = selectAvailabilityRowForSeason([...group.rows.values()], resolvedSeason);
-      if (selected) selectedAvailabilityIds.set(key, selected.id);
-    } catch (error) {
-      if (!(error instanceof DomainError) || !["SEASON_MISMATCH", "AMBIGUOUS_AVAILABILITY"].includes(error.code)) throw error;
-    }
+    // Customers see only dates they can order now (#483, #757).
+    const selected = selectSaleRow([...group.rows.values()], seasonsByProduct.get(group.productId) ?? [], parentSeasons, group, SHARED_SEASONS_ENFORCED);
+    if (selected) selectedAvailabilityIds.set(key, selected.id);
   }
   const localTime = new Intl.DateTimeFormat("en-GB", { timeZone: shop.timezone, hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date());
   const cutoffActive = shop.sameDayCutoffEnabled && localTime >= shop.sameDayCutoffTime;

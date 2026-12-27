@@ -22,21 +22,6 @@ export function resolveSeasonForAvailabilityFromRows<T extends SeasonWindow>(
   return season;
 }
 
-export function selectAvailabilityRowForSeason<T extends { seasonId: string | null }>(
-  rows: T[],
-  season: { id: string } | null,
-): T | undefined {
-  if (!rows.length) return undefined;
-  if (season) {
-    return rows.find((row) => row.seasonId === season.id);
-  }
-  const legacyRows = rows.filter((row) => row.seasonId === null);
-  if (legacyRows.length > 1) {
-    throw new DomainError("AMBIGUOUS_AVAILABILITY", "Multiple legacy availability rows exist for the selected date", 409);
-  }
-  return legacyRows[0];
-}
-
 export async function resolveSeasonForAvailability(
   database: AvailabilityDatabase,
   input: { shopId: string; productId: string; businessDate: string; seasonId?: string | null },
@@ -101,6 +86,30 @@ export function classifySaleAssignment<T extends AssignmentWindow>(
   if (!sells(assignment.status)) return { block: "ASSIGNMENT_NOT_ACTIVE" };
   if (!sells(parent.status)) return { block: "SEASON_NOT_ACTIVE" };
   return { assignment };
+}
+
+/**
+ * The daily row a customer order on this date takes its litres from, as checkout decides; undefined when no row can
+ * sell. Before the cutover any single covering harvest that is not paused sells from its own row, and a date without
+ * a harvest from the row without one. The caller checks the row's own litres, sold-out and closed state.
+ */
+export function selectSaleRow<Row extends { seasonId: string | null }>(
+  rows: Row[],
+  assignments: AssignmentWindow[],
+  parents: ReadonlyMap<string, ParentSeason>,
+  input: { productId: string; businessDate: string },
+  enforced: boolean,
+): Row | undefined {
+  if (enforced) {
+    const result = classifySaleAssignment(assignments, parents, input);
+    return "assignment" in result ? rows.find((row) => row.seasonId === result.assignment.id) : undefined;
+  }
+  const matches = matchAssignmentsForDate(assignments, input);
+  if (matches.length > 1) return undefined;
+  const [assignment] = matches;
+  if (assignment) return salePause(assignment, parents.get(assignment.sharedSeasonId ?? "")) ? undefined : rows.find((row) => row.seasonId === assignment.id);
+  const legacyRows = rows.filter((row) => row.seasonId === null);
+  return legacyRows.length === 1 ? legacyRows[0] : undefined;
 }
 
 export type PlanningBlock = "MISSING_PARENT" | "ARCHIVED" | "COMPLETED" | "OUTSIDE_WINDOW";
