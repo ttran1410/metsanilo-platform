@@ -77,7 +77,7 @@ export function Field({ label, name, error, hint, children }: { label: string; n
 
 type Days = { startDate: string; endDate: string };
 
-function dayOrderError([first, last]: readonly [string, string], { startDate, endDate }: Days) {
+export function dayOrderError([first, last]: readonly [string, string], { startDate, endDate }: Days) {
   // A year still being typed is not a wrong order yet.
   const complete = [startDate, endDate].every((date) => isSupportedCalendarDate(date) && date >= "1000");
   return complete && endDate < startDate ? `The ${last.toLowerCase()} cannot be before the ${first.toLowerCase()}` : undefined;
