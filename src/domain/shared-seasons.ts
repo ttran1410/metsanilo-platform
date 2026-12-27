@@ -7,7 +7,7 @@ import { effectiveAssignmentStatus } from "./availability-resolver";
 import { DomainError } from "./errors";
 import { CLOSED_ORDER_STATUSES } from "./order-transitions";
 import { loadHarvestCapacity, loadHarvestOrders } from "./season-reporting";
-import { addDaysToDateStr, assertValidWindow, changeHarvestSeason, createHarvestSeason, findUnfinishedOrder, insertHarvestSeason, type SeasonStatus, type SeasonTransaction } from "./seasons";
+import { addDaysToDateStr, assertValidWindow, changeHarvestSeason, createHarvestSeason, dayHoldsLitres, findUnfinishedOrder, insertHarvestSeason, type SeasonStatus, type SeasonTransaction } from "./seasons";
 
 export type SharedSeasonInput = {
   nameFi: string;
@@ -278,7 +278,7 @@ async function loadAssignmentUsage(database: Database, assignmentIds: string[]) 
     database.selectDistinct({ id: orders.reportingAssignmentId }).from(orders)
       .where(and(eq(orders.shopId, SHOP_ID), inArray(orders.reportingAssignmentId, assignmentIds))),
     database.selectDistinct({ id: availability.seasonId }).from(availability)
-      .where(and(eq(availability.shopId, SHOP_ID), inArray(availability.seasonId, assignmentIds))),
+      .where(and(eq(availability.shopId, SHOP_ID), inArray(availability.seasonId, assignmentIds), dayHoldsLitres)),
   ]);
   return {
     unfinished: new Set(unfinished.map((row) => row.id)),

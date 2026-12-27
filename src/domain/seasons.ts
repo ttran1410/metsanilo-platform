@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { Database } from "@/db/client";
-import { and, desc, eq, gt, gte, inArray, lt, lte, ne, notInArray, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, gte, inArray, lt, lte, ne, notInArray, or, sql } from "drizzle-orm";
 import { auditEntries, availability, harvestSeasons, orders, products, seasons } from "@/db/schema";
 import { env } from "@/lib/env";
 import { DomainError } from "./errors";
@@ -348,13 +348,14 @@ export async function archiveHarvestSeason(database: Database, seasonId: string,
   });
 }
 
-/** Permanently deletes a harvest window only when nothing uses it: no capacity rows, orders or reporting links. */
+/** Permanently deletes a harvest window only when nothing uses it: no orders, reporting links or litres. Its empty days go with it (#733). */
 export async function deleteHarvestSeason(database: Database, seasonId: string, productId: string, actor?: string, input: HarvestTarget = {}) {
   const { SHOP_ID } = env();
   await database.transaction(async (tx) => {
     const existing = await findHarvestSeason(tx, seasonId, productId, input);
     await assertParentNotArchived(tx, existing.sharedSeasonId);
     await assertHarvestSeasonUnused(tx, existing);
+    const removedDays = await tx.delete(availability).where(and(eq(availability.shopId, SHOP_ID), eq(availability.seasonId, seasonId))).returning({ date: availability.businessDate });
 
     const [deleted] = await tx.delete(harvestSeasons).where(and(
       eq(harvestSeasons.id, seasonId),
@@ -364,11 +365,14 @@ export async function deleteHarvestSeason(database: Database, seasonId: string, 
     if (!deleted) throw new DomainError("NOT_FOUND", "Harvest season not found", 404);
 
     await syncLegacyWindowUnlessEnforced(tx, existing.productId);
-    await writeSeasonAudit(tx, actor, "harvest_season.deleted", "harvest_season", seasonId, { seasonId, productId: existing.productId }, new Date().toISOString());
+    await writeSeasonAudit(tx, actor, "harvest_season.deleted", "harvest_season", seasonId, { seasonId, productId: existing.productId, removedDates: removedDays.map((day) => day.date).sort() }, new Date().toISOString());
   });
 
   return true;
 }
+
+/** A day that is not empty: litres are planned or reserved on it. */
+export const dayHoldsLitres = or(gt(availability.capacityMl, 0), gt(availability.reservedMl, 0));
 
 async function assertHarvestSeasonUnused(tx: SeasonTransaction, season: HarvestSeasonRow) {
   const { SHOP_ID } = env();
@@ -385,9 +389,10 @@ async function assertHarvestSeasonUnused(tx: SeasonTransaction, season: HarvestS
   const [plannedDay] = await tx.select({ id: availability.id }).from(availability).where(and(
     eq(availability.shopId, SHOP_ID),
     eq(availability.seasonId, season.id),
-  )).limit(1);
+    dayHoldsLitres,
+  )).orderBy(asc(availability.businessDate)).limit(1);
   if (plannedDay) {
-    throw new DomainError("SEASON_IN_USE", "Harvest season cannot be deleted while it has planned capacity. Clear the capacity or archive it.", 409, {
+    throw new DomainError("SEASON_IN_USE", "Harvest season cannot be deleted while it has planned capacity. Set its days to 0 L in Availability, or archive it.", 409, {
       availabilityId: plannedDay.id,
     });
   }

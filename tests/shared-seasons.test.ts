@@ -14,6 +14,7 @@ import {
   assignProductToSeason,
   createSharedSeason,
   deleteSharedSeason,
+  getSharedSeason,
   setSharedSeasonStatus,
   updateSharedSeason,
 } from "@/domain/shared-seasons";
@@ -354,5 +355,31 @@ describe("planned capacity", () => {
 
     await expect(deleteHarvestSeason(database, window.id, "blueberry", ACTOR)).rejects.toMatchObject({ code: "SEASON_IN_USE", fieldErrors: { availabilityId: "planned" } });
     expect(await reloadAssignment(window.id)).toBeDefined();
+  });
+
+  it("removes a harvest planned by mistake together with its emptied days, and nothing else (#733)", async () => {
+    const summer = await season("Summer", "2027-06-01", "2027-08-31");
+    const window = await assign(summer.id, "blueberry", "2027-07-01", "2027-07-31");
+    const other = await assign(summer.id, "raspberry", "2027-07-01", "2027-07-31");
+    const day = (id: string, productId: string, seasonId: string | null, businessDate: string, values: Partial<typeof availability.$inferInsert> = {}) => ({ id, shopId: SHOP, productId, seasonId, businessDate, capacityMl: 0, updatedAt: new Date().toISOString(), ...values });
+    await database.insert(availability).values([
+      day("empty", "blueberry", window.id, "2027-07-10"),
+      day("planned", "blueberry", window.id, "2027-07-11", { capacityMl: 5000 }),
+      day("legacy", "blueberry", null, "2027-07-10"),
+      day("sibling", "raspberry", other.id, "2027-07-10"),
+    ]);
+    const usage = async () => (await getSharedSeason(database, summer.id, { includeOrderMetrics: false, includeUsage: true })).assignments.find((row) => row.id === window.id)!.usage;
+
+    expect(await usage()).toMatchObject({ hasCapacity: true });
+    await expect(deleteHarvestSeason(database, window.id, "blueberry", ACTOR)).rejects.toMatchObject({ code: "SEASON_IN_USE", fieldErrors: { availabilityId: "planned" } });
+    expect((await database.select().from(availability)).length).toBe(4);
+
+    // Following the message: set the day to 0 L, then remove the harvest.
+    await database.update(availability).set({ capacityMl: 0 }).where(eq(availability.id, "planned"));
+    expect(await usage()).toMatchObject({ hasCapacity: false });
+    await deleteHarvestSeason(database, window.id, "blueberry", ACTOR);
+    expect((await database.select().from(availability)).map((row) => row.id).sort()).toEqual(["legacy", "sibling"]);
+    const [entry] = await database.select().from(auditEntries).where(eq(auditEntries.action, "harvest_season.deleted"));
+    expect(JSON.parse(entry.detailsJson)).toMatchObject({ removedDates: ["2027-07-10", "2027-07-11"] });
   });
 });
