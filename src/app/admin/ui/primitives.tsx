@@ -51,8 +51,9 @@ export function AdminFilterBar({ children, onClear, clearLabel = "Clear filters"
   return <div className="admin-filter-bar admin-filter-bar-shared"><div className="admin-filter-fields">{children}</div>{onClear && <button className="btn btn-secondary" type="button" onClick={onClear}>{clearLabel}</button>}</div>;
 }
 
+/** Render it last on the page, outside any grid, for as long as records are listed: it then sticks to the bottom without covering them. */
 export function AdminSelectionToolbar({ count, total, children }: { count: number; total?: number; children?: ReactNode }) {
-  return <div className={`admin-selection-toolbar card${count > 0 ? " is-active" : ""}`} role="region" aria-label="Selected records actions"><strong>{count} selected{total != null ? ` of ${total}` : ""}</strong>{count > 0 && children}</div>;
+  return <div className={`admin-selection-toolbar${count > 0 ? " is-active" : ""}`} role="region" aria-label="Selected records actions"><strong role="status">{count} selected{total != null ? ` of ${total}` : ""}</strong>{count > 0 && children}</div>;
 }
 
 export function AdminConfirmDialog({ open, title, description, confirmLabel = "Confirm", cancelLabel = "Cancel", eyebrow = "Confirm action", destructive = false, blocked = false, onCancel, onConfirm, children }: { open: boolean; title: string; description?: string; confirmLabel?: string; cancelLabel?: string; eyebrow?: string; destructive?: boolean; /** The action cannot run yet: children say why, and only the cancel button shows. */ blocked?: boolean; onCancel: () => void; onConfirm: () => void | Promise<void>; children?: ReactNode }) {

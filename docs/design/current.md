@@ -95,7 +95,7 @@ Import from `src/app/admin/presentation.tsx` (it re-exports `ui/primitives.tsx`)
 | `AdminDataTable` | `ui/primitives.tsx` | Table wrapper with screen-reader caption |
 | `AdminRecordCard` | `ui/primitives.tsx` | Mobile/list record card, `selected` state |
 | `AdminFilterBar` | `ui/primitives.tsx` | Filter fields + "Clear filters" |
-| `AdminSelectionToolbar` | `ui/primitives.tsx` | "N selected of M" batch region |
+| `AdminSelectionToolbar` | `ui/primitives.tsx` | "N selected of M" batch region, announced to screen readers. Render it last on the page, outside any grid, while records are listed: it sticks to the bottom during a selection and never covers the last record or the page buttons |
 | `AdminConfirmDialog` | `ui/primitives.tsx` | The only confirmation dialog (see rules); `blocked` hides the confirm button while the children explain what must happen first |
 | `useAdminDialogFocus` | `ui/primitives.tsx` | Focus trap/Escape/restore for bespoke dialogs and drawers |
 | `AdminTimeline` | `ui/primitives.tsx` | Activity list with `fi-FI` timestamps |

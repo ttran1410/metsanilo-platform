@@ -69,6 +69,26 @@ describe("order season review (#486)", () => {
     expect(sent.at(-1)!.method).toBe("GET");
   });
 
+  it("announces the selected count in a bar after the list, and moves nothing above the list (#823)", async () => {
+    await act(async () => boxes()[0].click());
+    await saveWith("Delivery list");
+    const list = () => container.querySelector("ul")!;
+    const above = () => [...list().parentElement!.children].slice(0, [...list().parentElement!.children].indexOf(list())).map((element) => element.textContent);
+    const bar = container.querySelector("[aria-label='Selected records actions']")!;
+    const count = bar.querySelector("[role=status]")!;
+    const before = above();
+    expect(before.join()).toContain("Saved 1 order.");
+    expect(count.textContent).toBe("0 selected of 2");
+    expect(list().compareDocumentPosition(bar) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    await click("Select all on this page");
+    expect(count.isConnected).toBe(true);
+    expect(count.textContent).toBe("2 selected of 2");
+    expect(above()).toEqual(before);
+    await act(async () => [...bar.querySelectorAll("button")].at(-1)!.click());
+    expect(count.textContent).toBe("0 selected of 2");
+    expect(above()).toEqual(before);
+  });
+
   it("says an unfinished order must be finished before it can join a closed harvest, and offers no choice (#778)", async () => {
     orders.MISSING = [order("E", { status: "READY", finishFirst: true, options: [] })];
     orders.CONFLICT = [order("F", { status: "READY", finishFirst: true, reason: "OUTSIDE_HARVEST_DATES", options: [] })];
