@@ -330,6 +330,18 @@ Problems found by runs that are not fixed yet. Remove a row when its fix is veri
 
 Record each run with date, branch, and environment. Use the case IDs above.
 
+### 2026-12-27 · PR #856 (`bugfix/744-listed-after-sale-dates`), merged to `main` as `2f4c3a8` · local, throwaway database
+
+Targeted run of #744 against `next dev`, on the branch at `1ac89db` and on `main` before the fix (`fb3b152`), with copies of one database. Products, days and sale dates were set through the admin API; two days after the sale dates were then reopened in the database, so that only the sale dates could hide them. The season switch was off unless a note says otherwise.
+
+| Case | Result | Notes |
+|---|---|---|
+| Ended sale dates with later days, no case ID | PASS | Home and reserve list the product in both languages, with "Seasonal availability ended" on home; the reserve form shows it as unavailable. Before the fix it was missing from both pages. Switch on: also listed |
+| Future sale dates with earlier days, no case ID | PASS | Listed with "Season starts 26/01"; missing before the fix |
+| Sale dates that end between planned days, no case ID | PASS | The English reserve form offers only the days inside the sale dates |
+| SF-07 | PASS | Link to the ended product, both languages: sold-out notice. Before the fix, the English page showed the invalid-selection notice |
+| OI-05 | PASS (partial) | An open day after the sale dates gives `DATE_CLOSED`, before and after the fix; a day inside them is accepted. A day with `acceptsOrders=false` not ordered |
+
 ### 2026-12-27 · `main` at `796dde1` · local, throwaway database
 
 Run while writing the [test guide](../testing/README.md): nine flows, limits and the role matrix through the API, screens and one delivery order in the browser. Coverage per flow is in [What was checked](../testing/e2e-flows.md#what-was-checked).
