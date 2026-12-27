@@ -16,6 +16,7 @@ import {
   selectSaleRow,
   type EffectiveAssignmentStatus,
   type PlanDateBlock,
+  rowMask,
 } from "./availability-resolver";
 import { AVAILABILITY_PLAN_LIMITS } from "./availability-plan-limits";
 import { getDaysInMonth, getStartOfMonth, getStartOfWeek } from "./availability-calendar";
@@ -403,6 +404,7 @@ export async function getAvailabilityWorkspace(
       return {
         availability: item,
         product: productById.get(item.productId)!,
+        mask: rowMask(item, seasonRows),
         remainingMl,
         utilization: item.capacityMl > 0 ? Math.round((item.reservedMl / item.capacityMl) * 100) : 0,
         nearCapacity: remainingMl <= item.capacityMl * 0.2 || (largestPackageMl > 0 && remainingMl < largestPackageMl),

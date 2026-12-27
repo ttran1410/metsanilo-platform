@@ -6,7 +6,7 @@ import type { AvailabilityWorkspace } from "@/domain/availability";
 
 type AvailabilityRow = AvailabilityWorkspace["rows"][number];
 
-export function AvailabilityWorkflowDialogs({ inspectingDate, freezingRow, capacityMl, reservedMl, soldOut, soldOutReason, productName, ordersData, canManage, canSoldOut, cutoffOverride, onCloseInspector, onEditCapacity, onFreeze, onCutoffOverride, onQuickAdjust, quickAdjustDisabled, onCloseFreeze, onConfirmFreeze }: {
+export function AvailabilityWorkflowDialogs({ inspectingDate, freezingRow, capacityMl, reservedMl, soldOut, soldOutReason, productName, notice, ordersData, canManage, canSoldOut, cutoffOverride, onCloseInspector, onEditCapacity, onFreeze, onCutoffOverride, onQuickAdjust, quickAdjustDisabled, onCloseFreeze, onConfirmFreeze }: {
   inspectingDate: string | null;
   freezingRow: AvailabilityRow | null;
   capacityMl: number;
@@ -14,6 +14,7 @@ export function AvailabilityWorkflowDialogs({ inspectingDate, freezingRow, capac
   soldOut: boolean;
   soldOutReason?: string | null;
   productName: string;
+  notice?: string | null;
   ordersData?: DateOrdersEntry;
   canManage: boolean;
   canSoldOut: boolean;
@@ -28,7 +29,7 @@ export function AvailabilityWorkflowDialogs({ inspectingDate, freezingRow, capac
   onConfirmFreeze: (reason: string) => void;
 }) {
   return <>
-    {inspectingDate && <DateInspectorDrawer date={inspectingDate} capacityMl={capacityMl} reservedMl={reservedMl} soldOut={soldOut} soldOutReason={soldOutReason} productName={productName} ordersData={ordersData} canManage={canManage} canSoldOut={canSoldOut} onClose={onCloseInspector} onEditCapacity={onEditCapacity} onFreeze={onFreeze} cutoffOverride={cutoffOverride} onCutoffOverride={onCutoffOverride} onQuickAdjust={onQuickAdjust} quickAdjustDisabled={quickAdjustDisabled} />}
-    {freezingRow && <FreezeModal date={freezingRow.availability.businessDate} productName={freezingRow.product.nameFi} mode={freezingRow.soldOut ? "reopen" : "freeze"} initialReason={freezingRow.availability.manualSoldOutReason ?? undefined} onClose={onCloseFreeze} onConfirm={onConfirmFreeze} />}
+    {inspectingDate && <DateInspectorDrawer date={inspectingDate} capacityMl={capacityMl} reservedMl={reservedMl} soldOut={soldOut} soldOutReason={soldOutReason} productName={productName} notice={notice} ordersData={ordersData} canManage={canManage} canSoldOut={canSoldOut} onClose={onCloseInspector} onEditCapacity={onEditCapacity} onFreeze={onFreeze} cutoffOverride={cutoffOverride} onCutoffOverride={onCutoffOverride} onQuickAdjust={onQuickAdjust} quickAdjustDisabled={quickAdjustDisabled} />}
+    {freezingRow && <FreezeModal date={freezingRow.availability.businessDate} productName={freezingRow.product.nameFi} masked={freezingRow.mask !== null} mode={freezingRow.soldOut ? "reopen" : "freeze"} initialReason={freezingRow.availability.manualSoldOutReason ?? undefined} onClose={onCloseFreeze} onConfirm={onConfirmFreeze} />}
   </>;
 }

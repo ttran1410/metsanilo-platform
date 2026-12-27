@@ -39,6 +39,7 @@ export function DateInspectorDrawer({
   soldOut,
   soldOutReason,
   productName,
+  notice,
   ordersData,
   canManage,
   canSoldOut,
@@ -56,6 +57,7 @@ export function DateInspectorDrawer({
   soldOut: boolean;
   soldOutReason?: string | null;
   productName: string;
+  notice?: string | null;
   ordersData?: DateOrdersEntry;
   canManage: boolean;
   canSoldOut: boolean;
@@ -98,7 +100,8 @@ export function DateInspectorDrawer({
         </div>
 
         <div className="p-5 flex flex-col gap-5 flex-1">
-          {canManage && !onEditCapacity && <AdminNotice>Select one product in the planner before changing capacity or freezing intake.</AdminNotice>}
+          {notice && <AdminNotice>{notice}</AdminNotice>}
+          {canManage && !onEditCapacity && !notice && <AdminNotice>Select one product in the planner before changing capacity or freezing intake.</AdminNotice>}
           {/* CAPACITY SUMMARY CARD */}
           <section className="card p-4 flex flex-col gap-3 bg-surface-muted/50 border border-line">
             <div className="flex items-center justify-between border-b border-line pb-2">

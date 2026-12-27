@@ -112,6 +112,19 @@ export function selectSaleRow<Row extends { seasonId: string | null }>(
   return legacyRows.length === 1 ? legacyRows[0] : undefined;
 }
 
+/**
+ * Why customers never buy from this daily row, whatever its litres: a harvest covers the date and has (or needs) its
+ * own row, several harvests cover it, or the row's harvest does not. Null for the one row staff act on for the day
+ * (#722), matched as checkout matches it; a pause or closed season does not change which row that is.
+ */
+export type RowMask = "HARVEST_COVERS" | "AMBIGUOUS" | "OUTSIDE_HARVEST";
+export function rowMask(row: { seasonId: string | null; productId: string; businessDate: string }, assignments: SeasonWindow[]): RowMask | null {
+  const matches = matchAssignmentsForDate(assignments, row);
+  if (matches.length > 1) return "AMBIGUOUS";
+  if (matches.length === 1) return row.seasonId === matches[0].id ? null : "HARVEST_COVERS";
+  return row.seasonId === null ? null : "OUTSIDE_HARVEST";
+}
+
 export type PlanningBlock = "MISSING_PARENT" | "ARCHIVED" | "COMPLETED" | "OUTSIDE_WINDOW";
 
 /**

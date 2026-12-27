@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { filterInspectorOrdersForProduct, resolveInspectedAvailabilityRow } from "@/app/admin/availability/inspector-selection";
+import { dayActionBlock, dayActionRow, filterInspectorOrdersForProduct, resolveInspectedAvailabilityRow } from "@/app/admin/availability/inspector-selection";
 import type { DateOrdersEntry } from "@/app/admin/availability/dialogs/date-inspector-drawer";
 
 const rows = [
-  { availability: { id: "blueberries", businessDate: "2099-08-13", capacityMl: 10000, reservedMl: 0 } },
-  { availability: { id: "raspberries", businessDate: "2099-08-13", capacityMl: 5000, reservedMl: 1000 } },
+  { availability: { id: "blueberries", businessDate: "2099-08-13", capacityMl: 10000, reservedMl: 0 }, mask: null },
+  { availability: { id: "raspberries", businessDate: "2099-08-13", capacityMl: 5000, reservedMl: 1000 }, mask: null },
 ];
 
 const dateOrders: DateOrdersEntry = {
@@ -33,6 +33,22 @@ describe("availability inspector selection", () => {
       businessDate: "2099-08-13",
       availabilityId: "missing",
     })).toBeNull();
+  });
+
+  it("never offers a masked row for the day, and says why", () => {
+    const row = (id: string, mask: "HARVEST_COVERS" | "AMBIGUOUS" | "OUTSIDE_HARVEST" | null) => ({ availability: { id, businessDate: "2099-08-13" }, mask });
+    const old = row("old", "HARVEST_COVERS");
+    const harvest = row("harvest", null);
+    for (const day of [[old, harvest], [harvest, old]]) {
+      expect(dayActionRow(day)).toBe(harvest);
+      expect(resolveInspectedAvailabilityRow(day, { businessDate: "2099-08-13" })).toBe(harvest);
+      expect(dayActionBlock(day)).toBeNull();
+    }
+    expect(resolveInspectedAvailabilityRow([old], { businessDate: "2099-08-13" })).toBeNull();
+    expect(dayActionBlock([old])).toContain("no capacity on this date yet");
+    expect(dayActionBlock([row("a", "AMBIGUOUS"), row("b", "AMBIGUOUS")])).toContain("More than one harvest");
+    expect(dayActionBlock([row("a", "OUTSIDE_HARVEST")])).toContain("No harvest covers");
+    expect(dayActionBlock([])).toBeNull();
   });
 
   it("filters date-level orders and recomputes totals for the selected product", () => {
