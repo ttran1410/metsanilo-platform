@@ -9,7 +9,7 @@ import { auditEntries, availability, harvestSeasons, orders, packages, products,
 import { submitOrder } from "@/domain/orders";
 import { createExternalOrder } from "@/domain/operations";
 import { archiveHarvestSeason, createHarvestSeason, updateHarvestSeason } from "@/domain/seasons";
-import { updateSharedSeason } from "@/domain/shared-seasons";
+import { setSharedSeasonStatus, updateSharedSeason } from "@/domain/shared-seasons";
 import { resetEnvForTests } from "@/lib/env";
 
 // Which harvest sets a product's sale dates before the cutover, and what a harvest save may refuse (#777, #775, #724, #725, #737).
@@ -82,6 +82,19 @@ describe("the harvest that sets the sale dates (#777)", () => {
 
     await save("september", { status: "ACTIVE" });
 
+    expect(await saleDates()).toEqual(JULY);
+    expect(await rows()).toEqual(before);
+  });
+
+  it("keeps the current harvest selling when next season starts together with its products (#821)", async () => {
+    await database.insert(seasons).values({ id: "autumn", shopId: SHOP, nameFi: "Syksy", nameEn: "Autumn", startDate: "2027-09-01", endDate: "2027-10-31", createdAt: now, updatedAt: now });
+    await database.insert(harvestSeasons).values([july(), { ...september(), sharedSeasonId: "autumn" }]);
+    await database.insert(availability).values(day("open", "july", "2027-07-31"));
+    const before = await rows();
+
+    await setSharedSeasonStatus(database, "autumn", { status: "ACTIVE", expectedVersion: 1, harvests: [{ assignmentId: "september", expectedVersion: 1 }] }, ACTOR);
+
+    expect((await database.query.harvestSeasons.findFirst({ where: eq(harvestSeasons.id, "september") }))!.status).toBe("ACTIVE");
     expect(await saleDates()).toEqual(JULY);
     expect(await rows()).toEqual(before);
   });

@@ -101,8 +101,8 @@ describe("season detail (#484)", () => {
     await openDetail([berry("blue", { effectiveStatus: "PAUSED" }), berry("rasp", { status: "PAUSED", effectiveStatus: "PAUSED" })], { season: { status: "PAUSED" } });
 
     await click("Resume season");
-    expect(dialog().textContent).toContain("blue: becomes active");
-    expect(dialog().textContent).toContain("rasp: stays paused");
+    expect(dialog().textContent).toContain("Already active: blue.");
+    expect(dialog().querySelector<HTMLInputElement>("input[type=checkbox]")!.checked).toBe(false);
     await click("Resume season", dialog());
     expect(writes()).toEqual([{ path: "/api/admin/seasons/s1", method: "PATCH", body: { action: "status", status: "ACTIVE", expectedVersion: 4 } }]);
   });
@@ -406,6 +406,47 @@ describe("what a product still needs (#820)", () => {
     await click("Activate season", dialog());
     expect(text()).toContain("Season activated.");
     expect(text()).toContain("Database busy");
+  });
+});
+
+describe("starting a season with its products (#821)", () => {
+  const boxes = () => [...dialog().querySelectorAll<HTMLInputElement>("input[type=checkbox]")].map((box) => [box.closest("label")!.querySelector("strong")!.textContent, box.checked]);
+  const tick = (name: string) => act(async () => [...dialog().querySelectorAll("label")].find((label) => label.textContent!.includes(name))!.querySelector("input")!.click());
+  const upcoming = (id: string, missing: SeasonAssignment["sale"]["missing"] = []) => berry(id, { status: "UPCOMING", effectiveStatus: "UPCOMING", sale: { state: "SEASON_NOT_STARTED", missing: ["SEASON_NOT_STARTED", "HARVEST_NOT_STARTED", ...missing] } });
+  const mix = [
+    berry("on"), upcoming("blue"), upcoming("rasp", ["NO_CAPACITY"]), berry("cloud", { status: "PAUSED", effectiveStatus: "PAUSED", pauseReason: "Frost", version: 7, sale: { state: "HARVEST_PAUSED", missing: ["HARVEST_PAUSED"] } }),
+    berry("done", { status: "COMPLETED", sale: { state: "COMPLETED", missing: [] } }), berry("old", { status: "UPCOMING", archivedAt: "2027-01-01", sale: { state: "ARCHIVED", missing: [] } }),
+  ];
+
+  it("ticks upcoming products, never paused ones, and sends the chosen ones with their versions", async () => {
+    await openDetail(mix, { season: { status: "UPCOMING" } });
+    await click("Activate season");
+    expect(boxes()).toEqual([["blue", true], ["rasp", true], ["cloud", false]]);
+    expect(dialog().textContent).toContain("Paused: Frost");
+    expect(dialog().textContent).toContain("rasp: no capacity planned");
+    await tick("rasp");
+    expect(dialog().textContent).not.toContain("Customers cannot order these yet");
+    await tick("cloud");
+    await submitDialog();
+    expect(writes()).toEqual([{ path: "/api/admin/seasons/s1", method: "PATCH", body: { action: "status", status: "ACTIVE", expectedVersion: 4, harvests: [{ assignmentId: "a-blue", expectedVersion: 2 }, { assignmentId: "a-cloud", expectedVersion: 7 }] } }]);
+  });
+
+  it("ticks nothing when resuming, so no product changes unless staff choose it", async () => {
+    await openDetail(mix, { season: { status: "PAUSED" } });
+    await click("Resume season");
+    expect(boxes()).toEqual([["blue", false], ["rasp", false], ["cloud", false]]);
+    await submitDialog();
+    expect(writes()[0].body).toEqual({ action: "status", status: "ACTIVE", expectedVersion: 4 });
+  });
+
+  it("names the product a refusal is about and offers the latest version", async () => {
+    await openDetail(mix, { season: { status: "UPCOMING" }, write: () => ({ status: 409, body: { code: "STALE_VERSION", message: "Harvest season changed", detail: { productId: "blue" } } }) });
+    await click("Activate season");
+    await submitDialog();
+    expect(dialog().textContent).toContain("blue: Someone else changed this");
+    await click("Load latest version", dialog());
+    expect(dialog()).toBeNull();
+    expect(sent.filter((request) => request.method === "GET")).toHaveLength(2);
   });
 });
 
