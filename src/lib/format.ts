@@ -19,6 +19,15 @@ export function formatStorefrontDate(value: string | Date, locale: Locale, optio
   return new Intl.DateTimeFormat(intlLocale(locale), options ?? { day: "numeric", month: "short", year: "numeric" }).format(date);
 }
 
+export function formatDateRange(range: { startDate: string; endDate: string }, locale: Locale) {
+  return `${formatStorefrontDate(range.startDate, locale)} – ${formatStorefrontDate(range.endDate, locale)}`;
+}
+
+/** How staff read a product or season: English first, Finnish in brackets, once when they are the same (#829). */
+export function bilingualName({ nameFi, nameEn }: { nameFi: string; nameEn: string }) {
+  return nameFi === nameEn ? nameEn : `${nameEn} (${nameFi})`;
+}
+
 export function formatDateTime(value: string | Date, options?: Intl.DateTimeFormatOptions) {
   const date = typeof value === "string" ? new Date(value) : value;
   return new Intl.DateTimeFormat(undefined, options ?? { dateStyle: "short", timeStyle: "short" }).format(date);

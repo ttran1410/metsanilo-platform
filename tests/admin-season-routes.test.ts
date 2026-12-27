@@ -5,11 +5,12 @@ import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 import { migrate } from "drizzle-orm/libsql/migrator";
 import { eq, inArray, like } from "drizzle-orm";
 import { createDatabaseConnection, resetDatabaseForTests, type Database } from "@/db/client";
-import { auditEntries, availability, orders, packages, products, seasons, shops, userPermissions, users } from "@/db/schema";
+import { auditEntries, availability, harvestSeasons, orders, packages, products, seasons, shops, userPermissions, users } from "@/db/schema";
 import { resetEnvForTests } from "@/lib/env";
 import { GET as listSeasons, POST as createSeason } from "@/app/api/admin/seasons/route";
 import { DELETE as deleteSeason, GET as getSeason, PATCH as commandSeason } from "@/app/api/admin/seasons/[id]/route";
 import { GET as listMembers, POST as assignMember } from "@/app/api/admin/seasons/[id]/products/route";
+import { GET as listProductOptions } from "@/app/api/admin/seasons/[id]/product-options/route";
 import { DELETE as deleteMember, PATCH as commandMember } from "@/app/api/admin/seasons/[id]/products/[productId]/route";
 import { GET as listProductSeasons, POST as createProductSeason } from "@/app/api/admin/products/[id]/seasons/route";
 import { DELETE as deleteProductSeason, GET as getProductSeason, PATCH as updateProductSeason } from "@/app/api/admin/products/[id]/seasons/[seasonId]/route";
@@ -89,6 +90,34 @@ afterAll(() => {
   rmSync(directory, { recursive: true, force: true });
 });
 
+describe("products a season can still take (#826)", () => {
+  const optionsOf = async (seasonId: string, cookie = adminCookie) => json(await listProductOptions(call(cookie, `${base}/${seasonId}/product-options`), params({ id: seasonId })));
+  const newSeason = async (nameFi: string, nameEn: string, startDate: string, endDate: string) => (await json(await createSeason(call(adminCookie, base, "POST", { nameFi, nameEn, startDate, endDate })))).body.data;
+
+  it("lists active products outside the season with the harvests that hold its days, named as the refusal names them", async () => {
+    const summer = await newSeason("Kesä 2027", "Summer 2027", "2027-06-01", "2027-08-31");
+    const autumn = await newSeason("Syksy 2027", "Autumn 2027", "2027-08-31", "2027-10-31");
+    const later = await newSeason("Talvi 2027", "Winter 2027", "2027-11-01", "2027-12-31");
+    await assign(summer.id, "blueberry", "2027-08-01", "2027-08-31");
+    await assign(later.id, "blueberry", "2027-11-01", "2027-11-30");
+    await assign(autumn.id, "raspberry", "2027-09-01", "2027-09-30");
+    await database.insert(products).values({ id: "retired", shopId: SHOP, code: "retired", slug: "retired", nameFi: "retired", nameEn: "retired", active: false, availableFrom: "2027-06-01", availableThrough: "2027-09-30" });
+
+    const label = "Summer 2027 (Kesä 2027), 1 Aug 2027 – 31 Aug 2027";
+    expect(await optionsOf(autumn.id)).toMatchObject({ status: 200, body: { data: [{ id: "blueberry", nameFi: "blueberry", nameEn: "blueberry", harvests: [{ startDate: "2027-08-01", endDate: "2027-08-31", label }] }] } });
+    expect(await assign(autumn.id, "blueberry", "2027-08-31", "2027-09-05")).toMatchObject({ status: 409, body: { code: "SEASON_WINDOW_CONFLICT", fieldErrors: { startDate: `Overlaps ${label}` } } });
+    // An archived harvest keeps its days (R4).
+    await database.update(harvestSeasons).set({ archivedAt: "2027-12-01" }).where(eq(harvestSeasons.sharedSeasonId, summer.id));
+    expect((await optionsOf(autumn.id)).body.data[0].harvests[0].label).toBe(`${label}, archived`);
+  });
+
+  it("is only for staff who may add products, in their own shop", async () => {
+    const summer = (await createSummer()).body.data;
+    expect(await optionsOf(summer.id, viewerCookie)).toMatchObject({ status: 403, body: { code: "FORBIDDEN" } });
+    expect(await optionsOf("foreign-season")).toMatchObject({ status: 404, body: { code: "NOT_FOUND" } });
+  });
+});
+
 describe("season route authorization", () => {
   it("refuses every season route without a session", async () => {
     const id = params({ id: "season-1" });
@@ -100,6 +129,7 @@ describe("season route authorization", () => {
       commandSeason(call("", `${base}/season-1`, "PATCH", {}), id),
       deleteSeason(call("", `${base}/season-1?expectedVersion=1`, "DELETE"), id),
       listMembers(call("", `${base}/season-1/products`), id),
+      listProductOptions(call("", `${base}/season-1/product-options`), id),
       assignMember(call("", `${base}/season-1/products`, "POST", {}), id),
       commandMember(call("", `${base}/season-1/products/blueberry`, "PATCH", {}), member),
       deleteMember(call("", `${base}/season-1/products/blueberry?expectedVersion=1`, "DELETE"), member),

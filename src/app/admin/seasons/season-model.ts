@@ -1,7 +1,9 @@
 import type { HarvestSale, SaleGap } from "@/domain/harvest-sale-state";
 import { addCalendarDays, isSupportedCalendarDate } from "@/lib/calendar-date";
-import { formatLitres, formatStorefrontDate } from "@/lib/format";
+import { bilingualName, formatDateRange, formatLitres } from "@/lib/format";
 import { adminRequest, AdminRequestError } from "../shared/admin-response";
+
+export { bilingualName };
 
 export type SeasonStatus = "UPCOMING" | "ACTIVE" | "PAUSED" | "COMPLETED";
 
@@ -84,10 +86,8 @@ export const SALE_GAP_REASONS: Record<SaleGap, string> = {
 /** What to add to a success message while a product still cannot be ordered; empty when it can, or is over. */
 export const stillMissing = (name: string, { missing }: HarvestSale) => missing.length ? ` ${name} is not on sale yet: ${missing.map((gap) => SALE_GAP_REASONS[gap]).join(", ")}.` : "";
 
-/** How admin pages write a product or season: English first, Finnish in brackets, once when they are the same (#829). */
-export const bilingualName = ({ nameFi, nameEn }: { nameFi: string; nameEn: string }) => nameFi === nameEn ? nameEn : `${nameEn} (${nameFi})`;
 export const productName = (assignment: SeasonAssignment) => assignment.product ? bilingualName(assignment.product) : "Unknown product";
-export const formatRange = (range: { startDate: string; endDate: string }) => `${formatStorefrontDate(range.startDate, "en")} – ${formatStorefrontDate(range.endDate, "en")}`;
+export const formatRange = (range: { startDate: string; endDate: string }) => formatDateRange(range, "en");
 
 /** Seasons can share a name, so a filter choice also shows the dates. */
 export const seasonOptionLabel = (season: SeasonOption) => `${bilingualName(season)} · ${formatRange(season)}`;

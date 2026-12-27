@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { and, asc, count, desc, eq, gt, inArray, isNotNull, isNull, lt, ne, notInArray, or, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, gt, gte, inArray, isNotNull, isNull, lt, lte, ne, notInArray, or, sql } from "drizzle-orm";
 import type { Database } from "@/db/client";
 import { auditEntries, availability, harvestSeasons, orders, products, seasons } from "@/db/schema";
 import { env } from "@/lib/env";
@@ -8,7 +8,7 @@ import { DomainError } from "./errors";
 import { loadHarvestSales } from "./harvest-sale-state";
 import { CLOSED_ORDER_STATUSES } from "./order-transitions";
 import { loadHarvestCapacity, loadHarvestOrders } from "./season-reporting";
-import { addDaysToDateStr, assertValidWindow, changedFields, changeHarvestSeason, createHarvestSeason, dayHoldsLitres, findUnfinishedOrder, insertHarvestSeason, newPauseReason, type SeasonStatus, type SeasonTransaction } from "./seasons";
+import { addDaysToDateStr, assertValidWindow, changedFields, changeHarvestSeason, createHarvestSeason, dayHoldsLitres, findUnfinishedOrder, harvestLabel, insertHarvestSeason, newPauseReason, type SeasonStatus, type SeasonTransaction } from "./seasons";
 
 export type SharedSeasonInput = {
   nameFi: string;
@@ -248,6 +248,31 @@ export async function assignProductToSeason(
     targetVolumeMl: input.targetVolumeMl,
     notes: input.notes,
   }, actor);
+}
+
+/**
+ * The active products a season does not have yet. Each comes with the harvests that already hold days inside the season's
+ * dates, archived ones too, because a new harvest may not share a day with any of them (R4, #826).
+ */
+export async function listSeasonProductOptions(database: Database, seasonId: string) {
+  const { SHOP_ID } = env();
+  const season = await database.query.seasons.findFirst({ where: and(eq(seasons.id, seasonId), eq(seasons.shopId, SHOP_ID)) });
+  if (!season) throw new DomainError("NOT_FOUND", "Season not found", 404);
+  const [productRows, harvestRows] = await Promise.all([
+    database.select({ id: products.id, nameFi: products.nameFi, nameEn: products.nameEn }).from(products)
+      .where(and(eq(products.shopId, SHOP_ID), eq(products.active, true))).orderBy(asc(products.sortOrder), asc(products.nameFi)),
+    database.select({ harvest: harvestSeasons, season: seasons }).from(harvestSeasons)
+      .leftJoin(seasons, and(eq(seasons.id, harvestSeasons.sharedSeasonId), eq(seasons.shopId, harvestSeasons.shopId)))
+      .where(and(eq(harvestSeasons.shopId, SHOP_ID), lte(harvestSeasons.startDate, season.endDate), gte(harvestSeasons.endDate, season.startDate)))
+      .orderBy(asc(harvestSeasons.startDate), asc(harvestSeasons.id)),
+  ]);
+  // A member's harvest lies inside the season, so the date filter keeps it.
+  const members = new Set(harvestRows.filter(({ harvest }) => harvest.sharedSeasonId === seasonId).map(({ harvest }) => harvest.productId));
+  return productRows.filter((product) => !members.has(product.id)).map((product) => ({
+    ...product,
+    harvests: harvestRows.filter(({ harvest }) => harvest.productId === product.id)
+      .map(({ harvest, season: parent }) => ({ startDate: harvest.startDate, endDate: harvest.endDate, label: harvestLabel(harvest, parent) })),
+  }));
 }
 
 type HarvestAssignmentRow = typeof harvestSeasons.$inferSelect;

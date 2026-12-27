@@ -62,6 +62,6 @@ function AddToSeasonForm({ productId, options, enforced, onAdded, onClose }: { p
 
   return <FormDialog title={TITLE} description={enforced ? "Harvest dates decide when this product sells." : SALE_DATES_WARNING} onClose={onClose} submitLabel={TITLE} form={form}>
     <Field label="Season" name="season">{(props) => <select {...props} value={season.id} onChange={(event) => chooseSeason(event.target.value)}>{options.map((option) => <option key={option.id} value={option.id}>{bilingualName(option)}, {formatRange(option)}</option>)}</select>}</Field>
-    <AssignmentFields values={values} onChange={setValues} errors={form.failure?.fields} seasonRange={formatRange(season)} />
+    <AssignmentFields isNew values={values} onChange={setValues} errors={form.failure?.fields} seasonRange={formatRange(season)} />
   </FormDialog>;
 }

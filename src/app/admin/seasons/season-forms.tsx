@@ -16,10 +16,11 @@ export function toFormFailure(error: unknown): FormFailure {
   return { message: error.correlationId && error.status >= 500 ? `${message} (Reference: ${error.correlationId})` : message, stale, fields: error.fieldErrors ?? {} };
 }
 
-export function SeasonDialog({ title, description, onClose, children }: { title: string; description?: string; onClose: () => void; children: ReactNode }) {
+/** `list`: wider, and the `admin-dialog-scroll` part scrolls while the title and buttons stay in view. */
+export function SeasonDialog({ title, description, list = false, onClose, children }: { title: string; list?: boolean; description?: string; onClose: () => void; children: ReactNode }) {
   const ref = useAdminDialogFocus<HTMLElement>(true, onClose);
   const titleId = useId();
-  return <div className="admin-dialog-backdrop"><section ref={ref} className="admin-dialog card" role="dialog" aria-modal="true" aria-labelledby={titleId}>
+  return <div className="admin-dialog-backdrop"><section ref={ref} className={`admin-dialog card${list ? " admin-dialog-list" : ""}`} role="dialog" aria-modal="true" aria-labelledby={titleId}>
     <h2 id={titleId}>{title}</h2>
     {description && <p>{description}</p>}
     {children}
@@ -73,9 +74,9 @@ export function Field({ label, name, error, hint, children }: { label: string; n
   </div>;
 }
 
-function StatusField({ value, onChange, hint }: { value: SeasonStatus; onChange: (status: SeasonStatus) => void; hint?: string }) {
-  return <Field label="Status" name="status" hint={hint}>{(props) => <select {...props} value={value} onChange={(event) => onChange(event.target.value as SeasonStatus)}>
-    {(["UPCOMING", "ACTIVE", "PAUSED", "COMPLETED"] as const).map((status) => <option key={status} value={status}>{SEASON_STATUS_LABELS[status]}</option>)}
+function StatusField({ value, onChange, isNew }: { value: SeasonStatus; onChange: (status: SeasonStatus) => void; isNew: boolean }) {
+  return <Field label="Status" name="status">{(props) => <select {...props} value={value} onChange={(event) => onChange(event.target.value as SeasonStatus)}>
+    {(isNew ? ["UPCOMING", "ACTIVE"] as const : ["UPCOMING", "ACTIVE", "PAUSED", "COMPLETED"] as const).map((status) => <option key={status} value={status}>{SEASON_STATUS_LABELS[status]}</option>)}
   </select>}</Field>;
 }
 
@@ -147,8 +148,11 @@ export function toAssignmentPayload(values: AssignmentValues) {
   };
 }
 
+type AssignmentFieldsProps = { values: AssignmentValues; onChange: (values: AssignmentValues) => void; errors?: Record<string, string>; /** A new harvest starts as upcoming or active (#826). */ isNew?: boolean };
+
 /** One product's harvest dates, status, target and notes in a season. */
-export function AssignmentFields({ values, onChange, errors = {}, seasonRange }: { values: AssignmentValues; onChange: (values: AssignmentValues) => void; errors?: Record<string, string>; seasonRange?: string }) {
+export function AssignmentFields({ seasonRange, ...options }: AssignmentFieldsProps & { seasonRange?: string }) {
+  const { values, onChange, errors = {} } = options;
   const set = (key: keyof AssignmentValues) => (event: { target: { value: string } }) => onChange({ ...values, [key]: event.target.value });
   return <div className="grid gap-4">
     <div className="grid gap-4 sm:grid-cols-2">
@@ -156,12 +160,19 @@ export function AssignmentFields({ values, onChange, errors = {}, seasonRange }:
       <Field label="Last harvest day" name="endDate" error={errors.endDate}>{(props) => <input {...props} type="date" required value={values.endDate} onChange={set("endDate")} />}</Field>
     </div>
     {seasonRange && <p className="muted text-sm">The season runs {seasonRange}. To use other dates, extend the season first.</p>}
+    <HarvestOptionFields {...options} />
+  </div>;
+}
+
+export function HarvestOptionFields({ values, onChange, errors = {}, isNew = false }: AssignmentFieldsProps) {
+  const set = (key: keyof AssignmentValues) => (event: { target: { value: string } }) => onChange({ ...values, [key]: event.target.value });
+  return <>
     <div className="grid gap-4 sm:grid-cols-2">
-      <StatusField value={values.status} onChange={(status) => onChange({ ...values, status })} />
+      <StatusField isNew={isNew} value={values.status} onChange={(status) => onChange({ ...values, status })} />
       <Field label="Target (litres)" name="targetVolumeMl" error={errors.targetVolumeMl} hint="Optional. Does not limit capacity.">{(props) => <input {...props} type="number" min="0.001" step="any" value={values.targetLitres} onChange={set("targetLitres")} />}</Field>
     </div>
     <Field label="Staff notes" name="notes" error={errors.notes}>{(props) => <textarea {...props} rows={2} maxLength={2000} value={values.notes} onChange={set("notes")} />}</Field>
-  </div>;
+  </>;
 }
 
 export function AssignmentFormDialog({ initial, seasonRange, onSave, ...dialog }: FormDialogProps & { initial: AssignmentValues; seasonRange?: string; onSave: (payload: ReturnType<typeof toAssignmentPayload> & { reason?: string }) => Promise<void> }) {

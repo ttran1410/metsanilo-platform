@@ -147,7 +147,7 @@ describe("harvest windows inside shared seasons", () => {
     const raspberry = { assignmentId: rasp.id, productId: "raspberry" };
     const auditCount = (await database.select().from(auditEntries)).length;
 
-    await expect(move({})).rejects.toMatchObject({ code: "SEASON_WINDOW_CONFLICT", detail: raspberry, fieldErrors: { [`harvests.${rasp.id}.startDate`]: "Overlaps 2027-09-15 to 2027-10-31" } });
+    await expect(move({})).rejects.toMatchObject({ code: "SEASON_WINDOW_CONFLICT", detail: raspberry, fieldErrors: { [`harvests.${rasp.id}.startDate`]: "Overlaps Autumn, 15 Sept 2027 – 31 Oct 2027" } });
     await expect(move({ endDate: "2027-09-14", expectedVersion: 9 })).rejects.toMatchObject({ code: "STALE_VERSION", detail: raspberry });
     // Sending the old dates back must not slip past the season's new ones.
     await expect(move({ startDate: "2027-06-01", endDate: "2027-08-31" })).rejects.toMatchObject({ code: "SEASON_WINDOW_CONFLICT", detail: { productIds: ["raspberry"] } });

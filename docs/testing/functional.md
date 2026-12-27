@@ -102,7 +102,7 @@ What each standard user can open:
 
 ## 5. Seasons and harvests
 
-**UI** `/admin/seasons`, `/admin/seasons/{id}`, product → Publishing → Harvests, `/admin/seasons/reconciliation` · **API** `/seasons`, `/seasons/{id}`, `/seasons/{id}/products`, `/products/{id}/seasons`, `/seasons/reconciliation/*` · **Permissions** `catalog.product.read`, `catalog.product.write`, `orders.season_link` · **Rules** [seasons](../product/availability.md#seasons-and-product-windows-srcdomainseasonsts-srcdomainproductsts), [ADR-0021](../decisions/0021-shared-season-ordering-policy.md) · **Tests** `shared-seasons`, `harvest-sale-state`, `season-sale-dates`, `admin-season-routes`, `season-reconciliation`
+**UI** `/admin/seasons`, `/admin/seasons/{id}`, product → Publishing → Harvests, `/admin/seasons/reconciliation` · **API** `/seasons`, `/seasons/{id}`, `/seasons/{id}/products`, `/seasons/{id}/product-options`, `/products/{id}/seasons`, `/seasons/reconciliation/*` · **Permissions** `catalog.product.read`, `catalog.product.write`, `orders.season_link` · **Rules** [seasons](../product/availability.md#seasons-and-product-windows-srcdomainseasonsts-srcdomainproductsts), [ADR-0021](../decisions/0021-shared-season-ordering-policy.md) · **Tests** `shared-seasons`, `harvest-sale-state`, `season-sale-dates`, `admin-season-routes`, `season-reconciliation`
 
 Run every case with `SHARED_SEASONS_ENFORCED` off and on. Restart the app to change it.
 
@@ -112,6 +112,7 @@ Run every case with `SHARED_SEASONS_ENFORCED` off and on. Restart the app to cha
 | Harvest inside its season | One day too early or late | `409 SEASON_OUTSIDE_PARENT` | SE-02 |
 | One harvest per product and season | Add the product twice | `409 SEASON_ASSIGNMENT_EXISTS` | SE-03 |
 | Harvests of one product in different seasons never share a day | Next one starts the same day, or the day after | `409 SEASON_WINDOW_CONFLICT`; saved | SE-04 |
+| Add several products | 1, 3 and 20 ticked; one overlaps another season at the start, at the end and on one day; one conflict made by someone else meanwhile | The overlap shows before saving, with the other season's name and dates, and goes when the dates no longer share a day; the refused product stays with one reason, the others are added | SE-15 |
 | Default status | Add without a status | `UPCOMING` | SE-05 |
 | Pause | Harvest, season, both | New orders refused; open orders continue | SE-06 |
 | Pause reason | None, 1, 2, 500 and 501 characters | `422 VALIDATION_ERROR` on `reason` below 2 or above 500; otherwise saved and shown until resumed | SE-06 |
