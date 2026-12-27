@@ -69,7 +69,7 @@ export function HarvestCloseDialogs({ action, harvest, archiveTitle, remove, enf
   const archiveBlocked = Boolean(harvest?.usage?.hasUnfinishedOrders);
   const warning = (children: ReactNode) => <div className="mt-4"><AdminNotice tone="warning">{children}</AdminNotice></div>;
   return <>
-    <AdminConfirmDialog open={action === "archive"} eyebrow="Harvest" title={archiveTitle} description={`Archiving keeps its dates, orders and capacity for history. It cannot be edited again.${enforced ? " It takes no new orders." : ""}`} confirmLabel="Archive harvest" destructive blocked={archiveBlocked} onCancel={onCancel} onConfirm={() => onConfirm("archive")}>
+    <AdminConfirmDialog open={action === "archive"} eyebrow="Harvest" title={archiveTitle} description={`Archiving keeps its dates, orders and capacity for history. It cannot be edited again.${enforced ? " It takes no new orders." : ` ${SALE_DATES_WARNING}`}`} confirmLabel="Archive harvest" destructive blocked={archiveBlocked} onCancel={onCancel} onConfirm={() => onConfirm("archive")}>
       {archiveBlocked && warning("Finish or cancel its open orders first.")}
     </AdminConfirmDialog>
     <AdminConfirmDialog open={action === "remove"} eyebrow="Harvest" title={remove.title} description={`${remove.description}${enforced ? "" : ` ${SALE_DATES_WARNING}`}`} confirmLabel={remove.label} destructive blocked={removalReasons.length > 0} onCancel={onCancel} onConfirm={() => onConfirm("remove")}>
