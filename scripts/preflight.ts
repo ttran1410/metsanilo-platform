@@ -3,6 +3,7 @@ import { drizzle } from "drizzle-orm/libsql";
 import { sql } from "drizzle-orm";
 import * as schema from "../src/db/schema";
 import { validateDatabaseEnvironment } from "../src/lib/env";
+import { findHarvestLinkProblems } from "./harvest-link-check";
 import { assertNoOrphanedForcedChangeUsers } from "../src/lib/auth-integration";
 
 const result = validateDatabaseEnvironment({ production: process.env.NODE_ENV === "production" || process.env.RELEASE_PREFLIGHT === "true" });
@@ -41,6 +42,14 @@ try {
     failures.push(
       `Legacy availability duplicates must be resolved before migration 0044 (${details.join(", ")}). ` +
       "Review each key; do not auto-merge capacity.",
+    );
+  }
+  const linkProblems = await findHarvestLinkProblems(database);
+  if (linkProblems.length > 0) {
+    const shown = linkProblems.slice(0, 20).map((row) => `${row.source} ${row.id}: ${row.problem}`);
+    failures.push(
+      `Inconsistent harvest links must be resolved before migration 0053: ${linkProblems.length} rows (${shown.join("; ")}${linkProblems.length > shown.length ? "; …" : ""}). ` +
+      "Do not migrate or repair them without the owner's decision.",
     );
   }
   if (failures.length > 0) {

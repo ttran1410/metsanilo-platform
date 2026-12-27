@@ -311,7 +311,8 @@ export const seasons = sqliteTable(
 
 /**
  * A product's harvest assignment: its inclusive window, status and target. `id` is the assignment ID that
- * `orders.season_id` and `availability.season_id` store. Triggers in drizzle/0052 keep `shared_season_id` in the same shop.
+ * `orders.season_id` and `availability.season_id` store. Triggers in drizzle/0052 and 0053
+ * keep `shared_season_id` and the product in the same shop, the status known and the target positive.
  */
 export const harvestSeasons = sqliteTable(
   "harvest_seasons",
@@ -401,6 +402,7 @@ export const availability = sqliteTable(
     id: text("id").primaryKey(),
     shopId: text("shop_id").notNull().references(() => shops.id),
     productId: text("product_id").notNull().references(() => products.id),
+    /** Same shop and product as the harvest (drizzle/0053 triggers). */
     seasonId: text("season_id").references(() => harvestSeasons.id),
     businessDate: text("business_date").notNull(),
     capacityMl: integer("capacity_ml").notNull(),
@@ -443,6 +445,7 @@ export const orders = sqliteTable(
     productId: text("product_id").notNull().references(() => products.id),
     packageId: text("package_id").notNull().references(() => packages.id),
     customerId: text("customer_id").references(() => customers.id),
+    /** Same shop and product as the harvest (drizzle/0053 triggers). */
     seasonId: text("season_id").references(() => harvestSeasons.id),
     /** Reviewed reporting credit for an order whose `seasonId` is null or wrong for reporting; never used for capacity. Same shop and product (drizzle/0052 triggers). */
     reportingAssignmentId: text("reporting_assignment_id").references(() => harvestSeasons.id),

@@ -334,14 +334,14 @@ describe("season status, archive and delete", () => {
     const blue = await assign(summer.id, "blueberry", "2027-07-01", "2027-07-31");
     const link = { productId: "blueberry", sharedSeasonId: summer.id };
     await updateHarvestSeason(database, blue.id, "blueberry", { status: "PAUSED", reason: "Heavy rain", expectedVersion: 1 }, ACTOR);
-    await updateHarvestSeason(database, blue.id, "blueberry", { status: "ACTIVE", targetVolumeMl: 0, expectedVersion: 2 }, ACTOR);
+    await updateHarvestSeason(database, blue.id, "blueberry", { status: "ACTIVE", targetVolumeMl: 1, expectedVersion: 2 }, ACTOR);
     await updateHarvestSeason(database, blue.id, "blueberry", { targetVolumeMl: null, notes: "", expectedVersion: 3 }, ACTOR);
     await updateHarvestSeason(database, blue.id, "blueberry", { status: "ACTIVE", endDate: "2027-07-31", expectedVersion: 4 }, ACTOR);
 
     expect(await updateDetails(blue.id)).toEqual([
       { ...link, from: "ACTIVE", to: "PAUSED", reason: "Heavy rain", before: { status: "ACTIVE" }, after: { status: "PAUSED" } },
-      { ...link, from: "PAUSED", to: "ACTIVE", before: { status: "PAUSED", targetVolumeMl: null }, after: { status: "ACTIVE", targetVolumeMl: 0 } },
-      { ...link, before: { targetVolumeMl: 0 }, after: { targetVolumeMl: null } },
+      { ...link, from: "PAUSED", to: "ACTIVE", before: { status: "PAUSED", targetVolumeMl: null }, after: { status: "ACTIVE", targetVolumeMl: 1 } },
+      { ...link, before: { targetVolumeMl: 1 }, after: { targetVolumeMl: null } },
     ]);
   });
 

@@ -111,7 +111,7 @@ npm run db:status:production -- --require-current
 ```
 
 - The backup is required before every migration. Keep it 14 days ([operations](operations.md#backups)).
-- Preflight must print `Environment and credential preflight passed for remote database`. If it reports availability duplicates (migration 0044), stop and resolve them as described in [database migrations](database-migrations.md#migration-notes).
+- Preflight must print `Environment and credential preflight passed for remote database`. If it reports availability duplicates (migration 0044) or inconsistent harvest links (migration 0053), stop and resolve them as described in [database migrations](database-migrations.md#migration-notes).
 - The last command must print `Database schema is current.` and exit 0. If it does not, do not deploy: go to [if a migration fails](#if-a-migration-fails).
 
 ### 6. Deploy without moving the domain

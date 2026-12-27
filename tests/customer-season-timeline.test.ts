@@ -2,6 +2,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
+import { sql } from "drizzle-orm";
 import { migrate } from "drizzle-orm/libsql/migrator";
 import { createDatabaseConnection, resetDatabaseForTests, type Database } from "@/db/client";
 import { customers, harvestSeasons, orders, packages, products, seasons, shops } from "@/db/schema";
@@ -125,6 +126,8 @@ describe("customer timeline by season", () => {
   it("never shows a season of another shop, even through a corrupt order link", async () => {
     await database.insert(seasons).values({ id: "s-foreign", shopId: "shop-other", nameFi: "Muu", nameEn: "Other", startDate: "2027-06-01", endDate: "2027-08-31", createdAt: now, updatedAt: now });
     await database.insert(harvestSeasons).values({ id: "foreign-harvest", shopId: "shop-other", productId: "foreign", sharedSeasonId: "s-foreign", nameFi: "f", nameEn: "f", startDate: "2027-07-01", endDate: "2027-07-31", createdAt: now, updatedAt: now });
+    // The database refuses this link since 0053; a row stored before it would still be there.
+    await database.run(sql`DROP TRIGGER orders_season_consistent_insert`);
     await insertOrder("corrupt", { seasonId: "foreign-harvest" });
     expect(summary((await profile()).timelineBySeason)).toEqual([[null, 1, 1000, ["corrupt"]]]);
   });

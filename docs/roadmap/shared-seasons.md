@@ -118,7 +118,7 @@ The diagram records original delivery order. Reopened acceptance tickets depend 
 
 | Ticket | Area | Evidence in src/ | Acceptance check or gap |
 |---|---|---|---|
-| [#477](https://github.com/ttran1410/metsanilo-platform/issues/477) | Schema | `db/schema.ts` | 0052 preserves harvest IDs and nullable reservation links. Verify foreign shop rejection and two products sharing one parent after upgrading populated data.  |
+| [#477](https://github.com/ttran1410/metsanilo-platform/issues/477) | Schema | `db/schema.ts` | 0052 preserves harvest IDs and nullable reservation links. 0053 refuses days, orders and harvests that cross shops or products (#781). Verify foreign shop rejection and two products sharing one parent after upgrading populated data.  |
 | [#478](https://github.com/ttran1410/metsanilo-platform/issues/478) | Lifecycle | `domain/shared-seasons.ts` | Inclusive overlap checks and unfinished-order guards exist. Move a parent with two children, fail the second and verify all dates and audits roll back. See #763 for duplicate input.  |
 | [#479](https://github.com/ttran1410/metsanilo-platform/issues/479) | Member API | `domain/admin-season-actions.ts:114` | Edit, archive and delete name the assignment ID, duplicate batch members are rejected and audits use the staff ID. Fixed by #761, #762 and #763. |
 | [#480](https://github.com/ttran1410/metsanilo-platform/issues/480) | Mapping | `domain/season-mapping.ts` | Preview groups before linking existing IDs. Retry the same approved batch and verify inverse mapping detects subsequent edits.  |

@@ -372,6 +372,13 @@
       "when": 1797777399644,
       "tag": "0052_shared_season_integrity_triggers",
       "breakpoints": true
+    },
+    {
+      "idx": 53,
+      "version": "6",
+      "when": 1798403498198,
+      "tag": "0053_harvest_link_integrity_triggers",
+      "breakpoints": true
     }
   ]
 }

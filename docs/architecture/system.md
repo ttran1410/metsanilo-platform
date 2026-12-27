@@ -80,7 +80,7 @@ erDiagram
 | Storage | Meaning and constraints |
 |---|---|
 | seasons | Shop, ID, FI/EN names, inclusive dates, status, notes, version, archive and timestamps. |
-| harvest_seasons | Existing ID, product, nullable shared_season_id, harvest dates, status, target in ml, notes, version and archive. Unique shop/season/product membership. Migration 0052 guards shop ownership. |
+| harvest_seasons | Existing ID, product, nullable shared_season_id, harvest dates, status, target in ml, notes, version and archive. Unique shop/season/product membership. Migrations 0052 and 0053 guard shop and product ownership, status and target. |
 | availability | Keep season_id as the assignment. One row per shop/product/assignment/day and a separate unique legacy day. |
 | orders | Keep season_id as the original reservation. reporting_assignment_id optionally changes credit. Preserve package, price in cents and volume in ml. |
 
