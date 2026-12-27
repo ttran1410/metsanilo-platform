@@ -1,6 +1,7 @@
 import { and, eq, gte, inArray, lte } from "drizzle-orm";
 import type { Database } from "@/db/client";
 import { harvestSeasons, seasons } from "@/db/schema";
+import { formatStorefrontDate } from "@/lib/format";
 import { DomainError } from "./errors";
 
 type AvailabilityDatabase = Database | Parameters<Parameters<Database["transaction"]>[0]>[0];
@@ -152,7 +153,7 @@ const PLAN_BLOCK_MESSAGES: Record<PlanDateBlock, string> = {
 };
 
 export function planningBlockedError(businessDate: string, reason: PlanDateBlock) {
-  return new DomainError("PLANNING_BLOCKED", `${PLAN_BLOCK_MESSAGES[reason]} (${businessDate})`, 409, undefined, { date: businessDate, reason });
+  return new DomainError("PLANNING_BLOCKED", `${PLAN_BLOCK_MESSAGES[reason]} (${formatStorefrontDate(businessDate, "en")})`, 409, undefined, { date: businessDate, reason });
 }
 
 export type EffectiveAssignmentStatus = AssignmentWindow["status"] | "ARCHIVED" | "NO_SEASON";
