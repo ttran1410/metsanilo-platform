@@ -4,14 +4,14 @@ import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { AdminEmptyState, AdminLoadingState, AdminNotice, AdminRecordCard } from "../../presentation";
 import { adminRequest } from "../../shared/admin-response";
-import { HarvestCloseDialogs, HarvestStatuses, harvestToggle, toAssignmentValues } from "../../seasons/harvest-controls";
-import { AssignmentFormDialog, ErrorActionNotice, toFormFailure } from "../../seasons/season-forms";
+import { HarvestCloseDialogs, HarvestStatuses, harvestToggle, pauseHarvestCopy, PauseReason, toAssignmentValues } from "../../seasons/harvest-controls";
+import { AssignmentFormDialog, ErrorActionNotice, PauseDialog, toFormFailure } from "../../seasons/season-forms";
 import { formatRange, litres, SALE_DATES_WARNING, SEASON_STATUS_LABELS, seasonName, targetProgress, type SeasonStatus } from "../../seasons/season-model";
 import { AddToSeasonDialog } from "./add-to-season-dialog";
 import { loadSeasonList, loadSeasonSummary, type ProductHarvest, type SeasonSummary } from "./season-query";
 
 /** An edit keeps the record it opened with, so a reload behind it cannot pair old values with a newer version. */
-type OpenDialog = { kind: "add" } | { kind: "edit" | "archive" | "remove"; harvest: ProductHarvest };
+type OpenDialog = { kind: "add" } | { kind: "edit" | "pause" | "archive" | "remove"; harvest: ProductHarvest };
 
 const harvestName = (harvest: ProductHarvest) => seasonName(harvest.season ?? harvest);
 
@@ -120,12 +120,14 @@ export function ProductHarvests({ productId, canManage, enforced, onChanged }: {
           <HarvestStatuses harvest={harvest} />
         </div>
         {!harvest.season && <p className="text-sm">This older harvest is not linked to a season yet.{enforced ? " It cannot sell until it is." : ""}</p>}
+        {harvest.season && <PauseReason label="Season" record={harvest.season} />}
+        <PauseReason label="Harvest" record={harvest} />
         {harvest.notes && <p className="text-sm">{harvest.notes}</p>}
         {totalsId === harvest.id && <HarvestTotals productId={productId} harvest={harvest} />}
         <div className="flex flex-wrap gap-2" role="group" aria-label={`${name} harvest actions`}>
           <button type="button" className="btn btn-secondary" aria-expanded={totalsId === harvest.id} onClick={() => setTotalsId((current) => current === harvest.id ? null : harvest.id)}>{totalsId === harvest.id ? "Hide totals" : "Show totals"}</button>
           {editable && !harvest.archivedAt && <button type="button" className="btn btn-secondary" onClick={() => setDialog({ kind: "edit", harvest })}>Edit harvest</button>}
-          {editable && !harvest.archivedAt && toggleAction && <button type="button" className="btn btn-secondary" disabled={togglingId !== null} onClick={() => void toggle(harvest, toggleAction.next)}>{toggleAction.label}</button>}
+          {editable && !harvest.archivedAt && toggleAction && <button type="button" className="btn btn-secondary" disabled={togglingId !== null} onClick={() => toggleAction.next === "PAUSED" ? setDialog({ kind: "pause", harvest }) : void toggle(harvest, toggleAction.next)}>{toggleAction.label}</button>}
           {canManage && !harvest.archivedAt && <button type="button" className="btn btn-secondary" onClick={() => setDialog({ kind: "archive", harvest })}>Archive harvest</button>}
           {editable && <button type="button" className="btn btn-secondary" onClick={() => setDialog({ kind: "remove", harvest })}>Remove harvest</button>}
         </div>
@@ -137,6 +139,11 @@ export function ProductHarvests({ productId, canManage, enforced, onChanged }: {
       await send(dialog.harvest, "PATCH", { action: "update", ...payload });
       close();
       succeed(`${harvestName(dialog.harvest)} harvest saved.`);
+    }} />}
+    {dialog?.kind === "pause" && <PauseDialog {...pauseHarvestCopy(harvestName(dialog.harvest), enforced)} onClose={close} onLoadLatest={loadLatest} onSave={async (reason) => {
+      await send(dialog.harvest, "PATCH", { action: "update", status: "PAUSED", reason });
+      close();
+      succeed(`The ${harvestName(dialog.harvest)} harvest is now paused.`);
     }} />}
     <HarvestCloseDialogs action={dialog?.kind === "archive" || dialog?.kind === "remove" ? dialog.kind : null} harvest={chosen} enforced={enforced} onCancel={close}
       archiveTitle={`Archive the ${chosen ? harvestName(chosen) : ""} harvest?`}

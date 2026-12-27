@@ -72,7 +72,7 @@ A parent pause preserves individual statuses so resuming the shop-wide season ca
 |---|---|
 | Active parent and harvest | Allow advance sales for eligible fulfillment days with sufficient capacity. |
 | Upcoming | Prepare availability. Regular storefront ordering stays closed. Existing staff date exceptions for Upcoming are outside the pause decision. |
-| Either level paused | No new orders, including phone overrides. Continue fulfillment, cancellation and metadata edits. |
+| Either level paused | No new orders, including phone overrides. Staff give a reason, shown until sales resume (#779). Continue fulfillment, cancellation and metadata edits. |
 | Unfinished orders | Refuse completion and archive. |
 | Completed or archived | No new sales. Archive the completed parent only after every harvest is completed or archived. Retain history. |
 | Child assignments, capacity, orders or attribution links | Block hard deletion of the referenced record. Only remove unused records. |

@@ -119,6 +119,22 @@ export function SeasonFormDialog({ initial, submitLabel, harvests = [], harvestN
   </FormDialog>;
 }
 
+const PAUSE_REASON_LENGTH = { minLength: 2, maxLength: 500 };
+
+function PauseReasonField({ value, onChange, error }: { value: string; onChange: (reason: string) => void; error?: string }) {
+  return <Field label="Reason for the pause" name="reason" error={error} hint="Staff see it while sales are paused, and it stays in the audit log. Do not write customer details.">{(props) => <textarea {...props} required rows={2} {...PAUSE_REASON_LENGTH} value={value} onChange={(event) => onChange(event.target.value)} />}</Field>;
+}
+
+/** Pausing a season or one harvest: what stops, and why (#779). `children` lists what is affected. */
+export function PauseDialog({ submitLabel, onSave, children, ...dialog }: FormDialogProps & { submitLabel: string; onSave: (reason: string) => Promise<void>; children?: ReactNode }) {
+  const [reason, setReason] = useState("");
+  const form = useSave(() => onSave(reason.trim()));
+  return <FormDialog {...dialog} submitLabel={submitLabel} form={form}>
+    {children}
+    <PauseReasonField value={reason} onChange={setReason} error={form.failure?.fields.reason} />
+  </FormDialog>;
+}
+
 export type AssignmentValues = { startDate: string; endDate: string; status: SeasonStatus; targetLitres: string; notes: string };
 
 export function toAssignmentPayload(values: AssignmentValues) {
@@ -148,8 +164,13 @@ export function AssignmentFields({ values, onChange, errors = {}, seasonRange }:
   </div>;
 }
 
-export function AssignmentFormDialog({ initial, seasonRange, onSave, ...dialog }: FormDialogProps & { initial: AssignmentValues; seasonRange?: string; onSave: (payload: ReturnType<typeof toAssignmentPayload>) => Promise<void> }) {
+export function AssignmentFormDialog({ initial, seasonRange, onSave, ...dialog }: FormDialogProps & { initial: AssignmentValues; seasonRange?: string; onSave: (payload: ReturnType<typeof toAssignmentPayload> & { reason?: string }) => Promise<void> }) {
   const [values, setValues] = useState(initial);
-  const form = useSave(() => onSave(toAssignmentPayload(values)));
-  return <FormDialog {...dialog} submitLabel="Save harvest" form={form}><AssignmentFields values={values} onChange={setValues} errors={form.failure?.fields} seasonRange={seasonRange} /></FormDialog>;
+  const [reason, setReason] = useState("");
+  const pausing = values.status === "PAUSED" && initial.status !== "PAUSED";
+  const form = useSave(() => onSave({ ...toAssignmentPayload(values), ...(pausing && { reason: reason.trim() }) }));
+  return <FormDialog {...dialog} submitLabel="Save harvest" form={form}>
+    <AssignmentFields values={values} onChange={setValues} errors={form.failure?.fields} seasonRange={seasonRange} />
+    {pausing && <PauseReasonField value={reason} onChange={setReason} error={form.failure?.fields.reason} />}
+  </FormDialog>;
 }

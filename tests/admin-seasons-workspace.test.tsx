@@ -50,9 +50,9 @@ async function click(label: string, scope: ParentNode = container) {
   expect(button, label).toBeDefined();
   await act(async () => button!.click());
 }
-async function type(input: HTMLInputElement, value: string) {
+async function type(input: HTMLInputElement | HTMLTextAreaElement, value: string) {
   await act(async () => {
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, value);
+    Object.getOwnPropertyDescriptor(Object.getPrototypeOf(input), "value")!.set!.call(input, value);
     input.dispatchEvent(new Event("input", { bubbles: true }));
   });
 }
@@ -108,6 +108,50 @@ describe("season detail (#484)", () => {
     expect(writes()).toEqual([{ path: "/api/admin/seasons/s1", method: "PATCH", body: { action: "status", status: "ACTIVE", expectedVersion: 4 } }]);
   });
 
+  it("asks for a reason before pausing the season, and keeps the dialog open when it is refused (#779)", async () => {
+    let refused = true;
+    await openDetail([berry("blue"), berry("rasp", { status: "PAUSED", effectiveStatus: "PAUSED", pauseReason: "Frost" })], { write: () => refused ? { status: 422, body: { code: "VALIDATION_ERROR", message: "Give a reason for the pause", fieldErrors: { reason: "Write 2 to 500 characters" } } } : { body: { data: {} } } });
+    expect(text()).toContain("Harvest paused: Frost");
+    const open = [...container.querySelectorAll("button")].find((button) => button.textContent === "Pause season")!;
+    open.focus();
+    await click("Pause season");
+    expect(dialog().textContent).toContain("blue: pauses with the season");
+    expect(dialog().textContent).toContain("rasp: own status stays paused");
+    await click("Cancel", dialog());
+    expect(document.activeElement).toBe(open);
+    expect(writes()).toEqual([]);
+
+    await click("Pause season");
+    const reason = dialog().querySelector("textarea")!;
+    expect(dialog().querySelector(`label[for="${reason.id}"]`)?.textContent).toBe("Reason for the pause");
+    await submitDialog();
+    expect(reason.getAttribute("aria-invalid")).toBe("true");
+    expect(dialog().textContent).toContain("Write 2 to 500 characters");
+    refused = false;
+    await type(reason, " Van broken ");
+    await submitDialog();
+    expect(writes().at(-1)).toEqual({ path: "/api/admin/seasons/s1", method: "PATCH", body: { action: "status", status: "PAUSED", reason: "Van broken", expectedVersion: 4 } });
+    expect(text()).toContain("Season paused.");
+  });
+
+  it("asks for a reason in the harvest form only when its status changes to paused (#779)", async () => {
+    await openDetail([berry("blue"), berry("rasp", { status: "PAUSED", effectiveStatus: "PAUSED" })]);
+    const reasonLabel = () => dialog().textContent!.includes("Reason for the pause");
+    const choose = (status: string) => act(async () => { const select = dialog().querySelector("select")!; select.value = status; select.dispatchEvent(new Event("change", { bubbles: true })); });
+    await click("Edit harvest", container.querySelectorAll("li")[1]);
+    expect(reasonLabel()).toBe(false);
+    await click("Cancel", dialog());
+    await click("Edit harvest");
+    expect(reasonLabel()).toBe(false);
+    await choose("PAUSED");
+    await type([...dialog().querySelectorAll("textarea")].at(-1)!, "Heavy rain");
+    await submitDialog();
+    await click("Edit harvest");
+    await choose("COMPLETED");
+    await submitDialog();
+    expect(writes().map((write) => [write.body?.status, write.body?.reason])).toEqual([["PAUSED", "Heavy rain"], ["COMPLETED", undefined]]);
+  });
+
   it("names the products that block completing, archiving and deleting, and sends nothing", async () => {
     const products = [berry("blue", { usage: { ...idle, hasUnfinishedOrders: true, hasOrders: true } }), berry("rasp", { status: "COMPLETED" })];
     await openDetail(products);
@@ -138,7 +182,7 @@ describe("season detail (#484)", () => {
   });
 
   it("does not overwrite someone else's change: it says so and loads the latest", async () => {
-    await openDetail([berry("blue")], { write: () => ({ status: 409, body: { code: "STALE_VERSION", message: "Harvest season changed" } }) });
+    await openDetail([berry("blue", { status: "PAUSED", effectiveStatus: "PAUSED" })], { write: () => ({ status: 409, body: { code: "STALE_VERSION", message: "Harvest season changed" } }) });
     await click("Edit harvest");
     await submitDialog();
     expect(dialog().textContent).toContain("Someone else changed this");
@@ -147,7 +191,7 @@ describe("season detail (#484)", () => {
     expect(dialog()).toBeNull();
     expect(sent.filter((request) => request.method === "GET")).toHaveLength(reads + 1);
 
-    await click("Pause harvest");
+    await click("Resume harvest");
     expect(text()).toContain("nothing was saved");
   });
 
@@ -177,22 +221,22 @@ describe("season detail (#484)", () => {
     let version = 2;
     let releaseToggle = () => {};
     await openDetail([]);
-    const respond = (request: Sent) => request.method === "GET" ? { body: { data: { season, totals: totalsOf([]), assignments: [berry("blue", { version })] } } } : request.body?.targetVolumeMl === undefined ? { body: { data: {} } } : { status: 409, body: { code: "STALE_VERSION", message: "Harvest season changed" } };
+    const respond = (request: Sent) => request.method === "GET" ? { body: { data: { season, totals: totalsOf([]), assignments: [berry("blue", { version, status: "PAUSED", effectiveStatus: "PAUSED" })] } } } : request.body?.targetVolumeMl === undefined ? { body: { data: {} } } : { status: 409, body: { code: "STALE_VERSION", message: "Harvest season changed" } };
     answer = respond;
     await act(async () => root.render(createElement(SeasonDetailView, { key: "again", seasonId: "s1", canManage: true, moduleAccess: {}, enforced: true, today: "2027-05-01" })));
     const send = vi.mocked(globalThis.fetch).getMockImplementation()!;
     vi.mocked(globalThis.fetch).mockImplementation(async (path, init) => {
-      if (init?.method === "PATCH" && String(init.body).includes('"PAUSED"')) await new Promise<void>((resolve) => { releaseToggle = resolve; });
+      if (init?.method === "PATCH" && String(init.body).includes('"ACTIVE"')) await new Promise<void>((resolve) => { releaseToggle = resolve; });
       return send(path, init);
     });
-    await click("Pause harvest");
+    await click("Resume harvest");
     await click("Edit harvest");
     version = 3;
     await act(async () => { releaseToggle(); await new Promise((resolve) => setTimeout(resolve, 0)); });
-    // The finished pause reloaded the page behind the form, without closing it.
-    expect(text()).toContain("blue is now paused.");
+    // The finished resume reloaded the page behind the form, without closing it.
+    expect(text()).toContain("blue is now active.");
     await submitDialog();
-    expect(writes().map((write) => write.body)).toMatchObject([{ status: "PAUSED", assignmentId: "a-blue", expectedVersion: 2 }, { status: "ACTIVE", assignmentId: "a-blue", expectedVersion: 2 }]);
+    expect(writes().map((write) => write.body)).toMatchObject([{ status: "ACTIVE", assignmentId: "a-blue", expectedVersion: 2 }, { status: "PAUSED", assignmentId: "a-blue", expectedVersion: 2 }]);
     expect(dialog().textContent).toContain("Someone else changed this");
   });
 

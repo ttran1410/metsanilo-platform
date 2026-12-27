@@ -97,7 +97,7 @@ describe("the harvest that sets the sale dates (#777)", () => {
     await database.insert(harvestSeasons).values([july(), september()]);
     await database.insert(availability).values(day("open", "july", "2027-07-20"));
     const before = await rows();
-    for (const id of order) await save(id, { status: id === "july" ? "PAUSED" : "ACTIVE" });
+    for (const id of order) await save(id, id === "july" ? { status: "PAUSED", reason: "Heavy rain" } : { status: "ACTIVE" });
     expect(await saleDates()).toEqual(JULY);
     expect(await rows()).toEqual(before);
     await save("july", { status: "ACTIVE" });
@@ -216,7 +216,7 @@ describe("saves that keep the sale dates (#725)", () => {
 
     await save("july", { targetVolumeMl: 50_000 });
     await save("september", { notes: "Second crop" });
-    await save("july", { status: "PAUSED" });
+    await save("july", { status: "PAUSED", reason: "Heavy rain" });
 
     await setSaleDates("2027-06-01", "2027-09-30");
     await expect(save("july", { notes: "Moves the dates" })).rejects.toMatchObject({ code: "PRODUCT_WINDOW_CONFLICT", fieldErrors: { orderId: expect.any(String) } });

@@ -7,7 +7,7 @@ import { effectiveAssignmentStatus } from "./availability-resolver";
 import { DomainError } from "./errors";
 import { CLOSED_ORDER_STATUSES } from "./order-transitions";
 import { loadHarvestCapacity, loadHarvestOrders } from "./season-reporting";
-import { addDaysToDateStr, assertValidWindow, changedFields, changeHarvestSeason, createHarvestSeason, dayHoldsLitres, findUnfinishedOrder, insertHarvestSeason, type SeasonStatus, type SeasonTransaction } from "./seasons";
+import { addDaysToDateStr, assertValidWindow, changedFields, changeHarvestSeason, createHarvestSeason, dayHoldsLitres, findUnfinishedOrder, insertHarvestSeason, newPauseReason, type SeasonStatus, type SeasonTransaction } from "./seasons";
 
 export type SharedSeasonInput = {
   nameFi: string;
@@ -157,19 +157,20 @@ export async function updateSharedSeason(
 
 /**
  * Changes only the season's own status; product statuses are never touched, so resuming a paused season
- * keeps a separately paused product paused (R2). Completing requires every product's orders to be finished (R6).
+ * keeps a separately paused product paused (R2). Pausing needs a reason (#779). Completing requires every product's orders to be finished (R6).
  */
-export async function setSharedSeasonStatus(database: Database, seasonId: string, input: { status: SeasonStatus; expectedVersion: number }, actor: string) {
+export async function setSharedSeasonStatus(database: Database, seasonId: string, input: { status: SeasonStatus; expectedVersion: number; reason?: string }, actor: string) {
   return database.transaction(async (tx) => {
     const season = await findSeasonForWrite(tx, seasonId, input.expectedVersion);
     if (season.archivedAt) throw new DomainError("SEASON_ARCHIVED", "Archived seasons cannot change status", 409);
     if (season.status === input.status) return season;
+    const reason = newPauseReason(season.status, input.status, input.reason);
     if (input.status === "COMPLETED" && await findUnfinishedOrder(tx, await memberIds(tx, seasonId))) {
       throw new DomainError("SEASON_HAS_UNFINISHED_ORDERS", "Finish or cancel this season's orders before completing it", 409);
     }
     const now = new Date().toISOString();
     const updated = await writeChange(tx, seasonId, season.version, { status: input.status, updatedAt: now });
-    await audit(tx, actor, "season.status_changed", seasonId, { from: season.status, to: input.status }, now);
+    await audit(tx, actor, "season.status_changed", seasonId, { from: season.status, to: input.status, reason }, now);
     return updated;
   });
 }
@@ -295,6 +296,24 @@ function assignmentUsage(usage: Awaited<ReturnType<typeof loadAssignmentUsage>>,
 }
 
 /**
+ * The reason of each current pause, read from its audit entry (#779); null when the record is not paused, or was paused
+ * without one: before reasons existed, or by being created paused.
+ */
+async function loadPauseReasons(database: Database, records: { id: string; status: SeasonStatus }[]) {
+  const paused = records.filter((record) => record.status === "PAUSED").map((record) => record.id);
+  const entries = paused.length ? await database.select({ id: auditEntries.entityId, reason: sql<string | null>`json_extract(${auditEntries.detailsJson}, '$.reason')` }).from(auditEntries)
+    .where(and(
+      eq(auditEntries.shopId, env().SHOP_ID),
+      inArray(auditEntries.action, ["season.status_changed", "harvest_season.updated"]),
+      inArray(auditEntries.entityId, paused),
+      sql`json_extract(${auditEntries.detailsJson}, '$.to') = 'PAUSED'`,
+    ))
+    .orderBy(asc(auditEntries.createdAt), sql`${auditEntries}.rowid`) : [];
+  const latest = new Map(entries.map((entry) => [entry.id, entry.reason]));
+  return (id: string) => latest.get(id) ?? null;
+}
+
+/**
  * Season-wide litres. Progress compares only harvests that have a target, so `fulfilledTowardsTargetMl` can be lower
  * than everything fulfilled, and a missing target is never read as zero.
  */
@@ -329,7 +348,8 @@ export async function getSharedSeason(database: Database, seasonId: string, opti
     .orderBy(asc(harvestSeasons.startDate), asc(harvestSeasons.id));
 
   const assignmentIds = assignments.map((row) => row.id);
-  const [capacityOf, ordersOf] = await Promise.all([
+  const [pauseReasonOf, capacityOf, ordersOf] = await Promise.all([
+    loadPauseReasons(database, [season, ...assignments]),
     loadHarvestCapacity(database, assignmentIds),
     options.includeOrderMetrics ? loadHarvestOrders(database, assignmentIds) : null,
   ]);
@@ -340,12 +360,13 @@ export async function getSharedSeason(database: Database, seasonId: string, opti
     : [];
   const productById = new Map(productRows.map((row) => [row.id, row]));
   return {
-    season: toSharedSeason(season),
+    season: { ...toSharedSeason(season), pauseReason: pauseReasonOf(season.id) },
     totals: seasonTotals(assignments, capacityOf, ordersOf),
     assignments: assignments.map((row) => ({
       ...toHarvestAssignment(row),
       product: productById.get(row.productId) ?? null,
       effectiveStatus: effectiveAssignmentStatus(row, season),
+      pauseReason: pauseReasonOf(row.id),
       usage: usage && assignmentUsage(usage, row.id),
       reservedVolumeMl: capacityOf(row.id).reservedVolumeMl,
       orderMetrics: ordersOf && ordersOf(row.id),
@@ -353,7 +374,7 @@ export async function getSharedSeason(database: Database, seasonId: string, opti
   };
 }
 
-/** One product's harvest windows, newest first, each with its season (null when unmapped), effective status and `usage`. */
+/** One product's harvest windows, newest first, each with its season (null when unmapped), effective status, pause reason and `usage`. */
 export async function listProductHarvests(database: Database, productId: string, options: { includeUsage: boolean }) {
   const { SHOP_ID } = env();
   const product = await database.query.products.findFirst({ where: and(eq(products.id, productId), eq(products.shopId, SHOP_ID)), columns: { id: true } });
@@ -363,10 +384,12 @@ export async function listProductHarvests(database: Database, productId: string,
     .where(and(eq(harvestSeasons.shopId, SHOP_ID), eq(harvestSeasons.productId, productId)))
     .orderBy(desc(harvestSeasons.startDate), asc(harvestSeasons.id));
   const usage = options.includeUsage ? await loadAssignmentUsage(database, rows.map((row) => row.harvest.id)) : null;
+  const pauseReasonOf = await loadPauseReasons(database, rows.flatMap(({ harvest, season }) => season ? [harvest, season] : [harvest]));
   return rows.map(({ harvest, season }) => ({
     ...toHarvestAssignment(harvest),
-    season: season && toSharedSeason(season),
+    season: season && { ...toSharedSeason(season), pauseReason: pauseReasonOf(season.id) },
     effectiveStatus: effectiveAssignmentStatus(harvest, season ?? undefined),
+    pauseReason: pauseReasonOf(harvest.id),
     usage: usage && assignmentUsage(usage, harvest.id),
   }));
 }
