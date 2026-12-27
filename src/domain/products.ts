@@ -155,11 +155,16 @@ export async function createProduct(database: Database, input: ProductInput & { 
   return (await listManagerProducts(database)).find((item) => item.product.id === id)!;
 }
 
+/**
+ * Closes open days outside the sale dates and reopens the ones an earlier change closed. Orders and reserved litres
+ * outside the dates refuse a change of dates, but not a save that keeps them: staff may have sold there (#725).
+ */
 export async function synchronizeProductAvailabilityWindow(
   transaction: ProductWindowDatabase,
   productId: string,
   availableFrom: string,
   availableThrough: string,
+  { datesChanged = true }: { datesChanged?: boolean } = {},
 ) {
   const shopId = env().SHOP_ID;
   const activeOrders = await transaction.select({ id: orders.id, fulfillmentDate: orders.fulfillmentDate }).from(orders).where(and(
@@ -168,7 +173,7 @@ export async function synchronizeProductAvailabilityWindow(
     inArray(orders.status, ["NEW", "CONFIRMED", "PICKING", "READY", "OUT_FOR_DELIVERY"]),
   ));
   const conflictingOrder = activeOrders.find((order) => order.fulfillmentDate < availableFrom || order.fulfillmentDate > availableThrough);
-  if (conflictingOrder) throw new DomainError("PRODUCT_WINDOW_CONFLICT", "Availability window would exclude an active order", 409, { orderId: conflictingOrder.id });
+  if (datesChanged && conflictingOrder) throw new DomainError("PRODUCT_WINDOW_CONFLICT", "Availability window would exclude an active order", 409, { orderId: conflictingOrder.id });
 
   // A finished order keeps its litres reserved, so sold days in the past would block every later date change (#706).
   const today = await shopToday(transaction, shopId);
@@ -179,7 +184,7 @@ export async function synchronizeProductAvailabilityWindow(
     gt(availability.reservedMl, 0),
     gte(availability.businessDate, today),
   )).limit(1);
-  if (conflictingAvailability.length) throw new DomainError("PRODUCT_WINDOW_CONFLICT", "Availability window would exclude reserved harvest capacity", 409, { availabilityId: conflictingAvailability[0].id });
+  if (datesChanged && conflictingAvailability.length) throw new DomainError("PRODUCT_WINDOW_CONFLICT", "Availability window would exclude reserved harvest capacity", 409, { availabilityId: conflictingAvailability[0].id });
 
   // Only reopen rows a previous product-window contraction closed, identified by the
   // persisted marker, never by reason text: staff may type the same reason (#492).
@@ -213,7 +218,7 @@ export async function synchronizeProductAvailabilityWindow(
     gt(availability.reservedMl, 0),
     gte(availability.businessDate, today),
   )).limit(1);
-  if (newlyReservedAvailability.length) throw new DomainError("PRODUCT_WINDOW_CONFLICT", "Availability window would exclude reserved harvest capacity", 409, { availabilityId: newlyReservedAvailability[0].id });
+  if (datesChanged && newlyReservedAvailability.length) throw new DomainError("PRODUCT_WINDOW_CONFLICT", "Availability window would exclude reserved harvest capacity", 409, { availabilityId: newlyReservedAvailability[0].id });
 
   if (availabilityToReopen.length) {
     await transaction.update(availability).set({

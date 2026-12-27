@@ -5,17 +5,13 @@ import { auditEntries, availability, harvestSeasons, orders, products, seasons }
 import { env } from "@/lib/env";
 import { DomainError } from "./errors";
 import { CLOSED_ORDER_STATUSES } from "./order-transitions";
+import { shopToday } from "./product-sales";
 import { synchronizeProductAvailabilityWindow } from "./products";
 import { loadHarvestCapacity, loadHarvestOrders } from "./season-reporting";
 
 type SeasonDatabase = Pick<Database, "select" | "query">;
 
 export type SeasonStatus = "UPCOMING" | "ACTIVE" | "PAUSED" | "COMPLETED";
-
-export function todayDateStr() {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-}
 
 export function addDaysToDateStr(dateStr: string, days: number) {
   const d = new Date(`${dateStr}T00:00:00Z`);
@@ -50,17 +46,19 @@ export async function getHarvestSeasonSummary(database: Database, seasonId: stri
 }
 
 /**
- * The harvest that sets a product's sale dates before the cutover: an ACTIVE one, else one covering today, else the
- * nearest upcoming one (never a later year's copy, #692), else the most recent one. Archived harvests never do.
+ * The harvest that sets a product's sale dates before the cutover: the ACTIVE or PAUSED one covering today, so advance
+ * sales of the next harvest never stop the current one (#777), else the nearest future ACTIVE one, else any covering
+ * today, else the nearest upcoming one (never a later year's copy, #692), else the most recent one. Archived never do.
  */
 export async function getActiveHarvestSeason(database: SeasonDatabase, productId: string) {
   const seasons = (await listHarvestSeasons(database, productId)).filter((season) => !season.archivedAt);
-  const today = todayDateStr();
-
-  // Find explicit ACTIVE season or date-matched season
-  const active = seasons.find((s) => s.status === "ACTIVE") ?? seasons.find((s) => s.startDate <= today && today <= s.endDate);
+  const today = await shopToday(database, env().SHOP_ID);
+  // A product's harvests never overlap, so at most one covers today.
+  const current = seasons.find((s) => s.startDate <= today && today <= s.endDate);
+  if (current?.status === "ACTIVE" || current?.status === "PAUSED") return current;
   // Newest first, so the last upcoming one starts soonest.
-  return active ?? seasons.filter((s) => s.startDate > today).at(-1) ?? seasons[0] ?? null;
+  const upcoming = seasons.filter((s) => s.startDate > today);
+  return upcoming.findLast((s) => s.status === "ACTIVE") ?? current ?? upcoming.at(-1) ?? seasons[0] ?? null;
 }
 
 export async function getHarvestSeasonForDate(database: SeasonDatabase, productId: string, date: string) {
@@ -138,7 +136,7 @@ async function assertAssignmentWindow(
   }
 }
 
-/** A window may not shrink past orders that still need work or capacity that holds reservations. */
+/** A window may not shrink past orders that still need work, or past litres reserved from today on (finished orders keep past litres, #724). */
 async function assertNoDependenciesOutside(tx: SeasonTransaction, assignmentId: string, startDate: string, endDate: string) {
   const { SHOP_ID } = env();
   const [order] = await tx.select({ id: orders.id }).from(orders).where(and(
@@ -153,6 +151,7 @@ async function assertNoDependenciesOutside(tx: SeasonTransaction, assignmentId: 
     eq(availability.shopId, SHOP_ID),
     eq(availability.seasonId, assignmentId),
     gt(availability.reservedMl, 0),
+    gte(availability.businessDate, await shopToday(tx, SHOP_ID)),
     or(lt(availability.businessDate, startDate), gt(availability.businessDate, endDate)),
   )).limit(1);
   if (row) throw new DomainError("PRODUCT_WINDOW_CONFLICT", "Harvest dates would exclude reserved harvest capacity", 409, { availabilityId: row.id });
@@ -223,7 +222,7 @@ export async function insertHarvestSeason(tx: SeasonTransaction, input: HarvestS
   const now = new Date().toISOString();
 
   // Determine initial status based on dates if not specified
-  const today = todayDateStr();
+  const today = await shopToday(tx, SHOP_ID);
   let defaultStatus: SeasonStatus = "UPCOMING";
   if (input.startDate <= today && today <= input.endDate) {
     defaultStatus = "ACTIVE";
@@ -343,6 +342,7 @@ export async function archiveHarvestSeason(database: Database, seasonId: string,
       .where(and(eq(harvestSeasons.id, seasonId), eq(harvestSeasons.shopId, SHOP_ID), eq(harvestSeasons.version, existing.version)))
       .returning();
     if (!archived) throw new DomainError("STALE_VERSION", "Harvest season changed", 409);
+    await syncLegacyWindowUnlessEnforced(tx, productId);
     await writeSeasonAudit(tx, actorEmail, "harvest_season.archived", "harvest_season", seasonId, { productId, sharedSeasonId: existing.sharedSeasonId }, now);
     return archived;
   });
@@ -398,16 +398,15 @@ export async function syncProductLegacyWindow(database: Pick<Database, "select" 
   const { SHOP_ID } = env();
   const activeSeason = await getActiveHarvestSeason(database, productId);
   if (!activeSeason) return;
+  const { startDate, endDate } = activeSeason;
 
-  const [updatedProduct] = await database
-    .update(products)
-    .set({
-      availableFrom: activeSeason.startDate,
-      availableThrough: activeSeason.endDate,
-    })
-    .where(and(eq(products.id, productId), eq(products.shopId, SHOP_ID)))
-    .returning({ id: products.id });
-  if (!updatedProduct) throw new DomainError("NOT_FOUND", "Product not found", 404);
+  const product = await database.query.products.findFirst({ where: and(eq(products.id, productId), eq(products.shopId, SHOP_ID)), columns: { availableFrom: true, availableThrough: true } });
+  if (!product) throw new DomainError("NOT_FOUND", "Product not found", 404);
+  const datesChanged = product.availableFrom !== startDate || product.availableThrough !== endDate;
+  if (datesChanged) {
+    await database.update(products).set({ availableFrom: startDate, availableThrough: endDate })
+      .where(and(eq(products.id, productId), eq(products.shopId, SHOP_ID)));
+  }
 
-  await synchronizeProductAvailabilityWindow(database, productId, activeSeason.startDate, activeSeason.endDate);
+  await synchronizeProductAvailabilityWindow(database, productId, startDate, endDate, { datesChanged });
 }

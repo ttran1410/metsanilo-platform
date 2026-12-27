@@ -10,7 +10,7 @@ import { formatRange, seasonName, SEASON_STATUS_LABELS, sendSeasonCommand, type 
 
 /** Before the cutover only a pause gates sales (#757), but harvest changes still set the product's sale dates. */
 export function SeasonsNotEnforcedNotice() {
-  return <AdminNotice tone="warning"><strong>Seasons do not control sales yet.</strong> Pausing a season or harvest stops all new orders for its days, but completing or archiving one does not. Adding, changing, pausing or removing one product&apos;s harvest can still move the dates it sells on and close days outside them.</AdminNotice>;
+  return <AdminNotice tone="warning"><strong>Seasons do not control sales yet.</strong> Pausing a season or harvest stops all new orders for its days, but completing or archiving one does not. Adding, changing, completing, archiving or removing one product&apos;s harvest can still move the dates it sells on and close days outside them.</AdminNotice>;
 }
 
 export function SeasonsWorkspace({ canManage, canLinkOrders, enforced }: { canManage: boolean; canLinkOrders: boolean; enforced: boolean }) {
