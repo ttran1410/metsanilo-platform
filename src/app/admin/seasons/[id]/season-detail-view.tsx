@@ -9,7 +9,7 @@ import { loadAdminQuery } from "../../shared/admin-query-result";
 import { AdminRowActionMenu, type ActionMenuItem } from "../../ui/admin-row-action-menu";
 import { AddProductsDialog } from "../add-products-dialog";
 import { HarvestCloseDialogs, HarvestSaleBadge, HarvestSaleSteps, harvestToggle, pauseHarvestCopy, PauseReason, toAssignmentValues, toggleIsStep } from "../harvest-controls";
-import { AssignmentFormDialog, ErrorActionNotice, PauseDialog, SeasonFormDialog, toFormFailure } from "../season-forms";
+import { AssignmentFormDialog, DuplicateSeasonDialog, ErrorActionNotice, PauseDialog, SeasonFormDialog, toFormFailure } from "../season-forms";
 import {
   asStaleSeasonForm, availabilityHref, formatRange, hasEnded, litres, nameProducts, nextYear, ordersHref, productName, SALE_DATES_WARNING, SEASON_STATUS_LABELS, seasonBadge, seasonBlockers, bilingualName, sendSeasonCommand, stillMissing, targetProgress,
   type SeasonAction, type SeasonAssignment, type SeasonDetail, type SeasonStatus, type SeasonTotals, type SharedSeason,
@@ -270,7 +270,7 @@ export function SeasonDetailView({ seasonId, canManage, canPlanCapacity, moduleA
       close();
       succeed(harvests.length ? `Season saved with new dates for ${harvests.length} ${harvests.length === 1 ? "harvest" : "harvests"}.` : "Season saved.");
     }} />}
-    {dialog?.kind === "duplicate" && <SeasonFormDialog title="Duplicate season" description="Copies the products that are not archived, with their harvest dates moved along with the season, targets and notes. Everything starts as upcoming. Orders and capacity are not copied, and current sales do not change." initial={{ nameFi: season.nameFi, nameEn: season.nameEn, startDate: nextYear(season.startDate), endDate: nextYear(season.endDate), notes: season.notes ?? "" }} submitLabel="Duplicate season" onClose={close} onSave={async (values) => {
+    {dialog?.kind === "duplicate" && <DuplicateSeasonDialog initial={{ nameFi: season.nameFi, nameEn: season.nameEn, startDate: nextYear(season.startDate), endDate: nextYear(season.endDate), notes: season.notes ?? "" }} onClose={close} onSave={async (values) => {
       const copy = await sendNamed("", "POST", { action: "clone", sourceSeasonId: season.id, ...values }) as { season: SharedSeason };
       router.push(`/admin/seasons/${copy.season.id}`);
     }} />}

@@ -32,7 +32,9 @@ export const cloneSharedSeasonSchema = z.object({
   startDate: seasonDateSchema,
   endDate: seasonDateSchema,
   notes: notesSchema.optional(),
-});
+  copyProducts: z.boolean().optional(),
+  copyTargets: z.boolean().optional(),
+}).refine((input) => !(input.copyProducts === false && input.copyTargets), { path: ["copyTargets"], message: "Targets can be copied only together with the products" });
 
 export const sharedSeasonCommandSchema = z.discriminatedUnion("action", [
   // Strict, because a harvest that moves with its season changes its dates only (#763).

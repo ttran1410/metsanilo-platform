@@ -566,6 +566,37 @@ describe("season clone", () => {
     expect(clone.body.data.assignments.map((row: { startDate: string; endDate: string }) => [row.startDate, row.endDate])).toEqual([expected]);
   });
 
+  it.each([
+    ["everything by default", {}, { copyProducts: true, copyTargets: true }, [["blueberry", 50000], ["raspberry", null]]],
+    ["everything when both are chosen", { copyProducts: true, copyTargets: true }, { copyProducts: true, copyTargets: true }, [["blueberry", 50000], ["raspberry", null]]],
+    ["products without their targets", { copyTargets: false }, { copyProducts: true, copyTargets: false }, [["blueberry", null], ["raspberry", null]]],
+    ["no products", { copyProducts: false }, { copyProducts: false, copyTargets: false }, []],
+  ])("copies %s (#788)", async (_label, choices, recorded, expected) => {
+    const { body: { data: summer } } = await createSummer();
+    await assign(summer.id, "blueberry", "2027-07-01", "2027-07-20");
+    const { body: { data: untargeted } } = await assign(summer.id, "raspberry", "2027-07-05", "2027-07-25");
+    await database.update(harvestSeasons).set({ targetVolumeMl: null }).where(eq(harvestSeasons.id, untargeted.id));
+    await database.insert(products).values({ id: "archived", shopId: SHOP, code: "archived", slug: "archived", nameFi: "archived", nameEn: "archived", availableFrom: "2027-06-01", availableThrough: "2027-09-30" });
+    const { body: { data: archived } } = await assign(summer.id, "archived", "2027-07-01", "2027-07-20");
+    await database.update(harvestSeasons).set({ status: "COMPLETED", archivedAt: "2027-09-01" }).where(eq(harvestSeasons.id, archived.id));
+
+    const clone = await json(await createSeason(call(adminCookie, base, "POST", { action: "clone", sourceSeasonId: summer.id, nameFi: "Kesä 2028", nameEn: "Summer 2028", startDate: "2028-06-01", endDate: "2028-08-31", ...choices })));
+
+    expect(clone.status).toBe(201);
+    expect(clone.body.data.season.status).toBe("UPCOMING");
+    const copied = clone.body.data.assignments.map((row: { productId: string; targetVolumeMl: number | null }) => [row.productId, row.targetVolumeMl]);
+    expect(copied.sort()).toEqual(expected);
+    const [entry] = await database.select().from(auditEntries).where(eq(auditEntries.action, "season.cloned"));
+    expect(JSON.parse(entry!.detailsJson)).toEqual({ sourceSeasonId: summer.id, assignmentCount: expected.length, ...recorded });
+  });
+
+  it("refuses targets without products and saves nothing (#788)", async () => {
+    const { body: { data: summer } } = await createSummer();
+    const clone = await json(await createSeason(call(adminCookie, base, "POST", { action: "clone", sourceSeasonId: summer.id, nameFi: "Kesä 2028", nameEn: "Summer 2028", startDate: "2028-06-01", endDate: "2028-08-31", copyProducts: false, copyTargets: true })));
+    expect(clone).toMatchObject({ status: 422, body: { code: "VALIDATION_ERROR", fieldErrors: { copyTargets: expect.any(String) } } });
+    expect((await json(await listSeasons(call(adminCookie, base)))).body.data).toHaveLength(1);
+  });
+
   it("rolls the whole clone back when a shifted window does not fit the new season", async () => {
     const { body: { data: summer } } = await createSummer();
     await assign(summer.id, "blueberry", "2027-08-20", "2027-08-31");
@@ -574,6 +605,10 @@ describe("season clone", () => {
 
     expect(clone).toMatchObject({ status: 409, body: { code: "SEASON_OUTSIDE_PARENT" } });
     expect((await json(await listSeasons(call(adminCookie, base)))).body.data).toHaveLength(1);
+
+    // Without the products there is no harvest that has to fit (#788).
+    const empty = await json(await createSeason(call(adminCookie, base, "POST", { action: "clone", sourceSeasonId: summer.id, nameFi: "Lyhyt", nameEn: "Short", startDate: "2028-06-01", endDate: "2028-07-31", copyProducts: false })));
+    expect(empty).toMatchObject({ status: 201, body: { data: { assignments: [] } } });
   });
 });
 

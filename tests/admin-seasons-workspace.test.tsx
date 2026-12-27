@@ -321,6 +321,19 @@ describe("season detail (#484)", () => {
     expect(writes()).toHaveLength(1);
   });
 
+  it("offers what to copy when duplicating, and no targets without products (#788)", async () => {
+    await openDetail([berry("blue")]);
+    answer = () => ({ body: { data: { season: { ...season, id: "copy" }, assignments: [] } } });
+    await pick("Season", "Duplicate season");
+    const choice = (label: string) => [...dialog().querySelectorAll("label")].find((candidate) => candidate.textContent === label)!.querySelector("input")!;
+    const state = () => ["Copy products", "Copy their targets"].map(choice).map(({ checked, disabled }) => ({ checked, disabled }));
+    expect(state()).toEqual([{ checked: true, disabled: false }, { checked: true, disabled: false }]);
+    await act(async () => choice("Copy products").click());
+    expect(state()).toEqual([{ checked: false, disabled: false }, { checked: false, disabled: true }]);
+    await submitDialog();
+    expect(writes()[0]!.body).toMatchObject({ action: "clone", copyProducts: false, copyTargets: false });
+  });
+
   it("names the products that stop a change of season dates", async () => {
     await openDetail([berry("blue"), berry("rasp")], { write: () => ({ status: 409, body: { code: "SEASON_WINDOW_CONFLICT", message: "Season dates would exclude product harvest dates. Change those first.", detail: { productIds: ["rasp"] } } }) });
     await click("Edit season");
