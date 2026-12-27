@@ -8,7 +8,7 @@ import { createDatabaseConnection, resetDatabaseForTests, type Database } from "
 import { auditEntries, availability, customers, fulfillmentLocations, harvestSeasons, notifications, orderNotes, orderPayments, orders, outboxJobs, packages, products, seasons, shops, userPermissions } from "@/db/schema";
 import { createUser, hasUserPermission, listUserPermissions, requirePermission, setUserPermission } from "@/domain/access";
 import { createExternalOrder, createHistoricalOrder, runAutomation } from "@/domain/operations";
-import { addOrderNote, archiveManagerOrder, confirmPickup, deleteManagerOrder, getManagerOrder, getOrderQueue, recordPayment, recordRefund, setDeliveryFee, submitOrder, transitionOrder, unarchiveManagerOrder, updateManagerOrder } from "@/domain/orders";
+import { addOrderNote, archiveManagerOrder, confirmPickup, deleteManagerOrder, findCreatedOrder, getManagerOrder, getOrderQueue, recordPayment, recordRefund, setDeliveryFee, submitOrder, transitionOrder, unarchiveManagerOrder, updateManagerOrder } from "@/domain/orders";
 import { createProduct as createProductDomain, deleteProduct as deleteProductDomain } from "@/domain/products";
 import { getPublicCatalog, planAvailability, previewAvailabilityPlan, previewAvailabilityUpdate } from "@/domain/availability";
 import { resetEnvForTests } from "@/lib/env";
@@ -1548,6 +1548,15 @@ describe("order operations", () => {
     expect(detail.payments).toHaveLength(1);
     expect(detail.notes[0]?.body).toContain("delivery");
     expect(await database.select().from(orderPayments)).toHaveLength(1);
+  });
+
+  it("finds a just created order for its confirmation in its own shop only (#824)", async () => {
+    const { publicReference } = await submitOrder(database, pickupInput("created-notice"));
+    const order = (await database.query.orders.findFirst({ where: eq(orders.publicReference, publicReference) }))!;
+    expect(await findCreatedOrder(database, order.id)).toEqual({ id: order.id, publicReference, fulfillmentDate: order.fulfillmentDate });
+    process.env.SHOP_ID = "shop-other";
+    resetEnvForTests();
+    expect(await findCreatedOrder(database, order.id)).toBeUndefined();
   });
 
   it("confirms pickup only after the order is confirmed", async () => {
