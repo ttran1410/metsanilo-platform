@@ -193,6 +193,19 @@ describe("Availability command authorization", () => {
       await expectError(await update({ operation: "SOLD_OUT", manualSoldOut: false }), 409, "BELOW_RESERVED");
     });
 
+    it("lets an open day go down to its reserved litres, as the save does", async () => {
+      await change({ manualSoldOut: false, manualSoldOutReason: null, acceptsOrders: true })();
+      const { impact } = (await (await preview({ capacityMl: 3000, manualSoldOut: false, acceptsOrders: true })).json()).data;
+      expect(impact).toMatchObject({ canApply: true, blocker: null, reopensOrders: false });
+      expect((await update({ operation: "CAPACITY", capacityMl: 3000 })).status).toBe(200);
+    });
+
+    it("still treats a closed day that is not sold out as reopening", async () => {
+      await change({ manualSoldOut: false, manualSoldOutReason: null, acceptsOrders: false })();
+      const { impact } = (await (await preview({ capacityMl: 3000, manualSoldOut: false, acceptsOrders: true })).json()).data;
+      expect(impact).toMatchObject({ canApply: false, blocker: { code: "BELOW_RESERVED" }, reopensOrders: true });
+    });
+
     it("refuses a stale version in both, and the save checks a season that closed after the preview", async () => {
       process.env.SHARED_SEASONS_ENFORCED = "true";
       resetEnvForTests();

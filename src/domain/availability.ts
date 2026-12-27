@@ -672,7 +672,8 @@ export async function previewAvailabilityUpdate(database: Database, input: { id:
   const current = await loadDayForEdit(database, input);
   const row = current.availability;
   if (!Number.isInteger(input.capacityMl) || input.capacityMl < 0) throw new DomainError("VALIDATION_ERROR", "Capacity must be non-negative millilitres", 422);
-  const reopensOrders = !input.manualSoldOut && (input.acceptsOrders === true || (row.manualSoldOut && input.acceptsOrders !== false));
+  // Only a closed day reopens; a day already open may go down to its reserved litres, as in the save.
+  const reopensOrders = !input.manualSoldOut && input.acceptsOrders !== false && (row.manualSoldOut || (input.acceptsOrders === true && !row.acceptsOrders));
   let blocker: Pick<DomainError, "code" | "message" | "detail"> | null = null;
   try {
     await assertDayEditable(database, current);
