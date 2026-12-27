@@ -179,6 +179,7 @@ Allowed next statuses. Test every "—" as a refusal: `409 INVALID_TRANSITION`.
 | Edit closed order | Quantity; phone | `409 ORDER_LOCKED`; saved | OL-12 |
 | Item price | Staff; Manager without a reason | `403`; `422` | OL-13 |
 | Phone order | All six channels; New and Confirmed | Saved; a custom channel gives `422` | MO-01 |
+| Confirmation of a phone order | For today, a later day and a historical one; unknown or repeated `created` in the address; reload and Back | The orders list names and links the order whatever its filters show, once; an unknown ID says nothing | MO-01 |
 | Closed day | Staff; Manager without and with **Override closed day** | `403`; refused; saved | — |
 | Override limits | Frozen day, paused harvest | Still refused | — |
 | Historical | Status and method do not match | Refused; a valid one takes no litres | MO-05, MO-06 |

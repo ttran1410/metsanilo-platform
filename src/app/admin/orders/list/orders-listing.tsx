@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Download, Filter } from "lucide-react";
@@ -8,6 +9,7 @@ import { getOrderTriageReasons } from "@/domain/order-triage";
 import { sortAdminOrders } from "@/domain/admin-order-sort";
 import { matchesAdminOrderStatusFilter, UNASSIGNED_SEASON } from "@/domain/admin-order-status-filter";
 import { getLegalOrderTransitions, type OrderStatus } from "@/domain/order-transitions";
+import { formatStorefrontDate } from "@/lib/format";
 import { AdminNotice, AdminPageHeader } from "../../presentation";
 import { OrderInspector } from "../detail/order-inspector";
 import { PickupTerminal } from "./pickup-terminal";
@@ -105,7 +107,7 @@ export function OrdersListing({
   initialLoadedAt,
   initialView = "TODAY",
   initialStatus = "ALL",
-  initialCreatedId,
+  createdOrder,
   canExport,
   canCreate,
   canTransition,
@@ -121,7 +123,8 @@ export function OrdersListing({
   initialLoadedAt?: string;
   initialView?: OrdersView;
   initialStatus?: string;
-  initialCreatedId?: string;
+  /** The order `?created=` names, when it is one of this shop's. */
+  createdOrder?: { id: string; publicReference: string; fulfillmentDate: string };
   canExport: boolean;
   canCreate: boolean;
   canTransition: boolean;
@@ -216,20 +219,14 @@ export function OrdersListing({
     return () => window.removeEventListener("popstate", resetSortOnHistoryNavigation);
   }, []);
 
-  useEffect(() => {
-    if (!initialCreatedId || !rows.some((order) => order.id === initialCreatedId)) return;
-    queueMicrotask(() => {
-      setInspectingId(initialCreatedId);
-      setNotice("Order created successfully.");
-      const next = new URLSearchParams(searchParams.toString());
-      next.delete("created");
-      router.replace(`?${next.toString()}`, { scroll: false });
-    });
-  }, [initialCreatedId, router, rows, searchParams]);
+  // The address decides, because Back can restore this page with the order it was first opened with (#824).
+  const [showCreated] = useState(createdOrder !== undefined && searchParams.get("created") === createdOrder.id);
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
       const next = serializeOrdersUrlState(searchParams, { view, mode: workspaceMode, query: search, from, to, preset: datePreset, method, status, source, entry: entryType, productId, sharedSeasonId, archive: archiveScope });
+      // Read once, when the list opens.
+      next.delete("created");
       const applicationParams = new URLSearchParams(searchParams.toString());
       applicationParams.delete("_rsc");
       if (next.toString() !== applicationParams.toString()) window.history.replaceState(window.history.state, "", `${window.location.pathname}?${next.toString()}`);
@@ -627,6 +624,7 @@ export function OrdersListing({
         <OrdersWorkspaceToolbar mode={workspaceMode} canCreate={canCreate} onModeChange={setWorkspaceMode} onOpenPackingSlip={() => setShowPackingSlip(true)} />
       </div>
 
+      {showCreated && createdOrder && !notice && <AdminNotice tone="success" live>Order <Link className="font-semibold underline" href={`/admin/orders/${createdOrder.id}`}>{createdOrder.publicReference}</Link> for {formatStorefrontDate(createdOrder.fulfillmentDate, "en")} was created.</AdminNotice>}
       {typeof notice === "string" ? notice && <AdminNotice tone="success" live>{notice}</AdminNotice> : (
         <AdminNotice tone={notice.tone} live>
           <div className="flex items-start justify-between gap-4">

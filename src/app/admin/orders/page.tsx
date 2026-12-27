@@ -1,3 +1,5 @@
+import { db } from "@/db/client";
+import { findCreatedOrder } from "@/domain/orders";
 import { OrdersListing, type OrdersView } from "../orders/list/orders-listing";
 import { adminContext, hasAdminPermission } from "../portal-auth";
 import { AdminRouteFrame } from "../route-frame";
@@ -5,7 +7,7 @@ import { AdminRouteFrame } from "../route-frame";
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
-export default async function OrdersPage({ searchParams }: { searchParams?: Promise<{ view?: string; status?: string; created?: string }> }) {
+export default async function OrdersPage({ searchParams }: { searchParams?: Promise<{ view?: string; status?: string; created?: string | string[] }> }) {
   await adminContext();
   const allowed = await hasAdminPermission("orders.read");
   if (!allowed) return <AdminRouteFrame><main className="shell py-10"><p className="card" role="alert">You do not have access to orders.</p></main></AdminRouteFrame>;
@@ -21,7 +23,7 @@ export default async function OrdersPage({ searchParams }: { searchParams?: Prom
         loadInitialFromApi
         initialView={initialView}
         initialStatus={query?.status?.toUpperCase() ?? "ALL"}
-        initialCreatedId={query?.created}
+        createdOrder={typeof query?.created === "string" ? await findCreatedOrder(db(), query.created) : undefined}
         canExport={await hasAdminPermission("orders.export")}
         canCreate={await hasAdminPermission("orders.create")}
         canTransition={await hasAdminPermission("orders.transition")}

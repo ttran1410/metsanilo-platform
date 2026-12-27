@@ -184,7 +184,7 @@ Dashboard, notifications, reports, audit ◄── all of the above
 
 | ID | Flow | Role | Steps | Expected |
 |---|---|---|---|---|
-| MO-01 | Manual order | Staff | Create a pickup order from Manual orders | NEW order; capacity reserved; redirected to the order |
+| MO-01 | Manual order | Staff | Create a pickup order from Manual orders for a day after today | NEW order; capacity reserved; the orders list opens with a notice that names the order and its date and links to it; reload does not repeat it |
 | MO-02 | Profile picker | Admin | Choose a profile on New order | Contact details and saved defaults filled in |
 | MO-03 | Save to profile | Admin | Delivery order with "Save to profile" | Profile address and preference updated; version bumped |
 | MO-04 | Pickup address note | Admin | Choose Pickup | Address fields replaced by the pickup note |

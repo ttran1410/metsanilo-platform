@@ -170,6 +170,11 @@ export async function getManagerOrder(database: Database, orderId: string) {
   return { order, notes, payments, audit, identityReview, refundWindowDays: shop?.refundWindowDays ?? 0, paymentSummary: { ...summary, outstandingCents: summary.outstandingCents ?? 0 } };
 }
 
+/** What the orders list says about an order staff just created; undefined when this shop has no such order. */
+export function findCreatedOrder(database: Database, orderId: string) {
+  return database.query.orders.findFirst({ columns: { id: true, publicReference: true, fulfillmentDate: true }, where: and(eq(orders.id, orderId), eq(orders.shopId, env().SHOP_ID)) });
+}
+
 export async function getOrderQueue(database: Database, options?: { productId?: string; seasonId?: string; sharedSeasonId?: string; from?: string; to?: string }) {
   const shopId = env().SHOP_ID;
   const rows = await database.select().from(orders).where(and(
