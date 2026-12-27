@@ -75,4 +75,20 @@ describe("seasonal buying timeline (#487)", () => {
       "UnassignedNot linked to a season · 20251 order · 1 L fulfilled",
     ]);
   });
+
+  it("opens a long season in steps, each order once (#756)", async () => {
+    const many = Array.from({ length: 45 }, (_, index) => ({ ...order, id: `m${index}`, publicReference: `LONG-${index}.` }));
+    vi.mocked(globalThis.fetch).mockImplementation(async () => new Response(JSON.stringify({ data: { ...profile, orders: many, timelineBySeason: [{ ...profile.timelineBySeason[0], orderCount: 45, orders: many }] } })));
+    await renderProfile({ createOrder: false, orders: false, reviews: false });
+    const shown = () => container.textContent!.match(/LONG-\d+\./g)!;
+    const more = () => [...container.querySelectorAll("button")].find((button) => button.textContent?.startsWith("Show "));
+    expect(container.textContent).toContain("45 orders");
+    expect(shown()).toHaveLength(20);
+    expect(more()!.textContent).toBe("Show 20 more (25 left)");
+    await act(async () => more()!.click());
+    expect(more()!.textContent).toBe("Show 5 more (5 left)");
+    await act(async () => more()!.click());
+    expect(shown()).toEqual(many.map((item) => item.publicReference));
+    expect(more()).toBeUndefined();
+  });
 });

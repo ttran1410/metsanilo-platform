@@ -321,6 +321,7 @@ export async function getCustomerProfile(database: Database, customerId: string)
   });
   if (!customer) return null;
 
+  // The whole history, so season totals match Reports and lifetime figures are complete (#756).
   const orderRows = await database
     .select({
       order: {
@@ -346,8 +347,7 @@ export async function getCustomerProfile(database: Database, customerId: string)
     .leftJoin(harvestSeasons, and(eq(harvestSeasons.id, reportingHarvestId), eq(harvestSeasons.shopId, orders.shopId)))
     .leftJoin(seasons, and(eq(seasons.id, harvestSeasons.sharedSeasonId), eq(seasons.shopId, orders.shopId)))
     .where(and(eq(orders.shopId, SHOP_ID), eq(orders.customerId, customerId)))
-    .orderBy(desc(orders.createdAt))
-    .limit(100);
+    .orderBy(desc(orders.createdAt), desc(orders.id));
   const customerOrders = orderRows.map((row) => row.order);
 
   // Find potential identity conflicts / duplicate records matching phone, email, or facebookProfile
