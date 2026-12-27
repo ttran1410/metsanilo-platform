@@ -2,10 +2,12 @@ import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { eq } from "drizzle-orm";
 import { migrate } from "drizzle-orm/libsql/migrator";
 import { createDatabaseConnection, resetDatabaseForTests, type Database } from "@/db/client";
-import { availability, orderPayments, orders, packages, products, shops } from "@/db/schema";
+import { availability, harvestSeasons, orderPayments, orders, packages, products, seasons, shops } from "@/db/schema";
 import { getDashboard } from "@/domain/dashboard";
+import { getReport, getReportView, reportCsv } from "@/domain/reports";
 import { setUserPermission } from "@/domain/access";
 import { GET as getDashboardRoute } from "@/app/api/admin/dashboard/route";
 import { authenticatedTestRequest, provisionAuthenticatedTestUser } from "./auth-fixture";
@@ -76,6 +78,90 @@ describe("Dashboard capacity", () => {
       { date: addDays(today, 1), capacityLitres: 212, reservedLitres: 19.2 },
       { date: addDays(today, 2), capacityLitres: 214, reservedLitres: 19.4 },
     ]);
+  });
+});
+
+describe("stock on days with an old row and a harvest row (#755)", () => {
+  const today = todayInTimezone("Europe/Helsinki");
+  const stamp = new Date().toISOString();
+  const enforce = (on: boolean) => { process.env.SHARED_SEASONS_ENFORCED = String(on); resetEnvForTests(); };
+  afterEach(() => { delete process.env.SHARED_SEASONS_ENFORCED; resetEnvForTests(); });
+  const day = (id: string, seasonId: string | null, capacityMl: number, reservedMl: number, values: Partial<typeof availability.$inferInsert> = {}) =>
+    ({ id, shopId: "shop-main", productId: "product-1", seasonId, businessDate: today, capacityMl, reservedMl, updatedAt: stamp, ...values });
+  const closed = { acceptsOrders: false, manualSoldOut: true, manualSoldOutReason: "Season cutover" };
+
+  /** Configured, reserved and remaining litres of one day in the report, checked against its CSV and the dashboard. */
+  async function stock(date = today) {
+    const dashboard = await getDashboard(database, dashboardOptions);
+    const report = await getReport(database, { from: date, to: date });
+    const shown = dashboard.lookahead.find((row) => row.date === date);
+    const { configuredMl, reservedMl, remainingMl, utilizationPercent, rows } = report.capacity;
+    if (shown) expect([shown.capacityLitres * 1000, shown.reservedLitres * 1000, shown.remainingLitres * 1000, shown.percentage]).toEqual([configuredMl, reservedMl, remainingMl, utilizationPercent]);
+    if (date === today) expect(dashboard.volume).toMatchObject({ capacityLitres: configuredMl / 1000, reservedLitres: reservedMl / 1000, remainingLitres: remainingMl / 1000 });
+    expect(new Set(rows.map((row) => row.productId)).size).toBe(rows.length);
+    expect(reportCsv(report, "capacity").split("\n")).toHaveLength(rows.length + 1);
+    return [configuredMl / 1000, reservedMl / 1000, remainingMl / 1000];
+  }
+
+  beforeEach(async () => {
+    await addCatalog();
+    await database.insert(seasons).values({ id: "season", shopId: "shop-main", nameFi: "Kausi", nameEn: "Season", startDate: "2026-01-01", endDate: "2099-12-31", status: "ACTIVE", createdAt: stamp, updatedAt: stamp });
+    await database.insert(harvestSeasons).values({ id: "harvest", shopId: "shop-main", productId: "product-1", sharedSeasonId: "season", nameFi: "Sato", nameEn: "Harvest", startDate: addDays(today, -5), endDate: addDays(today, 5), status: "ACTIVE", createdAt: stamp, updatedAt: stamp });
+  });
+
+  it.each([true, false])("counts the closed row's commitments but only the harvest's litres as sellable (switch on: %s)", async (on) => {
+    enforce(on);
+    await database.insert(availability).values([day("old", null, 100_000, 30_000, closed), day("new", "harvest", 70_000, 0)]);
+    const before = await database.select().from(availability);
+    expect(await stock()).toEqual([100, 30, 70]);
+    expect((await getReport(database, { from: today, to: today, sharedSeasonId: "season" })).capacity).toMatchObject({ configuredMl: 70_000, reservedMl: 0, remainingMl: 70_000 });
+    expect(await database.select().from(availability)).toEqual(before);
+
+    await database.update(availability).set({ reservedMl: 10_000 }).where(eq(availability.id, "new"));
+    expect(await stock()).toEqual([100, 40, 60]);
+    // An old row left open is never on sale next to a harvest either.
+    await database.update(availability).set({ acceptsOrders: true, manualSoldOut: false }).where(eq(availability.id, "old"));
+    expect(await stock()).toEqual([100, 40, 60]);
+
+    for (const status of ["PAUSED", "ACTIVE"] as const) {
+      await database.update(seasons).set({ status });
+      expect((await stock())[2]).toBe(status === "ACTIVE" ? 60 : 0);
+    }
+    await database.update(availability).set({ manualSoldOut: true }).where(eq(availability.id, "new"));
+    expect(await stock()).toEqual([100, 40, 0]);
+    await database.update(availability).set({ manualSoldOut: false }).where(eq(availability.id, "new"));
+    // Only the switch makes archiving stop sales.
+    await database.update(harvestSeasons).set({ archivedAt: stamp });
+    expect((await stock())[2]).toBe(on ? 0 : 60);
+  });
+
+  it("sells an old row only where no harvest covers the date, and only before the switch", async () => {
+    await database.insert(availability).values([
+      day("covered", null, 50_000, 5_000),
+      day("alone", null, 40_000, 10_000, { businessDate: addDays(today, 6) }),
+      day("alone-closed", null, 40_000, 0, { businessDate: addDays(today, 7), ...closed }),
+    ]);
+    expect(await stock()).toEqual([50, 5, 0]);
+    expect(await stock(addDays(today, 6))).toEqual([40, 10, 30]);
+    expect(await stock(addDays(today, 7))).toEqual([40, 0, 0]);
+    enforce(true);
+    expect(await stock(addDays(today, 6))).toEqual([40, 10, 0]);
+  });
+
+  it("keeps products apart, and keeps what past days left unsold after the harvest has closed", async () => {
+    enforce(true);
+    const yesterday = addDays(today, -1);
+    await database.insert(products).values({ id: "product-2", shopId: "shop-main", code: "TWO", slug: "two", nameFi: "Two", nameEn: "Two", availableFrom: "2026-01-01", availableThrough: "2099-12-31" });
+    await database.insert(harvestSeasons).values({ id: "second", shopId: "shop-main", productId: "product-2", sharedSeasonId: "season", nameFi: "Sato", nameEn: "Harvest", startDate: today, endDate: today, status: "ACTIVE", createdAt: stamp, updatedAt: stamp });
+    await database.insert(availability).values([
+      day("old", null, 100_000, 30_000, closed), day("new", "harvest", 70_000, 0), day("two", "second", 20_000, 5_000, { productId: "product-2" }),
+      day("old-past", null, 100_000, 30_000, { businessDate: yesterday, ...closed }), day("new-past", "harvest", 70_000, 45_000, { businessDate: yesterday }),
+    ]);
+    expect(await stock()).toEqual([120, 35, 85]);
+    await database.update(harvestSeasons).set({ status: "COMPLETED" }).where(eq(harvestSeasons.id, "harvest"));
+    expect(await stock()).toEqual([120, 35, 15]);
+    expect(await stock(yesterday)).toEqual([100, 75, 25]);
+    expect(await getReportView(database, "capacity", { from: today, to: today })).toMatchObject({ comparison: { capacityUtilizationPercent: 75 } });
   });
 });
 
