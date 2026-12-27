@@ -125,6 +125,103 @@ export type OrderIntakeResult = {
   order: typeof orders.$inferSelect;
 };
 
+export const NOT_ENOUGH_LITRES = "Not enough litres left on this day. Add capacity in Availability first.";
+
+type SaleReader = Database | Parameters<Parameters<Database["transaction"]>[0]>[0];
+export type SaleRequest = { shopId: string; productId: string; packageId: string; quantity: number; fulfillmentDate: string; /** Staff take a closed, unplanned or past day for this one order. */ allowOverride: boolean };
+
+/**
+ * Whether an order may take this day, and the daily row it reserves from; throws the reason when it may not. Saving an
+ * order and the check before it (`checkOrderDay`, #825) share these rules. The caller compares the row's litres.
+ * `current` is undefined only for an override on a day without a plan.
+ */
+export async function resolveSale(reader: SaleReader, input: SaleRequest) {
+  const catalog = await reader
+    .select({ product: products, package: packages, shop: shops })
+    .from(products)
+    .innerJoin(
+      packages,
+      and(
+        eq(packages.productId, products.id),
+        eq(packages.shopId, products.shopId),
+        eq(packages.id, input.packageId),
+      ),
+    )
+    .innerJoin(shops, and(eq(shops.id, products.shopId), eq(shops.id, input.shopId)))
+    .where(
+      and(
+        eq(products.id, input.productId),
+        eq(products.shopId, input.shopId),
+        eq(products.active, true),
+        eq(packages.active, true),
+        eq(shops.active, true),
+      ),
+    )
+    .limit(1);
+
+  const row = catalog[0];
+  if (!row) throw new DomainError("NOT_AVAILABLE", "Product is unavailable", 404);
+
+  if (row.package.volumeMl !== 10000 && input.quantity !== 1) {
+    throw new DomainError("INVALID_QUANTITY", "Only the 10 litre package supports a selectable quantity", 422);
+  }
+  const totalVolumeMl = row.package.volumeMl * input.quantity;
+
+  // After cutover (#481) a sale needs one ACTIVE window in an ACTIVE season and that window's own daily row;
+  // before it, the legacy resolver may fall back to the season-less row.
+  const sharedSeasonsEnforced = env().SHARED_SEASONS_ENFORCED;
+  const season = sharedSeasonsEnforced
+    ? await requireSaleAssignment(reader, { shopId: input.shopId, productId: row.product.id, businessDate: input.fulfillmentDate, exception: input.allowOverride ? "STAFF_OVERRIDE" : undefined })
+    : await resolveSeasonForAvailability(reader, {
+      shopId: input.shopId,
+      productId: row.product.id,
+      businessDate: input.fulfillmentDate,
+    });
+
+  if (season && !sharedSeasonsEnforced) await requireUnpausedAssignment(reader, input.shopId, season);
+
+  const current = await reader.query.availability.findFirst({
+    where: and(
+      eq(availability.shopId, input.shopId),
+      eq(availability.productId, input.productId),
+      season ? eq(availability.seasonId, season.id) : isNull(availability.seasonId),
+      eq(availability.businessDate, input.fulfillmentDate),
+    ),
+  });
+
+  if (!input.allowOverride) {
+    const today = todayInTimezone(row.shop.timezone);
+    // The legacy product window is not kept in sync after cutover; the harvest window already covers the date.
+    const outsideProductWindow = !sharedSeasonsEnforced && (
+      input.fulfillmentDate < row.product.availableFrom ||
+      input.fulfillmentDate > row.product.availableThrough
+    );
+    if (input.fulfillmentDate < today || outsideProductWindow) {
+      throw new DomainError("DATE_CLOSED", "Date is not orderable", 409);
+    }
+
+    if (
+      input.fulfillmentDate === today &&
+      row.shop.sameDayCutoffEnabled &&
+      current?.cutoffOverride !== "OPEN" &&
+      localTimeInTimezone(row.shop.timezone) >= row.shop.sameDayCutoffTime
+    ) {
+      throw new DomainError("SAME_DAY_CUTOFF", "Same-day reservations are closed. Please choose another date.", 409);
+    }
+
+    if (!current || !current.acceptsOrders) {
+      throw new DomainError("DATE_CLOSED", "Date is closed", 409);
+    }
+    if (current.manualSoldOut || current.capacityMl - current.reservedMl === 0) {
+      throw new DomainError("SOLD_OUT", "Product is sold out", 409);
+    }
+  } else if (current?.manualSoldOut) {
+    throw new DomainError("SOLD_OUT", "Product is sold out", 409);
+  }
+
+  return { row, season, current, totalVolumeMl };
+}
+
 export type IntakeTestHooks = {
   afterReservation?: (tx: Parameters<Parameters<Database["transaction"]>[0]>[0]) => Promise<void> | void;
 };
@@ -298,118 +395,39 @@ async function intakeOrder(
       return { receipt: toReceipt(replay), order: replay };
     }
 
-    const catalog = await tx
-      .select({ product: products, package: packages, shop: shops })
-      .from(products)
-      .innerJoin(
-        packages,
-        and(
-          eq(packages.productId, products.id),
-          eq(packages.shopId, products.shopId),
-          eq(packages.id, normalizedInput.packageId),
-        ),
-      )
-      .innerJoin(shops, and(eq(shops.id, products.shopId), eq(shops.id, normalizedInput.shopId)))
-      .where(
-        and(
-          eq(products.id, normalizedInput.productId),
-          eq(products.shopId, normalizedInput.shopId),
-          eq(products.active, true),
-          eq(packages.active, true),
-          eq(shops.active, true),
-        ),
-      )
-      .limit(1);
-
-    const row = catalog[0];
-    if (!row) throw new DomainError("NOT_AVAILABLE", "Product is unavailable", 404);
-
-    if (row.package.volumeMl !== 10000 && normalizedInput.quantity !== 1) {
-      throw new DomainError("INVALID_QUANTITY", "Only the 10 litre package supports a selectable quantity", 422);
-    }
-    const totalVolumeMl = row.package.volumeMl * normalizedInput.quantity;
+    const allowOverride = normalizedInput.channel === "EXTERNAL" && Boolean(normalizedInput.allowDateOverride);
+    const sale = await resolveSale(tx, { ...normalizedInput, allowOverride });
+    const { row, season, totalVolumeMl } = sale;
+    let { current } = sale;
     const itemSubtotalCents = row.package.priceCents * normalizedInput.quantity;
 
-    const allowOverride = normalizedInput.channel === "EXTERNAL" && Boolean(normalizedInput.allowDateOverride);
-    // After cutover (#481) a sale needs one ACTIVE window in an ACTIVE season and that window's own daily row;
-    // before it, the legacy resolver may fall back to the season-less row.
-    const sharedSeasonsEnforced = env().SHARED_SEASONS_ENFORCED;
-    const season = sharedSeasonsEnforced
-      ? await requireSaleAssignment(tx, { shopId: normalizedInput.shopId, productId: row.product.id, businessDate: normalizedInput.fulfillmentDate, exception: allowOverride ? "STAFF_OVERRIDE" : undefined })
-      : await resolveSeasonForAvailability(tx, {
-        shopId: normalizedInput.shopId,
-        productId: row.product.id,
-        businessDate: normalizedInput.fulfillmentDate,
-      });
-
-    if (season && !sharedSeasonsEnforced) await requireUnpausedAssignment(tx, normalizedInput.shopId, season);
-
-    let current = await tx.query.availability.findFirst({
-      where: and(
-        eq(availability.shopId, normalizedInput.shopId),
-        eq(availability.productId, normalizedInput.productId),
-        season ? eq(availability.seasonId, season.id) : isNull(availability.seasonId),
-        eq(availability.businessDate, normalizedInput.fulfillmentDate),
-      ),
-    });
-
-    if (!allowOverride) {
-      const today = todayInTimezone(row.shop.timezone);
-      // The legacy product window is not kept in sync after cutover; the harvest window already covers the date.
-      const outsideProductWindow = !sharedSeasonsEnforced && (
-        normalizedInput.fulfillmentDate < row.product.availableFrom ||
-        normalizedInput.fulfillmentDate > row.product.availableThrough
-      );
-      if (normalizedInput.fulfillmentDate < today || outsideProductWindow) {
-        throw new DomainError("DATE_CLOSED", "Date is not orderable", 409);
-      }
-
-      if (
-        normalizedInput.fulfillmentDate === today &&
-        row.shop.sameDayCutoffEnabled &&
-        current?.cutoffOverride !== "OPEN" &&
-        localTimeInTimezone(row.shop.timezone) >= row.shop.sameDayCutoffTime
-      ) {
-        throw new DomainError("SAME_DAY_CUTOFF", "Same-day reservations are closed. Please choose another date.", 409);
-      }
-
-      if (!current || !current.acceptsOrders) {
-        throw new DomainError("DATE_CLOSED", "Date is closed", 409);
-      }
-      if (current.manualSoldOut || current.capacityMl - current.reservedMl === 0) {
-        throw new DomainError("SOLD_OUT", "Product is sold out", 409);
-      }
-    } else {
-      if (!current) {
-        // An unplanned day gets exactly this order's litres and stays closed to the public, also after a cancellation (#712).
-        const availId = randomUUID();
-        const now = nowIso();
-        await tx
-          .insert(availability)
-          .values({
-            id: availId,
-            shopId: normalizedInput.shopId,
-            productId: normalizedInput.productId,
-            seasonId: season?.id ?? null,
-            businessDate: normalizedInput.fulfillmentDate,
-            capacityMl: totalVolumeMl,
-            reservedMl: 0,
-            acceptsOrders: false,
-            manualSoldOut: false,
-            updatedAt: now,
-          })
-          .onConflictDoNothing();
-        current = (await tx.query.availability.findFirst({
-          where: and(
-            eq(availability.shopId, normalizedInput.shopId),
-            eq(availability.productId, normalizedInput.productId),
-            season ? eq(availability.seasonId, season.id) : isNull(availability.seasonId),
-            eq(availability.businessDate, normalizedInput.fulfillmentDate),
-          ),
-        }))!;
-      } else if (current.manualSoldOut) {
-        throw new DomainError("SOLD_OUT", "Product is sold out", 409);
-      }
+    if (!current) {
+      // An unplanned day gets exactly this order's litres and stays closed to the public, also after a cancellation (#712).
+      const availId = randomUUID();
+      const now = nowIso();
+      await tx
+        .insert(availability)
+        .values({
+          id: availId,
+          shopId: normalizedInput.shopId,
+          productId: normalizedInput.productId,
+          seasonId: season?.id ?? null,
+          businessDate: normalizedInput.fulfillmentDate,
+          capacityMl: totalVolumeMl,
+          reservedMl: 0,
+          acceptsOrders: false,
+          manualSoldOut: false,
+          updatedAt: now,
+        })
+        .onConflictDoNothing();
+      current = (await tx.query.availability.findFirst({
+        where: and(
+          eq(availability.shopId, normalizedInput.shopId),
+          eq(availability.productId, normalizedInput.productId),
+          season ? eq(availability.seasonId, season.id) : isNull(availability.seasonId),
+          eq(availability.businessDate, normalizedInput.fulfillmentDate),
+        ),
+      }))!;
     }
 
     const reserved = await tx
@@ -430,7 +448,7 @@ async function intakeOrder(
       .run();
 
     if (reserved.rowsAffected !== 1) {
-      throw new DomainError("CAPACITY_CHANGED", allowOverride ? "Not enough litres left on this day. Add capacity in Availability first." : "Capacity changed", 409);
+      throw new DomainError("CAPACITY_CHANGED", allowOverride ? NOT_ENOUGH_LITRES : "Capacity changed", 409);
     }
 
     if (hooks?.afterReservation) {

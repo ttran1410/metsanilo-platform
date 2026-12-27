@@ -11,6 +11,7 @@ import { formatAdminQueryError } from "../shared/admin-query-result";
 import { getAdminQuery } from "../shared/query-cache";
 import { bilingualName } from "../seasons/season-model";
 
+import { OrderDayNotice } from "./order-day-notice";
 import { CustomerProfilePicker } from "../customers/customer-profile-picker";
 import type { CustomerRow } from "../customers/types/customer-row";
 
@@ -406,6 +407,8 @@ export function ManualOrdersWorkspace({ products: initialProducts, loadInitialFr
                 <p id="override-closed-day-help" className="pt-1 text-xs text-muted">Take this one order on a closed, unplanned or past day. The day stays closed to customers. It cannot override a sold-out day or a paused season or harvest.</p>
               </div>
             )}
+
+            {!historical && <OrderDayNotice productId={productId} packageId={packageId} quantity={quantity} date={fulfillmentDateInput} override={canOverrideClosedDay && overrideClosedDay} canOverride={canOverrideClosedDay} />}
 
             {!historical && isPastDate && (
               <div className="md:col-span-2 rounded-xl border border-amber-300/80 bg-amber-50/90 p-3.5 text-xs text-amber-950 flex flex-wrap items-center justify-between gap-2.5 shadow-xs">

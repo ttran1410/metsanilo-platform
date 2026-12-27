@@ -9,6 +9,7 @@ code:
   - src/domain/order-transitions.ts
   - src/domain/refund-window.ts
   - src/domain/operations.ts
+  - src/domain/order-day-check.ts
   - src/domain/season-reconciliation.ts
   - src/domain/season-reporting.ts
   - src/domain/admin-order-actions.ts
@@ -152,7 +153,7 @@ An order keeps its reservation context for life ([ADR-0021](../decisions/0021-sh
 A reviewed season link (`orders.reportingAssignmentId`) says which harvest season an order counts towards in reports. Without one, the order counts towards the harvest season it was sold from (`seasonId`). A link never changes `seasonId`, capacity, payments, prices, or status, so a later cancellation still releases the original reservation. The customer timeline ([customers](customers.md), #487), reports, the season filter, and season figures read links ([season figures](reports-and-dashboard.md#season-figures-srcdomainseason-reportingts-488), #488).
 
 - Staff with `orders.season_link` review orders at `/admin/seasons/reconciliation`. `GET /api/admin/seasons/reconciliation/preview?group=&page=&productId=&from=&to=` returns one group, 25 orders a page, with counts for all groups, the litres of the whole group (`totalVolumeMl`) and the shop's products for the filter. It contains no customer details.
-- The product and the first and last fulfillment day are optional and narrow every group, its count and its litres; the database applies them, and the range has no maximum length. An unknown product gives an empty result; an impossible date or a last day before the first is `422` (#789). The page keeps the group, page and filters in its address. Changing any of them clears the selection, and a new group or filter starts at page 1. It shows the litres of the group and of the selection before saving.
+- The product and the first and last fulfillment day are optional and narrow every group, its count and its litres; the database applies them, and the range has no maximum length. An unknown product gives an empty result; an impossible date or a last day before the first is `422` (#789). The page keeps the group, page and filters in its address. A half-typed date leaves the filter as it was. Changing any of them clears the selection, and a new group or filter starts at page 1. It shows the litres of the group and of the selection before saving.
 
 | Group | Orders |
 | --- | --- |
@@ -176,6 +177,7 @@ A reviewed season link (`orders.reportingAssignmentId`) says which harvest seaso
 ## Order list
 
 - Status filter aliases: `FULFILLED` = `PICKED_UP` + `DELIVERED`; `READY_STAGE` = `READY` + `OUT_FOR_DELIVERY` (`src/domain/admin-order-status-filter.ts`). Applied before pagination and totals; quick-view counts (`/orders/counts`) ignore the selected filter.
+- New order shows the chosen day before it is saved (#825): the season, its state and the litres left, and why saving would refuse the order. `GET /api/admin/orders/external/check?productId=&packageId=&quantity=&fulfillmentDate=` (`orders.create`) returns `season`, `status`, `remainingMl` (`null` without planned capacity, 0 when sold out by hand), `refusal` and `overrideRefusal`. It decides with `resolveSale`, the rules saving uses, reserves nothing, and holds no customer details. With **Override closed day** the form calls the order an exception. A failed check never blocks saving, and a historical record shows no check.
 - After staff save a manual or historical order, the list opens with `?created=<id>` and a notice that names the order, its date and a link, whatever the view and filters show (#824). The page looks the order up in this shop, shows the notice once, until another message on the list replaces it, and removes `created` from the address; an unknown ID shows nothing. An order whose customer needs an identity review opens itself instead, so staff can resolve it.
 - Season filter (#488): `sharedSeasonId` on the list and `/orders/queue` keeps orders that count towards that season, or towards none with `UNASSIGNED`. `seasonId` still means the harvest season an order was sold from. Product, harvest season and season filters narrow every view, including Needs attention, Unpaid and Identity review. In the list the season filter keeps the current view and dates, is part of the URL, and is cleared by choosing a quick view. `GET /api/admin/orders/filters` (`orders.read`) lists the seasons.
 - Packing, Pickup and the packing slip show the orders the list has loaded, so its filters apply there. Export CSV exports every order that matches the current view, search and filters, across all pages and in the list's order (#701). Export selected ignores filters and exports exactly the selection.

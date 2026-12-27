@@ -136,6 +136,49 @@ describe("order season review (#486)", () => {
     expect(boxes()).toHaveLength(2);
   });
 
+  const leave = (element: HTMLElement) => act(async () => { element.dispatchEvent(new FocusEvent("focusout", { bubbles: true })); });
+  /** The browser reports a half-typed date, such as dd/07/2027, as an empty value with badInput. */
+  const setHalfTyped = async (element: HTMLElement, half: boolean) => Object.defineProperty(element, "validity", { configurable: true, value: { badInput: half } });
+
+  it("keeps a day filter while its date is half typed, and shows it again when the field is left (#789)", async () => {
+    await setValue(field("Last day"), "2027-07-20");
+    const before = sent.length;
+    const last = field("Last day");
+    await setHalfTyped(last, true);
+    await setValue(last, "");
+    expect(window.location.search).toContain("to=2027-07-20");
+    expect(sent).toHaveLength(before);
+    await leave(last);
+    expect(last.value).toBe("2027-07-20");
+    await setHalfTyped(last, false);
+    await setValue(last, "0002-07-20");
+    await leave(last);
+    expect(last.value).toBe("2027-07-20");
+    expect(sent).toHaveLength(before);
+  });
+
+  it("removes a day filter that was cleared part by part when the field is left (#789)", async () => {
+    await setValue(field("Last day"), "2027-07-20");
+    const last = field("Last day");
+    await setHalfTyped(last, true);
+    await setValue(last, "");
+    // The value stays empty while the other parts are deleted, so there is no further change event.
+    await setHalfTyped(last, false);
+    await leave(last);
+    expect(window.location.search).not.toContain("to=");
+    expect(asked()).toEqual({ group: "SUGGESTED", page: "1" });
+  });
+
+  it("offers every product when the page opens with the days in the wrong order (#789)", async () => {
+    await act(async () => root.unmount());
+    window.history.replaceState(null, "", "?group=SUGGESTED&page=1&productId=blue&from=2027-07-10&to=2027-07-09");
+    root = createRoot(container);
+    await act(async () => root.render(createElement(ReconciliationView, { canReadOrders: false, canReadSeasons: true })));
+    expect([...field("Product").querySelectorAll("option")].map((item) => item.textContent)).toEqual(["All products", "Blueberry (Mustikka)"]);
+    expect(container.querySelector("[role=alert]")!.textContent).toBe("The last day cannot be before the first day");
+    expect(boxes()).toHaveLength(0);
+  });
+
   it("names the litres of the selection before saving (#789)", async () => {
     await act(async () => boxes()[0].click());
     await click("Save ");
