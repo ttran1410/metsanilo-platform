@@ -114,6 +114,26 @@ describe("season in Reports", () => {
     expect(address()).toEqual({ report: "capacity", sharedSeasonId: "s1", method: "PICKUP" });
   });
 
+  // The URL follows each key too late, so a year being typed was wiped and the period lost.
+  it("keeps the period until a typed date is complete", async () => {
+    openUrl("from=2027-01-01&to=2027-01-07");
+    await act(async () => root.render(createElement(ReportsWorkspace, reports)));
+    await settle();
+    const from = container.querySelector<HTMLInputElement>("input[type=date]")!;
+    const type = (value: string) => act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(from, value);
+      from.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    for (const value of ["", "0002-01-05", "0202-01-05"]) {
+      await type(value);
+      expect(from.value).toBe(value);
+      expect(address()).toEqual({ from: "2027-01-01", to: "2027-01-07" });
+    }
+    await type("2026-01-05");
+    await settle();
+    expect(last("/api/admin/reports/sales")).toMatchObject({ from: "2026-01-05", to: "2027-01-07" });
+  });
+
   it("follows Back between a date preset and the season", async () => {
     openUrl("sharedSeasonId=s1");
     await act(async () => root.render(createElement(ReportsWorkspace, reports)));
