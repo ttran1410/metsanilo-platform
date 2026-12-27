@@ -270,9 +270,12 @@ export async function listSharedSeasons(database: Database) {
 async function loadAssignmentUsage(database: Database, assignmentIds: string[]) {
   if (!assignmentIds.length) return { unfinished: new Set<string | null>(), ordered: new Set<string | null>(), planned: new Set<string | null>() };
   const { SHOP_ID } = env();
-  const [unfinished, ordered, reported, planned] = await Promise.all([
+  const isUnfinished = notInArray(orders.status, [...CLOSED_ORDER_STATUSES]);
+  const [unfinished, unfinishedReported, ordered, reported, planned] = await Promise.all([
     database.selectDistinct({ id: orders.seasonId }).from(orders)
-      .where(and(eq(orders.shopId, SHOP_ID), inArray(orders.seasonId, assignmentIds), notInArray(orders.status, [...CLOSED_ORDER_STATUSES]))),
+      .where(and(eq(orders.shopId, SHOP_ID), inArray(orders.seasonId, assignmentIds), isUnfinished)),
+    database.selectDistinct({ id: orders.reportingAssignmentId }).from(orders)
+      .where(and(eq(orders.shopId, SHOP_ID), inArray(orders.reportingAssignmentId, assignmentIds), isUnfinished)),
     database.selectDistinct({ id: orders.seasonId }).from(orders)
       .where(and(eq(orders.shopId, SHOP_ID), inArray(orders.seasonId, assignmentIds))),
     database.selectDistinct({ id: orders.reportingAssignmentId }).from(orders)
@@ -281,7 +284,7 @@ async function loadAssignmentUsage(database: Database, assignmentIds: string[]) 
       .where(and(eq(availability.shopId, SHOP_ID), inArray(availability.seasonId, assignmentIds), dayHoldsLitres)),
   ]);
   return {
-    unfinished: new Set(unfinished.map((row) => row.id)),
+    unfinished: new Set([...unfinished, ...unfinishedReported].map((row) => row.id)),
     ordered: new Set([...ordered, ...reported].map((row) => row.id)),
     planned: new Set(planned.map((row) => row.id)),
   };

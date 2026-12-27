@@ -234,6 +234,45 @@ describe("season status, archive and delete", () => {
     expect(archived).toMatchObject({ code: "SEASON_WINDOWS_OPEN", status: 409, detail: { assignmentIds: [window.id] } });
   });
 
+  it.each(["NEW", "CONFIRMED", "PICKING", "READY", "OUT_FOR_DELIVERY"] as const)("counts a %s order against the harvest it was sold from and the one it is credited to (#778)", async (status) => {
+    const summer = await season("Summer", "2027-06-01", "2027-08-31");
+    const autumn = await season("Autumn", "2027-09-01", "2027-10-31");
+    const sold = await assign(summer.id, "blueberry", "2027-07-01", "2027-07-31");
+    const credited = await assign(autumn.id, "blueberry", "2027-09-01", "2027-09-30");
+    await insertOrder("moved", "blueberry", sold.id, status);
+    await database.update(orders).set({ reportingAssignmentId: credited.id }).where(eq(orders.id, "moved"));
+    const before = { audits: await database.select().from(auditEntries), harvests: await database.select().from(harvestSeasons), seasons: await database.select().from(seasons) };
+
+    const refused = { code: "SEASON_HAS_UNFINISHED_ORDERS", status: 409 };
+    for (const [parent, window] of [[summer, sold], [autumn, credited]] as const) {
+      await expect(updateHarvestSeason(database, window.id, "blueberry", { status: "COMPLETED" }, ACTOR)).rejects.toMatchObject(refused);
+      await expect(archiveHarvestSeason(database, window.id, "blueberry", {}, ACTOR)).rejects.toMatchObject(refused);
+      await expect(setSharedSeasonStatus(database, parent.id, { status: "COMPLETED", expectedVersion: 1 }, ACTOR)).rejects.toMatchObject(refused);
+      const detail = await getSharedSeason(database, parent.id, { includeOrderMetrics: false, includeUsage: true });
+      expect(detail.assignments[0].usage).toMatchObject({ hasUnfinishedOrders: true });
+    }
+    expect({ audits: await database.select().from(auditEntries), harvests: await database.select().from(harvestSeasons), seasons: await database.select().from(seasons) }).toEqual(before);
+
+    // Pausing never waits for orders; finishing the order unblocks every action.
+    await setSharedSeasonStatus(database, autumn.id, { status: "PAUSED", expectedVersion: 1 }, ACTOR);
+    await database.update(orders).set({ status: "PICKED_UP" }).where(eq(orders.id, "moved"));
+    for (const [parent, window, version] of [[summer, sold, 1], [autumn, credited, 2]] as const) {
+      await updateHarvestSeason(database, window.id, "blueberry", { status: "COMPLETED" }, ACTOR);
+      const completed = await setSharedSeasonStatus(database, parent.id, { status: "COMPLETED", expectedVersion: version }, ACTOR);
+      await archiveSharedSeason(database, parent.id, { expectedVersion: completed.version }, ACTOR);
+    }
+  });
+
+  it("ignores an unfinished linked order once the link is removed (#778)", async () => {
+    const summer = await season("Summer", "2027-06-01", "2027-08-31");
+    const window = await assign(summer.id, "blueberry", "2027-07-01", "2027-07-31");
+    await insertOrder("legacy", "blueberry", null, "READY");
+    await database.update(orders).set({ reportingAssignmentId: window.id }).where(eq(orders.id, "legacy"));
+    await expect(archiveHarvestSeason(database, window.id, "blueberry", {}, ACTOR)).rejects.toMatchObject({ code: "SEASON_HAS_UNFINISHED_ORDERS" });
+    await database.update(orders).set({ reportingAssignmentId: null }).where(eq(orders.id, "legacy"));
+    await archiveHarvestSeason(database, window.id, "blueberry", {}, ACTOR);
+  });
+
   it("archives a season only when every window has ended, then freezes those windows", async () => {
     const summer = await season("Summer", "2027-06-01", "2027-08-31");
     const finished = await assign(summer.id, "blueberry", "2027-07-01", "2027-07-31");

@@ -5,6 +5,7 @@ import { auditEntries, harvestSeasons, orders, products, seasons } from "@/db/sc
 import { env } from "@/lib/env";
 import { matchAssignmentsForDate } from "./availability-resolver";
 import { DomainError } from "./errors";
+import { CLOSED_ORDER_STATUSES } from "./order-transitions";
 import type { SeasonTransaction } from "./seasons";
 
 // Reviewed season links for orders (#486). A link (`orders.reportingAssignmentId`) only says which harvest an order
@@ -19,14 +20,14 @@ export const RECONCILIATION_BATCH_SIZE = 25;
 
 type Reader = Pick<Database, "select">;
 type Harvest = Awaited<ReturnType<typeof loadHarvests>>[number];
-type OrderLink = { productId: string; fulfillmentDate: string; seasonId: string | null; reportingAssignmentId: string | null };
+type OrderLink = { productId: string; fulfillmentDate: string; seasonId: string | null; reportingAssignmentId: string | null; status: typeof orders.$inferSelect.status };
 
 function loadHarvests(reader: Reader, ids?: string[]) {
   const { SHOP_ID } = env();
   return reader.select({
     id: harvestSeasons.id, productId: harvestSeasons.productId, version: harvestSeasons.version,
-    startDate: harvestSeasons.startDate, endDate: harvestSeasons.endDate, archivedAt: harvestSeasons.archivedAt,
-    season: { id: seasons.id, nameFi: seasons.nameFi, nameEn: seasons.nameEn, archivedAt: seasons.archivedAt },
+    startDate: harvestSeasons.startDate, endDate: harvestSeasons.endDate, status: harvestSeasons.status, archivedAt: harvestSeasons.archivedAt,
+    season: { id: seasons.id, nameFi: seasons.nameFi, nameEn: seasons.nameEn, status: seasons.status, archivedAt: seasons.archivedAt },
   }).from(harvestSeasons)
     .leftJoin(seasons, and(eq(seasons.id, harvestSeasons.sharedSeasonId), eq(seasons.shopId, harvestSeasons.shopId)))
     .where(and(eq(harvestSeasons.shopId, SHOP_ID), ids ? inArray(harvestSeasons.id, ids) : undefined))
@@ -41,17 +42,33 @@ function linkProblem(order: OrderLink, harvest: Harvest): ReconciliationReason |
   return matchAssignmentsForDate([harvest], { productId: order.productId, businessDate: order.fulfillmentDate }).length ? null : "OUTSIDE_HARVEST_DATES";
 }
 
-function classify(order: OrderLink, harvests: Harvest[]): { group: ReconciliationGroup; reason: ReconciliationReason | null; options: Harvest[] } {
+/** A completed or archived harvest or season takes no unfinished order, so its final figures stay final (#778). */
+function mustFinishFirst(order: OrderLink, harvest: Harvest) {
+  const closed = [harvest, harvest.season].some((level) => level && (level.status === "COMPLETED" || level.archivedAt));
+  return closed && !(CLOSED_ORDER_STATUSES as readonly string[]).includes(order.status);
+}
+
+type Classification = {
+  group: ReconciliationGroup;
+  reason: ReconciliationReason | null;
+  options: Harvest[];
+  /** A closed harvest fits, but only once this order is finished. */
+  finishFirst: boolean;
+};
+
+function classify(order: OrderLink, harvests: Harvest[]): Classification {
   const covering = matchAssignmentsForDate(harvests, { productId: order.productId, businessDate: order.fulfillmentDate });
-  const options = harvests.filter((harvest) => harvest.productId === order.productId && !linkProblem(order, harvest));
+  const fitting = harvests.filter((harvest) => harvest.productId === order.productId && !linkProblem(order, harvest));
+  const options = fitting.filter((harvest) => !mustFinishFirst(order, harvest));
+  const finishFirst = fitting.some((harvest) => harvest.id !== order.reportingAssignmentId && mustFinishFirst(order, harvest));
   if (order.reportingAssignmentId) {
     const linked = harvests.find((harvest) => harvest.id === order.reportingAssignmentId);
     const reason = linked ? linkProblem(order, linked) : "NO_HARVEST";
-    return { group: reason ? "CONFLICT" : "LINKED", reason, options };
+    return { group: reason ? "CONFLICT" : "LINKED", reason, options, finishFirst };
   }
-  if (order.seasonId) return { group: "CONFLICT", reason: "OUTSIDE_HARVEST_DATES", options };
-  if (!options.length) return { group: "MISSING", reason: covering.length ? "HARVEST_WITHOUT_SEASON" : "NO_HARVEST", options };
-  return { group: covering.length > 1 ? "AMBIGUOUS" : "SUGGESTED", reason: null, options };
+  if (order.seasonId) return { group: "CONFLICT", reason: "OUTSIDE_HARVEST_DATES", options, finishFirst };
+  if (!options.length) return { group: "MISSING", reason: finishFirst ? null : covering.length ? "HARVEST_WITHOUT_SEASON" : "NO_HARVEST", options, finishFirst };
+  return { group: covering.length > 1 ? "AMBIGUOUS" : "SUGGESTED", reason: null, options, finishFirst };
 }
 
 function toOption(harvest: Harvest) {
@@ -100,12 +117,13 @@ export async function previewSeasonReconciliation(database: Database, input: { g
     page,
     pageSize: RECONCILIATION_BATCH_SIZE,
     total: members.length,
-    orders: members.slice((page - 1) * RECONCILIATION_BATCH_SIZE, page * RECONCILIATION_BATCH_SIZE).map(({ order, reason, options }) => {
+    orders: members.slice((page - 1) * RECONCILIATION_BATCH_SIZE, page * RECONCILIATION_BATCH_SIZE).map(({ order, reason, options, finishFirst }) => {
       const { seasonId, reportingAssignmentId, ...rest } = order;
       const current = byId.get(reportingAssignmentId ?? seasonId ?? "");
       return {
         ...rest,
         reason,
+        finishFirst,
         originalAssignmentId: seasonId,
         linkedAssignmentId: reportingAssignmentId,
         /** The harvest the order counts towards now: its reviewed link, else the one it was sold from. */
@@ -136,7 +154,7 @@ export async function applySeasonReconciliation(database: Database, input: { rea
 
   return database.transaction(async (tx) => {
     const rows = await tx.select({
-      id: orders.id, version: orders.version, productId: orders.productId, fulfillmentDate: orders.fulfillmentDate,
+      id: orders.id, version: orders.version, publicReference: orders.publicReference, status: orders.status, productId: orders.productId, fulfillmentDate: orders.fulfillmentDate,
       seasonId: orders.seasonId, reportingAssignmentId: orders.reportingAssignmentId,
     }).from(orders).where(and(eq(orders.shopId, SHOP_ID), inArray(orders.id, orderIds)));
     const orderById = new Map(rows.map((order) => [order.id, order]));
@@ -156,6 +174,9 @@ export async function applySeasonReconciliation(database: Database, input: { rea
       const problem = linkProblem(order, harvest);
       if (problem) {
         throw new DomainError("SEASON_MISMATCH", problem === "HARVEST_WITHOUT_SEASON" ? "This harvest is not part of a season yet" : "The order's date is outside this harvest", 409, undefined, { orderId: order.id, reason: problem });
+      }
+      if (mustFinishFirst(order, harvest)) {
+        throw new DomainError("SEASON_HAS_UNFINISHED_ORDERS", `Finish or cancel order ${order.publicReference} before linking it to a completed or archived harvest. Nothing was saved.`, 409, undefined, { orderId: order.id });
       }
     }
     const now = new Date().toISOString();

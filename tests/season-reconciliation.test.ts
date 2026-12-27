@@ -201,6 +201,51 @@ describe("applying reviewed links", () => {
   });
 });
 
+describe("unfinished orders and closed harvests (#778)", () => {
+  const at = "2027-08-01T00:00:00.000Z";
+  const close = async (harvest: Partial<typeof harvestSeasons.$inferInsert>, season: Partial<typeof seasons.$inferInsert> = {}) => {
+    await database.update(harvestSeasons).set({ updatedAt: at, ...harvest }).where(eq(harvestSeasons.id, "blue-july"));
+    await database.update(seasons).set({ updatedAt: at, ...season }).where(eq(seasons.id, "summer"));
+  };
+
+  it.each([
+    ["completed harvest", { status: "COMPLETED" }, {}],
+    ["archived harvest", { archivedAt: at }, {}],
+    ["completed season", {}, { status: "COMPLETED" }],
+    ["archived season", { status: "COMPLETED" }, { status: "COMPLETED", archivedAt: at }],
+  ] as const)("links only finished orders to a harvest in a closed state: %s", async (_label, harvest, season) => {
+    const unfinished = ["NEW", "CONFIRMED", "PICKING", "READY", "OUT_FOR_DELIVERY"] as const;
+    for (const status of unfinished) await insertOrder(status, { status });
+    await insertOrder("done");
+    await close(harvest, season);
+
+    for (const id of unfinished) {
+      expect(await apply([link("done", "blue-july"), link(id, "blue-july")])).toMatchObject({ status: 409, body: { code: "SEASON_HAS_UNFINISHED_ORDERS", message: expect.stringContaining(id), detail: { orderId: id } } });
+      expect(await reload(id)).toMatchObject({ reportingAssignmentId: null, version: 1 });
+    }
+    expect((await reload("done")).reportingAssignmentId).toBeNull();
+    expect(await linkAudit()).toEqual([]);
+
+    expect((await groupOf("SUGGESTED")).map((order) => order.id)).toEqual(["done"]);
+    expect((await preview("?group=MISSING")).body.data.orders.map((order: { id: string; reason: string | null; finishFirst: boolean; options: unknown[] }) => [order.id, order.reason, order.finishFirst, order.options])).toEqual([...unfinished].sort().map((id) => [id, null, true, []]));
+
+    expect((await apply([link("done", "blue-july")])).status).toBe(200);
+    await database.update(orders).set({ status: "PICKED_UP" }).where(eq(orders.id, "READY"));
+    expect((await apply([link("READY", "blue-july")])).status).toBe(200);
+  });
+
+  it("keeps a retry and a removal safe after the harvest closes, and refuses one that closed after the review", async () => {
+    await insertOrder("linked", { status: "READY" });
+    await insertOrder("late", { status: "READY" });
+    await apply([link("linked", "blue-july")]);
+    await close({}, { status: "COMPLETED" });
+    expect((await apply([link("linked", "blue-july")])).body.data).toEqual({ changed: 0, unchanged: 1 });
+    expect((await groupOf("LINKED")).map((order) => order.id)).toEqual(["linked"]);
+    expect(await apply([link("late", "blue-july")])).toMatchObject({ status: 409, body: { code: "SEASON_HAS_UNFINISHED_ORDERS" } });
+    expect((await apply([link("linked", null, 2)])).status).toBe(200);
+  });
+});
+
 describe("orders after a link", () => {
   const actor = ADMIN;
   async function openLinkedOrder() {
