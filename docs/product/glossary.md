@@ -6,12 +6,42 @@ code:
   - src/domain/order-transitions.ts
   - src/domain/availability-resolver.ts
   - src/domain/reports.ts
-last_verified: 2026-12-23
+  - src/domain/errors.ts
+  - src/app/api/response.ts
+  - src/lib/permissions.ts
+last_verified: 2026-12-27
 ---
 
 # Glossary
 
-Terms used in code, UI, and these docs. Definitions match current code; stored column names are in backticks.
+One meaning per word, for business, technical and test talk. Definitions match current code; stored names are in backticks.
+
+| Section | Use it for |
+|---|---|
+| [Words that are easy to mix up](#words-that-are-easy-to-mix-up) | Avoiding misunderstandings |
+| [Business terms](#business-terms) | Orders, berries, customers, money |
+| [Statuses](#statuses) | What the screen says and what the code stores |
+| [Screen words](#screen-words) | UI and UX talk |
+| [Technical and API terms](#technical-and-api-terms) | Requests, versions, permissions |
+| [Error codes](#error-codes) | What a refusal means |
+| [Test terms](#test-terms) | Plans, levels, results |
+
+## Words that are easy to mix up
+
+| Say | Not | Because |
+|---|---|---|
+| **Season** for the shop-wide period, **harvest** for one product's dates in it | "season" for both | In code and API, `seasonId` on orders and days is the **harvest** ID. The season's ID is `sharedSeasonId`. A harvest is also called harvest season or assignment (`assignmentId`) |
+| **Frozen** for a day staff closed, **full** for a day without litres | "sold out" for both | A frozen day answers `DATE_CLOSED`, a full day `SOLD_OUT` |
+| **Reserved**, **ordered**, **fulfilled** litres | "sold" | Reserved: held on a day. Ordered: all orders that were not cancelled, rejected or no-show. Fulfilled: handed over |
+| **Fulfillment date** for the handover day | "order date" | Reports use the fulfillment date, not the day the order was made |
+| **Cancel** an order, **archive** it, **delete** it | "remove" | Cancel ends it and gives litres back. Archive only hides a closed order. Delete erases it |
+| **Pause** a harvest or season, **freeze** a day, **close the shop** for all orders | "close" or "stop" | Three different actions with different rights |
+| **Payment status** and **order status** | "status" | An order can be Delivered and unpaid |
+| **Refund** for money given back | "negative payment" | Refunds are their own records and never reopen a balance |
+| **Override closed day** for one order, **cutoff override** for one day | "override" | Different permissions and effects |
+| **The switch** for `SHARED_SEASONS_ENFORCED` | "the feature" | Off: product sale dates control sales. On: active seasons and harvests do |
+
+## Business terms
 
 | Term | Definition |
 | --- | --- |
@@ -63,3 +93,103 @@ Terms used in code, UI, and these docs. Definitions match current code; stored c
 | Audit entry | Append-only record of actor, action, entity, details (`audit_entries`). |
 | Automation run | Operator-started job that moves today's confirmed orders to picking and creates reminders. |
 | Theme version | Draft or published storefront theme (`storefront_theme_versions`). |
+
+## Statuses
+
+| Order status | On screen | Button that sets it | Litres |
+|---|---|---|---|
+| `NEW` | New | — | Held |
+| `CONFIRMED` | Confirmed | Confirm Order | Held |
+| `PICKING` | Picking | Start Picking | Held |
+| `READY` | Ready | Mark Ready | Held |
+| `OUT_FOR_DELIVERY` | Out for delivery | Dispatch Delivery | Held |
+| `PICKED_UP` | Picked up | Confirm Pickup | Stay used |
+| `DELIVERED` | Delivered | Mark Delivered | Stay used |
+| `CUSTOMER_DECLINED` | Customer declined | Cancel → Decline order | Given back |
+| `CANCELLED` | Cancelled | Cancel → Cancel order | Given back |
+| `CANCELLED_BY_CUSTOMER` | Customer-cancelled | Cancel → Mark customer-cancelled | Given back |
+| `REJECTED` | Rejected | Cancel → Reject order | Given back |
+| `NO_SHOW` | No-show | Cancel → Mark no-show | Given back |
+| `REFUNDED` | Refunded | Record Refund, in full | Stay used |
+
+| Other status | Values |
+|---|---|
+| Payment | `PENDING_FEE` (total not known), `UNPAID` (also partly paid), `PAID`, `PARTIALLY_REFUNDED`, `REFUNDED` |
+| Season, harvest | `UPCOMING`, `ACTIVE`, `PAUSED`, `COMPLETED`; archived is separate |
+| With season | The less open of the harvest's and its season's status (`effectiveStatus`) |
+| Product group | In season, Paused, Upcoming, No harvest planned, Archived |
+| Review | `PENDING`, `PENDING_CONFIRMATION`, `APPROVED`, `REJECTED`, `HIDDEN`, `ARCHIVED` |
+| Theme | `DRAFT`, `PUBLISHED`, `SUPERSEDED`, `DISCARDED` |
+
+## Screen words
+
+| Word | Meaning |
+| --- | --- |
+| Storefront | The public shop in Finnish and English (`/fi`, `/en`). |
+| Admin portal | The staff side (`/admin`), in English. |
+| Receipt | The page after an order, with the `R-` reference. |
+| Queue view | A ready-made order filter: Today, Identity review, Needs attention, New orders, Pickup today, Delivery today, Unpaid, All orders, Archived. |
+| Needs attention | Orders with a [triage](#business-terms) reason, for example New for 15 minutes or more. |
+| Plan capacity | Set litres for many days: preview first, then apply. |
+| Freeze, reopen | Set or clear the manual sold-out lock of a day. |
+| Publishing | Product tab with visibility, sale dates and harvests. |
+| Review orders | The page that links orders to seasons for reports. |
+| View-only notice | Text on a form that names the permission the user lacks. |
+| Empty, loading, error state | What a screen shows without data, before data, and after a failed load. A failed load never shows as zero. |
+
+## Technical and API terms
+
+| Term | Meaning |
+| --- | --- |
+| Public API, admin API | `/api/public/*` needs no sign-in. `/api/admin/*` needs a session and a permission. |
+| Session | A signed-in browser or script, held by a cookie. Ends after 60 idle minutes or 8 hours. |
+| Role, permission | A role gives default permissions; an override adds or removes one for one user. |
+| Optimistic locking | `version` goes up on every change. The caller sends the one it read as `expectedVersion`; an old one is refused. |
+| Idempotency key | ID the caller gives an order request, so a retry never makes a second order. |
+| Transaction | Changes that save together or not at all, with their audit entry. |
+| Correlation ID | ID in every response, to find the request in the logs. |
+| Field errors | `fieldErrors`: one message per wrong input field. |
+| Reason | `detail.reason`: why a general code such as `DATE_CLOSED` was given. |
+| Domain | `src/domain`: the business rules, separate from screens and routes. |
+| Migration | A versioned change of the database structure. |
+| Seed | Script that creates the shop, the first admin and the first product. |
+| ADR | A recorded decision, in `docs/decisions`. |
+
+## Error codes
+
+| Status | Meaning |
+|---|---|
+| `400` | Rare. Mainly deleting a paid order (`PAYMENT_EXISTS`) and archiving an open one (`INVALID_TRANSITION`); other wrong input is `422` |
+| `401` | Not signed in |
+| `403` | Signed in, not allowed |
+| `404` | Not found, or not in this shop |
+| `409` | Valid request, but a rule or a newer change stops it |
+| `413`, `422` | Too large; wrong input |
+| `500` | A bug. Always report it |
+
+| Area | Codes |
+|---|---|
+| Any | `UNAUTHORIZED`, `FORBIDDEN`, `NOT_FOUND`, `VALIDATION_ERROR`, `PAYLOAD_TOO_LARGE`, `STALE_VERSION` (changed since you read it), `CONFLICT` (already exists or in use), `INTERNAL_ERROR` |
+| New order | `NOT_AVAILABLE` (shop, product or package not for sale), `DATE_CLOSED`, `SOLD_OUT` (no litres), `CAPACITY_CHANGED` (too few litres), `SAME_DAY_CUTOFF`, `INVALID_QUANTITY`, `IDEMPOTENCY_CONFLICT` (same key, other data) |
+| Order change | `INVALID_TRANSITION`, `ORDER_LOCKED` (closed order), `INVALID_ORDER`, `SEASON_MISMATCH` (day or product outside the order's harvest) |
+| Money | `DELIVERY_FEE_PENDING`, `PAYMENT_EXCEEDS_TOTAL`, `PAYMENT_METHOD_DISABLED`, `PAYMENT_EXISTS` (cannot delete), `REFUND_EXCEEDS_PAID`, `REFUND_WINDOW_CLOSED` |
+| Capacity | `BELOW_RESERVED`, `HISTORICAL_DATE` (past day), `OUTSIDE_PRODUCT_WINDOW`, `PLANNING_BLOCKED`, `AMBIGUOUS_AVAILABILITY`, `NO_AVAILABILITY` (the new day has no row) |
+| Season, harvest | `SEASON_WINDOW_CONFLICT` (dates overlap), `SEASON_OUTSIDE_PARENT`, `SEASON_ASSIGNMENT_EXISTS`, `SEASON_REQUIRED`, `SEASON_IN_USE`, `SEASON_HAS_UNFINISHED_ORDERS`, `SEASON_NOT_COMPLETED`, `SEASON_WINDOWS_OPEN`, `SEASON_ARCHIVED` |
+| Product | `DUPLICATE_PRODUCT`, `PRODUCT_IN_USE`, `PRODUCT_WINDOW_CONFLICT`, `PRODUCT_DATES_MANAGED` (harvests set the dates), `DEFAULT_PACKAGE_REQUIRED`, `PACKAGE_IN_USE`, `MEDIA_LIMIT`, `PRIMARY_MEDIA_REQUIRED` |
+| Customer, review | `CUSTOMER_ALREADY_EXISTS`, `CUSTOMER_IDENTITY_AMBIGUOUS`, `CUSTOMER_IDENTITY_PENDING`, `CUSTOMER_MERGE_REVIEW_REQUIRED`, `CONFLICT_REVIEW` (records do not match), `IDENTITY_REVIEW_NOT_PENDING`, `IDENTITY_REVIEW_BUSY`, `STALE_CONSENT`, `REVIEW_ORDER_AMBIGUOUS` |
+| Users | `PERMISSION_REVIEW_REQUIRED`; reason `PASSWORD_CHANGE_REQUIRED` |
+
+Reasons with `DATE_CLOSED`: `SEASON_NOT_ACTIVE`, `ASSIGNMENT_NOT_ACTIVE` (harvest), `NO_ASSIGNMENT` (no harvest, switch on), `ARCHIVED` (harvest or season), `MISSING_PARENT` (harvest without a season), `NO_LEGACY_AVAILABILITY`, `CLOSED_AT_CUTOVER`. With `SEASON_MISMATCH`: `DIFFERENT_ASSIGNMENT`, `AMBIGUOUS_ASSIGNMENT`.
+
+## Test terms
+
+| Term | Meaning |
+| --- | --- |
+| Functional, integration, end-to-end test | One module; the link between modules; a whole flow. See the [test guide](../testing/README.md#the-three-levels). |
+| Smoke test | The shortest run that shows the shop can sell. |
+| Regression test | Fails on the old code, passes after the fix. |
+| Case, flow, run | One check; many steps with one goal; one dated execution of a plan. |
+| Precondition | Users and data that must exist first. |
+| `PASS`, `PASS (partial)`, `FAIL`, `BLOCKED`, `NOT RUN` | Results in the run log. Partial must say what was not checked. |
+| Throwaway database | A new database file for one run, deleted afterwards. |
+| Known issue | A failure that already has an issue number. |

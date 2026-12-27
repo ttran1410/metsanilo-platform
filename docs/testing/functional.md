@@ -1,0 +1,253 @@
+---
+status: current
+area: testing
+code:
+  - src/app/api
+  - src/app/admin
+  - src/app/[locale]
+  - src/domain
+  - src/lib/permissions.ts
+last_verified: 2026-12-27
+---
+
+# Functional tests by module
+
+What to test in each module: where it is, which permission it needs, the values to try and the expected result. The product docs own the rules; the [manual plan](../engineering/e2e-manual-test-plan.md) owns the case IDs. "—" in the case column means no manual case exists yet.
+
+Admin paths below start with `/api/admin`. Every admin route also gets the [standard checks](README.md#test-through-the-api).
+
+## 1. Storefront
+
+**UI** `/fi`, `/en`, `/{locale}/reserve`, `/{locale}/reviews`, `/{locale}/about`, `/{locale}/how-it-works`, `/fi/tietosuoja`, `/en/privacy` · **Rules** [overview](../product/overview.md), [availability](../product/availability.md) · **Tests** `reservation-date-picker`, `reserve-selection`, `order-form-validation`, `storefront-*`
+
+| Rule | Try | Expected | Case |
+|---|---|---|---|
+| Language | `/`, `/fi`, `/en`, `/de` | Redirect to `/fi`; two languages; 404 | SF-01 to SF-04 |
+| Product shown | Active, inactive, no active package, hidden from reserve | Only active products with an active package | SF-09 |
+| Date shown | Open, full, frozen, paused harvest, today after cutoff | Only days that fit the chosen litres | SF-07, SF-11 |
+| Quantity | 5 L and 10 L package | Stepper only for 10 L | SF-10 |
+| Required fields | Empty name, empty phone, delivery without street | Message at the field; focus moves to the first one | SF-12, SF-13 |
+| Send twice | Double-click | One order | SF-18 |
+| Receipt | Pickup and delivery, fi and en | `R-` reference, "Pending confirmation", delivery fee pending | SF-15, SF-16, SF-19 |
+
+## 2. Public order intake
+
+**API** `POST /api/public/orders` · **Permission** none · **Rules** [orders](../product/orders.md#intake-channels) · **Tests** `order-api`, `order-intake`
+
+| Field or rule | Accepted | Refused | Case |
+|---|---|---|---|
+| `quantity` | 1; 2 to 100 for a 10 L package | 0, 101, 1.5 → `422 VALIDATION_ERROR`; 2 × 5 L → `422 INVALID_QUANTITY` | OI-07 |
+| `customerName` | 2 to 120 characters | 1 → `422` | — |
+| `mobile` | `040…`, `+358…`, `00358…`, `358…` | `12` → `422` | OI-08, SF-14 |
+| Contact | Phone, or Facebook profile alone | Neither → `422` | — |
+| Delivery | Street of 2 or more characters; postal code of 5 digits or none | No street; `123` → `422` | SF-13 |
+| `idempotencyKey` | 16 to 64 characters | 15, 65 → `422`; same key with other data → `409 IDEMPOTENCY_CONFLICT` | OI-01, OI-02, OI-11 |
+| Body | Up to 16 KB of JSON | 17 KB → `413 PAYLOAD_TOO_LARGE`; broken JSON → `422` | OI-09 |
+| Product | Active product and package | Unknown or archived → `404 NOT_AVAILABLE` | OI-10 |
+
+Which refusal a day gives. This is easy to get wrong in a plan:
+
+| State of the day | Code |
+|---|---|
+| Past, not planned, or outside the sale dates | `409 DATE_CLOSED` |
+| Frozen by staff | `409 DATE_CLOSED`, because freezing also stops the day accepting orders |
+| Harvest or season paused | `409 DATE_CLOSED`, `detail.reason` `ASSIGNMENT_NOT_ACTIVE` or `SEASON_NOT_ACTIVE` |
+| No litres left | `409 SOLD_OUT` |
+| Some litres left, but too few | `409 CAPACITY_CHANGED` |
+| Today after the cutoff | `409 SAME_DAY_CUTOFF` |
+| Shop closed for orders | `404 NOT_AVAILABLE` |
+
+## 3. Sign-in, users and permissions
+
+**UI** `/admin/login`, `/admin/change-password`, `/admin/profile`, `/admin/users` · **API** `/api/auth/*`, `/users`, `/users/{id}`, `/users/{id}/permissions`, `/users/{id}/password`, `/users/{id}/sessions`, `/profile` · **Permissions** `shop_users.*`, `shop_permissions.*` · **Rules** [access control](../product/access-control.md) · **Tests** `auth-*`, `role-permission-defaults`, `user-target-rules`
+
+| Rule | Try | Expected | Case |
+|---|---|---|---|
+| Password | 7 and 8 characters; without upper, lower, digit or special | 8 with all four | AU-08 |
+| First sign-in | Temporary password | Only the password change works | AU-07, AU-09 |
+| Session | Idle 60 minutes; 8 hours in total; suspended user | Signed out, `401` | AU-10, AU-14 |
+| Return address | `?next=//example.org` | `/admin` | AU-04 |
+| Who may change whom | Manager → Manager, Manager → Admin, Admin → self | `403` | US-03 to US-05 |
+| Permission change | Grant, revoke, reset | The user is signed out, then has the new rights | US-06 to US-08 |
+| Same email | Create twice | `409 CONFLICT` | US-02 |
+
+What each standard user can open:
+
+| Screen or data | Admin | Manager | Staff | Content creator |
+|---|---|---|---|---|
+| Dashboard, notifications, orders, customers, availability | Yes | Yes | Yes | No |
+| Products, seasons, reviews, storefront media | Yes | Yes | Yes | Yes |
+| Storefront theme | Yes | Yes | No | Yes |
+| Capacity report | Yes | Yes | Yes | No |
+| Sales, payment and customer reports | Yes | Yes | No | No |
+| Settings, users, audit | Yes | Yes | No | No |
+| Order export, review of order seasons | Yes | Yes | No | No |
+| Audit export, permanent order delete | Yes | No | No | No |
+
+## 4. Products and packages
+
+**UI** `/admin/products` with tabs General and copy, Packages, Media, Publishing; `/admin/products/{id}` · **API** `/products`, `/products/{id}`, `/products/{id}/packages`, `/packages/{id}`, `/media` · **Permissions** `catalog.product.read`, `.copy`, `.write`, `.delete`, `catalog.package.write`, `media.*` · **Rules** [catalog](../product/catalog-and-media.md) · **Tests** `product-catalog`, `product-harvests`, `product-workspace-permissions`
+
+| Rule | Try | Expected | Case |
+|---|---|---|---|
+| Create | With and without a package | Needs at least one package, else `422` | PR-01 |
+| Code | `low er`; a code in use | `422`; `409 DUPLICATE_PRODUCT` | PR-02, PR-03 |
+| Copy only | Content creator changes a name, then a date | Name saved; date `403` | — |
+| Sale dates | Product with a harvest that is not archived; any product with the season switch on | Read-only; a change gives `409 PRODUCT_DATES_MANAGED` | PR-09 |
+| Sale dates | Switch off, product without a harvest; leave out a day with orders | `409 PRODUCT_WINDOW_CONFLICT` | PR-04 |
+| Delete | Product with days or orders | `409 PRODUCT_IN_USE`; archive works | PR-05 |
+| Default package | Deactivate or delete it | `409 DEFAULT_PACKAGE_REQUIRED` | PR-06 |
+| Price | Change it, open an old order | Old order keeps its price | PR-07 |
+| Images | 4 and 5; 2 MB and more; remove the primary | `409 MEDIA_LIMIT`, `422`, `409 PRIMARY_MEDIA_REQUIRED` | PR-08 |
+
+## 5. Seasons and harvests
+
+**UI** `/admin/seasons`, `/admin/seasons/{id}`, product → Publishing → Harvests, `/admin/seasons/reconciliation` · **API** `/seasons`, `/seasons/{id}`, `/seasons/{id}/products`, `/products/{id}/seasons`, `/seasons/reconciliation/*` · **Permissions** `catalog.product.read`, `catalog.product.write`, `orders.season_link` · **Rules** [seasons](../product/availability.md#seasons-and-product-windows-srcdomainseasonsts-srcdomainproductsts), [ADR-0021](../decisions/0021-shared-season-ordering-policy.md) · **Tests** `shared-seasons`, `season-sale-dates`, `admin-season-routes`, `season-reconciliation`
+
+Run every case with `SHARED_SEASONS_ENFORCED` off and on. Restart the app to change it.
+
+| Rule | Try | Expected | Case |
+|---|---|---|---|
+| Dates | Last day before first day | `422` | SE-01 |
+| Harvest inside its season | One day too early or late | `409 SEASON_OUTSIDE_PARENT` | SE-02 |
+| One harvest per product and season | Add the product twice | `409 SEASON_ASSIGNMENT_EXISTS` | SE-03 |
+| Harvests of one product in different seasons never share a day | Next one starts the same day, or the day after | `409 SEASON_WINDOW_CONFLICT`; saved | SE-04 |
+| Default status | Add without a status | `UPCOMING` | SE-05 |
+| Pause | Harvest, season, both | New orders refused; open orders continue | SE-06 |
+| Complete or archive | With an unfinished order | `409 SEASON_HAS_UNFINISHED_ORDERS` | SE-07 |
+| Delete | With a day, order or link | `409 SEASON_IN_USE` | PR-10, SE-08 |
+| Archive a season | Before it is completed | `409 SEASON_NOT_COMPLETED` | SE-09 |
+| Duplicate | Season with orders and capacity | New dates; no orders, no capacity | PR-12 |
+
+Does a planned day sell?
+
+| Harvest | Season | Switch off | Switch on |
+|---|---|---|---|
+| Active | Active | Yes | Yes |
+| Upcoming | Active or Upcoming | Yes, inside the product's sale dates | No, `ASSIGNMENT_NOT_ACTIVE` |
+| Active | Upcoming | Yes, inside the product's sale dates | No, `SEASON_NOT_ACTIVE` |
+| Paused | Any | No | No |
+| Active | Paused | No | No, `SEASON_NOT_ACTIVE` |
+| No harvest | — | Yes, inside the product's sale dates | No, `NO_ASSIGNMENT` |
+
+## 6. Availability
+
+**UI** `/admin/availability` with Week, Month, Table and Plan capacity · **API** `/availability`, `/availability/{id}`, `/availability/plan`, `/availability/plan/batch` · **Permissions** `availability.read`, `.write`, `.sold_out`, `.cutoff.override` · **Rules** [availability](../product/availability.md) · **Tests** `availability-*`, `admin-availability-action-contract`
+
+| Rule | Try | Expected | Case |
+|---|---|---|---|
+| Capacity | Equal to reserved; 1 ml less | Saved; `409 BELOW_RESERVED` | AV-01, AV-03 |
+| Freeze | Without and with a reason | `422`; frozen | AV-04 |
+| Staff | Freeze; change capacity | Works; `403` | AV-05 |
+| Past day | Yesterday, today | `409 HISTORICAL_DATE`; saved | AV-07 |
+| Cutoff | Override `OPEN`, then clear | Today sells only while `OPEN` | AV-06 |
+| Plan | Preview, then apply | Days created | AV-08 |
+| Plan | Apply the same preview twice | `409 STALE_VERSION`, nothing changed | AV-08 |
+| Several products | One changed since the preview | All or nothing | AV-09 |
+| Size | 366 and 367 days; 100 and 101 products; 1,000 and 1,001 rows | `422` above the limit | — |
+
+## 7. Orders
+
+**UI** `/admin/orders`, `/admin/orders/{id}`, `/admin/orders/{id}/edit`, `/admin/manual-orders` · **API** `/orders`, `/orders/{id}`, `/orders/{id}/status`, `/orders/external`, `/orders/historical`, `/orders/batch-*`, `/orders/export` · **Permissions** `orders.*`, `delivery.override` · **Rules** [orders](../product/orders.md) · **Tests** `order-api`, `order-transitions`, `order-triage`, `admin-order-batch-routes`
+
+Allowed next statuses. Test every "—" as a refusal: `409 INVALID_TRANSITION`.
+
+| From ↓ To → | Confirmed | Picking | Ready | Picked up | Out for delivery | Delivered | Declined | Cancelled | Customer-cancelled | Rejected, no-show |
+|---|---|---|---|---|---|---|---|---|---|---|
+| New | Yes | — | — | — | — | — | Yes | Yes | — | — |
+| Confirmed | — | Yes | — | — | — | — | — | Yes | Yes | — |
+| Picking | — | — | Yes | — | — | — | — | Yes | Yes | — |
+| Ready | — | — | — | Pickup | Delivery | — | — | Yes | Yes | Yes |
+| Out for delivery | — | — | — | — | — | Yes | — | — | Yes | Yes |
+
+| Rule | Try | Expected | Case |
+|---|---|---|---|
+| Reason | Cancel with 0, 1 and 2 characters | `422`, `422`, saved | OL-07 |
+| Fee before handover | Dispatch without a fee | `409 DELIVERY_FEE_PENDING` | OL-03 |
+| Fee after dispatch | Staff, then Manager | `403`; saved | OL-22 |
+| Old version | Save from two tabs | Second: `409 STALE_VERSION` | OL-09 |
+| Edit litres | Other day, package, quantity | Litres move with the order | OL-11 |
+| Edit product | Another product or harvest | `409 SEASON_MISMATCH`, `DIFFERENT_ASSIGNMENT` | — |
+| Edit closed order | Quantity; phone | `409 ORDER_LOCKED`; saved | OL-12 |
+| Item price | Staff; Manager without a reason | `403`; `422` | OL-13 |
+| Phone order | All six channels; New and Confirmed | Saved; a custom channel gives `422` | MO-01 |
+| Closed day | Staff; Manager without and with **Override closed day** | `403`; refused; saved | — |
+| Override limits | Frozen day, paused harvest | Still refused | — |
+| Historical | Status and method do not match | Refused; a valid one takes no litres | MO-05, MO-06 |
+| Archive | Open and closed order | Only closed; an open one gives `400 INVALID_TRANSITION` | OL-17 |
+| Delete | Unpaid; paid; fully refunded | Deleted; `400 PAYMENT_EXISTS`; deleted | OL-18 |
+
+Button names for UI steps: **Confirm Order**, **Start Picking**, **Mark Ready**, **Confirm Pickup** or **Dispatch Delivery**, **Mark Delivered**, **Cancel**.
+
+## 8. Payments and refunds
+
+**UI** order page → Financial settlement: **Record Payment**, **Adjust Pricing / Fee**, **Record Refund** · **API** `/orders/{id}/payment`, `/refund`, `/pricing`, `/delivery-fee` · **Permissions** `orders.payment.*`, `orders.pricing`, `orders.refund`, `orders.refund.override` · **Tests** `refund-window`, `order-pricing-controls`, `order-api`
+
+| Rule | Try | Expected | Case |
+|---|---|---|---|
+| Payment | Half, rest, 1 cent more | `UNPAID`, `PAID`, `409 PAYMENT_EXCEEDS_TOTAL` | OP-01, OP-02 |
+| Fee pending | Pay | `409 DELIVERY_FEE_PENDING` | OP-03 |
+| Method off | Pay with it | `409 PAYMENT_METHOD_DISABLED` | OP-04 |
+| Refund | Before handover; part; rest; 1 cent more | Refused; `PARTIALLY_REFUNDED`; order `REFUNDED`; `409 REFUND_EXCEEDS_PAID` | OP-05, OP-06 |
+| Who may refund | Staff; Staff with `orders.refund`; Manager | `403`; saved; saved | OP-05 |
+| Refund window | Last second of the last day; next second | Saved; `409 REFUND_WINDOW_CLOSED` without the override | OP-07, OP-08 |
+
+The price form asks for an adjustment reason every time, also when staff set the first delivery fee.
+
+## 9. Customers
+
+**UI** `/admin/customers` · **API** `/customers`, `/customers/{id}`, `/customers/{id}/identity`, `/contact-confirmation`, `/retention-hold` · **Permissions** `customers.*` · **Rules** [customers](../product/customers.md) · **Tests** `admin-customer-merge`, `customer-*`, `order-intake`
+
+| Rule | Try | Expected | Case |
+|---|---|---|---|
+| Match | Same phone, same email, same numeric Facebook ID | Linked to the profile, which stays unchanged | CI-03 |
+| Conflict | Phone of one profile, email of another | Order saved without a customer; **Confirm** blocked | CI-04, CI-05 |
+| Duplicate | Create with a known phone | `409 CUSTOMER_ALREADY_EXISTS` | CI-01 |
+| Merge | Same versions, old version, different saved values | Merged; `409 STALE_VERSION`; asks which to keep | CI-08 |
+| Hold | Reason of 2 and 3 characters | `422`; saved | CU-03, CU-04 |
+| Anonymize | Once, twice | Personal data gone; no change | CU-05 |
+
+## 10. Reviews
+
+**UI** `/{locale}/reviews`, `/admin/reviews` · **API** `/api/public/reviews`, `/reviews`, `/reviews/visibility` · **Permissions** `reviews.*` · **Rules** [reviews](../product/reviews.md) · **Tests** `reviews`, `reviews-api`, `edit-review-modal`
+
+| Rule | Try | Expected | Case |
+|---|---|---|---|
+| Text | 9, 10, 2,000, 2,001 characters | `422`, saved, saved, `422` | PRV-02 |
+| Name | 1 character; none with anonymous on | `422`; saved | PRV-02, PRV-03 |
+| Rating | 0, 1, 5, 6 | 1 to 5 | — |
+| Consent to publish | Missing | `422` | — |
+| Verified buyer | Order reference, or a contact with exactly one order; contact of a buyer with several orders; unknown | `DIGITAL_ORDER`; `HISTORICAL_MATCH`; `UNVERIFIED` | PRV-04 |
+| Publish | Pending, approved, rejected, hidden | Only approved is public | RM-01, RM-03 |
+| Feature | Staff; Manager on a pending review | `403`; refused | RM-02 |
+
+## 11. Settings, theme and media
+
+**UI** `/admin/settings` (Shop identity, Fulfillment hubs, Payment methods, Order channels, Storefront & media, Frontstore themes, System & safety), `/admin/theme`, `/admin/media` · **API** `/shop-settings`, `/fulfillment-locations`, `/payment-methods`, `/order-sources`, `/storefront-theme` · **Permissions** `settings.*`, `theme.manage`, `media.*` · **Rules** [settings](../product/settings-and-themes.md) · **Tests** `admin-shop-settings`, `settings-*`, `storefront-theme*`
+
+| Rule | Try | Expected | Case |
+|---|---|---|---|
+| Cutoff time | `00:00`, `23:59`, `25:00` | Saved, saved, `422` | ST-01 |
+| Old value | Send an `expected` value that changed | `409 STALE_VERSION` | — |
+| Two people, different fields | Both save | Both saved | — |
+| Refund window | 0, 1, 3, 7 and 2 days | `422` for 2 | OP-07 |
+| Payment methods | Turn off the last one; delete `CASH` | Refused; `409` | ST-03 |
+| Channel key | Used twice; delete `WEBSITE` | `409 CONFLICT` | ST-05 |
+| Default location | Delete it | Refused | ST-04 |
+| Theme | Draft, publish, restore | The storefront changes only on publish and restore | ST-06 |
+
+## 12. Dashboard, notifications, reports and audit
+
+**UI** `/admin`, `/admin/notifications`, `/admin/reports`, `/admin/audit` · **API** `/dashboard`, `/navigation-summary`, `/notifications`, `/reports/{report}`, `/audit`, `/automation/run` · **Permissions** `dashboard.read`, `notifications.read`, `reports.*`, `audit.*`; automation needs `orders.transition` · **Rules** [reports](../product/reports-and-dashboard.md), [notifications](../product/notifications-and-automation.md) · **Tests** `dashboard*`, `notifications*`, `reports`, `audit*`
+
+| Rule | Try | Expected | Case |
+|---|---|---|---|
+| Needs attention | A New order at 14 and 15 minutes | Listed from 15 minutes | OPS-01 |
+| Automation | Before and after 10:00 with a Confirmed order for today | Unchanged; Picking | OPS-03 |
+| Automation | Before and after 19:00 with a Picking order for today | Nothing; a "Ready review" notification | — |
+| Read state | Two users | Each has their own | OPS-04 |
+| Report dates | Last day before first day | `422` | OPS-05 |
+| Report rights | Staff on sales, on capacity | `403`; `200` | OPS-06 |
+| Season report | Order linked to another season | Counts in the linked season | — |
+| Audit | Any change | Who, what, when; no personal data | OPS-07 |
+| CSV | A name that starts with `=` | Starts with `'` | OL-19 |

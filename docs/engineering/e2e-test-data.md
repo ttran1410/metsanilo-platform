@@ -7,6 +7,7 @@ code:
   - src/lib/permissions.ts
   - src/lib/media-storage.ts
   - src/domain/orders.ts
+  - src/app/api/admin/availability/plan
   - src/domain/order-intake.ts
   - src/domain/products.ts
   - src/domain/seasons.ts
@@ -14,12 +15,12 @@ code:
   - src/app/api/public/orders/route.ts
   - src/app/api/admin/users/route.ts
   - src/app/api/auth/better/[...all]/route.ts
-last_verified: 2026-12-20
+last_verified: 2026-12-27
 ---
 
 # End-to-end test data
 
-Run the [manual end-to-end test plan](e2e-manual-test-plan.md) against a fresh throwaway database that you delete afterwards. That is the only cleanup that removes everything, because the product can only suspend users, anonymize or merge customers, and remove availability rows with an unused season, and it never removes audit entries. This page describes how to prepare users, sessions, and data, how to run roles side by side, how to name data when a run must share a database, and how to record results and file issues.
+Run the [manual end-to-end test plan](e2e-manual-test-plan.md) and the [end-to-end flows](../testing/e2e-flows.md) against a fresh throwaway database that you delete afterwards. That is the only cleanup that removes everything, because the product can only suspend users, anonymize or merge customers, and remove availability rows with an unused season, and it never removes audit entries. This page describes how to prepare users, sessions, and data, how to run roles side by side, how to name data when a run must share a database, and how to record results and file issues.
 
 ## Start each run on its own database
 
@@ -47,23 +48,163 @@ npm run dev -- -p 3100
 
 `npm run db:status` must report every migration applied.
 
-## Users and roles
+## Standard users
 
-Create one user per role so each permission boundary is tested by the role that owns it:
+How many users to create depends on what you test:
 
-| User | Role | Created by | Permissions |
+| Plan | Users | Which |
+|---|---|---|
+| Smoke | 2 | Admin, Staff |
+| One module | 4 | Admin, Manager, Staff, Content creator |
+| Full, with permissions | 10 | All rows below |
+
+| User | Role | Extra setup | Needed for |
 |---|---|---|---|
-| `qa-admin@example.com` | `ADMIN` | `npm run db:seed` (bootstrap admin) | All |
-| `qa-manager@example.com` | `MANAGER` | Admin, `POST /api/admin/users` | Role defaults: everything except `orders.delete` and `audit.export` |
-| `qa-staff@example.com` | `STAFF` | Admin, `POST /api/admin/users` | Role defaults; grant `orders.refund` for the late-refund case (OP-08) |
-| `qa-content_creator@example.com` | `CONTENT_CREATOR` | Admin, `POST /api/admin/users` | Role defaults: media, reviews (create, moderate), product read and copy, theme |
-| Public | none | — | A session with no cookie |
+| `qa-admin@example.com` | `ADMIN` | Created by `npm run db:seed` | Setup, delete, audit export, self-protection (US-04) |
+| `qa-admin2@example.com` | `ADMIN` | — | A target nobody but an Admin may change (US-05) |
+| `qa-manager@example.com` | `MANAGER` | — | Seasons, capacity, prices, refunds, reports |
+| `qa-manager2@example.com` | `MANAGER` | — | A Manager may not change another Manager (US-05) |
+| `qa-staff@example.com` | `STAFF` | — | Orders, payments, freezing a day; every "Staff may not" case |
+| `qa-staff-refund@example.com` | `STAFF` | Grant `orders.refund` | Refund with a grant, late refund refused (OP-05, OP-08) |
+| `qa-staff-limited@example.com` | `STAFF` | Revoke `dashboard.read`, `orders.read`, `orders.payment.read`, `orders.payment.write`, `notifications.read` | Hidden menu items, first page without a dashboard, order data hidden in Availability |
+| `qa-content@example.com` | `CONTENT_CREATOR` | — | Copy, reviews, media, theme; no access to orders |
+| `qa-suspended@example.com` | `STAFF` | Suspend | Sign-in and open session refused (AU-10) |
+| `qa-newuser@example.com` | `STAFF` | Keep the temporary password | Forced password change (AU-07) |
+| Customer | — | No cookie | Storefront and public API |
 
-Role defaults come from `defaultPermissionsForRole` in `src/lib/permissions.ts`; [access control](../product/access-control.md) lists them.
+Two people doing the same thing at once need two sessions, not two users. Read state of notifications needs two users.
 
-- Create each user with a temporary password generated for the run. The first sign-in is forced to change it (AU-07), so the run covers that flow for free: sign in, call `POST /api/auth/change-password`, sign in again.
-- Changing a user's permissions or role signs them out (US-06, US-07). Sign the user in again before using the new permission.
-- A grant or revocation made for one case stays for the rest of the run. Note it in the run log, as in the table above, or reset it with `PATCH /api/admin/users/{id}` `{ "action": "reset_permissions" }`.
+Role defaults are in `defaultPermissionsForRole` (`src/lib/permissions.ts`); [access control](../product/access-control.md) lists them.
+
+- Admin creates each user with `POST /api/admin/users` and a temporary password made for the run. The first sign-in must change it (AU-07): sign in, call `POST /api/auth/change-password`, sign in again.
+- Changing a user's permissions, role or status signs them out. Sign in again before the next step.
+- One request changes one permission: `PUT /api/admin/users/{id}/permissions` with `{ "permission": "orders.refund", "granted": true }`.
+- A change made for one case stays. Note it in the run log or reset it with `PATCH /api/admin/users/{id}` `{ "action": "reset_permissions" }`.
+
+## Standard data set
+
+Create it in this order. Each step needs the ones before it.
+
+```text
+shop + admin (seed) → users → products + packages → seasons → harvests → capacity → orders → payments → reviews
+```
+
+### Products, seasons and harvests
+
+`day N` means N days from today.
+
+| Product | Setup | Needed for |
+|---|---|---|
+| Blueberry | From the seed: 5 L package, active season and harvest, a row for every day. Add a 10 L package | Main flows |
+| Lingonberry | 5 L and 10 L; active harvest in the same season | Second product, moving orders, batch planning |
+| Raspberry | Same as lingonberry | Pausing one harvest while others sell |
+| Cloudberry | Upcoming harvest in a second, future season | Opening a season, advance sales, the switch |
+| Legacy berry | Own sale dates, no harvest | Product dates (PR-04); does not sell with the switch on |
+| Archived berry | Archived after creation | Must never be offered |
+
+For harvest order cases (INT-06, INT-07) give one product two harvests in two seasons: current and next. With the switch off, add the next harvest and plan its days **before** you add the current one. Afterwards those days cannot be planned (`409 OUTSIDE_PRODUCT_WINDOW`).
+
+### Days
+
+Give each case its own day, so one case cannot use up another's litres.
+
+| Day | Setup | Needed for |
+|---|---|---|
+| Today | Open, plenty of litres | Cutoff, daily run, dashboard |
+| Normal days | 200,000 ml | Most orders. At 40,000 ml a day is full after eight 5 L orders |
+| Last litres | 5,000 ml | E2E-03 |
+| Too few litres | 5,000 ml left, order 10 L | `CAPACITY_CHANGED` |
+| Frozen | Frozen with a reason | Closed to customers, override refused |
+| Not planned | No row | Override creates one |
+| Yesterday | A row in the past | Cannot be edited |
+
+### Orders
+
+Create orders through the public API and move them with the status API. Read the order before each step, because every change raises `version`.
+
+| Order | How | Needed for |
+|---|---|---|
+| New, pickup and delivery | Public order | Confirm, decline, fee |
+| New, older than 15 minutes | Wait, or set `created_at` back in the throwaway database | Needs attention, overdue notification |
+| Confirmed, today | Confirm it | Daily run |
+| Ready, pickup | Confirm, pick, ready | Handover, no-show, reject |
+| Ready, delivery, no fee | Same without a fee | Dispatch refused |
+| Out for delivery | Set the fee, dispatch | Fee override, no-show on the road |
+| Picked up and paid | Pay, hand over | Refund, review, reports |
+| Delivered, unpaid | Do not pay | Unpaid view, delete |
+| Cancelled | Cancel with a reason | Litres given back |
+| Historical, paid, weeks old | `POST /api/admin/orders/historical` | Late refund, reports, no litres |
+| Identity review | Phone of one profile, email of another | CI cases |
+
+### Payments
+
+| State | How |
+|---|---|
+| Unpaid | No payment |
+| Partly paid | One payment below the total; the status stays `UNPAID` |
+| Paid | Payments equal to the total |
+| Partially refunded | Paid and handed over, then refund a part |
+| Refunded | Refund the rest; the order becomes `REFUNDED` |
+| Fee pending | Delivery order without a fee; payment refused |
+
+### Data by plan
+
+| Plan | Products | Days | Orders |
+|---|---|---|---|
+| Smoke (E2E-01, E2E-02) | 1 | 1 normal | 2, made by the test |
+| Orders and payments | 2 | 5 normal, 1 frozen | One per row above |
+| Seasons and capacity | 4, and one with two harvests | All rows above | 1 New order per harvest |
+| Permissions | 1 | 1 | 1; use unknown IDs for writes, so an allowed user gets `404` or `422` and nothing changes |
+| Reports | 2 | 2 weeks | Paid, refunded, unpaid and historical in the range, one outside it |
+
+### Request bodies that work
+
+All were run on 27 December 2026. IDs come from the earlier responses.
+
+```jsonc
+// POST /api/admin/products
+{ "code": "LINGONBERRY", "slug": "lingonberry", "nameFi": "Puolukka", "nameEn": "Lingonberry",
+  "availableFrom": "2027-07-01", "availableThrough": "2027-08-31",
+  "packages": [{ "labelFi": "5 litraa", "labelEn": "5 litres", "volumeMl": 5000, "priceCents": 4000, "isDefault": true },
+               { "labelFi": "10 litraa", "labelEn": "10 litres", "volumeMl": 10000, "priceCents": 7500 }] }
+
+// POST /api/admin/seasons
+{ "nameFi": "Satokausi 2027", "nameEn": "Season 2027", "startDate": "2027-06-01", "endDate": "2027-09-30" }
+
+// POST /api/admin/seasons/{seasonId}/products   → the response "id" is the harvest ID
+{ "productId": "…", "startDate": "2027-07-01", "endDate": "2027-08-31", "status": "ACTIVE", "targetVolumeMl": 500000 }
+
+// POST /api/admin/availability/plan   first with "preview": true
+{ "productId": "…", "seasonId": "<harvest ID>", "frequency": "DAY",
+  "startDate": "2027-07-01", "endDate": "2027-07-14", "capacityMl": 200000, "preview": true }
+// then without "preview", and with one expectedRows item per "entries" item of the preview.
+// When the preview gives an assignmentId, copy assignmentId, assignmentVersion and seasonVersion too.
+{ "…": "same fields", "expectedRows": [{ "date": "2027-07-01", "availabilityId": null, "version": null }] }
+
+// POST /api/public/orders
+{ "locale": "en", "productId": "…", "packageId": "…", "quantity": 1, "fulfillmentDate": "2027-07-02",
+  "fulfillmentMethod": "PICKUP", "customerName": "QA Customer", "mobile": "+358409991001", "idempotencyKey": "<UUID>" }
+// delivery adds: "streetAddress", "postalCode", "city"
+// POST /api/admin/orders/external adds: "status": "CONFIRMED", "source": "PHONE"
+
+// POST /api/admin/orders/{id}/status
+{ "status": "CONFIRMED", "expectedVersion": 1, "contactChannel": "PHONE" }
+
+// POST /api/admin/orders/{id}/payment          // POST /api/admin/orders/{id}/refund
+{ "amountCents": 3500, "method": "CASH" }       { "amountCents": 400, "method": "CASH", "reason": "Damaged" }
+
+// POST /api/public/reviews
+{ "displayName": "QA Buyer", "rating": 5, "reviewText": "Really fresh berries", "contact": "R-…",
+  "publicationAcknowledgement": true, "locale": "en" }
+```
+
+### With the season switch on
+
+Start the app with `SHARED_SEASONS_ENFORCED=true`. The same database works for both.
+
+- Only days of an **active** harvest in an **active** season sell.
+- A product without a harvest does not sell, and planning it shows `NO_ASSIGNMENT`.
+- Every new harvest needs a season.
 
 ## Sessions
 
@@ -73,18 +214,16 @@ Each role is one session with its own cookie, never a shared browser profile.
 - **Browser:** one named `playwright-cli` session per role, for example `playwright-cli -s=staff open http://localhost:3100/admin/login`. Never attach to your own browser or save the auth state into the repository.
 - **Expired session:** a session holding a made-up cookie value, for the expired-cookie redirect.
 
-## Data per area
+## Notes per area
 
-| Area | How to prepare it | Watch out for |
-|---|---|---|
-| Shop and settings | Seed values: Finnish and English names, pickup point, contact phone and email | Settings are shop-wide. A case that changes one (cutoff, page visibility, review visibility, refund window) must restore it and runs alone (see below) |
-| Product and packages | Seed: one product with a 5 L package (`SEED_PRODUCT_CODE`, `SEED_PACKAGE_ML=5000`). Add a 10 L package with `POST /api/admin/products/{id}/packages` | Use a new product code per run if the database is shared |
-| Availability | Seed: one active season and harvest over the seed dates, with one row per day at `SEED_DAILY_CAPACITY_ML`. The harvest makes the product's own sale dates read-only. For a product without a harvest, set `season_id` to null on its days in the throwaway database, then delete its harvest. Cases then change single days: capacity 5000 ml (capacity changed), sold out with a reason, cutoff override `OPEN` | At 40,000 ml a date is full after eight 5 L orders and later cases fail with sold-out dates; use 200,000 ml and give each case its own date |
-| Customers | Not created directly. Each public order creates or matches a profile by phone and email, so every order uses its own phone number | Identity-review cases (CI-*) need two profiles sharing a phone; create them on purpose |
-| Orders | `POST /api/public/orders` with a fresh UUID as `idempotencyKey`, then moved through statuses with `POST /api/admin/orders/{id}/status` and the current `expectedVersion`. Delivery orders get a fee with `PUT /api/admin/orders/{id}/delivery-fee`. A historical order (`POST /api/admin/orders/historical`) completed weeks earlier provides a paid order outside the refund window | Read the order before each transition: every change bumps `version` |
-| Payments and refunds | `POST /orders/{id}/payment` and `/refund` on orders created for that case | Delete rules are in [orders](../product/orders.md#delete-archive-batches); use a separate order per case |
-| Reviews | `POST /api/public/reviews` with `publicationAcknowledgement: true`, then moderated with `PATCH /api/admin/reviews` | Approved reviews appear on the storefront for every later case |
-| Order sources | `POST /api/admin/order-sources` | See the plan's [known issues](e2e-manual-test-plan.md#known-issues) |
+| Area | Watch out for |
+|---|---|
+| Shop and settings | Settings are shop-wide. A case that changes one (cutoff, page visibility, review visibility, refund window) must restore it and runs alone (see below) |
+| Products | A product created without a harvest keeps its own sale dates. The first harvest makes them read-only. Use a new product code per run if the database is shared |
+| Customers | Every order creates or matches a profile by phone and email, so give every order its own phone number. For identity cases, create the two profiles first with `POST /api/admin/customers` |
+| Payments and refunds | Use a separate order per case. Delete rules are in [orders](../product/orders.md#delete-archive-batches) |
+| Reviews | Approved reviews appear on the storefront for every later case |
+| Order sources | A custom channel works in Settings, but new orders accept only the six default ones ([Q17](../roadmap/open-questions.md)) |
 
 ## Running roles in parallel
 

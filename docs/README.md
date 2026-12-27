@@ -3,7 +3,7 @@ status: current
 area: docs
 code:
   - scripts/verify-repository-policy.ts
-last_verified: 2026-12-20
+last_verified: 2026-12-27
 ---
 
 # Documentation
@@ -17,6 +17,7 @@ Code and tests are the source of truth. These docs explain what the code does, h
 | [product/](product/overview.md) | What the system does today, one file per business area | current |
 | [architecture/](architecture/system.md) | Runtime structure, data flow, external services | current |
 | [engineering/](engineering/workflow.md) | How to work: workflow, standards, testing, migrations, release, operations | current |
+| [testing/](testing/README.md) | How to test: functional, integration and end-to-end, by hand and automated | current |
 | [design/](design/current.md) | The UI and design system as implemented | current |
 | [decisions/](decisions/README.md) | Lasting choices and why (ADRs) | current or historical |
 | [roadmap/](roadmap/backlog.md) | Features not built, open questions, future plans | future |
@@ -35,6 +36,8 @@ Code and tests are the source of truth. These docs explain what the code does, h
 | How do I release to production? | [engineering/release.md](engineering/release.md) |
 | Which env var does what? | [engineering/environment.md](engineering/environment.md) |
 | Backups, token rotation, retention runs? | [engineering/operations.md](engineering/operations.md) |
+| How do I test a module, a link between modules, or a whole flow? | [testing/README.md](testing/README.md) |
+| Which users and data do I need for a test? | [engineering/e2e-test-data.md](engineering/e2e-test-data.md) |
 | How do I run and record an end-to-end test? | [engineering/e2e-manual-test-plan.md](engineering/e2e-manual-test-plan.md), [engineering/e2e-test-data.md](engineering/e2e-test-data.md) |
 | Is feature X planned? | [roadmap/backlog.md](roadmap/backlog.md) |
 | Which docs describe file X? | `grep -rl "src/path/to/file.ts" docs` |
