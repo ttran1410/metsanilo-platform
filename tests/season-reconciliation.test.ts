@@ -9,6 +9,7 @@ import { auditEntries, availability, harvestSeasons, orderPayments, orders, pack
 import { resetEnvForTests } from "@/lib/env";
 import { defaultPermissionsForRole } from "@/lib/permissions";
 import { GET as previewRoute } from "@/app/api/admin/seasons/reconciliation/preview/route";
+import { GET as countRoute } from "@/app/api/admin/seasons/reconciliation/count/route";
 import { POST as applyRoute } from "@/app/api/admin/seasons/reconciliation/apply/route";
 import { createHistoricalOrder } from "@/domain/operations";
 import { transitionOrder, updateManagerOrder } from "@/domain/orders";
@@ -27,6 +28,10 @@ let cookies: Record<"admin" | "staff" | "granted", string>;
 type Choice = { orderId: string; expectedVersion: number; assignmentId: string | null; assignmentVersion?: number };
 const preview = async (query = "", cookie = cookies.admin) => {
   const response = await previewRoute(new Request(`${base}/preview${query}`, { headers: { cookie } }));
+  return { status: response.status, body: await response.json() };
+};
+const waiting = async (cookie = cookies.admin) => {
+  const response = await countRoute(new Request(`${base}/count`, { headers: { cookie } }));
   return { status: response.status, body: await response.json() };
 };
 const send = async (body: unknown, cookie = cookies.admin) => {
@@ -117,6 +122,10 @@ describe("reconciliation preview", () => {
       ["cancelled", ["blue-july"]], ["first-day", ["blue-july"]], ["archived-season", ["blue-old"]],
     ]);
     expect(JSON.stringify(body)).not.toMatch(/Private Person|\+358/);
+    // Everything but the linked orders waits; "sold-moved" was linked to the harvest it was sold from, which counts as reviewed.
+    await insertOrder("sold-moved", { seasonId: "blue-july", reportingAssignmentId: "blue-july", fulfillmentDate: "2027-08-12" });
+    expect((await preview()).body.data.counts.LINKED).toBe(2);
+    expect((await waiting()).body.data).toEqual({ waiting: 9 });
     expect((await groupOf("AMBIGUOUS"))[0].options.map((option) => option.assignmentId)).toEqual(["rasp-july", "rasp-overlap"]);
     expect((await groupOf("MISSING")).map((order) => [order.id, order.reason])).toEqual([["no-harvest", "NO_HARVEST"], ["unmapped", "HARVEST_WITHOUT_SEASON"]]);
     // The harvest the order was sold from stays available, so staff can confirm it.
@@ -334,6 +343,7 @@ describe("reconciliation access", () => {
   it("needs the season link permission, which Admin and Manager have by default", async () => {
     await insertOrder("legacy");
     const body = { reason: "Checked", choices: [link("legacy", "blue-july")] };
+    expect([(await waiting("")).status, (await waiting(cookies.staff)).status, (await waiting(cookies.granted)).status]).toEqual([401, 403, 200]);
     expect([(await preview("", "")).status, (await send(body, "")).status]).toEqual([401, 401]);
     expect(await preview("", cookies.staff)).toMatchObject({ status: 403, body: { code: "FORBIDDEN" } });
     expect(await send(body, cookies.staff)).toMatchObject({ status: 403, body: { code: "FORBIDDEN" } });
