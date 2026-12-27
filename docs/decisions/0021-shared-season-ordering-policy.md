@@ -13,7 +13,7 @@ last_verified: 2026-12-27
 
 ## Status
 
-Accepted by the owner in [#476](https://github.com/ttran1410/metsanilo-platform/issues/476). Enforcement remains incomplete in both rollout modes.
+Accepted by the owner in [#476](https://github.com/ttran1410/metsanilo-platform/issues/476). Order edits follow it in both rollout modes; the pause rule is still incomplete (#757).
 
 ## Context
 
@@ -32,4 +32,4 @@ Existing fulfillment, cancellation and metadata edits remain possible during a p
 ## Code evidence
 
 - [#757](https://github.com/ttran1410/metsanilo-platform/issues/757) tracks both gaps in [intake](../../src/domain/order-intake.ts). Compatibility mode uses date matching and the [enforced resolver](../../src/domain/availability-resolver.ts) still admits paused staff overrides.
-- [#760](https://github.com/ttran1410/metsanilo-platform/issues/760) tracks [order edits](../../src/domain/orders.ts). Enforced mode protects regular assignments, while compatibility mode can resolve a different destination. [Reconciliation](../../src/domain/season-reconciliation.ts) keeps the reservation intact.
+- [Order edits](../../src/domain/orders.ts) keep the reservation assignment in both rollout modes ([#760](https://github.com/ttran1410/metsanilo-platform/issues/760)). [Reconciliation](../../src/domain/season-reconciliation.ts) keeps the reservation intact.

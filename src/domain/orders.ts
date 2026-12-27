@@ -9,7 +9,7 @@ import { DomainError } from "./errors";
 import { isWithinRefundWindow, refundWindowClosesAt } from "./refund-window";
 import { normalizeEmail, normalizeMobile, orderInputSchema, type OrderInput } from "./order-input";
 import { assertPaymentMethodEnabled, type PaymentMethod } from "./payment-methods";
-import { requireSaleAssignment, resolveSeasonForAvailability } from "./availability-resolver";
+import { CUTOVER_CLOSE_REASON, requireSaleAssignment, resolveSeasonForAvailability } from "./availability-resolver";
 import { orderScopeFilter } from "./season-reporting";
 import { summarizeOrderPayments, withPaymentStatus } from "./order-payment-summary";
 
@@ -29,11 +29,11 @@ async function findOrderReservation(database: OrderAvailabilityDatabase, input: 
 }
 
 /**
- * Where an edited order's reservation lands. An unchanged product and date keep the stored context. After the
- * shared-seasons cutover a move never changes context (#483): an order in a harvest window moves only inside that
- * window (staff may use UPCOMING or PAUSED dates, never COMPLETED or archived ones), and an order from before the
- * cutover, which has no window, only to a date that still has a season-less row. To change window, staff cancel the
- * order and create a new one. Historical entries reserve no capacity and keep the legacy resolution.
+ * Where an edited order's reservation lands. An order keeps its reservation context for life (ADR-0021, #760): an
+ * order in a harvest window moves only inside that window, and an order without one only to a date that has a
+ * season-less row. To change window, staff cancel the order and create a new one. After the shared-seasons cutover
+ * the window's state counts too: staff may use UPCOMING or PAUSED dates, never COMPLETED or archived ones.
+ * Historical entries reserve no capacity.
  */
 async function resolveEditedReservationSeason(
   database: OrderAvailabilityDatabase,
@@ -41,29 +41,38 @@ async function resolveEditedReservationSeason(
   input: { productId: string; fulfillmentDate: string },
 ): Promise<string | null> {
   const { SHOP_ID, SHARED_SEASONS_ENFORCED } = env();
-  if (current.productId === input.productId && current.fulfillmentDate === input.fulfillmentDate) return current.seasonId;
+  if (current.historicalEntry || (current.productId === input.productId && current.fulfillmentDate === input.fulfillmentDate)) return current.seasonId;
   const target = { shopId: SHOP_ID, productId: input.productId, businessDate: input.fulfillmentDate };
-  if (!SHARED_SEASONS_ENFORCED || current.historicalEntry) return (await resolveSeasonForAvailability(database, target))?.id ?? null;
   if (!current.seasonId) {
-    if (!await findOrderReservation(database, { ...target, seasonId: null })) {
-      throw new DomainError("DATE_CLOSED", "An order from before seasons can move only to a date that still has its own capacity", 409, undefined, { reason: "NO_LEGACY_AVAILABILITY" });
+    const hasOwnRow = Boolean(await findOrderReservation(database, { ...target, seasonId: null }));
+    // Before the cutover a date with no harvest and no row stays the caller's NO_AVAILABILITY.
+    if (!hasOwnRow && (SHARED_SEASONS_ENFORCED || await resolveSeasonForAvailability(database, target))) {
+      throw new DomainError("DATE_CLOSED", "This order was made without a harvest, so it can move only to a date that has capacity without one. Cancel it and create a new order instead.", 409, undefined, { reason: "NO_LEGACY_AVAILABILITY" });
     }
     return null;
   }
-  const assignment = await requireSaleAssignment(database, { ...target, staffOverride: true });
-  if (assignment.id !== current.seasonId) {
+  const assignment = SHARED_SEASONS_ENFORCED
+    ? await requireSaleAssignment(database, { ...target, staffOverride: true })
+    : await resolveSeasonForAvailability(database, target);
+  if (assignment?.id !== current.seasonId) {
     throw new DomainError("SEASON_MISMATCH", "An order can move only to dates in its own harvest window. Cancel it and create a new order instead.", 409, undefined, { reason: "DIFFERENT_ASSIGNMENT" });
   }
   return assignment.id;
 }
 
-/** What the edit form may offer for a move, mirroring `resolveEditedReservationSeason`; null leaves dates unrestricted. */
+/** What the edit form may offer for a move, mirroring `resolveEditedReservationSeason`; null leaves the choice to the server. */
 export async function getOrderMoveScope(database: Database, order: { seasonId: string | null; historicalEntry: boolean }) {
   const { SHOP_ID, SHARED_SEASONS_ENFORCED } = env();
-  if (!SHARED_SEASONS_ENFORCED || order.historicalEntry) return null;
-  if (!order.seasonId) return { kind: "LEGACY" as const };
+  if (order.historicalEntry) return null;
+  if (!order.seasonId) return SHARED_SEASONS_ENFORCED ? { kind: "LEGACY" as const } : null;
   const window = await database.query.harvestSeasons.findFirst({ where: and(eq(harvestSeasons.id, order.seasonId), eq(harvestSeasons.shopId, SHOP_ID)), columns: { nameFi: true, startDate: true, endDate: true } });
   return window ? { kind: "WINDOW" as const, ...window } : null;
+}
+
+/** A season-less day closed for the cutover keeps its orders' quantities; with the switch on, every closed one counts. */
+function isClosedForCutover(row: typeof availability.$inferSelect | undefined) {
+  if (!row || row.seasonId || !row.manualSoldOut || row.closedByProductWindow) return false;
+  return env().SHARED_SEASONS_ENFORCED || row.manualSoldOutReason === CUTOVER_CLOSE_REASON;
 }
 
 const nowIso = () => new Date().toISOString();
@@ -263,62 +272,10 @@ export type ManagerOrderUpdate = {
   adjustmentReason?: string;
 };
 
-export async function previewManagerOrderUpdate(database: Database, input: Omit<ManagerOrderUpdate, "actor">) {
-  const shopId = env().SHOP_ID;
-  const current = await database.query.orders.findFirst({ where: and(eq(orders.id, input.orderId), eq(orders.shopId, shopId)) });
-  if (!current) throw new DomainError("NOT_FOUND", "Order not found", 404);
-  if (current.version !== input.expectedVersion) throw new DomainError("STALE_VERSION", "Order changed", 409);
-
-  const productId = input.productId ?? current.productId;
-  const packageId = input.packageId ?? current.packageId;
-  const quantity = input.quantity ?? current.quantity;
-  const fulfillmentDate = input.fulfillmentDate ?? current.fulfillmentDate;
-  const packageRow = await database.query.packages.findFirst({ where: and(eq(packages.id, packageId), eq(packages.productId, productId), eq(packages.shopId, shopId)) });
-  if (!packageRow) throw new DomainError("NOT_FOUND", "Product package not found", 404);
-  const nextVolumeMl = packageRow.volumeMl * quantity;
-  const capacityChanged = !current.historicalEntry && (current.productId !== productId || current.fulfillmentDate !== fulfillmentDate || current.volumeMl !== nextVolumeMl);
-  const currentSeasonId = current.seasonId;
-  const sameReservation = current.productId === productId && current.fulfillmentDate === fulfillmentDate;
-  let nextSeasonId: string | null = null;
-  let moveBlocked: { code: string; message: string; reason: string | null } | null = null;
-  try {
-    nextSeasonId = await resolveEditedReservationSeason(database, current, { productId, fulfillmentDate });
-  } catch (error) {
-    // After the cutover a refused move is part of the preview; before it, errors keep their old 409 response.
-    if (!env().SHARED_SEASONS_ENFORCED || !(error instanceof DomainError) || !["DATE_CLOSED", "SEASON_MISMATCH"].includes(error.code)) throw error;
-    const detail = error.detail as { reason?: string } | undefined;
-    moveBlocked = { code: error.code, message: error.message, reason: detail?.reason ?? null };
-  }
-  const target = capacityChanged ? await findOrderReservation(database, { shopId, productId, businessDate: fulfillmentDate, seasonId: nextSeasonId }) : null;
-  const original = capacityChanged && !sameReservation
-    ? await findOrderReservation(database, { shopId, productId: current.productId, businessDate: current.fulfillmentDate, seasonId: currentSeasonId })
-    : target;
-  const canRelease = Boolean(original && original.reservedMl >= current.volumeMl);
-  const releasedOnTargetMl = sameReservation && canRelease ? current.volumeMl : 0;
-  const targetAvailableMl = target ? Math.max(0, target.capacityMl - target.reservedMl + releasedOnTargetMl) : null;
-  const canReserve = !moveBlocked && (!capacityChanged || Boolean(
-    canRelease && target?.acceptsOrders && !target.manualSoldOut
-    && targetAvailableMl !== null && targetAvailableMl >= nextVolumeMl
-  ));
-
-  return {
-    orderId: current.id,
-    expectedVersion: current.version,
-    current: { productId: current.productId, fulfillmentDate: current.fulfillmentDate, volumeMl: current.volumeMl, seasonId: currentSeasonId, itemSubtotalCents: current.itemSubtotalCents },
-    next: { productId, fulfillmentDate, volumeMl: nextVolumeMl, seasonId: nextSeasonId, itemSubtotalCents: packageRow.priceCents * quantity },
-    capacity: {
-      changed: capacityChanged,
-      releaseMl: capacityChanged ? current.volumeMl : 0,
-      reserveMl: capacityChanged ? nextVolumeMl : 0,
-      targetAvailableMl,
-      canReserve,
-      availabilitySource: target ? (target.seasonId ? "SEASON" : "LEGACY") : null,
-      moveBlocked,
-    },
-  };
-}
-
-/** Update an open order while keeping catalog snapshots and capacity consistent. */
+/**
+ * Update an order. Its litres, names, labels and location are what was sold, so only a changed product, package or
+ * quantity takes them from today's catalog, and only a changed method takes today's location (#713, #720).
+ */
 export async function updateManagerOrder(database: Database, input: ManagerOrderUpdate) {
   const { SHOP_ID } = env();
   return database.transaction(async (tx) => {
@@ -354,20 +311,24 @@ export async function updateManagerOrder(database: Database, input: ManagerOrder
       .innerJoin(shops, and(eq(shops.id, SHOP_ID), eq(shops.id, products.shopId)))
       .where(and(eq(products.id, productId), eq(products.shopId, SHOP_ID))).limit(1);
     const row = catalog[0];
-    if (!row || !row.product.active || !row.package.active) throw new DomainError("NOT_AVAILABLE", "Product or package is unavailable", 409);
-    // After the cutover the harvest window decides the date (below), not the product's single window.
-    const outsideProductWindow = !env().SHARED_SEASONS_ENFORCED && (fulfillmentDate < row.product.availableFrom || fulfillmentDate > row.product.availableThrough);
-    // Only a change to the reservation (date, product, package or quantity) is checked, so details stay editable on
-    // an order whose date has passed or left the product window (#688); a past date's capacity is never rewritten.
-    const reservationTargetChanged = fulfillmentDate !== current.fulfillmentDate || productId !== current.productId
-      || packageId !== current.packageId || quantity !== current.quantity;
-    if (!isClosed && reservationTargetChanged && (outsideProductWindow || fulfillmentDate < todayInTimezone(row.shop.timezone))) throw new DomainError("DATE_CLOSED", "Fulfillment date is outside the product window", 409);
-    if (row.package.volumeMl !== 10000 && quantity !== 1) throw new DomainError("INVALID_QUANTITY", "Only the 10 litre package supports multiple quantity", 422);
-    const itemSubtotalCents = row.package.priceCents * quantity;
     const pricingBasisChanged =
       productId !== current.productId ||
       packageId !== current.packageId ||
       quantity !== current.quantity;
+    if (!row || (pricingBasisChanged && (!row.product.active || !row.package.active))) throw new DomainError("NOT_AVAILABLE", "Product or package is unavailable", 409);
+    // After the cutover the harvest window decides the date (below), not the product's single window.
+    const outsideProductWindow = !env().SHARED_SEASONS_ENFORCED && (fulfillmentDate < row.product.availableFrom || fulfillmentDate > row.product.availableThrough);
+    // Only a change to the reservation (date, product, package or quantity) is checked, so details stay editable on
+    // an order whose date has passed or left the product window (#688); a past date's capacity is never rewritten.
+    const sold = pricingBasisChanged
+      ? { productNameFi: row.product.nameFi, productNameEn: row.product.nameEn, packageLabelFi: row.package.labelFi, packageLabelEn: row.package.labelEn, volumeMl: row.package.volumeMl * quantity }
+      : { productNameFi: current.productNameFi, productNameEn: current.productNameEn, packageLabelFi: current.packageLabelFi, packageLabelEn: current.packageLabelEn, volumeMl: current.volumeMl };
+    const sameReservation = productId === current.productId && fulfillmentDate === current.fulfillmentDate;
+    // Fewer or equal litres on the same day take no new capacity, so a closed day allows them (#787).
+    const needsOpenDay = !sameReservation || sold.volumeMl > current.volumeMl;
+    if (!isClosed && (pricingBasisChanged || !sameReservation) && ((outsideProductWindow && needsOpenDay) || fulfillmentDate < todayInTimezone(row.shop.timezone))) throw new DomainError("DATE_CLOSED", "Fulfillment date is outside the product window", 409);
+    if (pricingBasisChanged && row.package.volumeMl !== 10000 && quantity !== 1) throw new DomainError("INVALID_QUANTITY", "Only the 10 litre package supports multiple quantity", 422);
+    const itemSubtotalCents = row.package.priceCents * quantity;
     const agreed = input.agreedItemSubtotalCents;
     if (agreed !== undefined && (!Number.isSafeInteger(agreed) || agreed < 0)) throw new DomainError("VALIDATION_ERROR", "Items price must be a non-negative amount", 422);
     const finalItemSubtotal = agreed ?? (pricingBasisChanged ? itemSubtotalCents : current.itemSubtotalCents);
@@ -379,27 +340,34 @@ export async function updateManagerOrder(database: Database, input: ManagerOrder
     const deliveryFeeCents = fulfillmentMethod === "PICKUP" ? 0 : input.deliveryFeeCents !== undefined ? input.deliveryFeeCents : current.fulfillmentMethod === "PICKUP" ? null : current.deliveryFeeCents;
     await assertDeliveryFeeChangeAllowed(tx, current, { fulfillmentMethod, deliveryFeeCents }, input.canOverrideDeliveryFee ?? false);
     const finalTotalCents = orderTotalCents(finalItemSubtotal, deliveryFeeCents);
-    const totalVolumeMl = row.package.volumeMl * quantity;
-    const capacityChanged = !current.historicalEntry && (current.productId !== productId || current.fulfillmentDate !== fulfillmentDate || current.volumeMl !== totalVolumeMl);
-    const currentSeasonId = current.seasonId;
+    const capacityChanged = !current.historicalEntry && (!sameReservation || current.volumeMl !== sold.volumeMl);
     const targetSeasonId = await resolveEditedReservationSeason(tx, current, { productId, fulfillmentDate });
     // A reviewed season link was made for the old product and date, so a move removes it and the order is reviewed again (#486).
-    const removedSeasonLink = productId !== current.productId || fulfillmentDate !== current.fulfillmentDate ? current.reportingAssignmentId : null;
+    const removedSeasonLink = !sameReservation ? current.reportingAssignmentId : null;
     const reportingAssignmentId = removedSeasonLink ? null : current.reportingAssignmentId;
     const now = nowIso();
+    const currentAvailability = capacityChanged || pricingBasisChanged
+      ? await findOrderReservation(tx, { shopId: SHOP_ID, productId: current.productId, businessDate: current.fulfillmentDate, seasonId: current.seasonId })
+      : undefined;
+    if (pricingBasisChanged && sameReservation && !current.historicalEntry && isClosedForCutover(currentAvailability)) {
+      throw new DomainError("DATE_CLOSED", "This day was closed when seasons took over, so its orders keep their package and quantity. Cancel the order and create a new one on a harvest day instead.", 409, undefined, { reason: "CLOSED_AT_CUTOVER" });
+    }
     if (capacityChanged) {
-      const currentAvailability = await findOrderReservation(tx, { shopId: SHOP_ID, productId: current.productId, businessDate: current.fulfillmentDate, seasonId: currentSeasonId });
       const released = currentAvailability ? await tx.update(availability).set({ reservedMl: sql`${availability.reservedMl} - ${current.volumeMl}`, version: sql`${availability.version} + 1`, updatedAt: now }).where(and(eq(availability.id, currentAvailability.id), gte(availability.reservedMl, current.volumeMl))).run() : { rowsAffected: 0 };
       if (released.rowsAffected !== 1) throw new DomainError("CAPACITY_CHANGED", "The original capacity reservation is no longer available", 409);
       const target = await findOrderReservation(tx, { shopId: SHOP_ID, productId, businessDate: fulfillmentDate, seasonId: targetSeasonId });
       if (!target) throw new DomainError("NO_AVAILABILITY", "No availability is configured for the selected fulfillment date", 409);
-      if (!target.acceptsOrders || target.manualSoldOut) throw new DomainError("DATE_CLOSED", "The selected fulfillment date is closed for orders", 409);
-      if (target.capacityMl - target.reservedMl < totalVolumeMl) throw new DomainError("CAPACITY_CHANGED", "Not enough capacity for the selected date", 409);
-      const reserved = await tx.update(availability).set({ reservedMl: sql`${availability.reservedMl} + ${totalVolumeMl}`, version: sql`${availability.version} + 1`, updatedAt: now }).where(and(eq(availability.id, target.id), gte(sql`${availability.capacityMl} - ${availability.reservedMl}`, totalVolumeMl))).run();
+      if (needsOpenDay && (!target.acceptsOrders || target.manualSoldOut)) throw new DomainError("DATE_CLOSED", "The selected fulfillment date is closed for orders", 409);
+      if (target.capacityMl - target.reservedMl < sold.volumeMl) throw new DomainError("CAPACITY_CHANGED", "Not enough capacity for the selected date", 409);
+      const reserved = await tx.update(availability).set({ reservedMl: sql`${availability.reservedMl} + ${sold.volumeMl}`, version: sql`${availability.version} + 1`, updatedAt: now }).where(and(eq(availability.id, target.id), gte(sql`${availability.capacityMl} - ${availability.reservedMl}`, sold.volumeMl))).run();
       if (reserved.rowsAffected !== 1) throw new DomainError("CAPACITY_CHANGED", "Capacity changed while saving", 409);
     }
-    const configuredLocation = await tx.query.fulfillmentLocations.findFirst({ where: and(eq(fulfillmentLocations.shopId, SHOP_ID), eq(fulfillmentLocations.type, fulfillmentMethod === "PICKUP" ? "PICKUP" : "DELIVERY_ORIGIN"), eq(fulfillmentLocations.active, true), eq(fulfillmentLocations.isDefault, true)) });
-    const locationSnapshot = configuredLocation ? JSON.stringify({ id: configuredLocation.id, type: configuredLocation.type, nameFi: configuredLocation.nameFi, nameEn: configuredLocation.nameEn, address: configuredLocation.address, instructionsFi: configuredLocation.instructionsFi, instructionsEn: configuredLocation.instructionsEn }) : null;
+    let location = { pickupLocationSnapshotJson: current.pickupLocationSnapshotJson, deliveryOriginSnapshotJson: current.deliveryOriginSnapshotJson };
+    if (fulfillmentMethod !== current.fulfillmentMethod) {
+      const configuredLocation = await tx.query.fulfillmentLocations.findFirst({ where: and(eq(fulfillmentLocations.shopId, SHOP_ID), eq(fulfillmentLocations.type, fulfillmentMethod === "PICKUP" ? "PICKUP" : "DELIVERY_ORIGIN"), eq(fulfillmentLocations.active, true), eq(fulfillmentLocations.isDefault, true)) });
+      const locationSnapshot = configuredLocation ? JSON.stringify({ id: configuredLocation.id, type: configuredLocation.type, nameFi: configuredLocation.nameFi, nameEn: configuredLocation.nameEn, address: configuredLocation.address, instructionsFi: configuredLocation.instructionsFi, instructionsEn: configuredLocation.instructionsEn }) : null;
+      location = { pickupLocationSnapshotJson: fulfillmentMethod === "PICKUP" ? locationSnapshot : null, deliveryOriginSnapshotJson: fulfillmentMethod === "DELIVERY" ? locationSnapshot : null };
+    }
     let mobile = current.mobile;
     if (input.mobile !== undefined) {
       if (input.mobile === null || !input.mobile.trim()) {
@@ -410,13 +378,20 @@ export async function updateManagerOrder(database: Database, input: ManagerOrder
     }
     const email = input.email === undefined ? current.email : normalizeEmail(input.email);
     const customerName = input.customerName?.trim() || current.customerName;
-    const changed = await tx.update(orders).set({ productId, seasonId: targetSeasonId, reportingAssignmentId, packageId, productNameFi: row.product.nameFi, productNameEn: row.product.nameEn, packageLabelFi: row.package.labelFi, packageLabelEn: row.package.labelEn, quantity, volumeMl: totalVolumeMl, itemSubtotalCents: finalItemSubtotal, deliveryFeeCents, finalTotalCents, fulfillmentDate, fulfillmentMethod, orderSource, facebookProfile, customerName, mobile, email, streetAddress: input.streetAddress === undefined ? current.streetAddress : input.streetAddress?.trim() || null, postalCode: input.postalCode === undefined ? current.postalCode : input.postalCode?.trim() || null, city: input.city === undefined ? current.city : input.city?.trim() || null, pickupLocationSnapshotJson: fulfillmentMethod === "PICKUP" ? locationSnapshot : null, deliveryOriginSnapshotJson: fulfillmentMethod === "DELIVERY" ? locationSnapshot : null, version: sql`${orders.version} + 1`, updatedAt: now }).where(and(eq(orders.id, current.id), eq(orders.version, input.expectedVersion))).run();
+    const next = {
+      productId, seasonId: targetSeasonId, reportingAssignmentId, packageId, ...sold, quantity, itemSubtotalCents: finalItemSubtotal, deliveryFeeCents, finalTotalCents,
+      fulfillmentDate, fulfillmentMethod, orderSource, facebookProfile, customerName, mobile, email,
+      streetAddress: input.streetAddress === undefined ? current.streetAddress : input.streetAddress?.trim() || null,
+      postalCode: input.postalCode === undefined ? current.postalCode : input.postalCode?.trim() || null,
+      city: input.city === undefined ? current.city : input.city?.trim() || null,
+      ...location, updatedAt: now,
+    };
+    const changed = await tx.update(orders).set({ ...next, version: sql`${orders.version} + 1` }).where(and(eq(orders.id, current.id), eq(orders.version, input.expectedVersion))).run();
     if (changed.rowsAffected !== 1) throw new DomainError("STALE_VERSION", "Order changed", 409);
     await tx.insert(auditEntries).values({ id: randomUUID(), shopId: SHOP_ID, actor: input.actor, action: "order.updated", entityType: "order", entityId: current.id, detailsJson: JSON.stringify({ before: { productId: current.productId, packageId: current.packageId, quantity: current.quantity, fulfillmentDate: current.fulfillmentDate, fulfillmentMethod: current.fulfillmentMethod, itemSubtotalCents: current.itemSubtotalCents, deliveryFeeCents: current.deliveryFeeCents }, after: { productId, packageId, quantity, fulfillmentDate, fulfillmentMethod, itemSubtotalCents: finalItemSubtotal, deliveryFeeCents }, adjustmentReason: input.adjustmentReason?.trim() || null, capacityChanged, ...(removedSeasonLink ? { removedReportingAssignmentId: removedSeasonLink } : {}) }), createdAt: now });
-    return { ...current, productId, seasonId: targetSeasonId, reportingAssignmentId, packageId, productNameFi: row.product.nameFi, productNameEn: row.product.nameEn, packageLabelFi: row.package.labelFi, packageLabelEn: row.package.labelEn, quantity, volumeMl: totalVolumeMl, itemSubtotalCents: finalItemSubtotal, deliveryFeeCents, finalTotalCents, fulfillmentDate, fulfillmentMethod, orderSource, facebookProfile, customerName, mobile, email, streetAddress: input.streetAddress === undefined ? current.streetAddress : input.streetAddress?.trim() || null, postalCode: input.postalCode === undefined ? current.postalCode : input.postalCode?.trim() || null, city: input.city === undefined ? current.city : input.city?.trim() || null, pickupLocationSnapshotJson: fulfillmentMethod === "PICKUP" ? locationSnapshot : null, deliveryOriginSnapshotJson: fulfillmentMethod === "DELIVERY" ? locationSnapshot : null, version: current.version + 1, updatedAt: now };
+    return { ...current, ...next, version: current.version + 1 };
   });
 }
-
 
 export async function addOrderNote(database: Database, input: { orderId: string; body: string; actor: string }) {
   const { SHOP_ID } = env();

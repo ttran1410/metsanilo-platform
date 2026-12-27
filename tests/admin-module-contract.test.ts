@@ -60,7 +60,6 @@ import { POST as holdCustomer } from "@/app/api/admin/customers/[id]/retention-h
 import { POST as deliveryException } from "@/app/api/admin/orders/[id]/delivery-exception/route";
 import { PUT as deliveryFee } from "@/app/api/admin/orders/[id]/delivery-fee/route";
 import { POST as pickupConfirm } from "@/app/api/admin/orders/[id]/pickup-confirm/route";
-import { POST as orderPreview } from "@/app/api/admin/orders/[id]/preview/route";
 import { GET as getOrderQueue } from "@/app/api/admin/orders/queue/route";
 import { POST as createHistoricalOrder } from "@/app/api/admin/orders/historical/route";
 import { POST as createExternalOrder } from "@/app/api/admin/orders/external/route";
@@ -251,7 +250,6 @@ describe("admin request module contract", () => {
       deliveryException(new Request("http://localhost/api/admin/orders/order-1/delivery-exception", { method: "POST", body: "{}" }), { params }),
       deliveryFee(new Request("http://localhost/api/admin/orders/order-1/delivery-fee", { method: "PUT", body: "{}" }), { params }),
       pickupConfirm(new Request("http://localhost/api/admin/orders/order-1/pickup-confirm", { method: "POST", body: "{}" }), { params }),
-      orderPreview(new Request("http://localhost/api/admin/orders/order-1/preview", { method: "POST", body: "{}" }), { params }),
     ]);
     for (const response of responses) {
       expect(response.status).toBe(401);

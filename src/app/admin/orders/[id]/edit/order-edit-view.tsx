@@ -28,7 +28,7 @@ export type AvailabilityItem = {
   product: { id: string; nameFi: string; nameEn: string };
 };
 
-/** Where a move may go after the shared-seasons cutover; the server enforces the same rule (#483). */
+/** Where a move may go; the server enforces the same rule (#483, #760). */
 export type OrderMoveScope = { kind: "WINDOW"; nameFi: string; startDate: string; endDate: string } | { kind: "LEGACY" } | null;
 
 export type Order = {
@@ -141,11 +141,14 @@ export function OrderEditForm({
   }, []);
 
   const currentProduct = products.find((item) => item.product.id === form.productId);
-  const packages = useMemo(() => currentProduct?.packages.filter((item) => item.active) ?? [], [currentProduct]);
+  const packages = useMemo(() => currentProduct?.packages.filter((item) => item.active || item.id === initial.packageId) ?? [], [currentProduct, initial.packageId]);
   const selectedPackage = packages.find((item) => item.id === form.packageId) ?? packages[0];
   const standardCents = (selectedPackage?.priceCents ?? initial.itemSubtotalCents) * Number(form.quantity || 1);
 
-  const volumeDelta =
+  // An unchanged item keeps the litres and price it was sold with, whatever the catalog says now (#713).
+  const itemChanged = form.productId !== initial.productId || form.packageId !== initial.packageId || Number(form.quantity) !== initial.quantity;
+  const priceNeedsReason = itemChanged || Math.round(Number(form.agreedItemSubtotal) * 100) !== initial.itemSubtotalCents;
+  const volumeDelta = !itemChanged ? 0 :
     (selectedPackage?.volumeMl ?? initial.volumeMl / Math.max(1, initial.quantity ?? 1)) * Number(form.quantity || 1) - initial.volumeMl;
 
   function handleProductChange(nextProductId: string) {
@@ -362,7 +365,7 @@ export function OrderEditForm({
             <span>Product</span>
             <select value={form.productId} onChange={(e) => handleProductChange(e.target.value)} disabled={isClosedOrder || Boolean(windowScope)} required>
               {products
-                .filter((item) => item.packages.some((pkg) => pkg.active))
+                .filter((item) => item.product.id === initial.productId || item.packages.some((pkg) => pkg.active))
                 .map((item) => (
                   <option key={item.product.id} value={item.product.id}>
                     {item.product.nameFi} / {item.product.nameEn}
@@ -376,7 +379,7 @@ export function OrderEditForm({
             <select value={form.packageId} onChange={(e) => handlePackageChange(e.target.value)} disabled={isClosedOrder} required>
               {packages.map((pkg) => (
                 <option key={pkg.id} value={pkg.id}>
-                  {pkg.labelFi} · {(pkg.volumeMl / 1000).toFixed(0)} L · {(pkg.priceCents / 100).toFixed(2)} €
+                  {pkg.labelFi} · {(pkg.volumeMl / 1000).toFixed(0)} L · {(pkg.priceCents / 100).toFixed(2)} €{pkg.active ? "" : " (inactive)"}
                 </option>
               ))}
             </select>
@@ -419,7 +422,7 @@ export function OrderEditForm({
                 onChange={(e) => update("adjustmentReason", e.target.value)}
                 minLength={2}
                 disabled={isClosedOrder}
-                required={!isClosedOrder}
+                required={!isClosedOrder && priceNeedsReason}
                 placeholder="Discount, customer-provided container…"
               />
               {mobileError && <span className="field-error" role="alert">{mobileError}</span>}
