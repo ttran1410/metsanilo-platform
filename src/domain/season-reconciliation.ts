@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
-import { and, desc, asc, eq, gt, gte, inArray, isNotNull, isNull, lt, lte, or, sql } from "drizzle-orm";
+import { and, count, desc, asc, eq, gt, gte, inArray, isNotNull, isNull, lt, lte, or, sql } from "drizzle-orm";
+import { alias } from "drizzle-orm/sqlite-core";
 import type { Database } from "@/db/client";
 import { auditEntries, harvestSeasons, orders, products, seasons } from "@/db/schema";
 import { env } from "@/lib/env";
@@ -143,6 +144,22 @@ export async function previewSeasonReconciliation(database: Database, input: { g
       };
     }),
   };
+}
+
+/** How many orders wait for a review: every group above except `LINKED`, counted in the database (#828). */
+export async function countOrdersToReview(database: Database) {
+  const { SHOP_ID } = env();
+  const linked = alias(harvestSeasons, "linked");
+  const outside = (harvest: typeof harvestSeasons | typeof linked) => or(lt(orders.fulfillmentDate, harvest.startDate), gt(orders.fulfillmentDate, harvest.endDate));
+  const [row] = await database.select({ waiting: count() }).from(orders)
+    .leftJoin(harvestSeasons, and(eq(harvestSeasons.id, orders.seasonId), eq(harvestSeasons.shopId, orders.shopId)))
+    .leftJoin(linked, and(eq(linked.id, orders.reportingAssignmentId), eq(linked.shopId, orders.shopId)))
+    .where(and(eq(orders.shopId, SHOP_ID), or(
+      and(isNull(orders.reportingAssignmentId), or(isNull(orders.seasonId), outside(harvestSeasons))),
+      // A link needs a new review when its harvest left the season, or its dates moved away from an order sold elsewhere.
+      and(isNotNull(orders.reportingAssignmentId), or(isNull(linked.sharedSeasonId), and(sql`${orders.seasonId} is not ${linked.id}`, outside(linked)))),
+    )));
+  return { waiting: row.waiting };
 }
 
 export type ReconciliationChoice = {

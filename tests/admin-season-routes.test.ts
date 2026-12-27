@@ -118,6 +118,24 @@ describe("products a season can still take (#826)", () => {
   });
 });
 
+it("counts active and paused products in the list by the state they behave with (#790)", async () => {
+  const summer = (await createSummer()).body.data;
+  const now = new Date().toISOString();
+  for (const [id, status, archivedAt] of [["one", "ACTIVE", null], ["two", "ACTIVE", null], ["three", "PAUSED", null], ["four", "UPCOMING", null], ["five", "COMPLETED", now]] as const) {
+    await database.insert(products).values({ id, shopId: SHOP, code: id, slug: id, nameFi: id, nameEn: id, availableFrom: "2027-06-01", availableThrough: "2027-09-30" });
+    await database.insert(harvestSeasons).values({ id: `h-${id}`, shopId: SHOP, productId: id, sharedSeasonId: summer.id, nameFi: id, nameEn: id, startDate: "2027-07-01", endDate: "2027-07-31", status, archivedAt, createdAt: now, updatedAt: now });
+  }
+  const listed = async (values: Partial<typeof seasons.$inferInsert>) => {
+    await database.update(seasons).set(values).where(eq(seasons.id, summer.id));
+    const { productCount, activeCount, pausedCount } = (await json(await listSeasons(call(viewerCookie, base)))).body.data.find((row: { id: string }) => row.id === summer.id);
+    return [productCount, activeCount, pausedCount];
+  };
+  expect(await listed({ status: "ACTIVE" })).toEqual([5, 2, 1]);
+  expect(await listed({ status: "PAUSED" })).toEqual([5, 0, 4]);
+  expect(await listed({ status: "UPCOMING" })).toEqual([5, 0, 1]);
+  expect(await listed({ status: "COMPLETED" })).toEqual([5, 0, 0]);
+});
+
 it("says at the last day that the dates are in the wrong order (#827)", async () => {
   const wrong = { nameFi: "Kesä", nameEn: "Summer", startDate: "2027-08-31", endDate: "2027-06-01" };
   expect(await json(await createSeason(call(adminCookie, base, "POST", wrong)))).toMatchObject({ status: 422, body: { code: "VALIDATION_ERROR", fieldErrors: { endDate: "The last day cannot be before the first day" } } });

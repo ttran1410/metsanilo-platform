@@ -79,16 +79,16 @@ function totalsOf(assignments: SeasonAssignment[]): SeasonTotals {
     } : null,
   };
 }
-async function openDetail(assignments: SeasonAssignment[], options: { season?: Partial<SharedSeason>; canManage?: boolean; canPlanCapacity?: boolean; moduleAccess?: Record<string, boolean>; write?: (request: Sent) => { status?: number; body: unknown } } = {}) {
+async function openDetail(assignments: SeasonAssignment[], options: { season?: Partial<SharedSeason>; canManage?: boolean; canPlanCapacity?: boolean; openComplete?: boolean; moduleAccess?: Record<string, boolean>; write?: (request: Sent) => { status?: number; body: unknown } } = {}) {
   answer = (request) => request.method === "GET" ? { body: { data: { season: { ...season, ...options.season }, totals: totalsOf(assignments), assignments } } } : options.write?.(request) ?? { body: { data: {} } };
-  await act(async () => root.render(createElement(SeasonDetailView, { seasonId: "s1", canManage: options.canManage ?? true, canPlanCapacity: options.canPlanCapacity ?? true, moduleAccess: options.moduleAccess ?? {}, enforced: true, today: "2027-05-01" })));
+  await act(async () => root.render(createElement(SeasonDetailView, { seasonId: "s1", canManage: options.canManage ?? true, canPlanCapacity: options.canPlanCapacity ?? true, moduleAccess: options.moduleAccess ?? {}, enforced: true, today: "2027-05-01", openComplete: options.openComplete })));
 }
 
 describe("season list (#484)", () => {
   it("recovers from a failed load, hides archived seasons until asked, and offers creating only to editors", async () => {
     let failing = true;
-    answer = () => failing ? { status: 500, body: { message: "Database busy" } } : { body: { data: [{ ...season, productCount: 2 }, { ...season, id: "old", nameFi: "Vanha", nameEn: "Old", archivedAt: "2027-01-01", productCount: 0 }] } };
-    await act(async () => root.render(createElement(SeasonsWorkspace, { canManage: false, canLinkOrders: false, enforced: false })));
+    answer = () => failing ? { status: 500, body: { message: "Database busy" } } : { body: { data: [{ ...season, productCount: 2, activeCount: 1, pausedCount: 1 }, { ...season, id: "old", nameFi: "Vanha", nameEn: "Old", archivedAt: "2027-01-01", productCount: 0, activeCount: 0, pausedCount: 0 }] } };
+    await act(async () => root.render(createElement(SeasonsWorkspace, { canManage: false, canLinkOrders: false, enforced: false, today: "2027-07-01" })));
     expect(text()).toContain("Database busy");
     expect(text()).not.toContain("No seasons yet");
 
@@ -96,10 +96,68 @@ describe("season list (#484)", () => {
     await click("Try again");
     expect(text()).toContain("Summer 2027 (Kesä 2027)");
     expect(text()).not.toContain("Old (Vanha)");
+    expect(text()).toContain("2 products: 1 active, 1 paused");
     expect(text()).toContain("Seasons do not control sales yet");
     expect(labels()).not.toContain("New season");
     await act(async () => container.querySelector<HTMLInputElement>("input[type=checkbox]")!.click());
     expect(text()).toContain("Old (Vanha)");
+  });
+});
+
+describe("ended seasons and waiting orders (#828)", () => {
+  const listed = (id: string, values: Partial<SharedSeason>) => ({ ...season, id, nameFi: id, nameEn: id, productCount: 0, activeCount: 0, pausedCount: 0, ...values });
+  const list = async (rows: unknown[], { canManage = true, canLinkOrders = true, waiting = { body: { data: { waiting: 120 } } } as { status?: number; body: unknown } } = {}) => {
+    answer = (request) => request.path.endsWith("/count") ? waiting : { body: { data: rows } };
+    await act(async () => root.render(createElement(SeasonsWorkspace, { canManage, canLinkOrders, enforced: true, today: "2027-07-01" })));
+  };
+  const row = (name: string) => [...container.querySelectorAll("li")].find((item) => item.querySelector("h2")?.textContent === name)!;
+  const completeLink = (name: string) => row(name).querySelector("a[href*='complete=1']");
+
+  it("marks every season past its last day that nobody completed, and links to completing it", async () => {
+    await list([listed("yesterday", { endDate: "2027-06-30" }), listed("today", { endDate: "2027-07-01" }), listed("upcoming", { endDate: "2027-06-30", status: "UPCOMING" }), listed("done", { endDate: "2027-06-30", status: "COMPLETED" })]);
+    expect(["yesterday", "today", "upcoming", "done"].map((name) => row(name).querySelector(".status-pill")!.textContent)).toEqual(["Ended 30 Jun 2027", "Active", "Ended 30 Jun 2027", "Completed"]);
+    expect(["yesterday", "today", "upcoming", "done"].map((name) => Boolean(completeLink(name)))).toEqual([true, false, true, false]);
+    await list([listed("yesterday", { endDate: "2027-06-30" })], { canManage: false });
+    expect(completeLink("yesterday")).toBeNull();
+  });
+
+  it("shows how many orders wait only to staff who may review them, and none when it cannot tell", async () => {
+    const review = () => container.querySelector("a[href='/admin/seasons/reconciliation']")?.textContent;
+    await list([]);
+    expect(review()).toBe("Review orders (120)");
+    await act(async () => root.unmount());
+    root = createRoot(container);
+    await list([listed("a", {})], { waiting: { status: 500, body: {} } });
+    expect(review()).toBe("Review orders");
+    expect(row("a")).toBeDefined();
+    await act(async () => root.unmount());
+    root = createRoot(container);
+    sent = [];
+    await list([], { canLinkOrders: false });
+    expect(review()).toBeUndefined();
+    expect(sent.map((request) => request.path)).toEqual(["/api/admin/seasons"]);
+  });
+
+  it("offers completing first on the page of an ended season, and opens it from the list with what blocks it", async () => {
+    window.history.replaceState(null, "", "/admin/seasons/s1?complete=1");
+    const open = berry("blue", { usage: { ...idle, hasUnfinishedOrders: true, hasOrders: true, hasSales: true } });
+    await openDetail([open], { season: { endDate: "2027-04-30" }, openComplete: true });
+    expect(text()).toContain("This season has ended. Its last day was 30 Apr 2027, and it is still active.");
+    expect(labels(container.querySelector("[aria-label='Season actions']")!).slice(0, 2)).toEqual(["Edit season", "Complete season"]);
+    expect(dialog().textContent).toContain("Complete this season?");
+    expect(dialog().textContent).toContain("blue: ");
+    expect(writes()).toEqual([]);
+    await click("Cancel", dialog());
+    expect(window.location.search).toBe("");
+  });
+
+  it("opens nothing for a season someone completed meanwhile, or for a reader", async () => {
+    await openDetail([], { season: { status: "COMPLETED", endDate: "2027-04-30" }, openComplete: true });
+    expect(dialog()).toBeNull();
+    await act(async () => root.unmount());
+    root = createRoot(container);
+    await openDetail([], { season: { endDate: "2027-04-30" }, openComplete: true, canManage: false });
+    expect(dialog()).toBeNull();
   });
 });
 

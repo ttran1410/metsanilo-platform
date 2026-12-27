@@ -1,6 +1,6 @@
 import type { HarvestSale, SaleGap } from "@/domain/harvest-sale-state";
 import { addCalendarDays, isSupportedCalendarDate } from "@/lib/calendar-date";
-import { bilingualName, formatDateRange, formatLitres } from "@/lib/format";
+import { bilingualName, formatDateRange, formatLitres, formatStorefrontDate } from "@/lib/format";
 import { adminRequest, AdminRequestError } from "../shared/admin-response";
 
 export { bilingualName };
@@ -24,7 +24,8 @@ export type SharedSeason = {
 /** A season as a filter choice. */
 export type SeasonOption = Pick<SharedSeason, "id" | "nameFi" | "nameEn" | "startDate" | "endDate">;
 
-export type SeasonListItem = SharedSeason & { productCount: number };
+/** `activeCount` and `pausedCount` follow the state each product behaves with. */
+export type SeasonListItem = SharedSeason & { productCount: number; activeCount: number; pausedCount: number };
 
 export type SeasonAssignment = {
   id: string;
@@ -66,6 +67,15 @@ export type SeasonAction = "ACTIVE" | "PAUSED" | "COMPLETED" | "ARCHIVE" | "DELE
 export const SEASON_STATUS_LABELS: Record<SeasonAssignment["effectiveStatus"], string> = {
   UPCOMING: "Upcoming", ACTIVE: "Active", PAUSED: "Paused", COMPLETED: "Completed", ARCHIVED: "Archived", NO_SEASON: "No season",
 };
+
+/** The badge of a season. One past its last day says so until staff complete it (#828). */
+export function seasonBadge(season: SharedSeason, today: string) {
+  if (season.archivedAt) return { status: "ARCHIVED", label: "Archived" };
+  return hasEnded(season, today) ? { status: "ENDED", label: `Ended ${formatStorefrontDate(season.endDate, "en")}` } : { status: season.status, label: SEASON_STATUS_LABELS[season.status] };
+}
+
+/** Its last day has passed and nobody has completed it. */
+export const hasEnded = (season: SharedSeason, today: string) => !season.archivedAt && season.status !== "COMPLETED" && season.endDate < today;
 
 export const SALE_STATE_LABELS: Record<HarvestSale["state"], string> = {
   ON_SALE: "On sale", ENDED: "Ended", COMPLETED: "Completed", ARCHIVED: "Archived",

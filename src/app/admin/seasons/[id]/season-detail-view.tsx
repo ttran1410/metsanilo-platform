@@ -11,7 +11,7 @@ import { AddProductsDialog } from "../add-products-dialog";
 import { HarvestCloseDialogs, HarvestSaleBadge, HarvestSaleSteps, harvestToggle, pauseHarvestCopy, PauseReason, toAssignmentValues, toggleIsStep } from "../harvest-controls";
 import { AssignmentFormDialog, ErrorActionNotice, PauseDialog, SeasonFormDialog, toFormFailure } from "../season-forms";
 import {
-  asStaleSeasonForm, availabilityHref, formatRange, litres, nameProducts, nextYear, ordersHref, productName, SALE_DATES_WARNING, SEASON_STATUS_LABELS, seasonBlockers, bilingualName, sendSeasonCommand, stillMissing, targetProgress,
+  asStaleSeasonForm, availabilityHref, formatRange, hasEnded, litres, nameProducts, nextYear, ordersHref, productName, SALE_DATES_WARNING, SEASON_STATUS_LABELS, seasonBadge, seasonBlockers, bilingualName, sendSeasonCommand, stillMissing, targetProgress,
   type SeasonAction, type SeasonAssignment, type SeasonDetail, type SeasonStatus, type SeasonTotals, type SharedSeason,
 } from "../season-model";
 import { formatStorefrontDate } from "@/lib/format";
@@ -95,12 +95,12 @@ function SeasonActionImpact({ action, season, assignments }: { action: SeasonAct
   }</li>)}</ul></div>;
 }
 
-export function SeasonDetailView({ seasonId, canManage, canPlanCapacity, moduleAccess, enforced, today }: { seasonId: string; canManage: boolean; canPlanCapacity: boolean; moduleAccess: AdminModuleAccess; enforced: boolean; today: string }) {
+export function SeasonDetailView({ seasonId, canManage, canPlanCapacity, moduleAccess, enforced, today, openComplete = false }: { seasonId: string; canManage: boolean; canPlanCapacity: boolean; moduleAccess: AdminModuleAccess; enforced: boolean; today: string; /** The list's Complete season opens the dialog here, where its blockers are known (#828). */ openComplete?: boolean }) {
   const router = useRouter();
   const [detail, setDetail] = useState<SeasonDetail | null>(null);
   const [loadError, setLoadError] = useState("");
   const [request, setRequest] = useState(0);
-  const [dialog, setDialog] = useState<OpenDialog | null>(null);
+  const [dialog, setDialog] = useState<OpenDialog | null>(openComplete && canManage ? { kind: "season", action: "COMPLETED" } : null);
   const [notice, setNotice] = useState<{ tone: "success" | "warning" | "error"; text: string } | null>(null);
   /** A success message that waits for the reload, to add what is still missing. */
   const pendingNotice = useRef<{ text: string; missing: (detail: SeasonDetail) => string } | null>(null);
@@ -130,7 +130,11 @@ export function SeasonDetailView({ seasonId, canManage, canPlanCapacity, moduleA
 
   const reload = () => setRequest((current) => current + 1);
   // Stable, because the confirm dialog moves focus again whenever its cancel handler changes.
-  const close = useCallback(() => setDialog(null), []);
+  const close = useCallback(() => {
+    setDialog(null);
+    // `?complete=1` opens the dialog once, not again after a reload.
+    if (window.location.search) window.history.replaceState(null, "", window.location.pathname);
+  }, []);
   const loadLatest = useCallback(() => { setDialog(null); setNotice(null); setRequest((current) => current + 1); }, []);
   const retryLoad = useCallback(() => { setLoadError(""); setRequest((current) => current + 1); }, []);
   function succeed(text: string) { setNotice({ tone: "success", text }); reload(); }
@@ -183,22 +187,24 @@ export function SeasonDetailView({ seasonId, canManage, canPlanCapacity, moduleA
 
   const duplicate: ActionMenuItem = { id: "duplicate", label: "Duplicate season", onClick: () => setDialog({ kind: "duplicate" }) };
   const closing = closingActions(season, assignments).map((action): ActionMenuItem => ({ id: action, label: ACTION_COPY[action].label, danger: action !== "COMPLETED", onClick: () => setDialog({ kind: "season", action }) }));
+  const ended = hasEnded(season, today);
+  const toggleSeason: ActionMenuItem = season.status === "ACTIVE" ? { id: "pause", label: ACTION_COPY.PAUSED.label, onClick: () => setDialog({ kind: "pause", season }) } : { id: "start", label: start.label, onClick: openStart };
+  const [complete, ...afterComplete] = closing;
   const seasonActions = season.archivedAt ? { direct: [duplicate], more: closing } : {
-    direct: [
-      { id: "edit", label: "Edit season", onClick: () => setDialog({ kind: "edit", season, harvests: assignments }) },
-      season.status === "ACTIVE" ? { id: "pause", label: ACTION_COPY.PAUSED.label, onClick: () => setDialog({ kind: "pause", season }) } : { id: "start", label: start.label, onClick: openStart },
-    ],
-    more: [duplicate, ...closing],
+    direct: [{ id: "edit", label: "Edit season", onClick: () => setDialog({ kind: "edit", season, harvests: assignments }) }, ended ? complete : toggleSeason],
+    more: ended ? [toggleSeason, duplicate, ...afterComplete] : [duplicate, ...closing],
   };
 
-  const seasonAction = dialog?.kind === "season" ? dialog.action : null;
+  // A link to complete a season that someone completed meanwhile opens nothing.
+  const seasonAction = dialog?.kind === "season" && !(dialog.action === "COMPLETED" && (season.archivedAt || season.status === "COMPLETED")) ? dialog.action : null;
   return <main className="shell admin-seasons pb-10">
     <div className="pt-6">{backLink}</div>
-    <AdminPageHeader eyebrow="Season" title={bilingualName(season)} description={range} meta={<AdminStatusBadge status={season.archivedAt ? "ARCHIVED" : season.status} label={season.archivedAt ? "Archived" : SEASON_STATUS_LABELS[season.status]} />} />
+    <AdminPageHeader eyebrow="Season" title={bilingualName(season)} description={range} meta={<AdminStatusBadge {...seasonBadge(season, today)} />} />
     <div className="mt-5 grid gap-5">
       {!enforced && <SeasonsNotEnforcedNotice />}
       {loadFailure}
       {notice && <AdminNotice tone={notice.tone} live>{notice.text}</AdminNotice>}
+      {ended && <AdminNotice><strong>This season has ended.</strong> Its last day was {formatStorefrontDate(season.endDate, "en")}, and it is still {SEASON_STATUS_LABELS[season.status].toLowerCase()}. Complete it when its orders are finished.</AdminNotice>}
       <PauseReason label="Season" record={season} />
       {season.notes && <p>{season.notes}</p>}
       {canManage && <Actions name="Season" {...seasonActions} />}

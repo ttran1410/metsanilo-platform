@@ -287,16 +287,21 @@ export function toSharedSeason<T extends { id: string }>(season: T) {
   return { ...season, sharedSeasonId: season.id };
 }
 
+/** Every season with its number of products, and how many of them behave as active or paused, the season's own state included (#790). */
 export async function listSharedSeasons(database: Database) {
   const { SHOP_ID } = env();
-  const [rows, members] = await Promise.all([
+  const archived = sql<string | null>`max(${harvestSeasons.archivedAt})`;
+  const [rows, groups] = await Promise.all([
     database.select().from(seasons).where(eq(seasons.shopId, SHOP_ID)).orderBy(desc(seasons.startDate), asc(seasons.id)),
-    database.select({ sharedSeasonId: harvestSeasons.sharedSeasonId, productCount: count() }).from(harvestSeasons)
+    database.select({ sharedSeasonId: harvestSeasons.sharedSeasonId, status: harvestSeasons.status, archivedAt: archived, products: count() }).from(harvestSeasons)
       .where(and(eq(harvestSeasons.shopId, SHOP_ID), isNotNull(harvestSeasons.sharedSeasonId)))
-      .groupBy(harvestSeasons.sharedSeasonId),
+      .groupBy(harvestSeasons.sharedSeasonId, harvestSeasons.status, isNull(harvestSeasons.archivedAt)),
   ]);
-  const counts = new Map(members.map((row) => [row.sharedSeasonId, row.productCount]));
-  return rows.map((season) => ({ ...toSharedSeason(season), productCount: counts.get(season.id) ?? 0 }));
+  return rows.map((season) => {
+    const own = groups.filter((group) => group.sharedSeasonId === season.id);
+    const total = (status?: "ACTIVE" | "PAUSED") => own.reduce((sum, group) => sum + (!status || effectiveAssignmentStatus(group, season) === status ? group.products : 0), 0);
+    return { ...toSharedSeason(season), productCount: total(), activeCount: total("ACTIVE"), pausedCount: total("PAUSED") };
+  });
 }
 
 /** What stands in the way of completing, archiving (unfinished orders) or deleting (any order or capacity) each window. */
