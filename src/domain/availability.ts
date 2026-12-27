@@ -224,15 +224,20 @@ export async function getPublicCatalog(database: Database) {
       packages,
       and(eq(packages.productId, products.id), eq(packages.shopId, products.shopId)),
     )
-    .leftJoin(availability, and(eq(availability.productId, products.id), eq(availability.shopId, products.shopId), gte(availability.businessDate, today)))
+    .leftJoin(availability, and(
+      eq(availability.productId, products.id),
+      eq(availability.shopId, products.shopId),
+      gte(availability.businessDate, today),
+      // Part of the join, so a product whose sale dates ended stays listed without dates (#744). After the cutover
+      // the harvest windows decide which dates sell, not the product's single window (#483).
+      SHARED_SEASONS_ENFORCED ? undefined : and(lte(products.availableFrom, availability.businessDate), gte(products.availableThrough, availability.businessDate)),
+    ))
     .where(
       and(
         eq(products.shopId, SHOP_ID),
         eq(products.active, true),
         eq(packages.active, true),
         or(eq(products.showOnHomepage, true), eq(products.showOnReserve, true)),
-        // After the cutover the harvest windows decide which dates sell, not the product's single window (#483).
-        SHARED_SEASONS_ENFORCED ? undefined : or(sql`${availability.id} IS NULL`, and(lte(products.availableFrom, availability.businessDate), gte(products.availableThrough, availability.businessDate))),
       ),
     )
     .orderBy(asc(products.sortOrder), asc(products.nameFi), asc(availability.businessDate));

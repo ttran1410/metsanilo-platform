@@ -1040,6 +1040,17 @@ describe("Product Catalog Reordering & Archiving", () => {
     });
   });
 
+  it("keeps a product listed without dates when its sale dates ended before its later rows (#744)", async () => {
+    const { product } = await createProduct(database, { code: "ENDED", slug: "ended", nameFi: "Mustikka", nameEn: "Blueberry", descriptionFi: "", descriptionEn: "", availableFrom: dateOffset(-20), availableThrough: dateOffset(3), active: true, showOnHomepage: true, showOnReserve: true, packages: [{ labelFi: "5L", labelEn: "5L", volumeMl: 5000, priceCents: 4000, active: true }] });
+    const updatedAt = new Date().toISOString();
+    await database.insert(availability).values([2, 5].map((days) => ({ id: `ended-${days}`, shopId: "shop-default", productId: product.id, businessDate: dateOffset(days), capacityMl: 10000, updatedAt })));
+    const listed = async () => (await getPublicCatalog(database))!.rows.filter((row) => row.product.id === product.id).map((row) => row.availability?.id ?? null);
+
+    expect(await listed()).toEqual(["ended-2"]);
+    await database.update(products).set({ availableThrough: dateOffset(-1) }).where(eq(products.id, product.id));
+    expect(await listed()).toEqual([null]);
+  });
+
   it("hides legacy availability when a covering season has no seasonal row", async () => {
     const product = await createProduct(database, {
       code: "LEGACY_FALLBACK",
