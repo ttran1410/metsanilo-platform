@@ -72,7 +72,6 @@ export function ReconciliationView({ canReadOrders, canReadSeasons }: { canReadO
   const pageCount = preview ? Math.max(1, Math.ceil(preview.total / preview.pageSize)) : 1;
 
   function choose(orderId: string, option: Option | null | undefined) {
-    setSaved("");
     setChoices((current) => {
       const next = { ...current };
       if (option === undefined) delete next[orderId];
@@ -106,11 +105,7 @@ export function ReconciliationView({ canReadOrders, canReadSeasons }: { canReadO
       {error && <ErrorActionNotice message={error} actionLabel="Try again" onAction={retry} />}
       {!preview && !error && <AdminLoadingState label="Loading orders…" />}
       {preview && !rows.length && <AdminEmptyState title={group.empty} />}
-      {rows.length > 0 && query.group !== "MISSING" && <AdminSelectionToolbar count={chosen.length} total={rows.length}>
-        <button type="button" className="btn" onClick={() => setSaving(true)}>Save {orderCount(chosen.length)}</button>
-        <button type="button" className="btn btn-secondary" onClick={() => setChoices({})}>Clear</button>
-      </AdminSelectionToolbar>}
-      {rows.length > 0 && query.group === "SUGGESTED" && chosen.length < rows.length && <button type="button" className="btn btn-secondary justify-self-start" onClick={() => { setSaved(""); setChoices(Object.fromEntries(rows.map((order) => [order.id, order.options[0]]))); }}>Select all on this page</button>}
+      {rows.length > 0 && query.group === "SUGGESTED" && <button type="button" className="btn btn-secondary justify-self-start" onClick={() => setChoices(Object.fromEntries(rows.map((order) => [order.id, order.options[0]])))}>Select all on this page</button>}
       {rows.length > 0 && <ul className="grid gap-3" aria-label={group.label}>{rows.map((order) => <li key={order.id}>
         <AdminRecordCard selected={choices[order.id] !== undefined} className="grid gap-3">
           <div className="flex flex-wrap items-center justify-between gap-3">
@@ -131,6 +126,10 @@ export function ReconciliationView({ canReadOrders, canReadSeasons }: { canReadO
         <button type="button" className="btn btn-secondary" disabled={preview.page >= pageCount} onClick={() => load({ page: preview.page + 1 })}>Next</button>
       </nav>}
     </div>
+    {rows.length > 0 && query.group !== "MISSING" && <AdminSelectionToolbar count={chosen.length} total={rows.length}>
+      <button type="button" className="btn" onClick={() => { setSaved(""); setSaving(true); }}>Save {orderCount(chosen.length)}</button>
+      <button type="button" className="btn btn-secondary" onClick={() => setChoices({})}>Clear</button>
+    </AdminSelectionToolbar>}
     {saving && <ReasonDialog count={chosen.length} onSave={save} onClose={() => setSaving(false)} onLoadLatest={() => { setSaving(false); load(); }} />}
   </main>;
 }
