@@ -145,6 +145,7 @@ Does a planned day sell?
 | Past day | Yesterday, today | `409 HISTORICAL_DATE`; saved | AV-07 |
 | Cutoff | Override `OPEN`, then clear | Today sells only while `OPEN` | AV-06 |
 | Plan | Preview, then apply | Days created | AV-08 |
+| Plan | Open from one product in a season; extend past the harvest | Starts with the rest of the harvest; blocked days are listed first, not counted as new, and can be cut off | AV-11 |
 | Plan | Apply the same preview twice | `409 STALE_VERSION`, nothing changed | AV-08 |
 | Several products | One changed since the preview | All or nothing | AV-09 |
 | Size | 366 and 367 days; 20 and 21 products; 1,000 and 1,001 rows | `422` above the limit | — |

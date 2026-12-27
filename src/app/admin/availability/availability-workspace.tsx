@@ -127,6 +127,12 @@ export function AvailabilityWorkspace({
   const today = workspace.today;
   const selectedProduct = workspace.products.find((product) => product.id === productFilter);
   const selectedSeasons = selectedProduct?.seasons ?? [];
+  /** The product's harvest in the season filter: a shared season after the cutover, the product's own harvest before it. */
+  function harvestOf(productId: string) {
+    const harvests = workspace.products.find((product) => product.id === productId)?.seasons ?? [];
+    if (sharedSeasonsEnforced) return sharedSeasonFilter === "ALL" ? undefined : harvests.find((harvest) => harvest.sharedSeasonId === sharedSeasonFilter);
+    return seasonFilter === "ALL" ? undefined : harvests.find((harvest) => harvest.id === seasonFilter);
+  }
 
   function handleNavigate(direction: -1 | 1) {
     const nextStart = viewMode === "WEEK"
@@ -329,8 +335,8 @@ export function AvailabilityWorkspace({
         description="See what can still be promised, then safely adjust one product and business date at a time."
         actions={
           canManage ? (
-            <button className="btn" type="button" onClick={() => setBatchPanelOpen((prev) => !prev)}>
-              <CalendarRange aria-hidden="true" />{batchPanelOpen ? "Close batch plan" : "Plan capacity"}
+            <button className="btn" type="button" aria-expanded={batchPanelOpen} aria-controls={batchPanelOpen ? "capacity-planner" : undefined} onClick={() => setBatchPanelOpen((prev) => !prev)}>
+              <CalendarRange aria-hidden="true" />Plan capacity
             </button>
           ) : undefined
         }
@@ -354,6 +360,9 @@ export function AvailabilityWorkspace({
       {/* EXPANDABLE IN-PAGE BATCH PLANNER PANEL */}
       {batchPanelOpen && canManage && (
         <BatchPlannerPanel
+          id="capacity-planner"
+          today={workspace.today}
+          harvestOf={harvestOf}
           initialStartDate={workspace.startDate < workspace.today ? workspace.today : workspace.startDate}
           initialEndDate={workspace.endDate < workspace.today ? workspace.today : workspace.endDate}
           products={workspace.products}

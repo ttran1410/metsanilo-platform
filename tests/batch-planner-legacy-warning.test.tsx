@@ -25,7 +25,7 @@ async function previewPlan(legacyReservation: { capacityMl: number; reservedMl: 
   // Two products on one date: the warning counts dates, not product rows.
   const products = [{ id: "straw", nameFi: "Mansikka" }, { id: "blue", nameFi: "Mustikka" }];
   vi.spyOn(globalThis, "fetch").mockImplementation(async () => Response.json({ data: { productId: "straw", productName: "Mansikka", assignments: [], entries: [entry], summary: { creates: 1, overwrites: 0, blocked: 0 } } }));
-  await act(async () => root.render(createElement(BatchPlannerPanel, { initialStartDate: "2099-07-05", initialEndDate: "2099-07-05", products, onClose: vi.fn(), onApplied: vi.fn(), onRefreshAvailability: vi.fn() })));
+  await act(async () => root.render(createElement(BatchPlannerPanel, { initialStartDate: "2099-07-05", initialEndDate: "2099-07-05", products, today: "2099-07-01", harvestOf: () => undefined, onClose: vi.fn(), onApplied: vi.fn(), onRefreshAvailability: vi.fn() })));
   await act(async () => container.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })));
   return { warning: container.querySelector("[role=status]")?.textContent, text: container.textContent!, apply: container.querySelector<HTMLButtonElement>("button[type=submit]")! };
 }
