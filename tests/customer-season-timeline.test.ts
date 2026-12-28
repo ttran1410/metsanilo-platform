@@ -8,6 +8,8 @@ import { createDatabaseConnection, resetDatabaseForTests, type Database } from "
 import { customers, harvestSeasons, orders, packages, products, seasons, shops } from "@/db/schema";
 import { resetEnvForTests } from "@/lib/env";
 import { GET as getProfile } from "@/app/api/admin/customers/[id]/route";
+import { listCustomers } from "@/domain/customers";
+import { CAPACITY_RELEASING_STATUSES } from "@/domain/order-transitions";
 import { getReport } from "@/domain/reports";
 import { applySeasonReconciliation } from "@/domain/season-reconciliation";
 import { provisionAuthenticatedTestUser } from "./auth-fixture";
@@ -139,5 +141,39 @@ describe("customer timeline by season", () => {
 
     await applySeasonReconciliation(database, { reason: "Delivery list", choices: [{ orderId: "manual", expectedVersion: 1, assignmentId: "blue-early", assignmentVersion: 1 }, { orderId: "moved", expectedVersion: 1, assignmentId: null }] }, "admin@example.com");
     expect(summary((await profile()).timelineBySeason)).toEqual([["s-early", 2, 5000, ["moved", "manual"]]]);
+  });
+});
+
+// #719: the profile and the list used their own status lists, which missed customer-cancelled orders.
+describe("customer totals", () => {
+  async function totals() {
+    const data = await profile();
+    const listed = (await listCustomers(database)).items.find((item) => item.id === "aino")!.metrics;
+    expect(data.metrics).toMatchObject(listed);
+    return { metrics: listed, orders: data.orders as unknown[] };
+  }
+
+  it.each(CAPACITY_RELEASING_STATUSES)("leaves a %s order out of the totals and keeps it in the history", async (status) => {
+    await insertOrder("ended", { status, volumeMl: 20000, itemSubtotalCents: 20000 });
+    const missed = status === "NO_SHOW";
+    const { metrics, orders: history } = await totals();
+    expect(metrics).toMatchObject({ totalOrders: 1, completedOrders: 0, lifetimeLitres: 0, totalSpendCents: 0, isVip: false, lastFulfillmentDate: null, noShowCount: missed ? 1 : 0, reliabilityRatePercent: missed ? 0 : 100 });
+    expect(history).toHaveLength(1);
+  });
+
+  it("counts open, fulfilled and refunded orders, and ignores a larger customer-cancelled delivery and other shops", async () => {
+    await insertOrder("pickup", { volumeMl: 10000, itemSubtotalCents: 9000, finalTotalCents: 8000 });
+    await insertOrder("open", { volumeMl: 2000, itemSubtotalCents: 2000, status: "CONFIRMED" });
+    await insertOrder("refunded", { volumeMl: 3000, itemSubtotalCents: 3000, status: "REFUNDED" });
+    for (const id of ["cancelled-1", "cancelled-2", "cancelled-3", "cancelled-4"]) await insertOrder(id, { volumeMl: 20000, itemSubtotalCents: 20000, status: "CANCELLED_BY_CUSTOMER", fulfillmentMethod: "DELIVERY" });
+    await insertOrder("no-show", { status: "NO_SHOW" });
+    await insertOrder("other-shop", { shopId: "shop-other", productId: "foreign", volumeMl: 50000 });
+    expect((await totals()).metrics).toMatchObject({ totalOrders: 8, completedOrders: 3, lifetimeLitres: 15000, totalSpendCents: 13000, isVip: false, preferredMethod: "PICKUP", noShowCount: 1, reliabilityRatePercent: 75 });
+  });
+
+  it("shows the newest order's method in the list and the profile when pickups and deliveries are equal", async () => {
+    await insertOrder("old-pickup");
+    await insertOrder("new-delivery", { fulfillmentMethod: "DELIVERY", status: "DELIVERED", fulfillmentDate: "2027-07-20", createdAt: "2027-01-02T00:00:00.000Z" });
+    expect((await totals()).metrics).toMatchObject({ preferredMethod: "DELIVERY", lastFulfillmentDate: "2027-07-20" });
   });
 });

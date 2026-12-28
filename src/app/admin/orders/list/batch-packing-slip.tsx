@@ -1,6 +1,8 @@
 "use client";
 
 import { useMemo } from "react";
+import { isClosedOrderStatus } from "@/domain/order-transitions";
+import { AdminEmptyState } from "../../presentation";
 import type { AdminOrder } from "../types/admin-order";
 
 function formatLitres(ml: number) {
@@ -19,8 +21,7 @@ export function BatchPackingSlip({
   const dayOrders = useMemo(() => {
     return orders.filter(
       (o) =>
-        (o.fulfillmentDate === date || !date) &&
-        !["CANCELLED", "REJECTED", "NO_SHOW", "CUSTOMER_DECLINED"].includes(o.status)
+        (o.fulfillmentDate === date || !date) && !isClosedOrderStatus(o.status)
     );
   }, [orders, date]);
 
@@ -73,9 +74,11 @@ export function BatchPackingSlip({
           </div>
 
           <div className="flex items-center gap-2">
-            <button type="button" className="btn text-xs font-bold py-1.5 px-3" onClick={handlePrint}>
-              🖨️ Print Packing Slip
-            </button>
+            {dayOrders.length > 0 && (
+              <button type="button" className="btn text-xs font-bold py-1.5 px-3" onClick={handlePrint}>
+                🖨️ Print Packing Slip
+              </button>
+            )}
             <button type="button" className="btn btn-secondary text-xs py-1.5 px-3" onClick={onClose}>
               ✕ Close
             </button>
@@ -83,7 +86,9 @@ export function BatchPackingSlip({
         </div>
 
         {/* PRINTABLE PACKING SLIP CONTENT */}
-        <div className="flex flex-col gap-4 text-xs text-ink">
+        {dayOrders.length === 0 ? (
+          <AdminEmptyState title="Nothing left to pack" description="No open orders for this day in the loaded list. Handed-over, refunded and cancelled orders are left out." />
+        ) : <div className="flex flex-col gap-4 text-xs text-ink">
           <div className="border-b-2 border-ink pb-3 flex items-start justify-between">
             <div>
               <h1 className="text-2xl font-bold text-ink tracking-tight">Metsänilo — Morning Packing List</h1>
@@ -144,7 +149,7 @@ export function BatchPackingSlip({
               </div>
             </div>
           ))}
-        </div>
+        </div>}
       </div>
     </div>
   );

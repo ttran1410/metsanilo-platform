@@ -10,7 +10,7 @@ code:
   - scripts/customer-retention.ts
   - src/app/api/admin/customers
   - src/app/admin/customers
-last_verified: 2026-12-23
+last_verified: 2026-12-28
 ---
 
 # Customers
@@ -30,6 +30,7 @@ A customer profile is the deduplicated record of a buyer, separate from the cont
 
 - A profile includes the customer's orders with totals but no payment state. Its review list needs `reviews.read`; New Order, order, and review links show only with `orders.create`, `orders.read`, `reviews.read`.
 - The profile's `timelineBySeason` (#487) groups its orders by shared season, latest start date first, orders newest first. An order counts towards its reviewed season link, else the harvest season it was sold from ([orders](orders.md)); with neither, or when that harvest season has no shared season, it is in the last group, Unassigned (`sharedSeasonId: null`), shown with its year only. Each group has `orderCount` (every status) and `fulfilledMl` (`PICKED_UP` and `DELIVERED` only). It covers the customer's whole history in this shop, as do the profile's orders and metrics, so a season's fulfilled litres match the Sales report (#756). The screen shows 20 orders of a season at a time.
+- Completed orders, lifetime litres, total spend, VIP (20 L or more) and preferred method, in the list and the profile, count every order except `CAPACITY_RELEASING_STATUSES`: cancelled by staff or customer, declined, rejected, and no-show (#719). Open and refunded orders count. Reliability is completed orders out of completed orders and no-shows. Excluded orders stay in the history and in the total number of orders.
 - Outside the Orders module, customer name and contact are nulled for users without `orders.read` (dashboard items, availability workspace).
 
 ## Identity matching (`src/domain/customer-identity.ts`)

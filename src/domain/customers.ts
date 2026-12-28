@@ -7,7 +7,7 @@ import { auditEntries, customerIdentityKeys, customers, harvestSeasons, orderCus
 import { env } from "@/lib/env";
 import { DomainError } from "./errors";
 import { normalizeEmail, normalizeMobile } from "./order-input";
-import { FULFILLED_STATUSES } from "./order-transitions";
+import { FULFILLED_STATUSES, isCapacityReleasingStatus } from "./order-transitions";
 import { reportingHarvestId } from "./season-reporting";
 
 export async function searchCustomers(database: Database, query: string) {
@@ -142,6 +142,27 @@ export async function anonymizeCustomer(database: Database, customerId: string, 
   });
 }
 
+/** A customer's lifetime figures: every order except cancelled, declined, rejected and missed ones (#719). Orders are newest first. */
+function orderTotals(customerOrders: Array<Pick<typeof orders.$inferSelect, "status" | "volumeMl" | "finalTotalCents" | "itemSubtotalCents" | "fulfillmentDate" | "fulfillmentMethod">>) {
+  const completed = customerOrders.filter((order) => !isCapacityReleasingStatus(order.status));
+  const noShowCount = customerOrders.filter((order) => order.status === "NO_SHOW").length;
+  const pickupCount = completed.filter((order) => order.fulfillmentMethod === "PICKUP").length;
+  const deliveryCount = completed.filter((order) => order.fulfillmentMethod === "DELIVERY").length;
+  const lifetimeLitres = completed.reduce((sum, order) => sum + order.volumeMl, 0);
+  const totalFinished = completed.length + noShowCount;
+  return {
+    totalOrders: customerOrders.length,
+    completedOrders: completed.length,
+    noShowCount,
+    reliabilityRatePercent: totalFinished > 0 ? Math.round((completed.length / totalFinished) * 100) : 100,
+    lifetimeLitres,
+    totalSpendCents: completed.reduce((sum, order) => sum + (order.finalTotalCents ?? order.itemSubtotalCents), 0),
+    lastFulfillmentDate: completed[0]?.fulfillmentDate ?? null,
+    isVip: lifetimeLitres >= 20000, // >= 20 Litres
+    preferredMethod: deliveryCount > pickupCount ? "DELIVERY" : deliveryCount < pickupCount ? "PICKUP" : completed[0]?.fulfillmentMethod ?? "PICKUP",
+  };
+}
+
 export async function listCustomers(
   database: Database,
   options?: {
@@ -171,7 +192,8 @@ export async function listCustomers(
       fulfillmentMethod: orders.fulfillmentMethod,
     })
     .from(orders)
-    .where(eq(orders.shopId, SHOP_ID));
+    .where(eq(orders.shopId, SHOP_ID))
+    .orderBy(desc(orders.createdAt), desc(orders.id));
 
   const allReviews = await database
     .select({
@@ -184,30 +206,6 @@ export async function listCustomers(
 
   const allWithMetrics = rows.map((customer) => {
     const related = customerOrders.filter((order) => order.customerId === customer.id);
-    const completed = related.filter(
-      (o) => !["CANCELLED", "REJECTED", "NO_SHOW", "CUSTOMER_DECLINED"].includes(o.status)
-    );
-    const noShows = related.filter((o) => o.status === "NO_SHOW");
-
-    const pickupCount = completed.filter((o) => o.fulfillmentMethod === "PICKUP").length;
-    const deliveryCount = completed.filter((o) => o.fulfillmentMethod === "DELIVERY").length;
-    const preferredMethod =
-      deliveryCount > pickupCount
-        ? "DELIVERY"
-        : deliveryCount < pickupCount
-        ? "PICKUP"
-        : completed[0]?.fulfillmentMethod ?? "PICKUP";
-
-    const lifetimeLitres = completed.reduce((sum, order) => sum + order.volumeMl, 0);
-    const totalSpendCents = completed.reduce(
-      (sum, order) => sum + (order.finalTotalCents ?? order.itemSubtotalCents),
-      0
-    );
-
-    const isVip = lifetimeLitres >= 20000; // >= 20 Litres
-    const totalFinished = completed.length + noShows.length;
-    const reliabilityRatePercent = totalFinished > 0 ? Math.round((completed.length / totalFinished) * 100) : 100;
-
     const customerRev = allReviews.filter((r) => r.customerId === customer.id);
     const reviewCount = customerRev.length;
     const averageRating = reviewCount > 0
@@ -217,15 +215,7 @@ export async function listCustomers(
     return {
       ...customer,
       metrics: {
-        totalOrders: related.length,
-        completedOrders: completed.length,
-        noShowCount: noShows.length,
-        reliabilityRatePercent,
-        lifetimeLitres,
-        totalSpendCents,
-        lastFulfillmentDate: completed[0]?.fulfillmentDate ?? null,
-        isVip,
-        preferredMethod,
+        ...orderTotals(related),
         reviewCount,
         averageRating,
       },
@@ -416,30 +406,6 @@ export async function getCustomerProfile(database: Database, customerId: string)
     .orderBy(desc(auditEntries.createdAt))
     .limit(30);
 
-  const completed = customerOrders.filter(
-    (o) => !["CANCELLED", "REJECTED", "NO_SHOW", "CUSTOMER_DECLINED"].includes(o.status)
-  );
-  const noShows = customerOrders.filter((o) => o.status === "NO_SHOW");
-
-  const pickupCount = completed.filter((o) => o.fulfillmentMethod === "PICKUP").length;
-  const deliveryCount = completed.filter((o) => o.fulfillmentMethod === "DELIVERY").length;
-  const preferredMethod =
-    deliveryCount > pickupCount
-      ? "DELIVERY"
-      : deliveryCount < pickupCount
-      ? "PICKUP"
-      : completed[0]?.fulfillmentMethod ?? "PICKUP";
-
-  const lifetimeLitres = completed.reduce((sum, order) => sum + order.volumeMl, 0);
-  const totalSpendCents = completed.reduce(
-    (sum, order) => sum + (order.finalTotalCents ?? order.itemSubtotalCents),
-    0
-  );
-
-  const isVip = lifetimeLitres >= 20000;
-  const totalFinished = completed.length + noShows.length;
-  const reliabilityRatePercent = totalFinished > 0 ? Math.round((completed.length / totalFinished) * 100) : 100;
-
   const timelineBySeason = groupOrdersBySeason(orderRows);
 
   const customerReviews = await database
@@ -477,15 +443,7 @@ export async function getCustomerProfile(database: Database, customerId: string)
     timelineBySeason,
     audit,
     metrics: {
-      lifetimeLitres,
-      totalSpendCents,
-      totalOrders: customerOrders.length,
-      completedOrders: completed.length,
-      noShowCount: noShows.length,
-      reliabilityRatePercent,
-      isVip,
-      preferredMethod,
-      lastFulfillmentDate: completed[0]?.fulfillmentDate ?? null,
+      ...orderTotals(customerOrders),
       reviewCount,
       averageRating,
       primaryAddress,
