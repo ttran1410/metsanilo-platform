@@ -31,7 +31,7 @@ The catalog is a shop-scoped list of products (berry types), each with packages 
 - Edit (`PATCH /api/admin/products/{id}`, action `update`): copy fields (names, descriptions) need `catalog.product.copy`; code, slug, dates, visibility need `catalog.product.write`. `updateProduct` compares normalized input with the stored product and returns `403 FORBIDDEN` if any changed field is outside the caller's permissions, so editors send unchanged values for locked fields.
 - The edit page loads the product client-side (`GET /api/admin/products/{id}`). A 404 shows "Product not found" with a link back to the list; any other failure shows the API message (or the HTTP status for non-JSON bodies) with Retry and the same link, never an endless loading state.
 - Archive/restore (action `active`) needs `catalog.product.write`.
-- Delete (`catalog.product.delete`) is blocked when a day, order, harvest, image or review references the product (`PRODUCT_IN_USE`). The Products page then archives it instead, if the user may edit products.
+- Delete (`catalog.product.delete`) is blocked when a day, order, harvest, image or review references the product (`PRODUCT_IN_USE`). The Products page then archives it instead, if the user may edit products. A broken attachment that points at another shop's asset does not count as an image: deleting the product removes it in the same transaction, and the `product.deleted` audit entry records how many were removed (`brokenMediaAttachmentsRemoved`). The other shop's asset is not touched (#915).
 - Reorder moves one product one position in the full shop order (`PATCH /api/admin/products`), independent of the current search, filter, or page; the UI reloads after each command instead of keeping optimistic order.
 - Each product is in exactly one group (`src/domain/product-sales.ts`), decided by its current harvest, or the next one when none covers today:
 
@@ -72,7 +72,7 @@ A product appears when it is active, has an active package, and has `showOnHomep
 | Page media | `pageKey = logo` / `favicon` also updates `shops.logoUrl` / `faviconUrl` |
 | Removal | Gallery removal targets one shop-scoped attachment, not the asset. The asset and its stored file are deleted only after its last attachment is gone |
 | Asset delete | Separate operation, blocked if any of its attachments is primary |
-| Shop ownership | An attachment resolves its asset only when both belong to the same shop. An attachment that points at another shop's asset is left out of the public catalog, manager products, and admin media lists, does not count toward the image limit, and editing, reordering, promoting, or removing it returns `NOT_FOUND` without writing an audit entry (#769) |
+| Shop ownership | An attachment resolves its asset only when both belong to the same shop. An attachment that points at another shop's asset is left out of the public catalog, manager products, and admin media lists, does not count toward the image limit, and editing, reordering, promoting, or removing it returns `NOT_FOUND` without writing an audit entry (#769). Deleting its product removes it (#915) |
 | Reorder | Must include every image of the product |
 | Storage | `MEDIA_STORAGE=local|blob`; default `blob` when `NODE_ENV=production`, else `local` (`src/lib/media-storage.ts`) |
 
