@@ -14,8 +14,6 @@ vi.mock("@/app/admin/ui/admin-row-action-menu", async (importOriginal) => ({
 }));
 
 import { OrderDetailView } from "@/app/admin/orders/[id]/order-detail-view";
-import { OrderInspector } from "@/app/admin/orders/detail/order-inspector";
-import { OrderRowActions } from "@/app/admin/orders/list/order-row-actions";
 
 type Detail = Parameters<typeof OrderDetailView>[0]["initial"];
 const order = (status: string) => ({
@@ -30,13 +28,6 @@ const surfaces = {
   detail: (status: string, canUpdate: boolean) => renderToStaticMarkup(createElement(OrderDetailView, {
     initial: { order: order(status), notes: [], payments: [], audit: [], paymentSummary: { paidCents: 0, refundedCents: 0, outstandingCents: 2500, status: "PENDING" } } as unknown as Detail,
     capabilities: capabilities(canUpdate),
-  })),
-  inspector: (status: string, canUpdate: boolean) => renderToStaticMarkup(createElement(OrderInspector, {
-    order: order(status) as unknown as Parameters<typeof OrderInspector>[0]["order"], canTransition: false, canUpdate, onClose: () => {}, onOrderUpdated: () => {},
-  })),
-  "row menu": (status: string, canUpdate: boolean) => renderToStaticMarkup(createElement(OrderRowActions, {
-    order: order(status) as unknown as Parameters<typeof OrderRowActions>[0]["order"], canUpdate, canTransition: false, canDelete: false, nextAction: null,
-    onInspect: () => {}, onEdit: () => {}, onQuickTransition: () => {}, onDelete: () => {},
   })),
 };
 

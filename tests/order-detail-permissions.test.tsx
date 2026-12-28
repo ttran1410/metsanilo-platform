@@ -15,11 +15,6 @@ vi.mock("@/app/admin/ui/admin-row-action-menu", async (importOriginal) => ({
 }));
 
 import { OrderDetailView } from "@/app/admin/orders/[id]/order-detail-view";
-import { OrderRowActions } from "@/app/admin/orders/list/order-row-actions";
-import { OrderActionBar } from "@/app/admin/orders/detail/order-action-bar";
-import { OrdersListing } from "@/app/admin/orders/list/orders-listing";
-import { OrdersTableHeader } from "@/app/admin/orders/list/orders-table-header";
-import { OrderRowSummaryCells } from "@/app/admin/orders/list/order-row-summary-cells";
 import { PackingKanban } from "@/app/admin/orders/list/packing-kanban";
 import { PickupTerminal } from "@/app/admin/orders/list/pickup-terminal";
 import {
@@ -144,13 +139,6 @@ describe("Orders detail permission capabilities", () => {
     expect(render(true)).not.toContain("Needs a manager");
   });
 
-  it("offers no Confirm in the order action bar while a customer identity review is pending (#604 A2)", () => {
-    const bar = (pendingIdentityReview: boolean) => renderToStaticMarkup(createElement(OrderActionBar, { order: { id: "order-1", publicReference: "ORD-1001", status: "NEW", fulfillmentMethod: "PICKUP", finalTotalCents: 2500, version: 1, pendingIdentityReview } }));
-    expect(bar(true)).not.toContain(">Confirmed<");
-    expect(bar(true)).toContain("Cancel order");
-    expect(bar(false)).toContain(">Confirmed<");
-  });
-
   it("offers no Confirm action while the order's customer identity review is pending", () => {
     const html = renderToStaticMarkup(createElement(OrderDetailView, {
       initial: { ...makeDetail(), identityReview: { reason: "CONFLICTING_IDENTIFIERS", candidateIdsJson: "[]" } },
@@ -197,16 +185,6 @@ describe("Orders detail permission capabilities", () => {
 
     for (const expected of visible) expect(html).toContain(expected);
     for (const absent of hidden) expect(html).not.toContain(absent);
-  });
-
-  it("shows Delete in the order row menu only with orders.delete, never disabled", () => {
-    const menu = (canDelete: boolean) => renderToStaticMarkup(createElement(OrderRowActions, {
-      order: makeDetail().order as unknown as Parameters<typeof OrderRowActions>[0]["order"], canUpdate: false, canTransition: false, canDelete, nextAction: null,
-      onInspect: () => {}, onEdit: () => {}, onQuickTransition: () => {}, onDelete: () => {},
-    }));
-    expect(menu(false)).not.toContain("Delete Order");
-    expect(menu(false)).toContain("View Details");
-    expect(menu(true)).toContain("<li>Delete Order</li>");
   });
 
   it("keeps pricing locked on completed orders even with update permission", () => {
@@ -372,7 +350,7 @@ describe("Orders detail permission capabilities", () => {
 });
 
 describe("payment visibility without payment access (#455)", () => {
-  type ListOrder = Parameters<typeof OrderRowSummaryCells>[0]["order"];
+  type ListOrder = Parameters<typeof PickupTerminal>[0]["orders"][number];
   const listOrder = (payment: Partial<ListOrder> = {}) => ({
     ...makeDetail({ status: "READY", fulfillmentMethod: "PICKUP", fulfillmentDate: new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Helsinki" }).format(new Date()), deliveryFeeCents: 0, finalTotalCents: 2500 }).order,
     orderSource: "WEBSITE", archived: false, createdAt: "2026-12-19T08:00:00.000Z", ...payment,
@@ -393,26 +371,6 @@ describe("payment visibility without payment access (#455)", () => {
     const withPayments = renderDetail(allCapabilities, { deliveryFeeCents: 500, finalTotalCents: 3000 });
     expect(withPayments).toContain("Balance Due");
     expect(withPayments).not.toContain("View payment status permission");
-  });
-
-  it("shows the list total without paid state, the payment sort, or the Unpaid view", () => {
-    const header = (canReadPayments: boolean) => renderToStaticMarkup(createElement("table", null, createElement("thead", null, createElement(OrdersTableHeader, { allSelected: false, onToggleAll: () => {}, sortField: "fulfillment", sortDirection: "desc", onSort: () => {}, canReadPayments }))));
-    expect(header(false)).not.toContain("Payment");
-    expect(header(false)).toContain("Total");
-    expect(header(true)).toContain("Payment");
-
-    const cells = (order: ListOrder) => renderToStaticMarkup(createElement("table", null, createElement("tbody", null, createElement("tr", null, createElement(OrderRowSummaryCells, { order })))));
-    expect(cells(listOrder())).not.toMatch(/Paid|Unpaid/);
-    expect(cells(listOrder())).toContain("25,00");
-    expect(cells(listOrder(unpaid))).toContain("Unpaid");
-    // The cell labels the shared payment status, so a refunded order with no balance isn't shown as Paid (#523).
-    const refunded = cells(listOrder({ paidCents: 2500, outstandingCents: 0, paymentStatus: "REFUNDED" }));
-    expect(refunded).toContain(">Refunded<");
-    expect(refunded).not.toContain(">Paid<");
-
-    const listing = (canReadPayments: boolean) => renderToStaticMarkup(createElement(OrdersListing, { initialOrders: [listOrder()], canExport: false, canTransition: false, canReadPayments }));
-    expect(listing(false)).not.toContain(">Unpaid<");
-    expect(listing(true)).toContain(">Unpaid<");
   });
 
   it("shows pickup totals without paid filters or due amounts", () => {
@@ -436,13 +394,10 @@ describe("payment visibility without payment access (#455)", () => {
     }
   });
 
-  it("asks for no payment on a no-show in the pickup desk or the list row (#718)", () => {
+  it("asks for no payment on a no-show in the pickup desk (#718)", () => {
     const order = listOrder({ ...unpaid, status: "NO_SHOW" });
     const desk = renderToStaticMarkup(createElement(PickupTerminal, { orders: [order], canTransition: true, canRecordPayment: true, canReadPayments: true, onRefresh: () => {} }));
     expect(desk).toContain("Nothing owed");
     expect(desk).not.toMatch(/ due<|Record payment|Complete packing/);
-    const row = renderToStaticMarkup(createElement("table", null, createElement("tbody", null, createElement("tr", null, createElement(OrderRowSummaryCells, { order })))));
-    expect(row).toContain("Nothing owed");
-    expect(row).not.toContain("Unpaid");
   });
 });

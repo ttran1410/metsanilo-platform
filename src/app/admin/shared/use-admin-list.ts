@@ -21,17 +21,21 @@ type AddressOptions<View extends string, Filter extends string> = {
   /** The first view is the one without a parameter. */
   views: readonly View[];
   viewKey?: string;
-  /** Each filter with the values it accepts. */
-  filters: Record<Filter, readonly string[]>;
+  /** Each filter with the values it accepts: a list, or a pattern for IDs and dates. */
+  filters: Record<Filter, readonly string[] | RegExp>;
 };
 
 export function parseAdminListAddress<View extends string, Filter extends string>(params: URLSearchParams, { views, viewKey = "view", filters }: AddressOptions<View, Filter>): AdminListAddress<View, Filter> {
   const page = Number(params.get("page"));
   const pageSize = Number(params.get("pageSize"));
   return {
-    view: views.find((view) => view === params.get(viewKey)) ?? views[0],
+    // Older links write some views in lower case.
+    view: views.find((view) => view.toLowerCase() === params.get(viewKey)?.toLowerCase()) ?? views[0],
     q: params.get("q") ?? "",
-    filters: Object.fromEntries(Object.entries<readonly string[]>(filters).map(([name, values]) => [name, values.find((value) => value === params.get(name)) ?? ""])) as Record<Filter, string>,
+    filters: Object.fromEntries(Object.entries<readonly string[] | RegExp>(filters).map(([name, accepted]) => {
+      const value = params.get(name) ?? "";
+      return [name, (accepted instanceof RegExp ? accepted.test(value) : accepted.includes(value)) ? value : ""];
+    })) as Record<Filter, string>,
     sort: params.get("sort") ?? "",
     page: Number.isInteger(page) && page >= 1 && page <= 10_000 ? page : 1,
     pageSize: ADMIN_PAGE_SIZES.find((size) => size === pageSize) ?? ADMIN_PAGE_SIZES[0],

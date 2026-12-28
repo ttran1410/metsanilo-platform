@@ -4,7 +4,7 @@ import { useCallback, type Dispatch, type SetStateAction } from "react";
 import type { AdminOrder } from "../types/admin-order";
 import { readAdminResponse } from "@/app/admin/shared/admin-response";
 
-export type BatchAction = "archive" | "unarchive" | "delete" | "transition";
+export type BatchAction = "archive" | "unarchive" | "delete";
 export type BatchOutcome = { id: string; reference?: string; status: "succeeded" | "already_done" | "skipped" | "failed" | "not_processed"; reason?: string };
 export type BulkActionNotice = { action: BatchAction; summary: string; tone: "success" | "warning" | "error"; outcomes: BatchOutcome[] };
 
@@ -15,9 +15,9 @@ function parseOutcomes(data: unknown): BatchOutcome[] {
   return (data as { outcomes: BatchOutcome[] }).outcomes;
 }
 
-/** What a batch did to an order that succeeded, such as "Archived" or "Moved". */
-export function batchActionLabel(action: BatchAction) {
-  return { archive: "Archived", unarchive: "Restored", delete: "Deleted", transition: "Moved" }[action];
+/** What a batch did to an order that succeeded, such as "Archived". */
+function batchActionLabel(action: BatchAction) {
+  return { archive: "Archived", unarchive: "Restored", delete: "Deleted" }[action];
 }
 
 export function createBatchNotice(action: BatchAction, outcomes: BatchOutcome[]): BulkActionNotice {

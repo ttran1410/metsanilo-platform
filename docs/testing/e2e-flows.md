@@ -39,7 +39,7 @@ Nine flows cover how the shop earns money and stays safe. Each step has a UI act
 | 1 | Customer | `/en/reserve`: choose product, 5 L, day, Pickup; name and phone; **Send reservation request** | `POST /api/public/orders` | `201`; `R-` reference; Pending confirmation |
 | 2 | Staff | Harvest availability, that day | `GET /availability` | Reserved +5 L |
 | 3 | Staff | Bell, then **Open inbox** | `GET /notifications` | "New order" |
-| 4 | Staff | Orders → New orders → order → **Confirm Order** | `POST /orders/{id}/status` `CONFIRMED` | Confirmed |
+| 4 | Staff | Orders → To confirm → order → **Confirm** | `POST /orders/{id}/status` `CONFIRMED` | Confirmed |
 | 5 | Staff | **Start Picking**, **Mark Ready** | `PICKING`, `READY` | Ready |
 | 6 | Staff | **Record Payment** → Cash → **Confirm Payment** | `POST /orders/{id}/payment` | Paid, balance 0 |
 | 7 | Staff | **Confirm Pickup** | `PICKED_UP` | Picked up; litres stay reserved |
@@ -126,7 +126,7 @@ Nine flows cover how the shop earns money and stays safe. Each step has a UI act
 | # | Role | UI | API | Expected |
 |---|---|---|---|---|
 | 1 | Customer | Order with A's phone and B's email | `POST /api/public/orders` | `201`; the receipt says nothing about it |
-| 2 | Staff | Orders → Identity review | `/status` `CONFIRMED` | No confirm button; `409 CUSTOMER_IDENTITY_AMBIGUOUS` |
+| 2 | Staff | Orders → **More** → Needs a person: Customer to choose | `/status` `CONFIRMED` | No confirm button; `409 CUSTOMER_IDENTITY_AMBIGUOUS` |
 | 3 | Staff | Try to resolve | `POST /orders/{id}/customer-identity` | A manager must do it; `403` |
 | 4 | Manager | Choose A, give a reason | same | Linked; contact on the order unchanged |
 | 5 | Staff | **Confirm Order** | `/status` | Confirmed |

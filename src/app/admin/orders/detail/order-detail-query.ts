@@ -9,10 +9,3 @@ export type OrderDetail = {
   /** Left out without payment access (#455). */
   paymentSummary?: { paidCents: number; refundedCents: number; outstandingCents: number; status: string };
 };
-
-export async function fetchOrderDetail(orderId: string, signal?: AbortSignal): Promise<OrderDetail> {
-  const response = await fetch(`/api/admin/orders/${orderId}`, { cache: "no-store", signal, headers: { "x-admin-request-scope": "order-inspector-detail" } });
-  const body = await response.json().catch(() => ({})) as { data?: OrderDetail; message?: string };
-  if (!response.ok || !body.data) throw new Error(body.message ?? "Order details unavailable.");
-  return body.data;
-}

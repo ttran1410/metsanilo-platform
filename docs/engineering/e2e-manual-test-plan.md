@@ -159,7 +159,7 @@ Dashboard, notifications, reports, audit ◄── all of the above
 | OL-13 | Price override | Staff | Change price without a reason | 422 |
 | OL-14 | Notes | Staff | Add an order note | Note listed; audit `order.note_added` |
 | OL-15 | Delivery exception | Staff | Record "customer unavailable" on a delivery order | Audit entry; status unchanged |
-| OL-16 | Bulk transition | Staff | Select CONFIRMED orders → PICKING | All move. If one fails mid-batch, the notice counts moved and failed orders with each reason, and the list shows the moved ones in their new status (#663) |
+| OL-16 | Bulk transition | Staff | Select CONFIRMED orders → PICKING | A dialog lists the orders, then all move. If one fails, a red note names it and the reason, the others move, and the failed one stays selected (#663, #945) |
 | OL-17 | Archive | Admin | Bulk archive one active and one closed order | Closed archived; active skipped |
 | OL-18 | Delete | Admin | Delete an unpaid order; try an order whose payments exceed its refunds | Unpaid deleted and capacity released; the other skipped with `PAYMENT_EXISTS`. A fully refunded order is deletable |
 | OL-19 | Export | Admin | Export selected orders | CSV with headers; formula-like cells prefixed with `'`; City empty for orders without a city |
@@ -184,7 +184,7 @@ Dashboard, notifications, reports, audit ◄── all of the above
 
 | ID | Flow | Role | Steps | Expected |
 |---|---|---|---|---|
-| MO-01 | Manual order | Staff | Create a pickup order from Manual orders for a day after today | NEW order; capacity reserved; the orders list opens with a notice that names the order and its date and links to it; reload does not repeat it |
+| MO-01 | Manual order | Staff | Create a pickup order from Manual orders for a day after today | NEW order; capacity reserved; the orders list opens with a message that names the order and its date and links to it; reload does not repeat it |
 | MO-02 | Profile picker | Admin | Choose a profile on New order | Contact details and saved defaults filled in |
 | MO-03 | Save to profile | Admin | Delivery order with "Save to profile" | Profile address and preference updated; version bumped |
 | MO-04 | Pickup address note | Admin | Choose Pickup | Address fields replaced by the pickup note |
@@ -331,7 +331,7 @@ Problems found by runs that are not fixed yet. Remove a row when its fix is veri
 
 | ID | Issue | Evidence | Issue |
 |---|---|---|---|
-| KI-02 | Bulk transitions stopped at the first error with no partial-success summary. Fixed in code; confirm in the next run, then remove this row | `src/app/admin/orders/actions/use-order-bulk-transition-controller.ts` | #663 |
+| KI-02 | Bulk transitions stopped at the first error with no partial-success summary. Fixed in code; confirm in the next run, then remove this row | `src/app/admin/orders/actions/move-orders.ts` | #663 |
 
 ## Run log
 

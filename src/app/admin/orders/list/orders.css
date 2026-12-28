@@ -1,0 +1,26 @@
+/* What only the Orders list needs (#945). */
+.ui-list .ui-order-due:not(#_) { color: var(--ui-needs); font-weight: 600; }
+.ui-order-person { display: flex; align-items: center; gap: 8px; }
+.ui-order-person > p { min-width: 0; margin-right: auto !important; }
+.ui-order-person span { color: var(--ui-ink-quiet); font-variant-numeric: tabular-nums; }
+.ui-order-money { font-variant-numeric: tabular-nums; }
+.ui-order-check { display: inline-flex; margin-left: 6px; color: var(--ui-needs); vertical-align: middle; }
+.ui-order-check svg { width: 15px; height: 15px; }
+.ui-list-phone-row > .ui-order-phone-line { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.ui-order-phone-line > :last-child { flex: none; }
+.ui-order-phone-line strong { font-size: 15px; }
+/* Print and export come before New order. */
+.ui-header-row:has(.ui-orders-tools) > .ui-header-new { order: 1; }
+.ui-orders-tools { display: flex; gap: 8px; }
+/* What a bulk change could not do goes above the whole list. */
+.ui-orders-result > .ui-note { border-radius: 0; padding-inline: 20px; }
+.ui-orders-progress { bottom: 60px; }
+.ui-orders-progress .ui-toast { gap: 12px; padding-right: 14px; font-variant-numeric: tabular-nums; }
+.ui-orders-progress progress { appearance: none; width: 140px; height: 6px; overflow: hidden; border: 0; border-radius: 3px; background: #46524c; }
+.ui-orders-progress progress::-webkit-progress-bar { background: #46524c; }
+.ui-orders-progress progress::-webkit-progress-value { background: #7fd6a6; }
+.ui-orders-progress progress::-moz-progress-bar { background: #7fd6a6; }
+.ui-orders-check:not(#_) { width: 100%; border-collapse: collapse; font-size: 13px; }
+.ui-orders-check th:not(#_) { height: 32px; padding: 0 10px; border: 0; background: #fafbfa; color: var(--ui-ink-quiet); font-size: var(--ui-text-label); font-weight: 600; letter-spacing: 0; text-align: left; text-transform: none; }
+.ui-orders-check td:not(#_) { height: 44px; padding: 4px 10px; border: 0; border-block: 1px solid var(--ui-line); }
+.ui-orders-check :is(th, td):last-child:not(#_) { text-align: right; font-variant-numeric: tabular-nums; }

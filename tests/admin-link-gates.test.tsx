@@ -1,7 +1,6 @@
 // @vitest-environment happy-dom
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { FormattedAuditItem } from "@/domain/audit";
 
@@ -20,7 +19,6 @@ vi.mock("@/app/admin/ui/admin-row-action-menu", async (importOriginal) => ({
 import { MasterAuditWorkspace } from "@/app/admin/audit/master-audit-workspace";
 import { CustomersWorkspace } from "@/app/admin/customers/customers-workspace";
 import { ManualOrdersWorkspace } from "@/app/admin/manual-orders/manual-orders-workspace";
-import { OrderRecordRow } from "@/app/admin/orders/list/order-record-row";
 import { ProductDetailView } from "@/app/admin/products/[id]/product-detail-view";
 import { ReviewsWorkspace } from "@/app/admin/reviews/reviews-workspace";
 import { canOpenAdminHref } from "@/app/admin/shared/admin-links";
@@ -69,17 +67,6 @@ describe("links and requests follow the permission of their target (#604)", () =
       expect(text().includes("Jump to entity"), `orders=${orders}`).toBe(orders);
       expect(Boolean(container.querySelector('a[href="/admin/orders/o1"]')), `orders=${orders}`).toBe(orders);
     }
-  });
-
-  it("links the order row's customer only with customers.read (C5)", () => {
-    const order = { id: "o1", publicReference: "MN-1", customerId: "c1", customerName: "Aino", mobile: "040", createdAt: "2026-08-01T08:00:00.000Z", status: "NEW", items: [], fulfillmentMethod: "PICKUP", fulfillmentDate: "2026-08-02", finalTotalCents: 2500 };
-    const row = (canReadCustomers: boolean) => renderToStaticMarkup(createElement("table", null, createElement("tbody", null, createElement(OrderRecordRow, {
-      order: order as never, selected: false, canUpdate: false, canTransition: false, canDelete: false, canReadCustomers, nextAction: null as never,
-      onToggleSelected: () => {}, onCopy: () => {}, onInspect: () => {}, onEdit: () => {}, onQuickTransition: () => {}, onDelete: () => {},
-    }))));
-    expect(row(false)).not.toContain('href="/admin/customers/c1"');
-    expect(row(false)).toContain("Aino");
-    expect(row(true)).toContain('href="/admin/customers/c1"');
   });
 
   it("offers Resolve Conflict only to users who can resolve identities (C2)", async () => {

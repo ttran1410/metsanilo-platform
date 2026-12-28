@@ -1,14 +1,16 @@
 import type { Meta, StoryObj } from "@storybook/react";
-import { useState } from "react";
-import { OrdersListing, type AdminOrder, type OrdersView } from "../orders/list/orders-listing";
-import { AdminEmptyState, AdminNotice, AdminPageHeader } from "../presentation";
+import type { AdminOrder } from "../orders/types/admin-order";
+import { OrdersListing } from "../orders/list/orders-listing";
+import { shopToday } from "../orders/list/orders-url-state";
+import { adminFont } from "./admin-font";
+import { AdminToastRegion } from "./admin-messages";
 
 const baseOrder: AdminOrder = {
   id: "story-order-1048", shopId: "story-shop", publicReference: "M-1048", idempotencyKey: "story-key-1048", idempotencyFingerprint: null,
   productId: "story-product", packageId: "story-package", customerId: null, seasonId: null, reportingAssignmentId: null,
   productNameFi: "Metsamustikka", productNameEn: "Wild blueberry", packageLabelFi: "1 litra", packageLabelEn: "1 litre",
   quantity: 1, volumeMl: 1000, itemSubtotalCents: 4800, deliveryFeeCents: 0, finalTotalCents: 4800,
-  fulfillmentDate: "2026-08-20", fulfillmentMethod: "PICKUP", customerName: "Aino Korhonen", mobile: "+358 40 123 4567", email: "aino@example.com",
+  fulfillmentDate: shopToday(), fulfillmentMethod: "PICKUP", customerName: "Aino Korhonen", mobile: "+358 40 123 4567", email: "aino@example.com",
   streetAddress: null, postalCode: null, city: "Pori", pickupName: "Toriparkki", pickupAddress: "Pori", pickupInstructions: "Entrance B", pickupTime: "14:30",
   pickupLocationSnapshotJson: null, deliveryOriginSnapshotJson: null, notes: null, facebookProfile: null, orderSource: "WEBSITE", historicalEntry: false,
   statusReason: null, contactedAt: null, contactedBy: null, contactChannel: null, fulfillmentStartedAt: null, readyAt: null, dispatchedAt: null,
@@ -16,39 +18,55 @@ const baseOrder: AdminOrder = {
   version: 1, createdAt: "2026-08-20T10:00:00.000Z", updatedAt: "2026-08-20T10:00:00.000Z",
 };
 
-const orders: AdminOrder[] = [
-  baseOrder,
-  { ...baseOrder, id: "story-order-1047", publicReference: "M-1047", idempotencyKey: "story-key-1047", customerName: "Mika Salonen", fulfillmentMethod: "DELIVERY", status: "PICKING", orderSource: "PHONE", finalTotalCents: 7250, itemSubtotalCents: 7250, version: 2 },
-  { ...baseOrder, id: "story-order-1046", publicReference: "M-1046", idempotencyKey: "story-key-1046", customerName: "Laura Niemi", fulfillmentDate: "2026-08-21", status: "READY", finalTotalCents: 3100, itemSubtotalCents: 3100 },
-  { ...baseOrder, id: "story-order-1045", publicReference: "M-1045", idempotencyKey: "story-key-1045", customerName: "Oskari Laine", fulfillmentDate: "2026-08-19", fulfillmentMethod: "DELIVERY", status: "DELIVERED", finalTotalCents: 9600, itemSubtotalCents: 9600 },
+const products = [
+  { id: "story-product", nameFi: "Mustikka", nameEn: "Blueberry", color: "blue" as const },
+  { id: "story-lingonberry", nameFi: "Puolukka", nameEn: "Lingonberry", color: "red" as const },
 ];
+const names = ["Aino Laine", "Mikko Koski", "Sari Niemi", "Jari Salo", "Helena Ranta", "Olli Virta", "Päivi Mäki", "Timo Lahti"];
+const statuses = ["NEW", "NEW", "NEW", "CONFIRMED", "CONFIRMED", "PICKING", "READY", "OUT_FOR_DELIVERY"] as const;
+const orders: AdminOrder[] = names.map((customerName, index) => {
+  const delivery = index % 3 === 1 || index === 7;
+  const feeMissing = index === 1;
+  return {
+    ...baseOrder, id: `story-${index}`, publicReference: `R-${1001 + index}`, customerName, status: statuses[index], volumeMl: 5000, productId: index % 2 ? "story-lingonberry" : "story-product", productNameEn: index % 2 ? "Lingonberry" : "Blueberry",
+    fulfillmentMethod: delivery ? "DELIVERY" : "PICKUP", ...(delivery && { streetAddress: "Testikatu 1", postalCode: "28100" }), deliveryFeeCents: feeMissing ? null : delivery ? 800 : 0, finalTotalCents: feeMissing ? null : 4800 + (delivery ? 800 : 0),
+    paidCents: index === 4 ? 5600 : 0, outstandingCents: feeMissing ? null : index === 4 ? 0 : 4800 + (delivery ? 800 : 0), paymentStatus: feeMissing ? "PENDING_FEE" : index === 4 ? "PAID" : "UNPAID", pendingIdentityReview: index === 2,
+  };
+});
 
-function OrdersStory({ empty = false, view = "TODAY" as OrdersView }: { empty?: boolean; view?: OrdersView }) {
-  return <OrdersListing initialOrders={empty ? [] : orders} initialView={view} initialStatus="ALL" canExport={false} canTransition={false} canUpdate={false} canDelete={false} canArchive={false} />;
+/** Answers the screen's requests, because Storybook has no server. */
+function answerWith(items: AdminOrder[], { refuse = "" } = {}) {
+  return () => {
+    const original = window.fetch;
+    window.fetch = async (input, init) => {
+      const url = String(input);
+      if (url.startsWith("/api/admin/orders/counts")) return Response.json({ data: { TODAY: items.length, NEEDS_CONFIRMATION: 3, IN_PROGRESS_TODAY: 3, READY_TODAY: 2, DELIVERY_TODAY: 3, UNPAID: 6 } });
+      if (url.startsWith("/api/admin/orders/filters")) return Response.json({ data: { seasons: [] } });
+      if (url.endsWith("/status")) return url.includes(refuse || "none") ? Response.json({ code: "STALE_VERSION", message: "Order changed" }, { status: 409 }) : Response.json({ data: {} });
+      if (url.startsWith("/api/admin/orders?")) return Response.json({ data: { items, total: items.length } });
+      if (url.startsWith("/api/admin/")) return Response.json({ data: [] });
+      return original(input, init);
+    };
+    return () => { window.fetch = original; };
+  };
 }
 
-const meta = { title: "Admin / Orders", component: OrdersStory, parameters: { layout: "fullscreen" }, argTypes: { empty: { control: "boolean" }, view: { control: "select", options: ["TODAY", "TRIAGE", "ALL", "ARCHIVED"] } } } satisfies Meta<typeof OrdersStory>;
+const address = (query: Record<string, string>) => ({ nextjs: { appDirectory: true, navigation: { pathname: "/admin/orders", query } } });
+const meta = {
+  title: "Admin / Orders", component: OrdersListing,
+  parameters: { layout: "fullscreen", ...address({}) },
+  args: { products, canExport: true, canTransition: true, canUpdate: true, canDelete: true, canArchive: true, canRecordPayment: true },
+  beforeEach: answerWith(orders),
+  decorators: [(Story) => <><div className={`admin-app ${adminFont.variable}`}><header className="ui-header-row"><div id="ui-header-actions" className="ui-header-actions" /></header><div className="ui-shell-content" style={{ margin: 0 }}><Story /></div></div><AdminToastRegion className={adminFont.variable} /></>],
+} satisfies Meta<typeof OrdersListing>;
 export default meta;
 type Story = StoryObj<typeof meta>;
-export const Queue: Story = { args: { empty: false, view: "TODAY" } };
-export const Triage: Story = { args: { empty: false, view: "TRIAGE" } };
-export const Empty: Story = { args: { empty: true, view: "TODAY" } };
-
-function OrderSafetyDemo({ state }: { state: "loading" | "error" | "filtered" | "preview" | "conflict" | "mobile" }) {
-  const [query, setQuery] = useState("");
-  const [notice, setNotice] = useState("");
-  const visible = query ? orders.filter((order) => order.customerName.toLowerCase().includes(query.toLowerCase())) : orders;
-  return <main className={`admin-page-shell p-6 ${state === "mobile" ? "max-w-sm" : ""}`}><AdminPageHeader eyebrow="ORDERS & FULFILLMENT" title="Operations queue" description="Queue context, mutation preview, filters, conflicts, and responsive handling." />
-    {state === "loading" ? <div className="card p-8 text-sm muted" role="status">Loading order queue…</div> : state === "error" ? <AdminNotice tone="error" live>Unable to load queue. Retry without losing filters.</AdminNotice> : <>
-      {notice && <AdminNotice tone={state === "conflict" ? "warning" : "success"} live>{notice}</AdminNotice>}
-      <label className="field mt-4 max-w-sm"><span>Search queue</span><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search customer" /></label>
-      {state === "filtered" && !visible.length ? <AdminEmptyState title="No matching orders" description="Clear the search to return to the queue." /> : <div className="card mt-4 p-4 text-sm">{visible.map((order) => <div key={order.id} className="flex items-center justify-between gap-3 border-b border-line py-3"><div><strong>{order.publicReference}</strong><p className="text-xs muted">{order.customerName} · {order.status}</p></div><span>{(order.volumeMl / 1000).toFixed(1)} L</span></div>)}{state === "preview" && <div className="mt-4 rounded-lg border border-amber-300 bg-amber-50 p-3 text-xs">Preview: release 1 L from 20 Aug, reserve 1 L on 21 Aug, price unchanged.<button type="button" className="btn mt-2" onClick={() => setNotice("Order updated from the authoritative response.")}>Apply change</button></div>}{state === "conflict" && <button type="button" className="btn mt-4" onClick={() => setNotice("Latest order loaded. Review the change before retrying.")}>Reload latest</button>}</div>}
-    </>}</main>;
-}
-
-export const Loading: Story = { render: () => <OrderSafetyDemo state="loading" /> };
-export const Error: Story = { render: () => <OrderSafetyDemo state="error" /> };
-export const Filtered: Story = { render: () => <OrderSafetyDemo state="filtered" /> };
-export const MutationPreview: Story = { render: () => <OrderSafetyDemo state="preview" /> };
-export const MutationConflict: Story = { render: () => <OrderSafetyDemo state="conflict" /> };
-export const MobileQueue: Story = { render: () => <OrderSafetyDemo state="mobile" /> };
+export const Today: Story = {};
+export const WithPreview: Story = { parameters: address({ open: "story-0" }) };
+export const FeeMissing: Story = { parameters: address({ open: "story-1" }) };
+export const CustomerToChoose: Story = { parameters: address({ open: "story-2" }) };
+export const SomeRefused: Story = { beforeEach: answerWith(orders, { refuse: "story-0" }) };
+export const NothingToConfirm: Story = { beforeEach: answerWith([]), parameters: address({ view: "NEEDS_CONFIRMATION" }) };
+export const ViewOnly: Story = { args: { canExport: false, canTransition: false, canUpdate: false, canDelete: false, canArchive: false, canRecordPayment: false } };
+export const Packing: Story = { parameters: address({ mode: "KANBAN" }) };
+export const PickupDesk: Story = { parameters: address({ mode: "TERMINAL" }) };
