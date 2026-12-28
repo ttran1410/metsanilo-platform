@@ -334,6 +334,28 @@ Problems found by runs that are not fixed yet. Remove a row when its fix is veri
 
 Record each run with date, branch, and environment. Use the case IDs above.
 
+### 2026-12-28 · `main` at `ce1f11f4`, with the fix of PR #889 · local, throwaway database
+
+Targeted run of #795 against `next dev`, on `main` and on the commit before the fix (`0d95f7ea`), with one database. One day had a blueberry order in every status, with each cancelled, declined, rejected and no-show status as both a pickup and a delivery, and two lingonberry orders, one of them cancelled. Read through the API and in the Week view and inspector, as Admin and as Staff without `orders.read`. Season switch off.
+
+| Case | Result | Notes |
+|---|---|---|
+| Order totals of a day, no case ID | PASS (partial) | All products: 8 orders, 75 L and €575, equal to the reserved litres; before the fix 19 orders, 280 L and €2,140. One product, on the card and in the inspector, leaves out the same orders. The inspector still lists all 19 and says 11 are cancelled, rejected or no-show. Harvest and season filters through the API only; Month view not opened |
+| A day with only a customer-cancelled order, no case ID | PASS | "No orders yet", 0 L and €0, and the order stays in the inspector; before the fix 1 order, 20 L and €150 |
+| Staff without `orders.read`, no case ID | PASS | Same counts and litres; no revenue, customer or order reference |
+
+### 2026-12-28 · PR #887 (`bugfix/719-cancelled-orders-totals`), later merged to `main` as `6dead237` · local, throwaway database
+
+Targeted run of #719 against `next dev`, on the branch at `245b0a9a` and on `main` before the fix (`11df0cde`), with one database. #744 was checked again on the same data. Orders were made through the admin API.
+
+| Case | Result | Notes |
+|---|---|---|
+| Packing slip, no case ID | PASS (partial) | A day with orders in every status except New and declined: 4 open orders and 40 L; before the fix 10 orders and 150 L. A day with only a customer-cancelled order: "Nothing left to pack" and no print button. Not printed |
+| Customer totals, no case ID | PASS (partial) | A customer-cancelled 20 L order adds no litres, spend or VIP and stays in the history; before the fix 20 L, €150 and VIP. The list and the profile show the same figures. A declined order not checked |
+| Ended, future and partly past sale dates (#744), no case ID | PASS | `main` at `11df0cde`: home and reserve list all three products in both languages, and the reserve form offers only days inside the sale dates. Switch on, checked on the branch: still listed |
+| SF-07 | PASS (partial) | Link to the ended product, both languages: sold-out notice. No other product link tried |
+| OI-05 | PASS (partial) | Open days outside the sale dates give `DATE_CLOSED`; a day inside them is accepted. A day with `acceptsOrders=false` not ordered |
+
 ### 2026-12-27 · PR #856 (`bugfix/744-listed-after-sale-dates`), merged to `main` as `2f4c3a8` · local, throwaway database
 
 Targeted run of #744 against `next dev`, on the branch at `1ac89db` and on `main` before the fix (`fb3b152`), with copies of one database. Products, days and sale dates were set through the admin API; two days after the sale dates were then reopened in the database, so that only the sale dates could hide them. The season switch was off unless a note says otherwise.
