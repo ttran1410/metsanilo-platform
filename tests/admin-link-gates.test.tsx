@@ -93,14 +93,17 @@ describe("links and requests follow the permission of their target (#604)", () =
   });
 
   it("requests storefront review visibility only with reviews.visibility, and links Settings only with settings.read (C7)", async () => {
-    await render(createElement(ReviewsWorkspace, { initial: [], canCreate: false, canModerate: false, canFeature: false }));
+    await render(createElement(ReviewsWorkspace, { canCreate: false, canModerate: false, canFeature: false }));
     expect(requested("/api/admin/reviews/visibility")).toBe(false);
 
-    vi.mocked(fetch).mockResolvedValue(new Response(JSON.stringify({ data: { visible: true } })));
-    await render(createElement(ReviewsWorkspace, { key: "visible", initial: [], canCreate: false, canModerate: false, canFeature: false, canReadVisibility: true }));
+    vi.mocked(fetch).mockImplementation(async () => new Response(JSON.stringify({ data: { visible: false, items: [], total: 0 } })));
+    await render(createElement(ReviewsWorkspace, { key: "hidden", canCreate: false, canModerate: false, canFeature: false, canReadVisibility: true }));
     expect(requested("/api/admin/reviews/visibility")).toBe(true);
-    expect(text()).toContain("Reviews visible");
+    expect(text()).toContain("Reviews are hidden in the shop.");
     expect(container.querySelector('a[href="/admin/settings"]')).toBeNull();
+
+    await render(createElement(ReviewsWorkspace, { key: "settings", canCreate: false, canModerate: false, canFeature: false, canReadVisibility: true, canOpenSettings: true }));
+    expect(container.querySelector('a[href="/admin/settings"]')).not.toBeNull();
   });
 
   it("keeps a manual order without orders.read on the form, with no link back to Orders (C8)", async () => {

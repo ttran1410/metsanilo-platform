@@ -3,9 +3,10 @@ import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+const navigation = vi.hoisted(() => ({ params: new URLSearchParams() }));
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }),
-  useSearchParams: () => new URLSearchParams(),
+  useSearchParams: () => navigation.params,
   usePathname: () => "/admin",
 }));
 // Row menus render their items only when opened; list them so their labels can be asserted.
@@ -23,6 +24,7 @@ let root: Root;
 
 beforeEach(() => {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+  navigation.params = new URLSearchParams();
   vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(JSON.stringify({ data: [] })));
   container = document.createElement("div");
   document.body.append(container);
@@ -64,12 +66,14 @@ describe("actions follow the permission their request needs (#604)", () => {
     expect(text()).toContain("Add package");
   });
 
-  it("offers Link Order / Identity only to moderators who can search orders and customers (B8)", async () => {
+  it("offers linking a review only to moderators who can search orders and customers (B8)", async () => {
     const review = { id: "r1", displayName: "Aino", contact: "aino@example.com", rating: 5, originalText: "Great berries.", displayText: null, source: "PUBLIC_FORM", status: "PENDING", publicationAcknowledgement: true, acknowledgementSource: "PUBLIC_FORM", acknowledgedAt: "2026-08-20T10:00:00.000Z", verifiedBuyer: false, verificationType: null, featured: false, featuredUntil: null, moderationReason: null, rejectionReason: null, sellerReplyText: null, sellerRepliedAt: null, orderId: null, createdAt: "2026-08-20T10:00:00.000Z" };
+    navigation.params = new URLSearchParams("open=r1");
+    vi.mocked(fetch).mockImplementation(async () => new Response(JSON.stringify({ data: { items: [review], total: 1 } })));
     for (const canLinkIdentity of [false, true]) {
-      await act(async () => root.render(createElement(ReviewsWorkspace, { key: String(canLinkIdentity), initial: [review] as never, canCreate: false, canModerate: true, canFeature: false, canLinkIdentity })));
-      expect(text().includes("Link Order / Identity"), `canLinkIdentity=${canLinkIdentity}`).toBe(canLinkIdentity);
-      expect(text()).toContain("Edit Review");
+      await act(async () => root.render(createElement(ReviewsWorkspace, { key: String(canLinkIdentity), canCreate: false, canModerate: true, canFeature: false, canLinkIdentity })));
+      expect(text().includes("Link to a buyer"), `canLinkIdentity=${canLinkIdentity}`).toBe(canLinkIdentity);
+      expect(text()).toContain("Edit review");
     }
   });
 });

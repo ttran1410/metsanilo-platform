@@ -1,38 +1,34 @@
 import type { Meta, StoryObj } from "@storybook/react";
-import { useState } from "react";
 import { ReviewsWorkspace } from "../reviews/reviews-workspace";
-import { AdminEmptyState, AdminNotice, AdminPageHeader } from "../presentation";
+import { adminFont } from "./admin-font";
+import { AdminToastRegion } from "./admin-messages";
 
-const initial = [{ id: "story-review", displayName: "Aino Korhonen", contact: "aino@example.com", rating: 5, originalText: "Fresh berries and a smooth pickup experience.", displayText: null, source: "PUBLIC_FORM" as const, status: "PENDING" as const, publicationAcknowledgement: true, acknowledgementSource: "PUBLIC_FORM", acknowledgedAt: "2026-08-20T10:00:00.000Z", verifiedBuyer: true, verificationType: "DIGITAL_ORDER" as const, featured: false, featuredUntil: null, moderationReason: null, rejectionReason: null, sellerReplyText: null, sellerRepliedAt: null, orderId: "story-order", createdAt: "2026-08-20T10:00:00.000Z" }];
+const review = { id: "story-review", displayName: "Aino Korhonen", contact: "aino@example.com", rating: 5, originalText: "Fresh berries and a smooth pickup experience.", displayText: null, source: "PUBLIC_FORM", status: "PENDING", publicationAcknowledgement: true, acknowledgementSource: "PUBLIC_FORM", acknowledgedAt: "2026-08-20T10:00:00.000Z", verifiedBuyer: true, verificationType: "DIGITAL_ORDER", featured: false, featuredUntil: null, moderationReason: null, rejectionReason: null, sellerReplyText: null, sellerRepliedAt: null, orderId: "story-order", createdAt: "2026-08-20T10:00:00.000Z" };
 
-function ReviewsStory({ canCreate = true, canModerate = true, canFeature = true, hasConsent = true }: { canCreate?: boolean; canModerate?: boolean; canFeature?: boolean; hasConsent?: boolean }) {
-  return <ReviewsWorkspace initial={initial.map((review) => ({ ...review, publicationAcknowledgement: hasConsent }))} canCreate={canCreate} canModerate={canModerate} canFeature={canFeature} canLinkIdentity={canModerate} canReadVisibility canOpenSettings />;
+/** Answers the screen's requests, because Storybook has no server. */
+function answerWith(reviews: Array<typeof review>) {
+  return () => {
+    const original = window.fetch;
+    window.fetch = async (input, init) => {
+      const url = String(input);
+      if (url.startsWith("/api/admin/reviews/visibility")) return Response.json({ data: { visible: true } });
+      if (url.startsWith("/api/admin/reviews")) return Response.json({ data: init?.method ? review : { items: reviews, total: reviews.length, summary: { pending: reviews.length, approved: 0, featured: 0, rejected: 0, all: reviews.length } } });
+      return original(input, init);
+    };
+    return () => { window.fetch = original; };
+  };
 }
 
-const meta = { title: "Admin / Reviews", component: ReviewsStory, parameters: { layout: "fullscreen" }, argTypes: { canCreate: { control: "boolean" }, canModerate: { control: "boolean" }, canFeature: { control: "boolean" }, hasConsent: { control: "boolean" } } } satisfies Meta<typeof ReviewsStory>;
+const meta = {
+  title: "Admin / Reviews", component: ReviewsWorkspace, // Storybook does not follow changes of the address, so the review is open from the start.
+  parameters: { layout: "fullscreen", nextjs: { appDirectory: true, navigation: { pathname: "/admin/reviews", query: { open: "story-review" } } } },
+  args: { canCreate: true, canModerate: true, canFeature: true, canLinkIdentity: true, canReadVisibility: true, canOpenSettings: true },
+  beforeEach: answerWith([review]),
+  decorators: [(Story) => <><div className={`admin-app ${adminFont.variable}`}><header className="ui-header-row"><div id="ui-header-actions" className="ui-header-actions" /></header><div className="ui-shell-content" style={{ margin: 0 }}><Story /></div></div><AdminToastRegion className={adminFont.variable} /></>],
+} satisfies Meta<typeof ReviewsWorkspace>;
 export default meta;
 type Story = StoryObj<typeof meta>;
-export const ModerationQueue: Story = { args: { canCreate: true, canModerate: true, canFeature: true } };
-export const ReadOnly: Story = { args: { canCreate: false, canModerate: false, canFeature: false } };
-export const ConsentMissing: Story = { args: { canCreate: true, canModerate: true, canFeature: true, hasConsent: false } };
-export const EmptyQueue: Story = { render: () => <ReviewsWorkspace initial={[]} canCreate canModerate canFeature /> };
-
-function ReviewStateDemo({ state }: { state: "loading" | "empty" | "error" | "filtered" | "success" | "conflict" }) {
-  const [query, setQuery] = useState("");
-  const [notice, setNotice] = useState(state === "success" ? "Reviews updated successfully." : state === "conflict" ? "This review changed elsewhere. Refresh before retrying." : "");
-  const filtered = query ? initial.filter((review) => review.displayName.toLowerCase().includes(query.toLowerCase())) : initial;
-
-  return <main className="admin-page-shell p-6"><AdminPageHeader eyebrow="CONTENT & TRUST" title="Reviews" description="Deterministic Storybook states for the moderation workspace." />
-    {state === "loading" ? <div className="card p-8 text-sm muted" role="status">Loading reviews…</div> : state === "empty" ? <AdminEmptyState title="No reviews found" description="Try changing the filters or invite a customer to leave feedback." /> : state === "error" ? <AdminNotice tone="error" live>Unable to load reviews. Retry the request.</AdminNotice> : <>
-      {notice && <AdminNotice tone={state === "conflict" ? "warning" : "success"} live>{notice}</AdminNotice>}
-      <label className="field mt-4 max-w-sm"><span>Search reviews</span><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search by reviewer" /></label>
-      {state === "filtered" && !filtered.length ? <AdminEmptyState title="No matching reviews" description="Clear the search to return to the moderation queue." /> : <div className="card mt-4 p-4 text-sm">{filtered.map((review) => <div key={review.id} className="flex items-center justify-between border-b border-line py-3"><strong>{review.displayName}</strong><span>{review.rating}/5</span></div>)}<button type="button" className="btn mt-4" onClick={() => setNotice("Reviews updated successfully.")}>Apply moderation</button></div>}
-    </>}</main>;
-}
-
-export const Loading: Story = { render: () => <ReviewStateDemo state="loading" /> };
-export const Empty: Story = { render: () => <ReviewStateDemo state="empty" /> };
-export const Error: Story = { render: () => <ReviewStateDemo state="error" /> };
-export const Filtered: Story = { render: () => <ReviewStateDemo state="filtered" /> };
-export const MutationSuccess: Story = { render: () => <ReviewStateDemo state="success" /> };
-export const MutationConflict: Story = { render: () => <ReviewStateDemo state="conflict" /> };
+export const ToDecide: Story = {};
+export const ViewOnly: Story = { args: { canCreate: false, canModerate: false, canFeature: false, canLinkIdentity: false } };
+export const ConsentMissing: Story = { beforeEach: answerWith([{ ...review, publicationAcknowledgement: false }]) };
+export const Empty: Story = { beforeEach: answerWith([]), parameters: { nextjs: { navigation: { query: { open: "" } } } } };

@@ -44,7 +44,7 @@ Nine flows cover how the shop earns money and stays safe. Each step has a UI act
 | 6 | Staff | **Record Payment** → Cash → **Confirm Payment** | `POST /orders/{id}/payment` | Paid, balance 0 |
 | 7 | Staff | **Confirm Pickup** | `PICKED_UP` | Picked up; litres stay reserved |
 | 8 | Customer | `/en/reviews`: write a review with the reference as contact | `POST /api/public/reviews` | `201`, waiting |
-| 9 | Content creator | Reviews → Pending → approve | `PATCH /reviews` `APPROVED` | Public, "Verified buyer" |
+| 9 | Content creator | Reviews → To decide → Publish | `PATCH /reviews` `APPROVED` | Public, "Verified buyer" |
 | 10 | Manager | Reports → Sales, the pickup day | `GET /reports/sales` | 35.00 €, 5 L |
 
 **Audit:** `order.created`, `capacity.reserved`, `order.status_changed` × 4, `order.payment_recorded`.

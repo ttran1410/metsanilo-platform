@@ -36,7 +36,7 @@ Customers submit reviews on the storefront; staff can also import reviews manual
 - The contact a reviewer (public form) or staff (manual import, edit) enters resolves through one order rule: an exact order ID or reference links that order; a phone, email, or numeric Facebook ID links an order only when exactly one order matches. Orders of anonymized profiles never match a contact, even though their snapshots keep it.
 - Several matching orders are never resolved by picking one: staff get `REVIEW_ORDER_AMBIGUOUS` (409) and enter the order reference; a public review falls back to customer matching.
 - Without an order, the contact matches a customer only through the shared CRM identity lookup ([customers.md](customers.md#identity-matching-srcdomaincustomer-identityts)): normalized phone or email, or a numeric Facebook ID. Names and other Facebook values never match. Anonymized profiles never match.
-- Conflicting profiles are never chosen: a public review stays unlinked for staff to link with Link Identity; manual import returns `CUSTOMER_IDENTITY_AMBIGUOUS`. A term matching nothing returns `NOT_FOUND` for manual import.
+- Conflicting profiles are never chosen: a public review stays unlinked for staff to link with **Link to a buyer**; manual import returns `CUSTOMER_IDENTITY_AMBIGUOUS`. A term matching nothing returns `NOT_FOUND` for manual import.
 - Verification: a linked order → `DIGITAL_ORDER`; a matched customer who has an order in this shop → `HISTORICAL_MATCH`; otherwise unverified. Staff may still set verification explicitly under the rules below.
 - A public reviewer with no matching profile gets a new one only with `crmConsent`. It is created through the shared identity rules (identity keys, so concurrent submissions share one profile), has no marketing consent, and does not make the review verified.
 
@@ -48,9 +48,19 @@ Customers submit reviews on the storefront; staff can also import reviews manual
 | Feature / unfeature only | `reviews.feature` |
 | Status, display text, verification, publication identity, linking, replies, consent confirmation, delete | `reviews.moderate` |
 | Show/hide the storefront Reviews page | `reviews.visibility` |
-| Link Order / Identity action in UI | also `orders.read` and `customers.read` (it searches both) |
+| **Link to a buyer** in the UI | also `orders.read` and `customers.read` (it searches both) |
 
 Permissions are checked per operation before any write.
+
+## Admin list
+
+`/admin/reviews` is the [shared admin list](../design/current.md#list-943) with a preview beside it.
+
+- Views, in the address as `status`: To decide (`PENDING` and `PENDING_CONFIRMATION`, the default), Published, Featured, Rejected and All. Hidden and archived reviews are only in All. The numbers count the whole shop, not the search.
+- Search and one rating narrow the view. A link with `open=<id>` shows that review even when it is not on the page.
+- **Publish** stays off, with the reason beside it, until the reviewer's agreement to publish is recorded.
+- Publishing or rejecting closes the preview, because the review leaves most views.
+- Someone with only `reviews.read` sees everything and a note that names the permission to ask for. A note also says when reviews are hidden in the shop, for people with `reviews.visibility`.
 
 ## Rules
 

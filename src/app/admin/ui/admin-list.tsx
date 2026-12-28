@@ -1,0 +1,231 @@
+"use client";
+
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { ArrowLeft, ChevronLeft, ChevronRight, CircleAlert, Copy, Inbox, Search, SearchX, SlidersHorizontal, X } from "lucide-react";
+import type { AdminQueryFailure } from "../shared/admin-query-result";
+import { ADMIN_PAGE_SIZES } from "../shared/use-admin-list";
+import { AdminButton, AdminField, AdminIconButton, AdminSelect } from "./admin-controls";
+import { useAdminDialogFocus } from "./primitives";
+import "./admin-list.css";
+
+/** One list for every module (#943). Rules: docs/design/admin-redesign/rules.md#lists. The address and the rows come from shared/use-admin-list.ts. */
+
+const PHONE = "(max-width: 639px)";
+function subscribeToPhone(listener: () => void) {
+  const query = window.matchMedia(PHONE);
+  query.addEventListener("change", listener);
+  return () => query.removeEventListener("change", listener);
+}
+const usePhone = () => useSyncExternalStore(subscribeToPhone, () => window.matchMedia(PHONE).matches, () => false);
+
+export type AdminListColumn<Row> = { id: string; label: string; /** Share of the table's width, such as "22%". */ width?: string; align?: "right"; cell: (row: Row) => ReactNode };
+export type AdminListFilter<Name extends string = string> = { name: Name; label: string; value: string; options: Array<{ value: string; label: string }> };
+
+type AdminListProps<Row, View extends string, Filter extends string> = {
+  /** What the rows are, in lower case: "review" and "reviews". */
+  one: string;
+  many: string;
+  views: Array<{ id: View; label: string; count?: number }>;
+  view: View;
+  search: { label: string; value: string };
+  filters?: Array<AdminListFilter<Filter>>;
+  /** Null while the first answer for this address is on its way. */
+  rows: Row[] | null;
+  total: number;
+  page: number;
+  pageSize: number;
+  failure: AdminQueryFailure | null;
+  /** The first column names the row and opens it. */
+  columns: Array<AdminListColumn<Row>>;
+  rowId: (row: Row) => string;
+  /** Two lines on a phone: the name, then what and how. */
+  phoneRow: (row: Row) => ReactNode;
+  /** Why the view has no rows when nothing is searched or filtered. */
+  empty: { title: string; text: string; action?: ReactNode };
+  notice?: ReactNode;
+  /** The record in the preview, and the `AdminListPreview` that shows it. */
+  openId: string;
+  preview?: ReactNode;
+  /** Leave out when the person may not change rows. Phones never show it. */
+  selection?: { ids: ReadonlySet<string>; onChange: (ids: Set<string>) => void; label: (row: Row) => string; actions: ReactNode };
+  onChange: (update: { view?: View; q?: string; filters?: Record<Filter, string>; page?: number; pageSize?: number; open?: string }) => void;
+  onRetry: () => void;
+};
+
+export function AdminList<Row, View extends string, Filter extends string>(props: AdminListProps<Row, View, Filter>) {
+  const { one, many, views, view, search, filters = [], rows, total, page, pageSize, failure, empty, notice, preview, selection, onChange, onRetry } = props;
+  const phone = usePhone();
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const used = filters.filter((filter) => filter.value);
+  const pages = Math.max(1, Math.ceil(total / pageSize));
+  const filterValues = (value: (filter: AdminListFilter<Filter>) => string) => Object.fromEntries(filters.map((filter) => [filter.name, value(filter)])) as Record<Filter, string>;
+  const setFilter = (name: string, value: string) => onChange({ filters: filterValues((filter) => filter.name === name ? value : filter.value) });
+  const clear = () => onChange({ q: "", filters: filterValues(() => "") });
+
+  // The last row of the last page was removed, or an old link names a page that is gone.
+  const gone = rows?.length === 0 && total > 0 && page > pages;
+  const changeRef = useRef(onChange);
+  useEffect(() => { changeRef.current = onChange; }, [onChange]);
+  useEffect(() => { if (gone) changeRef.current({ page: pages }); }, [gone, pages]);
+
+  return (
+    <div className="ui-list">
+      <section className="ui-list-main" aria-label={many}>
+        <div className="ui-list-views" role="group" aria-label="Views">
+          {views.map(({ id, label, count }) => <button key={id} type="button" aria-current={id === view || undefined} onClick={() => onChange({ view: id })}>{label}{count !== undefined && <span>{count}</span>}</button>)}
+        </div>
+        <div className="ui-list-tools">
+          <ListSearch {...search} onSearch={(q) => onChange({ q })} />
+          {phone
+            ? filters.length > 0 && <AdminIconButton className="ui-list-filter-button" label={used.length ? `Filter, ${used.length} in use` : "Filter"} icon={<><SlidersHorizontal aria-hidden="true" />{used.length > 0 && <b aria-hidden="true">{used.length}</b>}</>} onClick={() => setFiltersOpen(true)} />
+            : filters.map((filter) => <select key={filter.name} className="ui-list-filter" aria-label={filter.label} data-used={filter.value ? "" : undefined} value={filter.value} onChange={(event) => setFilter(filter.name, event.target.value)}>
+              <option value="">{filter.label}</option>
+              {filter.options.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+            </select>)}
+        </div>
+        {notice && <div className="ui-list-notice">{notice}</div>}
+        <div className="ui-list-rows" aria-busy={(!rows && !failure) || undefined}>
+          {failure ? <ListFailure many={many} failure={failure} onRetry={onRetry} />
+            : rows?.length === 0 && !gone ? search.value || used.length > 0
+              ? <AdminListState icon={<SearchX aria-hidden="true" />} title={search.value ? `No ${one} matches “${search.value}”` : `No ${one} matches`} text={`You are looking at ${[views.find(({ id }) => id === view)?.label, ...used.map(({ value, options }) => options.find((option) => option.value === value)?.label)].join(", ")} only.`}><AdminButton kind="main" onClick={clear}>Clear filters</AdminButton></AdminListState>
+              : <AdminListState icon={<Inbox aria-hidden="true" />} title={empty.title} text={empty.text}>{empty.action}</AdminListState>
+            : phone ? <PhoneRows {...props} /> : <Table {...props} />}
+        </div>
+        {selection && selection.ids.size > 0 && !phone && <div className="ui-list-selection" role="region" aria-label="Selected rows"><strong>{selection.ids.size} selected</strong>{selection.actions}<AdminButton size="small" kind="quiet" onClick={() => selection.onChange(new Set())}>Clear</AdminButton></div>}
+        {!failure && <div className="ui-list-pager">
+          <p role="status">{!rows || gone ? `Loading ${many}` : <><strong>{total === 0 ? 0 : `${(page - 1) * pageSize + 1}–${(page - 1) * pageSize + rows.length}`}</strong> of {total} {total === 1 ? one : many}</>}</p>
+          <label>Rows<AdminSelect aria-label="Rows per page" value={pageSize} onChange={(event) => onChange({ pageSize: Number(event.target.value) })}>{ADMIN_PAGE_SIZES.map((size) => <option key={size}>{size}</option>)}</AdminSelect></label>
+          <AdminIconButton size="small" label="Previous page" icon={<ChevronLeft aria-hidden="true" />} disabled={!rows || page <= 1} onClick={() => onChange({ page: page - 1 })} />
+          <span>Page {page} of {rows ? pages : "…"}</span>
+          <AdminIconButton size="small" label="Next page" icon={<ChevronRight aria-hidden="true" />} disabled={!rows || page >= pages} onClick={() => onChange({ page: page + 1 })} />
+        </div>}
+      </section>
+      {preview}
+      {phone && filtersOpen && <FilterPanel filters={filters} many={many} total={rows ? total : null} onFilter={setFilter} onClear={clear} onClose={() => setFiltersOpen(false)} />}
+    </div>
+  );
+}
+
+/** Waits until typing stops. A change of the address from outside, such as Back or "Clear filters", replaces what is typed. */
+function ListSearch({ label, value, onSearch }: { label: string; value: string; onSearch: (value: string) => void }) {
+  const [typed, setTyped] = useState(value);
+  const sent = useRef(value);
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => {
+    if (value === sent.current) return;
+    clearTimeout(timer.current);
+    sent.current = value;
+    setTyped(value);
+  }, [value]);
+  useEffect(() => () => clearTimeout(timer.current), []);
+  const send = (next: string) => {
+    clearTimeout(timer.current);
+    if (next === sent.current) return;
+    sent.current = next;
+    onSearch(next);
+  };
+  return <label className="ui-list-search"><span><Search aria-hidden="true" /></span><input type="search" aria-label={label} placeholder={label} maxLength={160} value={typed}
+    onChange={(event) => { const next = event.target.value; setTyped(next); clearTimeout(timer.current); timer.current = setTimeout(() => send(next.trim()), 300); }}
+    onKeyDown={(event) => { if (event.key === "Enter") send(typed.trim()); }} /></label>;
+}
+
+function Table<Row, View extends string, Filter extends string>({ many, rows, columns, rowId, openId, selection, onChange }: AdminListProps<Row, View, Filter>) {
+  const ids = rows?.map(rowId) ?? [];
+  const selected = ids.filter((id) => selection?.ids.has(id)).length;
+  const select = (changed: string[], on: boolean) => {
+    const next = new Set(selection?.ids);
+    for (const id of changed) if (on) next.add(id); else next.delete(id);
+    selection?.onChange(next);
+  };
+  return (
+    <table className="ui-list-table">
+      <caption className="sr-only">{many}</caption>
+      <thead><tr>
+        {selection && <th scope="col" className="ui-list-check"><input type="checkbox" aria-label={`Select all ${many} on this page`} disabled={!ids.length} checked={ids.length > 0 && selected === ids.length} ref={(input) => { if (input) input.indeterminate = selected > 0 && selected < ids.length; }} onChange={(event) => select(ids, event.target.checked)} /></th>}
+        {columns.map(({ id, label, width, align }) => <th key={id} scope="col" data-align={align} style={{ width }}>{label}</th>)}
+      </tr></thead>
+      <tbody>
+        {rows ? rows.map((row) => {
+          const id = rowId(row);
+          return <tr key={id} data-open={id === openId ? "" : undefined} onClick={(event) => { if (!(event.target as Element).closest("a, button, input, label")) onChange({ open: id }); }}>
+            {selection && <td className="ui-list-check"><input type="checkbox" aria-label={`Select ${selection.label(row)}`} checked={selection.ids.has(id)} onChange={(event) => select([id], event.target.checked)} /></td>}
+            {columns.map(({ id: column, align, cell }, index) => <td key={column} data-align={align}>{index === 0 ? <button type="button" className="ui-list-open" data-row={id} aria-expanded={id === openId} onClick={() => onChange({ open: id })}>{cell(row)}</button> : cell(row)}</td>)}
+          </tr>;
+        }) : Array.from({ length: 12 }, (_, row) => <tr key={row} aria-hidden="true">{selection && <td />}{columns.map(({ id }, column) => <td key={id}><i className="ui-list-shape" style={{ width: `${55 + (row * 10 + column * 15) % 35}%` }} /></td>)}</tr>)}
+      </tbody>
+    </table>
+  );
+}
+
+function PhoneRows<Row, View extends string, Filter extends string>({ rows, rowId, phoneRow, onChange }: AdminListProps<Row, View, Filter>) {
+  if (!rows) return <div aria-hidden="true">{Array.from({ length: 7 }, (_, row) => <div key={row} className="ui-list-phone-row"><i className="ui-list-shape" style={{ width: `${48 + row * 11 % 24}%` }} /><i className="ui-list-shape" style={{ width: `${34 + row * 11 % 24}%` }} /></div>)}</div>;
+  return <ul>{rows.map((row) => <li key={rowId(row)}><button type="button" className="ui-list-phone-row" data-row={rowId(row)} onClick={() => onChange({ open: rowId(row) })}>{phoneRow(row)}</button></li>)}</ul>;
+}
+
+function FilterPanel({ filters, many, total, onFilter, onClear, onClose }: { filters: AdminListFilter[]; many: string; total: number | null; onFilter: (name: string, value: string) => void; onClear: () => void; onClose: () => void }) {
+  const panel = useAdminDialogFocus<HTMLElement>(true, onClose);
+  return (
+    <div className="ui-dialog-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
+      <section ref={panel} className="ui-dialog" role="dialog" aria-modal="true" aria-labelledby="ui-list-filter-title">
+        <div className="ui-dialog-body">
+          <h2 id="ui-list-filter-title">Filter</h2>
+          {filters.map((filter) => <AdminField key={filter.name} label={filter.label}>{(control) => <AdminSelect {...control} value={filter.value} onChange={(event) => onFilter(filter.name, event.target.value)}><option value="">All</option>{filter.options.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</AdminSelect>}</AdminField>)}
+        </div>
+        <div className="ui-dialog-actions"><AdminButton onClick={onClear}>Clear</AdminButton><AdminButton kind="main" onClick={onClose}>{total === null ? `Show ${many}` : `Show ${total} ${many}`}</AdminButton></div>
+      </section>
+    </div>
+  );
+}
+
+/** Facts and the next action of one row, beside the list. On a phone it covers the page. Escape closes it and returns to the row. */
+export function AdminListPreview({ id, title, onClose, actions, children }: { id: string; title: string; onClose: () => void; /** Stay in view at the bottom. */ actions?: ReactNode; children: ReactNode }) {
+  const phone = usePhone();
+  const panel = useRef<HTMLElement>(null);
+  const latestId = useRef(id);
+  useEffect(() => { latestId.current = id; }, [id]);
+  // Only a phone moves the focus, because there the list is out of sight.
+  useEffect(() => { if (phone) panel.current?.querySelector<HTMLElement>("button")?.focus(); }, [phone]);
+  useEffect(() => () => {
+    // Closed by its button, Escape or Back: the focus must not fall back to the top of the page.
+    const row = latestId.current;
+    setTimeout(() => { if (document.activeElement === document.body) document.querySelector<HTMLElement>(`[data-row="${CSS.escape(row)}"]`)?.focus(); }, 0);
+  }, []);
+  const closeRef = useRef(onClose);
+  useEffect(() => { closeRef.current = onClose; }, [onClose]);
+  useEffect(() => {
+    const closeOnEscape = (event: KeyboardEvent) => {
+      // A dialog, menu or field that is open takes the key first.
+      if (event.key !== "Escape" || event.defaultPrevented || document.querySelector("[aria-modal=true], [role=menu]") || (event.target as Element).closest?.("input, textarea, select")) return;
+      closeRef.current();
+    };
+    document.addEventListener("keydown", closeOnEscape);
+    return () => document.removeEventListener("keydown", closeOnEscape);
+  }, []);
+  return (
+    <aside ref={panel} className="ui-list-preview" aria-label={`Preview: ${title}`}>
+      <header>
+        {phone && <AdminIconButton kind="quiet" label="Back to the list" icon={<ArrowLeft aria-hidden="true" />} onClick={onClose} />}
+        <h2>{title}</h2>
+        {!phone && <AdminIconButton kind="quiet" size="small" label="Close preview" icon={<X aria-hidden="true" />} onClick={onClose} />}
+      </header>
+      <div className="ui-list-preview-body">{children}</div>
+      {actions && <footer>{actions}</footer>}
+    </aside>
+  );
+}
+
+/** A whole area with nothing to show: why, and the next step. */
+export function AdminListState({ icon, tone, title, text, children }: { icon: ReactNode; tone?: "blocked"; title: string; text: string; children?: ReactNode }) {
+  return <div className="ui-list-state" data-tone={tone} role={tone === "blocked" ? "alert" : undefined}><span>{icon}</span><h2>{title}</h2><p>{text}</p>{children && <div>{children}</div>}</div>;
+}
+
+function ListFailure({ many, failure, onRetry }: { many: string; failure: AdminQueryFailure; onRetry: () => void }) {
+  const [copied, setCopied] = useState(false);
+  const name = many[0].toUpperCase() + many.slice(1);
+  return (
+    <AdminListState icon={<CircleAlert aria-hidden="true" />} tone="blocked" title={`${name} did not load`} text={failure.status === 0 ? "Nothing was lost or changed. Check your connection and try again." : "Nothing was lost or changed. Try again, or send the support ID if it keeps failing."}>
+      {failure.correlationId && <AdminButton icon={<Copy aria-hidden="true" />} onClick={() => void navigator.clipboard.writeText(failure.correlationId!).then(() => setCopied(true), () => undefined)}>{copied ? "Copied" : "Copy support ID"}</AdminButton>}
+      <AdminButton kind="main" onClick={onRetry}>Try again</AdminButton>
+    </AdminListState>
+  );
+}

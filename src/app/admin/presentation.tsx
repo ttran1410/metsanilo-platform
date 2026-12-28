@@ -28,6 +28,3 @@ export function AdminEmptyState({ title, description }: { title: string; descrip
   return <div className="admin-state-card"><strong>{title}</strong>{description && <span>{description}</span>}</div>;
 }
 
-export function AdminPermissionState() {
-  return <main className="shell py-10"><AdminNotice tone="error">You do not have permission to access this area.</AdminNotice></main>;
-}
