@@ -39,7 +39,7 @@ Never add screenshots of the real admin or of customers here.
 | Clicking a module's name opens its page. Pointing at its arrow shows the sub-items beside the menu; clicking the arrow keeps them open | 2026-12-28 |
 | The menu's open or closed state is kept per browser; no migration | 2026-12-28 |
 | Taking the payment and handing over is one safe step (O7); "Hand over, pay later" stays | 2026-12-28 |
-| VIP and regular customers follow a rule that can be changed in Settings | 2026-12-28 |
+| VIP and regular customers follow a rule that can be changed in Settings, with the first values under [Customer levels](#customer-levels) | 2026-12-28 |
 | A missing photo or text is advice and never stops a product from being sold | 2026-12-28 |
 | Users show when they were last seen; only the time is stored (M3) | 2026-12-28 |
 | The admin hides the banner, How it works and About us photos until the shop shows them, which is its own later feature | 2026-12-28 |
@@ -51,8 +51,7 @@ Each has a proposal. It counts as agreed only when the owner says so in the issu
 
 | # | Question | Proposal | Blocks |
 |---|---|---|---|
-| 1 | What are the first values of the [customer levels](#customer-levels)? | The last 24 months; VIP from 5 orders or 50 litres; regular from 3 orders | Customers |
-| 2 | Show reviewers in the shop as "Aino L."? | Not in this redesign; needs its own decision (ADR-0014) | – |
+| 1 | Show reviewers in the shop as "Aino L."? | Not in this redesign; needs its own decision (ADR-0014) | – |
 
 ## Customer levels
 

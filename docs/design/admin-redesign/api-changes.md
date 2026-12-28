@@ -119,7 +119,7 @@ The pictures show the idea; these rules win. Fix the picture's behaviour when yo
 | Delivery "by 20.00" | A delivery time | Drop it; only pickup has a time |
 | Money today | Reads as money taken today | Label it "Orders for today" until #929 and Q1 are settled |
 | Join two profiles | No conflict in address or consent | Add the step for `CUSTOMER_MERGE_REVIEW_REQUIRED` |
-| Shown as "Aino L." | A shortened name | The shop shows the full name today; shortening is decision 2 |
+| Shown as "Aino L." | A shortened name | The shop shows the full name today; shortening is decision 1 |
 | Pausing a season | Always stops new orders | True only with `SHARED_SEASONS_ENFORCED`; otherwise the product's sale dates decide |
 | Banner, How it works, About us photos | They appear in the shop | The shop does not show them today. Offer only the logo and browser icon until it does |
 | User panel | No way to give a new first password | Keep today's reset; sign-in tells people to ask for it |
