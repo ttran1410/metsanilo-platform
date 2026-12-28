@@ -2,12 +2,12 @@ import { randomUUID } from "node:crypto";
 import { and, asc, eq, gt, gte, inArray, isNull, lt, lte, or, sql } from "drizzle-orm";
 import type { Database } from "@/db/client";
 import { auditEntries, availability, harvestSeasons, mediaAttachments, mediaAssets, orders, packages, products, reviews } from "@/db/schema";
+import { isSupportedCalendarDate } from "@/lib/calendar-date";
 import { env } from "@/lib/env";
 import { DomainError } from "./errors";
 import { loadProductSales, shopToday } from "./product-sales";
 
 const codePattern = /^[A-Z0-9][A-Z0-9_-]{1,39}$/;
-const datePattern = /^\d{4}-\d{2}-\d{2}$/;
 
 export type ProductInput = {
   code: string;
@@ -50,7 +50,9 @@ function validateProduct(input: ProductInput, saleDates?: { availableFrom: strin
   if (!/^[a-z0-9][a-z0-9-]{1,79}$/.test(slug)) throw new DomainError("VALIDATION_ERROR", "Slug must use lowercase letters, numbers, and hyphens", 422, { slug: "Invalid slug" });
   const availableFrom = input.availableFrom ?? saleDates?.availableFrom ?? "";
   const availableThrough = input.availableThrough ?? saleDates?.availableThrough ?? "";
-  if (!datePattern.test(availableFrom) || !datePattern.test(availableThrough) || availableFrom > availableThrough) {
+  // Kept dates are not checked: an impossible one from before #800 must not block edits by someone who cannot change it.
+  const datesKept = availableFrom === saleDates?.availableFrom && availableThrough === saleDates.availableThrough;
+  if (!datesKept && !(isSupportedCalendarDate(availableFrom) && isSupportedCalendarDate(availableThrough)) || availableFrom > availableThrough) {
     throw new DomainError("VALIDATION_ERROR", "Availability dates are invalid", 422, { availableFrom: "Invalid date window" });
   }
   return {
