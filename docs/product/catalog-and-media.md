@@ -72,6 +72,7 @@ A product appears when it is active, has an active package, and has `showOnHomep
 | Page media | `pageKey = logo` / `favicon` also updates `shops.logoUrl` / `faviconUrl` |
 | Removal | Gallery removal targets one shop-scoped attachment, not the asset. The asset and its stored file are deleted only after its last attachment is gone |
 | Asset delete | Separate operation, blocked if any of its attachments is primary |
+| Shop ownership | An attachment resolves its asset only when both belong to the same shop. An attachment that points at another shop's asset is left out of the public catalog, manager products, and admin media lists, does not count toward the image limit, and editing, reordering, promoting, or removing it returns `NOT_FOUND` without writing an audit entry (#769) |
 | Reorder | Must include every image of the product |
 | Storage | `MEDIA_STORAGE=local|blob`; default `blob` when `NODE_ENV=production`, else `local` (`src/lib/media-storage.ts`) |
 

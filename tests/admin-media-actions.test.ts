@@ -4,11 +4,14 @@ import { join } from "node:path";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { migrate } from "drizzle-orm/libsql/migrator";
 import { createDatabaseConnection, resetDatabaseForTests, type Database } from "@/db/client";
-import { auditEntries, mediaAssets, mediaAttachments, products, shops } from "@/db/schema";
-import { deleteAdminMediaAsset, deleteAdminMediaAttachment } from "@/domain/admin-media-actions";
-import { DELETE as deleteMediaAttachment } from "@/app/api/admin/media/route";
+import { auditEntries, mediaAssets, mediaAttachments, products, shops, userPermissions } from "@/db/schema";
+import { deleteAdminMediaAsset, deleteAdminMediaAttachment, listAdminMedia, reorderAdminMedia, setAdminMediaPrimary, updateAdminMediaMetadata, uploadAdminMedia } from "@/domain/admin-media-actions";
+import { getPublicCatalog } from "@/domain/availability";
+import { listManagerProducts } from "@/domain/products";
+import { DELETE as deleteMediaAttachment, GET as listMediaRoute } from "@/app/api/admin/media/route";
+import { PATCH as patchMediaRoute } from "@/app/api/admin/media/[id]/route";
 import { resetEnvForTests } from "@/lib/env";
-import { removeMedia } from "@/lib/media-storage";
+import { removeMedia, storeMedia } from "@/lib/media-storage";
 import { provisionAuthenticatedTestUser } from "./auth-fixture";
 
 vi.mock("@/lib/media-storage", () => ({
@@ -54,10 +57,11 @@ afterEach(() => {
 });
 afterAll(() => rmSync(directory, { recursive: true, force: true }));
 
-async function insertAsset(assetId: string, shopId = "shop-main") {
+async function insertAsset(assetId: string, shopId = "shop-main", active = true) {
   await database.insert(mediaAssets).values({
     id: assetId,
     shopId,
+    active,
     url: `https://media.example.test/${assetId}.jpg`,
     pathname: `${assetId}.jpg`,
     mimeType: "image/jpeg",
@@ -68,14 +72,14 @@ async function insertAsset(assetId: string, shopId = "shop-main") {
   });
 }
 
-async function insertAttachment(input: { attachmentId: string; assetId: string; productId?: string | null; pageKey?: string | null; isPrimary?: boolean; shopId?: string }) {
+async function insertAttachment(input: { attachmentId: string; assetId: string; productId?: string | null; pageKey?: string | null; isPrimary?: boolean; shopId?: string; sortOrder?: number }) {
   await database.insert(mediaAttachments).values({
     id: input.attachmentId,
     shopId: input.shopId ?? "shop-main",
     assetId: input.assetId,
     productId: input.productId ?? null,
     pageKey: input.pageKey ?? null,
-    sortOrder: 0,
+    sortOrder: input.sortOrder ?? 0,
     isPrimary: input.isPrimary ?? false,
   });
 }
@@ -175,5 +179,111 @@ describe("admin media deletion contracts", () => {
     expect(removeMedia).not.toHaveBeenCalled();
     expect(await database.query.mediaAttachments.findFirst({ where: (table, { eq }) => eq(table.id, "malformed-attachment") })).toBeDefined();
     expect(await database.query.mediaAssets.findFirst({ where: (table, { eq }) => eq(table.id, "foreign-asset") })).toBeDefined();
+  });
+});
+
+describe("media attachments that point at another shop's asset (#769)", () => {
+  // product-main: a valid primary image, a malformed attachment to another shop's active asset, and an inactive
+  // local image. The logo page shares the valid asset and also has a malformed attachment.
+  beforeEach(async () => {
+    await insertAsset("asset-valid");
+    await insertAsset("asset-inactive", "shop-main", false);
+    await insertAsset("foreign-asset", "shop-other");
+    await insertAttachment({ attachmentId: "attachment-valid", assetId: "asset-valid", productId: "product-main", isPrimary: true, sortOrder: 0 });
+    await insertAttachment({ attachmentId: "attachment-foreign", assetId: "foreign-asset", productId: "product-main", sortOrder: 1 });
+    await insertAttachment({ attachmentId: "attachment-inactive", assetId: "asset-inactive", productId: "product-main", sortOrder: 2 });
+    await insertAttachment({ attachmentId: "attachment-logo-foreign", assetId: "foreign-asset", pageKey: "logo", sortOrder: 0 });
+    await insertAttachment({ attachmentId: "attachment-logo", assetId: "asset-valid", pageKey: "logo", sortOrder: 1 });
+  });
+
+  const patch = (attachmentId: string, body: unknown, headers: Record<string, string> = { cookie }) => patchMediaRoute(
+    new Request(`http://localhost/api/admin/media/${attachmentId}`, { method: "PATCH", headers: { ...headers, "content-type": "application/json" }, body: JSON.stringify(body) }),
+    { params: Promise.resolve({ id: attachmentId }) },
+  );
+  const foreignAsset = () => database.query.mediaAssets.findFirst({ where: (table, { eq }) => eq(table.id, "foreign-asset") });
+
+  it("leaves the foreign asset out of the public catalog and keeps active filtering, order, and primary", async () => {
+    const catalog = await getPublicCatalog(database);
+    expect(catalog!.media.map((item) => [item.productId ?? "page", item.id, item.isPrimary])).toEqual([
+      ["product-main", "asset-valid", true],
+      ["page", "asset-valid", false],
+    ]);
+  });
+
+  it("leaves the foreign asset out of manager products and admin media lists", async () => {
+    const [product] = await listManagerProducts(database, ["product-main"], "shop-main");
+    expect(product.media.map((item) => [item.attachmentId, item.id, item.isPrimary])).toEqual([
+      ["attachment-valid", "asset-valid", true],
+      ["attachment-inactive", "asset-inactive", false],
+    ]);
+    expect((await listAdminMedia(database, context, { productId: "product-main" })).map((item) => item.attachmentId)).toEqual(["attachment-valid", "attachment-inactive"]);
+    expect((await listAdminMedia(database, context, { pageKey: "logo" })).map((item) => item.attachmentId)).toEqual(["attachment-logo"]);
+
+    const response = await listMediaRoute(new Request("http://localhost/api/admin/media?productId=product-main", { headers: { cookie } }));
+    expect(response.status).toBe(200);
+    const body = await response.json();
+    expect(body.data.map((item: { attachmentId: string }) => item.attachmentId)).toEqual(["attachment-valid", "attachment-inactive"]);
+    expect(JSON.stringify(body)).not.toContain("foreign-asset");
+  });
+
+  it("treats the malformed attachment as missing for metadata, primary, and reorder without writing anything", async () => {
+    await expect(updateAdminMediaMetadata(database, context, { attachmentId: "attachment-foreign", altFi: "Vieras", altEn: "Foreign" }))
+      .rejects.toMatchObject({ code: "NOT_FOUND" });
+    await expect(setAdminMediaPrimary(database, context, "attachment-foreign")).rejects.toMatchObject({ code: "NOT_FOUND" });
+    await expect(reorderAdminMedia(database, context, { attachmentId: "attachment-foreign", attachmentIds: ["attachment-foreign", "attachment-valid", "attachment-inactive"] }))
+      .rejects.toMatchObject({ code: "NOT_FOUND" });
+    for (const body of [{ action: "reorder", attachmentIds: "not-a-list" }, { action: "metadata" }]) {
+      const response = await patch("attachment-foreign", body);
+      expect(response.status).toBe(404);
+    }
+    for (const body of [{ action: "metadata", altFi: "Vieras", altEn: "Foreign" }, { action: "primary" }, { action: "reorder", attachmentIds: ["attachment-foreign", "attachment-valid", "attachment-inactive"] }]) {
+      const response = await patch("attachment-foreign", body);
+      expect(response.status).toBe(404);
+      expect((await response.json()).code).toBe("NOT_FOUND");
+    }
+    expect(await foreignAsset()).toMatchObject({ altFi: "Kuva", altEn: "Image" });
+    expect(await database.query.mediaAttachments.findFirst({ where: (table, { eq }) => eq(table.id, "attachment-valid") })).toMatchObject({ isPrimary: true, sortOrder: 0 });
+    expect(await database.select().from(auditEntries)).toHaveLength(0);
+  });
+
+  it("still edits, reorders, and promotes valid images in the same gallery", async () => {
+    expect((await patch("attachment-valid", { action: "metadata", altFi: "Mustikka", altEn: "Blueberry" })).status).toBe(200);
+    expect((await patch("attachment-inactive", { action: "reorder", attachmentIds: ["attachment-inactive", "attachment-valid"] })).status).toBe(200);
+    expect((await patch("attachment-inactive", { action: "primary" })).status).toBe(200);
+
+    expect(await database.query.mediaAssets.findFirst({ where: (table, { eq }) => eq(table.id, "asset-valid") })).toMatchObject({ altFi: "Mustikka", altEn: "Blueberry" });
+    expect((await listAdminMedia(database, context, { productId: "product-main" })).map((item) => [item.attachmentId, item.isPrimary])).toEqual([
+      ["attachment-inactive", true],
+      ["attachment-valid", false],
+    ]);
+    expect((await database.select().from(auditEntries)).map((entry) => entry.action).sort()).toEqual(["media.alt_text_updated", "media.primary_changed", "media.reordered"]);
+    expect(await foreignAsset()).toMatchObject({ altFi: "Kuva", altEn: "Image" });
+  });
+
+  it("does not count the hidden attachment toward the product image limit", async () => {
+    await insertAsset("asset-third");
+    await insertAttachment({ attachmentId: "attachment-third", assetId: "asset-third", productId: "product-main", sortOrder: 3 });
+    vi.mocked(storeMedia).mockResolvedValue({ url: "https://media.example.test/fourth.jpg", pathname: "products/product-main/fourth.jpg" } as Awaited<ReturnType<typeof storeMedia>>);
+
+    const uploaded = await uploadAdminMedia(database, context, { productId: "product-main", pageKey: null, file: new File(["x"], "fourth.jpg", { type: "image/jpeg" }), altFi: "Neljäs", altEn: "Fourth" });
+
+    const gallery = await listAdminMedia(database, context, { productId: "product-main" });
+    expect(gallery.map((item) => item.attachmentId).sort()).toEqual(["attachment-inactive", "attachment-third", "attachment-valid", uploaded.attachmentId].sort());
+    expect(gallery.filter((item) => item.isPrimary).map((item) => item.attachmentId)).toEqual(["attachment-valid"]);
+  });
+
+  it("checks sign-in and permission before resolving the attachment", async () => {
+    expect((await listMediaRoute(new Request("http://localhost/api/admin/media?productId=product-main"))).status).toBe(401);
+    expect((await patch("attachment-foreign", { action: "primary" }, {})).status).toBe(401);
+
+    const staff = await provisionAuthenticatedTestUser(database, { id: "staff", shopId: "shop-main", role: "STAFF", email: "staff@example.test", password: "Disposable-test-password-769!" });
+    const staffCookie = staff.headers.get("cookie")!;
+    await database.insert(userPermissions).values([
+      { id: "no-media-read", shopId: "shop-main", userId: "staff", permission: "media.read", granted: false, updatedAt: new Date().toISOString() },
+      { id: "no-media-write", shopId: "shop-main", userId: "staff", permission: "media.write", granted: false, updatedAt: new Date().toISOString() },
+    ]);
+    expect((await listMediaRoute(new Request("http://localhost/api/admin/media?productId=product-main", { headers: { cookie: staffCookie } }))).status).toBe(403);
+    expect((await patch("attachment-foreign", { action: "primary" }, { cookie: staffCookie })).status).toBe(403);
+    expect((await patch("missing-attachment", { action: "primary" }, { cookie: staffCookie })).status).toBe(403);
   });
 });
