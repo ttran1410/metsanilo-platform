@@ -132,7 +132,7 @@ Nine flows cover how the shop earns money and stays safe. Each step has a UI act
 | 5 | Staff | **Confirm Order** | `/status` | Confirmed |
 | 6 | Admin | Customers → B → **Start anonymization** | `POST /customers/{id}` | Personal data gone |
 
-**Variations:** merge A and B; order again with the old email of B → new profile.
+**Variations:** merge A and B; order again with the old email of B → linked to the merged profile.
 
 ## E2E-07 Change an order
 

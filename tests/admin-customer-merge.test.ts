@@ -8,8 +8,8 @@ import { PATCH } from "@/app/api/admin/customers/[id]/route";
 import { POST as resolveCustomerIdentity } from "@/app/api/admin/customers/[id]/identity/route";
 import { createDatabaseConnection, resetDatabaseForTests, type Database } from "@/db/client";
 import { auditEntries, customerIdentityKeys, customers, orderCustomerIdentityReviews, orders, reviews, packages, products, shops, userPermissions } from "@/db/schema";
-import { lookupCustomerIdentity } from "@/domain/customer-identity";
-import { createCustomer, mergeCustomers } from "@/domain/customers";
+import { lookupCustomerIdentity, resolveCustomerIdentity as resolveOrderCustomer } from "@/domain/customer-identity";
+import { anonymizeCustomer, createCustomer, findRetentionEligibleCustomers, mergeCustomers } from "@/domain/customers";
 import { resetEnvForTests } from "@/lib/env";
 import { provisionAuthenticatedTestUser } from "./auth-fixture";
 
@@ -323,7 +323,7 @@ describe("admin customer merge contract", () => {
       action: "customer.merged",
       entityType: "customer",
       entityId: "customer-primary",
-      detailsJson: JSON.stringify({ primaryId: "customer-primary", mergedDuplicateId: "customer-duplicate", profilePrecedence: "PRIMARY", reviewedFields: [], retainedConsentStatus: "NOT_CONSENTED", retainedProfileFields: [], reassignedIdentityKeys: 0, reason: "Verified duplicate" }),
+      detailsJson: JSON.stringify({ primaryId: "customer-primary", mergedDuplicateId: "customer-duplicate", profilePrecedence: "PRIMARY", reviewedFields: [], retainedConsentStatus: "NOT_CONSENTED", retainedProfileFields: [], filledContactFields: [], retainedProtections: { retentionHold: null, contactConfirmation: null }, reassignedIdentityKeys: 0, reason: "Verified duplicate" }),
     }]);
   });
 
@@ -623,5 +623,236 @@ it("lets identity resolvers record a historical order against a chosen conflicti
   expect(JSON.parse(audit[0].detailsJson!)).toMatchObject({
     reason: "Paper ledger, phone confirmed",
     identityResolution: { customerId: "hist-phone", candidateIds: expect.arrayContaining(["hist-phone", "hist-email"]) },
+  });
+});
+
+async function customerState() {
+  return {
+    customers: await database.select().from(customers).orderBy(customers.id),
+    orders: await database.select().from(orders).orderBy(orders.id),
+    claims: await database.select().from(customerIdentityKeys).orderBy(customerIdentityKeys.id),
+    audit: await database.select().from(auditEntries).orderBy(auditEntries.id),
+  };
+}
+
+describe("matching mobile on the identity route (#770)", () => {
+  it.each([
+    { description: "both missing", primaryMobile: null, duplicateMobile: null },
+    { description: "primary missing", primaryMobile: null, duplicateMobile: "+358401234567" },
+    { description: "duplicate missing", primaryMobile: "+358401234567", duplicateMobile: null },
+    { description: "both blank", primaryMobile: " ", duplicateMobile: " " },
+    { description: "both the same invalid value", primaryMobile: "unknown", duplicateMobile: "unknown" },
+    { description: "unequal", primaryMobile: "+358401234567", duplicateMobile: "+358401234568" },
+  ])("refuses the merge without writes: $description", async ({ primaryMobile, duplicateMobile }) => {
+    await insertCustomer("mobile-primary", "Primary", "shop-main", null, primaryMobile);
+    await insertCustomer("mobile-duplicate", "Duplicate", "shop-main", null, duplicateMobile);
+    await database.update(customers).set({ email: "one@example.test" }).where(eq(customers.id, "mobile-primary"));
+    await database.update(customers).set({ email: "two@example.test" }).where(eq(customers.id, "mobile-duplicate"));
+    await insertOrder("mobile-order", "mobile-duplicate");
+    const before = await customerState();
+
+    const response = await resolveIdentity("mobile-primary", { action: "MERGE", duplicateId: "mobile-duplicate", reason: "Verified", primaryVersion: 1, duplicateVersion: 1 });
+
+    expect(response.status).toBe(409);
+    expect(await response.json()).toMatchObject({ code: "CONFLICT_REVIEW" });
+    expect(await customerState()).toEqual(before);
+  });
+
+  it("matches one number stored in two formats, and leaves the general merge open to profiles without a mobile", async () => {
+    await insertCustomer("format-primary", "Primary", "shop-main", null, "+358401234567");
+    await insertCustomer("format-duplicate", "Duplicate", "shop-main", null, "040 123 4567");
+    await insertCustomer("general-primary", "Primary");
+    await insertCustomer("general-duplicate", "Duplicate");
+    const versions = { reason: "Verified", primaryVersion: 1, duplicateVersion: 1 };
+
+    expect((await resolveIdentity("format-primary", { action: "MERGE", duplicateId: "format-duplicate", ...versions })).status).toBe(200);
+    expect((await patchCustomer("general-primary", { action: "merge", duplicateId: "general-duplicate", ...versions })).status).toBe(200);
+  });
+});
+
+describe("retention protection across a merge (#714)", () => {
+  const early = "2098-01-01T00:00:00.000Z";
+  const late = "2099-01-01T00:00:00.000Z";
+  const expired = "2020-01-01T00:00:00.000Z";
+  const mobile = "+358401234567";
+  const hold = (until: string | null, owner: string) => until
+    ? { retentionHoldUntil: until, retentionHoldReason: `Hold of ${owner}`, retentionHoldSetBy: `${owner}@example.test` } : {};
+  const confirmation = (expires: string | null, owner: string, channel = "SMS") => expires
+    ? { contactConfirmedAt: `${Number(expires.slice(0, 4)) - 1}${expires.slice(4)}`, contactConfirmedBy: `${owner}@example.test`, contactConfirmationChannel: channel, contactConfirmationNote: `Note of ${owner}`, contactConfirmationExpiresAt: expires } : {};
+
+  async function insertPair(primary: Partial<typeof customers.$inferInsert>, duplicate: Partial<typeof customers.$inferInsert>) {
+    await insertCustomer("kept", "Kept");
+    await insertCustomer("removed", "Removed");
+    await database.update(customers).set({ mobile, ...primary }).where(eq(customers.id, "kept"));
+    await database.update(customers).set({ mobile, ...duplicate }).where(eq(customers.id, "removed"));
+  }
+  function mergePair(route: typeof patchCustomer | typeof resolveIdentity = patchCustomer) {
+    return route("kept", {
+      action: route === patchCustomer ? "merge" : "MERGE", duplicateId: "removed", reason: "Verified", primaryVersion: 1, duplicateVersion: 1,
+    });
+  }
+  const kept = async () => (await database.query.customers.findFirst({ where: eq(customers.id, "kept") }))!;
+  const mergeAudit = async () => {
+    const [entry] = await database.select().from(auditEntries).where(eq(auditEntries.action, "customer.merged"));
+    return { raw: entry.detailsJson!, details: JSON.parse(entry.detailsJson!) };
+  };
+
+  it.each([
+    { primary: null, duplicate: late, source: "DUPLICATE" },
+    { primary: early, duplicate: late, source: "DUPLICATE" },
+    { primary: expired, duplicate: late, source: "DUPLICATE" },
+    { primary: late, duplicate: early, source: "PRIMARY" },
+    { primary: late, duplicate: null, source: "PRIMARY" },
+    { primary: late, duplicate: expired, source: "PRIMARY" },
+    { primary: null, duplicate: expired, source: null },
+  ])("keeps the later hold and confirmation: primary $primary, duplicate $duplicate", async ({ primary, duplicate, source }) => {
+    for (const route of [patchCustomer, resolveIdentity]) {
+      await insertPair({ ...hold(primary, "primary"), ...confirmation(primary, "primary") }, { ...hold(duplicate, "duplicate"), ...confirmation(duplicate, "duplicate") });
+
+      expect((await mergePair(route)).status).toBe(200);
+
+      if (source) {
+        const owner = source.toLowerCase();
+        expect(await kept()).toMatchObject({ ...hold(late, owner), ...confirmation(late, owner) });
+      } else {
+        expect(await kept()).toMatchObject({ retentionHoldUntil: null, contactConfirmationExpiresAt: null });
+      }
+      const { raw, details } = await mergeAudit();
+      expect(details.retainedProtections).toEqual({ retentionHold: source, contactConfirmation: source });
+      expect(raw).not.toMatch(/Hold of|Note of|358401234567/);
+      await database.delete(auditEntries);
+      await database.delete(customers);
+    }
+  });
+
+  it("keeps a hold from one profile and a confirmation from the other until each expires", async () => {
+    await insertPair(confirmation(early, "primary"), hold(late, "duplicate"));
+    await insertOrder("old-order", "removed");
+    await database.update(orders).set({ status: "PICKED_UP", fulfillmentDate: "2020-08-20" });
+    const eligible = async (now?: string) => (await findRetentionEligibleCustomers(database, now ? new Date(now) : undefined)).map((row) => row.customerId);
+    expect(await eligible()).toEqual([]);
+
+    expect((await mergePair()).status).toBe(200);
+
+    expect(await kept()).toMatchObject({ ...confirmation(early, "primary"), ...hold(late, "duplicate") });
+    expect(await eligible()).toEqual([]);
+    expect(await eligible("2098-06-01T00:00:00.000Z")).toEqual([]);
+    expect(await eligible("2099-01-01T00:00:00.001Z")).toEqual(["kept"]);
+  });
+
+  it("fills empty contact fields from the duplicate and never overwrites saved ones", async () => {
+    await insertPair({ mobile: null, email: "kept@example.test" }, { email: "removed@example.test", facebookProfile: "https://facebook.com/12345", ...confirmation(late, "duplicate") });
+
+    expect((await mergePair()).status).toBe(200);
+
+    // The confirmed number is now the kept profile's own number, so the confirmation follows it.
+    expect(await kept()).toMatchObject({ mobile, email: "kept@example.test", facebookProfile: "https://facebook.com/12345", ...confirmation(late, "duplicate") });
+    expect((await mergeAudit()).details.filledContactFields).toEqual(["mobile", "facebookProfile"]);
+  });
+
+  it.each([
+    { description: "another mobile was confirmed", channel: "PHONE", primary: { mobile: "+358409999999" }, duplicate: {} },
+    { description: "the confirmed contact is unknown and one is dropped", channel: "OTHER", primary: { email: "kept@example.test" }, duplicate: { email: "removed@example.test" } },
+  ])("refuses to drop an active confirmation when $description, and merges the other way round", async ({ channel, primary, duplicate }) => {
+    await insertPair({ ...primary, ...confirmation(early, "primary", channel) }, { ...duplicate, ...confirmation(late, "duplicate", channel) });
+    await insertOrder("refused-order", "removed");
+    const before = await customerState();
+
+    const refused = await mergePair();
+
+    expect(refused.status).toBe(409);
+    expect(await refused.json()).toMatchObject({ code: "CONFLICT_REVIEW", message: expect.stringMatching(/Open the other profile/) });
+    expect(await customerState()).toEqual(before);
+
+    const reversed = await patchCustomer("removed", { action: "merge", duplicateId: "kept", reason: "Verified", primaryVersion: 1, duplicateVersion: 1 });
+    expect(reversed.status).toBe(200);
+    expect(await database.select().from(customers)).toMatchObject([{ id: "removed", ...confirmation(late, "duplicate", channel) }]);
+  });
+
+  it("rolls back both profiles, orders and claims when the audit entry cannot be written", async () => {
+    await insertPair({}, { ...hold(late, "duplicate"), email: "removed@example.test" });
+    await insertOrder("rollback-order", "removed");
+    const before = await customerState();
+    await database.run(sql`CREATE TRIGGER reject_merge_audit BEFORE INSERT ON audit_entries
+      WHEN NEW.action = 'customer.merged' BEGIN SELECT RAISE(ABORT, 'audit unavailable'); END`);
+
+    expect((await mergePair()).status).toBe(500);
+    expect(await customerState()).toEqual(before);
+  });
+});
+
+describe("editing a merged profile (#715)", () => {
+  const phoneA = "+358401111111";
+  const phoneB = "+358402222222";
+  const actor = "admin@example.test";
+  const find = (input: { mobile?: string; email?: string; facebookProfile?: string }, shopId = "shop-main") => lookupCustomerIdentity(database, { shopId, ...input });
+
+  async function mergedProfile() {
+    const primary = await createCustomer(database, { name: "Primary", mobile: phoneA, email: "a@example.test", facebookProfile: "https://facebook.com/111" }, actor);
+    const duplicate = await createCustomer(database, { name: "Duplicate", mobile: phoneB, email: "b@example.test", facebookProfile: "https://facebook.com/222" }, actor);
+    return mergeCustomers(database, primary.id, duplicate.id, actor, "Verified", { primaryVersion: primary.version, duplicateVersion: duplicate.version });
+  }
+
+  it("keeps the duplicate's identifiers and forgets only the values each edit replaced", async () => {
+    const primary = await mergedProfile();
+    const known = { kind: "CONFLICT", candidateIds: [primary.id] };
+    let version = primary.version;
+    const edits = [
+      { change: { email: "new@example.test" }, replaced: { email: "a@example.test" } },
+      { change: { mobile: "040 333 3333" }, replaced: { mobile: phoneA } },
+      { change: { facebookProfile: "https://facebook.com/333" }, replaced: { facebookProfile: "https://facebook.com/111" } },
+    ];
+    for (const { change, replaced } of edits) {
+      expect((await patchCustomer(primary.id, { ...change, expectedVersion: version++ })).status).toBe(200);
+      expect(await find(replaced)).toMatchObject({ kind: "NEW" });
+      expect(await find(change)).toMatchObject({ kind: "MATCH", customer: { id: primary.id } });
+      expect(await find({ mobile: phoneB })).toMatchObject(known);
+      expect(await find({ email: "B@example.test " })).toMatchObject(known);
+      expect(await find({ facebookProfile: "https://www.facebook.com/profile.php?id=222" })).toMatchObject(known);
+    }
+    expect(await find({ mobile: phoneB }, "shop-other")).toMatchObject({ kind: "NEW" });
+
+    // Aliases also survive a second merge and an edit after it, and are removed by anonymization.
+    const second = await createCustomer(database, { name: "Second", mobile: "+358404444444" }, actor);
+    await mergeCustomers(database, primary.id, second.id, actor, "Verified", { primaryVersion: version++, duplicateVersion: second.version });
+    expect((await patchCustomer(primary.id, { email: "newer@example.test", expectedVersion: version })).status).toBe(200);
+    expect(await find({ mobile: phoneB })).toMatchObject(known);
+    expect(await find({ mobile: "+358404444444" })).toMatchObject(known);
+    await anonymizeCustomer(database, primary.id, actor);
+    expect(await database.select().from(customerIdentityKeys)).toHaveLength(0);
+    expect(await find({ mobile: phoneB })).toMatchObject({ kind: "NEW" });
+  });
+
+  it("keeps the duplicate's identifiers when a staff order fills the merged profile's empty address", async () => {
+    const primary = await mergedProfile();
+
+    await resolveOrderCustomer(database, { shopId: "shop-main", name: "Primary", mobile: phoneA, customerId: primary.id, consentSource: "ADMIN", actor, profile: { streetAddress: "Testikatu 1", postalCode: "28100", city: "Pori" } });
+
+    expect(await database.query.customers.findFirst({ where: eq(customers.id, primary.id) })).toMatchObject({ city: "Pori" });
+    expect(await find({ mobile: phoneB })).toMatchObject({ kind: "CONFLICT", candidateIds: [primary.id] });
+  });
+
+  it("forgets a replaced number and email that were stored in an older format", async () => {
+    const customer = await createCustomer(database, { name: "Legacy", mobile: phoneA, email: "a@example.test" }, actor);
+    await database.update(customers).set({ mobile: "040 111 1111", email: " A@Example.test" }).where(eq(customers.id, customer.id));
+
+    expect((await patchCustomer(customer.id, { mobile: phoneB, email: "b@example.test", expectedVersion: customer.version })).status).toBe(200);
+
+    expect(await find({ mobile: phoneA })).toMatchObject({ kind: "NEW" });
+    expect(await find({ email: "a@example.test" })).toMatchObject({ kind: "NEW" });
+  });
+
+  it("changes nothing when an edit is stale, claims another profile's contact, or cannot be audited", async () => {
+    const primary = await mergedProfile();
+    await createCustomer(database, { name: "Other", email: "other@example.test" }, actor);
+    const before = await customerState();
+
+    expect((await patchCustomer(primary.id, { email: "new@example.test", expectedVersion: primary.version - 1 })).status).toBe(409);
+    expect((await patchCustomer(primary.id, { email: "other@example.test", expectedVersion: primary.version })).status).toBe(409);
+    await database.run(sql`CREATE TRIGGER reject_update_audit BEFORE INSERT ON audit_entries
+      WHEN NEW.action = 'customer.updated' BEGIN SELECT RAISE(ABORT, 'audit unavailable'); END`);
+    expect((await patchCustomer(primary.id, { email: "new@example.test", expectedVersion: primary.version })).status).toBe(500);
+
+    expect(await customerState()).toEqual(before);
   });
 });
