@@ -26,6 +26,7 @@ import { formatRange, bilingualName } from "../seasons/season-model";
 import { AdminConfirmDialog } from "../ui/primitives";
 import { isCustomerLinkEligible } from "@/domain/customer-link-eligibility";
 import { isClosedOrderStatus } from "@/domain/order-transitions";
+import { dateKeyInTimezone } from "@/lib/format";
 export type { CustomerRow } from "./types/customer-row";
 
 const SEARCH_DEBOUNCE_MS = 300;
@@ -1034,7 +1035,7 @@ function CustomerWorkspaceContent({
                           }`}>
                             {rev.status}
                           </span>
-                          <span className="muted text-[11px] font-mono">{rev.createdAt.slice(0, 10)}</span>
+                          <span className="muted text-[11px] font-mono">{dateKeyInTimezone("Europe/Helsinki", rev.createdAt)}</span>
                         </div>
                       </div>
 

@@ -66,6 +66,15 @@ describe("customer profile links follow the target's permission (#604 C1)", () =
   });
 });
 
+it("dates a review from the night by the shop's clock (#987)", async () => {
+  const review = { ...profile.reviews[0], createdAt: "2026-12-28T23:30:00.000Z" };
+  vi.mocked(globalThis.fetch).mockImplementation(async () => new Response(JSON.stringify({ data: { ...profile, reviews: [review] } })));
+  await renderProfile({ createOrder: false, orders: false, reviews: true });
+  expect(container.textContent).toContain("Hyvät marjat");
+  expect(container.textContent).toContain("2026-12-29");
+  expect(container.textContent).not.toContain("2026-12-28");
+});
+
 describe("seasonal buying timeline (#487)", () => {
   it("shows same-named seasons apart, fulfilled litres, and unassigned orders with only their year", async () => {
     await renderProfile({ createOrder: false, orders: false, reviews: false });
