@@ -55,10 +55,10 @@ describe("header badges follow the permission of each count (#604 B5)", () => {
 
 describe("connection bar (#942)", () => {
   /** The next summary requests and health checks fail as given; both answer again after `online()`. */
-  async function lose(summary: () => Promise<Response>) {
+  async function lose(summary: () => Promise<Response>, items = [item("orders", true)]) {
     let online = false;
     vi.mocked(fetch).mockImplementation((url) => online ? Promise.resolve(new Response(JSON.stringify({ data: { triageCount: 0, unreadCount: 0 } }))) : String(url).includes("/api/health") ? Promise.reject(new TypeError("Failed to fetch")) : summary());
-    await act(async () => root.render(createElement("div", null, createElement(AdminNavigation, { role: "STAFF", displayName: "Staff", email: null, items: [item("orders", true)] }), createElement(AdminConnectionBar))));
+    await act(async () => root.render(createElement("div", null, createElement(AdminNavigation, { role: "STAFF", displayName: "Staff", email: null, items }), createElement(AdminConnectionBar))));
     return () => { online = true; };
   }
   const pass = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
@@ -73,5 +73,36 @@ describe("connection bar (#942)", () => {
     online();
     await pass(15_000);
     expect(container.textContent).not.toContain("No connection since");
+  });
+
+  const healthChecks = () => vi.mocked(fetch).mock.calls.filter(([url]) => String(url).includes("/api/health"));
+  const hideTab = (hidden: boolean) => vi.spyOn(document, "hidden", "get").mockReturnValue(hidden);
+
+  it("appears within 30 seconds for a person who reads neither orders nor notifications, and leaves when the server answers (#971)", async () => {
+    await act(async () => root.render(createElement("div", null, createElement(AdminNavigation, { role: "CONTENT_CREATOR", displayName: "Creator", email: null, items: [item("theme", true)] }), createElement(AdminConnectionBar))));
+    await pass(1);
+    expect(container.textContent).not.toContain("No connection since");
+    const online = await lose(() => Promise.reject(new Error("not requested")), [item("theme", true)]);
+    await pass(30_000);
+    expect(container.textContent).toContain("No connection since");
+    expect(summaryRequests()).toHaveLength(0);
+    online();
+    await pass(15_000);
+    expect(container.textContent).not.toContain("No connection since");
+  });
+
+  it("checks nothing extra in a hidden tab, or beside the menu's own request (#971)", async () => {
+    await renderNavigation([item("theme", true)]);
+    hideTab(true);
+    vi.mocked(fetch).mockClear();
+    await pass(120_000);
+    expect(fetch).not.toHaveBeenCalled();
+
+    hideTab(false);
+    vi.mocked(fetch).mockImplementation(async () => new Response(JSON.stringify({ data: { triageCount: 0, unreadCount: 0 } })));
+    await renderNavigation([item("orders", true)]);
+    await pass(60_000);
+    expect(summaryRequests()).toHaveLength(3);
+    expect(healthChecks()).toHaveLength(0);
   });
 });

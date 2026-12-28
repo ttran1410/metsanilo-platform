@@ -136,7 +136,7 @@ In `ui/admin-messages.tsx`, with stories under Admin / Messages. [rules.md](admi
 |---|---|
 | `showAdminToast(text, link?)` | Something worked. Leaves after 10 seconds, waits while pointed at or focused, and stays when the page changes, because `src/app/admin/layout.tsx` renders it once for every admin page. A new toast replaces the old one |
 | `AdminNote` | A message next to what it is about. `kind`: `information` stays closed in this browser until its text changes; `warning` comes back the next day; `blocking-warning` and `blocking-error` have no close button; `partial-failure` can be closed. Closed notes are kept as an ID and a hash of the text, never the text |
-| `AdminConnectionBar` | In `AdminRouteFrame`, under the header, while the server cannot be reached. It appears when the browser goes offline or the menu's request, sent every 30 seconds, fails or is still unanswered when the next one is due, and then asks `/api/health` every 15 seconds. An error answer counts as connected |
+| `AdminConnectionBar` | In `AdminRouteFrame`, under the header, while the server cannot be reached. It appears when the browser goes offline or the menu's request, sent every 30 seconds, fails or is still unanswered when the next one is due. For a person who can read neither orders nor notifications, the menu asks `/api/health` in place of that request. While the bar shows, it asks `/api/health` every 15 seconds. An error answer counts as connected |
 
 Settings, Theme and Storefront media show success as a toast. The other screens still use `AdminNotice` for it until their own issue.
 
