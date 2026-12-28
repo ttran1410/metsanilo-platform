@@ -106,6 +106,17 @@ describe("left menu (#944)", () => {
     expect(link("/admin/orders")?.getAttribute("aria-current")).toBeNull();
     expect(find('.ui-tabs [aria-current="page"]')?.textContent).toBe("Packing");
   });
+
+  it("marks the module on each of its shortcuts while the menu is collapsed, because that hides them (#983)", async () => {
+    const tablet = (query: string) => ({ matches: query === "(max-width: 1023px)", media: query, addEventListener: () => {}, removeEventListener: () => {} }) as unknown as MediaQueryList;
+    vi.mocked(window.matchMedia).mockImplementation(tablet);
+    const marks = (href: string) => [link(href)!.getAttribute("aria-current"), link(href)!.closest<HTMLElement>(".ui-menu-row")!.dataset.current];
+    await render("/admin/orders?mode=KANBAN");
+    expect(marks("/admin/orders")).toEqual(["true", "true"]);
+    expect(marks("/admin/reviews")).toEqual([null, undefined]);
+    await render("/admin/orders");
+    expect(marks("/admin/orders")).toEqual(["page", "true"]);
+  });
 });
 
 it("starts the page again when the menu leads to another view of it, and never for the page's own changes (#944)", async () => {
