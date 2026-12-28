@@ -401,8 +401,10 @@ input[type="date"], input[type="date"]::-webkit-calendar-picker-indicator { curs
 .form-field.field-invalid :is(input, select, textarea),
 .review-form-field.field-invalid :is(input, select, textarea),
 .admin-login-field.field-invalid :is(input, select, textarea),
-.form-control[aria-invalid="true"],
-.admin-app :is(input, select, textarea)[aria-invalid="true"] { border-color: var(--form-control-error-border); background: var(--form-control-error-background); box-shadow: none; }
+.form-control[aria-invalid="true"] { border-color: var(--form-control-error-border); background: var(--form-control-error-background); box-shadow: none; }
+/* Repeats the :not() list of the admin rules above to match the specificity of their hover and focus rules (#904).
+ * It sets no box-shadow, so a focused invalid field keeps its focus ring. */
+.admin-app :is(input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="hidden"]), select, textarea)[aria-invalid="true"] { border-color: var(--form-control-error-border); background: var(--form-control-error-background); }
 .reserve-product-grid.field-invalid, .package-selection.field-invalid, .fulfillment-date-field.field-invalid .date-chip-grid, .review-rating-field.field-invalid .review-rating-options { border-radius: .8rem; outline: 2px solid var(--form-control-error-border); outline-offset: 2px; }
 .field-error-message { display: block; margin: 0; overflow-wrap: anywhere; color: var(--form-control-error-border) !important; font-size: .85rem !important; font-weight: 800; line-height: 1.4; }
 .quantity-control { display: grid; max-width: 16rem; grid-template-columns: 3.5rem minmax(5.5rem, 7.5rem) 3.5rem; align-items: center; gap: .6rem; }
