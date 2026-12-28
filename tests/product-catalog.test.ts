@@ -8,7 +8,7 @@ import { createClient } from "@libsql/client";
 import { createDatabaseConnection, type Database } from "@/db/client";
 import { auditEntries, availability, harvestSeasons, orders, packages, products, shops } from "@/db/schema";
 import { createHarvestSeason, deleteHarvestSeason, updateHarvestSeason } from "@/domain/seasons";
-import { createPackage as createPackageDomain, createProduct as createProductDomain, deletePackage, getProductReadiness, listManagerProducts, moveProduct as moveProductDomain, reorderPackages, reorderProducts as reorderProductsDomain, setDefaultPackage, setProductActive as setProductActiveDomain, updatePackage, updateProduct as updateProductDomain } from "@/domain/products";
+import { pickProductColor, createPackage as createPackageDomain, createProduct as createProductDomain, deletePackage, getProductReadiness, listManagerProducts, moveProduct as moveProductDomain, reorderPackages, reorderProducts as reorderProductsDomain, setDefaultPackage, setProductActive as setProductActiveDomain, updatePackage, updateProduct as updateProductDomain } from "@/domain/products";
 import { archiveProduct, createAdminProduct } from "@/domain/admin-products-actions";
 import { searchManagerProducts } from "@/domain/admin-search";
 import { getPublicCatalog, planAvailability, updateAvailability } from "@/domain/availability";
@@ -117,6 +117,21 @@ describe("Product Catalog Reordering & Archiving", () => {
     active: true,
     showOnHomepage: true,
     showOnReserve: true,
+  });
+
+  it("gives a new product its berry's colour, or a free one, per shop (#941)", async () => {
+    await database.insert(shops).values({ id: "shop-other", slug: "other", nameFi: "Muu", nameEn: "Other", timezone: "Europe/Helsinki", pickupAddress: "", pickupInstructionsFi: "", pickupInstructionsEn: "", pickupNameFi: "", pickupNameEn: "", pickupTime: "" });
+    await database.insert(products).values({ id: "other-blue", shopId: "shop-other", code: "OTHER", slug: "other", nameFi: "Mustikka", nameEn: "Blueberry", availableFrom: "2099-07-01", availableThrough: "2099-08-31", color: "blue" });
+    const create = async (code: string, nameFi: string, nameEn: string) => (await createProduct(database, {
+      code, slug: code.toLowerCase(), nameFi, nameEn, descriptionFi: "", descriptionEn: "", availableFrom: "2099-07-01", availableThrough: "2099-08-31", active: true,
+      packages: [{ labelFi: "5 L", labelEn: "5 L", volumeMl: 5000, priceCents: 4000, active: true }],
+    })).product.color;
+
+    expect(await create("STRAW", "Mansikka", "Strawberry")).toBe("teal");
+    expect(await create("WILD", "Metsämustikka", "Wild blueberry")).toBe("blue");
+    expect(await create("BUSH", "Pensasmustikka", "Highbush blueberry")).toBe("green");
+    expect(await create("CLOUD", "Lakka", "Cloudberry")).toBe("amber");
+    expect(pickProductColor({ nameFi: "Omena", nameEn: "Apple" }, ["teal", "green", "brown", "slate", "amber", "pink", "red", "blue", "teal"])).toBe("green");
   });
 
   it("lets copy editors change names and descriptions only, and product writers change the rest only (#603)", async () => {

@@ -13,7 +13,7 @@ code:
   - scripts/harvest-link-check.ts
   - scripts/verify-local.mjs
   - tests/migration-hashes.test.ts
-last_verified: 2026-12-20
+last_verified: 2026-12-28
 ---
 
 # Database migrations
@@ -96,6 +96,7 @@ Notes that a release operator must know about specific migrations:
 - **0051 and 0052 shared seasons (expand step of #477).** 0051 adds the `seasons` table, nullable `harvest_seasons.shared_season_id`, `harvest_seasons.version` (default 1), `harvest_seasons.archived_at`, nullable `orders.reporting_assignment_id`, and their indexes; no table rebuild. Existing assignment IDs in `orders.season_id` and `availability.season_id` keep their meaning, including null. 0052 adds triggers, because SQLite cannot add composite foreign keys without a rebuild: a harvest season's shared season must be in its shop, and an order's reporting assignment must have the order's shop and product. Both are additive and safe with the earlier release, which never writes the new columns. drizzle-kit does not know about triggers: a later migration that rebuilds `seasons`, `harvest_seasons`, or `orders` drops them silently and must recreate them (`tests/shared-seasons-migration.test.ts` fails if it does not). The contract step, dropping `products.available_from`/`available_through` or legacy availability rows, is deferred: a rollback of the [season cutover](operations.md#season-cutover) still reads them.
 - **0053 harvest link integrity (#781).** Adds triggers only; no table rebuild and no data change. A day's and an order's `season_id` must name a harvest season of the same shop and product (null stays allowed), a harvest season's product must be in its shop, its shop or product cannot change while days or orders with other values use it, a product with harvest seasons cannot change shop, and a harvest season needs a known status and a positive or empty target. Safe with the earlier release, which always writes a link together with its product. The triggers check new writes only, so an inconsistent row that already exists would fail on its next edit. Before applying, `scripts/preflight.ts` must report no inconsistent harvest links. If it lists rows, stop: do not migrate, and agree each repair with the owner as a separate task. A later migration that rebuilds `availability`, `orders`, `harvest_seasons` or `products` must recreate them.
 - **0054 payment retry key (#791).** Adds the nullable `order_payments.idempotency_key` and a unique index per shop; no table rebuild and no data change. Existing rows keep null, which the index allows any number of times. Safe with the earlier release, which never writes the column.
+- **0055 and 0056 product colour (#941).** 0055 adds the nullable `products.color`; no table rebuild. 0056 gives every existing product a colour and changes no other column. Additive and safe with the earlier release, which never writes the column. A product created by the earlier release after 0056 keeps null and shows a hollow dot.
 
 ## If a migration fails in production
 
