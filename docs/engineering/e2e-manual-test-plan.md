@@ -210,6 +210,8 @@ Verified in detail on branch `feature/customer-identity-resolution`; repeat thes
 | CI-10 | Review linked to pending order | `CUSTOMER_IDENTITY_PENDING` |
 | CI-11 | Manual review with a phone used on several orders | `REVIEW_ORDER_AMBIGUOUS`; entering the order reference links it |
 | CI-12 | Public review with an anonymized customer's old phone | Not linked to the old order or profile; with CRM consent a new unverified profile |
+| CI-13 | Merge a duplicate that has a retention hold or contact confirmation | The later one stays on the merged profile; refused when the confirmed contact would be dropped |
+| CI-14 | Merge, edit the merged profile's email, order with the duplicate's old phone | Pending identity review for the merged profile; no new profile |
 
 ## 10. Customers (CU)
 

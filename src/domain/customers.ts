@@ -1,5 +1,5 @@
 import { isCustomerLinkEligible } from "./customer-link-eligibility";
-import { resolveCustomerIdentity, lookupCustomerIdentity, updateCustomerIdentityClaims, profileInputValues, type CustomerProfileFields } from "./customer-identity";
+import { canonicalMobile, resolveCustomerIdentity, lookupCustomerIdentity, updateCustomerIdentityClaims, profileInputValues, type CustomerProfileFields } from "./customer-identity";
 import { randomUUID } from "node:crypto";
 import { and, desc, eq, like, ne, or, sql } from "drizzle-orm";
 import type { Database } from "@/db/client";
@@ -521,7 +521,7 @@ export async function updateCustomer(
       if ((match.kind === "CONFLICT" && match.candidateIds.some((id) => id !== customerId)) || (match.kind === "MATCH" && match.customer.id !== customerId)) {
         throw new DomainError("CUSTOMER_IDENTITY_AMBIGUOUS", "Customer identifiers belong to another profile.", 409);
       }
-      await updateCustomerIdentityClaims(tx, SHOP_ID, { id: customerId, ...identity });
+      await updateCustomerIdentityClaims(tx, SHOP_ID, { id: customerId, ...identity }, existing);
     }
     const profile = profileInputValues(input, existing);
     const consentChanged = input.marketingConsent !== undefined && input.marketingConsent !== existing.marketingConsent;
@@ -564,6 +564,18 @@ export async function updateCustomer(
   });
 }
 
+type CustomerRecord = typeof customers.$inferSelect;
+
+/** Whether the contact that the duplicate's confirmation verified is still on the merged profile. */
+function keepsConfirmedContact(merged: Pick<CustomerRecord, "mobile" | "email" | "facebookProfile">, duplicate: CustomerRecord) {
+  const mobileKept = (canonicalMobile(merged.mobile) ?? merged.mobile) === (canonicalMobile(duplicate.mobile) ?? duplicate.mobile);
+  if (duplicate.mobile && ["WHATSAPP", "SMS", "PHONE"].includes(duplicate.contactConfirmationChannel ?? "")) return mobileKept;
+  // Other channels don't say which contact was verified, so every contact of the duplicate must be kept.
+  return (!duplicate.mobile || mobileKept)
+    && (!duplicate.email || normalizeEmail(merged.email) === normalizeEmail(duplicate.email))
+    && (!duplicate.facebookProfile || merged.facebookProfile === duplicate.facebookProfile);
+}
+
 export async function mergeCustomers(
   database: Database,
   primaryId: string,
@@ -593,7 +605,8 @@ export async function mergeCustomers(
     if (!isCustomerLinkEligible(primary) || !isCustomerLinkEligible(duplicate)) {
       throw new DomainError("NOT_FOUND", "One or both customer profiles not found", 404);
     }
-    if (options.requireMatchingMobile && duplicate.mobile !== primary.mobile) {
+    const primaryMobile = canonicalMobile(primary.mobile);
+    if (options.requireMatchingMobile && (!primaryMobile || primaryMobile !== canonicalMobile(duplicate.mobile))) {
       throw new DomainError("CONFLICT_REVIEW", "The selected record is not a matching identity", 409);
     }
 
@@ -615,6 +628,24 @@ export async function mergeCustomers(
 
     const now = new Date().toISOString();
 
+    const contactFields = ["mobile", "email", "facebookProfile"] as const;
+    const filledContactFields = contactFields.filter((field) => !primary[field]?.trim() && duplicate[field]?.trim());
+    const filledContacts = Object.fromEntries(filledContactFields.map((field) => [field, duplicate[field]]));
+
+    // A merge never shortens a protection against anonymization: the later active one of each kind stays.
+    const laterActive = (field: "retentionHoldUntil" | "contactConfirmationExpiresAt") => {
+      const [kept, removed] = [primary[field] ?? "", duplicate[field] ?? ""];
+      if (removed > now && removed > kept) return "DUPLICATE";
+      return kept > now ? "PRIMARY" : null;
+    };
+    const retainedProtections = {
+      retentionHold: laterActive("retentionHoldUntil"),
+      contactConfirmation: laterActive("contactConfirmationExpiresAt"),
+    };
+    if (retainedProtections.contactConfirmation === "DUPLICATE" && !keepsConfirmedContact({ ...primary, ...filledContacts }, duplicate)) {
+      throw new DomainError("CONFLICT_REVIEW", "The duplicate's contact confirmation is for contact details this profile would not keep. Open the other profile and merge this one into it instead.", 409);
+    }
+
     // Combine notes
     const combinedNotes = [primary.notes, duplicate.notes]
       .filter(Boolean)
@@ -627,10 +658,23 @@ export async function mergeCustomers(
       .where(and(eq(orders.shopId, SHOP_ID), eq(orders.customerId, duplicateId)))
       .run();
 
-    // Update primary customer notes & matchStatus
+    // Update primary customer notes, matchStatus, empty contacts and retention protections
     await tx
       .update(customers)
       .set({
+        ...filledContacts,
+        ...(retainedProtections.retentionHold === "DUPLICATE" ? {
+          retentionHoldUntil: duplicate.retentionHoldUntil,
+          retentionHoldReason: duplicate.retentionHoldReason,
+          retentionHoldSetBy: duplicate.retentionHoldSetBy,
+        } : {}),
+        ...(retainedProtections.contactConfirmation === "DUPLICATE" ? {
+          contactConfirmedAt: duplicate.contactConfirmedAt,
+          contactConfirmedBy: duplicate.contactConfirmedBy,
+          contactConfirmationChannel: duplicate.contactConfirmationChannel,
+          contactConfirmationNote: duplicate.contactConfirmationNote,
+          contactConfirmationExpiresAt: duplicate.contactConfirmationExpiresAt,
+        } : {}),
         notes: combinedNotes || null,
         matchStatus: "ACTIVE",
         version: primary.version + 1,
@@ -686,6 +730,8 @@ export async function mergeCustomers(
         reviewedFields: competingFields,
         retainedConsentStatus: primary.marketingConsentStatus,
         retainedProfileFields: profileFields.filter((field) => primary[field] !== null),
+        filledContactFields,
+        retainedProtections,
         reassignedIdentityKeys: reassignedIdentityKeys.length,
         reason: normalizedReason,
       }),

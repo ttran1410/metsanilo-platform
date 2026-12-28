@@ -232,6 +232,9 @@ The price form asks for an adjustment reason every time, also when staff set the
 | Conflict | Phone of one profile, email of another | Order saved without a customer; **Confirm** blocked | CI-04, CI-05 |
 | Duplicate | Create with a known phone | `409 CUSTOMER_ALREADY_EXISTS` | CI-01 |
 | Merge | Same versions, old version, different saved values | Merged; `409 STALE_VERSION`; asks which to keep | CI-08 |
+| Merge protection | Duplicate with a later hold; duplicate with an active SMS confirmation and another phone | The merged profile has the hold; `409 CONFLICT_REVIEW`, and the other direction works | CI-13 |
+| Merge by phone | Identity route, both profiles without a phone | `409 CONFLICT_REVIEW`; both profiles unchanged | — |
+| Edit after merge | Change the email, then order with the duplicate's old phone | Leads to the merged profile; no new profile | CI-14 |
 | Hold | Reason of 2 and 3 characters | `422`; saved | CU-03, CU-04 |
 | Totals | One 20 L order in each cancelled, declined, rejected and no-show status; a 10 L pickup next to a customer-cancelled 20 L delivery; as many pickups as deliveries | Ended orders add no litres, spend or VIP but stay in the history; the list and the profile show the same figures | — |
 | Anonymize | Once, twice | Personal data gone; no change | CU-05 |

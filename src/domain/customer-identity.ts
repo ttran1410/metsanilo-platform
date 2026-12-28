@@ -69,6 +69,16 @@ function normalizedIdentity(input: Pick<CustomerIdentityInput, "mobile" | "email
   return { mobile, email, facebookProfile };
 }
 
+/** A stored mobile in canonical form; null when it is absent, blank, or not a phone number. */
+export function canonicalMobile(mobile: string | null) {
+  if (!mobile?.trim()) return null;
+  try {
+    return normalizeMobile(mobile);
+  } catch {
+    return null;
+  }
+}
+
 /** The numeric account ID in a facebook.com profile URL; every other Facebook value is weak. */
 export function stableFacebookId(profile: string | null) {
   if (!profile) return null;
@@ -205,25 +215,25 @@ async function ensureIdentityClaims(
   return conflictingOwners;
 }
 
-async function removeObsoleteIdentityClaims(
+/** Removes only the claims an edit replaced. Claims taken over in a merge are on no current field and must stay (#715). */
+async function removeReplacedIdentityClaims(
   database: CustomerIdentityDatabase,
   shopId: string,
   customerId: string,
-  identity: NormalizedIdentity,
+  previous: NormalizedIdentity,
+  next: NormalizedIdentity,
 ) {
-  const existing = await database
-    .select({ id: customerIdentityKeys.id, identifierType: customerIdentityKeys.identifierType, identifierHash: customerIdentityKeys.identifierHash })
-    .from(customerIdentityKeys)
-    .where(and(eq(customerIdentityKeys.shopId, shopId), eq(customerIdentityKeys.customerId, customerId)));
-  const desired = new Set(identityValues(identity).map(({ identifierType, value }) => `${identifierType}:${identifierHash(identifierType, value)}`));
-  const obsoleteIds = existing.filter((row) => !desired.has(`${row.identifierType}:${row.identifierHash}`)).map((row) => row.id);
-  if (obsoleteIds.length > 0) {
-    await database.delete(customerIdentityKeys).where(and(
-      eq(customerIdentityKeys.shopId, shopId),
-      eq(customerIdentityKeys.customerId, customerId),
-      inArray(customerIdentityKeys.id, obsoleteIds),
-    ));
-  }
+  const kept = new Set(identityValues(next).map(({ identifierType, value }) => `${identifierType}:${value}`));
+  const replaced = identityValues(previous).filter(({ identifierType, value }) => !kept.has(`${identifierType}:${value}`));
+  if (replaced.length === 0) return;
+  await database.delete(customerIdentityKeys).where(and(
+    eq(customerIdentityKeys.shopId, shopId),
+    eq(customerIdentityKeys.customerId, customerId),
+    or(...replaced.map(({ identifierType, value }) => and(
+      eq(customerIdentityKeys.identifierType, identifierType),
+      eq(customerIdentityKeys.identifierHash, identifierHash(identifierType, value)),
+    ))),
+  ));
 }
 
 export function profileInputValues(profile: Partial<CustomerProfileFields> | undefined, current?: Partial<CustomerProfileFields>) {
@@ -424,7 +434,6 @@ export async function resolveCustomerIdentity(
     eq(customers.version, customer.version),
   )).returning();
   if (!updated) throw new DomainError("STALE_VERSION", "Customer profile changed. Reload and try again.", 409);
-  await removeObsoleteIdentityClaims(database, input.shopId, customer.id, normalizedNextIdentity);
   if (identityChanged || changedProfileFields.length > 0) {
     await writeCustomerAudit(database, input.shopId, customer.id, actor, "customer.profile_updated", {
       changedFields: [...(identityChanged ? ["contact"] : []), ...changedProfileFields],
@@ -445,11 +454,14 @@ export async function updateCustomerIdentityClaims(
   database: CustomerIdentityDatabase,
   shopId: string,
   customer: Pick<typeof customers.$inferSelect, "id" | "mobile" | "email" | "facebookProfile">,
+  previous: Pick<typeof customers.$inferSelect, "mobile" | "email" | "facebookProfile">,
 ) {
   const identity = normalizedIdentity(customer);
   const conflicts = await ensureIdentityClaims(database, shopId, customer.id, identity);
   if (conflicts.length > 0) {
     throw new DomainError("CUSTOMER_IDENTITY_AMBIGUOUS", "Customer identifiers belong to another profile.", 409);
   }
-  await removeObsoleteIdentityClaims(database, shopId, customer.id, identity);
+  await removeReplacedIdentityClaims(database, shopId, customer.id, {
+    mobile: canonicalMobile(previous.mobile), email: normalizeEmail(previous.email), facebookProfile: previous.facebookProfile,
+  }, identity);
 }

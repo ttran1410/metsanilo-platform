@@ -6,7 +6,7 @@ code:
   - scripts/customer-retention.ts
   - src/app/api/admin/customers/[id]/contact-confirmation/route.ts
   - src/app/api/admin/customers/[id]/retention-hold/route.ts
-last_verified: 2026-12-19
+last_verified: 2026-12-28
 ---
 
 # ADR-0018: Customer data can be anonymised 24 months after the last closed order
@@ -26,6 +26,7 @@ GDPR requires limits on how long personal data is kept. The shop still needs to 
   - they have no open orders;
   - there is no active retention hold;
   - there is no unexpired contact confirmation.
+- Merging two profiles never shortens a hold or an unexpired confirmation; see [customers](../product/customers.md#merge-mergecustomers).
 - Staff can record a contact confirmation (channel, actor, time, optional note). It is valid for 12 months and is not renewed automatically. It is not marketing consent.
 - Permissions: `customers.retention.manage` and `customers.anonymize`, both high-risk. Admin has both by default, and Manager inherits them through its defaults.
 - Retention runs from an operator CLI: `scripts/customer-retention.ts` with exactly one of `--dry-run` or `--apply`. It processes a limited batch, is idempotent, and is audited.

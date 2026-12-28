@@ -38,6 +38,7 @@ A customer profile is the deduplicated record of a buyer, separate from the cont
 - Phone and email are normalized. A numeric Facebook account ID in a `facebook.com` profile URL is a strong identifier.
 - Strong identifiers are stored as hashed keys in `customer_identity_keys`, unique per shop + type, so concurrent writes resolve to one customer.
 - Names, Facebook display names, and usernames are only suggestions. An exact weak Facebook match with no strong identifier requires review.
+- Editing a contact removes only the key of the value it replaced. Keys taken over in a merge stay until the profile is anonymized, so a merged duplicate's old phone or email still leads to the merged profile (#715): as a match, or as a conflict for review when the profile has another value saved.
 - Matching also checks customer rows directly so pre-existing duplicates stay visible.
 - Conflicts mark `matchStatus = CONFLICT_REVIEW` or create an order identity review (see [orders.md](orders.md#customer-identity-review)). The review stores candidate IDs, not a second copy of the identifiers.
 - Direct creation returns `CUSTOMER_ALREADY_EXISTS` for an unambiguous match.
@@ -62,11 +63,14 @@ A customer profile is the deduplicated record of a buyer, separate from the cont
 
 ## Merge (`mergeCustomers`)
 
-- Needs `customers.identity.resolve` and a non-blank reason on both routes; self-merge rejected. The identity route also requires matching mobile numbers.
+- Needs `customers.identity.resolve` and a non-blank reason on both routes; self-merge rejected. The identity route also requires both profiles to have a valid mobile and the numbers to match in canonical form (`CONFLICT_REVIEW`, #770).
 - Both reviewed profile versions are required (`VALIDATION_ERROR` if missing, `STALE_VERSION` if changed) and re-checked inside the transaction.
 - One transaction reassigns orders and reviews, moves identity keys to the primary, and deletes the duplicate. Review content, moderation, replies, verification, and order links are preserved.
 - Primary keeps its defaults and consent; conflicting saved values need explicit confirmation. Notes: primary text, then the duplicate's under a `Merged Note` separator.
-- Audit `customer.merged` records reason, actor, IDs, precedence, fields under review, retained consent, and moved claim count.
+- Empty phone, email, and Facebook fields of the primary are filled from the duplicate; saved values are never overwritten.
+- A merge never shortens a protection against anonymization (#714). The later active retention hold and the later unexpired contact confirmation are kept, each with its own metadata; the two can come from different profiles.
+- A confirmation moves only with the contact it verified: the phone number for `WHATSAPP`, `SMS`, and `PHONE`, every contact of the duplicate for other channels. Otherwise the merge is refused (`CONFLICT_REVIEW`), and staff merge in the other direction, which keeps the confirmed profile.
+- Audit `customer.merged` records reason, actor, IDs, precedence, fields under review, retained consent, filled contact fields, which profile each kept protection came from, and moved claim count. It holds no contact values, notes, or hold reasons.
 - `KEEP_SEPARATE` changes only the match status and records its reason in `customer.identity_kept_separate`.
 
 ## Consent
