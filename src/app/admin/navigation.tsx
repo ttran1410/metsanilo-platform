@@ -194,7 +194,7 @@ export function AdminNavigation({ role, displayName, items }: { role: Role; disp
         <span className="sr-only" role="status" aria-atomic="true">{triageLabel}</span>
         {(summaryStatus !== "ready" || triageCount > 0) && <span className="admin-header-badge" aria-hidden="true">{summaryStatus === "loading" ? "…" : summaryStatus === "error" ? "!" : formatAlertCount(triageCount)}</span>}
       </Link>}
-      {canReadNotifications && <AdminIconButton className="ui-header-count" label={`${unreadCount} unread notifications`} icon={<><Bell aria-hidden="true" />{unreadCount > 0 && <b className="admin-header-badge" aria-hidden="true">{formatAlertCount(unreadCount)}</b>}</>} onClick={() => void openAlerts()} />}
+      {canReadNotifications && <AdminIconButton className="ui-header-count" label={`${unreadCount} unread notifications`} icon={<><Bell aria-hidden="true" />{unreadCount > 0 && <span className="admin-header-badge" aria-hidden="true">{formatAlertCount(unreadCount)}</span>}</>} onClick={() => void openAlerts()} />}
       {canCreateOrders && <AdminButtonLink className="ui-header-new" kind="main" href="/admin/manual-orders" icon={<Plus aria-hidden="true" />}><span>New order</span></AdminButtonLink>}
     </div>
     </header>
