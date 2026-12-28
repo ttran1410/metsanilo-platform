@@ -617,30 +617,20 @@ describe("Availability command authorization", () => {
     });
     expect(dayPreview.status).toBe(200);
     expect((await dayPreview.json()).data.entries.map((entry: { date: string }) => entry.date)).toEqual(["9999-12-30", "9999-12-31"]);
+  });
 
-    const monthPreview = await sendPlan({
-      productId: "berries",
-      frequency: "MONTH",
-      startDate: "9999-12-01",
-      endDate: "9999-12-31",
-      capacityMl: 27000,
-      preview: true,
-    });
-    expect(monthPreview.status).toBe(200);
-    expect((await monthPreview.json()).data.entries.map((entry: { date: string }) => entry.date)).toEqual(["9999-12-01"]);
+  it("refuses a monthly plan, which no screen offers, and changes nothing (#817)", async () => {
+    await grant("availability.write");
+    const before = await snapshot();
+    const monthly = { frequency: "MONTH", startDate: "2099-01-31", endDate: "2099-04-30" };
+    await expectError(await sendPlan({ ...monthly, preview: true }), 422, "VALIDATION_ERROR");
+    const expectedRows = [{ date: "2099-01-31", availabilityId: null, version: null }];
+    await expectError(await sendPlan({ ...monthly, expectedRows }), 422, "VALIDATION_ERROR");
+    await expectError(await sendBatch([planInput({ ...monthly, expectedRows })]), 422, "VALIDATION_ERROR");
+    expect(await snapshot()).toEqual(before);
 
-    const batchApply = await sendBatch([{
-      productId: "berries",
-      frequency: "MONTH",
-      startDate: "9999-12-01",
-      endDate: "9999-12-31",
-      capacityMl: 27000,
-      expectedRows: [{ date: "9999-12-01", availabilityId: null, version: null }],
-    }]);
-    expect(batchApply.status).toBe(200);
-    const state = await snapshot();
-    expect(state.rows.find((row) => row.businessDate === "9999-12-01")).toMatchObject({ capacityMl: 27000 });
-    expect(state.audits).toHaveLength(1);
+    const weekly = await sendPlan({ frequency: "WEEK", startDate: "2099-01-31", endDate: "2099-02-20", preview: true });
+    expect((await weekly.json()).data.entries.map((entry: { date: string }) => entry.date)).toEqual(["2099-01-31", "2099-02-07", "2099-02-14"]);
   });
 
   it("bounds batch plans, reviewed rows, and generated date ranges before applying", async () => {
