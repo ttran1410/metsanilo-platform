@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { migrate } from "drizzle-orm/libsql/migrator";
 import { eq, sql } from "drizzle-orm";
+import { renderToStaticMarkup } from "react-dom/server";
 import { createDatabaseConnection, resetDatabaseForTests, type Database } from "@/db/client";
 import { auditEntries, availability, customers, fulfillmentLocations, harvestSeasons, mediaAssets, mediaAttachments, notifications, orderNotes, orderPayments, orders, outboxJobs, packages, products, reviews, seasons, shops, userPermissions } from "@/db/schema";
 import { createUser, hasUserPermission, listUserPermissions, requirePermission, setUserPermission } from "@/domain/access";
@@ -628,6 +629,76 @@ describe("public order transaction and API", () => {
       vi.useFakeTimers({ toFake: ["Date"] });
       vi.setSystemTime(new Date("2099-08-14T09:00:00Z"));
       await expect(edit({ ...order, version: 2 }, { quantity: 1 })).rejects.toMatchObject({ code: "DATE_CLOSED" });
+    });
+  });
+
+  describe("pickup details (#728, #804)", () => {
+    const now = "2026-01-01T00:00:00.000Z";
+    const market = { id: "market", shopId: "shop-main", type: "PICKUP" as const, nameFi: "Tori", nameEn: "Market", address: "Market street 5", instructionsFi: "Portti B", instructionsEn: "Gate B", active: true, isDefault: true, createdAt: now, updatedAt: now };
+    const atMarket = { fi: { name: "Tori", address: "Market street 5", instructions: "Portti B", time: "20:00" }, en: { name: "Market", address: "Market street 5", instructions: "Gate B", time: "20:00" } };
+    const atShop = { fi: { name: "Nouto", address: "Configured address", instructions: "Ohje", time: "20:00" }, en: { name: "Pickup", address: "Configured address", instructions: "Instruction", time: "20:00" } };
+    const find = async (publicReference: string) => (await database.query.orders.findFirst({ where: eq(orders.publicReference, publicReference) }))!;
+    const stored = (order: typeof orders.$inferSelect) => ({ name: order.pickupName, address: order.pickupAddress, instructions: order.pickupInstructions, time: order.pickupTime });
+    const deliveryTo = { fulfillmentMethod: "DELIVERY" as const, streetAddress: "Test street 1", postalCode: "00100", city: "Helsinki" };
+    const reservePage = async (locale: string) => {
+      const { default: ReservePage } = await import("@/app/[locale]/reserve/page");
+      return renderToStaticMarkup(await ReservePage({ params: Promise.resolve({ locale }), searchParams: Promise.resolve({}) }));
+    };
+
+    beforeEach(async () => {
+      await database.update(availability).set({ capacityMl: 50000 }).where(eq(availability.id, "availability-main"));
+    });
+
+    it.each(["fi", "en"] as const)("shows customers and staff the default location from Settings (%s)", async (locale) => {
+      const earlier = await submitOrder(database, { ...pickupInput(`earlier-${locale}`), locale });
+      expect(earlier.pickup).toEqual(atShop[locale]);
+      await database.insert(fulfillmentLocations).values([
+        { ...market, id: "not-default", address: "Not default", isDefault: false },
+        { ...market, id: "origin", type: "DELIVERY_ORIGIN", address: "Delivery origin" },
+        { ...market, id: "other-shop", shopId: "shop-other", address: "Other shop" },
+        market,
+      ]);
+
+      const html = await reservePage(locale);
+      for (const text of Object.values(atMarket[locale])) expect(html).toContain(text);
+      expect(html).not.toContain("Configured address");
+      const receipt = await submitOrder(database, { ...pickupInput(`moved-${locale}`), locale });
+      expect(receipt.pickup).toEqual(atMarket[locale]);
+      expect(JSON.parse((await find(receipt.publicReference)).pickupLocationSnapshotJson!)).toMatchObject({ id: "market", address: "Market street 5" });
+
+      // The earlier order keeps the place it was made with, also when its submission is repeated.
+      expect((await submitOrder(database, { ...pickupInput(`earlier-${locale}`), locale })).pickup).toEqual(atShop[locale]);
+    });
+
+    it("falls back to the shop's pickup details while the default location is inactive", async () => {
+      await database.insert(fulfillmentLocations).values({ ...market, active: false });
+      expect(await reservePage("en")).toContain("Configured address");
+      expect((await submitOrder(database, pickupInput("inactive-default"))).pickup).toEqual(atShop.fi);
+    });
+
+    it.each(["fi", "en"] as const)("follows the fulfillment method when staff change it (%s)", async (locale) => {
+      const request = { ...pickupInput(`switch-${locale}`), ...deliveryTo, locale };
+      let order = await find((await submitOrder(database, request)).publicReference);
+      const edit = async (values: Partial<Parameters<typeof updateManagerOrder>[1]>) => {
+        await updateManagerOrder(database, { actor: "test-actor", orderId: order.id, expectedVersion: order.version, ...values });
+        order = await find(order.publicReference);
+      };
+      await database.insert(fulfillmentLocations).values(market);
+
+      await edit({ fulfillmentMethod: "PICKUP" });
+      expect(stored(order)).toEqual(atMarket[locale]);
+
+      // Only a changed method takes today's details.
+      await database.update(shops).set({ pickupTime: "18:00" }).where(eq(shops.id, "shop-main"));
+      await database.update(fulfillmentLocations).set({ address: "Moved again" }).where(eq(fulfillmentLocations.id, "market"));
+      await edit({ fulfillmentMethod: "PICKUP", mobile: "+358409998877" });
+      expect(stored(order)).toEqual(atMarket[locale]);
+
+      await edit({ fulfillmentMethod: "DELIVERY" });
+      expect(stored(order)).toEqual({ name: null, address: null, instructions: null, time: null });
+
+      await edit({ fulfillmentMethod: "PICKUP" });
+      expect(stored(order)).toEqual({ ...atMarket[locale], address: "Moved again", time: "18:00" });
     });
   });
 

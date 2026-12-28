@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { and, asc, desc, eq, gte, inArray, isNull, lte, sql, type SQL } from "drizzle-orm";
 import type { Database } from "@/db/client";
-import { auditEntries, availability, customers, fulfillmentLocations, harvestSeasons, orderNotes, orderCustomerIdentityReviews, orderPayments, orders, packages, products, shops } from "@/db/schema";
+import { auditEntries, availability, customers, harvestSeasons, orderNotes, orderCustomerIdentityReviews, orderPayments, orders, packages, products, shops } from "@/db/schema";
 import { env } from "@/lib/env";
 import { getLegalOrderTransitions, isCapacityReleasingStatus, isClosedOrderStatus, isDeliveryFeeCorrectionOpen, isMissingFeeOpen, releasesCapacity } from "./order-transitions";
 import { todayInTimezone } from "@/lib/format";
@@ -11,6 +11,7 @@ import { normalizeEmail, normalizeMobile, orderInputSchema, type OrderInput } fr
 import { assertPaymentMethodEnabled, type PaymentMethod } from "./payment-methods";
 import { assertPaymentRetryKey, findRecordedPayment, withBusyRetry } from "./payment-retry";
 import { CUTOVER_CLOSE_REASON, requireSaleAssignment, requireUnpausedForMoreLitres, resolveSeasonForAvailability } from "./availability-resolver";
+import { findDefaultLocation, pickupDetails } from "./pickup-details";
 import { orderScopeFilter } from "./season-reporting";
 import { summarizeOrderPayments, withPaymentStatus } from "./order-payment-summary";
 
@@ -375,11 +376,15 @@ export async function updateManagerOrder(database: Database, input: ManagerOrder
       const reserved = await tx.update(availability).set({ reservedMl: sql`${availability.reservedMl} + ${sold.volumeMl}`, version: sql`${availability.version} + 1`, updatedAt: now }).where(and(eq(availability.id, target.id), gte(sql`${availability.capacityMl} - ${availability.reservedMl}`, sold.volumeMl))).run();
       if (reserved.rowsAffected !== 1) throw new DomainError("CAPACITY_CHANGED", "Capacity changed while saving", 409);
     }
-    let location = { pickupLocationSnapshotJson: current.pickupLocationSnapshotJson, deliveryOriginSnapshotJson: current.deliveryOriginSnapshotJson };
+    let location: Partial<Pick<typeof current, "pickupName" | "pickupAddress" | "pickupInstructions" | "pickupTime" | "pickupLocationSnapshotJson" | "deliveryOriginSnapshotJson">> = {};
     if (fulfillmentMethod !== current.fulfillmentMethod) {
-      const configuredLocation = await tx.query.fulfillmentLocations.findFirst({ where: and(eq(fulfillmentLocations.shopId, SHOP_ID), eq(fulfillmentLocations.type, fulfillmentMethod === "PICKUP" ? "PICKUP" : "DELIVERY_ORIGIN"), eq(fulfillmentLocations.active, true), eq(fulfillmentLocations.isDefault, true)) });
+      const configuredLocation = await findDefaultLocation(tx, SHOP_ID, fulfillmentMethod === "PICKUP" ? "PICKUP" : "DELIVERY_ORIGIN");
       const locationSnapshot = configuredLocation ? JSON.stringify({ id: configuredLocation.id, type: configuredLocation.type, nameFi: configuredLocation.nameFi, nameEn: configuredLocation.nameEn, address: configuredLocation.address, instructionsFi: configuredLocation.instructionsFi, instructionsEn: configuredLocation.instructionsEn }) : null;
-      location = { pickupLocationSnapshotJson: fulfillmentMethod === "PICKUP" ? locationSnapshot : null, deliveryOriginSnapshotJson: fulfillmentMethod === "DELIVERY" ? locationSnapshot : null };
+      const pickupPlace = fulfillmentMethod === "PICKUP" ? pickupDetails(row.shop, configuredLocation, current.locale) : null;
+      location = {
+        pickupName: pickupPlace?.name ?? null, pickupAddress: pickupPlace?.address ?? null, pickupInstructions: pickupPlace?.instructions ?? null, pickupTime: pickupPlace?.time ?? null,
+        pickupLocationSnapshotJson: pickupPlace ? locationSnapshot : null, deliveryOriginSnapshotJson: pickupPlace ? null : locationSnapshot,
+      };
     }
     let mobile = current.mobile;
     if (input.mobile !== undefined) {
