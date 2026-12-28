@@ -10,6 +10,7 @@ vi.mock("next/navigation", () => ({
 }));
 
 import { CustomersWorkspace, type CustomerProfileLinks } from "@/app/admin/customers/customers-workspace";
+import { shownText } from "./shown-text";
 
 const customer = { id: "c1", name: "Aino Asiakas", mobile: "0401234567", email: "aino@example.com", notes: null, createdAt: "2026-08-01T08:00:00.000Z", version: 1, marketingConsentStatus: "UNKNOWN" };
 const order = { id: "o1", publicReference: "MN-1", productNameFi: "Mustikka", packageLabelFi: "1 l", status: "PICKED_UP", fulfillmentDate: "2026-08-02", fulfillmentMethod: "PICKUP", volumeMl: 1000, finalTotalCents: 2500, createdAt: "2026-08-01T08:00:00.000Z" };
@@ -118,7 +119,7 @@ describe("anonymization on the profile (#818, #819)", () => {
   });
 
   describe("after it is done (#908)", () => {
-    const button = (label: string) => [...container.querySelectorAll("button")].find((item) => item.textContent === label)!;
+    const button = (label: string) => [...container.querySelectorAll("button")].find((item) => shownText(item) === label)!;
     const anonymize = async (respond: () => Response) => {
       let saved: object = customer;
       vi.mocked(globalThis.fetch).mockImplementation(async (_input, init) => {

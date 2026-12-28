@@ -3,16 +3,11 @@ import { act, createElement, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { AdminButton, AdminField, AdminHelp, AdminIconButton } from "@/app/admin/ui/admin-controls";
+import { shownText } from "./shown-text";
 
 let container: HTMLDivElement;
 let root: Root;
 const render = (node: ReactNode) => act(async () => root.render(node));
-/** The text that people see and screen readers read. */
-const shownText = (element: Element) => {
-  const copy = element.cloneNode(true) as Element;
-  copy.querySelectorAll("[aria-hidden=true]").forEach((hidden) => hidden.remove());
-  return copy.textContent;
-};
 
 beforeEach(() => {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
