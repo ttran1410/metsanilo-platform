@@ -10,6 +10,7 @@ vi.mock("next/navigation", () => ({
 }));
 
 import { ReviewsWorkspace } from "@/app/admin/reviews/reviews-workspace";
+import * as referenceData from "@/app/admin/shared/reference-data-cache";
 
 const review = (id: string, name: string, more = {}) => ({ id, displayName: name, contact: null, rating: 4, originalText: `Text of ${name}`, displayText: null, source: "PUBLIC_FORM", status: "PENDING", publicationAcknowledgement: true, acknowledgementSource: null, acknowledgedAt: null, verifiedBuyer: false, verificationType: "UNVERIFIED", featured: false, featuredUntil: null, moderationReason: null, rejectionReason: null, sellerReplyText: null, sellerRepliedAt: null, orderId: null, createdAt: "2026-08-20T10:00:00.000Z", ...more });
 const summary = { pending: 60, approved: 7, featured: 2, rejected: 1, all: 68 };
@@ -179,6 +180,15 @@ describe("admin list, shown with Reviews (#943)", () => {
     await show();
     expect(button("Publish").disabled).toBe(true);
     expect(preview()?.textContent).toContain("Cannot be published yet.");
+  });
+
+  it.each([["SMS", "Text message"], ["MARKET_STALL", "Market stall in Pori"], ["OLD_FAIR", "Old fair"], [null, "Added by staff"]])("names the source %s in words (#986)", async (acknowledgementSource, name) => {
+    window.history.replaceState(null, "", "/admin/reviews?open=r1");
+    const sources = [{ key: "SMS", labelEn: "Text message" }, { key: "MARKET_STALL", labelEn: "Market stall in Pori" }];
+    vi.spyOn(referenceData, "getAdminOrderSources").mockResolvedValue(sources as never);
+    server = () => answer({ items: [review("r1", "Aino", { source: "WHATSAPP", acknowledgementSource })], total: 1, summary });
+    await show();
+    expect([...preview()!.querySelectorAll("dl > div")].map((fact) => fact.textContent)).toContain(`Came through${name}`);
   });
 
   it("shows everything but changes nothing in a view-only role", async () => {

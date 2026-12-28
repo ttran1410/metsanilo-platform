@@ -157,7 +157,7 @@ export function ReviewsWorkspace({ canCreate, canReadVisibility = false, canOpen
         </>}
         openId={address.open}
         preview={address.open && (review
-          ? <ReviewPreview key={review.id} review={review} permissions={permissions} busy={busy} error={error} onUpdate={update} onDialog={(next) => { setError(""); setDialog(next); }} onClose={() => open("")} />
+          ? <ReviewPreview key={review.id} review={review} sources={sources} permissions={permissions} busy={busy} error={error} onUpdate={update} onDialog={(next) => { setError(""); setDialog(next); }} onClose={() => open("")} />
           : detail.failure && <AdminListPreview id={address.open} title="Review" onClose={() => open("")}>
             <AdminListState icon={<FileQuestion aria-hidden="true" />} title={missing ? "This review does not exist" : "The review did not load"} text={missing || !detail.failure ? "It may have been deleted." : formatAdminQueryError(detail.failure, "The review did not load")}>{missing ? <AdminButton onClick={() => open("")}>Back to reviews</AdminButton> : <AdminButton kind="main" onClick={detail.retry}>Try again</AdminButton>}</AdminListState>
           </AdminListPreview>)}

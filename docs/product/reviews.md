@@ -60,6 +60,7 @@ Permissions are checked per operation before any write.
 - Search and one rating narrow the view. A link with `open=<id>` shows that review even when it is not on the page.
 - **Publish** stays off, with the reason beside it, until the reviewer's agreement to publish is recorded.
 - Publishing or rejecting closes the preview, because the review leaves most views.
+- **Came through** names the source with the shop's own label. A deleted source shows its code in plain words, and so does a source the shop added when the person has neither `orders.read` nor `settings.sources.read`, such as a content creator.
 - Someone with only `reviews.read` sees everything and a note that names the permission to ask for. A note also says when reviews are hidden in the shop, for people with `reviews.visibility`.
 
 ## Rules
