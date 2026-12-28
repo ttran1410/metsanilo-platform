@@ -251,6 +251,40 @@ describe("missing fee on a delivered order (#717)", () => {
   });
 });
 
+describe("method and fee controls after dispatch or payment (#767, #794)", () => {
+  const priced = { ...order, deliveryFeeCents: 500, finalTotalCents: 2500 };
+  const edit = async (key: string, props: Record<string, unknown>) => {
+    await act(async () => root.render(createElement(OrderEditForm, { key, products: products as never, shopToday: "2026-12-23", ...props } as never)));
+    return [...container.querySelectorAll("button")].find((button) => button.textContent?.includes("Pickup"))!;
+  };
+
+  it("offers Pickup on the edit form only when the server would accept it, and says why not", async () => {
+    expect((await edit("unpaid", { initial: priced })).disabled).toBe(false);
+    expect((await edit("free", { initial: { ...priced, deliveryFeeCents: 0 }, hasRecordedPayment: true })).disabled).toBe(false);
+    expect((await edit("override", { initial: priced, hasRecordedPayment: true, canOverrideDeliveryFee: true })).disabled).toBe(false);
+    expect((await edit("paid", { initial: priced, hasRecordedPayment: true })).disabled).toBe(true);
+    expect(container.textContent).toMatch(/would remove the agreed delivery fee/);
+    expect((await edit("dispatched", { initial: { ...priced, status: "OUT_FOR_DELIVERY" }, canOverrideDeliveryFee: true })).disabled).toBe(true);
+    expect(container.textContent).toMatch(/out for delivery can't become a pickup/);
+  });
+
+  it("requires a fee once the order is dispatched, and blocks Mark Delivered without a total", async () => {
+    const capabilities = { canUpdate: true, canTransition: true, canRecordPayment: false, canRecordRefund: false, canOverrideRefundWindow: false, canDelete: false, canOverrideDeliveryFee: true, canChangeItemPrice: true };
+    for (const [status, required] of [["READY", false], ["OUT_FOR_DELIVERY", true]] as const) {
+      await act(async () => root.render(createElement(OrderDetailView, { key: status, initial: { order: { ...priced, status }, notes: [], payments: [], audit: [] } as unknown as Detail, capabilities })));
+      await act(async () => [...container.querySelectorAll("button")].find((button) => button.textContent?.includes("Adjust Pricing / Fee"))!.click());
+      expect(container.querySelector<HTMLInputElement>('input[name="feeEuros"]')!.required, status).toBe(required);
+    }
+    for (const finalTotalCents of [null, 2500]) {
+      await act(async () => root.render(createElement(OrderDetailView, { key: String(finalTotalCents), initial: { order: { ...order, status: "OUT_FOR_DELIVERY", finalTotalCents }, notes: [], payments: [], audit: [] } as unknown as Detail, capabilities })));
+      const deliver = [...container.querySelectorAll("button")].filter((button) => button.textContent?.includes("Mark Delivered"));
+      expect(deliver).toHaveLength(2);
+      for (const button of deliver) expect(button.disabled).toBe(finalTotalCents === null);
+      expect(container.textContent?.includes("Resolve the order total before handover")).toBe(finalTotalCents === null);
+    }
+  });
+});
+
 describe("Record Refund on order detail (#523)", () => {
   it("posts the amount in cents, the method and the reason to the refund endpoint", async () => {
     const delivered = { ...order, status: "DELIVERED", deliveryFeeCents: 500, finalTotalCents: 2500 };

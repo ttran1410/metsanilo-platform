@@ -7,7 +7,7 @@ import { normalizeEmail, normalizeMobile } from "@/domain/order-input";
 import { isClosedOrderStatus } from "@/domain/order-transitions";
 import { CustomerAddressFields } from "@/app/customer-address-fields";
 import { FALLBACK_ORDER_SOURCES, getAdminOrderSources } from "../../../shared/reference-data-cache";
-import { canChangeDeliveryFee, DELIVERY_FEE_LOCKED_REASON, ITEM_PRICE_LOCKED_REASON } from "../../detail/order-detail-capabilities";
+import { canChangeDeliveryFee, DELIVERY_FEE_LOCKED_REASON, ITEM_PRICE_LOCKED_REASON, mustKeepDeliveryFee, pickupLockedReason } from "../../detail/order-detail-capabilities";
 import { readAdminResponse } from "@/app/admin/shared/admin-response";
 import { AdminNotice } from "@/app/admin/presentation";
 
@@ -321,6 +321,7 @@ export function OrderEditForm({
 
   const isClosedOrder = isClosedOrderStatus(initial.status);
   const feeEditable = canChangeDeliveryFee(initial, hasRecordedPayment, canOverrideDeliveryFee);
+  const pickupLocked = isClosedOrder ? null : pickupLockedReason(initial, hasRecordedPayment, canOverrideDeliveryFee);
 
   return (
     <form className="space-y-5 pb-28 md:pb-10" onSubmit={save}>
@@ -493,7 +494,8 @@ export function OrderEditForm({
               <button
                 type="button"
                 className={`toggle-btn${form.fulfillmentMethod === "PICKUP" ? " selected" : ""}`}
-                disabled={isClosedOrder}
+                disabled={isClosedOrder || pickupLocked !== null}
+                aria-describedby={pickupLocked ? "pickup-locked" : undefined}
                 onClick={() => update("fulfillmentMethod", "PICKUP")}
               >
                 🏪 Pickup
@@ -507,6 +509,7 @@ export function OrderEditForm({
                 🚚 Delivery
               </button>
             </div>
+            {pickupLocked && <small id="pickup-locked" className="muted">{pickupLocked}</small>}
           </div>
 
           <div>
@@ -553,6 +556,7 @@ export function OrderEditForm({
                 value={form.deliveryFee}
                 disabled={isClosedOrder}
                 readOnly={!feeEditable}
+                required={mustKeepDeliveryFee(initial)}
                 aria-describedby={feeEditable ? undefined : "delivery-fee-locked"}
                 onChange={(e) => update("deliveryFee", e.target.value)}
                 placeholder="To be agreed"

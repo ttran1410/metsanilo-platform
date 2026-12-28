@@ -8,7 +8,7 @@ import { permissionLabel } from "@/lib/permissions";
 import { getFulfillmentActions, getLifecycleSteps, isCapacityReleasingStatus, isClosedOrderStatus, isMissingFeeOpen } from "@/domain/order-transitions";
 import { IconCopy } from "../../ui/admin-row-action-menu";
 import type { OrderDetailCapabilities } from "../detail/order-detail-capabilities";
-import { canChangeDeliveryFee, canOpenOrderDetailModal, DELIVERY_FEE_LOCKED_REASON, ITEM_PRICE_LOCKED_REASON, NOTHING_OWED_LABEL, orderEditLabel, orderRefundWindow, type OrderDetailModalKind } from "../detail/order-detail-capabilities";
+import { canChangeDeliveryFee, canOpenOrderDetailModal, DELIVERY_FEE_LOCKED_REASON, ITEM_PRICE_LOCKED_REASON, mustKeepDeliveryFee, NOTHING_OWED_LABEL, orderEditLabel, orderRefundWindow, type OrderDetailModalKind } from "../detail/order-detail-capabilities";
 import { REFUND_WINDOW_TIMEZONE } from "@/domain/refund-window";
 import { formatDayMonthTimeInTimezone } from "@/lib/format";
 import { useOrderDeleteActionController } from "../actions/use-order-delete-action-controller";
@@ -292,6 +292,7 @@ export function OrderDetailView({ initial, initialNotice = "", capabilities, can
   }
 
   const primaryAction = getPrimaryNextAction();
+  const primaryBlockedReason = getFulfillmentActions(detail.order).find((action) => action.status === primaryAction?.target)?.blockedReason;
   // The cancel dialog offers the closing outcomes the status allows, e.g. no staff cancel once out for delivery (#522).
   const cancelOutcomes = getFulfillmentActions(detail.order).filter((action) => action.requiresReason);
   const defaultCancelOutcome = cancelOutcomes.find((action) => action.status === "CANCELLED") ?? cancelOutcomes[0];
@@ -381,7 +382,7 @@ export function OrderDetailView({ initial, initialNotice = "", capabilities, can
             )}
 
             {canTransition && primaryAction && (
-              <button className="btn text-xs py-1.5 px-3 font-bold" type="button" onClick={() => void transition(primaryAction.target)}>
+              <button className="btn text-xs py-1.5 px-3 font-bold" type="button" disabled={Boolean(primaryBlockedReason)} onClick={() => void transition(primaryAction.target)}>
                 {primaryAction.label}
               </button>
             )}
@@ -393,6 +394,8 @@ export function OrderDetailView({ initial, initialNotice = "", capabilities, can
             )}
           </div>
         </div>
+
+        {canTransition && primaryAction && primaryBlockedReason && <p className="order-action-blocked" role="note">{primaryAction.label} unavailable: {primaryBlockedReason}</p>}
 
         {/* Compact Horizontal Stepper */}
         <div className="compact-stepper flex items-center gap-1.5 pt-1 overflow-x-auto text-xs">
@@ -943,7 +946,7 @@ export function OrderDetailView({ initial, initialNotice = "", capabilities, can
                   <label className="field">
                     <span>Delivery fee (€)</span>
                     {canChangeDeliveryFee(detail.order, (paymentSummary?.paidCents ?? 0) > 0, capabilities.canOverrideDeliveryFee) ? (
-                      <input name="feeEuros" type="number" min="0" step="0.01" defaultValue={detail.order.deliveryFeeCents === null ? "" : (detail.order.deliveryFeeCents / 100).toFixed(2)} placeholder="To be agreed" />
+                      <input name="feeEuros" type="number" min="0" step="0.01" required={mustKeepDeliveryFee(detail.order)} defaultValue={detail.order.deliveryFeeCents === null ? "" : (detail.order.deliveryFeeCents / 100).toFixed(2)} placeholder="To be agreed" />
                     ) : (
                       <>
                         {/* Read-only (not disabled) so the unchanged fee is still submitted with the form. */}
@@ -1080,7 +1083,7 @@ export function OrderDetailView({ initial, initialNotice = "", capabilities, can
               <p className="text-[11px] text-muted uppercase font-bold tracking-wider font-mono">Order {detail.order.publicReference}</p>
               <p className="text-sm font-bold text-ink">Status: {detail.order.status}</p>
             </div>
-            <button className="btn text-sm py-2 px-5 min-h-[44px] font-bold" type="button" onClick={() => void transition(primaryAction.target)}>
+            <button className="btn text-sm py-2 px-5 min-h-[44px] font-bold" type="button" disabled={Boolean(primaryBlockedReason)} onClick={() => void transition(primaryAction.target)}>
               {primaryAction.label}
             </button>
           </div>

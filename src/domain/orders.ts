@@ -224,7 +224,9 @@ export function orderTotalCents(itemSubtotalCents: number, deliveryFeeCents: num
  * Delivery-fee permission rule (#455, #603). Setting a pending fee needs only the caller's `orders.update`.
  * Changing or clearing a set fee also needs only `orders.update` until dispatch or the first recorded
  * payment, whichever comes first; after that it needs `delivery.override`. A pickup order's 0 is not a
- * delivery fee, so switching to delivery sets a new fee. Leaving the fee unchanged needs nothing extra.
+ * delivery fee, so switching to delivery sets a new fee, and switching to pickup removes the agreed one,
+ * which is a change like any other (#767). Leaving the fee unchanged needs nothing extra. After dispatch a
+ * set fee can be changed but not cleared, whatever the permission, because delivery needs a total (#794).
  */
 export async function assertDeliveryFeeChangeAllowed(
   database: { query: Database["query"] },
@@ -232,12 +234,15 @@ export async function assertDeliveryFeeChangeAllowed(
   next: { fulfillmentMethod: string; deliveryFeeCents: number | null },
   canOverrideDeliveryFee: boolean,
 ) {
-  if (next.fulfillmentMethod !== "DELIVERY") return;
   const previous = current.fulfillmentMethod === "DELIVERY" ? current.deliveryFeeCents : null;
-  if (previous === null || previous === next.deliveryFeeCents || canOverrideDeliveryFee) return;
+  if (previous === null || previous === next.deliveryFeeCents) return;
+  if (next.deliveryFeeCents === null && current.status === "OUT_FOR_DELIVERY") throw new DomainError("INVALID_ORDER", "This order is out for delivery, so its delivery fee can't be cleared. Enter the agreed fee, or 0 for free delivery.", 409);
+  if (canOverrideDeliveryFee) return;
   const payment = await database.query.orderPayments.findFirst({ where: and(eq(orderPayments.shopId, current.shopId), eq(orderPayments.orderId, current.id), eq(orderPayments.kind, "PAYMENT")) });
   if (isDeliveryFeeCorrectionOpen(current, Boolean(payment))) return;
-  throw new DomainError("FORBIDDEN", "Permission required: delivery.override", 403);
+  throw new DomainError("FORBIDDEN", next.fulfillmentMethod === "PICKUP"
+    ? "This order has a recorded payment, and changing it to pickup would remove its agreed delivery fee. Permission required: delivery.override"
+    : "Permission required: delivery.override", 403);
 }
 
 export function assertOrderNotLocked(order: { status: string }, changed: boolean) {
@@ -309,6 +314,7 @@ export async function updateManagerOrder(database: Database, input: ManagerOrder
     const orderSource = input.orderSource ?? current.orderSource;
     const facebookProfile = input.facebookProfile === undefined ? current.facebookProfile : (input.facebookProfile?.trim() || null);
 
+    if (current.status === "OUT_FOR_DELIVERY" && current.fulfillmentMethod === "DELIVERY" && fulfillmentMethod === "PICKUP") throw new DomainError("INVALID_ORDER", "This order is out for delivery, so it can't become a pickup. Finish or cancel the delivery instead.", 409);
     if (!Number.isInteger(quantity) || quantity < 1 || quantity > 100) throw new DomainError("VALIDATION_ERROR", "Quantity must be between 1 and 100", 422);
     if (!/^\d{4}-\d{2}-\d{2}$/.test(fulfillmentDate)) throw new DomainError("VALIDATION_ERROR", "Fulfillment date is invalid", 422);
     const catalog = await tx.select({ product: products, package: packages, shop: shops }).from(products)
@@ -563,8 +569,6 @@ export async function transitionOrder(
     if (input.status === "PICKED_UP" && current.fulfillmentMethod !== "PICKUP") throw new DomainError("INVALID_TRANSITION", "Only pickup orders can be picked up", 409);
     if (input.status === "OUT_FOR_DELIVERY" && current.fulfillmentMethod !== "DELIVERY") throw new DomainError("INVALID_TRANSITION", "Only delivery orders can be dispatched", 409);
     if (input.status === "DELIVERED" && current.fulfillmentMethod !== "DELIVERY") throw new DomainError("INVALID_TRANSITION", "Only delivery orders can be delivered", 409);
-    if (input.status === "PICKED_UP" && current.finalTotalCents === null) throw new DomainError("DELIVERY_FEE_PENDING", "Resolve the order total before handover", 409);
-    if (input.status === "OUT_FOR_DELIVERY" && current.finalTotalCents === null) throw new DomainError("DELIVERY_FEE_PENDING", "Resolve the delivery fee before dispatch", 409);
 
     const now = nowIso();
     const releaseCapacity = releasesCapacity(current.status, input.status);
