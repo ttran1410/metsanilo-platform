@@ -29,7 +29,7 @@ Each row is one action in one module and its effect in another. Do the action, t
 | Availability | INT-09, 10 | | INT-11 | | | |
 | Order intake | INT-12 | INT-12 | | INT-15, 16 | | INT-14 |
 | Orders | INT-13 | INT-13, 17 | | INT-20 | INT-21 | INT-18, 19 |
-| Customers | | | INT-16, 22 | | INT-22 | |
+| Customers | INT-30 | | INT-16, 22 | | INT-22, 30 | |
 | Reviews | INT-23 | | | | | |
 | Settings | INT-25, 26 | | INT-27, 28 | | | |
 | Users | | | INT-29 | | | |
@@ -74,6 +74,7 @@ Repeat INT-12 with two orders at the same moment for the last 5 L: one is accept
 | INT-22 | Merge two customers | Orders and reviews of the second | Belong to the first |
 | INT-23 | Approve a review | Public reviews page | Shown; average and count change |
 | INT-24 | Link an old order to a season | Season report; season page | Counted there; reserved litres do not change |
+| INT-30 | Anonymize a customer with an approved named review | Public reviews page; review in admin; order | Shown as anonymous with the same rating and text; no name or contact; the order keeps its snapshot |
 
 ## Settings and users
 

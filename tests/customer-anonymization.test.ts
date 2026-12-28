@@ -1,0 +1,256 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
+import { migrate } from "drizzle-orm/libsql/migrator";
+import { eq, sql } from "drizzle-orm";
+import { GET, POST } from "@/app/api/admin/customers/[id]/route";
+import { createDatabaseConnection, resetDatabaseForTests, type Database } from "@/db/client";
+import { auditEntries, customers, orders, packages, products, reviews, shops } from "@/db/schema";
+import { anonymizeCustomer, clearCustomerRetentionHold, confirmCustomerContact, findRetentionEligibleCustomers, renewCustomerContact, setCustomerRetentionHold } from "@/domain/customers";
+import { CLOSED_ORDER_STATUSES, ORDER_STATUSES, isClosedOrderStatus } from "@/domain/order-transitions";
+import { listPublishedReviews, updateReviewPublicationIdentity } from "@/domain/reviews";
+import { resetEnvForTests } from "@/lib/env";
+import { provisionAuthenticatedTestUser } from "./auth-fixture";
+
+const directory = mkdtempSync(join(tmpdir(), "metsanilo-customer-anonymization-test-"));
+const actor = "admin@example.test";
+const createdAt = "2026-01-01T00:00:00.000Z";
+const farFuture = "2099-01-01T00:00:00.000Z";
+let database: Database;
+let closeDatabase: () => void;
+let cookie: string;
+let testNumber = 0;
+
+beforeEach(async () => {
+  const databaseUrl = `file:${join(directory, `test-${++testNumber}.db`)}`;
+  process.env.TURSO_DATABASE_URL = databaseUrl;
+  process.env.SHOP_ID = "shop-main";
+  resetEnvForTests();
+  resetDatabaseForTests();
+  const connection = createDatabaseConnection(databaseUrl);
+  database = connection.database;
+  closeDatabase = connection.close;
+  await migrate(database, { migrationsFolder: join(process.cwd(), "drizzle") });
+  const shop = { timezone: "Europe/Helsinki", active: true, pickupNameFi: "Test", pickupNameEn: "Test", pickupAddress: "Test", pickupInstructionsFi: "Test", pickupInstructionsEn: "Test", pickupTime: "20:00" };
+  await database.insert(shops).values([
+    { ...shop, id: "shop-main", slug: "main", nameFi: "Test", nameEn: "Test" },
+    { ...shop, id: "shop-other", slug: "other", nameFi: "Other", nameEn: "Other" },
+  ]);
+  await database.insert(products).values({ id: "product-main", shopId: "shop-main", code: "BERRIES", slug: "berries", nameFi: "Test", nameEn: "Test", availableFrom: "2099-01-01", availableThrough: "2099-12-31", active: true });
+  await database.insert(packages).values({ id: "package-main", shopId: "shop-main", productId: "product-main", labelFi: "Test", labelEn: "Test", volumeMl: 5000, priceCents: 1000, active: true, sortOrder: 1 });
+  const session = await provisionAuthenticatedTestUser(database, { id: "admin", shopId: "shop-main", role: "ADMIN", email: actor, password: "Disposable-test-password-349!" });
+  cookie = session.headers.get("cookie")!;
+  await insertCustomer("c1");
+});
+
+afterEach(() => {
+  closeDatabase();
+  resetDatabaseForTests();
+});
+afterAll(() => rmSync(directory, { recursive: true, force: true }));
+
+async function insertCustomer(id: string, values: Partial<typeof customers.$inferInsert> = {}) {
+  await database.insert(customers).values({ id, shopId: "shop-main", name: `Name of ${id}`, email: `${id}@example.test`, createdAt, updatedAt: createdAt, ...values });
+}
+
+async function insertOrder(id: string, customerId: string | null, status: (typeof ORDER_STATUSES)[number], fulfillmentDate = "2026-08-20") {
+  await database.insert(orders).values({
+    id, shopId: "shop-main", publicReference: `REF-${id}`, idempotencyKey: `key-${id}`, productId: "product-main", packageId: "package-main", customerId, status,
+    productNameFi: "Test", productNameEn: "Test", packageLabelFi: "Test", packageLabelEn: "Test", quantity: 1, volumeMl: 5000, itemSubtotalCents: 1000,
+    fulfillmentDate, fulfillmentMethod: "PICKUP", customerName: "Snapshot name", mobile: "+358401234567", locale: "fi", createdAt, updatedAt: createdAt,
+  });
+}
+
+async function insertReview(id: string, values: Partial<typeof reviews.$inferInsert> = {}) {
+  await database.insert(reviews).values({
+    id, shopId: "shop-main", customerId: "c1", displayName: "Private Person", reviewerName: "Private Person", contact: "+358401234567",
+    publicNameConsentAt: createdAt, publicNameConsentSource: "PHONE", publicNameConsentNote: "Private Person agreed", publicNameConsentBy: actor,
+    rating: 4, originalText: "Good berries, thank you", displayText: "Good berries", status: "APPROVED", publicationAcknowledgement: true, sellerReplyText: "Thanks!", productId: "product-main",
+    createdAt, updatedAt: createdAt, ...values,
+  });
+}
+
+const post = (id = "c1", requestCookie = cookie) => POST(new Request(`http://localhost/api/admin/customers/${id}`, { method: "POST", headers: { cookie: requestCookie } }), { params: Promise.resolve({ id }) });
+const customer = async (id = "c1") => (await database.query.customers.findFirst({ where: eq(customers.id, id) }))!;
+const review = async (id: string) => (await database.query.reviews.findFirst({ where: eq(reviews.id, id) }))!;
+const state = async () => ({ customers: await database.select().from(customers), reviews: await database.select().from(reviews), orders: await database.select().from(orders), audit: await database.select().from(auditEntries) });
+
+describe("anonymization waits for holds and open orders (#819)", () => {
+  it("refuses an active hold and changes nothing, then works after the hold is released", async () => {
+    await insertReview("r1");
+    await setCustomerRetentionHold(database, "c1", actor, farFuture, "Dispute");
+    const before = await state();
+
+    const refused = await post();
+
+    expect(refused.status).toBe(409);
+    expect(await refused.json()).toMatchObject({ code: "CUSTOMER_RETENTION_HOLD_ACTIVE", correlationId: expect.any(String) });
+    expect(await state()).toEqual(before);
+
+    await clearCustomerRetentionHold(database, "c1", actor);
+    expect((await post()).status).toBe(200);
+    expect((await customer()).name).toBe("Anonymized customer");
+  });
+
+  it("treats a hold as over from the moment it ends, as the retention script does", async () => {
+    await setCustomerRetentionHold(database, "c1", actor, "2026-06-01T12:00:00.000Z", "Dispute");
+
+    await expect(anonymizeCustomer(database, "c1", actor, new Date("2026-06-01T11:59:59.999Z"))).rejects.toMatchObject({ code: "CUSTOMER_RETENTION_HOLD_ACTIVE", status: 409 });
+    expect(await anonymizeCustomer(database, "c1", actor, new Date("2026-06-01T12:00:00.000Z"))).toEqual({ anonymized: true });
+  });
+
+  it.each(ORDER_STATUSES)("allows it only when a %s order is closed", async (status) => {
+    // A closed order next to it must not hide the open one.
+    await insertOrder("closed", "c1", "PICKED_UP");
+    await insertOrder("checked", "c1", status);
+    const before = await state();
+
+    const response = await post();
+
+    if (isClosedOrderStatus(status)) {
+      expect(response.status).toBe(200);
+    } else {
+      expect(response.status).toBe(409);
+      expect(await response.json()).toMatchObject({ code: "CUSTOMER_HAS_OPEN_ORDERS" });
+      expect(await state()).toEqual(before);
+      await database.update(orders).set({ status: "CANCELLED" }).where(eq(orders.id, "checked"));
+      expect((await post()).status).toBe(200);
+    }
+  });
+
+  it("names the hold first when both apply, and ignores other customers' orders", async () => {
+    await insertCustomer("c2");
+    await insertOrder("open", "c1", "NEW");
+    await setCustomerRetentionHold(database, "c1", actor, farFuture, "Dispute");
+
+    expect(await (await post()).json()).toMatchObject({ code: "CUSTOMER_RETENTION_HOLD_ACTIVE" });
+    expect((await post("c2")).status).toBe(200);
+  });
+
+  it("does not wait for 24 months or for an active contact confirmation", async () => {
+    await insertOrder("recent", "c1", "PICKED_UP");
+    await confirmCustomerContact(database, "c1", actor, "SMS");
+
+    expect((await post()).status).toBe(200);
+  });
+
+  it("stays a no-op for an anonymized customer, even one with a hold or an open order", async () => {
+    expect((await post()).status).toBe(200);
+    await setCustomerRetentionHold(database, "c1", actor, farFuture, "Dispute");
+    await insertOrder("open", "c1", "NEW");
+    const before = await state();
+
+    expect(await (await post()).json()).toMatchObject({ data: { anonymized: false } });
+    expect(await state()).toEqual(before);
+  });
+
+  it("refuses staff without the permission and another shop's customer", async () => {
+    await insertCustomer("foreign", { shopId: "shop-other" });
+    const staff = await provisionAuthenticatedTestUser(database, { id: "staff", shopId: "shop-main", role: "STAFF", email: "staff@example.test", password: "Disposable-test-password-349!" });
+    const before = await state();
+
+    expect((await post("c1", staff.headers.get("cookie")!)).status).toBe(403);
+    expect((await post("foreign")).status).toBe(404);
+    expect(await state()).toEqual(before);
+  });
+});
+
+describe("anonymization clears linked reviews (#818)", () => {
+  const cleared = { displayName: "Anonymous customer", reviewerName: null, isAnonymous: true, contact: null, publicNameConsentNote: null };
+
+  it("clears the name and contact in every status and keeps the rest of the review", async () => {
+    const statuses = ["PENDING", "PENDING_CONFIRMATION", "APPROVED", "REJECTED", "HIDDEN", "ARCHIVED"] as const;
+    await insertOrder("order-c1", "c1", "PICKED_UP");
+    for (const status of statuses) await insertReview(status, { status });
+    await insertReview("by-order", { customerId: null, orderId: "order-c1" });
+    await insertReview("already-anonymous", { isAnonymous: true });
+    const before = (await state()).reviews;
+
+    expect((await post()).status).toBe(200);
+
+    const after = (await state()).reviews;
+    expect(after).toEqual(before.map((row) => ({ ...row, ...cleared, updatedAt: expect.any(String) })));
+    const [entry] = await database.select().from(auditEntries).where(eq(auditEntries.action, "customer.anonymized"));
+    expect(JSON.parse(entry.detailsJson!)).toMatchObject({ anonymizedReviews: 8 });
+    expect(entry.detailsJson).not.toMatch(/Private Person|358401234567|example\.test/);
+  });
+
+  it("shows the review as anonymous, and the name cannot be published again from stored data", async () => {
+    await insertReview("r1");
+    expect(await listPublishedReviews(database, { locale: "fi" })).toMatchObject([{ displayName: "Private Person" }]);
+
+    await post();
+
+    expect(await listPublishedReviews(database, { locale: "fi" })).toMatchObject([{ displayName: "Anonyymi asiakas", displayText: "Good berries", rating: 4 }]);
+    await expect(updateReviewPublicationIdentity(database, { id: "r1", isAnonymous: false, consentSource: "PHONE", consentNote: "Asked again", actor })).rejects.toMatchObject({ code: "VALIDATION_ERROR" });
+    await updateReviewPublicationIdentity(database, { id: "r1", isAnonymous: true, consentSource: "PHONE", consentNote: "Asked again", actor });
+    expect(JSON.stringify(await review("r1"))).not.toContain("Private Person");
+  });
+
+  it("leaves the reviews of other customers and shops unchanged", async () => {
+    await insertCustomer("c2");
+    await insertOrder("order-c1", "c1", "PICKED_UP");
+    await insertOrder("order-c2", "c2", "PICKED_UP");
+    await insertReview("other-customer", { customerId: "c2" });
+    await insertReview("other-order", { customerId: null, orderId: "order-c2" });
+    await insertReview("other-customer-on-c1-order", { customerId: "c2", orderId: "order-c1" });
+    await insertReview("unlinked", { customerId: null });
+    await insertReview("other-shop", { shopId: "shop-other", productId: null });
+    const before = (await state()).reviews;
+
+    expect((await post()).status).toBe(200);
+    expect((await state()).reviews).toEqual(before);
+  });
+
+  it("changes neither profile nor reviews when the audit entry cannot be written", async () => {
+    await insertReview("r1");
+    const before = await state();
+    await database.run(sql`CREATE TRIGGER reject_audit BEFORE INSERT ON audit_entries
+      WHEN NEW.action = 'customer.anonymized' BEGIN SELECT RAISE(ABORT, 'audit unavailable'); END`);
+
+    expect((await post()).status).toBe(500);
+    expect(await state()).toEqual(before);
+  });
+});
+
+describe("retention notes stay out of anonymized profiles and new audit entries (#771)", () => {
+  it("keeps active notes on the profile, never in audits, and clears them with anonymization", async () => {
+    await insertOrder("old", "c1", "PICKED_UP", "2020-08-20");
+    await confirmCustomerContact(database, "c1", actor, "SMS", "SENTINEL-NOTE", new Date("2022-01-01T00:00:00.000Z"));
+    await renewCustomerContact(database, "c1", actor, new Date("2022-06-01T00:00:00.000Z"));
+    await setCustomerRetentionHold(database, "c1", actor, "2023-01-01T00:00:00.000Z", "SENTINEL-REASON");
+    expect(await customer()).toMatchObject({ contactConfirmationNote: "SENTINEL-NOTE", retentionHoldReason: "SENTINEL-REASON" });
+
+    const details = (await database.select().from(auditEntries)).map((entry) => [entry.action, entry.actor, entry.entityId, JSON.parse(entry.detailsJson!)]);
+    expect(details).toHaveLength(3);
+    expect(details).toEqual(expect.arrayContaining([
+      ["customer.contact_confirmed", actor, "c1", { channel: "SMS", expiresAt: "2023-01-01T00:00:00.000Z" }],
+      ["customer.contact_confirmed", actor, "c1", { channel: "SMS", expiresAt: "2023-06-01T00:00:00.000Z" }],
+      ["customer.retention_hold_created", actor, "c1", { until: "2023-01-01T00:00:00.000Z" }],
+    ]));
+    const snapshots = (await state()).orders;
+
+    expect((await post()).status).toBe(200);
+
+    expect(await customer()).toMatchObject({ contactConfirmationNote: null, retentionHoldReason: null, marketingConsentStatus: "REVOKED" });
+    const profile = await GET(new Request("http://localhost/api/admin/customers/c1", { headers: { cookie } }), { params: Promise.resolve({ id: "c1" }) });
+    expect(await profile.text()).not.toContain("SENTINEL");
+    expect(JSON.stringify(await database.select().from(auditEntries))).not.toContain("SENTINEL");
+    expect((await state()).orders).toEqual(snapshots);
+  });
+});
+
+it("gives the same result inside the retention script's batch transaction", async () => {
+  await insertOrder("old", "c1", CLOSED_ORDER_STATUSES[0], "2020-08-20");
+  await insertReview("r1");
+
+  await database.transaction(async (tx) => {
+    const eligible = await findRetentionEligibleCustomers(tx as never);
+    expect(eligible.map((row) => row.customerId)).toEqual(["c1"]);
+    expect(await anonymizeCustomer(tx as never, "c1", "system:customer-retention")).toEqual({ anonymized: true });
+  });
+
+  expect(await customer()).toMatchObject({ name: "Anonymized customer", email: null });
+  expect(await review("r1")).toMatchObject({ isAnonymous: true, reviewerName: null, contact: null });
+});

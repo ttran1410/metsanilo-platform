@@ -9,7 +9,7 @@ code:
   - src/app/api/admin/reviews
   - src/app/admin/reviews
   - src/app/[locale]/reviews
-last_verified: 2026-12-20
+last_verified: 2026-12-28
 ---
 
 # Reviews
@@ -61,6 +61,7 @@ Permissions are checked per operation before any write.
 - Every single-review mutation commits the review change, audit entry, and rating rollup together; bulk moderation runs all reviews in one transaction.
 - Every read/update/delete matches review ID + shop ID; another shop's review is "not found".
 - Customer merges move reviews to the surviving profile (see [customers.md](customers.md#merge-mergecustomers)).
+- Anonymizing a customer makes their reviews anonymous and erases the stored name, contact and name-consent note; rating, text and status stay (see [customers.md](customers.md#retention-and-anonymization)). Publishing a name again needs a new name from staff.
 
 ## Public display
 
