@@ -107,13 +107,14 @@ Pickup path: `NEW → CONFIRMED → PICKING → READY → PICKED_UP`. Delivery p
 | `PICKING` | `READY`, `CANCELLED`, `CANCELLED_BY_CUSTOMER` |
 | `READY` | `PICKED_UP` (pickup), `OUT_FOR_DELIVERY` (delivery), `CANCELLED`, `CANCELLED_BY_CUSTOMER`, `REJECTED`, `NO_SHOW` |
 | `OUT_FOR_DELIVERY` | `DELIVERED`, `CANCELLED_BY_CUSTOMER`, `REJECTED`, `NO_SHOW` |
-| `PICKED_UP`, `DELIVERED` | `REFUNDED` |
+| `PICKED_UP`, `DELIVERED` | `REFUNDED`, only by a recorded full refund |
 | all others | terminal |
 
 - Endpoint `POST /api/admin/orders/{id}/status` (`orders.transition`) with positive `expectedVersion`; `PATCH /orders/{id}` is for edits, not status.
+- The status endpoint refuses `REFUNDED` for every role with `409 INVALID_TRANSITION` and changes nothing (#768). Only `POST /orders/{id}/refund` sets it, in the same transaction as the refund that returns the last of the money.
 - `CONFIRMED` is hidden while an identity review is pending (`CUSTOMER_IDENTITY_AMBIGUOUS` if forced).
 - `PICKED_UP` and `OUT_FOR_DELIVERY` are blocked while `finalTotalCents` is null (`DELIVERY_FEE_PENDING`).
-- A reason (≥ 2 chars) is required for `CUSTOMER_DECLINED`, `CANCELLED`, `CANCELLED_BY_CUSTOMER`, `REJECTED`, `NO_SHOW`, `REFUNDED`.
+- A reason (≥ 2 chars) is required for `CUSTOMER_DECLINED`, `CANCELLED`, `CANCELLED_BY_CUSTOMER`, `REJECTED`, `NO_SHOW`. A refund has its own required reason.
 - Every cancellation exit (`CUSTOMER_DECLINED`, `CANCELLED`, `CANCELLED_BY_CUSTOMER`, `REJECTED`, `NO_SHOW`) from an active status (`NEW`–`OUT_FOR_DELIVERY`) releases the order's capacity, with a `capacity.released` audit entry in the same transaction (`releasesCapacity` in `src/domain/order-transitions.ts`, #528). Released volume can be ordered again for that date; there is no write-off prompt. `reservedMl` therefore equals the volume of active orders for the date.
 - Release does not reopen a date: a past date, the same-day cutoff (unless the date has an `OPEN` override), `manualSoldOut`, and `acceptsOrders: false` still block new public orders.
 - A replayed or concurrent transition fails the version check, so capacity is never released twice.
