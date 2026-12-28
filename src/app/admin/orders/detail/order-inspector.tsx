@@ -3,7 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 import { ChevronDown, ChevronUp, ExternalLink, MessageSquare, Pencil, Phone, Share2, X } from "lucide-react";
 import { AdminLoadingState, AdminNotice, AdminStatusBadge, formatAdminMoney } from "../../presentation";
-import { orderEditLabel } from "./order-detail-capabilities";
+import { NOTHING_OWED_LABEL, orderEditLabel } from "./order-detail-capabilities";
+import { isCapacityReleasingStatus } from "@/domain/order-transitions";
 import { OrderActionBar } from "./order-action-bar";
 import { IconCopy } from "../../ui/admin-row-action-menu";
 import { fetchOrderDetail, type OrderDetail, type OrderDetailOrder } from "./order-detail-query";
@@ -128,7 +129,7 @@ export function OrderInspector({ order, canTransition, canUpdate, onClose, onPre
             </dd>
           </div>
           <div><dt>Order</dt><dd><strong>{current.productNameFi} · {current.packageLabelFi}</strong><span>{current.quantity} × {current.volumeMl / 1000} L</span></dd></div>
-          <div><dt>Payment</dt><dd><strong>{formatAdminMoney(current.finalTotalCents)}</strong>{detail.paymentSummary && <span>{detail.paymentSummary.status} · {formatAdminMoney(detail.paymentSummary.outstandingCents)} outstanding</span>}</dd></div>
+          <div><dt>Payment</dt><dd><strong>{formatAdminMoney(current.finalTotalCents)}</strong>{detail.paymentSummary && <span>{!isCapacityReleasingStatus(current.status) ? `${detail.paymentSummary.status} · ${formatAdminMoney(detail.paymentSummary.outstandingCents)} outstanding` : detail.paymentSummary.status === "UNPAID" ? NOTHING_OWED_LABEL : detail.paymentSummary.status}</span>}</dd></div>
           {current.fulfillmentMethod === "DELIVERY" && <div>
             <dt>Delivery</dt>
             <dd>

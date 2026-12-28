@@ -43,11 +43,9 @@ export function releasesCapacity(from: string, to: string): boolean {
   return !isClosedOrderStatus(from) && isCapacityReleasingStatus(to);
 }
 
-/** Refunds are recorded only on completed (or already refunded) orders. */
-export const REFUNDABLE_ORDER_STATUSES = ["PICKED_UP", "DELIVERED", "REFUNDED"] as const satisfies readonly OrderStatus[];
-
-export function isRefundableOrderStatus(status: string): boolean {
-  return (REFUNDABLE_ORDER_STATUSES as readonly string[]).includes(status);
+/** The customer still owes money: an unpaid balance on an order that did not end without a handover (#718). `orderOwedSql` is the same rule in SQL. */
+export function isOrderOwed(order: { status: string; paymentStatus?: string | null }): boolean {
+  return order.paymentStatus === "UNPAID" && !isCapacityReleasingStatus(order.status);
 }
 
 export type TransitionOrder = {

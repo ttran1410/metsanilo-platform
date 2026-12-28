@@ -8,7 +8,8 @@ import { POST as postRefund } from "@/app/api/admin/orders/[id]/refund/route";
 import { createDatabaseConnection, resetDatabaseForTests, type Database } from "@/db/client";
 import { auditEntries, availability, orderPayments, orders, packages, products, shops, userPermissions } from "@/db/schema";
 import { getAdminOrderDetail } from "@/domain/admin-order-actions";
-import { recordPayment, recordRefund, submitOrder } from "@/domain/orders";
+import { CAPACITY_RELEASING_STATUSES } from "@/domain/order-transitions";
+import { deleteManagerOrder, recordPayment, recordRefund, submitOrder, transitionOrder } from "@/domain/orders";
 import { isWithinRefundWindow, refundWindowClosesAt } from "@/domain/refund-window";
 import { resetEnvForTests } from "@/lib/env";
 import { defaultPermissionsForRole } from "@/lib/permissions";
@@ -175,6 +176,66 @@ describe("recordRefund refund window (#654)", () => {
   });
 });
 
+describe("money on an order that ended without a handover (#716, #718)", () => {
+  const currentOrder = async () => (await database.query.orders.findFirst({ where: eq(orders.id, orderId) }))!;
+  const refundCents = (amountCents: number) => recordRefund(database, { actor: "manager@example.test", orderId, amountCents, method: "CASH", reason: "Order cancelled" });
+
+  it("refunds a paid order cancelled from READY in parts, keeps it cancelled and releases its litres once", async () => {
+    await setWindow(1);
+    await database.update(orders).set({ status: "READY", completedAt: null }).where(eq(orders.id, orderId));
+    await transitionOrder(database, { actor: "manager@example.test", orderId, status: "CANCELLED", expectedVersion: (await currentOrder()).version, reason: "Customer called" });
+    const reservedAfterCancel = (await database.query.availability.findFirst())!.reservedMl;
+    await expect(deleteManagerOrder(database, orderId, "manager@example.test")).rejects.toMatchObject({ code: "PAYMENT_EXISTS", message: expect.not.stringContaining("cancel the order instead") });
+
+    await refundCents(1000);
+    await expect(refundCents(1501)).rejects.toMatchObject({ code: "REFUND_EXCEEDS_PAID" });
+    await refundCents(1500);
+
+    expect(await currentOrder()).toMatchObject({ status: "CANCELLED", statusReason: "Customer called" });
+    expect((await database.query.availability.findFirst())!.reservedMl).toBe(reservedAfterCancel);
+    expect(await refundRows()).toHaveLength(2);
+    expect(await refundAudit()).not.toHaveProperty("outsideWindow");
+    await expect(refundCents(1)).rejects.toMatchObject({ code: "REFUND_EXCEEDS_PAID" });
+    await expect(deleteManagerOrder(database, orderId, "manager@example.test")).resolves.toMatchObject({ success: true });
+  });
+
+  it.each(CAPACITY_RELEASING_STATUSES)("refunds a %s order in full without the override, also with a pending fee, and takes no new payment on it", async (status) => {
+    await setWindow(1);
+    // The old completion time must not matter: the window is only for completed orders.
+    await database.update(orders).set({ status, completedAt: COMPLETED_AT, itemSubtotalCents: 9000, finalTotalCents: 9000 }).where(eq(orders.id, orderId));
+    const before = await database.select().from(orderPayments);
+    const auditBefore = await database.select().from(auditEntries);
+    await expect(recordPayment(database, { actor: "manager@example.test", orderId, amountCents: 100, method: "CASH" })).rejects.toMatchObject({ code: "INVALID_ORDER", status: 409 });
+    expect(await database.select().from(orderPayments)).toEqual(before);
+    expect(await database.select().from(auditEntries)).toEqual(auditBefore);
+
+    await database.update(orders).set({ deliveryFeeCents: null, finalTotalCents: null }).where(eq(orders.id, orderId));
+    await refundCents(2500);
+    expect((await currentOrder()).status).toBe(status);
+    expect(await refundAudit()).not.toHaveProperty("outsideWindow");
+  });
+
+  it("refunds a delivered order whose fee is still pending, inside its window", async () => {
+    await database.update(orders).set({ status: "DELIVERED", completedAt: new Date().toISOString(), deliveryFeeCents: null, finalTotalCents: null }).where(eq(orders.id, orderId));
+    await refundCents(500);
+    expect((await currentOrder()).status).toBe("DELIVERED");
+    await refundCents(2000);
+    expect((await currentOrder()).status).toBe("REFUNDED");
+  });
+
+  it("still refuses a refund on an open order", async () => {
+    await database.update(orders).set({ status: "READY" }).where(eq(orders.id, orderId));
+    await expect(refundCents(500)).rejects.toMatchObject({ code: "INVALID_ORDER", status: 409 });
+  });
+
+  it("commits only one of two refunds racing for the same money", async () => {
+    await database.update(orders).set({ status: "NO_SHOW" }).where(eq(orders.id, orderId));
+    const results = await Promise.allSettled([refundCents(2000), refundCents(2000)]);
+    expect(results.filter((result) => result.status === "fulfilled")).toHaveLength(1);
+    expect(await refundRows()).toHaveLength(1);
+  });
+});
+
 describe("POST /api/admin/orders/{id}/refund refund window (#654)", () => {
   async function signIn(id: string, role: "ADMIN" | "MANAGER" | "STAFF", grants: string[] = []) {
     const email = `${id}@example.test`;
@@ -220,5 +281,15 @@ describe("POST /api/admin/orders/{id}/refund refund window (#654)", () => {
     expect((await post(body, staffOverride)).status).toBe(201);
     expect((await post(body, manager)).status).toBe(201);
     expect(await refundRows()).toHaveLength(2);
+  });
+
+  it("refunds a cancelled order with orders.refund alone, after the window's length has passed (#716)", async () => {
+    const staff = await signIn("staff", "STAFF");
+    const staffRefund = await signIn("staff-refund", "STAFF", ["orders.refund"]);
+    await setWindow(1);
+    await database.update(orders).set({ status: "CANCELLED", completedAt: null }).where(eq(orders.id, orderId));
+    expect((await post(body, staff)).status).toBe(403);
+    expect((await post(body, staffRefund)).status).toBe(201);
+    expect((await database.query.orders.findFirst({ where: eq(orders.id, orderId) }))!.status).toBe("CANCELLED");
   });
 });

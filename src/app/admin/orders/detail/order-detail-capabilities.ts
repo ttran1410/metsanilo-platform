@@ -1,6 +1,6 @@
 import type { Permission } from "@/domain/access";
-import { isClosedOrderStatus, isDeliveryFeeCorrectionOpen, isRefundableOrderStatus } from "@/domain/order-transitions";
-import { isWithinRefundWindow, refundWindowClosesAt } from "@/domain/refund-window";
+import { isClosedOrderStatus, isDeliveryFeeCorrectionOpen, isOrderOwed } from "@/domain/order-transitions";
+import { isWithinRefundWindow, refundWindowClosesAt, refundWindowDaysFor } from "@/domain/refund-window";
 
 export type OrderDetailCapabilities = Readonly<{
   canUpdate: boolean;
@@ -45,9 +45,11 @@ export async function resolveOrderDetailCapabilities(
 
 /**
  * The refund window as the order detail shows it, from the rule `recordRefund` enforces: `closesAt` is null when
- * the window is off or the completion time is missing. After it closes, a refund needs the override and is a late refund.
+ * the window is off, doesn't apply to the order's status, or the completion time is missing. After it closes, a refund needs the override and is a late refund.
  */
-export function orderRefundWindow(completedAt: string | null | undefined, refundWindowDays: number, canOverrideRefundWindow: boolean, now = new Date()) {
+export function orderRefundWindow(order: { status: string; completedAt?: string | null }, shopWindowDays: number, canOverrideRefundWindow: boolean, now = new Date()) {
+  const { completedAt } = order;
+  const refundWindowDays = refundWindowDaysFor(order.status, shopWindowDays);
   const open = isWithinRefundWindow(completedAt, refundWindowDays, now);
   return { limited: refundWindowDays > 0, closesAt: refundWindowClosesAt(completedAt, refundWindowDays), open, canRefund: open || canOverrideRefundWindow };
 }
@@ -80,9 +82,8 @@ export function mustKeepDeliveryFee(order: { status: string; deliveryFeeCents: n
 export type OrderDetailModalKind = "pricing" | "payment" | "refund" | "exception";
 
 /**
- * A payment is offered only while something is owed: the derived payment status (`summarizeOrderPayments`) is UNPAID
- * and the order isn't cancelled, the same limits `recordPayment` enforces (#653). A pending fee shows a 0 balance, so
- * the status is used, not the outstanding amount.
+ * A payment is offered only while something is owed (`isOrderOwed`), the same limits `recordPayment` enforces (#653, #718).
+ * A pending fee shows a 0 balance, so the status is used, not the outstanding amount.
  */
 export function canOpenOrderDetailModal(
   kind: OrderDetailModalKind,
@@ -90,11 +91,14 @@ export function canOpenOrderDetailModal(
   orderStatus: string,
   paymentStatus?: string,
 ): boolean {
-  if (kind === "payment") return capabilities.canRecordPayment && paymentStatus === "UNPAID" && orderStatus !== "CANCELLED";
-  if (kind === "refund") return capabilities.canRecordRefund && isRefundableOrderStatus(orderStatus);
+  if (kind === "payment") return capabilities.canRecordPayment && isOrderOwed({ status: orderStatus, paymentStatus });
+  if (kind === "refund") return capabilities.canRecordRefund && isClosedOrderStatus(orderStatus);
   if (kind === "pricing") return capabilities.canUpdate && !isClosedOrderStatus(orderStatus);
   return capabilities.canTransition;
 }
+
+/** Shown instead of an unpaid status and balance on an order that ended without a handover (#718). */
+export const NOTHING_OWED_LABEL = "Nothing owed";
 
 /** Closed orders keep their edit link for details only (Source, Facebook profile, contact info), so the label says so (#455). */
 export function orderEditLabel(status: string) {
