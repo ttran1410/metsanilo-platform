@@ -173,6 +173,127 @@ describe("admin list, shown with Reviews (#943)", () => {
     expect(preview()?.querySelector("[role=alert]")?.textContent).toContain("Somebody else changed it.");
   });
 
+  describe("text that is not saved (#982)", () => {
+    const write = async (value: string) => {
+      await act(async () => {
+        const field = preview()!.querySelector("textarea")!;
+        Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(field, value);
+        field.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+    };
+    const question = () => container.querySelector("[role=alertdialog]");
+    const ways: Array<[string, () => Promise<void>, string]> = [
+      ["another review", () => click(container.querySelector<HTMLElement>("[data-row=r2]")!), "?page=2&open=r2"],
+      ["closing the preview", () => click(button("Close preview")), "?page=2"],
+      ["another view", () => click(button("Published7")), "?status=approved"],
+      ["a search", async () => { await type("Mikko"); await settle(300); }, "?q=Mikko"],
+      ["a filter", async () => { await act(async () => { const filter = container.querySelector<HTMLSelectElement>("[aria-label=Rating]")!; filter.value = "5"; filter.dispatchEvent(new Event("change", { bubbles: true })); }); await settle(); }, "?rating=5"],
+      ["another page", () => click(button("Next page")), "?page=3"],
+      ["Back", async () => { await act(async () => window.history.replaceState(null, "", "/admin/reviews?page=2")); await settle(); }, "?page=2"],
+    ];
+    beforeEach(async () => {
+      window.history.replaceState(null, "", "/admin/reviews?page=2&open=r1");
+      server = () => answer({ items: [review("r1", "Aino", { status: "APPROVED" }), review("r2", "Mikko")], total: 60, summary });
+      await show();
+      await click(button("Edit the published text"));
+    });
+
+    it.each(ways)("asks before %s drops it, and keeps everything or leaves", async (_name, leave, address) => {
+      await write("Better words");
+      await leave();
+      expect(question()?.textContent).toContain("The text you wrote is not saved.");
+      expect(preview()?.querySelector("textarea")?.value).toBe("Better words");
+      await click(button("Keep writing"));
+      expect(question()).toBeNull();
+      expect(window.location.search).toBe("?page=2&open=r1");
+      expect(preview()?.querySelector("textarea")?.value).toBe("Better words");
+      expect(container.querySelector<HTMLInputElement>("input[type=search]")!.value).toBe("");
+      await leave();
+      await click(button("Discard the text"));
+      expect(question()).toBeNull();
+      expect(window.location.search).toBe(address);
+      expect(container.querySelector("textarea")).toBeNull();
+    });
+
+    it.each(ways)("does not ask before %s when nothing changed", async (_name, leave, address) => {
+      await leave();
+      expect(question()).toBeNull();
+      expect(window.location.search).toBe(address);
+      await act(async () => window.history.replaceState(null, "", "/admin/reviews?page=2&open=r1"));
+      await settle();
+      expect(container.querySelector("textarea")).toBeNull();
+    });
+
+    it("leaves without asking when the review itself is deleted", async () => {
+      await write("Better words");
+      server = (url, init) => init?.method === "DELETE" ? answer(review("r1", "Aino")) : url.searchParams.has("id") ? answer(null, 404) : answer({ items: [review("r2", "Mikko")], total: 60, summary });
+      await click(button("More actions for Aino"));
+      await click([...document.querySelectorAll<HTMLElement>("[role=menuitem]")].find((item) => item.textContent === "Delete for good")!);
+      await click([...question()!.querySelectorAll("button")].find((element) => shownText(element) === "Delete for good")!);
+      expect(question()).toBeNull();
+      expect(preview()).toBeNull();
+      expect(window.location.search).toBe("?page=2");
+    });
+
+    it("keeps text written on another review when a slow save of the first one ends", async () => {
+      await write("Better words");
+      let finish: (response: Response) => void = () => {};
+      const list = server;
+      server = (url, init) => init?.method === "PATCH" ? new Promise((resolve) => { finish = resolve; }) : list(url, init);
+      await click(button("Save"));
+      await click(container.querySelector<HTMLElement>("[data-row=r2]")!);
+      await click(button("Discard the text"));
+      await click(button("Edit the published text"));
+      await write("Words for Mikko");
+      await act(async () => finish(answer(review("r1", "Aino"))));
+      await settle();
+      expect(preview()?.querySelector("textarea")?.value).toBe("Words for Mikko");
+    });
+
+    it("stays on the review when its page of the list is gone", async () => {
+      await write("Better words");
+      server = (url, init) => init?.method === "PATCH" ? answer(review("r1", "Aino"))
+        : url.searchParams.has("id") ? answer({ review: review("r1", "Aino"), season: null })
+          : answer({ items: url.searchParams.get("page") === "1" ? [review("r2", "Mikko")] : [], total: 1, summary });
+      await click(button("Feature"));
+      await settle();
+      expect(question()).toBeNull();
+      expect(window.location.search).toBe("?open=r1");
+      expect(text()).toContain("1–1 of 1 review");
+      expect(preview()?.querySelector("textarea")?.value).toBe("Better words");
+      await click(container.querySelector<HTMLElement>("[data-row=r2]")!);
+      expect(question()).not.toBeNull();
+      await click(button("Keep writing"));
+      expect(window.location.search).toBe("?open=r1");
+      expect(preview()?.querySelector("textarea")?.value).toBe("Better words");
+    });
+
+    it("turns Publish and Reject off, and says why, until the text is saved or cancelled", async () => {
+      const decisions = () => [button("Publish").disabled, button("Reject").disabled];
+      const reason = "Save or cancel your text first.";
+      await click(container.querySelector<HTMLElement>("[data-row=r2]")!);
+      await click(button("Edit the published text"));
+      expect(decisions()).toEqual([false, false]);
+      await write("Better words");
+      expect(decisions()).toEqual([true, true]);
+      expect(preview()?.textContent).toContain(reason);
+      await click(button("Cancel"));
+      expect(decisions()).toEqual([false, false]);
+      expect(preview()?.textContent).not.toContain(reason);
+      await click(button("Edit the published text"));
+      await write("Better words");
+      await click(button("Save"));
+      expect(decisions()).toEqual([false, false]);
+    });
+
+    it("does not offer the reply while the published text is being written, because it would take its place", async () => {
+      await click(button("More actions for Aino"));
+      const actions = [...document.querySelectorAll("[role=menuitem]")].map((item) => item.textContent);
+      expect(actions).toContain("Edit review");
+      expect(actions).not.toContain("Reply to the reviewer");
+    });
+  });
+
   it("does not offer to publish without a recorded agreement", async () => {
     window.history.replaceState(null, "", "/admin/reviews?open=r1");
     server = () => answer({ items: [review("r1", "Aino", { publicationAcknowledgement: false })], total: 1, summary });
