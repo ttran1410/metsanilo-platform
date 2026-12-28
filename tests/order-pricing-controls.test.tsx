@@ -134,6 +134,70 @@ describe("order edit during a pause (#880)", () => {
   });
 });
 
+describe("a refused order edit (#884)", () => {
+  const pickup = { ...order, fulfillmentMethod: "PICKUP", deliveryFeeCents: 0, itemSubtotalCents: 2500 };
+  const guard = () => container.querySelector('[aria-label="Capacity check"]')!.textContent!;
+  const field = (label: string) => [...container.querySelectorAll("label")].find((item) => item.textContent?.startsWith(label))!.querySelector("input")!;
+  const set = (input: HTMLInputElement, value: string) => act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, value);
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  const submit = () => act(async () => container.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })));
+  const open = (initial: object = pickup) => act(async () => root.render(createElement(OrderEditForm, { initial: initial as never, products: products as never, shopToday: "2026-12-23" })));
+  /** Saves from the quantity field and returns the message that was scrolled to and focused. */
+  async function refusedSave() {
+    field("Quantity").focus();
+    const scroll = vi.spyOn(Element.prototype, "scrollIntoView").mockClear();
+    await submit();
+    const alert = container.querySelector('[role="alert"]');
+    expect(document.activeElement).toBe(alert);
+    expect(scroll).toHaveBeenCalledTimes(1);
+    expect((scroll.mock.contexts[0] as Element).contains(alert)).toBe(true);
+    return alert?.textContent;
+  }
+
+  beforeEach(() => {
+    vi.mocked(globalThis.fetch).mockImplementation(async (_url, init) => init?.method === "PATCH"
+      ? new Response(JSON.stringify({ code: "CAPACITY_CHANGED", message: "Not enough litres left" }), { status: 409 })
+      : new Response(JSON.stringify({ data: [] })));
+  });
+
+  it("brings the server's reason into view each time, and keeps the entered values", async () => {
+    await open();
+    await set(field("Quantity"), "3");
+    expect(await refusedSave()).toBe("Not enough litres left");
+    expect(await refusedSave()).toBe("Not enough litres left");
+    expect(field("Quantity").value).toBe("3");
+  });
+
+  it.each([
+    ["street address", { ...order, streetAddress: "" }, null, "Street address is required"],
+    ["date", pickup, ["input[type=date]", "2020-01-01"], "Fulfillment date must be"],
+    // The message used to show only while the catalog price was overridden.
+    ["phone number", pickup, ["input[type=tel]", "12"], "Enter a valid phone number"],
+  ] as const)("brings a wrong %s into view each time, without calling the server", async (_field, initial, change, message) => {
+    await open(initial);
+    if (change) await set(container.querySelector<HTMLInputElement>(change[0])!, change[1]);
+    expect(await refusedSave()).toContain(message);
+    expect(await refusedSave()).toContain(message);
+    expect(vi.mocked(globalThis.fetch).mock.calls.filter(([, init]) => init?.method === "PATCH")).toHaveLength(0);
+    expect(guard()).toContain("Capacity OK");
+  });
+
+  it("says the order is not saved until the next edit", async () => {
+    await open({ ...pickup, mobile: "040 123 4567" });
+    // Saving with Enter in the phone field moves focus away, which rewrites the number. That is not an edit.
+    await act(async () => field("Mobile phone").focus());
+    await submit();
+    expect(field("Mobile phone").value).toBe("+358401234567");
+    expect(guard()).toContain("Not saved");
+    expect(guard()).not.toContain("Capacity OK");
+    await act(async () => [...container.querySelectorAll("button")].find((button) => button.textContent?.includes("Delivery"))!.click());
+    expect(guard()).toContain("Capacity OK");
+    expect(guard()).not.toContain("Not saved");
+  });
+});
+
 describe("order edit dates (#688)", () => {
   const orderPatches = () => vi.mocked(globalThis.fetch).mock.calls.filter(([, init]) => init?.method === "PATCH");
   async function submit() {
