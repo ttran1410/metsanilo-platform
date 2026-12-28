@@ -14,7 +14,7 @@ code:
   - src/domain/storefront-themes.ts
   - .storybook/main.ts
   - .storybook/preview.ts
-last_verified: 2026-12-23
+last_verified: 2026-12-28
 ---
 
 # Design system (as implemented)
@@ -161,7 +161,7 @@ Admin pages treat missing permissions the same way (#455).
 
 - Visible focus: global `:focus-visible` 3px outline with 3px offset; use `--focus-inverse` on dark surfaces. Don't remove it.
 - Semantic HTML and native controls; visible labels (placeholder never replaces a label); explicit table headers or caption.
-- Errors: `aria-invalid` on the control, `aria-describedby` to help/error text, error right after the affected control, error summary on submit.
+- Errors: `aria-invalid` on the control, `aria-describedby` to help/error text, error right after the affected control, error summary on submit. In Admin, `aria-invalid="true"` alone gives an input, select or textarea the error border and background, also on hover and focus; focus keeps its ring.
 - Async status announced through a live region without stealing focus for routine success.
 - Touch targets ≥ 44px; dense 36px controls only on fine-pointer desktop and never as the only route to a critical action.
 - No horizontal page scrolling; a wide table may scroll inside a labelled region.
