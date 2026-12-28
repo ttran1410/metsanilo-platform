@@ -31,6 +31,9 @@ export type AvailabilityItem = {
 /** Where a move may go; the server enforces the same rule (#483, #760). */
 export type OrderMoveScope = { kind: "WINDOW"; nameFi: string; startDate: string; endDate: string } | { kind: "LEGACY" } | null;
 
+/** A pause that stops more litres on this order, on the product and dates it covers (#880). */
+export type PausedHarvest = { productId: string; startDate: string; endDate: string; reason: "ASSIGNMENT_NOT_ACTIVE" | "SEASON_NOT_ACTIVE"; archived: boolean };
+
 export type Order = {
   id: string;
   version: number;
@@ -81,6 +84,7 @@ export function OrderEditForm({
   canOverrideDeliveryFee = false,
   canChangeItemPrice = false,
   moveScope = null,
+  pausedHarvests = [],
   shopToday,
 }: {
   initial: Order;
@@ -91,6 +95,7 @@ export function OrderEditForm({
   /** Without `orders.pricing` the agreed price can only stay as it is or return to the catalog price (#603). */
   canChangeItemPrice?: boolean;
   moveScope?: OrderMoveScope;
+  pausedHarvests?: PausedHarvest[];
   shopToday: string;
 }) {
   const router = useRouter();
@@ -150,6 +155,10 @@ export function OrderEditForm({
   const priceNeedsReason = itemChanged || Math.round(Number(form.agreedItemSubtotal) * 100) !== initial.itemSubtotalCents;
   const volumeDelta = !itemChanged ? 0 :
     (selectedPackage?.volumeMl ?? initial.volumeMl / Math.max(1, initial.quantity ?? 1)) * Number(form.quantity || 1) - initial.volumeMl;
+
+  const pause = pausedHarvests.find((harvest) => harvest.productId === form.productId && harvest.startDate <= form.fulfillmentDate && form.fulfillmentDate <= harvest.endDate);
+  const pausedLevel = pause && (pause.reason === "SEASON_NOT_ACTIVE" ? "season" : "harvest");
+  const pauseBlocksLitres = Boolean(pause) && volumeDelta > 0;
 
   function handleProductChange(nextProductId: string) {
     const nextProd = products.find((item) => item.product.id === nextProductId);
@@ -314,18 +323,28 @@ export function OrderEditForm({
         </div>
       ) : (
         /* REAL-TIME PRE-FLIGHT CAPACITY GUARD BANNER */
-        <div className="card p-4 bg-surface-muted/60 border-2 border-primary/40 rounded-xl flex flex-col gap-2 shadow-xs">
+        <div role="group" aria-label="Capacity check" className="card p-4 bg-surface-muted/60 border-2 border-primary/40 rounded-xl flex flex-col gap-2 shadow-xs">
           <div className="flex items-center justify-between">
             <strong className="text-xs font-bold uppercase tracking-wider text-primary flex items-center gap-1.5">
               ⚡ REAL-TIME PRE-FLIGHT CAPACITY GUARD
             </strong>
-            <span className="text-[11px] font-mono font-bold text-emerald-800 bg-emerald-100 px-2 py-0.5 rounded border border-emerald-300">
-              Capacity OK ✓
-            </span>
+            {pausedLevel ? (
+              <span className="text-[11px] font-mono font-bold text-amber-800 bg-amber-100 px-2 py-0.5 rounded border border-amber-300">
+                {pausedLevel === "season" ? "Season paused" : "Harvest paused"}
+              </span>
+            ) : (
+              <span className="text-[11px] font-mono font-bold text-emerald-800 bg-emerald-100 px-2 py-0.5 rounded border border-emerald-300">
+                Capacity OK ✓
+              </span>
+            )}
           </div>
 
           <p className="text-xs font-medium text-ink leading-relaxed">
-            {form.fulfillmentDate !== initial.fulfillmentDate ? (
+            {pauseBlocksLitres ? (
+              <>
+                <strong>Litres cannot be added</strong> while the {pausedLevel} is {pause?.archived ? "archived and paused" : "paused"}. This change adds {(volumeDelta / 1000).toFixed(1)} L.
+              </>
+            ) : form.fulfillmentDate !== initial.fulfillmentDate ? (
               <>
                 Releasing <strong>{(initial.volumeMl / 1000).toFixed(1)} L</strong> on <strong>{initial.fulfillmentDate}</strong> → Reserving <strong>{((initial.volumeMl + volumeDelta) / 1000).toFixed(1)} L</strong> on <strong>{form.fulfillmentDate}</strong>.
               </>
@@ -340,6 +359,12 @@ export function OrderEditForm({
                 Releasing <strong>{(-volumeDelta / 1000).toFixed(1)} L</strong> capacity on <strong>{form.fulfillmentDate}</strong> (Total: {((initial.volumeMl + volumeDelta) / 1000).toFixed(1)} L).
               </>
             )}
+          </p>
+
+          <p className="text-xs text-ink" role="status">
+            {pausedLevel && (pause?.archived
+              ? `The ${pausedLevel} on this date was archived while paused. You can keep or lower the litres, not add more.`
+              : `The ${pausedLevel} is paused on this date. You can keep or lower the litres, or resume the ${pausedLevel} to add more.`)}
           </p>
 
           <small className="muted text-[11px]">

@@ -11,7 +11,7 @@ code:
   - src/domain/dashboard.ts
   - src/domain/reviews.ts
   - src/domain/customers.ts
-last_verified: 2026-12-27
+last_verified: 2026-12-28
 ---
 
 # Integration tests
@@ -41,8 +41,8 @@ Each row is one action in one module and its effect in another. Do the action, t
 | INT-01 | Archive a product | `/en/reserve`; `POST /api/public/orders` | Not offered; `404 NOT_AVAILABLE` |
 | INT-02 | Change a package price | New order; an existing order | New price; the old order keeps its price |
 | INT-03 | Shorten the sale dates of a product without a harvest, switch off, then restore them | Days outside | Closed, then open again. A day frozen by staff stays frozen |
-| INT-04 | Pause a harvest, then resume it | Reserve page; public and phone orders | Days disappear and return; `409 DATE_CLOSED` while paused |
-| INT-05 | Pause a season with two products | Both products | Both stop. The harvests keep their own status |
+| INT-04 | Pause a harvest, then resume it | Reserve page; public and phone orders | Days disappear and return; `409 DATE_CLOSED` while paused, also for more litres on an open order |
+| INT-05 | Pause a season with two products | Both products | Both stop, and their open orders get no more litres. The harvests keep their own status |
 | INT-06 | Switch off: activate the **next** harvest during the current one | Product sale dates; current days | No change; the current harvest keeps selling |
 | INT-07 | Switch off: archive the current harvest. The next one needs days that already exist: see [test data](../engineering/e2e-test-data.md#products-seasons-and-harvests) | Product sale dates; days of both harvests | Dates move to the next harvest; its days open, the old ones close |
 | INT-08 | Complete a season that has a New order | Season; order | `409 SEASON_HAS_UNFINISHED_ORDERS`; both unchanged |

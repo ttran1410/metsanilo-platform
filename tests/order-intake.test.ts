@@ -10,8 +10,11 @@ import { createDatabaseConnection, type Database } from "@/db/client";
 import { auditEntries, availability, customerIdentityKeys, customers, harvestSeasons, notifications, orderCustomerIdentityReviews, orderPayments, orders, outboxJobs, packages, products, seasons, shops } from "@/db/schema";
 import { createExternalOrder, createHistoricalOrder } from "@/domain/operations";
 import { getOrderMoveScope, submitOrder, transitionOrder, updateManagerOrder } from "@/domain/orders";
+import { getAdminOrderEditData } from "@/domain/admin-order-actions";
 import { getPublicCatalog } from "@/domain/availability";
+import { listPausedHarvests } from "@/domain/availability-resolver";
 import { intakeOrderCore } from "@/domain/order-intake";
+import { archiveHarvestSeason } from "@/domain/seasons";
 import { resetEnvForTests } from "@/lib/env";
 import type { AdminActionActor } from "@/domain/admin-action-context";
 
@@ -942,6 +945,133 @@ describe.each([false, true])("a pause stops every new order (#757, enforced: %s)
     expect(await offered()).toEqual(["h1-13"]);
     await online("after-resume");
     expect((await database.query.availability.findFirst({ where: eq(availability.id, "h1-13") }))?.reservedMl).toBe(10000);
+  });
+
+  describe("adds no litres to an existing order (#880)", () => {
+    const edit = (order: typeof orders.$inferSelect, values: Partial<Parameters<typeof updateManagerOrder>[1]>) => updateManagerOrder(database, { orderId: order.id, expectedVersion: order.version, actor: "admin-1", ...values });
+    const state = async () => [await database.select().from(orders), await database.select().from(availability), await database.select().from(auditEntries)];
+    const reserved = async (id: string) => (await database.query.availability.findFirst({ where: eq(availability.id, id) }))!.reservedMl;
+    const refusal = (harvestPaused: boolean) => ({ code: "DATE_CLOSED", status: 409, detail: { reason: harvestPaused ? "ASSIGNMENT_NOT_ACTIVE" : "SEASON_NOT_ACTIVE" }, message: expect.stringMatching(harvestPaused ? /harvest is paused.*lower the litres.*resume the harvest/i : /season is paused.*lower the litres.*resume the season/i) });
+    const large = { packageId: "package-10l", quantity: 1 };
+    let order: typeof orders.$inferSelect;
+
+    beforeEach(async () => {
+      await database.insert(packages).values({ id: "package-10l", shopId: "shop-main", productId: "product-berries", labelFi: "10 litraa", labelEn: "10 litres", volumeMl: 10000, priceCents: 4500, active: true, sortOrder: 9 });
+      await database.insert(availability).values({ id: "h1-15", shopId: "shop-main", productId: "product-berries", seasonId: "h1", businessDate: "2099-08-15", capacityMl: 50000, updatedAt: now });
+      await database.update(availability).set({ capacityMl: 50000 }).where(eq(availability.id, "h1-13"));
+      const { publicReference } = await online("existing");
+      order = (await database.query.orders.findFirst({ where: eq(orders.publicReference, publicReference) }))!;
+    });
+
+    it.each([["harvest"], ["season"], ["harvest", "season"]] as Array<Array<"harvest" | "season">>)("paused: %s %s", async (...levels) => {
+      const two = await edit(order, { ...large, quantity: 2 });
+      for (const level of levels) await pause(level, "PAUSED");
+      const refused = refusal(levels.includes("harvest"));
+      const before = await state();
+      await expect(edit(two, { quantity: 3 })).rejects.toMatchObject(refused);
+      await expect(edit(two, { quantity: 3, fulfillmentDate: "2099-08-15" })).rejects.toMatchObject(refused);
+      expect(await state()).toEqual(before);
+
+      // Fewer or equal litres, moves, details, handling and cancelling stay possible.
+      const moved = await edit(two, { fulfillmentDate: "2099-08-15" });
+      const lowered = await edit(moved, { quantity: 1, fulfillmentDate: "2099-08-13" });
+      expect([await reserved("h1-13"), await reserved("h1-15")]).toEqual([10000, 0]);
+      const small = await edit(lowered, { packageId: "package-5l" });
+      expect(await reserved("h1-13")).toBe(5000);
+      const named = await edit(small, { customerName: "Still editable" });
+      await expect(edit(named, large)).rejects.toMatchObject(refused);
+
+      await pause("season", "ACTIVE");
+      if (levels.includes("harvest")) {
+        await expect(edit(named, large)).rejects.toMatchObject(refusal(true));
+        await pause("harvest", "ACTIVE");
+      }
+      const raised = await edit(named, large);
+      expect(await reserved("h1-13")).toBe(10000);
+      for (const level of levels) await pause(level, "PAUSED");
+      await transitionOrder(database, { orderId: raised.id, status: "CANCELLED", expectedVersion: raised.version, reason: "Customer asked", actor: "admin-1" });
+      expect(await reserved("h1-13")).toBe(0);
+    });
+
+    it("tells the edit form about the pauses that count for this order, from its own shop only", async () => {
+      const harvest = { nameFi: "Muu", nameEn: "Other", startDate: "2099-08-01", endDate: "2099-08-31", status: "PAUSED" as const, createdAt: now, updatedAt: now };
+      const [shop] = await database.select().from(shops);
+      await database.insert(shops).values({ ...shop, id: "shop-foreign", slug: "shop-foreign" });
+      const [product] = await database.select().from(products);
+      await database.insert(products).values([{ ...product, id: "product-blue", code: "blue", slug: "blue" }, { ...product, id: "product-foreign", shopId: "shop-foreign" }]);
+      await database.insert(harvestSeasons).values([{ ...harvest, id: "blue", shopId: "shop-main", productId: "product-blue" }, { ...harvest, id: "foreign", shopId: "shop-foreign", productId: "product-foreign" }]);
+      const list = (seasonId: string | null) => listPausedHarvests(database, { shopId: "shop-main", seasonId });
+      const blue = { productId: "product-blue", startDate: "2099-08-01", endDate: "2099-08-31", reason: "ASSIGNMENT_NOT_ACTIVE", archived: false };
+      expect([await list("h1"), await list(null), await list("foreign")]).toEqual([[], [blue], []]);
+      await pause("season", "PAUSED");
+      const own = { productId: "product-berries", startDate: "2099-08-10", endDate: "2099-08-20", reason: "SEASON_NOT_ACTIVE", archived: false };
+      expect([await list("h1"), await list(null)]).toEqual([[own], [blue, own]]);
+      await pause("harvest", "PAUSED");
+      expect(await list("h1")).toEqual([{ ...own, reason: "ASSIGNMENT_NOT_ACTIVE" }]);
+    });
+
+    it("sends the pause with the edit data, for the order's own harvest or its dates", async () => {
+      await pause("harvest", "PAUSED");
+      await database.insert(orders).values([
+        { ...order, id: "old", publicReference: "R-OLD", idempotencyKey: "old-order-key", seasonId: null },
+        { ...order, id: "manual", publicReference: "R-MANUAL", idempotencyKey: "manual-order-key", seasonId: null, historicalEntry: true, status: "PICKED_UP" },
+      ]);
+      const pausesFor = async (id: string) => (await getAdminOrderEditData(database, { actor: defaultActor, shop: { id: "shop-main" } }, id)).pausedHarvests;
+      const paused = [{ productId: "product-berries", startDate: "2099-08-10", endDate: "2099-08-20", reason: "ASSIGNMENT_NOT_ACTIVE", archived: false }];
+      expect([await pausesFor(order.id), await pausesFor("old"), await pausesFor("manual")]).toEqual([paused, paused, []]);
+    });
+
+    it("leaves prices, fees, and past, cancelled and historical orders as they were", async () => {
+      await pause("harvest", "PAUSED");
+      const priced = await edit(order, { agreedItemSubtotalCents: 2000, adjustmentReason: "Soft berries", canChangeItemPrice: true });
+      expect(await edit(priced, { fulfillmentMethod: "DELIVERY", streetAddress: "Tie 1", postalCode: "28100", city: "Pori", deliveryFeeCents: 500 })).toMatchObject({ itemSubtotalCents: 2000, deliveryFeeCents: 500, volumeMl: 5000 });
+
+      await database.insert(orders).values([
+        { ...order, id: "cancelled", publicReference: "R-CANCELLED", idempotencyKey: "cancelled-order-key", status: "CANCELLED" },
+        { ...order, id: "manual", publicReference: "R-MANUAL", idempotencyKey: "manual-order-key", seasonId: null, historicalEntry: true, status: "PICKED_UP" },
+        { ...order, id: "past", publicReference: "R-PAST", idempotencyKey: "past-order-key", fulfillmentDate: "2020-08-13" },
+      ]);
+      const stored = async (id: string) => (await database.query.orders.findFirst({ where: eq(orders.id, id) }))!;
+      for (const id of ["cancelled", "manual"]) await expect(edit(await stored(id), large)).rejects.toMatchObject({ code: "ORDER_LOCKED" });
+      await expect(edit(await stored("past"), large)).rejects.toMatchObject({ code: "DATE_CLOSED", message: expect.not.stringContaining("paused") });
+    });
+
+    it("on an order without a harvest, while a harvest archived during its pause covers it", async () => {
+      await database.insert(availability).values({ id: "old-15", shopId: "shop-main", productId: "product-berries", seasonId: null, businessDate: "2099-08-15", capacityMl: 50000, reservedMl: 5000, updatedAt: now });
+      await database.update(orders).set({ seasonId: null, fulfillmentDate: "2099-08-15" }).where(eq(orders.id, order.id));
+      await pause("harvest", "PAUSED");
+      await archiveHarvestSeason(database, "h1", "product-berries", {}, "admin-1");
+      const before = await state();
+      // Nobody can resume an archived harvest, so the message must not suggest it (owner decision, #880).
+      await expect(edit(order, large)).rejects.toMatchObject({ code: "DATE_CLOSED", status: 409, detail: { reason: "ASSIGNMENT_NOT_ACTIVE" }, message: "This harvest was archived while paused, so the order cannot get more litres. Keep or lower the litres." });
+      expect(await state()).toEqual(before);
+      expect(await edit(order, { customerName: "Still editable" })).toMatchObject({ volumeMl: 5000 });
+    });
+
+    it("takes an equally large package of the same product", async () => {
+      await database.insert(packages).values({ id: "package-5l-b", shopId: "shop-main", productId: "product-berries", labelFi: "5 l", labelEn: "5 l", volumeMl: 5000, priceCents: 2600, active: true, sortOrder: 10 });
+      await pause("harvest", "PAUSED");
+      expect(await edit(order, { packageId: "package-5l-b" })).toMatchObject({ packageId: "package-5l-b", volumeMl: 5000 });
+    });
+
+    it.each(["harvest", "season"] as const)("on an order without a harvest, while a paused %s covers its product and date", async (level) => {
+      await database.insert(availability).values([
+        { id: "old-15", shopId: "shop-main", productId: "product-berries", seasonId: null, businessDate: "2099-08-15", capacityMl: 50000, reservedMl: 5000, updatedAt: now },
+        { id: "old-25", shopId: "shop-main", productId: "product-berries", seasonId: null, businessDate: "2099-08-25", capacityMl: 50000, updatedAt: now },
+      ]);
+      await database.insert(orders).values({ ...order, id: "old", publicReference: "R-OLD", idempotencyKey: "old-order-key", seasonId: null, fulfillmentDate: "2099-08-15" });
+      const old = (await database.query.orders.findFirst({ where: eq(orders.id, "old") }))!;
+      await pause(level, "PAUSED");
+      const before = await state();
+      await expect(edit(old, large)).rejects.toMatchObject(refusal(level === "harvest"));
+      expect(await state()).toEqual(before);
+
+      // No harvest covers this day, so the order works as before; moving back with more litres does not.
+      const outside = await edit(old, { ...large, fulfillmentDate: "2099-08-25" });
+      expect([await reserved("old-15"), await reserved("old-25")]).toEqual([0, 10000]);
+      await expect(edit(outside, { quantity: 2, fulfillmentDate: "2099-08-15" })).rejects.toMatchObject(refusal(level === "harvest"));
+      expect(await edit(outside, { quantity: 2 })).toMatchObject({ volumeMl: 20000 });
+    });
   });
 
   it("takes a phone order on an unplanned day with exactly its litres, closed to the public also after a cancellation (#712)", async () => {

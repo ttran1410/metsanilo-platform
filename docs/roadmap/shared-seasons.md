@@ -20,7 +20,7 @@ code:
   - src/app/api/admin/seasons/schema.ts
   - src/app/api/admin/products/[id]/route.ts
   - src/domain/order-intake.ts
-last_verified: 2026-12-27
+last_verified: 2026-12-28
 ---
 
 > **Status: in progress.** Tracked by [GitHub epic #476](https://github.com/ttran1410/metsanilo-platform/issues/476) (implementation #477–#489, follow-ups #713 and #755–#764). The original plan dates from 2026-12-16. The review below distinguishes approved behavior from gaps at b9e0343. #477 to #489 exist in code: schema, lifecycle rules, admin APIs, the mapping tool for existing harvest seasons, the Seasons screens, the Products harvest panel and groups, the review of order season links, the customer timeline by season, season reports, order filters and target progress, and sales, planning, storefront and order edits behind `SHARED_SEASONS_ENFORCED`. #489 adds the cutover check, the closing of days without a harvest season, and a rehearsal test. Keep the switch off in production until the owner runs the [season cutover](../engineering/operations.md#season-cutover): with it on, a harvest season without a shared season cannot sell. Removing the old columns is not planned yet.
@@ -47,7 +47,7 @@ A season is a shop-wide named period. An assignment is one berry's harvest windo
 | R6 | Block completion and archive with unfinished orders. Allow immediate pause and existing fulfillment. Permanently delete only unused records. |
 | R7 | Include reconciled historical fulfillment in performance without changing capacity history. |
 | R8 | Packages and prices remain product-wide. Preserve existing order snapshots. |
-| R9 | No new orders during a parent or harvest pause. No transfers between seasons or harvest assignments. |
+| R9 | No new orders, and no more litres on existing ones (#880), during a parent or harvest pause. No transfers between seasons or harvest assignments. |
 
 ## 4. Interfaces and data contracts
 
@@ -72,7 +72,7 @@ A parent pause preserves individual statuses so resuming the shop-wide season ca
 |---|---|
 | Active parent and harvest | Allow advance sales for eligible fulfillment days with sufficient capacity. |
 | Upcoming | Prepare availability. Regular storefront ordering stays closed. Existing staff date exceptions for Upcoming are outside the pause decision. |
-| Either level paused | No new orders, including phone overrides. Staff give a reason, shown until sales resume (#779). Continue fulfillment, cancellation and metadata edits. |
+| Either level paused | No new orders, including phone overrides, and no more litres on existing ones (#880). Staff give a reason, shown until sales resume (#779). Continue fulfillment, cancellation and metadata edits. |
 | Unfinished orders | Refuse completion and archive. |
 | Completed or archived | No new sales. Archive the completed parent only after every harvest is completed or archived. Retain history. |
 | Child assignments, capacity, orders or attribution links | Block hard deletion of the referenced record. Only remove unused records. |
