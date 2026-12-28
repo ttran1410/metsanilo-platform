@@ -90,10 +90,21 @@ export function AdminList<Row, View extends string, Filter extends string>(props
   useEffect(() => { changeRef.current = onChange; }, [onChange]);
   useEffect(() => { if (gone) changeRef.current({ page: pages }); }, [gone, pages]);
 
+  // On a phone the views scroll sideways. Only they may move, and `scrollIntoView` could move the page too.
+  const viewsRef = useRef<HTMLDivElement>(null);
+  const counted = views.some(({ count }) => count !== undefined);
+  useEffect(() => {
+    const row = viewsRef.current;
+    const selected = row?.querySelector("[aria-current]")?.getBoundingClientRect();
+    if (!row || !selected) return;
+    const { left, width } = row.getBoundingClientRect();
+    row.scrollLeft += selected.left + selected.width / 2 - (left + width / 2);
+  }, [view, counted, phone]);
+
   return (
     <div className="ui-list">
       <section className="ui-list-main" aria-label={many}>
-        <div className="ui-list-views" role="group" aria-label="Views">
+        <div ref={viewsRef} className="ui-list-views" role="group" aria-label="Views">
           {views.map(({ id, label, count }) => <button key={id} type="button" aria-current={id === view || undefined} onClick={() => onChange({ view: id })}>{label}{count !== undefined && <span>{count}</span>}</button>)}
         </div>
         <div className="ui-list-tools">

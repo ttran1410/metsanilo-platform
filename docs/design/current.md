@@ -146,7 +146,7 @@ In `ui/admin-controls.tsx`, with a story for every state under Admin / Controls.
 
 | Part | Use |
 |---|---|
-| `AdminList` | Tabs with counts, search, filters, rows, selection bar and page buttons, with the loading, empty, no match and failed states. It fills the window, so only the rows and the preview scroll. Under 640 px it shows `phoneRow` instead of the columns, one filter button, and no selection. Filters with `more` open from a More button. `phoneHref` opens the full page from a phone row, and `elsewhere` offers matches outside the view |
+| `AdminList` | Tabs with counts, search, filters, rows, selection bar and page buttons, with the loading, empty, no match and failed states. It fills the window, so only the rows and the preview scroll. Under 640 px it shows `phoneRow` instead of the columns, one filter button, and no selection. The row of views scrolls the selected one into sight. Filters with `more` open from a More button. `phoneHref` opens the full page from a phone row, and `elsewhere` offers matches outside the view |
 | `AdminListPreview` | One row's facts, with its actions fixed at the bottom. It covers the page on a phone. Escape closes it and returns the focus to the row |
 | `AdminListState` | A whole area with nothing to show: icon, reason and next step. Also the page without access |
 | `useAdminListAddress` | View, search, filters, sort, page, rows per page and open row, kept only in the address. Defaults stay out of it. Opening the preview adds a step, so Back closes it |

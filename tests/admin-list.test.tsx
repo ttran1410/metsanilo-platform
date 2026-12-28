@@ -73,6 +73,23 @@ describe("admin list, shown with Reviews (#943)", () => {
     expect(window.location.search).toBe("?status=approved");
   });
 
+  it("scrolls the selected view into sight when the list opens and when Back changes it (#985)", async () => {
+    // A phone 390 px wide, with views of 120 px that start at the left edge.
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+      const views = this.closest(".ui-list-views");
+      if (this === views) return new DOMRect(0, 0, 390, 64);
+      return this.parentElement === views ? new DOMRect([...views!.children].indexOf(this) * 120 - views!.scrollLeft, 0, 120, 44) : new DOMRect();
+    });
+    const selected = () => { const { left, right } = container.querySelector(".ui-list-views [aria-current]")!.getBoundingClientRect(); return left >= 0 && right <= 390; };
+    window.history.replaceState(null, "", "/admin/reviews?status=all");
+    await show();
+    expect(button("All68").getAttribute("aria-current")).toBe("true");
+    expect(selected()).toBe(true);
+    await act(async () => window.history.replaceState(null, "", "/admin/reviews"));
+    expect(button("To decide60").getAttribute("aria-current")).toBe("true");
+    expect(selected()).toBe(true);
+  });
+
   it("searches when typing stops and drops an older answer that arrives late", async () => {
     await show();
     const waiting: Record<string, (response: Response) => void> = {};
