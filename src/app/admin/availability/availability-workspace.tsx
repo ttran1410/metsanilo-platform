@@ -584,9 +584,9 @@ export function AvailabilityWorkspace({
                   </div>
 
                   {/* Order Breakdown Chips */}
-                  {dayOrders && dayOrders.orders.length > 0 ? (
+                  {dayOrders && dayOrders.pickupCount + dayOrders.deliveryCount > 0 ? (
                     <div className="flex flex-col gap-1 text-[11px] bg-surface-muted/50 p-2 rounded-lg border border-line">
-                      <span className="font-bold text-ink">{dayOrders.orders.length} order(s)</span>
+                      <span className="font-bold text-ink">{dayOrders.pickupCount + dayOrders.deliveryCount} order(s)</span>
                       <span className="muted">{dayOrders.pickupCount} pickup · {dayOrders.deliveryCount} delivery</span>
                     </div>
                   ) : day.isUnplanned ? (

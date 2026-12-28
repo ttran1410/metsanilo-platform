@@ -19,6 +19,7 @@ import {
   rowMask,
   storefrontSaleWindow,
 } from "./availability-resolver";
+import { isCapacityReleasingStatus } from "./order-transitions";
 import { AVAILABILITY_PLAN_LIMITS } from "./availability-plan-limits";
 import { getDaysInMonth, getStartOfMonth, getStartOfWeek } from "./availability-calendar";
 export { calculateCapacityAdjustment } from "./capacity";
@@ -459,14 +460,17 @@ export async function getAvailabilityWorkspace(
   for (const order of scopedOrderRows) {
     const entry = ordersByDate[order.fulfillmentDate];
     if (entry && (!options?.productId || options.productId === "ALL" || order.productId === options.productId)) {
-      if (order.fulfillmentMethod === "PICKUP") {
-        entry.pickupVolumeMl += order.volumeMl;
-        entry.pickupCount += 1;
-      } else {
-        entry.deliveryVolumeMl += order.volumeMl;
-        entry.deliveryCount += 1;
+      // Ended orders gave their litres back; they stay in the list but not in the totals (#795).
+      if (!isCapacityReleasingStatus(order.status)) {
+        if (order.fulfillmentMethod === "PICKUP") {
+          entry.pickupVolumeMl += order.volumeMl;
+          entry.pickupCount += 1;
+        } else {
+          entry.deliveryVolumeMl += order.volumeMl;
+          entry.deliveryCount += 1;
+        }
+        if (entry.totalRevenueCents !== null) entry.totalRevenueCents += order.finalTotalCents ?? order.itemSubtotalCents;
       }
-      if (entry.totalRevenueCents !== null) entry.totalRevenueCents += order.finalTotalCents ?? order.itemSubtotalCents;
       entry.orders.push({
         ...orderIdentity(order),
         mobile: canReadOrders ? order.mobile : null,
