@@ -73,14 +73,14 @@ export function useProductActionController({
       if (result.code === "PRODUCT_IN_USE" || result.status === 409) {
         if (!canEditProducts) {
           return setError(result.code === "PRODUCT_IN_USE"
-            ? "Product has historical orders and cannot be deleted. Product edit permission is required to archive it instead."
+            ? "Product is in use and cannot be deleted. Product edit permission is required to archive it instead."
             : result.message ?? "Could not delete product.");
         }
         const archiveResult = await archiveProduct(selectedRow.product.id);
         if (archiveResult.ok) {
           setActive(false);
           applyProduct(archiveResult.data as ProductRow);
-          return setMessage("Product has historical orders and was safely archived instead of deleted.");
+          return setMessage("Product is in use and was archived instead of deleted.");
         }
       }
       return setError(result.message ?? "Could not delete or archive product.");

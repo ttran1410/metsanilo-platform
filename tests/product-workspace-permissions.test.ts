@@ -59,7 +59,7 @@ describe("product workspace permissions", () => {
 
     expect(archiveProduct).not.toHaveBeenCalled();
     expect(setError).toHaveBeenCalledWith(
-      "Product has historical orders and cannot be deleted. Product edit permission is required to archive it instead.",
+      "Product is in use and cannot be deleted. Product edit permission is required to archive it instead.",
     );
   });
 
@@ -86,7 +86,7 @@ describe("product workspace permissions", () => {
     await controller.handleDeleteOrArchive();
 
     expect(archiveProduct).toHaveBeenCalledWith("p1");
-    expect(setMessage).toHaveBeenCalledWith("Product has historical orders and was safely archived instead of deleted.");
+    expect(setMessage).toHaveBeenCalledWith("Product is in use and was archived instead of deleted.");
   });
 
   it("moves by product ID and refreshes without optimistically reordering a filtered page", async () => {

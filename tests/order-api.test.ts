@@ -5,7 +5,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vites
 import { migrate } from "drizzle-orm/libsql/migrator";
 import { eq, sql } from "drizzle-orm";
 import { createDatabaseConnection, resetDatabaseForTests, type Database } from "@/db/client";
-import { auditEntries, availability, customers, fulfillmentLocations, harvestSeasons, notifications, orderNotes, orderPayments, orders, outboxJobs, packages, products, seasons, shops, userPermissions } from "@/db/schema";
+import { auditEntries, availability, customers, fulfillmentLocations, harvestSeasons, mediaAssets, mediaAttachments, notifications, orderNotes, orderPayments, orders, outboxJobs, packages, products, reviews, seasons, shops, userPermissions } from "@/db/schema";
 import { createUser, hasUserPermission, listUserPermissions, requirePermission, setUserPermission } from "@/domain/access";
 import { createExternalOrder, createHistoricalOrder, runAutomation } from "@/domain/operations";
 import { addOrderNote, archiveManagerOrder, confirmPickup, deleteManagerOrder, findCreatedOrder, getManagerOrder, getOrderQueue, recordPayment, recordRefund, setDeliveryFee, submitOrder, transitionOrder, unarchiveManagerOrder, updateManagerOrder } from "@/domain/orders";
@@ -1229,6 +1229,28 @@ describe("product module", () => {
     })).rejects.toMatchObject({ code: "DUPLICATE_PRODUCT" });
     await expect(deleteProduct(database, "product-berries")).rejects.toMatchObject({ code: "PRODUCT_IN_USE" });
     await expect(deleteProduct(database, created.product.id)).resolves.toMatchObject({ deleted: true });
+  });
+
+  it.each(["harvest", "image", "review"] as const)("refuses to delete a product that has only a %s, and deletes it once that is gone (#727)", async (link) => {
+    const { product } = await createProduct(database, {
+      code: "LINKED", slug: "linked", nameFi: "Puolukka", nameEn: "Lingonberry", descriptionFi: "", descriptionEn: "",
+      availableFrom: "2099-08-13", availableThrough: "2099-09-30", active: true,
+      packages: [{ labelFi: "Kilo", labelEn: "Kilogram", volumeMl: 1000, priceCents: 1200, active: true }],
+    });
+    const now = "2026-01-01T00:00:00.000Z";
+    const row = { id: "linked-row", shopId: "shop-main", productId: product.id };
+    if (link === "harvest") await database.insert(harvestSeasons).values({ ...row, nameFi: "Syksy", nameEn: "Autumn", startDate: "2099-08-13", endDate: "2099-09-30", createdAt: now, updatedAt: now });
+    if (link === "image") {
+      await database.insert(mediaAssets).values({ id: "asset-linked", shopId: "shop-main", url: "/linked.jpg", pathname: "linked.jpg", mimeType: "image/jpeg", sizeBytes: 1, altFi: "Puolukka", altEn: "Lingonberry", createdAt: now });
+      await database.insert(mediaAttachments).values({ ...row, assetId: "asset-linked" });
+    }
+    if (link === "review") await database.insert(reviews).values({ ...row, displayName: "Buyer", rating: 5, originalText: "Fresh berries", createdAt: now, updatedAt: now });
+
+    await expect(deleteProduct(database, product.id)).rejects.toMatchObject({ code: "PRODUCT_IN_USE", status: 409 });
+    expect(await database.select().from(packages).where(eq(packages.productId, product.id))).toHaveLength(1);
+
+    await database.delete({ harvest: harvestSeasons, image: mediaAttachments, review: reviews }[link]);
+    await expect(deleteProduct(database, product.id)).resolves.toMatchObject({ deleted: true });
   });
 });
 

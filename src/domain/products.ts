@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { and, asc, eq, gt, gte, inArray, isNull, lt, lte, or, sql } from "drizzle-orm";
 import type { Database } from "@/db/client";
-import { auditEntries, availability, harvestSeasons, mediaAttachments, mediaAssets, orders, packages, products } from "@/db/schema";
+import { auditEntries, availability, harvestSeasons, mediaAttachments, mediaAssets, orders, packages, products, reviews } from "@/db/schema";
 import { env } from "@/lib/env";
 import { DomainError } from "./errors";
 import { loadProductSales, shopToday } from "./product-sales";
@@ -333,9 +333,11 @@ export async function setProductActive(database: Database, id: string, active: b
 export async function deleteProduct(database: Database, id: string, actor: string) {
   const shopId = env().SHOP_ID;
   await database.transaction(async (tx) => {
-    const referenced = await tx.select({ id: availability.id }).from(availability).where(and(eq(availability.productId, id), eq(availability.shopId, shopId))).limit(1);
-    const ordered = await tx.select({ id: orders.id }).from(orders).where(and(eq(orders.productId, id), eq(orders.shopId, shopId))).limit(1);
-    if (referenced.length || ordered.length) throw new DomainError("PRODUCT_IN_USE", "Product is referenced and can only be archived", 409);
+    // Every table that references a product, except its packages, which are deleted with it.
+    for (const table of [availability, orders, harvestSeasons, mediaAttachments, reviews]) {
+      const [reference] = await tx.select({ id: table.id }).from(table).where(and(eq(table.productId, id), eq(table.shopId, shopId))).limit(1);
+      if (reference) throw new DomainError("PRODUCT_IN_USE", "Product is referenced and can only be archived", 409);
+    }
     await tx.delete(packages).where(and(eq(packages.productId, id), eq(packages.shopId, shopId)));
     const result = await tx.delete(products).where(and(eq(products.id, id), eq(products.shopId, shopId))).run();
     if (result.rowsAffected !== 1) throw new DomainError("NOT_FOUND", "Product not found", 404);
