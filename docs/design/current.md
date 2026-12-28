@@ -20,7 +20,7 @@ last_verified: 2026-12-28
 # Design system (as implemented)
 
 This page describes the UI the code ships today. Code wins over this page; if they differ, fix this page.
-The unbuilt target design (token layers, new fonts, module redesigns) is in [../roadmap/redesign.md](../roadmap/redesign.md). Do not treat it as current.
+The unbuilt target design (token layers, new fonts, module redesigns) is in [admin-redesign/](admin-redesign/README.md) for the admin and in [../roadmap/redesign.md](../roadmap/redesign.md) for the storefront. Do not treat either as current.
 
 ## Stack
 

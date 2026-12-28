@@ -1,0 +1,127 @@
+---
+status: future
+area: design
+code:
+  - src/app/api/admin
+  - src/domain
+  - src/db/schema.ts
+last_verified: 2026-12-28
+---
+
+# Admin redesign: API and data changes
+
+What the code must return, accept or store before the redesigned screens can work. Found by comparing every screen in [screens.md](screens.md) with the code at `ee4689b5`, by reading; nothing was run. Everything not listed here is already supported. Each row has an ID that the GitHub issues use.
+
+## Rules for every change
+
+- **Add, do not replace.** New response fields, parameters and routes; remove an old one only in a later PR, when no screen uses it.
+- **Same guards as today**: shop scope, `executeAdminRoute` permission, `expectedVersion`, idempotency keys, audit with the real actor, `DomainError` codes.
+- **Units**: integer cents and millilitres in the API. The screen formats euros and litres.
+- **Counts and names follow permissions**: leave a field out when the person may not read it.
+- Size: S = hours, M = about a day, L = several days, for a person working alone.
+
+## Database migrations
+
+Only these. All of them only add.
+
+| ID | Change | Needed for | When |
+|---|---|---|---|
+| M1 | New table `customer_distinct_pairs (shop_id, customer_a_id, customer_b_id, reason, decided_by, decided_at)`, unique per shop and ordered pair, removed when one of the two is merged or erased | "Keep both" is remembered | With C1 |
+| M2 | `products.color text null` (one of a fixed palette) | One colour per berry in every list and chart, also for new products | Before the charts |
+| M3 | `users.last_seen_at text null`, written at most every few minutes from the existing activity touch | "Last seen" in Users. Session rows disappear at sign-out, so they cannot answer it | With U2 |
+| M4 | `shops`: `customer_level_period_months int null default 24` (null = all time), `vip_min_orders int default 5`, `vip_min_volume_ml int default 50000`, `regular_min_orders int default 3` | The owner can change who is VIP or regular | With C3 |
+
+## Shared: menu, search, notifications
+
+| ID | Today | Change | Size |
+|---|---|---|---|
+| G1 | `navigation-summary` returns `{ triageCount, unreadCount }` | Add `ordersTodayCount?`, `toConfirmCount?`, `unpaidCount?`, `duplicateCustomerCount?`, `productsNeedingWorkCount?`, `pendingReviewCount?`: `number`. Polled every 30 s, so use cheap `COUNT` queries | M |
+| G2 | Notifications: page size fixed at 20, no count for All | `pageSize?: 25 \| 50 \| 100`, `allCount: number`, and per item `order: { publicReference: string; customerName: string; status: OrderStatus; productNameEn: string; productNameFi: string; volumeMl: number } \| null` (with `orders.read`) | S |
+| G3 | One box searches orders only (`orders/command-search`) | No new route: ask the orders, customers, reviews and products lists with `q`, only those the person may read | S |
+
+## Orders and dashboard
+
+| ID | Today | Change | Size |
+|---|---|---|---|
+| O1 | `orders/counts` has no In progress or Ready; `sort=status` is alphabetical | `IN_PROGRESS_TODAY: number`, `READY_TODAY: number`; status group `IN_PROGRESS` (`CONFIRMED`, `PICKING`); `sort=stage` | S |
+| O2 | Activity, notes and payments return the actor's email or id | `actorName: string \| null` | S |
+| O3 | Audit of an edited order keeps ids and quantity | Add `volumeMl` and labels to `before`/`after`; `handedOverUnpaid?: boolean` on the handover entry (hidden without payment access). Older entries stay as they are | S |
+| O4 | Litres left: one product, package and day per call | `GET /api/admin/orders/external/days?from=&days=7` → `{ productId: string; date: string; remainingMl: number \| null; refusal: { code: string; message: string } \| null }[]`, permission `orders.create`, decided with `resolveSale`. When editing, the order's own litres count as free | M |
+| O5 | A new order cannot have an agreed price | `agreedItemSubtotalCents?: number; adjustmentReason?: string` on `orders/external`, permission `orders.pricing`, part of the idempotency hash | M |
+| O6 | Editing cannot change the language or save to the profile | `locale?: "fi" \| "en"; profileSaveIntent?: "SAVE" \| "ORDER_ONLY"; expectedCustomerVersion?: number` on `PATCH orders/[id]` | M |
+| O7 | Payment and handover are two requests; one can work without the other | `POST /api/admin/orders/[id]/handover` with `{ expectedVersion: number; idempotencyKey: string; payment?: { amountCents: number; method: string; reference?: string } }`, one transaction, permissions `orders.transition` and `orders.payment.write` | M–L |
+| O8 | Bulk status: the browser sends one request per order | None. The current loop already gives a result per order | – |
+| D1 | Dashboard attention list has labels but no litres, money, version or berry | `needsAction: { total: number; items: { orderId: string; publicReference: string; customerName: string \| null; productNameEn: string; volumeMl: number; version: number; reason: "NEW" \| "FEE_MISSING" \| "READY_UNPAID" \| "OVERDUE" \| "ADDRESS_MISSING" \| "IDENTITY_REVIEW" \| "EXCEPTION"; waitingMinutes?: number; outstandingCents?: number }[] }` | M |
+| D2 | Totals for the day only; three days ahead | `volume.byProduct: { productId: string; productName: string; remainingMl: number; configuredMl: number }[]`; seven days ahead; `financials.pendingFeeCount: number` | S |
+
+## Availability
+
+| ID | Today | Change | Size |
+|---|---|---|---|
+| A1 | One capacity per product in a plan, so one blocked day blocks the plan | `capacityOverrides?: { date: string; capacityMl: number }[]` on preview, apply and batch, audited, still one atomic apply (ADR-0005) | M |
+
+## Customers
+
+| ID | Today | Change | Size |
+|---|---|---|---|
+| C1 | The duplicates view filters on `CONFLICT_REVIEW`, which no current code writes, so new duplicates never appear | One domain query on the canonical phone, email and Facebook profile, without pairs in M1: `view=duplicates`, per row `duplicate: { pairedWith: string[]; reasons: ("PHONE" \| "EMAIL" \| "FACEBOOK")[] }`, `summary.duplicateCount`. The profile's own check uses the same query, so `040…` and `+358…` match | M |
+| C2 | "Keep both" needs a reason, sets a status and is forgotten | Store the pair (M1); `duplicateId` required | S |
+| C3 | `isVip` is fixed in the code: 20 litres in total, ever, and new orders count too. No "regular" customer | One domain function, by the rule in [README.md](README.md#customer-levels): per customer `level: "VIP" \| "REGULAR" \| null`, `view=vip` and `view=regulars`, `summary.vipCount`, `summary.regularCount: number`. It replaces `isVip` | M |
+| C4 | List parameters `q`, `filter`, `sort`, `page`, `limit` | `productId?: string; lastOrderFrom?: string; lastOrderTo?: string` | S |
+| C5 | "Last order" is the day of the newest created order; profile orders have no English names; an erased profile still shows the address from old orders | Use the latest fulfilment day; `productNameEn`, `packageLabelEn`; `anonymized: boolean` and no address when true | S |
+| C6 | Erase counts only reviews linked to the profile | Also count reviews linked through its orders | S |
+| C7 | The VIP limit cannot be changed | On `shop-settings`: `customerLevels: { periodMonths: 12 \| 24 \| 36 \| null; vipMinOrders: number; vipMinVolumeMl: number; regularMinOrders: number }` with the existing `expected` check and audit, permission `settings.operational`. `GET /api/admin/customers/level-counts` with the same four values → `{ vip: number; regular: number; others: number }`, permissions `settings.operational` and `customers.read` | M |
+
+## Catalog
+
+| ID | Today | Change | Size |
+|---|---|---|---|
+| P1 | Readiness exists for one product and does not look at texts or photos | On the list: `gaps: ("NAME_EN" \| "DESCRIPTION_FI" \| "DESCRIPTION_EN" \| "PACKAGE" \| "PHOTO" \| "HARVEST" \| "CAPACITY")[]`, `view?: "selling" \| "needs_work" \| "archived"`, `viewCounts: { all: number; selling: number; needsWork: number; archived: number }`, computed for the page in one query. The product page uses the same function | L |
+| P2 | `impact.activeOrders` counts closed orders too (#802) | `impact: { openOrders: number; orders: number; harvests: number; plannedDays: number; photos: number; reviews: number }`; `week: { from: string; to: string; reservedMl: number; leftMl: number }` | S |
+| P3 | Creating a product needs a code, slug and two package labels | Derive code and slug on the server, with a free name when taken; the form asks for both labels | M |
+| P4 | Photos over 2 MB are refused; no image library | Shrink JPEG, PNG and WebP in the browser before upload, never SVG or ICO. The server limit stays. iPhone HEIC needs a test on a device | M |
+| P5 | The main photo cannot be removed, not even the only one | `replacementAttachmentId?: string` on `DELETE media/[id]`: promote, remove and audit in one transaction. The only photo may be removed; the product then needs work | M |
+| P6 | A new logo or shop photo is added beside the old one, and removing the old logo clears the new one (#753) | `replace` for uploads with a `pageKey` | M |
+| P7 | Adding berries to a season is one request each | `POST seasons/[id]/products` accepts `{ items: AssignProductInput[] }` in one transaction | M |
+| P8 | Reviews filter by one verification type | `verified?: boolean` | S |
+| P9 | The first published theme has nothing to go back to | On the first publish, record the previous theme as `SUPERSEDED` | S |
+
+## Reports, users, audit log, settings, sign-in
+
+| ID | Today | Change | Size |
+|---|---|---|---|
+| R1 | The day series has totals only | `sales.timeline[].byProduct: { productId: string; volumeMl: number }[]` | S |
+| R2 | The source filter is a fixed list (#739) | `sources: { key: string; label: string }[]` in `reports/filters` | S |
+| U1 | The add-user request carries the first password | The server makes it with `randomPassword()` and returns `{ user, temporaryPassword, temporaryPasswordExpiresAt }` | S |
+| U2 | No last seen; counts cover only the current page | `lastSeenAt: string \| null` (M3), `counts: { all: number; active: number; suspended: number }` | M |
+| U3 | One request per permission; each signs the person out, and a failure leaves half | `PUT users/[id]/access` with `{ role: Role; permissions: Permission[]; expected: { role: Role; permissions: Permission[] } }`, one transaction, keeps `PERMISSION_REVIEW_REQUIRED` | M |
+| L1 | Filters by severity and category only | `view: "all" \| "money" \| "permissions" \| "personal"` for list and export, as fixed sets of actions | M |
+| L2 | Titles come from parts of the action name, so some are wrong (#811) | One exact table of action → words; unknown actions show the code | M |
+| L3 | Before and after are read from two name patterns only | Read the other stored shapes too (`from/to`, `fromMl/toMl`, `fromCents/toCents`, `changedFields`); names and links for availability and packages; people as `{ value: string; label: string }`; search by order number | M |
+| S1 | Settings errors do not name the field; the business ID is free text | Field errors as elsewhere; check the business ID's form and check digit | S |
+| S2 | A conflict says only that something changed | `fields: { changedFields: string[]; updatedBy: string; updatedAt: string }` | M |
+| S3 | Payment methods, sources and places save without a version check | `expectedUpdatedAt: string` per record | M |
+| X1 | An expired first password gives the same error as a wrong one | Code `TEMPORARY_PASSWORD_EXPIRED`, only after the password was right, so it reveals nothing new | S |
+| X2 | A person can sign out this device or all others | `{ scope: "single"; sessionId: string }`, own sessions only | S |
+
+## Where the design gives way to the code
+
+The pictures show the idea; these rules win. Fix the picture's behaviour when you build it.
+
+| Screen | The picture | Build this |
+|---|---|---|
+| Cancel an order | "Customer cancelled" for a new order | A new order offers *Decline* or *Shop cancelled* (`src/domain/order-transitions.ts`). An order on its way has no shop cancel |
+| Change price | No reason | A reason is required when the price changes |
+| Needs you now | New orders from the first minute; three reasons | Show new orders at once and turn them yellow after 15 minutes; keep every reason in `src/domain/order-triage.ts` |
+| Take payment | Always MobilePay, Cash, Card | Only the methods that are turned on (#926) |
+| Refund | Shown to everybody | Only with `orders.refund`; Staff do not have it (Q4) |
+| Confirm with one click | Nothing about contact | Do not record a phone call nobody made (#925) |
+| Delivery "by 20.00" | A delivery time | Drop it; only pickup has a time |
+| Money today | Reads as money taken today | Label it "Orders for today" until #929 and Q1 are settled |
+| Join two profiles | No conflict in address or consent | Add the step for `CUSTOMER_MERGE_REVIEW_REQUIRED` |
+| Shown as "Aino L." | A shortened name | The shop shows the full name today; shortening is decision 1 |
+| Pausing a season | Always stops new orders | True only with `SHARED_SEASONS_ENFORCED`; otherwise the product's sale dates decide |
+| Banner, How it works, About us photos | They appear in the shop | The shop does not show them today. Offer only the logo and browser icon until it does |
+| User panel | No way to give a new first password | Keep today's reset; sign-in tells people to ask for it |
+| Audit export | Always there | Admin only; hide it from others |
+| Settings | Business, contact, orders | Keep the sections the design left out: storefront visibility and the automation run |

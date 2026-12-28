@@ -1,0 +1,72 @@
+---
+status: future
+area: design
+code:
+  - src/app/admin
+last_verified: 2026-12-28
+---
+
+# Admin redesign
+
+The agreed design for the whole admin portal, for computer and phone. It is the target; [../current.md](../current.md) describes what the code does today. When a module is rebuilt, move its facts there and mark it done below.
+
+| File | Holds |
+|---|---|
+| [rules.md](rules.md) | The design rules: colour, buttons, messages, lists, forms, menu, phone |
+| [screens.md](screens.md) | Every screen as a picture, with what it shows and the issue that builds it |
+| [api-changes.md](api-changes.md) | What APIs, types and tables must change, and where the design gives way to the code |
+| [screens/](screens) | The pictures (WebP, example data only) |
+| [source.tar.xz](source.tar.xz) | The screens as HTML (`project/*.dc.html`) and the scripts that make them, for exact sizes and markup. Unpack outside the repository: `tar -xf source.tar.xz -C <folder>` |
+
+## How to use it
+
+1. Start from the GitHub issue. It names its screens, API rows and rules.
+2. Read [rules.md](rules.md) once, then the issue's screens. The picture shows layout and words; the rules decide everything it does not show.
+3. If the picture and the domain rules disagree, the code wins: see [Where the design gives way to the code](api-changes.md#where-the-design-gives-way-to-the-code).
+4. Build every state: loading, empty, no match, failed, view only, saved, conflict.
+5. Check at 1440 × 900, 1280 × 720 and 390 × 844, with the keyboard, and in a role that may only view.
+6. If you build something differently on purpose, update the rule or the screen's line in the same PR.
+
+Never add screenshots of the real admin or of customers here.
+
+## Decided by the owner
+
+| Decision | Date |
+|---|---|
+| Success messages leave after 10 seconds and have a close button; warnings and errors that block do not | 2026-12-28 |
+| The left menu collapses and has quick-access sub-items | 2026-12-28 |
+| Phone tabs: Today, Orders, Packing, Pickup, Menu | 2026-12-28 |
+| Clicking a module's name opens its page. Pointing at its arrow shows the sub-items beside the menu; clicking the arrow keeps them open | 2026-12-28 |
+| The menu's open or closed state is kept per browser; no migration | 2026-12-28 |
+| Taking the payment and handing over is one safe step (O7); "Hand over, pay later" stays | 2026-12-28 |
+| VIP and regular customers follow a rule that can be changed in Settings, with the first values under [Customer levels](#customer-levels) | 2026-12-28 |
+| A missing photo or text is advice and never stops a product from being sold | 2026-12-28 |
+| Users show when they were last seen; only the time is stored (M3) | 2026-12-28 |
+| The admin hides the banner, How it works and About us photos until the shop shows them, which is its own later feature | 2026-12-28 |
+| The support ID in the audit log is the entry's own ID | 2026-12-28 |
+
+## Decisions needed
+
+Each has a proposal. It counts as agreed only when the owner says so in the issue.
+
+| # | Question | Proposal | Blocks |
+|---|---|---|---|
+| 1 | Show reviewers in the shop as "Aino L."? | Not in this redesign; needs its own decision (ADR-0014) | – |
+
+## Customer levels
+
+A customer has one level: VIP, regular or none. The rule lives in Settings → Customer levels.
+
+| Part | First value | Can be |
+|---|---|---|
+| Period | Last 24 months | 12, 24 or 36 months, or all time |
+| VIP | 5 orders **or** 50 litres | Any number from 1 |
+| Regular | 3 orders, and not VIP | From 1, below the VIP orders |
+
+- Only orders that were picked up or delivered count, by their fulfilment day. New, cancelled, declined and missed orders do not.
+- The level is worked out when it is shown and never stored, so a new rule applies at once to everybody.
+- Before saving, the page shows how many customers each level would have.
+- A star badge marks a VIP and a repeat arrow marks a regular: see [rules.md](rules.md#colour).
+- Levels are for staff only. They change no price and send no message.
+- Why 24 months: berries sell for a few months a year, so 12 months can drop a loyal customer just before the new season. It also matches the retention period in ADR-0018.
+- Why litres and not money: litres stay comparable when prices change, and people without payment access may see them.

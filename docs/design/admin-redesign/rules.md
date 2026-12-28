@@ -1,0 +1,156 @@
+---
+status: future
+area: design
+code:
+  - src/app/globals.css
+  - src/app/admin/ui
+  - src/app/admin/navigation.tsx
+last_verified: 2026-12-28
+---
+
+# Admin redesign: design rules
+
+The rules every redesigned admin screen follows. [README.md](README.md) says which screens exist and how to use this folder. Until a module is rebuilt, [../current.md](../current.md) describes what the code does.
+
+## Principles
+
+1. **The next step is obvious.** One main button per step. The list or page says what needs a person now.
+2. **Everything for one decision fits one screen** at 1280 × 720, with the total and the main button in view.
+3. **Learn it once.** Every list, form, message and dialog works the same in every module.
+4. **Colour means something.** Grey is normal; a colour says that somebody must act, or that it worked.
+5. **Hide what a person may not do.** Do not grey it out. The server still checks every permission.
+
+## Colour
+
+| Token | Value | Use |
+|---|---|---|
+| Canvas | `#F5F6F4` | Behind everything |
+| Panel | `#FFFFFF` | Cards, tables, header, menu |
+| Sunk | `#F0F2EF` | Table heads, grey button, segmented control |
+| Ink | `#16201B` | Text |
+| Quiet ink | `#56615B` | Labels, secondary text |
+| Line | `#E2E6E2` | Dividers |
+| Control line | `#89938D` | Borders of fields and choices |
+| Action | `#17372B` (hover `#24503F`) | Main button |
+| Selected | `#E6EEE9` | Current menu item, selected row or choice |
+| Good | `#18794E` on `#E8F4ED` | Success, ready, paid |
+| Needs you | `#855600` on `#FCF2DC` | Warning, unpaid, missing |
+| Blocked | `#B42318` on `#FCEBE9` | Error, delete |
+| New | `#175CD3` on `#E9F0FD` | New, information |
+| Focus | `#005FCC` | Keyboard focus ring |
+
+Berries keep one colour in every list, grid and chart, always next to their name: blueberry `#4451A3`, lingonberry `#A3233F`, raspberry `#D9568A`, cloudberry `#C9820F`. A state always has an icon and a word, never colour alone.
+
+Customer levels have a small badge after the name, in the customer list and the customer's profile, on computer and phone. The tooltip gives the rule with its current values.
+
+| Badge | Icon | Look |
+|---|---|---|
+| VIP | Filled `star` | `#17372B` on `#E6EEE9`, thin green outline |
+| Regular | `repeat` | Grey, like a neutral state |
+
+A customer without a level has no badge.
+
+## Type, shape and wording
+
+| Item | Rule |
+|---|---|
+| Font | Inter, tabular numerals for numbers |
+| Sizes | Key figure 26, page title 17–18, section title 15, text and tables 13.5, labels 12 px |
+| Corners | 8 px controls, 10 px cards, 14 px dialogs |
+| Spacing | 4, 8, 12, 16, 20 px |
+| Shadow | Only on things that float: menus, dialogs, toasts |
+| Case | Sentence case everywhere, no capitals for headings or badges |
+| Dates, money | `28 Dec`, `11.32`, `40 €`; never `2026-12-28` on screen |
+| Words | Plain words for states ("Ready", never `READY`). Codes stay unchanged in the data |
+
+## Buttons and icons
+
+| Type | Use | Limit |
+|---|---|---|
+| Main (filled) | The next step on this screen | One per screen area |
+| Second (outline) | Other useful actions | Two at most, then More |
+| Quiet (text) | Cancel, links to related pages | Never next to another quiet one |
+| Danger (red) | The last click in a confirmation | Only inside a dialog |
+
+- Heights: 36 px standard, 30 px in table rows, at least 44 px on touch.
+- While saving, the button keeps its place and says "Saving…". It is grey only when there is nothing to save; any other reason is written beside it.
+- Lucide only, one icon per meaning: 16 px in buttons, 18 px in the header, line width 1.75.
+- Button with text is the default. Icon only for repeated, well-known actions (edit, more, close, call, message, print, export, refresh), always with a name on hover and focus.
+- Never: emoji as icons, arrows typed as text, two icons in one button.
+
+## Messages
+
+| Situation | Show as | Leaves by itself | Close button |
+|---|---|---|---|
+| Something worked | Dark toast at the bottom, plus the change on the page | **After 10 seconds**; waits while pointed at or focused | Yes |
+| Information | Blue note next to the action | No | Yes. Closed once, it stays closed for that person until the text changes |
+| Warning that can wait | Yellow note next to the thing | No, only when solved | Yes. Comes back the next day if not solved |
+| Warning that blocks a step | Yellow note next to the step | No, only when solved | **No** |
+| Error in one field | Red text under the field | When fixed | No |
+| Form refused | Red note on top; typed values stay | When saved | **No** |
+| Finished with some failures | Red note on top, naming what failed | No | Yes |
+| System or connection problem | Bar under the header with "Try again" | When it works again | No |
+| Cannot be undone | Dialog that says what happens | Only by choosing | – |
+
+- Every error says what failed, what is still saved, and what to do next. The support ID is under "Details".
+- After a lost connection, say that the result is not known, and that trying again is safe (only where an idempotency key makes it safe).
+- A success that must be read, such as a one-time password, is a dialog, never a toast.
+- Tooltips explain a word or how a number is counted, in one or two short sentences, on hover, focus and tap. Never hide an error, a missing permission or a required step in one.
+
+## Lists
+
+One list pattern for Orders, Customers, Products, Reviews, Users, Audit log and Notifications:
+
+1. **Views**: tabs with a count, six at most.
+2. **Search, then filters.** A filter in use is tinted. Search, filters, sort and page stay in the web address.
+3. **Rows** 44 px: name first, numbers to the right, More last.
+4. **Click a row**: side preview with facts and the next action. The full page is one more click.
+5. **Select rows**: a bar with bulk actions above the page buttons.
+6. **Pages** always at the bottom: "1–25 of 31 orders", 25, 50 or 100 rows, previous and next. No "Load more".
+
+States: *loading* keeps the shape of the list in grey; *empty* says why and offers the next step; *no match* names the filters and clears them; *failed* keeps the rest of the page working and offers "Try again".
+
+## Forms
+
+- Fields on the left; the result and the save button on the right, both visible.
+- Create and edit use the same form. Rare fields open from a link.
+- One save button per screen, always in the same place, with "1 change not saved" beside it.
+- Leaving with unsaved changes asks first. After a version conflict, say who changed what and offer to load the latest version.
+- Only personal choices (menu, rows per page, filters) save by themselves. Products, prices, capacity, orders, payments, customers, permissions, settings and publishing always need a click on save or confirm.
+
+## Deleting
+
+- Offer to archive, or to erase personal data, before deleting. Deleting for good needs its own permission and a server check that nothing uses the record.
+- The dialog shows what will be lost, and asks for a reason and the record's number. The deletion stays in the audit log.
+- Orders and customers can never be deleted for good in bulk.
+
+## Left menu
+
+- Groups: Daily work, Catalog, Manage. Counts only where work is waiting.
+- Sub-items: a screen or saved view that people open several times a day; five at most per module, one level deep. Orders: To confirm, Packing, Pickup desk, Unpaid. Availability: Plan capacity. Customers: Possible duplicates. Products: Needs work.
+- Clicking the module's name always opens its page. The arrow is a separate button: pointing at it shows the sub-items in a panel beside the menu, so nothing below moves; clicking it, or Enter and Space, keeps them open under the module, and the same again closes them. Focus alone opens nothing. The panel waits about 150 ms before it opens and closes, stays while the pointer is in it, and closes with Escape.
+- The module you are in shows its sub-items by itself. On a touch screen without a pointer, a tap on the arrow does what a click does.
+- It collapses to icons; pointing at or focusing an icon shows its name and sub-items, and clicking the icon opens the page. Open or collapsed is remembered per browser.
+- The account menu (My profile, Change password, Sign out) opens from the person's name at the bottom.
+
+## Phone (under 640 px)
+
+| On a computer | On a phone |
+|---|---|
+| Left menu | Five bottom tabs: **Today, Orders, Packing, Pickup, Menu** |
+| Table with columns | Two-line rows: name first, then what and how; state and money at the right |
+| Side preview | A tap opens the full page |
+| View tabs | The same views as buttons to swipe sideways |
+| Filters in a row | One filter button, opens from the bottom |
+| Main button in the header | Full width at the bottom, always visible, 48 px |
+| Dialog | Panel from the bottom |
+| Bulk change | Not on the phone |
+
+Everything to tap is at least 44 px. Text is 15 px, and 16 px in fields. Tablets keep the computer layout with the menu collapsed.
+
+## Accessibility
+
+- Every control has a label and works with the keyboard; focus is visible and returns to where it was after a dialog.
+- Toasts and saved states are announced (`role="status"`); blocking errors use `role="alert"`.
+- Text contrast is at least 4.5 : 1.
+- Works at 200 % zoom.
