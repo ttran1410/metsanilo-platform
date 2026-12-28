@@ -1,5 +1,6 @@
-import { sql } from "drizzle-orm";
+import { and, notInArray, sql } from "drizzle-orm";
 import { orderPayments, orders } from "@/db/schema";
+import { CAPACITY_RELEASING_STATUSES } from "./order-transitions";
 
 export type OrderPaymentStatus = "PENDING_FEE" | "UNPAID" | "PARTIALLY_REFUNDED" | "REFUNDED" | "PAID";
 
@@ -54,6 +55,9 @@ export const orderPaymentStatusSql = sql<OrderPaymentStatus>`case
   when ${paymentSum("REFUND")} > 0 then 'PARTIALLY_REFUNDED'
   else 'PAID'
 end`;
+
+/** `isOrderOwed` as SQL over `orders`. */
+export const orderOwedSql = and(sql`${orderPaymentStatusSql} = 'UNPAID'`, notInArray(orders.status, [...CAPACITY_RELEASING_STATUSES]));
 
 export const orderRefundedCentsSql = sql<number>`(${paymentSum("REFUND")})`;
 

@@ -265,9 +265,9 @@ describe("Orders detail permission capabilities", () => {
     expect(canOpenOrderDetailModal("pricing", noCapabilities, "NEW")).toBe(false);
     expect(canOpenOrderDetailModal("exception", { ...noCapabilities, canTransition: true }, "NEW")).toBe(true);
     expect(canOpenOrderDetailModal("exception", noCapabilities, "NEW")).toBe(false);
-    // Refunds follow the domain rule: only completed or already refunded orders (#523).
-    for (const status of ["PICKED_UP", "DELIVERED", "REFUNDED"]) expect(canOpenOrderDetailModal("refund", { ...noCapabilities, canRecordRefund: true }, status)).toBe(true);
-    for (const status of ["READY", "OUT_FOR_DELIVERY", "CANCELLED", "NO_SHOW"]) expect(canOpenOrderDetailModal("refund", { ...noCapabilities, canRecordRefund: true }, status)).toBe(false);
+    // Refunds follow the domain rule: any order that is over, never an open one (#523, #716).
+    for (const status of ["PICKED_UP", "DELIVERED", "REFUNDED", "CUSTOMER_DECLINED", "CANCELLED", "CANCELLED_BY_CUSTOMER", "REJECTED", "NO_SHOW"]) expect(canOpenOrderDetailModal("refund", { ...noCapabilities, canRecordRefund: true }, status)).toBe(true);
+    for (const status of ["NEW", "READY", "OUT_FOR_DELIVERY"]) expect(canOpenOrderDetailModal("refund", { ...noCapabilities, canRecordRefund: true }, status)).toBe(false);
     expect(canOpenOrderDetailModal("refund", { ...allCapabilities, canRecordRefund: false }, "DELIVERED")).toBe(false);
   });
 
@@ -277,7 +277,7 @@ describe("Orders detail permission capabilities", () => {
     for (const paymentStatus of ["PAID", "PENDING_FEE", "PARTIALLY_REFUNDED", "REFUNDED", undefined]) {
       expect(canOpenOrderDetailModal("payment", payer, "DELIVERED", paymentStatus)).toBe(false);
     }
-    expect(canOpenOrderDetailModal("payment", payer, "CANCELLED", "UNPAID")).toBe(false);
+    for (const status of ["CUSTOMER_DECLINED", "CANCELLED", "CANCELLED_BY_CUSTOMER", "REJECTED", "NO_SHOW"]) expect(canOpenOrderDetailModal("payment", payer, status, "UNPAID")).toBe(false);
     expect(canOpenOrderDetailModal("payment", noCapabilities, "DELIVERED", "UNPAID")).toBe(false);
   });
 
@@ -335,6 +335,20 @@ describe("Orders detail permission capabilities", () => {
     const off = render(delivered("2026-09-21T11:00:00.000Z", 0), refunder);
     expect(off).toContain("Record Refund");
     expect(off).not.toContain("Refund window");
+  });
+
+  it("offers a plain refund on a no-show that holds money, whatever the refund window, and shows no debt (#716, #718)", () => {
+    const noShow: Detail = {
+      ...makeDetail({ status: "NO_SHOW", deliveryFeeCents: 500, finalTotalCents: 3000, completedAt: null }),
+      refundWindowDays: 1,
+      payments: [{ id: "p1", amountCents: 1000, method: "CASH", kind: "PAYMENT", recordedAt: "2026-09-21T10:00:00.000Z" }],
+      paymentSummary: { paidCents: 1000, refundedCents: 0, outstandingCents: 2000, status: "UNPAID" },
+    };
+    const html = renderToStaticMarkup(createElement(OrderDetailView, { initial: noShow, capabilities: { ...noCapabilities, canRecordPayment: true, canRecordRefund: true } }));
+    expect(html).toContain("Record Refund");
+    expect(html).not.toMatch(/Late Refund|Refund window|Record Payment|UNPAID/);
+    expect(html).toContain("Nothing owed");
+    expect(html).not.toContain("20,00");
   });
 
   it("wires required capabilities through the server page, loader, guarded modals, and cross-link", () => {
@@ -409,5 +423,15 @@ describe("payment visibility without payment access (#455)", () => {
     const shown = terminal(true, listOrder(unpaid));
     expect(shown).toContain("Ready · unpaid");
     expect(shown).toContain("due");
+  });
+
+  it("asks for no payment on a no-show in the pickup desk or the list row (#718)", () => {
+    const order = listOrder({ ...unpaid, status: "NO_SHOW" });
+    const desk = renderToStaticMarkup(createElement(PickupTerminal, { orders: [order], canTransition: true, canRecordPayment: true, canReadPayments: true, onRefresh: () => {} }));
+    expect(desk).toContain("Nothing owed");
+    expect(desk).not.toMatch(/ due<|Record payment|Complete packing/);
+    const row = renderToStaticMarkup(createElement("table", null, createElement("tbody", null, createElement("tr", null, createElement(OrderRowSummaryCells, { order })))));
+    expect(row).toContain("Nothing owed");
+    expect(row).not.toContain("Unpaid");
   });
 });

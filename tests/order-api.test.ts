@@ -1476,6 +1476,34 @@ describe("order operations", () => {
     });
   });
 
+  it.each([["PICKUP", "PICKED_UP"], ["DELIVERY", "DELIVERED"]] as const)("refuses REFUNDED as a status change on a completed %s order for every role; only a full refund sets it (#768)", async (fulfillmentMethod, status) => {
+    const { POST: updateStatus } = await import("@/app/api/admin/orders/[id]/status/route");
+    const receipt = await submitOrder(database, pickupInput(`refund-status-${fulfillmentMethod}`));
+    const order = (await database.query.orders.findFirst({ where: eq(orders.publicReference, receipt.publicReference) }))!;
+    await database.update(orders).set({ status, fulfillmentMethod, deliveryFeeCents: 0, completedAt: new Date().toISOString() }).where(eq(orders.id, order.id));
+    await recordPayment(database, { idempotencyKey: crypto.randomUUID(), actor: "test-actor", orderId: order.id, amountCents: 2500, method: "CASH" });
+    const state = async () => ({ order: await database.query.orders.findFirst({ where: eq(orders.id, order.id) }), payments: await database.select().from(orderPayments), audit: (await database.select().from(auditEntries)).filter((entry) => entry.entityId === order.id), days: await database.select().from(availability) });
+    const before = await state();
+    const send = (cookie: string | null, expectedVersion: number) => updateStatus(new Request(`http://localhost/api/admin/orders/${order.id}/status`, {
+      method: "POST", headers: { "content-type": "application/json", ...(cookie ? { cookie } : {}) }, body: JSON.stringify({ status: "REFUNDED", expectedVersion, reason: "Marked by hand" }),
+    }), { params: Promise.resolve({ id: order.id }) });
+
+    expect((await send(null, order.version)).status).toBe(401);
+    for (const role of ["ADMIN", "MANAGER", "STAFF"] as const) {
+      const cookie = (await provisionAuthenticatedTestUser(database, { shopId: "shop-main", email: `status-${role.toLowerCase()}@example.com`, password: "Admin!pass123", role, id: `status-${role}` })).headers.get("cookie")!;
+      const refused = await send(cookie, order.version);
+      expect(refused.status).toBe(409);
+      expect(await refused.json()).toMatchObject({ code: "INVALID_TRANSITION", message: expect.stringContaining("Record Refund"), correlationId: expect.any(String) });
+      expect(await (await send(cookie, order.version + 1)).json()).toMatchObject({ code: "STALE_VERSION" });
+    }
+    expect(await state()).toEqual(before);
+
+    await recordRefund(database, { idempotencyKey: crypto.randomUUID(), actor: "test-actor", orderId: order.id, amountCents: 1000, method: "CASH", reason: "Soft berries" });
+    expect((await state()).order).toMatchObject({ status, version: order.version });
+    await recordRefund(database, { idempotencyKey: crypto.randomUUID(), actor: "test-actor", orderId: order.id, amountCents: 1500, method: "CASH", reason: "Soft berries" });
+    expect((await state()).order).toMatchObject({ status: "REFUNDED", version: order.version + 1 });
+  });
+
   it("follows pickup fulfillment states without releasing reserved capacity", async () => {
     const receipt = await submitOrder(database, pickupInput("full-pickup-lifecycle"));
     let order = (await database.query.orders.findFirst({ where: eq(orders.publicReference, receipt.publicReference) }))!;

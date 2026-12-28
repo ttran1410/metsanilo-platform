@@ -5,10 +5,10 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AdminNotice, AdminStatusBadge, useAdminDialogFocus } from "../../presentation";
 import { permissionLabel } from "@/lib/permissions";
-import { getFulfillmentActions, getLifecycleSteps, isClosedOrderStatus } from "@/domain/order-transitions";
+import { getFulfillmentActions, getLifecycleSteps, isCapacityReleasingStatus, isClosedOrderStatus } from "@/domain/order-transitions";
 import { IconCopy } from "../../ui/admin-row-action-menu";
 import type { OrderDetailCapabilities } from "../detail/order-detail-capabilities";
-import { canChangeDeliveryFee, canOpenOrderDetailModal, DELIVERY_FEE_LOCKED_REASON, ITEM_PRICE_LOCKED_REASON, orderEditLabel, orderRefundWindow, type OrderDetailModalKind } from "../detail/order-detail-capabilities";
+import { canChangeDeliveryFee, canOpenOrderDetailModal, DELIVERY_FEE_LOCKED_REASON, ITEM_PRICE_LOCKED_REASON, NOTHING_OWED_LABEL, orderEditLabel, orderRefundWindow, type OrderDetailModalKind } from "../detail/order-detail-capabilities";
 import { REFUND_WINDOW_TIMEZONE } from "@/domain/refund-window";
 import { formatDayMonthTimeInTimezone } from "@/lib/format";
 import { useOrderDeleteActionController } from "../actions/use-order-delete-action-controller";
@@ -304,11 +304,13 @@ export function OrderDetailView({ initial, initialNotice = "", capabilities, can
   const cancelOutcomes = getFulfillmentActions(detail.order).filter((action) => action.requiresReason);
   const defaultCancelOutcome = cancelOutcomes.find((action) => action.status === "CANCELLED") ?? cancelOutcomes[0];
   const paymentSummary = detail.paymentSummary;
+  const endedWithoutHandover = isCapacityReleasingStatus(detail.order.status);
+  const balanceDueCents = endedWithoutHandover ? 0 : paymentSummary?.outstandingCents ?? 0;
   // Without payment access the server enforces the paid-order rules, so the UI can't predict them.
   const netPaidCents = detail.payments?.reduce((sum, p) => sum + (p.kind === "PAYMENT" ? p.amountCents : -p.amountCents), 0) ?? 0;
   const refundable = canOpenOrderDetailModal("refund", capabilities, detail.order.status) && (!detail.payments || netPaidCents > 0);
   // Same rule as recordRefund (#654): after the window closes, only the override records a (late) refund.
-  const refundWindow = orderRefundWindow(detail.order.completedAt, detail.refundWindowDays ?? 0, capabilities.canOverrideRefundWindow);
+  const refundWindow = orderRefundWindow(detail.order, detail.refundWindowDays ?? 0, capabilities.canOverrideRefundWindow);
   const refundWindowEnd = refundWindow.closesAt && formatDayMonthTimeInTimezone(new Date(refundWindow.closesAt.getTime() - 60_000), REFUND_WINDOW_TIMEZONE);
   const refundWindowNote = !refundWindow.limited ? null
     : refundWindow.open ? `Refund window: until ${refundWindowEnd}`
@@ -611,8 +613,8 @@ export function OrderDetailView({ initial, initialNotice = "", capabilities, can
             <h2 className="text-sm font-bold uppercase tracking-wider text-muted flex items-center gap-1.5">
               <span>💳</span> Financial Settlement
             </h2>
-            {paymentSummary && <span className={`text-xs font-bold px-2 py-0.5 rounded ${paymentSummary.outstandingCents > 0 ? "bg-amber-100 text-amber-900 border border-amber-300" : "bg-emerald-100 text-emerald-900 border border-emerald-300"}`}>
-              {paymentSummary.status}
+            {paymentSummary && <span className={`text-xs font-bold px-2 py-0.5 rounded ${balanceDueCents > 0 ? "bg-amber-100 text-amber-900 border border-amber-300" : "bg-emerald-100 text-emerald-900 border border-emerald-300"}`}>
+              {endedWithoutHandover && paymentSummary.status === "UNPAID" ? NOTHING_OWED_LABEL : paymentSummary.status}
             </span>}
           </div>
 
@@ -632,8 +634,8 @@ export function OrderDetailView({ initial, initialNotice = "", capabilities, can
             </div>
             {paymentSummary && <div>
               <span className="muted text-[11px] block font-semibold">Balance Due</span>
-              <strong className={`ops-tabular text-sm font-bold ${paymentSummary.outstandingCents > 0 ? "text-amber-700" : "text-emerald-700"}`}>
-                {money(paymentSummary.outstandingCents)}
+              <strong className={`ops-tabular text-sm font-bold ${balanceDueCents > 0 ? "text-amber-700" : "text-emerald-700"}`}>
+                {money(balanceDueCents)}
               </strong>
             </div>}
           </div>
@@ -859,7 +861,7 @@ export function OrderDetailView({ initial, initialNotice = "", capabilities, can
                     </div>
                   </div>
                 )}
-                <p className="muted text-xs">Refunding the full paid amount marks the order as refunded.</p>
+                <p className="muted text-xs">{endedWithoutHandover ? "The order keeps its status after the refund." : "Refunding the full paid amount marks the order as refunded."}</p>
                 <label className="field">
                   <span>Refund amount (€)</span>
                   <input
@@ -1032,7 +1034,7 @@ export function OrderDetailView({ initial, initialNotice = "", capabilities, can
               <div className="p-3 bg-amber-50 border border-amber-300 rounded-xl text-xs text-amber-900 flex flex-col gap-1 font-medium">
                 <strong className="font-bold text-amber-950">🔒 Paid Order Protected</strong>
                 <span>
-                  This order has recorded payments and cannot be deleted to preserve tax and financial compliance. Please refund or cancel the order instead.
+                  This order has recorded payments and cannot be deleted to preserve tax and financial compliance. Refund the payment first; an open order must be cancelled before it can be refunded.
                 </span>
               </div>
             ) : (

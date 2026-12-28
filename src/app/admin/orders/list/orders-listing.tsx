@@ -8,7 +8,7 @@ import { AdminSearchField } from "../../ui/admin-search-field";
 import { getOrderTriageReasons } from "@/domain/order-triage";
 import { sortAdminOrders } from "@/domain/admin-order-sort";
 import { matchesAdminOrderStatusFilter, UNASSIGNED_SEASON } from "@/domain/admin-order-status-filter";
-import { getLegalOrderTransitions, type OrderStatus } from "@/domain/order-transitions";
+import { getLegalOrderTransitions, isOrderOwed, type OrderStatus } from "@/domain/order-transitions";
 import { formatStorefrontDate } from "@/lib/format";
 import { AdminNotice, AdminPageHeader } from "../../presentation";
 import { OrderInspector } from "../detail/order-inspector";
@@ -507,7 +507,7 @@ export function OrdersListing({
       NEEDS_CONFIRMATION: activeRows.filter((o) => o.status === "NEW").length,
       PICKUP_TODAY: activeRows.filter((o) => o.fulfillmentDate === day && o.fulfillmentMethod === "PICKUP").length,
       DELIVERY_TODAY: activeRows.filter((o) => o.fulfillmentDate === day && o.fulfillmentMethod === "DELIVERY").length,
-      UNPAID: activeRows.filter((o) => o.paymentStatus === "UNPAID").length,
+      UNPAID: activeRows.filter(isOrderOwed).length,
       ALL: activeRows.length,
       ARCHIVED: rows.filter((o) => Boolean(o.archived)).length,
     };
@@ -533,7 +533,7 @@ export function OrdersListing({
       (selectedView === "NEEDS_CONFIRMATION" && order.status === "NEW") ||
       (selectedView === "PICKUP_TODAY" && order.fulfillmentDate === day && order.fulfillmentMethod === "PICKUP") ||
       (selectedView === "DELIVERY_TODAY" && order.fulfillmentDate === day && order.fulfillmentMethod === "DELIVERY") ||
-      (selectedView === "UNPAID" && order.paymentStatus === "UNPAID")
+      (selectedView === "UNPAID" && isOrderOwed(order))
     );
   }, []);
 
@@ -1038,7 +1038,7 @@ export function OrdersListing({
                   🔒 {pendingDelete.skippedPaid.length} Paid Order(s) Protected from Deletion
                 </strong>
                 <span>
-                  Paid orders cannot be deleted to preserve financial audit compliance ({pendingDelete.skippedPaid.map((o) => o.publicReference).join(", ")}). Please refund or cancel these orders instead.
+                  Paid orders cannot be deleted to preserve financial audit compliance ({pendingDelete.skippedPaid.map((o) => o.publicReference).join(", ")}). Refund the payments first; an open order must be cancelled before it can be refunded.
                 </span>
               </div>
             )}
