@@ -1149,7 +1149,7 @@ describe("fulfillment method and fee after dispatch or payment (#767, #794)", ()
     const receipt = await submitOrder(database, { ...pickupInput(`method-${status}-${paid}-${deliveryFeeCents}`, "2099-08-14"), fulfillmentMethod: "DELIVERY", streetAddress: "Test street 1", postalCode: "00100", city: "Helsinki" });
     let order = (await database.query.orders.findFirst({ where: eq(orders.publicReference, receipt.publicReference) }))!;
     if (deliveryFeeCents !== null) order = await setDeliveryFee(database, { ...actor, orderId: order.id, expectedVersion: order.version, deliveryFeeCents });
-    if (paid) await recordPayment(database, { actor: "manager@example.test", orderId: order.id, amountCents: 1000, method: "CASH" });
+    if (paid) await recordPayment(database, { idempotencyKey: crypto.randomUUID(), actor: "manager@example.test", orderId: order.id, amountCents: 1000, method: "CASH" });
     await database.update(orders).set({ status }).where(eq(orders.id, order.id));
     return (await database.query.orders.findFirst({ where: eq(orders.id, order.id) }))!;
   }
@@ -1204,7 +1204,7 @@ describe("fulfillment method and fee after dispatch or payment (#767, #794)", ()
     expect(await state(order.id)).toEqual(before);
     const priced = await setDeliveryFee(database, { ...actor, orderId: order.id, expectedVersion: order.version, deliveryFeeCents: 0 });
     await transitionOrder(database, { ...actor, orderId: order.id, status: "DELIVERED", expectedVersion: priced.version });
-    await expect(recordPayment(database, { actor: "manager@example.test", orderId: order.id, amountCents: 2500, method: "CASH" })).resolves.toMatchObject({ amountCents: 2500 });
+    await expect(recordPayment(database, { idempotencyKey: crypto.randomUUID(), actor: "manager@example.test", orderId: order.id, amountCents: 2500, method: "CASH" })).resolves.toMatchObject({ amountCents: 2500 });
   });
 });
 

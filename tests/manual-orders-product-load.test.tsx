@@ -177,3 +177,102 @@ describe("the chosen day before saving (#825)", () => {
     expect(region()).toBeNull();
   });
 });
+
+describe("money on a historical record (#717, #754, #815)", () => {
+  const button = (label: string) => [...container.querySelectorAll("button")].find((item) => item.textContent?.trim() === label || (label.length > 8 && item.textContent?.includes(label)))!;
+  const click = (label: string) => act(async () => button(label).click());
+  const field = (name: string) => container.querySelector<HTMLInputElement>(`input[name="${name}"]`)!;
+  async function type(name: string, value: string) {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(field(name), value);
+    await act(async () => { field(name).dispatchEvent(new Event("input", { bubbles: true })); });
+  }
+  const fieldError = (name: string) => field(name).closest("label")!.querySelector(".field-error-message")?.textContent ?? null;
+  const save = () => act(async () => { container.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })); });
+  const sent = () => vi.mocked(fetch).mock.calls.filter(([, init]) => init?.method === "POST").map(([url, init]) => ({ url: String(url), body: JSON.parse(init!.body as string) as Record<string, unknown> }));
+  let run = 0;
+  /** A 10 L pickup at 45.00 €, ready to save. */
+  async function open(canRecordPayment = true) {
+    vi.mocked(fetch).mockClear();
+    await render({ key: `historical-${++run}`, products: catalog, loadInitialFromApi: false, canRecordPayment });
+    await click("Historical Record");
+    await type("fulfillmentDate", "2026-07-01");
+    await type("customerName", "Aino Korhonen");
+    await type("mobile", "+358401234567");
+    await type("reason", "Paper record");
+  }
+
+  it("records the total only while the amount is untouched, and exactly what was typed otherwise", async () => {
+    for (const [typed, cents] of [[null, 4500], ["12.5", 1250], ["12,50", 1250], ["0,01", 1], ["45", 4500], ["19.99", 1999]] as const) {
+      await open();
+      if (typed !== null) await type("paymentEuros", typed);
+      await save();
+      expect(sent(), String(typed)).toEqual([{ url: "/api/admin/orders/historical", body: expect.objectContaining({ paymentAmountCents: cents, paymentMethod: "CASH" }) }]);
+    }
+  });
+
+  it("shows a field error and sends nothing for an amount that is not above zero or is above the total", async () => {
+    for (const typed of ["0", "0,00", "", "-5", "abc", "1,234", "45.01"]) {
+      await open();
+      await type("paymentEuros", typed);
+      await save();
+      expect(sent(), typed).toEqual([]);
+      expect(fieldError("paymentEuros"), typed).toMatch(typed === "45.01" ? /more than the total of 45.00/ : /above 0/);
+      expect(field("paymentEuros").getAttribute("aria-invalid")).toBe("true");
+      expect(field("paymentEuros").value).toBe(typed);
+    }
+    await type("paymentEuros", "20");
+    expect(fieldError("paymentEuros")).toBeNull();
+    await type("quantity", "2");
+    await save();
+    expect(sent()[0].body).toMatchObject({ quantity: 2, paymentAmountCents: 2000 });
+  });
+
+  it("sends no payment for Unpaid, whatever was typed before", async () => {
+    await open();
+    await type("paymentEuros", "0");
+    await click("Unpaid");
+    await save();
+    expect(sent()[0].body).not.toHaveProperty("paymentAmountCents");
+  });
+
+  it("asks for the fee of a historical delivery on its field, takes 0, and keeps it optional for a new order", async () => {
+    await open();
+    await click("Delivered (Delivery)");
+    await type("streetAddress", "Test street 1");
+    await save();
+    expect(sent()).toEqual([]);
+    expect(fieldError("deliveryFeeEuros")).toMatch(/0 for free delivery/);
+    await click("New Order Intake");
+    expect(fieldError("deliveryFeeEuros")).toBeNull();
+    expect(text()).not.toContain("Nothing was saved");
+    await click("Historical Record");
+    await click("Delivered (Delivery)");
+    await save();
+    expect(fieldError("deliveryFeeEuros")).toMatch(/0 for free delivery/);
+    await type("deliveryFeeEuros", "0");
+    expect(fieldError("deliveryFeeEuros")).toBeNull();
+    await save();
+    expect(sent()[0].body).toMatchObject({ deliveryFeeCents: 0, paymentAmountCents: 4500 });
+
+    await click("New Order Intake");
+    await type("deliveryFeeEuros", "");
+    await save();
+    expect(sent()[1].url).toBe("/api/admin/orders/external");
+    expect(sent()[1].body).not.toHaveProperty("deliveryFeeCents");
+  });
+
+  it("records an order without its payment for staff who may not record payments, and says why", async () => {
+    await open(false);
+    expect(button("Paid").disabled).toBe(true);
+    expect(text()).toContain("Adding its payment needs the Record payments permission");
+    await save();
+    expect(sent()[0].body).not.toHaveProperty("paymentAmountCents");
+  });
+
+  it("puts the server's fee and payment refusals on their fields", async () => {
+    await open();
+    vi.mocked(fetch).mockResolvedValue(new Response(JSON.stringify({ code: "PAYMENT_EXCEEDS_TOTAL", message: "Payment exceeds order total", fieldErrors: { paymentAmountCents: "EXCEEDS_TOTAL" } }), { status: 409 }));
+    await save();
+    expect(fieldError("paymentEuros")).toMatch(/more than the order total/);
+  });
+});

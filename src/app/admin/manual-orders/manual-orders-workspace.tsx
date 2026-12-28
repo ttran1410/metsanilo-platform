@@ -10,6 +10,7 @@ import { FALLBACK_ORDER_SOURCES, getAdminOrderSources } from "../shared/referenc
 import { formatAdminQueryError } from "../shared/admin-query-result";
 import { getAdminQuery } from "../shared/query-cache";
 import { bilingualName } from "../seasons/season-model";
+import { permissionLabel } from "@/lib/permissions";
 
 import { OrderDayNotice } from "./order-day-notice";
 import { CustomerProfilePicker } from "../customers/customer-profile-picker";
@@ -22,7 +23,12 @@ type Product = {
   packages: Array<{ id: string; labelFi: string; volumeMl: number; priceCents: number }>;
 };
 
-export function ManualOrdersWorkspace({ products: initialProducts, loadInitialFromApi = false, canSaveProfile = false, canOverrideClosedDay = false, canReadOrders = false, canReadProducts = false }: { products: Product[]; loadInitialFromApi?: boolean; canSaveProfile?: boolean; /** Offers "Override closed day", chosen again for every order (#712). */ canOverrideClosedDay?: boolean; /** Without `orders.read` the form stays here after saving instead of opening Orders (#604 C8). */ canReadOrders?: boolean; /** Links the empty-catalog notice to Products only with `catalog.product.read`. */ canReadProducts?: boolean }) {
+/** Cents of an amount typed with a decimal comma or point, or null when it is not an amount. */
+function typedCents(value: string): number | null {
+  return /^\d+([.,]\d{1,2})?$/.test(value.trim()) ? Math.round(Number(value.trim().replace(",", ".")) * 100) : null;
+}
+
+export function ManualOrdersWorkspace({ products: initialProducts, loadInitialFromApi = false, canSaveProfile = false, canOverrideClosedDay = false, canReadOrders = false, canReadProducts = false, canRecordPayment = false }: { products: Product[]; loadInitialFromApi?: boolean; canSaveProfile?: boolean; /** Offers "Override closed day", chosen again for every order (#712). */ canOverrideClosedDay?: boolean; /** Without `orders.read` the form stays here after saving instead of opening Orders (#604 C8). */ canReadOrders?: boolean; /** Links the empty-catalog notice to Products only with `catalog.product.read`. */ canReadProducts?: boolean; /** A payment on a historical record needs `orders.payment.write` as well (#754). */ canRecordPayment?: boolean }) {
   const router = useRouter();
   const created = useSearchParams().get("created");
   const lastSubmission = useRef<{ payload: string; key: string } | null>(null);
@@ -36,6 +42,8 @@ export function ManualOrdersWorkspace({ products: initialProducts, loadInitialFr
   const [historical, setHistorical] = useState(false);
   const [message, setMessage] = useState(created ? `Manual order ${created} saved.` : "");
   const [mobileError, setMobileError] = useState("");
+  const [feeError, setFeeError] = useState("");
+  const [paymentError, setPaymentError] = useState("");
   const [productId, setProductId] = useState(products[0]?.product.id ?? "");
   const [packageId, setPackageId] = useState(products[0]?.packages[0]?.id ?? "");
   const [quantity, setQuantity] = useState(1);
@@ -62,7 +70,7 @@ export function ManualOrdersWorkspace({ products: initialProducts, loadInitialFr
   const [cityInput, setCityInput] = useState("Pori");
   const [orderSource, setOrderSource] = useState("PHONE");
   const [completedStatus, setCompletedStatus] = useState<"PICKED_UP" | "DELIVERED">("PICKED_UP");
-  const [paymentStatus, setPaymentStatus] = useState<"PAID" | "UNPAID">("PAID");
+  const [paymentStatus, setPaymentStatus] = useState<"PAID" | "UNPAID">(canRecordPayment ? "PAID" : "UNPAID");
   const [paymentMethod, setPaymentMethod] = useState("CASH");
   const [sources, setSources] = useState<OrderSource[]>(FALLBACK_ORDER_SOURCES);
 
@@ -140,13 +148,24 @@ export function ManualOrdersWorkspace({ products: initialProducts, loadInitialFr
     setEmailInput(normalizeEmail(emailInput) ?? "");
   }
 
+  /** The fee and payment rules differ between the modes, so their errors do not carry over. */
+  function switchMode(toHistorical: boolean) {
+    setHistorical(toHistorical);
+    if (feeError || paymentError) setMessage("");
+    setFeeError("");
+    setPaymentError("");
+  }
+
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setMessage("");
     setMobileError("");
+    setFeeError("");
+    setPaymentError("");
     const values = new FormData(event.currentTarget);
     const formPaymentStatus = String(values.get("paymentStatus") ?? paymentStatus);
-    const paymentEuros = Number(paymentEurosStr ?? (calculatedTotalCents / 100).toFixed(2));
+    // The total stands in only while the field is untouched; what staff typed is never replaced (#815).
+    const paymentCents = paymentEurosStr === null ? calculatedTotalCents : typedCents(paymentEurosStr);
 
     let normalizedMobile: string | undefined = undefined;
     if (mobileInput.trim()) {
@@ -163,8 +182,13 @@ export function ManualOrdersWorkspace({ products: initialProducts, loadInitialFr
       return setMessage("Provide a mobile phone, email, or Facebook profile.");
     }
 
-    if (historical && formPaymentStatus === "PAID" && !(paymentEuros > 0 || calculatedTotalCents > 0)) {
-      return setMessage("Enter the amount received for a paid historical order.");
+    if (historical && fulfillmentMethod === "DELIVERY" && !deliveryFeeStr) {
+      setFeeError("Enter the fee of this delivery, or 0 for free delivery.");
+      return setMessage("Nothing was saved. Check the delivery fee.");
+    }
+    if (historical && formPaymentStatus === "PAID" && (!paymentCents || paymentCents > calculatedTotalCents)) {
+      setPaymentError(!paymentCents ? "Enter an amount above 0, for example 12,50. If nothing was received, choose Unpaid." : `The payment can't be more than the total of ${(calculatedTotalCents / 100).toFixed(2)} €.`);
+      return setMessage("Nothing was saved. Check the payment received.");
     }
 
     const saveToProfile = !historical && canSaveProfile && saveProfile;
@@ -191,7 +215,7 @@ export function ManualOrdersWorkspace({ products: initialProducts, loadInitialFr
             completedAt: new Date().toISOString(),
             reason: values.get("reason"),
             itemSubtotalCents: calculatedSubtotal,
-            paymentAmountCents: formPaymentStatus === "PAID" ? Math.round((paymentEuros > 0 ? paymentEuros : calculatedTotalCents / 100) * 100) : undefined,
+            paymentAmountCents: formPaymentStatus === "PAID" ? paymentCents : undefined,
             paymentMethod: formPaymentStatus === "PAID" ? (values.get("paymentMethod") ?? paymentMethod) || undefined : undefined,
           }
         : { status: "NEW", allowDateOverride: canOverrideClosedDay && overrideClosedDay ? true : undefined, locale, expectedCustomerVersion: customer?.version, profileSaveIntent: saveToProfile ? "SAVE" : "ORDER_ONLY" }),
@@ -209,6 +233,8 @@ export function ManualOrdersWorkspace({ products: initialProducts, loadInitialFr
     const body = await response.json();
     if (!response.ok) {
       if (body.details?.mobile || body.fieldErrors?.mobile) setMobileError("Enter a valid mobile number, for example 040 123 4567.");
+      if (body.fieldErrors?.deliveryFeeCents) setFeeError("Enter the fee of this delivery, or 0 for free delivery.");
+      if (body.fieldErrors?.paymentAmountCents) setPaymentError(body.code === "PAYMENT_EXCEEDS_TOTAL" ? "The payment can't be more than the order total." : "Enter an amount above 0.");
       const fieldDetails = body.fieldErrors ? ` (${Object.entries(body.fieldErrors).map(([k, v]) => `${k}: ${v}`).join(", ")})` : "";
       return setMessage(`${body.message ?? body.code ?? "Request failed"}${fieldDetails}`);
     }
@@ -272,7 +298,7 @@ export function ManualOrdersWorkspace({ products: initialProducts, loadInitialFr
               // Historical mode never filled the profile's details, so drop the selection rather than pair it with the record's details.
               selectCustomer(null);
             }
-            setHistorical(false);
+            switchMode(false);
           }}
         >
           <span>🛒</span> New Order Intake
@@ -289,7 +315,7 @@ export function ManualOrdersWorkspace({ products: initialProducts, loadInitialFr
               // Profile details filled in for a new order must not become the historical record's details.
               selectCustomer(null);
             }
-            setHistorical(true);
+            switchMode(true);
           }}
         >
           <span>📜</span> Historical Record
@@ -429,7 +455,7 @@ export function ManualOrdersWorkspace({ products: initialProducts, loadInitialFr
             )}
 
             {fulfillmentMethod === "DELIVERY" && (
-              <label className="field md:col-span-2">
+              <label className={`field md:col-span-2 ${feeError ? "field-invalid" : ""}`}>
                 <span>Delivery fee (€)</span>
                 <input
                   name="deliveryFeeEuros"
@@ -437,9 +463,15 @@ export function ManualOrdersWorkspace({ products: initialProducts, loadInitialFr
                   min="0"
                   step="0.01"
                   value={deliveryFeeStr}
-                  onChange={(e) => setDeliveryFeeStr(e.target.value)}
-                  placeholder="Leave blank until agreed"
+                  onChange={(e) => {
+                    setDeliveryFeeStr(e.target.value);
+                    setFeeError("");
+                  }}
+                  aria-invalid={Boolean(feeError)}
+                  aria-required={historical}
+                  placeholder={historical ? "0 for free delivery" : "Leave blank until agreed"}
                 />
+                {feeError && <small className="field-error-message">{feeError}</small>}
               </label>
             )}
           </div>
@@ -588,6 +620,8 @@ export function ManualOrdersWorkspace({ products: initialProducts, loadInitialFr
                   <button
                     type="button"
                     className={`toggle-btn${paymentStatus === "PAID" ? " selected" : ""}`}
+                    disabled={!canRecordPayment}
+                    aria-describedby={canRecordPayment ? undefined : "historical-payment-locked"}
                     onClick={() => setPaymentStatus("PAID")}
                   >
                     Paid
@@ -600,23 +634,26 @@ export function ManualOrdersWorkspace({ products: initialProducts, loadInitialFr
                     Unpaid
                   </button>
                 </div>
+                {!canRecordPayment && <small id="historical-payment-locked" className="muted">You can record the order. Adding its payment needs the {permissionLabel("orders.payment.write")} permission.</small>}
               </div>
 
               {paymentStatus === "PAID" && (
                 <>
-                  <label className="field">
+                  <label className={`field ${paymentError ? "field-invalid" : ""}`}>
                     <span>Payment received (€)</span>
                     <input
                       name="paymentEuros"
-                      type="number"
-                      min="0"
-                      step="0.01"
+                      type="text"
+                      inputMode="decimal"
+                      aria-invalid={Boolean(paymentError)}
                        value={paymentEurosStr ?? (calculatedTotalCents / 100).toFixed(2)}
                        onChange={(e) => {
                          setPaymentEurosStr(e.target.value);
+                         setPaymentError("");
                        }}
                       placeholder={(calculatedTotalCents / 100).toFixed(2)}
                     />
+                    {paymentError && <small className="field-error-message">{paymentError}</small>}
                     <small className="muted">Calculated total: {(calculatedTotalCents / 100).toFixed(2)} €</small>
                   </label>
 

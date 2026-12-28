@@ -122,3 +122,8 @@ const FEE_CORRECTION_STATUSES: ReadonlySet<string> = new Set(["NEW", "CONFIRMED"
 export function isDeliveryFeeCorrectionOpen(order: { status: string }, hasRecordedPayment: boolean) {
   return FEE_CORRECTION_STATUSES.has(order.status) && !hasRecordedPayment;
 }
+
+/** A handed-over delivery whose fee was never set, which older historical entry allowed. It may get its fee once; the rest of its price stays locked (#717). */
+export function isMissingFeeOpen(order: { status: string; fulfillmentMethod: string; deliveryFeeCents: number | null }) {
+  return order.fulfillmentMethod === "DELIVERY" && order.deliveryFeeCents === null && (FULFILLED_STATUSES as readonly string[]).includes(order.status);
+}

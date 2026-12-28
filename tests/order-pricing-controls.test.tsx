@@ -229,6 +229,28 @@ describe("order edit dates (#688)", () => {
   });
 });
 
+describe("missing fee on a delivered order (#717)", () => {
+  it("offers Set Delivery Fee once, to staff who may update orders, and saves only the fee", async () => {
+    const capabilities = { canUpdate: true, canTransition: false, canRecordPayment: false, canRecordRefund: false, canOverrideRefundWindow: false, canDelete: false, canOverrideDeliveryFee: false, canChangeItemPrice: false };
+    const show = (key: string, change: Record<string, unknown>, canUpdate = true) => act(async () => root.render(createElement(OrderDetailView, { key, initial: { order: { ...order, status: "DELIVERED", ...change }, notes: [], payments: [], audit: [] } as unknown as Detail, capabilities: { ...capabilities, canUpdate } })));
+    const button = () => [...container.querySelectorAll("button")].find((item) => item.textContent?.includes("Set Delivery Fee"));
+    await show("priced", { deliveryFeeCents: 0, finalTotalCents: 2000 });
+    expect(button()).toBeUndefined();
+    await show("cancelled", { status: "CANCELLED" });
+    expect(button()).toBeUndefined();
+    await show("reader", {}, false);
+    expect(button()).toBeUndefined();
+
+    await show("missing", {});
+    await act(async () => button()!.click());
+    const fee = container.querySelector<HTMLInputElement>('input[name="feeEuros"]')!;
+    expect(fee.required).toBe(true);
+    fee.value = "5.50";
+    await act(async () => { fee.form!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })); });
+    expect(vi.mocked(fetch).mock.calls[0]).toEqual(["/api/admin/orders/order-1/delivery-fee", expect.objectContaining({ method: "PUT", body: JSON.stringify({ expectedVersion: 1, deliveryFeeCents: 550 }) })]);
+  });
+});
+
 describe("method and fee controls after dispatch or payment (#767, #794)", () => {
   const priced = { ...order, deliveryFeeCents: 500, finalTotalCents: 2500 };
   const edit = async (key: string, props: Record<string, unknown>) => {

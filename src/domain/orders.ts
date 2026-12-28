@@ -3,7 +3,7 @@ import { and, asc, desc, eq, gte, inArray, isNull, lte, sql, type SQL } from "dr
 import type { Database } from "@/db/client";
 import { auditEntries, availability, customers, fulfillmentLocations, harvestSeasons, orderNotes, orderCustomerIdentityReviews, orderPayments, orders, packages, products, shops } from "@/db/schema";
 import { env } from "@/lib/env";
-import { getLegalOrderTransitions, isCapacityReleasingStatus, isClosedOrderStatus, isDeliveryFeeCorrectionOpen, releasesCapacity } from "./order-transitions";
+import { getLegalOrderTransitions, isCapacityReleasingStatus, isClosedOrderStatus, isDeliveryFeeCorrectionOpen, isMissingFeeOpen, releasesCapacity } from "./order-transitions";
 import { todayInTimezone } from "@/lib/format";
 import { DomainError } from "./errors";
 import { isWithinRefundWindow, refundWindowClosesAt, refundWindowDaysFor } from "./refund-window";
@@ -439,9 +439,15 @@ export async function setDeliveryFee(database: Database, input: { orderId: strin
     if (!order) throw new DomainError("NOT_FOUND", "Order not found", 404);
     if (order.fulfillmentMethod !== "DELIVERY") throw new DomainError("INVALID_ORDER", "Delivery fee applies only to delivery orders", 409);
     if (order.version !== input.expectedVersion) throw new DomainError("STALE_VERSION", "Order changed", 409);
-    assertOrderNotLocked(order, true);
+    const missingFee = isMissingFeeOpen(order);
+    if (!missingFee) assertOrderNotLocked(order, true);
     await assertDeliveryFeeChangeAllowed(tx, order, { fulfillmentMethod: order.fulfillmentMethod, deliveryFeeCents: input.deliveryFeeCents }, input.canOverrideDeliveryFee ?? false);
     const finalTotalCents = order.itemSubtotalCents + input.deliveryFeeCents;
+    if (missingFee) {
+      const payments = await tx.select().from(orderPayments).where(and(eq(orderPayments.orderId, order.id), eq(orderPayments.shopId, SHOP_ID)));
+      const heldCents = payments.reduce((sum, payment) => sum + (payment.kind === "PAYMENT" ? payment.amountCents : -payment.amountCents), 0);
+      if (heldCents > finalTotalCents) throw new DomainError("PAYMENT_EXCEEDS_TOTAL", `This order holds ${(heldCents / 100).toFixed(2)} €, more than its total of ${(finalTotalCents / 100).toFixed(2)} € with this fee. Check the fee, or refund the difference first.`, 409);
+    }
     const updatedAt = nowIso();
     const changed = await tx.update(orders).set({ deliveryFeeCents: input.deliveryFeeCents, finalTotalCents, version: sql`${orders.version} + 1`, updatedAt }).where(and(eq(orders.id, order.id), eq(orders.version, input.expectedVersion))).run();
     if (changed.rowsAffected !== 1) throw new DomainError("STALE_VERSION", "Order changed", 409);
