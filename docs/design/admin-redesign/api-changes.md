@@ -22,13 +22,14 @@ What the code must return, accept or store before the redesigned screens can wor
 
 ## Database migrations
 
-Only these. Everything else is code.
+Only these. All of them only add.
 
 | ID | Change | Needed for | When |
 |---|---|---|---|
 | M1 | New table `customer_distinct_pairs (shop_id, customer_a_id, customer_b_id, reason, decided_by, decided_at)`, unique per shop and ordered pair, removed when one of the two is merged or erased | "Keep both" is remembered | With C1 |
 | M2 | `products.color text null` (one of a fixed palette) | One colour per berry in every list and chart, also for new products | Before the charts |
 | M3 | `users.last_seen_at text null`, written at most every few minutes from the existing activity touch | "Last seen" in Users. Session rows disappear at sign-out, so they cannot answer it | With U2 |
+| M4 | `shops`: `customer_level_period_months int null default 24` (null = all time), `vip_min_orders int default 5`, `vip_min_volume_ml int default 50000`, `regular_min_orders int default 3` | The owner can change who is VIP or regular | With C3 |
 
 ## Shared: menu, search, notifications
 
@@ -65,10 +66,11 @@ Only these. Everything else is code.
 |---|---|---|---|
 | C1 | The duplicates view filters on `CONFLICT_REVIEW`, which no current code writes, so new duplicates never appear | One domain query on the canonical phone, email and Facebook profile, without pairs in M1: `view=duplicates`, per row `duplicate: { pairedWith: string[]; reasons: ("PHONE" \| "EMAIL" \| "FACEBOOK")[] }`, `summary.duplicateCount`. The profile's own check uses the same query, so `040…` and `+358…` match | M |
 | C2 | "Keep both" needs a reason, sets a status and is forgotten | Store the pair (M1); `duplicateId` required | S |
-| C3 | No "regular" customer | `view=regulars`, `summary.regularCount: number`; meaning is decision 2 in [README.md](README.md#decisions-needed) | S |
+| C3 | `isVip` is fixed in the code: 20 litres in total, ever, and new orders count too. No "regular" customer | One domain function, by the rule in [README.md](README.md#customer-levels): per customer `level: "VIP" \| "REGULAR" \| null`, `view=vip` and `view=regulars`, `summary.vipCount`, `summary.regularCount: number`. It replaces `isVip` | M |
 | C4 | List parameters `q`, `filter`, `sort`, `page`, `limit` | `productId?: string; lastOrderFrom?: string; lastOrderTo?: string` | S |
 | C5 | "Last order" is the day of the newest created order; profile orders have no English names; an erased profile still shows the address from old orders | Use the latest fulfilment day; `productNameEn`, `packageLabelEn`; `anonymized: boolean` and no address when true | S |
 | C6 | Erase counts only reviews linked to the profile | Also count reviews linked through its orders | S |
+| C7 | The VIP limit cannot be changed | On `shop-settings`: `customerLevels: { periodMonths: 12 \| 24 \| 36 \| null; vipMinOrders: number; vipMinVolumeMl: number; regularMinOrders: number }` with the existing `expected` check and audit, permission `settings.operational`. `GET /api/admin/customers/level-counts` with the same four values → `{ vip: number; regular: number; others: number }`, permissions `settings.operational` and `customers.read` | M |
 
 ## Catalog
 
@@ -117,7 +119,7 @@ The pictures show the idea; these rules win. Fix the picture's behaviour when yo
 | Delivery "by 20.00" | A delivery time | Drop it; only pickup has a time |
 | Money today | Reads as money taken today | Label it "Orders for today" until #929 and Q1 are settled |
 | Join two profiles | No conflict in address or consent | Add the step for `CUSTOMER_MERGE_REVIEW_REQUIRED` |
-| Shown as "Aino L." | A shortened name | The shop shows the full name today; shortening is decision 6 |
+| Shown as "Aino L." | A shortened name | The shop shows the full name today; shortening is decision 2 |
 | Pausing a season | Always stops new orders | True only with `SHARED_SEASONS_ENFORCED`; otherwise the product's sale dates decide |
 | Banner, How it works, About us photos | They appear in the shop | The shop does not show them today. Offer only the logo and browser icon until it does |
 | User panel | No way to give a new first password | Keep today's reset; sign-in tells people to ask for it |

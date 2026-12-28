@@ -112,7 +112,9 @@ States: *loading* keeps the shape of the list in grey; *empty* says why and offe
 
 - Groups: Daily work, Catalog, Manage. Counts only where work is waiting.
 - Sub-items: a screen or saved view that people open several times a day; five at most per module, one level deep. Orders: To confirm, Packing, Pickup desk, Unpaid. Availability: Plan capacity. Customers: Possible duplicates. Products: Needs work.
-- It collapses to icons; pointing at or focusing an icon shows its name and sub-items. The choice is remembered per person.
+- Clicking the module's name always opens its page. The arrow is a separate button: pointing at it shows the sub-items in a panel beside the menu, so nothing below moves; clicking it, or Enter and Space, keeps them open under the module, and the same again closes them. Focus alone opens nothing. The panel waits about 150 ms before it opens and closes, stays while the pointer is in it, and closes with Escape.
+- The module you are in shows its sub-items by itself. On a touch screen without a pointer, a tap on the arrow does what a click does.
+- It collapses to icons; pointing at or focusing an icon shows its name and sub-items, and clicking the icon opens the page. Open or collapsed is remembered per browser.
 - The account menu (My profile, Change password, Sign out) opens from the person's name at the bottom.
 
 ## Phone (under 640 px)

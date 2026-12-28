@@ -51,6 +51,7 @@ Every screen of the design, grouped by the GitHub issue that builds it. Names an
 | Screen | Shows |
 |---|---|
 | [Left menu](screens/RuleMenu.webp) |  |
+| [Orders, pointing at the arrow of Products](screens/MenuPeek.webp) |  |
 | [Orders with the menu collapsed](screens/MenuSmall.webp) |  |
 | [Phone rules](screens/RulePhone.webp) |  |
 | [Phone: Menu: every other module](screens/PhMenu.webp) |  |
@@ -202,6 +203,7 @@ Every screen of the design, grouped by the GitHub issue that builds it. Names an
 | [Erase personal data: Not possible yet](screens/Erase1.webp) | Instead of a dead button, it says what to finish first. |
 | [Erase personal data: Are you sure?](screens/Erase2.webp) | Lists what goes and what stays. Red, because it is final. |
 | [Erase personal data: Erased](screens/Erase3.webp) | The page says it is done and does not offer it again. |
+| [Change a setting: Customer levels](screens/Setting5.webp) | Who counts as VIP or regular. The numbers show the result before you save. |
 | [Phone: Customers](screens/PhCust.webp) |  |
 | [Phone: One customer](screens/PhPerson.webp) |  |
 | [Phone: Join two profiles](screens/PhMerge.webp) |  |

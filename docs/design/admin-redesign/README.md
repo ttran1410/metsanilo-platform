@@ -36,6 +36,14 @@ Never add screenshots of the real admin or of customers here.
 | Success messages leave after 10 seconds and have a close button; warnings and errors that block do not | 2026-12-28 |
 | The left menu collapses and has quick-access sub-items | 2026-12-28 |
 | Phone tabs: Today, Orders, Packing, Pickup, Menu | 2026-12-28 |
+| Clicking a module's name opens its page. Pointing at its arrow shows the sub-items beside the menu; clicking the arrow keeps them open | 2026-12-28 |
+| The menu's open or closed state is kept per browser; no migration | 2026-12-28 |
+| Taking the payment and handing over is one safe step (O7); "Hand over, pay later" stays | 2026-12-28 |
+| VIP and regular customers follow a rule that can be changed in Settings | 2026-12-28 |
+| A missing photo or text is advice and never stops a product from being sold | 2026-12-28 |
+| Users show when they were last seen; only the time is stored (M3) | 2026-12-28 |
+| The admin hides the banner, How it works and About us photos until the shop shows them, which is its own later feature | 2026-12-28 |
+| The support ID in the audit log is the entry's own ID | 2026-12-28 |
 
 ## Decisions needed
 
@@ -43,11 +51,22 @@ Each has a proposal. It counts as agreed only when the owner says so in the issu
 
 | # | Question | Proposal | Blocks |
 |---|---|---|---|
-| 1 | Take the payment and hand over as one safe step? | Yes, one new request (O7) | Pickup desk |
-| 2 | Who is a "regular" customer? | Three or more completed orders | Customers |
-| 3 | Does a missing photo or English text stop a product from being sold? | No, it is only advice, as today | Products |
-| 4 | Keep the menu's open or closed state per browser or per person? | Per browser, as today; no migration | Menu |
-| 5 | Store when a user was last seen? | Yes, time only (M3) | Users |
-| 6 | Show reviewers in the shop as "Aino L."? | Not in this redesign; needs its own decision (ADR-0014) | – |
-| 7 | Show the banner, How it works and About us photos in the shop? | Later, as its own feature; the admin hides these slots until then | Photos |
-| 8 | What is the support ID in the audit log? | The entry's own ID | Audit log |
+| 1 | What are the first values of the [customer levels](#customer-levels)? | The last 24 months; VIP from 5 orders or 50 litres; regular from 3 orders | Customers |
+| 2 | Show reviewers in the shop as "Aino L."? | Not in this redesign; needs its own decision (ADR-0014) | – |
+
+## Customer levels
+
+A customer has one level: VIP, regular or none. The rule lives in Settings → Customer levels.
+
+| Part | First value | Can be |
+|---|---|---|
+| Period | Last 24 months | 12, 24 or 36 months, or all time |
+| VIP | 5 orders **or** 50 litres | Any number from 1 |
+| Regular | 3 orders, and not VIP | From 1, below the VIP orders |
+
+- Only orders that were picked up or delivered count, by their fulfilment day. New, cancelled, declined and missed orders do not.
+- The level is worked out when it is shown and never stored, so a new rule applies at once to everybody.
+- Before saving, the page shows how many customers each level would have.
+- Levels are for staff only. They change no price and send no message.
+- Why 24 months: berries sell for a few months a year, so 12 months can drop a loyal customer just before the new season. It also matches the retention period in ADR-0018.
+- Why litres and not money: litres stay comparable when prices change, and people without payment access may see them.
