@@ -85,6 +85,7 @@ Each request needs `expectedVersion` and exactly one `operation`; the server der
 ## Planning (`/availability/plan`, `/availability/plan/batch`)
 
 - Preview and apply need `availability.write`; an explicit `manualSoldOut` (even `false`) also needs `availability.sold_out`. A reason without an explicit flag is invalid.
+- `frequency` is `DAY`, `WEEK` or `CUSTOM` (listed `dates`); anything else is `422 VALIDATION_ERROR`. `MONTH` was removed because no screen used it (#817).
 - Omitting `manualSoldOut` keeps existing sold-out state, reason, and acceptance; new rows default to not sold out. Cutoff flags are always kept.
 - Explicit reopening needs planned capacity strictly above reserved; preview marks exhausted dates as blocked and apply re-checks inside the transaction.
 - When a planned date writes a harvest season's row but the product also has reserved litres on that date's row without a harvest season, preview returns them as `legacyReservation` (`capacityMl`, `reservedMl`, `remainingMl`), with the switch off or on (#703); blocked dates return `null`. The planner warns when the plan offers more than `remainingMl`, because the same berries could be sold twice. It does not block: staff may have more berries.

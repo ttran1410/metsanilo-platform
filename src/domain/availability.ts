@@ -27,7 +27,7 @@ export { calculateCapacityAdjustment } from "./capacity";
 export { AVAILABILITY_PLAN_LIMITS } from "./availability-plan-limits";
 export { getDaysInMonth, getStartOfMonth, getStartOfWeek };
 
-type PlanFrequency = "DAY" | "WEEK" | "MONTH" | "CUSTOM";
+type PlanFrequency = "DAY" | "WEEK" | "CUSTOM";
 type AvailabilityPlanExpectation = {
   date: string;
   availabilityId: string | null;
@@ -170,17 +170,6 @@ function addDaysWithinSupportedRange(value: string, days: number): string | null
   return isSupportedCalendarDate(next) ? next : null;
 }
 
-function addMonths(value: string): string | null {
-  const date = new Date(`${value}T00:00:00Z`);
-  const day = date.getUTCDate();
-  date.setUTCDate(1);
-  date.setUTCMonth(date.getUTCMonth() + 1);
-  if (date.getUTCFullYear() > 9999) return null;
-  const lastDay = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + 1, 0)).getUTCDate();
-  date.setUTCDate(Math.min(day, lastDay));
-  return date.toISOString().slice(0, 10);
-}
-
 function planDates(input: { frequency: PlanFrequency; startDate: string; endDate: string; dates?: string[] }) {
   if (
     !isSupportedCalendarDate(input.startDate)
@@ -205,11 +194,7 @@ function planDates(input: { frequency: PlanFrequency; startDate: string; endDate
     dates.push(cursor);
     if (dates.length > AVAILABILITY_PLAN_LIMITS.maxDatesPerPlan) throw tooManyDates();
     if (cursor === input.endDate) break;
-    const next = input.frequency === "DAY"
-      ? addDaysWithinSupportedRange(cursor, 1)
-      : input.frequency === "WEEK"
-        ? addDaysWithinSupportedRange(cursor, 7)
-        : addMonths(cursor);
+    const next = addDaysWithinSupportedRange(cursor, input.frequency === "DAY" ? 1 : 7);
     if (!next || next <= cursor || next > input.endDate) break;
     cursor = next;
   }

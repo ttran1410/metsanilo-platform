@@ -17,7 +17,7 @@ const availabilityPlanFields = {
   productId: z.string().min(1),
   seasonId: z.string().min(1).optional(),
   sharedSeasonId: z.string().min(1).optional(),
-  frequency: z.enum(["DAY", "WEEK", "MONTH", "CUSTOM"]),
+  frequency: z.enum(["DAY", "WEEK", "CUSTOM"]),
   startDate: calendarDateSchema,
   endDate: calendarDateSchema,
   dates: z.array(calendarDateSchema).max(AVAILABILITY_PLAN_LIMITS.maxDatesPerPlan).optional(),
@@ -30,7 +30,7 @@ function rejectReasonWithoutExplicitSoldOut(input: { soldOutReason?: string; man
   return input.soldOutReason === undefined || input.manualSoldOut === true;
 }
 
-function hasValidPlanDateRange(input: { frequency: "DAY" | "WEEK" | "MONTH" | "CUSTOM"; startDate: string; endDate: string; dates?: string[] }) {
+function hasValidPlanDateRange(input: { frequency: "DAY" | "WEEK" | "CUSTOM"; startDate: string; endDate: string; dates?: string[] }) {
   return input.startDate <= input.endDate && (
     input.frequency !== "CUSTOM"
     || Boolean(input.dates?.length && input.dates.every((date) => date >= input.startDate && date <= input.endDate))
