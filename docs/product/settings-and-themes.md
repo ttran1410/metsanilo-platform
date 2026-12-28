@@ -4,6 +4,7 @@ area: settings
 code:
   - src/domain/admin-settings-actions.ts
   - src/domain/admin-fulfillment-actions.ts
+  - src/domain/pickup-details.ts
   - src/domain/payment-methods.ts
   - src/domain/admin-payment-method-actions.ts
   - src/domain/admin-order-source-actions.ts
@@ -17,7 +18,7 @@ code:
   - src/app/api/admin/storefront-theme
   - src/app/admin/settings
   - src/app/admin/theme
-last_verified: 2026-12-19
+last_verified: 2026-12-28
 ---
 
 # Settings and storefront themes
@@ -50,13 +51,14 @@ Settings configure the single shop: identity and contact, which storefront info 
 - The workspace saves one section's changed fields at a time so sections never overwrite each other.
 - The change and its `shop.settings_updated` audit (actor, before/after of changed fields, valid correlation ID) commit together; a no-op writes no audit; an audit failure rolls back.
 - Info pages (How it works, About, Reviews) are fixed localized pages; settings only toggle visibility and attach media. There is no general CMS.
-- Timezone, pickup defaults (`pickupTime` default `20:00`), and slug are set at seed time; there is no UI for them.
+- Timezone, the pickup time (`pickupTime`, default `20:00`), the fallback pickup name, address and instructions, and slug are set at seed time; there is no UI for them.
 
 ## Fulfillment locations (`fulfillment_locations`)
 
 - Type `PICKUP` or `DELIVERY_ORIGIN`; bilingual name and instructions; address; `active`; `isDefault` (one default per type — setting a new default clears the old).
 - The default location cannot be deleted; a location used by orders cannot be deleted (deactivate instead).
-- Orders snapshot the location at creation (`pickupLocationSnapshotJson`, `deliveryOriginSnapshotJson`).
+- The active default pickup location is what customers and staff see: on the reserve page, on the receipt and on the admin order page. Without one, the reserve page and receipt use the pickup fields on `shops`. The pickup time always comes from `shops` (`src/domain/pickup-details.ts`, #728).
+- Orders store the location when they are created or change method: a snapshot for staff (`pickupLocationSnapshotJson`, `deliveryOriginSnapshotJson`) and, for pickup, the details in the order's language for the receipt and CSV (`pickupName`, `pickupAddress`, `pickupInstructions`, `pickupTime`). A later change in Settings does not touch existing orders.
 - Create, update, and delete write one `settings.fulfillment_location.created|updated|deleted` audit (entity `fulfillment_location`, actor, before/after of the audited fields, plus `clearedDefaultIds` when a new default replaced another) in the same transaction; an update that changes nothing and a refused action write no audit.
 
 ## Payment methods (`shop_payment_methods`)

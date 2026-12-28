@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { ArrowUpRight, Mail, Phone } from "lucide-react";
 import { db } from "@/db/client";
 import { getPublicCatalog } from "@/domain/availability";
+import { findDefaultLocation, pickupDetails } from "@/domain/pickup-details";
 import { isLocale, type Locale } from "@/lib/format";
 import { copy } from "@/lib/i18n";
 import { OrderForm, type PublicProduct } from "../order-form";
@@ -201,18 +202,7 @@ export default async function ReservePage({
             privacyNoticeUrl={
               locale === "fi" ? "/fi/tietosuoja" : "/en/privacy"
             }
-            pickup={{
-              name:
-                locale === "fi"
-                  ? data.shop.pickupNameFi
-                  : data.shop.pickupNameEn,
-              address: data.shop.pickupAddress,
-              instructions:
-                locale === "fi"
-                  ? data.shop.pickupInstructionsFi
-                  : data.shop.pickupInstructionsEn,
-              time: data.shop.pickupTime,
-            }}
+            pickup={pickupDetails(data.shop, await findDefaultLocation(db(), data.shop.id, "PICKUP"), locale)}
             contact={{
               phone: data.shop.contactPhone,
               email: data.shop.contactEmail,

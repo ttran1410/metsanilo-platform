@@ -3,12 +3,13 @@ import { resolveCustomerIdentity } from "./customer-identity";
 import { randomBytes, randomUUID } from "node:crypto";
 import { and, eq, gte, isNull, sql } from "drizzle-orm";
 import type { Database } from "@/db/client";
-import { auditEntries, availability, orderCustomerIdentityReviews, fulfillmentLocations, notifications, orders, packages, products, shops } from "@/db/schema";
+import { auditEntries, availability, orderCustomerIdentityReviews, notifications, orders, packages, products, shops } from "@/db/schema";
 import { env } from "@/lib/env";
 import { localTimeInTimezone, todayInTimezone } from "@/lib/format";
 import { DomainError } from "./errors";
 import { EXTERNAL_IDEMPOTENCY_KEY_MIN_LENGTH, IDEMPOTENCY_KEY_MAX_LENGTH, normalizeEmail, normalizeMobile, PUBLIC_IDEMPOTENCY_KEY_MIN_LENGTH } from "./order-input";
 import { requireSaleAssignment, requireUnpausedAssignment, resolveSeasonForAvailability } from "./availability-resolver";
+import { findDefaultLocation, pickupDetails } from "./pickup-details";
 import type { AdminActionActor } from "./admin-action-context";
 
 export const nowIso = () => new Date().toISOString();
@@ -452,14 +453,7 @@ async function intakeOrder(
     }
 
     const pickup = normalizedInput.fulfillmentMethod === "PICKUP";
-    const configuredLocation = await tx.query.fulfillmentLocations.findFirst({
-      where: and(
-        eq(fulfillmentLocations.shopId, normalizedInput.shopId),
-        eq(fulfillmentLocations.type, pickup ? "PICKUP" : "DELIVERY_ORIGIN"),
-        eq(fulfillmentLocations.active, true),
-        eq(fulfillmentLocations.isDefault, true),
-      ),
-    });
+    const configuredLocation = await findDefaultLocation(tx, normalizedInput.shopId, pickup ? "PICKUP" : "DELIVERY_ORIGIN");
     const locationSnapshot = configuredLocation
       ? JSON.stringify({
           id: configuredLocation.id,
@@ -536,6 +530,7 @@ async function intakeOrder(
     const status = isExternal ? normalizedInput.status : "NEW";
     const orderSource = isExternal ? normalizedInput.source : "WEBSITE";
     const locale = normalizedInput.locale || "fi";
+    const pickupPlace = pickup ? pickupDetails(row.shop, configuredLocation, locale) : null;
     const canonicalActor = isExternal
       ? normalizedInput.actor.email?.trim() || normalizedInput.actor.id
       : "public";
@@ -573,14 +568,10 @@ async function intakeOrder(
       streetAddress: pickup ? null : normalizedInput.streetAddress || null,
       postalCode: pickup ? null : normalizedInput.postalCode || null,
       city: pickup ? null : normalizedInput.city || null,
-      pickupName: pickup ? (locale === "fi" ? row.shop.pickupNameFi : row.shop.pickupNameEn) : null,
-      pickupAddress: pickup ? row.shop.pickupAddress : null,
-      pickupInstructions: pickup
-        ? locale === "fi"
-          ? row.shop.pickupInstructionsFi
-          : row.shop.pickupInstructionsEn
-        : null,
-      pickupTime: pickup ? row.shop.pickupTime : null,
+      pickupName: pickupPlace?.name ?? null,
+      pickupAddress: pickupPlace?.address ?? null,
+      pickupInstructions: pickupPlace?.instructions ?? null,
+      pickupTime: pickupPlace?.time ?? null,
       pickupLocationSnapshotJson: pickup ? locationSnapshot : null,
       deliveryOriginSnapshotJson: pickup ? null : locationSnapshot,
       notes: normalizedInput.notes?.trim() || null,

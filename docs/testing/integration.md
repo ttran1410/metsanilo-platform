@@ -83,7 +83,7 @@ Repeat INT-12 with two orders at the same moment for the last 5 L: one is accept
 | INT-25 | Turn on the cutoff with a time that has passed | Order for today, for tomorrow | `409 SAME_DAY_CUTOFF`; accepted |
 | INT-26 | Hide About us | Page, menus and footer in both languages | 404; no links |
 | INT-27 | Close the shop for orders | Public and phone order | Both refused; open orders can still be finished |
-| INT-28 | Change the default pickup location | New and old order in admin; reserve page; receipt | The admin order page shows the new location for the new order only. The reserve page and receipt keep the pickup address stored on the shop |
+| INT-28 | Change the default pickup location | New and old order in admin; reserve page; receipt | The reserve page, the new receipt and the new order in admin show the new location, in Finnish and English. The old order keeps its location |
 | INT-29 | Take a permission from a signed-in user | Their next request; then sign in again | `401`; then `403`, and the button is gone |
 
 ## Checks for every link
