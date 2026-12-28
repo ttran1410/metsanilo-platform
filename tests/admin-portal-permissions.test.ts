@@ -74,6 +74,8 @@ describe("admin portal permission checks", () => {
     expect(await shortcuts(["orders.read"], "orders")).toEqual(["to-confirm", "packing", "pickup"]);
     expect(await shortcuts(["orders.read", "orders.payment.write"], "orders")).toContain("unpaid");
     expect(await shortcuts(["availability.read"], "availability")).toEqual([]);
+    expect(await shortcuts(defaultPermissionsForRole("STAFF"), "customers")).toEqual([]);
+    expect(await shortcuts(defaultPermissionsForRole("MANAGER"), "customers")).toEqual(["duplicates"]);
     expect(await shortcuts(["theme.manage"], "storefront")).toEqual(["theme"]);
     expect((await adminNavigation()).find((item) => item.id === "storefront")).toMatchObject({ enabled: true, href: "/admin/theme" });
   });

@@ -73,7 +73,7 @@ export async function adminNavigation(): Promise<AdminNavigationItem[]> {
     ] },
     { id: "availability", label: "Availability", group: "Daily work", enabled: await can("availability.read"), shortcuts: await can("availability.write") ? [{ id: "plan-capacity", label: "Plan capacity", href: "/admin/availability?plan=1" }] : [] },
     { id: "manual-orders", label: "New order", enabled: await can("orders.create") },
-    { id: "customers", label: "Customers", group: "Daily work", enabled: await can("customers.read"), shortcuts: [{ id: "duplicates", label: "Possible duplicates", href: "/admin/customers?filter=conflicts" }] },
+    { id: "customers", label: "Customers", group: "Daily work", enabled: await can("customers.read"), shortcuts: await can("customers.identity.resolve") ? [{ id: "duplicates", label: "Possible duplicates", href: "/admin/customers?filter=conflicts" }] : [] },
     { id: "products", label: "Products", group: "Catalog", enabled: await can("catalog.product.read") },
     { id: "seasons", label: "Seasons", group: "Catalog", enabled: await can("catalog.product.read") },
     { id: "reviews", label: "Reviews", group: "Catalog", enabled: await can("reviews.read") },
