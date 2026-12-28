@@ -36,6 +36,7 @@ export function DateInspectorDrawer({
   capacityMl,
   reservedMl,
   soldOut,
+  storedRow,
   soldOutReason,
   productName,
   notice,
@@ -54,6 +55,8 @@ export function DateInspectorDrawer({
   capacityMl: number;
   reservedMl: number;
   soldOut: boolean;
+  /** The row the buttons change, when the figures above them are not its own (#882). */
+  storedRow?: { capacityMl: number; reservedMl: number; soldOut: boolean } | null;
   soldOutReason?: string | null;
   productName: string;
   notice?: string | null;
@@ -69,6 +72,7 @@ export function DateInspectorDrawer({
   quickAdjustDisabled?: boolean;
 }) {
   const dialogRef = useAdminDialogFocus(true, onClose);
+  const actionRow = storedRow ?? { capacityMl, reservedMl, soldOut };
   const remainingMl = Math.max(0, capacityMl - reservedMl);
   const utilization = capacityMl > 0 ? Math.round((reservedMl / capacityMl) * 100) : 0;
 
@@ -127,6 +131,7 @@ export function DateInspectorDrawer({
               </div>
             </div>
 
+            {storedRow && <p className="text-xs muted">Stored capacity of this row: {litres(storedRow.capacityMl)}</p>}
             <div className="availability-inspector-actions">
               {canManage && onEditCapacity && (
                 <button
@@ -138,7 +143,7 @@ export function DateInspectorDrawer({
                 </button>
               )}
               {canManage && onQuickAdjust && <>
-                <button type="button" className="btn btn-secondary availability-quick-adjust-button" disabled={quickAdjustDisabled || capacityMl - 5000 < reservedMl} onClick={() => onQuickAdjust(-5000)}><Minus aria-hidden="true" />5 L</button>
+                <button type="button" className="btn btn-secondary availability-quick-adjust-button" disabled={quickAdjustDisabled || actionRow.capacityMl - 5000 < actionRow.reservedMl} onClick={() => onQuickAdjust(-5000)}><Minus aria-hidden="true" />5 L</button>
                 <button type="button" className="btn btn-secondary availability-quick-adjust-button" disabled={quickAdjustDisabled} onClick={() => onQuickAdjust(5000)}><Plus aria-hidden="true" />5 L</button>
               </>}
 
@@ -146,11 +151,11 @@ export function DateInspectorDrawer({
                 <button
                   type="button"
                   className={`btn ${
-                    soldOut ? "btn-secondary" : "btn-danger"
+                    actionRow.soldOut ? "btn-secondary" : "btn-danger"
                   }`}
                   onClick={onFreeze}
                 >
-                  {soldOut ? <UnlockKeyhole aria-hidden="true" /> : <LockKeyhole aria-hidden="true" />}{soldOut ? "Reopen date" : "Freeze date"}
+                  {actionRow.soldOut ? <UnlockKeyhole aria-hidden="true" /> : <LockKeyhole aria-hidden="true" />}{actionRow.soldOut ? "Reopen date" : "Freeze date"}
                 </button>
               )}
             </div>
