@@ -5,7 +5,7 @@ import { env } from "@/lib/env";
 import { csvTextCell } from "@/lib/csv-text-cell";
 import { loadDailyStock } from "./daily-stock";
 import { DomainError } from "./errors";
-import { FULFILLED_STATUSES, isCancelledOrderStatus } from "./order-transitions";
+import { FULFILLED_STATUSES, isCancelledOrderStatus, type OrderStatus } from "./order-transitions";
 import { countsTowardsSeason } from "./season-reporting";
 
 export type ReportKey = "sales" | "capacity" | "payments" | "customers";
@@ -18,7 +18,7 @@ export type ReportFilters = {
   productId?: string;
   method?: "PICKUP" | "DELIVERY";
   source?: string;
-  outcome?: string;
+  outcome?: OrderStatus;
   groupBy?: "day" | "week" | "month";
 };
 
@@ -49,6 +49,7 @@ export async function getReport(database: Database, filters: ReportFilters) {
     ...(filters.productId ? [eq(orders.productId, filters.productId)] : []),
     ...(filters.method ? [eq(orders.fulfillmentMethod, filters.method)] : []),
     ...(filters.source ? [eq(orders.orderSource, filters.source)] : []),
+    ...(filters.outcome ? [eq(orders.status, filters.outcome)] : []),
   ));
   const orderIds = orderRows.map((row) => row.id);
   const paymentRows = orderIds.length
@@ -56,8 +57,8 @@ export async function getReport(database: Database, filters: ReportFilters) {
     : [];
   const orderReferenceById = new Map(orderRows.map((row) => [row.id, row.publicReference]));
 
-  const fulfilled = orderRows.filter((row) => isFulfilled(row.status) && (!filters.outcome || row.status === filters.outcome));
-  const cancelled = orderRows.filter((row) => isCancelledOrderStatus(row.status) && (!filters.outcome || row.status === filters.outcome));
+  const fulfilled = orderRows.filter((row) => isFulfilled(row.status));
+  const cancelled = orderRows.filter((row) => isCancelledOrderStatus(row.status));
   const grouped = new Map<string, { date: string; orders: number; litres: number; salesCents: number; deliveryCents: number }>();
   for (const row of fulfilled) {
     const key = dateKey(row.fulfillmentDate, filters.groupBy);
