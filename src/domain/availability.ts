@@ -294,7 +294,7 @@ export async function getPublicCatalog(database: Database) {
   const adjustedPublicRows = publicRows.map((row) => row.availability && row.availability.businessDate === today && cutoffActive && row.availability.cutoffOverride !== "OPEN"
     ? { ...row, availability: { ...row.availability, acceptsOrders: false } }
     : row);
-  const media = await database.select({ attachment: mediaAttachments, asset: mediaAssets }).from(mediaAttachments).innerJoin(mediaAssets, eq(mediaAssets.id, mediaAttachments.assetId)).where(and(eq(mediaAttachments.shopId, SHOP_ID), eq(mediaAssets.active, true))).orderBy(asc(mediaAttachments.sortOrder));
+  const media = await database.select({ attachment: mediaAttachments, asset: mediaAssets }).from(mediaAttachments).innerJoin(mediaAssets, and(eq(mediaAssets.id, mediaAttachments.assetId), eq(mediaAssets.shopId, mediaAttachments.shopId))).where(and(eq(mediaAttachments.shopId, SHOP_ID), eq(mediaAssets.active, true))).orderBy(asc(mediaAttachments.sortOrder));
   const saleWindows = SHARED_SEASONS_ENFORCED
     ? Object.fromEntries([...new Set(rows.map((row) => row.product.id))].map((productId) => [productId, storefrontSaleWindow(seasonsByProduct.get(productId) ?? [], parentSeasons, today)]))
     : null;

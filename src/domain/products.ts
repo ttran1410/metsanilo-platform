@@ -85,7 +85,7 @@ export async function listManagerProducts(database: Database, productIds?: strin
     if (row.package) group.packages.push(row.package);
   }
   const media = await database.select({ attachment: mediaAttachments, asset: mediaAssets }).from(mediaAttachments)
-    .innerJoin(mediaAssets, eq(mediaAssets.id, mediaAttachments.assetId))
+    .innerJoin(mediaAssets, and(eq(mediaAssets.id, mediaAttachments.assetId), eq(mediaAssets.shopId, mediaAttachments.shopId)))
     .where(and(eq(mediaAttachments.shopId, shopId), productIds?.length ? inArray(mediaAttachments.productId, productIds) : undefined)).orderBy(asc(mediaAttachments.sortOrder));
   const sales = await loadProductSales(database, shopId, [...grouped.values()].map((item) => item.product));
   return [...grouped.values()].map((item) => ({ ...item, sales: sales.get(item.product.id)!, packages: [...item.packages].sort((a, b) => Number(b.isDefault) - Number(a.isDefault) || a.sortOrder - b.sortOrder || b.volumeMl - a.volumeMl), media: media.filter((row) => row.attachment.productId === item.product.id).map((row) => ({ ...row.asset, attachmentId: row.attachment.id, sortOrder: row.attachment.sortOrder, isPrimary: row.attachment.isPrimary })) }));

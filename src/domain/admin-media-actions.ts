@@ -10,56 +10,58 @@ export type AdminMediaMetadataInput = { attachmentId: string; altFi: string; alt
 export type AdminMediaAssetDeletionInput = { assetId: string };
 export type AdminMediaAttachmentDeletionInput = { attachmentId: string };
 
+/** Joins an attachment to its asset only when both belong to the same shop, so a malformed reference to another shop's asset reads as missing (#769). */
+const sameShopAsset = and(eq(mediaAssets.id, mediaAttachments.assetId), eq(mediaAssets.shopId, mediaAttachments.shopId));
+
 export async function listAdminMedia(database: Database, context: AdminActionContext, input: { productId?: string | null; pageKey?: string | null }) {
   assertAdminActionContext(context);
   if (!input.productId && !input.pageKey) throw new DomainError("VALIDATION_ERROR", "Product or page key is required", 422);
   const condition = input.productId
     ? and(eq(mediaAttachments.shopId, context.shop.id), eq(mediaAttachments.productId, input.productId))
     : and(eq(mediaAttachments.shopId, context.shop.id), eq(mediaAttachments.pageKey, input.pageKey!));
-  const rows = await database.select({ attachment: mediaAttachments, asset: mediaAssets }).from(mediaAttachments).innerJoin(mediaAssets, eq(mediaAssets.id, mediaAttachments.assetId)).where(condition).orderBy(mediaAttachments.sortOrder);
+  const rows = await database.select({ attachment: mediaAttachments, asset: mediaAssets }).from(mediaAttachments).innerJoin(mediaAssets, sameShopAsset).where(condition).orderBy(mediaAttachments.sortOrder);
   return rows.map((row) => ({ ...row.asset, sortOrder: row.attachment.sortOrder, isPrimary: row.attachment.isPrimary, attachmentId: row.attachment.id }));
 }
 
 export async function findAdminMediaAttachment(database: Database, context: AdminActionContext, attachmentId: string) {
   assertAdminActionContext(context);
-  const [row] = await database.select({ attachment: mediaAttachments, asset: mediaAssets }).from(mediaAttachments).innerJoin(mediaAssets, eq(mediaAssets.id, mediaAttachments.assetId)).where(and(eq(mediaAttachments.id, attachmentId), eq(mediaAttachments.shopId, context.shop.id))).limit(1);
-  if (!row?.attachment.productId) throw new DomainError("NOT_FOUND", "Image not found", 404);
-  return row;
+  const [row] = await database.select({ attachment: mediaAttachments, asset: mediaAssets }).from(mediaAttachments).innerJoin(mediaAssets, sameShopAsset).where(and(eq(mediaAttachments.id, attachmentId), eq(mediaAttachments.shopId, context.shop.id))).limit(1);
+  const productId = row?.attachment.productId;
+  if (!productId) throw new DomainError("NOT_FOUND", "Image not found", 404);
+  return { ...row, productId };
 }
 
 export async function updateAdminMediaMetadata(database: Database, context: AdminActionContext, input: AdminMediaMetadataInput) {
   assertAdminActionContext(context);
-  const row = await database.select({ attachment: mediaAttachments, asset: mediaAssets }).from(mediaAttachments).innerJoin(mediaAssets, eq(mediaAssets.id, mediaAttachments.assetId)).where(and(eq(mediaAttachments.id, input.attachmentId), eq(mediaAttachments.shopId, context.shop.id))).limit(1);
-  if (!row[0] || !row[0].attachment.productId) throw new DomainError("NOT_FOUND", "Image not found", 404);
-  await database.update(mediaAssets).set({ altFi: input.altFi, altEn: input.altEn }).where(and(eq(mediaAssets.id, row[0].asset.id), eq(mediaAssets.shopId, context.shop.id)));
-  await database.insert(auditEntries).values({ id: randomUUID(), shopId: context.shop.id, actor: context.actor.email ?? context.actor.id, action: "media.alt_text_updated", entityType: "product", entityId: row[0].attachment.productId, detailsJson: JSON.stringify({ assetId: row[0].asset.id }), createdAt: new Date().toISOString() });
+  const row = await findAdminMediaAttachment(database, context, input.attachmentId);
+  const updated = await database.update(mediaAssets).set({ altFi: input.altFi, altEn: input.altEn }).where(and(eq(mediaAssets.id, row.asset.id), eq(mediaAssets.shopId, context.shop.id)));
+  if (!updated.rowsAffected) throw new DomainError("NOT_FOUND", "Image not found", 404);
+  await database.insert(auditEntries).values({ id: randomUUID(), shopId: context.shop.id, actor: context.actor.email ?? context.actor.id, action: "media.alt_text_updated", entityType: "product", entityId: row.productId, detailsJson: JSON.stringify({ assetId: row.asset.id }), createdAt: new Date().toISOString() });
   return { id: input.attachmentId, altFi: input.altFi, altEn: input.altEn };
 }
 
 export type AdminMediaReorderInput = { attachmentId: string; attachmentIds: string[] };
 export async function reorderAdminMedia(database: Database, context: AdminActionContext, input: AdminMediaReorderInput) {
   assertAdminActionContext(context);
-  const row = await database.query.mediaAttachments.findFirst({ where: and(eq(mediaAttachments.id, input.attachmentId), eq(mediaAttachments.shopId, context.shop.id)) });
-  if (!row?.productId) throw new DomainError("NOT_FOUND", "Image not found", 404);
-  const all = await database.select({ id: mediaAttachments.id }).from(mediaAttachments).where(and(eq(mediaAttachments.shopId, context.shop.id), eq(mediaAttachments.productId, row.productId)));
+  const { productId } = await findAdminMediaAttachment(database, context, input.attachmentId);
+  const all = await database.select({ id: mediaAttachments.id }).from(mediaAttachments).innerJoin(mediaAssets, sameShopAsset).where(and(eq(mediaAttachments.shopId, context.shop.id), eq(mediaAttachments.productId, productId)));
   if (input.attachmentIds.length !== all.length || all.some((item) => !input.attachmentIds.includes(item.id))) throw new DomainError("VALIDATION_ERROR", "Gallery order must include every image", 422);
-  await database.transaction(async (tx) => { for (const [sortOrder, id] of input.attachmentIds.entries()) await tx.update(mediaAttachments).set({ sortOrder }).where(and(eq(mediaAttachments.id, id), eq(mediaAttachments.shopId, context.shop.id), eq(mediaAttachments.productId, row.productId!))); });
-  await database.insert(auditEntries).values({ id: randomUUID(), shopId: context.shop.id, actor: context.actor.email ?? context.actor.id, action: "media.reordered", entityType: "product", entityId: row.productId, detailsJson: JSON.stringify({ attachmentIds: input.attachmentIds }), createdAt: new Date().toISOString() });
+  await database.transaction(async (tx) => { for (const [sortOrder, id] of input.attachmentIds.entries()) await tx.update(mediaAttachments).set({ sortOrder }).where(and(eq(mediaAttachments.id, id), eq(mediaAttachments.shopId, context.shop.id), eq(mediaAttachments.productId, productId))); });
+  await database.insert(auditEntries).values({ id: randomUUID(), shopId: context.shop.id, actor: context.actor.email ?? context.actor.id, action: "media.reordered", entityType: "product", entityId: productId, detailsJson: JSON.stringify({ attachmentIds: input.attachmentIds }), createdAt: new Date().toISOString() });
   return { reordered: true };
 }
 
 export async function setAdminMediaPrimary(database: Database, context: AdminActionContext, attachmentId: string) {
   assertAdminActionContext(context);
-  const row = await database.query.mediaAttachments.findFirst({ where: and(eq(mediaAttachments.id, attachmentId), eq(mediaAttachments.shopId, context.shop.id)) });
-  if (!row?.productId) throw new DomainError("NOT_FOUND", "Image not found", 404);
-  await database.transaction(async (tx) => { await tx.update(mediaAttachments).set({ isPrimary: false }).where(and(eq(mediaAttachments.shopId, context.shop.id), eq(mediaAttachments.productId, row.productId!))); await tx.update(mediaAttachments).set({ isPrimary: true }).where(and(eq(mediaAttachments.id, attachmentId), eq(mediaAttachments.shopId, context.shop.id))); });
-  await database.insert(auditEntries).values({ id: randomUUID(), shopId: context.shop.id, actor: context.actor.email ?? context.actor.id, action: "media.primary_changed", entityType: "product", entityId: row.productId, detailsJson: JSON.stringify({ attachmentId }), createdAt: new Date().toISOString() });
+  const { productId } = await findAdminMediaAttachment(database, context, attachmentId);
+  await database.transaction(async (tx) => { await tx.update(mediaAttachments).set({ isPrimary: false }).where(and(eq(mediaAttachments.shopId, context.shop.id), eq(mediaAttachments.productId, productId))); await tx.update(mediaAttachments).set({ isPrimary: true }).where(and(eq(mediaAttachments.id, attachmentId), eq(mediaAttachments.shopId, context.shop.id))); });
+  await database.insert(auditEntries).values({ id: randomUUID(), shopId: context.shop.id, actor: context.actor.email ?? context.actor.id, action: "media.primary_changed", entityType: "product", entityId: productId, detailsJson: JSON.stringify({ attachmentId }), createdAt: new Date().toISOString() });
   return { id: attachmentId, isPrimary: true };
 }
 
 export async function deleteAdminMediaAsset(database: Database, context: AdminActionContext, input: AdminMediaAssetDeletionInput) {
   assertAdminActionContext(context);
-  const rows = await database.select({ attachment: mediaAttachments, asset: mediaAssets }).from(mediaAttachments).innerJoin(mediaAssets, eq(mediaAssets.id, mediaAttachments.assetId)).where(and(eq(mediaAttachments.assetId, input.assetId), eq(mediaAttachments.shopId, context.shop.id), eq(mediaAssets.shopId, context.shop.id)));
+  const rows = await database.select({ attachment: mediaAttachments, asset: mediaAssets }).from(mediaAttachments).innerJoin(mediaAssets, sameShopAsset).where(and(eq(mediaAttachments.assetId, input.assetId), eq(mediaAttachments.shopId, context.shop.id)));
   if (!rows.length) throw new DomainError("NOT_FOUND", "Image not found", 404);
   if (rows.some((row) => row.attachment.isPrimary)) throw new DomainError("PRIMARY_MEDIA_REQUIRED", "Choose another primary image before deleting this image", 409);
   await database.transaction(async (tx) => {
@@ -81,7 +83,7 @@ export async function uploadAdminMedia(database: Database, context: AdminActionC
     if (!product) throw new DomainError("NOT_FOUND", "Product not found", 404);
   }
   const condition = input.productId ? and(eq(mediaAttachments.shopId, context.shop.id), eq(mediaAttachments.productId, input.productId)) : and(eq(mediaAttachments.shopId, context.shop.id), eq(mediaAttachments.pageKey, input.pageKey!));
-  const existing = await database.select({ total: count() }).from(mediaAttachments).where(condition);
+  const existing = await database.select({ total: count() }).from(mediaAttachments).innerJoin(mediaAssets, sameShopAsset).where(condition);
   const total = Number(existing[0]?.total ?? 0);
   if (input.productId && total >= 4) throw new DomainError("MEDIA_LIMIT", "A product can have at most 4 images", 409);
   const now = new Date().toISOString(); const assetId = randomUUID(); const attachmentId = randomUUID();
@@ -97,7 +99,7 @@ export async function uploadAdminMedia(database: Database, context: AdminActionC
 export async function deleteAdminMediaAttachment(database: Database, context: AdminActionContext, input: AdminMediaAttachmentDeletionInput) {
   assertAdminActionContext(context);
   await database.transaction(async (tx) => {
-    const [row] = await tx.select({ attachment: mediaAttachments, asset: mediaAssets }).from(mediaAttachments).innerJoin(mediaAssets, eq(mediaAssets.id, mediaAttachments.assetId)).where(and(eq(mediaAttachments.id, input.attachmentId), eq(mediaAttachments.shopId, context.shop.id), eq(mediaAssets.shopId, context.shop.id))).limit(1);
+    const [row] = await tx.select({ attachment: mediaAttachments, asset: mediaAssets }).from(mediaAttachments).innerJoin(mediaAssets, sameShopAsset).where(and(eq(mediaAttachments.id, input.attachmentId), eq(mediaAttachments.shopId, context.shop.id))).limit(1);
     if (!row) throw new DomainError("NOT_FOUND", "Media attachment not found", 404);
     if (row.attachment.productId && row.attachment.isPrimary) throw new DomainError("PRIMARY_MEDIA_REQUIRED", "Choose another primary image before deleting this image", 409);
 
