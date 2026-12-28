@@ -11,6 +11,9 @@ code:
   - src/app/admin/ui/admin-search-field.tsx
   - src/app/admin/ui/admin-controls.tsx
   - src/app/admin/ui/admin-controls.css
+  - src/app/admin/ui/admin-messages.tsx
+  - src/app/admin/ui/admin-connection-bar.tsx
+  - src/app/admin/layout.tsx
   - src/app/admin/ui/admin-font.ts
   - src/app/admin/settings/storefront-theme-manager.tsx
   - src/app/admin/theme/page.tsx
@@ -112,7 +115,7 @@ Import from `src/app/admin/presentation.tsx` (it re-exports `ui/primitives.tsx`)
 
 ### Redesigned parts (#941)
 
-In `ui/admin-controls.tsx`, with a story for every state under Admin / Controls. No screen uses them yet; each module moves to them in its own issue of #939. They work beside the old admin styles, because their rules outrank the old `.admin-app input` and `label` rules.
+In `ui/admin-controls.tsx`, with a story for every state under Admin / Controls. Only the messages below use them so far; each module moves to them in its own issue of #939. They work beside the old admin styles, because their rules outrank the old `.admin-app input` and `label` rules.
 
 | Component | Use |
 |---|---|
@@ -124,6 +127,18 @@ In `ui/admin-controls.tsx`, with a story for every state under Admin / Controls.
 | `AdminBadge` | A state with an icon and a word; `vip` is for customer levels |
 | `AdminProductName` | A product's name behind its colour; hollow dot without one |
 | `AdminHelp` | Info icon whose tooltip explains a word or a number, on hover, focus and tap |
+
+### Messages (#942)
+
+In `ui/admin-messages.tsx`, with stories under Admin / Messages. [rules.md](admin-redesign/rules.md#messages) says which situation gets which message.
+
+| Part | Use |
+|---|---|
+| `showAdminToast(text, link?)` | Something worked. Leaves after 10 seconds, waits while pointed at or focused, and stays when the page changes, because `src/app/admin/layout.tsx` renders it once for every admin page. A new toast replaces the old one |
+| `AdminNote` | A message next to what it is about. `kind`: `information` stays closed in this browser until its text changes; `warning` comes back the next day; `blocking-warning` and `blocking-error` have no close button; `partial-failure` can be closed. Closed notes are kept as an ID and a hash of the text, never the text |
+| `AdminConnectionBar` | In `AdminRouteFrame`, under the header, while the server cannot be reached. It appears when the browser goes offline or the menu's request, sent every 30 seconds, fails or is still unanswered when the next one is due, and then asks `/api/health` every 15 seconds. An error answer counts as connected |
+
+Settings, Theme and Storefront media show success as a toast. The other screens still use `AdminNotice` for it until their own issue.
 
 Admin is English-only. `window.confirm` is not used anywhere in `src/`.
 
@@ -138,7 +153,7 @@ Admin is English-only. `window.confirm` is not used anywhere in `src/`.
 
 ## Storybook
 
-Admin stories live in `src/app/admin/ui/*.stories.tsx` (audit, auth, availability, catalog, controls, customers, foundation, manual orders, orders, profile, reviews, settings, shell, users) and `src/app/admin/dashboard/dashboard.stories.tsx`. Most cover loading, empty, error, filtered, read-only/permission-limited, success and conflict states. There are no storefront stories. Run `npm run storybook` or `npm run build-storybook`.
+Admin stories live in `src/app/admin/ui/*.stories.tsx` (audit, auth, availability, catalog, controls, customers, foundation, manual orders, messages, orders, profile, reviews, settings, shell, users) and `src/app/admin/dashboard/dashboard.stories.tsx`. Most cover loading, empty, error, filtered, read-only/permission-limited, success and conflict states. There are no storefront stories. Run `npm run storybook` or `npm run build-storybook`.
 
 ## Rules to enforce in review
 
@@ -154,10 +169,10 @@ Admin pages treat missing permissions the same way (#455).
 ### Confirmation dialogs
 
 - Every confirmation uses `AdminConfirmDialog`. No `window.confirm`, no one-off modal markup. Bespoke dialogs/drawers that are not confirmations use `useAdminDialogFocus`.
-- Anatomy: eyebrow (action family) → title (the decision in plain words) → description (immediate consequence) → optional minimal children (reason/impact field) → footer with Cancel (secondary) and a verb-specific confirm label.
+- Anatomy: title (the decision in plain words) → description (immediate consequence) → optional minimal children (reason/impact field) → footer with Cancel (secondary) and a verb-specific confirm label.
 - Confirm label names the action: `Publish theme`, `Archive product`, `Revoke sessions`, `Confirm pickup`. Never `OK`; avoid the default `Confirm`.
 - Pass `destructive` for archive, anonymize, revoke, delete; the description must name the record and the consequence.
-- Behaviour the component provides and callers must not break: `role="alertdialog"`, `aria-modal`, labelled title/description, focus on the first focusable element (Cancel unless children add a field), focus trap, Escape and backdrop dismiss when not busy, focus returns to the trigger, buttons disabled with a progress label while `onConfirm` runs.
+- Behaviour the component provides and callers must not break: `role="alertdialog"`, `aria-modal`, labelled title/description, focus on the first focusable element (Cancel unless children add a field), focus trap, Escape and backdrop dismiss when not busy, a panel from the bottom under 640 px, focus returns to the trigger, buttons disabled with a progress label while `onConfirm` runs.
 - Don't add a second confirmation after the dialog unless the risk or dependency result changed.
 
 ### Copy and content

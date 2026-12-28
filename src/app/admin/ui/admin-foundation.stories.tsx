@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react";
 import { useState } from "react";
+import { adminFont } from "./admin-font";
 import {
   AdminCard,
   AdminConfirmDialog,
@@ -21,7 +22,7 @@ import {
 function FoundationGallery({ dialog = false }: { dialog?: boolean }) {
   const [dialogOpen, setDialogOpen] = useState(dialog);
   return (
-    <main className="admin-foundation-story">
+    <main className={`admin-app admin-foundation-story ${adminFont.variable}`}>
       <AdminPageHeader
         eyebrow="Shared foundation"
         title="A quiet system for busy work"

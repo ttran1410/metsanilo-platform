@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Building2, CreditCard, ExternalLink, Image as ImageIcon, Inbox, LockKeyhole, MapPin, Palette, Pause, Phone, Play, Plus, Save, ShieldAlert, Store, Trash2, type LucideIcon } from "lucide-react";
 import { AdminConfirmDialog, AdminNotice, AdminPageHeader, AdminViewOnlyNotice } from "../presentation";
+import { showAdminToast } from "../ui/admin-messages";
 import { StorefrontThemeManager } from "./storefront-theme-manager";
 import { ImageDropzone, StorefrontMediaManager, type MediaItem } from "./storefront-media";
 import { SettingsSectionTabs } from "./settings-section-tabs";
@@ -119,14 +120,13 @@ export function OperationsSettings({ canManageSettings, canReadFulfillment, canM
   const [faviconMedia, setFaviconMedia] = useState<MediaItem[]>([]);
 
   const [shopLoaded, setShopLoaded] = useState(false);
-  const [message, setMessage] = useState("");
-  const [tone, setTone] = useState<"success" | "error">("success");
+  const [errorMessage, setErrorMessage] = useState("");
   const [uploadingPageKey, setUploadingPageKey] = useState<string | null>(null);
   const [confirmation, setConfirmation] = useState<{ title: string; description: string; confirmLabel?: string; destructive?: boolean; onConfirm: () => Promise<void> } | null>(null);
 
   const feedback = (text: string, nextTone: "success" | "error") => {
-    setMessage(text);
-    setTone(nextTone);
+    setErrorMessage(nextTone === "error" ? text : "");
+    if (nextTone === "success") showAdminToast(text);
   };
 
   function loadError(key: SettingsLoadErrorKey) {
@@ -398,7 +398,7 @@ export function OperationsSettings({ canManageSettings, canReadFulfillment, canM
         </Link>
       </div>
 
-      {message && <AdminNotice tone={tone} live>{message}</AdminNotice>}
+      {errorMessage && <AdminNotice tone="error" live>{errorMessage}</AdminNotice>}
 
       <SettingsSectionTabs>
         {sections.map((sec) => {

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import { Image as ImageIcon, LoaderCircle, Trash2, UploadCloud } from "lucide-react";
 import { AdminNotice, AdminViewOnlyNotice } from "../presentation";
+import { showAdminToast } from "../ui/admin-messages";
 import { adminRequest } from "../shared/admin-response";
 
 export type MediaItem = {
@@ -140,7 +141,7 @@ type StorefrontPageKey = (typeof STOREFRONT_PAGES)[number]["key"];
 export function StorefrontMediaManager({ canReadMedia, canManageMedia }: { canReadMedia: boolean; canManageMedia: boolean }) {
   const [media, setMedia] = useState<Partial<Record<StorefrontPageKey, MediaItem[]>>>({});
   const [loadError, setLoadError] = useState("");
-  const [message, setMessage] = useState<{ text: string; tone: "success" | "error" } | null>(null);
+  const [errorMessage, setErrorMessage] = useState("");
   const [uploading, setUploading] = useState<StorefrontPageKey | null>(null);
 
   const load = useCallback(async () => {
@@ -169,10 +170,11 @@ export function StorefrontMediaManager({ canReadMedia, canManageMedia }: { canRe
       formData.append("altFi", altFi || "Kuva");
       formData.append("altEn", altEn || "Image");
       await adminRequest("/api/admin/media", { method: "POST", body: formData });
-      setMessage({ text: `Media asset uploaded for ${pageKey}.`, tone: "success" });
+      setErrorMessage("");
+      showAdminToast(`Media asset uploaded for ${pageKey}.`);
       await load();
     } catch (error) {
-      setMessage({ text: error instanceof Error ? error.message : "Upload failed", tone: "error" });
+      setErrorMessage(error instanceof Error ? error.message : "Upload failed");
     } finally {
       setUploading(null);
     }
@@ -181,10 +183,11 @@ export function StorefrontMediaManager({ canReadMedia, canManageMedia }: { canRe
   async function remove(pageKey: StorefrontPageKey, attachmentId: string) {
     try {
       await adminRequest(`/api/admin/media?attachmentId=${attachmentId}`, { method: "DELETE" });
-      setMessage({ text: `Media asset deleted for ${pageKey}.`, tone: "success" });
+      setErrorMessage("");
+      showAdminToast(`Media asset deleted for ${pageKey}.`);
       await load();
     } catch (error) {
-      setMessage({ text: error instanceof Error ? error.message : "Could not delete media asset", tone: "error" });
+      setErrorMessage(error instanceof Error ? error.message : "Could not delete media asset");
     }
   }
 
@@ -207,7 +210,7 @@ export function StorefrontMediaManager({ canReadMedia, canManageMedia }: { canRe
           <button type="button" className="btn btn-secondary text-xs" onClick={() => void load()}>Retry</button>
         </AdminNotice>
       )}
-      {message && <AdminNotice tone={message.tone} live>{message.text}</AdminNotice>}
+      {errorMessage && <AdminNotice tone="error" live>{errorMessage}</AdminNotice>}
 
       {STOREFRONT_PAGES.map(({ key, label, description }) => {
         const current = media[key]?.[0];

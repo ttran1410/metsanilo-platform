@@ -295,7 +295,7 @@ export function SeasonDetailView({ seasonId, canManage, canPlanCapacity, moduleA
       close();
       succeed(`${productName(harvest)} is now paused.`);
     }} />}
-    <AdminConfirmDialog open={seasonAction !== null} eyebrow="Season" title={seasonAction ? ACTION_COPY[seasonAction].title : ""} description={seasonAction ? `${ACTION_COPY[seasonAction].description}${salesEffect(seasonAction, enforced)}` : ""} confirmLabel={seasonAction ? ACTION_COPY[seasonAction].label : ""} destructive={seasonAction === "ARCHIVE" || seasonAction === "DELETE"} blocked={seasonAction !== null && seasonBlockers(seasonAction, assignments).length > 0} onCancel={close} onConfirm={async () => { if (seasonAction) await confirmSeasonAction(seasonAction); close(); }}>
+    <AdminConfirmDialog open={seasonAction !== null} title={seasonAction ? ACTION_COPY[seasonAction].title : ""} description={seasonAction ? `${ACTION_COPY[seasonAction].description}${salesEffect(seasonAction, enforced)}` : ""} confirmLabel={seasonAction ? ACTION_COPY[seasonAction].label : ""} destructive={seasonAction === "ARCHIVE" || seasonAction === "DELETE"} blocked={seasonAction !== null && seasonBlockers(seasonAction, assignments).length > 0} onCancel={close} onConfirm={async () => { if (seasonAction) await confirmSeasonAction(seasonAction); close(); }}>
       {seasonAction && <SeasonActionImpact action={seasonAction} season={season} assignments={assignments} />}
     </AdminConfirmDialog>
     <HarvestCloseDialogs action={harvestAction === "archive" || harvestAction === "remove" ? harvestAction : null} harvest={harvest} enforced={enforced} onCancel={close}

@@ -10,6 +10,7 @@ vi.mock("next/navigation", () => ({
 }));
 
 import { AdminNavigation } from "@/app/admin/navigation";
+import { AdminConnectionBar } from "@/app/admin/ui/admin-connection-bar";
 
 let container: HTMLDivElement;
 let root: Root;
@@ -49,5 +50,28 @@ describe("header badges follow the permission of each count (#604 B5)", () => {
     await renderNavigation([item("orders", true), item("notifications", false)]);
     expect(container.querySelector('a[href="/admin/orders?view=TRIAGE"]')?.getAttribute("aria-label")).toBe("3 orders needing attention");
     expect(summaryRequests()).toHaveLength(1);
+  });
+});
+
+describe("connection bar (#942)", () => {
+  /** The next summary requests and health checks fail as given; both answer again after `online()`. */
+  async function lose(summary: () => Promise<Response>) {
+    let online = false;
+    vi.mocked(fetch).mockImplementation((url) => online ? Promise.resolve(new Response(JSON.stringify({ data: { triageCount: 0, unreadCount: 0 } }))) : String(url).includes("/api/health") ? Promise.reject(new TypeError("Failed to fetch")) : summary());
+    await act(async () => root.render(createElement("div", null, createElement(AdminNavigation, { role: "STAFF", displayName: "Staff", email: null, items: [item("orders", true)] }), createElement(AdminConnectionBar))));
+    return () => { online = true; };
+  }
+  const pass = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+
+  it.each([
+    ["fails", () => Promise.reject(new TypeError("Failed to fetch")), 1],
+    ["hangs", () => new Promise<Response>(() => {}), 30_001],
+  ])("appears when the menu's request %s, and leaves when the server answers", async (_case, summary, afterMs) => {
+    const online = await lose(summary);
+    await pass(afterMs);
+    expect(container.textContent).toContain("No connection since");
+    online();
+    await pass(15_000);
+    expect(container.textContent).not.toContain("No connection since");
   });
 });

@@ -1201,7 +1201,6 @@ function CustomerWorkspaceContent({
       {/* ANONYMIZE CONFIRMATION DIALOG */}
       {profile && <AdminConfirmDialog
         open={showAnonymizeConfirm}
-        eyebrow="Privacy request"
         title={`Anonymize ${profile.customer.name}?`}
         description="This permanently erases the customer's name, phone, email and saved address. Their reviews keep the same rating and text, but show as anonymous. Order totals and litres stay in your reports."
         confirmLabel="Anonymize customer"

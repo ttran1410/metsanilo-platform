@@ -3,7 +3,8 @@
  * `:not(#_)` lifts a rule above the old `.admin-app input` and `.admin-app label` rules in globals.css,
  * so both designs can share a page. #963 removes the old rules and then this lift.
  */
-.admin-app {
+/* The toast region is outside the page frame. */
+.admin-app, .ui-toast-region {
   --ui-canvas: #f5f6f4;
   --ui-panel: #ffffff;
   --ui-sunk: #f0f2ef;
@@ -141,6 +142,47 @@ select.ui-control:not(#_) {
 .ui-help { display: inline-flex; padding: 2px; border: 0; border-radius: 50%; background: none; color: var(--ui-ink-quiet); cursor: help; }
 .ui-help svg { width: 14px; height: 14px; stroke-width: 1.75; }
 
+/* Messages */
+.ui-toast, .ui-note, .ui-connection-bar { font-family: var(--ui-font), sans-serif; font-size: var(--ui-text-body); line-height: 1.45; }
+:is(.ui-toast, .ui-note, .ui-connection-bar) > svg { width: 18px; height: 18px; flex: none; stroke-width: 1.75; }
+:is(.ui-note, .ui-connection-bar) p { min-width: 0; flex: 1; margin: 0; overflow-wrap: anywhere; }
+:is(.ui-note, .ui-connection-bar) strong:not(#_) { color: inherit; font-weight: 600; }
+/* Above side panels (70), below a confirmation (75), which it would cover on a phone. */
+.ui-toast-region { position: fixed; right: 12px; bottom: 18px; left: 12px; z-index: 74; display: flex; justify-content: center; pointer-events: none; }
+.ui-toast {
+  display: flex; max-width: 560px; min-height: 44px; align-items: center; gap: 10px; padding: 6px 7px 6px 14px;
+  border-radius: var(--ui-radius-card); background: var(--ui-ink); box-shadow: var(--ui-shadow); color: #fff; pointer-events: auto; animation: ui-rise .16s ease-out;
+}
+.ui-toast > svg { color: #7fd6a6; }
+.ui-toast a { flex: none; color: inherit; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+.ui-toast .ui-button { color: #fff; }
+.ui-toast .ui-button:hover { background: rgb(255 255 255 / 14%); }
+.ui-toast :is(a, .ui-button):focus-visible { outline: 2px solid #fff; outline-offset: 1px; }
+@keyframes ui-rise { from { opacity: 0; transform: translateY(8px); } }
+.ui-note { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 9px; color: var(--ui-ink); }
+.ui-note-new { background: var(--ui-new-soft); }
+.ui-note-new > svg { color: var(--ui-new); }
+.ui-note-needs { background: var(--ui-needs-soft); }
+.ui-note-needs > svg { color: var(--ui-needs); }
+.ui-note-blocked { background: var(--ui-blocked-soft); }
+.ui-note-blocked > svg { color: var(--ui-blocked); }
+.ui-note .ui-button-quiet:hover { background: rgb(0 0 0 / 7%); }
+.ui-connection { position: sticky; top: 4rem; z-index: 14; }
+.ui-connection-bar { display: flex; align-items: center; gap: 10px; padding: 9px 20px; border-bottom: 1px solid #ebd9a8; background: var(--ui-needs-soft); color: var(--ui-ink); }
+.ui-connection-bar > svg { color: var(--ui-needs); }
+
+/* Confirmation. `.admin-dialog` still styles the old fields inside it. */
+.ui-dialog-backdrop { position: fixed; inset: 0; z-index: 75; display: grid; place-items: center; padding: 16px; background: rgb(22 32 27 / 44%); }
+.ui-dialog:not(#_) {
+  display: flex; width: 100%; max-width: 460px; max-height: 100%; flex-direction: column; overflow: hidden; padding: 0;
+  border-radius: var(--ui-radius-dialog); background: var(--ui-panel); box-shadow: var(--ui-shadow); color: var(--ui-ink);
+  font-family: var(--ui-font), sans-serif; font-size: var(--ui-text-body); line-height: 1.45;
+}
+.ui-dialog-body { display: grid; min-height: 0; gap: 12px; overflow-y: auto; overscroll-behavior: contain; padding: 16px; }
+.ui-dialog-body > h2:not(#_) { margin: 0; color: var(--ui-ink); font-family: inherit; font-size: 16px; font-weight: 650; letter-spacing: -.01em; line-height: 1.35; }
+.ui-dialog-body > h2 + p { margin: -6px 0 0; color: var(--ui-ink-quiet); }
+.ui-dialog-actions { display: flex; flex: none; justify-content: flex-end; gap: 8px; padding: 12px 16px; border-top: 1px solid var(--ui-line); }
+
 @media (pointer: coarse), (max-width: 639px) {
   .ui-button { height: 44px; padding-inline: 16px; font-size: 15px; }
   .ui-button-icon:is(.ui-button, .ui-button-small) { width: 44px; padding: 0; }
@@ -152,6 +194,22 @@ select.ui-control:not(#_) {
   .ui-help { position: relative; }
   .ui-help::after { position: absolute; inset: -13px; content: ""; }
 }
+@media (max-width: 639px) {
+  .ui-toast { width: 100%; min-height: 52px; font-size: 15px; }
+  .ui-toast > span:not(.ui-tooltip-anchor) { flex: 1; }
+  .ui-toast a { padding-block: 10px; }
+  /* Until #960 replaces the save bar at the bottom of Settings. */
+  .admin-app:has(.settings-savebar) ~ .ui-toast-region { bottom: 9rem; }
+  .ui-note { flex-wrap: wrap; font-size: 15px; }
+  .ui-note > .ui-button { flex: 1 0 100%; order: 1; }
+  .ui-connection-bar { padding-inline: 16px; font-size: 15px; }
+  .ui-dialog-backdrop { padding: 0; place-items: end stretch; }
+  .ui-dialog:not(#_) { max-width: none; max-height: 92dvh; border-radius: 18px 18px 0 0; font-size: 15px; animation: ui-rise .16s ease-out; }
+  .ui-dialog-body > h2:not(#_) { font-size: 18px; }
+  .ui-dialog-actions { padding-bottom: max(12px, env(safe-area-inset-bottom)); }
+  .ui-dialog-actions .ui-button { height: 48px; flex: 1; }
+}
 @media (prefers-reduced-motion: reduce) {
+  .ui-toast, .ui-dialog:not(#_) { animation: none; }
   .ui-button[aria-busy="true"] svg { animation: none; }
 }

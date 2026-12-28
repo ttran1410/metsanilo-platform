@@ -33,6 +33,7 @@ import {
 } from "lucide-react";
 import { useAdminDialogFocus } from "./presentation";
 import { SignOutButton } from "./sign-out-button";
+import { checkAdminConnection } from "./ui/admin-connection-bar";
 import { adminNavigationHref } from "./shared/admin-links";
 import { clearNavigationReadErrorQuery, createNavigationAlertsController, type TeamAlert } from "./navigation-alerts";
 
@@ -92,7 +93,11 @@ export function AdminNavigation({ role, displayName, email, items }: { role: Rol
 
   const refreshBadges = useCallback(async () => {
     if (!canReadOrders && !canReadNotifications) return;
-    summaryRequestRef.current?.abort();
+    if (summaryRequestRef.current) {
+      // The previous request still has no answer, so the connection may be lost without an error.
+      summaryRequestRef.current.abort();
+      void checkAdminConnection();
+    }
     const request = new AbortController();
     summaryRequestRef.current = request;
     setSummaryStatus("loading");
@@ -105,7 +110,13 @@ export function AdminNavigation({ role, displayName, email, items }: { role: Rol
       setTriageCount(summary.triageCount);
       setUnreadCount(summary.unreadCount);
       setSummaryStatus("ready");
-    } catch { if (!request.signal.aborted) setSummaryStatus("error"); }
+    } catch (error) {
+      if (request.signal.aborted) return;
+      setSummaryStatus("error");
+      if (error instanceof TypeError) void checkAdminConnection();
+    } finally {
+      if (summaryRequestRef.current === request) summaryRequestRef.current = null;
+    }
   }, [canReadOrders, canReadNotifications]);
 
   const [alertsController] = useState(() => createNavigationAlertsController());
@@ -183,6 +194,7 @@ export function AdminNavigation({ role, displayName, email, items }: { role: Rol
     const interval = window.setInterval(() => { if (!document.hidden) void refreshBadges(); }, 30_000);
     return () => {
       summaryRequestRef.current?.abort();
+      summaryRequestRef.current = null;
       window.clearTimeout(initial);
       window.clearInterval(interval);
       window.removeEventListener("metsanilo:orders-refreshed", syncOrders);

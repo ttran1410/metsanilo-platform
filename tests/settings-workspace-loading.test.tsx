@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { act, createElement } from "react";
+import { act, createElement, Fragment } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -63,7 +63,8 @@ describe("Settings workspace loading", () => {
 
   async function mount(permissions: Partial<typeof noPermissions>) {
     const { OperationsSettings } = await import("@/app/admin/settings/settings-workspace");
-    await act(async () => root.render(createElement(OperationsSettings, { ...noPermissions, ...permissions })));
+    const { AdminToastRegion } = await import("@/app/admin/ui/admin-messages");
+    await act(async () => root.render(createElement(Fragment, null, createElement(OperationsSettings, { ...noPermissions, ...permissions }), createElement(AdminToastRegion))));
   }
 
   it("requests fulfillment locations only with fulfillment read permission", async () => {
@@ -136,6 +137,6 @@ describe("Settings workspace loading", () => {
     await act(async () => save.click());
 
     expect(saves).toEqual([{ phone: "040 123 4567", expected: { phone: "" } }]);
-    expect(container.textContent).toContain("Shop settings saved.");
+    expect(container.querySelector(".ui-toast")!.textContent).toContain("Shop settings saved.");
   });
 });
