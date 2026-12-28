@@ -12,6 +12,7 @@ import { getDashboard } from "@/domain/dashboard";
 import { parseAdminListQuery } from "@/lib/admin-list-query";
 import { listManagerOrdersWithPaymentSummary } from "@/domain/orders";
 import { getOrderTriageReasons } from "@/domain/order-triage";
+import { CAPACITY_RELEASING_STATUSES } from "@/domain/order-transitions";
 import { resetEnvForTests } from "@/lib/env";
 import { todayInTimezone } from "@/lib/format";
 
@@ -205,6 +206,30 @@ describe("Orders quick-count parity", () => {
     expect(await getAdminNavigationSummary(database, context, { orders: true, notifications: false })).toMatchObject({ triageCount: expectedTriage });
     expect(await getDashboard(database, dashboardOptions)).toMatchObject({ attentionCount: expectedTriage });
   });
+});
+
+it("leaves orders that are no longer owed out of the Unpaid view and count (#718)", async () => {
+  const context = { actor: { id: "admin", shopId: "shop-main", role: "ADMIN" as const }, shop: { id: "shop-main" } };
+  await database.insert(orders).values([
+    ...CAPACITY_RELEASING_STATUSES.flatMap((status) => [order(`ended-${status}`, { status }), order(`archived-${status}`, { status, archived: true })]),
+    order("open", { status: "READY" }),
+    order("partly-paid", { status: "CONFIRMED" }),
+    order("handed-over", { status: "DELIVERED" }),
+    order("paid", { status: "DELIVERED" }),
+    order("fee-pending", { status: "CONFIRMED", deliveryFeeCents: null, finalTotalCents: null }),
+  ]);
+  await database.insert(orderPayments).values([["partly-paid", 400], ["paid", 1000], ["ended-NO_SHOW", 400]].map(([orderId, amountCents]) => ({
+    id: `payment-${orderId}`, shopId: "shop-main", orderId: String(orderId), amountCents: Number(amountCents), method: "CASH" as const, recordedAt: new Date().toISOString(), actor: "admin",
+  })));
+
+  const list = parseAdminListQuery(new Request("http://localhost?page=1&pageSize=50"));
+  const unpaid = async (archived: boolean) => {
+    const page = await getAdminOrders(database, context, { list, filters: { unpaid: true, archived } });
+    return "items" in page ? page.items.map((row) => row.id).sort() : [];
+  };
+  expect(await unpaid(false)).toEqual(["handed-over", "open", "partly-paid"]);
+  expect(await unpaid(true)).toEqual([]);
+  expect(await getAdminOrderQuickViewCounts(database, context)).toMatchObject({ UNPAID: 3 });
 });
 
 it("counts a newly pending identity review in both Dashboard and Orders", async () => {
