@@ -116,6 +116,13 @@ States: *loading* keeps the shape of the list in grey; *empty* says why and offe
 - Create and edit use the same form. Rare fields open from a link.
 - One save button per screen, always in the same place, with "1 change not saved" beside it.
 - Leaving with unsaved changes asks first. After a version conflict, say who changed what and offer to load the latest version.
+- Only personal choices (menu, rows per page, filters) save by themselves. Products, prices, capacity, orders, payments, customers, permissions, settings and publishing always need a click on save or confirm.
+
+## Deleting
+
+- Offer to archive, or to erase personal data, before deleting. Deleting for good needs its own permission and a server check that nothing uses the record.
+- The dialog shows what will be lost, and asks for a reason and the record's number. The deletion stays in the audit log.
+- Orders and customers can never be deleted for good in bulk.
 
 ## Left menu
 

@@ -12,12 +12,16 @@ Every screen of the design, grouped by the GitHub issue that builds it. Names an
 
 ## Shared colours, buttons, fields, badges and tooltips
 
+Issue: [#941](https://github.com/ttran1410/metsanilo-platform/issues/941)
+
 | Screen | Shows |
 |---|---|
 | [Colour, type and spacing](screens/RuleTokens.webp) |  |
 | [Buttons and icons](screens/RuleActions.webp) |  |
 
 ## One way to show success, warnings and errors
+
+Issue: [#942](https://github.com/ttran1410/metsanilo-platform/issues/942)
 
 | Screen | Shows |
 |---|---|
@@ -28,6 +32,8 @@ Every screen of the design, grouped by the GitHub issue that builds it. Names an
 | [Error: one part did not load](screens/StatePart.webp) |  |
 
 ## One list for every module
+
+Issue: [#943](https://github.com/ttran1410/metsanilo-platform/issues/943)
 
 | Screen | Shows |
 |---|---|
@@ -48,6 +54,8 @@ Every screen of the design, grouped by the GitHub issue that builds it. Names an
 
 ## Left menu with shortcuts, header and phone tabs
 
+Issue: [#944](https://github.com/ttran1410/metsanilo-platform/issues/944)
+
 | Screen | Shows |
 |---|---|
 | [Left menu](screens/RuleMenu.webp) |  |
@@ -58,6 +66,8 @@ Every screen of the design, grouped by the GitHub issue that builds it. Names an
 | [My profile: The menu at your name](screens/Prof1.webp) | Three things, and nothing that belongs to the shop. |
 
 ## New orders list with preview and bulk change
+
+Issue: [#945](https://github.com/ttran1410/metsanilo-platform/issues/945)
 
 | Screen | Shows |
 |---|---|
@@ -75,6 +85,8 @@ Every screen of the design, grouped by the GitHub issue that builds it. Names an
 | [Phone: Order confirmed](screens/PhConfirmed.webp) |  |
 
 ## New order page
+
+Issue: [#946](https://github.com/ttran1410/metsanilo-platform/issues/946)
 
 | Screen | Shows |
 |---|---|
@@ -114,6 +126,8 @@ Every screen of the design, grouped by the GitHub issue that builds it. Names an
 
 ## Take, change and record an order on one screen
 
+Issue: [#947](https://github.com/ttran1410/metsanilo-platform/issues/947)
+
 | Screen | Shows |
 |---|---|
 | [New order](screens/NewOrder.webp) |  |
@@ -145,6 +159,8 @@ Every screen of the design, grouped by the GitHub issue that builds it. Names an
 
 ## Packing, pickup desk and deliveries
 
+Issue: [#948](https://github.com/ttran1410/metsanilo-platform/issues/948)
+
 | Screen | Shows |
 |---|---|
 | [Orders: packing](screens/Packing.webp) |  |
@@ -163,12 +179,16 @@ Every screen of the design, grouped by the GitHub issue that builds it. Names an
 
 ## New dashboard
 
+Issue: [#949](https://github.com/ttran1410/metsanilo-platform/issues/949)
+
 | Screen | Shows |
 |---|---|
 | [Dashboard](screens/Main.webp) |  |
 | [Phone: Today](screens/PhMain.webp) |  |
 
 ## Berry by day grid and safe planning
+
+Issue: [#950](https://github.com/ttran1410/metsanilo-platform/issues/950)
 
 | Screen | Shows |
 |---|---|
@@ -193,6 +213,8 @@ Every screen of the design, grouped by the GitHub issue that builds it. Names an
 
 ## New customer list, duplicates and erasing
 
+Issue: [#951](https://github.com/ttran1410/metsanilo-platform/issues/951)
+
 | Screen | Shows |
 |---|---|
 | [Customers](screens/Customers.webp) |  |
@@ -210,6 +232,8 @@ Every screen of the design, grouped by the GitHub issue that builds it. Names an
 | [Phone: Profiles joined](screens/PhJoined.webp) |  |
 
 ## New product list and editor
+
+Issue: [#952](https://github.com/ttran1410/metsanilo-platform/issues/952)
 
 | Screen | Shows |
 |---|---|
@@ -230,6 +254,8 @@ Every screen of the design, grouped by the GitHub issue that builds it. Names an
 
 ## Add photos from a computer or a phone
 
+Issue: [#953](https://github.com/ttran1410/metsanilo-platform/issues/953)
+
 | Screen | Shows |
 |---|---|
 | [Add and change photos: No photo yet](screens/Photo1.webp) | The empty area says what to do. The list on the right says what is missing. |
@@ -237,7 +263,7 @@ Every screen of the design, grouped by the GitHub issue that builds it. Names an
 | [Add and change photos: Not a photo](screens/Photo3.webp) | Names the file and what works instead. Nothing else changes. |
 | [Add and change photos: Photo added](screens/Photo4.webp) | The product is complete, so the card on the right turns green. |
 | [Add and change photos: Change the order](screens/Photo5.webp) | Arrow buttons work with mouse, keyboard and touch. |
-| [Add and change photos: Remove the main photo](screens/Photo6.webp) | A product always has a main photo, so you choose the next one in the same step. |
+| [Add and change photos: Remove the main photo](screens/Photo6.webp) | When there are other photos, you choose the next main one in the same step. The only photo can also be removed; the product then shows under Needs work. |
 | [Add and change photos: Removed](screens/Photo7.webp) | The next photo is now the main one. |
 | [Add and change photos: Photos of the shop itself](screens/Photo8.webp) | Banner, story, logo and browser icon: one row each. |
 | [Phone: Product without a photo](screens/PhPhoto.webp) |  |
@@ -248,6 +274,8 @@ Every screen of the design, grouped by the GitHub issue that builds it. Names an
 | [Phone: Photos of the shop itself](screens/PhStorePhotos.webp) |  |
 
 ## Simpler season page
+
+Issue: [#954](https://github.com/ttran1410/metsanilo-platform/issues/954)
 
 | Screen | Shows |
 |---|---|
@@ -262,6 +290,8 @@ Every screen of the design, grouped by the GitHub issue that builds it. Names an
 
 ## Decide on reviews one after another
 
+Issue: [#955](https://github.com/ttran1410/metsanilo-platform/issues/955)
+
 | Screen | Shows |
 |---|---|
 | [Reviews](screens/Reviews.webp) |  |
@@ -275,6 +305,8 @@ Every screen of the design, grouped by the GitHub issue that builds it. Names an
 
 ## Try and publish a theme safely
 
+Issue: [#956](https://github.com/ttran1410/metsanilo-platform/issues/956)
+
 | Screen | Shows |
 |---|---|
 | [Storefront](screens/Storefront.webp) |  |
@@ -286,6 +318,8 @@ Every screen of the design, grouped by the GitHub issue that builds it. Names an
 
 ## Reports on one screen
 
+Issue: [#957](https://github.com/ttran1410/metsanilo-platform/issues/957)
+
 | Screen | Shows |
 |---|---|
 | [Reports](screens/Reports.webp) |  |
@@ -296,6 +330,8 @@ Every screen of the design, grouped by the GitHub issue that builds it. Names an
 | [Phone: Sales report](screens/PhReports.webp) |  |
 
 ## Users, roles and first passwords
+
+Issue: [#958](https://github.com/ttran1410/metsanilo-platform/issues/958)
 
 | Screen | Shows |
 |---|---|
@@ -310,16 +346,20 @@ Every screen of the design, grouped by the GitHub issue that builds it. Names an
 
 ## An audit log people can read
 
+Issue: [#959](https://github.com/ttran1410/metsanilo-platform/issues/959)
+
 | Screen | Shows |
 |---|---|
 | [Audit log](screens/Audit.webp) |  |
-| [Find out who did what: Open an event](screens/Audit1.webp) | Before and after, side by side, in the panel. |
+| [Find out who did what: Open an event](screens/Audit1.webp) | Before and after, side by side, in the panel. The audit log opens like this, so it is the same picture. |
 | [Find out who did what: Nothing found](screens/Audit2.webp) | Names the filters that hide the result, with one click to clear them. |
 | [Find out who did what: Exported](screens/Audit3.webp) | Says how many events are in the file. |
 | [Phone: Audit log](screens/PhAudit.webp) |  |
 | [Phone: One event](screens/PhAuditOne.webp) |  |
 
 ## Settings in sections with one save button
+
+Issue: [#960](https://github.com/ttran1410/metsanilo-platform/issues/960)
 
 | Screen | Shows |
 |---|---|
@@ -334,6 +374,8 @@ Every screen of the design, grouped by the GitHub issue that builds it. Names an
 
 ## Search everything, and notifications
 
+Issue: [#961](https://github.com/ttran1410/metsanilo-platform/issues/961)
+
 | Screen | Shows |
 |---|---|
 | [Notifications](screens/Notifications.webp) |  |
@@ -343,6 +385,8 @@ Every screen of the design, grouped by the GitHub issue that builds it. Names an
 | [Phone: Notifications](screens/PhNotes.webp) |  |
 
 ## Sign-in, first password and my profile
+
+Issue: [#962](https://github.com/ttran1410/metsanilo-platform/issues/962)
 
 | Screen | Shows |
 |---|---|
@@ -368,6 +412,8 @@ Every screen of the design, grouped by the GitHub issue that builds it. Names an
 | [Phone: Change password](screens/PhPass.webp) |  |
 
 ## Remove the old design and check everything
+
+Issue: [#963](https://github.com/ttran1410/metsanilo-platform/issues/963)
 
 | Screen | Shows |
 |---|---|
