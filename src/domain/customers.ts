@@ -87,6 +87,7 @@ export async function findRetentionEligibleCustomers(database: Database, now = n
     JOIN orders o ON o.customer_id = c.id AND o.shop_id = c.shop_id
     WHERE c.shop_id = ${env().SHOP_ID}
       AND o.status IN ('PICKED_UP', 'DELIVERED', 'CANCELLED', 'CANCELLED_BY_CUSTOMER', 'REJECTED', 'NO_SHOW', 'CUSTOMER_DECLINED', 'REFUNDED')
+      AND (c.mobile IS NULL OR c.mobile NOT LIKE 'ANONYMIZED-%')
       AND (c.contact_confirmation_expires_at IS NULL OR c.contact_confirmation_expires_at <= ${now.toISOString()})
       AND (c.retention_hold_until IS NULL OR c.retention_hold_until <= ${now.toISOString()})
       AND NOT EXISTS (
@@ -96,7 +97,7 @@ export async function findRetentionEligibleCustomers(database: Database, now = n
       )
     GROUP BY c.id
     HAVING MAX(CASE WHEN o.status IN ('PICKED_UP', 'DELIVERED') THEN o.fulfillment_date ELSE substr(o.updated_at, 1, 10) END) <= ${cutoff.toISOString().slice(0, 10)}
-    ORDER BY lastOrderDate ASC
+    ORDER BY lastOrderDate ASC, c.id ASC
   `);
 }
 
