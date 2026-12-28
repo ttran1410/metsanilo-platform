@@ -14,7 +14,7 @@ import { clearNavigationReadErrorQuery, createNavigationAlertsController, type T
 
 type OrderResult = { id: string; publicReference: string; customerName: string; mobile: string | null; status: string };
 
-export function AdminNavigation({ role, displayName, items }: { role: Role; displayName: string; items: AdminNavigationItem[] }) {
+export function AdminNavigation({ role, displayName, items, title }: { role: Role; displayName: string; items: AdminNavigationItem[]; title?: string }) {
   const pathname = usePathname();
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -188,6 +188,7 @@ export function AdminNavigation({ role, displayName, items }: { role: Role; disp
     {searchParams.get("notificationReadError") && <div className="admin-alerts-error" role="status"><p>The order is open, but the notification’s read state could not be confirmed. Retry to mark it as read.</p><button type="button" onClick={() => void retryNavigationRead()}>Retry</button></div>}
     <div className="ui-header-row">
       <Link className="admin-brand" href="/admin" aria-label="Metsänilo operations home"><span className="admin-brand-mark" aria-hidden="true"><i /><i /><i /></span><strong>Metsänilo</strong></Link>
+      {title && <h1 className="ui-header-title">{title}</h1>}
       <AdminButton className="ui-header-search" icon={<Search aria-hidden="true" />} onClick={() => setPaletteOpen(true)}><span>Search</span><kbd aria-hidden="true">⌘K</kbd></AdminButton>
       {canReadOrders && <Link className={`ui-button ui-button-second ui-button-medium ui-button-icon ui-header-count${summaryStatus === "ready" && triageCount > 0 ? " is-attention" : ""}`} href="/admin/orders?view=TRIAGE" aria-label={triageLabel} title={triageLabel}>
         <AlertCircle aria-hidden="true" />
@@ -196,6 +197,7 @@ export function AdminNavigation({ role, displayName, items }: { role: Role; disp
       </Link>}
       {canReadNotifications && <AdminIconButton className="ui-header-count" label={`${unreadCount} unread notifications`} icon={<><Bell aria-hidden="true" />{unreadCount > 0 && <span className="admin-header-badge" aria-hidden="true">{formatAlertCount(unreadCount)}</span>}</>} onClick={() => void openAlerts()} />}
       {canCreateOrders && <AdminButtonLink className="ui-header-new" kind="main" href="/admin/manual-orders" icon={<Plus aria-hidden="true" />}><span>New order</span></AdminButtonLink>}
+      <div id="ui-header-actions" className="ui-header-actions" />
     </div>
     </header>
     {alertsOpen && <div className="admin-command-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setAlertsOpen(false); }}><section ref={alertsDialogRef} className="admin-shortcut-help admin-alerts-dialog" role="dialog" aria-modal="true" aria-labelledby="admin-alerts-title">

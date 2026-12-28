@@ -1,22 +1,28 @@
 import type { ReactNode } from "react";
+import { Lock } from "lucide-react";
 import type { Permission } from "@/domain/access";
 import { AdminNavigation } from "./navigation";
 import { adminContext, adminNavigation, hasAdminPermission } from "./portal-auth";
-import { AdminPermissionState } from "./presentation";
 import { DatePickerBootstrap } from "./date-picker-bootstrap";
 import { SessionGuard } from "./session-guard";
 import { adminFont } from "./ui/admin-font";
 import { AdminConnectionBar } from "./ui/admin-connection-bar";
+import { AdminButtonLink } from "./ui/admin-controls";
+import { AdminListState } from "./ui/admin-list";
+import { adminNavigationHref } from "./shared/admin-links";
 
-export async function AdminRouteFrame({ children, permission }: { children: ReactNode; permission?: Permission }) {
+/** `title` is the page's heading in the header row, for redesigned pages; the others still have their heading in the page. */
+export async function AdminRouteFrame({ children, permission, title }: { children: ReactNode; permission?: Permission; title?: string }) {
   const { actor } = await adminContext();
   const allowed = permission ? await hasAdminPermission(permission) : true;
+  const items = await adminNavigation();
+  const open = items.find((item) => item.enabled);
   return (
     <div className={`admin-app ${adminFont.variable}`} data-theme="operations">
       <DatePickerBootstrap />
       <SessionGuard />
-      <AdminNavigation role={actor.role} displayName={actor.displayName} items={await adminNavigation()} />
-      <div className="ui-shell-content"><AdminConnectionBar />{allowed ? children : <AdminPermissionState />}</div>
+      <AdminNavigation role={actor.role} displayName={actor.displayName} items={items} title={title} />
+      <div className="ui-shell-content"><AdminConnectionBar />{allowed ? children : <main><AdminListState icon={<Lock aria-hidden="true" />} title={`You cannot open ${title ?? "this page"}`} text={`Your role is ${actor.role[0]}${actor.role.slice(1).toLowerCase()}. Ask an admin if you need this page.`}>{open && <AdminButtonLink kind="main" href={adminNavigationHref(open)}>Go to {open.label.toLowerCase()}</AdminButtonLink>}</AdminListState></main>}</div>
     </div>
   );
 }

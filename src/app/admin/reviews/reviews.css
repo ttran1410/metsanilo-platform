@@ -1,0 +1,11 @@
+/* What only the Reviews list needs (#943). */
+.ui-review-stars { display: inline-flex; flex: none; gap: 1px; color: #b7770b; vertical-align: middle; }
+.ui-review-stars svg { width: 15px; height: 15px; stroke-width: 1.75; }
+.ui-review-head { display: flex; align-items: center; gap: 8px; }
+.ui-review-head > .row-action-menu { margin-left: auto; }
+.ui-list .ui-review-text:not(#_) { font-size: 17px; line-height: 1.45; }
+.ui-review-consent { display: inline-flex; align-items: center; gap: 6px; }
+.ui-review-consent svg { width: 15px; height: 15px; }
+.ui-review-form { display: grid; gap: 12px; }
+.ui-review-form > div:last-child { display: flex; justify-content: flex-end; gap: 8px; }
+@media (max-width: 639px) { .ui-list .ui-review-text:not(#_) { font-size: 19px; } }

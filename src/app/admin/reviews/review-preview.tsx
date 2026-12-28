@@ -1,0 +1,94 @@
+"use client";
+
+import { useState } from "react";
+import { Ban, Check, CircleCheck, Clock, EyeOff, Pencil, Star } from "lucide-react";
+import { bilingualName } from "../seasons/season-model";
+import { AdminBadge, AdminButton, AdminField } from "../ui/admin-controls";
+import { AdminListPreview } from "../ui/admin-list";
+import { AdminNote } from "../ui/admin-messages";
+import { AdminRowActionMenu, type ActionMenuItem } from "../ui/admin-row-action-menu";
+import type { ReviewItem } from "./dialogs/edit-review-modal";
+
+/** The season is the one its order counts towards. */
+export type Review = ReviewItem & { season?: { id: string; nameFi: string; nameEn: string } | null };
+export type ReviewPermissions = { canModerate: boolean; canFeature: boolean; /** Linking searches orders and customers, so it needs `orders.read` and `customers.read` as well as `reviews.moderate` (#604 B8). */ canLinkIdentity?: boolean };
+export type ReviewDialog = "edit" | "identity" | "link" | "approve" | "reject" | "delete";
+
+export const reviewerName = (review: Review) => review.reviewerName || review.displayName;
+
+export function reviewDate(value: string) {
+  const date = new Date(value);
+  return date.toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "Europe/Helsinki", ...(date.getFullYear() !== new Date().getFullYear() && { year: "numeric" }) });
+}
+
+export function ReviewStars({ rating }: { rating: number }) {
+  return <span className="ui-review-stars" role="img" aria-label={`${rating} of 5 stars`}>{[1, 2, 3, 4, 5].map((star) => <Star key={star} aria-hidden="true" fill={star <= rating ? "currentColor" : "none"} />)}</span>;
+}
+
+const STATUS: Record<Review["status"], string> = { PENDING: "To decide", PENDING_CONFIRMATION: "To decide", APPROVED: "Published", REJECTED: "Rejected", HIDDEN: "Hidden", ARCHIVED: "Archived" };
+export function ReviewStatus({ review }: { review: Review }) {
+  if (review.featured) return <AdminBadge tone="good" icon={<Star aria-hidden="true" />}>Featured</AdminBadge>;
+  return <AdminBadge tone={review.status === "APPROVED" ? "good" : "neutral"} icon={review.status === "APPROVED" ? <CircleCheck aria-hidden="true" /> : review.status === "REJECTED" ? <Ban aria-hidden="true" /> : STATUS[review.status] === "To decide" ? <Clock aria-hidden="true" /> : <EyeOff aria-hidden="true" />}>{STATUS[review.status]}</AdminBadge>;
+}
+
+function maskContact(contact: string) {
+  if (contact.includes("@")) {
+    const [name, domain] = contact.split("@");
+    return `${name.slice(0, 2)}•••@${domain}`;
+  }
+  const compact = contact.replace(/\s/g, "");
+  return compact.length > 7 ? `${compact.slice(0, 4)} ••• ${compact.slice(-4)}` : compact;
+}
+
+export function ReviewPreview({ review, permissions: { canModerate, canFeature, canLinkIdentity }, busy, error, onUpdate, onDialog, onClose }: {
+  review: Review;
+  permissions: ReviewPermissions;
+  busy: boolean;
+  /** Why the last change was refused. */
+  error: string;
+  onUpdate: (patch: Record<string, unknown>, done: string) => Promise<boolean>;
+  onDialog: (dialog: ReviewDialog) => void;
+  onClose: () => void;
+}) {
+  const [draft, setDraft] = useState<{ field: "displayText" | "sellerReplyText"; text: string } | null>(null);
+  const name = reviewerName(review);
+  const published = review.status === "APPROVED";
+  const menu: ActionMenuItem[] = canModerate ? [
+    { id: "edit", label: "Edit review", onClick: () => onDialog("edit") },
+    { id: "identity", label: review.isAnonymous ? "Show the name" : "Make anonymous", onClick: () => onDialog("identity") },
+    ...(canLinkIdentity ? [{ id: "link", label: "Link to a buyer", onClick: () => onDialog("link") }] : []),
+    { id: "reply", label: review.sellerReplyText ? "Edit the shop's reply" : "Reply to the reviewer", onClick: () => setDraft({ field: "sellerReplyText", text: review.sellerReplyText ?? "" }) },
+    { id: "delete", label: "Delete for good", danger: true, onClick: () => onDialog("delete") },
+  ] : [];
+  const feature = () => void onUpdate(review.featured ? { featured: false } : { featured: true, featuredUntil: new Date(Date.now() + 90 * 86_400_000).toISOString() }, review.featured ? "Review no longer featured" : "Review featured on the home page");
+
+  return (
+    <AdminListPreview id={review.id} title={name} onClose={onClose} actions={(canModerate || (published && canFeature)) && <>
+      {canModerate && !published && <AdminButton kind="main" disabled={busy || !review.publicationAcknowledgement} onClick={() => onDialog("approve")}>Publish</AdminButton>}
+      {canFeature && published && <AdminButton kind="main" saving={busy} onClick={feature}>{review.featured ? "Stop featuring" : "Feature"}</AdminButton>}
+      {canModerate && review.status !== "REJECTED" && <AdminButton disabled={busy} onClick={() => onDialog("reject")}>Reject</AdminButton>}
+    </>}>
+      {error && <AdminNote kind="blocking-error" title="Not saved." text={error} />}
+      <div className="ui-review-head"><ReviewStars rating={review.rating} /><small>{reviewDate(review.createdAt)}</small><ReviewStatus review={review} />{menu.length > 0 && <AdminRowActionMenu label={`More actions for ${name}`} items={menu} />}</div>
+      <p className="ui-review-text">{review.displayText || review.originalText}</p>
+      {review.displayText && review.displayText !== review.originalText && <p><small>The reviewer wrote</small><br />{review.originalText}</p>}
+      {canModerate && !published && !review.publicationAcknowledgement && <AdminNote kind="blocking-warning" title="Cannot be published yet." text="There is no record that the reviewer agreed to publish it." />}
+      <dl>
+        <div><dt>Shown as</dt><dd>{review.isAnonymous ? "Anonymous" : name}</dd></div>
+        <div><dt>Buyer</dt><dd>{review.verifiedBuyer ? "Verified buyer" : "Not matched"}</dd></div>
+        {review.orderId && <div><dt>Order</dt><dd>#{review.orderId.slice(0, 8)}</dd></div>}
+        {review.season && <div><dt>Season</dt><dd>{bilingualName(review.season)}</dd></div>}
+        {review.contact && <div><dt>Contact</dt><dd>{maskContact(review.contact)}</dd></div>}
+        <div><dt>Came through</dt><dd>{review.source === "PUBLIC_FORM" ? "The shop's form" : review.acknowledgementSource || "Added by staff"}</dd></div>
+        <div><dt>Agreed to publish</dt><dd className="ui-review-consent">{review.publicationAcknowledgement ? <><Check aria-hidden="true" />Yes</> : "Not recorded"}</dd></div>
+      </dl>
+      {review.sellerReplyText && draft?.field !== "sellerReplyText" && <p><small>The shop replied{review.sellerRepliedAt && ` ${reviewDate(review.sellerRepliedAt)}`}</small><br />{review.sellerReplyText}</p>}
+      {canModerate && (draft
+        ? <form className="ui-review-form" onSubmit={async (event) => { event.preventDefault(); if (await onUpdate({ [draft.field]: draft.text }, draft.field === "displayText" ? "Published text saved" : "Reply saved")) setDraft(null); }}>
+          <AdminField label={draft.field === "displayText" ? "Published text" : "The shop's reply"} hint={draft.field === "displayText" ? "The reviewer's own words stay on record." : "Everybody can read it under the review."}>{(control) => <textarea {...control} autoFocus rows={4} maxLength={2000} value={draft.text} onChange={(event) => setDraft({ ...draft, text: event.target.value })} />}</AdminField>
+          <div><AdminButton onClick={() => setDraft(null)} disabled={busy}>Cancel</AdminButton><AdminButton type="submit" kind="main" saving={busy}>Save</AdminButton></div>
+        </form>
+        : <AdminButton icon={<Pencil aria-hidden="true" />} onClick={() => setDraft({ field: "displayText", text: review.displayText || review.originalText })}>Edit the published text</AdminButton>)}
+    </AdminListPreview>
+  );
+}

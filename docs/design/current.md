@@ -93,11 +93,11 @@ Import from `src/app/admin/presentation.tsx` (it re-exports `ui/primitives.tsx`)
 
 | Component | File | Use |
 |---|---|---|
-| `AdminRouteFrame` | `route-frame.tsx` | Every Admin page: shell, navigation, session guard, page-level permission check → `AdminPermissionState` |
+| `AdminRouteFrame` | `route-frame.tsx` | Every Admin page: shell, navigation, session guard, page-level permission check. Without the `permission` it says so and links to the first page the person can open. `title` puts the page's heading in the header row; only redesigned pages pass it |
 | `AdminPageHeader` | `presentation.tsx` | Eyebrow, title, description, meta, actions |
 | `AdminNotice` | `presentation.tsx` | Inline notice, tones neutral/success/warning/error, optional live region. A live error takes focus, which scrolls it into view; pass `takeFocus` for another tone when the action is far from the notice |
 | `AdminViewOnlyNotice` | `presentation.tsx` | One per read-only form; names the missing permission |
-| `AdminLoadingState`, `AdminEmptyState`, `AdminPermissionState` | `presentation.tsx` | Region states |
+| `AdminLoadingState`, `AdminEmptyState` | `presentation.tsx` | Region states |
 | `AdminCard` | `ui/primitives.tsx` | `.card.admin-card` section |
 | `AdminStatusBadge` | `ui/primitives.tsx` | Maps persisted status code → tone (success/warning/danger/info/neutral); always renders text + `aria-label` |
 | `AdminFieldError` | `ui/primitives.tsx` | Field error, `role="alert"` |
@@ -118,7 +118,7 @@ Import from `src/app/admin/presentation.tsx` (it re-exports `ui/primitives.tsx`)
 
 ### Redesigned parts (#941)
 
-In `ui/admin-controls.tsx`, with a story for every state under Admin / Controls. Only the menu and the messages below use them so far; each module moves to them in its own issue of #939. They work beside the old admin styles, because their rules outrank the old `.admin-app input` and `label` rules.
+In `ui/admin-controls.tsx`, with a story for every state under Admin / Controls. Only the menu, the messages and the list below use them so far; each module moves to them in its own issue of #939. They work beside the old admin styles, because their rules outrank the old `.admin-app input` and `label` rules.
 
 | Component | Use |
 |---|---|
@@ -139,6 +139,19 @@ In `ui/admin-controls.tsx`, with a story for every state under Admin / Controls.
 - A page that reads its address only when it opens goes inside `AdminMenuVisit`, so a shortcut to another view of the same page works. Orders and Availability use it.
 - A bar fixed to the bottom of a page must sit above the phone tabs: add `--ui-tabs-height`, which is 0 on wider screens.
 
+### List (#943)
+
+`AdminList` in `ui/admin-list.tsx`, styled by `ui/admin-list.css`, with a story for every state under Admin / List. [rules.md](admin-redesign/rules.md#lists) says how a list behaves. Reviews uses it; the other modules move to it in their own issue of #939 and keep `AdminPagination` until then.
+
+| Part | Use |
+|---|---|
+| `AdminList` | Tabs with counts, search, filters, rows, selection bar and page buttons, with the loading, empty, no match and failed states. It fills the window, so only the rows and the preview scroll. Under 640 px it shows `phoneRow` instead of the columns, one filter button, and no selection |
+| `AdminListPreview` | One row's facts, with its actions fixed at the bottom. It covers the page on a phone. Escape closes it and returns the focus to the row |
+| `AdminListState` | A whole area with nothing to show: icon, reason and next step. Also the page without access |
+| `useAdminListAddress` | View, search, filters, sort, page, rows per page and open row, kept only in the address. Defaults stay out of it. Opening the preview adds a step, so Back closes it |
+| `useAdminListData` | Loads the rows, drops answers for an older address, and keeps the last counts for the tabs. `reload` keeps the rows in view |
+| `AdminHeaderActions` | `ui/admin-header-actions.tsx`: a page's own button in the header row. On a phone it takes the place of New order |
+
 ### Messages (#942)
 
 In `ui/admin-messages.tsx`, with stories under Admin / Messages. [rules.md](admin-redesign/rules.md#messages) says which situation gets which message.
@@ -149,7 +162,7 @@ In `ui/admin-messages.tsx`, with stories under Admin / Messages. [rules.md](admi
 | `AdminNote` | A message next to what it is about. `kind`: `information` stays closed in this browser until its text changes; `warning` comes back the next day; `blocking-warning` and `blocking-error` have no close button; `partial-failure` can be closed. Closed notes are kept as an ID and a hash of the text, never the text |
 | `AdminConnectionBar` | In `AdminRouteFrame`, under the header, while the server cannot be reached. It appears when the browser goes offline or the menu's request, sent every 30 seconds, fails or is still unanswered when the next one is due. For a person who can read neither orders, notifications nor reviews, the menu asks `/api/health` in place of that request. While the bar shows, it asks `/api/health` every 15 seconds. An error answer counts as connected |
 
-Settings, Theme and Storefront media show success as a toast. The other screens still use `AdminNotice` for it until their own issue.
+Settings, Theme, Storefront media and Reviews show success as a toast. The other screens still use `AdminNotice` for it until their own issue.
 
 Admin is English-only. `window.confirm` is not used anywhere in `src/`.
 
@@ -164,7 +177,7 @@ Admin is English-only. `window.confirm` is not used anywhere in `src/`.
 
 ## Storybook
 
-Admin stories live in `src/app/admin/ui/*.stories.tsx` (audit, auth, availability, catalog, controls, customers, foundation, manual orders, messages, orders, profile, reviews, settings, shell, users) and `src/app/admin/dashboard/dashboard.stories.tsx`. Most cover loading, empty, error, filtered, read-only/permission-limited, success and conflict states. There are no storefront stories. Run `npm run storybook` or `npm run build-storybook`.
+Admin stories live in `src/app/admin/ui/*.stories.tsx` (audit, auth, availability, catalog, controls, customers, foundation, list, manual orders, messages, orders, profile, reviews, settings, shell, users) and `src/app/admin/dashboard/dashboard.stories.tsx`. Most cover loading, empty, error, filtered, read-only/permission-limited, success and conflict states. There are no storefront stories. Run `npm run storybook` or `npm run build-storybook`.
 
 ## Rules to enforce in review
 
