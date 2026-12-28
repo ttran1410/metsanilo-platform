@@ -571,9 +571,9 @@ it("lets identity resolvers record a historical order against a chosen conflicti
       method: "POST",
       headers: { cookie: requestCookie, "content-type": "application/json" },
       body: JSON.stringify({
-        productId: "product-main", packageId: "package-main", quantity: 1, fulfillmentDate: "2099-08-01", fulfillmentMethod: "PICKUP",
+        idempotencyKey: crypto.randomUUID(), productId: "product-main", packageId: "package-main", quantity: 1, fulfillmentDate: "2026-08-01", fulfillmentMethod: "PICKUP",
         customerId, customerName: "Paper record", ...contact,
-        completedStatus: "PICKED_UP", completedAt: "2099-08-01T10:00:00.000Z", source: "PHONE", reason: "Paper ledger, phone confirmed",
+        completedStatus: "PICKED_UP", completedAt: "2026-08-01T10:00:00.000Z", source: "PHONE", reason: "Paper ledger, phone confirmed",
       }),
     }));
   }

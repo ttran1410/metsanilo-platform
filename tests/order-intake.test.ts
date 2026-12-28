@@ -603,15 +603,16 @@ describe("order intake transaction core & policies", () => {
   it("preserves createHistoricalOrder behavior with 0 capacity deductions", async () => {
     const availBefore = (await database.query.availability.findFirst({ where: eq(availability.id, "avail-1") }))!;
     const historical = await createHistoricalOrder(database, {
+      idempotencyKey: crypto.randomUUID(),
       productId: "product-berries",
       packageId: "package-5l",
       quantity: 1,
-      fulfillmentDate: "2099-08-13",
+      fulfillmentDate: "2026-08-13",
       fulfillmentMethod: "PICKUP",
       customerName: "Historical Customer",
       mobile: "+358401234567",
       completedStatus: "PICKED_UP",
-      completedAt: "2099-08-13T12:00:00.000Z",
+      completedAt: "2026-08-13T12:00:00.000Z",
       source: "OTHER",
       reason: "Paper record intake",
       paymentAmountCents: 2500,
@@ -680,7 +681,7 @@ it("keeps ambiguous manual work pending and rejects ambiguous historical linkage
   expect(pending.customerId).toBeNull();
   expect(await database.select().from(orderCustomerIdentityReviews)).toHaveLength(1);
   await expect(createHistoricalOrder(database, {
-    ...submitted, source: "PHONE", completedStatus: "PICKED_UP", completedAt: now, reason: "Historical record",
+    ...submitted, idempotencyKey: crypto.randomUUID(), fulfillmentDate: "2026-08-13", source: "PHONE", completedStatus: "PICKED_UP", completedAt: now, reason: "Historical record",
   })).rejects.toMatchObject({ code: "CUSTOMER_IDENTITY_AMBIGUOUS" });
   expect(await database.select().from(orders)).toHaveLength(1);
   expect(await database.select().from(customers)).toHaveLength(2);
@@ -776,7 +777,7 @@ it("links staff and historical orders without changing the existing profile unle
   const staffOrder = await createExternalOrder(database, { ...submitted, actor: defaultActor, source: "PHONE", status: "NEW" });
   expect(staffOrder).toMatchObject({ customerId: original!.id, email: submitted.email });
   const historical = await createHistoricalOrder(database, {
-    ...submitted, source: "PHONE", completedStatus: "PICKED_UP", completedAt: now, reason: "Historical record",
+    ...submitted, idempotencyKey: crypto.randomUUID(), fulfillmentDate: "2026-08-13", source: "PHONE", completedStatus: "PICKED_UP", completedAt: now, reason: "Historical record",
   });
   expect(historical).toMatchObject({ customerId: original!.id, email: submitted.email });
   expect(await database.query.customers.findFirst({ where: eq(customers.id, original!.id) })).toEqual(original);
@@ -827,7 +828,7 @@ it("rejects manual and historical selection of an anonymized profile and creates
     status: "NEW", allowCustomerProfileWrite: true,
   })).rejects.toMatchObject({ code: "NOT_FOUND" });
   await expect(createHistoricalOrder(database, {
-    ...submitted, customerId, source: "PHONE", completedStatus: "PICKED_UP", completedAt: new Date().toISOString(),
+    ...submitted, idempotencyKey: crypto.randomUUID(), fulfillmentDate: "2026-08-13", customerId, source: "PHONE", completedStatus: "PICKED_UP", completedAt: new Date().toISOString(),
     reason: "Historical record",
   })).rejects.toMatchObject({ code: "NOT_FOUND" });
   const repeat = await intakeOrderCore(database, { ...submitted, idempotencyKey: "new-profile-after-anonymization", channel: "PUBLIC" });
@@ -842,7 +843,7 @@ it("attributes historical customer, order and payment activity to the authentica
   const { createAdminHistoricalOrder } = await import("@/domain/admin-order-operations-actions");
   const submitted = defaultPickupInput("historical-attribution");
   const created = await createAdminHistoricalOrder(database, { actor: defaultActor, shop: { id: submitted.shopId } }, {
-    ...submitted, source: "PHONE", completedStatus: "PICKED_UP", completedAt: new Date().toISOString(),
+    ...submitted, idempotencyKey: crypto.randomUUID(), fulfillmentDate: "2026-08-13", source: "PHONE", completedStatus: "PICKED_UP", completedAt: new Date().toISOString(),
     reason: "Verified historical record", paymentAmountCents: 500,
   });
   expect(created.pickupConfirmedBy).toBe(defaultActor.email);

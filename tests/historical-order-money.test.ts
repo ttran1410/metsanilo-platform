@@ -46,7 +46,7 @@ async function signIn(id: string, revoked: string[] = []) {
 const json = (method: string, cookie: string | null, body: unknown) => new Request("http://localhost/api/admin/orders/x", { method, headers: { "content-type": "application/json", ...(cookie ? { cookie } : {}) }, body: JSON.stringify(body) });
 async function record(cookie: string | null, change: Record<string, unknown> = {}) {
   const response = await postHistorical(json("POST", cookie, {
-    productId: "p", packageId: "pk", quantity: 1, fulfillmentDate: "2026-07-01", fulfillmentMethod: "PICKUP", customerName: "Aino", mobile: "+358401234567",
+    idempotencyKey: crypto.randomUUID(), productId: "p", packageId: "pk", quantity: 1, fulfillmentDate: "2026-07-01", fulfillmentMethod: "PICKUP", customerName: "Aino", mobile: "+358401234567",
     completedStatus: "PICKED_UP", completedAt: "2026-07-01T12:00:00.000Z", source: "PHONE", reason: "Paper record", ...change,
   }));
   return { status: response.status, body: await response.json() };

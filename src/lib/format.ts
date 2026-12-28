@@ -85,3 +85,24 @@ export function subtractCalendarDays(dateKey: string, days: number) {
 export function todayInTimezone(timezone: string, now = new Date()) {
   return dateKeyInTimezone(timezone, now);
 }
+
+/** Milliseconds the zone's wall clock is ahead of UTC at `instant`. */
+function zoneOffsetMs(instant: number, timezone: string) {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: timezone, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit",
+  }).formatToParts(new Date(instant));
+  const part = (type: Intl.DateTimeFormatPartTypes) => Number(parts.find((item) => item.type === type)?.value);
+  const wallClock = Date.UTC(part("year"), part("month") - 1, part("day"), part("hour"), part("minute"), part("second"));
+  return wallClock - Math.floor(instant / 1000) * 1000;
+}
+
+/**
+ * The instant a clock in `timezone` shows `time` (HH:MM) on `dateKey` (YYYY-MM-DD). In Helsinki, a time in the hour a DST
+ * change skips becomes an hour later on the clock, and in the hour a change repeats it is the second one; both stay on the same day.
+ */
+export function instantInTimezone(dateKey: string, time: string, timezone: string) {
+  const wallClock = Date.parse(`${dateKey}T${time}:00Z`);
+  // Two passes settle the offset when the guess lands on the other side of a DST change.
+  const guess = wallClock - zoneOffsetMs(wallClock, timezone);
+  return new Date(wallClock - zoneOffsetMs(guess, timezone));
+}

@@ -94,7 +94,7 @@ describe("Customer Facebook Profile CRM & Order Sync", () => {
     const now = new Date("2026-08-27T12:00:00Z");
     const makeCustomer = async (name: string) => createCustomer(database, { name, mobile: `+35840${String(testNumber).padStart(2, "0")}${name.length}${Math.random().toString().slice(2, 8)}` });
     const addOrder = async (customer: { id: string; mobile: string | null }, status: "PICKED_UP" | "DELIVERED" | "CANCELLED", date: string) => {
-      await createHistoricalOrder(database, { productId: "product-berries", packageId: "package-5l", quantity: 1, fulfillmentDate: date, fulfillmentMethod: "PICKUP", customerName: "Retention test", mobile: customer.mobile ?? undefined, completedStatus: status === "CANCELLED" ? "PICKED_UP" : status, completedAt: `${date}T12:00:00Z`, source: "OTHER", reason: "Retention test" });
+      await createHistoricalOrder(database, { idempotencyKey: crypto.randomUUID(), productId: "product-berries", packageId: "package-5l", quantity: 1, fulfillmentDate: date, fulfillmentMethod: "PICKUP", customerName: "Retention test", mobile: customer.mobile ?? undefined, completedStatus: status === "CANCELLED" ? "PICKED_UP" : status, completedAt: `${date}T12:00:00Z`, source: "OTHER", reason: "Retention test" });
       if (status === "CANCELLED") await database.update(orders).set({ status: "CANCELLED", updatedAt: `${date}T12:00:00Z` }).where(eq(orders.customerId, customer.id));
     };
     const withOrder = async (name: string) => { const c = await makeCustomer(name); await addOrder(c, "PICKED_UP", "2023-08-26"); return c; };
@@ -156,17 +156,18 @@ describe("Customer Facebook Profile CRM & Order Sync", () => {
 
   it("automatically syncs facebookProfile when creating historical orders", async () => {
     await createHistoricalOrder(database, {
+      idempotencyKey: crypto.randomUUID(),
       productId: "product-berries",
       packageId: "package-5l",
       quantity: 1,
-      fulfillmentDate: "2099-08-10",
+      fulfillmentDate: "2026-08-10",
       fulfillmentMethod: "PICKUP",
       customerName: "Liisa Virtanen",
       mobile: "+358451112233",
       email: "liisa@example.fi",
       facebookProfile: "@liisa.virtanen",
       completedStatus: "PICKED_UP",
-      completedAt: "2099-08-10T12:00:00Z",
+      completedAt: "2026-08-10T12:00:00Z",
       source: "FACEBOOK",
       reason: "Historical FB order",
     });
