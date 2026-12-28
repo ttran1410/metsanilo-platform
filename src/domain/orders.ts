@@ -3,10 +3,10 @@ import { and, asc, desc, eq, gte, inArray, isNull, lte, sql, type SQL } from "dr
 import type { Database } from "@/db/client";
 import { auditEntries, availability, customers, fulfillmentLocations, harvestSeasons, orderNotes, orderCustomerIdentityReviews, orderPayments, orders, packages, products, shops } from "@/db/schema";
 import { env } from "@/lib/env";
-import { getLegalOrderTransitions, isClosedOrderStatus, isDeliveryFeeCorrectionOpen, isRefundableOrderStatus, releasesCapacity } from "./order-transitions";
+import { getLegalOrderTransitions, isCapacityReleasingStatus, isClosedOrderStatus, isDeliveryFeeCorrectionOpen, releasesCapacity } from "./order-transitions";
 import { todayInTimezone } from "@/lib/format";
 import { DomainError } from "./errors";
-import { isWithinRefundWindow, refundWindowClosesAt } from "./refund-window";
+import { isWithinRefundWindow, refundWindowClosesAt, refundWindowDaysFor } from "./refund-window";
 import { normalizeEmail, normalizeMobile, orderInputSchema, type OrderInput } from "./order-input";
 import { assertPaymentMethodEnabled, type PaymentMethod } from "./payment-methods";
 import { CUTOVER_CLOSE_REASON, requireSaleAssignment, requireUnpausedForMoreLitres, resolveSeasonForAvailability } from "./availability-resolver";
@@ -450,7 +450,7 @@ export async function recordPayment(database: Database, input: { orderId: string
     await assertPaymentMethodEnabled(tx, input.method);
     const order = await tx.query.orders.findFirst({ where: and(eq(orders.id, input.orderId), eq(orders.shopId, SHOP_ID)) });
     if (!order) throw new DomainError("NOT_FOUND", "Order not found", 404);
-    if (order.status === "CANCELLED") throw new DomainError("INVALID_ORDER", "Cancelled order cannot be paid", 409);
+    if (isCapacityReleasingStatus(order.status)) throw new DomainError("INVALID_ORDER", "This order was cancelled, declined, rejected or a no-show, so nothing is owed and it takes no payment", 409);
     if (order.finalTotalCents === null) throw new DomainError("DELIVERY_FEE_PENDING", "Set the delivery fee before recording payment", 409);
     let effectiveTotalCents = order.finalTotalCents;
     if (order.historicalEntry && effectiveTotalCents === 0) {
@@ -470,7 +470,10 @@ export async function recordPayment(database: Database, input: { orderId: string
   });
 }
 
-/** After the shop's refund window closes, only `canOverrideRefundWindow` (`orders.refund.override`) records a refund (#654). */
+/**
+ * Money on an order that ended without a handover can be refunded at any time and the order keeps its status (#716).
+ * On a completed order, after the shop's refund window closes, only `canOverrideRefundWindow` (`orders.refund.override`) records a refund (#654).
+ */
 export async function recordRefund(database: Database, input: { orderId: string; amountCents: number; method: PaymentMethod; reason: string; actor: string; canOverrideRefundWindow?: boolean }) {
   const { SHOP_ID } = env();
   if (!Number.isSafeInteger(input.amountCents) || input.amountCents <= 0 || input.reason.trim().length < 2) throw new DomainError("VALIDATION_ERROR", "Refund amount and reason are required", 422);
@@ -478,10 +481,10 @@ export async function recordRefund(database: Database, input: { orderId: string;
     await assertPaymentMethodEnabled(tx, input.method);
     const order = await tx.query.orders.findFirst({ where: and(eq(orders.id, input.orderId), eq(orders.shopId, SHOP_ID)) });
     if (!order) throw new DomainError("NOT_FOUND", "Order not found", 404);
-    if (!isRefundableOrderStatus(order.status)) throw new DomainError("INVALID_ORDER", "Only completed orders can be refunded", 409);
-    if (order.finalTotalCents === null) throw new DomainError("INVALID_ORDER", "Order total is unresolved", 409);
+    if (!isClosedOrderStatus(order.status)) throw new DomainError("INVALID_ORDER", "Complete or cancel the order before refunding it", 409);
+    const endedWithoutHandover = isCapacityReleasingStatus(order.status);
     const shop = await tx.query.shops.findFirst({ where: eq(shops.id, SHOP_ID), columns: { refundWindowDays: true } });
-    const refundWindowDays = shop?.refundWindowDays ?? 0;
+    const refundWindowDays = refundWindowDaysFor(order.status, shop?.refundWindowDays ?? 0);
     const outsideWindow = !isWithinRefundWindow(order.completedAt, refundWindowDays, new Date());
     if (outsideWindow && !input.canOverrideRefundWindow) throw new DomainError("REFUND_WINDOW_CLOSED", "The refund window for this order has closed", 409);
     const lateRefund = outsideWindow ? { outsideWindow: true, windowClosedAt: refundWindowClosesAt(order.completedAt, refundWindowDays)?.toISOString() ?? null } : {};
@@ -492,7 +495,7 @@ export async function recordRefund(database: Database, input: { orderId: string;
     const id = randomUUID(); const recordedAt = nowIso();
     await tx.insert(orderPayments).values({ id, shopId: SHOP_ID, orderId: order.id, amountCents: input.amountCents, kind: "REFUND", method: input.method, reference: input.reason.trim(), recordedAt, actor: input.actor });
     const fullyRefunded = refundedCents + input.amountCents >= paidCents;
-    if (fullyRefunded && order.status !== "REFUNDED") await tx.update(orders).set({ status: "REFUNDED", statusReason: input.reason.trim(), version: sql`${orders.version} + 1`, updatedAt: recordedAt }).where(eq(orders.id, order.id));
+    if (fullyRefunded && !endedWithoutHandover && order.status !== "REFUNDED") await tx.update(orders).set({ status: "REFUNDED", statusReason: input.reason.trim(), version: sql`${orders.version} + 1`, updatedAt: recordedAt }).where(eq(orders.id, order.id));
     await tx.insert(auditEntries).values({ id: randomUUID(), shopId: SHOP_ID, actor: input.actor, action: "order.refund_recorded", entityType: "order", entityId: order.id, detailsJson: JSON.stringify({ amountCents: input.amountCents, reason: input.reason.trim(), fullyRefunded, ...lateRefund }), createdAt: recordedAt });
     return (await tx.query.orderPayments.findFirst({ where: eq(orderPayments.id, id) }))!;
   });
@@ -631,7 +634,7 @@ export async function deleteManagerOrder(database: Database, orderId: string, ac
     const payments = await tx.select().from(orderPayments).where(and(eq(orderPayments.shopId, SHOP_ID), eq(orderPayments.orderId, orderId)));
     const paidCents = payments.reduce((sum, p) => sum + (p.kind === "PAYMENT" ? p.amountCents : -p.amountCents), 0);
     if (paidCents > 0) {
-      throw new DomainError("PAYMENT_EXISTS", `Cannot delete paid order ${current.publicReference}. Refund or cancel the order instead.`, 400);
+      throw new DomainError("PAYMENT_EXISTS", `Cannot delete order ${current.publicReference} while it holds a payment. Refund the payment first; an open order must be cancelled before it can be refunded.`, 400);
     }
 
     if (!isClosedOrderStatus(current.status)) {

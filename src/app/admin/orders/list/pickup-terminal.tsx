@@ -2,6 +2,8 @@
 
 import { useMemo, useState } from "react";
 import { Banknote, CircleCheck, CreditCard, PackageCheck, Phone, Search, Smartphone } from "lucide-react";
+import { isCapacityReleasingStatus } from "@/domain/order-transitions";
+import { NOTHING_OWED_LABEL } from "../detail/order-detail-capabilities";
 import type { AdminOrder } from "../types/admin-order";
 import { AdminConfirmDialog, AdminNotice, AdminStatusBadge, formatAdminMoney } from "../../presentation";
 import { recordOrderPayment, transitionOrder } from "../actions/order-admin-actions";
@@ -94,17 +96,19 @@ export function PickupTerminal({ orders, canTransition, canRecordPayment, canRea
 
       <div className="pickup-order-grid">
         {filteredOrders.map((order) => {
-          const paid = !canReadPayments || (order.outstandingCents ?? 0) <= 0;
+          const ended = isCapacityReleasingStatus(order.status);
+          const nothingOwed = ended && (order.outstandingCents ?? 0) > 0;
+          const paid = !canReadPayments || nothingOwed || (order.outstandingCents ?? 0) <= 0;
           const completedOrder = order.status === "PICKED_UP";
           const ready = order.status === "READY";
           return <article className={`pickup-order-card${completedOrder ? " is-complete" : ""}${!paid ? " has-payment-due" : ""}`} key={order.id}>
             <header><div><h3>{order.customerName}</h3><span>{order.publicReference}</span></div><AdminStatusBadge status={order.status} /></header>
             <dl>
               <div><dt>Order</dt><dd><strong>{order.packageLabelFi}</strong><span>{cleanLitres(order.volumeMl)} · {order.productNameFi}</span></dd></div>
-              <div><dt>{canReadPayments ? "Payment" : "Total"}</dt><dd><strong>{formatAdminMoney(order.finalTotalCents ?? order.itemSubtotalCents)}</strong>{canReadPayments && <span className={paid ? "is-paid" : "is-due"}>{paid ? "Paid" : `${formatAdminMoney(order.outstandingCents ?? 0)} due`}</span>}</dd></div>
+              <div><dt>{canReadPayments ? "Payment" : "Total"}</dt><dd><strong>{formatAdminMoney(order.finalTotalCents ?? order.itemSubtotalCents)}</strong>{canReadPayments && <span className={paid ? "is-paid" : "is-due"}>{nothingOwed ? NOTHING_OWED_LABEL : paid ? "Paid" : `${formatAdminMoney(order.outstandingCents ?? 0)} due`}</span>}</dd></div>
               <div><dt>Phone</dt><dd>{order.mobile ? <a href={`tel:${order.mobile}`}><Phone aria-hidden="true" />{order.mobile}</a> : <span>Not provided</span>}</dd></div>
             </dl>
-            {!completedOrder && <div className="pickup-order-actions">
+            {!completedOrder && !ended && <div className="pickup-order-actions">
               {!paid && canRecordPayment && <div><span>Record payment</span><div>{([ ["CASH", "Cash", Banknote], ["MOBILEPAY", "MobilePay", Smartphone], ["CARD", "Card", CreditCard] ] as const).map(([method, label, Icon]) => <button type="button" className="btn btn-secondary" key={method} onClick={() => setPending({ type: "PAYMENT", order, method })}><Icon aria-hidden="true" />{label}</button>)}</div></div>}
               {ready && canTransition ? <button type="button" className="btn pickup-confirm" onClick={() => setPending({ type: "PICKUP", order })}><PackageCheck aria-hidden="true" />Review handover</button> : !ready ? <p>Complete packing before handover.</p> : null}
             </div>}

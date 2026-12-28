@@ -72,8 +72,9 @@ One meaning per word, for business, technical and test talk. Definitions match c
 | Delivery fee | Fee for a delivery order (`deliveryFeeCents`); `null` means pending. Pickup orders store `0`. |
 | Final total | Item subtotal + delivery fee (`finalTotalCents`); `null` while the fee is pending. |
 | Payment / refund | Rows in `order_payments` with `kind` `PAYMENT` or `REFUND`, positive cents. |
-| Refund window | Shop setting `refundWindowDays` (Off, 1, 3 or 7 days): refunds need no override until the end of day N in Helsinki time after `completedAt`; later a late refund needs `orders.refund.override` ([orders](orders.md#payments-and-refunds)). |
+| Refund window | Shop setting `refundWindowDays` (Off, 1, 3 or 7 days): refunds of completed orders need no override until the end of day N in Helsinki time after `completedAt`; later a late refund needs `orders.refund.override`. Orders that ended without a handover have no window ([orders](orders.md#payments-and-refunds)). |
 | Outstanding | Final total (or subtotal while fee pending) minus payments, floored at zero. Refunds do not recreate debt. |
+| Owed | Payment status `UNPAID` on an order that did not end without a handover (`isOrderOwed`). Cancelled, declined, rejected and no-show orders are never owed; admin shows **Nothing owed**. |
 | Closed order | Status in `CLOSED_ORDER_STATUSES`: `PICKED_UP`, `DELIVERED`, `CANCELLED`, `CANCELLED_BY_CUSTOMER`, `REJECTED`, `NO_SHOW`, `CUSTOMER_DECLINED`, `REFUNDED`. |
 | Fulfilled | Handed over: status `PICKED_UP`, `DELIVERED` or `REFUNDED` (`FULFILLED_STATUSES`). |
 | Sales, spend, revenue | Order totals less refunds; a `REFUNDED` order adds 0 (`orderRevenueCentsSql`, [ADR-0022](../decisions/0022-refunded-orders-in-totals.md)). |

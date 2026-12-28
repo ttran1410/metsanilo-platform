@@ -3,7 +3,8 @@ import { randomUUID } from "node:crypto";
 import { and, count, eq, inArray, isNull, lt, notInArray, or, sql } from "drizzle-orm";
 import type { Database } from "@/db/client";
 import { auditEntries, orders } from "@/db/schema";
-import { orderPaymentStatusSql } from "./order-payment-summary";
+import { orderOwedSql } from "./order-payment-summary";
+import { isOrderOwed } from "./order-transitions";
 import { DomainError } from "./errors";
 import { assertAdminActionContext, type AdminActionContext } from "./admin-action-context";
 import { hasUserPermission, listUserPermissions } from "./access";
@@ -68,9 +69,6 @@ function withoutPaymentStatus<T extends Record<PaymentRowField, unknown>>(order:
   return Object.fromEntries(Object.entries(order).filter(([key]) => !PAYMENT_ROW_FIELDS.includes(key))) as Omit<T, PaymentRowField>;
 }
 
-// Counts the rows the Unpaid filter shows: a fully refunded order isn't unpaid even with a balance left (#523).
-const outstandingPayment = sql`${orderPaymentStatusSql} = 'UNPAID'`;
-
 export async function countAdminTriageOrders(database: Database, context: AdminActionContext) {
   assertAdminActionContext(context);
   const canReadPayments = await canReadOrderPayments(database, context);
@@ -93,7 +91,7 @@ export async function countAdminTriageOrders(database: Database, context: AdminA
         pendingOrderIdentityReview,
       )),
       inArray(orders.status, TRIAGE_EXCEPTION_STATUSES),
-      canReadPayments ? and(inArray(orders.status, TRIAGE_PAYMENT_STATUSES), outstandingPayment) : undefined,
+      canReadPayments ? and(inArray(orders.status, TRIAGE_PAYMENT_STATUSES), orderOwedSql) : undefined,
     ),
   ));
   return result?.value ?? 0;
@@ -114,7 +112,7 @@ export async function getAdminOrderQuickViewCounts(database: Database, context: 
   ]);
   const [triage, canReadPayments] = await Promise.all([countAdminTriageOrders(database, context), canReadOrderPayments(database, context)]);
   const [unpaid] = canReadPayments ? await database.select({ value: count() }).from(orders)
-    .where(and(eq(orders.shopId, context.shop.id), active, outstandingPayment)) : [];
+    .where(and(eq(orders.shopId, context.shop.id), active, orderOwedSql)) : [];
   const [identityReview] = await database.select({ value: count() }).from(orders).where(and(
     eq(orders.shopId, context.shop.id), active, pendingOrderIdentityReview,
     notInArray(orders.status, [...TRIAGE_CLOSED_STATUSES]),
@@ -185,7 +183,7 @@ export async function getAdminOrders(database: Database, context: AdminActionCon
       const filtered = all.filter((order) => {
         if (filters?.identityReview && (!order.pendingIdentityReview || TRIAGE_CLOSED_STATUSES.some((status) => status === order.status))) return false;
         if (filters?.triage && getOrderTriageReasons(order).length === 0) return false;
-        if (filters?.unpaid && "paymentStatus" in order && order.paymentStatus !== "UNPAID") return false;
+        if (filters?.unpaid && !isOrderOwed(order)) return false;
         if (query.list?.q && !`${order.publicReference} ${order.customerName} ${order.mobile} ${order.email ?? ""}`.toLowerCase().includes(query.list.q.toLowerCase())) return false;
         if (filters?.status && !matchesAdminOrderStatusFilter(order.status, filters.status)) return false;
         if (filters?.fulfillmentMethod && order.fulfillmentMethod !== filters.fulfillmentMethod) return false;

@@ -205,6 +205,7 @@ Button names for UI steps: **Confirm Order**, **Start Picking**, **Mark Ready**,
 | Fee pending | Pay | `409 DELIVERY_FEE_PENDING` | OP-03 |
 | Method off | Pay with it | `409 PAYMENT_METHOD_DISABLED` | OP-04 |
 | Refund | Before handover; part; rest; 1 cent more | Refused; `PARTIALLY_REFUNDED`; order `REFUNDED`; `409 REFUND_EXCEEDS_PAID` | OP-05, OP-06 |
+| Ended without a handover | Pay part, then cancel, decline, reject or mark no-show; look in Unpaid; pay; refund part, then the rest, with a closed refund window | Not in the Unpaid view or count, **Nothing owed**; `409 INVALID_ORDER`; both refunds saved without the override, status kept, litres given back once | — |
 | Who may refund | Staff; Staff with `orders.refund`; Manager | `403`; saved; saved | OP-05 |
 | Totals after a refund | Refund part; refund all; refund all of an order paid in part; then open Reports, Customers, Availability, the season and the dashboard | The litres and the order stay in every total; sales, spend, revenue, Booked and Collected drop by the refund, to 0 when all is refunded | — |
 | Refund window | Last second of the last day; next second | Saved; `409 REFUND_WINDOW_CLOSED` without the override | OP-07, OP-08 |

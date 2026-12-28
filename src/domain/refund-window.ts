@@ -1,4 +1,5 @@
 import { dateKeyInTimezone, subtractCalendarDays } from "@/lib/format";
+import { isCapacityReleasingStatus } from "./order-transitions";
 
 /**
  * Refund window (#654): refunds need no override until the end of day N in Helsinki time,
@@ -11,6 +12,11 @@ export const REFUND_WINDOW_DAYS = [0, 1, 3, 7] as const;
 
 export function isRefundWindowDays(value: unknown): boolean {
   return (REFUND_WINDOW_DAYS as readonly unknown[]).includes(value);
+}
+
+/** The window limits only completed orders; money held on an order that ended without a handover can go back at any time (#716). */
+export function refundWindowDaysFor(status: string, shopWindowDays: number): number {
+  return isCapacityReleasingStatus(status) ? 0 : shopWindowDays;
 }
 
 /** Milliseconds the zone's wall clock is ahead of UTC at `instant`. */
