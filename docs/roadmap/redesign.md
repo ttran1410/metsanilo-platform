@@ -7,7 +7,7 @@ code:
   - src/app/admin/navigation.tsx
   - src/domain/storefront-themes.ts
   - src/app/[locale]/page.tsx
-last_verified: 2026-12-19
+last_verified: 2026-12-28
 ---
 
 # Target redesign
@@ -49,8 +49,6 @@ One token, one role (e.g. `--action-primary` must not also mean success, selecte
 **Spacing** (4px base, 8px rhythm): `--space-1` 4, `-2` 8, `-3` 12, `-4` 16, `-6` 24, `-8` 32, `-12` 48 (mobile chapter), `-20` 80 (desktop chapter). Radius: 8px controls, 12px panels, 16px only for large storefront media; pills only for tags/status/filters. Shadows only for real elevation (dialogs, menus, drawers, sticky trays, drag previews).
 
 **Storefront theme contract** (`forest-harvest` default): `--surface-canvas #F7F7F2`, `--surface-panel #FFFFFF`, `--surface-chapter #EEF2EC`, `--ink-primary #17201B`, `--brand-primary #14532D`, `--brand-on-primary #FFFFFF`, `--theme-seasonal #343A75`, `--theme-media-placeholder #EDEDED`. Every theme must supply canvas/panel/chapter surfaces, primary/secondary/inverse ink, brand + on-brand, one optional seasonal colour, media placeholder and scrim, accessible hover/pressed/focus/disabled mappings, and an image crop/fallback policy. A theme may change colour, media treatment and chapter contrast; never behaviour, state meaning, control geometry, focus, type accessibility or information order. Brand spruce is not the success colour.
-
-**Admin operations values**: `--surface-canvas #F6F6F6`, `--surface-panel #FFFFFF`, `--surface-recessed #EFEFEF`, `--ink-primary #111111`, `--ink-muted rgb(17 17 17 / 56%)`, `--action-primary #17372B`, `--action-selected rgb(23 55 43 / 9%)`. Admin never takes the seasonal storefront theme.
 
 ## 2. Typography
 
@@ -104,20 +102,7 @@ No CSS uppercase transforms.
 
 ## 5. Admin targets
 
-- **Visual direction**: neutral canvas, white work surfaces, sans-serif only, compact rows, restrained spruce selection. No cream canvas, serif headings or storefront-style cards.
-- **Shell**: header (search, alerts, account, storefront link); rail 232px expanded / 64px collapsed / mobile drawer ≤ 320px; 40px rows (48 mobile); Lucide 18px; active = `aria-current="page"` + 3px start-edge marker + subtle fill (not a dark pill); groups Operations / Catalog and customers / Administration in sentence case; only the module list scrolls; utilities in a separate footer; drawer closes after navigation and returns focus.
-- **Density**: row padding 12–16px (8–12 for audit); use full viewport width; no clipped tab rails (wrap, disclose or overflow menu); at 390px the first viewport shows module, scope and primary work, not a KPI strip.
-- **Mobile support levels**: full task completion for Orders, Pickup, Packing, Availability; core tasks for Overview, Products, Customers, Reviews, Reports, Notifications; desktop-first (readable, safe triage) for Settings, Users, Audit.
-- **Module refinements**:
-  - Overview: attention queue first; drop the big editorial headline.
-  - Orders: saved views without clipped rails; labelled mobile cards; full-height inspector.
-  - Availability: explicit "Edit capacity"; quick increments only with preview and undo; history non-interactive.
-  - Products: list first; one "New product" action (AC-UI-002: exactly one visible create action, works with 50+ products); per-product readiness state (Ready to sell, Draft, Missing Finnish copy, Missing package, Outside season, Hidden, Archived); persistent section nav instead of scrolling tabs; sticky Save with dirty state; dedicated editor page on mobile.
-  - Customers, Reviews, Audit, Users: replace four-card KPI strips with saved views or filter counts.
-  - Users: searchable permission groups, inherited vs override comparison, reviewed diff before save.
-  - Audit: correlation ID and before/after in a drawer.
-  - Reports: show applied range and last refresh; exports follow visible filters; drill-down from aggregates.
-  - Settings: section navigation, scoped save, impact text.
+Replaced by the agreed design in [../design/admin-redesign/](../design/admin-redesign/README.md). Where this page says something else about the admin (sizes, colours, fonts, feedback, tables, phases), that folder wins.
 
 ## 6. Migration phases
 
