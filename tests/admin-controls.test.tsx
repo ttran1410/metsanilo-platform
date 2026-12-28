@@ -7,6 +7,12 @@ import { AdminButton, AdminField, AdminHelp, AdminIconButton } from "@/app/admin
 let container: HTMLDivElement;
 let root: Root;
 const render = (node: ReactNode) => act(async () => root.render(node));
+/** The text that people see and screen readers read. */
+const shownText = (element: Element) => {
+  const copy = element.cloneNode(true) as Element;
+  copy.querySelectorAll("[aria-hidden=true]").forEach((hidden) => hidden.remove());
+  return copy.textContent;
+};
 
 beforeEach(() => {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
@@ -33,8 +39,24 @@ it("sends a form once while it is saving, and keeps the focus on the button", as
   await act(async () => button.click());
 
   expect(onSubmit).toHaveBeenCalledTimes(1);
-  expect(button.textContent).toBe("Saving…");
+  expect(shownText(button)).toBe("Saving…");
   expect(document.activeElement).toBe(button);
+});
+
+it("keeps the label and \"Saving…\" in a button that can save, so its width stays the same, and shows one of them", async () => {
+  const button = () => container.querySelector("button")!;
+  await render(<AdminButton saving={false} icon={createElement("svg")}>Save</AdminButton>);
+  const reserved = button().textContent;
+  expect(reserved).toContain("Saving…");
+  expect(shownText(button())).toBe("Save");
+
+  await render(<AdminButton saving icon={createElement("svg")}>Save</AdminButton>);
+  expect(button().textContent).toBe(reserved);
+  expect(shownText(button())).toBe("Saving…");
+
+  // A button that never saves reserves nothing.
+  await render(<AdminButton>Edit</AdminButton>);
+  expect(button().textContent).toBe("Edit");
 });
 
 it("ties the label, hint and error to the control", async () => {
