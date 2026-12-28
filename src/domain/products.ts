@@ -336,14 +336,23 @@ export async function deleteProduct(database: Database, id: string, actor: strin
   const shopId = env().SHOP_ID;
   await database.transaction(async (tx) => {
     // Every table that references a product, except its packages, which are deleted with it.
-    for (const table of [availability, orders, harvestSeasons, mediaAttachments, reviews]) {
+    for (const table of [availability, orders, harvestSeasons, reviews]) {
       const [reference] = await tx.select({ id: table.id }).from(table).where(and(eq(table.productId, id), eq(table.shopId, shopId))).limit(1);
       if (reference) throw new DomainError("PRODUCT_IN_USE", "Product is referenced and can only be archived", 409);
     }
+    // Only an image whose asset is in this shop counts. Attachments to another shop's asset are hidden and cannot
+    // be removed (#769), so they are deleted with the product instead of blocking it (#915).
+    const productAttachments = and(eq(mediaAttachments.productId, id), eq(mediaAttachments.shopId, shopId));
+    const [image] = await tx.select({ id: mediaAttachments.id }).from(mediaAttachments)
+      .innerJoin(mediaAssets, and(eq(mediaAssets.id, mediaAttachments.assetId), eq(mediaAssets.shopId, mediaAttachments.shopId)))
+      .where(productAttachments).limit(1);
+    if (image) throw new DomainError("PRODUCT_IN_USE", "Product is referenced and can only be archived", 409);
+    const brokenMedia = await tx.delete(mediaAttachments).where(productAttachments).run();
     await tx.delete(packages).where(and(eq(packages.productId, id), eq(packages.shopId, shopId)));
     const result = await tx.delete(products).where(and(eq(products.id, id), eq(products.shopId, shopId))).run();
     if (result.rowsAffected !== 1) throw new DomainError("NOT_FOUND", "Product not found", 404);
-    await tx.insert(auditEntries).values({ id: randomUUID(), shopId, actor, action: "product.deleted", entityType: "product", entityId: id, detailsJson: "{}", createdAt: new Date().toISOString() });
+    const details = brokenMedia.rowsAffected ? { brokenMediaAttachmentsRemoved: brokenMedia.rowsAffected } : {};
+    await tx.insert(auditEntries).values({ id: randomUUID(), shopId, actor, action: "product.deleted", entityType: "product", entityId: id, detailsJson: JSON.stringify(details), createdAt: new Date().toISOString() });
   });
   return { id, deleted: true };
 }

@@ -1393,6 +1393,39 @@ describe("product module", () => {
     await database.delete({ harvest: harvestSeasons, image: mediaAttachments, review: reviews }[link]);
     await expect(deleteProduct(database, product.id)).resolves.toMatchObject({ deleted: true });
   });
+
+  it.each(["none", "image", "review"] as const)("treats an attachment to another shop's asset as no reference when deleting a product, with other link: %s (#915)", async (link) => {
+    const { product } = await createProduct(database, {
+      code: "BROKEN", slug: "broken", nameFi: "Karpalo", nameEn: "Cranberry", descriptionFi: "", descriptionEn: "",
+      availableFrom: "2099-08-13", availableThrough: "2099-09-30", active: true,
+      packages: [{ labelFi: "Kilo", labelEn: "Kilogram", volumeMl: 1000, priceCents: 1200, active: true }],
+    });
+    const now = "2026-01-01T00:00:00.000Z";
+    const asset = { url: "/x.jpg", pathname: "x.jpg", mimeType: "image/jpeg", sizeBytes: 1, altFi: "Kuva", altEn: "Image", createdAt: now };
+    await database.insert(mediaAssets).values({ ...asset, id: "foreign-asset", shopId: "shop-other" });
+    await database.insert(mediaAttachments).values({ id: "broken-attachment", shopId: "shop-main", productId: product.id, assetId: "foreign-asset" });
+    if (link === "image") {
+      await database.insert(mediaAssets).values({ ...asset, id: "valid-asset", shopId: "shop-main" });
+      await database.insert(mediaAttachments).values({ id: "valid-attachment", shopId: "shop-main", productId: product.id, assetId: "valid-asset", sortOrder: 1 });
+    }
+    if (link === "review") await database.insert(reviews).values({ id: "review-row", shopId: "shop-main", productId: product.id, displayName: "Buyer", rating: 5, originalText: "Fresh berries", createdAt: now, updatedAt: now });
+    const attachments = () => database.select({ id: mediaAttachments.id }).from(mediaAttachments).where(eq(mediaAttachments.productId, product.id));
+    const deletions = () => database.select().from(auditEntries).where(eq(auditEntries.action, "product.deleted"));
+
+    if (link === "none") {
+      await expect(deleteProduct(database, product.id)).resolves.toMatchObject({ deleted: true });
+      expect(await attachments()).toEqual([]);
+      expect(await database.query.products.findFirst({ where: eq(products.id, product.id) })).toBeUndefined();
+      const [audit] = await deletions();
+      expect(JSON.parse(audit.detailsJson)).toEqual({ brokenMediaAttachmentsRemoved: 1 });
+      expect(audit.detailsJson).not.toContain("shop-other");
+    } else {
+      await expect(deleteProduct(database, product.id)).rejects.toMatchObject({ code: "PRODUCT_IN_USE", status: 409 });
+      expect((await attachments()).map((row) => row.id).sort()).toEqual(link === "image" ? ["broken-attachment", "valid-attachment"] : ["broken-attachment"]);
+      expect(await deletions()).toEqual([]);
+    }
+    expect(await database.query.mediaAssets.findFirst({ where: eq(mediaAssets.id, "foreign-asset") })).toMatchObject({ shopId: "shop-other", altFi: "Kuva" });
+  });
 });
 
 describe("availability planning", () => {
