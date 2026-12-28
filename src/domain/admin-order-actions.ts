@@ -13,7 +13,7 @@ import { getManagerOrder, getOrderMoveScope, getOrderQueue, listManagerOrdersWit
 import { listManagerProducts } from "./products";
 import { listManagerAvailability } from "./availability";
 import { searchManagerOrders, searchOrderCommands } from "./admin-search";
-import { matchesAdminOrderStatusFilter } from "./admin-order-status-filter";
+import { ADMIN_ORDER_STATUS_GROUPS, matchesAdminOrderStatusFilter } from "./admin-order-status-filter";
 import { paged, type AdminListQuery } from "@/lib/admin-list-query";
 import { getOrderTriageReasons, helsinkiDate, TRIAGE_CLOSED_STATUSES, TRIAGE_EXCEPTION_STATUSES, TRIAGE_NEW_MINUTES, TRIAGE_PAYMENT_STATUSES } from "./order-triage";
 import { todayInTimezone } from "@/lib/format";
@@ -25,7 +25,7 @@ export type AdminOrdersQueryFilters = { status?: string; fulfillmentMethod?: str
 
 export type AdminOrderQuickViewCounts = {
   TODAY: number; TRIAGE: number; IDENTITY_REVIEW?: number; NEEDS_CONFIRMATION: number; PICKUP_TODAY: number;
-  DELIVERY_TODAY: number; UNPAID?: number; ALL: number; ARCHIVED: number;
+  DELIVERY_TODAY: number; IN_PROGRESS_TODAY: number; READY_TODAY: number; UNPAID?: number; ALL: number; ARCHIVED: number;
 };
 
 /** Payment data needs `orders.payment.read`; recording payments (`orders.payment.write`) includes it (#455). */
@@ -102,11 +102,13 @@ export async function getAdminOrderQuickViewCounts(database: Database, context: 
   const shop = await database.query.shops.findFirst({ where: (table, { eq }) => eq(table.id, context.shop.id), columns: { timezone: true } });
   const date = todayInTimezone(shop?.timezone ?? "Europe/Helsinki");
   const active = eq(orders.archived, false);
-  const [today, confirmation, pickup, delivery, all, archived] = await Promise.all([
+  const [today, confirmation, pickup, delivery, inProgress, ready, all, archived] = await Promise.all([
     database.select({ value: count() }).from(orders).where(and(eq(orders.shopId, context.shop.id), active, eq(orders.fulfillmentDate, date))),
     database.select({ value: count() }).from(orders).where(and(eq(orders.shopId, context.shop.id), active, eq(orders.status, "NEW"))),
     database.select({ value: count() }).from(orders).where(and(eq(orders.shopId, context.shop.id), active, eq(orders.fulfillmentDate, date), eq(orders.fulfillmentMethod, "PICKUP"))),
     database.select({ value: count() }).from(orders).where(and(eq(orders.shopId, context.shop.id), active, eq(orders.fulfillmentDate, date), eq(orders.fulfillmentMethod, "DELIVERY"))),
+    database.select({ value: count() }).from(orders).where(and(eq(orders.shopId, context.shop.id), active, eq(orders.fulfillmentDate, date), inArray(orders.status, [...ADMIN_ORDER_STATUS_GROUPS.IN_PROGRESS]))),
+    database.select({ value: count() }).from(orders).where(and(eq(orders.shopId, context.shop.id), active, eq(orders.fulfillmentDate, date), inArray(orders.status, [...ADMIN_ORDER_STATUS_GROUPS.READY_STAGE]))),
     database.select({ value: count() }).from(orders).where(and(eq(orders.shopId, context.shop.id), active)),
     database.select({ value: count() }).from(orders).where(and(eq(orders.shopId, context.shop.id), eq(orders.archived, true))),
   ]);
@@ -117,7 +119,7 @@ export async function getAdminOrderQuickViewCounts(database: Database, context: 
     eq(orders.shopId, context.shop.id), active, pendingOrderIdentityReview,
     notInArray(orders.status, [...TRIAGE_CLOSED_STATUSES]),
   ));
-  return { IDENTITY_REVIEW: Number(identityReview?.value ?? 0), TODAY: Number(today[0]?.value ?? 0), TRIAGE: triage, NEEDS_CONFIRMATION: Number(confirmation[0]?.value ?? 0), PICKUP_TODAY: Number(pickup[0]?.value ?? 0), DELIVERY_TODAY: Number(delivery[0]?.value ?? 0), ...(canReadPayments ? { UNPAID: unpaid?.value ?? 0 } : {}), ALL: Number(all[0]?.value ?? 0), ARCHIVED: Number(archived[0]?.value ?? 0) };
+  return { IDENTITY_REVIEW: Number(identityReview?.value ?? 0), TODAY: Number(today[0]?.value ?? 0), TRIAGE: triage, NEEDS_CONFIRMATION: Number(confirmation[0]?.value ?? 0), PICKUP_TODAY: Number(pickup[0]?.value ?? 0), DELIVERY_TODAY: Number(delivery[0]?.value ?? 0), IN_PROGRESS_TODAY: Number(inProgress[0]?.value ?? 0), READY_TODAY: Number(ready[0]?.value ?? 0), ...(canReadPayments ? { UNPAID: unpaid?.value ?? 0 } : {}), ALL: Number(all[0]?.value ?? 0), ARCHIVED: Number(archived[0]?.value ?? 0) };
 }
 export async function getAdminOrderDetail(database: Database, context: AdminActionContext, orderId: string): Promise<AdminOrderDetail> {
   assertAdminActionContext(context);

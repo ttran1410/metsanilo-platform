@@ -1,6 +1,7 @@
 import { eq } from "drizzle-orm";
 import type { Database } from "@/db/client";
 import { orderSources } from "@/db/schema";
+import { ORDER_STATUSES } from "./order-transitions";
 import { orderTriageScore, type OrderTriageInput } from "./order-triage";
 import type { AdminOrdersSort } from "@/lib/admin-orders-query";
 
@@ -67,6 +68,10 @@ function compareSelectedField(
     comparison = (a.orderSource ?? "") < (b.orderSource ?? "") ? -1 : (a.orderSource ?? "") > (b.orderSource ?? "") ? 1 : 0;
   } else if (sort.field === "payment") {
     comparison = (a.paymentStatus ?? "") < (b.paymentStatus ?? "") ? -1 : (a.paymentStatus ?? "") > (b.paymentStatus ?? "") ? 1 : 0;
+  } else if (sort.field === "stage") {
+    // ORDER_STATUSES follows the work: new first, finished and ended orders last.
+    const stage = (status: string) => (ORDER_STATUSES as readonly string[]).indexOf(status);
+    comparison = stage(a.status) - stage(b.status);
   } else {
     comparison = a.status < b.status ? -1 : a.status > b.status ? 1 : 0;
   }
