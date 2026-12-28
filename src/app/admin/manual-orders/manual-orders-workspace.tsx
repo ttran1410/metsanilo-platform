@@ -54,8 +54,6 @@ export function ManualOrdersWorkspace({ products: initialProducts, loadInitialFr
   const [quantity, setQuantity] = useState(1);
   const [fulfillmentMethod, setFulfillmentMethod] = useState<"PICKUP" | "DELIVERY">("PICKUP");
   const [fulfillmentDateInput, setFulfillmentDateInput] = useState("");
-  /** `null` follows the fulfillment date until staff choose another day. */
-  const [handoverDateInput, setHandoverDateInput] = useState<string | null>(null);
   const [handoverTime, setHandoverTime] = useState("");
   const [overrideClosedDay, setOverrideClosedDay] = useState(false);
   const [deliveryFeeStr, setDeliveryFeeStr] = useState("");
@@ -108,6 +106,9 @@ export function ManualOrdersWorkspace({ products: initialProducts, loadInitialFr
   useEffect(() => {
     void getAdminOrderSources().then((rows) => { if (rows?.length) setSources(rows.filter((source) => source.active).map(({ key, labelEn }) => ({ key, labelEn }))); });
   }, []);
+
+  /** A historical order has one date: the day the customer received it (#765). */
+  const handoverLabel = fulfillmentMethod === "PICKUP" ? "Pickup" : "Delivery";
 
   const isFacebookSource = orderSource === "FACEBOOK";
 
@@ -194,14 +195,13 @@ export function ManualOrdersWorkspace({ products: initialProducts, loadInitialFr
       return setMessage("Provide a mobile phone, email, or Facebook profile.");
     }
 
-    const handoverDate = handoverDateInput ?? fulfillmentDateInput;
     if (historical && fulfillmentDateInput > todayInTimezone(timezone)) {
       setDateError("Choose today or an earlier day.");
-      return setMessage("Nothing was saved. Check the fulfillment date.");
+      return setMessage("Nothing was saved. Check the date.");
     }
-    if (historical && (!handoverDate || !handoverTime || instantInTimezone(handoverDate, handoverTime, timezone) > new Date())) {
-      setHandoverError(!handoverDate || !handoverTime ? "Enter the day and time the customer received the order." : "The handover can't be in the future.");
-      return setMessage("Nothing was saved. Check the handover time.");
+    if (historical && (!handoverTime || instantInTimezone(fulfillmentDateInput, handoverTime, timezone) > new Date())) {
+      setHandoverError(!handoverTime ? "Enter the time the customer received the order." : "The time can't be in the future.");
+      return setMessage("Nothing was saved. Check the time.");
     }
     if (historical && fulfillmentMethod === "DELIVERY" && !deliveryFeeStr) {
       setFeeError("Enter the fee of this delivery, or 0 for free delivery.");
@@ -233,7 +233,7 @@ export function ManualOrdersWorkspace({ products: initialProducts, loadInitialFr
       ...(historical
         ? {
             completedStatus: values.get("completedStatus") ?? completedStatus,
-            completedAt: instantInTimezone(handoverDate, handoverTime, timezone).toISOString(),
+            completedAt: instantInTimezone(fulfillmentDateInput, handoverTime, timezone).toISOString(),
             reason: values.get("reason"),
             itemSubtotalCents: calculatedSubtotal,
             paymentAmountCents: formPaymentStatus === "PAID" ? paymentCents : undefined,
@@ -260,7 +260,7 @@ export function ManualOrdersWorkspace({ products: initialProducts, loadInitialFr
     }
     if (!response.ok) {
       if (body.fieldErrors?.fulfillmentDate) setDateError(historical ? "Choose today or an earlier day." : "Choose a day that exists.");
-      if (body.fieldErrors?.completedAt) setHandoverError("Enter a day and time that are not in the future.");
+      if (body.fieldErrors?.completedAt) setHandoverError("Enter a time that is not in the future.");
       if (body.details?.mobile || body.fieldErrors?.mobile) setMobileError("Enter a valid mobile number, for example 040 123 4567.");
       if (body.fieldErrors?.deliveryFeeCents) setFeeError("Enter the fee of this delivery, or 0 for free delivery.");
       if (body.fieldErrors?.paymentAmountCents) setPaymentError(body.code === "PAYMENT_EXCEEDS_TOTAL" ? "The payment can't be more than the order total." : "Enter an amount above 0.");
@@ -412,7 +412,7 @@ export function ManualOrdersWorkspace({ products: initialProducts, loadInitialFr
           </div>
 
           <div className="grid gap-4 md:grid-cols-2">
-            <div>
+            <div className={historical ? "md:col-span-2" : undefined}>
               <span className="block text-xs font-bold uppercase tracking-wider text-muted mb-1.5">Fulfillment method</span>
               <div className="toggle-btn-group toggle-btn-group-2">
                 <button
@@ -440,14 +440,14 @@ export function ManualOrdersWorkspace({ products: initialProducts, loadInitialFr
 
             <div>
               <span className="block text-xs font-bold uppercase tracking-wider text-muted mb-1.5">
-                Fulfillment date <span className="text-berry">*</span>
+                {historical ? `${handoverLabel} date` : "Fulfillment date"} <span className="text-berry">*</span>
               </span>
               <input
                 name="fulfillmentDate"
                 type="date"
                 max="9999-12-31"
                 required
-                aria-label="Fulfillment date"
+                aria-label={historical ? `${handoverLabel} date` : "Fulfillment date"}
                 aria-invalid={Boolean(dateError)}
                 aria-describedby={dateError ? "fulfillment-date-error" : undefined}
                 value={fulfillmentDateInput}
@@ -463,24 +463,15 @@ export function ManualOrdersWorkspace({ products: initialProducts, loadInitialFr
             </div>
 
             {historical && (
-              <fieldset className="md:col-span-2" aria-describedby={handoverError ? "handover-error handover-help" : "handover-help"}>
-                <legend className="block text-xs font-bold uppercase tracking-wider text-muted mb-1.5">
-                  {fulfillmentMethod === "PICKUP" ? "Picked up at" : "Delivered at"} <span className="text-berry">*</span>
-                </legend>
-                <div className="grid gap-4 md:grid-cols-2">
-                  <label className={`field ${handoverError ? "field-invalid" : ""}`}>
-                    <span>Day</span>
-                    <input name="handoverDate" type="date" max="9999-12-31" aria-required aria-invalid={Boolean(handoverError)} value={handoverDateInput ?? fulfillmentDateInput} onChange={(e) => { setHandoverDateInput(e.target.value); setHandoverError(""); }} />
-                  </label>
-                  <label className={`field ${handoverError ? "field-invalid" : ""}`}>
-                    <span>Time</span>
-                    <input name="handoverTime" type="time" aria-required aria-invalid={Boolean(handoverError)} value={handoverTime} onChange={(e) => { setHandoverTime(e.target.value); setHandoverError(""); }} />
-                  </label>
-                </div>
+              <label className="block">
+                <span className="block text-xs font-bold uppercase tracking-wider text-muted mb-1.5">
+                  Time <span className="text-berry">*</span>
+                </span>
+                <input name="handoverTime" type="time" aria-label={`${handoverLabel} time`} aria-required aria-invalid={Boolean(handoverError)} aria-describedby={handoverError ? "handover-error handover-help" : "handover-help"} value={handoverTime} onChange={(e) => { setHandoverTime(e.target.value); setHandoverError(""); }} className="w-full" />
                 {handoverError && <small id="handover-error" className="field-error-message">{handoverError}</small>}
-                <p id="handover-help" className="pt-1 text-xs text-muted">When the customer received the order, in the shop&apos;s local time. The refund window is counted from it, and a payment entered here gets the same time.</p>
-              </fieldset>
+              </label>
             )}
+            {historical && <p id="handover-help" className="md:col-span-2 text-xs text-muted">When the customer received the order, in the shop&apos;s local time. The refund window is counted from it, and a payment entered here gets the same time.</p>}
 
             {!historical && canOverrideClosedDay && (
               <div className="md:col-span-2">

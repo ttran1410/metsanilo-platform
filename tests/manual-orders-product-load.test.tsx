@@ -185,7 +185,7 @@ async function type(name: string, value: string) {
   Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(field(name), value);
   await act(async () => { field(name).dispatchEvent(new Event("input", { bubbles: true })); });
 }
-const fieldError = (name: string) => (field(name).closest("fieldset") ?? field(name).closest("label") ?? field(name).parentElement)!.querySelector(".field-error-message")?.textContent ?? null;
+const fieldError = (name: string) => (field(name).closest("label") ?? field(name).parentElement)!.querySelector(".field-error-message")?.textContent ?? null;
 const save = () => act(async () => { container.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })); });
 const sent = () => vi.mocked(fetch).mock.calls.filter(([, init]) => init?.method === "POST").map(([url, init]) => ({ url: String(url), body: JSON.parse(init!.body as string) as Record<string, unknown> }));
 let run = 0;
@@ -281,12 +281,11 @@ describe("money on a historical record (#717, #754, #815)", () => {
 describe("handover of a historical record (#765, #813)", () => {
   afterEach(() => vi.useRealTimers());
 
-  it("sends the handover staff entered in Helsinki time, on the fulfillment date until another day is chosen", async () => {
-    for (const [fulfillmentDate, handoverDate, time, instant] of [["2026-07-01", null, "14:30", "2026-07-01T11:30:00.000Z"], ["2026-01-15", null, "14:30", "2026-01-15T12:30:00.000Z"], ["2026-07-01", "2026-07-02", "00:15", "2026-07-01T21:15:00.000Z"], ["2026-10-25", null, "12:00", "2026-10-25T10:00:00.000Z"], ["2026-03-29", null, "12:00", "2026-03-29T09:00:00.000Z"]] as const) {
+  it("asks for one date and sends it with the time as the handover in Helsinki time", async () => {
+    for (const [fulfillmentDate, time, instant] of [["2026-07-01", "14:30", "2026-07-01T11:30:00.000Z"], ["2026-01-15", "14:30", "2026-01-15T12:30:00.000Z"], ["2026-07-02", "00:15", "2026-07-01T21:15:00.000Z"], ["2026-10-25", "12:00", "2026-10-25T10:00:00.000Z"], ["2026-03-29", "12:00", "2026-03-29T09:00:00.000Z"]] as const) {
       await open();
       await type("fulfillmentDate", fulfillmentDate);
-      expect(field("handoverDate").value).toBe(fulfillmentDate);
-      if (handoverDate) await type("handoverDate", handoverDate);
+      expect(container.querySelectorAll('input[type="date"]')).toHaveLength(1);
       await type("handoverTime", time);
       await save();
       expect(sent()[0].body).toMatchObject({ fulfillmentDate, completedAt: instant });
@@ -298,7 +297,7 @@ describe("handover of a historical record (#765, #813)", () => {
     await open();
     await type("handoverTime", "");
     await save();
-    expect(fieldError("handoverTime")).toMatch(/day and time/);
+    expect(fieldError("handoverTime")).toMatch(/Enter the time/);
     expect(field("handoverTime").getAttribute("aria-invalid")).toBe("true");
     await type("fulfillmentDate", "2026-08-11");
     await type("handoverTime", "00:31");
