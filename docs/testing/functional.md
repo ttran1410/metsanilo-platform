@@ -190,6 +190,7 @@ Allowed next statuses. Test every "—" as a refusal: `409 INVALID_TRANSITION`.
 | Historical | Status and method do not match | Refused; a valid one takes no litres | MO-05, MO-06 |
 | Archive | Open and closed order | Only closed; an open one gives `400 INVALID_TRANSITION` | OL-17 |
 | Delete | Unpaid; paid; fully refunded | Deleted; `400 PAYMENT_EXISTS`; deleted | OL-18 |
+| Packing slip | A day with an order in every status; a day with only closed orders; another day's order | Only open orders of the day in the list, litres and packages; "Nothing left to pack" without a print button | — |
 
 Button names for UI steps: **Confirm Order**, **Start Picking**, **Mark Ready**, **Confirm Pickup** or **Dispatch Delivery**, **Mark Delivered**, **Cancel**.
 
@@ -219,6 +220,7 @@ The price form asks for an adjustment reason every time, also when staff set the
 | Duplicate | Create with a known phone | `409 CUSTOMER_ALREADY_EXISTS` | CI-01 |
 | Merge | Same versions, old version, different saved values | Merged; `409 STALE_VERSION`; asks which to keep | CI-08 |
 | Hold | Reason of 2 and 3 characters | `422`; saved | CU-03, CU-04 |
+| Totals | One 20 L order in each cancelled, declined, rejected and no-show status; a 10 L pickup next to a customer-cancelled 20 L delivery; as many pickups as deliveries | Ended orders add no litres, spend or VIP but stay in the history; the list and the profile show the same figures | — |
 | Anonymize | Once, twice | Personal data gone; no change | CU-05 |
 
 ## 10. Reviews
