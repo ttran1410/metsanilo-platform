@@ -28,8 +28,8 @@ export function isClosedOrderStatus(status: string): boolean {
   return (CLOSED_ORDER_STATUSES as readonly string[]).includes(status);
 }
 
-/** Handed over to the customer. */
-export const FULFILLED_STATUSES = ["PICKED_UP", "DELIVERED"] as const satisfies readonly OrderStatus[];
+/** Handed over to the customer. A refund does not undo the handover (ADR-0022). */
+export const FULFILLED_STATUSES = ["PICKED_UP", "DELIVERED", "REFUNDED"] as const satisfies readonly OrderStatus[];
 
 /** Exits that give the order's reserved volume back to sale (#528): every cancellation, rejection, and no-show. */
 export const CAPACITY_RELEASING_STATUSES = [...CANCELLED_ORDER_STATUSES, "REJECTED", "NO_SHOW"] as const satisfies readonly OrderStatus[];

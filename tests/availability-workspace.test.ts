@@ -121,10 +121,10 @@ describe("getAvailabilityWorkspace row masks", () => {
       order("other-product", "NEW", 16000, { productId: "other", packageId: "pack-other", seasonId: null }),
     ]);
     const day = async (options: object, canReadOrders = true) => ((await getAvailabilityWorkspace(database, { startDate: "2099-08-10", days: 1, canReadOrders, ...options })).ordersByDate as Record<string, DateOrdersEntry>)["2099-08-10"];
-    const berry = { pickupCount: 3, pickupVolumeMl: 7000, deliveryCount: 1, deliveryVolumeMl: 8000, totalRevenueCents: 16000 };
+    const berry = { pickupCount: 3, pickupVolumeMl: 7000, deliveryCount: 1, deliveryVolumeMl: 8000, totalRevenueCents: 12000 };
 
     const all = await day({});
-    expect(all).toMatchObject({ ...berry, pickupCount: 4, pickupVolumeMl: 23000, totalRevenueCents: 32000 });
+    expect(all).toMatchObject({ ...berry, pickupCount: 4, pickupVolumeMl: 23000, totalRevenueCents: 28000 });
     expect(all.orders).toHaveLength(15);
     for (const filter of [{ productId: "berry" }, { sharedSeasonId: "season-early" }]) {
       const filtered = await day(filter);

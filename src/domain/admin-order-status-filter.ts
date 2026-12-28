@@ -1,10 +1,10 @@
-import type { OrderStatus } from "./order-transitions";
+import { FULFILLED_STATUSES, type OrderStatus } from "./order-transitions";
 
 /** Season filter value for orders that count towards no season. */
 export const UNASSIGNED_SEASON = "UNASSIGNED";
 
 const groupedAdminOrderStatuses = {
-  FULFILLED: ["PICKED_UP", "DELIVERED"],
+  FULFILLED: FULFILLED_STATUSES,
   READY_STAGE: ["READY", "OUT_FOR_DELIVERY"],
 } as const satisfies Record<string, readonly OrderStatus[]>;
 

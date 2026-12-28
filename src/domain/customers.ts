@@ -8,6 +8,7 @@ import { env } from "@/lib/env";
 import { DomainError } from "./errors";
 import { normalizeEmail, normalizeMobile } from "./order-input";
 import { FULFILLED_STATUSES, isCapacityReleasingStatus } from "./order-transitions";
+import { orderRevenueCentsSql } from "./order-payment-summary";
 import { reportingHarvestId } from "./season-reporting";
 
 export async function searchCustomers(database: Database, query: string) {
@@ -143,7 +144,7 @@ export async function anonymizeCustomer(database: Database, customerId: string, 
 }
 
 /** A customer's lifetime figures: every order except cancelled, declined, rejected and missed ones (#719). Orders are newest first. */
-function orderTotals(customerOrders: Array<Pick<typeof orders.$inferSelect, "status" | "volumeMl" | "finalTotalCents" | "itemSubtotalCents" | "fulfillmentDate" | "fulfillmentMethod">>) {
+function orderTotals(customerOrders: Array<Pick<typeof orders.$inferSelect, "status" | "volumeMl" | "fulfillmentDate" | "fulfillmentMethod"> & { revenueCents: number }>) {
   const completed = customerOrders.filter((order) => !isCapacityReleasingStatus(order.status));
   const noShowCount = customerOrders.filter((order) => order.status === "NO_SHOW").length;
   const pickupCount = completed.filter((order) => order.fulfillmentMethod === "PICKUP").length;
@@ -156,7 +157,7 @@ function orderTotals(customerOrders: Array<Pick<typeof orders.$inferSelect, "sta
     noShowCount,
     reliabilityRatePercent: totalFinished > 0 ? Math.round((completed.length / totalFinished) * 100) : 100,
     lifetimeLitres,
-    totalSpendCents: completed.reduce((sum, order) => sum + (order.finalTotalCents ?? order.itemSubtotalCents), 0),
+    totalSpendCents: completed.reduce((sum, order) => sum + order.revenueCents, 0),
     lastFulfillmentDate: completed[0]?.fulfillmentDate ?? null,
     isVip: lifetimeLitres >= 20000, // >= 20 Litres
     preferredMethod: deliveryCount > pickupCount ? "DELIVERY" : deliveryCount < pickupCount ? "PICKUP" : completed[0]?.fulfillmentMethod ?? "PICKUP",
@@ -186,8 +187,7 @@ export async function listCustomers(
       customerId: orders.customerId,
       status: orders.status,
       volumeMl: orders.volumeMl,
-      finalTotalCents: orders.finalTotalCents,
-      itemSubtotalCents: orders.itemSubtotalCents,
+      revenueCents: orderRevenueCentsSql,
       fulfillmentDate: orders.fulfillmentDate,
       fulfillmentMethod: orders.fulfillmentMethod,
     })
@@ -331,6 +331,7 @@ export async function getCustomerProfile(database: Database, customerId: string)
         itemSubtotalCents: orders.itemSubtotalCents,
         createdAt: orders.createdAt,
       },
+      revenueCents: orderRevenueCentsSql,
       season: { id: seasons.id, nameFi: seasons.nameFi, nameEn: seasons.nameEn, startDate: seasons.startDate, endDate: seasons.endDate, archivedAt: seasons.archivedAt },
     })
     .from(orders)
@@ -443,7 +444,7 @@ export async function getCustomerProfile(database: Database, customerId: string)
     timelineBySeason,
     audit,
     metrics: {
-      ...orderTotals(customerOrders),
+      ...orderTotals(orderRows.map(({ order, revenueCents }) => ({ ...order, revenueCents }))),
       reviewCount,
       averageRating,
       primaryAddress,

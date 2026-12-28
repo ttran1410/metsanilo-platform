@@ -168,7 +168,7 @@ describe("customer totals", () => {
     for (const id of ["cancelled-1", "cancelled-2", "cancelled-3", "cancelled-4"]) await insertOrder(id, { volumeMl: 20000, itemSubtotalCents: 20000, status: "CANCELLED_BY_CUSTOMER", fulfillmentMethod: "DELIVERY" });
     await insertOrder("no-show", { status: "NO_SHOW" });
     await insertOrder("other-shop", { shopId: "shop-other", productId: "foreign", volumeMl: 50000 });
-    expect((await totals()).metrics).toMatchObject({ totalOrders: 8, completedOrders: 3, lifetimeLitres: 15000, totalSpendCents: 13000, isVip: false, preferredMethod: "PICKUP", noShowCount: 1, reliabilityRatePercent: 75 });
+    expect((await totals()).metrics).toMatchObject({ totalOrders: 8, completedOrders: 3, lifetimeLitres: 15000, totalSpendCents: 10000, isVip: false, preferredMethod: "PICKUP", noShowCount: 1, reliabilityRatePercent: 75 });
   });
 
   it("shows the newest order's method in the list and the profile when pickups and deliveries are equal", async () => {

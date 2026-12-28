@@ -32,18 +32,18 @@ const tabs: Array<{ key: ReportKey; label: string }> = [
 ];
 
 const dateBasis: Record<ReportKey, string> = {
-  sales: "Fulfilment date · picked-up and delivered orders only",
+  sales: "Fulfilment date · orders handed over, sales after refunds",
   capacity: "Availability business date · configured and reserved capacity",
   payments: "Order fulfilment date · payment events attached to matching orders",
-  customers: "Fulfilment date · linked picked-up and delivered orders",
+  customers: "Fulfilment date · linked orders handed over, value after refunds",
 };
 
 /** A season counts the orders assigned to it, whatever their date. */
 const seasonBasis: Record<ReportKey, string> = {
-  sales: "Orders that count towards this season · picked-up and delivered only",
+  sales: "Orders that count towards this season · handed over, sales after refunds",
   capacity: "Days planned in this season's harvests · configured and reserved capacity",
   payments: "Orders that count towards this season · their payment events",
-  customers: "Orders that count towards this season · linked picked-up and delivered orders",
+  customers: "Orders that count towards this season · linked orders handed over, value after refunds",
 };
 
 function todayInFinland() {
@@ -152,7 +152,7 @@ export function ReportsWorkspace({ permissions, moduleAccess = {} }: { permissio
   }
 
   return <main className="shell admin-report-shell">
-    <AdminPageHeader eyebrow="Operations insight" title="Reports" description="Choose a period or a season, then inspect fulfilment, capacity, cash events, or customer return using the same applied filters." meta={<span className="admin-report-asof">Europe/Helsinki · EUR · reporting-v1</span>} actions={<button className="btn btn-secondary" type="button" onClick={() => void load()} disabled={loading || invalidRange}><RefreshCw aria-hidden="true" />{loading ? "Refreshing…" : "Refresh"}</button>} />
+    <AdminPageHeader eyebrow="Operations insight" title="Reports" description="Choose a period or a season, then inspect fulfilment, capacity, cash events, or customer return using the same applied filters." meta={<span className="admin-report-asof">Europe/Helsinki · EUR · reporting-v2</span>} actions={<button className="btn btn-secondary" type="button" onClick={() => void load()} disabled={loading || invalidRange}><RefreshCw aria-hidden="true" />{loading ? "Refreshing…" : "Refresh"}</button>} />
 
     <section className="admin-report-filterbar" aria-label="Report filters">
       <div className="admin-report-filter-title"><SlidersHorizontal aria-hidden="true" /><span>Period</span></div>
@@ -177,7 +177,7 @@ export function ReportsWorkspace({ permissions, moduleAccess = {} }: { permissio
 
 /**
  * Orders link for a fulfilled-order metric: the applied season or dates and report filters plus the metric's basis,
- * picked-up and delivered orders, including archived ones as the report does.
+ * picked-up, delivered and refunded orders, including archived ones as the report does.
  */
 export function reportOrdersHref(reportQuery: string) {
   const applied = new URLSearchParams(reportQuery);
@@ -200,7 +200,7 @@ function ReportContent({ report, data, query, filterSummary, moduleAccess }: { r
 
     {report === "capacity" && data.capacity && <><MetricLedger moduleAccess={moduleAccess} items={[{ label: "Configured", value: litres(data.capacity.configuredMl), href: "/admin/availability" }, { label: "Reserved", value: litres(data.capacity.reservedMl), href: "/admin/availability" }, { label: "Remaining", value: litres(data.capacity.remainingMl), href: "/admin/availability" }, { label: "Utilisation", value: `${data.capacity.utilizationPercent}%`, comparison: pointDelta(data.capacity.utilizationPercent, data.comparison?.capacityUtilizationPercent), href: "/admin/availability" }]} /><CapacityRecords rows={data.capacity.rows} /></>}
 
-    {report === "payments" && data.payments && <><MetricLedger moduleAccess={moduleAccess} items={[{ label: "Payments recorded", value: money(data.payments.recordedPaymentsCents) }, { label: "Refunds recorded", value: money(data.payments.refundsCents) }, { label: "Net cash events", value: money(data.payments.netCashCents) }, { label: "Refund count", value: String(data.payments.refundCount) }]} /><Panel title="Payment event drill-down"><ReportTable headers={["Recorded", "Order", "Kind", "Method", "Amount"]} rows={data.payments.events.map((event) => [formatDateInTimezone(event.recordedAt, data.meta.timezone), (canOpenAdminHref("/admin/orders", moduleAccess) ? <Link key={event.id} href={`/admin/orders/${event.orderId}`}>{event.orderReference}<ExternalLink aria-hidden="true" /></Link> : event.orderReference), event.kind, event.method, money(event.amountCents)])} empty="No payment or refund events are attached to orders in this period." /></Panel><Panel title="Recognition basis"><p className="admin-report-copy">Payments are cash events attached to orders {data.meta.season ? "that count towards the season" : "whose fulfilment date matches the period"}. Refunds remain visible and do not reduce fulfilled-sales metrics.</p></Panel></>}
+    {report === "payments" && data.payments && <><MetricLedger moduleAccess={moduleAccess} items={[{ label: "Payments recorded", value: money(data.payments.recordedPaymentsCents) }, { label: "Refunds recorded", value: money(data.payments.refundsCents) }, { label: "Net cash events", value: money(data.payments.netCashCents) }, { label: "Refund count", value: String(data.payments.refundCount) }]} /><Panel title="Payment event drill-down"><ReportTable headers={["Recorded", "Order", "Kind", "Method", "Amount"]} rows={data.payments.events.map((event) => [formatDateInTimezone(event.recordedAt, data.meta.timezone), (canOpenAdminHref("/admin/orders", moduleAccess) ? <Link key={event.id} href={`/admin/orders/${event.orderId}`}>{event.orderReference}<ExternalLink aria-hidden="true" /></Link> : event.orderReference), event.kind, event.method, money(event.amountCents)])} empty="No payment or refund events are attached to orders in this period." /></Panel><Panel title="Recognition basis"><p className="admin-report-copy">Payments are cash events attached to orders {data.meta.season ? "that count towards the season" : "whose fulfilment date matches the period"}. Refunds are also taken off fulfilled sales; the litres of a refunded order still count.</p></Panel></>}
 
     {report === "customers" && data.customers && <><MetricLedger moduleAccess={moduleAccess} items={[{ label: "Fulfilled customers", value: String(data.customers.fulfilledCustomers), href: "/admin/customers" }, { label: "Repeat in period", value: String(data.customers.repeatCustomers), href: "/admin/customers" }, { label: "Repeat rate", value: `${data.customers.repeatRatePercent}%`, href: "/admin/customers" }, { label: "Unlinked orders", value: String(data.customers.unlinkedOrders), href: ordersHref }]} /><Panel title="Customer drill-down"><ReportTable headers={["Customer", "Fulfilled orders", "Volume", "Value"]} rows={data.customers.groups.map((group) => [group.key === "unlinked" ? "Unlinked identity" : (canOpenAdminHref("/admin/customers", moduleAccess) ? <Link key={group.key} href={`/admin/customers?customer=${group.key}`}>Customer {group.key.slice(0, 8)}<ExternalLink aria-hidden="true" /></Link> : `Customer ${group.key.slice(0, 8)}`), String(group.orders), litres(group.litres), money(group.salesCents)])} empty="No fulfilled customer activity in this period." /></Panel><Panel title="Recognition basis"><p className="admin-report-copy">Repeat rate means more than one fulfilled order within this selected period. Unlinked identities are excluded from fulfilled-customer counts and shown separately.</p></Panel></>}
   </section>;

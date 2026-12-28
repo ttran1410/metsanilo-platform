@@ -62,7 +62,7 @@ export async function loadHarvestCapacity(database: Reader, harvestIds: string[]
 
 /**
  * Orders counting towards each harvest. "Ordered" leaves out every cancelled, rejected, declined and missed order;
- * "fulfilled" is picked up or delivered, so a fully refunded order is ordered but not fulfilled.
+ * "fulfilled" was handed over, so a refunded order still counts (ADR-0022).
  */
 export async function loadHarvestOrders(database: Reader, harvestIds: string[]) {
   const rows = harvestIds.length ? await database.select({

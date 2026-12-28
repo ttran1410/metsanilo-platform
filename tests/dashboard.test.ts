@@ -185,8 +185,8 @@ describe("Dashboard payments", () => {
 
     const { financials } = await getDashboard(database, dashboardOptions);
 
-    // Balances: overpaid 0, unpaid 1,000, partly-paid 600, paid 0 (refunds are not netted from payments), unpaid-large 2,500.
-    expect(financials).toMatchObject({ grossBookedCents: 6500, collectedCents: 3400, outstandingCents: 4100 });
+    // Balances: overpaid 0, unpaid 1,000, partly-paid 600, paid 0 (a refund does not reopen a balance), unpaid-large 2,500.
+    expect(financials).toMatchObject({ grossBookedCents: 6200, collectedCents: 3100, outstandingCents: 4100 });
   });
 
   it("reports nothing due when every order is settled", async () => {

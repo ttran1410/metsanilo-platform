@@ -122,14 +122,14 @@ describe("reports for a season", () => {
 
   it("count exactly the season's orders, linked history included, whatever dates are sent, without a comparison", async () => {
     const early = await data(await report("sales", "sharedSeasonId=early&from=2027-08-02&to=2027-08-02"));
-    expect(early.sales).toMatchObject({ fulfilledOrders: 3, fulfilledLitresMl: 10000, cancelledOrders: 3 });
+    expect(early.sales).toMatchObject({ fulfilledOrders: 4, fulfilledLitresMl: 11000, cancelledOrders: 3 });
     expect(early.meta).toMatchObject({ from: "2027-06-01", to: "2027-08-15", season: { id: "early", nameEn: "Season" } });
     expect(early).not.toHaveProperty("comparison");
     expect((await data(await report("sales", "sharedSeasonId=late"))).sales).toMatchObject({ fulfilledOrders: 1, fulfilledLitresMl: 4000 });
     expect((await data(await report("sales", "sharedSeasonId=early&productId=rasp"))).sales.fulfilledLitresMl).toBe(3000);
     expect((await data(await report("sales", "sharedSeasonId=empty"))).sales).toMatchObject({ fulfilledOrders: 0, averageOrderValueCents: 0, timeline: [] });
     // Date reports keep their own rule.
-    expect((await data(await report("sales", "from=2027-07-10&to=2027-07-10"))).sales.fulfilledLitresMl).toBe(10700);
+    expect((await data(await report("sales", "from=2027-07-10&to=2027-07-10"))).sales.fulfilledLitresMl).toBe(11700);
   });
 
   it("count the season's own capacity days inside each harvest", async () => {
@@ -143,7 +143,7 @@ describe("reports for a season", () => {
   it("export the season, and refuse one this shop does not have", async () => {
     const csv = await report("sales", "sharedSeasonId=early&groupBy=month&format=csv");
     expect(csv.headers.get("content-disposition")).toContain("metsanilo-sales-season-2027-06-01-2027-08-15.csv");
-    expect((await csv.text()).split("\n")[1]).toBe('"2027-07","3","10000","3000","0"');
+    expect((await csv.text()).split("\n")[1]).toBe('"2027-07","4","11000","3000","0"');
     for (const id of ["foreign-season", "missing", "UNASSIGNED"]) expect((await report("sales", `sharedSeasonId=${id}`)).status).toBe(404);
   });
 
@@ -159,7 +159,7 @@ describe("season filter in Orders", () => {
     expect(await list("sharedSeasonId=UNASSIGNED")).toEqual({ total: 1, ids: ["unassigned"] });
     expect(await list("sharedSeasonId=foreign-season")).toEqual({ total: 0, ids: [] });
     expect(await list("seasonId=blue-early")).toEqual({ total: 9, ids: [...EARLY.filter((id) => id !== "linked" && id !== "delivered"), "moved"].sort() });
-    expect(await list("sharedSeasonId=early&archived=false&status=FULFILLED")).toEqual({ total: 2, ids: ["delivered", "picked"] });
+    expect(await list("sharedSeasonId=early&archived=false&status=FULFILLED")).toEqual({ total: 3, ids: ["delivered", "picked", "refunded"] });
   });
 
   it("applies before paging and totals, also past the last page", async () => {
@@ -244,9 +244,9 @@ describe("season and harvest metrics", () => {
   it("separate reserved, ordered and fulfilled litres, and compare only harvests that have a target", async () => {
     const early = await season("early");
     const byId = Object.fromEntries(early.assignments.map((row: { id: string }) => [row.id, row]));
-    expect(byId["blue-early"]).toMatchObject({ reservedVolumeMl: 1000, orderMetrics: { orderCount: 4, orderedVolumeMl: 9000, fulfilledVolumeMl: 7000 } });
+    expect(byId["blue-early"]).toMatchObject({ reservedVolumeMl: 1000, orderMetrics: { orderCount: 4, orderedVolumeMl: 9000, fulfilledVolumeMl: 8000 } });
     expect(byId["rasp-early"]).toMatchObject({ reservedVolumeMl: 0, orderMetrics: { orderCount: 1, orderedVolumeMl: 3000, fulfilledVolumeMl: 3000 } });
-    expect(early.totals).toEqual({ harvestCount: 2, targetCount: 1, targetVolumeMl: 10000, reservedVolumeMl: 1000, orderMetrics: { orderCount: 5, orderedVolumeMl: 12000, fulfilledVolumeMl: 10000, fulfilledTowardsTargetMl: 7000 } });
+    expect(early.totals).toEqual({ harvestCount: 2, targetCount: 1, targetVolumeMl: 10000, reservedVolumeMl: 1000, orderMetrics: { orderCount: 5, orderedVolumeMl: 12000, fulfilledVolumeMl: 11000, fulfilledTowardsTargetMl: 8000 } });
     // The Sales report and the season page agree.
     expect((await data(await report("sales", "sharedSeasonId=early"))).sales.fulfilledLitresMl).toBe(early.totals.orderMetrics.fulfilledVolumeMl);
     expect((await season("late")).totals).toMatchObject({ targetVolumeMl: 1000, orderMetrics: { orderedVolumeMl: 4000, fulfilledTowardsTargetMl: 4000 } });
@@ -255,7 +255,7 @@ describe("season and harvest metrics", () => {
 
   it("match the product's own harvest totals", async () => {
     const summary = await data(await getProductSeason(request("products/blue/seasons/blue-early"), { params: Promise.resolve({ id: "blue", seasonId: "blue-early" }) }));
-    expect(summary).toMatchObject({ availabilityDays: 1, plannedVolumeMl: 20000, reservedVolumeMl: 1000, remainingVolumeMl: 19000, orderCount: 4, orderedVolumeMl: 9000, fulfilledVolumeMl: 7000 });
+    expect(summary).toMatchObject({ availabilityDays: 1, plannedVolumeMl: 20000, reservedVolumeMl: 1000, remainingVolumeMl: 19000, orderCount: 4, orderedVolumeMl: 9000, fulfilledVolumeMl: 8000 });
   });
 
   it("withhold order figures, not capacity, from staff who cannot read orders", async () => {

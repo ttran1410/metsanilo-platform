@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { and, asc, eq, gt, gte, inArray, isNull, lte, or, sql } from "drizzle-orm";
+import { and, asc, eq, getTableColumns, gt, gte, inArray, isNull, lte, or, sql } from "drizzle-orm";
 import type { Database } from "@/db/client";
 import { auditEntries, availability, harvestSeasons, mediaAttachments, mediaAssets, orders, packages, products, seasons, shops } from "@/db/schema";
 import { DomainError } from "./errors";
@@ -19,6 +19,7 @@ import {
   rowMask,
   storefrontSaleWindow,
 } from "./availability-resolver";
+import { orderRevenueCentsSql } from "./order-payment-summary";
 import { isCapacityReleasingStatus } from "./order-transitions";
 import { AVAILABILITY_PLAN_LIMITS } from "./availability-plan-limits";
 import { getDaysInMonth, getStartOfMonth, getStartOfWeek } from "./availability-calendar";
@@ -383,7 +384,7 @@ export async function getAvailabilityWorkspace(
     database.select().from(harvestSeasons).where(eq(harvestSeasons.shopId, SHOP_ID)),
     database.select().from(seasons).where(eq(seasons.shopId, SHOP_ID)).orderBy(asc(seasons.startDate)),
     database.select().from(availability).where(and(eq(availability.shopId, SHOP_ID), gte(availability.businessDate, start), lte(availability.businessDate, endDate), options?.seasonId ? eq(availability.seasonId, options.seasonId) : undefined)),
-    database.select().from(orders).where(and(eq(orders.shopId, SHOP_ID), gte(orders.fulfillmentDate, start), lte(orders.fulfillmentDate, endDate), options?.seasonId ? eq(orders.seasonId, options.seasonId) : undefined)),
+    database.select({ ...getTableColumns(orders), revenueCents: orderRevenueCentsSql }).from(orders).where(and(eq(orders.shopId, SHOP_ID), gte(orders.fulfillmentDate, start), lte(orders.fulfillmentDate, endDate), options?.seasonId ? eq(orders.seasonId, options.seasonId) : undefined)),
   ]);
   const sharedSeasonById = new Map(sharedSeasonRows.map((season) => [season.id, season]));
   // A shared season resolves to each product's own window in it; rows and orders of other windows drop out.
@@ -428,6 +429,8 @@ export async function getAvailabilityWorkspace(
       deliveryVolumeMl: number;
       deliveryCount: number;
       totalRevenueCents: number | null;
+      /** By product ID, less refunds. Per order it would show refunds to staff without payment access. */
+      productRevenueCents: Record<string, number>;
       orders: Array<{
         id: string | null;
         publicReference: string | null;
@@ -452,6 +455,7 @@ export async function getAvailabilityWorkspace(
       deliveryVolumeMl: 0,
       deliveryCount: 0,
       totalRevenueCents: canReadOrders ? 0 : null,
+      productRevenueCents: {},
       orders: [],
     };
   }
@@ -469,7 +473,10 @@ export async function getAvailabilityWorkspace(
           entry.deliveryVolumeMl += order.volumeMl;
           entry.deliveryCount += 1;
         }
-        if (entry.totalRevenueCents !== null) entry.totalRevenueCents += order.finalTotalCents ?? order.itemSubtotalCents;
+        if (entry.totalRevenueCents !== null) {
+          entry.totalRevenueCents += order.revenueCents;
+          entry.productRevenueCents[order.productId] = (entry.productRevenueCents[order.productId] ?? 0) + order.revenueCents;
+        }
       }
       entry.orders.push({
         ...orderIdentity(order),
