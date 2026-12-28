@@ -5,13 +5,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AdminConnectionBar, checkAdminConnection } from "@/app/admin/ui/admin-connection-bar";
 import { AdminNote, AdminToastRegion, showAdminToast } from "@/app/admin/ui/admin-messages";
 import { AdminConfirmDialog } from "@/app/admin/ui/primitives";
+import { shownText } from "./shown-text";
 
 let container: HTMLDivElement;
 let root: Root;
 const render = (node: ReactNode) => act(async () => root.render(node));
 const pass = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
 const text = () => container.textContent ?? "";
-const button = (name: string) => [...container.querySelectorAll("button")].find((item) => (item.getAttribute("aria-label") ?? item.textContent) === name);
+const button = (name: string) => [...container.querySelectorAll("button")].find((item) => (item.getAttribute("aria-label") ?? shownText(item)) === name);
 const pointer = (type: "pointerover" | "pointerout") => act(async () => container.querySelector(".ui-toast")!.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerType: "mouse" })));
 
 beforeEach(() => {
