@@ -52,5 +52,6 @@
   "0050_shops_refund_window_days": "0134cfa67c86031a03cbd153afb046336bb79169874103c578d94cfe2166225c",
   "0051_daily_turbo": "9b6a95287900cfa371550518fac083b3260dcc1dc4d704645fc3ef27cb078b12",
   "0052_shared_season_integrity_triggers": "fd94e0e225fcbe5e14e47a2086dc033cb970b57f4362d1cfb0b51101572602d9",
-  "0053_harvest_link_integrity_triggers": "687353929c642131ee9af9b3bb1adfe5310c419af195ba5d30714a2e96555cf3"
+  "0053_harvest_link_integrity_triggers": "687353929c642131ee9af9b3bb1adfe5310c419af195ba5d30714a2e96555cf3",
+  "0054_hard_cammi": "2e6f4eb344f5f01f39dc49019e28baac13430bb2a98d85e4124992205293f83f"
 }

@@ -251,6 +251,6 @@ describe("Record Refund on order detail (#523)", () => {
     await act(async () => { amount.form!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })); });
 
     expect(vi.mocked(fetch).mock.calls[0]).toEqual(["/api/admin/orders/order-1/refund", expect.objectContaining({ method: "POST" })]);
-    expect(JSON.parse(vi.mocked(fetch).mock.calls[0][1]!.body as string)).toEqual({ amountCents: 1235, method: "MOBILEPAY", reason: "Crushed berries" });
+    expect(JSON.parse(vi.mocked(fetch).mock.calls[0][1]!.body as string)).toEqual({ amountCents: 1235, method: "MOBILEPAY", reason: "Crushed berries", idempotencyKey: expect.any(String) });
   });
 });

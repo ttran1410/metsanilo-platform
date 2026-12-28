@@ -240,13 +240,13 @@ export async function transitionAdminOrder(database: Database, context: OrderAct
   return transitionOrder(database, { ...input, actor: prepare(context) });
 }
 
-export type AdminOrderPaymentInput = { orderId: string; amountCents: number; method: PaymentMethod; reference?: string };
+export type AdminOrderPaymentInput = { orderId: string; amountCents: number; method: PaymentMethod; reference?: string; idempotencyKey: string };
 
 export async function recordAdminOrderPayment(database: Database, context: OrderActionContext, input: AdminOrderPaymentInput) {
   return recordPayment(database, { ...input, actor: prepare(context) });
 }
 
-export type AdminOrderRefundInput = { orderId: string; amountCents: number; method: PaymentMethod; reason: string };
+export type AdminOrderRefundInput = { orderId: string; amountCents: number; method: PaymentMethod; reason: string; idempotencyKey: string };
 
 export async function recordAdminOrderRefund(database: Database, context: OrderActionContext, input: AdminOrderRefundInput) {
   const actor = prepare(context);

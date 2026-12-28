@@ -8,7 +8,7 @@ afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 describe("admin mutation action adapters", () => {
   it.each([
     { name: "transition", run: () => transitionOrder({ orderId: "o1", status: "READY", expectedVersion: 2 }) },
-    { name: "payment", run: () => recordOrderPayment({ orderId: "o1", amountCents: 1000, method: "CASH" }) },
+    { name: "payment", run: () => recordOrderPayment({ idempotencyKey: crypto.randomUUID(), orderId: "o1", amountCents: 1000, method: "CASH" }) },
   ])("announces a successful order $name even if a follow-up read fails, but not a rejected mutation", async ({ run }) => {
     const browser = new EventTarget();
     vi.stubGlobal("window", browser);

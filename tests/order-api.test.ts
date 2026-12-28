@@ -676,8 +676,8 @@ describe("admin order actions record the signed-in actor (#623)", () => {
   it("records the user on transitions, payments, refunds and notes", async () => {
     let order = await find((await submitOrder(database, pickupInput("actor-lifecycle"))).publicReference);
     for (const status of ["CONFIRMED", "PICKING", "READY", "PICKED_UP"] as const) order = await transitionAdminOrder(database, context, { orderId: order.id, status, expectedVersion: order.version });
-    await recordAdminOrderPayment(database, context, { orderId: order.id, amountCents: 2500, method: "CASH" });
-    await recordAdminOrderRefund(database, context, { orderId: order.id, amountCents: 500, method: "CASH", reason: "Quality adjustment" });
+    await recordAdminOrderPayment(database, context, { idempotencyKey: crypto.randomUUID(), orderId: order.id, amountCents: 2500, method: "CASH" });
+    await recordAdminOrderRefund(database, context, { idempotencyKey: crypto.randomUUID(), orderId: order.id, amountCents: 500, method: "CASH", reason: "Quality adjustment" });
     await addAdminOrderNote(database, context, { orderId: order.id, body: "Customer happy." });
 
     expect(await find(order.publicReference)).toMatchObject({ contactedBy: actorEmail, pickupConfirmedBy: actorEmail });
@@ -1078,7 +1078,7 @@ describe("delivery-fee permission (#455)", () => {
     expect(order.deliveryFeeCents).toBe(550);
 
     // After the first payment the fee is locked for STAFF. Nothing changes.
-    await recordPayment(database, { actor: "test-actor", orderId: order.id, amountCents: 1000, method: "CASH" });
+    await recordPayment(database, { idempotencyKey: crypto.randomUUID(), actor: "test-actor", orderId: order.id, amountCents: 1000, method: "CASH" });
     order = await reload(order.id);
     const auditBefore = await auditFor(order.id);
     const denied = await sendFee(path, cookies.staff, order, 700);
@@ -1120,7 +1120,7 @@ describe("delivery-fee permission (#455)", () => {
     order = await reload(order.id);
     expect(order.deliveryFeeCents).toBeNull();
     expect((await sendFee("pricing", cookies.staff, order, 500)).status).toBe(200);
-    await recordPayment(database, { actor: "test-actor", orderId: order.id, amountCents: 1000, method: "CASH" });
+    await recordPayment(database, { idempotencyKey: crypto.randomUUID(), actor: "test-actor", orderId: order.id, amountCents: 1000, method: "CASH" });
     order = await reload(order.id);
     // After a payment, clearing is a locked change.
     expect((await sendFee("pricing", cookies.staff, order, null)).status).toBe(403);
@@ -1175,12 +1175,12 @@ describe("item price and refund permissions (#603)", () => {
     expect((await reload()).itemSubtotalCents).toBe(discounted);
 
     // STAFF record payments but can't refund; MANAGER can.
-    expect((await send("payment", staff, { amountCents: 1000, method: "CASH" })).status).toBe(201);
+    expect((await send("payment", staff, { idempotencyKey: crypto.randomUUID(), amountCents: 1000, method: "CASH" })).status).toBe(201);
     await database.update(orders).set({ status: "DELIVERED" }).where(eq(orders.id, order.id));
     const refundDenied = await send("refund", staff, { amountCents: 500, method: "CASH", reason: "Damaged box" });
     expect(refundDenied.status).toBe(403);
     expect(await refundDenied.json()).toMatchObject({ code: "FORBIDDEN", message: "Permission required: orders.refund" });
-    expect((await send("refund", manager, { amountCents: 500, method: "CASH", reason: "Damaged box" })).status).toBe(201);
+    expect((await send("refund", manager, { idempotencyKey: crypto.randomUUID(), amountCents: 500, method: "CASH", reason: "Damaged box" })).status).toBe(201);
   });
 });
 
@@ -1392,9 +1392,9 @@ describe("order operations", () => {
     const receipt = await submitOrder(database, pickupInput("mobilepay-order"));
     const order = (await database.query.orders.findFirst({ where: eq(orders.publicReference, receipt.publicReference) }))!;
     await setPaymentMethod(database, "MOBILEPAY", false, "manager");
-    await expect(recordPayment(database, { actor: "test-actor", orderId: order.id, amountCents: 2500, method: "MOBILEPAY" })).rejects.toMatchObject({ code: "PAYMENT_METHOD_DISABLED" });
+    await expect(recordPayment(database, { idempotencyKey: crypto.randomUUID(), actor: "test-actor", orderId: order.id, amountCents: 2500, method: "MOBILEPAY" })).rejects.toMatchObject({ code: "PAYMENT_METHOD_DISABLED" });
     await setPaymentMethod(database, "MOBILEPAY", true, "manager");
-    await expect(recordPayment(database, { actor: "test-actor", orderId: order.id, amountCents: 2500, method: "MOBILEPAY" })).resolves.toMatchObject({ method: "MOBILEPAY" });
+    await expect(recordPayment(database, { idempotencyKey: crypto.randomUUID(), actor: "test-actor", orderId: order.id, amountCents: 2500, method: "MOBILEPAY" })).resolves.toMatchObject({ method: "MOBILEPAY" });
     expect((await listPaymentMethods(database)).find((method) => method.method === "MOBILEPAY")?.enabled).toBe(true);
   });
 
@@ -1447,7 +1447,7 @@ describe("order operations", () => {
     order = await transitionOrder(database, { actor: "test-actor", orderId: order.id, status: "PICKING", expectedVersion: order.version });
     order = await transitionOrder(database, { actor: "test-actor", orderId: order.id, status: "READY", expectedVersion: order.version });
     order = await transitionOrder(database, { actor: "test-actor", orderId: order.id, status: "PICKED_UP", expectedVersion: order.version });
-    await recordPayment(database, { actor: "test-actor", orderId: order.id, amountCents: 2500, method: "CASH" });
+    await recordPayment(database, { idempotencyKey: crypto.randomUUID(), actor: "test-actor", orderId: order.id, amountCents: 2500, method: "CASH" });
     const everywhere = async () => {
       const detail = (await getManagerOrder(database, order.id)).paymentSummary;
       const [row] = (await searchManagerOrders(database, parseAdminListQuery(new Request("http://localhost?page=1&pageSize=50")))).items.filter((item) => item.id === order.id);
@@ -1461,13 +1461,13 @@ describe("order operations", () => {
       };
     };
     // A partial refund on a paid, completed order is a concession: it doesn't reopen a balance.
-    await recordRefund(database, { actor: "test-actor", orderId: order.id, amountCents: 500, method: "CASH", reason: "Quality adjustment" });
+    await recordRefund(database, { idempotencyKey: crypto.randomUUID(), actor: "test-actor", orderId: order.id, amountCents: 500, method: "CASH", reason: "Quality adjustment" });
     expect(await everywhere()).toEqual({
       detail: { status: "PARTIALLY_REFUNDED", outstandingCents: 0 },
       list: { status: "PARTIALLY_REFUNDED", outstandingCents: 0, paidCents: 2500, refundedCents: 500 },
       csv: "\"PARTIALLY_REFUNDED\"",
     });
-    await recordRefund(database, { actor: "test-actor", orderId: order.id, amountCents: 2000, method: "CASH", reason: "Final refund" });
+    await recordRefund(database, { idempotencyKey: crypto.randomUUID(), actor: "test-actor", orderId: order.id, amountCents: 2000, method: "CASH", reason: "Final refund" });
     expect((await getManagerOrder(database, order.id)).order.status).toBe("REFUNDED");
     expect(await everywhere()).toEqual({
       detail: { status: "REFUNDED", outstandingCents: 0 },
@@ -1561,10 +1561,10 @@ describe("order operations", () => {
       ...pickupInput("delivery-operations", "2099-08-14"), fulfillmentMethod: "DELIVERY",
       streetAddress: "Test street 1", postalCode: "00100", city: "Helsinki",
     });
-    await expect(recordPayment(database, { actor: "test-actor", orderId: (await database.query.orders.findFirst({ where: eq(orders.publicReference, receipt.publicReference) }))!.id, amountCents: 2500, method: "CARD" })).rejects.toMatchObject({ code: "DELIVERY_FEE_PENDING" });
+    await expect(recordPayment(database, { idempotencyKey: crypto.randomUUID(), actor: "test-actor", orderId: (await database.query.orders.findFirst({ where: eq(orders.publicReference, receipt.publicReference) }))!.id, amountCents: 2500, method: "CARD" })).rejects.toMatchObject({ code: "DELIVERY_FEE_PENDING" });
     const order = (await database.query.orders.findFirst({ where: eq(orders.publicReference, receipt.publicReference) }))!;
     const updated = await setDeliveryFee(database, { actor: "test-actor", orderId: order.id, expectedVersion: order.version, deliveryFeeCents: 500 });
-    await recordPayment(database, { actor: "test-actor", orderId: order.id, amountCents: 3000, method: "CARD", reference: "terminal-1" });
+    await recordPayment(database, { idempotencyKey: crypto.randomUUID(), actor: "test-actor", orderId: order.id, amountCents: 3000, method: "CARD", reference: "terminal-1" });
     await addOrderNote(database, { actor: "test-actor", orderId: order.id, body: "Customer called about delivery." });
     const detail = await getManagerOrder(database, order.id);
     expect(updated.finalTotalCents).toBe(3000);
@@ -1612,7 +1612,7 @@ describe("order operations", () => {
     // Create another order and record payment
     const receipt2 = await submitOrder(database, pickupInput("delete-blocked"));
     const order2 = (await database.query.orders.findFirst({ where: eq(orders.publicReference, receipt2.publicReference) }))!;
-    await recordPayment(database, { actor: "test-actor", orderId: order2.id, amountCents: 2500, method: "CASH" });
+    await recordPayment(database, { idempotencyKey: crypto.randomUUID(), actor: "test-actor", orderId: order2.id, amountCents: 2500, method: "CASH" });
 
     // Deleting order with payments -> throws PAYMENT_EXISTS error
     await expect(deleteManagerOrder(database, order2.id, "test-actor")).rejects.toMatchObject({ code: "PAYMENT_EXISTS" });
@@ -1994,11 +1994,11 @@ describe("payment visibility in order views (#455)", () => {
     let due = (await database.query.orders.findFirst({ where: eq(orders.publicReference, receipt.publicReference) }))!;
     due = await setDeliveryFee(database, { actor: "test-actor", orderId: due.id, expectedVersion: due.version, deliveryFeeCents: 500 });
     for (const status of ["CONFIRMED", "PICKING", "READY"] as const) due = await transitionOrder(database, { actor: "test-actor", orderId: due.id, status, expectedVersion: due.version });
-    await recordPayment(database, { actor: "test-actor", orderId: due.id, amountCents: 1000, method: "CASH" });
+    await recordPayment(database, { idempotencyKey: crypto.randomUUID(), actor: "test-actor", orderId: due.id, amountCents: 1000, method: "CASH" });
     await addOrderNote(database, { actor: "test-actor", orderId: due.id, body: "Call before delivery" });
     const paidReceipt = await submitOrder(database, pickupInput("pay-visibility-paid", "2099-08-13"));
     const paid = (await database.query.orders.findFirst({ where: eq(orders.publicReference, paidReceipt.publicReference) }))!;
-    await recordPayment(database, { actor: "test-actor", orderId: paid.id, amountCents: paid.finalTotalCents!, method: "CASH" });
+    await recordPayment(database, { idempotencyKey: crypto.randomUUID(), actor: "test-actor", orderId: paid.id, amountCents: paid.finalTotalCents!, method: "CASH" });
     return { due, paid };
   }
 
