@@ -86,6 +86,11 @@ export function todayInTimezone(timezone: string, now = new Date()) {
   return dateKeyInTimezone(timezone, now);
 }
 
+/** The time (HH:MM) a clock in the timezone shows. */
+export function localTimeInTimezone(timezone: string, now = new Date()) {
+  return new Intl.DateTimeFormat("en-GB", { timeZone: timezone, hour: "2-digit", minute: "2-digit", hour12: false }).format(now);
+}
+
 /** Milliseconds the zone's wall clock is ahead of UTC at `instant`. */
 function zoneOffsetMs(instant: number, timezone: string) {
   const parts = new Intl.DateTimeFormat("en-US", {

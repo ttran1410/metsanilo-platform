@@ -10,7 +10,7 @@ import { FALLBACK_ORDER_SOURCES, getAdminOrderSources } from "../shared/referenc
 import { formatAdminQueryError } from "../shared/admin-query-result";
 import { getAdminQuery } from "../shared/query-cache";
 import { bilingualName } from "../seasons/season-model";
-import { instantInTimezone, todayInTimezone } from "@/lib/format";
+import { instantInTimezone, localTimeInTimezone, todayInTimezone } from "@/lib/format";
 import { permissionLabel } from "@/lib/permissions";
 
 import { OrderDayNotice } from "./order-day-notice";
@@ -54,7 +54,11 @@ export function ManualOrdersWorkspace({ products: initialProducts, loadInitialFr
   const [quantity, setQuantity] = useState(1);
   const [fulfillmentMethod, setFulfillmentMethod] = useState<"PICKUP" | "DELIVERY">("PICKUP");
   const [fulfillmentDateInput, setFulfillmentDateInput] = useState("");
-  const [handoverTime, setHandoverTime] = useState("");
+  /** Set when the date is chosen, not on every render: a retry a minute later must send the same time (#766). */
+  const [defaultHandoverTime, setDefaultHandoverTime] = useState("");
+  /** `null` until staff change the time. */
+  const [handoverTimeInput, setHandoverTimeInput] = useState<string | null>(null);
+  const handoverTime = handoverTimeInput ?? defaultHandoverTime;
   const [overrideClosedDay, setOverrideClosedDay] = useState(false);
   const [deliveryFeeStr, setDeliveryFeeStr] = useState("");
 
@@ -453,6 +457,7 @@ export function ManualOrdersWorkspace({ products: initialProducts, loadInitialFr
                 value={fulfillmentDateInput}
                 onChange={(e) => {
                   setFulfillmentDateInput(e.target.value);
+                  setDefaultHandoverTime(e.target.value === todayInTimezone(timezone) ? localTimeInTimezone(timezone) : "12:00");
                   setDateError("");
                   setHandoverError("");
                 }}
@@ -467,11 +472,11 @@ export function ManualOrdersWorkspace({ products: initialProducts, loadInitialFr
                 <span className="block text-xs font-bold uppercase tracking-wider text-muted mb-1.5">
                   Time <span className="text-berry">*</span>
                 </span>
-                <input name="handoverTime" type="time" aria-label={`${handoverLabel} time`} aria-required aria-invalid={Boolean(handoverError)} aria-describedby={handoverError ? "handover-error handover-help" : "handover-help"} value={handoverTime} onChange={(e) => { setHandoverTime(e.target.value); setHandoverError(""); }} className="w-full" />
+                <input name="handoverTime" type="time" aria-label={`${handoverLabel} time`} aria-required aria-invalid={Boolean(handoverError)} aria-describedby={handoverError ? "handover-error handover-help" : "handover-help"} value={handoverTime} onChange={(e) => { setHandoverTimeInput(e.target.value); setHandoverError(""); }} className="w-full" />
                 {handoverError && <small id="handover-error" className="field-error-message">{handoverError}</small>}
               </label>
             )}
-            {historical && <p id="handover-help" className="md:col-span-2 text-xs text-muted">When the customer received the order, in the shop&apos;s local time. The refund window is counted from it, and a payment entered here gets the same time.</p>}
+            {historical && <p id="handover-help" className="md:col-span-2 text-xs text-muted">When the customer received the order, in the shop&apos;s local time. If you don&apos;t know the time, keep the one filled in. The refund window is counted from it, and a payment entered here gets the same time.</p>}
 
             {!historical && canOverrideClosedDay && (
               <div className="md:col-span-2">

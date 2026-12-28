@@ -5,7 +5,7 @@ import { and, eq, gte, isNull, sql } from "drizzle-orm";
 import type { Database } from "@/db/client";
 import { auditEntries, availability, orderCustomerIdentityReviews, fulfillmentLocations, notifications, orders, packages, products, shops } from "@/db/schema";
 import { env } from "@/lib/env";
-import { todayInTimezone } from "@/lib/format";
+import { localTimeInTimezone, todayInTimezone } from "@/lib/format";
 import { DomainError } from "./errors";
 import { EXTERNAL_IDEMPOTENCY_KEY_MIN_LENGTH, IDEMPOTENCY_KEY_MAX_LENGTH, normalizeEmail, normalizeMobile, PUBLIC_IDEMPOTENCY_KEY_MIN_LENGTH } from "./order-input";
 import { requireSaleAssignment, requireUnpausedAssignment, resolveSeasonForAvailability } from "./availability-resolver";
@@ -13,10 +13,6 @@ import type { AdminActionActor } from "./admin-action-context";
 
 export const nowIso = () => new Date().toISOString();
 export const publicReference = () => `R-${randomBytes(5).toString("hex").toUpperCase()}`;
-
-export function localTimeInTimezone(timezone: string, now = new Date()) {
-  return new Intl.DateTimeFormat("en-GB", { timeZone: timezone, hour: "2-digit", minute: "2-digit", hour12: false }).format(now);
-}
 
 export type OrderReceipt = {
   publicReference: string;

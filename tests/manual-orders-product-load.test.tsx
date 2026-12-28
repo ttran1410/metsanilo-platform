@@ -292,6 +292,20 @@ describe("handover of a historical record (#765, #813)", () => {
     }
   });
 
+  it("fills in noon for a past day and the current time for today, until staff change it", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-08-10T21:05:00Z") }); // 00:05 on 11 August in Helsinki
+    await render({ key: "default-time", products: catalog, loadInitialFromApi: false });
+    await click("Historical Record");
+    expect(field("handoverTime").value).toBe("");
+    await type("fulfillmentDate", "2026-08-10");
+    expect(field("handoverTime").value).toBe("12:00");
+    await type("fulfillmentDate", "2026-08-11");
+    expect(field("handoverTime").value).toBe("00:05");
+    await type("handoverTime", "00:01");
+    await type("fulfillmentDate", "2026-08-10");
+    expect(field("handoverTime").value).toBe("00:01");
+  });
+
   it("asks for a missing handover time and refuses a future one on the field, and sends nothing", async () => {
     vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-08-10T21:30:00Z") }); // 00:30 on 11 August in Helsinki
     await open();
@@ -329,6 +343,23 @@ describe("handover of a historical record (#765, #813)", () => {
 });
 
 describe("retry of a historical record (#766)", () => {
+  afterEach(() => vi.useRealTimers());
+
+  it("sends the same default time again when the clock has moved on", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-08-10T10:00:00Z") });
+    vi.mocked(fetch).mockClear();
+    await render({ key: "default-time-retry", products: catalog, loadInitialFromApi: false });
+    await click("Historical Record");
+    for (const [name, value] of [["fulfillmentDate", "2026-08-10"], ["customerName", "Aino"], ["mobile", "+358401234567"], ["reason", "Paper record"]]) await type(name, value);
+    vi.mocked(fetch).mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    await save();
+    vi.setSystemTime(new Date("2026-08-10T10:07:00Z"));
+    await save();
+    const [first, second] = sent().map((request) => request.body);
+    expect(first.completedAt).toBe("2026-08-10T10:00:00.000Z");
+    expect(second).toEqual(first);
+  });
+
   it("says the outcome is unknown after a lost answer, and sends the same key and content again", async () => {
     await open();
     vi.mocked(fetch).mockRejectedValueOnce(new TypeError("Failed to fetch"));
