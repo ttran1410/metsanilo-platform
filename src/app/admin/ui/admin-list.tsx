@@ -36,6 +36,13 @@ export type AdminListFilter<Name extends string = string> = {
 };
 const isUsed = ({ value, initial = "" }: AdminListFilter) => value !== initial;
 
+const rowButtons = () => [...document.querySelectorAll<HTMLElement>(".ui-list-rows [data-row]")];
+/** The row, else the one now in its place, else the title that says why there are none. */
+function focusRow(id: string, place = 0) {
+  const rows = rowButtons();
+  (rows.find((row) => row.dataset.row === id) ?? rows[Math.min(place, rows.length - 1)] ?? document.querySelector<HTMLElement>(".ui-list-rows h2"))?.focus();
+}
+
 type AdminListProps<Row, View extends string, Filter extends string> = {
   /** What the rows are, in lower case: "review" and "reviews". */
   one: string;
@@ -86,6 +93,9 @@ export function AdminList<Row, View extends string, Filter extends string>(props
 
   // The last row of the last page was removed, or an old link names a page that is gone.
   const gone = rows?.length === 0 && total > 0 && page > pages;
+  // The browser drops the focus when its row leaves the list. React sends no blur for a removed row, so its place is still known.
+  const focusedPlace = useRef(-1);
+  useEffect(() => { if (rows && !gone && focusedPlace.current >= 0 && document.activeElement === document.body) focusRow("", focusedPlace.current); }, [rows, gone]);
   const changeRef = useRef(onChange);
   useEffect(() => { changeRef.current = onChange; }, [onChange]);
   useEffect(() => { if (gone) changeRef.current({ page: pages }); }, [gone, pages]);
@@ -106,7 +116,7 @@ export function AdminList<Row, View extends string, Filter extends string>(props
             </>}
         </div>
         {notice && <div className="ui-list-notice">{notice}</div>}
-        <div className="ui-list-rows" aria-busy={(!rows && !failure) || undefined}>
+        <div className="ui-list-rows" aria-busy={(!rows && !failure) || undefined} onFocus={(event) => { focusedPlace.current = rowButtons().findIndex((row) => row === event.target); }} onBlur={() => { focusedPlace.current = -1; }}>
           {failure ? <ListFailure many={many} failure={failure} onRetry={onRetry} />
             : rows?.length === 0 && !gone ? search.value || used.length > 0
               ? <AdminListState icon={<SearchX aria-hidden="true" />} title={search.value ? `No ${one} matches “${search.value}”` : `No ${one} matches`} text={elsewhere?.text ?? `You are looking at ${[views.find(({ id }) => id === view)?.label, ...used.map(({ label, value, all, options }) => options?.find((option) => option.value === value)?.label ?? (value ? `${label.toLowerCase()} ${value}` : all?.toLowerCase()))].filter(Boolean).join(", ") || `all ${many}`} only.`}>{elsewhere?.action}<AdminButton kind={elsewhere ? "second" : "main"} onClick={clear}>Clear filters</AdminButton></AdminListState>
@@ -225,7 +235,7 @@ export function AdminListPreview({ id, title, badge, onClose, actions, children 
   useEffect(() => () => {
     // Closed by its button, Escape or Back: the focus must not fall back to the top of the page.
     const row = latestId.current;
-    setTimeout(() => { if (document.activeElement === document.body) document.querySelector<HTMLElement>(`[data-row="${CSS.escape(row)}"]`)?.focus(); }, 0);
+    setTimeout(() => { if (document.activeElement === document.body) focusRow(row); }, 0);
   }, []);
   const closeRef = useRef(onClose);
   useEffect(() => { closeRef.current = onClose; }, [onClose]);
@@ -254,7 +264,7 @@ export function AdminListPreview({ id, title, badge, onClose, actions, children 
 
 /** A whole area with nothing to show: why, and the next step. */
 export function AdminListState({ icon, tone, title, text, children }: { icon: ReactNode; tone?: "blocked"; title: string; text: string; children?: ReactNode }) {
-  return <div className="ui-list-state" data-tone={tone} role={tone === "blocked" ? "alert" : undefined}><span>{icon}</span><h2>{title}</h2><p>{text}</p>{children && <div>{children}</div>}</div>;
+  return <div className="ui-list-state" data-tone={tone} role={tone === "blocked" ? "alert" : undefined}><span>{icon}</span><h2 tabIndex={-1}>{title}</h2><p>{text}</p>{children && <div>{children}</div>}</div>;
 }
 
 function ListFailure({ many, failure, onRetry }: { many: string; failure: AdminQueryFailure; onRetry: () => void }) {
