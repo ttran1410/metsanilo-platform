@@ -10,7 +10,7 @@ import {
 import type { Role } from "@/domain/access";
 import { SignOutButton } from "./sign-out-button";
 import { adminNavigationHref, type AdminNavigationItem, type AdminShortcut } from "./shared/admin-links";
-import { visitFromMenu } from "./shared/menu-visit";
+import { subscribeToVisits, visitFromMenu } from "./shared/menu-visit";
 import { AdminIconButton } from "./ui/admin-controls";
 import "./ui/admin-menu.css";
 
@@ -79,7 +79,7 @@ function isInside(item: AdminNavigationItem, pathname: string) {
 }
 
 /** Says where the click leads, unless it opens another tab. */
-function onVisit(href: string, then?: () => void) {
+export function onVisit(href: string, then?: () => void) {
   return (event: MouseEvent) => {
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     visitFromMenu(href);
@@ -91,7 +91,7 @@ function Count({ waiting }: { waiting: Waiting | null }) {
   return waiting && <span className="ui-menu-count"><span aria-hidden="true">{formatAlertCount(waiting.count)}</span><span className="sr-only">, {waiting.count} {waiting.words}</span></span>;
 }
 
-function Shortcuts({ id, shortcuts, activeId, counts, onOpen }: { id?: string; shortcuts: AdminShortcut[]; activeId?: string; counts: MenuCounts; onOpen: () => void }) {
+function Shortcuts({ id, shortcuts, activeId, counts, onOpen }: { id?: string; shortcuts: AdminShortcut[]; activeId?: string; counts: MenuCounts; onOpen?: () => void }) {
   return <ul id={id} className="ui-menu-shortcuts">{shortcuts.map((shortcut) => (
     <li key={shortcut.id}><Link href={shortcut.href} aria-current={shortcut.id === activeId ? "page" : undefined} onClick={onVisit(shortcut.href, onOpen)}><span>{shortcut.label}</span><Count waiting={waitingFor(shortcut.id, counts)} /></Link></li>
   ))}</ul>;
@@ -124,7 +124,7 @@ function PeekPanel({ rowRef, title, onClose, children, ...hover }: { rowRef: Ref
   return <div ref={panelRef} className="ui-menu-panel ui-menu-peek" popover="manual" {...hover}>{title && <strong>{title}</strong>}{children}</div>;
 }
 
-function MenuModule({ item, layout, keptOpen, counts, onOpen }: { item: AdminNavigationItem; layout: Layout; keptOpen: boolean; counts: MenuCounts; onOpen: () => void }) {
+function MenuModule({ item, layout, keptOpen, counts }: { item: AdminNavigationItem; layout: Layout; keptOpen: boolean; counts: MenuCounts }) {
   const pathname = usePathname();
   const params = useSearchParams();
   const shortcutsId = useId();
@@ -173,14 +173,14 @@ function MenuModule({ item, layout, keptOpen, counts, onOpen }: { item: AdminNav
       onBlur={(event) => { if (collapsed && !event.currentTarget.contains(event.relatedTarget)) stopPeeking(); }}
     >
       <div ref={rowRef} className="ui-menu-row" data-inside={inside || undefined} data-current={(inside && !activeId) || undefined} {...(collapsed && hover)}>
-        <Link ref={linkRef} href={href} aria-current={inside && !activeId ? "page" : undefined} onClick={onVisit(href, onOpen)} onFocus={(event) => { if (collapsed && event.target.matches(":focus-visible")) setPeeking(true); }}>
+        <Link ref={linkRef} href={href} aria-current={inside && !activeId ? "page" : undefined} onClick={onVisit(href)} onFocus={(event) => { if (collapsed && event.target.matches(":focus-visible")) setPeeking(true); }}>
           <Icon aria-hidden="true" /><span className="ui-menu-label">{item.label}</span><Count waiting={waiting} />
         </Link>
         {!collapsed && shortcuts.length > 0 && <button type="button" className="ui-menu-arrow" aria-label={`Shortcuts in ${item.label}`} aria-expanded={expanded} aria-controls={expanded ? shortcutsId : undefined} onClick={toggle} {...hover}>
           {expanded ? <ChevronUp aria-hidden="true" /> : <ChevronDown aria-hidden="true" />}
         </button>}
       </div>
-      {expanded && <Shortcuts id={shortcutsId} shortcuts={shortcuts} activeId={activeId} counts={counts} onOpen={onOpen} />}
+      {expanded && <Shortcuts id={shortcutsId} shortcuts={shortcuts} activeId={activeId} counts={counts} />}
       {peeking && canPeek && <PeekPanel
         rowRef={rowRef}
         title={collapsed ? item.label : undefined}
@@ -190,7 +190,7 @@ function MenuModule({ item, layout, keptOpen, counts, onOpen }: { item: AdminNav
           stopPeeking();
         }}
         {...hover}
-      >{shortcuts.length > 0 && <Shortcuts shortcuts={shortcuts} activeId={activeId} counts={counts} onOpen={() => { stopPeeking(); onOpen(); }} />}</PeekPanel>}
+      >{shortcuts.length > 0 && <Shortcuts shortcuts={shortcuts} activeId={activeId} counts={counts} onOpen={stopPeeking} />}</PeekPanel>}
     </li>
   );
 }
@@ -204,13 +204,14 @@ export function AdminMenu({ items, counts, role, displayName, onOpenShortcutHelp
   const menuTabRef = useRef<HTMLButtonElement>(null);
   const modules = items.filter((item) => item.enabled && item.group);
   const collapsed = layout === "collapsed";
-  const closePhoneMenu = () => setPhoneMenuOpen(false);
 
+  // A link can lead to the page you are on, and then nothing else closes the menu.
+  useEffect(() => subscribeToVisits(() => setPhoneMenuOpen(false)), []);
   useEffect(() => {
     if (!phoneMenuOpen) return;
     const closeOnEscape = (event: KeyboardEvent) => {
-      // Escape closes the account menu first.
-      if (event.key !== "Escape" || document.querySelector(".ui-account-panel:popover-open")) return;
+      // Escape closes search, notifications or the account menu first.
+      if (event.key !== "Escape" || document.querySelector("[aria-modal=true], .ui-account-panel:popover-open")) return;
       setPhoneMenuOpen(false);
       menuTabRef.current?.focus();
     };
@@ -231,7 +232,7 @@ export function AdminMenu({ items, counts, role, displayName, onOpenShortcutHelp
   return <>
     <nav className="ui-tabs" aria-label="Main">
       {tabs.map(({ id, label, Icon, href, current, waiting }) => (
-        <Link key={id} href={href} aria-current={current && !phoneMenuOpen ? "page" : undefined} onClick={onVisit(href, closePhoneMenu)}><Icon aria-hidden="true" /><span>{label}</span><Count waiting={waiting} /></Link>
+        <Link key={id} href={href} aria-current={current && !phoneMenuOpen ? "page" : undefined} onClick={onVisit(href)}><Icon aria-hidden="true" /><span>{label}</span><Count waiting={waiting} /></Link>
       ))}
       <button ref={menuTabRef} type="button" aria-expanded={phoneMenuOpen} aria-controls="admin-navigation" data-current={(phoneMenuOpen || !tabs.some(({ current }) => current)) || undefined} onClick={() => setPhoneMenuOpen((open) => !open)}><Menu aria-hidden="true" /><span>Menu</span></button>
     </nav>
@@ -244,7 +245,7 @@ export function AdminMenu({ items, counts, role, displayName, onOpenShortcutHelp
         {Array.from(new Set(modules.map((item) => item.group))).map((group) => (
           <section key={group} aria-label={group}>
             <h2 aria-hidden="true">{group}</h2>
-            <ul>{modules.filter((item) => item.group === group).map((item) => <MenuModule key={item.id} item={item} layout={layout} keptOpen={opened.includes(item.id)} counts={counts} onOpen={closePhoneMenu} />)}</ul>
+            <ul>{modules.filter((item) => item.group === group).map((item) => <MenuModule key={item.id} item={item} layout={layout} keptOpen={opened.includes(item.id)} counts={counts} />)}</ul>
           </section>
         ))}
       </nav>
@@ -257,6 +258,7 @@ export function AdminMenu({ items, counts, role, displayName, onOpenShortcutHelp
 function AccountMenu({ displayName, role, onOpenShortcutHelp }: { displayName: string; role: Role; onOpenShortcutHelp: () => void }) {
   const id = useId();
   const panelRef = useRef<HTMLDivElement>(null);
+  const closePanel = () => panelRef.current?.hidePopover();
   const initials = displayName.trim().split(/\s+/).slice(0, 2).map((name) => name[0]).join("").toUpperCase();
   return <div className="ui-account">
     <button type="button" className="ui-account-button" popoverTarget={id} aria-label={`Account of ${displayName}`}>
@@ -265,11 +267,11 @@ function AccountMenu({ displayName, role, onOpenShortcutHelp }: { displayName: s
       <Ellipsis aria-hidden="true" />
     </button>
     <div ref={panelRef} id={id} popover="auto" className="ui-menu-panel ui-account-panel">
-      <Link href="/admin/profile"><User aria-hidden="true" />My profile</Link>
-      <Link href="/admin/change-password"><KeyRound aria-hidden="true" />Change password</Link>
+      <Link href="/admin/profile" onClick={(event) => onVisit("/admin/profile", closePanel)(event)}><User aria-hidden="true" />My profile</Link>
+      <Link href="/admin/change-password" onClick={(event) => onVisit("/admin/change-password", closePanel)(event)}><KeyRound aria-hidden="true" />Change password</Link>
       <hr />
       <Link href="/fi"><Store aria-hidden="true" />View storefront</Link>
-      <button type="button" onClick={() => { panelRef.current?.hidePopover(); onOpenShortcutHelp(); }}><Keyboard aria-hidden="true" />Keyboard shortcuts</button>
+      <button type="button" onClick={() => { closePanel(); onOpenShortcutHelp(); }}><Keyboard aria-hidden="true" />Keyboard shortcuts</button>
       <a href="mailto:tranthanhtuan1410@gmail.com"><LifeBuoy aria-hidden="true" />Contact support</a>
       <hr />
       <SignOutButton />
