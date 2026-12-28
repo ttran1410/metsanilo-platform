@@ -92,7 +92,11 @@ export function AdminNavigation({ role, displayName, email, items }: { role: Rol
   const canReadOrders = items.some((item) => item.id === "orders" && item.enabled);
 
   const refreshBadges = useCallback(async () => {
-    if (!canReadOrders && !canReadNotifications) return;
+    if (!canReadOrders && !canReadNotifications) {
+      // Nothing to count, but this person must also hear that the server cannot be reached.
+      void checkAdminConnection();
+      return;
+    }
     if (summaryRequestRef.current) {
       // The previous request still has no answer, so the connection may be lost without an error.
       summaryRequestRef.current.abort();
