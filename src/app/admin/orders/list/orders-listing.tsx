@@ -837,7 +837,7 @@ export function OrdersListing({
                     <option value="READY_STAGE">READY &amp; OUT_FOR_DELIVERY</option>
                     <option value="PICKED_UP">PICKED_UP</option>
                     <option value="DELIVERED">DELIVERED</option>
-                    <option value="FULFILLED">FULFILLED (Picked up &amp; Delivered)</option>
+                    <option value="FULFILLED">FULFILLED (Picked up, delivered &amp; refunded)</option>
                     <option value="CANCELLED">CANCELLED</option>
                     <option value="NO_SHOW">NO_SHOW</option>
                     <option value="REJECTED">REJECTED</option>

@@ -28,12 +28,12 @@ Reports give period figures for sales, capacity, payments, and customers from ex
 | `payments` | `reports.payments.read` | Recorded payments, refunds, net cash, counts, event list |
 | `customers` | `reports.customers.read` | Fulfilled linked customers, repeat customers and rate, unlinked order count |
 
-Rules (`src/domain/reports.ts`, `formulaVersion: reporting-v1`):
+Rules (`src/domain/reports.ts`, `formulaVersion: reporting-v2`):
 - Orders are selected by `orders.fulfillmentDate` in `[from, to]`, optional product, method, source, and outcome filters. Grouping by `day`, `week` (ISO Monday), or `month` uses the fulfillment date.
 - A season (`sharedSeasonId`, #488) replaces the dates. The report then covers exactly the orders that [count towards the season](#season-figures-srcdomainseason-reportingts-488), whatever their date, with no prior-period comparison. Capacity covers the days planned in the season's harvest seasons, inside each one's dates. `meta.season` names it, `meta.from`/`to` are its dates, and the CSV file name says `season`. A season the shop does not have is `NOT_FOUND`. The other filters still apply.
 - `GET /api/admin/reports/filters` returns the products and seasons to choose from, archived seasons included, to any report permission. The seven-day, 30-day and custom dates leave the season choice.
 - The page URL holds the report, the season or the dates, and the other filters (`src/app/admin/reports/url-state.ts`, #759), so a reload, a bookmark and the CSV export use the same selection. A season removes the dates from the URL and a date preset removes the season; if a link has both, the season wins. Back and Forward step through the choices. A link to a season the shop does not have shows "Season not available" and no figures. Without parameters the page shows the last seven days. A date counts once it is typed in full; until then, or when it is cleared, the last period stays.
-- "Fulfilled" = status `PICKED_UP` or `DELIVERED`. Sales per order = `finalTotalCents`, or `itemSubtotalCents` while the fee is pending.
+- "Fulfilled" = handed over: status `PICKED_UP`, `DELIVERED` or `REFUNDED`. Sales per order = `finalTotalCents`, or `itemSubtotalCents` while the fee is pending, less its refunds; 0 for `REFUNDED` ([ADR-0022](../decisions/0022-refunded-orders-in-totals.md)). The delivery fee counts only up to the sales left after refunds.
 - Payments and refunds are those recorded against the selected orders: the fulfillment dates or season, and every other filter, outcome included (#774). They use the order's current status, so `outcome=PICKED_UP` leaves out an order that was refunded in full.
 - Unlinked orders (no customer) share one bucket and are excluded from repeat-customer metrics.
 - Each response carries only its own section and comparison; prior period = the same number of days immediately before.
@@ -46,8 +46,6 @@ Rules (`src/domain/reports.ts`, `formulaVersion: reporting-v1`):
 
 > Open question ([Q1](../roadmap/open-questions.md)): the original reporting decision recognizes sales and litres when an order *first* reaches `PICKED_UP`/`DELIVERED` and refunds by `recordedAt`. Code groups everything by `orders.fulfillmentDate` and selects payments by their order's fulfillment date.
 
-> Open question: a fully refunded order becomes `REFUNDED` and so drops out of "fulfilled" sales and litres in code, while the older glossary says a refund does not reverse the handover fact.
-
 ## Season figures (`src/domain/season-reporting.ts`, #488)
 
 Reports, the Orders season filter, the Seasons and Products screens, and reviews share one rule: an order counts towards the season of its reviewed link (`reportingAssignmentId`), else of the harvest season it was sold from (`seasonId`), else none ("Unassigned"). The customer timeline follows the same rule.
@@ -57,7 +55,7 @@ Reports, the Orders season filter, the Seasons and Products screens, and reviews
 | Planned, last planned day | `capacityMl` of the harvest season's own availability days inside its dates, past ones included; the last of them with litres |
 | Reserved | `reservedMl` of the harvest season's own availability days inside its dates |
 | Ordered | Litres of every order except cancelled, customer-cancelled, declined, rejected, and no-show |
-| Fulfilled | Litres of `PICKED_UP` and `DELIVERED` orders; a `REFUNDED` order is ordered, not fulfilled |
+| Fulfilled | Litres of orders handed over: `PICKED_UP`, `DELIVERED` and `REFUNDED` ([ADR-0022](../decisions/0022-refunded-orders-in-totals.md)) |
 | Progress | Fulfilled ÷ `targetVolumeMl`, rounded down; it may pass 100% |
 
 - Linked historical orders and archived orders count. Volumes are summed in millilitres.
@@ -76,7 +74,7 @@ Page and API both need `dashboard.read`. Fulfilled litres and order counts need 
 | Unpaid-balance attention items | `orders.payment.read` or `.write` | Omitted otherwise |
 | Customer name/phone/email/Facebook on waiting orders and attention items | `orders.read` | Nulled otherwise; references and ages stay |
 
-- Due at handover: for each order today that is not cancelled, rejected, or declined, `max(0, total − payments)` where total is final total or item subtotal while the fee is pending. One order's overpayment never offsets another; refunds are not netted from collected payments.
+- Due at handover: for each order today that is not cancelled, rejected, or declined, `max(0, total − payments)` where total is final total or item subtotal while the fee is pending. One order's overpayment never offsets another. A refund does not reopen a balance, and a `REFUNDED` order has nothing due. Booked is the totals less refunds and Collected is payments less refunds, of today's orders ([ADR-0022](../decisions/0022-refunded-orders-in-totals.md)).
 - Attention and the navigation shortcut count non-archived orders across all fulfillment dates, matching the unfiltered Needs attention queue; counts aggregate in SQL and match `getOrderTriageReasons`.
 - Capacity and three-day forecast sum the capacity report's rows for today + 2 days, so an old row next to a harvest is not counted twice.
 - Archived orders are excluded from the open workflow (attention, waiting new orders, unconfirmed deliveries, New–Ready stages) but included in today's fulfilled sales, litres, volume split, payments, and the Done drill-down.

@@ -8,7 +8,7 @@ code:
   - src/domain/customers.ts
   - src/lib/permissions.ts
   - src/db/schema.ts
-last_verified: 2026-12-27
+last_verified: 2026-12-28
 ---
 
 # Open questions
@@ -45,10 +45,6 @@ These questions are unanswered and block or shape future work. Each one lists wh
 
 **Q4. Should Staff get `orders.refund` by default?**
 - Code today: Staff defaults do not include `orders.refund`. Admin and Manager have it, and Admin or Manager can grant it to individual Staff users.
-- Owner: shop owner.
-
-**Q16. Should a fully refunded order still count as a fulfilled sale?**
-- Code today: a full refund moves the order to `REFUNDED`, so it drops out of fulfilled sales and litres in reports. The old glossary said a refund does not undo the handover. Related to Q1.
 - Owner: shop owner.
 
 **Q17. Should external and historical orders accept custom order channels?**

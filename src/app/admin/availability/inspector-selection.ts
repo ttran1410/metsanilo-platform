@@ -62,7 +62,8 @@ export function filterInspectorOrdersForProduct(
     pickupCount: pickupOrders.length,
     deliveryVolumeMl: deliveryOrders.reduce((total, order) => total + order.volumeMl, 0),
     deliveryCount: deliveryOrders.length,
-    totalRevenueCents: dateOrders.totalRevenueCents === null ? null : counted.reduce((total, order) => total + (order.priceCents ?? 0), 0),
+    totalRevenueCents: dateOrders.totalRevenueCents === null ? null : dateOrders.productRevenueCents[productId] ?? 0,
+    productRevenueCents: dateOrders.productRevenueCents,
     orders,
   };
 }

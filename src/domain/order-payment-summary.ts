@@ -54,3 +54,14 @@ export const orderPaymentStatusSql = sql<OrderPaymentStatus>`case
   when ${paymentSum("REFUND")} > 0 then 'PARTIALLY_REFUNDED'
   else 'PAID'
 end`;
+
+export const orderRefundedCentsSql = sql<number>`(${paymentSum("REFUND")})`;
+
+/**
+ * What an order adds to sales, customer spend and revenue: its total (the subtotal while the fee is pending) less refunds.
+ * A `REFUNDED` order adds nothing, also when it was never paid in full or has no refund record (ADR-0022).
+ */
+export const orderRevenueCentsSql = sql<number>`case
+  when ${orders.status} = 'REFUNDED' then 0
+  else max(0, coalesce(${orders.finalTotalCents}, ${orders.itemSubtotalCents}) - ${paymentSum("REFUND")})
+end`;

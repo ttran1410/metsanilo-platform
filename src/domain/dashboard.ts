@@ -6,6 +6,8 @@ import { env } from "@/lib/env";
 import { loadDailyStock } from "./daily-stock";
 import { todayInTimezone } from "@/lib/format";
 import { getOrderTriageReasons, helsinkiDate, TRIAGE_CLOSED_STATUSES, TRIAGE_EXCEPTION_STATUSES, TRIAGE_NEW_MINUTES, TRIAGE_PAYMENT_STATUSES } from "./order-triage";
+import { orderRefundedCentsSql, orderRevenueCentsSql } from "./order-payment-summary";
+import { FULFILLED_STATUSES } from "./order-transitions";
 import { countUnreadNotifications } from "./notifications";
 
 /**
@@ -39,17 +41,18 @@ export async function getDashboard(database: Database, options: { actorId: strin
     options.canReadPayments ? and(inArray(orders.status, TRIAGE_PAYMENT_STATUSES), sql`${orders.finalTotalCents} > ${paymentSum}`) : undefined,
   ));
   const [dailyRows, triageRows] = await Promise.all([
-    database.select({ order: orders, paidCents: paymentSum, pendingIdentityReview: pendingOrderIdentityReview.mapWith(Boolean) }).from(orders)
+    database.select({ order: orders, paidCents: paymentSum, refundedCents: orderRefundedCentsSql, revenueCents: orderRevenueCentsSql, pendingIdentityReview: pendingOrderIdentityReview.mapWith(Boolean) }).from(orders)
       .where(and(eq(orders.shopId, shopId), eq(orders.fulfillmentDate, date))),
-    database.select({ order: orders, paidCents: paymentSum, pendingIdentityReview: pendingOrderIdentityReview.mapWith(Boolean) }).from(orders)
+    database.select({ order: orders, paidCents: paymentSum, refundedCents: orderRefundedCentsSql, revenueCents: orderRevenueCentsSql, pendingIdentityReview: pendingOrderIdentityReview.mapWith(Boolean) }).from(orders)
       .where(and(eq(orders.shopId, shopId), triagePredicate)),
   ]);
-  const enrich = ({ order, paidCents, pendingIdentityReview }: (typeof dailyRows)[number]) => {
+  const enrich = ({ order, paidCents, refundedCents, revenueCents, pendingIdentityReview }: (typeof dailyRows)[number]) => {
     const finalCents = order.finalTotalCents ?? order.itemSubtotalCents ?? 0;
-    const outstandingCents = Math.max(0, finalCents - paidCents);
+    // A refunded order is settled, also when it was never paid in full.
+    const outstandingCents = order.status === "REFUNDED" ? 0 : Math.max(0, finalCents - paidCents);
     // Without payment access, triage leaves out the unpaid-balance reason.
     const paymentStatus = !options.canReadPayments ? null : order.finalTotalCents === null ? "PENDING_FEE" : outstandingCents > 0 ? "UNPAID" : "PAID";
-    return { ...order, pendingIdentityReview, paidCents, finalCents, outstandingCents, paymentStatus };
+    return { ...order, pendingIdentityReview, paidCents, refundedCents, revenueCents, finalCents, outstandingCents, paymentStatus };
   };
   const todayRows = dailyRows.map(enrich);
   const triageCandidates = triageRows.map(enrich);
@@ -62,6 +65,8 @@ export async function getDashboard(database: Database, options: { actorId: strin
   // Archive policy: archived orders leave the open workflow (as in triage and the Orders active views),
   // but their fulfilled sales, volume, and payments stay in today's totals, as in Reports.
   const workflowToday = activeToday.filter((row) => !row.archived);
+
+  const fulfilledToday = todayOrders.filter((row) => (FULFILLED_STATUSES as readonly string[]).includes(row.status));
 
   // 1. URGENT EXCEPTION TRIAGE
   const nowMs = now.getTime();
@@ -112,10 +117,9 @@ export async function getDashboard(database: Database, options: { actorId: strin
           .reduce((s, r) => s + r.volumeMl, 0) / 1000,
     },
     done: {
-      count: activeToday.filter((r) => r.status === "PICKED_UP" || r.status === "DELIVERED").length,
+      count: fulfilledToday.length,
       volumeLitres:
-        activeToday
-          .filter((r) => r.status === "PICKED_UP" || r.status === "DELIVERED")
+        fulfilledToday
           .reduce((s, r) => s + r.volumeMl, 0) / 1000,
     },
   };
@@ -144,11 +148,11 @@ export async function getDashboard(database: Database, options: { actorId: strin
   const deliveryVolumeLitres = activeToday.filter((r) => r.fulfillmentMethod === "DELIVERY").reduce((s, r) => s + r.volumeMl, 0) / 1000;
 
   // 4. FINANCIAL HEALTH & CASH FLOW (Today)
-  const grossBookedCents = activeToday.reduce((sum, r) => sum + r.finalCents, 0);
-  const collectedCents = activeToday.reduce((sum, r) => sum + r.paidCents, 0);
+  // Booked and collected leave out refunded money, so they agree with recognized sales (ADR-0022).
+  const grossBookedCents = activeToday.reduce((sum, r) => sum + r.revenueCents, 0);
+  const collectedCents = activeToday.reduce((sum, r) => sum + r.paidCents - r.refundedCents, 0);
   // Each order's balance is clamped on its own, so an overpayment on one order never settles another order's debt.
   const outstandingCents = activeToday.reduce((sum, r) => sum + r.outstandingCents, 0);
-  const fulfilledToday = todayOrders.filter((row) => row.status === "PICKED_UP" || row.status === "DELIVERED");
 
   // 5. 48-HOUR LOOKAHEAD DEMAND CARDS
   const lookahead = [date1, date2, date3].map((businessDate, idx) => {
@@ -230,7 +234,7 @@ export async function getDashboard(database: Database, options: { actorId: strin
         outstandingCents,
         collectedPercentage: grossBookedCents > 0 ? Math.round((collectedCents / grossBookedCents) * 100) : 100,
       } : {}),
-      ...(options.canReadSales ? { fulfilledSalesCents: fulfilledToday.reduce((sum, row) => sum + row.finalCents, 0) } : {}),
+      ...(options.canReadSales ? { fulfilledSalesCents: fulfilledToday.reduce((sum, row) => sum + row.revenueCents, 0) } : {}),
       fulfilledLitres: fulfilledToday.reduce((sum, row) => sum + row.volumeMl, 0) / 1000,
     },
     lookahead,

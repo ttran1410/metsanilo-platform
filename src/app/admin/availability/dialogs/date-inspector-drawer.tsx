@@ -28,6 +28,7 @@ export type DateOrdersEntry = {
   deliveryVolumeMl: number;
   deliveryCount: number;
   totalRevenueCents: number | null;
+  productRevenueCents: Record<string, number>;
   orders: OrderItem[];
 };
 

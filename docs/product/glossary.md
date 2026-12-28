@@ -9,7 +9,7 @@ code:
   - src/domain/errors.ts
   - src/app/api/response.ts
   - src/lib/permissions.ts
-last_verified: 2026-12-27
+last_verified: 2026-12-28
 ---
 
 # Glossary
@@ -75,7 +75,8 @@ One meaning per word, for business, technical and test talk. Definitions match c
 | Refund window | Shop setting `refundWindowDays` (Off, 1, 3 or 7 days): refunds need no override until the end of day N in Helsinki time after `completedAt`; later a late refund needs `orders.refund.override` ([orders](orders.md#payments-and-refunds)). |
 | Outstanding | Final total (or subtotal while fee pending) minus payments, floored at zero. Refunds do not recreate debt. |
 | Closed order | Status in `CLOSED_ORDER_STATUSES`: `PICKED_UP`, `DELIVERED`, `CANCELLED`, `CANCELLED_BY_CUSTOMER`, `REJECTED`, `NO_SHOW`, `CUSTOMER_DECLINED`, `REFUNDED`. |
-| Fulfilled | Status `PICKED_UP` or `DELIVERED` (`FULFILLED_STATUSES`). |
+| Fulfilled | Handed over: status `PICKED_UP`, `DELIVERED` or `REFUNDED` (`FULFILLED_STATUSES`). |
+| Sales, spend, revenue | Order totals less refunds; a `REFUNDED` order adds 0 (`orderRevenueCentsSql`, [ADR-0022](../decisions/0022-refunded-orders-in-totals.md)). |
 | Archived | Closed order hidden from the open workflow (`archived`); still counted in totals. |
 | Historical order | Completed order entered after the fact (`historicalEntry = true`); reserves no capacity. |
 | External order | Staff-entered order through `/api/admin/orders/external` (phone, SMS, etc.). |

@@ -287,7 +287,8 @@ describe("sales report order outcomes", () => {
 
     // Of the 13 lifecycle statuses, only staff cancellation, customer cancellation, and a declined order are cancellations.
     expect(report.sales.cancelledOrders).toBe(3);
-    expect(report.sales.fulfilledOrders).toBe(2);
+    // Picked up, delivered, and refunded after either.
+    expect(report.sales.fulfilledOrders).toBe(3);
   });
 
   it("applies the outcome filter to cancelled orders", async () => {

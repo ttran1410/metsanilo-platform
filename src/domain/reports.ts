@@ -1,10 +1,11 @@
-import { and, asc, eq, gte, inArray, lte } from "drizzle-orm";
+import { and, asc, eq, getTableColumns, gte, inArray, lte } from "drizzle-orm";
 import type { Database } from "@/db/client";
 import { orderPayments, orders, products, seasons } from "@/db/schema";
 import { env } from "@/lib/env";
 import { csvTextCell } from "@/lib/csv-text-cell";
 import { loadDailyStock } from "./daily-stock";
 import { DomainError } from "./errors";
+import { orderRevenueCentsSql } from "./order-payment-summary";
 import { FULFILLED_STATUSES, isCancelledOrderStatus, type OrderStatus } from "./order-transitions";
 import { countsTowardsSeason } from "./season-reporting";
 
@@ -26,6 +27,11 @@ function isFulfilled(status: string) {
   return (FULFILLED_STATUSES as readonly string[]).includes(status);
 }
 
+/** The delivery fee inside the money the shop kept, so it never exceeds the order's sales. */
+function keptDeliveryFee(row: { deliveryFeeCents: number | null; revenueCents: number }) {
+  return Math.min(row.deliveryFeeCents ?? 0, row.revenueCents);
+}
+
 function dateKey(date: string, groupBy: ReportFilters["groupBy"] = "day") {
   if (groupBy === "month") return date.slice(0, 7);
   if (groupBy === "week") {
@@ -43,7 +49,7 @@ export async function getReport(database: Database, filters: ReportFilters) {
     ? await database.query.seasons.findFirst({ where: and(eq(seasons.id, filters.sharedSeasonId), eq(seasons.shopId, shopId)), columns: { id: true, nameFi: true, nameEn: true, startDate: true, endDate: true } })
     : undefined;
   if (filters.sharedSeasonId && !season) throw new DomainError("NOT_FOUND", "Season not found", 404);
-  const orderRows = await database.select().from(orders).where(and(
+  const orderRows = await database.select({ ...getTableColumns(orders), revenueCents: orderRevenueCentsSql }).from(orders).where(and(
     eq(orders.shopId, shopId),
     season ? countsTowardsSeason(season.id) : and(gte(orders.fulfillmentDate, filters.from), lte(orders.fulfillmentDate, filters.to)),
     ...(filters.productId ? [eq(orders.productId, filters.productId)] : []),
@@ -65,8 +71,8 @@ export async function getReport(database: Database, filters: ReportFilters) {
     const entry = grouped.get(key) ?? { date: key, orders: 0, litres: 0, salesCents: 0, deliveryCents: 0 };
     entry.orders += 1;
     entry.litres += row.volumeMl;
-    entry.salesCents += row.finalTotalCents ?? row.itemSubtotalCents;
-    entry.deliveryCents += row.deliveryFeeCents ?? 0;
+    entry.salesCents += row.revenueCents;
+    entry.deliveryCents += keptDeliveryFee(row);
     grouped.set(key, entry);
   }
 
@@ -75,7 +81,7 @@ export async function getReport(database: Database, filters: ReportFilters) {
   const productMix = [...new Map(fulfilled.map((row) => [row.productId, { productId: row.productId, label: row.productNameEn, orders: 0, litres: 0, salesCents: 0 }])).values()];
   for (const row of fulfilled) {
     const item = productMix.find((entry) => entry.productId === row.productId);
-    if (item) { item.orders += 1; item.litres += row.volumeMl; item.salesCents += row.finalTotalCents ?? row.itemSubtotalCents; }
+    if (item) { item.orders += 1; item.litres += row.volumeMl; item.salesCents += row.revenueCents; }
   }
   const methodMix = ["PICKUP", "DELIVERY"].map((method) => ({ method, orders: fulfilled.filter((row) => row.fulfillmentMethod === method).length, litres: fulfilled.filter((row) => row.fulfillmentMethod === method).reduce((sum, row) => sum + row.volumeMl, 0) }));
   const sourceMix = [...new Set(fulfilled.map((row) => row.orderSource))].map((source) => ({ source, orders: fulfilled.filter((row) => row.orderSource === source).length, litres: fulfilled.filter((row) => row.orderSource === source).reduce((sum, row) => sum + row.volumeMl, 0) }));
@@ -87,7 +93,7 @@ export async function getReport(database: Database, filters: ReportFilters) {
   for (const row of fulfilled) {
     const key = row.customerId ?? "unlinked";
     const entry = customerGroups.get(key) ?? { key, orders: 0, litres: 0, salesCents: 0, firstFulfilledDate: row.fulfillmentDate };
-    entry.orders += 1; entry.litres += row.volumeMl; entry.salesCents += row.finalTotalCents ?? row.itemSubtotalCents;
+    entry.orders += 1; entry.litres += row.volumeMl; entry.salesCents += row.revenueCents;
     if (row.fulfillmentDate < entry.firstFulfilledDate) entry.firstFulfilledDate = row.fulfillmentDate;
     customerGroups.set(key, entry);
   }
@@ -97,8 +103,8 @@ export async function getReport(database: Database, filters: ReportFilters) {
   const repeatCustomers = linkedCustomerRows.filter((row) => row.orders > 1).length;
 
   return {
-    meta: { from: season?.startDate ?? filters.from, to: season?.endDate ?? filters.to, season: season ? { id: season.id, nameFi: season.nameFi, nameEn: season.nameEn } : null, groupBy: filters.groupBy ?? "day", currency: "EUR", timezone: "Europe/Helsinki", generatedAt: new Date().toISOString(), formulaVersion: "reporting-v1" },
-    sales: { fulfilledOrders: fulfilled.length, fulfilledLitresMl: fulfilled.reduce((sum, row) => sum + row.volumeMl, 0), fulfilledSalesCents: fulfilled.reduce((sum, row) => sum + (row.finalTotalCents ?? row.itemSubtotalCents), 0), averageOrderValueCents: fulfilled.length ? Math.round(fulfilled.reduce((sum, row) => sum + (row.finalTotalCents ?? row.itemSubtotalCents), 0) / fulfilled.length) : 0, deliveryFeeCents: fulfilled.reduce((sum, row) => sum + (row.deliveryFeeCents ?? 0), 0), cancelledOrders: cancelled.length, timeline: [...grouped.values()].sort((a, b) => a.date.localeCompare(b.date)), productMix, methodMix, sourceMix },
+    meta: { from: season?.startDate ?? filters.from, to: season?.endDate ?? filters.to, season: season ? { id: season.id, nameFi: season.nameFi, nameEn: season.nameEn } : null, groupBy: filters.groupBy ?? "day", currency: "EUR", timezone: "Europe/Helsinki", generatedAt: new Date().toISOString(), formulaVersion: "reporting-v2" },
+    sales: { fulfilledOrders: fulfilled.length, fulfilledLitresMl: fulfilled.reduce((sum, row) => sum + row.volumeMl, 0), fulfilledSalesCents: fulfilled.reduce((sum, row) => sum + row.revenueCents, 0), averageOrderValueCents: fulfilled.length ? Math.round(fulfilled.reduce((sum, row) => sum + row.revenueCents, 0) / fulfilled.length) : 0, deliveryFeeCents: fulfilled.reduce((sum, row) => sum + keptDeliveryFee(row), 0), cancelledOrders: cancelled.length, timeline: [...grouped.values()].sort((a, b) => a.date.localeCompare(b.date)), productMix, methodMix, sourceMix },
     capacity: { rows: capacity, configuredMl: capacity.reduce((sum, row) => sum + row.configuredMl, 0), reservedMl: capacity.reduce((sum, row) => sum + row.reservedMl, 0), remainingMl: capacity.reduce((sum, row) => sum + row.remainingMl, 0), utilizationPercent: capacity.reduce((sum, row) => sum + row.configuredMl, 0) ? Math.round((capacity.reduce((sum, row) => sum + row.reservedMl, 0) / capacity.reduce((sum, row) => sum + row.configuredMl, 0)) * 100) : 0 },
     payments: {
       recordedPaymentsCents: paymentsCents,
