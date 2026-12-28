@@ -5,12 +5,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const address = vi.hoisted(() => ({ value: "/admin/reviews" }));
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ push: vi.fn() }),
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
   usePathname: () => address.value.split("?")[0],
   useSearchParams: () => new URLSearchParams(address.value.split("?")[1]),
 }));
 
 import { AdminMenu, type MenuCounts } from "@/app/admin/menu";
+import { AdminNavigation } from "@/app/admin/navigation";
 import { AdminMenuVisit } from "@/app/admin/shared/menu-visit";
 
 const items = [
@@ -121,4 +122,90 @@ it("starts the page again when the menu leads to another view of it, and never f
   expect(find("output")?.textContent).toBe("/admin/orders");
   await render("/admin/orders?mode=KANBAN", {}, page());
   expect(find("output")?.textContent).toBe("/admin/orders?mode=KANBAN");
+});
+
+describe("the open phone menu (#976)", () => {
+  const alert = { id: "n1", title: "New order", body: "MN-1", createdAt: "2026-12-28T08:00:00.000Z", orderId: "o1", deepLink: "/admin/orders/o1", relatedOrderState: "AVAILABLE", readAt: null };
+  const menuTab = () => find(".ui-tabs button")!;
+  const isOpen = () => menuTab().getAttribute("aria-expanded") === "true";
+  const click = (selector: string, init: MouseEventInit = {}) => act(async () => { find(selector)!.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, ...init })); });
+  const openSearch = () => click(".ui-header-search");
+  const openNotifications = () => click('[aria-label$="unread notifications"]');
+  const hidePopover = vi.fn();
+
+  async function openMenuAt(at: string) {
+    address.value = at;
+    hidePopover.mockClear();
+    HTMLElement.prototype.hidePopover = hidePopover;
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (url) => new Response(JSON.stringify({ data: String(url).includes("navigation-summary") ? { triageCount: 3, unreadCount: 1 } : String(url).includes("notifications") ? [alert] : [] })));
+    const all = [...items, { id: "notifications", label: "Notifications", enabled: true }, { id: "manual-orders", label: "New order", enabled: true }];
+    await act(async () => root.render(createElement(AdminNavigation, { items: all, role: "STAFF", displayName: "Mika Salonen" })));
+    await pass(1);
+    await act(async () => menuTab().click());
+    expect(isOpen()).toBe(true);
+  }
+
+  it.each([
+    ["orders needing attention", "/admin/orders", '.ui-shell-header a[href="/admin/orders?view=TRIAGE"]'],
+    ["the logo", "/admin", ".ui-shell-header .admin-brand"],
+    ["New order", "/admin/manual-orders", ".ui-header-new"],
+    ["My profile", "/admin/profile", '.ui-account-panel a[href="/admin/profile"]'],
+    ["Change password", "/admin/change-password", '.ui-account-panel a[href="/admin/change-password"]'],
+  ])("closes when %s leads to the page you are on", async (_name, at, selector) => {
+    await openMenuAt(at);
+    // Another tab opens, and this one stays as it is.
+    await click(selector, { metaKey: true });
+    expect(isOpen()).toBe(true);
+    await click(selector);
+    expect(isOpen()).toBe(false);
+    expect(hidePopover).toHaveBeenCalledTimes(selector.includes("account") ? 1 : 0);
+  });
+
+  it("closes when a search result is opened with a tap or Enter", async () => {
+    await openMenuAt("/admin/orders");
+    await openSearch();
+    await click('.admin-command-results a[href="/admin/orders"]');
+    expect(isOpen()).toBe(false);
+
+    await act(async () => menuTab().click());
+    await openSearch();
+    await act(async () => { find(".admin-command-palette input")!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })); });
+    expect(find(".admin-command-palette")).toBeNull();
+    expect(isOpen()).toBe(false);
+  });
+
+  it("closes when the inbox or a notification's order is opened", async () => {
+    await openMenuAt("/admin/notifications");
+    await openNotifications();
+    await click('.admin-alerts-footer a[href="/admin/notifications"]');
+    expect(isOpen()).toBe(false);
+
+    await act(async () => menuTab().click());
+    await openNotifications();
+    await click('.admin-alerts-list a[href="/admin/orders/o1"]');
+    await pass(1);
+    expect(isOpen()).toBe(false);
+  });
+
+  it("stays when search or notifications are closed without choosing anything", async () => {
+    await openMenuAt("/admin/orders");
+    await openSearch();
+    await act(async () => { find(".admin-command-backdrop")!.dispatchEvent(new MouseEvent("mousedown", { bubbles: true })); });
+    expect(find(".admin-command-palette")).toBeNull();
+    expect(isOpen()).toBe(true);
+    await openNotifications();
+    await click('[aria-label="Close notifications"]');
+    expect(find(".admin-alerts-dialog")).toBeNull();
+    expect(isOpen()).toBe(true);
+    const escape = () => act(async () => { document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); });
+    for (const open of [openSearch, openNotifications]) {
+      await open();
+      await pass(1);
+      await escape();
+      expect(find("[role=dialog]")).toBeNull();
+      expect(isOpen()).toBe(true);
+    }
+    await escape();
+    expect(isOpen()).toBe(false);
+  });
 });
