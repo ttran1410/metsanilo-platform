@@ -189,6 +189,27 @@ describe("Dashboard payments", () => {
     expect(financials).toMatchObject({ grossBookedCents: 6200, collectedCents: 3100, outstandingCents: 4100 });
   });
 
+  it("leaves out orders that will not be handed over, no-shows included (#814)", async () => {
+    await addCatalog();
+    // A different size per order, so a wrongly counted one shows in every total.
+    const sized = (status: string, step: number, values: Partial<typeof orders.$inferInsert> = {}) =>
+      order(status, { status: status as typeof orders.$inferInsert["status"], volumeMl: 1000 * 2 ** step, itemSubtotalCents: 1000 * 2 ** step, finalTotalCents: 1000 * 2 ** step, ...values });
+    await database.insert(orders).values([
+      sized("CONFIRMED", 0), sized("PICKED_UP", 1), sized("DELIVERED", 2, { fulfillmentMethod: "DELIVERY" }),
+      sized("NO_SHOW", 3), { ...sized("NO_SHOW", 4), id: "no-show-delivery", publicReference: "no-show-delivery", idempotencyKey: "no-show-delivery", fulfillmentMethod: "DELIVERY" as const, archived: true },
+      sized("CANCELLED", 5), sized("CANCELLED_BY_CUSTOMER", 6), sized("CUSTOMER_DECLINED", 7), sized("REJECTED", 8),
+    ]);
+    await database.insert(orderPayments).values([payment("CONFIRMED", 400), payment("NO_SHOW", 8000)]);
+
+    const { volume, financials, funnel, attention } = await getDashboard(database, dashboardOptions);
+    expect(volume).toMatchObject({ pickupVolumeLitres: 3, deliveryVolumeLitres: 4 });
+    expect(financials).toMatchObject({ grossBookedCents: 7000, collectedCents: 400, outstandingCents: 6600, fulfilledLitres: 6 });
+    expect(funnel.done).toEqual({ count: 2, volumeLitres: 6 });
+    // A no-show still asks for attention.
+    expect(attention.filter((item) => item.status === "NO_SHOW").map((item) => item.orderId)).toEqual(["NO_SHOW"]);
+    expect(await getDashboard(database, { ...dashboardOptions, canReadPayments: false })).toMatchObject({ volume: { pickupVolumeLitres: 3, deliveryVolumeLitres: 4 } });
+  });
+
   it("reports nothing due when every order is settled", async () => {
     await addCatalog();
     await database.insert(orders).values([order("paid-a"), order("paid-b")]);

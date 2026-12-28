@@ -7,7 +7,7 @@ import { loadDailyStock } from "./daily-stock";
 import { todayInTimezone } from "@/lib/format";
 import { getOrderTriageReasons, helsinkiDate, TRIAGE_CLOSED_STATUSES, TRIAGE_EXCEPTION_STATUSES, TRIAGE_NEW_MINUTES, TRIAGE_PAYMENT_STATUSES } from "./order-triage";
 import { orderRefundedCentsSql, orderRevenueCentsSql } from "./order-payment-summary";
-import { FULFILLED_STATUSES } from "./order-transitions";
+import { FULFILLED_STATUSES, isCapacityReleasingStatus } from "./order-transitions";
 import { countUnreadNotifications } from "./notifications";
 
 /**
@@ -59,9 +59,7 @@ export async function getDashboard(database: Database, options: { actorId: strin
 
   // Filter today's active orders
   const todayOrders = todayRows;
-  const activeToday = todayOrders.filter(
-    (row) => !["CANCELLED", "CANCELLED_BY_CUSTOMER", "REJECTED", "CUSTOMER_DECLINED"].includes(row.status)
-  );
+  const activeToday = todayOrders.filter((row) => !isCapacityReleasingStatus(row.status));
   // Archive policy: archived orders leave the open workflow (as in triage and the Orders active views),
   // but their fulfilled sales, volume, and payments stay in today's totals, as in Reports.
   const workflowToday = activeToday.filter((row) => !row.archived);

@@ -74,7 +74,8 @@ Page and API both need `dashboard.read`. Fulfilled litres and order counts need 
 | Unpaid-balance attention items | `orders.payment.read` or `.write` | Omitted otherwise |
 | Customer name/phone/email/Facebook on waiting orders and attention items | `orders.read` | Nulled otherwise; references and ages stay |
 
-- Due at handover: for each order today that is not cancelled, rejected, or declined, `max(0, total − payments)` where total is final total or item subtotal while the fee is pending. One order's overpayment never offsets another. A refund does not reopen a balance, and a `REFUNDED` order has nothing due. Booked is the totals less refunds and Collected is payments less refunds, of today's orders ([ADR-0022](../decisions/0022-refunded-orders-in-totals.md)).
+- Today's payments and the pickup and delivery litres leave out `CAPACITY_RELEASING_STATUSES`: cancelled, customer-cancelled, declined, rejected and no-show orders, also when they have a payment (#814).
+- Due at handover: for each other order today, `max(0, total − payments)` where total is final total or item subtotal while the fee is pending. One order's overpayment never offsets another. A refund does not reopen a balance, and a `REFUNDED` order has nothing due. Booked is the totals less refunds and Collected is payments less refunds, of today's orders ([ADR-0022](../decisions/0022-refunded-orders-in-totals.md)).
 - Attention and the navigation shortcut count non-archived orders across all fulfillment dates, matching the unfiltered Needs attention queue; counts aggregate in SQL and match `getOrderTriageReasons`.
 - Capacity and three-day forecast sum the capacity report's rows for today + 2 days, so an old row next to a harvest is not counted twice.
 - Archived orders are excluded from the open workflow (attention, waiting new orders, unconfirmed deliveries, New–Ready stages) but included in today's fulfilled sales, litres, volume split, payments, and the Done drill-down.
