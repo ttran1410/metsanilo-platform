@@ -9,6 +9,9 @@ code:
   - src/app/admin/ui/admin-pagination.tsx
   - src/app/admin/ui/admin-row-action-menu.tsx
   - src/app/admin/ui/admin-search-field.tsx
+  - src/app/admin/ui/admin-controls.tsx
+  - src/app/admin/ui/admin-controls.css
+  - src/app/admin/ui/admin-font.ts
   - src/app/admin/settings/storefront-theme-manager.tsx
   - src/app/admin/theme/page.tsx
   - src/domain/storefront-themes.ts
@@ -26,8 +29,8 @@ The unbuilt target design (token layers, new fonts, module redesigns) is in [adm
 
 | Concern | What the code uses |
 |---|---|
-| Styling | Tailwind v4 (`@import "tailwindcss"`) plus one global stylesheet, `src/app/globals.css` (~2,580 lines: tokens, storefront, forms, Admin shell, module styles, Storybook-only styles) |
-| Fonts | No `next/font`, no web fonts. `--sans` = system stack (`-apple-system … Inter … Arial`); `--serif` = `"Iowan Old Style", Baskerville, Georgia, …` used for storefront display headings and some Admin state/profile headings |
+| Styling | Tailwind v4 (`@import "tailwindcss"`) plus one global stylesheet, `src/app/globals.css` (~2,580 lines: tokens, storefront, forms, Admin shell, module styles, Storybook-only styles). The admin redesign's parts have their own `src/app/admin/ui/admin-controls.css` |
+| Fonts | The redesigned admin parts use Inter through `next/font` (`ui/admin-font.ts`), fetched only when one is on the page. Everything else uses no web fonts: `--sans` = system stack (`-apple-system … Inter … Arial`); `--serif` = `"Iowan Old Style", Baskerville, Georgia, …` used for storefront display headings and some Admin state/profile headings |
 | Icons | `lucide-react` (~47 files). Exception: `src/app/admin/ui/admin-row-action-menu.tsx` ships hand-written inline SVGs (`IconEye`, `IconPencil`, `IconTrash`, …) |
 | Components | Plain React; no component library. Admin primitives in `src/app/admin/ui/` and `src/app/admin/presentation.tsx` |
 | Stories | Storybook 10 (`@storybook/nextjs-vite`), stories glob `src/**/*.stories.*`, preview imports `globals.css`. No addons installed (the `a11y` parameter in `.storybook/preview.ts` has no effect). Not a required release check |
@@ -53,8 +56,9 @@ The unbuilt target design (token layers, new fonts, module redesigns) is in [adm
 | `--store-*` (canvas, surface, ink, muted, line, footer, on-primary, primary-soft, …) | `.storefront` (derived from legacy palette) and each `[data-theme]` | Storefront CSS and ~100 inline `var(--store-*)` uses in TSX | The only theme-aware family |
 | `--admin-*` (canvas, surface, ink, primary, accent, success, warning, danger, info, border, focus, control-height, radius) | `:root` | Most Admin CSS (~570 uses) | Intended "semantic" Admin set |
 | `--ops-*` (canvas, surface, ink, spruce, focus, success, warning, danger, info, neutral, border, control-height, radius) | `:root` | Admin shell, sidebar, status pills (~115 uses, lines ~518–2283) | **Duplicates `--admin-*` with different values**: e.g. canvas `#f8fafc` vs `#f5f6f4`, focus `#c26b35` vs `#005fcc`, radius `.85rem` vs `.5rem` |
+| `--ui-*` (surfaces, ink, lines, action, good/needs/blocked/new, product colours, text sizes, radii, spacing) | `.admin-app` in `ui/admin-controls.css` | The redesigned admin parts | The values from [admin-redesign/rules.md](admin-redesign/rules.md#colour). `--ui-product-<name>` has one entry per value of `products.color` |
 
-Rules for new code: use `--store-*` on storefront surfaces and `--admin-*` in Admin. Do not add new `--ops-*` consumers or new raw hex values in module CSS. Do not introduce `--sys-*`, `--space-*` or `--action-*`; those belong to the unbuilt redesign.
+Rules for new code: use `--store-*` on storefront surfaces, `--ui-*` in redesigned Admin screens and `--admin-*` in the others. Do not add new `--ops-*` consumers or new raw hex values in module CSS. Do not introduce `--sys-*`, `--space-*` or `--action-*`; those belong to the unbuilt redesign.
 
 ## Typography (actual)
 
@@ -106,6 +110,21 @@ Import from `src/app/admin/presentation.tsx` (it re-exports `ui/primitives.tsx`)
 | `AdminRowActionMenu` (+ inline icons) | `ui/admin-row-action-menu.tsx` | Per-row "more actions" menu. With `label` it is a **More** button next to at most two direct buttons, and destructive items come last, apart from the others (#827). Arrow keys, Home and End move; Escape returns to the button |
 | `AdminSearchField` | `ui/admin-search-field.tsx` | Search input with icon and required `aria-label` |
 
+### Redesigned parts (#941)
+
+In `ui/admin-controls.tsx`, with a story for every state under Admin / Controls. No screen uses them yet; each module moves to them in its own issue of #939. They work beside the old admin styles, because their rules outrank the old `.admin-app input` and `label` rules.
+
+| Component | Use |
+|---|---|
+| `AdminButton`, `AdminButtonLink` | `kind` main, second, quiet or danger; `size` small (30 px), medium (36) or large (44), all 44 px on touch screens and phones. `saving` shows "Saving…", keeps the focus and ignores clicks and Enter |
+| `AdminIconButton` | Icon only; `label` is its name on hover, on focus and to screen readers |
+| `AdminField` | Label, optional mark, help, hint and error around one control. Spread its props on an `input`, `textarea` or `AdminSelect` |
+| `AdminSelect` | Native select |
+| `AdminSegmented` | One choice of two to four; radio buttons underneath, so arrow keys work |
+| `AdminBadge` | A state with an icon and a word; `vip` is for customer levels |
+| `AdminProductName` | A product's name behind its colour; hollow dot without one |
+| `AdminHelp` | Info icon whose tooltip explains a word or a number, on hover, focus and tap |
+
 Admin is English-only. `window.confirm` is not used anywhere in `src/`.
 
 ## Storefront component locations
@@ -119,7 +138,7 @@ Admin is English-only. `window.confirm` is not used anywhere in `src/`.
 
 ## Storybook
 
-Admin stories live in `src/app/admin/ui/*.stories.tsx` (audit, auth, availability, catalog, customers, foundation, manual orders, orders, profile, reviews, settings, shell, users) and `src/app/admin/dashboard/dashboard.stories.tsx`. Most cover loading, empty, error, filtered, read-only/permission-limited, success and conflict states. There are no storefront stories. Run `npm run storybook` or `npm run build-storybook`.
+Admin stories live in `src/app/admin/ui/*.stories.tsx` (audit, auth, availability, catalog, controls, customers, foundation, manual orders, orders, profile, reviews, settings, shell, users) and `src/app/admin/dashboard/dashboard.stories.tsx`. Most cover loading, empty, error, filtered, read-only/permission-limited, success and conflict states. There are no storefront stories. Run `npm run storybook` or `npm run build-storybook`.
 
 ## Rules to enforce in review
 

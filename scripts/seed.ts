@@ -5,6 +5,7 @@ import { availability, harvestSeasons, packages, products, seasons, shops } from
 import * as schema from "../src/db/schema";
 import { validateRuntimeEnvironment } from "../src/lib/env";
 import { hashPassword } from "../src/domain/passwords";
+import { pickProductColor } from "../src/domain/products";
 import { assertNoOrphanedForcedChangeUsers, reconcileBootstrapAdmin } from "../src/lib/auth-integration";
 
 const preflight = validateRuntimeEnvironment({ production: process.env.NODE_ENV === "production" || process.env.RELEASE_PREFLIGHT === "true" });
@@ -116,6 +117,7 @@ await database
     availableFrom,
     availableThrough,
     active: true,
+    color: pickProductColor({ nameFi: required("SEED_PRODUCT_NAME_FI"), nameEn: required("SEED_PRODUCT_NAME_EN") }, []),
   })
   .onConflictDoUpdate({
     target: products.id,

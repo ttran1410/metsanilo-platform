@@ -24,6 +24,24 @@ export type ProductInput = {
   showOnReserve?: boolean;
 };
 
+type ProductColor = NonNullable<typeof products.$inferSelect["color"]>;
+
+/** Berries that keep one agreed colour. drizzle/0056 gave the products of that time the same colours. */
+const BERRY_COLORS: Array<[RegExp, ProductColor]> = [
+  [/blueberr|bilberr|mustik/i, "blue"],
+  [/lingonberr|puoluk/i, "red"],
+  [/raspberr|vadel/i, "pink"],
+  [/cloudberr|lakka|hilla/i, "amber"],
+];
+
+/** The berry's own colour when no other product has it, otherwise the colour the fewest products use. */
+export function pickProductColor(product: { nameFi: string; nameEn: string }, takenColors: Array<ProductColor | null>): ProductColor {
+  const own = BERRY_COLORS.find(([names]) => names.test(`${product.nameFi} ${product.nameEn}`))?.[1];
+  if (own && !takenColors.includes(own)) return own;
+  const uses = (color: ProductColor) => takenColors.filter((taken) => taken === color).length;
+  return products.color.enumValues.reduce((best, color) => uses(color) < uses(best) ? color : best);
+}
+
 type ProductWindowDatabase = Pick<Database, "query" | "select" | "update">;
 
 type PackageInput = {
@@ -142,7 +160,8 @@ export async function createProduct(database: Database, input: ProductInput & { 
   const id = randomUUID();
   await database.transaction(async (tx) => {
     try {
-      await tx.insert(products).values({ id, shopId, ...product });
+      const taken = await tx.select({ color: products.color }).from(products).where(eq(products.shopId, shopId));
+      await tx.insert(products).values({ id, shopId, ...product, color: pickProductColor(product, taken.map((row) => row.color)) });
       const explicitDefaultIndex = packageValues.findIndex((item) => item.isDefault);
       const fallbackIndex = explicitDefaultIndex >= 0 ? explicitDefaultIndex : Math.max(0, packageValues.findIndex((item) => item.volumeMl === 10000) >= 0 ? packageValues.findIndex((item) => item.volumeMl === 10000) : packageValues.reduce((best, item, index, all) => item.volumeMl > all[best].volumeMl ? index : best, 0));
       await tx.insert(packages).values(packageValues.map((item, index) => ({ id: randomUUID(), shopId, productId: id, ...item, sortOrder: index, isDefault: index === fallbackIndex })));

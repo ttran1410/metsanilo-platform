@@ -23,7 +23,8 @@ The catalog is a shop-scoped list of products (berry types), each with packages 
 
 ## Products
 
-- Fields: `code` (unique per shop), `slug`, `nameFi/En`, `descriptionFi/En`, `availableFrom ≤ availableThrough`, `active`, `showOnHomepage`, `showOnReserve`, `sortOrder`.
+- Fields: `code` (unique per shop), `slug`, `nameFi/En`, `descriptionFi/En`, `availableFrom ≤ availableThrough`, `active`, `showOnHomepage`, `showOnReserve`, `sortOrder`, `color`.
+- `color` is one of eight fixed names (`products.color` in `src/db/schema.ts`), so the admin can show a product in the same colour everywhere. A new product gets its berry's own colour (blueberry, lingonberry, raspberry, cloudberry, found by name) unless another product in the shop has it; otherwise the colour the fewest products use. Nobody can change it yet, and no screen shows it yet (#941).
 - Sale dates must exist in the calendar, else `422 VALIDATION_ERROR`. A save that keeps both dates is not checked, so an impossible date stored earlier does not block other edits (#800).
 - Sale dates (`availableFrom`, `availableThrough`) are the product's own only while it has no unarchived harvest and `SHARED_SEASONS_ENFORCED` is off. Otherwise harvests set them: editors show them read-only and leave them out of the save, and a changed date is refused with `409 PRODUCT_DATES_MANAGED`. With the switch on, a new product needs no dates; it can be prepared but cannot sell until it joins a season.
 - Only a changed sale date closes or reopens days. Any other product edit leaves every harvest and its days untouched (#485).

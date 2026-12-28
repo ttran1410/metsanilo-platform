@@ -1,0 +1,153 @@
+/*
+ * Admin redesign (#939): tokens and shared controls. Rules: docs/design/admin-redesign/rules.md.
+ * `:not(#_)` lifts a rule above the old `.admin-app input` and `.admin-app label` rules in globals.css,
+ * so both designs can share a page. #963 removes the old rules and then this lift.
+ */
+.admin-app {
+  --ui-canvas: #f5f6f4;
+  --ui-panel: #ffffff;
+  --ui-sunk: #f0f2ef;
+  --ui-ink: #16201b;
+  --ui-ink-quiet: #56615b;
+  --ui-line: #e2e6e2;
+  --ui-line-button: #c6cdc8;
+  --ui-line-control: #89938d;
+  --ui-action: #17372b;
+  --ui-action-hover: #24503f;
+  --ui-selected: #e6eee9;
+  --ui-selected-line: #a9c4b5;
+  --ui-good: #18794e;
+  --ui-good-soft: #e8f4ed;
+  --ui-needs: #855600;
+  --ui-needs-soft: #fcf2dc;
+  --ui-blocked: #b42318;
+  --ui-blocked-soft: #fcebe9;
+  --ui-new: #175cd3;
+  --ui-new-soft: #e9f0fd;
+  --ui-focus: #005fcc;
+
+  /* One per value of products.color. The last four belong to a berry. */
+  --ui-product-teal: #09a2bd;
+  --ui-product-green: #52824b;
+  --ui-product-brown: #622e17;
+  --ui-product-slate: #292d34;
+  --ui-product-amber: #c9820f;
+  --ui-product-pink: #d9568a;
+  --ui-product-red: #a3233f;
+  --ui-product-blue: #4451a3;
+
+  --ui-text-figure: 26px;
+  --ui-text-page: 17px;
+  --ui-text-section: 15px;
+  --ui-text-body: 13.5px;
+  --ui-text-label: 12px;
+  --ui-radius-control: 8px;
+  --ui-radius-card: 10px;
+  --ui-radius-dialog: 14px;
+  --ui-space-1: 4px;
+  --ui-space-2: 8px;
+  --ui-space-3: 12px;
+  --ui-space-4: 16px;
+  --ui-space-5: 20px;
+  --ui-shadow: 0 10px 28px rgb(0 0 0 / 16%);
+}
+
+.ui-button, .ui-control, .ui-field, .ui-segmented, .ui-badge, .ui-product, .ui-tooltip {
+  font-family: var(--ui-font), sans-serif;
+}
+.ui-control { font-variant-numeric: tabular-nums; }
+.ui-button svg, .ui-segment svg { width: 16px; height: 16px; flex: none; stroke-width: 1.75; }
+:is(.ui-button, .ui-help):focus-visible, .ui-control:not(#_):focus-visible, .ui-segment:has(:focus-visible) { outline: 2px solid var(--ui-focus); outline-offset: 2px; }
+
+/* Buttons */
+.ui-button {
+  display: inline-flex; height: 36px; flex: none; align-items: center; justify-content: center; gap: 7px; padding: 0 13px;
+  border: 1px solid transparent; border-radius: var(--ui-radius-control); background: transparent; color: var(--ui-ink);
+  font-size: 13px; font-weight: 600; line-height: 1; text-decoration: none; white-space: nowrap; cursor: pointer;
+}
+.ui-button-main { background: var(--ui-action); color: #fff; }
+.ui-button-main:hover { background: var(--ui-action-hover); }
+.ui-button-second { border-color: var(--ui-line-button); background: var(--ui-panel); }
+.ui-button-quiet { color: var(--ui-action); }
+:is(.ui-button-second, .ui-button-quiet):hover { background: var(--ui-sunk); }
+.ui-button-danger { background: var(--ui-blocked); color: #fff; }
+.ui-button-danger:hover { background: color-mix(in srgb, var(--ui-blocked) 88%, #000); }
+.ui-button-small { height: 30px; padding: 0 10px; border-radius: 7px; font-size: 12.5px; }
+.ui-button-large { height: 44px; padding: 0 16px; font-size: 15px; }
+.ui-button-icon { width: 36px; padding: 0; }
+.ui-button-icon.ui-button-small { width: 30px; }
+.ui-button-icon.ui-button-large { width: 44px; }
+.ui-button:disabled { border-color: transparent; background: var(--ui-sunk); color: var(--ui-ink-quiet); cursor: not-allowed; }
+.ui-button[aria-busy="true"] { cursor: progress; }
+.ui-button[aria-busy="true"] svg { animation: ui-spin .8s linear infinite; }
+@keyframes ui-spin { to { transform: rotate(360deg); } }
+
+/* Fields */
+.ui-field { display: flex; min-width: 0; flex-direction: column; gap: 5px; color: var(--ui-ink); }
+.ui-field-label { display: flex; align-items: center; gap: 5px; font-size: 12.5px; font-weight: 600; line-height: 1.45; }
+.ui-field-label small { margin-left: 5px; color: var(--ui-ink-quiet); font-size: inherit; font-weight: 400; }
+.ui-field-hint, .ui-field-error { margin: 0; color: var(--ui-ink-quiet); font-size: var(--ui-text-label); line-height: 1.45; }
+.ui-field-error { display: flex; align-items: flex-start; gap: 5px; color: var(--ui-blocked); }
+.ui-field-error svg { width: 13px; height: 13px; flex: none; margin-top: 2px; stroke-width: 1.75; }
+.ui-control:not(#_) {
+  width: 100%; min-width: 0; height: 38px; min-height: 0; padding: 0 11px;
+  border: 1px solid var(--ui-line-control); border-radius: var(--ui-radius-control); background-color: var(--ui-panel); color: var(--ui-ink);
+  box-shadow: none; font-size: var(--ui-text-body); font-weight: 400; line-height: 1.45;
+}
+textarea.ui-control:not(#_) { height: auto; min-height: 76px; padding-block: 8px; }
+select.ui-control:not(#_) {
+  appearance: none; padding-right: 32px; cursor: pointer;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2356615b' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-position: right 9px center; background-repeat: no-repeat; background-size: 16px;
+}
+.ui-control:not(#_):hover { border-color: var(--ui-ink-quiet); }
+.ui-control:not(#_)[aria-invalid="true"] { border-color: var(--ui-blocked); background-color: #fffaf9; }
+.ui-control:not(#_):is(:disabled, [readonly]) { border-color: var(--ui-line); background-color: var(--ui-sunk); color: var(--ui-ink-quiet); opacity: 1; }
+.ui-control:not(#_):disabled { cursor: not-allowed; }
+
+/* One choice of a few */
+.ui-segmented { display: flex; gap: 2px; padding: 3px; border-radius: 9px; background: var(--ui-sunk); }
+.ui-segment:not(#_) {
+  position: relative; display: flex; height: 32px; min-height: 0; flex: 1; align-items: center; justify-content: center; gap: 6px; padding: 0 12px;
+  border-radius: 7px; color: var(--ui-ink-quiet); font-size: 13px; font-weight: 600; white-space: nowrap; cursor: pointer;
+}
+.ui-segment:not(#_):has(:checked) { background: var(--ui-panel); box-shadow: 0 1px 2px rgb(0 0 0 / 14%); color: var(--ui-ink); }
+.ui-segment:not(#_):has(:disabled) { cursor: not-allowed; opacity: .55; }
+.ui-segment input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: inherit; }
+
+/* Badges and product colours */
+.ui-badge {
+  display: inline-flex; height: 22px; flex: none; align-items: center; gap: 5px; padding: 0 8px; border-radius: 6px;
+  background: var(--ui-sunk); color: var(--ui-ink-quiet); font-size: var(--ui-text-label); font-weight: 600; line-height: 1; white-space: nowrap;
+}
+.ui-badge svg { width: 13px; height: 13px; flex: none; stroke-width: 1.75; }
+.ui-badge-good { background: var(--ui-good-soft); color: var(--ui-good); }
+.ui-badge-needs { background: var(--ui-needs-soft); color: var(--ui-needs); }
+.ui-badge-blocked { background: var(--ui-blocked-soft); color: var(--ui-blocked); }
+.ui-badge-new { background: var(--ui-new-soft); color: var(--ui-new); }
+.ui-badge-vip { background: var(--ui-selected); box-shadow: inset 0 0 0 1px var(--ui-selected-line); color: var(--ui-action); }
+.ui-badge-vip svg { fill: currentcolor; }
+.ui-product { display: inline-flex; align-items: center; gap: 8px; }
+.ui-product::before { width: 9px; height: 9px; flex: none; border-radius: 3px; background: var(--ui-product-color, transparent); box-shadow: inset 0 0 0 1.5px var(--ui-product-color, var(--ui-line-control)); content: ""; }
+
+/* Tooltips open in the top layer, so a scrolling table cannot cut them off. The clear padding lets the pointer reach the text. */
+.ui-tooltip-anchor { display: inline-flex; }
+.ui-tooltip { position: fixed; inset: auto; width: max-content; max-width: 230px; margin: 0; padding: 7px 0; overflow: visible; border: 0; background: none; }
+.ui-tooltip > span { display: block; padding: 8px 10px; border-radius: 7px; background: var(--ui-ink); color: #fff; font-size: var(--ui-text-label); font-weight: 400; line-height: 1.45; text-align: left; white-space: normal; }
+.ui-help { display: inline-flex; padding: 2px; border: 0; border-radius: 50%; background: none; color: var(--ui-ink-quiet); cursor: help; }
+.ui-help svg { width: 14px; height: 14px; stroke-width: 1.75; }
+
+@media (pointer: coarse), (max-width: 639px) {
+  .ui-button { height: 44px; padding-inline: 16px; font-size: 15px; }
+  .ui-button-icon:is(.ui-button, .ui-button-small) { width: 44px; padding: 0; }
+  .ui-field-label { font-size: 13px; }
+  .ui-control:not(#_), select.ui-control:not(#_) { height: 44px; font-size: 16px; }
+  textarea.ui-control:not(#_) { height: auto; }
+  .ui-segment:not(#_) { height: 44px; font-size: 15px; }
+  /* 44 px to tap without moving the text beside it. */
+  .ui-help { position: relative; }
+  .ui-help::after { position: absolute; inset: -13px; content: ""; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ui-button[aria-busy="true"] svg { animation: none; }
+}

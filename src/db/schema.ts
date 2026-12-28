@@ -277,6 +277,8 @@ export const products = sqliteTable(
     showOnHomepage: integer("show_on_homepage", { mode: "boolean" }).notNull().default(true),
     showOnReserve: integer("show_on_reserve", { mode: "boolean" }).notNull().default(true),
     sortOrder: integer("sort_order").notNull().default(0),
+    /** One colour per product in every admin list and chart. Listed in the order products without a berry colour of their own take them. */
+    color: text("color", { enum: ["teal", "green", "brown", "slate", "amber", "pink", "red", "blue"] }),
   },
   (table) => [
     uniqueIndex("products_shop_code_unique").on(table.shopId, table.code),
