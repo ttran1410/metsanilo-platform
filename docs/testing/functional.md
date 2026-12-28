@@ -210,6 +210,7 @@ Button names for UI steps: **Confirm Order**, **Start Picking**, **Mark Ready**,
 | Who may refund | Staff; Staff with `orders.refund`; Manager | `403`; saved; saved | OP-05 |
 | Totals after a refund | Refund part; refund all; refund all of an order paid in part; then open Reports, Customers, Availability, the season and the dashboard | The litres and the order stay in every total; sales, spend, revenue, Booked and Collected drop by the refund, to 0 when all is refunded | — |
 | Refund window | Last second of the last day; next second | Saved; `409 REFUND_WINDOW_CLOSED` without the override | OP-07, OP-08 |
+| Refunded by a status change | `POST /orders/{id}/status` with `REFUNDED` on a picked-up or delivered order, as Admin, Manager and Staff | `409 INVALID_TRANSITION`; order, payments and audit unchanged | — |
 
 The price form asks for an adjustment reason every time, also when staff set the first delivery fee.
 
