@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AdminNotice, AdminStatusBadge, useAdminDialogFocus } from "../../presentation";
 import { permissionLabel } from "@/lib/permissions";
-import { getFulfillmentActions, getLifecycleSteps, isClosedOrderStatus } from "@/domain/order-transitions";
+import { getFulfillmentActions, getLifecycleSteps, isClosedOrderStatus, isMissingFeeOpen } from "@/domain/order-transitions";
 import { IconCopy } from "../../ui/admin-row-action-menu";
 import type { OrderDetailCapabilities } from "../detail/order-detail-capabilities";
 import { canChangeDeliveryFee, canOpenOrderDetailModal, DELIVERY_FEE_LOCKED_REASON, ITEM_PRICE_LOCKED_REASON, orderEditLabel, orderRefundWindow, type OrderDetailModalKind } from "../detail/order-detail-capabilities";
@@ -143,9 +143,11 @@ export function OrderDetailView({ initial, initialNotice = "", capabilities, can
   const [pendingCancel, setPendingCancel] = useState(false);
   const [pendingDelete, setPendingDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
-  const [activeModal, setActiveModal] = useState<null | OrderDetailModalKind>(null);
+  const [activeModal, setActiveModal] = useState<null | OrderDetailModalKind | "fee">(null);
+  const canSetMissingFee = capabilities.canUpdate && isMissingFeeOpen(detail.order);
+  const canOpenModal = (kind: OrderDetailModalKind | "fee") => kind === "fee" ? canSetMissingFee : canOpenOrderDetailModal(kind, capabilities, detail.order.status, detail.paymentSummary?.status);
   const isClosed = isClosedOrderStatus(detail.order.status);
-  const activeModalAllowed = activeModal ? canOpenOrderDetailModal(activeModal, capabilities, detail.order.status, detail.paymentSummary?.status) : false;
+  const activeModalAllowed = activeModal ? canOpenModal(activeModal) : false;
   const financialDialogRef = useAdminDialogFocus(activeModal !== null && activeModalAllowed, () => setActiveModal(null));
   const cancelDialogRef = useAdminDialogFocus<HTMLFormElement>(pendingCancel, () => setPendingCancel(false));
   const deleteDialogRef = useAdminDialogFocus(pendingDelete, () => setPendingDelete(false));
@@ -206,13 +208,13 @@ export function OrderDetailView({ initial, initialNotice = "", capabilities, can
   const [modalError, setModalError] = useState("");
   const [submittingAction, setSubmittingAction] = useState(false);
 
-  function openModal(kind: null | OrderDetailModalKind) {
-    if (kind && !canOpenOrderDetailModal(kind, capabilities, detail.order.status, detail.paymentSummary?.status)) return;
+  function openModal(kind: null | OrderDetailModalKind | "fee") {
+    if (kind && !canOpenModal(kind)) return;
     setModalError("");
     setActiveModal(kind);
   }
 
-  async function submitAction(event: FormEvent<HTMLFormElement>, kind: "note" | OrderDetailModalKind) {
+  async function submitAction(event: FormEvent<HTMLFormElement>, kind: "note" | "fee" | OrderDetailModalKind) {
     event.preventDefault();
     if (submittingAction) return;
     setSubmittingAction(true);
@@ -230,6 +232,8 @@ export function OrderDetailView({ initial, initialNotice = "", capabilities, can
           ? { amountCents: Math.round(Number(values.get("paymentEuros")) * 100), method: values.get("method"), reference: String(values.get("reference") ?? "").trim() || undefined }
           : kind === "refund"
           ? { amountCents: Math.round(Number(values.get("refundEuros")) * 100), method: values.get("method"), reason: String(values.get("reason") ?? "").trim() }
+          : kind === "fee"
+          ? { expectedVersion: detail.order.version, deliveryFeeCents: Math.round(Number(values.get("feeEuros")) * 100) }
           : kind === "pricing"
           ? {
               expectedVersion: detail.order.version,
@@ -642,7 +646,11 @@ export function OrderDetailView({ initial, initialNotice = "", capabilities, can
               )}
               {refundable && refundWindowNote && <span className="muted text-xs">{refundWindowNote}</span>}
               {canUpdate && (
-                isClosed ? (
+                canSetMissingFee ? (
+                  <button type="button" className="btn btn-secondary text-xs py-1.5 px-3 font-semibold shadow-xs" onClick={() => openModal("fee")}>
+                    ✍️ Set Delivery Fee
+                  </button>
+                ) : isClosed ? (
                   <span className="text-xs font-semibold text-muted px-1" title="Pricing is locked on completed orders.">🔒 Pricing locked</span>
                 ) : (
                   <button type="button" className="btn btn-secondary text-xs py-1.5 px-3 font-semibold shadow-xs" onClick={() => openModal("pricing")}>
@@ -730,6 +738,7 @@ export function OrderDetailView({ initial, initialNotice = "", capabilities, can
                 {activeModal === "payment" && "💵 Record Payment"}
                 {activeModal === "refund" && `↩️ ${refundLabel}`}
                 {activeModal === "pricing" && "✍️ Adjust Price & Fee"}
+                {activeModal === "fee" && "✍️ Set Delivery Fee"}
                 {activeModal === "exception" && "⚠️ Record Delivery Exception"}
               </h3>
               <button type="button" className="text-lg font-bold text-muted hover:text-ink" onClick={() => openModal(null)}>
@@ -880,6 +889,24 @@ export function OrderDetailView({ initial, initialNotice = "", capabilities, can
                   </button>
                   <button className="btn text-xs font-bold min-w-[130px]" type="submit" disabled={submittingAction}>
                     {submittingAction ? "⏳ Saving…" : "Confirm Refund"}
+                  </button>
+                </div>
+              </form>
+            )}
+
+            {activeModal === "fee" && (
+              <form className="space-y-3 text-sm" onSubmit={(event) => void submitAction(event, "fee")}>
+                <p className="muted text-xs">This delivered order has no fee, so it has no total and takes no payment. You can set the fee once; after that the price is locked.</p>
+                <label className="field">
+                  <span>Delivery fee (€)</span>
+                  <input name="feeEuros" type="number" min="0" step="0.01" required placeholder="0 for free delivery" />
+                </label>
+                <div className="flex justify-end gap-2 pt-2 border-t border-line">
+                  <button className="btn btn-secondary text-xs" type="button" disabled={submittingAction} onClick={() => setActiveModal(null)}>
+                    Cancel
+                  </button>
+                  <button className="btn text-xs font-bold min-w-[110px]" type="submit" disabled={submittingAction}>
+                    {submittingAction ? "⏳ Saving…" : "Save Fee"}
                   </button>
                 </div>
               </form>

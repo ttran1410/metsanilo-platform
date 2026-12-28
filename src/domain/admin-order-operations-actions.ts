@@ -7,6 +7,10 @@ import { checkOrderDay } from "./order-day-check";
 
 export async function createAdminHistoricalOrder(database: Database, context: AdminActionContext, input: Omit<Parameters<typeof createHistoricalOrder>[1], "allowIdentityResolution">) {
   assertAdminActionContext(context);
+  // Recording money needs its own permission here too (#754); the order alone needs only `orders.create`.
+  if (input.paymentAmountCents !== undefined && !await hasUserPermission(database, context.actor, "orders.payment.write")) {
+    throw new DomainError("FORBIDDEN", "Permission required: orders.payment.write", 403);
+  }
   const allowIdentityResolution = Boolean(input.customerId) && await hasUserPermission(database, context.actor, "customers.identity.resolve");
   return createHistoricalOrder(database, { ...input, allowIdentityResolution }, context.actor.email?.trim() || context.actor.id);
 }

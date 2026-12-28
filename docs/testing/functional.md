@@ -189,6 +189,9 @@ Allowed next statuses. Test every "—" as a refusal: `409 INVALID_TRANSITION`.
 | Closed day | Staff; Manager without and with **Override closed day** | `403`; refused; saved | — |
 | Override limits | Frozen day, paused harvest | Still refused | — |
 | Historical | Status and method do not match | Refused; a valid one takes no litres | MO-05, MO-06 |
+| Historical delivery fee | Empty, 0, 5 €, with and without a payment | Error on the fee field; saved; saved. A new phone order may still leave it empty | — |
+| Historical payment | Untouched; 12,50 and 12.50; empty, 0, -5, letters; total and 1 cent more; a method turned off; Staff without `orders.payment.write` | The total; 12.50 €; error on the field; saved, then refused; `409 PAYMENT_METHOD_DISABLED`; Paid is disabled, the order is saved unpaid | — |
+| Delivered without a fee (old record) | **Set Delivery Fee**, again; a fee that leaves the total below the money it holds; then pay | Saved, then `409 ORDER_LOCKED`; `409 PAYMENT_EXCEEDS_TOTAL`; paid | — |
 | Archive | Open and closed order | Only closed; an open one gives `400 INVALID_TRANSITION` | OL-17 |
 | Delete | Unpaid; paid; fully refunded | Deleted; `400 PAYMENT_EXISTS`; deleted | OL-18 |
 | Packing slip | A day with an order in every status; a day with only closed orders; another day's order | Only open orders of the day in the list, litres and packages; "Nothing left to pack" without a print button | — |

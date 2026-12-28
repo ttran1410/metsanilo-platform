@@ -76,9 +76,11 @@ Rules (`src/domain/order-intake.ts`):
 | Change/clear a set fee after dispatch or first payment | `delivery.override` |
 | Fee unchanged | nothing extra |
 | Fee entered at creation | `orders.create` |
+| Set the missing fee of a handed-over delivery, once | `orders.update`, only `PUT /orders/{id}/delivery-fee` |
 
 - Applies to `PUT /orders/{id}/delivery-fee`, `PUT /orders/{id}/pricing`, `PATCH /orders/{id}`; refusal is `403 FORBIDDEN` with no change.
 - Switching pickup → delivery without a fee leaves it pending (pickup's `0` is not a fee).
+- A delivered order without a fee has no total, so it takes no payment. Historical entry allowed this before #717. **Set Delivery Fee** on the order page sets the fee once (`isMissingFeeOpen`); the item price stays locked, and so does the fee afterwards (`409 ORDER_LOCKED`). When the order holds more money (payments less refunds) than the new total, the fee is refused with `409 PAYMENT_EXCEEDS_TOTAL`: correct the fee, or refund the difference first.
 - `order.delivery_fee_set`, `order.pricing_updated`, and `order.updated` record the signed-in user. Every order domain function that writes an actor requires one; there is no literal fallback.
 
 ## Payments and refunds
@@ -148,6 +150,9 @@ An order keeps its reservation context for life ([ADR-0021](../decisions/0021-sh
 ## Historical orders (`createHistoricalOrder`, `src/domain/operations.ts`)
 
 - Completed status must match method (`PICKED_UP` ↔ pickup, `DELIVERED` ↔ delivery); reason required; phone or Facebook profile required.
+- A delivery needs its fee, and 0 is allowed (`422` with `fieldErrors.deliveryFeeCents`; #717), because the order is closed from the start. External orders may still leave the fee pending.
+- A payment is optional and follows the ordinary rules (#754): `orders.payment.write` on top of `orders.create` (`403`), positive cents, an enabled method (`PAYMENT_METHOD_DISABLED`), at most the total with the fee (`PAYMENT_EXCEEDS_TOTAL`). It is saved with the order in one transaction and writes its own `order.payment_recorded` audit; a refusal writes nothing. Without the permission the form records the order as Unpaid and says why.
+- In the form, **Payment received** follows the calculated total until staff edit it. After that the typed amount is sent exactly, with a decimal comma or point. An empty, zero, negative or unreadable amount, or one above the total, shows an error on the field and sends nothing (#815).
 - Reference prefix `H-`, `seasonId = null`, no capacity reservation, `historicalEntry = true`, audit `order.historical_created`. Past availability is never changed; reports include the order in its original period.
 - Ambiguous identity has no review step: staff with `customers.identity.resolve` choose one of the matched profiles; anything else returns `CUSTOMER_IDENTITY_AMBIGUOUS`. The order is linked only; profiles and snapshot are unchanged.
 
