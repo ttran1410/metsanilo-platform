@@ -95,7 +95,7 @@ What each standard user can open:
 | Copy only | Content creator changes a name, then a date | Name saved; date `403` | — |
 | Sale dates | Product with a harvest that is not archived; any product with the season switch on | Read-only; a change gives `409 PRODUCT_DATES_MANAGED` | PR-09 |
 | Sale dates | Switch off, product without a harvest; leave out a day with orders | `409 PRODUCT_WINDOW_CONFLICT` | PR-04 |
-| Delete | Product with days or orders | `409 PRODUCT_IN_USE`; archive works | PR-05 |
+| Delete | Product with a day, order, harvest, image or review | `409 PRODUCT_IN_USE`; archive works | PR-05 |
 | Default package | Deactivate or delete it | `409 DEFAULT_PACKAGE_REQUIRED` | PR-06 |
 | Price | Change it, open an old order | Old order keeps its price | PR-07 |
 | Images | 4 and 5; 2 MB and more; remove the primary | `409 MEDIA_LIMIT`, `422`, `409 PRIMARY_MEDIA_REQUIRED` | PR-08 |
