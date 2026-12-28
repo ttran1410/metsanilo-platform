@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Image from "next/image";
 import { ArrowRight, Check, Minus, Plus } from "lucide-react";
 import type { OrderReceipt } from "@/domain/orders";
@@ -25,6 +25,24 @@ export type PublicProduct = {
 
 type Pickup = { name: string; address: string; instructions: string; time: string };
 type Contact = { phone: string; email: string; hours: string };
+
+/** What the customer can do after a refusal, by server code. The server's own message can be meant for staff. */
+const refusalCopy = {
+  fi: {
+    SAME_DAY_CUTOFF: "Saman päivän varaukset ovat sulkeutuneet. Valitse toinen päivä.",
+    SOLD_OUT: "Tälle päivälle ei ole enää riittävästi kapasiteettia. Valitse toinen päivä.",
+    CAPACITY_CHANGED: "Tälle päivälle ei ole enää riittävästi kapasiteettia. Valitse toinen päivä.",
+    DATE_CLOSED: "Tätä päivää ei voi enää varata. Valitse toinen päivä tai marja, tai ota meihin yhteyttä.",
+    IDEMPOTENCY_CONFLICT: "Olemme ehkä jo saaneet varauksesi. Ota meihin yhteyttä ennen kuin lähetät uuden pyynnön.",
+  },
+  en: {
+    SAME_DAY_CUTOFF: "Same-day reservations are closed. Please choose another date.",
+    SOLD_OUT: "There is no longer enough capacity for this date. Please choose another date.",
+    CAPACITY_CHANGED: "There is no longer enough capacity for this date. Please choose another date.",
+    DATE_CLOSED: "This date can no longer be reserved. Please choose another date or berry, or contact us.",
+    IDEMPOTENCY_CONFLICT: "We may already have your reservation. Please contact us before you send another request.",
+  },
+} satisfies Record<Locale, Record<string, string>>;
 
 export function OrderForm({
   locale,
@@ -65,9 +83,19 @@ export function OrderForm({
   const [method, setMethod] = useState<"PICKUP" | "DELIVERY">("PICKUP");
   const [idempotencyKey, setIdempotencyKey] = useState(initialIdempotencyKey);
   const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState<string>();
+  /** `reveal` moves to the message; with a wrong field the form moves there instead. */
+  const [error, setError] = useState<{ message: string; reveal: boolean }>();
+  const errorRef = useRef<HTMLDivElement>(null);
   const [fieldErrors, setFieldErrors] = useState<Partial<Record<ReservationField, string>>>({});
   const [receipt, setReceipt] = useState<OrderReceipt>();
+
+  // The submit bar is far below the message (#729).
+  useEffect(() => {
+    if (!error?.reveal) return;
+    errorRef.current?.scrollIntoView({ block: "center" });
+    errorRef.current?.focus({ preventScroll: true });
+  }, [error]);
+
   const subtotalCents = (selectedPackage?.priceCents ?? 0) * quantity;
   const totalLitres = ((selectedPackage?.volumeMl ?? 0) * quantity) / 1000;
 
@@ -129,7 +157,7 @@ export function OrderForm({
     }, locale);
 
     if (Object.keys(validationErrors).length > 0) {
-      setError(customerValidationCopy[locale].checkHighlighted);
+      setError({ message: customerValidationCopy[locale].checkHighlighted, reveal: false });
       showFieldErrors(validationErrors, form);
       return;
     }
@@ -162,15 +190,15 @@ export function OrderForm({
       });
       const body = await response.json();
       if (!response.ok) {
-        setError(body.code === "SAME_DAY_CUTOFF" ? (locale === "fi" ? "Saman päivän varaukset ovat sulkeutuneet. Valitse toinen päivä." : "Same-day reservations are closed. Please choose another date.") : body.code === "SOLD_OUT" ? (locale === "fi" ? "Tälle päivälle ei ole enää riittävästi kapasiteettia. Valitse toinen päivä." : "There is no longer enough capacity for this date. Please choose another date.") : t.error);
         const serverErrors = localizeServerFieldErrors(body.fieldErrors, locale);
+        setError({ message: (refusalCopy[locale] as Record<string, string>)[body.code] ?? t.error, reveal: Object.keys(serverErrors).length === 0 });
         showFieldErrors(serverErrors, form);
         return;
       }
       setReceipt(body.data);
       setIdempotencyKey(crypto.randomUUID());
     } catch {
-      setError(t.error);
+      setError({ message: t.error, reveal: true });
     } finally {
       setSubmitting(false);
     }
@@ -240,7 +268,7 @@ export function OrderForm({
       {contact.phone && <section className="message-booking-banner" aria-labelledby="message-booking-title"><div className="message-booking-copy"><span className="message-booking-kicker">{locale === "fi" ? "Nopea varaus" : "Quick booking"}</span><strong id="message-booking-title">{locale === "fi" ? "Varaa viestillä" : "Prefer to message us?"}</strong></div><div className="message-booking-actions"><a className="message-action" href={`sms:${smsNumber}`}><strong>SMS</strong><ArrowRight aria-hidden="true" /></a><a className="message-action message-action-whatsapp" href={`https://wa.me/${whatsappNumber}`} target="_blank" rel="noreferrer"><strong>WhatsApp</strong><ArrowRight aria-hidden="true" /></a></div></section>}
         <div className="senior-trust-strip" role="note"><span><Check aria-hidden="true" /> {locale === "fi" ? "Poimittu ja toimitettu saman päivän aikana" : "Picked and delivered the same day"}</span><span><Check aria-hidden="true" /> {locale === "fi" ? "Ei ennakkomaksua" : "No prepayment"}</span></div>
         <p className="required-note">{customerValidationCopy[locale].requiredNote}</p>
-        {error && <div className="error form-error" role="alert" tabIndex={-1}>{error}</div>}
+        {error && <div ref={errorRef} className="error form-error" role="alert" tabIndex={-1}>{error.message}</div>}
         <fieldset className="form-step">
         <legend><span>01</span> {locale === "fi" ? "Valitse marja ja pakkaus" : "Choose berries and package"}</legend>
         <div className="form-field">
