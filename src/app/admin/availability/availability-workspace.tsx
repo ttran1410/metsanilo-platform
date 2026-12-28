@@ -20,7 +20,7 @@ import { useFreezeActionController } from "./actions/use-freeze-action-controlle
 import { useSaveAvailabilityActionController } from "./actions/use-save-availability-action-controller";
 import { CapacityEditorDialog } from "./dialogs/capacity-editor-dialog";
 import { clampTablePage, createAvailabilityFilterHandlers, daysForView, invalidateAvailabilityQueries, useAvailabilityQueryController } from "./query/use-availability-query-controller";
-import { canSell, daySaleBlock, dayActionRow, filterInspectorOrdersForProduct, resolveInspectedAvailabilityRow, type AvailabilityInspectorSelection } from "./inspector-selection";
+import { NOT_SOLD_FROM_NOTICE, canSell, daySaleBlock, dayActionRow, filterInspectorOrdersForProduct, resolveInspectedAvailabilityRow, type AvailabilityInspectorSelection } from "./inspector-selection";
 import { readAdminResponse } from "@/app/admin/shared/admin-response";
 import { canOpenAdminHref, type AdminModuleAccess } from "../shared/admin-links";
 import { bilingualName, formatRange, litres, seasonOptionLabel } from "../seasons/season-model";
@@ -115,7 +115,7 @@ export function AvailabilityWorkspace({
     void refreshWorkspaceForDates(currentStartDate);
   }
   const updateCutoff = useCutoffActionController({ onError: handleActionError, onSuccess: (value) => { setMessage(value === "OPEN" ? "Same-day cutoff override enabled for this date." : "Same-day cutoff override cleared."); void refreshWorkspaceForDates(currentStartDate); } });
-  const updateFreeze = useFreezeActionController({ onError: handleActionError, onSuccess: (locked, reason) => { setFreezingRow(null); setMessage(freezingRow?.mask ? `Unused row on ${formatStorefrontDate(freezingRow.availability.businessDate, "en")} ${locked ? "frozen" : "reopened"}. Sales on this date did not change.` : locked ? `${freezingRow ? formatStorefrontDate(freezingRow.availability.businessDate, "en") : "Date"} frozen (${reason}).` : "Date reopened."); void refreshWorkspaceForDates(currentStartDate); } });
+  const updateFreeze = useFreezeActionController({ onError: handleActionError, onSuccess: (locked, reason) => { setFreezingRow(null); setMessage(freezingRow && !canSell(freezingRow, workspace.sharedSeasonsEnforced) ? `Unused row on ${formatStorefrontDate(freezingRow.availability.businessDate, "en")} ${locked ? "frozen" : "reopened"}. Sales on this date did not change.` : locked ? `${freezingRow ? formatStorefrontDate(freezingRow.availability.businessDate, "en") : "Date"} frozen (${reason}).` : "Date reopened."); void refreshWorkspaceForDates(currentStartDate); } });
   const saveAvailabilityAction = useSaveAvailabilityActionController({ onError: handleActionError, onSuccess: () => { setEditing(null); setMessage("Availability saved."); void refreshWorkspaceForDates(currentStartDate); } });
 
   useEffect(() => {
@@ -867,6 +867,7 @@ export function AvailabilityWorkspace({
       <AvailabilityWorkflowDialogs
         inspectingDate={inspectingDate}
         freezingRow={freezingRow}
+        freezingRowSells={freezingRow !== null && canSell(freezingRow, workspace.sharedSeasonsEnforced)}
         capacityMl={figuresRow?.availability.capacityMl ?? inspectedDateCard?.capacity ?? 0}
         reservedMl={figuresRow?.availability.reservedMl ?? inspectedDateCard?.reserved ?? 0}
         soldOut={figuresRow?.soldOut ?? inspectedDateCard?.soldOut ?? false}
@@ -875,7 +876,7 @@ export function AvailabilityWorkspace({
         productName={inspectedProductName}
         ordersData={inspectedOrdersData}
         canManage={canManage}
-        notice={selectedInspectionRow && !canSell(selectedInspectionRow, workspace.sharedSeasonsEnforced) ? "Customers do not buy from this row, so changing it does not open or close sales on this date."
+        notice={selectedInspectionRow && !canSell(selectedInspectionRow, workspace.sharedSeasonsEnforced) ? NOT_SOLD_FROM_NOTICE
           : otherReservedMl > 0 ? `Orders on this date's other rows hold ${litres(otherReservedMl)} more. They are not part of these figures.`
             : productFilter !== "ALL" && inspectedDateCard ? daySaleBlock(inspectedDateCard.dayRows, workspace.sharedSeasonsEnforced) : null}
         canSoldOut={canSoldOut && hasSpecificAvailabilityContext && inspectedDayRow !== null}
@@ -895,7 +896,7 @@ export function AvailabilityWorkspace({
         transitions can evolve independently from the calendar renderer.
       */}
       {/* EDIT AVAILABILITY MODAL */}
-      <CapacityEditorDialog key={editing?.availability.id ?? "closed"} editing={editing} error={error} onClose={() => setEditing(null)} onSave={saveAvailability} />
+      <CapacityEditorDialog key={editing?.availability.id ?? "closed"} editing={editing} sells={editing !== null && canSell(editing, workspace.sharedSeasonsEnforced)} error={error} onClose={() => setEditing(null)} onSave={saveAvailability} />
     </main>
   );
 }
