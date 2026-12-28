@@ -4,7 +4,7 @@ area: customers
 code:
   - src/domain/customers.ts
   - src/db/schema.ts
-last_verified: 2026-12-19
+last_verified: 2026-12-28
 ---
 
 # ADR-0019: Order snapshots keep their personal data until legal retention periods are known
@@ -19,10 +19,11 @@ Each order copies the customer's name, contact details, and address into its sna
 
 ## Decision
 
-- Anonymising a customer changes only the customer profile. Orders, totals, volumes, statuses, dates, and audit records are not touched.
+- Anonymising a customer changes the customer profile and the identity on their reviews. Orders, totals, volumes, statuses, dates, and existing audit records are not touched.
+- Their reviews keep the rating and text, but the name and contact are erased and the review is shown as anonymous (owner decision, 27 December 2026, #818).
 - Personal data in order snapshots is kept, and the retention CLI never anonymises it.
 - Future work: once the legal period is documented, add a separate, audited job that redacts snapshots, with a dry run and a batch limit (see the backlog and open question Q5).
 
 ## Code evidence
 
-- `src/domain/customers.ts` (`anonymizeCustomer` updates `customers` only)
+- `src/domain/customers.ts` (`anonymizeCustomer` updates `customers`, `reviews`, and identity matching data, never `orders`)

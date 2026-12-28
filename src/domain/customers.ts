@@ -1,13 +1,13 @@
 import { isCustomerLinkEligible } from "./customer-link-eligibility";
 import { canonicalMobile, resolveCustomerIdentity, lookupCustomerIdentity, updateCustomerIdentityClaims, profileInputValues, type CustomerProfileFields } from "./customer-identity";
 import { randomUUID } from "node:crypto";
-import { and, desc, eq, like, ne, or, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, like, ne, notInArray, or, sql } from "drizzle-orm";
 import type { Database } from "@/db/client";
 import { auditEntries, customerIdentityKeys, customers, harvestSeasons, orderCustomerIdentityReviews, orders, reviews, seasons } from "@/db/schema";
 import { env } from "@/lib/env";
 import { DomainError } from "./errors";
 import { normalizeEmail, normalizeMobile } from "./order-input";
-import { FULFILLED_STATUSES, isCapacityReleasingStatus } from "./order-transitions";
+import { CLOSED_ORDER_STATUSES, FULFILLED_STATUSES, isCapacityReleasingStatus } from "./order-transitions";
 import { orderRevenueCentsSql } from "./order-payment-summary";
 import { reportingHarvestId } from "./season-reporting";
 
@@ -63,7 +63,7 @@ export async function confirmCustomerContact(
     await tx.insert(auditEntries).values({
       id: randomUUID(), shopId: env().SHOP_ID, actor, action: "customer.contact_confirmed",
       entityType: "customer", entityId: customerId,
-      detailsJson: JSON.stringify({ channel, expiresAt: expires.toISOString(), note: note?.trim() || null }),
+      detailsJson: JSON.stringify({ channel, expiresAt: expires.toISOString() }),
       createdAt: confirmedAt,
     });
     return { confirmedAt, expiresAt: expires.toISOString() };
@@ -105,7 +105,7 @@ export async function setCustomerRetentionHold(database: Database, customerId: s
   await database.transaction(async (tx) => {
     const updated = await tx.update(customers).set({ retentionHoldUntil: until, retentionHoldReason: reason.trim(), retentionHoldSetBy: actor, updatedAt: now }).where(and(eq(customers.id, customerId), eq(customers.shopId, env().SHOP_ID))).run();
     if (updated.rowsAffected !== 1) throw new DomainError("NOT_FOUND", "Customer not found", 404);
-    await tx.insert(auditEntries).values({ id: randomUUID(), shopId: env().SHOP_ID, actor, action: "customer.retention_hold_created", entityType: "customer", entityId: customerId, detailsJson: JSON.stringify({ until, reason: reason.trim() }), createdAt: now });
+    await tx.insert(auditEntries).values({ id: randomUUID(), shopId: env().SHOP_ID, actor, action: "customer.retention_hold_created", entityType: "customer", entityId: customerId, detailsJson: JSON.stringify({ until }), createdAt: now });
   });
 }
 
@@ -118,24 +118,43 @@ export async function clearCustomerRetentionHold(database: Database, customerId:
   });
 }
 
+/** Erases the personal data on a profile and its reviews. Refused while a retention hold is active or an order is open (#819). */
 export async function anonymizeCustomer(database: Database, customerId: string, actor: string, now = new Date()) {
+  const { SHOP_ID } = env();
   const timestamp = now.toISOString();
-  const current = await database.query.customers.findFirst({
-    where: and(eq(customers.id, customerId), eq(customers.shopId, env().SHOP_ID)),
-    columns: { id: true, mobile: true },
-  });
-  if (!current) throw new DomainError("NOT_FOUND", "Customer not found", 404);
-  // Retention batches may be retried; an already anonymized record is a no-op.
-  if (current.mobile?.startsWith("ANONYMIZED-")) return { anonymized: false };
   return database.transaction(async (tx) => {
-    const updated = await tx.update(customers).set({ name: "Anonymized customer", mobile: `ANONYMIZED-${customerId.slice(0, 8)}`, email: null, facebookProfile: null, marketingConsent: false, marketingConsentStatus: "REVOKED", marketingConsentAt: timestamp, marketingConsentSource: "ADMIN", marketingConsentUpdatedBy: actor, streetAddress: null, postalCode: null, city: null, preferredLanguage: null, preferredFulfillmentMethod: null, version: sql`${customers.version} + 1`, consentVersion: sql`${customers.consentVersion} + 1`, notes: "Personal data anonymized by authorized user.", updatedAt: timestamp }).where(and(eq(customers.id, customerId), eq(customers.shopId, env().SHOP_ID))).run();
+    const current = await tx.query.customers.findFirst({
+      where: and(eq(customers.id, customerId), eq(customers.shopId, SHOP_ID)),
+      columns: { mobile: true, retentionHoldUntil: true },
+    });
+    if (!current) throw new DomainError("NOT_FOUND", "Customer not found", 404);
+    // Retention batches may be retried; an already anonymized record is a no-op.
+    if (current.mobile?.startsWith("ANONYMIZED-")) return { anonymized: false };
+    if (current.retentionHoldUntil && current.retentionHoldUntil > timestamp) {
+      throw new DomainError("CUSTOMER_RETENTION_HOLD_ACTIVE", `This customer has a retention hold until ${current.retentionHoldUntil.slice(0, 10)}. Release the hold before anonymizing.`, 409);
+    }
+    const openOrder = await tx.query.orders.findFirst({
+      columns: { id: true },
+      where: and(eq(orders.shopId, SHOP_ID), eq(orders.customerId, customerId), notInArray(orders.status, [...CLOSED_ORDER_STATUSES])),
+    });
+    if (openOrder) throw new DomainError("CUSTOMER_HAS_OPEN_ORDERS", "This customer has open orders. Complete or cancel them before anonymizing.", 409);
+
+    const updated = await tx.update(customers).set({ name: "Anonymized customer", mobile: `ANONYMIZED-${customerId.slice(0, 8)}`, email: null, facebookProfile: null, marketingConsent: false, marketingConsentStatus: "REVOKED", marketingConsentAt: timestamp, marketingConsentSource: "ADMIN", marketingConsentUpdatedBy: actor, streetAddress: null, postalCode: null, city: null, preferredLanguage: null, preferredFulfillmentMethod: null, version: sql`${customers.version} + 1`, consentVersion: sql`${customers.consentVersion} + 1`, notes: "Personal data anonymized by authorized user.", contactConfirmationNote: null, retentionHoldReason: null, updatedAt: timestamp }).where(and(eq(customers.id, customerId), eq(customers.shopId, SHOP_ID))).run();
     if (updated.rowsAffected !== 1) throw new DomainError("NOT_FOUND", "Customer not found", 404);
-    await tx.insert(auditEntries).values({ id: randomUUID(), shopId: env().SHOP_ID, actor, action: "customer.anonymized", entityType: "customer", entityId: customerId, detailsJson: JSON.stringify({ reason: "customer request or retention policy", marketingConsent: false, marketingConsentStatus: "REVOKED" }), createdAt: timestamp });
-    await tx.delete(customerIdentityKeys).where(and(eq(customerIdentityKeys.shopId, env().SHOP_ID), eq(customerIdentityKeys.customerId, customerId)));
+    // A review linked only through an order has no customer of its own (#818).
+    const customerOrderIds = tx.select({ id: orders.id }).from(orders).where(and(eq(orders.shopId, SHOP_ID), eq(orders.customerId, customerId)));
+    const clearedReviews = await tx.update(reviews).set({
+      displayName: "Anonymous customer", reviewerName: null, isAnonymous: true, contact: null, publicNameConsentNote: null, updatedAt: timestamp,
+    }).where(and(
+      eq(reviews.shopId, SHOP_ID),
+      or(eq(reviews.customerId, customerId), and(isNull(reviews.customerId), inArray(reviews.orderId, customerOrderIds))),
+    )).run();
+    await tx.insert(auditEntries).values({ id: randomUUID(), shopId: SHOP_ID, actor, action: "customer.anonymized", entityType: "customer", entityId: customerId, detailsJson: JSON.stringify({ reason: "customer request or retention policy", marketingConsent: false, marketingConsentStatus: "REVOKED", anonymizedReviews: clearedReviews.rowsAffected }), createdAt: timestamp });
+    await tx.delete(customerIdentityKeys).where(and(eq(customerIdentityKeys.shopId, SHOP_ID), eq(customerIdentityKeys.customerId, customerId)));
     await tx.update(orderCustomerIdentityReviews).set({
       candidateIdsJson: sql`(select json_group_array(value) from json_each(${orderCustomerIdentityReviews.candidateIdsJson}) where value != ${customerId})`,
     }).where(and(
-      eq(orderCustomerIdentityReviews.shopId, env().SHOP_ID),
+      eq(orderCustomerIdentityReviews.shopId, SHOP_ID),
       sql`exists (select 1 from json_each(${orderCustomerIdentityReviews.candidateIdsJson}) where value = ${customerId})`,
     ));
 

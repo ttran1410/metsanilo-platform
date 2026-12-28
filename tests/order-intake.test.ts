@@ -822,6 +822,7 @@ it("rejects manual and historical selection of an anonymized profile and creates
   const submitted = defaultPickupInput("anonymized-customer-selection");
   const original = await intakeOrderCore(database, { ...submitted, channel: "PUBLIC" });
   const customerId = original.order.customerId!;
+  await database.update(orders).set({ status: "CANCELLED" }).where(eq(orders.id, original.order.id));
   await anonymizeCustomer(database, customerId, "privacy-operator");
   await expect(createExternalOrder(database, {
     ...submitted, idempotencyKey: "manual-anonymous-selection", customerId, actor: defaultActor, source: "PHONE",

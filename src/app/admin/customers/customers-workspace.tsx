@@ -23,6 +23,8 @@ import { customerListPath, readCustomerListData, type CustomerListData } from ".
 import type { CustomerRow } from "./types/customer-row";
 import type { OrderItem, SeasonTimelineGroup } from "./types/customer-profile";
 import { formatRange, bilingualName } from "../seasons/season-model";
+import { AdminConfirmDialog } from "../ui/primitives";
+import { isClosedOrderStatus } from "@/domain/order-transitions";
 export type { CustomerRow } from "./types/customer-row";
 
 const SEARCH_DEBOUNCE_MS = 300;
@@ -268,6 +270,13 @@ function CustomerWorkspaceContent({
   const emptyListDescription = "Adjust search query or filter chips.";
   const [now] = useState(() => Date.now());
   const confirmationActive = Boolean(profile?.customer.contactConfirmationExpiresAt && new Date(profile.customer.contactConfirmationExpiresAt).getTime() > now);
+  // The same two rules as the server's `anonymizeCustomer`, which has the final say (#819).
+  const holdUntilActive = profile?.customer.retentionHoldUntil && new Date(profile.customer.retentionHoldUntil).getTime() > now ? profile.customer.retentionHoldUntil.slice(0, 10) : null;
+  const openOrderCount = profile?.orders.filter((order) => !isClosedOrderStatus(order.status)).length ?? 0;
+  const anonymizeBlockers = [
+    ...(holdUntilActive ? [`There is a retention hold until ${holdUntilActive}. Release the hold first.`] : []),
+    ...(openOrderCount ? [`There ${openOrderCount === 1 ? "is 1 open order" : `are ${openOrderCount} open orders`}. Complete or cancel ${openOrderCount === 1 ? "it" : "them"} first.`] : []),
+  ];
 
   const paginationProps = {
     page,
@@ -1127,7 +1136,7 @@ function CustomerWorkspaceContent({
                 )}
                 {canRetention && (
                   <div className="flex flex-wrap items-center gap-2 text-xs w-full">
-                    <span className="eyebrow w-full customer-section-label">Retention hold <span className="customer-info-hint" data-tooltip="Use only for an active legal, accounting or dispute reason. Enter an expiry date and a clear reason; the retention job will skip this customer until then." role="img" tabIndex={0} aria-label="Retention hold is for active legal, accounting or dispute reasons and requires an expiry date and reason."><Info aria-hidden="true" /></span></span>
+                    <span className="eyebrow w-full customer-section-label">Retention hold <span className="customer-info-hint" data-tooltip="Use only for an active legal, accounting or dispute reason. Enter an expiry date and a clear reason; this customer can't be anonymized until then." role="img" tabIndex={0} aria-label="Retention hold is for active legal, accounting or dispute reasons and requires an expiry date and reason."><Info aria-hidden="true" /></span></span>
                     {profile.customer.retentionHoldUntil ? (
                       <><span className="text-amber-800">Retention hold until {profile.customer.retentionHoldUntil.slice(0, 10)}</span><button type="button" className="btn btn-secondary text-xs" onClick={() => void clearRetentionHold()} disabled={retentionBusy}>Release hold</button></>
                     ) : (
@@ -1135,7 +1144,9 @@ function CustomerWorkspaceContent({
                     )}
                   </div>
                 )}
-                {canAnonymize && <div className="border-t border-line pt-4 flex items-center justify-between gap-3"><div><span className="eyebrow text-danger customer-section-label">Danger zone <span className="customer-info-hint" data-tooltip="Clicking Start anonymization opens a confirmation step. Personal contact data is removed only after you confirm. Order totals and audit records are preserved." role="img" tabIndex={0} aria-label="Start anonymization opens a confirmation step. Personal contact data is removed only after confirmation; order totals and audit records are preserved."><Info aria-hidden="true" /></span></span><p className="muted text-xs">Anonymize personal data when retention rules allow it.</p></div><button type="button" className="btn btn-secondary text-xs text-danger py-1.5 px-3" onClick={() => setShowAnonymizeConfirm(true)}><ShieldAlert aria-hidden="true" />Start anonymization</button></div>}
+                {canAnonymize && <div className="border-t border-line pt-4 flex items-center justify-between gap-3"><div><span className="eyebrow text-danger customer-section-label">Danger zone <span className="customer-info-hint" data-tooltip="Clicking Start anonymization opens a confirmation step. Personal contact data is removed only after you confirm. Order totals and audit records are preserved." role="img" tabIndex={0} aria-label="Start anonymization opens a confirmation step. Personal contact data is removed only after confirmation; order totals and audit records are preserved."><Info aria-hidden="true" /></span></span>{anonymizeBlockers.length > 0
+                  ? <div className="text-xs" role="note"><p>Anonymization is not available yet.</p>{anonymizeBlockers.map((reason) => <p key={reason} className="muted">{reason}</p>)}</div>
+                  : <p className="muted text-xs">Anonymize personal data when retention rules allow it.</p>}</div>{anonymizeBlockers.length === 0 && <button type="button" className="btn btn-secondary text-xs text-danger py-1.5 px-3" onClick={() => setShowAnonymizeConfirm(true)}><ShieldAlert aria-hidden="true" />Start anonymization</button>}</div>}
               </div>
             </div>
           ) : loadingProfile ? (
@@ -1184,25 +1195,18 @@ function CustomerWorkspaceContent({
       )}
 
       {/* ANONYMIZE CONFIRMATION DIALOG */}
-      {showAnonymizeConfirm && profile && (
-        <div className="admin-dialog-backdrop">
-          <div className="admin-dialog card max-w-sm w-full p-5 flex flex-col gap-3">
-            <p className="eyebrow text-danger">GDPR RIGHT TO BE FORGOTTEN</p>
-            <h3 className="text-lg font-bold text-ink">Anonymize {profile.customer.name}?</h3>
-            <p className="text-xs muted leading-relaxed">
-              This will permanently erase the customer&apos;s name, phone, and email, replacing them with &quot;Anonymized customer&quot;. Financial ledger totals and litres sold will remain in your reports for accounting compliance.
-            </p>
-            <div className="profile-actions justify-end gap-2 mt-2">
-              <button className="btn btn-secondary text-xs" type="button" onClick={() => setShowAnonymizeConfirm(false)}>
-                Cancel
-              </button>
-              <button className="btn bg-rose-700 text-white hover:bg-rose-800 text-xs font-bold" type="button" onClick={() => void handleAnonymize()}>
-                Confirm Anonymization
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      {profile && <AdminConfirmDialog
+        open={showAnonymizeConfirm}
+        eyebrow="Privacy request"
+        title={`Anonymize ${profile.customer.name}?`}
+        description="This permanently erases the customer's name, phone, email and saved address. Their reviews keep the same rating and text, but show as anonymous. Order totals and litres stay in your reports."
+        confirmLabel="Anonymize customer"
+        destructive
+        onCancel={() => setShowAnonymizeConfirm(false)}
+        onConfirm={handleAnonymize}
+      >
+        <AdminNotice tone="warning">Review text is not changed. Check this customer&apos;s reviews for text that names someone.</AdminNotice>
+      </AdminConfirmDialog>}
     </section>
   );
 }

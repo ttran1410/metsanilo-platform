@@ -39,9 +39,9 @@ afterEach(async () => {
   vi.restoreAllMocks();
 });
 
-async function renderProfile(links: CustomerProfileLinks) {
+async function renderProfile(links: CustomerProfileLinks, canAnonymize = false) {
   await act(async () => root.render(createElement(CustomersWorkspace, {
-    initialCustomers: [customer] as never, canEdit: false, canResolveIdentity: false, canAnonymize: false, canRetention: false, links,
+    initialCustomers: [customer] as never, canEdit: false, canResolveIdentity: false, canAnonymize, canRetention: false, links,
   })));
   await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
 }
@@ -90,5 +90,30 @@ describe("seasonal buying timeline (#487)", () => {
     await act(async () => more()!.click());
     expect(shown()).toEqual(many.map((item) => item.publicReference));
     expect(more()).toBeUndefined();
+  });
+});
+
+describe("anonymization on the profile (#818, #819)", () => {
+  const noLinks = { createOrder: false, orders: false, reviews: false };
+  const start = () => [...container.querySelectorAll("button")].find((button) => button.textContent === "Start anonymization");
+  const showProfile = async (change: { retentionHoldUntil?: string; orders?: Array<typeof order> }) => {
+    const { orders = profile.orders, ...values } = change;
+    vi.mocked(globalThis.fetch).mockImplementation(async () => new Response(JSON.stringify({ data: { ...profile, customer: { ...customer, ...values }, orders } })));
+    await renderProfile(noLinks, true);
+  };
+
+  it("explains a hold and open orders in place of the button", async () => {
+    await showProfile({ retentionHoldUntil: "2099-01-01T23:59:59.000Z", orders: [order, { ...order, id: "o4", status: "NEW" }, { ...order, id: "o5", status: "READY" }] });
+    expect(start()).toBeUndefined();
+    expect(container.textContent).toContain("There is a retention hold until 2099-01-01. Release the hold first.");
+    expect(container.textContent).toContain("There are 2 open orders. Complete or cancel them first.");
+  });
+
+  it("offers it after the hold expired and the orders closed, and the dialog covers reviews", async () => {
+    await showProfile({ retentionHoldUntil: "2020-01-01T23:59:59.000Z" });
+    await act(async () => start()!.click());
+    const dialog = container.querySelector('[role="alertdialog"]')!;
+    expect(dialog.textContent).toContain("show as anonymous");
+    expect(dialog.textContent).toContain("Check this customer's reviews for text that names someone.");
   });
 });

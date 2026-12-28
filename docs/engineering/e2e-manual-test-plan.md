@@ -221,9 +221,10 @@ Verified in detail on branch `feature/customer-identity-resolution`; repeat thes
 | CU-02 | Contact confirmation | Manager | Confirm via SMS; renew | Expiry about one year ahead; audit |
 | CU-03 | Retention hold | Manager | Add a hold; release it | Badge shown then removed; audit both |
 | CU-04 | Hold validation | Manager | Reason of 2 characters | 422 |
-| CU-05 | Anonymize | Admin | Danger zone → confirm | Personal data cleared; consent revoked; repeat is a no-op |
+| CU-05 | Anonymize | Admin | Danger zone → confirm | Personal data cleared; consent revoked; reviews show as anonymous; repeat is a no-op |
 | CU-06 | Notes | Staff | Edit the staff note | Saved with version check |
 | CU-07 | Staff limits | Staff | Consent change; anonymize; merge | Hidden or 403 |
+| CU-08 | Anonymize refused | Admin | Customer with an active hold, then with an open order | The reason replaces the button; API `409`; works after the hold is released and the order closed |
 
 ## 11. Products, packages, seasons (PR)
 
