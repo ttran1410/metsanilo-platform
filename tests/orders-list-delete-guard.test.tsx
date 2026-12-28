@@ -47,7 +47,7 @@ describe("orders list Delete follows the server's paid-order rule (#664)", () =>
     ["a partly paid order", { finalTotalCents: 2500, paidCents: 1000, refundedCents: 0, outstandingCents: 1500, paymentStatus: "UNPAID" }, true],
     ["a partially refunded order", { finalTotalCents: 2500, paidCents: 2500, refundedCents: 500, outstandingCents: 0, paymentStatus: "PARTIALLY_REFUNDED" }, true],
   ])("%s", async (_label, payment, protectedOrder) => {
-    await act(async () => root.render(createElement(OrdersListing, { initialOrders: [order(payment)] as never, initialView: "ALL", canExport: false, canCreate: false, canTransition: false, canDelete: true })));
+    await act(async () => root.render(createElement(OrdersListing, { initialOrders: [order(payment)] as never, initialView: "ALL", canExport: false, canTransition: false, canDelete: true })));
     const deleteButton = [...container.querySelectorAll("button")].find((button) => button.textContent === "Delete Order");
     expect(deleteButton, "Delete Order action").toBeDefined();
     await act(async () => deleteButton!.click());

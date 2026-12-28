@@ -15,8 +15,8 @@ export async function AdminRouteFrame({ children, permission }: { children: Reac
     <div className={`admin-app ${adminFont.variable}`} data-theme="operations">
       <DatePickerBootstrap />
       <SessionGuard />
-      <AdminNavigation role={actor.role} displayName={actor.displayName} email={actor.email} items={await adminNavigation()} />
-      <div className="admin-shell-content"><AdminConnectionBar />{allowed ? children : <AdminPermissionState />}</div>
+      <AdminNavigation role={actor.role} displayName={actor.displayName} items={await adminNavigation()} />
+      <div className="ui-shell-content"><AdminConnectionBar />{allowed ? children : <AdminPermissionState />}</div>
     </div>
   );
 }

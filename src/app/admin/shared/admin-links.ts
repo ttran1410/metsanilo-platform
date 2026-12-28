@@ -1,3 +1,6 @@
+export type AdminShortcut = { id: string; label: string; href: string };
+export type AdminNavigationItem = { id: string; label: string; group?: string; href?: string; enabled: boolean; /** Screens or saved views inside the module that people open several times a day. */ shortcuts?: AdminShortcut[] };
+
 /** Which admin modules (navigation ids such as "orders") the user can open, from `adminModuleAccess` in portal-auth. */
 export type AdminModuleAccess = Readonly<Record<string, boolean>>;
 

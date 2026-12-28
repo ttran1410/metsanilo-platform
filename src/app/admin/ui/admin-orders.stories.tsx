@@ -24,7 +24,7 @@ const orders: AdminOrder[] = [
 ];
 
 function OrdersStory({ empty = false, view = "TODAY" as OrdersView }: { empty?: boolean; view?: OrdersView }) {
-  return <OrdersListing initialOrders={empty ? [] : orders} initialView={view} initialStatus="ALL" canExport={false} canCreate={false} canTransition={false} canUpdate={false} canDelete={false} canArchive={false} />;
+  return <OrdersListing initialOrders={empty ? [] : orders} initialView={view} initialStatus="ALL" canExport={false} canTransition={false} canUpdate={false} canDelete={false} canArchive={false} />;
 }
 
 const meta = { title: "Admin / Orders", component: OrdersStory, parameters: { layout: "fullscreen" }, argTypes: { empty: { control: "boolean" }, view: { control: "select", options: ["TODAY", "TRIAGE", "ALL", "ARCHIVED"] } } } satisfies Meta<typeof OrdersStory>;

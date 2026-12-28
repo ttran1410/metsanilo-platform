@@ -98,7 +98,8 @@ export function AvailabilityWorkspace({
   const [freezingRow, setFreezingRow] = useState<AvailabilityRow | null>(null);
 
   const [editing, setEditing] = useState<AvailabilityRow | null>(null);
-  const [batchPanelOpen, setBatchPanelOpen] = useState(false);
+  // `plan=1` opens the planner, so the menu can link to it.
+  const [batchPanelOpen, setBatchPanelOpen] = useState(canManage && searchParams.get("plan") === "1");
 
 
   const [message, setMessage] = useState("");
@@ -120,10 +121,11 @@ export function AvailabilityWorkspace({
 
   useEffect(() => {
     const next = serializeAvailabilityUrlState(searchParams, { viewMode, productFilter, seasonFilter, sharedSeasonFilter, startDate: currentStartDate });
+    if (batchPanelOpen) next.set("plan", "1"); else next.delete("plan");
     const applicationParams = new URLSearchParams(searchParams.toString());
     applicationParams.delete("_rsc");
     if (next.toString() !== applicationParams.toString()) router.replace(`?${next.toString()}`, { scroll: false });
-  }, [currentStartDate, productFilter, router, searchParams, seasonFilter, sharedSeasonFilter, viewMode]);
+  }, [batchPanelOpen, currentStartDate, productFilter, router, searchParams, seasonFilter, sharedSeasonFilter, viewMode]);
 
   const today = workspace.today;
   const selectedProduct = workspace.products.find((product) => product.id === productFilter);
@@ -377,7 +379,8 @@ export function AvailabilityWorkspace({
       </div>
 
       {/* EXPANDABLE IN-PAGE BATCH PLANNER PANEL */}
-      {batchPanelOpen && canManage && (
+      {/* The planner copies the products when it opens, so it waits for the first load. */}
+      {batchPanelOpen && canManage && workspace.dates.length > 0 && (
         <BatchPlannerPanel
           id="capacity-planner"
           today={workspace.today}

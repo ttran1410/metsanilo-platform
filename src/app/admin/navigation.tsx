@@ -4,75 +4,20 @@ import type { Role } from "@/domain/access";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import {
-  LayoutDashboard,
-  BarChart3,
-  AlertCircle,
-  ShoppingBag,
-  Calendar,
-  CalendarRange,
-  PlusCircle,
-  Users,
-  Package,
-  Settings,
-  Search,
-  Keyboard,
-  Bell,
-  ChevronLeft,
-  ChevronRight,
-  User,
-  KeyRound,
-  Store,
-  ChevronDown,
-  Shield,
-  MessageSquareQuote,
-  UserCog,
-  X,
-  Image as ImageIcon,
-  Palette,
-} from "lucide-react";
+import { AlertCircle, Bell, Plus, Search, X } from "lucide-react";
 import { useAdminDialogFocus } from "./presentation";
-import { SignOutButton } from "./sign-out-button";
+import { AdminMenu, formatAlertCount, type MenuCounts } from "./menu";
+import { AdminButton, AdminButtonLink, AdminIconButton } from "./ui/admin-controls";
 import { checkAdminConnection } from "./ui/admin-connection-bar";
-import { adminNavigationHref } from "./shared/admin-links";
+import { adminNavigationHref, type AdminNavigationItem } from "./shared/admin-links";
 import { clearNavigationReadErrorQuery, createNavigationAlertsController, type TeamAlert } from "./navigation-alerts";
 
-type NavItem = { id: string; label: string; group: string; href?: string; enabled: boolean };
 type OrderResult = { id: string; publicReference: string; customerName: string; mobile: string | null; status: string };
 
-function formatAlertCount(count: number) {
-  return count > 99 ? "99+" : String(count);
-}
-
-function NavIcon({ id }: { id: string }) {
-  const props = { className: "w-4 h-4 stroke-[1.8]" };
-  switch (id) {
-    case "dashboard": return <LayoutDashboard {...props} />;
-    case "notifications": return <Bell {...props} />;
-    case "reports": return <BarChart3 {...props} />;
-    case "triage": return <AlertCircle {...props} />;
-    case "orders": return <ShoppingBag {...props} />;
-    case "availability": return <Calendar {...props} />;
-    case "manual-orders": return <PlusCircle {...props} />;
-    case "customers": return <Users {...props} />;
-    case "reviews": return <MessageSquareQuote {...props} />;
-    case "products": return <Package {...props} />;
-    case "seasons": return <CalendarRange {...props} />;
-    case "users": return <UserCog {...props} />;
-    case "settings": return <Settings {...props} />;
-    case "media": return <ImageIcon {...props} />;
-    case "theme": return <Palette {...props} />;
-    case "audit": return <Shield {...props} />;
-    default: return <Shield {...props} />;
-  }
-}
-
-export function AdminNavigation({ role, displayName, email, items }: { role: Role; displayName: string; email: string | null; items: NavItem[] }) {
+export function AdminNavigation({ role, displayName, items }: { role: Role; displayName: string; items: AdminNavigationItem[] }) {
   const pathname = usePathname();
   const router = useRouter();
   const searchParams = useSearchParams();
-  const [menuOpen, setMenuOpen] = useState(false);
-  const [collapsed, setCollapsed] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -82,6 +27,7 @@ export function AdminNavigation({ role, displayName, email, items }: { role: Rol
   const [triageCount, setTriageCount] = useState(0);
   const [summaryStatus, setSummaryStatus] = useState<"loading" | "ready" | "error">("loading");
   const [unreadCount, setUnreadCount] = useState(0);
+  const [menuCounts, setMenuCounts] = useState<MenuCounts>({});
   const [alertsOpen, setAlertsOpen] = useState(false);
   const summaryRequestRef = useRef<AbortController | null>(null);
   const alertsDialogRef = useAdminDialogFocus(alertsOpen, () => setAlertsOpen(false));
@@ -90,9 +36,11 @@ export function AdminNavigation({ role, displayName, email, items }: { role: Rol
   const searchRef = useRef<HTMLInputElement>(null);
   const canReadNotifications = items.some((item) => item.id === "notifications" && item.enabled);
   const canReadOrders = items.some((item) => item.id === "orders" && item.enabled);
+  const canReadReviews = items.some((item) => item.id === "reviews" && item.enabled);
+  const canCreateOrders = items.some((item) => item.id === "manual-orders" && item.enabled);
 
   const refreshBadges = useCallback(async () => {
-    if (!canReadOrders && !canReadNotifications) {
+    if (!canReadOrders && !canReadNotifications && !canReadReviews) {
       // Nothing to count, but this person must also hear that the server cannot be reached.
       void checkAdminConnection();
       return;
@@ -113,6 +61,7 @@ export function AdminNavigation({ role, displayName, email, items }: { role: Rol
       if (request.signal.aborted) return;
       setTriageCount(summary.triageCount);
       setUnreadCount(summary.unreadCount);
+      setMenuCounts(summary);
       setSummaryStatus("ready");
     } catch (error) {
       if (request.signal.aborted) return;
@@ -121,18 +70,11 @@ export function AdminNavigation({ role, displayName, email, items }: { role: Rol
     } finally {
       if (summaryRequestRef.current === request) summaryRequestRef.current = null;
     }
-  }, [canReadOrders, canReadNotifications]);
+  }, [canReadOrders, canReadNotifications, canReadReviews]);
 
   const [alertsController] = useState(() => createNavigationAlertsController());
   const alertsState = useSyncExternalStore(alertsController.subscribe, alertsController.getSnapshot, alertsController.getSnapshot);
   const { alerts, status: alertsStatus, error: alertsError, pendingIds: pendingAlertIds, markingAll: markingAllAlerts } = alertsState;
-
-  useEffect(() => {
-    const initial = window.setTimeout(() => {
-      try { setCollapsed(window.localStorage.getItem("metsanilo-admin-rail") === "collapsed"); } catch { /* Preference is optional. */ }
-    }, 0);
-    return () => window.clearTimeout(initial);
-  }, [pathname]);
 
   useEffect(() => {
     const listener = (event: KeyboardEvent) => {
@@ -195,6 +137,7 @@ export function AdminNavigation({ role, displayName, email, items }: { role: Rol
     const syncNotifications = (event: Event) => setUnreadCount((event as CustomEvent<number>).detail);
     window.addEventListener("metsanilo:orders-refreshed", syncOrders);
     window.addEventListener("metsanilo:notifications-updated", syncNotifications);
+    window.addEventListener("metsanilo:reviews-updated", refreshBadges);
     const interval = window.setInterval(() => { if (!document.hidden) void refreshBadges(); }, 30_000);
     return () => {
       summaryRequestRef.current?.abort();
@@ -203,6 +146,7 @@ export function AdminNavigation({ role, displayName, email, items }: { role: Rol
       window.clearInterval(interval);
       window.removeEventListener("metsanilo:orders-refreshed", syncOrders);
       window.removeEventListener("metsanilo:notifications-updated", syncNotifications);
+      window.removeEventListener("metsanilo:reviews-updated", refreshBadges);
     };
   }, [pathname, refreshBadges]);
 
@@ -230,92 +174,30 @@ export function AdminNavigation({ role, displayName, email, items }: { role: Rol
 
   const commands = useMemo(() => {
     const value = query.trim().toLowerCase();
-    const routes = items.filter(({ enabled }) => enabled).map((item) => ({ id: `route-${item.id}`, label: item.label, detail: "Go to module", href: adminNavigationHref(item) }));
+    const routes = items.filter(({ id, enabled }) => enabled && id !== "storefront").map((item) => ({ id: `route-${item.id}`, label: item.label, detail: "Go to module", href: adminNavigationHref(item) }));
     const orderCommands = canReadOrders ? orders.map((order) => ({ id: `order-${order.id}`, label: `${order.publicReference} · ${order.customerName}`, detail: `${order.status.replaceAll("_", " ")}${order.mobile ? ` · ${order.mobile}` : ""}`, href: `/admin/orders/${order.id}` })) : [];
     return [...routes, ...orderCommands].filter((command) => !value || `${command.label} ${command.detail}`.toLowerCase().includes(value)).slice(0, 10);
   }, [canReadOrders, items, orders, query]);
 
-  function toggleRail() {
-    const next = !collapsed;
-    setCollapsed(next);
-    try { window.localStorage.setItem("metsanilo-admin-rail", next ? "collapsed" : "expanded"); } catch { /* Preference is optional. */ }
-  }
-
   const triageLabel = summaryStatus === "loading" ? "Orders needing attention: loading count" : summaryStatus === "error" ? "Orders needing attention: count unavailable" : `${triageCount} orders needing attention`;
 
-  return <header className={`admin-shell-header${collapsed ? " rail-collapsed" : ""}`} data-collapsed={collapsed || undefined}>
+  return <>
+    <AdminMenu items={items} counts={menuCounts} role={role} displayName={displayName} onOpenShortcutHelp={() => setHelpOpen(true)} />
+    <header className="ui-shell-header">
     {!alertsOpen && !searchParams.get("notificationReadError") && alertsError && <div className="admin-alerts-error" role="status"><p>{alertsError.message}{alertsError.action === "read" ? " Its read state could not be confirmed." : ""}</p><button type="button" onClick={() => void retryAlerts()}>{alertsError.action === "mark-all" ? "Retry marking all unread as read" : "Retry"}</button></div>}
     {searchParams.get("notificationReadError") && <div className="admin-alerts-error" role="status"><p>The order is open, but the notification’s read state could not be confirmed. Retry to mark it as read.</p><button type="button" onClick={() => void retryNavigationRead()}>Retry</button></div>}
-    <div className="admin-shell-brand">
-      <Link className="admin-brand" href="/admin" aria-label="Metsänilo operations home"><span className="admin-brand-mark" aria-hidden="true"><i /><i /><i /></span><span><strong>Metsänilo</strong><small>Operations</small></span></Link>
-      <div className="admin-header-actions">
-        <div className="admin-quick-tools" aria-label="Operations shortcuts">
-          <button className="admin-quick-tool" type="button" onClick={() => setPaletteOpen(true)} aria-label="Open command search">
-            <Search className="w-3.5 h-3.5" />
-            <span>Quick search</span>
-            <kbd>⌘K</kbd>
-          </button>
-          <button className="admin-quick-tool admin-icon-button" type="button" onClick={() => setHelpOpen(true)} aria-label="Open keyboard shortcuts" title="Keyboard shortcuts">
-            <Keyboard className="w-3.5 h-3.5" />
-          </button>
-          {canReadNotifications && <button className="admin-quick-tool admin-icon-button" type="button" onClick={() => void openAlerts()} aria-label={`${unreadCount} unread notifications`} title="Notifications">
-            <Bell className="w-3.5 h-3.5" />
-            {unreadCount > 0 && <b className="admin-header-badge" aria-label={`${unreadCount} unread notifications`}>{formatAlertCount(unreadCount)}</b>}
-          </button>}
-          {canReadOrders && <Link className={`admin-quick-tool admin-icon-button${summaryStatus === "ready" && triageCount > 0 ? " is-attention" : ""}`} href="/admin/orders?view=TRIAGE" aria-label={triageLabel} title={triageLabel}>
-            <AlertCircle className="w-3.5 h-3.5" />
-            <span className="sr-only" role="status" aria-atomic="true">{triageLabel}</span>
-            {(summaryStatus !== "ready" || triageCount > 0) && <span className="admin-header-badge" aria-hidden="true">{summaryStatus === "loading" ? "…" : summaryStatus === "error" ? "!" : formatAlertCount(triageCount)}</span>}
-          </Link>}
-        </div>
-        <AdminUserMenu displayName={displayName} email={email} role={role} />
-      </div>
-      <button className="admin-menu-toggle" type="button" aria-label={menuOpen ? "Close navigation" : "Open navigation"} aria-expanded={menuOpen} aria-controls="admin-navigation" onClick={() => setMenuOpen((open) => !open)}><span className="admin-menu-icon" aria-hidden="true"><i /><i /><i /></span><span>{menuOpen ? "Close" : "Menu"}</span></button>
+    <div className="ui-header-row">
+      <Link className="admin-brand" href="/admin" aria-label="Metsänilo operations home"><span className="admin-brand-mark" aria-hidden="true"><i /><i /><i /></span><strong>Metsänilo</strong></Link>
+      <AdminButton className="ui-header-search" icon={<Search aria-hidden="true" />} onClick={() => setPaletteOpen(true)}><span>Search</span><kbd aria-hidden="true">⌘K</kbd></AdminButton>
+      {canReadOrders && <Link className={`ui-button ui-button-second ui-button-medium ui-button-icon ui-header-count${summaryStatus === "ready" && triageCount > 0 ? " is-attention" : ""}`} href="/admin/orders?view=TRIAGE" aria-label={triageLabel} title={triageLabel}>
+        <AlertCircle aria-hidden="true" />
+        <span className="sr-only" role="status" aria-atomic="true">{triageLabel}</span>
+        {(summaryStatus !== "ready" || triageCount > 0) && <span className="admin-header-badge" aria-hidden="true">{summaryStatus === "loading" ? "…" : summaryStatus === "error" ? "!" : formatAlertCount(triageCount)}</span>}
+      </Link>}
+      {canReadNotifications && <AdminIconButton className="ui-header-count" label={`${unreadCount} unread notifications`} icon={<><Bell aria-hidden="true" />{unreadCount > 0 && <b className="admin-header-badge" aria-hidden="true">{formatAlertCount(unreadCount)}</b>}</>} onClick={() => void openAlerts()} />}
+      {canCreateOrders && <AdminButtonLink className="ui-header-new" kind="main" href="/admin/manual-orders" icon={<Plus aria-hidden="true" />}><span>New order</span></AdminButtonLink>}
     </div>
-    <aside id="admin-navigation" className={`admin-sidebar${menuOpen ? " open" : ""}${collapsed ? " collapsed" : ""}`} data-open={menuOpen || undefined} data-collapsed={collapsed || undefined}>
-      <button
-        className="admin-rail-edge-toggle"
-        type="button"
-        onClick={toggleRail}
-        aria-label={collapsed ? "Expand sidebar navigation" : "Collapse sidebar navigation"}
-        title={collapsed ? "Expand sidebar navigation" : "Collapse sidebar navigation"}
-      >
-        {collapsed ? <ChevronRight className="w-3.5 h-3.5 stroke-[2]" /> : <ChevronLeft className="w-3.5 h-3.5 stroke-[2]" />}
-      </button>
-
-      <nav aria-label="Operations modules" className="admin-nav">
-        {Array.from(new Set(items.filter((item) => item.enabled).map((item) => item.group))).map((group) => (
-          <div className="admin-nav-group" key={group}>
-            <span className="admin-nav-group-label">{group}</span>
-            {items.filter((item) => item.enabled && item.group === group).map((item) => {
-              const href = adminNavigationHref(item);
-              const active = item.id === "dashboard" ? pathname === "/admin" : item.id === "orders" ? pathname === "/admin/orders" : pathname === href || pathname.startsWith(`${href}/`);
-              return (
-                <Link
-                  className={`admin-nav-link${active ? " active" : ""}`}
-                  aria-current={active ? "page" : undefined}
-                  href={href}
-                  onClick={() => {
-                    setMenuOpen(false);
-                  }}
-                  key={item.id}
-                  title={collapsed ? item.label : undefined}
-                >
-                  <span className="admin-nav-icon" aria-hidden="true"><NavIcon id={item.id} /></span>
-                  <span className="admin-nav-label">{item.label}</span>
-                </Link>
-              );
-            })}
-          </div>
-        ))}
-      </nav>
-
-      <div className="admin-sidebar-footer">
-        {!collapsed && <span>Need help?</span>}
-        {!collapsed && <a href="mailto:tranthanhtuan1410@gmail.com">Contact support</a>}
-      </div>
-    </aside>
-
+    </header>
     {alertsOpen && <div className="admin-command-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setAlertsOpen(false); }}><section ref={alertsDialogRef} className="admin-shortcut-help admin-alerts-dialog" role="dialog" aria-modal="true" aria-labelledby="admin-alerts-title">
       <div className="section-inline-heading"><div><p className="eyebrow">Operations inbox</p><h2 id="admin-alerts-title">Recent unread</h2></div><button type="button" onClick={() => setAlertsOpen(false)} aria-label="Close notifications"><X aria-hidden="true" /></button></div>
       {alertsError && <div role="alert" className="admin-alerts-error"><p>{alertsError.message}</p><button type="button" onClick={() => void retryAlerts()}>{alertsError.action === "mark-all" ? "Retry marking all unread as read" : "Retry"}</button></div>}
@@ -335,35 +217,7 @@ export function AdminNavigation({ role, displayName, email, items }: { role: Rol
     </section></div>}
     {paletteOpen && <div className="admin-command-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setPaletteOpen(false); }}><section ref={paletteDialogRef} className="admin-command-palette" role="dialog" aria-modal="true" aria-labelledby="admin-command-title"><h2 id="admin-command-title" className="sr-only">Command search</h2><label><span aria-hidden="true"><Search className="w-4 h-4 text-slate-400" /></span><input ref={searchRef} maxLength={160} value={query} onChange={(event) => setQuery(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && commands[0]) { event.preventDefault(); setPaletteOpen(false); router.push(commands[0].href); } }} placeholder="Search orders or go to a module…" /></label><div className="admin-command-results">{commands.map((command) => <Link href={command.href} key={command.id} onClick={() => setPaletteOpen(false)}><span><strong>{command.label}</strong><small>{command.detail}</small></span><kbd>↵</kbd></Link>)}{orderSearchStatus === "loading" && canReadOrders && <p role="status">Searching orders…</p>}{orderSearchStatus === "error" && canReadOrders && <p role="status">Order search unavailable. <button type="button" onClick={() => setOrderSearchRevision((revision) => revision + 1)}>Retry</button></p>}{commands.length === 0 && orderSearchStatus === "ready" && <p>No matching commands.</p>}</div><footer><span>Type to search · Enter opens first result</span><span><kbd>Esc</kbd> close</span></footer></section></div>}
     {helpOpen && <div className="admin-command-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setHelpOpen(false); }}><section ref={helpDialogRef} className="admin-shortcut-help" role="dialog" aria-modal="true" aria-labelledby="shortcut-help-title"><div className="section-inline-heading"><div><p className="eyebrow">Operations</p><h2 id="shortcut-help-title">Keyboard shortcuts</h2></div><button type="button" onClick={() => setHelpOpen(false)} aria-label="Close shortcuts"><X aria-hidden="true" /></button></div><dl><div><dt><kbd>⌘/Ctrl K</kbd></dt><dd>Search orders and modules</dd></div><div><dt><kbd>J / K</kbd></dt><dd>Move through the order queue</dd></div><div><dt><kbd>Enter</kbd></dt><dd>View the focused order</dd></div><div><dt><kbd>E</kbd></dt><dd>Prepare the next order action</dd></div><div><dt><kbd>Esc</kbd></dt><dd>Close the active panel</dd></div><div><dt><kbd>?</kbd></dt><dd>Show this shortcut list</dd></div></dl></section></div>}
-  </header>;
+  </>;
 }
 
 function isTyping(target: EventTarget | null) { return target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement || (target instanceof HTMLElement && target.isContentEditable); }
-
-function AdminUserMenu({ displayName, email, role }: { displayName: string; email: string | null; role: Role }) {
-  return (
-    <details className="admin-user-menu">
-      <summary>
-        <span className="admin-avatar" aria-hidden="true">{displayName.slice(0, 1).toUpperCase()}</span>
-        <span className="admin-user-copy"><strong>{displayName}</strong><small>{email ?? role}</small></span>
-        <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
-      </summary>
-      <div className="admin-user-dropdown">
-        <Link href="/admin/profile" className="flex items-center gap-2">
-          <User className="w-3.5 h-3.5 text-slate-500" />
-          <span>My profile</span>
-        </Link>
-        <Link href="/admin/change-password" className="flex items-center gap-2">
-          <KeyRound className="w-3.5 h-3.5 text-slate-500" />
-          <span>Change password</span>
-        </Link>
-        <Link href="/fi" className="flex items-center gap-2">
-          <Store className="w-3.5 h-3.5 text-slate-500" />
-          <span>View storefront</span>
-        </Link>
-        <div className="admin-user-divider" />
-        <SignOutButton />
-      </div>
-    </details>
-  );
-}

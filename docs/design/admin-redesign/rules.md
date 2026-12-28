@@ -131,7 +131,10 @@ States: *loading* keeps the shape of the list in grey; *empty* says why and offe
 - Clicking the module's name always opens its page. The arrow is a separate button: pointing at it shows the sub-items in a panel beside the menu, so nothing below moves; clicking it, or Enter and Space, keeps them open under the module, and the same again closes them. Focus alone opens nothing. The panel waits about 150 ms before it opens and closes, stays while the pointer is in it, and closes with Escape.
 - The module you are in shows its sub-items by itself. On a touch screen without a pointer, a tap on the arrow does what a click does.
 - It collapses to icons; pointing at or focusing an icon shows its name and sub-items, and clicking the icon opens the page. Open or collapsed is remembered per browser.
-- The account menu (My profile, Change password, Sign out) opens from the person's name at the bottom.
+- The number beside Orders is today's orders that are not finished, so it reaches zero.
+- Storefront has the sub-items Photos and Theme, because each has its own permission.
+- The account menu (My profile, Change password, View storefront, Keyboard shortcuts, Contact support, Sign out) opens from the person's name at the bottom.
+- The header has search, orders needing attention (until the new dashboard shows them), notifications and New order on every page.
 
 ## Phone (under 640 px)
 

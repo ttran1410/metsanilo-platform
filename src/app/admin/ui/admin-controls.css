@@ -167,7 +167,7 @@ select.ui-control:not(#_) {
 .ui-note-blocked { background: var(--ui-blocked-soft); }
 .ui-note-blocked > svg { color: var(--ui-blocked); }
 .ui-note .ui-button-quiet:hover { background: rgb(0 0 0 / 7%); }
-.ui-connection { position: sticky; top: 4rem; z-index: 14; }
+.ui-connection { position: sticky; top: var(--ui-header-height); z-index: 14; }
 .ui-connection-bar { display: flex; align-items: center; gap: 10px; padding: 9px 20px; border-bottom: 1px solid #ebd9a8; background: var(--ui-needs-soft); color: var(--ui-ink); }
 .ui-connection-bar > svg { color: var(--ui-needs); }
 
@@ -198,8 +198,6 @@ select.ui-control:not(#_) {
   .ui-toast { width: 100%; min-height: 52px; font-size: 15px; }
   .ui-toast > span:not(.ui-tooltip-anchor) { flex: 1; }
   .ui-toast a { padding-block: 10px; }
-  /* Until #960 replaces the save bar at the bottom of Settings. */
-  .admin-app:has(.settings-savebar) ~ .ui-toast-region { bottom: 9rem; }
   .ui-note { flex-wrap: wrap; font-size: 15px; }
   .ui-note > .ui-button { flex: 1 0 100%; order: 1; }
   .ui-connection-bar { padding-inline: 16px; font-size: 15px; }

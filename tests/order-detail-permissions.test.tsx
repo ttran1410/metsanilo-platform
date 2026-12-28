@@ -409,7 +409,7 @@ describe("payment visibility without payment access (#455)", () => {
     expect(refunded).toContain(">Refunded<");
     expect(refunded).not.toContain(">Paid<");
 
-    const listing = (canReadPayments: boolean) => renderToStaticMarkup(createElement(OrdersListing, { initialOrders: [listOrder()], canExport: false, canCreate: false, canTransition: false, canReadPayments }));
+    const listing = (canReadPayments: boolean) => renderToStaticMarkup(createElement(OrdersListing, { initialOrders: [listOrder()], canExport: false, canTransition: false, canReadPayments }));
     expect(listing(false)).not.toContain(">Unpaid<");
     expect(listing(true)).toContain(">Unpaid<");
   });

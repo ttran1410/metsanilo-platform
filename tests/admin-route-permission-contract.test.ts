@@ -91,6 +91,12 @@ describe("admin route permission contract", () => {
     expect(response.status).toBe(403);
   });
 
+  it("opens the menu counts to a reviews-only user (#944)", async () => {
+    hasUserPermission.mockImplementation(async (_database: unknown, _actor: unknown, permission: string) => permission === "reviews.read");
+    // Past the permission check; the mocked database then fails the read itself.
+    expect((await getNavigationSummary(new Request("http://localhost/api/admin/navigation-summary"))).status).not.toBe(403);
+  });
+
   it("opens the storefront theme to theme.manage without settings.read, and to neither not at all (#603)", async () => {
     const themeRequest = () => getStorefrontTheme(new Request("http://localhost/api/admin/storefront-theme"));
     expect((await themeRequest()).status).toBe(403);
