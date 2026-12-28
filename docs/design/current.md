@@ -137,6 +137,7 @@ In `ui/admin-controls.tsx`, with a story for every state under Admin / Controls.
 
 - Open or collapsed, and which shortcuts stay open, are kept in the browser. Under 1024 px the menu starts collapsed; under 640 px it becomes five tabs and a full-screen menu.
 - A page that reads its address only when it opens goes inside `AdminMenuVisit`, so a shortcut to another view of the same page works. Orders and Availability use it.
+- A link in the menu, the header, search or notifications gets `onVisit(href)`; code that opens a page from there calls `visitFromMenu(href)`. That signal starts such a page again and closes the phone menu, also when the link leads to the page you are on.
 - A bar fixed to the bottom of a page must sit above the phone tabs: add `--ui-tabs-height`, which is 0 on wider screens.
 
 ### Messages (#942)
