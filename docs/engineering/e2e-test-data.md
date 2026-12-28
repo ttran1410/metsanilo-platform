@@ -191,6 +191,7 @@ All were run on 27 December 2026. IDs come from the earlier responses.
 { "status": "CONFIRMED", "expectedVersion": 1, "contactChannel": "PHONE" }
 
 // POST /api/admin/orders/{id}/payment          // POST /api/admin/orders/{id}/refund
+// both: "idempotencyKey": "<UUID>", new for each payment or refund
 { "amountCents": 3500, "method": "CASH" }       { "amountCents": 400, "method": "CASH", "reason": "Damaged" }
 
 // POST /api/public/reviews

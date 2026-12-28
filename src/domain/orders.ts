@@ -9,6 +9,7 @@ import { DomainError } from "./errors";
 import { isWithinRefundWindow, refundWindowClosesAt, refundWindowDaysFor } from "./refund-window";
 import { normalizeEmail, normalizeMobile, orderInputSchema, type OrderInput } from "./order-input";
 import { assertPaymentMethodEnabled, type PaymentMethod } from "./payment-methods";
+import { assertPaymentRetryKey, findRecordedPayment, withBusyRetry } from "./payment-retry";
 import { CUTOVER_CLOSE_REASON, requireSaleAssignment, requireUnpausedForMoreLitres, resolveSeasonForAvailability } from "./availability-resolver";
 import { orderScopeFilter } from "./season-reporting";
 import { summarizeOrderPayments, withPaymentStatus } from "./order-payment-summary";
@@ -449,10 +450,15 @@ export async function setDeliveryFee(database: Database, input: { orderId: strin
   });
 }
 
-export async function recordPayment(database: Database, input: { orderId: string; amountCents: number; method: PaymentMethod; reference?: string; actor: string }) {
+/** A repeated `idempotencyKey` with the same content returns the row it already recorded and writes nothing (#791). */
+export async function recordPayment(database: Database, input: { orderId: string; amountCents: number; method: PaymentMethod; reference?: string; idempotencyKey: string; actor: string }) {
   const { SHOP_ID } = env();
   if (!Number.isSafeInteger(input.amountCents) || input.amountCents <= 0) throw new DomainError("VALIDATION_ERROR", "Payment amount must be positive cents", 422);
-  return database.transaction(async (tx) => {
+  assertPaymentRetryKey(input.idempotencyKey);
+  const reference = input.reference?.trim() || null;
+  return withBusyRetry(() => database.transaction(async (tx) => {
+    const recorded = await findRecordedPayment(tx, { ...input, shopId: SHOP_ID, kind: "PAYMENT", reference });
+    if (recorded) return recorded;
     await assertPaymentMethodEnabled(tx, input.method);
     const order = await tx.query.orders.findFirst({ where: and(eq(orders.id, input.orderId), eq(orders.shopId, SHOP_ID)) });
     if (!order) throw new DomainError("NOT_FOUND", "Order not found", 404);
@@ -470,20 +476,24 @@ export async function recordPayment(database: Database, input: { orderId: string
     const paidCents = previous.filter((payment) => payment.kind === "PAYMENT").reduce((sum, payment) => sum + payment.amountCents, 0);
     if (paidCents + input.amountCents > effectiveTotalCents) throw new DomainError("PAYMENT_EXCEEDS_TOTAL", "Payment exceeds order total", 409);
     const id = randomUUID(); const recordedAt = nowIso();
-    await tx.insert(orderPayments).values({ id, shopId: SHOP_ID, orderId: order.id, amountCents: input.amountCents, kind: "PAYMENT", method: input.method, reference: input.reference?.trim() || null, recordedAt, actor: input.actor });
+    await tx.insert(orderPayments).values({ id, shopId: SHOP_ID, orderId: order.id, amountCents: input.amountCents, kind: "PAYMENT", method: input.method, reference, recordedAt, actor: input.actor, idempotencyKey: input.idempotencyKey });
     await tx.insert(auditEntries).values({ id: randomUUID(), shopId: SHOP_ID, actor: input.actor, action: "order.payment_recorded", entityType: "order", entityId: order.id, detailsJson: JSON.stringify({ paymentId: id, amountCents: input.amountCents, method: input.method }), createdAt: recordedAt });
     return (await tx.query.orderPayments.findFirst({ where: eq(orderPayments.id, id) }))!;
-  });
+  }));
 }
 
 /**
  * Money on an order that ended without a handover can be refunded at any time and the order keeps its status (#716).
  * On a completed order, after the shop's refund window closes, only `canOverrideRefundWindow` (`orders.refund.override`) records a refund (#654).
+ * A repeated `idempotencyKey` works as in `recordPayment`.
  */
-export async function recordRefund(database: Database, input: { orderId: string; amountCents: number; method: PaymentMethod; reason: string; actor: string; canOverrideRefundWindow?: boolean }) {
+export async function recordRefund(database: Database, input: { orderId: string; amountCents: number; method: PaymentMethod; reason: string; idempotencyKey: string; actor: string; canOverrideRefundWindow?: boolean }) {
   const { SHOP_ID } = env();
   if (!Number.isSafeInteger(input.amountCents) || input.amountCents <= 0 || input.reason.trim().length < 2) throw new DomainError("VALIDATION_ERROR", "Refund amount and reason are required", 422);
-  return database.transaction(async (tx) => {
+  assertPaymentRetryKey(input.idempotencyKey);
+  return withBusyRetry(() => database.transaction(async (tx) => {
+    const recorded = await findRecordedPayment(tx, { ...input, shopId: SHOP_ID, kind: "REFUND", reference: input.reason.trim() });
+    if (recorded) return recorded;
     await assertPaymentMethodEnabled(tx, input.method);
     const order = await tx.query.orders.findFirst({ where: and(eq(orders.id, input.orderId), eq(orders.shopId, SHOP_ID)) });
     if (!order) throw new DomainError("NOT_FOUND", "Order not found", 404);
@@ -499,12 +509,12 @@ export async function recordRefund(database: Database, input: { orderId: string;
     const refundedCents = payments.filter((payment) => payment.kind === "REFUND").reduce((sum, payment) => sum + payment.amountCents, 0);
     if (refundedCents + input.amountCents > paidCents) throw new DomainError("REFUND_EXCEEDS_PAID", "Refund exceeds paid amount", 409);
     const id = randomUUID(); const recordedAt = nowIso();
-    await tx.insert(orderPayments).values({ id, shopId: SHOP_ID, orderId: order.id, amountCents: input.amountCents, kind: "REFUND", method: input.method, reference: input.reason.trim(), recordedAt, actor: input.actor });
+    await tx.insert(orderPayments).values({ id, shopId: SHOP_ID, orderId: order.id, amountCents: input.amountCents, kind: "REFUND", method: input.method, reference: input.reason.trim(), recordedAt, actor: input.actor, idempotencyKey: input.idempotencyKey });
     const fullyRefunded = refundedCents + input.amountCents >= paidCents;
     if (fullyRefunded && !endedWithoutHandover && order.status !== "REFUNDED") await tx.update(orders).set({ status: "REFUNDED", statusReason: input.reason.trim(), version: sql`${orders.version} + 1`, updatedAt: recordedAt }).where(eq(orders.id, order.id));
     await tx.insert(auditEntries).values({ id: randomUUID(), shopId: SHOP_ID, actor: input.actor, action: "order.refund_recorded", entityType: "order", entityId: order.id, detailsJson: JSON.stringify({ amountCents: input.amountCents, reason: input.reason.trim(), fullyRefunded, ...lateRefund }), createdAt: recordedAt });
     return (await tx.query.orderPayments.findFirst({ where: eq(orderPayments.id, id) }))!;
-  });
+  }));
 }
 
 export async function confirmPickup(database: Database, input: { orderId: string; expectedVersion: number; actor: string }) {

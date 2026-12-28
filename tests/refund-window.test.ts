@@ -91,7 +91,7 @@ beforeEach(async () => {
   const receipt = await submitOrder(database, { locale: "fi", productId: "product-berries", packageId: "package-5l", quantity: 1, fulfillmentDate: "2099-08-13", fulfillmentMethod: "PICKUP", customerName: "Test Customer", mobile: "+358401234567", email: "test@example.com", notes: "", idempotencyKey: "refund-window-order-key" });
   const order = (await database.query.orders.findFirst({ where: eq(orders.publicReference, receipt.publicReference) }))!;
   orderId = order.id;
-  await recordPayment(database, { actor: "test-actor", orderId, amountCents: 2500, method: "CASH" });
+  await recordPayment(database, { idempotencyKey: crypto.randomUUID(), actor: "test-actor", orderId, amountCents: 2500, method: "CASH" });
   await database.update(orders).set({ status: "PICKED_UP", completedAt: COMPLETED_AT }).where(eq(orders.id, orderId));
 });
 
@@ -108,7 +108,7 @@ function at(instant: string) {
 }
 
 const setWindow = (refundWindowDays: number) => database.update(shops).set({ refundWindowDays }).where(eq(shops.id, "shop-main"));
-const refund = (canOverrideRefundWindow?: boolean) => recordRefund(database, { actor: "manager@example.test", orderId, amountCents: 500, method: "CASH", reason: "Soft berries", canOverrideRefundWindow });
+const refund = (canOverrideRefundWindow?: boolean) => recordRefund(database, { idempotencyKey: crypto.randomUUID(), actor: "manager@example.test", orderId, amountCents: 500, method: "CASH", reason: "Soft berries", canOverrideRefundWindow });
 const refundRows = () => database.select().from(orderPayments).where(and(eq(orderPayments.orderId, orderId), eq(orderPayments.kind, "REFUND")));
 async function refundAudit() {
   const [entry] = await database.select().from(auditEntries).where(and(eq(auditEntries.entityId, orderId), eq(auditEntries.action, "order.refund_recorded")));
@@ -166,7 +166,7 @@ describe("recordRefund refund window (#654)", () => {
   it("still checks the reason on a late refund", async () => {
     await setWindow(1);
     at(CLOSED);
-    await expect(recordRefund(database, { actor: "manager@example.test", orderId, amountCents: 500, method: "CASH", reason: " ", canOverrideRefundWindow: true })).rejects.toMatchObject({ code: "VALIDATION_ERROR" });
+    await expect(recordRefund(database, { idempotencyKey: crypto.randomUUID(), actor: "manager@example.test", orderId, amountCents: 500, method: "CASH", reason: " ", canOverrideRefundWindow: true })).rejects.toMatchObject({ code: "VALIDATION_ERROR" });
   });
 
   it("returns the shop's window length with the order detail", async () => {
@@ -178,7 +178,7 @@ describe("recordRefund refund window (#654)", () => {
 
 describe("money on an order that ended without a handover (#716, #718)", () => {
   const currentOrder = async () => (await database.query.orders.findFirst({ where: eq(orders.id, orderId) }))!;
-  const refundCents = (amountCents: number) => recordRefund(database, { actor: "manager@example.test", orderId, amountCents, method: "CASH", reason: "Order cancelled" });
+  const refundCents = (amountCents: number) => recordRefund(database, { idempotencyKey: crypto.randomUUID(), actor: "manager@example.test", orderId, amountCents, method: "CASH", reason: "Order cancelled" });
 
   it("refunds a paid order cancelled from READY in parts, keeps it cancelled and releases its litres once", async () => {
     await setWindow(1);
@@ -205,7 +205,7 @@ describe("money on an order that ended without a handover (#716, #718)", () => {
     await database.update(orders).set({ status, completedAt: COMPLETED_AT, itemSubtotalCents: 9000, finalTotalCents: 9000 }).where(eq(orders.id, orderId));
     const before = await database.select().from(orderPayments);
     const auditBefore = await database.select().from(auditEntries);
-    await expect(recordPayment(database, { actor: "manager@example.test", orderId, amountCents: 100, method: "CASH" })).rejects.toMatchObject({ code: "INVALID_ORDER", status: 409 });
+    await expect(recordPayment(database, { idempotencyKey: crypto.randomUUID(), actor: "manager@example.test", orderId, amountCents: 100, method: "CASH" })).rejects.toMatchObject({ code: "INVALID_ORDER", status: 409 });
     expect(await database.select().from(orderPayments)).toEqual(before);
     expect(await database.select().from(auditEntries)).toEqual(auditBefore);
 
@@ -247,7 +247,8 @@ describe("POST /api/admin/orders/{id}/refund refund window (#654)", () => {
     new Request(`http://localhost/api/admin/orders/${orderId}/refund`, { method: "POST", headers: { "content-type": "application/json", ...(cookie ? { cookie } : {}) }, body: typeof body === "string" ? body : JSON.stringify(body) }),
     { params: Promise.resolve({ id: orderId }) },
   );
-  const body = { amountCents: 500, method: "CASH", reason: "Soft berries" };
+  // A new retry key for each request, like a newly opened dialog.
+  const body = { get idempotencyKey() { return crypto.randomUUID(); }, amountCents: 500, method: "CASH", reason: "Soft berries" };
 
   it("requires a session, orders.refund, and a valid body", async () => {
     const staff = await signIn("staff", "STAFF");
