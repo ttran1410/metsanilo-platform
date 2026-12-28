@@ -7,6 +7,7 @@ code:
   - src/domain/order-input.ts
   - src/domain/customers.ts
   - src/lib/permissions.ts
+  - src/app/admin/portal-auth.ts
   - src/db/schema.ts
 last_verified: 2026-12-28
 ---
@@ -51,6 +52,15 @@ These questions are unanswered and block or shape future work. Each one lists wh
 - Code today: Settings lets staff add custom order-source keys, but `/api/admin/orders/external` and `/api/admin/orders/historical` accept only the six default keys.
 - Options: accept every active configured source, or restrict custom sources to display only.
 - Owner: shop owner, then engineering.
+
+**Q18. Should the menu hide "To confirm", "Packing" and "Pickup desk" from people who cannot change an order's status?**
+- Context: the menu hides shortcuts to work a person may not do, such as Plan capacity and Possible duplicates. No standard role is affected, only a person who has `orders.read` without `orders.transition`.
+- Code today: `adminNavigation` (`src/app/admin/portal-auth.ts`) shows all three to everybody with `orders.read`.
+- Options:
+  - (a) Hide only To confirm (recommended): it is only for confirming, while the other two are also useful to read and are main buttons on a phone.
+  - (b) Keep all three.
+  - (c) Hide all three.
+- Owner: shop owner.
 
 ## Legal and compliance
 
