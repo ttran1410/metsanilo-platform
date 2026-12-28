@@ -9,7 +9,7 @@ code:
   - src/app/admin/availability
   - src/app/api/public
   - src/app/api/admin
-last_verified: 2026-12-27
+last_verified: 2026-12-28
 ---
 
 # End-to-end flows
@@ -117,7 +117,7 @@ Nine flows cover how the shop earns money and stays safe. Each step has a UI act
 | 10 | Staff, Manager | Finish the orders, complete the season, then archive it | same | Completed; archive refused with `409 SEASON_WINDOWS_OPEN` while a harvest is still open |
 | 11 | Manager | Complete each harvest, then archive the season | `PATCH /seasons/{id}/products/{productId}`; `PATCH /seasons/{id}` | Archived |
 
-**Variations:** switch on and off; two harvests of one product; staff finish an order during the pause.
+**Variations:** switch on and off; two harvests of one product; staff finish an order during the pause; staff add litres to an order during the pause → refused, fewer litres → saved.
 
 ## E2E-06 Unclear customer
 

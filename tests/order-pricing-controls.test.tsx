@@ -10,6 +10,7 @@ vi.mock("next/navigation", () => ({
 
 import { OrderDetailView } from "@/app/admin/orders/[id]/order-detail-view";
 import { OrderEditForm } from "@/app/admin/orders/[id]/edit/order-edit-view";
+import { OrderEditQueryLoader } from "@/app/admin/orders/[id]/edit/query-loader";
 
 type Detail = Parameters<typeof OrderDetailView>[0]["initial"];
 const order = {
@@ -81,6 +82,55 @@ describe("order edit keeps what was sold (#713, #720)", () => {
     });
     expect(reason.required).toBe(true);
     expect(container.textContent).not.toContain("No volume capacity change required");
+  });
+});
+
+describe("order edit during a pause (#880)", () => {
+  const large = [{ ...products[0], packages: [...products[0].packages, { ...products[0].packages[0], id: "package-10", labelFi: "10 L", volumeMl: 10000 }] }];
+  const set = (input: HTMLInputElement | HTMLSelectElement, value: string) => act(async () => {
+    Object.getOwnPropertyDescriptor(Object.getPrototypeOf(input), "value")!.set!.call(input, value);
+    input.dispatchEvent(new Event(input instanceof HTMLSelectElement ? "change" : "input", { bubbles: true }));
+  });
+  const guard = () => container.querySelector('[aria-label="Capacity check"]')!.textContent!;
+  const variant = () => container.querySelectorAll("select")[1];
+  const open = (values: object) => act(async () => root.render(createElement(OrderEditForm, { initial: order as never, products: large as never, shopToday: "2026-12-23", ...values })));
+
+  it.each([["ASSIGNMENT_NOT_ACTIVE", "Harvest paused"], ["SEASON_NOT_ACTIVE", "Season paused"]] as const)("warns before saving that more litres will be refused (%s)", async (reason, label) => {
+    await open({ pausedHarvests: [{ productId: "product-1", startDate: "2099-08-10", endDate: "2099-08-20", reason, archived: false }] });
+    expect(guard()).toContain(label);
+    expect(guard()).toContain("You can keep or lower the litres");
+    expect(guard()).not.toContain("Capacity OK");
+    await set(variant(), "package-10");
+    expect(guard()).toContain("Litres cannot be added");
+    expect(guard()).not.toContain("Reserving");
+    // The page may be older than a resume, so the server decides.
+    expect([...container.querySelectorAll("button")].find((button) => button.textContent === "Save order")!.disabled).toBe(false);
+  });
+
+  it("does not offer to resume a harvest archived while paused", async () => {
+    await open({ pausedHarvests: [{ productId: "product-1", startDate: "2099-08-10", endDate: "2099-08-20", reason: "ASSIGNMENT_NOT_ACTIVE", archived: true }] });
+    await set(variant(), "package-10");
+    expect(guard()).toContain("Litres cannot be added");
+    expect(guard()).toContain("archived while paused");
+    expect(guard()).not.toContain("resume");
+  });
+
+  it("gets the pause from the loaded edit data", async () => {
+    const data = { detail: { order }, products: large, availabilityList: [], moveScope: null, pausedHarvests: [{ productId: "product-1", startDate: "2099-08-10", endDate: "2099-08-20", reason: "SEASON_NOT_ACTIVE", archived: false }], shopToday: "2026-12-23" };
+    vi.mocked(globalThis.fetch).mockImplementation(async () => new Response(JSON.stringify({ data })));
+    await act(async () => root.render(createElement(OrderEditQueryLoader, { orderId: "order-1", canOverrideDeliveryFee: false, canChangeItemPrice: false })));
+    expect(guard()).toContain("Season paused");
+  });
+
+  it("follows the chosen date and product, and stays quiet without a pause", async () => {
+    const pausedHarvests = [{ productId: "product-1", startDate: "2099-08-15", endDate: "2099-08-20", reason: "ASSIGNMENT_NOT_ACTIVE", archived: false }, { productId: "product-2", startDate: "2099-08-01", endDate: "2099-08-31", reason: "ASSIGNMENT_NOT_ACTIVE", archived: false }];
+    await open({ pausedHarvests });
+    expect(guard()).toContain("Capacity OK");
+    const date = container.querySelector<HTMLInputElement>('input[type="date"]')!;
+    await set(date, "2099-08-15");
+    expect(guard()).toContain("Harvest paused");
+    await set(date, "2099-08-21");
+    expect(guard()).toContain("Capacity OK");
   });
 });
 

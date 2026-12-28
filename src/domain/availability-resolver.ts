@@ -1,4 +1,4 @@
-import { and, eq, gte, inArray, lte } from "drizzle-orm";
+import { and, asc, eq, gte, inArray, lte, or } from "drizzle-orm";
 import type { Database } from "@/db/client";
 import { harvestSeasons, seasons } from "@/db/schema";
 import { formatStorefrontDate } from "@/lib/format";
@@ -8,7 +8,8 @@ type AvailabilityDatabase = Database | Parameters<Parameters<Database["transacti
 /** Stored as the sold-out reason of a day closed for the shared-seasons cutover, unless staff had given their own. */
 export const CUTOVER_CLOSE_REASON = "Season cutover";
 
-type SeasonWindow = { id: string; productId: string; startDate: string; endDate: string };
+type HarvestDates = { productId: string; startDate: string; endDate: string };
+type SeasonWindow = HarvestDates & { id: string };
 
 export function resolveSeasonForAvailabilityFromRows<T extends SeasonWindow>(
   seasons: T[],
@@ -45,7 +46,7 @@ export type AssignmentWindow = SeasonWindow & {
 export type ParentSeason = { id: string; status: AssignmentWindow["status"]; archivedAt: string | null };
 
 /** Every harvest window of the product whose inclusive dates cover the business date, whatever its state. */
-export function matchAssignmentsForDate<T extends SeasonWindow>(assignments: T[], input: { productId: string; businessDate: string }): T[] {
+export function matchAssignmentsForDate<T extends HarvestDates>(assignments: T[], input: { productId: string; businessDate: string }): T[] {
   return assignments.filter((assignment) => assignment.productId === input.productId && assignment.startDate <= input.businessDate && assignment.endDate >= input.businessDate);
 }
 
@@ -222,6 +223,38 @@ export async function requireUnpausedAssignment(database: AvailabilityDatabase, 
     : undefined;
   const reason = salePause(assignment, parent);
   if (reason) throw new DomainError("DATE_CLOSED", PAUSE_MESSAGES[reason], 409, undefined, { reason });
+}
+
+/**
+ * The harvests whose pause stops more litres on an existing order (#880): its own harvest, or for an order without
+ * one every paused harvest of the shop, which counts on the products and dates it covers. A level archived while
+ * paused still counts, but cannot be resumed (`archived`).
+ */
+export async function listPausedHarvests(database: AvailabilityDatabase, input: { shopId: string; seasonId: string | null }) {
+  const rows = await database.select({ productId: harvestSeasons.productId, startDate: harvestSeasons.startDate, endDate: harvestSeasons.endDate, status: harvestSeasons.status, archivedAt: harvestSeasons.archivedAt, parentStatus: seasons.status, parentArchivedAt: seasons.archivedAt })
+    .from(harvestSeasons)
+    .leftJoin(seasons, and(eq(seasons.id, harvestSeasons.sharedSeasonId), eq(seasons.shopId, harvestSeasons.shopId)))
+    .where(and(
+      eq(harvestSeasons.shopId, input.shopId),
+      input.seasonId ? eq(harvestSeasons.id, input.seasonId) : undefined,
+      or(eq(harvestSeasons.status, "PAUSED"), eq(seasons.status, "PAUSED")),
+    ))
+    .orderBy(asc(harvestSeasons.startDate), asc(harvestSeasons.id));
+  return rows.flatMap(({ status, archivedAt, parentStatus, parentArchivedAt, ...harvest }) => {
+    const reason = salePause({ status }, parentStatus ? { status: parentStatus } : undefined);
+    return reason ? [{ ...harvest, reason, archived: Boolean(reason === "ASSIGNMENT_NOT_ACTIVE" ? archivedAt : parentArchivedAt) }] : [];
+  });
+}
+
+/** A pause also stops more litres on an existing order, with the season switch on or off (ADR-0021, #880). */
+export async function requireUnpausedForMoreLitres(database: AvailabilityDatabase, input: { shopId: string; seasonId: string | null; productId: string; businessDate: string }) {
+  const harvests = await listPausedHarvests(database, input);
+  const [paused] = input.seasonId ? harvests : matchAssignmentsForDate(harvests, input);
+  if (!paused) return;
+  const level = paused.reason === "ASSIGNMENT_NOT_ACTIVE" ? "harvest" : "season";
+  throw new DomainError("DATE_CLOSED", paused.archived
+    ? `This ${level} was archived while paused, so the order cannot get more litres. Keep or lower the litres.`
+    : `This ${level} is paused, so the order cannot get more litres. Keep or lower the litres, or resume the ${level}.`, 409, undefined, { reason: paused.reason });
 }
 
 /** Loads the covering windows and their seasons, then requires a sellable window (fails closed). */

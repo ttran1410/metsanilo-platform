@@ -7,7 +7,7 @@ code:
   - src/app/[locale]
   - src/domain
   - src/lib/permissions.ts
-last_verified: 2026-12-27
+last_verified: 2026-12-28
 ---
 
 # Functional tests by module
@@ -178,6 +178,7 @@ Allowed next statuses. Test every "—" as a refusal: `409 INVALID_TRANSITION`.
 | Fee after dispatch | Staff, then Manager | `403`; saved | OL-22 |
 | Old version | Save from two tabs | Second: `409 STALE_VERSION` | OL-09 |
 | Edit litres | Other day, package, quantity | Litres move with the order | OL-11 |
+| Edit litres during a pause | Harvest, season, both; larger quantity, larger package, more litres on another day; an order without a harvest on a day a paused harvest covers, also one archived while paused; then fewer or equal litres, a move, details | More litres: `409 DATE_CLOSED`, `detail.reason` as for a new order, nothing saved, and the form warns first, without offering to resume an archived harvest; the rest is saved | OL-11 |
 | Edit product | Another product or harvest | `409 SEASON_MISMATCH`, `DIFFERENT_ASSIGNMENT` | — |
 | Edit closed order | Quantity; phone | `409 ORDER_LOCKED`; saved | OL-12 |
 | Item price | Staff; Manager without a reason | `403`; `422` | OL-13 |

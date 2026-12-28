@@ -9,7 +9,7 @@ import { DomainError } from "./errors";
 import { isWithinRefundWindow, refundWindowClosesAt } from "./refund-window";
 import { normalizeEmail, normalizeMobile, orderInputSchema, type OrderInput } from "./order-input";
 import { assertPaymentMethodEnabled, type PaymentMethod } from "./payment-methods";
-import { CUTOVER_CLOSE_REASON, requireSaleAssignment, resolveSeasonForAvailability } from "./availability-resolver";
+import { CUTOVER_CLOSE_REASON, requireSaleAssignment, requireUnpausedForMoreLitres, resolveSeasonForAvailability } from "./availability-resolver";
 import { orderScopeFilter } from "./season-reporting";
 import { summarizeOrderPayments, withPaymentStatus } from "./order-payment-summary";
 
@@ -358,6 +358,7 @@ export async function updateManagerOrder(database: Database, input: ManagerOrder
       throw new DomainError("DATE_CLOSED", "This day was closed when seasons took over, so its orders keep their package and quantity. Cancel the order and create a new one on a harvest day instead.", 409, undefined, { reason: "CLOSED_AT_CUTOVER" });
     }
     if (capacityChanged) {
+      if (sold.volumeMl > current.volumeMl) await requireUnpausedForMoreLitres(tx, { shopId: SHOP_ID, seasonId: targetSeasonId, productId, businessDate: fulfillmentDate });
       const released = currentAvailability ? await tx.update(availability).set({ reservedMl: sql`${availability.reservedMl} - ${current.volumeMl}`, version: sql`${availability.version} + 1`, updatedAt: now }).where(and(eq(availability.id, currentAvailability.id), gte(availability.reservedMl, current.volumeMl))).run() : { rowsAffected: 0 };
       if (released.rowsAffected !== 1) throw new DomainError("CAPACITY_CHANGED", "The original capacity reservation is no longer available", 409);
       const target = await findOrderReservation(tx, { shopId: SHOP_ID, productId, businessDate: fulfillmentDate, seasonId: targetSeasonId });

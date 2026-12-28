@@ -7,6 +7,7 @@ import { orderPaymentStatusSql } from "./order-payment-summary";
 import { DomainError } from "./errors";
 import { assertAdminActionContext, type AdminActionContext } from "./admin-action-context";
 import { hasUserPermission, listUserPermissions } from "./access";
+import { listPausedHarvests } from "./availability-resolver";
 import { getManagerOrder, getOrderMoveScope, getOrderQueue, listManagerOrdersWithPaymentSummary } from "./orders";
 import { listManagerProducts } from "./products";
 import { listManagerAvailability } from "./availability";
@@ -135,8 +136,13 @@ export async function getAdminOrderEditData(database: Database, context: AdminAc
     canReadOrderPayments(database, context),
     database.query.shops.findFirst({ where: (table, { eq }) => eq(table.id, context.shop.id), columns: { timezone: true } }),
   ]);
+  const { seasonId, historicalEntry } = detail.order;
+  const [moveScope, pausedHarvests] = await Promise.all([
+    getOrderMoveScope(database, detail.order),
+    historicalEntry ? [] : listPausedHarvests(database, { shopId: context.shop.id, seasonId }),
+  ]);
   // The form takes "today" from the shop's timezone, not the browser clock (#688).
-  return { detail: visibleOrderDetail(detail, canReadPayments), products, availabilityList, moveScope: await getOrderMoveScope(database, detail.order), shopToday: todayInTimezone(shop?.timezone ?? "Europe/Helsinki") };
+  return { detail: visibleOrderDetail(detail, canReadPayments), products, availabilityList, moveScope, pausedHarvests, shopToday: todayInTimezone(shop?.timezone ?? "Europe/Helsinki") };
 }
 
 export async function getAdminOrderQueue(database: Database, context: AdminActionContext, filters: Parameters<typeof getOrderQueue>[1] = {}) {
