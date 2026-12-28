@@ -175,8 +175,9 @@ Allowed next statuses. Test every "—" as a refusal: `409 INVALID_TRANSITION`.
 | Rule | Try | Expected | Case |
 |---|---|---|---|
 | Reason | Cancel with 0, 1 and 2 characters | `422`, `422`, saved | OL-07 |
-| Fee before handover | Dispatch without a fee | `409 DELIVERY_FEE_PENDING` | OL-03 |
-| Fee after dispatch | Staff, then Manager | `403`; saved | OL-22 |
+| Fee before handover | Dispatch without a fee; mark delivered without a total, alone and in bulk | `409 DELIVERY_FEE_PENDING`; the button is disabled with the reason | OL-03 |
+| Fee after dispatch | Staff, then Manager; clear it as Manager | `403`; saved; `409 INVALID_ORDER` | OL-22 |
+| Delivery to pickup | Unpaid; paid with a fee, as Staff and as Manager; paid with free delivery; out for delivery | Saved; `403`, then saved without the fee; saved; `409 INVALID_ORDER` for everyone | — |
 | Old version | Save from two tabs | Second: `409 STALE_VERSION` | OL-09 |
 | Edit litres | Other day, package, quantity | Litres move with the order | OL-11 |
 | Edit litres during a pause | Harvest, season, both; larger quantity, larger package, more litres on another day; an order without a harvest on a day a paused harvest covers, also one archived while paused; then fewer or equal litres, a move, details | More litres: `409 DATE_CLOSED`, `detail.reason` as for a new order, nothing saved, and the form warns first, without offering to resume an archived harvest; the rest is saved | OL-11 |

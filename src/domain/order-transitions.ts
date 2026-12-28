@@ -82,7 +82,8 @@ const LABELS: Record<OrderStatus, string> = {
 };
 
 const REASON_REQUIRED = new Set<OrderStatus>(["CUSTOMER_DECLINED", "CANCELLED", "CANCELLED_BY_CUSTOMER", "REJECTED", "NO_SHOW", "REFUNDED"]);
-const HANDOVER_STATUSES = new Set<OrderStatus>(["PICKED_UP", "OUT_FOR_DELIVERY"]);
+/** Need a known order total: afterwards the price is locked, so the order could never be paid or refunded (#794). */
+const HANDOVER_STATUSES = new Set<OrderStatus>(["PICKED_UP", "OUT_FOR_DELIVERY", "DELIVERED"]);
 
 export function getLegalOrderTransitions(order: TransitionOrder): OrderTransition[] {
   const statuses = TRANSITIONS[order.status as OrderStatus] ?? [];

@@ -1138,6 +1138,76 @@ describe("delivery-fee permission (#455)", () => {
   });
 });
 
+describe("fulfillment method and fee after dispatch or payment (#767, #794)", () => {
+  const actor = { actor: "manager@example.test" };
+  const state = async (id: string) => ({
+    order: await database.query.orders.findFirst({ where: eq(orders.id, id) }), days: await database.select().from(availability),
+    audit: await database.select().from(auditEntries).where(eq(auditEntries.entityId, id)),
+  });
+  /** A delivery order with a €5 fee in `status`, with or without a €10 payment. */
+  async function delivery(status: "READY" | "OUT_FOR_DELIVERY", paid: boolean, deliveryFeeCents: number | null = 500) {
+    const receipt = await submitOrder(database, { ...pickupInput(`method-${status}-${paid}-${deliveryFeeCents}`, "2099-08-14"), fulfillmentMethod: "DELIVERY", streetAddress: "Test street 1", postalCode: "00100", city: "Helsinki" });
+    let order = (await database.query.orders.findFirst({ where: eq(orders.publicReference, receipt.publicReference) }))!;
+    if (deliveryFeeCents !== null) order = await setDeliveryFee(database, { ...actor, orderId: order.id, expectedVersion: order.version, deliveryFeeCents });
+    if (paid) await recordPayment(database, { actor: "manager@example.test", orderId: order.id, amountCents: 1000, method: "CASH" });
+    await database.update(orders).set({ status }).where(eq(orders.id, order.id));
+    return (await database.query.orders.findFirst({ where: eq(orders.id, order.id) }))!;
+  }
+  const toPickup = (order: { id: string; version: number }, canOverrideDeliveryFee: boolean) => updateManagerOrder(database, { ...actor, orderId: order.id, expectedVersion: order.version, fulfillmentMethod: "PICKUP", canOverrideDeliveryFee });
+
+  it("keeps an agreed fee when a paid order would become a pickup, unless the user may override fees", async () => {
+    const order = await delivery("READY", true);
+    const before = await state(order.id);
+    await expect(toPickup(order, false)).rejects.toMatchObject({ code: "FORBIDDEN", status: 403, message: expect.stringMatching(/pickup.*delivery fee.*delivery\.override/i) });
+    expect(await state(order.id)).toEqual(before);
+    await expect(toPickup({ id: order.id, version: order.version + 1 }, false)).rejects.toMatchObject({ code: "STALE_VERSION" });
+    expect(await toPickup(order, true)).toMatchObject({ fulfillmentMethod: "PICKUP", deliveryFeeCents: 0, finalTotalCents: 2500 });
+  });
+
+  it.each([["an unpaid order", false, 500], ["a paid order with free delivery", true, 0]] as const)("still lets %s that is not dispatched become a pickup", async (_name, paid, fee) => {
+    expect(await toPickup(await delivery("READY", paid, fee), false)).toMatchObject({ fulfillmentMethod: "PICKUP", deliveryFeeCents: 0, finalTotalCents: 2500 });
+  });
+
+  it.each([false, true])("never lets an order that is out for delivery become a pickup (override %s)", async (override) => {
+    const order = await delivery("OUT_FOR_DELIVERY", false);
+    const before = await state(order.id);
+    await expect(toPickup(order, override)).rejects.toMatchObject({ code: "INVALID_ORDER", status: 409, message: expect.stringMatching(/out for delivery/i) });
+    expect(await state(order.id)).toEqual(before);
+    // The rest of the order stays editable, and it can still be delivered.
+    const edited = await updateManagerOrder(database, { ...actor, orderId: order.id, expectedVersion: order.version, fulfillmentMethod: "DELIVERY", customerName: "New Name" });
+    expect(await transitionOrder(database, { ...actor, orderId: order.id, status: "DELIVERED", expectedVersion: edited.version })).toMatchObject({ status: "DELIVERED", finalTotalCents: 3000 });
+  });
+
+  it("still saves an order that was already a pickup when it was marked out for delivery", async () => {
+    const order = await delivery("OUT_FOR_DELIVERY", false);
+    await database.update(orders).set({ fulfillmentMethod: "PICKUP", deliveryFeeCents: 0, finalTotalCents: 2500 }).where(eq(orders.id, order.id));
+    expect(await updateManagerOrder(database, { ...actor, orderId: order.id, expectedVersion: order.version, fulfillmentMethod: "PICKUP", customerName: "New Name" })).toMatchObject({ customerName: "New Name", fulfillmentMethod: "PICKUP", status: "OUT_FOR_DELIVERY" });
+  });
+
+  it("refuses to clear a set fee after dispatch, also with the override, but still changes it", async () => {
+    const context = { actor: { id: "clear-admin", shopId: "shop-main", role: "ADMIN" as const }, shop: { id: "shop-main" } };
+    const order = await delivery("OUT_FOR_DELIVERY", true);
+    const before = await state(order.id);
+    const pricing = (deliveryFeeCents: number | null, expectedVersion = order.version) => updateAdminOrderPricing(database, context, { orderId: order.id, expectedVersion, itemSubtotalCents: order.itemSubtotalCents, deliveryFeeCents, reason: "Fee corrected" });
+    await expect(pricing(null)).rejects.toMatchObject({ code: "INVALID_ORDER", status: 409, message: expect.stringMatching(/enter .*fee/i) });
+    for (const canOverrideDeliveryFee of [false, true]) await expect(updateManagerOrder(database, { ...actor, orderId: order.id, expectedVersion: order.version, deliveryFeeCents: null, canOverrideDeliveryFee })).rejects.toMatchObject({ code: "INVALID_ORDER" });
+    await expect(pricing(null, order.version + 1)).rejects.toMatchObject({ code: "STALE_VERSION" });
+    expect(await state(order.id)).toEqual(before);
+    expect(await pricing(700)).toMatchObject({ deliveryFeeCents: 700, finalTotalCents: 3200 });
+    expect(await pricing(0, order.version + 1)).toMatchObject({ deliveryFeeCents: 0, finalTotalCents: 2500 });
+  });
+
+  it("cannot deliver an order without a total until its fee is set", async () => {
+    const order = await delivery("OUT_FOR_DELIVERY", false, null);
+    const before = await state(order.id);
+    await expect(transitionOrder(database, { ...actor, orderId: order.id, status: "DELIVERED", expectedVersion: order.version })).rejects.toMatchObject({ code: "DELIVERY_FEE_PENDING", status: 409 });
+    expect(await state(order.id)).toEqual(before);
+    const priced = await setDeliveryFee(database, { ...actor, orderId: order.id, expectedVersion: order.version, deliveryFeeCents: 0 });
+    await transitionOrder(database, { ...actor, orderId: order.id, status: "DELIVERED", expectedVersion: priced.version });
+    await expect(recordPayment(database, { actor: "manager@example.test", orderId: order.id, amountCents: 2500, method: "CASH" })).resolves.toMatchObject({ amountCents: 2500 });
+  });
+});
+
 describe("item price and refund permissions (#603)", () => {
   it("requires orders.pricing to change the item price and orders.refund to refund, while STAFF keep fees and payments", async () => {
     await database.update(availability).set({ capacityMl: 1_000_000 });
