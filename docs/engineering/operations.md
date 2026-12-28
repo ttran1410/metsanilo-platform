@@ -9,7 +9,7 @@ code:
   - src/domain/season-mapping.ts
   - scripts/season-cutover.ts
   - src/domain/season-cutover.ts
-last_verified: 2026-12-23
+last_verified: 2026-12-28
 ---
 
 # Production operations
@@ -55,6 +55,8 @@ The reminder's optional Vercel check needs the GitHub secrets `VERCEL_TOKEN`, `V
 ```bash
 NODE_ENV=production node --env-file=.env.production.local node_modules/tsx/dist/cli.mjs scripts/customer-retention.ts --dry-run
 ```
+
+The report starts with `target`, the database host. Check it in the dry run before you apply. A remote database is refused outside production mode (`NODE_ENV=production` or `RELEASE_PREFLIGHT=true`) before the script connects (#792). Each `--apply` handles one batch (`--batch-limit`, default 100), and the next run continues with the next customers, so repeat it until `eligibleCount` is 0.
 
 It validates the full runtime environment, so `.env.production.local` must also hold `BETTER_AUTH_SECRET` (pulled empty as a sensitive variable; export it in the shell for the run).
 
