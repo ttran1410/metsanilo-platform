@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import { useRouter, useSearchParams } from "next/navigation";
 import { normalizeEmail, normalizeMobile } from "@/domain/order-input";
@@ -9,6 +9,7 @@ import { CustomerAddressFields } from "@/app/customer-address-fields";
 import { FALLBACK_ORDER_SOURCES, getAdminOrderSources } from "../../../shared/reference-data-cache";
 import { canChangeDeliveryFee, DELIVERY_FEE_LOCKED_REASON, ITEM_PRICE_LOCKED_REASON } from "../../detail/order-detail-capabilities";
 import { readAdminResponse } from "@/app/admin/shared/admin-response";
+import { AdminNotice } from "@/app/admin/presentation";
 
 export type Product = {
   product: { id: string; nameFi: string; nameEn: string };
@@ -128,8 +129,11 @@ export function OrderEditForm({
     return pkg ? initial.itemSubtotalCents !== pkg.priceCents * initial.quantity : false;
   });
 
-  const [error, setError] = useState("");
-  const [mobileError, setMobileError] = useState("");
+  /** Why the last save was refused. `attempt` makes a repeated reason show and announce itself again (#884). */
+  const [refusal, setRefusal] = useState({ message: "", attempt: 0 });
+  const refusalRef = useRef<HTMLDivElement>(null);
+  /** The server refused these values; the next edit clears it. */
+  const [notSaved, setNotSaved] = useState(false);
   const [saving, setSaving] = useState(false);
   const [sources, setSources] = useState(FALLBACK_ORDER_SOURCES);
 
@@ -144,6 +148,9 @@ export function OrderEditForm({
       }
     });
   }, []);
+
+  // The notice focuses itself, but focus can leave it under the sticky header or the mobile save bar.
+  useEffect(() => { refusalRef.current?.scrollIntoView({ block: "center" }); }, [refusal]);
 
   const currentProduct = products.find((item) => item.product.id === form.productId);
   const packages = useMemo(() => currentProduct?.packages.filter((item) => item.active || item.id === initial.packageId) ?? [], [currentProduct, initial.packageId]);
@@ -160,13 +167,23 @@ export function OrderEditForm({
   const pausedLevel = pause && (pause.reason === "SEASON_NOT_ACTIVE" ? "season" : "harvest");
   const pauseBlocksLitres = Boolean(pause) && volumeDelta > 0;
 
+  function editForm(change: (old: typeof form) => typeof form) {
+    setNotSaved(false);
+    setForm(change);
+  }
+
+  function refuse(message: string) {
+    setSaving(false);
+    setRefusal((old) => ({ message, attempt: old.attempt + 1 }));
+  }
+
   function handleProductChange(nextProductId: string) {
     const nextProd = products.find((item) => item.product.id === nextProductId);
     const nextPkg = nextProd?.packages.find((item) => item.active);
     const nextPkgId = nextPkg?.id ?? "";
     const nextStandard = (nextPkg?.priceCents ?? 0) * Number(form.quantity || 1);
 
-    setForm((old) => ({
+    editForm((old) => ({
       ...old,
       productId: nextProductId,
       packageId: nextPkgId,
@@ -179,7 +196,7 @@ export function OrderEditForm({
     const nextPkg = packages.find((item) => item.id === nextPackageId);
     const nextStandard = (nextPkg?.priceCents ?? 0) * Number(form.quantity || 1);
 
-    setForm((old) => ({
+    editForm((old) => ({
       ...old,
       packageId: nextPackageId,
       agreedItemSubtotal: !overridePrice ? (nextStandard / 100).toFixed(2) : old.agreedItemSubtotal,
@@ -191,7 +208,7 @@ export function OrderEditForm({
     const qtyNum = Number(nextQtyStr || 1);
     const nextStandard = (selectedPackage?.priceCents ?? 0) * qtyNum;
 
-    setForm((old) => ({
+    editForm((old) => ({
       ...old,
       quantity: qtyNum,
       agreedItemSubtotal: !overridePrice ? (nextStandard / 100).toFixed(2) : old.agreedItemSubtotal,
@@ -199,15 +216,12 @@ export function OrderEditForm({
     }));
   }
 
+  // Leaving a field only rewrites its format, so it is not an edit.
   function handleMobileBlur() {
-    if (!form.mobile.trim()) {
-      setMobileError("");
-      return;
-    }
+    if (!form.mobile.trim()) return;
     try {
       const normalized = normalizeMobile(form.mobile);
-      update("mobile", normalized);
-      setMobileError("");
+      setForm((old) => ({ ...old, mobile: normalized }));
     } catch {
       /* Keep user input if unparseable until submit */
     }
@@ -216,11 +230,12 @@ export function OrderEditForm({
   function handleEmailBlur() {
     if (!form.email.trim()) return;
     const normalized = normalizeEmail(form.email);
-    update("email", normalized ?? "");
+    setForm((old) => ({ ...old, email: normalized ?? "" }));
   }
 
   function handleOverrideToggle(checked: boolean) {
     setOverridePrice(checked);
+    setNotSaved(false);
     if (!checked) {
       setForm((old) => ({
         ...old,
@@ -231,7 +246,7 @@ export function OrderEditForm({
   }
 
   function update(key: string, value: string) {
-    setForm((old) => ({ ...old, [key]: value }));
+    editForm((old) => ({ ...old, [key]: value }));
   }
 
   function handleCancel() {
@@ -245,27 +260,21 @@ export function OrderEditForm({
   async function save(event: React.FormEvent) {
     event.preventDefault();
     setSaving(true);
-    setError("");
+    setRefusal((old) => ({ ...old, message: "" }));
 
     if (form.fulfillmentMethod === "DELIVERY" && (!form.streetAddress || form.streetAddress.trim().length < 2)) {
-      setSaving(false);
-      return setError("Street address is required for Delivery orders.");
+      return refuse("Street address is required for Delivery orders.");
     }
 
     const dateError = isHistorical ? null : fulfillmentDateError(form.fulfillmentDate, initial.fulfillmentDate, shopToday, moveScope);
-    if (dateError) {
-      setSaving(false);
-      return setError(dateError);
-    }
+    if (dateError) return refuse(dateError);
 
     let normalizedMobile: string | null = null;
     if (form.mobile.trim()) {
       try {
         normalizedMobile = normalizeMobile(form.mobile);
       } catch {
-        setSaving(false);
-        setMobileError("Enter a valid phone number.");
-        return;
+        return refuse("Enter a valid phone number.");
       }
     }
 
@@ -294,8 +303,11 @@ export function OrderEditForm({
     });
 
     const body = await readAdminResponse(response);
+    if (!response.ok) {
+      setNotSaved(true);
+      return refuse(body.message ?? body.code ?? "Could not save order");
+    }
     setSaving(false);
-    if (!response.ok) return setError(body.message ?? body.code ?? "Could not save order");
 
     // Navigate back to exact previous location (Order Queue, Quick View, or Order Detail)
     if (fromParam) {
@@ -312,6 +324,12 @@ export function OrderEditForm({
 
   return (
     <form className="space-y-5 pb-28 md:pb-10" onSubmit={save}>
+      {refusal.message && (
+        <div key={refusal.attempt} ref={refusalRef}>
+          <AdminNotice tone="error" live>{refusal.message}</AdminNotice>
+        </div>
+      )}
+
       {isClosedOrder ? (
         <div className="card p-4 bg-purple-500/10 border-2 border-purple-500/40 rounded-xl flex flex-col gap-1 text-xs shadow-xs">
           <strong className="font-bold uppercase tracking-wider text-purple-900 flex items-center gap-1.5">
@@ -331,6 +349,10 @@ export function OrderEditForm({
             {pausedLevel ? (
               <span className="text-[11px] font-mono font-bold text-amber-800 bg-amber-100 px-2 py-0.5 rounded border border-amber-300">
                 {pausedLevel === "season" ? "Season paused" : "Harvest paused"}
+              </span>
+            ) : notSaved ? (
+              <span className="text-[11px] font-mono font-bold text-red-800 bg-red-100 px-2 py-0.5 rounded border border-red-300">
+                Not saved
               </span>
             ) : (
               <span className="text-[11px] font-mono font-bold text-emerald-800 bg-emerald-100 px-2 py-0.5 rounded border border-emerald-300">
@@ -450,7 +472,6 @@ export function OrderEditForm({
                 required={!isClosedOrder && priceNeedsReason}
                 placeholder="Discount, customer-provided container…"
               />
-              {mobileError && <span className="field-error" role="alert">{mobileError}</span>}
             </label>
           )}
         </div>
@@ -624,12 +645,6 @@ export function OrderEditForm({
           </div>
         </div>
       </div>
-
-      {error && (
-        <p className="field-error" role="alert">
-          {error}
-        </p>
-      )}
 
       {/* Desktop Profile Actions */}
       <div className="hidden md:flex justify-end gap-3 pt-2">
