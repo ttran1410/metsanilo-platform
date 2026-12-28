@@ -20,6 +20,7 @@ import { OrderActionBar } from "@/app/admin/orders/detail/order-action-bar";
 import { OrdersListing } from "@/app/admin/orders/list/orders-listing";
 import { OrdersTableHeader } from "@/app/admin/orders/list/orders-table-header";
 import { OrderRowSummaryCells } from "@/app/admin/orders/list/order-row-summary-cells";
+import { PackingKanban } from "@/app/admin/orders/list/packing-kanban";
 import { PickupTerminal } from "@/app/admin/orders/list/pickup-terminal";
 import {
   ORDER_DETAIL_CAPABILITY_PERMISSIONS,
@@ -423,6 +424,16 @@ describe("payment visibility without payment access (#455)", () => {
     const shown = terminal(true, listOrder(unpaid));
     expect(shown).toContain("Ready · unpaid");
     expect(shown).toContain("due");
+  });
+
+  it("shows packing and pickup orders to everybody who reads orders, but the next step only with orders.transition", () => {
+    for (const canTransition of [false, true]) {
+      const packing = renderToStaticMarkup(createElement(PackingKanban, { orders: [listOrder({ status: "CONFIRMED" })], canTransition, onRefresh: () => {} }));
+      const pickup = renderToStaticMarkup(createElement(PickupTerminal, { orders: [listOrder({ status: "READY" })], canTransition, canRecordPayment: false, canReadPayments: true, onRefresh: () => {} }));
+      for (const screen of [packing, pickup]) expect(screen).toContain(listOrder().publicReference);
+      expect(packing.includes("Start packing"), `canTransition=${canTransition}`).toBe(canTransition);
+      expect(pickup.includes("Review handover"), `canTransition=${canTransition}`).toBe(canTransition);
+    }
   });
 
   it("asks for no payment on a no-show in the pickup desk or the list row (#718)", () => {
