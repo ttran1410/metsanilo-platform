@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { readFileSync } from "node:fs";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -51,6 +52,19 @@ describe("header badges follow the permission of each count (#604 B5)", () => {
     expect(container.querySelector('a[href="/admin/orders?view=TRIAGE"]')?.getAttribute("aria-label")).toBe("3 orders needing attention");
     expect(summaryRequests()).toHaveLength(1);
   });
+});
+
+it("shows the number on the bell in white, like the one on orders needing attention (#977)", async () => {
+  // The real stylesheet: a general rule for bold text in the admin made the number near-black.
+  const style = document.createElement("style");
+  style.textContent = readFileSync("src/app/globals.css", "utf8").replace('@import "tailwindcss";', "");
+  document.head.append(style);
+  container.className = "admin-app";
+  vi.mocked(fetch).mockResolvedValue(new Response(JSON.stringify({ data: { triageCount: 3, unreadCount: 7 } })));
+  await renderNavigation([item("orders", true), item("notifications", true)]);
+  const numbers = [...container.querySelectorAll(".admin-header-badge")].map((badge) => [badge.textContent, getComputedStyle(badge).color]);
+  style.remove();
+  expect(numbers).toEqual([["3", "white"], ["7", "white"]]);
 });
 
 describe("connection bar (#942)", () => {
