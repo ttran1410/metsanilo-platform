@@ -66,6 +66,7 @@ A customer has one level: VIP, regular or none. The rule lives in Settings → C
 - Only orders that were picked up or delivered count, by their fulfilment day. New, cancelled, declined and missed orders do not.
 - The level is worked out when it is shown and never stored, so a new rule applies at once to everybody.
 - Before saving, the page shows how many customers each level would have.
+- A star badge marks a VIP and a repeat arrow marks a regular: see [rules.md](rules.md#colour).
 - Levels are for staff only. They change no price and send no message.
 - Why 24 months: berries sell for a few months a year, so 12 months can drop a loyal customer just before the new season. It also matches the retention period in ADR-0018.
 - Why litres and not money: litres stay comparable when prices change, and people without payment access may see them.

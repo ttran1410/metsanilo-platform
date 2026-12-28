@@ -41,6 +41,15 @@ The rules every redesigned admin screen follows. [README.md](README.md) says whi
 
 Berries keep one colour in every list, grid and chart, always next to their name: blueberry `#4451A3`, lingonberry `#A3233F`, raspberry `#D9568A`, cloudberry `#C9820F`. A state always has an icon and a word, never colour alone.
 
+Customer levels have a small badge after the name, in the customer list and the customer's profile, on computer and phone. The tooltip gives the rule with its current values.
+
+| Badge | Icon | Look |
+|---|---|---|
+| VIP | Filled `star` | `#17372B` on `#E6EEE9`, thin green outline |
+| Regular | `repeat` | Grey, like a neutral state |
+
+A customer without a level has no badge.
+
 ## Type, shape and wording
 
 | Item | Rule |
