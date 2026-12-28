@@ -19,6 +19,9 @@ type AvailabilityRowLike = {
 /** Whether customers can ever buy from this row: after the cutover, not from an old row without a harvest either (#854). */
 export const canSell = (row: AvailabilityRowLike, sharedSeasonsEnforced: boolean) => row.mask === null && !(sharedSeasonsEnforced && row.availability.seasonId === null);
 
+/** Shown in the day panel and the capacity dialog for a row that `canSell` rejects. */
+export const NOT_SOLD_FROM_NOTICE = "Customers do not buy from this row, so changing it does not open or close sales on this date.";
+
 /** The row the day's actions change: the one customers buy from, never another row of the date (#722). */
 export function dayActionRow<TRow extends AvailabilityRowLike>(dayRows: readonly TRow[]): TRow | null {
   return dayRows.find((row) => row.mask === null) ?? null;

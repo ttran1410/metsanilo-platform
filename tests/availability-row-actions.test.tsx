@@ -243,6 +243,80 @@ describe("the day panel of a day customers cannot order from", () => {
   });
 });
 
+describe("the dialogs of a row customers cannot buy from (#886)", () => {
+  const NOTICE = "Customers do not buy from this row, so changing it does not open or close sales on this date.";
+  const enforced = { sharedSeasonsEnforced: true };
+  const litres = { capacityMl: 100000, reservedMl: 30000 };
+  const locked = { ...litres, manualSoldOut: true, manualSoldOutReason: "Rain" };
+  const dialog = () => container.querySelector(".admin-dialog")!.textContent!;
+  const openFrom = {
+    card: async (action: string) => click(action === "Edit capacity" ? action : action.split(" ")[0]),
+    panel: async (action: string) => { await click("Inspect"); await click(action, container.querySelector(".availability-inspector")!); },
+    "past day's panel": async (action: string) => {
+      await click("Month");
+      await act(async () => container.querySelector<HTMLButtonElement>(".availability-month-day")!.click());
+      await click(action, container.querySelector(".availability-inspector")!);
+    },
+    table: async (action: string) => {
+      await click("Table");
+      await act(async () => container.querySelector<HTMLButtonElement>("tbody button")!.click());
+      await act(async () => button({ "Freeze date": "Emergency Freeze", "Reopen date": "Reopen Date", "Edit capacity": "Edit Capacity" }[action]!, document)!.click());
+    },
+  };
+
+  it.each([
+    ["card", row("old", null, null, litres), enforced],
+    ["panel", row("old", null, null, litres), enforced],
+    ["past day's panel", row("old", null, null, litres), { ...enforced, today: "2099-08-20" }],
+    ["table", row("old", null, null, litres), enforced],
+    ["table", row("old", null, "HARVEST_COVERS", litres), {}],
+  ] as const)("say so when opened from the %s", async (from, target, options) => {
+    await open([target], options);
+    await openFrom[from]("Edit capacity");
+    expect(dialog()).toContain(NOTICE);
+    expect(dialog()).toContain("Current capacity100 LReserved30 LNew capacity100 L");
+    expect(dialog()).not.toContain("New remaining");
+    await act(async () => root.unmount());
+    root = createRoot(container);
+    await open([target], options);
+    await openFrom[from]("Freeze date");
+    expect(dialog()).toContain("does not open or close sales on this date");
+    expect(dialog()).not.toContain("Freezing stops");
+  });
+
+  it("still freeze and reopen the stored row, and do not report a change in sales", async () => {
+    await open([row("old", null, null, litres)], enforced);
+    await click("Freeze");
+    await click("Confirm freeze");
+    expect(writes[0]).toMatchObject({ url: "/api/admin/availability/old", body: { manualSoldOut: true, soldOutReason: expect.stringContaining("Unsafe weather") } });
+    expect(container.textContent).toContain("Sales on this date did not change.");
+    await act(async () => root.unmount());
+    root = createRoot(container);
+    await open([row("old", null, null, locked)], enforced);
+    await click("Reopen");
+    expect(dialog()).toContain("does not open or close sales on this date");
+    expect(dialog()).not.toContain("Reopening allows");
+    await click("Reopen date");
+    expect(writes[1]).toMatchObject({ url: "/api/admin/availability/old", body: { manualSoldOut: false } });
+    expect(container.textContent).toContain("Sales on this date did not change.");
+  });
+
+  it.each([
+    ["a harvest row", row("harvest", "h1", null, litres), enforced],
+    ["an old row while the switch is off", row("old", null, null, litres), {}],
+  ])("stay the same for %s", async (_label, target, options) => {
+    await open([target], options);
+    await click("Edit capacity");
+    expect(dialog()).toContain("New remaining70 L");
+    expect(dialog()).not.toContain("Customers do not buy");
+    await click("Cancel");
+    await click("Freeze");
+    expect(dialog()).toContain("Freezing stops new customer reservations");
+    await click("Confirm freeze");
+    expect(container.textContent).toContain("frozen (Unsafe weather");
+  });
+});
+
 it("closes the dialog and reloads the day when the row changed meanwhile", async () => {
   await open([harvest, old]);
   respond = () => new Response(JSON.stringify({ code: "STALE_VERSION", message: "Availability changed" }), { status: 409 });

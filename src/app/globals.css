@@ -2505,6 +2505,8 @@ tbody tr:last-child .row-action-menu .absolute { transform-origin: bottom right;
 .availability-change-preview > div { display: grid; gap: .2rem; border-right: 1px solid var(--admin-border); border-bottom: 1px solid var(--admin-border); padding: .7rem; }
 .availability-change-preview > div:nth-child(even) { border-right: 0; }
 .availability-change-preview > div:nth-last-child(-n+2) { border-bottom: 0; }
+.availability-change-preview > div:last-child:nth-child(odd) { grid-column: 1 / -1; border-right: 0; }
+.availability-change-preview > div:nth-child(2):nth-last-child(2) { border-bottom: 1px solid var(--admin-border); }
 .availability-change-preview span { color: var(--admin-ink-muted); font-size: .67rem; }
 .availability-change-preview strong { color: var(--admin-ink); font-size: .8rem; font-variant-numeric: tabular-nums; }
 .availability-inspector-backdrop { position: fixed; inset: 0; z-index: 50; display: flex; justify-content: flex-end; background: rgb(18 28 23 / 52%); backdrop-filter: blur(2px); }
