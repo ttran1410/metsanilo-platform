@@ -77,6 +77,10 @@
 .ui-button-icon { width: 36px; padding: 0; }
 .ui-button-icon.ui-button-small { width: 30px; }
 .ui-button-icon.ui-button-large { width: 44px; }
+/* The label and "Saving…" share one cell, so the button is as wide as the wider one in both states. */
+.ui-button-states { display: inline-grid; }
+.ui-button-states > span { display: inline-flex; grid-area: 1 / 1; align-items: center; justify-content: center; gap: 7px; }
+.ui-button-states > [aria-hidden="true"] { visibility: hidden; }
 .ui-button:disabled { border-color: transparent; background: var(--ui-sunk); color: var(--ui-ink-quiet); cursor: not-allowed; }
 .ui-button[aria-busy="true"] { cursor: progress; }
 .ui-button[aria-busy="true"] svg { animation: ui-spin .8s linear infinite; }

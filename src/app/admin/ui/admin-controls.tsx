@@ -19,12 +19,17 @@ type AdminButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
   kind?: ButtonKind;
   size?: ButtonSize;
   icon?: ReactNode;
-  /** The request is running: the button says so, keeps the focus and ignores clicks and Enter. */
+  /** The request is running: the button says so, keeps the focus and ignores clicks and Enter. Pass `false` when idle, so the button already has room for "Saving…" and keeps its width. */
   saving?: boolean;
 };
 
-export function AdminButton({ kind = "second", size = "medium", icon, saving = false, type = "button", className, onClick, children, ...button }: AdminButtonProps) {
-  return <button {...button} type={type} className={buttonClass(kind, size, className)} aria-busy={saving || undefined} aria-disabled={saving || undefined} onClick={(event) => { if (saving) event.preventDefault(); else onClick?.(event); }}>{saving ? <LoaderCircle aria-hidden="true" /> : icon}{saving ? "Saving…" : children}</button>;
+export function AdminButton({ kind = "second", size = "medium", icon, saving, type = "button", className, onClick, children, ...button }: AdminButtonProps) {
+  return <button {...button} type={type} className={buttonClass(kind, size, className)} aria-busy={saving || undefined} aria-disabled={saving || undefined} onClick={(event) => { if (saving) event.preventDefault(); else onClick?.(event); }}>
+    {saving === undefined ? <>{icon}{children}</> : <span className="ui-button-states">
+      <span aria-hidden={saving}>{icon}{children}</span>
+      <span aria-hidden={!saving}><LoaderCircle aria-hidden="true" />Saving…</span>
+    </span>}
+  </button>;
 }
 
 /** A link that looks like a button, for a next step that is another page. */

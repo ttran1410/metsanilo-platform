@@ -15,9 +15,9 @@ function Panel({ title, children }: { title: string; children: ReactNode }) {
 
 const kinds = [["main", "Create order", <Plus key="i" />], ["second", "Edit", <Pencil key="i" />], ["quiet", "Cancel", undefined], ["danger", "Delete order", <Trash2 key="i" />]] as const;
 
-function SaveExample() {
+function SaveExample({ icon, children }: { icon?: ReactNode; children: ReactNode }) {
   const [saving, setSaving] = useState(false);
-  return <AdminButton kind="main" saving={saving} onClick={() => { setSaving(true); setTimeout(() => setSaving(false), 2000); }}>Save changes</AdminButton>;
+  return <AdminButton kind="main" icon={icon} saving={saving} onClick={() => { setSaving(true); setTimeout(() => setSaving(false), 2000); }}>{children}</AdminButton>;
 }
 
 function SegmentedExample() {
@@ -38,7 +38,7 @@ export const Buttons: Story = { render: () => <Sheet>
   <Panel title="30, 36 and 44 px">{(["small", "medium", "large"] as const).map((size) => <AdminButton key={size} size={size} icon={<Printer />}>Print slip</AdminButton>)}</Panel>
   <Panel title="Saving">{kinds.map(([kind]) => <AdminButton key={kind} kind={kind} saving>Save changes</AdminButton>)}</Panel>
   <Panel title="Nothing to save">{kinds.map(([kind]) => <AdminButton key={kind} kind={kind} disabled>Save changes</AdminButton>)}</Panel>
-  <Panel title="Try it"><SaveExample /></Panel>
+  <Panel title="Try it: the width stays the same"><SaveExample>Save changes</SaveExample><SaveExample icon={<Plus />}>Add</SaveExample></Panel>
 </Sheet> };
 
 export const IconButtons: Story = { render: () => <Sheet>

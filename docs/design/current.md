@@ -116,7 +116,7 @@ In `ui/admin-controls.tsx`, with a story for every state under Admin / Controls.
 
 | Component | Use |
 |---|---|
-| `AdminButton`, `AdminButtonLink` | `kind` main, second, quiet or danger; `size` small (30 px), medium (36) or large (44), all 44 px on touch screens and phones. `saving` shows "Saving…", keeps the focus and ignores clicks and Enter |
+| `AdminButton`, `AdminButtonLink` | `kind` main, second, quiet or danger; `size` small (30 px), medium (36) or large (44), all 44 px on touch screens and phones. `saving` shows "Saving…", keeps the width and the focus, and ignores clicks and Enter. Pass `saving={false}` when idle: only then does the button have room for "Saving…" |
 | `AdminIconButton` | Icon only; `label` is its name on hover, on focus and to screen readers |
 | `AdminField` | Label, optional mark, help, hint and error around one control. Spread its props on an `input`, `textarea` or `AdminSelect` |
 | `AdminSelect` | Native select |
