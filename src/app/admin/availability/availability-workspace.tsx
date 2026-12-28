@@ -321,6 +321,9 @@ export function AvailabilityWorkspace({
   const inspectedDayRows = rows.filter((row) => row.availability.businessDate === inspectingDate && row.product.id === inspectedDayRow?.product.id);
   const otherReservedMl = selectedInspectionRow ? inspectedDayRows.reduce((sum, row) => sum + (row === selectedInspectionRow ? 0 : row.availability.reservedMl), 0) : 0;
   const inspectedDateCard = dateCards.find((day) => day.date === inspectingDate);
+  // Opened from a day, a row customers cannot buy from shows the card's figures; its buttons still change the stored row (#882).
+  const showsCardFigures = !inspectorSelection?.availabilityId && inspectedDateCard?.isPast === false && selectedInspectionRow !== null && !canSell(selectedInspectionRow, workspace.sharedSeasonsEnforced);
+  const figuresRow = showsCardFigures ? null : selectedInspectionRow;
   const hasSpecificAvailabilityContext = productFilter !== "ALL" || Boolean(inspectorSelection?.availabilityId);
   const dateOrdersData = inspectingDate && workspace.ordersByDate
     ? (workspace.ordersByDate as OrdersByDate)[inspectingDate]
@@ -864,9 +867,10 @@ export function AvailabilityWorkspace({
       <AvailabilityWorkflowDialogs
         inspectingDate={inspectingDate}
         freezingRow={freezingRow}
-        capacityMl={selectedInspectionRow?.availability.capacityMl ?? inspectedDateCard?.capacity ?? 0}
-        reservedMl={selectedInspectionRow?.availability.reservedMl ?? inspectedDateCard?.reserved ?? 0}
-        soldOut={selectedInspectionRow?.soldOut ?? inspectedDateCard?.soldOut ?? false}
+        capacityMl={figuresRow?.availability.capacityMl ?? inspectedDateCard?.capacity ?? 0}
+        reservedMl={figuresRow?.availability.reservedMl ?? inspectedDateCard?.reserved ?? 0}
+        soldOut={figuresRow?.soldOut ?? inspectedDateCard?.soldOut ?? false}
+        storedRow={showsCardFigures ? selectedInspectionRow : null}
         soldOutReason={selectedInspectionRow ? selectedInspectionRow.availability.manualSoldOutReason : inspectedDateCard?.freezeReason}
         productName={inspectedProductName}
         ordersData={inspectedOrdersData}

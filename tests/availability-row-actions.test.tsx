@@ -154,6 +154,72 @@ describe("litres of a day customers cannot order from (#854)", () => {
   });
 });
 
+describe("the day panel of a day customers cannot order from", () => {
+  const panel = () => container.querySelector(".availability-inspector")!;
+  const summary = () => panel().querySelector("section")!.textContent!;
+  const oldRow = (patch: Partial<Row["availability"]> = {}) => row("old", null, null, { capacityMl: 100000, reservedMl: 30000, ...patch });
+  const enforced = { sharedSeasonsEnforced: true };
+  const openPanel = async (view: string) => {
+    if (view === "Week") return click("Inspect");
+    await click("Month");
+    await act(async () => container.querySelector<HTMLButtonElement>(".availability-month-day")!.click());
+  };
+
+  it.each(["Week", "Month"])("agrees with the card when opened from the %s view", async (view) => {
+    await open([oldRow()], enforced);
+    await openPanel(view);
+    expect(summary()).toContain("Sold Out / FrozenTotal30 LReserved30 L (100%)Remaining0 L");
+    expect(summary()).toContain("Stored capacity of this row: 100 L");
+  });
+
+  it("still changes the stored row", async () => {
+    await open([oldRow()], enforced);
+    await click("Inspect");
+    await click("5 L", panel());
+    await click("Freeze date", panel());
+    await click("Confirm freeze");
+    expect(writes.map((write) => [write.url, write.body.operation])).toEqual([
+      ["/api/admin/availability/old", "CAPACITY"],
+      ["/api/admin/availability/old", "SOLD_OUT"],
+    ]);
+    expect(writes[0].body.capacityMl).toBe(95000);
+    expect(writes[1].body.manualSoldOut).toBe(true);
+  });
+
+  it("offers to reopen a row that is locked itself", async () => {
+    await open([oldRow({ manualSoldOut: true, manualSoldOutReason: "Rain" })], enforced);
+    await click("Inspect");
+    expect(button("Reopen date", panel())).toBeDefined();
+    expect(button("Freeze date", panel())).toBeUndefined();
+  });
+
+  it.each([
+    ["with the switch off", "Week", {}],
+    ["on a past day", "Month", { ...enforced, today: "2099-08-20" }],
+  ])("keeps the stored figures %s", async (_label, view, options) => {
+    await open([oldRow()], options);
+    await openPanel(view);
+    expect(summary()).toContain("OpenTotal100 LReserved30 L (30%)Remaining70 L");
+    expect(summary()).not.toContain("Stored capacity");
+  });
+
+  it("keeps the row's own figures when opened from its Table row", async () => {
+    await open([oldRow()], enforced);
+    await click("Table");
+    await act(async () => container.querySelector<HTMLButtonElement>("tbody button")!.click());
+    await act(async () => button("Inspect Date & Orders", document)!.click());
+    expect(summary()).toContain("OpenTotal100 LReserved30 L (30%)Remaining70 L");
+    expect(summary()).not.toContain("Stored capacity");
+  });
+
+  it("keeps the figures of a harvest row after the cutover", async () => {
+    await open([harvest], enforced);
+    await click("Inspect");
+    expect(summary()).toContain("OpenTotal70 LReserved0 L (0%)Remaining70 L");
+    expect(summary()).not.toContain("Stored capacity");
+  });
+});
+
 it("closes the dialog and reloads the day when the row changed meanwhile", async () => {
   await open([harvest, old]);
   respond = () => new Response(JSON.stringify({ code: "STALE_VERSION", message: "Availability changed" }), { status: 409 });
