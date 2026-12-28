@@ -188,7 +188,7 @@ Dashboard, notifications, reports, audit ◄── all of the above
 | MO-02 | Profile picker | Admin | Choose a profile on New order | Contact details and saved defaults filled in |
 | MO-03 | Save to profile | Admin | Delivery order with "Save to profile" | Profile address and preference updated; version bumped |
 | MO-04 | Pickup address note | Admin | Choose Pickup | Address fields replaced by the pickup note |
-| MO-05 | Historical order | Staff | Record a completed historical order | `H-` reference; no capacity change |
+| MO-05 | Historical order | Staff | Record a completed historical order with its handover day and time | `H-` reference; no capacity change; the refund window counts from the handover |
 | MO-06 | Historical status mismatch | Staff | DELIVERED with Pickup | Refused |
 | MO-07 | Past date warning | Staff | Pick a past date on New order | Suggestion to use historical mode |
 

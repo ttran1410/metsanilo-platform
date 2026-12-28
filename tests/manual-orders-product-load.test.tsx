@@ -178,29 +178,30 @@ describe("the chosen day before saving (#825)", () => {
   });
 });
 
-describe("money on a historical record (#717, #754, #815)", () => {
-  const button = (label: string) => [...container.querySelectorAll("button")].find((item) => item.textContent?.trim() === label || (label.length > 8 && item.textContent?.includes(label)))!;
-  const click = (label: string) => act(async () => button(label).click());
-  const field = (name: string) => container.querySelector<HTMLInputElement>(`input[name="${name}"]`)!;
-  async function type(name: string, value: string) {
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(field(name), value);
-    await act(async () => { field(name).dispatchEvent(new Event("input", { bubbles: true })); });
-  }
-  const fieldError = (name: string) => field(name).closest("label")!.querySelector(".field-error-message")?.textContent ?? null;
-  const save = () => act(async () => { container.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })); });
-  const sent = () => vi.mocked(fetch).mock.calls.filter(([, init]) => init?.method === "POST").map(([url, init]) => ({ url: String(url), body: JSON.parse(init!.body as string) as Record<string, unknown> }));
-  let run = 0;
-  /** A 10 L pickup at 45.00 €, ready to save. */
-  async function open(canRecordPayment = true) {
-    vi.mocked(fetch).mockClear();
-    await render({ key: `historical-${++run}`, products: catalog, loadInitialFromApi: false, canRecordPayment });
-    await click("Historical Record");
-    await type("fulfillmentDate", "2026-07-01");
-    await type("customerName", "Aino Korhonen");
-    await type("mobile", "+358401234567");
-    await type("reason", "Paper record");
-  }
+const button = (label: string) => [...container.querySelectorAll("button")].find((item) => item.textContent?.trim() === label || (label.length > 8 && item.textContent?.includes(label)))!;
+const click = (label: string) => act(async () => button(label).click());
+const field = (name: string) => container.querySelector<HTMLInputElement>(`input[name="${name}"]`)!;
+async function type(name: string, value: string) {
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(field(name), value);
+  await act(async () => { field(name).dispatchEvent(new Event("input", { bubbles: true })); });
+}
+const fieldError = (name: string) => (field(name).closest("label") ?? field(name).parentElement)!.querySelector(".field-error-message")?.textContent ?? null;
+const save = () => act(async () => { container.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })); });
+const sent = () => vi.mocked(fetch).mock.calls.filter(([, init]) => init?.method === "POST").map(([url, init]) => ({ url: String(url), body: JSON.parse(init!.body as string) as Record<string, unknown> }));
+let run = 0;
+/** A 10 L pickup at 45.00 €, ready to save. */
+async function open(canRecordPayment = true) {
+  vi.mocked(fetch).mockClear();
+  await render({ key: `historical-${++run}`, products: catalog, loadInitialFromApi: false, canRecordPayment });
+  await click("Historical Record");
+  await type("fulfillmentDate", "2026-07-01");
+  await type("handoverTime", "14:30");
+  await type("customerName", "Aino Korhonen");
+  await type("mobile", "+358401234567");
+  await type("reason", "Paper record");
+}
 
+describe("money on a historical record (#717, #754, #815)", () => {
   it("records the total only while the amount is untouched, and exactly what was typed otherwise", async () => {
     for (const [typed, cents] of [[null, 4500], ["12.5", 1250], ["12,50", 1250], ["0,01", 1], ["45", 4500], ["19.99", 1999]] as const) {
       await open();
@@ -274,5 +275,115 @@ describe("money on a historical record (#717, #754, #815)", () => {
     vi.mocked(fetch).mockResolvedValue(new Response(JSON.stringify({ code: "PAYMENT_EXCEEDS_TOTAL", message: "Payment exceeds order total", fieldErrors: { paymentAmountCents: "EXCEEDS_TOTAL" } }), { status: 409 }));
     await save();
     expect(fieldError("paymentEuros")).toMatch(/more than the order total/);
+  });
+});
+
+describe("handover of a historical record (#765, #813)", () => {
+  afterEach(() => vi.useRealTimers());
+
+  it("asks for one date and sends it with the time as the handover in Helsinki time", async () => {
+    for (const [fulfillmentDate, time, instant] of [["2026-07-01", "14:30", "2026-07-01T11:30:00.000Z"], ["2026-01-15", "14:30", "2026-01-15T12:30:00.000Z"], ["2026-07-02", "00:15", "2026-07-01T21:15:00.000Z"], ["2026-10-25", "12:00", "2026-10-25T10:00:00.000Z"], ["2026-03-29", "12:00", "2026-03-29T09:00:00.000Z"]] as const) {
+      await open();
+      await type("fulfillmentDate", fulfillmentDate);
+      expect(container.querySelectorAll('input[type="date"]')).toHaveLength(1);
+      await type("handoverTime", time);
+      await save();
+      expect(sent()[0].body).toMatchObject({ fulfillmentDate, completedAt: instant });
+    }
+  });
+
+  it("fills in noon for a past day and the current time for today, until staff change it", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-08-10T21:05:00Z") }); // 00:05 on 11 August in Helsinki
+    await render({ key: "default-time", products: catalog, loadInitialFromApi: false });
+    await click("Historical Record");
+    expect(field("handoverTime").value).toBe("");
+    await type("fulfillmentDate", "2026-08-10");
+    expect(field("handoverTime").value).toBe("12:00");
+    await type("fulfillmentDate", "2026-08-11");
+    expect(field("handoverTime").value).toBe("00:05");
+    await type("handoverTime", "00:01");
+    await type("fulfillmentDate", "2026-08-10");
+    expect(field("handoverTime").value).toBe("00:01");
+  });
+
+  it("asks for a missing handover time and refuses a future one on the field, and sends nothing", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-08-10T21:30:00Z") }); // 00:30 on 11 August in Helsinki
+    await open();
+    await type("handoverTime", "");
+    await save();
+    expect(fieldError("handoverTime")).toMatch(/Enter the time/);
+    expect(field("handoverTime").getAttribute("aria-invalid")).toBe("true");
+    await type("fulfillmentDate", "2026-08-11");
+    await type("handoverTime", "00:31");
+    expect(fieldError("handoverTime")).toBeNull();
+    await save();
+    expect(fieldError("handoverTime")).toMatch(/future/);
+    await type("fulfillmentDate", "2026-08-12");
+    await save();
+    expect(fieldError("fulfillmentDate")).toMatch(/today or an earlier day/);
+    expect(sent()).toEqual([]);
+    await type("fulfillmentDate", "2026-08-11");
+    await type("handoverTime", "00:30");
+    await save();
+    expect(sent()).toHaveLength(1);
+  });
+
+  it("puts the server's date refusals on their fields, and asks for no handover on a new order", async () => {
+    await open();
+    vi.mocked(fetch).mockResolvedValue(new Response(JSON.stringify({ code: "VALIDATION_ERROR", message: "Refused", fieldErrors: { fulfillmentDate: "IN_FUTURE", completedAt: "IN_FUTURE" } }), { status: 422 }));
+    await save();
+    expect(fieldError("fulfillmentDate")).toMatch(/today or an earlier day/);
+    expect(fieldError("handoverTime")).toMatch(/future/);
+    await click("New Order Intake");
+    expect(field("handoverTime")).toBeNull();
+    expect(fieldError("fulfillmentDate")).toBeNull();
+    await save();
+    expect(sent()[1].body).not.toHaveProperty("completedAt");
+  });
+});
+
+describe("retry of a historical record (#766)", () => {
+  afterEach(() => vi.useRealTimers());
+
+  it("sends the same default time again when the clock has moved on", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-08-10T10:00:00Z") });
+    vi.mocked(fetch).mockClear();
+    await render({ key: "default-time-retry", products: catalog, loadInitialFromApi: false });
+    await click("Historical Record");
+    for (const [name, value] of [["fulfillmentDate", "2026-08-10"], ["customerName", "Aino"], ["mobile", "+358401234567"], ["reason", "Paper record"]]) await type(name, value);
+    vi.mocked(fetch).mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    await save();
+    vi.setSystemTime(new Date("2026-08-10T10:07:00Z"));
+    await save();
+    const [first, second] = sent().map((request) => request.body);
+    expect(first.completedAt).toBe("2026-08-10T10:00:00.000Z");
+    expect(second).toEqual(first);
+  });
+
+  it("says the outcome is unknown after a lost answer, and sends the same key and content again", async () => {
+    await open();
+    vi.mocked(fetch).mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    await save();
+    expect(text()).toContain("may or may not be saved");
+    vi.mocked(fetch).mockResolvedValueOnce(new Response("<html>Bad gateway</html>", { status: 502 }));
+    await save();
+    expect(text()).toContain("may or may not be saved");
+    await save();
+    const [first, second, third] = sent().map((request) => request.body);
+    expect(first.idempotencyKey).toMatch(/^[0-9a-f-]{36}$/);
+    expect(second).toEqual(first);
+    expect(third).toEqual(first);
+  });
+
+  it("keeps the key when details change, and uses a new one on the next form", async () => {
+    await open();
+    await save();
+    await type("customerName", "Eino Korhonen");
+    await save();
+    const [first, second] = sent().map((request) => request.body);
+    expect(second.idempotencyKey).toBe(first.idempotencyKey);
+    await open();
+    await save();
+    expect(sent()[0].body.idempotencyKey).not.toBe(first.idempotencyKey);
   });
 });

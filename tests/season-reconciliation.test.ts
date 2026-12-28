@@ -188,7 +188,7 @@ describe("reconciliation filters (#789)", () => {
 describe("applying reviewed links", () => {
   it("links manual and archived-season orders without touching capacity, money or the original season", async () => {
     await insertHarvest("blue-old", { sharedSeasonId: "old", startDate: "2026-07-01", endDate: "2026-07-31", archivedAt: "2026-09-01" });
-    const manual = await createHistoricalOrder(database, { productId: "blueberry", packageId: "package-blueberry", quantity: 1, fulfillmentDate: "2026-07-15", fulfillmentMethod: "PICKUP", customerName: "Private Person", mobile: "0401234567", completedStatus: "PICKED_UP", completedAt: "2026-07-15T10:00:00.000Z", source: "PHONE", reason: "Paper list", paymentAmountCents: 1000 }, ADMIN);
+    const manual = await createHistoricalOrder(database, { idempotencyKey: crypto.randomUUID(), productId: "blueberry", packageId: "package-blueberry", quantity: 1, fulfillmentDate: "2026-07-15", fulfillmentMethod: "PICKUP", customerName: "Private Person", mobile: "0401234567", completedStatus: "PICKED_UP", completedAt: "2026-07-15T10:00:00.000Z", source: "PHONE", reason: "Paper list", paymentAmountCents: 1000 }, ADMIN);
     await insertOrder("legacy");
     await database.insert(availability).values({ id: "legacy-day", shopId: SHOP, productId: "blueberry", businessDate: "2027-07-10", capacityMl: 9000, reservedMl: 1000, updatedAt: new Date().toISOString() });
     const untouched = async () => ({ days: await database.select().from(availability), payments: await database.select().from(orderPayments) });

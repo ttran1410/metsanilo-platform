@@ -2,9 +2,8 @@ import { and, eq, gt, gte, inArray } from "drizzle-orm";
 import type { Database } from "@/db/client";
 import { availability, harvestSeasons, packages, products, shops } from "@/db/schema";
 import { env } from "@/lib/env";
-import { todayInTimezone } from "@/lib/format";
+import { localTimeInTimezone, todayInTimezone } from "@/lib/format";
 import { effectiveAssignmentStatus, rowMask, salePause, selectSaleRow, type AssignmentWindow, type ParentSeason } from "./availability-resolver";
-import { localTimeInTimezone } from "./order-intake";
 import { dayInsideHarvest } from "./season-reporting";
 
 /** What still stops customers from ordering a harvest, in the order staff should sort it out. */

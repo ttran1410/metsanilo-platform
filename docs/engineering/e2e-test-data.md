@@ -133,7 +133,7 @@ Create orders through the public API and move them with the status API. Read the
 | Picked up and paid | Pay, hand over | Refund, review, reports |
 | Delivered, unpaid | Do not pay | Unpaid view, delete |
 | Cancelled | Cancel with a reason | Litres given back |
-| Historical, paid, weeks old | `POST /api/admin/orders/historical` | Late refund, reports, no litres |
+| Historical, paid, weeks old | `POST /api/admin/orders/historical` with `completedAt` weeks ago and a new `idempotencyKey` | Late refund, reports, no litres |
 | Identity review | Phone of one profile, email of another | CI cases |
 
 ### Payments

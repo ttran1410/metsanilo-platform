@@ -1,14 +1,16 @@
 import { resolveCustomerIdentity } from "./customer-identity";
-import { randomBytes, randomUUID } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { and, eq, lt } from "drizzle-orm";
 import type { Database } from "@/db/client";
 import { auditEntries, fulfillmentLocations, notifications, orderPayments, orders, packages, products, shops } from "@/db/schema";
+import { isSupportedCalendarDate } from "@/lib/calendar-date";
 import { env } from "@/lib/env";
 import { todayInTimezone } from "@/lib/format";
 import { DomainError } from "./errors";
 import { orderTotalCents, transitionOrder } from "./orders";
 import { assertPaymentMethodEnabled } from "./payment-methods";
-import { normalizeEmail, normalizeMobile } from "./order-input";
+import { IDEMPOTENCY_KEY_MAX_LENGTH, normalizeEmail, normalizeMobile, PUBLIC_IDEMPOTENCY_KEY_MIN_LENGTH } from "./order-input";
+import { withBusyRetry } from "./payment-retry";
 
 const nowIso = () => new Date().toISOString();
 
@@ -25,15 +27,28 @@ export async function createExternalOrder(
   return result.order;
 }
 
+/** A repeated `idempotencyKey` with the same content returns the order it already saved and writes nothing (#766). */
 export async function createHistoricalOrder(database: Database, input: {
+  idempotencyKey: string;
   productId: string; packageId: string; quantity: number; fulfillmentDate: string; fulfillmentMethod: "PICKUP" | "DELIVERY";
   customerId?: string; customerName: string; mobile?: string; email?: string; facebookProfile?: string; streetAddress?: string; postalCode?: string; city?: string;
-  itemSubtotalCents?: number; deliveryFeeCents?: number; completedStatus: "PICKED_UP" | "DELIVERED"; completedAt: string;
+  itemSubtotalCents?: number; deliveryFeeCents?: number; completedStatus: "PICKED_UP" | "DELIVERED";
+  /** When the customer received the order, with an offset. An inline payment gets the same time (#765). */
+  completedAt: string;
   source: "PHONE" | "SMS" | "WHATSAPP" | "FACEBOOK" | "WEBSITE" | "OTHER"; reason: string; paymentAmountCents?: number; paymentMethod?: "CASH" | "BANK_TRANSFER" | "MOBILEPAY" | "CARD" | "OTHER";
   /** The actor may settle conflicting identifiers by choosing `customerId`; historical entry has no later review step. */
   allowIdentityResolution?: boolean;
 }, actor = "system") {
   const shopId = env().SHOP_ID;
+  const { idempotencyKey } = input;
+  if (idempotencyKey.length < PUBLIC_IDEMPOTENCY_KEY_MIN_LENGTH || idempotencyKey.length > IDEMPOTENCY_KEY_MAX_LENGTH) {
+    throw new DomainError("VALIDATION_ERROR", "Nothing was saved, because this page is out of date. Reload it, check that the order is not in Orders yet, then try again.", 422, { idempotencyKey: "INVALID_IDEMPOTENCY_KEY" });
+  }
+  if (!isSupportedCalendarDate(input.fulfillmentDate)) throw new DomainError("VALIDATION_ERROR", "Enter a fulfillment date that exists.", 422, { fulfillmentDate: "INVALID_DATE" });
+  const handover = new Date(input.completedAt);
+  if (Number.isNaN(handover.getTime())) throw new DomainError("VALIDATION_ERROR", "Enter when the customer received the order.", 422, { completedAt: "INVALID_DATE" });
+  if (handover > new Date()) throw new DomainError("VALIDATION_ERROR", "The handover can't be in the future.", 422, { completedAt: "IN_FUTURE" });
+  const completedAt = handover.toISOString();
   if (input.reason.trim().length < 2 || input.quantity < 1) throw new DomainError("VALIDATION_ERROR", "Historical reason and quantity are required", 422);
   if ((input.completedStatus === "PICKED_UP" && input.fulfillmentMethod !== "PICKUP") || (input.completedStatus === "DELIVERED" && input.fulfillmentMethod !== "DELIVERY")) throw new DomainError("INVALID_ORDER", "Historical status does not match fulfillment method", 409);
   // The order is closed from the start, so a pending fee would leave it without a total (#717).
@@ -41,26 +56,39 @@ export async function createHistoricalOrder(database: Database, input: {
   if (deliveryFee === undefined) throw new DomainError("VALIDATION_ERROR", "Enter the delivery fee of this historical delivery, or 0 for free delivery.", 422, { deliveryFeeCents: "REQUIRED" });
   const paymentCents = input.paymentAmountCents;
   if (paymentCents !== undefined && (!Number.isSafeInteger(paymentCents) || paymentCents <= 0)) throw new DomainError("VALIDATION_ERROR", "Payment amount must be positive cents", 422, { paymentAmountCents: "INVALID_AMOUNT" });
-  return database.transaction(async (tx) => {
+  const paymentMethod = input.paymentMethod ?? "OTHER";
+  const normalizedEmail = normalizeEmail(input.email);
+  let normalizedMobile: string | null = null;
+  if (input.mobile && input.mobile.trim()) {
+    try { normalizedMobile = normalizeMobile(input.mobile); } catch { throw new DomainError("VALIDATION_ERROR", "Invalid phone", 422, { mobile: "INVALID_PHONE" }); }
+  }
+  const fbProfile = input.facebookProfile?.trim() || null;
+  // Hashed, so the order keeps no second copy of the customer's details.
+  const idempotencyFingerprint = createHash("sha256").update(JSON.stringify([
+    "HISTORICAL", input.productId, input.packageId, input.quantity, input.fulfillmentDate, input.fulfillmentMethod,
+    input.customerId ?? null, input.customerName.trim(), normalizedMobile, normalizedEmail, fbProfile, input.streetAddress || null, input.postalCode || null, input.city || null,
+    input.itemSubtotalCents ?? null, deliveryFee, input.completedStatus, completedAt, input.source, input.reason.trim(), paymentCents === undefined ? null : [paymentCents, paymentMethod],
+  ])).digest("hex");
+  return withBusyRetry(() => database.transaction(async (tx) => {
+    const saved = await tx.query.orders.findFirst({ where: and(eq(orders.shopId, shopId), eq(orders.idempotencyKey, idempotencyKey)) });
+    if (saved) {
+      if (saved.idempotencyFingerprint === idempotencyFingerprint) return saved;
+      throw new DomainError("IDEMPOTENCY_CONFLICT", "This form already saved an order with other details. Find it in Orders and correct it there. To record another order, reload this page.", 409);
+    }
     const row = (await tx.select({ product: products, package: packages, shop: shops }).from(products).innerJoin(packages, and(eq(packages.id, input.packageId), eq(packages.productId, products.id), eq(packages.shopId, shopId))).innerJoin(shops, eq(shops.id, shopId)).where(and(eq(products.id, input.productId), eq(products.shopId, shopId))).limit(1))[0];
     if (!row) throw new DomainError("NOT_FOUND", "Product or package not found", 404);
+    if (input.fulfillmentDate > todayInTimezone(row.shop.timezone)) throw new DomainError("VALIDATION_ERROR", "The fulfillment date of a historical order can't be after today.", 422, { fulfillmentDate: "IN_FUTURE" });
     if (row.package.volumeMl !== 10000 && input.quantity !== 1) throw new DomainError("INVALID_QUANTITY", "Only the 10 litre package supports quantity", 422);
     const volumeMl = row.package.volumeMl * input.quantity;
     const subtotal = input.itemSubtotalCents ?? row.package.priceCents * input.quantity;
     const totalCents = orderTotalCents(subtotal, deliveryFee)!;
-    const paymentMethod = input.paymentMethod ?? "OTHER";
     if (paymentCents !== undefined) {
       await assertPaymentMethodEnabled(tx, paymentMethod);
       if (paymentCents > totalCents) throw new DomainError("PAYMENT_EXCEEDS_TOTAL", "Payment exceeds order total", 409, { paymentAmountCents: "EXCEEDS_TOTAL" });
     }
     const configuredLocation = await tx.query.fulfillmentLocations.findFirst({ where: and(eq(fulfillmentLocations.shopId, shopId), eq(fulfillmentLocations.type, input.fulfillmentMethod === "PICKUP" ? "PICKUP" : "DELIVERY_ORIGIN"), eq(fulfillmentLocations.active, true), eq(fulfillmentLocations.isDefault, true)) });
     const locationSnapshot = configuredLocation ? JSON.stringify({ id: configuredLocation.id, type: configuredLocation.type, nameFi: configuredLocation.nameFi, nameEn: configuredLocation.nameEn, address: configuredLocation.address, instructionsFi: configuredLocation.instructionsFi, instructionsEn: configuredLocation.instructionsEn }) : null;
-    const id = randomUUID(); const createdAt = nowIso(); const normalizedEmail = normalizeEmail(input.email);
-    let normalizedMobile: string | null = null;
-    if (input.mobile && input.mobile.trim()) {
-      try { normalizedMobile = normalizeMobile(input.mobile); } catch { throw new DomainError("VALIDATION_ERROR", "Invalid phone", 422, { mobile: "INVALID_PHONE" }); }
-    }
-    const fbProfile = input.facebookProfile?.trim() || null;
+    const id = randomUUID(); const createdAt = nowIso();
     if (!normalizedMobile && !fbProfile && !input.email) {
       throw new DomainError("VALIDATION_ERROR", "Mobile phone or Facebook profile is required", 422);
     }
@@ -86,15 +114,15 @@ export async function createHistoricalOrder(database: Database, input: {
     const identityResolution = identity.kind === "MATCH" && identity.selectionResolvedConflict
       ? { customerId: identity.customer.id, candidateIds: identity.candidateIds }
       : undefined;
-    await tx.insert(orders).values({ id, shopId, publicReference: `H-${randomBytes(5).toString("hex").toUpperCase()}`, idempotencyKey: `historical-${id}`, productId: row.product.id, packageId: row.package.id, customerId: identity.customer.id, seasonId: null, productNameFi: row.product.nameFi, productNameEn: row.product.nameEn, packageLabelFi: row.package.labelFi, packageLabelEn: row.package.labelEn, quantity: input.quantity, volumeMl, itemSubtotalCents: subtotal, deliveryFeeCents: deliveryFee, finalTotalCents: totalCents, fulfillmentDate: input.fulfillmentDate, fulfillmentMethod: input.fulfillmentMethod, customerName: input.customerName.trim(), mobile: normalizedMobile, email: normalizedEmail, streetAddress: input.streetAddress || null, postalCode: input.postalCode || null, city: input.city || null, pickupName: null, pickupAddress: null, pickupInstructions: null, pickupTime: null, pickupLocationSnapshotJson: input.fulfillmentMethod === "PICKUP" ? locationSnapshot : null, deliveryOriginSnapshotJson: input.fulfillmentMethod === "DELIVERY" ? locationSnapshot : null, notes: input.reason.trim(), facebookProfile: input.facebookProfile?.trim() || null, statusReason: input.reason.trim(), contactedAt: null, contactedBy: null, contactChannel: null, fulfillmentStartedAt: null, readyAt: null, dispatchedAt: input.completedStatus === "DELIVERED" ? input.completedAt : null, completedAt: input.completedAt, pickupConfirmedAt: input.completedStatus === "PICKED_UP" ? input.completedAt : null, pickupConfirmedBy: input.completedStatus === "PICKED_UP" ? actor : null, locale: "fi", status: input.completedStatus, version: 1, orderSource: input.source, historicalEntry: true, createdAt, updatedAt: createdAt });
+    await tx.insert(orders).values({ id, shopId, publicReference: `H-${randomBytes(5).toString("hex").toUpperCase()}`, idempotencyKey, idempotencyFingerprint, productId: row.product.id, packageId: row.package.id, customerId: identity.customer.id, seasonId: null, productNameFi: row.product.nameFi, productNameEn: row.product.nameEn, packageLabelFi: row.package.labelFi, packageLabelEn: row.package.labelEn, quantity: input.quantity, volumeMl, itemSubtotalCents: subtotal, deliveryFeeCents: deliveryFee, finalTotalCents: totalCents, fulfillmentDate: input.fulfillmentDate, fulfillmentMethod: input.fulfillmentMethod, customerName: input.customerName.trim(), mobile: normalizedMobile, email: normalizedEmail, streetAddress: input.streetAddress || null, postalCode: input.postalCode || null, city: input.city || null, pickupName: null, pickupAddress: null, pickupInstructions: null, pickupTime: null, pickupLocationSnapshotJson: input.fulfillmentMethod === "PICKUP" ? locationSnapshot : null, deliveryOriginSnapshotJson: input.fulfillmentMethod === "DELIVERY" ? locationSnapshot : null, notes: input.reason.trim(), facebookProfile: input.facebookProfile?.trim() || null, statusReason: input.reason.trim(), contactedAt: null, contactedBy: null, contactChannel: null, fulfillmentStartedAt: null, readyAt: null, dispatchedAt: input.completedStatus === "DELIVERED" ? completedAt : null, completedAt, pickupConfirmedAt: input.completedStatus === "PICKED_UP" ? completedAt : null, pickupConfirmedBy: input.completedStatus === "PICKED_UP" ? actor : null, locale: "fi", status: input.completedStatus, version: 1, orderSource: input.source, historicalEntry: true, createdAt, updatedAt: createdAt });
     if (paymentCents !== undefined) {
       const paymentId = randomUUID();
-      await tx.insert(orderPayments).values({ id: paymentId, shopId, orderId: id, amountCents: paymentCents, kind: "PAYMENT", method: paymentMethod, reference: "historical entry", recordedAt: input.completedAt, actor });
+      await tx.insert(orderPayments).values({ id: paymentId, shopId, orderId: id, amountCents: paymentCents, kind: "PAYMENT", method: paymentMethod, reference: "historical entry", recordedAt: completedAt, actor });
       await tx.insert(auditEntries).values({ id: randomUUID(), shopId, actor, action: "order.payment_recorded", entityType: "order", entityId: id, detailsJson: JSON.stringify({ paymentId, amountCents: paymentCents, method: paymentMethod }), createdAt });
     }
     await tx.insert(auditEntries).values({ id: randomUUID(), shopId, actor, action: "order.historical_created", entityType: "order", entityId: id, detailsJson: JSON.stringify({ status: input.completedStatus, reason: input.reason, source: input.source, ...(identityResolution ? { identityResolution } : {}) }), createdAt });
     return (await tx.query.orders.findFirst({ where: and(eq(orders.shopId, shopId), eq(orders.id, id)) }))!;
-  });
+  }));
 }
 
 

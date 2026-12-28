@@ -10,6 +10,7 @@ import { FALLBACK_ORDER_SOURCES, getAdminOrderSources } from "../shared/referenc
 import { formatAdminQueryError } from "../shared/admin-query-result";
 import { getAdminQuery } from "../shared/query-cache";
 import { bilingualName } from "../seasons/season-model";
+import { instantInTimezone, localTimeInTimezone, todayInTimezone } from "@/lib/format";
 import { permissionLabel } from "@/lib/permissions";
 
 import { OrderDayNotice } from "./order-day-notice";
@@ -28,9 +29,11 @@ function typedCents(value: string): number | null {
   return /^\d+([.,]\d{1,2})?$/.test(value.trim()) ? Math.round(Number(value.trim().replace(",", ".")) * 100) : null;
 }
 
-export function ManualOrdersWorkspace({ products: initialProducts, loadInitialFromApi = false, canSaveProfile = false, canOverrideClosedDay = false, canReadOrders = false, canReadProducts = false, canRecordPayment = false }: { products: Product[]; loadInitialFromApi?: boolean; canSaveProfile?: boolean; /** Offers "Override closed day", chosen again for every order (#712). */ canOverrideClosedDay?: boolean; /** Without `orders.read` the form stays here after saving instead of opening Orders (#604 C8). */ canReadOrders?: boolean; /** Links the empty-catalog notice to Products only with `catalog.product.read`. */ canReadProducts?: boolean; /** A payment on a historical record needs `orders.payment.write` as well (#754). */ canRecordPayment?: boolean }) {
+export function ManualOrdersWorkspace({ products: initialProducts, loadInitialFromApi = false, canSaveProfile = false, canOverrideClosedDay = false, canReadOrders = false, canReadProducts = false, canRecordPayment = false, timezone = "Europe/Helsinki" }: { products: Product[]; loadInitialFromApi?: boolean; canSaveProfile?: boolean; /** Offers "Override closed day", chosen again for every order (#712). */ canOverrideClosedDay?: boolean; /** Without `orders.read` the form stays here after saving instead of opening Orders (#604 C8). */ canReadOrders?: boolean; /** Links the empty-catalog notice to Products only with `catalog.product.read`. */ canReadProducts?: boolean; /** A payment on a historical record needs `orders.payment.write` as well (#754). */ canRecordPayment?: boolean; /** The shop's, in which staff enter the handover of a historical record (#765). */ timezone?: string }) {
   const router = useRouter();
   const created = useSearchParams().get("created");
+  /** One opened form records one historical order, whatever is edited between attempts (#766). */
+  const [historicalKey] = useState(() => crypto.randomUUID());
   const lastSubmission = useRef<{ payload: string; key: string } | null>(null);
   // `null` until the client load succeeds; products passed from the server count as loaded.
   const [loadedProducts, setProducts] = useState<Product[] | null>(loadInitialFromApi ? null : initialProducts);
@@ -42,6 +45,8 @@ export function ManualOrdersWorkspace({ products: initialProducts, loadInitialFr
   const [historical, setHistorical] = useState(false);
   const [message, setMessage] = useState(created ? `Manual order ${created} saved.` : "");
   const [mobileError, setMobileError] = useState("");
+  const [dateError, setDateError] = useState("");
+  const [handoverError, setHandoverError] = useState("");
   const [feeError, setFeeError] = useState("");
   const [paymentError, setPaymentError] = useState("");
   const [productId, setProductId] = useState(products[0]?.product.id ?? "");
@@ -49,6 +54,11 @@ export function ManualOrdersWorkspace({ products: initialProducts, loadInitialFr
   const [quantity, setQuantity] = useState(1);
   const [fulfillmentMethod, setFulfillmentMethod] = useState<"PICKUP" | "DELIVERY">("PICKUP");
   const [fulfillmentDateInput, setFulfillmentDateInput] = useState("");
+  /** Set when the date is chosen, not on every render: a retry a minute later must send the same time (#766). */
+  const [defaultHandoverTime, setDefaultHandoverTime] = useState("");
+  /** `null` until staff change the time. */
+  const [handoverTimeInput, setHandoverTimeInput] = useState<string | null>(null);
+  const handoverTime = handoverTimeInput ?? defaultHandoverTime;
   const [overrideClosedDay, setOverrideClosedDay] = useState(false);
   const [deliveryFeeStr, setDeliveryFeeStr] = useState("");
 
@@ -101,6 +111,9 @@ export function ManualOrdersWorkspace({ products: initialProducts, loadInitialFr
     void getAdminOrderSources().then((rows) => { if (rows?.length) setSources(rows.filter((source) => source.active).map(({ key, labelEn }) => ({ key, labelEn }))); });
   }, []);
 
+  /** A historical order has one date: the day the customer received it (#765). */
+  const handoverLabel = fulfillmentMethod === "PICKUP" ? "Pickup" : "Delivery";
+
   const isFacebookSource = orderSource === "FACEBOOK";
 
   const selectedProduct = products.find((row) => row.product.id === productId);
@@ -148,10 +161,12 @@ export function ManualOrdersWorkspace({ products: initialProducts, loadInitialFr
     setEmailInput(normalizeEmail(emailInput) ?? "");
   }
 
-  /** The fee and payment rules differ between the modes, so their errors do not carry over. */
+  /** The date, fee and payment rules differ between the modes, so their errors do not carry over. */
   function switchMode(toHistorical: boolean) {
     setHistorical(toHistorical);
-    if (feeError || paymentError) setMessage("");
+    if (dateError || handoverError || feeError || paymentError) setMessage("");
+    setDateError("");
+    setHandoverError("");
     setFeeError("");
     setPaymentError("");
   }
@@ -160,6 +175,8 @@ export function ManualOrdersWorkspace({ products: initialProducts, loadInitialFr
     event.preventDefault();
     setMessage("");
     setMobileError("");
+    setDateError("");
+    setHandoverError("");
     setFeeError("");
     setPaymentError("");
     const values = new FormData(event.currentTarget);
@@ -182,6 +199,14 @@ export function ManualOrdersWorkspace({ products: initialProducts, loadInitialFr
       return setMessage("Provide a mobile phone, email, or Facebook profile.");
     }
 
+    if (historical && fulfillmentDateInput > todayInTimezone(timezone)) {
+      setDateError("Choose today or an earlier day.");
+      return setMessage("Nothing was saved. Check the date.");
+    }
+    if (historical && (!handoverTime || instantInTimezone(fulfillmentDateInput, handoverTime, timezone) > new Date())) {
+      setHandoverError(!handoverTime ? "Enter the time the customer received the order." : "The time can't be in the future.");
+      return setMessage("Nothing was saved. Check the time.");
+    }
     if (historical && fulfillmentMethod === "DELIVERY" && !deliveryFeeStr) {
       setFeeError("Enter the fee of this delivery, or 0 for free delivery.");
       return setMessage("Nothing was saved. Check the delivery fee.");
@@ -212,7 +237,7 @@ export function ManualOrdersWorkspace({ products: initialProducts, loadInitialFr
       ...(historical
         ? {
             completedStatus: values.get("completedStatus") ?? completedStatus,
-            completedAt: new Date().toISOString(),
+            completedAt: instantInTimezone(fulfillmentDateInput, handoverTime, timezone).toISOString(),
             reason: values.get("reason"),
             itemSubtotalCents: calculatedSubtotal,
             paymentAmountCents: formPaymentStatus === "PAID" ? paymentCents : undefined,
@@ -225,13 +250,21 @@ export function ManualOrdersWorkspace({ products: initialProducts, loadInitialFr
     if (!lastSubmission.current || lastSubmission.current.payload !== payload) {
       lastSubmission.current = { payload, key: crypto.randomUUID() };
     }
-    const response = await fetch(historical ? "/api/admin/orders/historical" : "/api/admin/orders/external", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: historical ? payload : JSON.stringify({ ...common, idempotencyKey: lastSubmission.current.key }),
-    });
-    const body = await response.json();
+    let response: Response;
+    let body;
+    try {
+      response = await fetch(historical ? "/api/admin/orders/historical" : "/api/admin/orders/external", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ ...common, idempotencyKey: historical ? historicalKey : lastSubmission.current.key }),
+      });
+      body = await response.json();
+    } catch {
+      return setMessage("The connection failed, so the order may or may not be saved. Save again without changing anything: it will not be saved twice.");
+    }
     if (!response.ok) {
+      if (body.fieldErrors?.fulfillmentDate) setDateError(historical ? "Choose today or an earlier day." : "Choose a day that exists.");
+      if (body.fieldErrors?.completedAt) setHandoverError("Enter a time that is not in the future.");
       if (body.details?.mobile || body.fieldErrors?.mobile) setMobileError("Enter a valid mobile number, for example 040 123 4567.");
       if (body.fieldErrors?.deliveryFeeCents) setFeeError("Enter the fee of this delivery, or 0 for free delivery.");
       if (body.fieldErrors?.paymentAmountCents) setPaymentError(body.code === "PAYMENT_EXCEEDS_TOTAL" ? "The payment can't be more than the order total." : "Enter an amount above 0.");
@@ -383,7 +416,7 @@ export function ManualOrdersWorkspace({ products: initialProducts, loadInitialFr
           </div>
 
           <div className="grid gap-4 md:grid-cols-2">
-            <div>
+            <div className={historical ? "md:col-span-2" : undefined}>
               <span className="block text-xs font-bold uppercase tracking-wider text-muted mb-1.5">Fulfillment method</span>
               <div className="toggle-btn-group toggle-btn-group-2">
                 <button
@@ -411,18 +444,39 @@ export function ManualOrdersWorkspace({ products: initialProducts, loadInitialFr
 
             <div>
               <span className="block text-xs font-bold uppercase tracking-wider text-muted mb-1.5">
-                Fulfillment date <span className="text-berry">*</span>
+                {historical ? `${handoverLabel} date` : "Fulfillment date"} <span className="text-berry">*</span>
               </span>
               <input
                 name="fulfillmentDate"
                 type="date"
+                max="9999-12-31"
                 required
+                aria-label={historical ? `${handoverLabel} date` : "Fulfillment date"}
+                aria-invalid={Boolean(dateError)}
+                aria-describedby={dateError ? "fulfillment-date-error" : undefined}
                 value={fulfillmentDateInput}
-                onChange={(e) => setFulfillmentDateInput(e.target.value)}
+                onChange={(e) => {
+                  setFulfillmentDateInput(e.target.value);
+                  setDefaultHandoverTime(e.target.value === todayInTimezone(timezone) ? localTimeInTimezone(timezone) : "12:00");
+                  setDateError("");
+                  setHandoverError("");
+                }}
                 onClick={(e) => e.currentTarget.showPicker?.()}
                 className="w-full"
               />
+              {dateError && <small id="fulfillment-date-error" className="field-error-message">{dateError}</small>}
             </div>
+
+            {historical && (
+              <label className="block">
+                <span className="block text-xs font-bold uppercase tracking-wider text-muted mb-1.5">
+                  Time <span className="text-berry">*</span>
+                </span>
+                <input name="handoverTime" type="time" aria-label={`${handoverLabel} time`} aria-required aria-invalid={Boolean(handoverError)} aria-describedby={handoverError ? "handover-error handover-help" : "handover-help"} value={handoverTime} onChange={(e) => { setHandoverTimeInput(e.target.value); setHandoverError(""); }} className="w-full" />
+                {handoverError && <small id="handover-error" className="field-error-message">{handoverError}</small>}
+              </label>
+            )}
+            {historical && <p id="handover-help" className="md:col-span-2 text-xs text-muted">When the customer received the order, in the shop&apos;s local time. If you don&apos;t know the time, keep the one filled in. The refund window is counted from it, and a payment entered here gets the same time.</p>}
 
             {!historical && canOverrideClosedDay && (
               <div className="md:col-span-2">

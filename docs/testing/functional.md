@@ -190,6 +190,9 @@ Allowed next statuses. Test every "—" as a refusal: `409 INVALID_TRANSITION`.
 | Closed day | Staff; Manager without and with **Override closed day** | `403`; refused; saved | — |
 | Override limits | Frozen day, paused harvest | Still refused | — |
 | Historical | Status and method do not match | Refused; a valid one takes no litres | MO-05, MO-06 |
+| Historical date | `not a date`, 31 June, tomorrow; today just before and after midnight in Helsinki; 29 February; years ago | Error on the date field, nothing saved; saved | — |
+| Historical handover | Time untouched for a past day and for today, then changed and another date chosen; time cleared; in the future; a month ago with a 3-day refund window, then a refund by Staff and by a Manager; the same day | 12:00, the current time, the changed time stays; error on the field; error; the refund needs the override; no override | — |
+| Historical retry | Connection lost after saving, then save again; the same with a changed amount; a new form with the same details; a page opened before the release | One order and payment; `409 IDEMPOTENCY_CONFLICT`; a second order; asks to reload, nothing saved | — |
 | Historical delivery fee | Empty, 0, 5 €, with and without a payment | Error on the fee field; saved; saved. A new phone order may still leave it empty | — |
 | Historical payment | Untouched; 12,50 and 12.50; empty, 0, -5, letters; total and 1 cent more; a method turned off; Staff without `orders.payment.write` | The total; 12.50 €; error on the field; saved, then refused; `409 PAYMENT_METHOD_DISABLED`; Paid is disabled, the order is saved unpaid | — |
 | Delivered without a fee (old record) | **Set Delivery Fee**, again; a fee that leaves the total below the money it holds; then pay | Saved, then `409 ORDER_LOCKED`; `409 PAYMENT_EXCEEDS_TOTAL`; paid | — |

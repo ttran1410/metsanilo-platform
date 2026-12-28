@@ -23,7 +23,7 @@ export async function findRecordedPayment(
   return recorded;
 }
 
-/** Runs a payment transaction again while another one holds the database, so concurrent requests with one key all get the one row. */
+/** Runs a transaction again while another one holds the database, so concurrent requests with one key all get the one row. */
 export async function withBusyRetry<T>(run: () => Promise<T>, attempt = 0): Promise<T> {
   try {
     return await run();
