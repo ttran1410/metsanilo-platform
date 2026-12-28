@@ -542,6 +542,8 @@ export async function transitionOrder(
       });
       if (review) throw new DomainError("CUSTOMER_IDENTITY_AMBIGUOUS", "Resolve the customer identity before confirming this order.", 409);
     }
+    // Only `recordRefund` sets REFUNDED, together with the ledger row that proves it (#768).
+    if (input.status === "REFUNDED") throw new DomainError("INVALID_TRANSITION", "A status change can't mark an order as refunded. Use Record Refund on the order; a full refund sets the status.", 409);
     const legalTransition = getLegalOrderTransitions(current).find((transition) => transition.status === input.status);
     if (!legalTransition) throw new DomainError("INVALID_TRANSITION", `${current.status} cannot transition to ${input.status}`, 409);
     if (!legalTransition.available) throw new DomainError("DELIVERY_FEE_PENDING", legalTransition.blockedReason ?? "Order is not ready for handover", 409);
