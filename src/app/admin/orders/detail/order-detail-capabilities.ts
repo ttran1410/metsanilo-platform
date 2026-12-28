@@ -64,6 +64,19 @@ export const ITEM_PRICE_LOCKED_REASON = "Changing the item price needs the Chang
 
 export const DELIVERY_FEE_LOCKED_REASON = "This fee can't be changed after dispatch or a recorded payment without the Override delivery fees permission.";
 
+/** Why a delivery order can't become a pickup, from the rules `updateManagerOrder` enforces (#767), or null when it can. */
+export function pickupLockedReason(order: { status: string; fulfillmentMethod: string; deliveryFeeCents: number | null }, hasRecordedPayment: boolean, canOverrideDeliveryFee: boolean) {
+  if (order.fulfillmentMethod !== "DELIVERY") return null;
+  if (order.status === "OUT_FOR_DELIVERY") return "An order that is out for delivery can't become a pickup.";
+  if (order.deliveryFeeCents === 0 || canChangeDeliveryFee(order, hasRecordedPayment, canOverrideDeliveryFee)) return null;
+  return "This order has a payment, and changing it to pickup would remove the agreed delivery fee. That needs the Override delivery fees permission.";
+}
+
+/** After dispatch a set fee can change but not go back to pending (#794). */
+export function mustKeepDeliveryFee(order: { status: string; deliveryFeeCents: number | null }) {
+  return order.status === "OUT_FOR_DELIVERY" && order.deliveryFeeCents !== null;
+}
+
 export type OrderDetailModalKind = "pricing" | "payment" | "refund" | "exception";
 
 /**

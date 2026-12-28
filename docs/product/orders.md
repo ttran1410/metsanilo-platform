@@ -73,12 +73,15 @@ Rules (`src/domain/order-intake.ts`):
 | --- | --- |
 | Set a pending fee (`null` → value) | `orders.update` |
 | Change/clear a set fee while status is `NEW`–`READY` and no payment exists | `orders.update` |
-| Change/clear a set fee after dispatch or first payment | `delivery.override` |
+| Change a set fee after dispatch or first payment; clear it after the first payment, before dispatch | `delivery.override` |
+| Change a paid delivery order to pickup, which removes its agreed fee (a fee of 0 is not removed) | `delivery.override` |
+| Clear a set fee after dispatch | Nobody: `409 INVALID_ORDER`; enter another amount or 0 |
 | Fee unchanged | nothing extra |
 | Fee entered at creation | `orders.create` |
 
 - Applies to `PUT /orders/{id}/delivery-fee`, `PUT /orders/{id}/pricing`, `PATCH /orders/{id}`; refusal is `403 FORBIDDEN` with no change.
-- Switching pickup → delivery without a fee leaves it pending (pickup's `0` is not a fee).
+- Switching pickup → delivery without a fee leaves it pending (pickup's `0` is not a fee). Switching delivery → pickup is free for an unpaid order that is not dispatched (#767).
+- An `OUT_FOR_DELIVERY` order cannot become a pickup, whatever the permission (`409 INVALID_ORDER`), because it would fit neither handover path (#767). The edit form disables **Pickup** and gives the reason, for this and for a protected fee, and requires a fee once a priced order is dispatched.
 - `order.delivery_fee_set`, `order.pricing_updated`, and `order.updated` record the signed-in user. Every order domain function that writes an actor requires one; there is no literal fallback.
 
 ## Payments and refunds
@@ -111,7 +114,7 @@ Pickup path: `NEW → CONFIRMED → PICKING → READY → PICKED_UP`. Delivery p
 
 - Endpoint `POST /api/admin/orders/{id}/status` (`orders.transition`) with positive `expectedVersion`; `PATCH /orders/{id}` is for edits, not status.
 - `CONFIRMED` is hidden while an identity review is pending (`CUSTOMER_IDENTITY_AMBIGUOUS` if forced).
-- `PICKED_UP` and `OUT_FOR_DELIVERY` are blocked while `finalTotalCents` is null (`DELIVERY_FEE_PENDING`).
+- `PICKED_UP`, `OUT_FOR_DELIVERY` and `DELIVERED` are blocked while `finalTotalCents` is null (`DELIVERY_FEE_PENDING`; #794). The order page disables the button and shows the reason, and the bulk actions leave the status out.
 - A reason (≥ 2 chars) is required for `CUSTOMER_DECLINED`, `CANCELLED`, `CANCELLED_BY_CUSTOMER`, `REJECTED`, `NO_SHOW`, `REFUNDED`.
 - Every cancellation exit (`CUSTOMER_DECLINED`, `CANCELLED`, `CANCELLED_BY_CUSTOMER`, `REJECTED`, `NO_SHOW`) from an active status (`NEW`–`OUT_FOR_DELIVERY`) releases the order's capacity, with a `capacity.released` audit entry in the same transaction (`releasesCapacity` in `src/domain/order-transitions.ts`, #528). Released volume can be ordered again for that date; there is no write-off prompt. `reservedMl` therefore equals the volume of active orders for the date.
 - Release does not reopen a date: a past date, the same-day cutoff (unless the date has an `OPEN` override), `manualSoldOut`, and `acceptsOrders: false` still block new public orders.

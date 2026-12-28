@@ -31,6 +31,11 @@ describe("order transition domain", () => {
 
     expect(handover?.available).toBe(false);
     expect(handover?.blockedReason).toMatch(/order total/i);
+
+    const onTheWay = (finalTotalCents: number | null) => getFulfillmentActions({ status: "OUT_FOR_DELIVERY", fulfillmentMethod: "DELIVERY", finalTotalCents });
+    expect(onTheWay(null).find((action) => action.status === "DELIVERED")).toMatchObject({ available: false, blockedReason: expect.stringMatching(/order total/i) });
+    expect(onTheWay(null).find((action) => action.status === "NO_SHOW")).toMatchObject({ available: true });
+    expect(onTheWay(0).find((action) => action.status === "DELIVERED")).toMatchObject({ available: true });
   });
 
   it("marks exception transitions as requiring a reason", () => {
