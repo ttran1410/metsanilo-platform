@@ -263,5 +263,6 @@ The price form asks for an adjustment reason every time, also when staff set the
 | Report dates | Last day before first day | `422` | OPS-05 |
 | Report rights | Staff on sales, on capacity | `403`; `200` | OPS-06 |
 | Season report | Order linked to another season | Counts in the linked season | — |
+| Payment report by outcome | API with `outcome` for picked-up, delivered, refunded and an outcome no order has; with dates and with a season; without `outcome` | Payments, refunds, net, counts, events and CSV cover only those orders; zeros and a header-only CSV when none match | — |
 | Audit | Any change | Who, what, when; no personal data | OPS-07 |
 | CSV | A name that starts with `=` | Starts with `'` | OL-19 |

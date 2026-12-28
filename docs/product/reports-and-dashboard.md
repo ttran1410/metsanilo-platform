@@ -12,7 +12,7 @@ code:
   - src/app/api/admin/navigation-summary/route.ts
   - src/app/admin/reports
   - src/app/admin/dashboard
-last_verified: 2026-12-27
+last_verified: 2026-12-28
 ---
 
 # Reports and dashboard
@@ -34,7 +34,7 @@ Rules (`src/domain/reports.ts`, `formulaVersion: reporting-v1`):
 - `GET /api/admin/reports/filters` returns the products and seasons to choose from, archived seasons included, to any report permission. The seven-day, 30-day and custom dates leave the season choice.
 - The page URL holds the report, the season or the dates, and the other filters (`src/app/admin/reports/url-state.ts`, #759), so a reload, a bookmark and the CSV export use the same selection. A season removes the dates from the URL and a date preset removes the season; if a link has both, the season wins. Back and Forward step through the choices. A link to a season the shop does not have shows "Season not available" and no figures. Without parameters the page shows the last seven days. A date counts once it is typed in full; until then, or when it is cleared, the last period stays.
 - "Fulfilled" = status `PICKED_UP` or `DELIVERED`. Sales per order = `finalTotalCents`, or `itemSubtotalCents` while the fee is pending.
-- Payments and refunds are those recorded against orders in the selected fulfillment-date range.
+- Payments and refunds are those recorded against the selected orders: the fulfillment dates or season, and every other filter, outcome included (#774). They use the order's current status, so `outcome=PICKED_UP` leaves out an order that was refunded in full.
 - Unlinked orders (no customer) share one bucket and are excluded from repeat-customer metrics.
 - Each response carries only its own section and comparison; prior period = the same number of days immediately before.
 - Archived orders are included. Report product filter lists every product (including inactive) without needing catalog access.

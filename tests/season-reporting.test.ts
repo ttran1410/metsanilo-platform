@@ -97,6 +97,29 @@ afterAll(() => {
 const EARLY = ["cancelled", "customer-cancelled", "declined", "delivered", "linked", "no-show", "open", "picked", "refunded", "rejected"];
 
 describe("reports for a season", () => {
+  it("counts payments and refunds only of orders with the chosen outcome (#774)", async () => {
+    const paid = (orderId: string, amountCents: number, kind: "PAYMENT" | "REFUND" = "PAYMENT") => ({ id: `${orderId}-${kind}`, shopId: SHOP, orderId, amountCents, kind, method: "CASH", recordedAt: now, actor: "admin" } as const);
+    await database.insert(orderPayments).values([
+      paid("picked", 1000), paid("picked", 300, "REFUND"), paid("delivered", 400), paid("delivered", 100, "REFUND"), paid("refunded", 700), paid("refunded", 700, "REFUND"),
+      paid("moved", 5000), paid("unassigned", 60), { ...paid("other-shop", 9000), shopId: "shop-other" },
+    ]);
+    const all = [2160, 1100, 4, 3], early = [2100, 1100, 3, 3], picked = [1000, 300, 1, 1], none = [0, 0, 0, 0];
+    const dates = "from=2027-07-10&to=2027-07-10";
+    // Total paid, total refunded, number of payments, number of refunds.
+    for (const [query, expected] of [
+      [dates, all], [`${dates}&outcome=PICKED_UP`, [1060, 300, 2, 1]], [`${dates}&outcome=DELIVERED`, [400, 100, 1, 1]], [`${dates}&outcome=REFUNDED`, [700, 700, 1, 1]], [`${dates}&outcome=NEW`, none],
+      ["sharedSeasonId=early", early], ["sharedSeasonId=early&outcome=PICKED_UP", picked], ["sharedSeasonId=late&outcome=PICKED_UP", [5000, 0, 1, 0]],
+      ["sharedSeasonId=early&outcome=DELIVERED&productId=rasp&method=PICKUP", [400, 100, 1, 1]], ["sharedSeasonId=early&outcome=DELIVERED&productId=blue", none],
+    ] as const) {
+      const { payments } = await data(await report("payments", query));
+      expect([payments.recordedPaymentsCents, payments.refundsCents, payments.paymentCount, payments.refundCount], query).toEqual(expected);
+      expect(payments.netCashCents, query).toBe(expected[0] - expected[1]);
+      expect(payments.events, query).toHaveLength(expected[2] + expected[3]);
+      const csv = (await (await report("payments", `${query}&format=csv`)).text()).trim().split("\n");
+      expect(csv, query).toHaveLength(1 + payments.events.length);
+    }
+  });
+
   it("count exactly the season's orders, linked history included, whatever dates are sent, without a comparison", async () => {
     const early = await data(await report("sales", "sharedSeasonId=early&from=2027-08-02&to=2027-08-02"));
     expect(early.sales).toMatchObject({ fulfilledOrders: 3, fulfilledLitresMl: 10000, cancelledOrders: 3 });
@@ -207,7 +230,7 @@ describe("orders CSV export", () => {
   });
 
   it("matches the list of staff without payment access and still states the true payment status", async () => {
-    await database.insert(orderPayments).values({ id: "paid", shopId: SHOP, orderId: "picked", amountCents: 1000, method: "CASH", recordedAt: now, actor: "admin" });
+    await database.insert(orderPayments).values({ id: "paid", shopId: SHOP, orderId: "picked", amountCents: 1000, method: "CASH", recordedAt: now, actor: "admin" } as const);
     const reader = (await provisionAuthenticatedTestUser(database, { shopId: SHOP, email: "exporter@example.com", password: "Valid!pass123", role: "CONTENT_CREATOR", id: "exporter" })).headers.get("cookie")!;
     await database.insert(userPermissions).values(["orders.read", "orders.export"].map((permission) => ({ id: permission, shopId: SHOP, userId: "exporter", permission, granted: true, updatedAt: now })));
     expect((await exported("triage=true", reader)).ids).toEqual(await listed("triage=true", reader));
