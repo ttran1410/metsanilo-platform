@@ -96,7 +96,7 @@ describe("seasonal buying timeline (#487)", () => {
 describe("anonymization on the profile (#818, #819)", () => {
   const noLinks = { createOrder: false, orders: false, reviews: false };
   const start = () => [...container.querySelectorAll("button")].find((button) => button.textContent === "Start anonymization");
-  const showProfile = async (change: { retentionHoldUntil?: string; orders?: Array<typeof order> }) => {
+  const showProfile = async (change: { mobile?: string; retentionHoldUntil?: string; orders?: Array<typeof order> }) => {
     const { orders = profile.orders, ...values } = change;
     vi.mocked(globalThis.fetch).mockImplementation(async () => new Response(JSON.stringify({ data: { ...profile, customer: { ...customer, ...values }, orders } })));
     await renderProfile(noLinks, true);
@@ -115,5 +115,47 @@ describe("anonymization on the profile (#818, #819)", () => {
     const dialog = container.querySelector('[role="alertdialog"]')!;
     expect(dialog.textContent).toContain("show as anonymous");
     expect(dialog.textContent).toContain("Check this customer's reviews for text that names someone.");
+  });
+
+  describe("after it is done (#908)", () => {
+    const button = (label: string) => [...container.querySelectorAll("button")].find((item) => item.textContent === label)!;
+    const anonymize = async (respond: () => Response) => {
+      let saved: object = customer;
+      vi.mocked(globalThis.fetch).mockImplementation(async (_input, init) => {
+        if (init?.method !== "POST") return new Response(JSON.stringify({ data: { ...profile, customer: saved } }));
+        const response = respond();
+        if (response.ok) saved = { ...customer, name: "Anonymized customer", mobile: "ANONYMIZED-c1", email: null };
+        return response;
+      });
+      await renderProfile(noLinks, true);
+      await act(async () => start()!.click());
+      await act(async () => button("Anonymize customer").click());
+      await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
+    };
+
+    it("moves to the success message and no longer offers anonymization", async () => {
+      await anonymize(() => new Response(JSON.stringify({ data: { anonymized: true } })));
+      const notice = document.activeElement!;
+      expect(notice.getAttribute("role")).toBe("status");
+      // happy-dom focuses any element; a browser needs the tabindex.
+      expect(notice.getAttribute("tabindex")).toBe("-1");
+      expect(notice.textContent).toContain("Customer personal contact data anonymized.");
+      expect(start()).toBeUndefined();
+      expect(container.textContent).toContain("This customer is already anonymized.");
+    });
+
+    it("moves to the error message and keeps offering it when it fails", async () => {
+      await anonymize(() => new Response(JSON.stringify({ message: "This customer has open orders." }), { status: 409 }));
+      expect(document.activeElement!.getAttribute("role")).toBe("alert");
+      expect(document.activeElement!.textContent).toBe("This customer has open orders.");
+      expect(start()).toBeDefined();
+    });
+  });
+
+  it("says a customer is already anonymized, even with a hold and open orders (#908)", async () => {
+    await showProfile({ mobile: "ANONYMIZED-c1", retentionHoldUntil: "2099-01-01T23:59:59.000Z", orders: [{ ...order, status: "NEW" }] });
+    expect(start()).toBeUndefined();
+    expect(container.textContent).toContain("This customer is already anonymized.");
+    expect(container.textContent).not.toContain("Anonymization is not available yet.");
   });
 });

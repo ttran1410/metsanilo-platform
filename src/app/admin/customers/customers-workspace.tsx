@@ -18,12 +18,13 @@ import { CustomerInspector } from "./detail/customer-inspector";
 import { useCustomerProfileQuery } from "./detail/use-customer-profile-query";
 import { applyCustomersUrlState, CUSTOMER_PAGE_SIZES, DEFAULT_CUSTOMER_PAGE_SIZE, parseCustomersUrlState, type CustomerSort, type CustomersUrlState } from "./url-state";
 import { useCustomerContactActionController } from "./actions/use-customer-contact-action-controller";
-import { useCustomerRecordActionController } from "./actions/use-customer-record-action-controller";
+import { ANONYMIZED_MESSAGE, useCustomerRecordActionController } from "./actions/use-customer-record-action-controller";
 import { customerListPath, readCustomerListData, type CustomerListData } from "./list/customer-list-query";
 import type { CustomerRow } from "./types/customer-row";
 import type { OrderItem, SeasonTimelineGroup } from "./types/customer-profile";
 import { formatRange, bilingualName } from "../seasons/season-model";
 import { AdminConfirmDialog } from "../ui/primitives";
+import { isCustomerLinkEligible } from "@/domain/customer-link-eligibility";
 import { isClosedOrderStatus } from "@/domain/order-transitions";
 export type { CustomerRow } from "./types/customer-row";
 
@@ -270,6 +271,7 @@ function CustomerWorkspaceContent({
   const emptyListDescription = "Adjust search query or filter chips.";
   const [now] = useState(() => Date.now());
   const confirmationActive = Boolean(profile?.customer.contactConfirmationExpiresAt && new Date(profile.customer.contactConfirmationExpiresAt).getTime() > now);
+  const anonymized = profile !== null && !isCustomerLinkEligible(profile.customer);
   // The same two rules as the server's `anonymizeCustomer`, which has the final say (#819).
   const holdUntilActive = profile?.customer.retentionHoldUntil && new Date(profile.customer.retentionHoldUntil).getTime() > now ? profile.customer.retentionHoldUntil.slice(0, 10) : null;
   const openOrderCount = profile?.orders.filter((order) => !isClosedOrderStatus(order.status)).length ?? 0;
@@ -329,7 +331,7 @@ function CustomerWorkspaceContent({
 
   return (
     <section className="admin-customers-workspace shell pb-10 flex flex-col gap-4">
-      {message && <AdminNotice tone="success" live>{message}</AdminNotice>}
+      {message && <AdminNotice tone="success" live takeFocus={message === ANONYMIZED_MESSAGE}>{message}</AdminNotice>}
       {error && <AdminNotice tone="error" live>{error}</AdminNotice>}
 
       <CustomerWorkspaceHeader count={summary?.totalCustomers ?? data.total} canEdit={canEdit} onCreate={() => setShowCreateModal(true)} />
@@ -1144,9 +1146,11 @@ function CustomerWorkspaceContent({
                     )}
                   </div>
                 )}
-                {canAnonymize && <div className="border-t border-line pt-4 flex items-center justify-between gap-3"><div><span className="eyebrow text-danger customer-section-label">Danger zone <span className="customer-info-hint" data-tooltip="Clicking Start anonymization opens a confirmation step. Personal contact data is removed only after you confirm. Order totals and audit records are preserved." role="img" tabIndex={0} aria-label="Start anonymization opens a confirmation step. Personal contact data is removed only after confirmation; order totals and audit records are preserved."><Info aria-hidden="true" /></span></span>{anonymizeBlockers.length > 0
+                {canAnonymize && <div className="border-t border-line pt-4 flex items-center justify-between gap-3"><div><span className="eyebrow text-danger customer-section-label">Danger zone{!anonymized && <> <span className="customer-info-hint" data-tooltip="Clicking Start anonymization opens a confirmation step. Personal contact data is removed only after you confirm. Order totals and audit records are preserved." role="img" tabIndex={0} aria-label="Start anonymization opens a confirmation step. Personal contact data is removed only after confirmation; order totals and audit records are preserved."><Info aria-hidden="true" /></span></>}</span>{anonymized
+                  ? <p className="text-xs" role="note">This customer is already anonymized.</p>
+                  : anonymizeBlockers.length > 0
                   ? <div className="text-xs" role="note"><p>Anonymization is not available yet.</p>{anonymizeBlockers.map((reason) => <p key={reason} className="muted">{reason}</p>)}</div>
-                  : <p className="muted text-xs">Anonymize personal data when retention rules allow it.</p>}</div>{anonymizeBlockers.length === 0 && <button type="button" className="btn btn-secondary text-xs text-danger py-1.5 px-3" onClick={() => setShowAnonymizeConfirm(true)}><ShieldAlert aria-hidden="true" />Start anonymization</button>}</div>}
+                  : <p className="muted text-xs">Anonymize personal data when retention rules allow it.</p>}</div>{!anonymized && anonymizeBlockers.length === 0 && <button type="button" className="btn btn-secondary text-xs text-danger py-1.5 px-3" onClick={() => setShowAnonymizeConfirm(true)}><ShieldAlert aria-hidden="true" />Start anonymization</button>}</div>}
               </div>
             </div>
           ) : loadingProfile ? (

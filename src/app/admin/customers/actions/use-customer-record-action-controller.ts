@@ -3,6 +3,8 @@
 import { anonymizeCustomerRecord } from "./customer-retention-admin-actions";
 import { mergeCustomerProfiles } from "./customer-merge-admin-actions";
 
+export const ANONYMIZED_MESSAGE = "Customer personal contact data anonymized. Order ledger totals preserved for accounting.";
+
 export function useCustomerRecordActionController({ setError, setMessage, refresh }: { setError: (message: string) => void; setMessage: (message: string) => void; refresh: (customerId?: string) => Promise<void> }) {
   async function request(path: string, init: RequestInit, fallback: string, success: string, customerId?: string) {
     try {
@@ -22,7 +24,7 @@ export function useCustomerRecordActionController({ setError, setMessage, refres
   }
   return {
     saveNote: (customerId: string, notes: string, expectedVersion: number) => request(`/api/admin/customers/${customerId}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ action: "notes", notes, expectedVersion }) }, "Could not save note.", "Pinned staff note saved.", customerId),
-    anonymize: (customerId: string) => requestAction(() => anonymizeCustomerRecord(customerId), "Anonymization failed.", "Customer personal contact data anonymized. Order ledger totals preserved for accounting."),
+    anonymize: (customerId: string) => requestAction(() => anonymizeCustomerRecord(customerId), "Anonymization failed.", ANONYMIZED_MESSAGE),
   };
 }
 

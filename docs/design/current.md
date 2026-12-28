@@ -85,7 +85,7 @@ Import from `src/app/admin/presentation.tsx` (it re-exports `ui/primitives.tsx`)
 |---|---|---|
 | `AdminRouteFrame` | `route-frame.tsx` | Every Admin page: shell, navigation, session guard, page-level permission check → `AdminPermissionState` |
 | `AdminPageHeader` | `presentation.tsx` | Eyebrow, title, description, meta, actions |
-| `AdminNotice` | `presentation.tsx` | Inline notice, tones neutral/success/warning/error, optional live region |
+| `AdminNotice` | `presentation.tsx` | Inline notice, tones neutral/success/warning/error, optional live region. A live error takes focus, which scrolls it into view; pass `takeFocus` for another tone when the action is far from the notice |
 | `AdminViewOnlyNotice` | `presentation.tsx` | One per read-only form; names the missing permission |
 | `AdminLoadingState`, `AdminEmptyState`, `AdminPermissionState` | `presentation.tsx` | Region states |
 | `AdminCard` | `ui/primitives.tsx` | `.card.admin-card` section |
