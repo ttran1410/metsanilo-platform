@@ -4,7 +4,9 @@ import { join } from "node:path";
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 import { migrate } from "drizzle-orm/libsql/migrator";
 import { createDatabaseConnection, type Database } from "@/db/client";
-import { availability, harvestSeasons, packages, products, seasons, shops } from "@/db/schema";
+import { availability, harvestSeasons, orders, packages, products, seasons, shops } from "@/db/schema";
+import type { DateOrdersEntry } from "@/app/admin/availability/dialogs/date-inspector-drawer";
+import { filterInspectorOrdersForProduct } from "@/app/admin/availability/inspector-selection";
 import { getAvailabilityWorkspace, getDaysInMonth, getPublicCatalog, getStartOfWeek, updateAvailability } from "@/domain/availability";
 import { resetEnvForTests } from "@/lib/env";
 import { todayInTimezone } from "@/lib/format";
@@ -103,6 +105,36 @@ describe("getAvailabilityWorkspace row masks", () => {
       day("early-12", "2099-08-12", "early"), day("late-12", "2099-08-12", "late"),
       day("old-15", "2099-08-15", null), day("late-16", "2099-08-16", "late"),
     ]);
+  });
+
+  it("keeps ended orders in the day's list but out of its counts, litres and revenue (#795)", async () => {
+    await database.insert(products).values({ id: "other", shopId: "shop-main", code: "OTHER", slug: "other", nameFi: "Toinen", nameEn: "Other", availableFrom: "2099-08-01", availableThrough: "2099-08-31", active: true });
+    await database.insert(packages).values({ id: "pack-other", shopId: "shop-main", productId: "other", labelFi: "5 L", labelEn: "5 L", volumeMl: 5000, priceCents: 4000, active: true });
+    const order = (id: string, status: typeof orders.$inferInsert.status, volumeMl: number, values: Partial<typeof orders.$inferInsert> = {}) => ({
+      id, shopId: "shop-main", publicReference: id, idempotencyKey: id, productId: "berry", packageId: "pack", seasonId: "early", productNameFi: "Marja", productNameEn: "Berry", packageLabelFi: "5 L", packageLabelEn: "5 L",
+      quantity: 1, volumeMl, itemSubtotalCents: volumeMl, fulfillmentDate: "2099-08-10", fulfillmentMethod: "PICKUP" as const, customerName: "Aino", locale: "fi" as const, status, createdAt: now, updatedAt: now, ...values,
+    });
+    const delivery = { fulfillmentMethod: "DELIVERY" as const };
+    await database.insert(orders).values([
+      order("open", "CONFIRMED", 1000), order("picked-up", "PICKED_UP", 2000), order("refunded", "REFUNDED", 4000), order("delivered", "DELIVERED", 8000, { ...delivery, finalTotalCents: 9000 }),
+      ...(["CANCELLED", "CANCELLED_BY_CUSTOMER", "CUSTOMER_DECLINED", "REJECTED", "NO_SHOW"] as const).flatMap((status) => [order(`${status}-p`, status, 100000), order(`${status}-d`, status, 100000, delivery)]),
+      order("other-product", "NEW", 16000, { productId: "other", packageId: "pack-other", seasonId: null }),
+    ]);
+    const day = async (options: object, canReadOrders = true) => ((await getAvailabilityWorkspace(database, { startDate: "2099-08-10", days: 1, canReadOrders, ...options })).ordersByDate as Record<string, DateOrdersEntry>)["2099-08-10"];
+    const berry = { pickupCount: 3, pickupVolumeMl: 7000, deliveryCount: 1, deliveryVolumeMl: 8000, totalRevenueCents: 16000 };
+
+    const all = await day({});
+    expect(all).toMatchObject({ ...berry, pickupCount: 4, pickupVolumeMl: 23000, totalRevenueCents: 32000 });
+    expect(all.orders).toHaveLength(15);
+    for (const filter of [{ productId: "berry" }, { sharedSeasonId: "season-early" }]) {
+      const filtered = await day(filter);
+      expect(filtered, JSON.stringify(filter)).toMatchObject(berry);
+      expect(filtered.orders).toHaveLength(14);
+    }
+    const hidden = await day({ productId: "berry" }, false);
+    expect(hidden).toMatchObject({ ...berry, totalRevenueCents: null });
+    expect(filterInspectorOrdersForProduct(all, "berry")).toMatchObject(berry);
+    expect(filterInspectorOrdersForProduct(await day({}, false), "berry")).toMatchObject({ ...berry, totalRevenueCents: null });
   });
 
   it("masks every row except the covering harvest's, or the old row of a day without a harvest", async () => {

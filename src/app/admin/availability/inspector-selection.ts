@@ -1,4 +1,5 @@
 import type { RowMask } from "@/domain/availability-resolver";
+import { isCapacityReleasingStatus } from "@/domain/order-transitions";
 import type { DateOrdersEntry } from "./dialogs/date-inspector-drawer";
 
 export type AvailabilityInspectorSelection = {
@@ -53,14 +54,15 @@ export function filterInspectorOrdersForProduct(
   if (!dateOrders) return undefined;
 
   const orders = dateOrders.orders.filter((order) => order.productId === productId);
-  const pickupOrders = orders.filter((order) => order.fulfillmentMethod === "PICKUP");
-  const deliveryOrders = orders.filter((order) => order.fulfillmentMethod === "DELIVERY");
+  const counted = orders.filter((order) => !isCapacityReleasingStatus(order.status));
+  const pickupOrders = counted.filter((order) => order.fulfillmentMethod === "PICKUP");
+  const deliveryOrders = counted.filter((order) => order.fulfillmentMethod === "DELIVERY");
   return {
     pickupVolumeMl: pickupOrders.reduce((total, order) => total + order.volumeMl, 0),
     pickupCount: pickupOrders.length,
     deliveryVolumeMl: deliveryOrders.reduce((total, order) => total + order.volumeMl, 0),
     deliveryCount: deliveryOrders.length,
-    totalRevenueCents: dateOrders.totalRevenueCents === null ? null : orders.reduce((total, order) => total + (order.priceCents ?? 0), 0),
+    totalRevenueCents: dateOrders.totalRevenueCents === null ? null : counted.reduce((total, order) => total + (order.priceCents ?? 0), 0),
     orders,
   };
 }

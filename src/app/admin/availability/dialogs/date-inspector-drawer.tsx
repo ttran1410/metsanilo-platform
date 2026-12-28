@@ -74,6 +74,8 @@ export function DateInspectorDrawer({
   const dialogRef = useAdminDialogFocus(true, onClose);
   const actionRow = storedRow ?? { capacityMl, reservedMl, soldOut };
   const remainingMl = Math.max(0, capacityMl - reservedMl);
+  const countedOrders = ordersData ? ordersData.pickupCount + ordersData.deliveryCount : 0;
+  const endedOrders = (ordersData?.orders.length ?? 0) - countedOrders;
   const utilization = capacityMl > 0 ? Math.round((reservedMl / capacityMl) * 100) : 0;
 
   const formattedDate = formatStorefrontDate(date, "en", {
@@ -213,7 +215,7 @@ export function DateInspectorDrawer({
               <div>
                 <span className="text-xs font-bold uppercase tracking-wider muted">CUSTOMER RESERVATIONS</span>
                 <h4 className="text-sm font-bold text-ink">
-                  Orders Booked ({ordersData?.orders.length ?? 0})
+                  Orders Booked ({countedOrders}){endedOrders > 0 && ` · ${endedOrders} cancelled, rejected or no-show`}
                 </h4>
               </div>
             </div>

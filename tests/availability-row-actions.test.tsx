@@ -109,6 +109,29 @@ describe("days without a harvest row to act on", () => {
   });
 });
 
+describe("orders of a day with cancelled ones (#795)", () => {
+  const booked = (id: string, status: string) => ({ id, publicReference: id, customerName: id, mobile: null, productId: "berry", productNameFi: "Mustikka", productNameEn: "Blueberry", packageLabelFi: "5 L", volumeMl: 5000, priceCents: 4000, status, fulfillmentMethod: "PICKUP" as const });
+  const day = (orders: ReturnType<typeof booked>[], active: number) => ({ ordersByDate: { [DATE]: { pickupCount: active, pickupVolumeMl: active * 5000, deliveryCount: 0, deliveryVolumeMl: 0, totalRevenueCents: active * 4000, orders } } });
+  const card = () => container.querySelector(".availability-day-card")!.textContent;
+
+  it("counts the same orders on the card and in the inspector, and still lists the cancelled one", async () => {
+    await open([harvest], day([booked("MN-1", "CONFIRMED"), booked("MN-2", "CANCELLED_BY_CUSTOMER"), booked("MN-3", "NO_SHOW")], 1));
+    expect(card()).toContain("1 order(s)1 pickup · 0 delivery");
+    await click("Inspect");
+    const inspector = container.querySelector(".availability-inspector")!.textContent;
+    expect(inspector).toContain("Orders Booked (1) · 2 cancelled, rejected or no-show");
+    expect(inspector).toContain("5 L (1 orders)");
+    for (const reference of ["MN-1", "MN-2", "MN-3"]) expect(inspector).toContain(reference);
+  });
+
+  it("shows a day with only cancelled orders as having none", async () => {
+    await open([harvest], day([booked("MN-2", "CANCELLED")], 0));
+    expect(card()).toContain("No orders yet");
+    await click("Inspect");
+    expect(container.querySelector(".availability-inspector")!.textContent).toContain("Orders Booked (0) · 1 cancelled, rejected or no-show");
+  });
+});
+
 describe("litres of a day customers cannot order from (#854)", () => {
   const facts = () => container.querySelector(".availability-day-facts")!.textContent;
   const green = () => Boolean(container.querySelector("[class*=emerald-600]"));
