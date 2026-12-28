@@ -55,7 +55,7 @@ beforeAll(async () => {
     order("marked", 16000, { volumeMl: 16000, status: "REFUNDED" }),
   ]);
   await database.insert(orderPayments).values([payment("kept", 1000), payment("part", 2000), payment("full", 4500), payment("half-paid", 4000)]);
-  for (const [orderId, amountCents] of [["part", 300], ["part", 200], ["full", 4500], ["half-paid", 4000]] as const) await recordRefund(database, { orderId, amountCents, method: "CASH", reason: "Bad berries", actor: "admin" });
+  for (const [orderId, amountCents] of [["part", 300], ["part", 200], ["full", 4500], ["half-paid", 4000]] as const) await recordRefund(database, { idempotencyKey: crypto.randomUUID(), orderId, amountCents, method: "CASH", reason: "Bad berries", actor: "admin" });
 });
 afterAll(() => {
   closeDatabase();

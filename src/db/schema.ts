@@ -533,8 +533,11 @@ export const orderPayments = sqliteTable(
     reference: text("reference"),
     recordedAt: text("recorded_at").notNull(),
     actor: text("actor").notNull(),
+    /** Retry key of the dialog that recorded it (#791); null on rows from before it and on historical-entry payments. */
+    idempotencyKey: text("idempotency_key"),
   },
   (table) => [
+    uniqueIndex("order_payments_shop_idempotency_unique").on(table.shopId, table.idempotencyKey),
     index("order_payments_shop_order_idx").on(table.shopId, table.orderId, table.recordedAt),
     check("order_payments_positive_amount", sql`${table.amountCents} > 0`),
   ],

@@ -4,7 +4,8 @@ import { DomainError } from "@/domain/errors";
 import { executeAdminRoute, parseJson } from "../../../module";
 
 export const runtime = "nodejs";
-const command = z.object({ amountCents: z.number().int().positive(), method: z.enum(["CASH", "BANK_TRANSFER", "MOBILEPAY", "CARD", "OTHER"]), reason: z.string().min(2).max(500) });
+// The domain checks the key, so a page opened before it was required gets the message to reload (#791).
+const command = z.object({ idempotencyKey: z.string().default(""), amountCents: z.number().int().positive(), method: z.enum(["CASH", "BANK_TRANSFER", "MOBILEPAY", "CARD", "OTHER"]), reason: z.string().min(2).max(500) });
 
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
   return executeAdminRoute(request, {

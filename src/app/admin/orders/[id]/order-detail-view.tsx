@@ -180,6 +180,7 @@ export function OrderDetailView({ initial, initialNotice = "", capabilities, can
     if (response.ok && body.data) {
       setDetail(body.data);
       window.dispatchEvent(new Event("metsanilo:orders-refreshed"));
+      return body.data as Detail;
     }
   }
 
@@ -207,10 +208,13 @@ export function OrderDetailView({ initial, initialNotice = "", capabilities, can
 
   const [modalError, setModalError] = useState("");
   const [submittingAction, setSubmittingAction] = useState(false);
+  // One key per opened dialog: every attempt from it is the same payment or refund (#791).
+  const [retryKey, setRetryKey] = useState("");
 
   function openModal(kind: null | OrderDetailModalKind | "fee") {
     if (kind && !canOpenModal(kind)) return;
     setModalError("");
+    setRetryKey(crypto.randomUUID());
     setActiveModal(kind);
   }
 
@@ -229,9 +233,9 @@ export function OrderDetailView({ initial, initialNotice = "", capabilities, can
         kind === "note"
           ? { body: values.get("body") }
           : kind === "payment"
-          ? { amountCents: Math.round(Number(values.get("paymentEuros")) * 100), method: values.get("method"), reference: String(values.get("reference") ?? "").trim() || undefined }
+          ? { amountCents: Math.round(Number(values.get("paymentEuros")) * 100), method: values.get("method"), reference: String(values.get("reference") ?? "").trim() || undefined, idempotencyKey: retryKey }
           : kind === "refund"
-          ? { amountCents: Math.round(Number(values.get("refundEuros")) * 100), method: values.get("method"), reason: String(values.get("reason") ?? "").trim() }
+          ? { amountCents: Math.round(Number(values.get("refundEuros")) * 100), method: values.get("method"), reason: String(values.get("reason") ?? "").trim(), idempotencyKey: retryKey }
           : kind === "fee"
           ? { expectedVersion: detail.order.version, deliveryFeeCents: Math.round(Number(values.get("feeEuros")) * 100) }
           : kind === "pricing"
@@ -244,7 +248,15 @@ export function OrderDetailView({ initial, initialNotice = "", capabilities, can
           : { type: values.get("type"), nextAction: values.get("nextAction"), note: values.get("note"), rescheduledDate: values.get("rescheduledDate") || undefined };
 
       const result = await submitOrderAction({ orderId: detail.order.id, kind, payload } as OrderDetailActionCommand);
-      if (!result.ok) return;
+      if (!result.ok) {
+        if (!result.outcomeUnknown || kind === "note" || kind === "fee") return;
+        const latest = await refresh().catch(() => undefined);
+        if (latest && !canOpenOrderDetailModal(kind, capabilities, latest.order.status, latest.paymentSummary?.status)) {
+          setActiveModal(null);
+          setMessage(`The connection was lost, so the order was reloaded. It takes no further ${kind}: check the amounts below before recording another.`);
+        }
+        return;
+      }
 
       formElement.reset();
       setActiveModal(null);

@@ -138,7 +138,7 @@ describe("a delivered order saved before the fee was required (#717)", () => {
     expect(audit[0]).toMatchObject({ action: "order.delivery_fee_set", actor: "staff@example.test" });
     expect((await written()).days).toEqual(before.days);
     expect(await setFee(staff, 700, 2)).toMatchObject({ status: 409, body: { code: "ORDER_LOCKED" } });
-    const pay = (amountCents: number) => postPayment(json("POST", staff, { amountCents, method: "CASH" }), params);
+    const pay = (amountCents: number) => postPayment(json("POST", staff, { idempotencyKey: crypto.randomUUID(), amountCents, method: "CASH" }), params);
     expect((await pay(501)).status).toBe(409);
     expect((await pay(500)).status).toBe(201);
   });
