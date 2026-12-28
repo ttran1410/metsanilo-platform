@@ -139,6 +139,39 @@ describe("Product Catalog Reordering & Archiving", () => {
       .toMatchObject({ showOnReserve: false, nameEn: "Wild berry" });
   });
 
+  it("accepts only sale dates that exist, and changes no day when it refuses one (#800)", async () => {
+    const berries = { code: "REAL", slug: "real", nameFi: "Mustikka", nameEn: "Blueberry", descriptionFi: "", descriptionEn: "", availableFrom: "2099-06-01", availableThrough: "2099-08-31", active: true };
+    const refused = { code: "VALIDATION_ERROR", status: 422 };
+    const packageInput = [{ labelFi: "5L", labelEn: "5L", volumeMl: 5000, priceCents: 4000, active: true }];
+    for (const date of ["2099-02-31", "2099-13-01", "2099-00-10", "2099-02-29"]) {
+      await expect(createProduct(database, { ...berries, availableFrom: "2099-01-01", availableThrough: date, packages: packageInput })).rejects.toMatchObject(refused);
+      await expect(createProduct(database, { ...berries, availableFrom: date, availableThrough: "2100-01-01", packages: packageInput })).rejects.toMatchObject(refused);
+    }
+    const { product } = await createProduct(database, { ...berries, packages: packageInput });
+    await database.insert(availability).values({ id: "open-day", shopId: "shop-default", productId: product.id, businessDate: "2099-07-01", capacityMl: 5000, updatedAt: new Date().toISOString() });
+    const before = await database.select().from(availability);
+    // As text, 2099-06-31 sorts before the open day and would close it.
+    await expect(updateProduct(database, product.id, { ...berries, availableThrough: "2099-06-31" })).rejects.toMatchObject(refused);
+    await expect(updateProduct(database, product.id, { ...berries, availableFrom: "2099-00-10" })).rejects.toMatchObject(refused);
+    await expect(updateProduct(database, product.id, { ...berries, availableFrom: "2099-09-01" })).rejects.toMatchObject(refused);
+    expect(await database.select().from(availability)).toEqual(before);
+
+    const leap = await updateProduct(database, product.id, { ...berries, availableFrom: "2096-02-29" });
+    expect(leap.product.availableFrom).toBe("2096-02-29");
+  });
+
+  it("keeps a product saved with an impossible date editable, so it can be corrected (#800)", async () => {
+    const berries = { code: "OLD", slug: "old", nameFi: "Mustikka", nameEn: "Blueberry", descriptionFi: "", descriptionEn: "", availableFrom: "2099-06-01", availableThrough: "2099-08-31", active: true };
+    const { product } = await createProduct(database, { ...berries, packages: [{ labelFi: "5L", labelEn: "5L", volumeMl: 5000, priceCents: 4000, active: true }] });
+    await database.update(products).set({ availableThrough: "2099-13-45" }).where(eq(products.id, product.id));
+    // The form sends the stored dates with every edit, and a copy editor or a shop after the cutover cannot change them.
+    expect((await updateProduct(database, product.id, { ...berries, nameEn: "Wild blueberry", availableThrough: "2099-13-45" })).product.nameEn).toBe("Wild blueberry");
+    expect((await updateProduct(database, product.id, { ...berries, nameEn: "Bilberry", availableFrom: undefined, availableThrough: undefined })).product.nameEn).toBe("Bilberry");
+    // Changing one date checks both, because the days are then closed and reopened by them.
+    await expect(updateProduct(database, product.id, { ...berries, availableFrom: "2099-07-01", availableThrough: "2099-13-45" })).rejects.toMatchObject({ code: "VALIDATION_ERROR", status: 422 });
+    expect((await updateProduct(database, product.id, berries)).product.availableThrough).toBe("2099-08-31");
+  });
+
   it("records the authenticated admin identity instead of a generic manager", async () => {
     const firstContext = { actor: { id: "operator-1", role: "ADMIN" as const, shopId: "shop-default", email: "first@example.fi" }, shop: { id: "shop-default" } };
     const secondContext = { actor: { id: "operator-2", role: "MANAGER" as const, shopId: "shop-default" }, shop: { id: "shop-default" } };
