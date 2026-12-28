@@ -2,6 +2,7 @@ import { db } from "@/db/client";
 import { findCreatedOrder } from "@/domain/orders";
 import { OrdersListing, type OrdersView } from "../orders/list/orders-listing";
 import { adminContext, hasAdminPermission } from "../portal-auth";
+import { AdminMenuVisit } from "../shared/menu-visit";
 import { AdminRouteFrame } from "../route-frame";
 
 export const dynamic = "force-dynamic";
@@ -18,14 +19,13 @@ export default async function OrdersPage({ searchParams }: { searchParams?: Prom
   const canRecordPayment = await hasAdminPermission("orders.payment.write");
   return (
     <AdminRouteFrame>
-      <OrdersListing
+      <AdminMenuVisit><OrdersListing
         key={`${initialView ?? "TODAY"}:${query?.status?.toUpperCase() ?? "ALL"}`}
         loadInitialFromApi
         initialView={initialView}
         initialStatus={query?.status?.toUpperCase() ?? "ALL"}
         createdOrder={typeof query?.created === "string" ? await findCreatedOrder(db(), query.created) : undefined}
         canExport={await hasAdminPermission("orders.export")}
-        canCreate={await hasAdminPermission("orders.create")}
         canTransition={await hasAdminPermission("orders.transition")}
         canRecordPayment={canRecordPayment}
         canReadPayments={canRecordPayment || await hasAdminPermission("orders.payment.read")}
@@ -33,7 +33,7 @@ export default async function OrdersPage({ searchParams }: { searchParams?: Prom
         canDelete={await hasAdminPermission("orders.delete")}
         canArchive={await hasAdminPermission("orders.archive")}
         canReadCustomers={await hasAdminPermission("customers.read")}
-      />
+      /></AdminMenuVisit>
     </AdminRouteFrame>
   );
 }

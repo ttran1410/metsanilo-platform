@@ -109,7 +109,6 @@ export function OrdersListing({
   initialStatus = "ALL",
   createdOrder,
   canExport,
-  canCreate,
   canTransition,
   canRecordPayment = false,
   canReadPayments = true,
@@ -126,7 +125,6 @@ export function OrdersListing({
   /** The order `?created=` names, when it is one of this shop's. */
   createdOrder?: { id: string; publicReference: string; fulfillmentDate: string };
   canExport: boolean;
-  canCreate: boolean;
   canTransition: boolean;
   canRecordPayment?: boolean;
   /** Payment status, the Unpaid view and payment sorting need payment access (#455). */
@@ -623,7 +621,7 @@ export function OrdersListing({
           description={lastUpdated ? `Last synced ${new Date(lastUpdated).toLocaleTimeString("fi-FI", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Helsinki" })}` : undefined}
         />
 
-        <OrdersWorkspaceToolbar mode={workspaceMode} canCreate={canCreate} onModeChange={setWorkspaceMode} onOpenPackingSlip={() => setShowPackingSlip(true)} />
+        <OrdersWorkspaceToolbar mode={workspaceMode} onModeChange={setWorkspaceMode} onOpenPackingSlip={() => setShowPackingSlip(true)} />
       </div>
 
       {showCreated && createdOrder && <AdminNotice tone="success" live>Order <Link className="font-semibold underline" href={`/admin/orders/${createdOrder.id}`}>{createdOrder.publicReference}</Link> for {formatStorefrontDate(createdOrder.fulfillmentDate, "en")} was created.</AdminNotice>}

@@ -65,6 +65,19 @@ describe("admin portal permission checks", () => {
     expect(firstPermittedAdminHref(await adminNavigation())).toBe(expected);
   });
 
+  it("leaves out the menu's shortcuts the user may not open (#944)", async () => {
+    const shortcuts = async (permissions: string[], id: string) => {
+      requestScope.memos.clear();
+      mocks.listUserPermissions.mockResolvedValue(permissions);
+      return (await adminNavigation()).find((item) => item.id === id)?.shortcuts?.map((shortcut) => shortcut.id);
+    };
+    expect(await shortcuts(["orders.read"], "orders")).toEqual(["to-confirm", "packing", "pickup"]);
+    expect(await shortcuts(["orders.read", "orders.payment.write"], "orders")).toContain("unpaid");
+    expect(await shortcuts(["availability.read"], "availability")).toEqual([]);
+    expect(await shortcuts(["theme.manage"], "storefront")).toEqual(["theme"]);
+    expect((await adminNavigation()).find((item) => item.id === "storefront")).toMatchObject({ enabled: true, href: "/admin/theme" });
+  });
+
   describe("redirects keep the requested page (#530)", () => {
     const expireSession = () => mocks.currentUser.mockRejectedValue(new DomainError("UNAUTHORIZED", "Session expired", 401));
 

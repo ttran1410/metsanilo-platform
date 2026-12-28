@@ -14,6 +14,9 @@ code:
   - src/app/admin/ui/admin-messages.tsx
   - src/app/admin/ui/admin-connection-bar.tsx
   - src/app/admin/layout.tsx
+  - src/app/admin/menu.tsx
+  - src/app/admin/shared/menu-visit.tsx
+  - src/app/admin/ui/admin-menu.css
   - src/app/admin/ui/admin-font.ts
   - src/app/admin/settings/storefront-theme-manager.tsx
   - src/app/admin/theme/page.tsx
@@ -58,7 +61,7 @@ The unbuilt target design (token layers, new fonts, module redesigns) is in [adm
 | `--form-control-*`, `--form-field-gap`, `--form-textarea-min-height` | `:root` (56px controls); `.admin-app` overrides (`--ops-control-height` = 44px, 48px on mobile) | Native `input/select/textarea` styling under `.admin-app` and storefront forms | `midnight-spruce` overrides control colours |
 | `--store-*` (canvas, surface, ink, muted, line, footer, on-primary, primary-soft, …) | `.storefront` (derived from legacy palette) and each `[data-theme]` | Storefront CSS and ~100 inline `var(--store-*)` uses in TSX | The only theme-aware family |
 | `--admin-*` (canvas, surface, ink, primary, accent, success, warning, danger, info, border, focus, control-height, radius) | `:root` | Most Admin CSS (~570 uses) | Intended "semantic" Admin set |
-| `--ops-*` (canvas, surface, ink, spruce, focus, success, warning, danger, info, neutral, border, control-height, radius) | `:root` | Admin shell, sidebar, status pills (~115 uses, lines ~518–2283) | **Duplicates `--admin-*` with different values**: e.g. canvas `#f8fafc` vs `#f5f6f4`, focus `#c26b35` vs `#005fcc`, radius `.85rem` vs `.5rem` |
+| `--ops-*` (canvas, surface, ink, spruce, focus, success, warning, danger, info, neutral, border, control-height, radius) | `:root` | Status pills and old admin parts (~115 uses, lines ~518–2283) | **Duplicates `--admin-*` with different values**: e.g. canvas `#f8fafc` vs `#f5f6f4`, focus `#c26b35` vs `#005fcc`, radius `.85rem` vs `.5rem` |
 | `--ui-*` (surfaces, ink, lines, action, good/needs/blocked/new, product colours, text sizes, radii, spacing) | `.admin-app` in `ui/admin-controls.css` | The redesigned admin parts | The values from [admin-redesign/rules.md](admin-redesign/rules.md#colour). `--ui-product-<name>` has one entry per value of `products.color` |
 
 Rules for new code: use `--store-*` on storefront surfaces, `--ui-*` in redesigned Admin screens and `--admin-*` in the others. Do not add new `--ops-*` consumers or new raw hex values in module CSS. Do not introduce `--sys-*`, `--space-*` or `--action-*`; those belong to the unbuilt redesign.
@@ -115,7 +118,7 @@ Import from `src/app/admin/presentation.tsx` (it re-exports `ui/primitives.tsx`)
 
 ### Redesigned parts (#941)
 
-In `ui/admin-controls.tsx`, with a story for every state under Admin / Controls. Only the messages below use them so far; each module moves to them in its own issue of #939. They work beside the old admin styles, because their rules outrank the old `.admin-app input` and `label` rules.
+In `ui/admin-controls.tsx`, with a story for every state under Admin / Controls. Only the menu and the messages below use them so far; each module moves to them in its own issue of #939. They work beside the old admin styles, because their rules outrank the old `.admin-app input` and `label` rules.
 
 | Component | Use |
 |---|---|
@@ -128,6 +131,14 @@ In `ui/admin-controls.tsx`, with a story for every state under Admin / Controls.
 | `AdminProductName` | A product's name behind its colour; hollow dot without one |
 | `AdminHelp` | Info icon whose tooltip explains a word or a number, on hover, focus and tap |
 
+### Menu, header and phone tabs (#944)
+
+`AdminMenu` in `menu.tsx`, styled by `ui/admin-menu.css`; [rules.md](admin-redesign/rules.md#left-menu) says how it behaves. `adminNavigation` in `portal-auth.ts` lists the modules and shortcuts a person may open; one without a `group` is not in the left menu.
+
+- Open or collapsed, and which shortcuts stay open, are kept in the browser. Under 1024 px the menu starts collapsed; under 640 px it becomes five tabs and a full-screen menu.
+- A page that reads its address only when it opens goes inside `AdminMenuVisit`, so a shortcut to another view of the same page works. Orders and Availability use it.
+- A bar fixed to the bottom of a page must sit above the phone tabs: add `--ui-tabs-height`, which is 0 on wider screens.
+
 ### Messages (#942)
 
 In `ui/admin-messages.tsx`, with stories under Admin / Messages. [rules.md](admin-redesign/rules.md#messages) says which situation gets which message.
@@ -136,7 +147,7 @@ In `ui/admin-messages.tsx`, with stories under Admin / Messages. [rules.md](admi
 |---|---|
 | `showAdminToast(text, link?)` | Something worked. Leaves after 10 seconds, waits while pointed at or focused, and stays when the page changes, because `src/app/admin/layout.tsx` renders it once for every admin page. A new toast replaces the old one |
 | `AdminNote` | A message next to what it is about. `kind`: `information` stays closed in this browser until its text changes; `warning` comes back the next day; `blocking-warning` and `blocking-error` have no close button; `partial-failure` can be closed. Closed notes are kept as an ID and a hash of the text, never the text |
-| `AdminConnectionBar` | In `AdminRouteFrame`, under the header, while the server cannot be reached. It appears when the browser goes offline or the menu's request, sent every 30 seconds, fails or is still unanswered when the next one is due. For a person who can read neither orders nor notifications, the menu asks `/api/health` in place of that request. While the bar shows, it asks `/api/health` every 15 seconds. An error answer counts as connected |
+| `AdminConnectionBar` | In `AdminRouteFrame`, under the header, while the server cannot be reached. It appears when the browser goes offline or the menu's request, sent every 30 seconds, fails or is still unanswered when the next one is due. For a person who can read neither orders, notifications nor reviews, the menu asks `/api/health` in place of that request. While the bar shows, it asks `/api/health` every 15 seconds. An error answer counts as connected |
 
 Settings, Theme and Storefront media show success as a toast. The other screens still use `AdminNotice` for it until their own issue.
 

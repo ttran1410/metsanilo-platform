@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { db } from "@/db/client";
 import { currentUser, listUserPermissions, type Permission } from "@/domain/access";
 import { DomainError } from "@/domain/errors";
+import type { AdminNavigationItem } from "./shared/admin-links";
 import { ADMIN_REQUESTED_PATH_HEADER, adminLoginPath, getSafeAdminRedirect } from "@/lib/safe-redirect";
 
 // React `cache` is scoped to one server request, so the session and permissions below load once per page render
@@ -52,24 +53,41 @@ export async function adminModuleAccess(): Promise<Record<string, boolean>> {
   return Object.fromEntries((await adminNavigation()).map((item) => [item.id, item.enabled]));
 }
 
-export async function adminNavigation() {
+/**
+ * Every admin module this user may or may not open, in menu order. A module without a `group` is not in the left menu:
+ * it opens from the header or from a shortcut. Shortcuts the user may not open are left out.
+ */
+export async function adminNavigation(): Promise<AdminNavigationItem[]> {
+  const can = hasAdminPermission;
+  const readsPayments = await can("orders.payment.read") || await can("orders.payment.write");
+  const photos = await can("media.read");
+  const theme = await can("theme.manage");
   return [
-    { id: "dashboard", label: "Dashboard", group: "Operations", enabled: await hasAdminPermission("dashboard.read") },
-    { id: "notifications", label: "Notifications", group: "Operations", enabled: await hasAdminPermission("notifications.read") },
-    { id: "orders", label: "Orders", group: "Operations", enabled: await hasAdminPermission("orders.read") },
-    { id: "availability", label: "Harvest availability", group: "Operations", enabled: await hasAdminPermission("availability.read") },
-    { id: "manual-orders", label: "New order", group: "Operations", enabled: await hasAdminPermission("orders.create") },
+    { id: "dashboard", label: "Dashboard", group: "Daily work", enabled: await can("dashboard.read") },
+    { id: "notifications", label: "Notifications", enabled: await can("notifications.read") },
+    { id: "orders", label: "Orders", group: "Daily work", enabled: await can("orders.read"), shortcuts: [
+      { id: "to-confirm", label: "To confirm", href: "/admin/orders?view=NEEDS_CONFIRMATION&status=NEW&mode=TABLE" },
+      { id: "packing", label: "Packing", href: "/admin/orders?mode=KANBAN" },
+      { id: "pickup", label: "Pickup desk", href: "/admin/orders?mode=TERMINAL" },
+      ...(readsPayments ? [{ id: "unpaid", label: "Unpaid", href: "/admin/orders?view=UNPAID&mode=TABLE" }] : []),
+    ] },
+    { id: "availability", label: "Availability", group: "Daily work", enabled: await can("availability.read"), shortcuts: await can("availability.write") ? [{ id: "plan-capacity", label: "Plan capacity", href: "/admin/availability?plan=1" }] : [] },
+    { id: "manual-orders", label: "New order", enabled: await can("orders.create") },
+    { id: "customers", label: "Customers", group: "Daily work", enabled: await can("customers.read"), shortcuts: [{ id: "duplicates", label: "Possible duplicates", href: "/admin/customers?filter=conflicts" }] },
+    { id: "products", label: "Products", group: "Catalog", enabled: await can("catalog.product.read") },
+    { id: "seasons", label: "Seasons", group: "Catalog", enabled: await can("catalog.product.read") },
+    { id: "reviews", label: "Reviews", group: "Catalog", enabled: await can("reviews.read") },
+    // Content work without Settings (#603): two pages with their own permissions behind one menu item.
+    { id: "media", label: "Storefront photos", enabled: photos },
+    { id: "theme", label: "Storefront theme", enabled: theme },
+    { id: "storefront", label: "Storefront", group: "Catalog", href: photos ? "/admin/media" : "/admin/theme", enabled: photos || theme, shortcuts: [
+      ...(photos ? [{ id: "photos", label: "Photos", href: "/admin/media" }] : []),
+      ...(theme ? [{ id: "theme", label: "Theme", href: "/admin/theme" }] : []),
+    ] },
     // The Reports page opens with any one report permission (#604 C8).
-    { id: "reports", label: "Reports", group: "Operations", enabled: (await Promise.all(REPORT_PERMISSIONS.map(hasAdminPermission))).some(Boolean) },
-    { id: "products", label: "Product catalog", group: "Catalog & customers", enabled: await hasAdminPermission("catalog.product.read") },
-    { id: "seasons", label: "Seasons", group: "Catalog & customers", enabled: await hasAdminPermission("catalog.product.read") },
-    { id: "customers", label: "Customers", group: "Catalog & customers", enabled: await hasAdminPermission("customers.read") },
-    { id: "reviews", label: "Reviews", group: "Catalog & customers", enabled: await hasAdminPermission("reviews.read") },
-    // Content work without Settings (#603).
-    { id: "media", label: "Storefront media", group: "Catalog & customers", enabled: await hasAdminPermission("media.read") },
-    { id: "theme", label: "Storefront theme", group: "Catalog & customers", enabled: await hasAdminPermission("theme.manage") },
-    { id: "settings", label: "Settings", group: "Administration", enabled: await hasAdminPermission("settings.read") },
-    { id: "users", label: "Users & permissions", group: "Administration", enabled: await hasAdminPermission("shop_users.read") },
-    { id: "audit", label: "Security & audit", group: "Administration", enabled: await hasAdminPermission("audit.read") },
+    { id: "reports", label: "Reports", group: "Manage", enabled: (await Promise.all(REPORT_PERMISSIONS.map(can))).some(Boolean) },
+    { id: "users", label: "Users", group: "Manage", enabled: await can("shop_users.read") },
+    { id: "audit", label: "Audit log", group: "Manage", enabled: await can("audit.read") },
+    { id: "settings", label: "Settings", group: "Manage", enabled: await can("settings.read") },
   ];
 }

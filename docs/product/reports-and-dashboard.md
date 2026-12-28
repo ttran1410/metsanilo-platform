@@ -84,6 +84,7 @@ Page and API both need `dashboard.read`. Fulfilled litres and order counts need 
 
 ## Navigation counts (`GET /api/admin/navigation-summary`)
 
-- Needs `orders.read` or `notifications.read`. Triage count follows `orders.read`; unread count follows `notifications.read`.
+- Needs `orders.read`, `notifications.read` or `reviews.read`. Triage count follows `orders.read`; unread count follows `notifications.read`.
+- The menu shows work that waits, and no number at zero. `ordersTodayCount` is today's orders that are not finished (`TRIAGE_CLOSED_STATUSES`), so it is lower than the Today tab, which counts them all. `toConfirmCount` is every `NEW` order, `unpaidCount` matches the Unpaid view and needs payment access, `pendingReviewCount` needs `reviews.read`. Archived orders never count. A field is left out when the person may not read it.
 - Loading and unavailable are distinct from a verified zero; counts never fall back to filtered or paginated rows.
 - Successful order mutations refresh counts independently; dashboard, queue, and order-detail reloads also refresh navigation.

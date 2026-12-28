@@ -112,7 +112,10 @@ export function ReviewsWorkspace({
   const [summary, setSummary] = useState<ReviewSummary | null>(null);
   // The server owns search, tab filtering, and paging; mutations refetch the page they changed.
   const [listVersion, setListVersion] = useState(0);
-  const refreshList = () => setListVersion((version) => version + 1);
+  const refreshList = () => {
+    setListVersion((version) => version + 1);
+    window.dispatchEvent(new Event("metsanilo:reviews-updated"));
+  };
   const reviewsRequestRef = useRef<AbortController | null>(null);
   useEffect(() => {
     if (!loadInitialFromApi) return;

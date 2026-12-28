@@ -35,7 +35,7 @@ Only these. All of them only add.
 
 | ID | Today | Change | Size |
 |---|---|---|---|
-| G1 | `navigation-summary` returns `{ triageCount, unreadCount }` | Add `ordersTodayCount?`, `toConfirmCount?`, `unpaidCount?`, `duplicateCustomerCount?`, `productsNeedingWorkCount?`, `pendingReviewCount?`: `number`. Polled every 30 s, so use cheap `COUNT` queries | M |
+| G1 | `navigation-summary` returns `{ triageCount, unreadCount }` | Built in #944: `ordersTodayCount?` (not finished), `toConfirmCount?`, `unpaidCount?`, `pendingReviewCount?`. Still to add, with their screens: `duplicateCustomerCount?` (#951), `productsNeedingWorkCount?` (#952). Planned as: `ordersTodayCount?`, `toConfirmCount?`, `unpaidCount?`, `duplicateCustomerCount?`, `productsNeedingWorkCount?`, `pendingReviewCount?`: `number`. Polled every 30 s, so use cheap `COUNT` queries | M |
 | G2 | Notifications: page size fixed at 20, no count for All | `pageSize?: 25 \| 50 \| 100`, `allCount: number`, and per item `order: { publicReference: string; customerName: string; status: OrderStatus; productNameEn: string; productNameFi: string; volumeMl: number } \| null` (with `orders.read`) | S |
 | G3 | One box searches orders only (`orders/command-search`) | No new route: ask the orders, customers, reviews and products lists with `q`, only those the person may read | S |
 

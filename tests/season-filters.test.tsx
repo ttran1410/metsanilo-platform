@@ -163,7 +163,7 @@ describe("season in Reports", () => {
 });
 
 describe("season filter in Orders", () => {
-  const listing = { initialView: "UNPAID" as const, canExport: true, canCreate: false, canTransition: false, loadInitialFromApi: true };
+  const listing = { initialView: "UNPAID" as const, canExport: true, canTransition: false, loadInitialFromApi: true };
 
   it("restores from the URL, keeps the chosen view and its shop-wide counts, and clears with a quick view", async () => {
     openUrl("view=UNPAID&sharedSeasonId=s1");

@@ -23,7 +23,7 @@ const createdOrder = { id: "o-later", publicReference: "R-LATER", fulfillmentDat
 const link = () => container.querySelector<HTMLAnchorElement>("[role=status] a[href='/admin/orders/o-later']");
 const open = async (query: string, order?: typeof createdOrder, props: object = {}) => {
   window.history.replaceState(null, "", `/admin/orders?${query}`);
-  await act(async () => root.render(createElement(OrdersListing, { key: Math.random(), createdOrder: order, initialOrders: [], canExport: false, canCreate: false, canTransition: false, ...props })));
+  await act(async () => root.render(createElement(OrdersListing, { key: Math.random(), createdOrder: order, initialOrders: [], canExport: false, canTransition: false, ...props })));
   // The list writes its state to the address after a short pause.
   await act(async () => { await new Promise((done) => setTimeout(done, 350)); });
 };

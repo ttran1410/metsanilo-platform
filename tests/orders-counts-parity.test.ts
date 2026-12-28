@@ -146,13 +146,13 @@ describe("Orders quick-count parity", () => {
     const context = { actor: { id: "admin", shopId: "shop-main", role: "ADMIN" as const }, shop: { id: "shop-main" } };
     const queue = await getAdminOrders(database, context, { list: parseAdminListQuery(new Request("http://localhost?page=1&pageSize=50")), filters: { triage: true, archived: false } });
     expect("items" in queue && queue.items.map((row) => row.id).sort()).toEqual(["future-unpaid", "past-fulfillment"]);
-    expect(await getAdminNavigationSummary(database, context, { orders: true, notifications: false })).toMatchObject({ triageCount: 2 });
+    expect(await getAdminNavigationSummary(database, context, { orders: true, notifications: false, reviews: false })).toMatchObject({ triageCount: 2 });
     expect(await getDashboard(database, dashboardOptions)).toMatchObject({ attentionCount: 2 });
     expect(await getAdminOrderQuickViewCounts(database, context)).toMatchObject({ TRIAGE: 2 });
 
     await database.delete(orderPayments);
     await database.delete(orders);
-    expect(await getAdminNavigationSummary(database, context, { orders: true, notifications: false })).toMatchObject({ triageCount: 0 });
+    expect(await getAdminNavigationSummary(database, context, { orders: true, notifications: false, reviews: false })).toMatchObject({ triageCount: 0 });
     expect(await getDashboard(database, dashboardOptions)).toMatchObject({ attentionCount: 0 });
   });
 
@@ -203,7 +203,7 @@ describe("Orders quick-count parity", () => {
     expect(baseline.find((item) => item.id === "refunded-partial")?.paymentStatus).toBe("REFUNDED");
     expect(actual.ALL).toBe(4);
     const context = { actor: { id: "admin", shopId: "shop-main", role: "ADMIN" as const }, shop: { id: "shop-main" } };
-    expect(await getAdminNavigationSummary(database, context, { orders: true, notifications: false })).toMatchObject({ triageCount: expectedTriage });
+    expect(await getAdminNavigationSummary(database, context, { orders: true, notifications: false, reviews: false })).toMatchObject({ triageCount: expectedTriage });
     expect(await getDashboard(database, dashboardOptions)).toMatchObject({ attentionCount: expectedTriage });
   });
 });
@@ -292,4 +292,30 @@ it("keeps archived orders out of Dashboard workflow counts but in today's fulfil
   expect(dashboard.funnel.done).toMatchObject({ count: 2, volumeLitres: 5 });
   expect(dashboard.financials).toMatchObject({ fulfilledSalesCents: 5000, fulfilledLitres: 5 });
   expect(await drillDownTotal({ status: "FULFILLED" })).toBe(dashboard.funnel.done.count);
+});
+
+it("counts the work waiting in the menu, without finished, archived or another shop's orders (#944)", async () => {
+  await database.insert(shops).values({ id: "shop-other", slug: "other", nameFi: "Other", nameEn: "Other", timezone: "Europe/Helsinki", active: true, pickupNameFi: "Nouto", pickupNameEn: "Pickup", pickupAddress: "Address", pickupInstructionsFi: "Ohje", pickupInstructionsEn: "Instruction", pickupTime: "20:00" });
+  const today = { fulfillmentDate: todayInTimezone("Europe/Helsinki"), fulfillmentMethod: "PICKUP" as const };
+  await database.insert(orders).values([
+    order("today-new", { ...today, status: "NEW" }),
+    order("today-ready", { ...today, status: "READY" }),
+    order("today-on-its-way", { ...today, status: "OUT_FOR_DELIVERY" }),
+    order("today-handed-over", { ...today, status: "PICKED_UP" }),
+    order("today-cancelled", { ...today, status: "CANCELLED" }),
+    order("today-archived", { ...today, status: "NEW", archived: true }),
+    order("today-other-shop", { ...today, status: "NEW", shopId: "shop-other" }),
+    order("later-new", { status: "NEW", fulfillmentDate: "2099-01-01" }),
+  ]);
+  await database.insert(orderPayments).values({ id: "paid", shopId: "shop-main", orderId: "today-ready", amountCents: 1000, method: "CASH", recordedAt: new Date().toISOString(), actor: "admin" });
+  const context = { actor: { id: "admin", shopId: "shop-main", role: "ADMIN" as const }, shop: { id: "shop-main" } };
+
+  const summary = await getAdminNavigationSummary(database, context, { orders: true, notifications: false, reviews: false });
+  expect(summary).toMatchObject({ ordersTodayCount: 3, toConfirmCount: 2 });
+  expect(summary.unpaidCount).toBe((await getAdminOrderQuickViewCounts(database, context)).UNPAID);
+  expect(summary).not.toHaveProperty("pendingReviewCount");
+
+  const withoutPayments = { ...context, actor: { id: "creator", shopId: "shop-main", role: "CONTENT_CREATOR" as const } };
+  expect(await getAdminNavigationSummary(database, withoutPayments, { orders: true, notifications: false, reviews: false })).not.toHaveProperty("unpaidCount");
+  expect(await getAdminNavigationSummary(database, context, { orders: false, notifications: false, reviews: true })).toEqual({ triageCount: 0, unreadCount: 0, pendingReviewCount: 0 });
 });

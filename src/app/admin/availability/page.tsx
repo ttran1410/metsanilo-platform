@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import { getStartOfMonth, getStartOfWeek } from "@/domain/availability";
 import { AvailabilityModule } from "./availability-module";
 import { adminContext, adminModuleAccess, hasAdminPermission } from "../portal-auth";
+import { AdminMenuVisit } from "../shared/menu-visit";
 import { AdminRouteFrame } from "../route-frame";
 import { env } from "@/lib/env";
 import { todayInTimezone } from "@/lib/format";
@@ -33,7 +34,7 @@ export default async function AvailabilityPage({ searchParams }: { searchParams:
   return (
     <AdminRouteFrame>
       <Suspense fallback={<main className="shell py-10"><p className="card">Loading availability...</p></main>}>
-        <AvailabilityModule initialWorkspace={{ startDate, endDate: startDate, dates: [], rows: [], products: [], sharedSeasons: [], sharedSeasonsEnforced: env().SHARED_SEASONS_ENFORCED, ordersByDate: {}, canReadOrders: false, queues: { picking: [], pickup: [], delivery: [] }, today: shopToday }} loadInitialFromApi canManage={canWrite} canSoldOut={canSoldOut} canCutoffOverride={canCutoffOverride} moduleAccess={await adminModuleAccess()} />
+        <AdminMenuVisit><AvailabilityModule initialWorkspace={{ startDate, endDate: startDate, dates: [], rows: [], products: [], sharedSeasons: [], sharedSeasonsEnforced: env().SHARED_SEASONS_ENFORCED, ordersByDate: {}, canReadOrders: false, queues: { picking: [], pickup: [], delivery: [] }, today: shopToday }} loadInitialFromApi canManage={canWrite} canSoldOut={canSoldOut} canCutoffOverride={canCutoffOverride} moduleAccess={await adminModuleAccess()} /></AdminMenuVisit>
       </Suspense>
     </AdminRouteFrame>
   );

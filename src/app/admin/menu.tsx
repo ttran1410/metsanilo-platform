@@ -1,0 +1,278 @@
+"use client";
+
+import { useEffect, useId, useRef, useState, useSyncExternalStore, type MouseEvent, type PointerEvent, type ReactNode, type RefObject } from "react";
+import Link from "next/link";
+import { usePathname, useSearchParams } from "next/navigation";
+import {
+  BarChart3, CalendarDays, CalendarRange, ChevronDown, ChevronUp, Circle, Ellipsis, Keyboard, KeyRound, LayoutDashboard, LifeBuoy, Menu, MessageSquareQuote,
+  Package, PackageOpen, PanelLeftClose, PanelLeftOpen, ScrollText, Settings, ShoppingBag, Store, User, UserCog, Users, type LucideIcon,
+} from "lucide-react";
+import type { Role } from "@/domain/access";
+import { SignOutButton } from "./sign-out-button";
+import { adminNavigationHref, type AdminNavigationItem, type AdminShortcut } from "./shared/admin-links";
+import { visitFromMenu } from "./shared/menu-visit";
+import { AdminIconButton } from "./ui/admin-controls";
+import "./ui/admin-menu.css";
+
+/** Which rules it follows: docs/design/admin-redesign/rules.md#left-menu. */
+
+const ICONS: Record<string, LucideIcon> = {
+  dashboard: LayoutDashboard, orders: ShoppingBag, availability: CalendarDays, customers: Users, products: Package, seasons: CalendarRange,
+  reviews: MessageSquareQuote, storefront: Store, reports: BarChart3, users: UserCog, audit: ScrollText, settings: Settings,
+};
+const ROLE_NAMES: Record<Role, string> = { ADMIN: "Admin", MANAGER: "Manager", STAFF: "Staff", CONTENT_CREATOR: "Content creator" };
+/** Long enough to cross the gap to the panel, and to pass an arrow without opening it. */
+const PEEK_MS = 150;
+
+export type MenuCounts = { ordersTodayCount?: number; toConfirmCount?: number; unpaidCount?: number; pendingReviewCount?: number };
+type Waiting = { count: number; words: string };
+function waitingFor(id: string, counts: MenuCounts): Waiting | null {
+  const [count, words] = id === "orders" ? [counts.ordersTodayCount, "not finished today"]
+    : id === "to-confirm" ? [counts.toConfirmCount, "waiting"]
+    : id === "unpaid" ? [counts.unpaidCount, "waiting"]
+    : id === "reviews" ? [counts.pendingReviewCount, "waiting for approval"]
+    : [];
+  return count && words ? { count, words } : null;
+}
+export function formatAlertCount(count: number) {
+  return count > 99 ? "99+" : String(count);
+}
+
+// Kept in this browser. The copy in memory keeps the menu working when the browser stores nothing.
+const RAIL_KEY = "metsanilo-admin-rail";
+const OPENED_KEY = "metsanilo-admin-menu-opened";
+const memory = new Map<string, string>();
+const settingListeners = new Set<() => void>();
+function readSetting(key: string) {
+  try { return memory.get(key) ?? window.localStorage.getItem(key) ?? ""; } catch { return ""; }
+}
+function saveSetting(key: string, value: string) {
+  memory.set(key, value);
+  try { window.localStorage.setItem(key, value); } catch { /* Kept until the page is loaded again. */ }
+  settingListeners.forEach((listener) => listener());
+}
+const PHONE = "(max-width: 639px)";
+const TABLET = "(max-width: 1023px)";
+function subscribeToLayout(listener: () => void) {
+  settingListeners.add(listener);
+  const queries = [PHONE, TABLET].map((query) => window.matchMedia(query));
+  queries.forEach((query) => query.addEventListener("change", listener));
+  return () => { settingListeners.delete(listener); queries.forEach((query) => query.removeEventListener("change", listener)); };
+}
+type Layout = "open" | "collapsed" | "phone";
+/** A tablet starts collapsed until somebody chooses. */
+function readLayout(): Layout {
+  if (window.matchMedia(PHONE).matches) return "phone";
+  const saved = readSetting(RAIL_KEY);
+  return saved === "collapsed" || (!saved && window.matchMedia(TABLET).matches) ? "collapsed" : "open";
+}
+
+function isAt(href: string, pathname: string, params: URLSearchParams) {
+  const target = new URL(href, "http://admin");
+  return target.pathname === pathname && [...target.searchParams].every(([key, value]) => params.get(key) === value);
+}
+function isInside(item: AdminNavigationItem, pathname: string) {
+  if (item.id === "dashboard") return pathname === "/admin";
+  if (item.id === "orders" && pathname.startsWith("/admin/manual-orders")) return true;
+  const roots = [adminNavigationHref(item), ...(item.shortcuts ?? []).map(({ href }) => href.split("?")[0])];
+  return roots.some((root) => pathname === root || pathname.startsWith(`${root}/`));
+}
+
+/** Says where the click leads, unless it opens another tab. */
+function onVisit(href: string, then?: () => void) {
+  return (event: MouseEvent) => {
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    visitFromMenu(href);
+    then?.();
+  };
+}
+
+function Count({ waiting }: { waiting: Waiting | null }) {
+  return waiting && <span className="ui-menu-count"><span aria-hidden="true">{formatAlertCount(waiting.count)}</span><span className="sr-only">, {waiting.count} {waiting.words}</span></span>;
+}
+
+function Shortcuts({ id, shortcuts, activeId, counts, onOpen }: { id?: string; shortcuts: AdminShortcut[]; activeId?: string; counts: MenuCounts; onOpen: () => void }) {
+  return <ul id={id} className="ui-menu-shortcuts">{shortcuts.map((shortcut) => (
+    <li key={shortcut.id}><Link href={shortcut.href} aria-current={shortcut.id === activeId ? "page" : undefined} onClick={onVisit(shortcut.href, onOpen)}><span>{shortcut.label}</span><Count waiting={waitingFor(shortcut.id, counts)} /></Link></li>
+  ))}</ul>;
+}
+
+/** The shortcuts beside the menu, in the top layer, so nothing in the menu moves and no page covers them. */
+function PeekPanel({ rowRef, title, onClose, children, ...hover }: { rowRef: RefObject<HTMLDivElement | null>; title?: string; onClose: () => void; children?: ReactNode; onPointerEnter: (event: PointerEvent) => void; onPointerLeave: (event: PointerEvent) => void }) {
+  const panelRef = useRef<HTMLDivElement>(null);
+  const closeRef = useRef(onClose);
+  useEffect(() => { closeRef.current = onClose; }, [onClose]);
+  useEffect(() => {
+    const panel = panelRef.current; const row = rowRef.current;
+    if (!panel || !row) return;
+    const close = () => closeRef.current();
+    const closeOnEscape = (event: KeyboardEvent) => { if (event.key === "Escape") close(); };
+    const scroller = row.closest("nav");
+    panel.showPopover();
+    const target = row.getBoundingClientRect();
+    panel.style.left = `${target.right + 4}px`;
+    panel.style.top = `${Math.max(8, Math.min(target.top, window.innerHeight - panel.offsetHeight - 8))}px`;
+    document.addEventListener("keydown", closeOnEscape);
+    scroller?.addEventListener("scroll", close);
+    window.addEventListener("resize", close);
+    return () => {
+      document.removeEventListener("keydown", closeOnEscape);
+      scroller?.removeEventListener("scroll", close);
+      window.removeEventListener("resize", close);
+    };
+  }, [rowRef]);
+  return <div ref={panelRef} className="ui-menu-panel ui-menu-peek" popover="manual" {...hover}>{title && <strong>{title}</strong>}{children}</div>;
+}
+
+function MenuModule({ item, layout, keptOpen, counts, onOpen }: { item: AdminNavigationItem; layout: Layout; keptOpen: boolean; counts: MenuCounts; onOpen: () => void }) {
+  const pathname = usePathname();
+  const params = useSearchParams();
+  const shortcutsId = useId();
+  const rowRef = useRef<HTMLDivElement>(null);
+  const linkRef = useRef<HTMLAnchorElement>(null);
+  const timer = useRef<number | undefined>(undefined);
+  const [peeking, setPeeking] = useState(false);
+  const [closedHere, setClosedHere] = useState(false);
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+
+  const href = adminNavigationHref(item);
+  const shortcuts = item.shortcuts ?? [];
+  const inside = isInside(item, pathname);
+  const activeId = shortcuts.find((shortcut) => isAt(shortcut.href, pathname, params))?.id;
+  const collapsed = layout === "collapsed";
+  const expanded = !collapsed && shortcuts.length > 0 && (keptOpen || (inside && !closedHere));
+  const canPeek = collapsed || (layout === "open" && !expanded);
+  const waiting = waitingFor(item.id, counts);
+  const Icon = ICONS[item.id] ?? Circle;
+
+  function peekLater(next: boolean) {
+    window.clearTimeout(timer.current);
+    timer.current = window.setTimeout(() => setPeeking(next), PEEK_MS);
+  }
+  function stopPeeking() {
+    window.clearTimeout(timer.current);
+    setPeeking(false);
+  }
+  const hover = {
+    onPointerEnter: (event: PointerEvent) => { if (event.pointerType === "mouse") peekLater(true); },
+    onPointerLeave: (event: PointerEvent) => { if (event.pointerType === "mouse") peekLater(false); },
+  };
+  function toggle() {
+    stopPeeking();
+    const opened = new Set(readSetting(OPENED_KEY).split(",").filter(Boolean));
+    if (expanded) { opened.delete(item.id); setClosedHere(true); }
+    else if (inside) setClosedHere(false);
+    else opened.add(item.id);
+    saveSetting(OPENED_KEY, [...opened].join(","));
+  }
+
+  return (
+    <li
+      className="ui-menu-module"
+      data-module={item.id}
+      onBlur={(event) => { if (collapsed && !event.currentTarget.contains(event.relatedTarget)) stopPeeking(); }}
+    >
+      <div ref={rowRef} className="ui-menu-row" data-inside={inside || undefined} data-current={(inside && !activeId) || undefined} {...(collapsed && hover)}>
+        <Link ref={linkRef} href={href} aria-current={inside && !activeId ? "page" : undefined} onClick={onVisit(href, onOpen)} onFocus={(event) => { if (collapsed && event.target.matches(":focus-visible")) setPeeking(true); }}>
+          <Icon aria-hidden="true" /><span className="ui-menu-label">{item.label}</span><Count waiting={waiting} />
+        </Link>
+        {!collapsed && shortcuts.length > 0 && <button type="button" className="ui-menu-arrow" aria-label={`Shortcuts in ${item.label}`} aria-expanded={expanded} aria-controls={expanded ? shortcutsId : undefined} onClick={toggle} {...hover}>
+          {expanded ? <ChevronUp aria-hidden="true" /> : <ChevronDown aria-hidden="true" />}
+        </button>}
+      </div>
+      {expanded && <Shortcuts id={shortcutsId} shortcuts={shortcuts} activeId={activeId} counts={counts} onOpen={onOpen} />}
+      {peeking && canPeek && <PeekPanel
+        rowRef={rowRef}
+        title={collapsed ? item.label : undefined}
+        onClose={() => {
+          // Focus inside the closing panel would be lost.
+          if (document.activeElement?.closest(".ui-menu-peek")) linkRef.current?.focus();
+          stopPeeking();
+        }}
+        {...hover}
+      >{shortcuts.length > 0 && <Shortcuts shortcuts={shortcuts} activeId={activeId} counts={counts} onOpen={() => { stopPeeking(); onOpen(); }} />}</PeekPanel>}
+    </li>
+  );
+}
+
+export function AdminMenu({ items, counts, role, displayName, onOpenShortcutHelp }: { items: AdminNavigationItem[]; counts: MenuCounts; role: Role; displayName: string; onOpenShortcutHelp: () => void }) {
+  const pathname = usePathname();
+  const params = useSearchParams();
+  const layout = useSyncExternalStore(subscribeToLayout, readLayout, () => "open" as const);
+  const opened = useSyncExternalStore(subscribeToLayout, () => readSetting(OPENED_KEY), () => "").split(",");
+  const [phoneMenuOpen, setPhoneMenuOpen] = useState(false);
+  const menuTabRef = useRef<HTMLButtonElement>(null);
+  const modules = items.filter((item) => item.enabled && item.group);
+  const collapsed = layout === "collapsed";
+  const closePhoneMenu = () => setPhoneMenuOpen(false);
+
+  useEffect(() => {
+    if (!phoneMenuOpen) return;
+    const closeOnEscape = (event: KeyboardEvent) => {
+      // Escape closes the account menu first.
+      if (event.key !== "Escape" || document.querySelector(".ui-account-panel:popover-open")) return;
+      setPhoneMenuOpen(false);
+      menuTabRef.current?.focus();
+    };
+    document.addEventListener("keydown", closeOnEscape);
+    return () => document.removeEventListener("keydown", closeOnEscape);
+  }, [phoneMenuOpen]);
+
+  const orders = modules.find(({ id }) => id === "orders");
+  const shortcutTab = (id: string, label: string, Icon: LucideIcon) => (orders?.shortcuts ?? []).filter((shortcut) => shortcut.id === id).map(({ href }) => ({ id, label, Icon, href, current: isAt(href, pathname, params), waiting: null }));
+  const packing = shortcutTab("packing", "Packing", PackageOpen);
+  const pickup = shortcutTab("pickup", "Pickup", Store);
+  const tabs = [
+    ...(modules.some(({ id }) => id === "dashboard") ? [{ id: "today", label: "Today", Icon: LayoutDashboard, href: "/admin", current: pathname === "/admin", waiting: null }] : []),
+    ...(orders ? [{ id: "orders", label: "Orders", Icon: ShoppingBag, href: "/admin/orders", current: isInside(orders, pathname) && ![...packing, ...pickup].some(({ current }) => current), waiting: waitingFor("orders", counts) }] : []),
+    ...packing, ...pickup,
+  ];
+
+  return <>
+    <nav className="ui-tabs" aria-label="Main">
+      {tabs.map(({ id, label, Icon, href, current, waiting }) => (
+        <Link key={id} href={href} aria-current={current && !phoneMenuOpen ? "page" : undefined} onClick={onVisit(href, closePhoneMenu)}><Icon aria-hidden="true" /><span>{label}</span><Count waiting={waiting} /></Link>
+      ))}
+      <button ref={menuTabRef} type="button" aria-expanded={phoneMenuOpen} aria-controls="admin-navigation" data-current={(phoneMenuOpen || !tabs.some(({ current }) => current)) || undefined} onClick={() => setPhoneMenuOpen((open) => !open)}><Menu aria-hidden="true" /><span>Menu</span></button>
+    </nav>
+    <aside id="admin-navigation" className="ui-menu" data-collapsed={collapsed || undefined} data-phone-open={phoneMenuOpen || undefined}>
+      <div className="ui-menu-top">
+        <Link className="admin-brand" href="/admin" aria-label="Metsänilo operations home"><span className="admin-brand-mark" aria-hidden="true"><i /><i /><i /></span><strong>Metsänilo</strong></Link>
+        <AdminIconButton label={collapsed ? "Open the menu" : "Collapse the menu"} kind="quiet" size="small" icon={collapsed ? <PanelLeftOpen aria-hidden="true" /> : <PanelLeftClose aria-hidden="true" />} onClick={() => saveSetting(RAIL_KEY, collapsed ? "expanded" : "collapsed")} />
+      </div>
+      <nav aria-label="Modules" className="ui-menu-modules">
+        {Array.from(new Set(modules.map((item) => item.group))).map((group) => (
+          <section key={group} aria-label={group}>
+            <h2 aria-hidden="true">{group}</h2>
+            <ul>{modules.filter((item) => item.group === group).map((item) => <MenuModule key={item.id} item={item} layout={layout} keptOpen={opened.includes(item.id)} counts={counts} onOpen={closePhoneMenu} />)}</ul>
+          </section>
+        ))}
+      </nav>
+      <AccountMenu displayName={displayName} role={role} onOpenShortcutHelp={onOpenShortcutHelp} />
+    </aside>
+  </>;
+}
+
+/** The browser opens it, closes it with Escape or a click beside it, and gives the focus back. */
+function AccountMenu({ displayName, role, onOpenShortcutHelp }: { displayName: string; role: Role; onOpenShortcutHelp: () => void }) {
+  const id = useId();
+  const panelRef = useRef<HTMLDivElement>(null);
+  const initials = displayName.trim().split(/\s+/).slice(0, 2).map((name) => name[0]).join("").toUpperCase();
+  return <div className="ui-account">
+    <button type="button" className="ui-account-button" popoverTarget={id} aria-label={`Account of ${displayName}`}>
+      <span className="ui-account-initials" aria-hidden="true">{initials}</span>
+      <span className="ui-account-name"><strong>{displayName}</strong><small>{ROLE_NAMES[role]}</small></span>
+      <Ellipsis aria-hidden="true" />
+    </button>
+    <div ref={panelRef} id={id} popover="auto" className="ui-menu-panel ui-account-panel">
+      <Link href="/admin/profile"><User aria-hidden="true" />My profile</Link>
+      <Link href="/admin/change-password"><KeyRound aria-hidden="true" />Change password</Link>
+      <hr />
+      <Link href="/fi"><Store aria-hidden="true" />View storefront</Link>
+      <button type="button" onClick={() => { panelRef.current?.hidePopover(); onOpenShortcutHelp(); }}><Keyboard aria-hidden="true" />Keyboard shortcuts</button>
+      <a href="mailto:tranthanhtuan1410@gmail.com"><LifeBuoy aria-hidden="true" />Contact support</a>
+      <hr />
+      <SignOutButton />
+    </div>
+  </div>;
+}

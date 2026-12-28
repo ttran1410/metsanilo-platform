@@ -43,7 +43,7 @@ describe("actions follow the permission their request needs (#604)", () => {
       orderSource: "WEBSITE", archived: true, createdAt: "2026-08-01T08:00:00.000Z", finalTotalCents: 2500, items: [], version: 1,
     };
     for (const canArchive of [false, true]) {
-      await act(async () => root.render(createElement(OrdersListing, { key: String(canArchive), initialOrders: [order] as never, initialView: "ARCHIVED", canExport: false, canCreate: false, canTransition: false, canArchive })));
+      await act(async () => root.render(createElement(OrdersListing, { key: String(canArchive), initialOrders: [order] as never, initialView: "ARCHIVED", canExport: false, canTransition: false, canArchive })));
       const checkbox = [...container.querySelectorAll<HTMLInputElement>("tbody input[type=checkbox]")][0];
       expect(checkbox, "archived order row").toBeDefined();
       await act(async () => checkbox.click());

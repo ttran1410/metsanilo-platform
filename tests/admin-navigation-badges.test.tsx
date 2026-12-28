@@ -33,15 +33,15 @@ afterEach(async () => {
 const item = (id: string, enabled: boolean) => ({ id, label: id, group: "Work", enabled });
 
 async function renderNavigation(items: ReturnType<typeof item>[]) {
-  await act(async () => root.render(createElement(AdminNavigation, { role: "CONTENT_CREATOR", displayName: "Creator", email: null, items })));
+  await act(async () => root.render(createElement(AdminNavigation, { role: "CONTENT_CREATOR", displayName: "Creator", items })));
   await act(async () => { await vi.advanceTimersByTimeAsync(1); });
 }
 
 const summaryRequests = () => vi.mocked(fetch).mock.calls.filter(([url]) => String(url).includes("/api/admin/navigation-summary"));
 
 describe("header badges follow the permission of each count (#604 B5)", () => {
-  it("shows no triage link and requests no summary without orders or notifications access", async () => {
-    await renderNavigation([item("reviews", true), item("orders", false), item("notifications", false)]);
+  it("shows no triage link and requests no summary without orders, notifications or reviews access", async () => {
+    await renderNavigation([item("products", true), item("orders", false), item("notifications", false)]);
     expect(container.querySelector('a[href="/admin/orders?view=TRIAGE"]')).toBeNull();
     expect(summaryRequests()).toHaveLength(0);
   });
@@ -58,7 +58,7 @@ describe("connection bar (#942)", () => {
   async function lose(summary: () => Promise<Response>, items = [item("orders", true)]) {
     let online = false;
     vi.mocked(fetch).mockImplementation((url) => online ? Promise.resolve(new Response(JSON.stringify({ data: { triageCount: 0, unreadCount: 0 } }))) : String(url).includes("/api/health") ? Promise.reject(new TypeError("Failed to fetch")) : summary());
-    await act(async () => root.render(createElement("div", null, createElement(AdminNavigation, { role: "STAFF", displayName: "Staff", email: null, items }), createElement(AdminConnectionBar))));
+    await act(async () => root.render(createElement("div", null, createElement(AdminNavigation, { role: "STAFF", displayName: "Staff", items }), createElement(AdminConnectionBar))));
     return () => { online = true; };
   }
   const pass = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
@@ -79,7 +79,7 @@ describe("connection bar (#942)", () => {
   const hideTab = (hidden: boolean) => vi.spyOn(document, "hidden", "get").mockReturnValue(hidden);
 
   it("appears within 30 seconds for a person who reads neither orders nor notifications, and leaves when the server answers (#971)", async () => {
-    await act(async () => root.render(createElement("div", null, createElement(AdminNavigation, { role: "CONTENT_CREATOR", displayName: "Creator", email: null, items: [item("theme", true)] }), createElement(AdminConnectionBar))));
+    await act(async () => root.render(createElement("div", null, createElement(AdminNavigation, { role: "CONTENT_CREATOR", displayName: "Creator", items: [item("theme", true)] }), createElement(AdminConnectionBar))));
     await pass(1);
     expect(container.textContent).not.toContain("No connection since");
     const online = await lose(() => Promise.reject(new Error("not requested")), [item("theme", true)]);

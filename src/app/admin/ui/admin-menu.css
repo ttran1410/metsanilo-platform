@@ -1,0 +1,111 @@
+/* The frame of every admin page (#944): menu, header, phone tabs. */
+.admin-app { --ui-menu-width: 208px; --ui-header-height: 56px; --ui-tabs-height: 0px; }
+.admin-app:has(.ui-menu[data-collapsed]) { --ui-menu-width: 64px; }
+.ui-shell-header, .ui-shell-content { margin-left: var(--ui-menu-width); }
+.ui-shell-content { min-height: calc(100vh - var(--ui-header-height)); padding-bottom: var(--ui-tabs-height); }
+
+/* Header */
+.ui-shell-header { position: sticky; top: 0; z-index: 20; border-bottom: 1px solid var(--ui-line); background: var(--ui-panel); color: var(--ui-ink); font-family: var(--ui-font), sans-serif; }
+.ui-header-row { display: flex; height: calc(var(--ui-header-height) - 1px); align-items: center; justify-content: flex-end; gap: 8px; padding: 0 20px; }
+.ui-header-row > .admin-brand { display: none; }
+.ui-header-search { width: 190px; justify-content: flex-start; color: var(--ui-ink-quiet); font-weight: 400; }
+.ui-header-search kbd { margin-left: auto; font: inherit; }
+.ui-header-count { position: relative; }
+.ui-header-count.is-attention { border-color: var(--ui-blocked); color: var(--ui-blocked); }
+.ui-header-count .admin-header-badge { position: absolute; top: -6px; right: -6px; }
+
+/* Menu */
+.ui-menu { position: fixed; inset: 0 auto 0 0; z-index: 25; display: flex; width: var(--ui-menu-width); flex-direction: column; border-right: 1px solid var(--ui-line); background: var(--ui-panel); color: var(--ui-ink); font-family: var(--ui-font), sans-serif; font-size: var(--ui-text-body); line-height: 1.3; }
+.ui-menu-top { display: flex; height: var(--ui-header-height); flex: none; align-items: center; justify-content: space-between; padding: 0 12px 0 18px; }
+.ui-menu-modules { flex: 1; overflow-y: auto; overscroll-behavior: contain; padding: 4px 10px 12px; }
+.ui-menu :is(ul, h2):not(#_), .ui-menu-panel ul { margin: 0; padding: 0; list-style: none; }
+.ui-menu section h2:not(#_) { padding: 9px 10px 5px; color: var(--ui-ink-quiet); font-family: inherit; font-size: var(--ui-text-label); font-weight: 400; letter-spacing: 0; }
+.ui-menu-row { display: flex; height: 32px; align-items: center; border-radius: var(--ui-radius-control); }
+.ui-menu-row > a { display: flex; min-width: 0; height: 100%; flex: 1; align-items: center; gap: 10px; padding-left: 10px; border-radius: inherit; color: inherit; font-weight: 500; text-decoration: none; }
+.ui-menu-row > a > svg { width: 17px; height: 17px; flex: none; stroke-width: 1.6; }
+.ui-menu-label { overflow: hidden; flex: 1; text-overflow: ellipsis; white-space: nowrap; }
+.ui-menu-row:hover, .ui-menu-shortcuts a:hover, .ui-menu-panel > :is(a, button):hover { background: var(--ui-sunk); }
+.ui-menu-row[data-inside] > a { color: var(--ui-action); font-weight: 650; }
+.ui-menu-row[data-current], .ui-menu-shortcuts a[aria-current]:not(#_) { background: var(--ui-selected); }
+.ui-menu-count { flex: none; color: var(--ui-ink-quiet); font-size: var(--ui-text-label); font-weight: 600; font-variant-numeric: tabular-nums; }
+.ui-menu-row > a > .ui-menu-count { margin-right: 34px; }
+.ui-menu-row:has(.ui-menu-arrow) > a > .ui-menu-count { margin-right: 4px; }
+.ui-menu-arrow { display: grid; width: 34px; height: 100%; flex: none; place-items: center; padding: 0; border: 0; border-radius: inherit; background: none; color: var(--ui-ink-quiet); cursor: pointer; }
+.ui-menu-arrow:hover { color: var(--ui-ink); }
+.ui-menu-arrow svg { width: 15px; height: 15px; }
+.ui-menu-shortcuts a { display: flex; height: 28px; align-items: center; justify-content: space-between; gap: 12px; padding: 0 10px; border-radius: 7px; color: var(--ui-ink); text-decoration: none; white-space: nowrap; }
+.ui-menu-shortcuts a[aria-current] { color: var(--ui-action); font-weight: 650; }
+.ui-menu-module > .ui-menu-shortcuts:not(#_) { margin: 0 0 6px 18px; padding-left: 9px; border-left: 1px solid var(--ui-line); }
+:is(.ui-menu, .ui-tabs, .ui-menu-panel) :is(a, button):focus-visible { outline: 2px solid var(--ui-focus); outline-offset: -2px; }
+
+/* Panels beside the menu, in the top layer */
+.ui-menu-panel { position: fixed; inset: auto; min-width: 190px; margin: 0; padding: 6px; border: 1px solid var(--ui-line); border-radius: var(--ui-radius-card); background: var(--ui-panel); box-shadow: var(--ui-shadow); color: var(--ui-ink); font-family: var(--ui-font), sans-serif; font-size: var(--ui-text-body); }
+.ui-menu-peek > strong { display: block; padding: 6px 10px; font-weight: 650; }
+
+/* Collapsed */
+.ui-menu[data-collapsed] .ui-menu-top { height: auto; flex-direction: column; gap: 8px; padding: 14px 0 6px; }
+.ui-menu[data-collapsed] :is(.admin-brand strong, section h2, .ui-menu-label, .ui-account-name, .ui-account-button > svg) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.ui-menu[data-collapsed] section + section { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--ui-line); }
+.ui-menu[data-collapsed] .ui-menu-row { height: 38px; }
+.ui-menu[data-collapsed] .ui-menu-row > a { position: relative; justify-content: center; padding: 0; }
+.ui-menu[data-collapsed] .ui-menu-row > a > .ui-menu-count, .ui-tabs .ui-menu-count { position: absolute; top: 0; left: calc(50% + 2px); min-width: 18px; margin: 0; padding: 1px 4px; border: 1px solid var(--ui-line); border-radius: 999px; background: var(--ui-panel); color: var(--ui-ink); font-size: 11px; text-align: center; }
+
+/* Account */
+.ui-account { flex: none; border-top: 1px solid var(--ui-line); padding: 6px 8px; }
+.ui-account-button { display: flex; width: 100%; min-height: 44px; align-items: center; gap: 10px; padding: 4px 6px; border: 0; border-radius: var(--ui-radius-control); background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.ui-account-button:hover { background: var(--ui-sunk); }
+.ui-account-button > svg { width: 16px; height: 16px; flex: none; margin-right: 6px; }
+.ui-account-initials { display: grid; width: 30px; height: 30px; flex: none; place-items: center; border-radius: 50%; background: var(--ui-selected); color: var(--ui-action); font-size: 12px; font-weight: 650; }
+.ui-account-name { display: grid; min-width: 0; flex: 1; }
+.ui-account-name > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ui-account-name strong:not(#_) { color: inherit; font-size: inherit; font-weight: 600; }
+.ui-account-name small { color: var(--ui-ink-quiet); font-size: var(--ui-text-label); }
+.ui-menu[data-collapsed] .ui-account-button { justify-content: center; padding-inline: 0; }
+.ui-account-panel { bottom: 64px; left: 10px; width: 230px; }
+.ui-account-panel > :is(a, button) { display: flex; width: 100%; height: 38px; align-items: center; gap: 10px; padding: 0 12px; border: 0; border-radius: 7px; background: none; color: inherit; font: inherit; font-weight: 500; text-decoration: none; cursor: pointer; }
+.ui-account-panel svg { width: 16px; height: 16px; flex: none; stroke-width: 1.75; }
+.ui-account-panel hr { margin: 6px; border: 0; border-top: 1px solid var(--ui-line); }
+
+/* Phone tabs, and the menu they open */
+.ui-tabs { display: none; }
+@media (pointer: coarse) {
+  .ui-menu-row, .ui-menu-shortcuts a { height: 44px; }
+  .ui-menu-arrow { width: 44px; }
+}
+@media (max-width: 639px) {
+  .admin-app, .admin-app:has(.ui-menu[data-collapsed]) { --ui-menu-width: 0px; --ui-tabs-height: calc(62px + env(safe-area-inset-bottom)); }
+  .ui-header-row { padding: 0 12px; }
+  .ui-header-row > .admin-brand { display: inline-flex; margin-right: auto; }
+  .ui-header-row :is(.ui-header-search, .ui-header-new) { width: 44px; padding: 0; justify-content: center; }
+  :is(.ui-header-search, .ui-header-new) > span, .ui-header-search kbd { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .ui-tabs { position: fixed; inset: auto 0 0; z-index: 40; display: flex; height: var(--ui-tabs-height); border-top: 1px solid var(--ui-line); padding: 0 4px env(safe-area-inset-bottom); background: var(--ui-panel); font-family: var(--ui-font), sans-serif; }
+  .ui-tabs > :is(a, button) { position: relative; display: flex; min-width: 0; flex: 1; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 0; border: 0; background: none; color: var(--ui-ink-quiet); font: inherit; font-size: 12px; font-weight: 600; text-decoration: none; }
+  .ui-tabs :is([aria-current], [data-current]) { color: var(--ui-action); }
+  .ui-tabs svg { width: 21px; height: 21px; stroke-width: 1.75; }
+  .ui-tabs .ui-menu-count { top: 4px; }
+  .ui-menu { inset: var(--ui-header-height) 0 var(--ui-tabs-height); z-index: 25; display: none; width: auto; border: 0; font-size: 15px; }
+  .ui-menu[data-phone-open] { display: flex; }
+  /* Out of sight and out of the tab order while the menu covers it. */
+  .ui-menu[data-phone-open] ~ .ui-shell-content { visibility: hidden; }
+  .ui-menu-top, .ui-menu [data-module="dashboard"], .ui-menu [data-module="orders"], .ui-menu section:not(:has(li:not([data-module="dashboard"], [data-module="orders"]))) { display: none; }
+  .ui-menu section h2:not(#_) { font-size: 13px; font-weight: 600; }
+  .ui-menu-row { height: 48px; }
+  .ui-menu-row > a { gap: 14px; font-weight: 600; }
+  .ui-menu-row > a > svg { width: 20px; height: 20px; }
+  .ui-menu-row > a > .ui-menu-count { margin-right: 16px; font-size: 14px; }
+  .ui-menu-shortcuts a { height: 44px; }
+  .ui-menu-arrow { width: 48px; }
+  .ui-account { padding-inline: 12px; }
+  .ui-account-panel { bottom: calc(var(--ui-tabs-height) + 60px); width: calc(100% - 20px); font-size: 15px; }
+  .ui-account-panel > :is(a, button) { height: 46px; }
+
+  /* Bars that stick to the bottom of a page stay above the tabs. */
+  .admin-app .fixed.bottom-0 { bottom: var(--ui-tabs-height); }
+  .admin-app .fixed.bottom-6 { bottom: calc(var(--ui-tabs-height) + .75rem); }
+  .admin-app .settings-savebar { bottom: calc(var(--ui-tabs-height) + .75rem); }
+  .admin-app .admin-selection-toolbar.is-active { bottom: calc(var(--ui-tabs-height) + .75rem); }
+  .admin-app .review-decision-bar { bottom: var(--ui-tabs-height); }
+  .admin-app:has(.ui-tabs) ~ .ui-toast-region { bottom: calc(74px + env(safe-area-inset-bottom)); }
+  .admin-app:has(.settings-savebar) ~ .ui-toast-region { bottom: calc(62px + 9rem + env(safe-area-inset-bottom)); }
+}
+@media (max-width: 379px) { .ui-header-row > .admin-brand strong { display: none; } }
