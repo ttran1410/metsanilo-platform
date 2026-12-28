@@ -27,10 +27,10 @@
   --ui-focus: #005fcc;
 
   /* One per value of products.color. The last four belong to a berry. */
-  --ui-product-teal: #12808a;
-  --ui-product-green: #6f8f1f;
-  --ui-product-brown: #7a4b2a;
-  --ui-product-slate: #7a8794;
+  --ui-product-teal: #09a2bd;
+  --ui-product-green: #52824b;
+  --ui-product-brown: #622e17;
+  --ui-product-slate: #292d34;
   --ui-product-amber: #c9820f;
   --ui-product-pink: #d9568a;
   --ui-product-red: #a3233f;

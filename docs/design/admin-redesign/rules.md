@@ -39,7 +39,7 @@ The rules every redesigned admin screen follows. [README.md](README.md) says whi
 | New | `#175CD3` on `#E9F0FD` | New, information |
 | Focus | `#005FCC` | Keyboard focus ring |
 
-Berries keep one colour in every list, grid and chart, always next to their name: blueberry `#4451A3`, lingonberry `#A3233F`, raspberry `#D9568A`, cloudberry `#C9820F`. Other products take teal `#12808A`, green `#6F8F1F`, brown `#7A4B2A` or slate `#7A8794`. A state always has an icon and a word, never colour alone.
+Berries keep one colour in every list, grid and chart, always next to their name: blueberry `#4451A3`, lingonberry `#A3233F`, raspberry `#D9568A`, cloudberry `#C9820F`. Other products take teal `#09A2BD`, green `#52824B`, brown `#622E17` or slate `#292D34`. A state always has an icon and a word, never colour alone.
 
 Customer levels have a small badge after the name, in the customer list and the customer's profile, on computer and phone. The tooltip gives the rule with its current values.
 
