@@ -1,0 +1,132 @@
+"use client";
+
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import Link from "next/link";
+import { CircleAlert, CircleCheck, Info, TriangleAlert, X } from "lucide-react";
+import { AdminIconButton } from "./admin-controls";
+
+/** Messages of the admin redesign (#942). Which situation gets which message: docs/design/admin-redesign/rules.md#messages. */
+
+const TOAST_MS = 10_000;
+type Toast = { id: number; text: string; link?: { href: string; label: string } };
+
+let toast: Toast | null = null;
+let lastToastId = 0;
+const toastListeners = new Set<() => void>();
+function setToast(next: Toast | null) {
+  toast = next;
+  toastListeners.forEach((listener) => listener());
+}
+function subscribeToToast(listener: () => void) {
+  toastListeners.add(listener);
+  return () => { toastListeners.delete(listener); };
+}
+
+/** Says that something worked. It replaces an earlier toast and stays when the page changes. Never for an error or something that must be read. */
+export function showAdminToast(text: string, link?: Toast["link"]) {
+  setToast({ id: ++lastToastId, text, link });
+}
+
+/** Rendered once, in the admin layout. The empty region is always there, so screen readers announce what appears in it. */
+export function AdminToastRegion({ className = "" }: { className?: string }) {
+  const current = useSyncExternalStore(subscribeToToast, () => toast, () => null);
+  return <div className={`ui-toast-region ${className}`.trim()} role="status">{current && <ToastMessage key={current.id} toast={current} />}</div>;
+}
+
+function ToastMessage({ toast: { text, link } }: { toast: Toast }) {
+  const [pointed, setPointed] = useState(false);
+  const [focused, setFocused] = useState(false);
+  const remainingMs = useRef(TOAST_MS);
+  const focusedBefore = useRef<HTMLElement | null>(null);
+  const waiting = pointed || focused;
+  useEffect(() => {
+    if (waiting) return;
+    const startedAt = Date.now();
+    const timer = setTimeout(() => setToast(null), remainingMs.current);
+    return () => { clearTimeout(timer); remainingMs.current -= Date.now() - startedAt; };
+  }, [waiting]);
+  return (
+    <div
+      className="ui-toast"
+      onPointerEnter={(event) => { if (event.pointerType === "mouse") setPointed(true); }}
+      onPointerLeave={() => setPointed(false)}
+      onFocus={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) focusedBefore.current = event.relatedTarget as HTMLElement | null; setFocused(true); }}
+      onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setFocused(false); }}
+    >
+      <CircleCheck aria-hidden="true" />
+      <span>{text}</span>
+      {link && <Link href={link.href} onClick={() => setToast(null)}>{link.label}</Link>}
+      <AdminIconButton label="Close message" kind="quiet" size="small" icon={<X aria-hidden="true" />} onClick={() => { focusedBefore.current?.focus(); setToast(null); }} />
+    </div>
+  );
+}
+
+const CLOSED_NOTES_KEY = "metsanilo-admin-closed-notes";
+type ClosedNotes = Record<string, { text: string; day?: string }>;
+const noteListeners = new Set<() => void>();
+function subscribeToNotes(listener: () => void) {
+  noteListeners.add(listener);
+  return () => { noteListeners.delete(listener); };
+}
+const today = () => new Date().toLocaleDateString("en-CA");
+
+/** Only a hash of the text is kept in the browser, because a note can name a customer. */
+function hashText(text: string) {
+  let hash = 0;
+  for (const character of text) hash = (Math.imul(hash, 31) + character.codePointAt(0)!) | 0;
+  return hash.toString(36);
+}
+
+function readClosedNotes(): ClosedNotes {
+  try { return JSON.parse(window.localStorage.getItem(CLOSED_NOTES_KEY) ?? "{}") as ClosedNotes ?? {}; } catch { return {}; }
+}
+
+function isNoteClosed(id: string, text: string) {
+  const closed = readClosedNotes()[id];
+  return closed?.text === hashText(text) && (closed.day === undefined || closed.day === today());
+}
+
+function closeNote(id: string, text: string, untilTomorrow: boolean) {
+  // Warnings closed on an earlier day are open again, so their entries can go.
+  const kept = Object.entries(readClosedNotes()).filter(([, note]) => note && (note.day === undefined || note.day === today()));
+  const closed: ClosedNotes = { ...Object.fromEntries(kept), [id]: { text: hashText(text), ...(untilTomorrow && { day: today() }) } };
+  try { window.localStorage.setItem(CLOSED_NOTES_KEY, JSON.stringify(closed)); } catch { /* Without storage the note stays open. */ }
+  noteListeners.forEach((listener) => listener());
+}
+
+type NoteContent = { /** The point in a few words, in bold. */ title?: string; text: string; /** The button or link that solves it. */ action?: ReactNode };
+type NoteProps = NoteContent & (
+  /** `id` names the note in this browser's memory of closed notes; include the record's ID when the note is about one record. */
+  | { kind: "information" | "warning"; id: string }
+  | { kind: "blocking-warning" | "blocking-error" }
+  | { kind: "partial-failure"; onClose: () => void }
+);
+
+/**
+ * A message next to what it is about. The kind decides the colour and how it leaves:
+ * information stays closed until its text changes, a warning comes back the next day, and a blocking message cannot be closed.
+ */
+export function AdminNote(props: NoteProps) {
+  if (props.kind === "information" || props.kind === "warning") return <RememberedNote {...props} kind={props.kind} />;
+  return <NoteBox {...props} onClose={props.kind === "partial-failure" ? props.onClose : undefined} />;
+}
+
+function RememberedNote({ id, ...note }: NoteContent & { kind: "information" | "warning"; id: string }) {
+  const content = `${note.title ?? ""} ${note.text}`;
+  const closed = useSyncExternalStore(subscribeToNotes, () => isNoteClosed(id, content), () => true);
+  return closed ? null : <NoteBox {...note} onClose={() => closeNote(id, content, note.kind === "warning")} />;
+}
+
+function NoteBox({ kind, title, text, action, onClose }: NoteContent & { kind: NoteProps["kind"]; onClose?: () => void }) {
+  const isError = kind === "blocking-error" || kind === "partial-failure";
+  const tone = isError ? "blocked" : kind === "information" ? "new" : "needs";
+  const Icon = isError ? CircleAlert : kind === "information" ? Info : TriangleAlert;
+  return (
+    <div className={`ui-note ui-note-${tone}`} role={isError ? "alert" : "status"}>
+      <Icon aria-hidden="true" />
+      <p>{title && <><strong>{title}</strong>{" "}</>}{text}</p>
+      {action}
+      {onClose && <AdminIconButton label="Close message" kind="quiet" size="small" icon={<X aria-hidden="true" />} onClick={onClose} />}
+    </div>
+  );
+}

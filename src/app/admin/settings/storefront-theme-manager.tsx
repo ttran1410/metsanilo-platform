@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Check, ExternalLink, History, Palette, RotateCcw, Trash2 } from "lucide-react";
 import { AdminConfirmDialog, AdminNotice, AdminViewOnlyNotice } from "../presentation";
+import { showAdminToast } from "../ui/admin-messages";
 import type { StorefrontThemeKey } from "@/domain/storefront-themes";
 import { adminRequest } from "../shared/admin-response";
 
@@ -94,8 +95,7 @@ function formatPublishedAt(value: string | null) {
 export function StorefrontThemeManager({ canManageTheme }: { canManageTheme: boolean }) {
   const [state, setState] = useState<ThemeState | null>(null);
   const [busy, setBusy] = useState<"load" | "draft" | "publish" | "discard" | "rollback" | null>("load");
-  const [message, setMessage] = useState("");
-  const [tone, setTone] = useState<"success" | "error">("success");
+  const [errorMessage, setErrorMessage] = useState("");
   const [confirmation, setConfirmation] = useState<{ kind: "publish" | "rollback"; version?: ThemeVersion } | null>(null);
 
   const selectedTheme = state?.draft?.themeKey ?? state?.publishedTheme ?? "forest-harvest";
@@ -113,8 +113,7 @@ export function StorefrontThemeManager({ canManageTheme }: { canManageTheme: boo
       setBusy("load");
       setState(await request("/api/admin/storefront-theme"));
     } catch (error) {
-      setTone("error");
-      setMessage(error instanceof Error ? error.message : "Theme settings are unavailable");
+      setErrorMessage(error instanceof Error ? error.message : "Theme settings are unavailable");
     } finally {
       setBusy(null);
     }
@@ -137,11 +136,10 @@ export function StorefrontThemeManager({ canManageTheme }: { canManageTheme: boo
         body: JSON.stringify({ themeKey }),
       });
       setState(next);
-      setTone("success");
-      setMessage(`${themeName(themeKey)} saved as draft. The live storefront has not changed.`);
+      setErrorMessage("");
+      showAdminToast(`${themeName(themeKey)} saved as draft. The live storefront has not changed.`);
     } catch (error) {
-      setTone("error");
-      setMessage(error instanceof Error ? error.message : "Could not save the theme draft");
+      setErrorMessage(error instanceof Error ? error.message : "Could not save the theme draft");
     } finally {
       setBusy(null);
     }
@@ -157,11 +155,10 @@ export function StorefrontThemeManager({ canManageTheme }: { canManageTheme: boo
         headers: { "content-type": "application/json" },
       });
       setState(next);
-      setTone("success");
-      setMessage(`${themeName(next.publishedTheme)} published to the storefront.`);
+      setErrorMessage("");
+      showAdminToast(`${themeName(next.publishedTheme)} published to the storefront.`);
     } catch (error) {
-      setTone("error");
-      setMessage(error instanceof Error ? error.message : "Could not publish the theme");
+      setErrorMessage(error instanceof Error ? error.message : "Could not publish the theme");
     } finally {
       setBusy(null);
     }
@@ -175,11 +172,10 @@ export function StorefrontThemeManager({ canManageTheme }: { canManageTheme: boo
         method: "DELETE",
       });
       setState(next);
-      setTone("success");
-      setMessage("Theme draft discarded. The published storefront was not changed.");
+      setErrorMessage("");
+      showAdminToast("Theme draft discarded. The published storefront was not changed.");
     } catch (error) {
-      setTone("error");
-      setMessage(error instanceof Error ? error.message : "Could not discard the draft");
+      setErrorMessage(error instanceof Error ? error.message : "Could not discard the draft");
     } finally {
       setBusy(null);
     }
@@ -194,11 +190,10 @@ export function StorefrontThemeManager({ canManageTheme }: { canManageTheme: boo
         headers: { "content-type": "application/json" },
       });
       setState(next);
-      setTone("success");
-      setMessage(`${themeName(next.publishedTheme)} restored and published as a new version.`);
+      setErrorMessage("");
+      showAdminToast(`${themeName(next.publishedTheme)} restored and published as a new version.`);
     } catch (error) {
-      setTone("error");
-      setMessage(error instanceof Error ? error.message : "Could not restore the theme version");
+      setErrorMessage(error instanceof Error ? error.message : "Could not restore the theme version");
     } finally {
       setBusy(null);
     }
@@ -227,7 +222,7 @@ export function StorefrontThemeManager({ canManageTheme }: { canManageTheme: boo
   }
 
   if (!state) {
-    return <AdminNotice tone="error">{message || "Theme settings are unavailable."}</AdminNotice>;
+    return <AdminNotice tone="error">{errorMessage || "Theme settings are unavailable."}</AdminNotice>;
   }
 
   return (
@@ -246,7 +241,7 @@ export function StorefrontThemeManager({ canManageTheme }: { canManageTheme: boo
         </div>
       </div>
 
-      {message && <AdminNotice tone={tone} live>{message}</AdminNotice>}
+      {errorMessage && <AdminNotice tone="error" live>{errorMessage}</AdminNotice>}
       {!canManageTheme && (
         <AdminViewOnlyNotice permission="theme.manage" />
       )}
@@ -354,7 +349,6 @@ export function StorefrontThemeManager({ canManageTheme }: { canManageTheme: boo
 
       <AdminConfirmDialog
         open={confirmation !== null}
-        eyebrow={confirmation?.kind === "rollback" ? "Restore theme" : "Publish theme"}
         title={confirmation?.kind === "rollback" ? `Restore ${confirmation.version ? themeName(confirmation.version.themeKey) : "theme"}?` : `Publish ${state.draft ? themeName(state.draft.themeKey) : "this theme"}?`}
         description={confirmation?.kind === "rollback" ? `Version ${confirmation.version?.version} will be published as a new live version.` : "This changes the customer-facing storefront immediately."}
         confirmLabel={confirmation?.kind === "rollback" ? "Restore and publish" : "Publish theme"}
