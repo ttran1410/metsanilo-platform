@@ -22,7 +22,7 @@ import { UserProfileEditDialog } from "./dialogs/user-profile-edit-dialog";
 import { usePermissionEditorController } from "./actions/use-permission-editor-controller";
 import { useUserAccountActionController } from "./actions/use-user-account-action-controller";
 import { useUserProfileEditorController } from "./actions/use-user-profile-editor-controller";
-import { formatDateTime } from "@/lib/format";
+import { dateKeyInTimezone, formatDateTime } from "@/lib/format";
 import { userTargetActions } from "@/domain/user-target-rules";
 import { readAdminResponse } from "@/app/admin/shared/admin-response";
 
@@ -764,7 +764,7 @@ function UserWorkspaceContent({
                       <div className="font-bold text-ink">{a.action}</div>
                       <div className="muted text-[11px] flex justify-between mt-0.5 font-mono">
                         <span>By: {a.actor}</span>
-                        <span>{a.createdAt.slice(0, 10)}</span>
+                        <span>{dateKeyInTimezone("Europe/Helsinki", a.createdAt)}</span>
                       </div>
                     </div>
                   ))}

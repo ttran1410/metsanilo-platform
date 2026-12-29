@@ -53,6 +53,16 @@ describe("Users workspace query results", () => {
     expect([...container.querySelectorAll("button")].filter((button) => ["Add", "Remove"].includes(button.textContent ?? ""))).toHaveLength(0);
   });
 
+  it("dates an audit entry from the night by the shop's clock (#987)", async () => {
+    vi.mocked(fetch).mockImplementation(async () => new Response(JSON.stringify({ data: { sessions: [], audit: [{ id: "a1", action: "user.updated", actor: "Admin", createdAt: "2026-12-28T23:30:00.000Z" }] } })));
+    await act(async () => root.render(createElement(UsersWorkspace, {
+      usersPage: page([user("staff", "Staff Member")]), actorRole: "ADMIN", actorId: "admin",
+      canManageUsers: true, canAssignPermissions: true, canResetPasswords: true, onRefreshUsers: async () => {},
+    })));
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
+    expect(container.textContent).toContain("By: Admin2026-12-29");
+  });
+
   it("hides profile, password, and suspend actions a manager can't take on another manager (#604 B3)", async () => {
     const labels = (): string[] => [...container.querySelectorAll("button, [role=menuitem]")].map((element) => element.textContent?.trim() ?? "");
     const render = (target: UserRow) => act(async () => root.render(createElement(UsersWorkspace, {
