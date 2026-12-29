@@ -105,9 +105,9 @@ export function parseWorkspaceMode(params: URLSearchParams): WorkspaceMode {
   return mode === "KANBAN" || mode === "TERMINAL" || mode === "DELIVERIES" ? mode : "TABLE";
 }
 
-export function ordersTitle(params: URLSearchParams) {
+export function ordersTitle(params: URLSearchParams, canReadPayments: boolean) {
   const mode = parseWorkspaceMode(params);
   if (mode !== "TABLE") return mode === "KANBAN" ? "Packing" : mode === "TERMINAL" ? "Pickup desk" : "Deliveries today";
-  const { view } = parseAdminListAddress(params, ORDERS_ADDRESS);
+  const { view } = resolveOrders(parseAdminListAddress(params, ORDERS_ADDRESS), canReadPayments);
   return view === "NEEDS_CONFIRMATION" ? "To confirm" : view === "UNPAID" ? "Unpaid orders" : view === "TRIAGE" ? "Orders needing attention" : "Orders";
 }

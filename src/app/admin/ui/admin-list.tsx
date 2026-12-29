@@ -68,6 +68,8 @@ type AdminListProps<Row, View extends string, Filter extends string> = {
   sort?: string;
   /** Why the view has no rows when nothing is searched or filtered. */
   empty: { title: string; text: string; action?: ReactNode };
+  /** Why these filters can never match, instead of naming them. */
+  impossible?: string;
   /** Where else the search has results. */
   elsewhere?: { text: string; action: ReactNode };
   notice?: ReactNode;
@@ -81,7 +83,7 @@ type AdminListProps<Row, View extends string, Filter extends string> = {
 };
 
 export function AdminList<Row, View extends string, Filter extends string>(props: AdminListProps<Row, View, Filter>) {
-  const { one, many, views, view, search, filters = [], rows, total, page, pageSize, failure, empty, elsewhere, notice, openId, preview, selection, onChange, onRetry } = props;
+  const { one, many, views, view, search, filters = [], rows, total, page, pageSize, failure, empty, impossible, elsewhere, notice, openId, preview, selection, onChange, onRetry } = props;
   const phone = usePhone();
   const [filtersOpen, setFiltersOpen] = useState(false);
   const used = filters.filter(isUsed);
@@ -133,7 +135,7 @@ export function AdminList<Row, View extends string, Filter extends string>(props
         <div className="ui-list-rows" aria-busy={(!rows && !failure) || undefined} onFocus={(event) => { focusedPlace.current = rowButtons().findIndex((row) => row === event.target); }} onBlur={() => { focusedPlace.current = -1; }}>
           {failure ? <ListFailure many={many} failure={failure} onRetry={onRetry} />
             : rows?.length === 0 && !gone ? search.value || used.length > 0
-              ? <AdminListState icon={<SearchX aria-hidden="true" />} title={search.value ? `No ${one} matches “${search.value}”` : `No ${one} matches`} text={elsewhere?.text ?? `You are looking at ${[views.find(({ id }) => id === view)?.label, ...used.map(({ label, value, all, options }) => options?.find((option) => option.value === value)?.label ?? (value ? `${label.toLowerCase()} ${value}` : all?.toLowerCase()))].filter(Boolean).join(", ") || `all ${many}`} only.`}>{elsewhere?.action}<AdminButton kind={elsewhere ? "second" : "main"} onClick={clear}>Clear filters</AdminButton></AdminListState>
+              ? <AdminListState icon={<SearchX aria-hidden="true" />} title={search.value ? `No ${one} matches “${search.value}”` : `No ${one} matches`} text={impossible ?? elsewhere?.text ?? `You are looking at ${[views.find(({ id }) => id === view)?.label, ...used.map(({ label, value, all, options }) => options?.find((option) => option.value === value)?.label ?? (value ? `${label.toLowerCase()} ${value}` : all?.toLowerCase()))].filter(Boolean).join(", ") || `all ${many}`} only.`}>{elsewhere?.action}<AdminButton kind={elsewhere ? "second" : "main"} onClick={clear}>Clear filters</AdminButton></AdminListState>
               : <AdminListState icon={<Inbox aria-hidden="true" />} title={empty.title} text={empty.text}>{empty.action}</AdminListState>
             : phone ? <PhoneRows {...props} /> : <Table {...props} />}
         </div>
@@ -147,7 +149,7 @@ export function AdminList<Row, View extends string, Filter extends string>(props
         </div>}
       </section>
       {preview}
-      {filtersOpen && (phone || behindMore.length > 0) && <FilterPanel filters={phone ? filters : behindMore} many={many} total={rows ? total : null} onFilter={setFilter} onClear={phone ? clear : () => onChange({ filters: filterValues((filter) => filter.more ? filter.initial ?? "" : filter.value) })} onClose={() => setFiltersOpen(false)} />}
+      {filtersOpen && (phone || behindMore.length > 0) && <FilterPanel filters={phone ? filters : behindMore} one={one} many={many} total={rows ? total : null} onFilter={setFilter} onClear={phone ? clear : () => onChange({ filters: filterValues((filter) => filter.more ? filter.initial ?? "" : filter.value) })} onClose={() => setFiltersOpen(false)} />}
     </div>
   );
 }
@@ -223,7 +225,7 @@ function PhoneRows<Row, View extends string, Filter extends string>({ rows, rowI
     : <button type="button" className="ui-list-phone-row" data-row={rowId(row)} onClick={() => onChange({ open: rowId(row) })}>{phoneRow(row)}</button>}</li>)}</ul>;
 }
 
-function FilterPanel({ filters, many, total, onFilter, onClear, onClose }: { filters: AdminListFilter[]; many: string; total: number | null; onFilter: (name: string, value: string) => void; onClear: () => void; onClose: () => void }) {
+function FilterPanel({ filters, one, many, total, onFilter, onClear, onClose }: { filters: AdminListFilter[]; one: string; many: string; total: number | null; onFilter: (name: string, value: string) => void; onClear: () => void; onClose: () => void }) {
   const panel = useAdminDialogFocus<HTMLElement>(true, onClose);
   return (
     <div className="ui-dialog-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
@@ -232,7 +234,7 @@ function FilterPanel({ filters, many, total, onFilter, onClear, onClose }: { fil
           <h2 id="ui-list-filter-title">Filter</h2>
           {filters.map((filter) => <AdminField key={filter.name} label={filter.label}>{(control) => !filter.options ? <DayInput {...control} value={filter.value} onDay={(day) => onFilter(filter.name, day)} /> : <AdminSelect {...control} value={filter.value} onChange={(event) => onFilter(filter.name, event.target.value)}><option value="">{filter.all ?? "All"}</option>{filter.options.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</AdminSelect>}</AdminField>)}
         </div>
-        <div className="ui-dialog-actions"><AdminButton onClick={onClear}>Clear</AdminButton><AdminButton kind="main" onClick={onClose}>{total === null ? `Show ${many}` : `Show ${total} ${many}`}</AdminButton></div>
+        <div className="ui-dialog-actions"><AdminButton onClick={onClear}>Clear</AdminButton><AdminButton kind="main" onClick={onClose}>{total === null ? `Show ${many}` : `Show ${total} ${total === 1 ? one : many}`}</AdminButton></div>
       </section>
     </div>
   );
