@@ -147,6 +147,17 @@ describe("one product", () => {
     expect(data.week).toEqual({ from: "2027-07-14", to: "2027-07-20", reservedMl: 6_000, leftMl: 34_000 });
   });
 
+  it("refuses an unknown product, a person who is signed out and one who may not read or delete products", async () => {
+    const remove = async () => (await answer(deleteProduct(request("products/blue", "DELETE"), byId("blue")))).status;
+    expect((await detail("foreign")).status).toBe(404);
+    cookie = await signIn("STAFF");
+    await setPermission("STAFF", "catalog.product.read", false);
+    expect([(await detail("blue")).status, await remove()]).toEqual([403, 403]);
+    cookie = "";
+    expect([(await detail("blue")).status, await remove()]).toEqual([401, 401]);
+    expect(await stored("blue")).toBeDefined();
+  });
+
   it("says by what a product is used when it cannot be deleted", async () => {
     await database.insert(orders).values([order("done", { status: "PICKED_UP" }), order("open")]);
     await database.insert(reviews).values({ id: "review", shopId: SHOP, productId: "blue", rating: 5, originalText: "Hyvä", displayText: "Hyvä", displayName: "T", reviewerName: "T", createdAt: created, updatedAt: created });
@@ -281,5 +292,8 @@ describe("saving a package", () => {
     cookie = await signIn("STAFF");
     await setPermission("STAFF", "catalog.package.write", false);
     expect((await savePackage("package-blue", { priceCents: 1 })).status).toBe(403);
+    cookie = "";
+    expect((await savePackage("package-blue", { priceCents: 1 })).status).toBe(401);
+    expect((await storedPackage()).priceCents).toBe(4500);
   });
 });

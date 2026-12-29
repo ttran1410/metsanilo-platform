@@ -247,6 +247,14 @@ describe("the list", () => {
     expect(text(".ui-product-sell")).toContain("Not in the shop. This product is hidden from customers.");
   });
 
+  it("opens the shop from the row menu without access to this page (#801)", async () => {
+    const opened = vi.spyOn(window, "open").mockReturnValue(null);
+    await openList();
+    await press("More actions for Raspberry");
+    await press("View in shop");
+    expect(opened).toHaveBeenCalledExactlyOnceWith("/fi/reserve?product=rasp", "_blank", "noopener");
+  });
+
   it("offers moving only where every product shows", async () => {
     await openList();
     await press("More actions for Blueberry");
@@ -463,6 +471,10 @@ describe("packages", () => {
 
   it("keeps the first package in use, and offers another one first from its menu (#734)", async () => {
     await openProduct();
+    await press("Edit 10 litres");
+    // The server ignores a default sent with an edit, so the form must not offer it: this is its only box.
+    expect([...document.querySelectorAll("[role=dialog] label:has(input[type=checkbox])")].map((label) => clean(shownText(label)))).toEqual(["Customers can choose it"]);
+    await press("Cancel");
     await press("Edit 5 litres");
     expect(field("Customers can choose it").disabled).toBe(true);
     await press("Cancel");

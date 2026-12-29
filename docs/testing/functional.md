@@ -103,7 +103,7 @@ What each standard user can open:
 | Delete | Product with a day, order, harvest, image or review | `409 PRODUCT_IN_USE`; archive works | PR-05 |
 | Default package | Deactivate or delete it; add an inactive one as the default | `409 DEFAULT_PACKAGE_REQUIRED` | PR-06 |
 | Price | Change it, open an old order | Old order keeps its price | PR-07 |
-| Images | 4 and 5; 2 MB and more; remove the primary | `409 MEDIA_LIMIT`, `422`, `409 PRIMARY_MEDIA_REQUIRED` | PR-08 |
+| Images | 4 and 5; 2 MB and more; remove the primary with and without a replacement, and the only photo; a new logo over an old one | `409 MEDIA_LIMIT`; `422`; without a replacement `409 PRIMARY_MEDIA_REQUIRED`; the only photo goes; one logo is left | PR-08 |
 
 ## 5. Seasons and harvests
 

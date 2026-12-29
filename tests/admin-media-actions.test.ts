@@ -2,13 +2,14 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { eq } from "drizzle-orm";
 import { migrate } from "drizzle-orm/libsql/migrator";
 import { createDatabaseConnection, resetDatabaseForTests, type Database } from "@/db/client";
 import { auditEntries, mediaAssets, mediaAttachments, products, shops, userPermissions } from "@/db/schema";
 import { deleteAdminMediaAsset, deleteAdminMediaAttachment, listAdminMedia, reorderAdminMedia, setAdminMediaPrimary, updateAdminMediaMetadata, uploadAdminMedia } from "@/domain/admin-media-actions";
 import { getPublicCatalog } from "@/domain/availability";
 import { listManagerProducts } from "@/domain/products";
-import { DELETE as deleteMediaAttachment, GET as listMediaRoute } from "@/app/api/admin/media/route";
+import { DELETE as deleteMediaAttachment, GET as listMediaRoute, POST as uploadMediaRoute } from "@/app/api/admin/media/route";
 import { PATCH as patchMediaRoute } from "@/app/api/admin/media/[id]/route";
 import { resetEnvForTests } from "@/lib/env";
 import { removeMedia, storeMedia } from "@/lib/media-storage";
@@ -99,17 +100,6 @@ describe("admin media deletion contracts", () => {
     expect(await database.query.mediaAttachments.findFirst({ where: (table, { eq }) => eq(table.id, "attachment-secondary") })).toBeUndefined();
     expect(await database.query.mediaAssets.findFirst({ where: (table, { eq }) => eq(table.id, "asset-secondary") })).toBeUndefined();
     expect(await database.select().from(auditEntries)).toHaveLength(1);
-  });
-
-  it("blocks removing a product's primary attachment without changing records", async () => {
-    await insertAsset("asset-primary");
-    await insertAttachment({ attachmentId: "attachment-primary", assetId: "asset-primary", productId: "product-main", isPrimary: true });
-
-    await expect(deleteAdminMediaAttachment(database, context, { attachmentId: "attachment-primary" }))
-      .rejects.toMatchObject({ code: "PRIMARY_MEDIA_REQUIRED" });
-    expect(await database.query.mediaAttachments.findFirst({ where: (table, { eq }) => eq(table.id, "attachment-primary") })).toBeDefined();
-    expect(await database.query.mediaAssets.findFirst({ where: (table, { eq }) => eq(table.id, "asset-primary") })).toBeDefined();
-    expect(await database.select().from(auditEntries)).toHaveLength(0);
   });
 
   it("keeps a shared asset and its other attachment when removing one product attachment", async () => {
@@ -285,5 +275,170 @@ describe("media attachments that point at another shop's asset (#769)", () => {
     expect((await listMediaRoute(new Request("http://localhost/api/admin/media?productId=product-main", { headers: { cookie: staffCookie } }))).status).toBe(403);
     expect((await patch("attachment-foreign", { action: "primary" }, { cookie: staffCookie })).status).toBe(403);
     expect((await patch("missing-attachment", { action: "primary" }, { cookie: staffCookie })).status).toBe(403);
+  });
+});
+
+const gallery = async () => (await listAdminMedia(database, context, { productId: "product-main" })).map((item) => [item.attachmentId, item.isPrimary]);
+const audits = async () => (await database.select().from(auditEntries)).map(({ action, actor }) => [action, actor]);
+const logoUrl = async () => (await database.query.shops.findFirst({ where: (table, { eq }) => eq(table.id, "shop-main") }))!.logoUrl;
+const remove = async (query: string, headers: Record<string, string> = { cookie }) => {
+  const response = await deleteMediaAttachment(new Request(`http://localhost/api/admin/media?${query}`, { method: "DELETE", headers }));
+  return { status: response.status, ...(await response.json()) };
+};
+const upload = async (fields: Record<string, string | File>, headers: Record<string, string> = { cookie }) => {
+  const form = new FormData();
+  for (const [name, value] of Object.entries({ file: new File(["x"], "berry.jpg", { type: "image/jpeg" }), altFi: "Marja", altEn: "Berry", ...fields })) form.set(name, value);
+  const response = await uploadMediaRoute(new Request("http://localhost/api/admin/media", { method: "POST", headers, body: form }));
+  return { status: response.status, ...(await response.json()) };
+};
+/** Every write of an audit entry fails, as when the database stops in the middle. */
+const failAudits = () => database.run("CREATE TRIGGER fail_audit BEFORE INSERT ON audit_entries BEGIN SELECT RAISE(ABORT, 'audit failed'); END");
+const everything = async () => ({ assets: await database.select().from(mediaAssets), attachments: await database.select().from(mediaAttachments), shops: await database.select().from(shops), audits: await audits() });
+let stored = 0;
+
+describe("photos of a product and pictures of the shop (#953)", () => {
+  beforeEach(async () => {
+    stored = 0;
+    vi.mocked(storeMedia).mockReset();
+    vi.mocked(storeMedia).mockImplementation(async ({ pathname }) => ({ url: `https://media.example.test/new-${++stored}`, pathname }));
+    for (const [sortOrder, name] of ["a", "b", "c"].entries()) {
+      await insertAsset(`asset-${name}`);
+      await insertAttachment({ attachmentId: name, assetId: `asset-${name}`, productId: "product-main", isPrimary: name === "a", sortOrder });
+    }
+  });
+
+  it("removes the main photo and gives its place to the chosen one", async () => {
+    expect(await remove("attachmentId=a")).toMatchObject({ status: 409, code: "PRIMARY_MEDIA_REQUIRED" });
+    expect(await remove("attachmentId=a&replacementAttachmentId=c")).toMatchObject({ status: 200 });
+    expect(await gallery()).toEqual([["b", false], ["c", true]]);
+    expect(await audits()).toEqual([["media.primary_changed", "admin@example.test"], ["media.deleted", "admin@example.test"]]);
+  });
+
+  it("removes the only photo without a replacement", async () => {
+    for (const id of ["b", "c", "a"]) expect((await remove(`attachmentId=${id}`)).status).toBe(200);
+    expect(await gallery()).toEqual([]);
+  });
+
+  it("refuses a replacement that is gone, of another product or the photo itself, and changes nothing", async () => {
+    await insertAttachment({ attachmentId: "elsewhere", assetId: "asset-b", pageKey: "hero" });
+    const before = await everything();
+    for (const id of ["gone", "elsewhere", "a"]) expect(await remove(`attachmentId=a&replacementAttachmentId=${id}`), id).toMatchObject({ status: 404, code: "NOT_FOUND" });
+    expect(await everything()).toEqual(before);
+  });
+
+  it("does not undo a colleague's new main photo", async () => {
+    await setAdminMediaPrimary(database, context, "b");
+    expect(await remove("attachmentId=a&replacementAttachmentId=c")).toMatchObject({ status: 409, code: "STALE_VERSION" });
+    expect(await gallery()).toEqual([["a", false], ["b", true], ["c", false]]);
+  });
+
+  it("keeps the main photo when the file of the removed one cannot be deleted", async () => {
+    vi.mocked(removeMedia).mockRejectedValueOnce(new Error("storage unavailable"));
+    const before = await everything();
+    expect((await remove("attachmentId=a&replacementAttachmentId=b")).status).toBe(500);
+    expect(await everything()).toEqual(before);
+  });
+
+  it("keeps the main photo when the one to promote is deleted meanwhile (#913)", async () => {
+    await expect(setAdminMediaPrimary(database, context, "gone")).rejects.toMatchObject({ code: "NOT_FOUND" });
+    // Deleted right after it was looked up.
+    const transaction = database.transaction.bind(database);
+    vi.spyOn(database, "transaction").mockImplementationOnce(async (run, config) => { await deleteAdminMediaAttachment(database, context, { attachmentId: "b" }); return transaction(run, config); });
+    await expect(setAdminMediaPrimary(database, context, "b")).rejects.toMatchObject({ code: "NOT_FOUND" });
+    expect(await gallery()).toEqual([["a", true], ["c", false]]);
+    expect(await audits()).toEqual([["media.deleted", "admin@example.test"]]);
+  });
+
+  it.each([
+    ["alt text", () => updateAdminMediaMetadata(database, context, { attachmentId: "a", altFi: "Uusi", altEn: "New" })],
+    ["order", () => reorderAdminMedia(database, context, { attachmentId: "a", attachmentIds: ["c", "b", "a"] })],
+    ["main photo", () => setAdminMediaPrimary(database, context, "b")],
+    ["product upload", () => uploadAdminMedia(database, context, { productId: "product-main", pageKey: null, file: new File(["x"], "d.jpg", { type: "image/jpeg" }), altFi: "x", altEn: "x" })],
+    ["logo upload", () => uploadAdminMedia(database, context, { productId: null, pageKey: "logo", file: new File(["x"], "d.jpg", { type: "image/jpeg" }), altFi: "x", altEn: "x" })],
+  ])("changes nothing when the audit entry of the %s fails (#772)", async (_name, run) => {
+    await failAudits();
+    const before = await everything();
+    await expect(run()).rejects.toThrow();
+    expect(await everything()).toEqual(before);
+    // A stored file nothing refers to is deleted again.
+    expect(vi.mocked(removeMedia).mock.calls.map(([media]) => media.url)).toEqual(vi.mocked(storeMedia).mock.calls.length ? ["https://media.example.test/new-1"] : []);
+  });
+
+  it("writes nothing when the file cannot be stored", async () => {
+    vi.mocked(storeMedia).mockRejectedValueOnce(new Error("storage unavailable"));
+    const before = await everything();
+    expect((await upload({ productId: "product-main" })).status).toBe(500);
+    expect(await everything()).toEqual(before);
+  });
+
+  it("stops at four photos, also when another upload finishes first", async () => {
+    vi.mocked(storeMedia).mockImplementationOnce(async ({ pathname }) => {
+      await insertAttachment({ attachmentId: "fourth", assetId: "asset-b", productId: "product-main", sortOrder: 3 });
+      return { url: "https://media.example.test/late", pathname };
+    });
+    expect(await upload({ productId: "product-main" })).toMatchObject({ status: 409, code: "MEDIA_LIMIT" });
+    expect(await gallery()).toHaveLength(4);
+    expect(removeMedia).toHaveBeenCalledWith(expect.objectContaining({ url: "https://media.example.test/late" }));
+    expect((await upload({ productId: "product-main" })).status).toBe(409);
+    expect(storeMedia).toHaveBeenCalledTimes(1);
+  });
+
+  it("replaces the logo and deletes the old file, unless a product still uses it", async () => {
+    await upload({ pageKey: "logo" });
+    await upload({ pageKey: "logo" });
+    expect(await logoUrl()).toBe("https://media.example.test/new-2");
+    expect((await listAdminMedia(database, context, { pageKey: "logo" })).map(({ url }) => url)).toEqual(["https://media.example.test/new-2"]);
+    expect(vi.mocked(removeMedia).mock.calls.map(([media]) => media.url)).toEqual(["https://media.example.test/new-1"]);
+
+    await insertAttachment({ attachmentId: "shared", assetId: "asset-b", pageKey: "favicon" });
+    await upload({ pageKey: "favicon" });
+    expect(await gallery()).toContainEqual(["b", false]);
+    expect(removeMedia).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the new logo when the old file cannot be deleted", async () => {
+    await upload({ pageKey: "logo" });
+    vi.mocked(removeMedia).mockRejectedValueOnce(new Error("storage unavailable"));
+    expect((await upload({ pageKey: "logo" })).status).toBe(200);
+    expect(await logoUrl()).toBe("https://media.example.test/new-2");
+  });
+
+  it("leaves the live logo alone when an older one is removed, and clears it with the live one (#753)", async () => {
+    // Two logos, as uploads before #953 left them.
+    const old = async (name: string) => {
+      await insertAsset(`logo-${name}`);
+      await insertAttachment({ attachmentId: `logo-${name}`, assetId: `logo-${name}`, pageKey: "logo", isPrimary: name === "old", sortOrder: name === "old" ? 0 : 1 });
+      await database.update(mediaAssets).set({ createdAt: name === "old" ? "2026-01-01T00:00:00.000Z" : "2026-02-01T00:00:00.000Z" }).where(eq(mediaAssets.id, `logo-${name}`));
+    };
+    await old("old");
+    await old("live");
+    await database.update(shops).set({ logoUrl: "https://media.example.test/logo-live.jpg" });
+    expect((await listAdminMedia(database, context, { pageKey: "logo" }))[0].attachmentId).toBe("logo-live");
+    await remove("attachmentId=logo-old");
+    expect(await logoUrl()).toBe("https://media.example.test/logo-live.jpg");
+
+    await old("old");
+    await remove("attachmentId=logo-live");
+    expect(await logoUrl()).toBeNull();
+    expect(await listAdminMedia(database, context, { pageKey: "logo" })).toEqual([]);
+  });
+
+  it("refuses wrong input and people without the permission", async () => {
+    const at = 2 * 1024 * 1024;
+    const file = (size: number, type = "image/jpeg") => new File([new Uint8Array(size)], "berry", { type });
+    expect(await upload({ productId: "product-main", altEn: " " })).toMatchObject({ status: 422, fieldErrors: { altEn: expect.any(String) } });
+    expect(await upload({ productId: "product-main", altFi: "x".repeat(241) })).toMatchObject({ status: 422, fieldErrors: { altFi: expect.any(String) } });
+    expect((await upload({ productId: "product-main", file: file(at + 1) })).status).toBe(422);
+    expect((await upload({ productId: "product-main", file: file(10, "image/heic") })).status).toBe(422);
+    expect((await upload({ productId: "product-main", file: file(at) })).status).toBe(200);
+    expect((await remove("replacementAttachmentId=b")).status).toBe(422);
+
+    expect((await remove("attachmentId=b", {})).status).toBe(401);
+    expect((await upload({ pageKey: "logo" }, {})).status).toBe(401);
+    const staff = await provisionAuthenticatedTestUser(database, { id: "staff", shopId: "shop-main", role: "STAFF", email: "staff@example.test", password: "Disposable-test-password-953!" });
+    await database.insert(userPermissions).values({ id: "no-media-write", shopId: "shop-main", userId: "staff", permission: "media.write", granted: false, updatedAt: new Date().toISOString() });
+    const headers = { cookie: staff.headers.get("cookie")! };
+    expect((await remove("attachmentId=a&replacementAttachmentId=b", headers)).status).toBe(403);
+    expect((await upload({ pageKey: "logo" }, headers)).status).toBe(403);
   });
 });

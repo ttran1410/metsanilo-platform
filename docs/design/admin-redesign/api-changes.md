@@ -83,8 +83,8 @@ Only these. All of them only add.
 | P2 | `impact.activeOrders` counts closed orders too (#802) | Built in #952: `impact: { openOrders: number; orders: number; harvests: number; plannedDays: number; photos: number; reviews: number }`, also as `detail` of `PRODUCT_IN_USE`; `week: { from: string; to: string; reservedMl: number; leftMl: number }`, seven days from today | S |
 | P3 | Creating a product needs a code, slug and two package labels | Built in #952: code and slug are made on the server, with a free name when taken, and sale dates may be left out; the form asks for both labels | M |
 | P4 | Photos over 2 MB are refused; no image library | Shrink JPEG, PNG and WebP in the browser before upload, never SVG or ICO. The server limit stays. iPhone HEIC needs a test on a device | M |
-| P5 | The main photo cannot be removed, not even the only one | `replacementAttachmentId?: string` on `DELETE media/[id]`: promote, remove and audit in one transaction. The only photo may be removed; the product then needs work | M |
-| P6 | A new logo or shop photo is added beside the old one, and removing the old logo clears the new one (#753) | `replace` for uploads with a `pageKey` | M |
+| P5 | The main photo cannot be removed, not even the only one | Built in #953, on `DELETE media?attachmentId=`, which the screens use: `replacementAttachmentId?: string`: promote, remove and audit in one transaction. The only photo may be removed; the product then needs work | M |
+| P6 | A new logo or shop photo is added beside the old one, and removing the old logo clears the new one (#753) | Built in #953: an upload with a `pageKey` always replaces, because every page shows one picture | M |
 | P7 | Adding berries to a season is one request each | `POST seasons/[id]/products` accepts `{ items: AssignProductInput[] }` in one transaction | M |
 | P8 | Reviews filter by one verification type | `verified?: boolean` | S |
 | P9 | The first published theme has nothing to go back to | On the first publish, record the previous theme as `SUPERSEDED` | S |
