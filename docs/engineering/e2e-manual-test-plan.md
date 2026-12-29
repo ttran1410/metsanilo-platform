@@ -307,7 +307,7 @@ Run with `SHARED_SEASONS_ENFORCED` off and on. The [selling table](../testing/fu
 | ST-04 | Fulfillment locations | Admin | Add a pickup location; make it default; delete the old default | New default used on new pickup orders; deleting a default refused; each change writes one `settings.fulfillment_location.*` audit |
 | ST-05 | Order sources | Admin | Add a source; delete WEBSITE | New source selectable in manual orders; WEBSITE delete refused; the add writes one `settings.order_source.created` audit |
 | ST-06 | Theme lifecycle | Admin | Save draft; preview; publish; roll back | Storefront theme changes on publish and rollback; history updated |
-| ST-07 | Logo and favicon | Admin | Upload then delete a logo | Storefront logo appears then disappears |
+| ST-07 | Logo and favicon | Admin | Upload then delete a logo | The logo appears on How it works and About us, then the leaf |
 | ST-08 | Staff settings access | Staff | Open settings | Read-only or refused per permissions |
 | ST-09 | Settings conflict | Admin ×2 | Both open Shop details; A saves new hours; B changes hours and phone and saves; B loads the latest version | B's save names hours, A and the time; then B sees A's hours and still has the new phone to save |
 | ST-10 | One save button | Admin | Change hours and a payment note, follow a menu link; Stay here; Save changes | The header counts 2 changes; leaving asks first; both are saved |

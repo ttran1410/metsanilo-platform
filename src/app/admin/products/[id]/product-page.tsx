@@ -15,7 +15,6 @@ import { AdminHeaderActions, AdminHeading } from "../../ui/admin-header-actions"
 import { AdminListState, usePhone } from "../../ui/admin-list";
 import { AdminNote, showAdminToast } from "../../ui/admin-messages";
 import { AdminRowActionMenu } from "../../ui/admin-row-action-menu";
-import { MediaGalleryTab } from "../media/media-gallery-tab";
 import { archiveProduct, DeleteProductDialog } from "../product-dialogs";
 import { ProductStateBadge, sellChecks, shopPageOf, type ProductDetail } from "../product-presentation";
 import { conflictText, loadProduct, productFailure, productsChanged, saveProduct, useProductsChanged } from "../product-requests";
@@ -23,6 +22,7 @@ import type { ProductWorkspaceCapabilities } from "../product-workspace-capabili
 import { ProductHarvests } from "../seasons/product-harvests";
 import { parseProductSection, productUrl, type ProductSection } from "../url-state";
 import { editsOf, FIELD_LABELS, FIELDS, shownFields, storedValue, withEdit, wrongFields, type Edits, type ProductField } from "./product-edits";
+import { PhotosSection } from "./product-photos";
 import { Card, PackagesSection, SaleDates, SellCard, TextSection, VisibilitySection, type FieldsForm } from "./product-sections";
 import "../../settings/settings.css";
 import "../products.css";
@@ -245,7 +245,7 @@ function ProductEditor({ product, onProduct, load, products, capabilities, enfor
       {phone && shopPage && <a className="ui-button ui-button-quiet ui-button-medium ui-button-icon" href={shopPage} target="_blank" rel="noreferrer" aria-label="View in shop" title="View in shop"><ExternalLink aria-hidden="true" /></a>}
       {menu.length > 0 && <AdminRowActionMenu compact="header" label="More actions" items={menu} />}
     </AdminHeaderActions>
-    <main className="ui-settings ui-product-page" data-dirty={dirty || undefined}>
+    <main className="ui-settings ui-product-page">
       {banner && <div ref={bannerRef} tabIndex={-1} className="ui-settings-banner"><AdminNote kind="blocking-error" title={banner.title} text={banner.text} action={banner.conflicts && <AdminButton size="small" onClick={() => void loadLatest(banner.conflicts!)}>Load the latest version</AdminButton>} /></div>}
       {!canChange && <div className="ui-settings-banner"><AdminNote kind="information" id="products-view-only" title="You can look, but not change products." text={`Ask an admin for the permission “${permissionLabel("catalog.product.write")}”.`} /></div>}
       <nav ref={tabs} className={phone ? "ui-list-views ui-product-tabs" : "ui-settings-nav"} aria-label="Product sections">
@@ -256,7 +256,7 @@ function ProductEditor({ product, onProduct, load, products, capabilities, enfor
       <div className="ui-settings-body">
         {shown("text") && <TextSection product={product} form={form} products={products} needs={needs(canEditCopy, "catalog.product.copy")} canEditCopy={canEditCopy} canEditProducts={canEditProducts} />}
         {shown("packages") && <PackagesSection product={product} needs={needs(canManagePackages, "catalog.package.write")} canEdit={canManagePackages} />}
-        {shown("photos") && <Card id="photos" title="Photos" needs={needs(canManageMedia, "media.write")}><MediaGalleryTab productId={id} mediaList={product.media} canMedia={canManageMedia} onRefresh={productsChanged} /></Card>}
+        {shown("photos") && <PhotosSection product={product} needs={needs(canManageMedia, "media.write")} canEdit={canManageMedia} phone={phone} barTaken={dirty} load={load} />}
         {shown("harvest") && <Card id="harvest" title="Harvest" needs={needs(canManageSeasons, "catalog.product.write")}>
           <ProductHarvests productId={id} canManage={canManageSeasons} canPlanCapacity={canPlanCapacity} enforced={enforced} today={today} onChanged={productsChanged} />
           {product.sales.datesEditable && <SaleDates form={form} disabled={!canEditProducts} />}

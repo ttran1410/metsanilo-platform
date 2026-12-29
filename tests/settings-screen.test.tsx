@@ -544,10 +544,13 @@ describe("permissions", () => {
   it("changes a picture only with its permission", async () => {
     await open("", { ...nothing, canReadMedia: true });
     expect(document.querySelector('section[aria-label="Logo and icon"]')).not.toBeNull();
-    expect(control("Change the logo")).toBeUndefined();
+    expect(control("Replace the logo")).toBeUndefined();
     await open("", { ...nothing, canReadMedia: true, canManageMedia: true });
     // A form in a form reloads the page in a browser, and nothing is sent.
-    await press("Change the logo");
+    await press("Replace the logo");
+    const input = document.querySelector<HTMLInputElement>('input[aria-label="Choose a picture"]')!;
+    Object.defineProperty(input, "files", { value: [new File(["<svg/>"], "logo.svg", { type: "image/svg+xml" })] });
+    await act(async () => { input.dispatchEvent(new Event("change", { bubbles: true })); });
     expect(document.querySelector('[role="dialog"] form')).not.toBeNull();
     expect(document.querySelector("form form")).toBeNull();
   });

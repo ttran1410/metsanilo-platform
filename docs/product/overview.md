@@ -57,7 +57,7 @@ Metsänilo is a seasonal berry shop for one configured shop (`env().SHOP_ID`). C
 | Products | `/admin/products` | `catalog.product.read` |
 | Seasons, season detail | `/admin/seasons` | `catalog.product.read` |
 | Review order seasons | `/admin/seasons/reconciliation` | `orders.season_link` |
-| Media gallery | `/admin/media` | `media.read` |
+| Storefront photos | `/admin/media` | `media.read` |
 | Theme manager | `/admin/theme` | `theme.manage` |
 | Customers | `/admin/customers` | `customers.read` |
 | Reviews | `/admin/reviews` | `reviews.read` |

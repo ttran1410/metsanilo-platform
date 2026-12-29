@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react";
 import type { ReactNode } from "react";
 import type { ProductGap } from "@/domain/product-sales";
+import { ShopPhotos } from "../media/shop-photos";
 import { ProductPage } from "../products/[id]/product-page";
 import type { ProductColor, ProductDetail, ProductItem } from "../products/product-presentation";
 import type { ProductWorkspaceCapabilities } from "../products/product-workspace-capabilities";
@@ -29,22 +30,52 @@ const items = [
   berry("cloudberry", "Cloudberry", "Lakka", "amber", [9000, 17500], { gaps: ["PHOTO"] }),
   berry("strawberry", "Strawberry", "Mansikka", "teal", [4500, 8000], { gaps: ["DESCRIPTION_EN", "PHOTO", "HARVEST", "CAPACITY"], descriptionEn: "" }),
 ];
+const drawing = (color: string) => `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 220"><rect width="320" height="220" fill="#f3e6d0"/><g fill="${color}"><circle cx="80" cy="85" r="42"/><circle cx="175" cy="60" r="32"/><circle cx="245" cy="130" r="48"/><circle cx="135" cy="165" r="36"/></g></svg>`)}`;
+const picture = (id: string, altFi: string, altEn: string, color: string, isPrimary = false): ProductItem["media"][number] => ({ id, attachmentId: id, shopId: "story", url: drawing(color), pathname: id, mimeType: "image/svg+xml", sizeBytes: 1000, altFi, altEn, captionFi: "", captionEn: "", active: true, createdAt: "2026-12-01T10:00:00.000Z", sortOrder: 0, isPrimary });
 const labels = items.map(({ product: { id, nameFi, nameEn, color } }) => ({ id, nameFi, nameEn, color }));
 const detailOf = (item: ProductItem): ProductDetail => ({ ...item, impact: { openOrders: item.product.id === "strawberry" ? 0 : 12, orders: item.product.id === "strawberry" ? 0 : 40, harvests: item.sales.windows.length, plannedDays: 0, photos: 0, reviews: 0 }, week: { from: TODAY, to: "2027-01-04", reservedMl: 105_000, leftMl: 735_000 }, availabilityRows: [] });
 
+/** Keeps what the photo stories change until the story opens again. */
+function photoServer(start: ProductItem["media"]) {
+  let media = start;
+  return async (method: string, { pathname, searchParams }: URL, init?: RequestInit) => {
+    if (method === "POST") {
+      const form = init!.body as FormData;
+      const file = form.get("file") as File;
+      media = [...media, { ...picture(`new-${media.length}`, String(form.get("altFi")), String(form.get("altEn")), "", media.length === 0), url: URL.createObjectURL(file), sizeBytes: file.size }];
+    } else if (method === "DELETE") {
+      const next = searchParams.get("replacementAttachmentId");
+      media = media.filter(({ attachmentId }) => attachmentId !== searchParams.get("attachmentId")).map((item) => next ? { ...item, isPrimary: item.attachmentId === next } : item);
+    } else if (method === "PATCH") {
+      const id = pathname.split("/").at(-1);
+      const body = JSON.parse(String(init!.body)) as { action: string; altFi: string; altEn: string; attachmentIds: string[] };
+      media = body.action === "reorder" ? body.attachmentIds.map((one) => media.find(({ attachmentId }) => attachmentId === one)!)
+        : media.map((item) => body.action === "primary" ? { ...item, isPrimary: item.attachmentId === id } : item.attachmentId === id ? { ...item, altFi: body.altFi, altEn: body.altEn } : item);
+    }
+    return media;
+  };
+}
+const threePhotos = [picture("crate", "Lakkoja puulaatikossa", "Cloudberries in a wooden crate", "#c8820f", true), picture("bog", "Lakkoja suolla", "Cloudberries on a bog", "#b8741a"), picture("box", "Täysi 5 litran laatikko", "A 5 litre box, full", "#d9992f")];
+
 /** Answers the page's requests, because Storybook has no server. */
-function answer({ conflict = false, fails = false, waits = false } = {}) {
+function answer({ conflict = false, fails = false, waits = false, photos = [] as ProductItem["media"], notSent = false } = {}) {
   return () => {
+    const photoAnswer = photoServer(photos);
     const original = window.fetch;
     window.fetch = async (input, init) => {
-      const { pathname, searchParams } = new URL(String(input), window.location.origin);
+      const url = new URL(String(input), window.location.origin);
+      const { pathname, searchParams } = url;
       if (!pathname.startsWith("/api/admin/")) return original(input, init);
       if (waits) return new Promise(() => {});
       if (fails) return Response.json({ code: "INTERNAL_ERROR", message: "Failed" }, { status: 500 });
+      if (pathname.startsWith("/api/admin/media")) {
+        if (notSent && init?.method === "POST") throw new TypeError("Failed to fetch");
+        return Response.json({ data: await photoAnswer(init?.method ?? "GET", url, init) });
+      }
       if (pathname.endsWith("/seasons")) return Response.json({ data: [] });
       const one = items.find(({ product }) => pathname.includes(`/products/${product.id}`));
       if (init?.method && conflict) return Response.json({ code: "STALE_VERSION", message: "Changed", detail: { changedFields: ["nameEn"], updatedBy: "Maija Mäkinen", updatedAt: "2026-12-01T10:00:00.000Z" } }, { status: 409 });
-      if (one) return Response.json({ data: detailOf(one) });
+      if (one) return Response.json({ data: { ...detailOf(one), media: await photoAnswer("GET", url) } });
       const view = searchParams.get("view");
       const rows = items.filter(({ gaps, selling }) => view === "archived" ? false : view === "selling" ? selling : view === "needs_work" ? gaps.length > 0 : true);
       return Response.json({ data: { items: rows, total: rows.length, viewCounts: { all: 5, selling: 4, needsWork: 3, archived: 0 } } });
@@ -80,3 +111,10 @@ export const EditorConflict: Story = { render: () => page("raspberry"), paramete
 /** A content creator writes texts and adds photos; the rest is read-only (#603). */
 export const EditorCopyOnly: Story = { render: () => page("raspberry", { ...nothing, canEditCopy: true, canManageMedia: true }), parameters: at("/admin/products/raspberry") };
 export const EditorViewOnly: Story = { render: () => page("raspberry", nothing), parameters: at("/admin/products/raspberry") };
+const photosOf = at("/admin/products/cloudberry", { section: "photos" });
+export const EditorNoPhoto: Story = { render: () => page("cloudberry"), parameters: photosOf };
+export const EditorPhotos: Story = { render: () => page("cloudberry"), parameters: photosOf, beforeEach: answer({ photos: threePhotos }) };
+export const EditorPhotosViewOnly: Story = { render: () => page("cloudberry", nothing), parameters: photosOf, beforeEach: answer({ photos: threePhotos }) };
+/** Add a photo: the connection fails, and the texts stay. */
+export const EditorPhotoNotSent: Story = { render: () => page("cloudberry"), parameters: photosOf, beforeEach: answer({ notSent: true }) };
+export const StorefrontPhotos: Story = { render: () => <Frame title="Storefront photos"><main className="ui-photos-page"><ShopPhotos canEdit /></main></Frame>, parameters: at("/admin/media") };
