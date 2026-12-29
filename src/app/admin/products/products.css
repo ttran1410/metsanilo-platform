@@ -28,7 +28,8 @@
 
 /* The page of one product */
 .ui-product-page { flex-wrap: nowrap; }
-.ui-product-page:has(> .ui-settings-banner > *) { flex-wrap: wrap; }
+/* Not on a phone: a column that wraps grows to its longest line, wider than the screen. */
+@media (min-width: 640px) { .ui-product-page:has(> .ui-settings-banner > *) { flex-wrap: wrap; } }
 .ui-product-page > .ui-settings-banner:empty { display: none; }
 .ui-product-page > .ui-settings-body { max-width: none; flex: 1 1 0; }
 .ui-settings-nav .ui-product-lacks { margin-left: auto; color: var(--ui-needs); }

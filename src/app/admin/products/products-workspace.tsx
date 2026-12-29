@@ -14,7 +14,7 @@ import { AdminList, AdminListPreview, AdminListState, type AdminListColumn } fro
 import { AdminNote, showAdminToast } from "../ui/admin-messages";
 import { AdminRowActionMenu } from "../ui/admin-row-action-menu";
 import { archiveProduct, DeleteProductDialog, NewProductDialog } from "./product-dialogs";
-import { gapsOf, harvestDates, packagePrices, ProductMark, productState, ProductStateBadge, shopPageOf, type ProductDetail, type ProductItem } from "./product-presentation";
+import { gapsOf, harvestDates, notInShop, packagePrices, ProductMark, productState, ProductStateBadge, shopPageOf, type ProductDetail, type ProductItem } from "./product-presentation";
 import { moveProduct, productFailure, productPath, productsChanged, useProductsChanged, type ProductFailure } from "./product-requests";
 import type { ProductWorkspaceCapabilities } from "./product-workspace-capabilities";
 import { PRODUCTS_ADDRESS, productsRequestPath, productUrl } from "./url-state";
@@ -67,7 +67,7 @@ export function ProductsWorkspace({ capabilities }: { capabilities: ProductWorks
     const moves = canEditProducts && address.view === "all" && !address.q && !address.filters.seasonId;
     return [
       { id: "open", label: canChange ? "Edit product" : "Open product", onClick: () => router.push(productUrl(row.product.id)) },
-      ...(shopPage ? [{ id: "shop", label: "View in shop", onClick: () => { window.open(shopPage, "_blank", "noopener"); } }] : []),
+      { id: "shop", label: "View in shop", unavailable: notInShop(row) ?? undefined, onClick: () => { if (shopPage) window.open(shopPage, "_blank", "noopener"); } },
       ...(moves ? [{ id: "up", label: "Move up", onClick: () => void move(row, "up") }, { id: "down", label: "Move down", onClick: () => void move(row, "down") }] : []),
       ...(canEditProducts ? [row.product.active ? { id: "archive", label: "Archive", onClick: () => void archive(row, false) } : { id: "restore", label: "Bring back", onClick: () => void archive(row, true) }] : []),
       ...(canDeleteProducts ? [{ id: "delete", label: "Delete", danger: true, onClick: () => setDialog({ kind: "delete", item: row }) }] : []),
@@ -137,6 +137,7 @@ function ProductPreview({ item, week, weekFailed, canChange, onClose }: { item: 
   const { product, packages } = item;
   const gaps = product.active ? gapsOf(item) : [];
   const shopPage = shopPageOf(item);
+  const absent = notInShop(item);
   const sold = packages.filter(({ active }) => active);
   const litres = (ml: number | undefined) => ml === undefined ? weekFailed ? "Did not load" : "…" : orderLitres(ml);
   return (
@@ -145,6 +146,7 @@ function ProductPreview({ item, week, weekFailed, canChange, onClose }: { item: 
       {shopPage && <a className="ui-button ui-button-second ui-button-medium" href={shopPage} target="_blank" rel="noreferrer"><ExternalLink aria-hidden="true" />View in shop</a>}
     </>}>
       {gaps.length > 0 ? <AdminNote kind="warning" id={`product-gaps-${product.id}`} text={gaps.map(({ text }) => text).join(" ")} /> : <div><ProductStateBadge item={item} /></div>}
+      {absent && <p className="ui-product-quiet">Not in the shop. {absent}</p>}
       <section className="ui-product-facts"><h3>Packages</h3>{sold.length > 0 ? <dl>{sold.map(({ id, labelEn, priceCents }) => <div key={id}><dt>{labelEn}</dt><dd><strong>{orderMoney(priceCents)}</strong></dd></div>)}</dl> : <p className="ui-product-quiet">No package in use.</p>}</section>
       <section className="ui-product-facts"><h3>Next 7 days</h3><dl><div><dt>Reserved</dt><dd>{litres(week?.reservedMl)}</dd></div><div><dt>Left to sell</dt><dd>{litres(week?.leftMl)}</dd></div></dl></section>
     </AdminListPreview>
