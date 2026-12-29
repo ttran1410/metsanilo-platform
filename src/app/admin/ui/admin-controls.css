@@ -82,7 +82,7 @@
 .ui-button-states { display: inline-grid; }
 .ui-button-states > span { display: inline-flex; grid-area: 1 / 1; align-items: center; justify-content: center; gap: 7px; }
 .ui-button-states > [aria-hidden="true"] { visibility: hidden; }
-.ui-button:disabled { border-color: transparent; background: var(--ui-sunk); color: var(--ui-ink-quiet); cursor: not-allowed; }
+.ui-button:disabled, .ui-button[aria-disabled="true"]:not([aria-busy="true"]) { border-color: transparent; background: var(--ui-sunk); color: var(--ui-ink-quiet); cursor: not-allowed; }
 .ui-button[aria-busy="true"] { cursor: progress; }
 .ui-button[aria-busy="true"] svg { animation: ui-spin .8s linear infinite; }
 @keyframes ui-spin { to { transform: rotate(360deg); } }

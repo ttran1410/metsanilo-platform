@@ -1,13 +1,13 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { CircleCheck, FileQuestion, Plus } from "lucide-react";
 import { readAdminResponse } from "@/app/admin/shared/admin-response";
 import { permissionLabel } from "@/lib/permissions";
 import { AdminConfirmDialog } from "../presentation";
 import { formatAdminQueryError } from "../shared/admin-query-result";
 import { FALLBACK_ORDER_SOURCES, getAdminOrderSources } from "../shared/reference-data-cache";
-import { useAdminListAddress, useAdminListData } from "../shared/use-admin-list";
+import { useAdminListAddress, useAdminListData, useOpenRecord } from "../shared/use-admin-list";
 import { useLeavingPage } from "../shared/use-leaving-page";
 import { AdminBadge, AdminButton, AdminButtonLink, AdminField, AdminSelect } from "../ui/admin-controls";
 import { AdminHeaderActions } from "../ui/admin-header-actions";
@@ -66,7 +66,8 @@ export function ReviewsWorkspace({ canCreate, canReadVisibility = false, canOpen
   const row = list.data?.items.find(({ id }) => id === address.open);
   // A link can name a review on another page, and a change can move the open review out of the view.
   const detail = useAdminListData<{ review: Review; season: Review["season"] }>(address.open && list.data && !row ? `/api/admin/reviews?id=${encodeURIComponent(address.open)}` : null, "reviews-detail", "The review");
-  const review = row ?? (detail.data ? { ...detail.data.review, season: detail.data.season } : null);
+  const detailReview = useMemo(() => detail.data && { ...detail.data.review, season: detail.data.season }, [detail.data]);
+  const review = useOpenRecord(row ?? detailReview, address.open, detail.failure !== null);
 
   const [dialog, setDialog] = useState<ReviewDialog | null>(null);
   const [adding, setAdding] = useState(false);

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from "react";
 import Link from "next/link";
 import { ArrowDown, ArrowLeft, ArrowUp, ChevronLeft, ChevronRight, CircleAlert, Copy, Filter, Inbox, Search, SearchX, SlidersHorizontal, X } from "lucide-react";
 import type { AdminQueryFailure } from "../shared/admin-query-result";
@@ -37,6 +37,10 @@ export type AdminListFilter<Name extends string = string> = {
 const isUsed = ({ value, initial = "" }: AdminListFilter) => value !== initial;
 
 const rowButtons = () => [...document.querySelectorAll<HTMLElement>(".ui-list-rows [data-row]")];
+/** The place of the row that holds this element, such as its checkbox; -1 outside the rows. */
+const placeOf = (element: Element) => { const row = element.closest("tr, li"); return row ? rowButtons().findIndex((button) => row.contains(button)) : -1; };
+/** Where the open row is, or was before it left the list. */
+const OpenPlace = createContext<RefObject<number>>({ current: 0 });
 /** The row, else the one now in its place, else the title that says why there are none. */
 function focusRow(id: string, place = 0) {
   const rows = rowButtons();
@@ -83,7 +87,7 @@ type AdminListProps<Row, View extends string, Filter extends string> = {
 };
 
 export function AdminList<Row, View extends string, Filter extends string>(props: AdminListProps<Row, View, Filter>) {
-  const { one, many, views, view, search, filters = [], rows, total, page, pageSize, failure, empty, impossible, elsewhere, notice, openId, preview, selection, onChange, onRetry } = props;
+  const { one, many, views, view, search, filters = [], rows, rowId, total, page, pageSize, failure, empty, impossible, elsewhere, notice, openId, preview, selection, onChange, onRetry } = props;
   const phone = usePhone();
   const [filtersOpen, setFiltersOpen] = useState(false);
   const used = filters.filter(isUsed);
@@ -95,9 +99,14 @@ export function AdminList<Row, View extends string, Filter extends string>(props
 
   // The last row of the last page was removed, or an old link names a page that is gone.
   const gone = rows?.length === 0 && total > 0 && page > pages;
-  // The browser drops the focus when its row leaves the list. React sends no blur for a removed row, so its place is still known.
+  // The browser drops the focus when its row leaves the list, or the selection bar goes. React sends no blur for a removed element, so its place is still known.
   const focusedPlace = useRef(-1);
-  useEffect(() => { if (rows && !gone && focusedPlace.current >= 0 && document.activeElement === document.body) focusRow("", focusedPlace.current); }, [rows, gone]);
+  useEffect(() => { if (rows && !gone && focusedPlace.current >= 0 && document.activeElement === document.body) focusRow("", focusedPlace.current); }, [rows, gone, selection?.ids]);
+  const openPlace = useRef(0);
+  useEffect(() => {
+    const place = openId && rows ? rows.findIndex((row) => rowId(row) === openId) : -1;
+    if (place >= 0) openPlace.current = place;
+  }, [openId, rowId, rows]);
   const changeRef = useRef(onChange);
   useEffect(() => { changeRef.current = onChange; }, [onChange]);
   const openRef = useRef(openId);
@@ -132,14 +141,14 @@ export function AdminList<Row, View extends string, Filter extends string>(props
             </>}
         </div>
         {notice && <div className="ui-list-notice">{notice}</div>}
-        <div className="ui-list-rows" aria-busy={(!rows && !failure) || undefined} onFocus={(event) => { focusedPlace.current = rowButtons().findIndex((row) => row === event.target); }} onBlur={() => { focusedPlace.current = -1; }}>
+        <div className="ui-list-rows" aria-busy={(!rows && !failure) || undefined} onFocus={(event) => { focusedPlace.current = placeOf(event.target); }} onBlur={() => { focusedPlace.current = -1; }}>
           {failure ? <ListFailure many={many} failure={failure} onRetry={onRetry} />
             : rows?.length === 0 && !gone ? search.value || used.length > 0
               ? <AdminListState icon={<SearchX aria-hidden="true" />} title={search.value ? `No ${one} matches “${search.value}”` : `No ${one} matches`} text={impossible ?? elsewhere?.text ?? `You are looking at ${[views.find(({ id }) => id === view)?.label, ...used.map(({ label, value, all, options }) => options?.find((option) => option.value === value)?.label ?? (value ? `${label.toLowerCase()} ${value}` : all?.toLowerCase()))].filter(Boolean).join(", ") || `all ${many}`} only.`}>{elsewhere?.action}<AdminButton kind={elsewhere ? "second" : "main"} onClick={clear}>Clear filters</AdminButton></AdminListState>
               : <AdminListState icon={<Inbox aria-hidden="true" />} title={empty.title} text={empty.text}>{empty.action}</AdminListState>
             : phone ? <PhoneRows {...props} /> : <Table {...props} />}
         </div>
-        {selection && selection.ids.size > 0 && !phone && <div className="ui-list-selection" role="region" aria-label="Selected rows"><strong>{selection.ids.size} selected</strong>{selection.actions}<AdminButton size="small" kind="quiet" onClick={() => selection.onChange(new Set())}>Clear</AdminButton></div>}
+        {selection && selection.ids.size > 0 && !phone && <div className="ui-list-selection" role="region" aria-label="Selected rows" onFocus={() => { focusedPlace.current = rows?.findIndex((row) => selection.ids.has(rowId(row))) ?? -1; }} onBlur={() => { focusedPlace.current = -1; }}><strong>{selection.ids.size} selected</strong>{selection.actions}<AdminButton size="small" kind="quiet" onClick={() => selection.onChange(new Set())}>Clear</AdminButton></div>}
         {!failure && <div className="ui-list-pager">
           <p role="status">{!rows || gone ? `Loading ${many}` : <><strong>{total === 0 ? 0 : `${(page - 1) * pageSize + 1}–${(page - 1) * pageSize + rows.length}`}</strong> of {total} {total === 1 ? one : many}</>}</p>
           <label>Rows<AdminSelect aria-label="Rows per page" value={pageSize} onChange={(event) => onChange({ pageSize: Number(event.target.value) })}>{ADMIN_PAGE_SIZES.map((size) => <option key={size}>{size}</option>)}</AdminSelect></label>
@@ -148,7 +157,7 @@ export function AdminList<Row, View extends string, Filter extends string>(props
           <AdminIconButton size="small" label="Next page" icon={<ChevronRight aria-hidden="true" />} disabled={!rows || page >= pages} onClick={() => onChange({ page: page + 1 })} />
         </div>}
       </section>
-      {preview}
+      <OpenPlace value={openPlace}>{preview}</OpenPlace>
       {filtersOpen && (phone || behindMore.length > 0) && <FilterPanel filters={phone ? filters : behindMore} one={one} many={many} total={rows ? total : null} onFilter={setFilter} onClear={phone ? clear : () => onChange({ filters: filterValues((filter) => filter.more ? filter.initial ?? "" : filter.value) })} onClose={() => setFiltersOpen(false)} />}
     </div>
   );
@@ -244,6 +253,7 @@ function FilterPanel({ filters, one, many, total, onFilter, onClear, onClose }: 
 export function AdminListPreview({ id, title, badge, onClose, actions, children }: { id: string; title: string; /** The state, beside the title. */ badge?: ReactNode; onClose: () => void; /** Stay in view at the bottom. */ actions?: ReactNode; children: ReactNode }) {
   const phone = usePhone();
   const panel = useRef<HTMLElement>(null);
+  const openPlace = useContext(OpenPlace);
   const latestId = useRef(id);
   useEffect(() => { latestId.current = id; }, [id]);
   // Only a phone moves the focus, because there the list is out of sight.
@@ -251,8 +261,11 @@ export function AdminListPreview({ id, title, badge, onClose, actions, children 
   useEffect(() => () => {
     // Closed by its button, Escape or Back: the focus must not fall back to the top of the page.
     const row = latestId.current;
-    setTimeout(() => { if (document.activeElement === document.body) focusRow(row); }, 0);
-  }, []);
+    setTimeout(() => { if (document.activeElement === document.body) focusRow(row, openPlace.current); }, 0);
+  }, [openPlace]);
+  // A step can take its own button away while the preview stays.
+  const holdsFocus = useRef(false);
+  useEffect(() => { if (holdsFocus.current && document.activeElement === document.body) panel.current?.querySelector<HTMLElement>("h2")?.focus(); });
   const closeRef = useRef(onClose);
   useEffect(() => { closeRef.current = onClose; }, [onClose]);
   useEffect(() => {
@@ -265,10 +278,10 @@ export function AdminListPreview({ id, title, badge, onClose, actions, children 
     return () => document.removeEventListener("keydown", closeOnEscape);
   }, []);
   return (
-    <aside ref={panel} className="ui-list-preview" aria-label={`Preview: ${title}`}>
+    <aside ref={panel} className="ui-list-preview" aria-label={`Preview: ${title}`} onFocus={() => { holdsFocus.current = true; }} onBlur={() => { holdsFocus.current = false; }}>
       <header>
         {phone && <AdminIconButton kind="quiet" label="Back to the list" icon={<ArrowLeft aria-hidden="true" />} onClick={onClose} />}
-        <h2>{title}</h2>
+        <h2 tabIndex={-1}>{title}</h2>
         {badge && <span className="ui-list-preview-badge">{badge}</span>}
         {!phone && <AdminIconButton kind="quiet" size="small" label="Close preview" icon={<X aria-hidden="true" />} onClick={onClose} />}
       </header>

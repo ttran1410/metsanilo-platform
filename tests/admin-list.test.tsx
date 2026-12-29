@@ -223,6 +223,29 @@ describe("admin list, shown with Reviews (#943)", () => {
     expect(title.getAttribute("tabindex")).toBe("-1");
   });
 
+  it("keeps the preview and its focus when a change takes the review out of the view (#1015)", async () => {
+    window.history.replaceState(null, "", "/admin/reviews?view=featured&open=r2");
+    let featured = true;
+    const mikko = () => review("r2", "Mikko", { status: "APPROVED", featured });
+    server = async (url, init) => {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      if (init?.method === "PATCH") { featured = false; return answer(mikko()); }
+      if (url.searchParams.has("id")) return answer({ review: mikko(), season: null });
+      const items = [review("r1", "Aino", { status: "APPROVED", featured: true }), ...(featured ? [mikko()] : [])];
+      return answer({ items, total: items.length, summary });
+    };
+    await show();
+    await settle(50);
+    const before = preview();
+    button("Stop featuring").focus();
+    await click(button("Stop featuring"));
+    // The change, the list, then the review by itself.
+    for (let answers = 0; answers < 3; answers += 1) await settle(50);
+    expect(container.querySelector("[data-row=r2]")).toBeNull();
+    expect(preview()).toBe(before);
+    expect(document.activeElement).toBe(button("Feature"));
+  });
+
   it("keeps the review open and says why when a change is refused", async () => {
     window.history.replaceState(null, "", "/admin/reviews?open=r1");
     await show();

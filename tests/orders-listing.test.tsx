@@ -437,6 +437,120 @@ describe("several orders", () => {
   });
 });
 
+describe("keyboard focus after a change (#1015)", () => {
+  const five = () => ["a", "b", "c", "d", "e"].map((id) => order(id));
+  const row = (id: string) => container.querySelector<HTMLElement>(`[data-row="${id}"]`)!;
+  const focused = () => document.activeElement as HTMLElement;
+  /** Like a person at a keyboard: the button has the focus when it is pressed. The answers take a moment, as on a real server. */
+  async function pressByKey(target: HTMLElement | undefined) {
+    expect(target).toBeDefined();
+    await act(async () => { target!.focus(); target!.click(); });
+    await settle(50);
+  }
+  beforeEach(() => {
+    vi.mocked(fetch).mockImplementation(async (input, init) => {
+      await new Promise((done) => setTimeout(done, 10));
+      const id = /^\/api\/admin\/orders\/([a-e])$/.exec(String(input))?.[1];
+      return id ? Response.json({ data: { order: orders.find((item) => item.id === id), notes: [], audit: [] } }) : server(input as RequestInfo, init);
+    });
+  });
+  async function change(label: string, ...ids: string[]) {
+    for (const id of ids) await pick(id);
+    await pressByKey(button(label));
+    await pressByKey(button(label, dialog()!));
+    await settle(50);
+  }
+
+  it("goes to the row now in the place of the changed orders, and to the title when none is left", async () => {
+    orders = five();
+    await open("view=NEEDS_CONFIRMATION");
+    await settle(50);
+    await change("Confirm 2 orders", "b", "c");
+    expect(focused().dataset.row).toBe("d");
+    await change("Confirm 3 orders", "a", "d", "e");
+    expect(focused().textContent).toBe(container.querySelector(".ui-list-rows h2")!.textContent);
+  });
+
+  it("goes to the first changed order when they stay in the list", async () => {
+    orders = five();
+    await open();
+    await settle(50);
+    await change("Confirm 2 orders", "b", "c");
+    expect(focused().dataset.row).toBe("b");
+  });
+
+  it("stays on the button while the change runs, and when an order was refused", async () => {
+    const inBar = () => button("Confirm", container.querySelector(".ui-list-selection")!);
+    orders = five();
+    refusals = { b: Response.json({ code: "STALE_VERSION", message: "Order changed" }, { status: 409 }) };
+    await open();
+    await settle(50);
+    await pick("b");
+    await pressByKey(inBar());
+    await act(async () => { button("Confirm", dialog()!)!.click(); });
+    await settle(5);
+    expect(text()).toContain("Confirming 1 of 1");
+    // A browser takes the focus from a disabled button; happy-dom does not.
+    expect(inBar()!.disabled).toBe(false);
+    expect(inBar()!.getAttribute("aria-disabled")).toBe("true");
+    expect(focused()).toBe(inBar());
+    await pressByKey(inBar());
+    expect(dialog()).toBeNull();
+    await settle(50);
+    expect(focused()).toBe(inBar());
+  });
+
+  it("goes back to the list when the selection is cleared", async () => {
+    orders = five();
+    await open();
+    await settle(50);
+    await pick("c");
+    await pressByKey(button("Clear"));
+    expect(focused().dataset.row).toBe("c");
+  });
+
+  it("stays near the row when its own checkbox leaves with it", async () => {
+    orders = five();
+    await open("view=NEEDS_CONFIRMATION");
+    await settle(50);
+    await act(async () => container.querySelector<HTMLElement>('input[aria-label="Select R-c"]')!.focus());
+    orders = orders.filter(({ id }) => id !== "c");
+    await act(async () => { window.dispatchEvent(new Event("metsanilo:orders-refreshed")); });
+    await settle(50);
+    expect(focused().dataset.row).toBe("d");
+  });
+
+  it("keeps the preview and its focus when the step takes the order out of the view", async () => {
+    orders = five();
+    await open("view=NEEDS_CONFIRMATION");
+    await settle(50);
+    await pressByKey(row("d"));
+    const before = preview();
+    await pressByKey(button("Confirm", preview()!));
+    await settle(50);
+    expect(row("d")).toBeNull();
+    expect(preview()).toBe(before);
+    expect(focused()).toBe(button("Start picking", preview()!));
+    // The order is not in the list any more, so closing goes to its place.
+    await pressByKey(button("Close preview"));
+    expect(focused().dataset.row).toBe("e");
+  });
+
+  it("goes to the title of the preview when no step is left", async () => {
+    orders = [order("a", "READY"), order("b", "READY")];
+    await open();
+    await settle(50);
+    await pressByKey(row("b"));
+    await pressByKey(button("Hand over", preview()!));
+    await pressByKey(button("Hand over", dialog()!));
+    await settle(50);
+    expect(button("Hand over", preview()!)).toBeUndefined();
+    expect(focused().textContent).toBe("R-b");
+    expect(focused().getAttribute("tabindex")).toBe("-1");
+    expect(preview()!.contains(focused())).toBe(true);
+  });
+});
+
 describe("confirmation of a new manual order (#824)", () => {
   const createdOrder = { id: "later", publicReference: "R-LATER", fulfillmentDate: "2027-07-20" };
   const toast = () => container.querySelector(".ui-toast");

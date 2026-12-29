@@ -157,15 +157,16 @@ In `ui/admin-controls.tsx`, with a story for every state under Admin / Controls.
 | Part | Use |
 |---|---|
 | `AdminList` | Tabs with counts, search, filters, rows, selection bar and page buttons, with the loading, empty, no match and failed states. It fills the window, so only the rows and the preview scroll. Under 640 px it shows `phoneRow` instead of the columns, one filter button, and no selection. The row of views scrolls the selected one into sight. Filters with `more` open from a More button. `phoneHref` opens the full page from a phone row, and `elsewhere` offers matches outside the view |
-| `AdminListPreview` | One row's facts, with its actions fixed at the bottom. It covers the page on a phone. Escape closes it and returns the focus to the row |
+| `AdminListPreview` | One row's facts, with its actions fixed at the bottom. It covers the page on a phone. Escape closes it and returns the focus to the row, or to the row now in its place |
 | `AdminListState` | A whole area with nothing to show: icon, reason and next step. Also the page without access |
 | `useAdminListAddress` | View, search, filters, sort, page, rows per page and open row, kept only in the address. Defaults stay out of it. Opening the preview adds a step, so Back closes it |
 | `useAdminListData` | Loads the rows, drops answers for an older address, and keeps the last counts for the tabs. `reload` keeps the rows in view |
+| `useOpenRecord` | The record of the preview. It stays the way it was while its own answer loads after it left the view |
 | `AdminHeaderActions` | `ui/admin-header-actions.tsx`: a page's own button in the header row. On a phone it takes the place of New order |
 | `AdminHeaderBack` | The same file: the arrow of a page with steps, which goes to the step before |
 | `AdminHeading`, `AdminHeadingSlot` | The same file: the heading of a page that knows its title only after it has loaded. The page passes the slot as `heading` and, for one record, `back` to `AdminRouteFrame`; New order then makes room for the record's own buttons |
 
-When the focused row leaves the list, as after a decision, the focus moves to the row now in its place, or to the title of the empty list.
+When the focused row leaves the list, as after a decision, or the selection bar goes, as after a bulk change, the focus moves to the row now in its place, or to the title of the empty list. A preview stays open when a step takes its row out of the view; when that step also takes its button away, the focus moves to the title of the preview (#984, #1015). A button that waits for its own change is `aria-disabled`, never `disabled`, which drops the focus.
 
 ### Order boards (#948)
 
