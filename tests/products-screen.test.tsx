@@ -501,9 +501,24 @@ describe("deleting", () => {
     await openProduct();
     await press("More actions");
     await press("Delete product");
-    expect(text('[role="dialog"], [role="alertdialog"]')).toContain("12 orders and 1 harvest use it.");
+    expect(text('[role="dialog"], [role="alertdialog"]')).toContain("12 orders and 1 harvest use it. Deleting it would break their history.Archive it instead. Customers no longer see it, the orders stay, and you can bring it back.");
     await press("Archive product");
     expect(writes).toEqual([{ request: "PATCH products/blue", body: { action: "active", active: false } }]);
+  });
+
+  it("does not speak of orders when there are none, nor of archiving what is archived", async () => {
+    impact = { ...noUse, harvests: 1 };
+    await openProduct();
+    await press("More actions");
+    await press("Delete product");
+    expect(text('[role="dialog"], [role="alertdialog"]')).toContain("Archive it instead. Customers no longer see it, and you can bring it back.");
+    await press("Keep selling");
+    await press("More actions");
+    await press("Archive product");
+    await press("More actions");
+    await press("Delete product");
+    expect(text('[role="dialog"], [role="alertdialog"]')).toContain("1 harvest uses it.");
+    expect(text('[role="dialog"], [role="alertdialog"]')).not.toContain("Archive it instead");
   });
 
   it("deletes an unused product after a question and goes back to the list", async () => {
@@ -522,6 +537,7 @@ describe("deleting", () => {
     await press("More actions");
     await press("Delete product");
     expect(text('[role="dialog"], [role="alertdialog"]')).toContain("You can archive it with the permission");
+    expect(text('[role="dialog"], [role="alertdialog"]')).not.toContain("Archive it instead");
     expect(control("Archive product")).toBeUndefined();
   });
 });

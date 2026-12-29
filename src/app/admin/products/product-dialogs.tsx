@@ -187,6 +187,7 @@ export function DeleteProductDialog({ item, canArchive, onClose, onArchive, onDe
   }
   const used = impact && usedBy(impact);
   if (used) return <AdminConfirmDialog key="used" open title={`${nameEn} cannot be deleted`} description={used} blocked={!canArchive || !active} cancelLabel={!active || !canArchive ? "Close" : selling ? "Keep selling" : "Keep it"} confirmLabel="Archive product" onCancel={onClose} onConfirm={async () => { await onArchive(); onClose(); }}>
+    {active && canArchive && <p>Archive it instead. Customers no longer see it, {impact.orders > 0 && "the orders stay, "}and you can bring it back.</p>}
     {active && !canArchive && <p>You can archive it with the permission “{permissionLabel("catalog.product.write")}”.</p>}
   </AdminConfirmDialog>;
   return <AdminConfirmDialog key="delete" open title={`Delete ${nameEn}?`} description={impact ? "This cannot be undone." : failure ? undefined : "Checking what uses it."} blocked={!impact} cancelLabel="Keep it" confirmLabel="Delete product" destructive onCancel={onClose} onConfirm={remove}>
