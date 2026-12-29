@@ -9,7 +9,7 @@ code:
   - src/app/api/admin/reviews
   - src/app/admin/reviews
   - src/app/[locale]/reviews
-last_verified: 2026-12-28
+last_verified: 2026-12-29
 ---
 
 # Reviews
@@ -51,6 +51,8 @@ Customers submit reviews on the storefront; staff can also import reviews manual
 | **Link to a buyer** in the UI | also `orders.read` and `customers.read` (it searches both) |
 
 Permissions are checked per operation before any write.
+
+The detail (`GET /api/admin/reviews?id=`) also returns the linked customer and order, each only to people who may read them (#966): the customer's `id` and `name` with `customers.read`; the order's `id`, `publicReference`, `status` and `fulfillmentDate` with `orders.read`. Without the permission, or without a link, the value is `null`.
 
 ## Admin list
 

@@ -260,7 +260,8 @@ export async function listManagerReviews(database: Database) {
     .orderBy(sql`COALESCE(${reviews.fulfillmentDate}, ${reviews.createdAt}) DESC`);
 }
 
-export async function getManagerReviewDetail(database: Database, reviewId: string) {
+/** The linked customer and order are `null` unless the caller may read them, and carry named fields only (#966). */
+export async function getManagerReviewDetail(database: Database, reviewId: string, canRead: { customers: boolean; orders: boolean }) {
   const { SHOP_ID } = env();
   const review = await database.query.reviews.findFirst({
     where: and(eq(reviews.id, reviewId), eq(reviews.shopId, SHOP_ID)),
@@ -268,11 +269,11 @@ export async function getManagerReviewDetail(database: Database, reviewId: strin
   if (!review) throw new DomainError("NOT_FOUND", "Review not found", 404);
 
   const [customer, order, product, season] = await Promise.all([
-    review.customerId
-      ? database.query.customers.findFirst({ where: and(eq(customers.id, review.customerId), eq(customers.shopId, SHOP_ID)) })
+    review.customerId && canRead.customers
+      ? database.query.customers.findFirst({ where: and(eq(customers.id, review.customerId), eq(customers.shopId, SHOP_ID)), columns: { id: true, name: true } })
       : Promise.resolve(null),
-    review.orderId
-      ? database.query.orders.findFirst({ where: and(eq(orders.id, review.orderId), eq(orders.shopId, SHOP_ID)) })
+    review.orderId && canRead.orders
+      ? database.query.orders.findFirst({ where: and(eq(orders.id, review.orderId), eq(orders.shopId, SHOP_ID)), columns: { id: true, publicReference: true, status: true, fulfillmentDate: true } })
       : Promise.resolve(null),
     review.productId
       ? database.query.products.findFirst({ where: and(eq(products.id, review.productId), eq(products.shopId, SHOP_ID)) })

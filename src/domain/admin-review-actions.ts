@@ -1,4 +1,5 @@
 import type { Database } from "@/db/client";
+import { hasUserPermission } from "./access";
 import { assertAdminActionContext, type AdminActionContext } from "./admin-action-context";
 import { bulkModerateReviews, confirmManualReview, createManualReview, deleteReview, getReviewsVisibility, getManagerReviewDetail, linkReviewToCustomerOrOrder, listManagerReviews, moderateReview, replyToReview, setReviewsVisibility, updateFullReview, updateReviewPublicationIdentity } from "./reviews";
 import { searchManagerReviews } from "./admin-search";
@@ -17,7 +18,8 @@ export async function getAdminReviews(database: Database, context: AdminActionCo
 
 export async function getAdminReviewDetail(database: Database, context: AdminActionContext, reviewId: string) {
   assertAdminActionContext(context);
-  return getManagerReviewDetail(database, reviewId);
+  const [canReadCustomers, canReadOrders] = await Promise.all([hasUserPermission(database, context.actor, "customers.read"), hasUserPermission(database, context.actor, "orders.read")]);
+  return getManagerReviewDetail(database, reviewId, { customers: canReadCustomers, orders: canReadOrders });
 }
 
 export type AdminReviewModerationInput = Omit<Parameters<typeof moderateReview>[1], "actor">;
