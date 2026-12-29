@@ -7,7 +7,7 @@ import { asc, eq } from "drizzle-orm";
 import { createDatabaseConnection, type Database } from "@/db/client";
 import { availability, harvestSeasons, packages, products, seasons, shops } from "@/db/schema";
 import { searchManagerProducts } from "@/domain/admin-search";
-import { createProduct, getProductReadiness, listManagerProducts, updateProduct } from "@/domain/products";
+import { createProduct, listManagerProducts, updateProduct } from "@/domain/products";
 import { resetEnvForTests } from "@/lib/env";
 
 // #485: product groups, sale dates and edits when a product has several harvests.
@@ -142,27 +142,39 @@ describe("product edits and harvests", () => {
     await expect(updateProduct(database, "unassigned", product("unassigned", 5), "admin")).rejects.toMatchObject({ code: "PRODUCT_DATES_MANAGED" });
   });
 
-  it("creates a product without sale dates only after the cutover, ready to prepare but not to sell", async () => {
+  it.each([true, false])("creates a product without sale dates that cannot sell before it has a harvest (enforced: %s)", async (enforced) => {
     setToday("2027-07-15");
+    enforce(enforced);
     const input = { ...product("new-berry", 9), availableFrom: undefined, availableThrough: undefined };
-    const create = () => createProduct(database, { ...input, packages: [{ labelFi: "5 l", labelEn: "5 l", volumeMl: 5000, priceCents: 4000, active: true }] }, "admin");
-    enforce(false);
-    await expect(create()).rejects.toMatchObject({ code: "VALIDATION_ERROR" });
-    enforce(true);
-    const created = await create();
-    expect(created.sales).toEqual({ state: "NO_HARVEST", windows: [], datesEditable: false });
-    expect((await getProductReadiness(database, created.product.id)).blockers).toEqual(["harvestSeason", "availability"]);
+    const created = await createProduct(database, { ...input, packages: [{ labelFi: "5 l", labelEn: "5 l", volumeMl: 5000, priceCents: 4000, active: true }] }, "admin");
+    expect(created).toMatchObject({ sales: { state: "NO_HARVEST", windows: [], datesEditable: !enforced }, selling: false });
+    expect(created.gaps).toEqual(expect.arrayContaining(["HARVEST", "CAPACITY"]));
   });
 
-  it("is ready only with capacity from today on in a harvest that is active with its season", async () => {
-    setToday("2027-08-15");
-    await database.insert(packages).values(["two-harvests", "parent-pause"].map((productId) => ({ id: `package-${productId}`, shopId: "shop-main", productId, labelFi: "1 l", labelEn: "1 l", volumeMl: 1000, priceCents: 1000, isDefault: true })));
-    await database.insert(availability).values([day("jul", "two-harvests", "july", "2027-07-10"), day("paused", "parent-pause", "parent-pause-h", "2027-07-10")]);
-    const blockers = async (id: string) => (await getProductReadiness(database, id)).blockers;
-    expect(await blockers("two-harvests")).toEqual(["availability"]);
-    await database.insert(availability).values(day("sep", "two-harvests", "september", "2027-09-10"));
-    expect(await blockers("two-harvests")).toEqual([]);
+  it("sells only with litres from today on in its own harvest, and never while paused", async () => {
+    await database.insert(packages).values(["two-harvests", "parent-pause", "pending"].map((productId) => ({ id: `package-${productId}`, shopId: "shop-main", productId, labelFi: "1 l", labelEn: "1 l", volumeMl: 1000, priceCents: 1000, isDefault: true })));
+    await database.insert(availability).values([
+      day("jul", "two-harvests", "july", "2027-07-10"), day("wrong", "two-harvests", "july", "2027-09-11"), { ...day("empty", "two-harvests", "september", "2027-09-12"), capacityMl: 0 },
+      day("paused", "parent-pause", "parent-pause-h", "2027-07-10"), day("waiting", "pending", "pending-h", "2027-07-10"),
+    ]);
+    const harvestPart = async (id: string) => {
+      const [row] = await listManagerProducts(database, [id]);
+      return { gaps: row.gaps.filter((gap) => gap === "HARVEST" || gap === "CAPACITY"), selling: row.selling };
+    };
     setToday("2027-07-05");
-    expect(await blockers("parent-pause")).toEqual(["harvestSeason", "availability"]);
+    expect(await harvestPart("two-harvests")).toEqual({ gaps: [], selling: true });
+    // A pause is staff's own choice, so nothing is missing.
+    expect(await harvestPart("parent-pause")).toEqual({ gaps: [], selling: false });
+    // The harvest has begun, but its season was never activated.
+    expect(await harvestPart("pending")).toEqual({ gaps: ["HARVEST"], selling: false });
+    setToday("2027-06-20");
+    expect(await harvestPart("pending")).toEqual({ gaps: [], selling: false });
+    setToday("2027-07-11");
+    expect(await harvestPart("two-harvests")).toEqual({ gaps: ["CAPACITY"], selling: false });
+    await database.insert(availability).values(day("sep", "two-harvests", "september", "2027-09-10"));
+    // Customers can already order for September, unless that harvest is not active yet.
+    expect(await harvestPart("two-harvests")).toEqual({ gaps: [], selling: true });
+    await database.update(harvestSeasons).set({ status: "UPCOMING" }).where(eq(harvestSeasons.id, "september"));
+    expect(await harvestPart("two-harvests")).toEqual({ gaps: [], selling: false });
   });
 });

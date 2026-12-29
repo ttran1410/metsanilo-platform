@@ -182,7 +182,7 @@ describe("notification inbox domain", () => {
     expect(read.total).toBe(0);
 
     const navigationContext = { actor: { id: "admin", role: "ADMIN" as const, shopId: "shop-main" }, shop: { id: "shop-main" } };
-    await expect(getAdminNavigationSummary(database, navigationContext, { orders: true, notifications: true, reviews: true, duplicates: false })).resolves.toMatchObject({
+    await expect(getAdminNavigationSummary(database, navigationContext, { orders: true, notifications: true, reviews: true, duplicates: false, products: false })).resolves.toMatchObject({
       unreadCount: 4,
     });
 

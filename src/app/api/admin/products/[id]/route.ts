@@ -1,12 +1,18 @@
 import { z } from "zod";
 import { getAdminProductDetailWithAvailability, archiveProduct, deleteProduct, restoreProduct, updateProduct } from "@/domain/admin-products-actions";
+import { products } from "@/db/schema";
 import { hasUserPermission } from "@/domain/access";
-import { DomainError } from "@/domain/errors";
+import { DomainError, fromZodError } from "@/domain/errors";
 import { assertAdminPermission, executeAdminRoute, parseJson } from "../../module";
 
 export const runtime = "nodejs";
-const update = z.object({ code: z.string(), slug: z.string(), nameFi: z.string(), nameEn: z.string(), descriptionFi: z.string().default(""), descriptionEn: z.string().default(""), availableFrom: z.string().optional(), availableThrough: z.string().optional(), active: z.boolean(), showOnHomepage: z.boolean().default(true), showOnReserve: z.boolean().default(true) });
-const command = z.discriminatedUnion("action", [z.object({ action: z.literal("update"), product: update }), z.object({ action: z.literal("active"), active: z.boolean() }), z.object({ action: z.literal("delete") })]);
+// A field left out keeps its value. `expected` holds the values the form loaded for the fields it changes.
+const update = z.object({
+  code: z.string(), slug: z.string(), nameFi: z.string(), nameEn: z.string(), descriptionFi: z.string(), descriptionEn: z.string(),
+  availableFrom: z.string(), availableThrough: z.string(), active: z.boolean(), showOnHomepage: z.boolean(), showOnReserve: z.boolean(),
+  color: z.enum(products.color.enumValues),
+}).partial();
+const command = z.discriminatedUnion("action", [z.object({ action: z.literal("update"), product: update, expected: update.extend({ color: z.enum(products.color.enumValues).nullable().optional() }).optional() }), z.object({ action: z.literal("active"), active: z.boolean() }), z.object({ action: z.literal("delete") })]);
 
 export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
   return executeAdminRoute(request, {
@@ -25,7 +31,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
     permissions: ["catalog.product.copy", "catalog.product.write", "catalog.product.delete"],
     parse: async (incoming) => {
       const parsed = command.safeParse(await parseJson<unknown>(incoming));
-      if (!parsed.success) throw new DomainError("VALIDATION_ERROR", "Invalid product command", 422);
+      if (!parsed.success) throw fromZodError(parsed.error, "Invalid product command");
       return parsed.data;
     },
     // An update needs copy or write before the product is looked up (#764); the domain then checks each field (#603).
@@ -39,7 +45,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
       if (input.action === "delete") return deleteProduct(database, actionContext, id);
       if (input.action === "active") return input.active ? restoreProduct(database, actionContext, id) : archiveProduct(database, actionContext, id);
       const [canEditCopy, canEditProduct] = await Promise.all([hasUserPermission(database, context.actor, "catalog.product.copy"), hasUserPermission(database, context.actor, "catalog.product.write")]);
-      return updateProduct(database, actionContext, id, input.product, { canEditCopy, canEditProduct });
+      return updateProduct(database, actionContext, id, input.product, { canEditCopy, canEditProduct }, input.expected);
     },
   });
 }

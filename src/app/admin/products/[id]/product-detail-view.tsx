@@ -12,7 +12,7 @@ import type { AdminProductMedia } from "../types/media";
 import { adminLoadErrorMessage, adminRequest, readAdminResponse } from "@/app/admin/shared/admin-response";
 
 import type { packages, products } from "@/db/schema";
-import type { ProductSales } from "@/domain/product-sales";
+import type { ProductGap, ProductSales } from "@/domain/product-sales";
 import { SaleStateBadge, saleDatesText } from "../product-sales-display";
 
 type Product = {
@@ -20,16 +20,17 @@ type Product = {
   packages: Array<typeof packages.$inferSelect>;
   media: Array<AdminProductMedia & { attachmentId: string }>;
   sales: ProductSales;
-  readiness?: { ready: boolean; blockers: string[] };
+  gaps?: ProductGap[];
 };
 
-const READINESS_LABELS: Record<string, string> = {
-  active: "Product is archived",
-  bilingualName: "Finnish or English name is missing",
-  activePackage: "No active package",
-  defaultPackage: "No default package",
-  harvestSeason: "No harvest or sale dates it can sell on",
-  availability: "No planned capacity",
+const GAP_LABELS: Record<ProductGap, string> = {
+  NAME_EN: "English name is missing",
+  DESCRIPTION_FI: "Finnish description is missing",
+  DESCRIPTION_EN: "English description is missing",
+  PACKAGE: "No active package",
+  PHOTO: "No photo",
+  HARVEST: "No harvest or sale dates it can sell on",
+  CAPACITY: "No planned capacity",
 };
 
 
@@ -52,7 +53,7 @@ export function ProductDetailView({
   canMedia,
   canReadAvailability = false,
 }: {
-  initial?: Product & { impact?: { activeOrders: number; availabilityRows: number } };
+  initial?: Product;
   availabilityRows?: AvailabilityRow[];
   productId?: string;
   loadInitialFromApi?: boolean;
@@ -284,7 +285,7 @@ export function ProductDetailView({
         </div>
       </header>
 
-      {product.readiness && !product.readiness.ready && <AdminNotice tone="warning"><strong>Not ready to sell</strong><ul className="mt-1 list-disc pl-5">{product.readiness.blockers.map((blocker) => <li key={blocker}>{READINESS_LABELS[blocker] ?? blocker}</li>)}</ul></AdminNotice>}
+      {Boolean(product.gaps?.length) && <AdminNotice tone="warning"><strong>Needs work</strong><ul className="mt-1 list-disc pl-5">{product.gaps?.map((gap) => <li key={gap}>{GAP_LABELS[gap]}</li>)}</ul></AdminNotice>}
 
       {/* 2-COLUMN DASHBOARD GRID */}
       <div className="grid gap-4 md:grid-cols-3">

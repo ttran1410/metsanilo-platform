@@ -8,7 +8,7 @@ import { createClient } from "@libsql/client";
 import { createDatabaseConnection, type Database } from "@/db/client";
 import { auditEntries, availability, harvestSeasons, orders, packages, products, shops } from "@/db/schema";
 import { createHarvestSeason, deleteHarvestSeason, updateHarvestSeason } from "@/domain/seasons";
-import { pickProductColor, createPackage as createPackageDomain, createProduct as createProductDomain, deletePackage, getProductReadiness, listManagerProducts, moveProduct as moveProductDomain, reorderPackages, reorderProducts as reorderProductsDomain, setDefaultPackage, setProductActive as setProductActiveDomain, updatePackage, updateProduct as updateProductDomain } from "@/domain/products";
+import { pickProductColor, createPackage as createPackageDomain, createProduct as createProductDomain, deletePackage, listManagerProducts, moveProduct as moveProductDomain, reorderPackages, reorderProducts as reorderProductsDomain, setDefaultPackage, setProductActive as setProductActiveDomain, updatePackage, updateProduct as updateProductDomain } from "@/domain/products";
 import { archiveProduct, createAdminProduct } from "@/domain/admin-products-actions";
 import { searchManagerProducts } from "@/domain/admin-search";
 import { getPublicCatalog, planAvailability, updateAvailability } from "@/domain/availability";
@@ -1314,34 +1314,5 @@ describe("Product Catalog Reordering & Archiving", () => {
     const productRows = publicCatalog!.rows.filter((row) => row.product.id === product.product.id);
     expect(productRows).toHaveLength(1);
     expect(productRows[0].availability).toBeNull();
-  });
-
-  it("reports product readiness blockers and becomes ready with season capacity", async () => {
-    const product = await createProduct(database, {
-      code: "READINESS",
-      slug: "readiness",
-      nameFi: "Valmius",
-      nameEn: "Readiness",
-      descriptionFi: "",
-      descriptionEn: "",
-      availableFrom: "2099-06-01",
-      availableThrough: "2099-08-31",
-      active: true,
-      packages: [{ labelFi: "5L", labelEn: "5L", volumeMl: 5000, priceCents: 4000, active: true }],
-    });
-
-    const before = await getProductReadiness(database, product.product.id);
-    expect(before.ready).toBe(false);
-    // Before the cutover the product sells on its own sale dates, so a missing harvest does not block it (#485).
-    expect(before.blockers).toEqual(["availability"]);
-    expect(before.pricing.seasonAware).toBe(false);
-
-    const seasonId = "readiness-season";
-    await database.insert(harvestSeasons).values({ id: seasonId, shopId: "shop-default", productId: product.product.id, nameFi: "Kesä", nameEn: "Summer", startDate: "2099-06-01", endDate: "2099-08-31", status: "UPCOMING", targetVolumeMl: 10000, notes: null, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() });
-    await database.insert(availability).values({ id: "readiness-availability", shopId: "shop-default", productId: product.product.id, seasonId, businessDate: "2099-06-01", capacityMl: 10000, reservedMl: 0, acceptsOrders: true, manualSoldOut: false, version: 1, updatedAt: new Date().toISOString() });
-
-    const after = await getProductReadiness(database, product.product.id);
-    expect(after.ready).toBe(true);
-    expect(after.blockers).toEqual([]);
   });
 });

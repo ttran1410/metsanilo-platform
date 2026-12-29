@@ -1,6 +1,6 @@
-import { and, asc, count, desc, eq, gte, isNotNull, like, lte, or, inArray, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, gte, isNotNull, isNull, like, lte, or, inArray, sql } from "drizzle-orm";
 import type { Database } from "@/db/client";
-import { auditEntries, orderCustomerIdentityReviews, orderPayments, orders, products, reviews, users, userPermissions } from "@/db/schema";
+import { auditEntries, harvestSeasons, orderCustomerIdentityReviews, orderPayments, orders, products, reviews, users, userPermissions } from "@/db/schema";
 import { env } from "@/lib/env";
 import type { AdminListQuery } from "@/lib/admin-list-query";
 import { paged } from "@/lib/admin-list-query";
@@ -8,7 +8,7 @@ import { resolveUserPermissions } from "@/lib/permissions";
 import { getAdminOrderStatusFilterValues } from "./admin-order-status-filter";
 import { loadAdminOrderSourceSortOrder, sortAdminOrders } from "./admin-order-sort";
 import type { AdminOrdersSort } from "@/lib/admin-orders-query";
-import { loadProductSales, type ProductSaleState } from "./product-sales";
+import type { ProductSaleState } from "./product-sales";
 import { listManagerProducts } from "./products";
 import { loadOrderSeasons, orderScopeFilter } from "./season-reporting";
 import { orderPaymentStatusSql, withPaymentStatus } from "./order-payment-summary";
@@ -166,24 +166,40 @@ export async function searchOrderCommands(database: Database, shopId: string, qu
 export const PRODUCT_STATUS_FILTERS = { in_season: "IN_SEASON", paused: "PAUSED", upcoming: "UPCOMING", no_harvest: "NO_HARVEST", archived: "ARCHIVED" } as const satisfies Record<string, ProductSaleState>;
 export type ProductStatusFilter = keyof typeof PRODUCT_STATUS_FILTERS;
 
+export const PRODUCT_VIEWS = ["all", "selling", "needs_work", "archived"] as const;
+export type ProductView = typeof PRODUCT_VIEWS[number];
+export type ProductListFilters = { status?: ProductStatusFilter; view?: ProductView; seasonId?: string };
+type ManagerProduct = Awaited<ReturnType<typeof listManagerProducts>>[number];
+
+/** A product that sells without a photo is in both Selling and Needs work. Archived ones are only in Archived. */
+export const inProductView: Record<ProductView, (item: Pick<ManagerProduct, "product" | "gaps" | "selling">) => boolean> = {
+  all: ({ product }) => product.active,
+  selling: ({ selling }) => selling,
+  needs_work: ({ product, gaps }) => product.active && gaps.length > 0,
+  archived: ({ product }) => !product.active,
+};
+
 /** Every product's state is computed before filtering, so the total, the pages and the shop-wide counts agree. */
-export async function searchManagerProducts(database: Database, query: AdminListQuery, filters?: { status?: ProductStatusFilter }, shopId: string = env().SHOP_ID) {
-  const columns = { id: products.id, active: products.active, availableFrom: products.availableFrom, availableThrough: products.availableThrough };
+export async function searchManagerProducts(database: Database, query: AdminListQuery, filters: ProductListFilters = {}, shopId: string = env().SHOP_ID) {
+  const inSeason = filters.seasonId && database.select({ id: harvestSeasons.productId }).from(harvestSeasons)
+    .where(and(eq(harvestSeasons.shopId, shopId), eq(harvestSeasons.sharedSeasonId, filters.seasonId), isNull(harvestSeasons.archivedAt)));
   const [all, matching] = await Promise.all([
-    database.select(columns).from(products).where(eq(products.shopId, shopId)),
+    listManagerProducts(database, undefined, shopId),
     database.select({ id: products.id }).from(products).where(and(
       eq(products.shopId, shopId),
       query.q ? or(like(products.nameFi, contains(query.q)), like(products.nameEn, contains(query.q)), like(products.code, contains(query.q)), like(products.slug, contains(query.q))) : undefined,
+      inSeason ? inArray(products.id, inSeason) : undefined,
     )).orderBy(asc(products.sortOrder), asc(products.nameFi), asc(products.id)),
   ]);
-  const sales = await loadProductSales(database, shopId, all);
-  const countState = (state: ProductSaleState) => all.filter((row) => sales.get(row.id)?.state === state).length;
-  const wanted = filters?.status && PRODUCT_STATUS_FILTERS[filters.status];
-  const rows = wanted ? matching.filter((row) => sales.get(row.id)?.state === wanted) : matching;
-  const pageIds = rows.slice(query.offset, query.offset + query.pageSize).map((row) => row.id);
-  const byId = new Map((pageIds.length ? await listManagerProducts(database, pageIds, shopId) : []).map((item) => [item.product.id, item]));
+  const { status, view } = filters;
+  const byId = new Map(all.map((item) => [item.product.id, item]));
+  const rows = matching.flatMap(({ id }) => byId.get(id) ?? [])
+    .filter((item) => (!status || item.sales.state === PRODUCT_STATUS_FILTERS[status]) && (!view || inProductView[view](item)));
+  const countState = (state: ProductSaleState) => all.filter((item) => item.sales.state === state).length;
+  const countView = (name: ProductView) => all.filter(inProductView[name]).length;
   return {
-    ...paged(pageIds.flatMap((id) => byId.get(id) ?? []), rows.length, query),
+    ...paged(rows.slice(query.offset, query.offset + query.pageSize), rows.length, query),
+    viewCounts: { all: countView("all"), selling: countView("selling"), needsWork: countView("needs_work"), archived: countView("archived") },
     statusCounts: {
       total: all.length,
       inSeason: countState("IN_SEASON"),
