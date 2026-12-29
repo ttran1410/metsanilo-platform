@@ -12,7 +12,7 @@ code:
   - src/app/api/admin/notifications
   - src/app/api/admin/automation/run/route.ts
   - src/app/admin/notifications
-last_verified: 2026-12-19
+last_verified: 2026-12-30
 ---
 
 # Notifications and automation
@@ -41,7 +41,8 @@ Notifications are in-app alerts for staff (there is no email, SMS, or push). The
 
 ## Inbox filters (`/admin/notifications`, `notifications.read`)
 
-- Search matches literal substrings of title and body (`%`, `_`, `\` are ordinary characters), for both list and filtered bulk actions.
+- Search matches the title and body and, with `orders.read`, the order's number, customer and phone, for both list and filtered bulk actions. It follows the same rules as the [order list](orders.md#order-list).
+- With `orders.read` each item has `order` (number, customer, status, berry, litres); it is `null` without the permission or when the order is gone. `allCount` counts every notification of the shop, whatever is searched or filtered. `pageSize` is 25, 50 or 100 (20 when absent); another number → `422`.
 - Shared normalization: category and search trimmed; empty or `ALL` = no filter; state/severity case-normalized; category > 80 or search > 120 chars → `422` (no truncation). The search input enforces 120.
 - A page past the last match is clamped to the last valid page (page 1 if none) and returned; the workspace adopts it for URL, refresh, and selection.
 - The UI applies optimistic count deltas only for real transitions, reconciles from the response, reverts only the failed item, then refreshes the current filters/page after pending actions settle; a newer mutation invalidates an in-flight refresh.

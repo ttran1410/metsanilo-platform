@@ -12,6 +12,7 @@ import { getManagerOrder, getOrderMoveScope, getOrderQueue, listManagerOrdersWit
 import { listPaymentMethods } from "./payment-methods";
 import { listManagerProducts } from "./products";
 import { searchManagerOrders, searchOrderCommands } from "./admin-search";
+import { includesText } from "./text-search";
 import { ADMIN_ORDER_STATUS_GROUPS, matchesAdminOrderStatusFilter } from "./admin-order-status-filter";
 import { paged, type AdminListQuery } from "@/lib/admin-list-query";
 import { getOrderTriageReasons, helsinkiDate, TRIAGE_CLOSED_STATUSES, TRIAGE_EXCEPTION_STATUSES, TRIAGE_NEW_MINUTES, TRIAGE_PAYMENT_STATUSES } from "./order-triage";
@@ -211,7 +212,7 @@ export async function getAdminOrders(database: Database, context: AdminActionCon
         if (filters?.identityReview && (!order.pendingIdentityReview || TRIAGE_CLOSED_STATUSES.some((status) => status === order.status))) return false;
         if (filters?.triage && getOrderTriageReasons(order).length === 0) return false;
         if (filters?.unpaid && !isOrderOwed(order)) return false;
-        if (query.list?.q && !`${order.publicReference} ${order.customerName} ${order.mobile} ${order.email ?? ""}`.toLowerCase().includes(query.list.q.toLowerCase())) return false;
+        if (query.list?.q && !includesText(query.list.q, [order.publicReference, order.customerName, order.mobile, order.email], order.mobile)) return false;
         if (filters?.status && !matchesAdminOrderStatusFilter(order.status, filters.status)) return false;
         if (filters?.fulfillmentMethod && order.fulfillmentMethod !== filters.fulfillmentMethod) return false;
         if (filters?.source && !((filters.source === "FACEBOOK_MESSAGE" || filters.source === "FACEBOOK") ? (order.orderSource === "FACEBOOK_MESSAGE" || order.orderSource === "FACEBOOK") : (filters.source === "MANUAL" || filters.source === "PHONE") ? (order.orderSource === "MANUAL" || order.orderSource === "PHONE") : order.orderSource === filters.source)) return false;

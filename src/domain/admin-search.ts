@@ -1,6 +1,6 @@
-import { and, asc, count, desc, eq, gte, isNotNull, isNull, like, lte, or, inArray, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, gte, isNotNull, isNull, lte, or, inArray, sql } from "drizzle-orm";
 import type { Database } from "@/db/client";
-import { auditEntries, harvestSeasons, orderCustomerIdentityReviews, orderPayments, orders, products, reviews, users, userPermissions } from "@/db/schema";
+import { harvestSeasons, orderCustomerIdentityReviews, orderPayments, orders, products, reviews, users, userPermissions } from "@/db/schema";
 import { env } from "@/lib/env";
 import type { AdminListQuery } from "@/lib/admin-list-query";
 import { paged } from "@/lib/admin-list-query";
@@ -12,10 +12,10 @@ import { listManagerProducts } from "./products";
 import { REVIEW_ORDER_COLUMNS } from "./reviews";
 import { loadOrderSeasons, orderScopeFilter } from "./season-reporting";
 import { orderPaymentStatusSql, withPaymentStatus } from "./order-payment-summary";
+import { matchesText } from "./text-search";
 
-function contains(value: string) {
-  return `%${value.replaceAll("%", "\\%").replaceAll("_", "\\_")}%`;
-}
+/** `getAdminOrders` searches the same fields in the views it filters in memory. */
+const matchesOrder = (query: string) => matchesText(query, [orders.publicReference, orders.customerName, orders.mobile, orders.email], orders.mobile);
 
 /**
  * The one review search: `status` takes one status or a comma-separated group (the Pending tab
@@ -38,14 +38,8 @@ export async function searchManagerReviews(database: Database, query: AdminListQ
     filters?.hasReply === true ? isNotNull(reviews.sellerReplyText) : undefined,
     query.q
       ? or(
-          like(reviews.displayName, contains(query.q)),
-          like(reviews.reviewerName, contains(query.q)),
-          like(reviews.contact, contains(query.q)),
-          like(reviews.originalText, contains(query.q)),
-          like(reviews.displayText, contains(query.q)),
-          like(reviews.orderId, contains(query.q)),
-          inArray(reviews.orderId, database.select({ id: orders.id }).from(orders).where(and(eq(orders.shopId, shopId), like(orders.publicReference, contains(query.q))))),
-          like(reviews.productId, contains(query.q)),
+          matchesText(query.q, [reviews.displayName, reviews.reviewerName, reviews.contact, reviews.originalText, reviews.displayText, reviews.orderId, reviews.productId], reviews.contact),
+          inArray(reviews.orderId, database.select({ id: orders.id }).from(orders).where(and(eq(orders.shopId, shopId), matchesText(query.q, [orders.publicReference])))),
         )
       : undefined,
   );
@@ -81,7 +75,7 @@ export async function searchUsers(
     eq(users.shopId, targetShopId),
     filters?.role ? eq(users.role, filters.role as typeof users.role.enumValues[number]) : undefined,
     filters?.active === undefined ? undefined : eq(users.active, filters.active),
-    query.q ? or(like(users.displayName, contains(query.q)), like(users.email, contains(query.q)), like(users.username, contains(query.q))) : undefined,
+    query.q ? matchesText(query.q, [users.displayName, users.email, users.username]) : undefined,
   );
   const [{ total }] = await database.select({ total: count() }).from(users).where(filter);
   const page = Math.min(query.page, Math.max(1, Math.ceil(total / query.pageSize)));
@@ -114,14 +108,7 @@ export async function searchManagerOrders(database: Database, query: AdminListQu
     filters?.source ? eq(orders.orderSource, filters.source as typeof orders.orderSource.enumValues[number]) : undefined,
     filters?.from ? gte(orders.fulfillmentDate, filters.from) : undefined,
     filters?.to ? lte(orders.fulfillmentDate, filters.to) : undefined,
-    query.q
-      ? or(
-          like(orders.publicReference, contains(query.q)),
-          like(orders.customerName, contains(query.q)),
-          like(orders.mobile, contains(query.q)),
-          like(orders.email, contains(query.q)),
-        )
-      : undefined,
+    query.q ? matchesOrder(query.q) : undefined,
   );
   const [{ total }] = await database.select({ total: count() }).from(orders).where(filter);
   let rows: (typeof orders.$inferSelect)[];
@@ -167,12 +154,7 @@ export async function searchOrderCommands(database: Database, shopId: string, qu
     status: orders.status,
   }).from(orders).where(and(
     eq(orders.shopId, shopId),
-    query ? or(
-      like(orders.publicReference, contains(query)),
-      like(orders.customerName, contains(query)),
-      like(orders.mobile, contains(query)),
-      like(orders.email, contains(query)),
-    ) : undefined,
+    query ? matchesOrder(query) : undefined,
   )).orderBy(desc(orders.createdAt), desc(orders.id)).limit(10);
 }
 
@@ -197,7 +179,7 @@ export async function searchManagerProducts(database: Database, query: AdminList
     listManagerProducts(database, undefined, shopId),
     database.select({ id: products.id }).from(products).where(and(
       eq(products.shopId, shopId),
-      query.q ? or(like(products.nameFi, contains(query.q)), like(products.nameEn, contains(query.q)), like(products.code, contains(query.q)), like(products.slug, contains(query.q))) : undefined,
+      query.q ? matchesText(query.q, [products.nameFi, products.nameEn, products.code, products.slug]) : undefined,
       inSeason ? inArray(products.id, inSeason) : undefined,
     )).orderBy(asc(products.sortOrder), asc(products.nameFi), asc(products.id)),
   ]);
@@ -210,12 +192,4 @@ export async function searchManagerProducts(database: Database, query: AdminList
     ...paged(rows.slice(query.offset, query.offset + query.pageSize), rows.length, query),
     viewCounts: { all: countView("all"), selling: countView("selling"), needsWork: countView("needs_work"), archived: countView("archived") },
   };
-}
-
-export async function searchAuditEntries(database: Database, query: AdminListQuery) {
-  const shopId = env().SHOP_ID;
-  const filter = and(eq(auditEntries.shopId, shopId), query.q ? or(like(auditEntries.actor, contains(query.q)), like(auditEntries.action, contains(query.q)), like(auditEntries.entityType, contains(query.q)), like(auditEntries.entityId, contains(query.q)), like(auditEntries.detailsJson, contains(query.q))) : undefined);
-  const [{ total }] = await database.select({ total: count() }).from(auditEntries).where(filter);
-  const items = await database.select().from(auditEntries).where(filter).orderBy(desc(auditEntries.createdAt)).limit(query.pageSize).offset(query.offset);
-  return paged(items, total, query);
 }

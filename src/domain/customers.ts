@@ -3,7 +3,7 @@ import { findDuplicateCustomers, forgetDistinctPairs, type DuplicateReason } fro
 import { customerLevel, levelRuleOf, type CustomerLevelRule } from "./customer-levels";
 import { canonicalMobile, resolveCustomerIdentity, lookupCustomerIdentity, updateCustomerIdentityClaims, profileInputValues, type CustomerProfileFields } from "./customer-identity";
 import { randomUUID } from "node:crypto";
-import { and, count, desc, eq, inArray, isNotNull, isNull, like, notInArray, or, sql } from "drizzle-orm";
+import { and, count, desc, eq, inArray, isNotNull, isNull, notInArray, or, sql } from "drizzle-orm";
 import type { Database } from "@/db/client";
 import { auditEntries, customerIdentityKeys, customers, harvestSeasons, orderCustomerIdentityReviews, orders, reviews, seasons, shops, users } from "@/db/schema";
 import { env } from "@/lib/env";
@@ -13,32 +13,7 @@ import { normalizeEmail, normalizeMobile } from "./order-input";
 import { CLOSED_ORDER_STATUSES, FULFILLED_STATUSES, isCapacityReleasingStatus } from "./order-transitions";
 import { orderRevenueCentsSql } from "./order-payment-summary";
 import { reportingHarvestId } from "./season-reporting";
-
-export async function searchCustomers(database: Database, query: string) {
-  const value = query.trim();
-  if (value.length < 2) return [];
-  let normalizedMobile = value;
-  try {
-    normalizedMobile = normalizeMobile(value);
-  } catch {
-    /* Search may be a name or email. */
-  }
-  return database
-    .select()
-    .from(customers)
-    .where(
-      and(
-        eq(customers.shopId, env().SHOP_ID),
-        or(
-          like(customers.mobile, `%${normalizedMobile}%`),
-          like(customers.mobile, `%${value}%`),
-          like(customers.email, `%${value.toLowerCase()}%`),
-          like(customers.name, `%${value}%`)
-        )
-      )
-    )
-    .limit(25);
-}
+import { phoneSearch } from "./text-search";
 
 export type ContactConfirmationChannel = "WHATSAPP" | "SMS" | "PHONE" | "OTHER" | "MIGRATION";
 
@@ -212,12 +187,6 @@ export async function countCustomerLevels(database: Database, rule: CustomerLeve
   const vip = levels.filter((level) => level === "VIP").length;
   const regular = levels.filter((level) => level === "REGULAR").length;
   return { vip, regular, others: levels.length - vip - regular };
-}
-
-/** `0400 123 456` finds `+358400123456`: phone numbers are saved in the international form. */
-function phoneSearch(query: string) {
-  const digits = query.replace(/[\s()-]/g, "");
-  return /^\+?\d{3,}$/.test(digits) ? digits.replace(/^00/, "+").replace(/^0/, "+358") : null;
 }
 
 export type CustomerListView = "all" | "vip" | "regulars" | "duplicates" | "consent";

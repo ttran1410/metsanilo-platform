@@ -19,6 +19,7 @@ code:
   - src/domain/admin-order-sort.ts
   - src/domain/admin-order-status-filter.ts
   - src/domain/admin-search.ts
+  - src/domain/text-search.ts
   - src/domain/order-triage.ts
   - src/domain/order-customer-identity-review.ts
   - src/app/api/public/orders/route.ts
@@ -251,6 +252,7 @@ New order (`/admin/manual-orders`), Edit order (`/admin/orders/{id}/edit`) and R
 - The tab numbers come from `/orders/counts`. In progress, Ready and Delivery keep the chosen day when they are clicked and count it (`from`, `to`; every day without them), or today when no day was chosen (#1019). The list of all orders counts as any day. Today counts all of today's orders, finished ones too; To confirm and Unpaid open and count every day. A click on a tab clears the other filters, and the numbers do not follow them. Unpaid needs payment access.
 - A row opens a preview with the customer, berries, handover, money and next step; on a phone it opens the order. Confirm, Start picking and Mark ready run at once. Send out, hand over and delivered ask first, and warn about an unpaid order and about a day later than today, also when several orders move together. Without payment access the unpaid warning comes from `handoverUnpaid` and names no amount owed (#924).
 - When none of the selected orders can move, the selection bar says what they wait for, such as a missing delivery fee. A list with From after To says so (#993).
+- Every view, the CSV export and the command search match the number, name, phone and email the same way (#721, `src/domain/text-search.ts`): capital letters do not matter, also in Ä, Ö and Å; `%`, `_` and `\` are ordinary characters; `040…`, `+358…`, `358…` and `00358…` find the same number.
 - A search that finds nothing in the view counts the matches among all orders and offers to show them (#931).
 - Without `orders.transition` the list shows no step; without any right to change or export, no checkboxes either.
 - Status filter aliases: `IN_PROGRESS` = `CONFIRMED` + `PICKING`; `FULFILLED` = `PICKED_UP` + `DELIVERED` + `REFUNDED`, the orders reports count as fulfilled; `READY_STAGE` = `READY` + `OUT_FOR_DELIVERY` (`src/domain/admin-order-status-filter.ts`). Applied before pagination and totals; quick-view counts (`/orders/counts`) ignore the selected filter.
