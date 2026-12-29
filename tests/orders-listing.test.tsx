@@ -139,6 +139,14 @@ describe("views and days", () => {
     expect(lastList()).not.toHaveProperty("from");
   });
 
+  it("keeps the litres out of the part of a berry's label that can be shortened (#992)", async () => {
+    orders = [order("a", "NEW", { productNameEn: "Sea buckthorn", volumeMl: 10_000 })];
+    await open();
+    const label = container.querySelector(".ui-list-table .ui-product")!;
+    expect(label.textContent).toBe("Sea buckthorn 10 L");
+    expect(label.querySelector(".ui-product-name")?.textContent).toBe("Sea buckthorn");
+  });
+
   it("offers the orders of all days when the search finds nothing here (#931)", async () => {
     orders = [order("later", "NEW", { fulfillmentDate: "2099-01-01", customerName: "Aino" })];
     await open("q=Aino");

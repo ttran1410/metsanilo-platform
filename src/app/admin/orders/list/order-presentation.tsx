@@ -63,7 +63,7 @@ export function OrderPayment({ order }: { order: AdminOrder }) {
 
 export const orderLitres = (ml: number) => `${formatLitres(ml, "en")} L`;
 export function OrderBerries({ order, products }: { order: AdminOrder; products: ProductLabel[] }): ReactNode {
-  return <AdminProductName color={berryColor(order, products)}>{order.productNameEn} {orderLitres(order.volumeMl)}</AdminProductName>;
+  return <AdminProductName color={berryColor(order, products)} amount={orderLitres(order.volumeMl)}>{order.productNameEn}</AdminProductName>;
 }
 
 export const ordersLitres = (orders: AdminOrder[]) => orderLitres(orders.reduce((sum, { volumeMl }) => sum + volumeMl, 0));

@@ -137,7 +137,7 @@ In `ui/admin-controls.tsx`, with a story for every state under Admin / Controls.
 | `AdminSelect` | Native select |
 | `AdminSegmented` | One choice of two to four; radio buttons underneath, so arrow keys work |
 | `AdminBadge` | A state with an icon and a word; `vip` is for customer levels |
-| `AdminProductName` | A product's name behind its colour; hollow dot without one |
+| `AdminProductName` | A product's name behind its colour; hollow dot without one. Pass litres as `amount`: in a narrow column only the name is shortened |
 | `AdminHelp` | Info icon whose tooltip explains a word or a number, on hover, focus and tap |
 
 ### Menu, header and phone tabs (#944)
