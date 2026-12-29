@@ -94,6 +94,16 @@ describe("products list", () => {
     });
   });
 
+  it("counts as selling only what customers can order, and staff-only as no gap (#1067)", async () => {
+    const shown = (showOnHomepage: boolean, showOnReserve: boolean) => database.update(products).set({ showOnHomepage, showOnReserve }).where(eq(products.id, "blue"));
+    await shown(false, true);
+    expect(ids(await list("page=1&view=selling"))).toContain("blue");
+    await shown(true, false);
+    expect(ids(await list("page=1&view=selling"))).not.toContain("blue");
+    expect(ids(await list("page=1&view=needs_work"))).not.toContain("blue");
+    expect((await detail("blue")).data).toMatchObject({ selling: false, gaps: [] });
+  });
+
   it("does not take another shop's picture for a photo", async () => {
     await addPhoto("nophoto", "shop-other");
     expect((await detail("nophoto")).data.gaps).toContain("PHOTO");

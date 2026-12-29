@@ -85,4 +85,4 @@ export const DidNotLoad: Story = { render: () => page(), beforeEach: answer({ fa
 /** Add raspberry, and the server refuses it. */
 export const AddRefused: Story = { render: () => page(), beforeEach: answer({ open: detailOf(summer, []), refuses: { code: "SEASON_WINDOW_CONFLICT", message: "Harvest dates overlap another harvest window of this product", detail: { productId: "raspberry" }, fieldErrors: { startDate: "Overlaps Early summer" } } }) };
 /** The Harvest section of a product's page. */
-export const OnProduct: Story = { render: () => <Frame><main style={{ padding: 20 }}><section className="ui-product-card"><header><h2>Harvest</h2></header><ProductHarvests productId="blueberry" canManage canPlanCapacity enforced today={TODAY} onChanged={() => {}} /></section></main></Frame> };
+export const OnProduct: Story = { render: () => <Frame><main style={{ padding: 20 }}><section className="ui-product-card"><header><h2>Harvest</h2></header><ProductHarvests productId="blueberry" canManage canPlanCapacity enforced today={TODAY} onChanged={() => {}} onVisibility={() => {}} /></section></main></Frame> };

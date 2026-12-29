@@ -79,13 +79,13 @@ export const SALE_GAP_REASONS: Record<SaleGap, string> = {
   NO_SEASON: "its harvest is not in a season", SEASON_NOT_STARTED: "the season has not started", SEASON_PAUSED: "the season is paused",
   HARVEST_NOT_STARTED: "its harvest has not started", HARVEST_PAUSED: "its harvest is paused",
   NO_CAPACITY: "no litres are planned", NO_OPEN_DAY: "every planned day is full or closed",
-  PRODUCT_INACTIVE: "the product is archived", NO_PACKAGE: "it has no package", SHOP_PAUSED: "the web shop takes no orders",
+  PRODUCT_INACTIVE: "the product is archived", NO_PACKAGE: "it has no package", STAFF_ONLY: "it is not on the reservation page, so only staff can take orders", SHOP_PAUSED: "the web shop takes no orders",
 };
 export const gapReasons = (gaps: SaleGap[]) => gaps.map((gap) => SALE_GAP_REASONS[gap]).join(", ");
 const HARVEST_STEPS: SaleGap[] = ["HARVEST_NOT_STARTED", "HARVEST_PAUSED"];
 const SEASON_STEPS: SaleGap[] = ["SEASON_NOT_STARTED", "SEASON_PAUSED"];
-/** What still stops orders once this harvest has started. */
-export const gapsAfterHarvestStart = ({ missing }: HarvestSale) => missing.filter((gap) => !HARVEST_STEPS.includes(gap));
+/** What still stops orders once this harvest has started. Staff orders only is a choice, so nothing warns about it. */
+export const gapsAfterHarvestStart = ({ missing }: HarvestSale) => missing.filter((gap) => !HARVEST_STEPS.includes(gap) && gap !== "STAFF_ONLY");
 /** What still stops orders once the season and this harvest have started. */
 export const gapsAfterSeasonStart = (sale: HarvestSale) => gapsAfterHarvestStart(sale).filter((gap) => !SEASON_STEPS.includes(gap));
 

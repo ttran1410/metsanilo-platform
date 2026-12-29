@@ -98,7 +98,8 @@ What each standard user can open:
 | Code | `low er`; a code in use | `422`; `409 DUPLICATE_PRODUCT` | PR-02, PR-03 |
 | Copy only | Content creator changes a name, then a date or the colour | Name saved; date and colour `403` | — |
 | Two people | One archives, renames or changes a price while the other has the form open; the other saves the same field, then another | Same field: `409 STALE_VERSION` with fields, person and time; another field is saved and the first change stays. The page names the person and offers **Load the latest version**, in view and with the focus, also when saved from the bottom of the page; other unsaved fields stay | — |
-| Views | Product without a photo, without an English text, without a package, hidden, paused, archived | Needs work lists what is missing; the one without a photo is also under Selling; paused and hidden ones are not | — |
+| Views | Product without a photo, without an English text, without a package, hidden, only on the front page, paused, archived | Needs work lists what is missing; the one without a photo is also under Selling; paused, hidden and front-page-only ones are not | — |
+| Staff orders only | Turn off "Show on the reservation page" for a product that sells | The product, the list, its harvest and its season say "Staff orders only", not "On sale" or "Selling"; Change opens Visibility | — |
 | Leaving | Change a field; press a link, Back, or reload | A question names the change; Save and leave, stay, or lose it | — |
 | Shop link | Product on the reservation page, only on the front page, hidden, archived, without a package | Opens where customers find it; for the last three it is unavailable and says why | — |
 | Sale dates | Product with a harvest that is not archived; any product with the season switch on | Read-only; a change gives `409 PRODUCT_DATES_MANAGED` | PR-09 |

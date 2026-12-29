@@ -47,7 +47,7 @@ function HarvestTotals({ productId, harvest }: { productId: string; harvest: Pro
 }
 
 /** One product's harvests across seasons. Season names, dates and status change only in Seasons. */
-export function ProductHarvests({ productId, canManage, canPlanCapacity, enforced, today, onChanged }: { productId: string; canManage: boolean; canPlanCapacity: boolean; enforced: boolean; today: string; onChanged: () => void }) {
+export function ProductHarvests({ productId, canManage, canPlanCapacity, enforced, today, onChanged, onVisibility }: { productId: string; canManage: boolean; canPlanCapacity: boolean; enforced: boolean; today: string; onChanged: () => void; /** Shows the setting that decides who can order. */ onVisibility: () => void }) {
   const [harvests, setHarvests] = useState<ProductHarvest[] | null>(null);
   const [loadError, setLoadError] = useState("");
   const [request, setRequest] = useState(0);
@@ -104,6 +104,7 @@ export function ProductHarvests({ productId, canManage, canPlanCapacity, enforce
   function stepAction(harvest: ProductHarvest, editable: boolean, step: SaleGap) {
     if (step === "NO_CAPACITY" || step === "NO_OPEN_DAY") return canPlanCapacity && (harvest.season || !enforced) && <AdminButtonLink size="small" href={availabilityHref(harvest, today, true)}>Plan litres</AdminButtonLink>;
     if (!editable) return null;
+    if (step === "STAFF_ONLY") return <AdminButton size="small" onClick={onVisibility}>Change</AdminButton>;
     if (harvest.season && (step === "SEASON_NOT_STARTED" || step === "SEASON_PAUSED")) return <AdminButtonLink size="small" href={seasonUrl(harvest.season.id)}>Open season</AdminButtonLink>;
     if (harvest.status !== "COMPLETED" && (step === "HARVEST_NOT_STARTED" || step === "HARVEST_PAUSED")) return <AdminButton size="small" onClick={() => void start(harvest)}>{startHarvestLabel(harvest)}</AdminButton>;
     return null;

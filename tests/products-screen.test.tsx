@@ -247,6 +247,35 @@ describe("the list", () => {
     expect(text(".ui-product-sell")).toContain("Not in the shop. This product is hidden from customers.");
   });
 
+  it.each([
+    ["Staff orders only", true, "Customers see it on the front page, but only staff can take orders for it."],
+    ["Hidden", false, "Customers do not see it. Staff can still take orders for it."],
+  ])("says %s for a product that is not on the reservation page, and leads to the setting (#1067)", async (state, showOnHomepage, reason) => {
+    Object.assign(shop[0].product, { showOnReserve: false, showOnHomepage });
+    shop[0].selling = false;
+    await openList();
+    expect(text("tbody tr")).toContain(state);
+    await openProduct();
+    expect(text(".ui-product-sell")).toContain(state);
+    expect(text(".ui-product-sell")).toContain(reason);
+    expect(text(".ui-product-sell")).not.toContain("On sale");
+    await press("Change who can order it");
+    expect(window.location.search).toContain("section=visibility");
+    const box = document.querySelector<HTMLInputElement>("input[name=showOnReserve]")!;
+    expect(document.getElementById(box.getAttribute("aria-describedby")!)!.textContent).toBe("When this is off, only staff can take orders for it.");
+    await openProduct("", nothing);
+    expect(control("Change who can order it")).toBeUndefined();
+  });
+
+  it.each([["UPCOMING", "Staff orders only", true], ["PAUSED", "Paused", false]] as const)("does not promise that a staff-only product sells when its harvest is %s (#1067)", async (state, title, change) => {
+    shop[0].product.showOnReserve = false;
+    Object.assign(shop[0], { selling: false, sales: { ...shop[0].sales, state } });
+    await openProduct();
+    expect(text(".ui-product-sell")).toContain(title);
+    expect(text(".ui-product-sell")).not.toContain("It sells when");
+    expect(Boolean(control("Change who can order it"))).toBe(change);
+  });
+
   it("opens the shop from the row menu without access to this page (#801)", async () => {
     const opened = vi.spyOn(window, "open").mockReturnValue(null);
     await openList();

@@ -9,7 +9,9 @@ import { dayInsideHarvest } from "./season-reporting";
 /** What still stops customers from ordering a harvest, in the order staff should sort it out. */
 export type SaleGap =
   | "NO_SEASON" | "SEASON_NOT_STARTED" | "SEASON_PAUSED" | "HARVEST_NOT_STARTED" | "HARVEST_PAUSED"
-  | "NO_CAPACITY" | "NO_OPEN_DAY" | "PRODUCT_INACTIVE" | "NO_PACKAGE" | "SHOP_PAUSED";
+  | "NO_CAPACITY" | "NO_OPEN_DAY" | "PRODUCT_INACTIVE" | "NO_PACKAGE"
+  /** Not on the reservation page: a choice, not something to sort out (#1067). */
+  | "STAFF_ONLY" | "SHOP_PAUSED";
 
 /** `state` is the first of `missing`, else on sale; a harvest that is over has nothing missing. */
 export type HarvestSale = { state: "ON_SALE" | "ENDED" | "COMPLETED" | "ARCHIVED" | SaleGap; missing: SaleGap[] };
@@ -61,6 +63,7 @@ export async function loadHarvestSales(database: Database, entries: { harvest: A
     else if (!open.length) missing.push("NO_OPEN_DAY");
     if (!product?.active) missing.push("PRODUCT_INACTIVE");
     if (!productRows.some((row) => row.product.id === harvest.productId && row.packageId)) missing.push("NO_PACKAGE");
+    if (product && !product.showOnReserve) missing.push("STAFF_ONLY");
     if (!shop?.active) missing.push("SHOP_PAUSED");
     return { state: missing[0] ?? "ON_SALE", missing };
   }

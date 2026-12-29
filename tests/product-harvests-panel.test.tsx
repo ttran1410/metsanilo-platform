@@ -14,6 +14,7 @@ let root: Root;
 let sent: Sent[];
 let answer: (request: Sent) => { status?: number; body: unknown } | Promise<{ status?: number; body: unknown }>;
 const onChanged = vi.fn();
+const onVisibility = vi.fn();
 
 const season = (id: string, values: Partial<SharedSeason> = {}): SharedSeason => ({ id, nameFi: id, nameEn: id, startDate: "2027-06-01", endDate: "2027-08-31", status: "ACTIVE", notes: null, version: 1, archivedAt: null, ...values });
 const harvest = (id: string, values: Partial<ProductHarvest> = {}): ProductHarvest => ({ id, productId: "blue", nameFi: id, nameEn: id, season: season(`season-${id}`), startDate: "2027-07-01", endDate: "2027-07-31", status: "ACTIVE", effectiveStatus: "ACTIVE", sale: { state: "ON_SALE", missing: [] }, targetVolumeMl: null, notes: null, version: 3, archivedAt: null, usage: { hasUnfinishedOrders: false, hasSales: false, hasOrders: false, orderCount: 0, plannedDays: 0 }, ...values });
@@ -23,6 +24,7 @@ beforeEach(() => {
   Object.assign(HTMLElement.prototype, { showPopover() {}, hidePopover() {} });
   sent = [];
   onChanged.mockReset();
+  onVisibility.mockReset();
   vi.spyOn(globalThis, "fetch").mockImplementation(async (path, init) => {
     const request = { path: String(path), method: init?.method ?? "GET", body: init?.body ? JSON.parse(String(init.body)) : undefined };
     sent.push(request);
@@ -58,7 +60,7 @@ async function type(input: HTMLInputElement | HTMLTextAreaElement, value: string
   });
 }
 const submit = () => act(async () => { dialog().querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })); });
-const render = (productId = "blue", canManage = true, enforced = true) => act(async () => root.render(createElement("div", null, createElement(ProductHarvests, { key: productId, productId, canManage, canPlanCapacity: canManage, enforced, today: "2027-07-10", onChanged }), createElement(AdminToastRegion))));
+const render = (productId = "blue", canManage = true, enforced = true) => act(async () => root.render(createElement("div", null, createElement(ProductHarvests, { key: productId, productId, canManage, canPlanCapacity: canManage, enforced, today: "2027-07-10", onChanged, onVisibility }), createElement(AdminToastRegion))));
 
 describe("product harvests panel (#485)", () => {
   it("shows a failed load as a failure, never as a product without harvests, and recovers", async () => {
@@ -121,6 +123,14 @@ describe("product harvests panel (#485)", () => {
     expect(toast()).toBe("Harvest in season-july started. It cannot be ordered yet: the season is paused, no litres are planned.");
     await render("other", false);
     expect(container.querySelectorAll("ol a, ol button")).toHaveLength(0);
+  });
+
+  it("leads from a harvest for staff orders only to the product's Visibility (#1067)", async () => {
+    answer = () => ({ body: { data: [harvest("july", { sale: { state: "STAFF_ONLY", missing: ["STAFF_ONLY"] } })] } });
+    await render();
+    expect(container.querySelector(".ui-badge")!.textContent).toBe("Staff orders only");
+    await click("Change");
+    expect(onVisibility).toHaveBeenCalledTimes(1);
   });
 
   it("offers only seasons it can join, starts from their dates, and keeps the form open on a conflict", async () => {

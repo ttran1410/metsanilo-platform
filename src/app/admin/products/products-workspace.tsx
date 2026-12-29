@@ -25,7 +25,7 @@ type ProductPage = { items: ProductItem[]; total: number; viewCounts: { all: num
 
 const EMPTY = {
   all: { title: "No products yet", text: "Add the first berry with one package and its price." },
-  selling: { title: "Nothing sells now", text: "A product sells when it has a package, a harvest that has started and litres to sell." },
+  selling: { title: "Nothing sells now", text: "A product sells when it is on the reservation page and has a package, a harvest that has started and litres to sell." },
   needs_work: { title: "Nothing to finish", text: "Every product has its texts, a photo, a package, a harvest and litres." },
   archived: { title: "No archived products", text: "A product you archive leaves the shop and comes here." },
 };

@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Archive, CalendarClock, CircleCheck, Flag, Pause, TriangleAlert, type LucideIcon } from "lucide-react";
+import { Archive, CalendarClock, CircleCheck, EyeOff, Flag, Pause, TriangleAlert, type LucideIcon } from "lucide-react";
 import type { HarvestSale, SaleGap } from "@/domain/harvest-sale-state";
 import { shortRange } from "../availability/day-model";
 import { AdminBadge } from "../ui/admin-controls";
@@ -23,7 +23,7 @@ export function seasonState(season: SharedSeason, today: string): State {
 
 const GAP_LABELS: Record<SaleGap, string> = {
   NO_SEASON: "Not in a season", SEASON_NOT_STARTED: "Ready", SEASON_PAUSED: "Paused", HARVEST_NOT_STARTED: "Not started", HARVEST_PAUSED: "Paused",
-  NO_CAPACITY: "No litres planned", NO_OPEN_DAY: "Full or closed", PRODUCT_INACTIVE: "Product archived", NO_PACKAGE: "No package", SHOP_PAUSED: "Web shop paused",
+  NO_CAPACITY: "No litres planned", NO_OPEN_DAY: "Full or closed", PRODUCT_INACTIVE: "Product archived", NO_PACKAGE: "No package", STAFF_ONLY: "Staff orders only", SHOP_PAUSED: "Web shop paused",
 };
 
 /** Whether customers can order it now (#820). Before its season starts, what matters is what else is missing. */
@@ -35,6 +35,7 @@ export function harvestState({ state, missing }: HarvestSale): State {
   // Starting the season offers to start its harvests too.
   const gap = missing.find((step) => !waits || (step !== "SEASON_NOT_STARTED" && step !== "HARVEST_NOT_STARTED"));
   if (!gap) return { tone: "good", label: GAP_LABELS.SEASON_NOT_STARTED, Icon: CircleCheck };
+  if (gap === "STAFF_ONLY") return { tone: "neutral", label: GAP_LABELS[gap], Icon: EyeOff };
   return { tone: "needs", label: GAP_LABELS[gap], Icon: gap === "SEASON_PAUSED" || gap === "HARVEST_PAUSED" ? Pause : TriangleAlert };
 }
 
