@@ -359,6 +359,11 @@ describe("handing over (#924)", () => {
       expect(writes).toEqual([{ path: "/handover", method: "POST", body: { expectedVersion: 7, idempotencyKey: expect.any(String) } }]);
       expect(shown()).toContain(`${done}. The order is still unpaid.`);
     }
+    // Sending out asks nobody about money: it is collected at the door.
+    writes = [];
+    await open({ ...withoutPayments(makeDetail(DELIVERY)), handoverUnpaid: true }, { ...none, canTransition: true });
+    await click("Send out");
+    expect(writes[0].path).toBe("/status");
     // The server says nothing about a paid order.
     writes = [];
     await open(withoutPayments(makeDetail({}, { paid: 4000 })), { ...none, canTransition: true });

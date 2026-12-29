@@ -2463,6 +2463,30 @@ describe("payment visibility in order views (#455)", () => {
     expect(await read(cookies.none)).not.toHaveProperty("handoverUnpaid");
   });
 
+  it("tells somebody without payment access that a delivery is unpaid before it is sent out, once its fee is known (#924)", async () => {
+    const cookies = await signInViewers();
+    await database.update(availability).set({ capacityMl: 1_000_000 });
+    const receipt = await submitOrder(database, { ...pickupInput("send-out-unpaid-924", "2099-08-13"), fulfillmentMethod: "DELIVERY", streetAddress: "Test street 1", postalCode: "00100", city: "Helsinki" });
+    let order = (await database.query.orders.findFirst({ where: eq(orders.publicReference, receipt.publicReference) }))!;
+    const move = async (status: "CONFIRMED" | "PICKING" | "READY" | "OUT_FOR_DELIVERY") => { order = await transitionOrder(database, { actor: "test-actor", orderId: order.id, status, expectedVersion: order.version }); };
+    const read = async () => {
+      const detail = await getJson(`/api/admin/orders/${order.id}`, cookies.none, order.id);
+      const row = (await getJson("/api/admin/orders?page=1&pageSize=20&sort=stage", cookies.none)).items[0];
+      expect(row).toMatchObject({ id: order.id });
+      expect(row).not.toHaveProperty("paymentStatus");
+      expect(row.handoverUnpaid).toBe(detail.handoverUnpaid);
+      return detail.handoverUnpaid;
+    };
+    for (const status of ["CONFIRMED", "PICKING", "READY"] as const) await move(status);
+    expect(await read()).toBeUndefined();
+    order = { ...order, ...(await setDeliveryFee(database, { actor: "test-actor", orderId: order.id, expectedVersion: order.version, deliveryFeeCents: 500 })) };
+    expect(await read()).toBe(true);
+    await move("OUT_FOR_DELIVERY");
+    expect(await read()).toBe(true);
+    await recordPayment(database, { idempotencyKey: crypto.randomUUID(), actor: "test-actor", orderId: order.id, amountCents: order.finalTotalCents!, method: "CASH" });
+    expect(await read()).toBeUndefined();
+  });
+
   it("returns the enabled payment methods to everybody, the customer's history only with customers.read, and no contact channel nobody chose (#946)", async () => {
     const cookies = await signInViewers();
     await database.update(availability).set({ capacityMl: 1_000_000 });

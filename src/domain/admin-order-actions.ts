@@ -70,9 +70,9 @@ function withoutPaymentStatus<T extends Record<PaymentRowField, unknown>>(order:
   return Object.fromEntries(Object.entries(order).filter(([key]) => !PAYMENT_ROW_FIELDS.includes(key))) as Omit<T, PaymentRowField>;
 }
 
-/** An unpaid order whose next step is the handover: what somebody without payment access is warned about (#924). */
-function isUnpaidAtHandover(order: { status: string; fulfillmentMethod: string; paymentStatus: string }) {
-  return order.status === (order.fulfillmentMethod === "PICKUP" ? "READY" : "OUT_FOR_DELIVERY") && isOrderOwed(order);
+/** An unpaid order that can leave the shop now, or is on its way: what somebody without payment access is warned about (#924). */
+function leavesUnpaid(order: { status: string; fulfillmentMethod: string; paymentStatus: string }) {
+  return (order.status === "READY" || order.status === "OUT_FOR_DELIVERY") && isOrderOwed(order);
 }
 
 export async function countAdminTriageOrders(database: Database, context: AdminActionContext) {
@@ -141,7 +141,7 @@ async function customerHistory(database: Database, { id, shopId, customerId, cre
 /**
  * `paymentMethods` are the enabled ones, also for staff who cannot open Settings (#926). `customerHistory` needs
  * `customers.read`, and is left out when the order has no profile. `handoverUnpaid` warns somebody without payment
- * access who can hand over an unpaid order now; it says no amount, and is left out in every other case (#924).
+ * access who can send out or hand over an unpaid order now; it says no amount, and is left out in every other case (#924).
  */
 export async function getAdminOrderDetail(database: Database, context: AdminActionContext, orderId: string) {
   assertAdminActionContext(context);
@@ -149,7 +149,7 @@ export async function getAdminOrderDetail(database: Database, context: AdminActi
   return {
     ...visibleOrderDetail(detail, canReadPayments),
     paymentMethods: methods.filter(({ enabled }) => enabled).map(({ method }) => method),
-    handoverUnpaid: !canReadPayments && canTransition && isUnpaidAtHandover({ ...detail.order, paymentStatus: detail.paymentSummary.status }) ? true : undefined,
+    handoverUnpaid: !canReadPayments && canTransition && leavesUnpaid({ ...detail.order, paymentStatus: detail.paymentSummary.status }) ? true : undefined,
     customerHistory: canReadCustomers ? await customerHistory(database, detail.order) : undefined,
   };
 }
@@ -198,8 +198,8 @@ export async function getAdminOrders(database: Database, context: AdminActionCon
   assertAdminActionContext(context);
   const canReadPayments = await canReadOrderPayments(database, context);
   const warns = !canReadPayments && await hasUserPermission(database, context.actor, "orders.transition");
-  const hidePayments = <T extends Record<PaymentRowField, unknown> & Parameters<typeof isUnpaidAtHandover>[0]>(order: T): Omit<T, PaymentRowField> & { handoverUnpaid?: true } =>
-    ({ ...withoutPaymentStatus(order), ...(warns && isUnpaidAtHandover(order) && { handoverUnpaid: true as const }) });
+  const hidePayments = <T extends Record<PaymentRowField, unknown> & Parameters<typeof leavesUnpaid>[0]>(order: T): Omit<T, PaymentRowField> & { handoverUnpaid?: true } =>
+    ({ ...withoutPaymentStatus(order), ...(warns && leavesUnpaid(order) && { handoverUnpaid: true as const }) });
   if (query?.list) {
     const requestedSort = query.sort ?? DEFAULT_ADMIN_ORDERS_SORT;
     const sort = !canReadPayments && requestedSort.field === "payment" ? DEFAULT_ADMIN_ORDERS_SORT : requestedSort;
