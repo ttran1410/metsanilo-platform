@@ -558,7 +558,6 @@ export function OperationsSettings({ canManageSettings, canReadFulfillment, canM
                   label="Brand Header Logo"
                   description="Main logo displayed on storefront header lockup & receipts."
                   currentUrl={logoMedia[0]?.url || shopData.logoUrl}
-                  defaultFallbackUrl="/metsanilo-leaf.svg"
                   onUpload={(file, altFi, altEn) => handleMediaUpload("logo", file, altFi, altEn)}
                   onRemove={logoMedia[0] ? () => deleteMediaAttachmentItem(logoMedia[0].attachmentId!, "logo") : undefined}
                   isUploading={uploadingPageKey === "logo"}
@@ -569,7 +568,6 @@ export function OperationsSettings({ canManageSettings, canReadFulfillment, canM
                   label="Browser Favicon Icon"
                   description="Favicon displayed in browser tabs & bookmarks."
                   currentUrl={faviconMedia[0]?.url || shopData.faviconUrl}
-                  defaultFallbackUrl="/metsanilo-leaf.svg"
                   onUpload={(file, altFi, altEn) => handleMediaUpload("favicon", file, altFi, altEn)}
                   onRemove={faviconMedia[0] ? () => deleteMediaAttachmentItem(faviconMedia[0].attachmentId!, "favicon") : undefined}
                   isUploading={uploadingPageKey === "favicon"}

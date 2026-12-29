@@ -19,7 +19,6 @@ export function ImageDropzone({
   label,
   description,
   currentUrl,
-  defaultFallbackUrl = "/metsanilo-leaf.svg",
   onUpload,
   onRemove,
   isUploading,
@@ -28,7 +27,6 @@ export function ImageDropzone({
   label: string;
   description: string;
   currentUrl?: string | null;
-  defaultFallbackUrl?: string;
   onUpload: (file: File, altFi: string, altEn: string) => Promise<void>;
   onRemove?: () => Promise<void>;
   isUploading?: boolean;
@@ -39,7 +37,7 @@ export function ImageDropzone({
   const [altEn, setAltEn] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
 
-  const displayUrl = currentUrl || defaultFallbackUrl;
+  const displayUrl = currentUrl || "/icon.svg";
 
   async function handleFileSelected(file: File) {
     if (!file || disabled) return;
@@ -220,7 +218,6 @@ export function StorefrontMediaManager({ canReadMedia, canManageMedia }: { canRe
             label={label}
             description={description}
             currentUrl={current?.url}
-            defaultFallbackUrl="/metsanilo-leaf.svg"
             onUpload={(file, altFi, altEn) => upload(key, file, altFi, altEn)}
             onRemove={current?.attachmentId ? () => remove(key, current.attachmentId!) : undefined}
             isUploading={uploading === key}

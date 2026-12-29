@@ -79,6 +79,11 @@ describe("what the dashboard shows", () => {
     expect(text()).not.toContain("Money today");
   });
 
+  it("never breaks the line between a number of litres and its unit in Needs you now", async () => {
+    await render();
+    expect(shownText(area("Needs you now"))).toContain("Blueberry 5\u00a0L");
+  });
+
   it.each<[string, NeedsActionItem, string, string, string | null]>([
     ["new for a while", newItem("x", 42), "New for 42 min", "Confirm, R-x", null],
     ["new for hours", newItem("x", 200), "New for 3 hours", "Confirm, R-x", null],

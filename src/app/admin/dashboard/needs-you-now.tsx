@@ -82,7 +82,7 @@ export function NeedsYouNow({ needsAction: { total, items }, products, capabilit
       : <AdminButton {...button} saving={confirming[item.orderId] === item.version} onClick={() => onConfirm(item)}>{label}</AdminButton>;
   }
   const berries = ({ productId, productNameEn, volumeMl }: NeedsActionItem) =>
-    <AdminProductName color={products.find(({ id }) => id === productId)?.color ?? null}>{productNameEn} {orderLitres(volumeMl)}</AdminProductName>;
+    <AdminProductName color={products.find(({ id }) => id === productId)?.color ?? null}>{productNameEn} {orderLitres(volumeMl).replace(" ", "\u00a0")}</AdminProductName>;
   const rest = total > items.length && canReadOrders && (!phone || showAll) && <Link className="ui-dash-rest" href="/admin/orders?view=TRIAGE">Show the rest in Orders<ChevronRight aria-hidden="true" /></Link>;
 
   return (
