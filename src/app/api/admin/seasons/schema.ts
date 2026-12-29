@@ -61,7 +61,7 @@ export const sharedSeasonCommandSchema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("archive"), expectedVersion: expectedVersionSchema }),
 ]);
 
-export const assignProductSchema = z.object({
+const assignProductSchema = z.object({
   productId: z.string().min(1),
   startDate: seasonDateSchema,
   endDate: seasonDateSchema,
@@ -70,6 +70,11 @@ export const assignProductSchema = z.object({
   notes: notesSchema.optional(),
   nameFi: nameSchema.optional(),
   nameEn: nameSchema.optional(),
+});
+
+/** Products that join a season together, each at most once. */
+export const assignProductsSchema = z.object({
+  items: z.array(assignProductSchema).min(1).max(100).refine((items) => new Set(items.map((item) => item.productId)).size === items.length, "Each product can be listed only once"),
 });
 
 export const seasonMemberCommandSchema = z.discriminatedUnion("action", [

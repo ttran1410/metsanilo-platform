@@ -12,7 +12,7 @@ import { todayInTimezone } from "@/lib/format";
 import { addDaysToDateStr, archiveHarvestSeason, createHarvestSeason, deleteHarvestSeason, updateHarvestSeason } from "@/domain/seasons";
 import {
   archiveSharedSeason,
-  assignProductToSeason,
+  assignProductsToSeason,
   createSharedSeason,
   deleteSharedSeason,
   getSharedSeason,
@@ -33,7 +33,7 @@ let testNumber = 0;
 const season = (nameEn: string, startDate: string, endDate: string, status: "UPCOMING" | "ACTIVE" = "ACTIVE") =>
   createSharedSeason(database, { nameFi: nameEn, nameEn, startDate, endDate, status }, ACTOR);
 const assign = (seasonId: string, productId: string, startDate: string, endDate: string, status: "ACTIVE" | "PAUSED" = "ACTIVE") =>
-  assignProductToSeason(database, seasonId, { productId, startDate, endDate, status }, ACTOR);
+  assignProductsToSeason(database, seasonId, [{ productId, startDate, endDate, status }], ACTOR).then(([added]) => added);
 const reload = async (id: string) => (await database.query.seasons.findFirst({ where: eq(seasons.id, id) }))!;
 const reloadAssignment = async (id: string) => (await database.query.harvestSeasons.findFirst({ where: eq(harvestSeasons.id, id) }))!;
 
@@ -220,7 +220,7 @@ describe("season status, archive and delete", () => {
 
   it("starts the chosen products with the season in one transaction, each with its audit entry (#821)", async () => {
     const summer = await season("Summer", "2027-06-01", "2027-08-31", "UPCOMING");
-    const add = (productId: string, status: "UPCOMING" | "PAUSED") => assignProductToSeason(database, summer.id, { productId, startDate: "2027-07-01", endDate: "2027-07-31", status }, ACTOR);
+    const add = (productId: string, status: "UPCOMING" | "PAUSED") => assignProductsToSeason(database, summer.id, [{ productId, startDate: "2027-07-01", endDate: "2027-07-31", status }], ACTOR).then(([added]) => added);
     const blue = await add("blueberry", "UPCOMING");
     const rasp = await add("raspberry", "PAUSED");
     const start = (harvests: { assignmentId: string; expectedVersion: number }[], expectedVersion = 1) => setSharedSeasonStatus(database, summer.id, { status: "ACTIVE", expectedVersion, harvests }, "staff-7");

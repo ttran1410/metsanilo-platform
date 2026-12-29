@@ -131,7 +131,7 @@ describe("product harvests panel (#485)", () => {
     expect(onChanged).not.toHaveBeenCalled();
     refused = false;
     await submit();
-    expect(writes().at(-1)).toEqual({ path: "/api/admin/seasons/autumn/products", method: "POST", body: { productId: "blue", startDate: "2027-09-01", endDate: "2027-10-31", status: "UPCOMING", targetVolumeMl: null, notes: null } });
+    expect(writes().at(-1)).toEqual({ path: "/api/admin/seasons/autumn/products", method: "POST", body: { items: [{ productId: "blue", startDate: "2027-09-01", endDate: "2027-10-31", status: "UPCOMING", targetVolumeMl: null, notes: null }] } });
     expect(dialog()).toBeNull();
     expect(text()).toContain("Added to autumn.");
   });
