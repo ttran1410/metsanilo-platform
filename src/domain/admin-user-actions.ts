@@ -12,7 +12,7 @@ import {
   revokeAllUserSessions,
   setCredentialPassword,
 } from "@/lib/auth-integration";
-import { defaultPermissionsForRole, normalizePermission, resolveUserPermissions, type Permission, type Role } from "@/lib/permissions";
+import { PERMISSIONS, defaultPermissionsForRole, normalizePermission, resolveUserPermissions, type Permission, type Role } from "@/lib/permissions";
 import { normalizeEmail } from "@/lib/email";
 import { searchUsers } from "./admin-search";
 
@@ -84,6 +84,30 @@ function classifyPermissionRows(rows: PermissionSnapshot[], audit: Array<Pick<ty
     (knownDefault ? inherited : ambiguous).push(row);
   }
   return { inherited, ambiguous };
+}
+
+function permissionRows(database: Pick<Database, "select">, shopId: string, userId: string): Promise<PermissionSnapshot[]> {
+  return database.select({ id: userPermissions.id, permission: userPermissions.permission, granted: userPermissions.granted, updatedAt: userPermissions.updatedAt }).from(userPermissions)
+    .where(and(eq(userPermissions.shopId, shopId), eq(userPermissions.userId, userId)));
+}
+
+/** Overrides nobody can explain stop a role change until an ADMIN has confirmed exactly those rows. */
+async function reviewRoleChange(
+  tx: Pick<Database, "select">,
+  context: AdminActionContext,
+  target: { id: string; role: Role },
+  rows: PermissionSnapshot[],
+  review: RolePermissionReview | undefined,
+): Promise<{ inherited: PermissionSnapshot[]; confirmedReview: RolePermissionReview | undefined }> {
+  const audit = await tx.select().from(auditEntries).where(and(eq(auditEntries.shopId, context.shop.id), eq(auditEntries.entityType, "user"), eq(auditEntries.entityId, target.id)));
+  const { inherited, ambiguous } = classifyPermissionRows(rows, audit);
+  if (!ambiguous.length) return { inherited, confirmedReview: undefined };
+  if (!(context.actor.role === "ADMIN" && review?.fromRole === target.role &&
+    review.rows.length === ambiguous.length && ambiguous.every((row) => review.rows.some((reviewed) => samePermissionRow(row, reviewed))))) {
+    throw new DomainError("PERMISSION_REVIEW_REQUIRED", "An ADMIN must review uncertain legacy overrides before changing this role.", 409, undefined,
+      { fromRole: target.role, rows: ambiguous });
+  }
+  return { inherited, confirmedReview: { fromRole: target.role, rows: ambiguous } };
 }
 
 export type AdminUserCommand =
@@ -268,20 +292,7 @@ export async function updateUserProfileAndRole(
     if (roleChanged) {
       const current = await getScopedUserOrThrow(tx, context.shop.id, target.id);
       if (current.role !== target.role) throw new DomainError("CONFLICT", "User role changed. Reload before retrying.", 409);
-      const [rows, audit] = await Promise.all([
-        tx.select({ id: userPermissions.id, permission: userPermissions.permission, granted: userPermissions.granted, updatedAt: userPermissions.updatedAt }).from(userPermissions)
-          .where(and(eq(userPermissions.shopId, context.shop.id), eq(userPermissions.userId, target.id))),
-        tx.select().from(auditEntries).where(and(eq(auditEntries.shopId, context.shop.id), eq(auditEntries.entityType, "user"), eq(auditEntries.entityId, target.id))),
-      ]);
-      const classified = classifyPermissionRows(rows, audit);
-      inherited = classified.inherited;
-      const review = input.permissionReview;
-      if (classified.ambiguous.length && !(context.actor.role === "ADMIN" && review?.fromRole === target.role &&
-        review.rows.length === classified.ambiguous.length && classified.ambiguous.every((row) => review.rows.some((reviewed) => samePermissionRow(row, reviewed))))) {
-        throw new DomainError("PERMISSION_REVIEW_REQUIRED", "An ADMIN must review uncertain legacy overrides before changing this role.", 409, undefined,
-          { fromRole: target.role, rows: classified.ambiguous });
-      }
-      if (classified.ambiguous.length) confirmedReview = { fromRole: target.role, rows: classified.ambiguous };
+      ({ inherited, confirmedReview } = await reviewRoleChange(tx, context, target, await permissionRows(tx, context.shop.id, target.id), input.permissionReview));
       if (inherited.length) await tx.delete(userPermissions).where(and(eq(userPermissions.shopId, context.shop.id), eq(userPermissions.userId, target.id), inArray(userPermissions.id, inherited.map((row) => row.id))));
     }
     const userUpdate = await tx
@@ -469,6 +480,85 @@ export async function updateUserPermission(
   });
 
   return { userId: target.id, permission: normalizedPermission, granted: input.granted };
+}
+
+/**
+ * Saves the role and everything the person may do together or not at all, and signs them out once (#958).
+ * `permissions` is the whole wanted set; only its differences from the role are stored.
+ */
+export async function setUserAccess(
+  database: Database,
+  context: AdminActionContext,
+  input: { userId: string; role: Role; permissions: Permission[]; expected: { role: Role; permissions: string[] }; permissionReview?: RolePermissionReview }
+) {
+  assertAdminActionContext(context);
+  if (input.userId === context.actor.id) {
+    throw new DomainError("FORBIDDEN", "Cannot change your own role or permissions", 403);
+  }
+  const wanted = new Set(input.permissions);
+  const defaults = new Set(defaultPermissionsForRole(input.role));
+  if (input.role === "ADMIN" && wanted.size !== defaults.size) {
+    throw new DomainError("FORBIDDEN", "ADMIN permissions cannot be overridden", 403);
+  }
+
+  await database.transaction(async (tx) => {
+    const target = await getScopedUserOrThrow(tx, context.shop.id, input.userId);
+    assertCanManageTarget(context.actor, target);
+    const roleChanged = input.role !== target.role;
+    if (roleChanged) assertCanAssignRole(context.actor.role, input.role);
+
+    const rows = await permissionRows(tx, context.shop.id, target.id);
+    const before = new Set(resolveUserPermissions(target.role, rows).permissions);
+    const expected = new Set(input.expected.permissions);
+    if (input.expected.role !== target.role || expected.size !== before.size || [...before].some((permission) => !expected.has(permission))) {
+      throw new DomainError("STALE_VERSION", "The role or permissions changed. Load the user again and check them.", 409);
+    }
+    const changes = (permission: Permission) => wanted.has(permission) !== before.has(permission);
+    if (!roleChanged && !PERMISSIONS.some(changes)) return;
+
+    const { inherited, confirmedReview } = roleChanged
+      ? await reviewRoleChange(tx, context, target, rows, input.permissionReview)
+      : { inherited: [], confirmedReview: undefined };
+    const differs = (permission: Permission) => wanted.has(permission) !== defaults.has(permission);
+    const inheritedIds = new Set(inherited.map((row) => row.id));
+    const kept = new Set<Permission>();
+    const removed: Array<{ id: string; permission: Permission }> = [];
+    for (const row of rows) {
+      const permission = normalizePermission(row.permission);
+      if (!permission || (!roleChanged && !changes(permission))) continue;
+      if (differs(permission) && row.granted === wanted.has(permission) && !inheritedIds.has(row.id)) kept.add(permission);
+      else removed.push({ id: row.id, permission });
+    }
+    const added = PERMISSIONS.filter((permission) => (roleChanged || changes(permission)) && differs(permission) && !kept.has(permission));
+    if (removed.length) await tx.delete(userPermissions).where(and(
+      eq(userPermissions.shopId, context.shop.id), eq(userPermissions.userId, target.id), inArray(userPermissions.id, removed.map((row) => row.id)),
+    ));
+
+    const updatedAt = new Date().toISOString();
+    if (added.length) await tx.insert(userPermissions).values(added.map((permission) => ({
+      id: randomUUID(), shopId: context.shop.id, userId: target.id, permission, granted: wanted.has(permission), updatedAt,
+    })));
+    if (roleChanged) await tx.update(users).set({ role: input.role }).where(and(eq(users.id, target.id), eq(users.shopId, context.shop.id)));
+    await revokeAllUserSessions(tx, target.id);
+
+    // One entry per changed difference: a later role change reads them to tell a deliberate choice from an old leftover.
+    const audited = new Set([...added, ...removed.filter((row) => changes(row.permission) && !inheritedIds.has(row.id)).map((row) => row.permission)]);
+    const entry = (action: string, details: object) => ({
+      id: randomUUID(), shopId: context.shop.id, actor: context.actor.email ?? context.actor.id, action,
+      entityType: "user", entityId: target.id, detailsJson: JSON.stringify(details), createdAt: updatedAt,
+    });
+    await tx.insert(auditEntries).values([
+      ...(roleChanged ? [entry("user.role_updated", {
+        fromRole: target.role, toRole: input.role,
+        removedInheritedPermissions: removed.map((row) => row.permission).filter((permission) => !audited.has(permission)),
+        ...(confirmedReview ? { permissionReview: confirmedReview } : {}),
+      })] : []),
+      ...[...audited].map((permission) => entry(wanted.has(permission) ? "user.permission_granted" : "user.permission_revoked", { permission })),
+    ]);
+  });
+
+  const user = await getScopedUserOrThrow(database, context.shop.id, input.userId);
+  return { user, ...resolveUserPermissions(user.role, await permissionRows(database, context.shop.id, user.id)) };
 }
 
 export async function resetUserPermissionsToRole(

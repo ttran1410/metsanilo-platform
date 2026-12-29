@@ -99,6 +99,7 @@ Notes that a release operator must know about specific migrations:
 - **0055 and 0056 product colour (#941).** 0055 adds the nullable `products.color`; no table rebuild. 0056 gives every existing product a colour and changes no other column. Additive and safe with the earlier release, which never writes the column. A product created by the earlier release after 0056 keeps null and shows a hollow dot.
 - **0057 customer levels and kept-apart customers (#951).** Adds the table `customer_distinct_pairs` and four columns with defaults on `shops`; no table rebuild and no data change. Additive and safe with the earlier release, which never reads or writes them. A pair is deleted with either of its customers.
 - **0058 out of season (#1066).** Adds `products.off_season_display`, `SHOW` or `HIDE`, with the default `SHOW`; no table rebuild and no data change. Additive and safe with the earlier release, which never reads it: a rollback shows hidden products again.
+- **0059 last seen (#958).** Adds the nullable `users.last_seen_at`; no table rebuild and no data change. Additive and safe with the earlier release, which never reads or writes it. Everybody starts without a value and gets one at their next visit.
 
 ## If a migration fails in production
 

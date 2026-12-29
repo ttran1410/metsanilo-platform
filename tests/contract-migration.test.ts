@@ -33,7 +33,7 @@ beforeAll(async () => {
   database = connection.database;
   closeDatabase = connection.close;
   await migrate(database, { migrationsFolder });
-  // Raw SQL: the current schema lists shops columns that later migrations add.
+  // Raw SQL: the current schema lists columns that later migrations add.
   await database.run(sql`INSERT INTO shops (id, slug, name_fi, name_en, timezone, active, pickup_name_fi, pickup_name_en, pickup_address, pickup_instructions_fi, pickup_instructions_en, pickup_time) VALUES ('shop-main', 'main', 'Main', 'Main', 'Europe/Helsinki', 1, 'Pickup', 'Pickup', 'Test', 'Test', 'Test', '20:00')`);
 });
 
@@ -49,7 +49,7 @@ describe("Better Auth contract migration", () => {
     await database.insert(authUsers).values({ id: "contract-user", name: "Contract User", email: "contract@example.test", emailVerified: false, createdAt: new Date(), updatedAt: new Date() });
     await database.insert(authAccounts).values({ id: "credential-contract-user", accountId: "contract-user", providerId: "credential", userId: "contract-user", password, createdAt: new Date(), updatedAt: new Date() });
 
-    await expect(database.query.users.findFirst({ where: (u, { eq }) => eq(u.id, "contract-user") })).resolves.toMatchObject({ username: "contract-user", role: "MANAGER" });
+    await expect(database.query.users.findFirst({ columns: { username: true, role: true }, where: (u, { eq }) => eq(u.id, "contract-user") })).resolves.toMatchObject({ username: "contract-user", role: "MANAGER" });
 
     const before = await database.all(sql`SELECT id, shop_id, username, email, must_change_password, temporary_password_issued_at, temporary_password_expires_at, display_name, role, active, created_at FROM users`);
     const currentMigrationFiles = readdirSync(join(process.cwd(), "drizzle")).filter((file) => file.startsWith("0042_"));
