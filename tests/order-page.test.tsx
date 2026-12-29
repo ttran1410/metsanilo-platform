@@ -151,7 +151,7 @@ describe("what the order page offers", () => {
 describe("the payment card", () => {
   it("shows no payment status or balance without payment access, but keeps the total (#455)", async () => {
     await open(withoutPayments(makeDetail()), { ...all, canRecordPayment: false });
-    expect(shown(section("Payment"))).toMatch(/Total40 €Payments are hidden.*View payment status/);
+    expect(shown(section("Payment"))).toMatch(/Total40 €Payments are hidden.*See payments/);
     expect(shown(section("Payment"))).not.toMatch(/Unpaid|To collect/);
   });
 

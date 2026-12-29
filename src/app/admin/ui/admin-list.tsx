@@ -290,7 +290,7 @@ export function AdminListPreview({ id, title, lead, badge, onClose, actions, chi
   useEffect(() => {
     const closeOnEscape = (event: KeyboardEvent) => {
       // A dialog, menu or field that is open takes the key first.
-      if (event.key !== "Escape" || event.defaultPrevented || document.querySelector("[aria-modal=true], [role=menu]") || (event.target as Element).closest?.("input, textarea, select")) return;
+      if (event.key !== "Escape" || event.defaultPrevented || document.querySelector("[aria-modal=true], [role=menu]") || (event.target as Element).closest?.("input:not([type=checkbox], [type=radio]), textarea, select")) return;
       closeRef.current();
     };
     document.addEventListener("keydown", closeOnEscape);

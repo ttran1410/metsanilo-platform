@@ -520,7 +520,7 @@ describe("permissions", () => {
     await open("", nothing);
     expect([...container.querySelectorAll(".ui-settings-nav a")].map((link) => link.textContent)).toEqual(["Shop details", "Payment methods", "Refunds and cutoff", "Customer levels", "Storefront"]);
     expect(reads.sort()).toEqual(["payment-methods", "shop-settings"]);
-    expect(text(".ui-settings-view-only")).toContain("Change operational settings");
+    expect(text(".ui-settings-view-only")).toContain("Change settings");
     expect(field("Hours").disabled).toBe(true);
     expect(control("Save changes")).toBeUndefined();
     // An address of a section that is not theirs opens the first one.
@@ -538,7 +538,7 @@ describe("permissions", () => {
     expect(field("Finnish name", "Phone").disabled).toBe(true);
     expect(control("Add a source")).toBeUndefined();
     expect(control("Delete Phone")).toBeUndefined();
-    expect(text(".ui-settings-view-only")).toContain("Manage order sources");
+    expect(text(".ui-settings-view-only")).toContain("Change order sources");
   });
 
   it("changes a picture only with its permission", async () => {

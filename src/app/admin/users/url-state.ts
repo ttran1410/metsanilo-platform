@@ -1,27 +1,13 @@
-import type { Role } from "@/lib/permissions";
+import type { AdminListAddress } from "../shared/use-admin-list";
+import { ROLES } from "./user-access";
 
-export type UserRoleFilter = Role | "ALL";
+const views = ["all", "active", "suspended"] as const;
+export type UserView = (typeof views)[number];
 
-export function parseUsersUrlState(params: URLSearchParams, fallbackSelectedId = "") {
-  const role = params.get("role");
-  const roleFilter: UserRoleFilter = role === "ADMIN" || role === "MANAGER" || role === "STAFF" || role === "CONTENT_CREATOR" ? role : "ALL";
-  const page = Number(params.get("page") ?? 1);
-  const pageSize = Number(params.get("pageSize") ?? params.get("limit") ?? 20);
-  return {
-    selectedId: params.get("user") ?? fallbackSelectedId, searchQuery: params.get("q") ?? "", roleFilter,
-    page: Number.isInteger(page) && page >= 1 && page <= 10_000 ? page : 1,
-    pageSize: Number.isInteger(pageSize) && pageSize >= 1 && pageSize <= 100 ? pageSize : 20,
-  };
-}
+/** What the address of the Users list may say. */
+export const USERS_ADDRESS = { views, filters: { role: ROLES.map(({ value }) => value) as readonly string[] } };
 
-export function serializeUsersUrlState(current: URLSearchParams, state: { selectedId: string; searchQuery: string; roleFilter: UserRoleFilter; page: number; pageSize: number }) {
-  const next = new URLSearchParams(current.toString());
-  next.delete("_rsc");
-  next.delete("limit");
-  if (state.searchQuery) next.set("q", state.searchQuery); else next.delete("q");
-  if (state.roleFilter !== "ALL") next.set("role", state.roleFilter); else next.delete("role");
-  if (state.selectedId) next.set("user", state.selectedId); else next.delete("user");
-  if (state.page > 1) next.set("page", String(state.page)); else next.delete("page");
-  if (state.pageSize !== 20) next.set("pageSize", String(state.pageSize)); else next.delete("pageSize");
-  return next;
+export function usersRequestPath({ view, q, filters, page, pageSize }: AdminListAddress<UserView, "role">) {
+  const params = new URLSearchParams({ q: q.trim(), page: String(page), pageSize: String(pageSize), ...(view !== "all" && { status: view }), ...(filters.role && { role: filters.role }) });
+  return `/api/admin/users?${params}`;
 }

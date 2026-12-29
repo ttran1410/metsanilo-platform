@@ -1,0 +1,57 @@
+/* What only the Users list needs (#958). */
+.ui-user-quiet { color: var(--ui-ink-quiet); }
+.ui-user-role { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 10px; }
+.ui-user-role > p { display: grid; }
+.ui-user-role > :only-child { grid-column: 1 / -1; }
+.ui-user-role select:not(#_) { width: 100%; }
+.ui-list-preview section > h3:not(#_) { margin: 0; color: var(--ui-ink); font-family: inherit; font-size: 13.5px; font-weight: 650; letter-spacing: 0; line-height: 1.45; }
+.ui-list-preview section > h3 > span { margin-left: 4px; color: var(--ui-ink-quiet); font-weight: 400; }
+.ui-user-group { border-bottom: 1px solid var(--ui-line); }
+.ui-list-preview h3 + .ui-user-group { margin-top: 6px; border-top: 1px solid var(--ui-line); }
+.ui-user-group > summary { display: flex; min-height: 44px; align-items: center; gap: 8px; padding: 5px 0; list-style: none; cursor: pointer; }
+.ui-user-group > summary::-webkit-details-marker { display: none; }
+.ui-user-group > summary:hover { background: #f8faf8; }
+.ui-user-group > summary:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: -2px; }
+.ui-user-group > summary > span:first-child { min-width: 0; margin-right: auto; }
+.ui-user-group > summary small:not(#_) { display: block; color: var(--ui-new); font-weight: 600; }
+.ui-user-group > summary > span:nth-child(2) { flex: none; color: var(--ui-ink-quiet); font-size: var(--ui-text-label); font-variant-numeric: tabular-nums; }
+.ui-user-group > summary > svg { width: 15px; height: 15px; flex: none; stroke-width: 1.75; }
+.ui-user-group[open] > summary > svg { transform: rotate(90deg); }
+.ui-list-preview .ui-user-group > ul:not(#_) { padding: 0 0 8px; }
+.ui-user-group label:not(#_) { display: flex; min-height: 32px; align-items: flex-start; gap: 10px; padding: 6px 0; color: var(--ui-ink); font-size: 13px; font-weight: 400; line-height: 1.45; cursor: pointer; }
+.ui-user-group label:has(:disabled):not(#_) { cursor: default; }
+.ui-user-group input:not(#_) { width: 16px; height: 16px; min-height: 0; flex: none; margin: 1px 0 0; accent-color: var(--ui-action); }
+.ui-user-group label small:not(#_) { margin-left: 6px; color: var(--ui-needs); font-weight: 600; }
+.ui-user-reset { margin-top: 10px; }
+.ui-user-account { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
+.ui-list-preview > footer:has(.ui-user-effect) { flex-wrap: wrap; }
+.ui-list .ui-user-effect:not(#_) { flex-basis: 100%; color: var(--ui-ink-quiet); font-size: 12.5px; }
+
+/* Dialogs */
+.ui-user-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 12px; }
+.ui-dialog:has(.ui-user-form):not(#_) { width: 560px; max-width: calc(100vw - 32px); }
+.ui-user-form + h3:not(#_) { margin: 4px 0 -4px; color: var(--ui-ink); font-family: inherit; font-size: 13px; font-weight: 650; letter-spacing: 0; }
+.ui-user-password { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 8px; }
+.ui-user-password input:not(#_) { font-size: 16px; font-weight: 650; }
+.ui-user-password ~ p:not(#_) { margin: 0; color: var(--ui-ink-quiet); }
+.ui-user-differences:not(#_) { margin: 0; padding: 0; list-style: none; }
+.ui-user-differences > li { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; border-top: 1px solid var(--ui-line); }
+.ui-user-differences span { color: var(--ui-ink-quiet); }
+
+.ui-list-phone-row > .ui-user-phone-row { display: flex; align-items: center; gap: 12px; }
+.ui-user-phone-row > .ui-account-initials { width: 40px; height: 40px; font-size: 14px; }
+.ui-user-phone-row > span:nth-child(2) { display: grid; min-width: 0; flex: 1; }
+.ui-user-phone-row strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ui-user-phone-row small { font-size: 13.5px; }
+@media (max-width: 639px) {
+  .ui-user-role { grid-template-columns: minmax(0, 1fr); }
+  .ui-user-group > summary { min-height: 58px; font-weight: 600; }
+  .ui-user-group > summary > span:nth-child(2) { font-size: 14px; font-weight: 400; }
+  .ui-user-group label:not(#_) { min-height: 44px; align-items: center; font-size: 15px; }
+  .ui-user-group input:not(#_) { width: 20px; height: 20px; }
+  .ui-user-account { flex-direction: column; align-items: stretch; }
+  .ui-user-account > .ui-button { height: 48px; }
+  .ui-user-suspend.ui-button:not(#_) { color: var(--ui-blocked); }
+  .ui-user-form { grid-template-columns: minmax(0, 1fr); }
+  .ui-dialog:has(.ui-user-form):not(#_) { width: 100%; max-width: none; }
+}

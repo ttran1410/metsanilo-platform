@@ -138,7 +138,7 @@ In `ui/admin-controls.tsx`, with a story for every state under Admin / Controls.
 | `AdminField` | Label, optional mark, help, hint and error around one control. Spread its props on an `input`, `textarea` or `AdminSelect` |
 | `AdminSelect` | Native select |
 | `AdminSegmented` | One choice of two to four; radio buttons underneath, so arrow keys work |
-| `AdminRadioCards` | One choice of a few, each on its own line, with an error when nothing is chosen; the reasons to reject a review and to close a day |
+| `AdminRadioCards` | One choice of a few, each on its own line, with an error when nothing is chosen; `text` explains a choice on a second line. The reasons to reject a review and to close a day, and the roles of a new user |
 | `AdminBadge` | A state with an icon and a word; `vip` is for customer levels |
 | `AdminProductName` | A product's name behind its colour; hollow dot without one. Pass litres as `amount`: in a narrow column only the name is shortened |
 | `AdminHelp` | Info icon whose tooltip explains a word or a number, on hover, focus and tap |
@@ -156,7 +156,7 @@ In `ui/admin-controls.tsx`, with a story for every state under Admin / Controls.
 
 ### List (#943)
 
-`AdminList` in `ui/admin-list.tsx`, styled by `ui/admin-list.css`, with a story for every state under Admin / List. [rules.md](admin-redesign/rules.md#lists) says how a list behaves. Orders and Reviews use it; the other modules move to it in their own issue of #939 and keep `AdminPagination` until then.
+`AdminList` in `ui/admin-list.tsx`, styled by `ui/admin-list.css`, with a story for every state under Admin / List. [rules.md](admin-redesign/rules.md#lists) says how a list behaves. Orders, Customers, Products, Reviews and Users use it; the other modules move to it in their own issue of #939 and keep `AdminPagination` until then.
 
 | Part | Use |
 |---|---|
@@ -209,6 +209,10 @@ In `src/app/admin/products/`, styled by `products.css`; the page of one product 
 
 In `src/app/admin/reviews/`, styled by `reviews.css`. [reviews.md](../product/reviews.md#admin-list) says how it behaves. `review-dialogs.tsx` holds every dialog, and `ReviewForm` in it keeps what was typed after a refusal and moves the focus to the first wrong field. An `AdminList` whose view is empty because the work is finished passes `empty.done` for the green check. Stories are under Admin / Reviews.
 
+### Users (#958)
+
+In `src/app/admin/users/`, styled by `users.css`. [access-control.md](../product/access-control.md#users-screen-adminusers-958) says how it behaves. `user-access.ts` has the role texts, the permission groups and the unsaved choice, and `user-dialogs.tsx` every form. The dialog with the first password is the one success that stays open. Stories are under Admin / Users.
+
 ### Seasons (#954)
 
 In `src/app/admin/seasons/`, styled by `seasons.css`. [availability.md](../product/availability.md#screens-adminseasons-954) says how it behaves. From 640 px only the rows of the list scroll, as in `AdminList`; under 900 px it shows about three (#1070). `season-panel.tsx` draws the timeline in the products' colours, `season-parts.tsx` has the states, steps and figures, and `season-dialogs.tsx` every form; the product page uses the last two as well. `useDialogForm` keeps what was typed after a refusal and moves the focus to the first wrong field. Review orders keeps its earlier look (`reconciliation/review-forms.tsx`). Stories are under Admin / Seasons.
@@ -231,7 +235,7 @@ In `ui/admin-messages.tsx`, with stories under Admin / Messages. [rules.md](admi
 | `AdminNote` | A message next to what it is about. `kind`: `information` stays closed in this browser until its text changes; `warning` comes back the next day; `blocking-warning` and `blocking-error` have no close button; `partial-failure` can be closed. Closed notes are kept as an ID and a hash of the text, never the text |
 | `AdminConnectionBar` | In `AdminRouteFrame`, under the header, while the server cannot be reached. It appears when the browser goes offline or the menu's request, sent every 30 seconds, fails or is still unanswered when the next one is due. For a person who has none of the menu’s counts to read, the menu asks `/api/health` in place of that request. While the bar shows, it asks `/api/health` every 15 seconds. An error answer counts as connected |
 
-Settings, Theme, Storefront photos, Reviews, the Orders list, the order boards, the dashboard, Availability, Customers and Products show success as a toast. The other screens still use `AdminNotice` for it until their own issue.
+Settings, Theme, Storefront photos, Reviews, the Orders list, the order boards, the dashboard, Availability, Customers, Products and Users show success as a toast. The other screens still use `AdminNotice` for it until their own issue.
 
 Admin is English-only. `window.confirm` is not used anywhere in `src/`.
 

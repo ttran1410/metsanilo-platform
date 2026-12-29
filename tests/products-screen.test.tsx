@@ -674,8 +674,8 @@ describe("permissions on the page", () => {
     await openProduct("", { ...nothing, canEditCopy: true });
     expect(field("Name", EN).disabled).toBe(false);
     expect([field("Code"), field("Show on the front page")].map(({ disabled }) => disabled)).toEqual([true, true]);
-    expect(text("#product-visibility")).toContain("you need the permission “Edit product codes, dates & visibility”");
-    expect(text("#product-packages")).toContain("you need the permission “Edit packages & prices”");
+    expect(text("#product-visibility")).toContain("you need the permission “Edit product codes, dates and visibility”");
+    expect(text("#product-packages")).toContain("you need the permission “Edit packages and prices”");
     expect(text("#product-text")).not.toContain("You can only read this.");
     expect(control("Add package")).toBeUndefined();
     expect(control("More actions")).toBeUndefined();

@@ -19,7 +19,6 @@ vi.mock("@/app/admin/ui/admin-row-action-menu", async (importOriginal) => ({
 import { MasterAuditWorkspace } from "@/app/admin/audit/master-audit-workspace";
 import { ReviewsWorkspace } from "@/app/admin/reviews/reviews-workspace";
 import { canOpenAdminHref } from "@/app/admin/shared/admin-links";
-import { UsersWorkspace } from "@/app/admin/users/users-workspace";
 
 let container: HTMLDivElement;
 let root: Root;
@@ -78,14 +77,5 @@ describe("links and requests follow the permission of their target (#604)", () =
 
     await render(createElement(ReviewsWorkspace, { key: "settings", canCreate: false, canModerate: false, canFeature: false, canReadVisibility: true, canOpenSettings: true }));
     expect(container.querySelector('a[href="/admin/settings"]')).not.toBeNull();
-  });
-
-  it("shows the permission matrix only with shop_permissions.read (C9)", async () => {
-    const usersPage = { items: [{ id: "u1", displayName: "Staff Member", email: "u1@example.test", role: "STAFF" as const, permissions: [] }], total: 1, page: 1, pageSize: 20, totalPages: 1, hasNextPage: false };
-    const props = { usersPage, actorRole: "MANAGER" as const, actorId: "manager", canManageUsers: false, canAssignPermissions: false, canResetPasswords: false, onRefreshUsers: async () => {} };
-    await render(createElement(UsersWorkspace, { ...props, canReadPermissions: false }));
-    expect(text()).not.toContain("Permissions by operational domain");
-    await render(createElement(UsersWorkspace, { ...props, key: "reader", canReadPermissions: true }));
-    expect(text()).toContain("Permissions by operational domain");
   });
 });

@@ -130,16 +130,17 @@ Dashboard, notifications, reports, audit ◄── all of the above
 | ID | Flow | Role | Steps | Expected |
 |---|---|---|---|---|
 | US-01 | Create user | Admin | Create a Staff user | No password to type; the server's one-time password is shown once, after creation; audit `user.created` without it |
-| US-02 | Duplicate email | Admin | Create a user with an existing email | 409 |
+| US-02 | Duplicate email | Admin | Create a user with an existing email | 409; the form names who has it |
 | US-03 | Manager creates Admin | Manager | Create an Admin user | 403 |
 | US-04 | Self-protection | Admin | Change own role; suspend self; edit own permissions | 403 each |
 | US-05 | Manager hierarchy | Manager | Edit another Manager or an Admin | 403 |
 | US-06 | Role change | Admin | Change Staff to Manager | Target signed out; audit `user.role_updated` |
 | US-07 | Change permission | Admin | Revoke Staff `availability.sold_out`; grant Staff `orders.refund` | Staff signed out each time; after sign-in the sold-out lock is 403 and refunds work |
-| US-08 | Reset permissions | Admin | Reset Staff to defaults | Defaults restored; audit |
+| US-08 | Reset permissions | Admin | "Same as Staff", then save | Defaults restored; audit |
 | US-09 | Password reset | Admin | Reset Staff password | Temporary password shown; Staff must change it at next sign-in |
 | US-10 | Users page as Staff | Staff | Open `/admin/users` | Permission message |
 | US-11 | Manager effective permissions | Admin, Manager | Revoke a permission from a Manager; use it; try `orders.delete` and `audit.export` without a grant | 403 each |
+| US-12 | Two admins change one person | Admin, two windows | Tick a permission in one; save another in the second; save the first | The first says somebody else changed the person, shows both changes, and saves on the next try |
 
 ## 6. Order lifecycle (OL)
 

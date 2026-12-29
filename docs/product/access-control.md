@@ -14,6 +14,7 @@ code:
   - src/lib/csv-text-cell.ts
   - src/app/api/admin/module.ts
   - src/app/admin/portal-auth.ts
+  - src/app/admin/users
   - src/proxy.ts
   - src/lib/safe-redirect.ts
 last_verified: 2026-12-29
@@ -41,14 +42,13 @@ Staff sign in with email and password (Better Auth). Each staff user belongs to 
 
 | Group | Permissions |
 | --- | --- |
-| Overview | `dashboard.read`, `notifications.read` |
-| Orders | `orders.read`, `.create`, `.update`, `.transition`, `.payment.read`, `.payment.write`, `.pricing`, `.refund`, `.refund.override`, `.export`, `.delete`, `.archive`, `.override_closed_date`, `.season_link` |
-| Reports | `reports.sales.read`, `.capacity.read`, `.payments.read`, `.customers.read` |
+| Orders and payments | `orders.read`, `.create`, `.update`, `.transition`, `.payment.read`, `.payment.write`, `.pricing`, `.refund`, `.refund.override`, `.export`, `.delete`, `.archive`, `.override_closed_date`, `.season_link` |
 | Availability | `availability.read`, `.write`, `.sold_out`, `.cutoff.override`, `delivery.override` |
 | Customers | `customers.read`, `.write`, `.identity.resolve`, `.anonymize`, `.retention.manage`, `.consent.write` |
-| Catalog | `catalog.product.read`, `.copy`, `.write`, `.delete`, `catalog.package.write` |
-| Content | `reviews.read`, `.create`, `.moderate`, `.feature`, `.visibility`, `theme.manage`, `media.read`, `media.write` |
-| Administration | `shop_users.read`, `.manage`, `.password_reset`, `shop_permissions.read`, `.assign`, `settings.read`, `.operational`, `.sources.read`, `.sources.manage`, `.fulfillment.read`, `.fulfillment.manage`, `audit.read`, `audit.export` |
+| Products and photos | `catalog.product.read`, `.copy`, `.write`, `.delete`, `catalog.package.write`, `media.read`, `media.write` |
+| Reviews and storefront | `reviews.read`, `.create`, `.moderate`, `.feature`, `.visibility`, `theme.manage` |
+| Dashboard and reports | `dashboard.read`, `notifications.read`, `reports.sales.read`, `.capacity.read`, `.payments.read`, `.customers.read` |
+| Settings, users, audit | `shop_users.read`, `.manage`, `.password_reset`, `shop_permissions.read`, `.assign`, `settings.read`, `.operational`, `.sources.read`, `.sources.manage`, `.fulfillment.read`, `.fulfillment.manage`, `audit.read`, `audit.export` |
 
 - Every entry in `PERMISSIONS` is checked by some code. Names nothing checks yet live in `COMING_SOON_PERMISSIONS` (24 placeholders) and are not shown in the editor.
 - `HIGH_RISK_PERMISSIONS` marks 15 permissions for warning in the UI.
@@ -79,11 +79,24 @@ Staff sign in with email and password (Better Auth). Each staff user belongs to 
 - Only ADMIN may change an ADMIN's profile, role, status, or password; a MANAGER may not change another MANAGER.
 - Nobody changes their own role, suspends themselves, or resets their own password here; editing your own display name is allowed.
 - `userTargetActions` (`src/domain/user-target-rules.ts`) tells the UI which actions to hide; `src/domain/admin-user-actions.ts` enforces the same rules.
-- The permission matrix needs `shop_permissions.read` (included in `shop_permissions.assign`).
+- Seeing somebody's permissions needs `shop_permissions.read` (included in `shop_permissions.assign`).
 - The server makes a new user's first password with `randomPassword()`, as a password reset does (#965). `POST /api/admin/users` returns `{ user, temporaryPassword, temporaryPasswordExpiresAt }` and ignores a `password` that is sent. The screen shows it once; it works for 24 hours and must be changed at the first sign-in. It is never logged or audited. If it is lost, reset the password.
+- An email that somebody has already is `409 CONFLICT`. Its `detail` has the `displayName` of that person when they belong to this shop, and nothing for anybody else.
 - User creation, role changes, and permission grants/revocations are audited (`user.created`, `user.role_updated`, `user.permission_granted`, `user.permission_revoked`).
-- Users directory: server pagination; URL owns `q`, `role`, `page`, `pageSize` (default 20; legacy `limit` → `pageSize`); filter or size change resets the page. The API clamps the page to the filtered range and orders equal display names by user ID; the UI labels role/override counts as page-local. `counts` (`all`, `active`, `suspended`) covers the whole shop, whatever is filtered.
-- `lastSeenAt` on each user is when the person last used the admin. The activity call of an open admin page writes it at most every five minutes (`LAST_SEEN_THROTTLE_MS`), and it stays after sign-out. It is null until their first visit after migration 0059.
+- Users directory: server pagination; URL owns `q`, `role`, `page`, `pageSize` (the API's default is 20, the screen asks for 25; legacy `limit` → `pageSize`); filter or size change resets the page. The API clamps the page to the filtered range and orders equal display names by user ID. `counts` (`all`, `active`, `suspended`) covers the whole shop, whatever is filtered.
+- `lastSeenAt` on each user is when the person last used the admin. Signing in writes it (`src/lib/better-auth.ts`), then the activity call of an open admin page at most every five minutes (`LAST_SEEN_THROTTLE_MS`), and it stays after sign-out. It is null until their first sign-in or activity after migration 0059.
+
+## Users screen (`/admin/users`, #958)
+
+A list beside one person's panel. The address holds the view (All, Active, Suspended), `q`, `role`, the page and the open person (`open`), who can be on another page of the list.
+
+- Last seen says "Now" under ten minutes, "Today", or the day. Without a time it says "Never" while the first password is unused, and otherwise "Not known".
+- The panel shows the role and every permission by group. A permission that differs from the role is named in blue, and "Same as Staff" removes the differences. One button saves role and permissions together. Chosen differences stay while another role is tried.
+- After `STALE_VERSION` the panel loads the other person's changes and keeps the chosen ones on top. Leaving with unsaved changes asks first.
+- `PERMISSION_REVIEW_REQUIRED` opens the list of older differences. An admin can save anyway; others are told to ask one.
+- The panel and the row menu have New first password, Change the name, Sign out everywhere, and Suspend or Activate. A refused step explains itself in the panel.
+- Nobody sees another person's single sessions here; "Sign out everywhere" ends them all. "What was changed" opens the audit log for that person, with `audit.read`.
+- Without `shop_users.manage`, `shop_permissions.assign` or `shop_users.password_reset` the screen is read-only and says so.
 
 ## Admin UI permission display rule
 

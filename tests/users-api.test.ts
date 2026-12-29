@@ -6,9 +6,9 @@ import { migrate } from "drizzle-orm/libsql/migrator";
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 import { PUT as putAccess } from "@/app/api/admin/users/[id]/access/route";
 import { PATCH as patchUser } from "@/app/api/admin/users/[id]/route";
-import { GET as getUsers } from "@/app/api/admin/users/route";
+import { GET as getUsers, POST as postUser } from "@/app/api/admin/users/route";
 import { createDatabaseConnection, resetDatabaseForTests, type Database } from "@/db/client";
-import { auditEntries, authSessions, shops, userPermissions, users } from "@/db/schema";
+import { auditEntries, authSessions, authUsers, shops, userPermissions, users } from "@/db/schema";
 import { revokeAllUserSessions, touchBetterAuthSession } from "@/lib/auth-integration";
 import { resetEnvForTests } from "@/lib/env";
 import { defaultPermissionsForRole, type Permission, type Role } from "@/lib/permissions";
@@ -46,7 +46,11 @@ async function signIn(id: string, role: Role) {
   const session = await provisionAuthenticatedTestUser(database, { id, shopId: SHOP, role, email: `${id}@example.test`, password: "Disposable-test-password-958!" });
   return session.headers.get("cookie")!;
 }
-const addForeignUser = () => database.insert(users).values({ id: "foreign", shopId: "shop-other", email: "foreign@example.test", displayName: "Foreign", role: "STAFF", createdAt: "2026-01-01T00:00:00.000Z" });
+async function addForeignUser() {
+  const now = new Date();
+  await database.insert(users).values({ id: "foreign", shopId: "shop-other", email: "foreign@example.test", displayName: "Foreign", role: "STAFF", createdAt: now.toISOString() });
+  await database.insert(authUsers).values({ id: "foreign", name: "Foreign", email: "foreign@example.test", emailVerified: false, createdAt: now, updatedAt: now });
+}
 const request = (path: string, method: string, cookie: string, body?: unknown) => new Request(`http://localhost/api/admin/${path}`, { method, headers: { cookie, "content-type": "application/json" }, body: body === undefined ? undefined : typeof body === "string" ? body : JSON.stringify(body) });
 async function answer(response: Promise<Response>) {
   const result = await response;
@@ -72,22 +76,30 @@ describe("users list", () => {
     }
   });
 
-  it("keeps when a person was last seen after they sign out, written at most every five minutes", async () => {
+  it("keeps when a person was last seen from the sign-in on, after they sign out too, written at most every five minutes", async () => {
     const lastSeen = async () => (await answer(getUsers(request("users?q=pekka", "GET", admin)))).data.items[0].lastSeenAt;
-    expect(await lastSeen()).toBeNull();
     const [session] = await sessions("pekka");
-    const start = Date.now() + 1000;
-    const touchAfter = (minutes: number) => touchBetterAuthSession(database, session.id, "pekka", new Date(start + minutes * 60_000));
-    const at = (minutes: number) => new Date(start + minutes * 60_000).toISOString();
-    await touchAfter(0);
-    expect(await lastSeen()).toBe(at(0));
-    await touchAfter(4.9);
-    expect(await lastSeen()).toBe(at(0));
-    await touchAfter(5);
-    expect(await lastSeen()).toBe(at(5));
+    const at = (minutes: number) => new Date(session.createdAt.getTime() + minutes * 60_000);
+    expect(await lastSeen()).toBe(at(0).toISOString());
+    await touchBetterAuthSession(database, session.id, "pekka", at(4.9));
+    expect(await lastSeen()).toBe(at(0).toISOString());
+    await touchBetterAuthSession(database, session.id, "pekka", at(5));
+    expect(await lastSeen()).toBe(at(5).toISOString());
     await revokeAllUserSessions(database, "pekka");
-    await touchAfter(20);
-    expect(await lastSeen()).toBe(at(5));
+    await touchBetterAuthSession(database, session.id, "pekka", at(20));
+    expect(await lastSeen()).toBe(at(5).toISOString());
+  });
+});
+
+describe("adding a user", () => {
+  it("names who has the email already, but nobody from another shop", async () => {
+    await addForeignUser();
+    const add = (email: string) => answer(postUser(request("users", "POST", admin, { email, displayName: "Kaisa", role: "STAFF" })));
+    const taken = await add("Pekka@example.test");
+    expect(taken).toMatchObject({ status: 409, code: "CONFLICT", detail: { displayName: "pekka@example.test" } });
+    const foreign = await add("foreign@example.test");
+    expect(foreign).toMatchObject({ status: 409, code: "CONFLICT" });
+    expect(JSON.stringify(foreign)).not.toContain("Foreign");
   });
 });
 

@@ -110,7 +110,7 @@ export function createBetterAuthInstance(options?: CreateBetterAuthOptions) {
             }
             return true;
           },
-          after: async (session: { id: string; createdAt?: Date | number }) => {
+          after: async (session: { id: string; userId: string; createdAt?: Date | number }) => {
             try {
               const createdDate =
                 session.createdAt instanceof Date
@@ -123,6 +123,8 @@ export function createBetterAuthInstance(options?: CreateBetterAuthOptions) {
                 .set({ lastActivityAt: createdDate })
                 .where(eq(authSessions.id, session.id))
                 .run();
+              // Signing in counts as being seen; the activity call keeps the time fresh (#958).
+              await database.update(users).set({ lastSeenAt: createdDate.toISOString() }).where(and(eq(users.id, session.userId), eq(users.shopId, env().SHOP_ID))).run();
             } catch {
               // Best-effort post-create initialization
             }

@@ -130,11 +130,11 @@ export function AdminSegmented<Value extends string>({ label, value, options, on
 }
 
 /** One choice of a few, each on its own line. Nothing is chosen while `value` is null. */
-export function AdminRadioCards<Value extends string>({ label, value, options, error, onChange }: { label: string; value: Value | null; options: Array<{ value: Value; label: string }>; error?: string; onChange: (value: Value) => void }) {
+export function AdminRadioCards<Value extends string>({ label, value, options, error, onChange }: { label: string; value: Value | null; options: Array<{ value: Value; label: string; /** What the choice means. */ text?: string }>; error?: string; onChange: (value: Value) => void }) {
   const name = useId();
   return (
     <div className="ui-radio-cards" role="radiogroup" aria-label={label} aria-describedby={error && `${name}-error`} aria-invalid={error ? true : undefined}>
-      {options.map((option) => <label key={option.value}><input type="radio" name={name} checked={option.value === value} onChange={() => onChange(option.value)} />{option.label}</label>)}
+      {options.map((option) => <label key={option.value}><input type="radio" name={name} checked={option.value === value} onChange={() => onChange(option.value)} />{option.text ? <span>{option.label}<small>{option.text}</small></span> : option.label}</label>)}
       {error && <p className="ui-field-error" id={`${name}-error`} role="alert"><CircleAlert aria-hidden="true" />{error}</p>}
     </div>
   );
