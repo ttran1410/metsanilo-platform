@@ -1055,7 +1055,7 @@ function CustomerWorkspaceContent({
                       {rev.sellerReplyText && (
                         <div className="mt-1 p-2.5 bg-surface-muted rounded-lg border-l-4 border-primary text-xs space-y-1">
                           <strong className="text-primary font-bold block text-[11px] uppercase tracking-wider">
-                            Store reply ({rev.sellerRepliedAt?.slice(0, 10)})
+                            Store reply{rev.sellerRepliedAt && ` (${dateKeyInTimezone("Europe/Helsinki", rev.sellerRepliedAt)})`}
                           </strong>
                           <p className="text-ink font-medium leading-relaxed">{rev.sellerReplyText}</p>
                         </div>
