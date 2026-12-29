@@ -14,6 +14,8 @@ export type OrderDetail = {
   /** `payments` and `paymentSummary` are left out without payment access (#455). */
   payments?: Array<{ id: string; amountCents: number; method: string; kind: string; recordedAt: string }>;
   paymentSummary?: { paidCents: number; refundedCents: number; outstandingCents: number; status: string };
+  /** Only without payment access, when an unpaid order can be handed over now (#924). */
+  handoverUnpaid?: boolean;
   /** The enabled methods (#926). */
   paymentMethods?: string[];
   /** Left out without `customers.read`, and when the order has no profile. */

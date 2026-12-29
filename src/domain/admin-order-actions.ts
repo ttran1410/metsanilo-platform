@@ -134,14 +134,18 @@ async function customerHistory(database: Database, { id, shopId, customerId, cre
 
 /**
  * `paymentMethods` are the enabled ones, also for staff who cannot open Settings (#926). `customerHistory` needs
- * `customers.read`, and is left out when the order has no profile.
+ * `customers.read`, and is left out when the order has no profile. `handoverUnpaid` warns somebody without payment
+ * access who can hand over an unpaid order now; it says no amount, and is left out in every other case (#924).
  */
 export async function getAdminOrderDetail(database: Database, context: AdminActionContext, orderId: string) {
   assertAdminActionContext(context);
-  const [detail, canReadPayments, canReadCustomers, methods] = await Promise.all([getManagerOrder(database, orderId), canReadOrderPayments(database, context), hasUserPermission(database, context.actor, "customers.read"), listPaymentMethods(database)]);
+  const [detail, canReadPayments, canReadCustomers, canTransition, methods] = await Promise.all([getManagerOrder(database, orderId), canReadOrderPayments(database, context), hasUserPermission(database, context.actor, "customers.read"), hasUserPermission(database, context.actor, "orders.transition"), listPaymentMethods(database)]);
+  const { status, fulfillmentMethod } = detail.order;
+  const handoverIsNext = status === (fulfillmentMethod === "PICKUP" ? "READY" : "OUT_FOR_DELIVERY");
   return {
     ...visibleOrderDetail(detail, canReadPayments),
     paymentMethods: methods.filter(({ enabled }) => enabled).map(({ method }) => method),
+    handoverUnpaid: !canReadPayments && canTransition && handoverIsNext && isOrderOwed({ status, paymentStatus: detail.paymentSummary.status }) ? true : undefined,
     customerHistory: canReadCustomers ? await customerHistory(database, detail.order) : undefined,
   };
 }
