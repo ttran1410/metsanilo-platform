@@ -58,7 +58,7 @@ The catalog is a shop-scoped list of products (berry types), each with packages 
   | `HARVEST` | No current or future sale dates, or a harvest that has begun but was never activated. A pause and a harvest still ahead are not gaps |
   | `CAPACITY` | No day with litres from today on inside those dates |
 
-- `selling` is true when the product is in season, has an active package and planned litres from today on, and is shown on the home or reserve page. A full day or a paused web shop does not change it.
+- `selling` is true when the product is in season, has an active package and planned litres from today on, and is on the reservation page, so customers can order it themselves (#1067). A full day or a paused web shop does not change it.
 - The list takes `view`: `all` (not archived), `selling`, `needs_work` (not archived, with a gap) or `archived`, and `seasonId`. A product that sells without a photo is in both Selling and Needs work. Views are computed before paging; `viewCounts` are shop-wide and ignore search, season and page. Without `view` the list includes archived products.
 - The product's `week` gives reserved litres and litres left for seven days from today, counted as on the dashboard (`loadDailyStock`).
 - Catalog mutation audits record the authenticated actor and commit with the change. An update, archive or restore records the changed fields with their values before and after.
@@ -72,6 +72,7 @@ The list has the views All, Selling, Needs work and Archived with their counts, 
 - **New product** asks for both names and one package, then opens the product page. It needs `catalog.product.write` and `catalog.package.write`.
 - **Move up and down** are in the row menu only where every product shows: All, without search or season.
 - **Archive** happens at once, and the message offers **Bring it back**. **Delete** first asks the server what uses the product.
+- A product that is not on the reservation page shows **Staff orders only**, or **Hidden** when it is not on the front page either, once nothing is missing. A pause shows first, and the list shows the first day of a harvest still ahead. That is a choice, so it is not in Needs work. The product page links to the setting (#1067).
 - **View in shop** opens the reservation page with the product chosen, or the front page when it only shows there. A product that is archived, hidden or without a package has no link, because the shop has no page for one product. The row menu then shows the item as unavailable with the reason, and the preview and the product page say it too (#801).
 
 The product page (`/admin/products/{id}?section=`) has the sections Name and text, Packages, Photos, Harvest and Visibility. A phone shows one at a time.

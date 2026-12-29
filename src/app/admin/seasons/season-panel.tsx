@@ -6,6 +6,7 @@ import { CalendarPlus, ChevronDown, CircleAlert, FileQuestion, Pause, Play, Plus
 import type { SaleGap } from "@/domain/harvest-sale-state";
 import { formatStorefrontDate } from "@/lib/format";
 import { colorStyle } from "../products/product-presentation";
+import { productUrl } from "../products/url-state";
 import { formatAdminQueryError } from "../shared/admin-query-result";
 import { canOpenAdminHref, type AdminModuleAccess } from "../shared/admin-links";
 import { useAdminListData } from "../shared/use-admin-list";
@@ -125,6 +126,7 @@ function LoadedSeason({ detail: { season, totals, assignments }, access: { canMa
   function stepAction(assignment: SeasonAssignment, step: SaleGap): ReactNode {
     if (step === "NO_CAPACITY" || step === "NO_OPEN_DAY") return canPlanCapacity && <AdminButtonLink size="small" href={availabilityHref(assignment, today, true)}>Plan litres</AdminButtonLink>;
     if (!editable) return null;
+    if (step === "STAFF_ONLY") return <AdminButtonLink size="small" href={productUrl(assignment.productId, "visibility")}>Change</AdminButtonLink>;
     if (step === "SEASON_NOT_STARTED" || step === "SEASON_PAUSED") return <AdminButton size="small" onClick={openStart}>{start.verb} season</AdminButton>;
     if (assignment.status !== "COMPLETED" && (step === "HARVEST_NOT_STARTED" || step === "HARVEST_PAUSED")) return <AdminButton size="small" onClick={() => void startHarvest(assignment)}>{startHarvestLabel(assignment)}</AdminButton>;
     return null;

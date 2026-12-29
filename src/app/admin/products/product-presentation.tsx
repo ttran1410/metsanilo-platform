@@ -37,7 +37,8 @@ export function productState(item: ProductItem): State {
   if (selling) return { ...plain("Selling", CircleCheck), tone: "good" };
   if (sales.state === "PAUSED") return plain("Paused", CirclePause);
   if (sales.state === "UPCOMING") return plain(`Starts ${orderDay(sales.windows[0].startDate)}`, CalendarClock);
-  return product.showOnHomepage || product.showOnReserve ? plain("No litres now", CalendarClock) : plain("Hidden", EyeOff);
+  if (!product.showOnReserve) return product.showOnHomepage ? { ...plain("Staff orders only", EyeOff), short: "Staff only" } : plain("Hidden", EyeOff);
+  return plain("No litres now", CalendarClock);
 }
 
 export function ProductStateBadge({ item, short = false }: { item: ProductItem; short?: boolean }) {

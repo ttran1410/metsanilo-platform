@@ -260,7 +260,8 @@ function ProductEditor({ product, onProduct, load, products, capabilities, enfor
         {shown("packages") && <PackagesSection product={product} needs={needs(canManagePackages, "catalog.package.write")} canEdit={canManagePackages} />}
         {shown("photos") && <PhotosSection product={product} needs={needs(canManageMedia, "media.write")} canEdit={canManageMedia} phone={phone} barTaken={dirty} load={load} />}
         {shown("harvest") && <Card id="harvest" title="Harvest" needs={needs(canManageSeasons, "catalog.product.write")}>
-          <ProductHarvests productId={id} canManage={canManageSeasons} canPlanCapacity={canPlanCapacity} enforced={enforced} today={today} onChanged={productsChanged} />
+          {/* Who can order is part of each harvest's state, so a saved change reads them again. */}
+          <ProductHarvests key={String(product.product.showOnReserve)} productId={id} canManage={canManageSeasons} canPlanCapacity={canPlanCapacity} enforced={enforced} today={today} onChanged={productsChanged} onVisibility={() => go("visibility", "showOnReserve")} />
           {product.sales.datesEditable && <SaleDates form={form} disabled={!canEditProducts} />}
         </Card>}
         {shown("visibility") && <VisibilitySection form={form} archived={!active} needs={needs(canEditProducts, "catalog.product.write")} canEdit={canEditProducts} />}

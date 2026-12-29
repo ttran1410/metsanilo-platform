@@ -162,14 +162,16 @@ The season page and the product page's Harvest section show whether customers ca
 | `NO_OPEN_DAY` | Full or closed | Plan litres |
 | `PRODUCT_INACTIVE` | Product archived | — |
 | `NO_PACKAGE` | No package | — |
+| `STAFF_ONLY` | Staff orders only | Change |
 | `SHOP_PAUSED` | Web shop paused | — |
 
 - On sale needs a day from today, in the shop's timezone, inside the harvest, open, with litres left, and before the same-day cutoff if it is today. The row is the one the storefront sells from (`selectSaleRow`), so past days and rows without a harvest do not count.
 - `ENDED`, `COMPLETED` and `ARCHIVED` have nothing missing. With the switch off, a completed or archived harvest that still sells is `ON_SALE`, because only a pause controls sales then.
 - Before its season starts, a harvest shows what else is missing. A harvest that has not started does not count there, because starting the season offers to start it too.
 - Season and harvest buttons need `catalog.product.write`; Plan litres needs `availability.read` and `availability.write`, and opens the plan form on the harvest's first day, or on today inside it. The Harvest section links to the season instead of starting it.
+- `STAFF_ONLY` means that the product is not on the reservation page, so only staff can take orders for it (#745). It is a choice, so its badge is neutral, and starting a season or harvest does not warn about it. **Change** opens the product's Visibility and needs `catalog.product.write` (#1067).
 - After starting a season or harvest, the message names what is still missing.
-- The state does not check that a package fits the litres left (#746), or that the product is shown on the home or reserve page.
+- The state does not check that a package fits the litres left (#746).
 
 ## Shared season API
 

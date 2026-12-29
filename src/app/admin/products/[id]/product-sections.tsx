@@ -128,11 +128,11 @@ export function SaleDates({ form: { values, errors, set, save }, disabled }: { f
 
 export function VisibilitySection({ form, archived, needs, canEdit }: { form: FieldsForm; archived: boolean; needs: Needs; canEdit: boolean }) {
   const { values, errors, set } = form;
-  const check = (field: "showOnReserve" | "showOnHomepage", label: string) => <label className="ui-product-check"><input type="checkbox" name={field} checked={values[field]} disabled={!canEdit} onChange={(event) => set({ [field]: event.target.checked })} /><span>{label}</span></label>;
+  const check = (field: "showOnReserve" | "showOnHomepage", label: string) => <label className="ui-product-check"><input type="checkbox" name={field} aria-describedby={field === "showOnReserve" ? "staff-only-hint" : undefined} checked={values[field]} disabled={!canEdit} onChange={(event) => set({ [field]: event.target.checked })} /><span>{label}</span></label>;
   return <Card id="visibility" title="Visibility" needs={needs}>
     <form className="ui-product-form" noValidate onSubmit={(event) => { event.preventDefault(); form.save(); }}>
       {archived && <AdminNote kind="blocking-warning" text="This product is archived, so customers do not see it anywhere." />}
-      <div>{check("showOnReserve", "Show on the reservation page")}{check("showOnHomepage", "Show on the front page")}</div>
+      <div>{check("showOnReserve", "Show on the reservation page")}<p id="staff-only-hint" className="ui-field-hint">When this is off, only staff can take orders for it.</p>{check("showOnHomepage", "Show on the front page")}</div>
       <div className="ui-product-pair">
         <AdminField label="Code" help="For search and reports. Customers do not see it." error={errors.code}>{(control) => <input {...control} name="code" autoComplete="off" maxLength={40} disabled={!canEdit} value={values.code} onChange={(event) => set({ code: event.target.value })} />}</AdminField>
         <AdminField label="Web name" help="A short name without spaces, kept for web addresses." error={errors.slug}>{(control) => <input {...control} name="slug" autoComplete="off" maxLength={80} disabled={!canEdit} value={values.slug} onChange={(event) => set({ slug: event.target.value })} />}</AdminField>
@@ -144,8 +144,8 @@ export function VisibilitySection({ form, archived, needs, canEdit }: { form: Fi
 
 /** What is done and what is missing. A missing text or photo is only advice. */
 export function SellCard({ product, today, capabilities, onGo }: { product: ProductDetail; today: string; capabilities: ProductWorkspaceCapabilities; onGo: (section: ProductSection, field?: string) => void }) {
-  const { canEditCopy, canManagePackages, canManageMedia, canManageSeasons, canPlanCapacity } = capabilities;
-  const { product: { id, active }, selling, sales, impact } = product;
+  const { canEditCopy, canEditProducts, canManagePackages, canManageMedia, canManageSeasons, canPlanCapacity } = capabilities;
+  const { product: { id, active, showOnReserve, showOnHomepage }, selling, sales, impact } = product;
   const checks = sellChecks(product);
   const blocked = checks.some(({ done, advice }) => !done && !advice);
   const advised = checks.some(({ done, advice }) => !done && advice);
@@ -156,8 +156,11 @@ export function SellCard({ product, today, capabilities, onGo }: { product: Prod
     : blocked ? ["Before you can sell", `${checks.filter(({ done }) => done).length} of ${checks.length} done`]
       : selling ? ["On sale now", "Customers find it in the shop."]
         : sales.state === "PAUSED" ? ["Paused", "Its harvest or season is paused."]
-          : sales.state === "UPCOMING" ? ["Ready", "It sells when its harvest starts."]
-            : ["Not on sale now", shopPage ? "It has no litres on the days it sells now." : "It is hidden from customers. See Visibility."];
+          : !showOnReserve ? showOnHomepage ? ["Staff orders only", "Customers see it on the front page, but only staff can take orders for it."] : ["Hidden", "Customers do not see it. Staff can still take orders for it."]
+            : sales.state === "UPCOMING" ? ["Ready", "It sells when its harvest starts."]
+              : ["Not on sale now", "It has no litres on the days it sells now."];
+  // A pause stops staff too, so the card then says only that.
+  const staffOnly = active && !blocked && sales.state !== "PAUSED" && !showOnReserve;
   function step(check: SellCheck): ReactNode {
     const go = (label: string) => <AdminButton size="small" aria-label={`${label}: ${check.label}`} onClick={() => onGo(check.section, check.field)}>{label}</AdminButton>;
     if (check.id === "package") return canManagePackages && go("Add");
@@ -169,6 +172,7 @@ export function SellCard({ product, today, capabilities, onGo }: { product: Prod
   }
   return <aside className="ui-product-sell" data-selling={(active && selling && !blocked && !advised) || undefined} aria-label={title}>
     <h2>{title}</h2><p>{text}</p>
+    {staffOnly && canEditProducts && <AdminButton size="small" aria-label="Change who can order it" onClick={() => onGo("visibility", "showOnReserve")}>Change</AdminButton>}
     <ul>{checks.map((check) => <li key={check.id} data-done={check.done || undefined}>{check.done ? <CircleCheck aria-hidden="true" /> : <TriangleAlert aria-hidden="true" />}<span>{check.label}<span className="sr-only">{check.done ? ": done" : ": missing"}</span></span>{!check.done && step(check)}</li>)}</ul>
     {active && advised && <p>Texts and a photo are advice. The product also sells without them.</p>}
     {shopPage && <a className="ui-button ui-button-second ui-button-medium" href={shopPage} target="_blank" rel="noreferrer"><ExternalLink aria-hidden="true" />View in shop</a>}

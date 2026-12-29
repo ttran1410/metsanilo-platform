@@ -41,7 +41,7 @@ async function sale() {
   const onProduct = (await listProductHarvests(database, "rasp", { includeUsage: false, includeOrderMetrics: false })).find((row) => row.id === shown.id)!;
   expect(onProduct.sale).toEqual(shown.sale);
   const catalog = await getPublicCatalog(database);
-  const orderable = Boolean(catalog?.rows.some(({ product: { id }, availability: row }) => id === "rasp" && row?.seasonId === shown.id && row.acceptsOrders && !row.manualSoldOut && row.capacityMl > row.reservedMl));
+  const orderable = Boolean(catalog?.rows.some(({ product: { id, showOnReserve }, availability: row }) => id === "rasp" && showOnReserve && row?.seasonId === shown.id && row.acceptsOrders && !row.manualSoldOut && row.capacityMl > row.reservedMl));
   expect(shown.sale.state === "ON_SALE", "agrees with the storefront").toBe(orderable);
   return [shown.sale.state, ...shown.sale.missing];
 }
@@ -131,12 +131,22 @@ describe("sale state with the season switch on", () => {
   it.each([
     ["PRODUCT_INACTIVE", () => database.update(products).set({ active: false })],
     ["NO_PACKAGE", () => database.update(packages).set({ active: false })],
+    ["STAFF_ONLY", () => database.update(products).set({ showOnReserve: false })],
     ["SHOP_PAUSED", () => database.update(shops).set({ active: false })],
   ])("is never on sale with %s, also next to missing capacity", async (reason, stop) => {
     await stop();
     expect(await sale()).toEqual(["NO_CAPACITY", "NO_CAPACITY", reason]);
     await plan(day("2027-07-20"));
     expect(await sale()).toEqual([reason, reason]);
+  });
+
+  it.each([true, false])("sells to customers only from the reservation page, whatever the front page shows, with the season switch %s (#1067)", async (enforced) => {
+    enforce(enforced);
+    await plan(day("2027-07-20"));
+    await database.update(products).set({ showOnHomepage: false });
+    expect(await sale()).toEqual(["ON_SALE"]);
+    await database.update(products).set({ showOnHomepage: true, showOnReserve: false });
+    expect(await sale()).toEqual(["STAFF_ONLY", "STAFF_ONLY"]);
   });
 
   it("has nothing left to do once the harvest is over", async () => {

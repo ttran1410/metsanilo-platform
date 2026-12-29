@@ -378,6 +378,21 @@ describe("whether customers can order a berry (#820)", () => {
     expect(steps().map(([, action]) => action)).toEqual(["Start season", "Start harvest", null]);
   });
 
+  it("shows a berry for staff orders only as a choice, with the way to change it (#1067)", async () => {
+    const staffOnly = () => berry("cloud", { sale: { state: "STAFF_ONLY", missing: ["STAFF_ONLY"] } });
+    await openSeason([staffOnly()]);
+    expect(states()).toEqual(["Staff orders only"]);
+    expect(document.querySelector("ul[aria-label='Berries in this season'] .ui-badge")!.className).toContain("neutral");
+    await openBerry("cloud");
+    expect(steps()).toEqual([["It is not on the reservation page, so only staff can take orders", "Change"]]);
+    expect(document.querySelector("ol a")!.getAttribute("href")).toBe("/admin/products/cloud?section=visibility");
+    // Starting the harvest does not warn about it.
+    await openSeason([upcoming("rasp", ["STAFF_ONLY"])]);
+    await openBerry("rasp");
+    await press("Start harvest");
+    expect(toast()).toBe("rasp started. It cannot be ordered yet: the season has not started.");
+  });
+
   it("says why the season and a berry are paused, and when no reason is known (#779)", async () => {
     await openSeason([paused("blue", { pauseReason: "Frost" })], { season: { status: "PAUSED", pauseReason: null } });
     expect(text()).toContain("Nobody can order from this season. No reason was recorded.");

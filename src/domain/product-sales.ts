@@ -23,9 +23,9 @@ export const PRODUCT_GAPS = ["NAME_EN", "DESCRIPTION_FI", "DESCRIPTION_EN", "PAC
 export type ProductGap = typeof PRODUCT_GAPS[number];
 export type PlannedDay = { seasonId: string | null; businessDate: string };
 
-/** `plannedDays` are the product's days with litres from today on. `selling`: customers find it in the shop and it has something to sell. */
+/** `plannedDays` are the product's days with litres from today on. `selling`: customers can order it on the reservation page and it has something to sell. */
 export function productGaps(item: {
-  product: Pick<typeof products.$inferSelect, "nameEn" | "descriptionFi" | "descriptionEn" | "showOnHomepage" | "showOnReserve">;
+  product: Pick<typeof products.$inferSelect, "nameEn" | "descriptionFi" | "descriptionEn" | "showOnReserve">;
   packages: { active: boolean }[];
   media: { active: boolean }[];
   sales: ProductSales;
@@ -44,7 +44,7 @@ export function productGaps(item: {
   };
   return {
     gaps: PRODUCT_GAPS.filter((gap) => missing[gap]),
-    selling: state === "IN_SEASON" && !missing.PACKAGE && plannedIn(windows.filter(({ status }) => status === null || status === "ACTIVE")) && (product.showOnHomepage || product.showOnReserve),
+    selling: state === "IN_SEASON" && !missing.PACKAGE && plannedIn(windows.filter(({ status }) => status === null || status === "ACTIVE")) && product.showOnReserve,
   };
 }
 
