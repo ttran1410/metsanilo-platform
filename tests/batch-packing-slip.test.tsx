@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { act, createElement } from "react";
+import { act, createElement, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import { BatchPackingSlip } from "@/app/admin/orders/list/batch-packing-slip";
@@ -58,4 +58,43 @@ it("adds up two berries in the same package apart, and groups by the order's own
   expect(text).toContain("2 × 10 L");
   expect([...container.querySelectorAll("caption")].map((caption) => caption.firstChild!.textContent!.trim())).toEqual(["Packages", "Pickup: Yard, Test street 1", "Pickup: Market, Test street 1", "Delivery"]);
   expect(text).toContain("Road 2, 28100 Pori");
+});
+
+// #991: on a busy day the slip is longer than the screen.
+function Opener({ orders }: { orders: AdminOrder[] }) {
+  const [shown, setShown] = useState(false);
+  return createElement("div", null,
+    createElement("button", { onClick: () => setShown(true) }, "Print packing slip"),
+    shown && createElement(BatchPackingSlip, { orders, date: DATE, onClose: () => setShown(false) }));
+}
+async function openSlip(orders: AdminOrder[]) {
+  await act(async () => root.render(createElement(Opener, { orders })));
+  const opener = container.querySelector("button")!;
+  opener.focus();
+  await act(async () => opener.click());
+  return opener;
+}
+const slip = () => container.querySelector<HTMLElement>("[role=dialog]");
+const press = (key: string, shiftKey = false) => act(async () => { document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key, shiftKey, bubbles: true, cancelable: true })); });
+const busyDay = Array.from({ length: 30 }, (_, index) => order(`o${index}`, "CONFIRMED"));
+
+it("closes with Escape and gives the focus back to the button that opened it (#991)", async () => {
+  const opener = await openSlip(busyDay);
+  expect(slip()!.contains(document.activeElement)).toBe(true);
+  await press("Escape");
+  expect(slip()).toBeNull();
+  expect(document.activeElement).toBe(opener);
+});
+
+it("starts on the list, so the keyboard can scroll it, and keeps the buttons outside it (#991)", async () => {
+  await openSlip(busyDay);
+  const list = document.activeElement as HTMLElement;
+  expect(list.querySelectorAll("tbody td i")).toHaveLength(30);
+  expect(document.getElementById(list.getAttribute("aria-labelledby")!)!.textContent).toContain("Packing slip");
+  expect(list.querySelector("button")).toBeNull();
+  // The list is a stop in the dialog's own Tab circle.
+  await press("Tab", true);
+  expect(document.activeElement!.textContent).toBe("Print");
+  await press("Tab");
+  expect(document.activeElement).toBe(list);
 });

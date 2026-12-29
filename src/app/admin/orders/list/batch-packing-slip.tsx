@@ -31,7 +31,8 @@ export function BatchPackingSlip({ orders, date, onClose }: {
   const places = groupBy(open, place).sort(([a], [b]) => Number(a === "Delivery") - Number(b === "Delivery"));
   return <div className="ui-dialog-backdrop ui-slip-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
     <section ref={dialogRef} className="ui-dialog ui-slip" role="dialog" aria-modal="true" aria-labelledby={titleId}>
-      <div className="ui-dialog-body">
+      {/* The keyboard scrolls only what has the focus, and nothing in the list takes it. */}
+      <div className="ui-dialog-body" {...(open.length > 0 && { role: "region", "aria-labelledby": titleId, tabIndex: 0 })}>
         <h2 id={titleId}>Packing slip, {date ? paperDay(date) : "several days"}</h2>
         {open.length === 0 ? <p><strong>Nothing left to pack.</strong> Handed-over, refunded and cancelled orders are left out.</p> : <>
           <p>{orderCount(open)}, {ordersLitres(open)}</p>
