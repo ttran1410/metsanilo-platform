@@ -21,8 +21,8 @@ export function useHeldBack(held: boolean, onBack: () => void, fallback: string)
   const whenHeld = useEffectEvent(() => { if (held) hold(); });
   const wentBack = useEffectEvent(() => {
     if (leavingFrom.current) {
-      // After a reload the page before can be this one again.
-      if (window.location.href === leavingFrom.current) router.replace(fallback);
+      // After a reload the page before can be this one again. Next answers the same event later and would drop a change made now.
+      if (window.location.href === leavingFrom.current) window.setTimeout(() => router.replace(fallback));
       return;
     }
     // Without the entry the browser is really leaving.

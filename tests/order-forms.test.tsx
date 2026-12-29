@@ -763,6 +763,9 @@ describe("leaving a form", () => {
     await back();
     await click("Leave");
     await back();
+    // Next handles the same event after the page, and a change made before that is lost.
+    expect(replace).not.toHaveBeenCalled();
+    await settle();
     expect(replace).toHaveBeenCalledExactlyOnceWith("/admin/orders");
   });
 
