@@ -2356,6 +2356,48 @@ describe("payment visibility in order views (#455)", () => {
     expect(await status(list, "/api/admin/orders?page=1&pageSize=20&sort=stages", adminRequest.headers.get("cookie")!)).toBe(422);
   });
 
+  it("refuses to open, edit or move an order without permission, with wrong input or from an old version, and saves nothing (#946)", async () => {
+    await database.update(availability).set({ capacityMl: 1_000_000 });
+    const adminRequest = await provisionAuthenticatedTestUser(database, { shopId: "shop-main", email: "refuse-admin@example.com", password: "Admin!pass123", role: "ADMIN" });
+    await provisionAuthenticatedTestUser(database, { shopId: "shop-main", email: "refuse-staff@example.com", password: "Staff!pass123", role: "STAFF", id: "refuse-staff" });
+    for (const permission of ["orders.read", "orders.update"] as const) await setUserPermission(database, adminRequest, { userId: "refuse-staff", permission, granted: false });
+    const admin = adminRequest.headers.get("cookie")!;
+    const denied = (await authenticatedTestRequest(database, "refuse-staff@example.com", "Staff!pass123")).headers.get("cookie")!;
+    const [order, foreign] = await Promise.all(["refuse-own", "refuse-foreign"].map(async (key) => {
+      const receipt = await submitOrder(database, pickupInput(key, "2099-08-14"));
+      return (await database.query.orders.findFirst({ where: eq(orders.publicReference, receipt.publicReference) }))!;
+    }));
+    await database.update(orders).set({ shopId: "shop-other" }).where(eq(orders.id, foreign.id));
+
+    const { GET, PATCH } = await import("@/app/api/admin/orders/[id]/route");
+    const { POST } = await import("@/app/api/admin/orders/[id]/status/route");
+    const answer = async (response: Response) => ({ status: response.status, body: await response.json() });
+    const open = async (cookie: string, id: string, query = "") => answer(await GET(new Request(`http://localhost/api/admin/orders/${id}${query}`, { headers: { cookie } }), { params: Promise.resolve({ id }) }));
+    const write = async (handler: typeof PATCH, method: string, path: string, cookie: string, body: unknown) => answer(await handler(
+      new Request(`http://localhost/api/admin/orders/${order.id}${path}`, { method, headers: { "content-type": "application/json", cookie }, body: JSON.stringify(body) }), { params: Promise.resolve({ id: order.id }) },
+    ));
+    const edit = (cookie: string, body: Record<string, unknown>) => write(PATCH, "PATCH", "", cookie, { expectedVersion: order.version, packageId: "package-10l", quantity: 2, ...body });
+    const move = (body: Record<string, unknown>) => write(POST, "POST", "/status", admin, { status: "CONFIRMED", expectedVersion: order.version, ...body });
+    const state = async () => ({ orders: await database.select().from(orders), days: await database.select().from(availability), audit: await database.select().from(auditEntries).where(eq(auditEntries.entityId, order.id)) });
+    const before = await state();
+
+    for (const query of ["", "?view=edit"]) {
+      // Without permission the answer does not tell whether the order exists.
+      for (const id of [order.id, "missing"]) expect(await open(denied, id, query)).toMatchObject({ status: 403, body: { code: "FORBIDDEN", message: "Permission required: orders.read" } });
+      for (const id of ["missing", foreign.id]) expect(await open(admin, id, query)).toMatchObject({ status: 404, body: { code: "NOT_FOUND" } });
+    }
+    expect(await edit(denied, {})).toMatchObject({ status: 403, body: { code: "FORBIDDEN", message: "Permission required: orders.update" } });
+    for (const wrong of [{ quantity: 0 }, { quantity: 1.5 }, { expectedVersion: undefined }]) expect(await edit(admin, wrong)).toMatchObject({ status: 422, body: { code: "VALIDATION_ERROR" } });
+    expect(await edit(admin, { expectedVersion: order.version + 1 })).toMatchObject({ status: 409, body: { code: "STALE_VERSION" } });
+    for (const wrong of [{ status: "PACKED" }, { status: undefined }, { expectedVersion: 0 }, { expectedVersion: "1" }, { reason: "x".repeat(501) }]) expect(await move(wrong)).toMatchObject({ status: 422, body: { code: "VALIDATION_ERROR" } });
+    expect(await state()).toEqual(before);
+
+    // The same requests are fine from somebody who may, with the version they saw.
+    expect((await open(admin, order.id)).status).toBe(200);
+    expect(await edit(admin, {})).toMatchObject({ status: 200, body: { data: { quantity: 2, version: order.version + 1 } } });
+    expect(await move({ expectedVersion: order.version + 1 })).toMatchObject({ status: 200, body: { data: { status: "CONFIRMED" } } });
+  });
+
   it("names who did what, keeps litres and labels of an edit, and marks an unpaid handover only with payment access (#946)", async () => {
     const cookies = await signInViewers();
     await database.update(availability).set({ capacityMl: 1_000_000 });
