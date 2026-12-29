@@ -52,8 +52,8 @@ Only these. All of them only add.
 | O6 | Editing cannot change the language or save to the profile | Built for #947: `locale?: "fi" \| "en"; profileSaveIntent?: "SAVE" \| "ORDER_ONLY"; expectedCustomerVersion?: number` on `PATCH orders/[id]`; `SAVE` needs `customers.write` | M |
 | O7 | Payment and handover are two requests; one can work without the other | Built in #948, used by the pickup desk and deliveries: `POST /api/admin/orders/[id]/handover` with `{ expectedVersion: number; idempotencyKey: string; payment?: { amountCents: number; method: string; reference?: string } }`, one transaction, permission `orders.transition`, and `orders.payment.write` when it has a payment | M–L |
 | O8 | Bulk status: the browser sends one request per order | None. The current loop already gives a result per order | – |
-| D1 | Dashboard attention list has labels but no litres, money, version or berry | `needsAction: { total: number; items: { orderId: string; publicReference: string; customerName: string \| null; productNameEn: string; volumeMl: number; version: number; reason: "NEW" \| "FEE_MISSING" \| "READY_UNPAID" \| "OVERDUE" \| "ADDRESS_MISSING" \| "IDENTITY_REVIEW" \| "EXCEPTION"; waitingMinutes?: number; outstandingCents?: number }[] }` | M |
-| D2 | Totals for the day only; three days ahead | `volume.byProduct: { productId: string; productName: string; remainingMl: number; configuredMl: number }[]`; seven days ahead; `financials.pendingFeeCount: number` | S |
+| D1 | Dashboard attention list has labels but no litres, money, version or berry | Built in #949, with `productId`, `status` and `fulfillmentDate` as well: `needsAction: { total: number; items: { orderId: string; publicReference: string; customerName: string \| null; productNameEn: string; volumeMl: number; version: number; reason: "NEW" \| "FEE_MISSING" \| "READY_UNPAID" \| "OVERDUE" \| "ADDRESS_MISSING" \| "IDENTITY_REVIEW" \| "EXCEPTION"; waitingMinutes?: number; outstandingCents?: number }[] }` | M |
+| D2 | Totals for the day only; three days ahead | Built in #949: `volume.byProduct: { productId: string; productName: string; remainingMl: number; configuredMl: number }[]`; seven days ahead; `financials.pendingFeeCount: number` | S |
 
 ## Availability
 
@@ -125,4 +125,4 @@ The pictures show the idea; these rules win. Fix the picture's behaviour when yo
 | Banner, How it works, About us photos | They appear in the shop | The shop does not show them today. Offer only the logo and browser icon until it does |
 | User panel | No way to give a new first password | Keep today's reset; sign-in tells people to ask for it |
 | Audit export | Always there | Admin only; hide it from others |
-| Settings | Business, contact, orders | Keep the sections the design left out: storefront visibility and the automation run |
+| Settings | Business, contact, orders | Keep the sections the design left out: storefront visibility and the automation run. Until #960, "Run automation" is on the dashboard; Staff use it but cannot open Settings |

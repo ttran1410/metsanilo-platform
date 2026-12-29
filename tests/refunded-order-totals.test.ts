@@ -102,8 +102,8 @@ describe("refunded orders keep their litres and lose their money", () => {
 
   it("in the season's progress and on the dashboard", async () => {
     expect((await loadHarvestOrders(database, ["harvest"]))("harvest")).toEqual({ orderCount: 5, orderedVolumeMl: LITRES, fulfilledVolumeMl: LITRES });
-    const { funnel, financials } = await getDashboard(database, { actorId: "admin", canReadNotifications: false, canReadOrders: true, canReadPayments: true, canReadSales: true });
-    expect(funnel.done).toEqual({ count: 5, volumeLitres: 31 });
-    expect(financials).toMatchObject({ fulfilledSalesCents: KEPT, fulfilledLitres: 31, grossBookedCents: KEPT, collectedCents: KEPT, outstandingCents: 0 });
+    const { funnel, financials } = await getDashboard(database, { canReadOrders: true, canReadPayments: true });
+    expect(funnel!.done).toEqual({ count: 5, volumeMl: LITRES });
+    expect(financials).toMatchObject({ grossBookedCents: KEPT, collectedCents: KEPT, outstandingCents: 0 });
   });
 });

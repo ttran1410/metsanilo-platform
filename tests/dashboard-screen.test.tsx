@@ -1,0 +1,241 @@
+// @vitest-environment happy-dom
+import { act, createElement } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { AdminDashboard } from "@/app/admin/dashboard/dashboard-workspace";
+import type { DashboardCapabilities } from "@/app/admin/dashboard/dashboard-capabilities";
+import type { NeedsActionItem } from "@/app/admin/dashboard/needs-you-now";
+import { AdminToastRegion } from "@/app/admin/ui/admin-messages";
+import type { Dashboard } from "@/domain/dashboard";
+import { shownText } from "./shown-text";
+
+const item = (orderId: string, more: Partial<NeedsActionItem> & Pick<NeedsActionItem, "reason">): NeedsActionItem =>
+  ({ orderId, publicReference: `R-${orderId}`, customerName: `Customer ${orderId}`, productId: "blue", productNameEn: "Blueberry", volumeMl: 5000, version: 2, status: "NEW", fulfillmentDate: "2026-08-20", ...more });
+const newItem = (orderId: string, waitingMinutes: number) => item(orderId, { reason: "NEW", waitingMinutes });
+const stage = (count: number, volumeMl: number) => ({ count, volumeMl });
+
+function dashboard(more: Partial<Dashboard> = {}, items: NeedsActionItem[] = [newItem("a", 42), newItem("b", 9)]): Dashboard {
+  return {
+    businessDate: "2026-08-20", asOf: "2026-08-20T08:32:00.000Z",
+    needsAction: { total: items.length, items },
+    funnel: { intake: stage(4, 25000), confirm: stage(9, 60000), packing: stage(6, 45000), ready: stage(7, 52500), done: stage(5, 50000) },
+    financials: { outstandingCents: 111000, collectedCents: 99400, grossBookedCents: 210400, pendingFeeCount: 1 },
+    volume: { configuredMl: 300000, reservedMl: 135000, remainingMl: 165000, byProduct: [{ productId: "red", productName: "Lingonberry", remainingMl: 60000, configuredMl: 100000 }, { productId: "blue", productName: "Blueberry", remainingMl: 105000, configuredMl: 200000 }] },
+    lookahead: [20, 21, 22, 23, 24, 25, 26].map((day, index) => ({ date: `2026-08-${day}`, configuredMl: 300000, reservedMl: index * 10000, remainingMl: 0 })),
+    ...more,
+  };
+}
+const all: DashboardCapabilities = { canReadOrders: true, canReadAvailability: true, canReadPaymentsReport: true, canTransitionOrders: true, canUpdateOrders: true, canRecordPayment: true, canResolveIdentity: true };
+const none = Object.fromEntries(Object.keys(all).map((name) => [name, false])) as DashboardCapabilities;
+const products = [{ id: "blue", nameFi: "Mustikka", nameEn: "Blueberry", color: "blue" as const }, { id: "red", nameFi: "Puolukka", nameEn: "Lingonberry", color: "red" as const }];
+const ok = (data: unknown) => new Response(JSON.stringify({ data }));
+
+let container: HTMLDivElement;
+let root: Root;
+let phone = false;
+type Pending = { url: string; body: unknown; signal?: AbortSignal | null; resolve: (response: Response) => void; reject: (error: unknown) => void };
+let pending: Pending[];
+
+beforeEach(() => {
+  Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+  phone = false;
+  pending = [];
+  vi.spyOn(window, "matchMedia").mockImplementation(() => ({ matches: phone, addEventListener: () => {}, removeEventListener: () => {} }) as unknown as MediaQueryList);
+  vi.spyOn(globalThis, "fetch").mockImplementation((path, init) => new Promise<Response>((resolve, reject) => pending.push({ url: String(path), body: init?.body && JSON.parse(String(init.body)), signal: init?.signal, resolve, reject })));
+  container = document.createElement("div");
+  document.body.append(container);
+  root = createRoot(container);
+});
+afterEach(async () => {
+  await act(async () => root.unmount());
+  container.remove();
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
+
+let renders = 0;
+/** Each time as a new page. */
+const render = (initialData: Dashboard | undefined = dashboard(), capabilities = all) => act(async () => root.render(createElement("div", null,
+  createElement("h1", { id: "ui-header-heading" }), createElement(AdminDashboard, { key: ++renders, initialData, products, capabilities }), createElement(AdminToastRegion))));
+const text = () => shownText(container)!.replace(/ /g, " ");
+const area = (name: string) => [...container.querySelectorAll("section, ul")].find((element) => (element.getAttribute("aria-label") ?? shownText(element.querySelector("h2") ?? element))!.startsWith(name))!;
+const areaText = (name: string) => shownText(area(name))!.replace(/ /g, " ");
+const control = (name: string) => [...container.querySelectorAll<HTMLElement>("button, a")].find((element) => (element.getAttribute("aria-label") ?? shownText(element)) === name)!;
+const click = (name: string) => act(async () => control(name).click());
+const answer = (request: Pending, response: Response) => act(async () => request.resolve(response));
+const hrefs = () => [...container.querySelectorAll("a")].map((link) => link.getAttribute("href"));
+
+describe("what the dashboard shows", () => {
+  it("says the day, the stages, the litres per berry in the shop's order, the week and the money of today's orders", async () => {
+    await render();
+    expect(shownText(container.querySelector("h1")!)).toContain("Thursday 20 August");
+    expect(text()).toContain("Updated 11.32");
+    expect(areaText("Today's orders by stage")).toBe("To confirm4 25 LConfirmed9 60 LPicking6 45 LReady7 52.5 LHanded over5 50 L");
+    expect(areaText("Left to sell today")).toContain("165 L of 300 LBlueberry105 L leftLingonberry60 L left");
+    expect([...area("Reserved this week").querySelectorAll("li a")].map((day) => day.getAttribute("aria-label"))).toEqual([
+      "Today: 0 L of 300 L reserved", "Friday: 10 L of 300 L reserved", "Saturday: 20 L of 300 L reserved", "Sunday: 30 L of 300 L reserved", "Monday: 40 L of 300 L reserved", "Tuesday: 50 L of 300 L reserved", "Wednesday: 60 L of 300 L reserved",
+    ]);
+    expect(areaText("Orders for today")).toMatch(/1\s?110 € still to collectCollected994 €Booked2\s?104 €1 order waits for a delivery fee\./);
+    expect(text()).not.toContain("Money today");
+  });
+
+  it.each<[string, NeedsActionItem, string, string, string | null]>([
+    ["new for a while", newItem("x", 42), "New for 42 min", "Confirm, R-x", null],
+    ["new for hours", newItem("x", 200), "New for 3 hours", "Confirm, R-x", null],
+    ["new at the limit", newItem("x", 15), "New for 15 min", "Confirm, R-x", null],
+    ["just new", newItem("x", 14), "New, 14 min ago", "Confirm, R-x", null],
+    ["fee", item("x", { reason: "FEE_MISSING", status: "CONFIRMED" }), "Delivery fee missing", "Set fee, R-x", "/admin/orders/x"],
+    ["address", item("x", { reason: "ADDRESS_MISSING", status: "CONFIRMED" }), "Address missing", "Add address, R-x", "/admin/orders/x/edit"],
+    ["unpaid", item("x", { reason: "READY_UNPAID", status: "READY", outstandingCents: 4800 }), "Ready, 48 € unpaid", "Take payment, R-x", "/admin/orders/x"],
+    ["unpaid and gone", item("x", { reason: "READY_UNPAID", status: "DELIVERED", outstandingCents: 4850 }), "Handed over, 48,50 € unpaid", "Take payment, R-x", "/admin/orders/x"],
+    ["customer", item("x", { reason: "IDENTITY_REVIEW" }), "Customer not clear", "Choose customer, R-x", "/admin/orders/x"],
+    ["late", item("x", { reason: "OVERDUE", status: "PICKING", fulfillmentDate: "2026-08-18" }), "Was due 18 Aug", "Open, R-x", "/admin/orders/x"],
+    ["ended", item("x", { reason: "EXCEPTION", status: "NO_SHOW" }), "No-show, check it", "Open, R-x", "/admin/orders/x"],
+  ])("gives an order that is %s its reason and one step", async (_case, row, reason, step, href) => {
+    await render(dashboard({}, [row]));
+    expect(shownText(container.querySelector("tbody td")!)!.replace(/ /g, " ")).toBe(reason);
+    expect(control(step).getAttribute("href")).toBe(href);
+    expect(Boolean(container.querySelector("[data-fresh]"))).toBe(reason === "New, 14 min ago");
+
+    await render(dashboard({}, [row]), { ...none, canReadOrders: true });
+    expect([...container.querySelectorAll("[data-step]")].map((button) => [button.getAttribute("aria-label"), button.getAttribute("href")])).toEqual([["Open, R-x", "/admin/orders/x"]]);
+    expect(control("Run automation")).toBeUndefined();
+  });
+
+  it("links only to what the person may open, and leaves the money out without payment access", async () => {
+    await render();
+    expect(hrefs()).toEqual(expect.arrayContaining(["/admin/orders?view=TODAY&status=NEW", "/admin/orders?view=TODAY&status=FULFILLED&archive=ALL", "/admin/orders?view=TODAY", "/admin/availability", "/admin/availability?view=WEEK&startDate=2026-08-21", "/admin/reports?report=payments"]));
+    await render(dashboard({ financials: undefined }, [item("a", { reason: "NEW", waitingMinutes: 42, customerName: null })]), none);
+    expect(hrefs()).toEqual([]);
+    expect(text()).toContain("R-a");
+    expect(text()).toContain("To confirm4 25 L");
+    expect(text()).not.toMatch(/€|Orders for today/);
+  });
+
+  it("offers the rest in Orders when not every order is listed", async () => {
+    await render();
+    expect(control("Show the rest in Orders")).toBeUndefined();
+    await render(dashboard({ needsAction: { total: 60, items: [newItem("a", 42)] } }));
+    expect(control("Show the rest in Orders").getAttribute("href")).toBe("/admin/orders?view=TRIAGE");
+  });
+
+  it("shows four orders on a phone until asked for all, with the amount on the button", async () => {
+    phone = true;
+    await render(dashboard({}, [item("pay", { reason: "READY_UNPAID", status: "READY", outstandingCents: 4000 }), ...["b", "c", "d", "e", "f"].map((id) => newItem(id, 20))]));
+    expect(shownText(container.querySelector("h1")!)).toBe("Today");
+    expect(areaText("Today's orders by stage")).toBe("To confirm4 25 LTo pack9 60 LPicking6 45 LReady7 52.5 L");
+    expect(shownText(container.querySelector("[data-step]")!)!.replace(/ /g, " ")).toBe("Take 40 €");
+    expect(container.querySelectorAll("[data-step]")).toHaveLength(4);
+    await click("Show all 6");
+    expect(container.querySelectorAll("[data-step]")).toHaveLength(6);
+  });
+});
+
+describe("confirming with one click", () => {
+  it("sends the version, says so, and puts the focus on the next order when the row leaves", async () => {
+    await render();
+    control("Confirm, R-a").focus();
+    await click("Confirm, R-a");
+    expect(pending[0]).toMatchObject({ url: "/api/admin/orders/a/status", body: { status: "CONFIRMED", expectedVersion: 2 } });
+    expect(control("Confirm, R-a").getAttribute("aria-busy")).toBe("true");
+    await click("Confirm, R-a");
+    expect(pending).toHaveLength(1);
+
+    await answer(pending[0], ok({}));
+    expect(text()).toContain("R-a confirmed");
+    // Until the list is new, the button must not invite a second click.
+    expect(control("Confirm, R-a").getAttribute("aria-busy")).toBe("true");
+    await answer(pending[1], ok(dashboard({}, [newItem("b", 9)])));
+    expect(document.activeElement).toBe(control("Confirm, R-b"));
+
+    await click("Confirm, R-b");
+    await answer(pending[2], ok({}));
+    await answer(pending[3], ok(dashboard({}, [])));
+    expect(text()).toContain("Nothing needs you now.");
+    expect(shownText(document.activeElement!)).toBe("Needs you now 0");
+  });
+
+  it("names the order that somebody else changed, and loads the list again", async () => {
+    await render();
+    await click("Confirm, R-a");
+    await answer(pending[0], new Response(JSON.stringify({ code: "STALE_VERSION", message: "Order changed" }), { status: 409 }));
+    expect(text()).toContain("The order was not confirmed.");
+    expect(text()).toContain("R-a, Customer a: changed by someone else while you were working.");
+    expect(control("Confirm, R-a").getAttribute("aria-busy")).toBeNull();
+    expect(pending[1].url).toBe("/api/admin/dashboard");
+  });
+});
+
+it("runs the automation and says what it did, or that it failed", async () => {
+  await render();
+  await click("Run automation");
+  expect(pending[0].url).toBe("/api/admin/automation/run");
+  await answer(pending[0], ok({ picking: 3, overdueReminders: 1 }));
+  expect(text()).toContain("Moved to picking: 3. Reminders: 1.");
+  expect(pending[1].url).toBe("/api/admin/dashboard");
+  await click("Run automation");
+  await answer(pending[2], new Response("Bad gateway", { status: 502 }));
+  expect(text()).toContain("Automation did not finish.");
+});
+
+describe("loading and failures", () => {
+  it("keeps the other cards when one part failed, and loads again", async () => {
+    await render(dashboard({ volume: null, lookahead: null }));
+    expect(areaText("Left to sell today")).toContain("This did not load.");
+    expect(areaText("Reserved this week")).toContain("This did not load.");
+    expect(text()).toContain("New for 42 min");
+    expect(areaText("Orders for today")).toContain("still to collect");
+    await click("Try again");
+    await answer(pending[0], ok(dashboard()));
+    expect(text()).not.toContain("This did not load.");
+  });
+
+  it("offers to try again when nothing loaded", async () => {
+    vi.useFakeTimers();
+    await act(async () => root.render(createElement(AdminDashboard, { products, capabilities: all })));
+    await act(async () => { await vi.advanceTimersByTimeAsync(1); });
+    expect(text()).toContain("Loading the dashboard");
+    await answer(pending[0], new Response("Not Found", { status: 404 }));
+    expect(text()).toContain("The dashboard did not load");
+    await click("Try again");
+    await answer(pending[1], ok(dashboard()));
+    expect(text()).toContain("Needs you now");
+  });
+
+  it("keeps the numbers and says that they may be old when a reload fails", async () => {
+    await render();
+    await click("Refresh");
+    await answer(pending[0], new Response(JSON.stringify({ message: "Store offline" }), { status: 503 }));
+    expect(text()).toContain("This may be out of date.");
+    expect(text()).toContain("New for 42 min");
+  });
+
+  it("lets only the latest of two overlapping reloads change the page", async () => {
+    await render();
+    await click("Refresh");
+    await click("Refresh");
+    const [older, newer] = pending;
+    expect(older.signal?.aborted).toBe(true);
+    await act(async () => older.reject(new DOMException("Aborted", "AbortError")));
+    expect(control("Refresh").getAttribute("aria-busy")).toBe("true");
+    await answer(newer, ok(dashboard({ businessDate: "2026-08-21" })));
+    expect(text()).toContain("Friday 21 August");
+    expect(text()).not.toContain("out of date");
+    expect(control("Refresh").getAttribute("aria-busy")).toBeNull();
+  });
+
+  it("loads again every 30 seconds only while it is seen, and stops when it is left", async () => {
+    vi.useFakeTimers();
+    await render();
+    const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(true);
+    await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
+    expect(pending).toHaveLength(0);
+    hidden.mockReturnValue(false);
+    await act(async () => { await vi.advanceTimersByTimeAsync(30_000); });
+    expect(pending).toHaveLength(1);
+    await act(async () => root.render(null));
+    expect(pending[0].signal?.aborted).toBe(true);
+    await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
+    expect(pending).toHaveLength(1);
+  });
+});

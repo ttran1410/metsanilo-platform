@@ -63,6 +63,18 @@ describe("Users workspace query results", () => {
     expect(container.textContent).toContain("By: Admin2026-12-29");
   });
 
+  it.each([
+    ["winter", "2026-12-28T23:40:00.000Z", "Joined 2026-12-29"],
+    ["summer", "2026-07-14T21:40:00.000Z", "Joined 2026-07-15"],
+    ["no known date", undefined, "Joined Earlier"],
+  ])("dates when a user joined by the shop's clock: %s (#1013)", async (_name, createdAt, joined) => {
+    await act(async () => root.render(createElement(UsersWorkspace, {
+      usersPage: page([{ ...user("staff", "Staff Member"), createdAt }]), actorRole: "ADMIN", actorId: "admin",
+      canManageUsers: true, canAssignPermissions: true, canResetPasswords: true, onRefreshUsers: async () => {},
+    })));
+    expect(container.textContent).toContain(joined);
+  });
+
   it("hides profile, password, and suspend actions a manager can't take on another manager (#604 B3)", async () => {
     const labels = (): string[] => [...container.querySelectorAll("button, [role=menuitem]")].map((element) => element.textContent?.trim() ?? "");
     const render = (target: UserRow) => act(async () => root.render(createElement(UsersWorkspace, {

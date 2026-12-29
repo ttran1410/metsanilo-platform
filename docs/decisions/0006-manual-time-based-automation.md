@@ -81,5 +81,5 @@ approval under ADR-0002.
 - `src/domain/operations.ts`
 - `src/domain/admin-automation-actions.ts`
 - `src/app/api/admin/automation/run/route.ts`
-- `src/app/admin/dashboard/use-dashboard-overview-action-controller.ts`
+- `src/app/admin/dashboard/dashboard-workspace.tsx`
 - `vercel.json` (no `crons`)

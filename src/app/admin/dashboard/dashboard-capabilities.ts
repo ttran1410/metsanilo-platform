@@ -1,30 +1,18 @@
 import type { Permission } from "@/domain/access";
 
-export type DashboardCapabilities = Readonly<{
-  canReadOrders: boolean;
-  canReadAvailability: boolean;
-  canReadReports: boolean;
-  canReadNotifications: boolean;
-  canTransitionOrders: boolean;
-}>;
-
 export const DASHBOARD_CAPABILITY_PERMISSIONS = {
   canReadOrders: "orders.read",
   canReadAvailability: "availability.read",
-  canReadReports: "reports.capacity.read",
-  canReadNotifications: "notifications.read",
+  canReadPaymentsReport: "reports.payments.read",
   canTransitionOrders: "orders.transition",
-} as const satisfies Record<keyof DashboardCapabilities, Permission>;
+  canUpdateOrders: "orders.update",
+  canRecordPayment: "orders.payment.write",
+  canResolveIdentity: "customers.identity.resolve",
+} as const satisfies Record<string, Permission>;
 
-export async function resolveDashboardCapabilities(
-  hasPermission: (permission: Permission) => Promise<boolean>,
-): Promise<DashboardCapabilities> {
-  const [canReadOrders, canReadAvailability, canReadReports, canReadNotifications, canTransitionOrders] = await Promise.all([
-    hasPermission(DASHBOARD_CAPABILITY_PERMISSIONS.canReadOrders),
-    hasPermission(DASHBOARD_CAPABILITY_PERMISSIONS.canReadAvailability),
-    hasPermission(DASHBOARD_CAPABILITY_PERMISSIONS.canReadReports),
-    hasPermission(DASHBOARD_CAPABILITY_PERMISSIONS.canReadNotifications),
-    hasPermission(DASHBOARD_CAPABILITY_PERMISSIONS.canTransitionOrders),
-  ]);
-  return { canReadOrders, canReadAvailability, canReadReports, canReadNotifications, canTransitionOrders };
+export type DashboardCapabilities = Readonly<Record<keyof typeof DASHBOARD_CAPABILITY_PERMISSIONS, boolean>>;
+
+export async function resolveDashboardCapabilities(hasPermission: (permission: Permission) => Promise<boolean>) {
+  const entries = await Promise.all(Object.entries(DASHBOARD_CAPABILITY_PERMISSIONS).map(async ([name, permission]) => [name, await hasPermission(permission)]));
+  return Object.fromEntries(entries) as DashboardCapabilities;
 }

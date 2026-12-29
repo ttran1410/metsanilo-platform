@@ -13,8 +13,9 @@ export type OrderTriageInput = {
   paymentStatus?: string | null;
 };
 
+type TriageCode = "IDENTITY_REVIEW" | "OVERDUE_NEW" | "OVERDUE_FULFILLMENT" | "ADDRESS_MISSING" | "DELIVERY_FEE_MISSING" | "PAYMENT_DUE" | "EXCEPTION_REVIEW";
 export type TriageReason = {
-  code: string;
+  code: TriageCode;
   label: string;
   severity: TriageSeverity;
   score: number;
@@ -70,4 +71,23 @@ export function getOrderTriageReasons(order: OrderTriageInput, now = new Date())
 
 export function orderTriageScore(order: OrderTriageInput, now = new Date()) {
   return getOrderTriageReasons(order, now)[0]?.score ?? 0;
+}
+
+/** What the dashboard's "Needs you now" says about an order, the most urgent first. */
+const NEEDS_ACTION = ["OVERDUE", "IDENTITY_REVIEW", "NEW", "ADDRESS_MISSING", "FEE_MISSING", "READY_UNPAID", "EXCEPTION"] as const;
+export type NeedsActionReason = (typeof NEEDS_ACTION)[number];
+const NEEDS_ACTION_OF: Record<TriageCode, NeedsActionReason> = {
+  OVERDUE_FULFILLMENT: "OVERDUE", IDENTITY_REVIEW: "IDENTITY_REVIEW", OVERDUE_NEW: "NEW", ADDRESS_MISSING: "ADDRESS_MISSING",
+  DELIVERY_FEE_MISSING: "FEE_MISSING", PAYMENT_DUE: "READY_UNPAID", EXCEPTION_REVIEW: "EXCEPTION",
+};
+export const needsActionRank = (reason: NeedsActionReason) => NEEDS_ACTION.indexOf(reason);
+
+/**
+ * The one reason to show for an order, or null. Every triage reason counts, and a new order from its first minute. A day
+ * that has passed and an unknown customer come before "new", because such an order must be looked at before it is confirmed.
+ */
+export function needsActionReason(order: OrderTriageInput, now = new Date()): NeedsActionReason | null {
+  const reasons = new Set(getOrderTriageReasons(order, now).map(({ code }) => NEEDS_ACTION_OF[code]));
+  if (order.status === "NEW") reasons.add("NEW");
+  return NEEDS_ACTION.find((reason) => reasons.has(reason)) ?? null;
 }

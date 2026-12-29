@@ -1,84 +1,197 @@
 "use client";
 
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { ArrowRight } from "lucide-react";
-import { AdminLoadingState, AdminStatusBadge, formatAdminMoney } from "../presentation";
+import { ArrowRight, CheckCheck, CircleAlert, CircleCheck, CircleDot, PackageCheck, PackageOpen, RotateCw } from "lucide-react";
+import type { Dashboard } from "@/domain/dashboard";
+import { formatStorefrontDate, localTimeInTimezone } from "@/lib/format";
+import { moveOrders } from "../orders/actions/move-orders";
+import { clock, orderLitres, orderMoney, STEPS, type ProductLabel } from "../orders/list/order-presentation";
+import { SHOP_TIMEZONE, shopToday } from "../orders/list/orders-url-state";
+import { AdminRequestError, adminRequest } from "../shared/admin-response";
+import { isAbortError } from "../shared/admin-query-result";
+import { checkAdminConnection } from "../ui/admin-connection-bar";
+import { AdminButton, AdminButtonLink, AdminHelp, AdminIconButton, AdminProductName } from "../ui/admin-controls";
+import { AdminHeading } from "../ui/admin-header-actions";
+import { AdminListState, usePhone } from "../ui/admin-list";
+import { AdminNote, showAdminToast } from "../ui/admin-messages";
 import type { DashboardCapabilities } from "./dashboard-capabilities";
-import type { DashboardData } from "./dashboard-data";
-import { useDashboardOverviewActionController } from "./use-dashboard-overview-action-controller";
-import { readAdminResponse } from "@/app/admin/shared/admin-response";
+import { NeedsYouNow, type NeedsActionItem } from "./needs-you-now";
+import "./dashboard.css";
 
-const stages = [
-  ["intake", "New", "awaiting review", "NEW"],
-  ["confirm", "Confirmed", "reserved", "CONFIRMED"],
-  ["packing", "Picking", "being packed", "PICKING"],
-  ["ready", "Ready", "ready for handover", "READY"],
-  ["done", "Done", "fulfilled", "DELIVERED"],
+const STAGES = [
+  { key: "intake", label: "To confirm", Icon: CircleDot, status: "NEW" },
+  { key: "confirm", label: "Confirmed", phoneLabel: "To pack", Icon: CircleCheck, status: "CONFIRMED", board: true },
+  { key: "packing", label: "Picking", Icon: PackageOpen, status: "PICKING", board: true },
+  { key: "ready", label: "Ready", Icon: PackageCheck, status: "READY_STAGE" },
+  { key: "done", label: "Handed over", Icon: CheckCheck, status: "FULFILLED&archive=ALL" },
 ] as const;
 
-function CardLink({ allowed, href, className, children }: { allowed: boolean; href: string; className: string; children: ReactNode }) {
-  return allowed ? <Link className={className} href={href}>{children}</Link> : <div className={className}>{children}</div>;
-}
+const weekday = (date: string, style: "short" | "long") => formatStorefrontDate(date, "en", { weekday: style });
+const share = (part: number, whole: number) => `${whole > 0 ? Math.min(100, Math.max(0, part / whole * 100)) : 0}%`;
 
-export function AdminDashboard({ initialData, capabilities }: { initialData?: DashboardData; capabilities: DashboardCapabilities }) {
-  const [data, setData] = useState<DashboardData | null>(initialData ?? null);
-  const [error, setError] = useState("");
+export function AdminDashboard({ initialData, products, capabilities }: { initialData?: Dashboard; products: ProductLabel[]; capabilities: DashboardCapabilities }) {
+  const phone = usePhone();
+  const [data, setData] = useState<Dashboard | null>(initialData ?? null);
+  const [failed, setFailed] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
-  const [notice, setNotice] = useState("");
-  const [runningAutomation, setRunningAutomation] = useState(false);
-  const overviewActions = useDashboardOverviewActionController({ setError, setNotice, reload: () => void load(true) });
+  const [refused, setRefused] = useState<{ title: string; text: string } | null>(null);
+  const [confirming, setConfirming] = useState<Record<string, number>>({});
+  const [running, setRunning] = useState(false);
 
-  // Manual refresh, polling, and post-action reloads overlap; only the latest request may update state, and older ones are aborted.
+  // Refresh, polling and reloads after a change overlap: only the latest request may update the page, and older ones are aborted.
   const latestRequest = useRef<AbortController | null>(null);
-  const load = useCallback(async (quiet = false) => {
+  const load = useCallback(async () => {
     latestRequest.current?.abort();
     const request = new AbortController();
     latestRequest.current = request;
-    if (!quiet) setRefreshing(true);
     try {
-      const response = await fetch("/api/admin/dashboard", { cache: "no-store", signal: request.signal });
-      const body = await readAdminResponse(response);
+      const next = await adminRequest<Dashboard>("/api/admin/dashboard", { cache: "no-store", signal: request.signal });
       if (latestRequest.current !== request) return;
-      if (!response.ok) throw new Error(body.message ?? "Dashboard unavailable");
-      setData(body.data);
-      setError("");
-      window.dispatchEvent(new Event("metsanilo:orders-refreshed"));
-    } catch (loadError) {
-      if (latestRequest.current === request) setError(loadError instanceof Error ? loadError.message : "Dashboard unavailable");
+      setData(next);
+      setFailed(false);
+    } catch (error) {
+      if (latestRequest.current !== request || isAbortError(error)) return;
+      setFailed(true);
+      if (!(error instanceof AdminRequestError)) void checkAdminConnection();
     } finally {
       if (latestRequest.current === request) setRefreshing(false);
     }
   }, []);
 
-  useEffect(() => () => {
-    latestRequest.current?.abort();
-    latestRequest.current = null;
-  }, []);
-
   useEffect(() => {
-    if (initialData) return;
-    const initial = window.setTimeout(() => void load(), 0);
-    const interval = window.setInterval(() => { if (!document.hidden) void load(true); }, 30_000);
-    return () => { window.clearTimeout(initial); window.clearInterval(interval); };
+    const first = initialData ? undefined : window.setTimeout(() => void load(), 0);
+    const loadWhenSeen = () => { if (!document.hidden) void load(); };
+    const interval = window.setInterval(loadWhenSeen, 30_000);
+    const reload = () => void load();
+    window.addEventListener("metsanilo:orders-refreshed", reload);
+    document.addEventListener("visibilitychange", loadWhenSeen);
+    return () => {
+      window.clearTimeout(first);
+      window.clearInterval(interval);
+      window.removeEventListener("metsanilo:orders-refreshed", reload);
+      document.removeEventListener("visibilitychange", loadWhenSeen);
+      latestRequest.current?.abort();
+      latestRequest.current = null;
+    };
   }, [initialData, load]);
 
-  function quickConfirm(orderId: string, reference: string, expectedVersion = 1) { void overviewActions.quickConfirm(orderId, reference, expectedVersion); }
-  function runAutomation() { setRunningAutomation(true); void overviewActions.runAutomation().finally(() => setRunningAutomation(false)); }
+  /** Loads this page and the numbers in the menu. */
+  function refresh() {
+    setRefreshing(true);
+    window.dispatchEvent(new Event("metsanilo:orders-refreshed"));
+  }
 
-  if (error && !data) return <main className="admin-overview"><div className="admin-overview-error" role="alert"><strong>Dashboard unavailable</strong><span>{error}</span><button className="btn btn-secondary" type="button" onClick={() => void load()}>Try again</button></div></main>;
-  if (!data) return <main className="admin-overview"><AdminLoadingState label="Loading today’s operations…" /></main>;
+  async function confirm(item: NeedsActionItem) {
+    setRefused(null);
+    setConfirming((current) => ({ ...current, [item.orderId]: item.version }));
+    const { failures } = await moveOrders([{ id: item.orderId, version: item.version }], "CONFIRMED");
+    if (!failures.length) { showAdminToast(`${item.publicReference} ${STEPS.CONFIRMED.past}`); return; }
+    setConfirming((current) => ({ ...current, [item.orderId]: 0 }));
+    setRefused({ title: "The order was not confirmed.", text: `${[item.publicReference, item.customerName].filter(Boolean).join(", ")}: ${failures[0].reason}.` });
+  }
 
-  const hasOrderAttention = data.attentionCount > 0;
-  const hasUnreadAlerts = data.unreadNotifications > 0;
+  async function runAutomation() {
+    setRunning(true);
+    setRefused(null);
+    try {
+      const { picking = 0, overdueReminders = 0 } = await adminRequest<{ picking?: number; overdueReminders?: number }>("/api/admin/automation/run", { method: "POST" });
+      showAdminToast(`Automation ran. Moved to picking: ${picking}. Reminders: ${overdueReminders}.`);
+    } catch (error) {
+      setRefused({ title: "Automation did not finish.", text: error instanceof AdminRequestError && error.status < 500 ? error.message : "Check the orders, then run it again." });
+    } finally {
+      setRunning(false);
+      window.dispatchEvent(new Event("metsanilo:orders-refreshed"));
+    }
+  }
+
+  const title = formatStorefrontDate(data?.businessDate ?? shopToday(), "en", { weekday: "long", day: "numeric", month: "long" }).replace(",", "");
+  const heading = <AdminHeading>{phone ? "Today" : <>
+    {title}
+    {data && <span className="ui-dash-updated">Updated {clock(localTimeInTimezone(SHOP_TIMEZONE, new Date(data.asOf)))}<AdminIconButton kind="quiet" size="small" label="Refresh" icon={<RotateCw aria-hidden="true" />} aria-busy={refreshing || undefined} onClick={refresh} /></span>}
+  </>}</AdminHeading>;
+
+  if (!data) return <main className="ui-dash">{heading}{failed
+    ? <AdminListState icon={<CircleAlert aria-hidden="true" />} tone="blocked" title="The dashboard did not load" text="Nothing was lost or changed. Check your connection and try again."><AdminButton kind="main" onClick={refresh}>Try again</AdminButton></AdminListState>
+    : <div className="ui-dash-loading" role="status"><span className="sr-only">Loading the dashboard</span>{[1, 2, 3].map((card) => <i key={card} />)}</div>}</main>;
+
+  const { funnel, needsAction, volume, lookahead, financials } = data;
+  const { canReadOrders, canReadAvailability } = capabilities;
+  const place = (id: string) => { const at = products.findIndex((product) => product.id === id); return at < 0 ? products.length : at; };
+  const berries = [...volume?.byProduct ?? []].sort((a, b) => place(a.productId) - place(b.productId));
   return (
-    <main className="admin-overview">
-      <section className="admin-overview-intro"><div><p className="eyebrow">{data.businessDate} · Live overview</p><h1>Today&apos;s operations</h1><p>Review orders that need attention, today&apos;s capacity, handovers, and payments.</p></div><div className="admin-overview-clock"><span>Last synced</span><strong>{new Date(data.asOf).toLocaleTimeString("fi-FI", { hour: "2-digit", minute: "2-digit" })}</strong><small>{refreshing ? "Refreshing…" : "Live from operations"}</small><button className="btn btn-secondary" type="button" disabled={refreshing} onClick={() => void load()}>{refreshing ? "Refreshing…" : "Refresh"}</button></div></section>
-      {(hasOrderAttention || hasUnreadAlerts || notice || error) && <section className={`admin-overview-alert${error ? " is-error" : ""}`} aria-live="polite"><div><strong>{error || notice || (hasOrderAttention ? `${data.attentionCount} order${data.attentionCount === 1 ? "" : "s"} need attention` : `${data.unreadNotifications} unread notification${data.unreadNotifications === 1 ? "" : "s"}`)}</strong><span>{error ? "Resolve the issue, then refresh the overview." : data.overdueNew.length > 0 ? `${data.overdueNew.length} new order(s) have been waiting over 15 minutes.` : data.unconfirmedDeliveryCount > 0 ? `${data.unconfirmedDeliveryCount} delivery address(es) need confirmation.` : hasUnreadAlerts ? "Review the operational history and open the related work from Notifications." : "Operations are moving normally."}</span></div>{hasOrderAttention ? (capabilities.canReadOrders ? <Link href="/admin/orders?view=triage">Review orders</Link> : null) : hasUnreadAlerts && capabilities.canReadNotifications ? <Link href="/admin/notifications">Open inbox</Link> : null}</section>}
-      <section className="admin-overview-section"><div className="admin-overview-heading"><div><p className="eyebrow">Order workflow</p><h2>Today&apos;s orders</h2></div>{capabilities.canReadOrders && <Link href="/admin/orders">See all orders <ArrowRight aria-hidden="true" /></Link>}</div><div className="admin-overview-spine">{stages.map(([key, label, detail, status], index) => { const stage = data.funnel[key as keyof DashboardData["funnel"]]; const stageStatus = key === "ready" ? "READY_STAGE" : key === "done" ? "FULFILLED" : status; return <CardLink allowed={capabilities.canReadOrders} className={`admin-overview-stage${key === "packing" ? " is-current" : ""}`} href={`/admin/orders?view=TODAY&status=${stageStatus}${key === "done" ? "&archive=ALL" : ""}`} key={key}><div><span>{label}</span><small>{String(index + 1).padStart(2, "0")}</small></div><strong>{stage.count}</strong><em>{stage.volumeLitres.toFixed(1)} L</em><small>{detail}</small>{index < stages.length - 1 && <i aria-hidden="true" />}</CardLink>; })}</div></section>
-      <div className="admin-overview-grid"><section className="admin-overview-panel"><div className="admin-overview-heading"><div><p className="eyebrow">Capacity</p><h2>Today&apos;s capacity</h2></div>{capabilities.canReadAvailability && <Link href="/admin/availability">Manage <ArrowRight aria-hidden="true" /></Link>}</div><div className="admin-overview-capacity"><strong>{data.volume.percentage}<span>%</span></strong><div><span>{data.volume.reservedLitres} L reserved</span><small>of {data.volume.capacityLitres} L available</small></div></div><div className="admin-overview-bar"><span style={{ width: `${Math.min(100, Math.max(0, data.volume.percentage))}%` }} /></div><div className="admin-overview-splits"><span><i className="pickup" />Pori stall <b>{data.volume.pickupVolumeLitres.toFixed(1)} L</b></span><span><i className="delivery" />Home delivery <b>{data.volume.deliveryVolumeLitres.toFixed(1)} L</b></span></div></section><section className="admin-overview-panel"><div className="admin-overview-heading"><div><p className="eyebrow">Fulfilled today</p><h2>Fulfillment summary</h2></div>{capabilities.canReadReports && <Link href="/admin/reports">Report <ArrowRight aria-hidden="true" /></Link>}</div><dl className="admin-overview-financials">{data.financials.fulfilledSalesCents !== undefined && <div className="success"><dt>Recognized sales</dt><dd>{formatAdminMoney(data.financials.fulfilledSalesCents)}</dd></div>}<div><dt>Fulfilled litres</dt><dd>{data.financials.fulfilledLitres.toFixed(1)} L</dd></div><div><dt>Fulfilled orders</dt><dd>{data.funnel.done.count}</dd></div></dl></section><section className="admin-overview-panel"><div className="admin-overview-heading"><div><p className="eyebrow">Cash position</p><h2>Today&apos;s payments</h2></div><span className="admin-overview-live-dot"><i />Live</span></div>{data.financials.grossBookedCents !== undefined ? <dl className="admin-overview-financials"><div><dt>Booked</dt><dd>{formatAdminMoney(data.financials.grossBookedCents)}</dd></div><div className="success"><dt>Collected</dt><dd>{formatAdminMoney(data.financials.collectedCents ?? 0)} <small>{data.financials.collectedPercentage}%</small></dd></div><div className="warning"><dt>Due at handover</dt><dd>{formatAdminMoney(data.financials.outstandingCents ?? 0)}</dd></div></dl> : <p className="muted text-xs" role="note">Payment figures need the View payment status permission.</p>}{capabilities.canTransitionOrders && <button className="btn btn-secondary admin-overview-automation" type="button" disabled={runningAutomation} onClick={() => void runAutomation()}>{runningAutomation ? "Running automation…" : "Run automation now"}</button>}</section></div>
-      <section className="admin-overview-section"><div className="admin-overview-heading"><div><p className="eyebrow">Harvest forecast</p><h2>Next three days</h2></div>{capabilities.canReadAvailability && <Link href="/admin/availability?view=WEEK">Open calendar <ArrowRight aria-hidden="true" /></Link>}</div><div className="admin-overview-lookahead">{data.lookahead.map((day) => <CardLink allowed={capabilities.canReadAvailability} href="/admin/availability" className="admin-overview-day" key={day.date}><span>{day.label}</span><strong>{day.reservedLitres} L <small>of {day.capacityLitres} L</small></strong><div className="admin-overview-mini-bar"><i style={{ width: `${Math.min(100, day.percentage)}%` }} /></div><small>{day.remainingLitres} L remaining · {day.percentage}% booked</small></CardLink>)}</div></section>
-      {data.overdueNew.length > 0 && <section className="admin-overview-section"><div className="admin-overview-heading"><div><p className="eyebrow">Needs review</p><h2>New orders</h2><p className="muted">Incoming orders waiting for confirmation.</p></div>{capabilities.canReadOrders && <Link href="/admin/orders?view=NEEDS_CONFIRMATION">Open new orders <ArrowRight aria-hidden="true" /></Link>}</div><div className="admin-overview-queue">{data.overdueNew.slice(0, 3).map((order) => <article key={order.id}><div><strong>{order.publicReference}</strong><span>{order.customerName ? `${order.customerName} · ` : ""}waiting {order.ageMinutes} min</span></div><div><AdminStatusBadge status="NEW" />{order.pendingIdentityReview ? <small className="muted">Customer link needs review</small> : capabilities.canTransitionOrders && <button className="btn" type="button" onClick={() => void quickConfirm(order.id, order.publicReference, order.version)}>Quick confirm</button>}</div></article>)}</div></section>}
+    <main className="ui-dash" data-phone={phone || undefined}>
+      {heading}
+      {refused && <AdminNote kind="partial-failure" title={refused.title} text={refused.text} onClose={() => setRefused(null)} />}
+      {failed && <AdminNote kind="blocking-error" title="This may be out of date." text="The newest numbers did not load." action={<AdminButton size="small" onClick={refresh}>Try again</AdminButton>} />}
+
+      {funnel ? <ul className="ui-dash-stages" aria-label="Today's orders by stage">
+        {STAGES.filter(({ key }) => !phone || key !== "done").map((stage) => {
+          const { count, volumeMl } = funnel[stage.key];
+          const { Icon } = stage;
+          const content = <><span><Icon aria-hidden="true" />{phone && "phoneLabel" in stage ? stage.phoneLabel : stage.label}</span><p><strong>{count}</strong> <small>{orderLitres(volumeMl)}</small></p></>;
+          const href = phone && "board" in stage ? "/admin/orders?mode=KANBAN" : `/admin/orders?view=TODAY&status=${stage.status}`;
+          return <li key={stage.key}>{canReadOrders ? <Link href={href}>{content}</Link> : <div>{content}</div>}</li>;
+        })}
+      </ul> : <section className="ui-dash-card" aria-label="Today's orders by stage"><PartFailed onRetry={refresh} /></section>}
+
+      <div className="ui-dash-columns ui-dash-top">
+        {needsAction ? <NeedsYouNow needsAction={needsAction} products={products} capabilities={capabilities} phone={phone} confirming={confirming} onConfirm={(item) => void confirm(item)}
+          automation={capabilities.canTransitionOrders && <AdminButton size="small" saving={running} onClick={() => void runAutomation()}>Run automation</AdminButton>} />
+          : <Card title="Needs you now"><PartFailed onRetry={refresh} /></Card>}
+
+        <Card className="ui-dash-left" title="Left to sell today" link={canReadAvailability && { href: "/admin/availability", label: "Open", about: "availability" }}>
+          {!volume ? <PartFailed onRetry={refresh} /> : <>
+            <p className="ui-dash-figure"><strong>{orderLitres(volume.remainingMl)}</strong> of {orderLitres(volume.configuredMl)}</p>
+            {berries.length === 0 ? <p className="ui-dash-empty">No litres are planned for today.</p> : <ul>{berries.map(({ productId, productName, remainingMl, configuredMl }) => {
+              const color = products[place(productId)]?.color ?? null;
+              return <li key={productId} title={`${productName}: ${orderLitres(remainingMl)} of ${orderLitres(configuredMl)} left`}>
+                <AdminProductName color={color}>{productName}</AdminProductName>
+                {!phone && <Bar share={share(remainingMl, configuredMl)} color={color ? `var(--ui-product-${color})` : "var(--ui-line-control)"} />}
+                <span><strong>{orderLitres(remainingMl)}</strong>{!phone && " left"}</span>
+              </li>;
+            })}</ul>}
+          </>}
+        </Card>
+      </div>
+
+      <div className="ui-dash-columns ui-dash-bottom" data-alone={financials === undefined || undefined}>
+        {!phone && <Card className="ui-dash-week" title="Reserved this week" help="Litres already reserved, out of the litres planned for each day.">
+          {!lookahead ? <PartFailed onRetry={refresh} /> : <ul>{lookahead.map(({ date, reservedMl, configuredMl }, index) => {
+            const day = index === 0 ? "Today" : weekday(date, "short");
+            const content = <><strong>{orderLitres(reservedMl)}</strong><span className="ui-dash-column"><i style={{ height: share(reservedMl, configuredMl) }} /></span><span>{day}</span></>;
+            const text = `${index === 0 ? "Today" : weekday(date, "long")}: ${orderLitres(reservedMl)} of ${orderLitres(configuredMl)} reserved`;
+            return <li key={date} title={text}>{canReadAvailability ? <Link href={`/admin/availability?view=WEEK&startDate=${date}`} aria-label={text}>{content}</Link> : <div>{content}</div>}</li>;
+          })}</ul>}
+        </Card>}
+
+        {/* Counts the orders planned for today, not the money taken today (#929). */}
+        {financials !== undefined && <Card className="ui-dash-money" title="Orders for today" link={capabilities.canReadPaymentsReport && { href: "/admin/reports?report=payments", label: "Report", about: "payments" }}>
+          {!financials ? <PartFailed onRetry={refresh} /> : <>
+            {!phone && <><p className="ui-dash-figure"><strong>{orderMoney(financials.outstandingCents)}</strong> still to collect</p>
+              <Bar share={share(financials.collectedCents, financials.collectedCents + financials.outstandingCents)} color="var(--ui-action)" /></>}
+            <dl>
+              {phone && <div><dt>Still to collect</dt><dd>{orderMoney(financials.outstandingCents)}</dd></div>}
+              <div><dt>Collected</dt><dd>{orderMoney(financials.collectedCents)}</dd></div>
+              <div><dt>Booked</dt><dd>{orderMoney(financials.grossBookedCents)}</dd></div>
+            </dl>
+            {financials.pendingFeeCount > 0 && <p className="ui-dash-quiet">{financials.pendingFeeCount === 1 ? "1 order waits" : `${financials.pendingFeeCount} orders wait`} for a delivery fee.</p>}
+          </>}
+        </Card>}
+      </div>
     </main>
   );
+}
+
+function Card({ title, help, link, className = "", children }: { title: string; help?: string; link?: false | { href: string; label: string; about: string }; className?: string; children: ReactNode }) {
+  return <section className={`ui-dash-card ${className}`.trim()} aria-label={title}>
+    <header><h2>{title}</h2>{help && <AdminHelp about={title.toLowerCase()} text={help} />}{link && <AdminButtonLink kind="quiet" size="small" href={link.href} aria-label={`${link.label} ${link.about}`}>{link.label}<ArrowRight aria-hidden="true" /></AdminButtonLink>}</header>
+    {children}
+  </section>;
+}
+
+const Bar = ({ share, color }: { share: string; color: string }) => <span className="ui-dash-bar" aria-hidden="true"><i style={{ width: share, background: color } as CSSProperties} /></span>;
+
+function PartFailed({ onRetry }: { onRetry: () => void }) {
+  return <div className="ui-dash-failed" role="alert"><p>This did not load.</p><AdminButton size="small" onClick={onRetry}>Try again</AdminButton></div>;
 }

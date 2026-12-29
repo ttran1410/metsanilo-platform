@@ -1,17 +1,17 @@
 import type { OrderStatus } from "@/domain/order-transitions";
 import { AdminRequestError } from "@/app/admin/shared/admin-response";
-import type { AdminOrder } from "../types/admin-order";
 import { transitionOrder } from "./order-admin-actions";
 
-export type MoveFailure = { order: AdminOrder; reason: string };
+type MovableOrder = { id: string; version: number };
+export type MoveFailure<Order extends MovableOrder> = { order: Order; reason: string };
 
 /**
  * Moves the orders to one status, one request at a time, and never throws. It goes on after a refusal (4xx, such as a
  * stale version) and stops at an unexpected failure, because the next requests would fail too. The rest are then
  * reported as not tried. The open screens load again once, also after a failure, because then they showed something old.
  */
-export async function moveOrders(orders: AdminOrder[], status: OrderStatus, onProgress: (current: number) => void = () => {}) {
-  const failures: MoveFailure[] = [];
+export async function moveOrders<Order extends MovableOrder>(orders: Order[], status: OrderStatus, onProgress: (current: number) => void = () => {}) {
+  const failures: MoveFailure<Order>[] = [];
   let moved = 0;
   for (const [index, order] of orders.entries()) {
     onProgress(index + 1);

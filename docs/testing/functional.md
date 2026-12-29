@@ -222,7 +222,7 @@ Button names for UI steps: **Confirm**, **Start picking**, **Mark ready**, **Han
 | Refund | Before handover; part; rest; 1 cent more | Refused; `PARTIALLY_REFUNDED`; order `REFUNDED`; `409 REFUND_EXCEEDS_PAID` | OP-05, OP-06 |
 | Ended without a handover | Pay part, then cancel, decline, reject or mark no-show; look in Unpaid; pay; refund part, then the rest, with a closed refund window | Not in the Unpaid view or count, **Nothing owed**; `409 INVALID_ORDER`; both refunds saved without the override, status kept, litres given back once | — |
 | Retry | Go offline, confirm a part payment, go online, confirm again; the same for a refund; then open a new dialog with the same amount. At the Pickup desk, take payment and hand over offline, then again online | One row and one audit entry, also when the first request was saved; the order page reloads the balance; the new dialog records a second one | — |
-| Handover without payment access | Order page, pickup desk and Deliveries, somebody with `orders.transition` but no `orders.payment.*`: an unpaid and a paid order for today | Unpaid: asks first, says it is not paid, no amount; paid: one click | — |
+| Handover without payment access | Order page, pickup desk, Deliveries and the orders list (preview, row menu, several orders), somebody with `orders.transition` but no `orders.payment.*`: an unpaid and a paid order for today | Unpaid: asks first, says it is not paid, no amount owed; paid: one click, in the list the usual question without the warning | — |
 | Payment and handover in one request | `/orders/{id}/handover` with a payment, without one, with 1 cent too much, with an old version, twice, and from two people at once | Both saved or neither; unpaid without a payment; the repeat changes nothing; the second person gets `409 STALE_VERSION` | — |
 | Request without a retry key | `/payment` and `/refund` without `idempotencyKey`, with 15 and 65 characters; the same key with another amount or method | `422` asking to reload; `409 IDEMPOTENCY_CONFLICT`; nothing saved | — |
 | Who may refund | Staff; Staff with `orders.refund`; Manager | `403`; saved; saved | OP-05 |
@@ -285,7 +285,7 @@ The price form asks for an adjustment reason every time, also when staff set the
 
 | Rule | Try | Expected | Case |
 |---|---|---|---|
-| Needs attention | A New order at 14 and 15 minutes | Listed from 15 minutes | OPS-01 |
+| Needs attention | A New order at 14 and 15 minutes; the dashboard | In the Orders view from 15 minutes; on the dashboard at once, yellow from 15 minutes | OPS-01 |
 | Automation | Before and after 10:00 with a Confirmed order for today | Unchanged; Picking | OPS-03 |
 | Automation | Before and after 19:00 with a Picking order for today | Nothing; a "Ready review" notification | — |
 | Read state | Two users | Each has their own | OPS-04 |

@@ -567,7 +567,7 @@ function UserWorkspaceContent({
                       <h2 className="text-xl font-bold text-ink">{selectedUser.displayName}</h2>
                       <p className="text-xs muted">
                         {selectedUser.email ?? "No email registered"} · Joined{" "}
-                        {selectedUser.createdAt?.slice(0, 10) ?? "Earlier"}
+                        {selectedUser.createdAt ? dateKeyInTimezone("Europe/Helsinki", selectedUser.createdAt) : "Earlier"}
                       </p>
                     </div>
                   </div>

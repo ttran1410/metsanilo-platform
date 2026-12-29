@@ -12,7 +12,7 @@ code:
   - src/app/api/admin/navigation-summary/route.ts
   - src/app/admin/reports
   - src/app/admin/dashboard
-last_verified: 2026-12-28
+last_verified: 2026-12-29
 ---
 
 # Reports and dashboard
@@ -65,26 +65,38 @@ Reports, the Orders season filter, the Seasons and Products screens, and reviews
 
 ## Dashboard (`getDashboard`, `GET /api/admin/dashboard`)
 
-Page and API both need `dashboard.read`. Fulfilled litres and order counts need only that.
+Page and API both need `dashboard.read`. One request loads three parts at the same time: the orders that need somebody, today's orders, and the litres. A part that fails is `null` and its cards offer to try again; the others stay. The server logs the part and the error type only.
 
-| Figure | Extra permission | Rule |
+| Card | Extra permission | Rule |
 | --- | --- | --- |
-| Fulfillment summary (recognized sales) | `reports.sales.read` | Same basis as the Sales report |
-| Today's payments: Booked, Collected, Due at handover | `orders.payment.read` or `.write` | Hidden with a permission note otherwise |
-| Unpaid-balance attention items | `orders.payment.read` or `.write` | Omitted otherwise |
-| Customer name/phone/email/Facebook on waiting orders and attention items | `orders.read` | Nulled otherwise; references and ages stay |
+| Stages, with litres | — | Orders planned for today. Ready includes orders on their way |
+| Needs you now | Unpaid orders: `orders.payment.read` or `.write`. Customer names: `orders.read`, else null | One row per order, on any day |
+| Left to sell today, Reserved this week | — | The capacity report's rows for today and the next six days, so an old row next to a harvest is not counted twice |
+| Orders for today (money) | `orders.payment.read` or `.write`, else the card and its figures are left out | The orders planned for today, not the money taken today (#929) |
 
-- Today's payments and the pickup and delivery litres leave out `CAPACITY_RELEASING_STATUSES`: cancelled, customer-cancelled, declined, rejected and no-show orders, also when they have a payment (#814).
-- Due at handover: for each other order today, `max(0, total − payments)` where total is final total or item subtotal while the fee is pending. One order's overpayment never offsets another. A refund does not reopen a balance, and a `REFUNDED` order has nothing due. Booked is the totals less refunds and Collected is payments less refunds, of today's orders ([ADR-0022](../decisions/0022-refunded-orders-in-totals.md)).
-- Attention and the navigation shortcut count non-archived orders across all fulfillment dates, matching the unfiltered Needs attention queue; counts aggregate in SQL and match `getOrderTriageReasons`.
-- Capacity and three-day forecast sum the capacity report's rows for today + 2 days, so an old row next to a harvest is not counted twice.
-- Archived orders are excluded from the open workflow (attention, waiting new orders, unconfirmed deliveries, New–Ready stages) but included in today's fulfilled sales, litres, volume split, payments, and the Done drill-down.
-- Links to Orders, Availability, Reports, Notifications show only with that module's read permission; figures stay as plain cards. Quick confirm and Run automation need `orders.transition`.
-- Refresh, poll, and post-action reloads abort the previous request; only the latest updates state.
+**Needs you now** (`needsActionReason` in `src/domain/order-triage.ts`):
+
+- It holds every order of the Needs attention view, and new orders from their first minute. So its number is higher than that view while a new order is younger than 15 minutes (`TRIAGE_NEW_MINUTES`); until then the row is blue, after that yellow.
+- An order shows its most urgent reason: `OVERDUE` (its day has passed), `IDENTITY_REVIEW`, `NEW`, `ADDRESS_MISSING`, `FEE_MISSING`, `READY_UNPAID` (ready, on its way or handed over), `EXCEPTION` (customer cancelled, rejected, no-show). The rows have the same order; new orders with the longest wait first, the others by day.
+- A new order whose day has passed or whose customer is not clear has no Confirm button, because somebody must look at it first.
+- The button is the step that solves it, or Open for a person who may not do that step: Confirm (`orders.transition`, one click with the order's version), Set fee and Add address (`orders.update`), Take payment (`orders.payment.write`), Choose (`customers.identity.resolve`).
+- `total` counts all; `items` has 50 at most, and then a link leads to the rest in Orders. Archived orders are left out.
+
+**Money:**
+
+- It leaves out `CAPACITY_RELEASING_STATUSES`: cancelled, customer-cancelled, declined, rejected and no-show orders, also when they have a payment (#814).
+- Still to collect: for each other order today, `max(0, total − payments)` where total is final total or item subtotal while the fee is pending. One order's overpayment never offsets another. A refund does not reopen a balance, and a `REFUNDED` order has nothing due. Booked is the totals less refunds and Collected is payments less refunds, of today's orders ([ADR-0022](../decisions/0022-refunded-orders-in-totals.md)). `pendingFeeCount` is how many of them wait for a delivery fee.
+
+**Everything:**
+
+- Archived orders are not in the open stages, but stay in today's money and in Handed over, whose link includes them.
+- Links to Orders, Availability and Reports show only to people who may open them; the figures stay. Run automation needs `orders.transition`.
+- The page loads again every 30 seconds while it is seen, when somebody comes back to it, and after a change. A new request stops the one before; only the latest updates the page. When one fails, the numbers stay with a note that they may be old.
 
 ## Navigation counts (`GET /api/admin/navigation-summary`)
 
 - Needs `orders.read`, `notifications.read` or `reviews.read`. Triage count follows `orders.read`; unread count follows `notifications.read`.
 - The menu shows work that waits, and no number at zero. `ordersTodayCount` is today's orders that are not finished (`TRIAGE_CLOSED_STATUSES`), so it is lower than the Today tab, which counts them all. `toConfirmCount` is every `NEW` order, `unpaidCount` matches the Unpaid view and needs payment access, `pendingReviewCount` needs `reviews.read`. Archived orders never count. A field is left out when the person may not read it.
+- The header shows `triageCount` only to people who read orders but cannot open the dashboard, which lists these orders itself (#949).
 - Loading and unavailable are distinct from a verified zero; counts never fall back to filtered or paginated rows.
-- Successful order mutations refresh counts independently; dashboard, queue, and order-detail reloads also refresh navigation.
+- Successful order mutations refresh counts independently; the dashboard's Refresh button, queue, and order-detail reloads also refresh navigation.

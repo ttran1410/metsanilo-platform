@@ -314,8 +314,8 @@ Run with `SHARED_SEASONS_ENFORCED` off and on. The [selling table](../testing/fu
 
 | ID | Flow | Role | Steps | Expected |
 |---|---|---|---|---|
-| OPS-01 | Dashboard | Staff | Open `/admin` | Attention count matches the orders "Needs attention" tab |
-| OPS-02 | Quick confirm | Staff | Confirm from the dashboard | Order CONFIRMED |
+| OPS-01 | Dashboard | Staff | Open `/admin` | "Needs you now" counts the orders at `/admin/orders?view=TRIAGE` plus the new orders younger than 15 minutes |
+| OPS-02 | Confirm with one click | Staff | Confirm from the dashboard | Order CONFIRMED |
 | OPS-03 | Run automation | Manager | Run automation after 10:00 with a CONFIRMED order for today | Order moves to PICKING with actor `system`; overdue NEW orders raise notifications |
 | OPS-04 | Notifications | Staff | Mark read, unread, filtered read | Counts update; another user's read state unchanged |
 | OPS-05 | Reports | Manager | Sales, capacity, payments, customers; CSV; empty CSV; `from` after `to` | Each loads; CSV downloads with column headers and ml/cents units; empty exports contain headers; formula-like text is neutralized; 422 for the bad range |
