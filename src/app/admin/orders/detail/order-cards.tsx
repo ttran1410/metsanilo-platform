@@ -146,7 +146,7 @@ export function PaymentCard({ detail, facts, phone, mainDialog, onOpen }: { deta
 }
 
 /** A profile name, a handle or an address, as staff typed it. */
-function facebookLink(profile: string | null) {
+export function facebookLink(profile: string | null) {
   const typed = profile?.trim();
   if (!typed) return null;
   if (/^https?:\/\//.test(typed)) return typed;
@@ -184,7 +184,7 @@ export function CustomerCard({ detail: { order, customerHistory }, canReadCustom
   );
 }
 
-function Entry({ by, at, children }: { by: { actor: string; actorName?: string | null }; at: string; children: ReactNode }) {
+export function Entry({ by, at, children }: { by: { actor: string; actorName?: string | null }; at: string; children: ReactNode }) {
   const name = activityActor(by);
   return <li><span className="ui-account-initials" aria-hidden="true">{initials(name)}</span><div>{children}<small>{name}, <time dateTime={at}>{orderMoment(at, { dated: true })}</time></small></div></li>;
 }

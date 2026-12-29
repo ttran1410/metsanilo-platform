@@ -12,6 +12,7 @@ code:
   - scripts/customer-retention.ts
   - src/app/api/admin/customers
   - src/app/admin/customers
+  - src/app/admin/settings/customer-levels.tsx
 last_verified: 2026-12-29
 ---
 
@@ -31,12 +32,36 @@ A customer profile is the deduplicated record of a buyer, separate from the cont
 | Anonymize | `POST /customers/{id}` | `customers.anonymize` |
 | Contact confirmation, renew, retention hold, retention review | `/contact-confirmation`, `/renew`, `/retention-hold`, `/customers/retention-review` | `customers.retention.manage` |
 
-- A profile includes the customer's orders with totals but no payment state. Its review list needs `reviews.read`; New Order, order, and review links show only with `orders.create`, `orders.read`, `reviews.read`.
-- The profile's `timelineBySeason` (#487) groups its orders by shared season, latest start date first, orders newest first. An order counts towards its reviewed season link, else the harvest season it was sold from ([orders](orders.md)); with neither, or when that harvest season has no shared season, it is in the last group, Unassigned (`sharedSeasonId: null`), shown with its year only. Each group has `orderCount` (every status) and `fulfilledMl` (orders handed over: `PICKED_UP`, `DELIVERED`, `REFUNDED`). It covers the customer's whole history in this shop, as do the profile's orders and metrics, so a season's fulfilled litres match the Sales report (#756). The screen shows 20 orders of a season at a time.
+- A profile includes the customer's orders with totals but no payment state. Its review list needs `reviews.read`; New order, order, and review links show only with `orders.create`, `orders.read`, `reviews.read`. Each `audit` entry has `actorName`, the name of the staff member, or `null` for the customer, automation and people whose account is gone.
+- The profile's `timelineBySeason` (#487) groups its orders by shared season, latest start date first, orders newest first. An order counts towards its reviewed season link, else the harvest season it was sold from ([orders](orders.md)); with neither, or when that harvest season has no shared season, it is in the last group, No season (`sharedSeasonId: null`), shown with its year only. Each group has `orderCount` (every status) and `fulfilledMl` (orders handed over: `PICKED_UP`, `DELIVERED`, `REFUNDED`). It covers the customer's whole history in this shop, as do the profile's orders and metrics, so a season's fulfilled litres match the Sales report (#756). The screen shows 20 orders of a season at a time.
 - Completed orders, lifetime litres, total spend and preferred method, in the list and the profile, count every order except `CAPACITY_RELEASING_STATUSES`: cancelled by staff or customer, declined, rejected, and no-show (#719). Open and refunded orders count, but spend leaves out refunded money ([ADR-0022](../decisions/0022-refunded-orders-in-totals.md)). Reliability is completed orders out of completed orders and no-shows. Excluded orders stay in the history and in the total number of orders.
 - The last order is the latest fulfilment day of those orders, not the day of the order entered last.
 - `GET /customers` takes `q`, `view` (`all`, `vip`, `regulars`, `duplicates`, `consent`), `productId`, `lastOrderFrom`, `lastOrderTo`, `sort`, `page` and `limit`; another value is `422`. `q` also finds a phone number written the Finnish way (`040 123`). `summary` counts the whole shop.
 - Outside the Orders module, customer name and contact are nulled for users without `orders.read` (dashboard items, availability workspace).
+
+## Screens (`/admin/customers`, #951)
+
+**List**
+
+- Views: All, VIP, Regulars, Possible duplicates, Agreed to offers. Filters: last order (30, 90 or 365 days, or over a year ago) and berry. Name, volume and spent can be sorted. The address holds all of it, as in every shared list.
+- A row opens a preview with contact, totals, the note and the three latest orders, and leads to a new order for this customer (`/admin/manual-orders?customer=ID`, which needs `customers.read` to fill the form). On a phone a row opens the profile.
+- In Possible duplicates the preview is "Same person?" with the reason, **Compare** and **Keep both**. On a phone the comparison is in the preview itself.
+- Old links still work: `?customer=ID` leads to `/admin/customers/ID`, `filter=conflicts` to `?view=duplicates`, and other `filter=` values to the view of that name.
+
+**Join two profiles**
+
+- Both profiles are read again when it opens. The table marks what is added and what is not kept, and the two can be swapped.
+- A reason is always needed. Different names need a tick, and so do a different address, handover method, language or answer about offers (`confirmProfilePrecedence`).
+- When one of the profiles changed, nothing is joined and **Compare again** reads both. When the merge would lose a confirmed contact, the message says to keep the other one.
+
+**Profile** (`/admin/customers/ID`)
+
+- Orders by season, reviews and activity, with cards for contact, note, totals and personal data. A profile with a possible duplicate says so at the top.
+- A note that is not saved survives a reload of the same customer (#807). Leaving, or opening another customer, asks first. If somebody else changed the note meanwhile, their note is shown before it can be replaced. Erasing the customer drops it.
+- The edit form takes in what somebody else changed and keeps what was typed, then asks to save again.
+- **Erase personal data** is replaced by what stands in the way: a hold, or open orders with a link to the first one. The dialog lists what is erased and what stays.
+
+**View only:** without `customers.write` the screens say which permission is missing, and offer no changes. Without `customers.identity.resolve` duplicates are shown but cannot be joined, and the menu has no shortcut to them.
 
 ## Customer levels (`src/domain/customer-levels.ts`, #951)
 
@@ -44,6 +69,8 @@ A customer profile is the deduplicated record of a buyer, separate from the cont
 - Only orders that were handed over count (`FULFILLED_STATUSES`; a refund does not undo a handover), by their fulfilment day. The first day is the same day of the month 12, 24 or 36 months ago in the shop's time zone. All time has no first day.
 - The level is worked out when it is read and never stored, so a new rule applies to everybody at once. An erased profile has none.
 - The rule is four columns on `shops`, read and saved as `customerLevels` in [shop settings](settings-and-themes.md#shop-settings-getput-apiadminshop-settings). `GET /customers/level-counts` counts the levels for a rule that is not saved yet; `periodMonths=all` is all time.
+- **Settings → Customer levels** changes the rule (`settings.operational`) and shows how many customers each level would have before it is saved, which also needs `customers.read`.
+- A VIP has a star badge and a regular a repeat badge after the name. The tooltip gives the rule with its current numbers.
 - Levels are for staff. They change no price and send no message.
 
 ## Possible duplicates (`src/domain/customer-duplicates.ts`, #951)
@@ -106,6 +133,6 @@ A customer profile is the deduplicated record of a buyer, separate from the cont
 - Anonymization is refused with `409` while a retention hold is active (`CUSTOMER_RETENTION_HOLD_ACTIVE`) or any order is open (`CUSTOMER_HAS_OPEN_ORDERS`), checked in the same transaction (#819). There is no override: release the hold, and complete or cancel the orders. The profile shows the reason in place of the button. A manual request does not wait for the 24 months or for a contact confirmation to expire.
 - Anonymization (`anonymizeCustomer`): name → "Anonymized customer", mobile → `ANONYMIZED-…`, clears email, Facebook, address, preferences, notes, the confirmation note and the hold reason; revokes consent; deletes identity keys; removes the customer from identity-review candidate lists. Re-running is a no-op. Order snapshots are not changed, but the profile no longer shows the address from them (`anonymized: true`).
 - The same transaction clears the name, contact and name-consent note of the customer's reviews in every status, and makes them anonymous (#818). It covers reviews linked to the customer, and reviews without a customer linked to one of their orders. Rating, text, reply, product and moderation stay. Staff must check review text that names someone. Audit `customer.anonymized` records only how many reviews were cleared. The profile's `erasableReviewCount` gives that number beforehand.
-- After a successful anonymization the profile page moves to the success message. An anonymized profile says so instead of offering the action (#908).
+- Staff see it as "erase personal data". After it, a toast says that it is done, and the profile says so in place of the action (#908).
 
 > Open question: legal retention periods for order-snapshot PII, backups, audit records, and accounting documents are not defined in code and need owner/legal confirmation.

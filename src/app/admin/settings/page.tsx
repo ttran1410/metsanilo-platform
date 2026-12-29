@@ -7,11 +7,11 @@ export const dynamic = "force-dynamic";
 
 export default async function SettingsPage() {
   await adminContext();
-  const [canManageSettings, canReadFulfillment, canManageFulfillment, canReadSources, canManageSources, canReadMedia, canManageMedia, canManageTheme] = await Promise.all([
+  const [canManageSettings, canReadFulfillment, canManageFulfillment, canReadSources, canManageSources, canReadMedia, canManageMedia, canManageTheme, canReadCustomers] = await Promise.all([
     hasAdminPermission("settings.operational"), hasAdminPermission("settings.fulfillment.read"), hasAdminPermission("settings.fulfillment.manage"), hasAdminPermission("settings.sources.read"),
-    hasAdminPermission("settings.sources.manage"), hasAdminPermission("media.read"), hasAdminPermission("media.write"), hasAdminPermission("theme.manage"),
+    hasAdminPermission("settings.sources.manage"), hasAdminPermission("media.read"), hasAdminPermission("media.write"), hasAdminPermission("theme.manage"), hasAdminPermission("customers.read"),
   ]);
   return <AdminRouteFrame permission="settings.read" title="Settings" heading={<AdminHeadingSlot />}>
-    <SettingsWorkspace permissions={{ canManageSettings, canReadFulfillment, canManageFulfillment, canReadSources, canManageSources, canReadMedia, canManageMedia, canManageTheme }} />
+    <SettingsWorkspace permissions={{ canManageSettings, canReadFulfillment, canManageFulfillment, canReadSources, canManageSources, canReadMedia, canManageMedia, canManageTheme, canReadCustomers }} />
   </AdminRouteFrame>;
 }

@@ -37,6 +37,15 @@
 .ui-settings-check:not(#_) { display: inline-flex; min-height: 36px; align-items: center; gap: 8px; color: var(--ui-ink); font-size: inherit; font-weight: 600; cursor: pointer; }
 .ui-settings-check input:not(#_) { width: 18px; height: 18px; min-height: 0; flex: none; margin: 0; accent-color: var(--ui-action); }
 .ui-settings-check:has(:disabled):not(#_) { cursor: default; }
+.ui-settings-wide > .ui-control:not(#_) { width: 220px; max-width: 100%; }
+.ui-settings-wide p:not(#_), p.ui-settings-wide:not(#_) { margin: 0; color: inherit; font-family: inherit; line-height: 1.45; }
+.ui-settings-wide > .ui-field-hint:not(#_) { margin-top: 6px; color: var(--ui-ink-quiet); }
+.ui-settings-wide > .ui-note { margin-top: 10px; }
+.ui-settings-amount { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-right: 6px; }
+.ui-settings-amount > input:not(#_) { width: 76px; }
+.ui-settings-amount > .ui-field-error { flex-basis: 100%; }
+.ui-settings-result:not(#_) { display: flex; flex-wrap: wrap; gap: 4px 28px; font-variant-numeric: tabular-nums; }
+.ui-settings-result strong:not(#_) { color: inherit; font-size: 20px; font-weight: 650; }
 .ui-settings-image { display: flex; align-items: flex-start; gap: 12px; }
 .ui-settings-image > img { width: 48px; height: 48px; flex: none; padding: 5px; border: 1px solid var(--ui-line); border-radius: var(--ui-radius-control); object-fit: contain; }
 .ui-settings-image .ui-settings-line { margin-top: 8px; }

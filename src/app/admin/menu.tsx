@@ -24,12 +24,13 @@ const ROLE_NAMES: Record<Role, string> = { ADMIN: "Admin", MANAGER: "Manager", S
 /** Long enough to cross the gap to the panel, and to pass an arrow without opening it. */
 const PEEK_MS = 150;
 
-export type MenuCounts = { ordersTodayCount?: number; toConfirmCount?: number; unpaidCount?: number; pendingReviewCount?: number };
+export type MenuCounts = { ordersTodayCount?: number; toConfirmCount?: number; unpaidCount?: number; pendingReviewCount?: number; duplicateCustomerCount?: number };
 type Waiting = { count: number; words: string };
 function waitingFor(id: string, counts: MenuCounts): Waiting | null {
   const [count, words] = id === "orders" ? [counts.ordersTodayCount, "not finished today"]
     : id === "to-confirm" ? [counts.toConfirmCount, "waiting"]
     : id === "unpaid" ? [counts.unpaidCount, "waiting"]
+    : id === "duplicates" ? [counts.duplicateCustomerCount, "to check"]
     : id === "reviews" ? [counts.pendingReviewCount, "waiting for approval"]
     : [];
   return count && words ? { count, words } : null;

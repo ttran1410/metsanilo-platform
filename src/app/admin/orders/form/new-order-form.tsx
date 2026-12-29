@@ -30,21 +30,27 @@ type SavedOrder = { id: string; publicReference: string; customerId: string | nu
 type NewStatus = "NEW" | "CONFIRMED";
 
 /** Starts again with an empty form after an order that this person cannot open. */
-export function NewOrder(props: { products: FormProduct[]; timezone: string; webShopPause?: { id: string } | null } & NewOrderPermissions) {
+export function NewOrder(props: { products: FormProduct[]; timezone: string; webShopPause?: { id: string } | null; /** The form was opened from this customer's page. */ forCustomer?: CustomerRow } & NewOrderPermissions) {
   const [round, setRound] = useState(0);
-  return <NewOrderForm key={round} {...props} onAgain={() => setRound(round + 1)} />;
+  return <NewOrderForm key={round} {...props} forCustomer={round === 0 ? props.forCustomer : undefined} onAgain={() => setRound(round + 1)} />;
 }
+
+/** What a saved customer fills in. */
+const customerDraft = (chosen: CustomerRow | null) => ({
+  customerName: chosen?.name ?? "", mobile: chosen?.mobile ?? "", email: chosen?.email ?? "", facebookProfile: chosen?.facebookProfile ?? "", locale: chosen?.preferredLanguage ?? "fi" as const,
+  fulfillmentMethod: chosen?.preferredFulfillmentMethod ?? "PICKUP" as const, streetAddress: chosen?.streetAddress ?? "", postalCode: chosen?.postalCode ?? "", city: chosen?.city ?? "Pori", deliveryFee: "",
+});
 
 const stepOf = (errors: OrderFieldErrors) => errors.customerName || errors.mobile || errors.email || errors.facebookProfile ? 0 : errors.fulfillmentDate ? 1 : 2;
 
-function NewOrderForm({ products, timezone, webShopPause, canSearchCustomers = false, canSaveProfile = false, canChangePrice = false, canOverrideClosedDay = false, canConfirm = false, canReadOrders = false, canReadProducts = false, onAgain }: { products: FormProduct[]; timezone: string; webShopPause?: { id: string } | null; onAgain: () => void } & NewOrderPermissions) {
+function NewOrderForm({ products, timezone, webShopPause, forCustomer, canSearchCustomers = false, canSaveProfile = false, canChangePrice = false, canOverrideClosedDay = false, canConfirm = false, canReadOrders = false, canReadProducts = false, onAgain }: { products: FormProduct[]; timezone: string; webShopPause?: { id: string } | null; forCustomer?: CustomerRow; onAgain: () => void } & NewOrderPermissions) {
   const router = useRouter();
   const phone = usePhone();
   const today = todayInTimezone(timezone);
   /** One opened form makes one order, whatever is edited between attempts. */
   const [idempotencyKey] = useState(() => crypto.randomUUID());
-  const { draft, set, changed, errors, setErrors } = useOrderDraft(emptyDraft(products, today));
-  const [customer, setCustomer] = useState<CustomerRow | null>(null);
+  const { draft, set, changed, errors, setErrors } = useOrderDraft({ ...emptyDraft(products, today), ...(forCustomer && customerDraft(forCustomer)) });
+  const [customer, setCustomer] = useState<CustomerRow | null>(forCustomer ?? null);
   const [saveProfile, setSaveProfile] = useState(true);
   const [from, setFrom] = useState(today);
   const otherDay = useOtherDay();
@@ -72,10 +78,7 @@ function NewOrderForm({ products, timezone, webShopPause, canSearchCustomers = f
   function chooseCustomer(chosen: CustomerRow | null) {
     setCustomer(chosen);
     setSaveProfile(true);
-    set({
-      customerName: chosen?.name ?? "", mobile: chosen?.mobile ?? "", email: chosen?.email ?? "", facebookProfile: chosen?.facebookProfile ?? "", locale: chosen?.preferredLanguage ?? "fi",
-      fulfillmentMethod: chosen?.preferredFulfillmentMethod ?? "PICKUP", streetAddress: chosen?.streetAddress ?? "", postalCode: chosen?.postalCode ?? "", city: chosen?.city ?? "Pori", deliveryFee: "",
-    });
+    set(customerDraft(chosen));
   }
 
   const say = (title: string, text: string, action?: FormBanner["action"]) => setBanner((old) => ({ title, text, action, attempt: (old?.attempt ?? 0) + 1 }));

@@ -19,7 +19,7 @@ export type SettingsForm = {
 type FieldsOf<Row, Value> = Extract<{ [Name in keyof Row]: Row[Name] extends Value ? Name : never }[keyof Row], string>;
 type FieldProps<Part extends SettingsPart> = { form: SettingsForm; part: Part; row: SettingsRows[Part] };
 
-function change<Part extends SettingsPart>({ form, part, row }: FieldProps<Part>, values: Partial<SettingsRows[Part]>) {
+export function change<Part extends SettingsPart>({ form, part, row }: FieldProps<Part>, values: Partial<SettingsRows[Part]>) {
   const rows = form.state.draft[part] as SettingsRows[Part][];
   form.setRows(part, rows.map((other) => rowKey(part, other) === rowKey(part, row) ? { ...other, ...values } : other));
 }
@@ -38,7 +38,7 @@ function InUse<Part extends SettingsPart>({ children, ...at }: FieldProps<Part> 
 }
 
 /** What it is on the left, its fields on the right. */
-function Block({ title, help, aside, children }: { title: string; help?: string; aside?: ReactNode; children: ReactNode }) {
+export function Block({ title, help, aside, children }: { title: string; help?: string; aside?: ReactNode; children: ReactNode }) {
   return <section aria-label={title}><header><h2>{title}</h2>{help && <p>{help}</p>}{aside}</header><div className="ui-settings-fields">{children}</div></section>;
 }
 

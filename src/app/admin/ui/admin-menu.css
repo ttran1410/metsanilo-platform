@@ -15,7 +15,9 @@
 /* A page with steps puts its own arrow here. */
 .ui-header-back-step:empty, .ui-header-back-step:not(:empty) + .ui-header-back { display: none; }
 /* The page of one record keeps its own buttons in view. */
-.ui-header-row:has(> :is(.ui-header-back, .ui-header-back-step:not(:empty))) > .ui-header-new { display: none; }
+.ui-header-row:has(> :is(.ui-header-back, .ui-header-back-step:not(:empty))) > .ui-header-new,
+/* A page has one main button, and its own comes before New order. */
+.ui-header-row:has(> .ui-header-actions .ui-header-new.ui-button-main) > .ui-header-new { display: none; }
 .ui-header-actions { display: flex; flex: none; gap: 8px; }
 .ui-header-actions:empty { display: none; }
 .ui-header-search { width: 190px; justify-content: flex-start; color: var(--ui-ink-quiet); font-weight: 400; }

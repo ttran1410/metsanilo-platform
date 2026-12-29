@@ -99,8 +99,8 @@ export function resolveAuditTargetLabel(
     if (type === "customer") {
       const cust = customerMap?.get(entityId);
       const name = details.customerName ?? cust?.name;
-      if (name) return { label: `Customer: ${name}`, href: `/admin/customers` };
-      return { label: `Customer #${entityId.slice(0, 8)}`, href: `/admin/customers` };
+      if (name) return { label: `Customer: ${name}`, href: `/admin/customers/${entityId}` };
+      return { label: `Customer #${entityId.slice(0, 8)}`, href: `/admin/customers/${entityId}` };
     }
     if (type === "product") {
       const prodName = details.productName ?? productMap?.get(entityId);

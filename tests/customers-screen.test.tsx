@@ -1,0 +1,529 @@
+// @vitest-environment happy-dom
+import { act, createElement, type ReactNode } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const router = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }));
+// Like Next, useSearchParams follows pushState, replaceState and Back.
+vi.mock("next/navigation", async () => {
+  const { useSyncExternalStore } = await import("react");
+  const listeners = new Set<() => void>();
+  for (const name of ["pushState", "replaceState"] as const) {
+    const original = window.history[name].bind(window.history);
+    window.history[name] = (...args) => { original(...args); listeners.forEach((notify) => notify()); };
+  }
+  const subscribe = (notify: () => void) => { listeners.add(notify); window.addEventListener("popstate", notify); return () => { listeners.delete(notify); window.removeEventListener("popstate", notify); }; };
+  return { useRouter: () => router, useSearchParams: () => new URLSearchParams(useSyncExternalStore(subscribe, () => window.location.search)), usePathname: () => "/admin/customers" };
+});
+
+import { CustomerPage } from "@/app/admin/customers/[id]/customer-page";
+import type { CustomerPermissions } from "@/app/admin/customers/customer-presentation";
+import { CustomersWorkspace } from "@/app/admin/customers/customers-workspace";
+import type { CustomerProfile, OrderItem } from "@/app/admin/customers/types/customer-profile";
+import type { CustomerRow } from "@/app/admin/customers/types/customer-row";
+import { CUSTOMERS_ADDRESS, customersRequestPath, movedCustomersUrl, nextCustomerSort } from "@/app/admin/customers/url-state";
+import { parseAdminListAddress } from "@/app/admin/shared/use-admin-list";
+import { AdminToastRegion } from "@/app/admin/ui/admin-messages";
+import { shownText } from "./shown-text";
+
+const everything: CustomerPermissions = { canEdit: true, canWriteConsent: true, canResolveIdentity: true, canErase: true, canRetain: true, canCreateOrder: true, canReadOrders: true, canReadReviews: true };
+const nothing = Object.fromEntries(Object.keys(everything).map((name) => [name, false])) as CustomerPermissions;
+const levelRule = { periodMonths: 24, vipMinOrders: 5, vipMinVolumeMl: 50000, regularMinOrders: 3 };
+const products = [{ id: "blue", nameFi: "Mustikka", nameEn: "Bilberry", color: "blue" as const }];
+
+const order = (id: string, values: Partial<OrderItem> = {}): OrderItem => ({ id, publicReference: `MN-${id}`, productId: "blue", productNameFi: "Mustikka", productNameEn: "Bilberry", packageLabelFi: "1 l", packageLabelEn: "1 l", status: "PICKED_UP", fulfillmentDate: "2026-08-02", fulfillmentMethod: "PICKUP", volumeMl: 1000, finalTotalCents: 2500, itemSubtotalCents: 2500, createdAt: "2026-08-01T08:00:00.000Z", ...values });
+function person(id: string, name: string, values: Partial<CustomerRow> = {}, totalOrders = 1): CustomerRow {
+  return {
+    id, name, mobile: "+358401234567", email: null, matchStatus: "MATCHED", marketingConsent: false, marketingConsentStatus: "UNKNOWN", notes: null, facebookProfile: null, version: 1, consentVersion: 1, updatedAt: "2026-08-01T08:00:00.000Z",
+    metrics: { totalOrders, completedOrders: totalOrders, noShowCount: 0, reliabilityRatePercent: 100, lifetimeLitres: 1000, totalSpendCents: 2500, lastFulfillmentDate: "2026-08-02", level: null, preferredMethod: "PICKUP", reviewCount: 0, averageRating: null, primaryAddress: null }, ...values,
+  };
+}
+
+let container: HTMLDivElement;
+let root: Root;
+let phone: boolean;
+let people: CustomerRow[];
+let more: Record<string, Partial<CustomerProfile>>;
+let writes: Array<{ request: string; body: Record<string, unknown> }>;
+/** Answers instead of the server, by "METHOD path after customers/". Used once. */
+let instead: Record<string, Response | "offline">;
+
+const profileOf = (customer: CustomerRow): CustomerProfile => ({
+  customer, metrics: customer.metrics!, anonymized: customer.mobile?.startsWith("ANONYMIZED-") ?? false, levelRule, erasableReviewCount: 0, orders: [order("1")], reviews: [], audit: [],
+  timelineBySeason: [{ sharedSeasonId: "s1", nameFi: "Kesä", nameEn: "Summer", startDate: "2026-06-01", endDate: "2026-08-31", archivedAt: null, orderCount: 1, fulfilledMl: 1000, orders: [order("1")] }],
+  identityConflicts: customer.duplicate?.pairedWith.map((id) => ({ id, name: people.find((other) => other.id === id)!.name, reasons: customer.duplicate!.reasons })) ?? [], ...more[customer.id],
+});
+const refusal = (code: string, message = "Refused", status = 409, detail?: unknown) => Response.json({ code, message, detail }, { status });
+
+async function server(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+  const url = new URL(String(input), "http://localhost");
+  const path = url.pathname.replace("/api/admin/customers", "").slice(1);
+  const method = init?.method ?? "GET";
+  const planned = instead[`${method} ${path}`];
+  if (planned) delete instead[`${method} ${path}`];
+  const body = init?.body ? JSON.parse(String(init.body)) as Record<string, unknown> : {};
+  if (method !== "GET") writes.push({ request: `${method} ${path}`, body });
+  if (planned === "offline") throw new TypeError("Failed to fetch");
+  if (planned) return planned;
+  const [id, action] = path.split("/");
+  const customer = people.find((other) => other.id === id);
+  if (method === "GET" && !id) {
+    const items = url.searchParams.get("view") === "duplicates" ? people.filter(({ duplicate }) => duplicate) : people;
+    return Response.json({ data: { items, total: items.length, levelRule, summary: { totalCustomers: people.length, vipCount: 0, regularCount: 0, duplicateCount: people.filter(({ duplicate }) => duplicate).length, consentCount: 0 } } });
+  }
+  if (!id) return Response.json({ data: people[people.push(person("new", String(body.name), body as Partial<CustomerRow>, 0)) - 1] });
+  if (!customer) return refusal("NOT_FOUND", "Customer not found", 404);
+  if (method === "GET") return Response.json({ data: profileOf(customer) });
+  if (method === "PATCH") {
+    if (body.action === "merge") { people = people.filter((other) => other.id !== body.duplicateId); customer.duplicate = null; }
+    else {
+      if (body.expectedVersion !== customer.version) return refusal("STALE_VERSION");
+      const values = { ...body };
+      delete values.action; delete values.expectedVersion; delete values.expectedConsentVersion;
+      Object.assign(customer, values, { version: customer.version! + 1 });
+    }
+  } else if (method === "POST" && !action) Object.assign(customer, { name: "Anonymized customer", mobile: `ANONYMIZED-${id}`, email: null, notes: null });
+  else if (action === "identity") for (const one of people) one.duplicate = null;
+  return Response.json({ data: { ...customer } });
+}
+
+const settle = () => act(async () => { await vi.advanceTimersByTimeAsync(5); });
+const shell = (screen: ReactNode) => createElement("div", null,
+  createElement("a", { href: "/admin/orders" }, "Orders"), createElement("h1", { id: "ui-header-heading" }), createElement("div", { id: "ui-header-actions" }), screen, createElement(AdminToastRegion));
+async function openList(query = "", permissions = everything) {
+  window.history.replaceState(null, "", `/admin/customers${query}`);
+  await act(async () => root.render(shell(createElement(CustomersWorkspace, { products, permissions }))));
+  await settle();
+}
+async function openProfile(id = "aino", permissions = everything) {
+  window.history.replaceState(null, "", `/admin/customers/${id}`);
+  await act(async () => root.render(shell(createElement(CustomerPage, { customerId: id, products, permissions }))));
+  await settle();
+}
+const clean = (text: string | null) => (text ?? "").replace(/ /g, " ");
+const text = (selector?: string) => { const element = selector ? document.querySelector(selector) : document.body; return element ? clean(shownText(element)) : ""; };
+const control = (label: string) => [...document.querySelectorAll<HTMLElement>("button, a, [role=menuitem]")].findLast((item) => clean(item.getAttribute("aria-label") ?? shownText(item)) === label);
+async function press(label: string) {
+  const found = control(label);
+  expect(found, label).toBeDefined();
+  await act(async () => found!.click());
+  await settle();
+}
+function field(label: string) {
+  const found = [...document.querySelectorAll("label")].findLast((item) => clean(shownText(item)).replace(/\s*optional$/, "").startsWith(label));
+  const labelled = document.querySelector<HTMLInputElement>(`textarea[aria-label="${label}"], select[aria-label="${label}"]`);
+  const input = labelled ?? (found?.htmlFor ? document.getElementById(found.htmlFor) : found?.querySelector("input"));
+  expect(input, label).toBeTruthy();
+  return input as HTMLInputElement;
+}
+async function type(label: string, value: string) {
+  const input = field(label);
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(Object.getPrototypeOf(input), "value")!.set!.call(input, value);
+    input.dispatchEvent(new Event(input.tagName === "SELECT" ? "change" : "input", { bubbles: true }));
+  });
+}
+const tick = (label: string) => act(async () => field(label).click());
+const links = (prefix: string) => [...document.querySelectorAll<HTMLAnchorElement>(`a[href^="${prefix}"]`)].map((link) => link.getAttribute("href"));
+const aino = () => people.find(({ id }) => id === "aino")!;
+/** Another person saves while this page stays as it is. */
+const elsewhere = (values: Partial<CustomerRow>) => { people = people.map((one) => one.id === "aino" ? { ...one, ...values, version: one.version! + 1 } : one); };
+const makeDuplicates = (values: Partial<CustomerRow> = {}) => {
+  people = [person("aino", "Aino Laine", { duplicate: { pairedWith: ["other"], reasons: ["PHONE"] } }, 6), person("other", "A. Laine", { email: "aino@example.com", duplicate: { pairedWith: ["aino"], reasons: ["PHONE"] }, ...values })];
+};
+
+beforeEach(() => {
+  Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+  Object.assign(HTMLElement.prototype, { showPopover() {}, hidePopover() {} });
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  phone = false; writes = []; instead = {}; more = {};
+  people = [person("aino", "Aino Laine", { notes: "Small crates" }), person("mikko", "Mikko Koski")];
+  Object.values(router).forEach((mock) => mock.mockReset());
+  vi.spyOn(window, "matchMedia").mockImplementation(() => ({ matches: phone, addEventListener: () => {}, removeEventListener: () => {} }) as unknown as MediaQueryList);
+  vi.spyOn(globalThis, "fetch").mockImplementation(server as typeof fetch);
+  container = document.createElement("div");
+  document.body.append(container);
+  root = createRoot(container);
+});
+afterEach(async () => {
+  await act(async () => root.unmount());
+  container.remove();
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
+
+describe("the address of the list", () => {
+  const path = (query: string) => Object.fromEntries(new URL(customersRequestPath(parseAdminListAddress(new URLSearchParams(query), CUSTOMERS_ADDRESS), "2027-07-14"), "http://shop").searchParams);
+
+  it("asks the server for the view, the filters, the order and the page", () => {
+    expect(path("")).toEqual({ limit: "25" });
+    expect(path("view=vip&q= 040 &productId=blue&last=30&sort=-spent&page=2&pageSize=50")).toEqual({ view: "vip", q: "040", productId: "blue", lastOrderFrom: "2027-06-14", sort: "spend_desc", page: "2", limit: "50" });
+    // "Last 12 months" and "Over a year ago" share no day and leave none out.
+    expect(path("last=365")).toMatchObject({ lastOrderFrom: "2026-07-14" });
+    expect(path("last=older")).toEqual({ lastOrderTo: "2026-07-13", limit: "25" });
+    expect(path("view=nobody&last=7&sort=mobile&page=0")).toEqual({ limit: "25" });
+  });
+
+  it("sorts each column in its one direction, and a second click goes back", () => {
+    expect(nextCustomerSort("name", "")).toBe("name");
+    expect(nextCustomerSort("spent", "name")).toBe("-spent");
+    expect(nextCustomerSort("spent", "-spent")).toBe("");
+  });
+
+  it("leads old links to the new place", () => {
+    expect(movedCustomersUrl({ customer: "c 1", filter: "vip" })).toBe("/admin/customers/c%201");
+    expect(movedCustomersUrl({ filter: "conflicts" })).toBe("/admin/customers?view=duplicates");
+    expect(movedCustomersUrl({ filter: "vip", q: "aino" })).toBe("/admin/customers?view=vip&q=aino");
+    expect(movedCustomersUrl({ filter: "all" })).toBe("/admin/customers");
+    expect(movedCustomersUrl({ view: "vip", open: "c1" })).toBeNull();
+  });
+});
+
+describe("the preview", () => {
+  it("answers who is calling, and leads to a new order for this customer", async () => {
+    await openList("?open=aino");
+    expect(text(".ui-list-preview")).toContain("+358401234567");
+    expect(text(".ui-customer-latest")).toContain("Bilberry 1 L25 €");
+    expect(control("New order")!.getAttribute("href")).toBe("/admin/manual-orders?customer=aino");
+    expect(control("Open profile")!.getAttribute("href")).toBe("/admin/customers/aino");
+  });
+
+  it("offers only what the person may do", async () => {
+    await openList("?open=aino", nothing);
+    for (const label of ["New customer", "New order", "Edit profile", "Edit note"]) expect(control(label), label).toBeUndefined();
+    expect(text()).toContain("You can look, but not change customers.");
+  });
+
+  it("says that a customer is gone, and that one did not load", async () => {
+    await openList("?open=joined");
+    expect(text(".ui-list-preview")).toContain("This customer does not exist");
+    instead["GET gone"] = refusal("INTERNAL_ERROR", "Failed", 500);
+    await openList("?open=gone");
+    expect(text(".ui-list-preview")).toContain("The customer did not load");
+  });
+});
+
+describe("a note that is not saved (#807)", () => {
+  const leave = async () => { await act(async () => container.querySelector<HTMLElement>('a[href="/admin/orders"]')!.click()); await settle(); };
+
+  it("survives a reload of the same customer and is saved over their other changes", async () => {
+    await openList("?open=aino");
+    await press("Edit note");
+    await type("Note", "Calls first");
+    elsewhere({ email: "aino@example.com" });
+    // Saving the profile of the same customer reloads both the list and the preview.
+    await press("Edit profile");
+    await press("Save");
+    expect(field("Note").value).toBe("Calls first");
+    await press("Save");
+    await press("Save note");
+    expect(aino()).toMatchObject({ notes: "Calls first", email: "aino@example.com" });
+    expect(text(".ui-customer-note")).toContain("Calls first");
+  });
+
+  it("asks before another customer takes its place, and goes there only after the answer", async () => {
+    await openList("?open=aino");
+    await press("Edit note");
+    await type("Note", "Calls first");
+    await act(async () => window.history.replaceState(null, "", "/admin/customers?open=mikko"));
+    await settle();
+    expect(text("[role=alertdialog]")).toContain("Leave without saving?");
+    expect(text(".ui-list-preview")).toContain("Aino Laine");
+    await press("Keep writing");
+    expect(window.location.search).toBe("?open=aino");
+    expect(field("Note").value).toBe("Calls first");
+
+    await act(async () => window.history.replaceState(null, "", "/admin/customers?open=mikko"));
+    await settle();
+    await press("Discard the note");
+    expect(text(".ui-list-preview")).toContain("Mikko Koski");
+    expect(document.querySelector("textarea")).toBeNull();
+    expect(writes).toEqual([]);
+  });
+
+  it("shows the note somebody else wrote before it is replaced", async () => {
+    await openProfile();
+    await press("Edit note");
+    await type("Note", "Calls first");
+    elsewhere({ notes: "Allergic to nuts" });
+    await press("Save note");
+    expect(aino().notes).toBe("Allergic to nuts");
+    expect(text(".ui-customer-note")).toContain("It now says: “Allergic to nuts”");
+    expect(field("Note").value).toBe("Calls first");
+    await press("Save note");
+    expect(aino().notes).toBe("Calls first");
+  });
+
+  it("is refused too when a reload already brought the note somebody else wrote", async () => {
+    await openProfile();
+    await press("Edit note");
+    await type("Note", "Calls first");
+    elsewhere({ notes: "Allergic to nuts" });
+    await press("Confirm contact");
+    await press("Confirm contact");
+    await press("Save note");
+    expect(aino().notes).toBe("Allergic to nuts");
+    expect(text(".ui-customer-note")).toContain("It now says: “Allergic to nuts”");
+  });
+
+  it("is gone with the personal data", async () => {
+    await openProfile();
+    await press("Edit note");
+    await type("Note", "Calls first");
+    await leave();
+    expect(text("[role=alertdialog]")).toContain("Leave without saving?");
+    await press("Keep writing");
+    await press("Erase personal data");
+    await press("Erase personal data");
+    expect(document.querySelector("textarea")).toBeNull();
+    await leave();
+    expect(document.querySelector("[role=alertdialog]")).toBeNull();
+  });
+});
+
+describe("joining two profiles", () => {
+  const ready = async () => {
+    await openList("?view=duplicates&open=aino");
+    await press("Compare");
+    await type("Why are they", "Same phone");
+  };
+
+  it("says what is added and lost, and joins only after a reason and a look at the names", async () => {
+    makeDuplicates({ facebookProfile: "alaine", preferredLanguage: "en" });
+    aino().facebookProfile = "aino.laine";
+    await openList("?view=duplicates&open=aino");
+    expect(text(".ui-list-preview")).toContain("Two profiles have the same phone number.");
+    await press("Compare");
+    const rows = Object.fromEntries([...document.querySelectorAll(".ui-customer-join tbody tr")].map((row) => [clean(row.children[0].textContent), clean(row.children[2].textContent)]));
+    expect(rows).toMatchObject({ Phone: "+358401234567", Email: "aino@example.com (added)", Facebook: "alaine (not kept)", Orders: "1" });
+
+    await press("Join profiles");
+    expect(writes).toEqual([]);
+    expect(text("[role=dialog]")).toContain("Write a short reason.");
+    expect(text("[role=dialog]")).toContain("Tick this first.");
+    await type("Why are they", " Same phone ");
+    await tick("I checked the two names");
+    await press("Join profiles");
+    expect(writes).toEqual([{ request: "PATCH aino", body: { action: "merge", duplicateId: "other", reason: "Same phone", confirmProfilePrecedence: false, primaryVersion: 1, duplicateVersion: 1 } }]);
+    expect(text(".ui-toast")).toContain("Joined. Aino Laine now has 7 orders.");
+    expect(text()).toContain("No duplicates left");
+  });
+
+  it("keeps the other one, and asks again about the names and what differs", async () => {
+    makeDuplicates({ preferredLanguage: "en" });
+    aino().preferredLanguage = "fi";
+    await ready();
+    await tick("I checked the two names");
+    await tick("I checked what differs");
+    await press("Keep the other one instead");
+    expect(field("I checked the two names").checked).toBe(false);
+    expect(text("[role=dialog]")).toContain("keeps the language of A. Laine");
+    await tick("I checked the two names");
+    await press("Join profiles");
+    expect(writes).toEqual([]);
+    await tick("I checked what differs");
+    await press("Join profiles");
+    expect(writes[0]).toMatchObject({ request: "PATCH other", body: { duplicateId: "aino", confirmProfilePrecedence: true } });
+  });
+
+  it("compares again when a profile changed meanwhile", async () => {
+    makeDuplicates();
+    await ready();
+    await tick("I checked the two names");
+    instead["PATCH aino"] = refusal("STALE_VERSION");
+    elsewhere({ name: "Aino Mäki" });
+    await press("Join profiles");
+    expect(text("[role=dialog]")).toContain("One of the profiles changed after you opened this.");
+    await press("Compare again");
+    expect(text(".ui-customer-join")).toContain("Aino Mäki");
+    expect(field("I checked the two names").checked).toBe(false);
+    expect(field("Why are they").value).toBe("Same phone");
+    await tick("I checked the two names");
+    await press("Join profiles");
+    expect(writes.at(-1)!.body).toMatchObject({ primaryVersion: 2 });
+  });
+
+  it("keeps both with a reason", async () => {
+    makeDuplicates();
+    await openList("?view=duplicates&open=aino");
+    await press("Keep both");
+    await press("Keep both");
+    expect(writes).toEqual([]);
+    await type("How do you know", "Mother and daughter");
+    await press("Keep both");
+    expect(writes).toEqual([{ request: "POST aino/identity", body: { action: "KEEP_SEPARATE", duplicateId: "other", reason: "Mother and daughter" } }]);
+    expect(text()).toContain("No duplicates left");
+  });
+
+  it("is not offered without the permission (#604)", async () => {
+    makeDuplicates();
+    await openList("?view=duplicates&open=aino", { ...everything, canResolveIdentity: false });
+    for (const label of ["Compare", "Keep both"]) expect(control(label), label).toBeUndefined();
+    expect(text(".ui-list-preview")).toContain("You can look, but not join profiles.");
+    await openProfile("aino", { ...everything, canResolveIdentity: false });
+    expect(text()).toContain("A. Laine may be the same person.");
+    expect(control("Compare")).toBeUndefined();
+  });
+
+  it("opens the profile that was kept", async () => {
+    makeDuplicates();
+    await openProfile();
+    await press("Compare");
+    await type("Why are they", "Same phone");
+    await press("Keep the other one instead");
+    await tick("I checked the two names");
+    await press("Join profiles");
+    expect(router.replace).toHaveBeenCalledWith("/admin/customers/other");
+  });
+});
+
+describe("the form", () => {
+  it("adds a customer who can be reached, and opens them", async () => {
+    await openList();
+    await press("New customer");
+    await press("Add customer");
+    expect(text("[role=dialog]")).toContain("Write a name.");
+    expect(text("[role=dialog]")).toContain("Write a phone number, an email or a Facebook profile.");
+    await type("Name", "Sari Niemi");
+    await type("Email", "sari@example.com");
+    await press("Add customer");
+    expect(writes[0]).toMatchObject({ request: "POST ", body: { name: "Sari Niemi", email: "sari@example.com", mobile: null } });
+    // Consent was not touched, so it is not sent.
+    expect(writes[0].body).not.toHaveProperty("marketingConsent");
+    expect(window.location.search).toBe("?open=new");
+  });
+
+  it("leads to the customer who already has these details", async () => {
+    await openList();
+    await press("New customer");
+    await type("Name", "Aino L");
+    await type("Phone", "040 123 4567");
+    instead["POST "] = refusal("CUSTOMER_ALREADY_EXISTS", "Exists", 409, { customerId: "aino" });
+    await press("Add customer");
+    expect(text("[role=dialog]")).toContain("A customer with these contact details is already here.");
+    expect(control("Open profile")!.getAttribute("href")).toBe("/admin/customers/aino");
+  });
+
+  it("takes in what somebody else changed and keeps what was typed here", async () => {
+    await openProfile();
+    await press("Edit");
+    await type("City", "Pori");
+    elsewhere({ email: "aino@example.com" });
+    await press("Save");
+    expect(text("[role=dialog]")).toContain("Somebody else changed this profile.");
+    expect([field("City").value, field("Email").value]).toEqual(["Pori", "aino@example.com"]);
+    await press("Save");
+    expect(aino()).toMatchObject({ city: "Pori", email: "aino@example.com" });
+  });
+
+  it("does not claim that nothing was saved when no answer came", async () => {
+    await openProfile();
+    await press("Edit");
+    instead["PATCH aino"] = "offline";
+    await press("Save");
+    expect(text("[role=dialog]")).toContain("It is not known if the change was saved.");
+  });
+});
+
+describe("links on the profile follow the permission of their target (#604)", () => {
+  it("shows plain text to somebody who may only read customers", async () => {
+    more.aino = { reviews: undefined };
+    await openProfile("aino", nothing);
+    expect(text()).toContain("MN-1");
+    expect(links("/admin/orders/")).toEqual([]);
+    expect(links("/admin/manual-orders")).toEqual([]);
+    expect(control("Reviews 0")).toBeUndefined();
+    for (const label of ["Edit", "Edit note", "Erase personal data", "Set a hold", "Confirm contact"]) expect(control(label), label).toBeUndefined();
+  });
+
+  it("shows each link with its permission", async () => {
+    await openProfile();
+    expect(links("/admin/orders/")).toEqual(["/admin/orders/1"]);
+    expect(links("/admin/manual-orders")).toEqual(["/admin/manual-orders?customer=aino"]);
+  });
+});
+
+it("dates a review and the shop's reply from the night by the shop's clock (#987, #1002)", async () => {
+  more.aino = { reviews: [{ id: "r1", rating: 5, originalText: "Good berries", displayText: null, status: "APPROVED", featured: false, verifiedBuyer: true, orderId: "1", createdAt: "2026-07-14T21:30:00.000Z", sellerReplyText: "Kiitos", sellerRepliedAt: "2026-12-28T23:40:00.000Z" }] };
+  await openProfile();
+  await press("Reviews 1");
+  expect(text(".ui-customer-review")).toMatch(/15 Jul/);
+  expect(text(".ui-customer-reply")).toMatch(/The shop replied 29 Dec/);
+});
+
+describe("orders by season", () => {
+  it("shows seasons of one name apart, and orders of no season with their year (#487)", async () => {
+    const season = profileOf(aino()).timelineBySeason[0];
+    more.aino = { timelineBySeason: [
+      { ...season, archivedAt: "2026-10-01" },
+      { ...season, sharedSeasonId: "s2", startDate: "2026-05-01", endDate: "2026-05-31", fulfilledMl: 0, orders: [order("2", { status: "CANCELLED" })] },
+      { ...season, sharedSeasonId: null, nameFi: null, nameEn: null, startDate: null, endDate: null, orders: [order("3", { fulfillmentDate: "2025-08-02" })] },
+    ] };
+    await openProfile();
+    expect([...document.querySelectorAll(".ui-customer-season")].map((row) => clean(row.textContent))).toEqual([
+      "Summer (Kesä) 1 Jun 2026 – 31 Aug 2026, archived1 order, 1 L handed over",
+      "Summer (Kesä) 1 May 2026 – 31 May 20261 order, 0 L handed over",
+      "No season 20251 order, 1 L handed over",
+    ]);
+  });
+
+  it("opens a long season in steps, each order once (#756)", async () => {
+    const many = Array.from({ length: 45 }, (_, index) => order(`L${index}`));
+    more.aino = { orders: many, timelineBySeason: [{ ...profileOf(aino()).timelineBySeason[0], orderCount: 45, orders: many }] };
+    await openProfile();
+    expect(links("/admin/orders/")).toHaveLength(20);
+    await press("Show 20 more (25 left)");
+    await press("Show 5 more (5 left)");
+    expect(links("/admin/orders/")).toEqual(many.map(({ id }) => `/admin/orders/${id}`));
+    expect(text()).not.toContain("more (");
+  });
+});
+
+describe("erasing personal data (#818, #819, #908)", () => {
+  it("says what stands in the way in place of the button", async () => {
+    aino().retentionHoldUntil = "2099-01-01T23:59:59.000Z";
+    more.aino = { orders: [order("1"), order("late", { status: "READY", fulfillmentDate: "2026-09-02" }), order("early", { status: "NEW", fulfillmentDate: "2026-09-01" })] };
+    await openProfile();
+    expect(control("Erase personal data")).toBeUndefined();
+    expect(text()).toContain("There is a hold until 1 Jan 2099. Release it first.");
+    expect(text()).toContain("2 orders are still open.");
+    expect(control("Open the first order")!.getAttribute("href")).toBe("/admin/orders/early");
+  });
+
+  it("offers it after the hold ran out, says what stays, and then shows that it is done", async () => {
+    aino().retentionHoldUntil = "2020-01-01T23:59:59.000Z";
+    more.aino = { erasableReviewCount: 2 };
+    await openProfile();
+    await press("Erase personal data");
+    expect(text("[role=alertdialog]")).toContain("Name on 2 reviews");
+    expect(text("[role=alertdialog]")).toContain("Read the reviews first. They may mention a name.");
+    await press("Erase personal data");
+    expect(writes).toEqual([{ request: "POST aino", body: {} }]);
+    expect(text(".ui-toast")).toBe("Personal data erased");
+    expect(control("Erase personal data")).toBeUndefined();
+    expect(text()).toContain("Orders and totals are kept for your reports.");
+    expect(text()).not.toContain("ANONYMIZED-");
+  });
+
+  it("keeps the dialog with the reason when the server refuses", async () => {
+    await openProfile();
+    await press("Erase personal data");
+    instead["POST aino"] = refusal("CUSTOMER_HAS_OPEN_ORDERS", "This customer has open orders.");
+    await press("Erase personal data");
+    expect(text("[role=alertdialog]")).toContain("Not erased. This customer has open orders.");
+  });
+});
+
+it("on a phone opens the profile from the list, and compares duplicates in the preview", async () => {
+  phone = true;
+  makeDuplicates();
+  await openList();
+  expect(links("/admin/customers/")).toEqual(["/admin/customers/aino", "/admin/customers/other"]);
+  await press("2 profiles may be one person");
+  expect(window.location.search).toBe("?view=duplicates");
+  await openList("?view=duplicates&open=aino");
+  await type("Why are they", "Same phone");
+  await tick("I checked the two names");
+  await press("Join profiles");
+  expect(writes[0]).toMatchObject({ request: "PATCH aino", body: { duplicateId: "other" } });
+});

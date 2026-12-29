@@ -43,7 +43,7 @@ export function AdminIconButton({ label, icon, kind = "second", size = "medium",
 }
 
 /** Shows `text` while the control inside is pointed at or has keyboard focus, and closes with Escape. */
-function AdminTooltip({ text, id, namesControl = false, children }: { text: string; id?: string; /** The text only repeats the control's name, so a click acts and closes it. Otherwise a tap opens it. */ namesControl?: boolean; children: ReactNode }) {
+export function AdminTooltip({ text, id, namesControl = false, children }: { text: string; id?: string; /** The text only repeats the control's name, so a click acts and closes it. Otherwise a tap opens it. */ namesControl?: boolean; children: ReactNode }) {
   const anchorRef = useRef<HTMLSpanElement>(null);
   const tooltipRef = useRef<HTMLSpanElement>(null);
   const [open, setOpen] = useState(false);

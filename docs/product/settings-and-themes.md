@@ -39,6 +39,7 @@ The page needs `settings.read`. It has sections, one at a time, and one save but
 | Payment methods (`payments`) | [Payment methods](#payment-methods-shop_payment_methods) | `settings.read` | `settings.operational` |
 | Order sources (`channels`) | [Order channels](#order-channels-order_sources) | `settings.sources.read` | `settings.sources.manage` |
 | Refunds and cutoff (`limits`) | Refund window, same-day cutoff | `settings.read` | `settings.operational` |
+| Customer levels (`levels`) | Who is a VIP or a regular, with the result before saving | `settings.read`; the result also needs `settings.operational` and `customers.read` | `settings.operational` |
 | Storefront (`storefront`) | Page visibility, links to Photos and Theme | `settings.read` | `settings.operational` |
 
 - A section the person may not read is not shown and not requested. One they may read but not change is read-only and names the missing permission.
@@ -59,7 +60,7 @@ The page needs `settings.read`. It has sections, one at a time, and one save but
 | Same-day cutoff | `sameDayCutoffEnabled`, `sameDayCutoffTime` (default `15:00`) |
 | Web shop orders | `active` — `false` pauses orders from the web shop; staff can still [enter orders](orders.md) (#928) |
 | Refund window | `refundWindowDays`: `0` (Off, no limit, default), `1`, `3` or `7`; any other value is `422 VALIDATION_ERROR`. How refunds use it: [orders](orders.md#payments-and-refunds) |
-| Customer levels | `customerLevels: { periodMonths: 12, 24, 36 or null, vipMinOrders, vipMinVolumeMl, regularMinOrders }`, sent and compared as one value. Every number is 1 or more, and a regular needs fewer orders than a VIP. How levels work: [customers](customers.md#customer-levels-srcdomaincustomer-levelsts-951). No screen yet (#951) |
+| Customer levels | `customerLevels: { periodMonths: 12, 24, 36 or null, vipMinOrders, vipMinVolumeMl, regularMinOrders }`, sent and compared as one value. Every number is 1 or more, and a regular needs fewer orders than a VIP. How levels work: [customers](customers.md#customer-levels-srcdomaincustomer-levelsts-951). |
 
 - A save changes only the fields sent. The client sends loaded values in `expected`; the update applies only if every expected field is unchanged (missing text counts as `""`), else `409 STALE_VERSION` with a [conflict detail](#conflicts). There is deliberately no `shops.version`/`expectedVersion`, so edits to different fields from stale sessions both succeed ([ADR-0020](../decisions/0020-shop-settings-field-level-concurrency.md)).
 - `businessId` is empty or a Finnish business ID: seven digits, a dash and the right check digit. Refused input is `422 VALIDATION_ERROR` with the field in `fieldErrors`.

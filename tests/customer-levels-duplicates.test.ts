@@ -8,9 +8,10 @@ import { GET as getCustomers } from "@/app/api/admin/customers/route";
 import { GET as getCustomer, PATCH as patchCustomer, POST as eraseCustomer } from "@/app/api/admin/customers/[id]/route";
 import { POST as resolveIdentity } from "@/app/api/admin/customers/[id]/identity/route";
 import { GET as getLevelCounts } from "@/app/api/admin/customers/level-counts/route";
+import { GET as getNavigationSummary } from "@/app/api/admin/navigation-summary/route";
 import { GET as getSettings, PUT as putSettings } from "@/app/api/admin/shop-settings/route";
 import { createDatabaseConnection, resetDatabaseForTests, type Database } from "@/db/client";
-import { auditEntries, customerDistinctPairs, customers, orders, packages, products, reviews, shops, userPermissions } from "@/db/schema";
+import { auditEntries, customerDistinctPairs, customers, orders, packages, products, reviews, shops, userPermissions, users } from "@/db/schema";
 import { customerLevel, levelPeriodStart, type CustomerLevelRule } from "@/domain/customer-levels";
 import { ORDER_STATUSES } from "@/domain/order-transitions";
 import { resetEnvForTests } from "@/lib/env";
@@ -231,6 +232,28 @@ describe("possible duplicates", () => {
 });
 
 describe("the list and the profile", () => {
+  it("counts the duplicates in the menu as the list does, for people who may read and join them", async () => {
+    await customer("anna", { mobile: "+358401234567" });
+    await customer("a-old", { mobile: "040 123 4567" });
+    await customer("mikko", { mobile: "+358409999999" });
+    const summary = async () => dataOf(await getNavigationSummary(request("navigation-summary")));
+    expect((await summary()).duplicateCustomerCount).toBe(2);
+    expect((await list()).summary.duplicateCount).toBe(2);
+
+    await signIn("STAFF").then((staff) => { cookie = staff; });
+    expect(await summary()).not.toHaveProperty("duplicateCustomerCount");
+    await database.insert(userPermissions).values({ id: "staff-joins", shopId: SHOP, userId: "STAFF", permission: "customers.identity.resolve", granted: true, updatedAt: created });
+    expect((await summary()).duplicateCustomerCount).toBe(2);
+  });
+
+  it("names the staff member behind a change, and nobody else", async () => {
+    await customer("anna", { mobile: "+358401234567" });
+    await dataOf(await patchCustomer(request("customers/anna", "PATCH", { action: "notes", notes: "Calls first", expectedVersion: 1 }), byId("anna")));
+    await database.insert(auditEntries).values({ id: "by-customer", shopId: SHOP, entityType: "customer", entityId: "anna", action: "customer.created", actor: "public", detailsJson: "{}", createdAt: created });
+    const [{ displayName }] = await database.query.users.findMany({ where: eq(users.id, "ADMIN") });
+    expect((await profile("anna")).audit).toMatchObject([{ action: "customer.updated", actorName: displayName }, { actor: "public", actorName: null }]);
+  });
+
   it("finds a caller by a number written the Finnish way", async () => {
     await customer("caller", { mobile: "+358401234567" });
     for (const query of ["040 123 4567", "0401234", "00358401234567", "+358 40 123", "1234567"]) expect(ids(await list(`q=${encodeURIComponent(query)}`)), query).toEqual(["caller"]);
