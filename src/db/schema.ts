@@ -207,6 +207,8 @@ export const users = sqliteTable(
     displayName: text("display_name").notNull(),
     role: text("role", { enum: ["ADMIN", "MANAGER", "STAFF", "CONTENT_CREATOR"] }).notNull(),
     active: integer("active", { mode: "boolean" }).notNull().default(true),
+    /** Outlives the sessions, which are deleted at sign-out. Null until the person is first seen (#958). */
+    lastSeenAt: text("last_seen_at"),
     createdAt: text("created_at").notNull(),
   },
   (table) => [uniqueIndex("users_email_unique").on(table.email)],

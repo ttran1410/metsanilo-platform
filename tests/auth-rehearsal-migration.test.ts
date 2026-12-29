@@ -177,7 +177,7 @@ describe("Pinned Historical Cutover Regression (0040_wide_anthem -> 0041_noisy_l
     const adminHash = hashPassword("AdminPass123!");
     const managerHash = hashPassword("ManagerPass123!");
 
-    // Raw SQL: the current schema lists shops columns that later migrations add.
+    // Raw SQL: the current schema lists columns that later migrations add.
     await database.run(sql`INSERT INTO shops (id, slug, name_fi, name_en, timezone, active, pickup_name_fi, pickup_name_en, pickup_address, pickup_instructions_fi, pickup_instructions_en, pickup_time) VALUES ('shop-main', 'main', 'Main', 'Main', 'Europe/Helsinki', 1, 'Pickup', 'Pickup', 'Test', 'Test', 'Test', '20:00')`);
 
     await database.run(sql`INSERT INTO users (id, shop_id, username, email, password_hash, must_change_password, session_version, display_name, role, active, created_at) VALUES
@@ -265,6 +265,7 @@ describe("Pinned Historical Cutover Regression (0040_wide_anthem -> 0041_noisy_l
     expect(postSession?.lastActivityAt).toBeNull(); // Column added as NULL
 
     const postAdmin = await database.query.users.findFirst({
+      columns: { id: true, shopId: true, email: true, role: true, active: true },
       where: (u, { eq }) => eq(u.id, "admin-cutover"),
     });
     expect(postAdmin).toMatchObject({
@@ -276,6 +277,7 @@ describe("Pinned Historical Cutover Regression (0040_wide_anthem -> 0041_noisy_l
     });
 
     const postManager = await database.query.users.findFirst({
+      columns: { id: true, shopId: true, email: true, role: true, active: true },
       where: (u, { eq }) => eq(u.id, "manager-cutover"),
     });
     expect(postManager).toMatchObject({

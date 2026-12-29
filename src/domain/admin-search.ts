@@ -93,7 +93,13 @@ export async function searchUsers(
     const userGrants = grants.filter((grant) => grant.userId === user.id);
     return { ...user, ...resolveUserPermissions(user.role, userGrants) };
   });
-  return paged(items, total, effectiveQuery);
+  // Tab counters describe the whole shop, independent of the page, tab, and search.
+  const [counts] = await database.select({
+    all: count(),
+    active: sql<number>`coalesce(sum(${users.active}), 0)`.mapWith(Number),
+    suspended: sql<number>`coalesce(sum(1 - ${users.active}), 0)`.mapWith(Number),
+  }).from(users).where(eq(users.shopId, targetShopId));
+  return { ...paged(items, total, effectiveQuery), counts };
 }
 
 export async function searchManagerOrders(database: Database, query: AdminListQuery, filters?: { status?: string; fulfillmentMethod?: string; productId?: string; seasonId?: string; sharedSeasonId?: string; archived?: boolean; historicalEntry?: boolean; source?: string; from?: string; to?: string }, sort: AdminOrdersSort = { field: "fulfillment", direction: "desc" }) {

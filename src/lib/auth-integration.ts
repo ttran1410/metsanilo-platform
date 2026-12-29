@@ -12,6 +12,7 @@ import {
   ABSOLUTE_LIFETIME_MS,
   WARNING_THRESHOLD_MS,
   SESSION_TOUCH_THROTTLE_MS,
+  LAST_SEEN_THROTTLE_MS,
   type SessionTiming,
   type SessionTimingInput,
 } from "./session-timing";
@@ -161,6 +162,15 @@ export async function touchBetterAuthSession(
 ): Promise<BetterAuthSessionValidationResult> {
   const validated = await validateBetterAuthSession(database, sessionId, userId, now);
   if (!validated.valid) return validated;
+
+  const lastSeenBefore = new Date(now.getTime() - LAST_SEEN_THROTTLE_MS).toISOString();
+  if (!validated.user.lastSeenAt || validated.user.lastSeenAt <= lastSeenBefore) {
+    await database
+      .update(users)
+      .set({ lastSeenAt: now.toISOString() })
+      .where(and(eq(users.id, userId), eq(users.shopId, validated.user.shopId), or(isNull(users.lastSeenAt), lte(users.lastSeenAt, lastSeenBefore))))
+      .run();
+  }
 
   const currentActivityMs = validated.session.lastActivityAt
     ? new Date(validated.session.lastActivityAt).getTime()

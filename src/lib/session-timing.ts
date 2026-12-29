@@ -2,6 +2,7 @@ export const IDLE_TIMEOUT_MS = 60 * 60 * 1000; // 60 minutes
 export const ABSOLUTE_LIFETIME_MS = 8 * 60 * 60 * 1000; // 8 hours
 export const WARNING_THRESHOLD_MS = 5 * 60 * 1000; // 5 minutes
 export const SESSION_TOUCH_THROTTLE_MS = 60 * 1000; // 60 seconds
+export const LAST_SEEN_THROTTLE_MS = 5 * 60 * 1000; // 5 minutes
 
 export type SessionTimingInput = {
   createdAt: Date | number | string;

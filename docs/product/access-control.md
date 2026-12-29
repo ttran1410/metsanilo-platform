@@ -63,6 +63,16 @@ Staff sign in with email and password (Better Auth). Each staff user belongs to 
 - Role change keeps deliberate overrides and removes inherited rows only when a creation/reset audit proves the same timestamp, role default, and value (an explicit permission audit takes precedence).
 - Rows without conclusive provenance block a role change with `409 PERMISSION_REVIEW_REQUIRED` (`detail`: `fromRole` and rows `id`, `permission`, `granted`, `updatedAt`). Only ADMIN may retry with that exact `permissionReview` snapshot; a changed snapshot needs fresh review. The role change, confirmed snapshot, removed rows, and session revocation commit together.
 
+## Saving a role and permissions together
+
+`PUT /api/admin/users/[id]/access` (#958) takes the role, every permission the person should have, and `expected`: the role and permissions the page was loaded with.
+
+- Everything is saved in one transaction or not at all. Only differences from the new role are stored, and the person is signed out once. Saving what is already stored changes nothing and signs nobody out.
+- `409 STALE_VERSION` when the stored role or permissions are not the expected ones.
+- It needs `shop_permissions.assign`, and `shop_users.manage` too when the role changes. The rank rules below apply, and an ADMIN's permissions cannot be fewer than all.
+- A role change follows the review rule above (`409 PERMISSION_REVIEW_REQUIRED`).
+- Each changed difference has its own `user.permission_granted` or `user.permission_revoked` entry, beside `user.role_updated`.
+
 ## User management rules
 
 - Only ADMIN may create or promote a user to `ADMIN` or `MANAGER`. `shop_users.manage` lets others assign `STAFF` and `CONTENT_CREATOR` only.
@@ -72,7 +82,8 @@ Staff sign in with email and password (Better Auth). Each staff user belongs to 
 - The permission matrix needs `shop_permissions.read` (included in `shop_permissions.assign`).
 - The server makes a new user's first password with `randomPassword()`, as a password reset does (#965). `POST /api/admin/users` returns `{ user, temporaryPassword, temporaryPasswordExpiresAt }` and ignores a `password` that is sent. The screen shows it once; it works for 24 hours and must be changed at the first sign-in. It is never logged or audited. If it is lost, reset the password.
 - User creation, role changes, and permission grants/revocations are audited (`user.created`, `user.role_updated`, `user.permission_granted`, `user.permission_revoked`).
-- Users directory: server pagination; URL owns `q`, `role`, `page`, `pageSize` (default 20; legacy `limit` → `pageSize`); filter or size change resets the page. The API clamps the page to the filtered range and orders equal display names by user ID; the UI labels role/override counts as page-local.
+- Users directory: server pagination; URL owns `q`, `role`, `page`, `pageSize` (default 20; legacy `limit` → `pageSize`); filter or size change resets the page. The API clamps the page to the filtered range and orders equal display names by user ID; the UI labels role/override counts as page-local. `counts` (`all`, `active`, `suspended`) covers the whole shop, whatever is filtered.
+- `lastSeenAt` on each user is when the person last used the admin. The activity call of an open admin page writes it at most every five minutes (`LAST_SEEN_THROTTLE_MS`), and it stays after sign-out. It is null until their first visit after migration 0059.
 
 ## Admin UI permission display rule
 
