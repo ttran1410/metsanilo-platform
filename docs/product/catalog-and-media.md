@@ -9,6 +9,7 @@ code:
   - src/domain/availability.ts
   - src/domain/admin-media-actions.ts
   - src/domain/settings-conflict.ts
+  - src/lib/media-limits.ts
   - src/lib/media-storage.ts
   - src/app/api/admin/products
   - src/app/api/admin/packages/[id]/route.ts
@@ -101,13 +102,14 @@ A product appears when it is active, has an active package, and has `showOnHomep
 | Rule | Detail |
 | --- | --- |
 | Permissions | `media.read` to list (`/admin/media` page has its own nav item); `media.write` to upload, reorder, edit, remove |
-| Upload | Product or page key required; ≤ 2 MB; at most 4 images per product (`MEDIA_LIMIT`) |
-| Primary | First image on a product becomes primary; a primary attachment cannot be removed (`PRIMARY_MEDIA_REQUIRED`) |
-| Page media | `pageKey = logo` / `favicon` also updates `shops.logoUrl` / `faviconUrl` |
+| Upload | Product or page key required; ≤ 2 MB; Finnish and English alt text of 1 to 240 characters; at most 4 images per product (`MEDIA_LIMIT`). The limits are in `src/lib/media-limits.ts` |
+| Primary | First image on a product becomes primary; removing it needs `replacementAttachmentId`, the photo that takes its place, and both happen or neither. Without one the answer is `409 PRIMARY_MEDIA_REQUIRED`; when somebody chose another primary meanwhile, `409 STALE_VERSION`. The only photo needs no replacement; the product then needs work (#953) |
+| Page media | A page has one picture: an upload with a `pageKey` replaces the one before. `logo` / `favicon` also update `shops.logoUrl` / `faviconUrl`. Removing the live one clears the address; removing an older one, left from before #953, does not (#753) |
 | Removal | Gallery removal targets one shop-scoped attachment, not the asset. The asset and its stored file are deleted only after its last attachment is gone |
 | Asset delete | Separate operation, blocked if any of its attachments is primary |
 | Shop ownership | An attachment resolves its asset only when both belong to the same shop. An attachment that points at another shop's asset is left out of the public catalog, manager products, and admin media lists, does not count toward the image limit, and editing, reordering, promoting, or removing it returns `NOT_FOUND` without writing an audit entry (#769). Deleting its product removes it (#915) |
 | Reorder | Must include every image of the product |
 | Storage | `MEDIA_STORAGE=local|blob`; default `blob` when `NODE_ENV=production`, else `local` (`src/lib/media-storage.ts`) |
 
-- Upload writes the file before the DB rows; there is no compensation if the DB write fails, and no Blob credential preflight.
+- Each media change and its audit entry are one transaction (#772). The photo is looked up inside it, so one deleted meanwhile cannot take the primary flag with it (#913).
+- Files are outside the transaction. An upload stores the file first and deletes it again when the database refuses. A replaced picture's file is deleted after the commit. When either deletion fails, a file stays behind that nothing refers to. A removal deletes the file last, so a failure there undoes the removal. There is no Blob credential preflight.
