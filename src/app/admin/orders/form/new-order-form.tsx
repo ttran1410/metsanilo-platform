@@ -30,14 +30,14 @@ type SavedOrder = { id: string; publicReference: string; customerId: string | nu
 type NewStatus = "NEW" | "CONFIRMED";
 
 /** Starts again with an empty form after an order that this person cannot open. */
-export function NewOrder(props: { products: FormProduct[]; timezone: string; webShopPaused?: boolean } & NewOrderPermissions) {
+export function NewOrder(props: { products: FormProduct[]; timezone: string; webShopPause?: { id: string } | null } & NewOrderPermissions) {
   const [round, setRound] = useState(0);
   return <NewOrderForm key={round} {...props} onAgain={() => setRound(round + 1)} />;
 }
 
 const stepOf = (errors: OrderFieldErrors) => errors.customerName || errors.mobile || errors.email || errors.facebookProfile ? 0 : errors.fulfillmentDate ? 1 : 2;
 
-function NewOrderForm({ products, timezone, webShopPaused = false, canSearchCustomers = false, canSaveProfile = false, canChangePrice = false, canOverrideClosedDay = false, canConfirm = false, canReadOrders = false, canReadProducts = false, onAgain }: { products: FormProduct[]; timezone: string; webShopPaused?: boolean; onAgain: () => void } & NewOrderPermissions) {
+function NewOrderForm({ products, timezone, webShopPause, canSearchCustomers = false, canSaveProfile = false, canChangePrice = false, canOverrideClosedDay = false, canConfirm = false, canReadOrders = false, canReadProducts = false, onAgain }: { products: FormProduct[]; timezone: string; webShopPause?: { id: string } | null; onAgain: () => void } & NewOrderPermissions) {
   const router = useRouter();
   const phone = usePhone();
   const today = todayInTimezone(timezone);
@@ -147,7 +147,7 @@ function NewOrderForm({ products, timezone, webShopPaused = false, canSearchCust
   return (
     <OrderFormPage
       phone={phone} label="New order" banner={banner}
-      note={webShopPaused && step === 0 && <AdminNote kind="warning" id="web-shop-paused" title="The web shop is paused." text="Customers cannot order there now. You can still enter orders here." />}
+      note={webShopPause && step === 0 && <AdminNote kind="warning" id={`web-shop-paused-${webShopPause.id}`} title="The web shop is paused." text="Customers cannot order there now. You can still enter orders here." />}
       unsaved={changed || price.isAgreed} step={step} onStep={goTo} cancelHref={canReadOrders ? "/admin/orders" : "/admin"} onSubmit={() => void create("NEW")}
       total={total} nextDisabled={step === 1 && cannotSave}
       mainButton={phone ? createButton : <>{profile}{createButton}{confirmButton}</>}

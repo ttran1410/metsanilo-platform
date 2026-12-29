@@ -224,7 +224,7 @@ A reviewed season link (`orders.reportingAssignmentId`) says which harvest seaso
 
 New order (`/admin/manual-orders`), Edit order (`/admin/orders/{id}/edit`) and Record a past order (`/admin/manual-orders/past`) share the parts in `src/app/admin/orders/form` (#947). On a computer everything stands beside a summary with the total and the button, which stay in view. A phone asks in three steps.
 
-- While the web shop is paused, the new order form says so at the top and still saves (#928).
+- While the web shop is paused, the new order form says so at the top and still saves (#928). Somebody who closes this note sees it again the next day, or at once after a new pause.
 - The customer comes first (#937). With `customers.read`, Phone and Name search saved customers; `040…` finds `+35840…`. A saved customer fills in the contact details, language, method and address.
 - Every berry and each of seven days shows its litres left, or why the day takes no order (`external/days`). The summary answers for exactly the chosen berries and day (`external/check`). It asks again after each change and when somebody comes back to the page, and is green only after the server's answer to that question (#825, #920). A refusal disables saving; a slow or failed check says so and does not, because saving decides again.
 - **Create and confirm** needs `orders.transition`. An unclear customer refuses it, and the order can then be created without confirming.

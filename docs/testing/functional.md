@@ -194,6 +194,7 @@ Allowed next statuses. Test every "—" as a refusal: `409 INVALID_TRANSITION`.
 | Item price | Staff; Manager without a reason | `403`; `422` | OL-13 |
 | Phone order | All six channels; New and Confirmed | Saved; a custom channel gives `422` | MO-01 |
 | Day shown before saving, new order and edit | A day on sale, full, closed, sold out, without capacity, outside every harvest, in a paused season and a paused harvest; more litres than are left; override on and off; season switch on and off | The litres left; the reason it would be refused, the same as saving gives; an exception with **Take this order anyway** | — |
+| Note that the web shop is paused, new order | Pause; close the note; open the form again; resume and pause again the same day | Stays closed during the first pause; shown again after the second (#928) | — |
 | Confirmation of a phone order | For today, a later day and a historical one; on a phone; unknown or repeated `created` in the address; reload and Back | The orders list names and links the order whatever its filters show, once; a phone and a past order open the order; an unknown ID says nothing | MO-01 |
 | Closed day | Staff; Manager without and with **Take this order anyway** | `403`; refused; saved | — |
 | Override limits | Day closed by staff, paused harvest | Still refused; for the closed day staff read the reason and that reopening helps, customers only that it is closed (#934) | — |

@@ -51,7 +51,7 @@ const order: Order = {
   id: "story-order", publicReference: "R-1001", status: "CONFIRMED", version: 1, customerId: "story-customer", locale: "fi", productId: "blueberry", packageId: "blueberry-5", quantity: 1, volumeMl: 5000,
   fulfillmentDate: today, fulfillmentMethod: "PICKUP", orderSource: "PHONE", facebookProfile: null, customerName: "Aino Laine", mobile: "+358401234567", email: null, streetAddress: null, postalCode: null, city: null, itemSubtotalCents: 4000, deliveryFeeCents: 0,
 };
-const newOrder = (props: Partial<typeof permissions> & { webShopPaused?: boolean } = {}) => <Frame title="New order"><NewOrder products={products} timezone="Europe/Helsinki" {...permissions} {...props} /></Frame>;
+const newOrder = (props: Partial<typeof permissions> & { webShopPause?: { id: string } } = {}) => <Frame title="New order"><NewOrder products={products} timezone="Europe/Helsinki" {...permissions} {...props} /></Frame>;
 const edit = (change: Partial<Order> = {}, props = {}) => <Frame><OrderEditForm initial={{ ...order, ...change }} products={products} shopToday={today} moveScope={{ kind: "WINDOW", nameFi: "Talvi", startDate: day(-20), endDate: day(20) }} canChangeItemPrice canOverrideDeliveryFee canReadCustomers canSaveProfile onLoadLatest={async () => { throw new Error("Storybook has no server"); }} {...props} /></Frame>;
 const past = (props = {}) => <Frame title="Record a past order"><PastOrder products={products} timezone="Europe/Helsinki" paymentMethods={["CASH", "MOBILEPAY", "CARD", "BANK_TRANSFER"]} canSearchCustomers canReadOrders canRecordPayment {...props} /></Frame>;
 
@@ -64,7 +64,7 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 export const NewOrderForm: Story = { render: () => newOrder() };
-export const NewOrderWebShopPaused: Story = { render: () => newOrder({ webShopPaused: true }) };
+export const NewOrderWebShopPaused: Story = { render: () => newOrder({ webShopPause: { id: "story-pause" } }) };
 export const NewOrderStaffOnly: Story = { render: () => newOrder({ canSearchCustomers: false, canSaveProfile: false, canChangePrice: false, canOverrideClosedDay: false, canConfirm: false, canReadOrders: false }) };
 export const NewOrderLitresTaken: Story = { beforeEach: () => fakeServer(refused("CAPACITY_CHANGED", "Capacity changed")), render: () => newOrder() };
 export const NewOrderConnectionLost: Story = { beforeEach: () => fakeServer(() => { throw new TypeError("Failed to fetch"); }), render: () => newOrder() };
