@@ -41,8 +41,16 @@ function maskContact(contact: string) {
   return compact.length > 7 ? `${compact.slice(0, 4)} ••• ${compact.slice(-4)}` : compact;
 }
 
-export function ReviewPreview({ review, permissions: { canModerate, canFeature, canLinkIdentity }, busy, error, draft, onDraft, onUpdate, onDialog, onClose }: {
+/** The shop can rename and delete its sources, and a review keeps the code of a deleted one. */
+function sourceName(code: string | null, sources: Array<{ key: string; labelEn: string }>) {
+  if (!code) return "Added by staff";
+  const words = code.replaceAll("_", " ").toLowerCase();
+  return sources.find(({ key }) => key === code)?.labelEn ?? words[0].toUpperCase() + words.slice(1);
+}
+
+export function ReviewPreview({ review, sources, permissions: { canModerate, canFeature, canLinkIdentity }, busy, error, draft, onDraft, onUpdate, onDialog, onClose }: {
   review: Review;
+  sources: Array<{ key: string; labelEn: string }>;
   permissions: ReviewPermissions;
   busy: boolean;
   /** Why the last change was refused. */
@@ -84,7 +92,7 @@ export function ReviewPreview({ review, permissions: { canModerate, canFeature, 
         {review.orderId && <div><dt>Order</dt><dd>#{review.orderId.slice(0, 8)}</dd></div>}
         {review.season && <div><dt>Season</dt><dd>{bilingualName(review.season)}</dd></div>}
         {review.contact && <div><dt>Contact</dt><dd>{maskContact(review.contact)}</dd></div>}
-        <div><dt>Came through</dt><dd>{review.source === "PUBLIC_FORM" ? "The shop's form" : review.acknowledgementSource || "Added by staff"}</dd></div>
+        <div><dt>Came through</dt><dd>{review.source === "PUBLIC_FORM" ? "The shop's form" : sourceName(review.acknowledgementSource, sources)}</dd></div>
         <div><dt>Agreed to publish</dt><dd className="ui-review-consent">{review.publicationAcknowledgement ? <><Check aria-hidden="true" />Yes</> : "Not recorded"}</dd></div>
       </dl>
       {review.sellerReplyText && draft?.field !== "sellerReplyText" && <p><small>The shop replied{review.sellerRepliedAt && ` ${reviewDate(review.sellerRepliedAt)}`}</small><br />{review.sellerReplyText}</p>}

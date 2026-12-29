@@ -61,6 +61,7 @@ Permissions are checked per operation before any write.
 - **Publish** stays off, with the reason beside it, until the reviewer's agreement to publish is recorded.
 - Publishing or rejecting closes the preview, because the review leaves most views.
 - While a published text or a reply is not saved, opening another review, closing the preview, Back, or a change of view, search, filter or page asks first. **Keep writing** returns to the same address. Leaving the Reviews page itself does not ask. **Publish** and **Reject** stay off, with the reason in the preview, until the text is saved or cancelled.
+- **Came through** names the source with the shop's own label. A deleted source shows its code in plain words, and so does a source the shop added when the person has neither `orders.read` nor `settings.sources.read`, such as a content creator.
 - Someone with only `reviews.read` sees everything and a note that names the permission to ask for. A note also says when reviews are hidden in the shop, for people with `reviews.visibility`.
 
 ## Rules
