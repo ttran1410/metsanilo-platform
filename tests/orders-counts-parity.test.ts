@@ -343,7 +343,10 @@ it("counts today's work in progress and ready exactly as their views list it (#9
     return "items" in page ? page.items.map((row) => row.id).sort() : [];
   };
 
-  expect(await getAdminOrderQuickViewCounts(database, context)).toMatchObject({ TODAY: 7, IN_PROGRESS_TODAY: 3, READY_TODAY: 2 });
+  expect(await getAdminOrderQuickViewCounts(database, context)).toMatchObject({ TODAY: 7, NEEDS_CONFIRMATION: 1, IN_PROGRESS: 4, READY: 3, DELIVERY: 3 });
+  expect(await getAdminOrderQuickViewCounts(database, context, { from: date, to: date })).toMatchObject({ TODAY: 7, NEEDS_CONFIRMATION: 1, IN_PROGRESS: 3, READY: 2, DELIVERY: 1 });
+  // Another day changes only the numbers that belong to a day (#1019).
+  expect(await getAdminOrderQuickViewCounts(database, context, { from: "2099-01-01" })).toMatchObject({ TODAY: 7, NEEDS_CONFIRMATION: 1, IN_PROGRESS: 1, READY: 1, DELIVERY: 2 });
   expect(await listed("IN_PROGRESS")).toEqual(["confirmed", "picking", "picking-too"]);
   expect(await listed("READY_STAGE")).toEqual(["on-its-way", "ready"]);
 });

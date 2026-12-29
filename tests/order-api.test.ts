@@ -2471,7 +2471,8 @@ describe("payment visibility in order views (#455)", () => {
       expect(page.items.map((order: { paymentStatus: string }) => order.paymentStatus)).toEqual(["PAID", "UNPAID"]);
       expect(ids(await getJson("/api/admin/orders?page=1&pageSize=20&unpaid=true", cookies[viewer]))).toEqual([due.id]);
       expect(ids(await getJson("/api/admin/orders?page=1&pageSize=20&triage=true", cookies[viewer]))).toEqual([due.id]);
-      expect(await getJson("/api/admin/orders/counts", cookies[viewer])).toMatchObject({ UNPAID: 1, TRIAGE: 1, ALL: 2 });
+      expect(await getJson("/api/admin/orders/counts", cookies[viewer])).toMatchObject({ UNPAID: 1, TRIAGE: 1, ALL: 2, DELIVERY: 1 });
+      expect(await getJson("/api/admin/orders/counts?from=2099-08-13&to=2099-08-13", cookies[viewer])).toMatchObject({ UNPAID: 1, ALL: 2, DELIVERY: 0 });
     }
   });
 });

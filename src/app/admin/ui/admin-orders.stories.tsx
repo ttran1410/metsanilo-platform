@@ -40,7 +40,7 @@ function answerWith(items: AdminOrder[], { refuse = "" } = {}) {
     const original = window.fetch;
     window.fetch = async (input, init) => {
       const url = String(input);
-      if (url.startsWith("/api/admin/orders/counts")) return Response.json({ data: { TODAY: items.length, NEEDS_CONFIRMATION: 3, IN_PROGRESS_TODAY: 3, READY_TODAY: 2, DELIVERY_TODAY: 3, UNPAID: 6 } });
+      if (url.startsWith("/api/admin/orders/counts")) return Response.json({ data: { TODAY: items.length, NEEDS_CONFIRMATION: 3, IN_PROGRESS: 3, READY: 2, DELIVERY: 3, UNPAID: 6 } });
       if (url.startsWith("/api/admin/orders/filters")) return Response.json({ data: { seasons: [] } });
       if (url.endsWith("/status")) return url.includes(refuse || "none") ? Response.json({ code: "STALE_VERSION", message: "Order changed" }, { status: 409 }) : Response.json({ data: {} });
       if (url.startsWith("/api/admin/orders?")) return Response.json({ data: { items, total: items.length } });
