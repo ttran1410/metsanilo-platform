@@ -9,6 +9,7 @@ import { getAdminOrderStatusFilterValues } from "./admin-order-status-filter";
 import { loadAdminOrderSourceSortOrder, sortAdminOrders } from "./admin-order-sort";
 import type { AdminOrdersSort } from "@/lib/admin-orders-query";
 import { listManagerProducts } from "./products";
+import { REVIEW_ORDER_COLUMNS } from "./reviews";
 import { loadOrderSeasons, orderScopeFilter } from "./season-reporting";
 import { orderPaymentStatusSql, withPaymentStatus } from "./order-payment-summary";
 
@@ -20,8 +21,9 @@ function contains(value: string) {
  * The one review search: `status` takes one status or a comma-separated group (the Pending tab
  * sends PENDING,PENDING_CONFIRMATION), and `q` matches reviewer and display names, contact,
  * original and display text, order ID or public reference, and product ID, all before pagination.
+ * Each row carries its `order` only when the caller may read orders.
  */
-export async function searchManagerReviews(database: Database, query: AdminListQuery, filters?: { status?: string; rating?: number; verification?: string; productId?: string; source?: string; featured?: boolean; hasReply?: boolean }) {
+export async function searchManagerReviews(database: Database, query: AdminListQuery, filters?: { status?: string; rating?: number; verification?: string; verified?: boolean; productId?: string; source?: string; featured?: boolean; hasReply?: boolean }, canRead: { orders: boolean } = { orders: false }) {
   const shopId = env().SHOP_ID;
   const statuses = filters?.status?.split(",").filter(Boolean) as Array<typeof reviews.status.enumValues[number]> | undefined;
   const filter = and(
@@ -29,6 +31,7 @@ export async function searchManagerReviews(database: Database, query: AdminListQ
     statuses?.length ? inArray(reviews.status, statuses) : undefined,
     filters?.rating ? eq(reviews.rating, filters.rating) : undefined,
     filters?.verification ? eq(reviews.verificationType, filters.verification as typeof reviews.verificationType.enumValues[number]) : undefined,
+    filters?.verified === undefined ? undefined : eq(reviews.verifiedBuyer, filters.verified),
     filters?.productId ? eq(reviews.productId, filters.productId) : undefined,
     filters?.source ? eq(reviews.source, filters.source as typeof reviews.source.enumValues[number]) : undefined,
     filters?.featured === undefined ? undefined : eq(reviews.featured, filters.featured),
@@ -48,8 +51,13 @@ export async function searchManagerReviews(database: Database, query: AdminListQ
   );
   const [{ total }] = await database.select({ total: count() }).from(reviews).where(filter);
   const rows = await database.select().from(reviews).where(filter).orderBy(desc(reviews.createdAt)).limit(query.pageSize).offset(query.offset);
-  const seasonByOrder = await loadOrderSeasons(database, rows.flatMap((review) => review.orderId ?? []));
-  const items = rows.map((review) => ({ ...review, season: seasonByOrder.get(review.orderId ?? "") ?? null }));
+  const orderIds = rows.flatMap((review) => review.orderId ?? []);
+  const [seasonByOrder, linkedOrders] = await Promise.all([
+    loadOrderSeasons(database, orderIds),
+    canRead.orders && orderIds.length ? database.query.orders.findMany({ where: and(eq(orders.shopId, shopId), inArray(orders.id, orderIds)), columns: REVIEW_ORDER_COLUMNS }) : [],
+  ]);
+  const orderById = new Map(linkedOrders.map((order) => [order.id, order]));
+  const items = rows.map((review) => ({ ...review, season: seasonByOrder.get(review.orderId ?? "") ?? null, order: orderById.get(review.orderId ?? "") ?? null }));
   // Tab counters describe the whole shop, independent of the page, tab, and search.
   const countWhere = (condition: ReturnType<typeof sql>) => sql<number>`coalesce(sum(case when ${condition} then 1 else 0 end), 0)`.mapWith(Number);
   const [summary] = await database.select({

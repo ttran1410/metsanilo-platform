@@ -19,20 +19,22 @@ export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
 /** `seasonEnded`: staff completed or archived the last harvest, maybe before its last day (#784). */
-type HomeProduct = PublicProduct & { seasonEnded?: boolean };
+type HomeProduct = PublicProduct & { seasonEnded?: boolean; /** Off: only staff take orders for it, so its card asks customers to get in touch (#745). */ reservable: boolean };
 
-type AvailabilityStatus = "upcoming" | "available" | "batches_updating" | "season_ended";
+type AvailabilityStatus = "upcoming" | "available" | "ask" | "batches_updating" | "season_ended";
 
 const availabilityLabels: Record<Locale, Record<AvailabilityStatus, (fromDateFormatted?: string) => string>> = {
   fi: {
     upcoming: (fromDate) => fromDate ? `Sato alkaa ${fromDate}` : "Sato alkaa pian",
     available: () => "Saatavilla",
+    ask: () => "Kysy meiltä",
     batches_updating: () => "Uusia satoeriä päivitetään",
     season_ended: () => "Saatavuus päättynyt tältä kaudelta",
   },
   en: {
     upcoming: (fromDate) => fromDate ? `Season starts ${fromDate}` : "Season starts soon",
     available: () => "Available",
+    ask: () => "Ask us",
     batches_updating: () => "New harvest batches updating",
     season_ended: () => "Seasonal availability ended",
   },
@@ -55,7 +57,7 @@ function getAvailabilityStatus(product: HomeProduct, locale: Locale, today: stri
   );
 
   if (hasOpenCapacity) {
-    return { status: "available" };
+    return { status: product.reservable ? "available" : "ask" };
   }
 
   return { status: "batches_updating" };
@@ -90,6 +92,7 @@ export default async function ShopPage({ params, searchParams }: { params: Promi
         media: data.media.filter((image) => image.productId === row.product.id).map((image) => ({ id: image.id, url: image.url, alt: locale === "fi" ? image.altFi : image.altEn, isPrimary: image.isPrimary })),
         packages: [],
         dates: [],
+        reservable: row.product.showOnReserve,
       };
       productMap.set(row.product.id, product);
     }
@@ -118,11 +121,13 @@ export default async function ShopPage({ params, searchParams }: { params: Promi
   const products = [...productMap.values()];
    const publishedReviews = data.shop.reviewsVisible ? await listFeaturedReviews(db(), 3, locale) : [];
   const rollup = await getReviewRollup(db());
-  const nextPickupDates = products.flatMap((product) => product.dates.filter((date) => date.acceptsOrders && !date.soldOut).map((date) => date.date)).filter((date, index, dates) => dates.indexOf(date) === index).sort();
+  const contactHref = data.shop.contactPhone || data.shop.contactEmail ? "#contact" : undefined;
+  const reservable = products.filter((product) => product.reservable);
+  const nextPickupDates = reservable.flatMap((product) => product.dates.filter((date) => date.acceptsOrders && !date.soldOut).map((date) => date.date)).filter((date, index, dates) => dates.indexOf(date) === index).sort();
   const tomorrowIso = addCalendarDays(data.today, 1);
   const nextPickupDate = suggestedFulfillmentDate(nextPickupDates, data.today);
   const nextPickupLabel = nextPickupDate ? `${nextPickupDate === tomorrowIso ? (locale === "fi" ? "Huomenna" : "Tomorrow") : formatStorefrontDate(nextPickupDate, locale)}` : (locale === "fi" ? "Ei noutopäivää saatavilla" : "No pickup date available");
-  const nextPickupRemainingMl = nextPickupDate ? products.reduce((total, product) => total + (product.dates.find((date) => date.date === nextPickupDate && date.acceptsOrders && !date.soldOut)?.remainingMl ?? 0), 0) : 0;
+  const nextPickupRemainingMl = nextPickupDate ? reservable.reduce((total, product) => total + (product.dates.find((date) => date.date === nextPickupDate && date.acceptsOrders && !date.soldOut)?.remainingMl ?? 0), 0) : 0;
   const nextPickupCapacityLabel = nextPickupDate ? `${formatLitres(nextPickupRemainingMl, locale)} l ${locale === "fi" ? "jäljellä" : "remaining"}` : "";
   const heroImage = products.flatMap((product) => product.media).find((image) => image.isPrimary) ?? products[0]?.media[0];
   const seasonYear = Number(data.today.slice(0, 4));
@@ -217,7 +222,7 @@ export default async function ShopPage({ params, searchParams }: { params: Promi
           const { status: productStatus, fromDateFormatted } = getAvailabilityStatus(product, locale, data.today);
           const badgeLabel = availabilityLabels[locale][productStatus](fromDateFormatted);
           const badgeClass = `availability-badge catalog-availability-badge${
-            productStatus === "available"
+            productStatus === "available" || productStatus === "ask"
               ? ""
               : productStatus === "upcoming"
               ? " upcoming-badge"
@@ -234,7 +239,7 @@ export default async function ShopPage({ params, searchParams }: { params: Promi
           <div className="catalog-content">
             <div className="catalog-title-row"><div><p className="product-kicker">{locale === "fi" ? "Metsämarja" : "Wild berry"}</p><h3>{product.name}</h3></div></div>
             {fullDescription && <p className="catalog-description whitespace-pre-line">{fullDescription}</p>}
-            <div className="package-list">{product.packages.slice(0, 3).map((pkg) => { const litres = pkg.volumeMl / 1000; const unitPriceCents = litres > 0 ? Math.round(pkg.priceCents / litres) : pkg.priceCents; const packageInfo = getAvailabilityStatus(product, locale, data.today, pkg.volumeMl); const packageAvailable = packageInfo.status === "available"; const packageStatusText = availabilityLabels[locale][packageInfo.status](packageInfo.fromDateFormatted); const packageContent = <><span className="package-info"><strong>{pkg.label}</strong><small>{formatLitres(pkg.volumeMl, locale)} l · {formatEuros(unitPriceCents, locale)}/{locale === "fi" ? "l" : "L"}</small></span><span className="package-price-block"><strong className="package-price">{formatEuros(pkg.priceCents, locale)}</strong>{packageAvailable ? <span className="package-action">{locale === "fi" ? "Valitse" : "Select"}<span aria-hidden="true">↗</span></span> : <span className="package-status">{packageStatusText}</span>}</span>{bestValueId === pkg.id && packageAvailable && <span className="package-best-value">{locale === "fi" ? "Paras hinta / l" : "Best value"}</span>}</>; return packageAvailable ? <a className="package-card" href={`/${locale}/reserve?product=${encodeURIComponent(product.id)}&package=${encodeURIComponent(pkg.id)}`} key={pkg.id}>{packageContent}</a> : <div className="package-card package-card-unavailable" key={pkg.id}>{packageContent}</div>; })}{product.packages.length > 3 && <Link className="package-more-note" href={`/${locale}/reserve?product=${encodeURIComponent(product.id)}`}>{locale === "fi" ? `+ ${product.packages.length - 3} pakkausta varauslomakkeella` : `+ ${product.packages.length - 3} more packages on the reservation page`}<span aria-hidden="true">→</span></Link>}</div>
+            <div className="package-list">{product.packages.slice(0, 3).map((pkg) => { const litres = pkg.volumeMl / 1000; const unitPriceCents = litres > 0 ? Math.round(pkg.priceCents / litres) : pkg.priceCents; const packageInfo = getAvailabilityStatus(product, locale, data.today, pkg.volumeMl); const packageAvailable = packageInfo.status === "available"; const packageStatusText = availabilityLabels[locale][packageInfo.status](packageInfo.fromDateFormatted); const packageContent = <><span className="package-info"><strong>{pkg.label}</strong><small>{formatLitres(pkg.volumeMl, locale)} l · {formatEuros(unitPriceCents, locale)}/{locale === "fi" ? "l" : "L"}</small></span><span className="package-price-block"><strong className="package-price">{formatEuros(pkg.priceCents, locale)}</strong>{packageAvailable ? <span className="package-action">{locale === "fi" ? "Valitse" : "Select"}<span aria-hidden="true">↗</span></span> : packageInfo.status === "ask" ? <span className="package-action">{packageStatusText}</span> : <span className="package-status">{packageStatusText}</span>}</span>{bestValueId === pkg.id && packageAvailable && <span className="package-best-value">{locale === "fi" ? "Paras hinta / l" : "Best value"}</span>}</>; return packageAvailable ? <a className="package-card" href={`/${locale}/reserve?product=${encodeURIComponent(product.id)}&package=${encodeURIComponent(pkg.id)}`} key={pkg.id}>{packageContent}</a> : packageInfo.status === "ask" ? (contactHref ? <a className="package-card" href={contactHref} key={pkg.id}>{packageContent}</a> : <div className="package-card" key={pkg.id}>{packageContent}</div>) : <div className="package-card package-card-unavailable" key={pkg.id}>{packageContent}</div>; })}{product.packages.length > 3 && (product.reservable ? <Link className="package-more-note" href={`/${locale}/reserve?product=${encodeURIComponent(product.id)}`}>{locale === "fi" ? `+ ${product.packages.length - 3} pakkausta varauslomakkeella` : `+ ${product.packages.length - 3} more packages on the reservation page`}<span aria-hidden="true">→</span></Link> : contactHref && <a className="package-more-note" href={contactHref}>{locale === "fi" ? `+ ${product.packages.length - 3} pakkausta. Kysy meiltä` : `+ ${product.packages.length - 3} more packages. Ask us`}<span aria-hidden="true">→</span></a>)}</div>
             <p className="food-safe-note">{locale === "fi" ? "Pakattu puhtaisiin elintarvikekäyttöön hyväksyttyihin pakkauksiin." : "Packed in clean, food-safe containers."}</p>
           </div>
         </article>})}{Array.from({ length: Math.max(0, 3 - products.length) }).map((_, index) => <article className="catalog-card coming-soon-card" key={`coming-soon-${index}`}><div className="catalog-media"><div className="hero-placeholder"><span>+</span></div></div><div className="catalog-content"><p className="eyebrow">{locale === "fi" ? "Tulossa pian" : "Coming soon"}</p><h3>{locale === "fi" ? "Uusi sato" : "New harvest"}</h3><p className="catalog-description">{locale === "fi" ? "Valikoimamme täydentyy kauden aikana." : "Our seasonal selection will grow during the harvest."}</p></div></article>)}</div>
@@ -256,7 +261,7 @@ export default async function ShopPage({ params, searchParams }: { params: Promi
               <strong>METSÄNILO</strong>
               <p>{locale === "fi" ? `Satakunnan metsästä pöytään · Kausi ${seasonYear}` : `From Satakunta forest to table · Season ${seasonYear}`}</p>
             </div>
-            <div className="footer-contact-links">
+            <div id="contact" className="footer-contact-links">
               {data.shop.contactPhone && (
                 <a className="footer-contact-item" href={`tel:${data.shop.contactPhone}`}>
                   <Phone aria-hidden="true" /> {data.shop.contactPhone}

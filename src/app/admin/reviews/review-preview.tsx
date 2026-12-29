@@ -1,15 +1,42 @@
 "use client";
 
 import { Ban, Check, CircleCheck, Clock, EyeOff, Pencil, Star } from "lucide-react";
+import Link from "next/link";
+import { orderLitres } from "../orders/list/order-presentation";
 import { bilingualName } from "../seasons/season-model";
 import { AdminBadge, AdminButton, AdminField } from "../ui/admin-controls";
 import { AdminListPreview } from "../ui/admin-list";
 import { AdminNote } from "../ui/admin-messages";
 import { AdminRowActionMenu, type ActionMenuItem } from "../ui/admin-row-action-menu";
-import type { ReviewItem } from "./dialogs/edit-review-modal";
+import { REJECTION_REASONS, sourceName, type RejectionReason, type ReviewSource } from "./review-requests";
 
-/** The season is the one its order counts towards. */
-export type Review = ReviewItem & { season?: { id: string; nameFi: string; nameEn: string } | null };
+export type ReviewOrder = { id: string; publicReference: string; fulfillmentDate: string; productNameEn: string; volumeMl: number };
+export type Review = {
+  id: string;
+  displayName: string;
+  reviewerName?: string | null;
+  isAnonymous?: boolean;
+  contact: string | null;
+  rating: number;
+  originalText: string;
+  displayText: string | null;
+  source: "PUBLIC_FORM" | "MANUAL_IMPORT";
+  acknowledgementSource: string | null;
+  verifiedBuyer: boolean;
+  orderId: string | null;
+  customerId?: string | null;
+  status: "PENDING" | "PENDING_CONFIRMATION" | "APPROVED" | "REJECTED" | "HIDDEN" | "ARCHIVED";
+  publicationAcknowledgement: boolean;
+  featured: boolean;
+  rejectionReason: RejectionReason | null;
+  sellerReplyText: string | null;
+  sellerRepliedAt: string | null;
+  createdAt: string;
+  /** The season its order counts towards. */
+  season?: { id: string; nameFi: string; nameEn: string } | null;
+  /** What was bought; `null` without a linked order, or for people who may not read orders. */
+  order?: ReviewOrder | null;
+};
 export type ReviewPermissions = { canModerate: boolean; canFeature: boolean; /** Linking searches orders and customers, so it needs `orders.read` and `customers.read` as well as `reviews.moderate` (#604 B8). */ canLinkIdentity?: boolean };
 /** Text being written, and what it was when the form opened. */
 export type ReviewDraft = { field: "displayText" | "sellerReplyText"; text: string; saved: string };
@@ -41,16 +68,9 @@ function maskContact(contact: string) {
   return compact.length > 7 ? `${compact.slice(0, 4)} ••• ${compact.slice(-4)}` : compact;
 }
 
-/** The shop can rename and delete its sources, and a review keeps the code of a deleted one. */
-function sourceName(code: string | null, sources: Array<{ key: string; labelEn: string }>) {
-  if (!code) return "Added by staff";
-  const words = code.replaceAll("_", " ").toLowerCase();
-  return sources.find(({ key }) => key === code)?.labelEn ?? words[0].toUpperCase() + words.slice(1);
-}
-
 export function ReviewPreview({ review, sources, permissions: { canModerate, canFeature, canLinkIdentity }, busy, error, draft, onDraft, onUpdate, onDialog, onClose }: {
   review: Review;
-  sources: Array<{ key: string; labelEn: string }>;
+  sources: ReviewSource[];
   permissions: ReviewPermissions;
   busy: boolean;
   /** Why the last change was refused. */
@@ -73,27 +93,28 @@ export function ReviewPreview({ review, sources, permissions: { canModerate, can
     ...(draft ? [] : [{ id: "reply", label: review.sellerReplyText ? "Edit the shop's reply" : "Reply to the reviewer", onClick: () => write("sellerReplyText", review.sellerReplyText ?? "") }]),
     { id: "delete", label: "Delete for good", danger: true, onClick: () => onDialog("delete") },
   ] : [];
-  const feature = () => void onUpdate(review.featured ? { featured: false } : { featured: true, featuredUntil: new Date(Date.now() + 90 * 86_400_000).toISOString() }, review.featured ? "Review no longer featured" : "Review featured on the home page");
+  const feature = () => void onUpdate(review.featured ? { featured: false } : { featured: true }, review.featured ? "Review no longer featured" : "Review featured on the home page");
 
   return (
     <AdminListPreview id={review.id} title={name} onClose={onClose} actions={(canModerate || (published && canFeature)) && <>
       {canModerate && !published && <AdminButton kind="main" disabled={busy || unsaved || !review.publicationAcknowledgement} onClick={() => onDialog("approve")}>Publish</AdminButton>}
       {canFeature && published && <AdminButton kind="main" saving={busy} onClick={feature}>{review.featured ? "Stop featuring" : "Feature"}</AdminButton>}
-      {canModerate && review.status !== "REJECTED" && <AdminButton disabled={busy || unsaved} onClick={() => onDialog("reject")}>Reject</AdminButton>}
+      {canModerate && review.status !== "REJECTED" && <AdminButton className="ui-review-reject" disabled={busy || unsaved} onClick={() => onDialog("reject")}>Reject</AdminButton>}
     </>}>
       {error && <AdminNote kind="blocking-error" title="Not saved." text={error} />}
-      <div className="ui-review-head"><div><ReviewStars rating={review.rating} /><small>{reviewDate(review.createdAt)}</small><ReviewStatus review={review} /></div>{menu.length > 0 && <AdminRowActionMenu label={`More actions for ${name}`} items={menu} />}</div>
+      <div className="ui-review-head"><div><ReviewStars rating={review.rating} /><small>{reviewDate(review.createdAt)}</small>{STATUS[review.status] !== "To decide" && <ReviewStatus review={review} />}</div>{menu.length > 0 && <AdminRowActionMenu label={`More actions for ${name}`} items={menu} />}</div>
       <p className="ui-review-text">{review.displayText || review.originalText}</p>
       {review.displayText && review.displayText !== review.originalText && <p><small>The reviewer wrote</small><br />{review.originalText}</p>}
       {canModerate && !published && !review.publicationAcknowledgement && <AdminNote kind="blocking-warning" title="Cannot be published yet." text="There is no record that the reviewer agreed to publish it." />}
       <dl>
+        {review.order && <div><dt>Bought</dt><dd><Link className="ui-review-order" href={`/admin/orders/${review.order.id}`}>{review.order.productNameEn} {orderLitres(review.order.volumeMl)}, {reviewDate(review.order.fulfillmentDate)}</Link></dd></div>}
         <div><dt>Shown as</dt><dd>{review.isAnonymous ? "Anonymous" : name}</dd></div>
-        <div><dt>Buyer</dt><dd>{review.verifiedBuyer ? "Verified buyer" : "Not matched"}</dd></div>
-        {review.orderId && <div><dt>Order</dt><dd>#{review.orderId.slice(0, 8)}</dd></div>}
+        {!(review.order && review.verifiedBuyer) && <div><dt>Buyer</dt><dd>{review.verifiedBuyer ? "Verified buyer" : "Not matched"}</dd></div>}
         {review.season && <div><dt>Season</dt><dd>{bilingualName(review.season)}</dd></div>}
         {review.contact && <div><dt>Contact</dt><dd>{maskContact(review.contact)}</dd></div>}
         <div><dt>Came through</dt><dd>{review.source === "PUBLIC_FORM" ? "The shop's form" : sourceName(review.acknowledgementSource, sources)}</dd></div>
         <div><dt>Agreed to publish</dt><dd className="ui-review-consent">{review.publicationAcknowledgement ? <><Check aria-hidden="true" />Yes</> : "Not recorded"}</dd></div>
+        {review.status === "REJECTED" && review.rejectionReason && <div><dt>Rejected because</dt><dd>{REJECTION_REASONS[review.rejectionReason]}</dd></div>}
       </dl>
       {review.sellerReplyText && draft?.field !== "sellerReplyText" && <p><small>The shop replied{review.sellerRepliedAt && ` ${reviewDate(review.sellerRepliedAt)}`}</small><br />{review.sellerReplyText}</p>}
       {canModerate && (draft

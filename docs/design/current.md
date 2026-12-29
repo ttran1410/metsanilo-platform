@@ -137,6 +137,7 @@ In `ui/admin-controls.tsx`, with a story for every state under Admin / Controls.
 | `AdminField` | Label, optional mark, help, hint and error around one control. Spread its props on an `input`, `textarea` or `AdminSelect` |
 | `AdminSelect` | Native select |
 | `AdminSegmented` | One choice of two to four; radio buttons underneath, so arrow keys work |
+| `AdminRadioCards` | One choice of a few, each on its own line, with an error when nothing is chosen; the reasons to reject a review and to close a day |
 | `AdminBadge` | A state with an icon and a word; `vip` is for customer levels |
 | `AdminProductName` | A product's name behind its colour; hollow dot without one. Pass litres as `amount`: in a narrow column only the name is shortened |
 | `AdminHelp` | Info icon whose tooltip explains a word or a number, on hover, focus and tap |
@@ -202,6 +203,10 @@ In `src/app/admin/customers/`, styled by `customers.css`; the page of one custom
 ### Products (#952)
 
 In `src/app/admin/products/`, styled by `products.css`; the page of one product reuses the section menu, save area and messages of Settings (`settings.css`). [catalog-and-media.md](../product/catalog-and-media.md#screens-adminproducts-952) says how it behaves. `ProductMark` shows the product's colour on a tinted square. `LeaveDialog` (`src/app/admin/shared/leave-dialog.tsx`) asks before unsaved changes are lost; Settings uses it too. Its harvest panel uses the parts of [Seasons](#seasons-954). Stories are under Admin / Catalog.
+
+### Reviews (#955)
+
+In `src/app/admin/reviews/`, styled by `reviews.css`. [reviews.md](../product/reviews.md#admin-list) says how it behaves. `review-dialogs.tsx` holds every dialog, and `ReviewForm` in it keeps what was typed after a refusal and moves the focus to the first wrong field. An `AdminList` whose view is empty because the work is finished passes `empty.done` for the green check. Stories are under Admin / Reviews.
 
 ### Seasons (#954)
 

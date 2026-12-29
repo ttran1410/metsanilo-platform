@@ -59,6 +59,7 @@ const button = (name: string) => {
 };
 const click = async (element: HTMLElement) => { await act(async () => element.click()); await settle(); };
 const preview = () => container.querySelector("aside");
+const confirmPublish = () => click(container.querySelector<HTMLElement>("[role=dialog] [type=submit]")!);
 async function type(value: string) {
   const input = container.querySelector<HTMLInputElement>("input[type=search]")!;
   await act(async () => {
@@ -207,7 +208,7 @@ describe("admin list, shown with Reviews (#943)", () => {
     expect(preview()?.textContent).toContain("This review does not exist");
   });
 
-  it("sends a rejection with its reason, then closes the preview and loads the list again", async () => {
+  it("rejects only with a reason, then opens the next review and says so in its title", async () => {
     window.history.replaceState(null, "", "/admin/reviews?open=r1");
     await show();
     const sent: unknown[] = [];
@@ -216,13 +217,19 @@ describe("admin list, shown with Reviews (#943)", () => {
       return answer({ items: [review("r2", "Mikko")], total: 1, summary });
     };
     await click(button("Reject"));
-    await click([...container.querySelectorAll<HTMLButtonElement>("[role=alertdialog] button")].find((element) => shownText(element) === "Reject")!);
-    expect(sent).toEqual([{ id: "r1", status: "REJECTED", rejectionReason: "SPAM" }]);
-    expect(window.location.search).toBe("");
+    await click(button("Reject review"));
+    expect(sent).toEqual([]);
+    expect(container.querySelector("[role=dialog] [role=alert]")?.textContent).toBe("Choose a reason.");
+    await click([...container.querySelectorAll<HTMLElement>("[role=dialog] label")].find((label) => label.textContent === "Bad language")!);
+    await click(button("Reject review"));
+    expect(sent).toEqual([{ id: "r1", status: "REJECTED", rejectionReason: "PROFANITY" }]);
+    expect(window.location.search).toBe("?open=r2");
+    expect(preview()?.textContent).toContain("Text of Mikko");
+    expect(document.activeElement?.textContent).toBe("Mikko");
     expect(text()).not.toContain("Text of Aino");
   });
 
-  it("keeps the focus in the list when a decision removes the open row, also when nothing is left (#984)", async () => {
+  it("goes down the list, then up, and ends on the title when nothing is left (#955, #984)", async () => {
     let items = ["Aino", "Mikko", "Sari"].map((name, index) => review(`r${index + 1}`, name));
     server = async (_url, init) => {
       await new Promise((resolve) => setTimeout(resolve, 10));
@@ -232,19 +239,19 @@ describe("admin list, shown with Reviews (#943)", () => {
     };
     await show();
     await settle(10);
-    const publish = async (id: string) => {
-      container.querySelector<HTMLElement>(`[data-row=${id}]`)!.focus();
-      await click(container.querySelector<HTMLElement>(`[data-row=${id}]`)!);
+    const publish = async () => {
       button("Publish").focus();
       await click(button("Publish"));
-      await click([...container.querySelectorAll<HTMLButtonElement>("[role=alertdialog] button")].find((element) => shownText(element) === "Publish")!);
+      await confirmPublish();
       await settle(50);
       return document.activeElement as HTMLElement;
     };
-    expect((await publish("r2")).dataset.row).toBe("r3");
-    expect((await publish("r3")).dataset.row).toBe("r1");
-    const title = await publish("r1");
-    expect(title.textContent).toBe("Every review is decided");
+    await click(container.querySelector<HTMLElement>("[data-row=r2]")!);
+    expect((await publish()).textContent).toBe("Sari");
+    expect((await publish()).textContent).toBe("Aino");
+    const title = await publish();
+    expect(preview()).toBeNull();
+    expect(title.textContent).toBe("All reviews are decided");
     // happy-dom focuses any element; a browser needs the tabindex.
     expect(title.getAttribute("tabindex")).toBe("-1");
   });
@@ -277,7 +284,8 @@ describe("admin list, shown with Reviews (#943)", () => {
     await show();
     server = (_url, init) => init?.method === "PATCH" ? new Response(JSON.stringify({ message: "Somebody else changed it." }), { status: 409 }) : answer({ items: [review("r1", "Aino")], total: 1, summary });
     await click(button("Publish"));
-    await click([...container.querySelectorAll<HTMLButtonElement>("[role=alertdialog] button")].find((element) => shownText(element) === "Publish")!);
+    await confirmPublish();
+    expect(window.location.search).toBe("?open=r1");
     expect(preview()?.querySelector("[role=alert]")?.textContent).toContain("Somebody else changed it.");
   });
 

@@ -123,6 +123,14 @@ select.ui-control:not(#_) {
 .ui-segment:not(#_):has(:disabled) { cursor: not-allowed; opacity: .55; }
 .ui-segment input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: inherit; }
 
+/* One choice of a few, each on its own line */
+.ui-radio-cards { display: grid; gap: 6px; }
+.ui-radio-cards > label:not(#_) { display: flex; min-height: 38px; align-items: center; gap: 10px; padding: 0 11px; border: 1px solid var(--ui-line-button); border-radius: 9px; color: var(--ui-ink); font-size: inherit; font-weight: 600; cursor: pointer; }
+.ui-radio-cards > label:not(#_):hover { border-color: var(--ui-line-control); }
+.ui-radio-cards > label:not(#_):has(:checked) { border-color: var(--ui-action); background: #f4f8f5; box-shadow: inset 0 0 0 1px var(--ui-action); }
+.ui-radio-cards > label:not(#_):has(:focus-visible) { outline: 2px solid var(--ui-focus); outline-offset: 2px; }
+.ui-radio-cards input:not(#_) { width: 14px; height: 14px; min-height: 0; flex: none; margin: 0; accent-color: var(--ui-action); outline: none; }
+
 /* Badges and product colours */
 .ui-badge {
   display: inline-flex; height: 22px; flex: none; align-items: center; gap: 5px; padding: 0 8px; border-radius: 6px;
@@ -201,6 +209,7 @@ select.ui-control:not(#_) {
   .ui-control:not(#_), select.ui-control:not(#_) { height: 44px; font-size: 16px; }
   textarea.ui-control:not(#_) { height: auto; }
   .ui-segment:not(#_) { height: 44px; font-size: 15px; }
+  .ui-radio-cards > label:not(#_) { min-height: 44px; }
   /* 44 px to tap without moving the text beside it. */
   .ui-help { position: relative; }
   .ui-help::after { position: absolute; inset: -13px; content: ""; }

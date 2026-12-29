@@ -10,6 +10,7 @@ import { adminRequest } from "../../shared/admin-response";
 import { DayInput } from "../../shared/day-input";
 import { useHeldBack } from "../../shared/use-held-back";
 import { useLeavingPage } from "../../shared/use-leaving-page";
+import { customerSearchTerm } from "../../shared/customer-search-term";
 import { AdminBadge, AdminButton, AdminButtonLink, AdminField, AdminHelp, AdminIconButton, AdminProductName, AdminSegmented, AdminSelect } from "../../ui/admin-controls";
 import { AdminHeaderActions, AdminHeaderBack } from "../../ui/admin-header-actions";
 import { AdminNote } from "../../ui/admin-messages";
@@ -124,14 +125,6 @@ export function Choices<Value extends string>({ label, kind, value, options, onC
 }
 
 /* Who */
-
-/** Numbers are stored as +358…, so a typed 040 must look for that. */
-export function customerSearchTerm(typed: string) {
-  const text = typed.trim();
-  if (!/^[\d\s+()-]+$/.test(text)) return text;
-  const digits = text.replace(/[^\d+]/g, "");
-  return digits.startsWith("00") ? `+${digits.slice(2)}` : digits.startsWith("0") ? `+358${digits.slice(1)}` : digits;
-}
 
 /** A field that also finds a saved customer. Typing shows the matches; the arrow keys and Enter choose one. */
 function CustomerSearchField({ label, help, error, type, value, canSearch, onType, onPick }: { label: string; help?: string; error?: string; type?: string; value: string; canSearch: boolean; onType: (value: string) => void; onPick: (customer: CustomerRow) => void }) {
