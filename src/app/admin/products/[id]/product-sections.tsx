@@ -11,7 +11,7 @@ import { AdminBadge, AdminButton, AdminButtonLink, AdminField, AdminIconButton }
 import { AdminNote, showAdminToast } from "../../ui/admin-messages";
 import { AdminRowActionMenu } from "../../ui/admin-row-action-menu";
 import { PackageDialog } from "../product-dialogs";
-import { colorStyle, sellChecks, shopPageOf, type ProductColor, type ProductDetail, type ProductPackage, type SellCheck } from "../product-presentation";
+import { colorStyle, notInShop, sellChecks, shopPageOf, type ProductColor, type ProductDetail, type ProductPackage, type SellCheck } from "../product-presentation";
 import { deletePackage, offerPackageFirst, productFailure, productsChanged, reorderPackages, type ProductFailure } from "../product-requests";
 import type { ProductWorkspaceCapabilities } from "../product-workspace-capabilities";
 import type { ProductSection } from "../url-state";
@@ -150,6 +150,8 @@ export function SellCard({ product, today, capabilities, onGo }: { product: Prod
   const blocked = checks.some(({ done, advice }) => !done && !advice);
   const advised = checks.some(({ done, advice }) => !done && advice);
   const shopPage = shopPageOf(product);
+  // Otherwise the title already says it.
+  const absent = active && blocked && notInShop(product);
   const [title, text] = !active ? ["Archived", "Customers do not see it. Bring it back to sell it again."]
     : blocked ? ["Before you can sell", `${checks.filter(({ done }) => done).length} of ${checks.length} done`]
       : selling ? ["On sale now", "Customers find it in the shop."]
@@ -170,6 +172,7 @@ export function SellCard({ product, today, capabilities, onGo }: { product: Prod
     <ul>{checks.map((check) => <li key={check.id} data-done={check.done || undefined}>{check.done ? <CircleCheck aria-hidden="true" /> : <TriangleAlert aria-hidden="true" />}<span>{check.label}<span className="sr-only">{check.done ? ": done" : ": missing"}</span></span>{!check.done && step(check)}</li>)}</ul>
     {active && advised && <p>Texts and a photo are advice. The product also sells without them.</p>}
     {shopPage && <a className="ui-button ui-button-second ui-button-medium" href={shopPage} target="_blank" rel="noreferrer"><ExternalLink aria-hidden="true" />View in shop</a>}
+    {absent && <p>Not in the shop. {absent}</p>}
     {impact.openOrders > 0 && <p>{impact.openOrders === 1 ? "1 open order keeps the price it was sold at." : `${impact.openOrders} open orders keep the price they were sold at.`}</p>}
   </aside>;
 }

@@ -97,7 +97,7 @@ What each standard user can open:
 | Two people | One archives, renames or changes a price while the other has the form open; the other saves the same field, then another | Same field: `409 STALE_VERSION` with fields, person and time; another field is saved and the first change stays. The page names the person and offers **Load the latest version**; other unsaved fields stay | — |
 | Views | Product without a photo, without an English text, without a package, hidden, paused, archived | Needs work lists what is missing; the one without a photo is also under Selling; paused and hidden ones are not | — |
 | Leaving | Change a field; press a link, Back, or reload | A question names the change; Save and leave, stay, or lose it | — |
-| Shop link | Product on the reservation page, only on the front page, hidden, archived, without a package | Opens where customers find it; no link for the last three | — |
+| Shop link | Product on the reservation page, only on the front page, hidden, archived, without a package | Opens where customers find it; for the last three it is unavailable and says why | — |
 | Sale dates | Product with a harvest that is not archived; any product with the season switch on | Read-only; a change gives `409 PRODUCT_DATES_MANAGED` | PR-09 |
 | Sale dates | Switch off, product without a harvest; leave out a day with orders | `409 PRODUCT_WINDOW_CONFLICT` | PR-04 |
 | Delete | Product with a day, order, harvest, image or review | `409 PRODUCT_IN_USE`; archive works | PR-05 |

@@ -63,6 +63,12 @@ export function shopPageOf({ product, packages }: Pick<ProductItem, "product" | 
   return product.showOnReserve ? `/fi/reserve?product=${encodeURIComponent(product.id)}` : product.showOnHomepage ? "/fi" : null;
 }
 
+/** Why `shopPageOf` has no page, for the place where its link would be. */
+export function notInShop(item: Pick<ProductItem, "product" | "packages">) {
+  if (shopPageOf(item)) return null;
+  return !item.product.active ? "This product is archived." : !item.packages.some(({ active }) => active) ? "Customers can choose no package." : "This product is hidden from customers.";
+}
+
 export type SellCheck = { id: string; label: string; done: boolean; /** The product sells without it. */ advice?: boolean; section: ProductSection; /** The field to write in. */ field?: string };
 export function sellChecks(item: ProductItem): SellCheck[] {
   const { gaps, packages, sales } = item;

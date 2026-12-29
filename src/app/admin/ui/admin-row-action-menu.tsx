@@ -119,6 +119,8 @@ export type ActionMenuItem = {
   onClick: () => void;
   danger?: boolean;
   disabled?: boolean;
+  /** Why the record's state does not allow it now. The item stays in reach of the keyboard, and shows the reason. */
+  unavailable?: string;
 };
 
 /**
@@ -312,20 +314,24 @@ export function AdminRowActionMenu({
                 <button
                   type="button"
                   disabled={item.disabled}
+                  aria-disabled={item.unavailable ? true : undefined}
                   onClick={(e) => {
                     e.stopPropagation();
+                    if (item.unavailable) return;
                     closeToButton();
                     item.onClick();
                   }}
                   className={`ui-menu-item w-full flex items-center gap-2.5 px-3 py-2 rounded-lg transition-colors text-left ${
-                    item.danger
+                    item.unavailable
+                      ? "text-slate-600 cursor-default"
+                      : item.danger
                       ? "text-rose-600 hover:bg-rose-50"
                       : "text-slate-700 hover:text-slate-900 hover:bg-slate-100"
                   } ${item.disabled ? "opacity-40 cursor-not-allowed" : ""}`}
                   role="menuitem"
                 >
                   {item.icon && <span className="w-4 h-4 flex items-center justify-center shrink-0">{item.icon}</span>}
-                  <span className="truncate">{item.label}</span>
+                  {item.unavailable ? <span className="min-w-0">{item.label}<small className="block text-xs font-normal">{item.unavailable}</small></span> : <span className="truncate">{item.label}</span>}
                 </button>
                 </Fragment>
               ))}

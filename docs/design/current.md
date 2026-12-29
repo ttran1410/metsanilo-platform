@@ -123,7 +123,7 @@ Import from `src/app/admin/presentation.tsx` (it re-exports `ui/primitives.tsx`)
 | `AdminNotFoundState` | `ui/primitives.tsx` | Missing record page |
 | `formatAdminMoney`, `formatAdminReference` | `ui/primitives.tsx` | `fi-FI` EUR; tabular reference |
 | `AdminPagination`, `AdminSidebarInfiniteFooter` | `ui/admin-pagination.tsx` | List pagination |
-| `AdminRowActionMenu` (+ inline icons) | `ui/admin-row-action-menu.tsx` | Per-row "more actions" menu. With `label` it is a **More** button next to at most two direct buttons, and destructive items come last, apart from the others (#827). Arrow keys, Home and End move; Escape returns to the button. `compact` shows only the dots, and `onOpenInstead` opens something else, such as the panel of the order page on a phone |
+| `AdminRowActionMenu` (+ inline icons) | `ui/admin-row-action-menu.tsx` | Per-row "more actions" menu. With `label` it is a **More** button next to at most two direct buttons, and destructive items come last, apart from the others (#827). Arrow keys, Home and End move; Escape returns to the button. An item with `unavailable` stays in reach and shows why the record's state does not allow it; an action the person has no permission for is left out. `compact` shows only the dots, and `onOpenInstead` opens something else, such as the panel of the order page on a phone |
 | `AdminSearchField` | `ui/admin-search-field.tsx` | Search input with icon and required `aria-label` |
 
 ### Redesigned parts (#941)

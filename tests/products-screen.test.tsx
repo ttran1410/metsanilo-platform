@@ -216,6 +216,37 @@ describe("the list", () => {
     expect(control("View in shop")).toBeUndefined();
   });
 
+  it.each([
+    ["archived", { active: false }, "This product is archived."],
+    ["hidden", { showOnReserve: false, showOnHomepage: false }, "This product is hidden from customers."],
+  ])("says why an %s product cannot be viewed in the shop (#801)", async (_state, fields, reason) => {
+    Object.assign(shop[1].product, fields);
+    const opened = vi.spyOn(window, "open").mockReturnValue(null);
+    await openList("?open=rasp");
+    expect(text(".ui-list-preview")).toContain(`Not in the shop. ${reason}`);
+    await press("More actions for Raspberry");
+    const item = [...document.querySelectorAll<HTMLElement>("[role=menuitem]")].find((one) => shownText(one).startsWith("View in shop"))!;
+    expect(clean(shownText(item))).toBe(`View in shop${reason}`);
+    expect(item.getAttribute("aria-disabled")).toBe("true");
+    // The arrow keys reach it, so a screen reader reads the reason.
+    expect(item.hasAttribute("disabled")).toBe(false);
+    await act(async () => item.click());
+    expect(opened).not.toHaveBeenCalled();
+    expect(menuItems()).not.toEqual([]);
+  });
+
+  it("says that a product without a package is not in the shop", async () => {
+    await openList("?open=straw");
+    expect(text(".ui-list-preview")).toContain("Not in the shop. Customers can choose no package.");
+  });
+
+  it("says on its page that an unfinished product is also hidden", async () => {
+    Object.assign(shop[2].product, { showOnReserve: false, showOnHomepage: false });
+    shop[2].packages = [pack("straw-5", 5, 4000)];
+    await openProduct("", everything, "straw");
+    expect(text(".ui-product-sell")).toContain("Not in the shop. This product is hidden from customers.");
+  });
+
   it("opens the shop from the row menu without access to this page (#801)", async () => {
     const opened = vi.spyOn(window, "open").mockReturnValue(null);
     await openList();
@@ -470,9 +501,24 @@ describe("deleting", () => {
     await openProduct();
     await press("More actions");
     await press("Delete product");
-    expect(text('[role="dialog"], [role="alertdialog"]')).toContain("12 orders and 1 harvest use it.");
+    expect(text('[role="dialog"], [role="alertdialog"]')).toContain("12 orders and 1 harvest use it. Deleting it would break their history.Archive it instead. Customers no longer see it, the orders stay, and you can bring it back.");
     await press("Archive product");
     expect(writes).toEqual([{ request: "PATCH products/blue", body: { action: "active", active: false } }]);
+  });
+
+  it("does not speak of orders when there are none, nor of archiving what is archived", async () => {
+    impact = { ...noUse, harvests: 1 };
+    await openProduct();
+    await press("More actions");
+    await press("Delete product");
+    expect(text('[role="dialog"], [role="alertdialog"]')).toContain("Archive it instead. Customers no longer see it, and you can bring it back.");
+    await press("Keep selling");
+    await press("More actions");
+    await press("Archive product");
+    await press("More actions");
+    await press("Delete product");
+    expect(text('[role="dialog"], [role="alertdialog"]')).toContain("1 harvest uses it.");
+    expect(text('[role="dialog"], [role="alertdialog"]')).not.toContain("Archive it instead");
   });
 
   it("deletes an unused product after a question and goes back to the list", async () => {
@@ -491,6 +537,7 @@ describe("deleting", () => {
     await press("More actions");
     await press("Delete product");
     expect(text('[role="dialog"], [role="alertdialog"]')).toContain("You can archive it with the permission");
+    expect(text('[role="dialog"], [role="alertdialog"]')).not.toContain("Archive it instead");
     expect(control("Archive product")).toBeUndefined();
   });
 });

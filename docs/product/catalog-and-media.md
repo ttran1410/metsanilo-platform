@@ -72,7 +72,7 @@ The list has the views All, Selling, Needs work and Archived with their counts, 
 - **New product** asks for both names and one package, then opens the product page. It needs `catalog.product.write` and `catalog.package.write`.
 - **Move up and down** are in the row menu only where every product shows: All, without search or season.
 - **Archive** happens at once, and the message offers **Bring it back**. **Delete** first asks the server what uses the product.
-- **View in shop** opens the reservation page with the product chosen, or the front page when it only shows there. A product that is archived, hidden or without a package has no link: there is no page for one product in the shop (#801).
+- **View in shop** opens the reservation page with the product chosen, or the front page when it only shows there. A product that is archived, hidden or without a package has no link, because the shop has no page for one product. The row menu then shows the item as unavailable with the reason, and the preview and the product page say it too (#801).
 
 The product page (`/admin/products/{id}?section=`) has the sections Name and text, Packages, Photos, Harvest and Visibility. A phone shows one at a time.
 
