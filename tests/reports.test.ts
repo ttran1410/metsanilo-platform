@@ -13,7 +13,7 @@ import { GET as getReportRoute } from "@/app/api/admin/reports/[report]/route";
 import { GET as getReportFilters } from "@/app/api/admin/reports/filters/route";
 import { GET as getCatalogProducts } from "@/app/api/admin/products/route";
 import { provisionAuthenticatedTestUser } from "./auth-fixture";
-import { reportOrdersHref } from "@/app/admin/reports/reports-workspace";
+import { reportOrdersHref } from "@/app/admin/reports/report-model";
 import { ORDERS_ADDRESS, ordersQuery, resolveOrders } from "@/app/admin/orders/list/orders-url-state";
 import { parseAdminListAddress } from "@/app/admin/shared/use-admin-list";
 

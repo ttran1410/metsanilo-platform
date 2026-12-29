@@ -10,5 +10,5 @@ export default async function ReportsPage() {
     payments: await hasAdminPermission("reports.payments.read"),
     customers: await hasAdminPermission("reports.customers.read"),
   };
-  return <AdminRouteFrame><ReportsWorkspace permissions={permissions} moduleAccess={await adminModuleAccess()} /></AdminRouteFrame>;
+  return <AdminRouteFrame title="Reports" back={{ href: "/admin", label: "Back to the start" }}><ReportsWorkspace permissions={permissions} moduleAccess={await adminModuleAccess()} /></AdminRouteFrame>;
 }
