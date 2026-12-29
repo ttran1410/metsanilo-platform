@@ -12,7 +12,8 @@ import {
 export type CustomerListSummary = {
   totalCustomers: number;
   vipCount: number;
-  conflictCount: number;
+  regularCount: number;
+  duplicateCount: number;
   totalLitres: number;
   consentCount: number;
 };
@@ -42,7 +43,7 @@ export function customerListPath(searchParams: URLSearchParams | { toString(): s
   const state = parseCustomersUrlState(new URLSearchParams(searchParams.toString()));
   const params = new URLSearchParams();
   if (state.searchQuery) params.set("q", state.searchQuery);
-  if (state.filterChip !== "all") params.set("filter", state.filterChip);
+  if (state.filterChip !== "all") params.set("view", state.filterChip === "conflicts" ? "duplicates" : state.filterChip);
   if (state.sortMode !== "recent") params.set("sort", state.sortMode);
   if (state.page > 1) params.set("page", String(state.page));
   params.set("limit", String(state.limit));
@@ -52,7 +53,7 @@ export function customerListPath(searchParams: URLSearchParams | { toString(): s
 export function isCustomerListSummary(value: unknown): value is CustomerListSummary {
   if (!value || typeof value !== "object") return false;
   const summary = value as Record<string, unknown>;
-  return ["totalCustomers", "vipCount", "conflictCount", "totalLitres", "consentCount"].every(
+  return ["totalCustomers", "vipCount", "regularCount", "duplicateCount", "totalLitres", "consentCount"].every(
     (key) => typeof summary[key] === "number" && Number.isFinite(summary[key]),
   );
 }

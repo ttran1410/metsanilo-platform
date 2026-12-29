@@ -392,7 +392,7 @@ function CustomerWorkspaceContent({
         {([
           { key: "all", label: "All", count: summary?.totalCustomers },
           { key: "vip", label: "High value", count: summary?.vipCount },
-          { key: "conflicts", label: "Identity conflicts", count: summary?.conflictCount },
+          { key: "conflicts", label: "Identity conflicts", count: summary?.duplicateCount },
           { key: "consent", label: "Marketing consent", count: summary?.consentCount },
         ] as const).map((chip) => (
           <button
@@ -490,7 +490,7 @@ function CustomerWorkspaceContent({
                         <div className="min-w-0">
                           <div className="flex items-center gap-1.5">
                             <strong className="text-ink text-xs font-bold truncate">{c.name}</strong>
-                            {c.metrics?.isVip && (
+                            {c.metrics?.level === "VIP" && (
                               <Star className="customer-vip-icon" aria-label="High-value customer" />
                             )}
                           </div>
@@ -533,7 +533,7 @@ function CustomerWorkspaceContent({
                             <Star aria-hidden="true" />{c.metrics?.averageRating} ({c.metrics?.reviewCount})
                           </span>
                         )}
-                        {c.matchStatus === "CONFLICT_REVIEW" && (
+                        {c.duplicate && (
                           <span className="text-[10px] font-bold text-amber-900 bg-amber-100 px-1.5 py-0.5 rounded">
                             <ShieldAlert aria-hidden="true" />Conflict
                           </span>
@@ -558,7 +558,7 @@ function CustomerWorkspaceContent({
                               setMobileView("detail");
                             },
                           },
-                          ...(canResolveIdentity && c.matchStatus === "CONFLICT_REVIEW"
+                          ...(canResolveIdentity && c.duplicate
                             ? [
                                 {
                                   id: "resolve-conflict",
@@ -640,7 +640,7 @@ function CustomerWorkspaceContent({
                       <div className="flex flex-col gap-0.5 flex-1 min-w-0">
                         <div className="flex items-center justify-between gap-1">
                           <strong className="text-sm font-bold text-ink truncate">{customer.name}</strong>
-                          {customer.metrics?.isVip && (
+                          {customer.metrics?.level === "VIP" && (
                             <span className="text-[10px] uppercase font-bold px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 border border-amber-300 shrink-0">
                               <Star aria-hidden="true" />High value
                             </span>
@@ -663,7 +663,7 @@ function CustomerWorkspaceContent({
                           )}
                         </div>
 
-                        {customer.matchStatus === "CONFLICT_REVIEW" && (
+                        {customer.duplicate && (
                           <span className="text-[10px] font-bold text-amber-900 bg-amber-100 px-1.5 py-0.5 rounded mt-1 inline-block w-fit">
                             <ShieldAlert aria-hidden="true" />Identity conflict
                           </span>
@@ -722,7 +722,7 @@ function CustomerWorkspaceContent({
                     <div className="flex flex-col gap-1">
                       <div className="flex flex-wrap items-center gap-2">
                         <h1 className="text-2xl font-bold tracking-tight text-ink">{profile.customer.name}</h1>
-                        {profile.metrics.isVip && (
+                        {profile.metrics.level === "VIP" && (
                           <span className="text-xs font-bold px-2 py-0.5 rounded bg-amber-100 text-amber-900 border border-amber-300">
                             <Star aria-hidden="true" />High-value customer
                           </span>
@@ -936,7 +936,7 @@ function CustomerWorkspaceContent({
                       <ShieldAlert aria-hidden="true" />Identity conflict detected
                     </strong>
                     <p className="text-xs text-amber-800 mt-0.5">
-                      Found {profile.identityConflicts.length} duplicate record(s) matching phone number {profile.customer.mobile}.
+                      Found {profile.identityConflicts.length} duplicate record(s) with the same phone number, email or Facebook profile.
                     </p>
                   </div>
 

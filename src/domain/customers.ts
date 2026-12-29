@@ -1,10 +1,13 @@
 import { isCustomerLinkEligible } from "./customer-link-eligibility";
+import { findDuplicateCustomers, forgetDistinctPairs, type DuplicateReason } from "./customer-duplicates";
+import { customerLevel, levelRuleOf, type CustomerLevelRule } from "./customer-levels";
 import { canonicalMobile, resolveCustomerIdentity, lookupCustomerIdentity, updateCustomerIdentityClaims, profileInputValues, type CustomerProfileFields } from "./customer-identity";
 import { randomUUID } from "node:crypto";
-import { and, desc, eq, inArray, isNull, like, ne, notInArray, or, sql } from "drizzle-orm";
+import { and, count, desc, eq, inArray, isNotNull, isNull, like, notInArray, or, sql } from "drizzle-orm";
 import type { Database } from "@/db/client";
-import { auditEntries, customerIdentityKeys, customers, harvestSeasons, orderCustomerIdentityReviews, orders, reviews, seasons } from "@/db/schema";
+import { auditEntries, customerIdentityKeys, customers, harvestSeasons, orderCustomerIdentityReviews, orders, reviews, seasons, shops } from "@/db/schema";
 import { env } from "@/lib/env";
+import { todayInTimezone } from "@/lib/format";
 import { DomainError } from "./errors";
 import { normalizeEmail, normalizeMobile } from "./order-input";
 import { CLOSED_ORDER_STATUSES, FULFILLED_STATUSES, isCapacityReleasingStatus } from "./order-transitions";
@@ -119,6 +122,12 @@ export async function clearCustomerRetentionHold(database: Database, customerId:
   });
 }
 
+/** The customer's reviews. One linked only through an order has no customer of its own (#818). */
+function reviewsOfCustomer(database: Pick<Database, "select">, shopId: string, customerId: string) {
+  const customerOrderIds = database.select({ id: orders.id }).from(orders).where(and(eq(orders.shopId, shopId), eq(orders.customerId, customerId)));
+  return and(eq(reviews.shopId, shopId), or(eq(reviews.customerId, customerId), and(isNull(reviews.customerId), inArray(reviews.orderId, customerOrderIds))));
+}
+
 /** Erases the personal data on a profile and its reviews. Refused while a retention hold is active or an order is open (#819). */
 export async function anonymizeCustomer(database: Database, customerId: string, actor: string, now = new Date()) {
   const { SHOP_ID } = env();
@@ -142,14 +151,10 @@ export async function anonymizeCustomer(database: Database, customerId: string, 
 
     const updated = await tx.update(customers).set({ name: "Anonymized customer", mobile: `ANONYMIZED-${customerId.slice(0, 8)}`, email: null, facebookProfile: null, marketingConsent: false, marketingConsentStatus: "REVOKED", marketingConsentAt: timestamp, marketingConsentSource: "ADMIN", marketingConsentUpdatedBy: actor, streetAddress: null, postalCode: null, city: null, preferredLanguage: null, preferredFulfillmentMethod: null, version: sql`${customers.version} + 1`, consentVersion: sql`${customers.consentVersion} + 1`, notes: "Personal data anonymized by authorized user.", contactConfirmationNote: null, retentionHoldReason: null, updatedAt: timestamp }).where(and(eq(customers.id, customerId), eq(customers.shopId, SHOP_ID))).run();
     if (updated.rowsAffected !== 1) throw new DomainError("NOT_FOUND", "Customer not found", 404);
-    // A review linked only through an order has no customer of its own (#818).
-    const customerOrderIds = tx.select({ id: orders.id }).from(orders).where(and(eq(orders.shopId, SHOP_ID), eq(orders.customerId, customerId)));
     const clearedReviews = await tx.update(reviews).set({
       displayName: "Anonymous customer", reviewerName: null, isAnonymous: true, contact: null, publicNameConsentNote: null, updatedAt: timestamp,
-    }).where(and(
-      eq(reviews.shopId, SHOP_ID),
-      or(eq(reviews.customerId, customerId), and(isNull(reviews.customerId), inArray(reviews.orderId, customerOrderIds))),
-    )).run();
+    }).where(reviewsOfCustomer(tx, SHOP_ID, customerId)).run();
+    await forgetDistinctPairs(tx, SHOP_ID, [customerId]);
     await tx.insert(auditEntries).values({ id: randomUUID(), shopId: SHOP_ID, actor, action: "customer.anonymized", entityType: "customer", entityId: customerId, detailsJson: JSON.stringify({ reason: "customer request or retention policy", marketingConsent: false, marketingConsentStatus: "REVOKED", anonymizedReviews: clearedReviews.rowsAffected }), createdAt: timestamp });
     await tx.delete(customerIdentityKeys).where(and(eq(customerIdentityKeys.shopId, SHOP_ID), eq(customerIdentityKeys.customerId, customerId)));
     await tx.update(orderCustomerIdentityReviews).set({
@@ -178,17 +183,54 @@ function orderTotals(customerOrders: Array<Pick<typeof orders.$inferSelect, "sta
     reliabilityRatePercent: totalFinished > 0 ? Math.round((completed.length / totalFinished) * 100) : 100,
     lifetimeLitres,
     totalSpendCents: completed.reduce((sum, order) => sum + order.revenueCents, 0),
-    lastFulfillmentDate: completed[0]?.fulfillmentDate ?? null,
-    isVip: lifetimeLitres >= 20000, // >= 20 Litres
+    /** The latest day, not the day of the newest order. */
+    lastFulfillmentDate: completed.reduce<string | null>((latest, { fulfillmentDate }) => latest && latest > fulfillmentDate ? latest : fulfillmentDate, null),
     preferredMethod: deliveryCount > pickupCount ? "DELIVERY" : deliveryCount < pickupCount ? "PICKUP" : completed[0]?.fulfillmentMethod ?? "PICKUP",
   };
 }
+
+async function loadLevelShop(database: Database, shopId: string) {
+  const shop = await database.query.shops.findFirst({
+    where: eq(shops.id, shopId),
+    columns: { timezone: true, customerLevelPeriodMonths: true, vipMinOrders: true, vipMinVolumeMl: true, regularMinOrders: true },
+  });
+  if (!shop) throw new DomainError("NOT_FOUND", "Shop not found", 404);
+  return { rule: levelRuleOf(shop), today: todayInTimezone(shop.timezone) };
+}
+
+/** How many customers each level would have with this rule. Erased profiles have no level and are not counted. */
+export async function countCustomerLevels(database: Database, rule: CustomerLevelRule) {
+  const { SHOP_ID } = env();
+  const [{ today }, people, fulfilled] = await Promise.all([
+    loadLevelShop(database, SHOP_ID),
+    database.select({ id: customers.id, mobile: customers.mobile }).from(customers).where(eq(customers.shopId, SHOP_ID)),
+    database.select({ customerId: orders.customerId, status: orders.status, fulfillmentDate: orders.fulfillmentDate, volumeMl: orders.volumeMl }).from(orders)
+      .where(and(eq(orders.shopId, SHOP_ID), isNotNull(orders.customerId), inArray(orders.status, [...FULFILLED_STATUSES]))),
+  ]);
+  const byCustomer = Map.groupBy(fulfilled, (order) => order.customerId);
+  const levels = people.filter(isCustomerLinkEligible).map(({ id }) => customerLevel(byCustomer.get(id) ?? [], rule, today));
+  const vip = levels.filter((level) => level === "VIP").length;
+  const regular = levels.filter((level) => level === "REGULAR").length;
+  return { vip, regular, others: levels.length - vip - regular };
+}
+
+/** `0400 123 456` finds `+358400123456`: phone numbers are saved in the international form. */
+function phoneSearch(query: string) {
+  const digits = query.replace(/[\s()-]/g, "");
+  return /^\+?\d{3,}$/.test(digits) ? digits.replace(/^00/, "+").replace(/^0/, "+358") : null;
+}
+
+export type CustomerListView = "all" | "vip" | "regulars" | "duplicates" | "consent";
 
 export async function listCustomers(
   database: Database,
   options?: {
     search?: string;
-    filter?: "all" | "vip" | "conflicts" | "consent";
+    view?: CustomerListView;
+    /** Customers with an order of this product that was not cancelled or missed. */
+    productId?: string;
+    lastOrderFrom?: string;
+    lastOrderTo?: string;
     sort?: "spend_desc" | "litres_desc" | "recent" | "name_asc";
     page?: number;
     limit?: number;
@@ -205,6 +247,7 @@ export async function listCustomers(
     .select({
       id: orders.id,
       customerId: orders.customerId,
+      productId: orders.productId,
       status: orders.status,
       volumeMl: orders.volumeMl,
       revenueCents: orderRevenueCentsSql,
@@ -224,8 +267,12 @@ export async function listCustomers(
     .from(reviews)
     .where(eq(reviews.shopId, SHOP_ID));
 
+  const [duplicates, { rule, today }] = await Promise.all([findDuplicateCustomers(database, SHOP_ID), loadLevelShop(database, SHOP_ID)]);
+  const ordersByCustomer = Map.groupBy(customerOrders, (order) => order.customerId);
+
   const allWithMetrics = rows.map((customer) => {
-    const related = customerOrders.filter((order) => order.customerId === customer.id);
+    const related = ordersByCustomer.get(customer.id) ?? [];
+    const matches = duplicates.get(customer.id);
     const customerRev = allReviews.filter((r) => r.customerId === customer.id);
     const reviewCount = customerRev.length;
     const averageRating = reviewCount > 0
@@ -234,8 +281,10 @@ export async function listCustomers(
 
     return {
       ...customer,
+      duplicate: matches ? { pairedWith: [...matches.keys()], reasons: [...new Set([...matches.values()].flat())] } : null,
       metrics: {
         ...orderTotals(related),
+        level: isCustomerLinkEligible(customer) ? customerLevel(related, rule, today) : null,
         reviewCount,
         averageRating,
       },
@@ -244,8 +293,9 @@ export async function listCustomers(
 
   const summary = {
     totalCustomers: allWithMetrics.length,
-    vipCount: allWithMetrics.filter((c) => c.metrics.isVip).length,
-    conflictCount: allWithMetrics.filter((c) => c.matchStatus === "CONFLICT_REVIEW").length,
+    vipCount: allWithMetrics.filter((c) => c.metrics.level === "VIP").length,
+    regularCount: allWithMetrics.filter((c) => c.metrics.level === "REGULAR").length,
+    duplicateCount: duplicates.size,
     totalLitres: allWithMetrics.reduce((acc, c) => acc + c.metrics.lifetimeLitres, 0),
     consentCount: allWithMetrics.filter((c) => c.marketingConsent).length,
   };
@@ -254,18 +304,28 @@ export async function listCustomers(
 
   if (options?.search && options.search.trim()) {
     const q = options.search.trim().toLowerCase();
+    const phone = phoneSearch(q);
     filtered = filtered.filter((c) => {
       const text = `${c.name} ${c.mobile ?? ""} ${c.email ?? ""} ${c.facebookProfile ?? ""} ${c.notes ?? ""}`.toLowerCase();
-      return text.includes(q);
+      return text.includes(q) || (phone !== null && (c.mobile ?? "").includes(phone));
     });
   }
 
-  if (options?.filter === "vip") {
-    filtered = filtered.filter((c) => c.metrics.isVip);
-  } else if (options?.filter === "conflicts") {
-    filtered = filtered.filter((c) => c.matchStatus === "CONFLICT_REVIEW");
-  } else if (options?.filter === "consent") {
+  if (options?.view === "vip") {
+    filtered = filtered.filter((c) => c.metrics.level === "VIP");
+  } else if (options?.view === "regulars") {
+    filtered = filtered.filter((c) => c.metrics.level === "REGULAR");
+  } else if (options?.view === "duplicates") {
+    filtered = filtered.filter((c) => c.duplicate);
+  } else if (options?.view === "consent") {
     filtered = filtered.filter((c) => c.marketingConsent);
+  }
+  const { productId, lastOrderFrom, lastOrderTo } = options ?? {};
+  if (productId) {
+    filtered = filtered.filter((c) => ordersByCustomer.get(c.id)?.some((order) => order.productId === productId && !isCapacityReleasingStatus(order.status)));
+  }
+  if (lastOrderFrom || lastOrderTo) {
+    filtered = filtered.filter(({ metrics: { lastFulfillmentDate: day } }) => day !== null && (!lastOrderFrom || day >= lastOrderFrom) && (!lastOrderTo || day <= lastOrderTo));
   }
 
   const sortMode = options?.sort ?? "recent";
@@ -291,6 +351,8 @@ export async function listCustomers(
     limit,
     totalPages: Math.ceil(filtered.length / limit) || 1,
     summary,
+    /** For the badge's tooltip. */
+    levelRule: rule,
   };
 }
 
@@ -339,7 +401,9 @@ export async function getCustomerProfile(database: Database, customerId: string)
         publicReference: orders.publicReference,
         productId: orders.productId,
         productNameFi: orders.productNameFi,
+        productNameEn: orders.productNameEn,
         packageLabelFi: orders.packageLabelFi,
+        packageLabelEn: orders.packageLabelEn,
         status: orders.status,
         fulfillmentDate: orders.fulfillmentDate,
         fulfillmentMethod: orders.fulfillmentMethod,
@@ -359,54 +423,37 @@ export async function getCustomerProfile(database: Database, customerId: string)
     .leftJoin(seasons, and(eq(seasons.id, harvestSeasons.sharedSeasonId), eq(seasons.shopId, orders.shopId)))
     .where(and(eq(orders.shopId, SHOP_ID), eq(orders.customerId, customerId)))
     .orderBy(desc(orders.createdAt), desc(orders.id));
+  const anonymized = !isCustomerLinkEligible(customer);
+  // An order keeps its address; the page of an erased customer does not show it.
+  if (anonymized) for (const { order } of orderRows) Object.assign(order, { streetAddress: null, postalCode: null, city: null });
   const customerOrders = orderRows.map((row) => row.order);
 
-  // Find potential identity conflicts / duplicate records matching phone, email, or facebookProfile
-  const hasMobile = Boolean(customer.mobile && customer.mobile.trim());
-  const hasEmail = Boolean(customer.email && customer.email.trim());
-  const hasFb = Boolean(customer.facebookProfile && customer.facebookProfile.trim());
-
-  let identityConflicts: Array<{
-    id: string;
-    name: string;
-    mobile: string | null;
-    email: string | null;
-    notes: string | null;
-    createdAt: string;
-  } & CustomerProfileFields & { version: number; marketingConsentStatus: string }> = [];
-
-  if (hasMobile || hasEmail || hasFb) {
-    const conditions = [];
-    if (hasMobile) conditions.push(eq(customers.mobile, customer.mobile!));
-    if (hasEmail) conditions.push(eq(customers.email, customer.email!));
-    if (hasFb) conditions.push(eq(customers.facebookProfile, customer.facebookProfile!));
-
-    identityConflicts = await database
-      .select({
-        id: customers.id,
-        name: customers.name,
-        mobile: customers.mobile,
-        email: customers.email,
-        notes: customers.notes,
-        createdAt: customers.createdAt,
-        streetAddress: customers.streetAddress,
-        postalCode: customers.postalCode,
-        city: customers.city,
-        preferredLanguage: customers.preferredLanguage,
-        preferredFulfillmentMethod: customers.preferredFulfillmentMethod,
-        version: customers.version,
-        marketingConsentStatus: customers.marketingConsentStatus,
-      })
-      .from(customers)
-      .where(
-        and(
-          eq(customers.shopId, SHOP_ID),
-          ne(customers.id, customerId),
-          or(...conditions)
-        )
-      )
-      .limit(20);
-  }
+  const [duplicates, shop, [erasable]] = await Promise.all([
+    findDuplicateCustomers(database, SHOP_ID),
+    loadLevelShop(database, SHOP_ID),
+    database.select({ count: count() }).from(reviews).where(reviewsOfCustomer(database, SHOP_ID, customerId)),
+  ]);
+  const matches = duplicates.get(customerId) ?? new Map<string, DuplicateReason[]>();
+  const identityConflicts = matches.size === 0 ? [] : (await database
+    .select({
+      id: customers.id,
+      name: customers.name,
+      mobile: customers.mobile,
+      email: customers.email,
+      facebookProfile: customers.facebookProfile,
+      notes: customers.notes,
+      createdAt: customers.createdAt,
+      streetAddress: customers.streetAddress,
+      postalCode: customers.postalCode,
+      city: customers.city,
+      preferredLanguage: customers.preferredLanguage,
+      preferredFulfillmentMethod: customers.preferredFulfillmentMethod,
+      version: customers.version,
+      marketingConsentStatus: customers.marketingConsentStatus,
+    })
+    .from(customers)
+    .where(and(eq(customers.shopId, SHOP_ID), inArray(customers.id, [...matches.keys()].slice(0, 20)))))
+    .map((other) => ({ ...other, reasons: matches.get(other.id)! }));
 
   const audit = await database
     .select({
@@ -459,12 +506,17 @@ export async function getCustomerProfile(database: Database, customerId: string)
 
   return {
     customer,
+    anonymized,
+    levelRule: shop.rule,
+    /** Reviews that lose their name when the customer is erased. */
+    erasableReviewCount: erasable.count,
     orders: customerOrders,
     reviews: customerReviews,
     timelineBySeason,
     audit,
     metrics: {
       ...orderTotals(orderRows.map(({ order, revenueCents }) => ({ ...order, revenueCents }))),
+      level: anonymized ? null : customerLevel(customerOrders, shop.rule, shop.today),
       reviewCount,
       averageRating,
       primaryAddress,
@@ -728,6 +780,8 @@ export async function mergeCustomers(
       .set({ customerId: primaryId })
       .where(and(eq(customerIdentityKeys.shopId, SHOP_ID), eq(customerIdentityKeys.customerId, duplicateId)))
       .returning({ id: customerIdentityKeys.id });
+
+    await forgetDistinctPairs(tx, SHOP_ID, [primaryId, duplicateId]);
 
     // Delete duplicate customer record
     await tx

@@ -8,5 +8,7 @@ export type CustomerRow = {
   facebookProfile?: string | null; contactConfirmationExpiresAt?: string | null; contactConfirmedAt?: string | null;
   contactConfirmedBy?: string | null; contactConfirmationChannel?: string | null; retentionHoldUntil?: string | null;
   retentionHoldReason?: string | null; updatedAt: string;
-  metrics?: { totalOrders: number; completedOrders: number; noShowCount: number; reliabilityRatePercent: number; lifetimeLitres: number; totalSpendCents: number; lastFulfillmentDate: string | null; isVip: boolean; preferredMethod: "PICKUP" | "DELIVERY"; reviewCount?: number; averageRating?: number | null; primaryAddress?: string | null };
+  /** In the list only: the customers that share a contact with this one. */
+  duplicate?: { pairedWith: string[]; reasons: Array<"PHONE" | "EMAIL" | "FACEBOOK"> } | null;
+  metrics?: { totalOrders: number; completedOrders: number; noShowCount: number; reliabilityRatePercent: number; lifetimeLitres: number; totalSpendCents: number; lastFulfillmentDate: string | null; level: "VIP" | "REGULAR" | null; preferredMethod: "PICKUP" | "DELIVERY"; reviewCount?: number; averageRating?: number | null; primaryAddress?: string | null };
 };

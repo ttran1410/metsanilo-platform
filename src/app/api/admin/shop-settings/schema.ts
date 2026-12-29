@@ -1,9 +1,18 @@
 import { z } from "zod";
+import { LEVEL_PERIOD_MONTHS } from "@/domain/customer-levels";
 import { isRefundWindowDays } from "@/domain/refund-window";
 import { businessIdProblem } from "@/lib/business-id";
 
 const text = (max: number) => z.string().trim().max(max, `Use at most ${max} letters.`);
 const shopName = text(100).min(1, "Write a name.");
+
+const atLeastOne = z.number("Write a number.").int("Write a whole number.").min(1, "Use 1 or more.").max(1_000_000, "Use a smaller number.");
+export const customerLevelsSchema = z.object({
+  periodMonths: z.number().refine((months) => (LEVEL_PERIOD_MONTHS as readonly number[]).includes(months), "Choose 12, 24 or 36 months, or all time.").nullable(),
+  vipMinOrders: atLeastOne,
+  vipMinVolumeMl: atLeastOne,
+  regularMinOrders: atLeastOne,
+}).refine((rule) => rule.regularMinOrders < rule.vipMinOrders, { path: ["regularMinOrders"], message: "Use fewer orders than for a VIP." });
 
 export const shopSettingsFields = z.object({
   phone: text(40).optional(),
@@ -23,4 +32,5 @@ export const shopSettingsFields = z.object({
   sameDayCutoffEnabled: z.boolean().optional(),
   sameDayCutoffTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Write a time such as 15:00.").optional(),
   refundWindowDays: z.number().refine(isRefundWindowDays, "Choose off, 1, 3 or 7 days.").optional(),
+  customerLevels: customerLevelsSchema.optional(),
 });

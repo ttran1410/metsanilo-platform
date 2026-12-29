@@ -6,6 +6,6 @@ describe("Admin Customers query contract", () => {
     await expect(getAdminCustomers({} as never, {
       actor: { id: "admin", shopId: "shop-other", role: "ADMIN" },
       shop: { id: "shop-main" },
-    }, { search: "", filter: "all", sort: "recent", page: 1, limit: 20 })).rejects.toThrow("Admin action context shop mismatch");
+    }, { search: "", view: "all", sort: "recent", page: 1, limit: 20 })).rejects.toThrow("Admin action context shop mismatch");
   });
 });

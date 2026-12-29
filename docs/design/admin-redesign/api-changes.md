@@ -66,13 +66,13 @@ Only these. All of them only add.
 
 | ID | Today | Change | Size |
 |---|---|---|---|
-| C1 | The duplicates view filters on `CONFLICT_REVIEW`, which no current code writes, so new duplicates never appear | One domain query on the canonical phone, email and Facebook profile, without pairs in M1: `view=duplicates`, per row `duplicate: { pairedWith: string[]; reasons: ("PHONE" \| "EMAIL" \| "FACEBOOK")[] }`, `summary.duplicateCount`. The profile's own check uses the same query, so `040…` and `+358…` match | M |
-| C2 | "Keep both" needs a reason, sets a status and is forgotten | Store the pair (M1); `duplicateId` required | S |
-| C3 | `isVip` is fixed in the code: 20 litres in total, ever, and new orders count too. No "regular" customer | One domain function, by the rule in [README.md](README.md#customer-levels): per customer `level: "VIP" \| "REGULAR" \| null`, `view=vip` and `view=regulars`, `summary.vipCount`, `summary.regularCount: number`. It replaces `isVip` | M |
-| C4 | List parameters `q`, `filter`, `sort`, `page`, `limit` | `productId?: string; lastOrderFrom?: string; lastOrderTo?: string` | S |
-| C5 | "Last order" is the day of the newest created order; profile orders have no English names; an erased profile still shows the address from old orders | Use the latest fulfilment day; `productNameEn`, `packageLabelEn`; `anonymized: boolean` and no address when true | S |
-| C6 | Erase counts only reviews linked to the profile | Also count reviews linked through its orders | S |
-| C7 | The VIP limit cannot be changed | On `shop-settings`: `customerLevels: { periodMonths: 12 \| 24 \| 36 \| null; vipMinOrders: number; vipMinVolumeMl: number; regularMinOrders: number }` with the existing `expected` check and audit, permission `settings.operational`. `GET /api/admin/customers/level-counts` with the same four values → `{ vip: number; regular: number; others: number }`, permissions `settings.operational` and `customers.read` | M |
+| C1 | The duplicates view filters on `CONFLICT_REVIEW`, which no current code writes, so new duplicates never appear | Built in #951: one domain query on the canonical phone, email and Facebook profile, without pairs in M1: `view=duplicates`, per row `duplicate: { pairedWith: string[]; reasons: ("PHONE" \| "EMAIL" \| "FACEBOOK")[] }`, `summary.duplicateCount`. The profile's own check uses the same query, so `040…` and `+358…` match | M |
+| C2 | "Keep both" needs a reason, sets a status and is forgotten | Built in #951: the pair is stored (M1); `duplicateId` required | S |
+| C3 | `isVip` is fixed in the code: 20 litres in total, ever, and new orders count too. No "regular" customer | Built in #951, as `metrics.level`, with `levelRule` for the tooltip: one domain function, by the rule in [README.md](README.md#customer-levels): per customer `level: "VIP" \| "REGULAR" \| null`, `view=vip` and `view=regulars`, `summary.vipCount`, `summary.regularCount: number`. It replaces `isVip` | M |
+| C4 | List parameters `q`, `filter`, `sort`, `page`, `limit` | Built in #951: `productId?: string; lastOrderFrom?: string; lastOrderTo?: string`; `view` replaces `filter` | S |
+| C5 | "Last order" is the day of the newest created order; profile orders have no English names; an erased profile still shows the address from old orders | Built in #951: the latest fulfilment day; `productNameEn`, `packageLabelEn`; `anonymized: boolean` and no address when true | S |
+| C6 | Erase counts only reviews linked to the profile | Built in #951: `erasableReviewCount` also counts reviews linked through its orders | S |
+| C7 | The VIP limit cannot be changed | Built in #951 (`periodMonths=all` in the address is all time): on `shop-settings`: `customerLevels: { periodMonths: 12 \| 24 \| 36 \| null; vipMinOrders: number; vipMinVolumeMl: number; regularMinOrders: number }` with the existing `expected` check and audit, permission `settings.operational`. `GET /api/admin/customers/level-counts` with the same four values → `{ vip: number; regular: number; others: number }`, permissions `settings.operational` and `customers.read` | M |
 
 ## Catalog
 

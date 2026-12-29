@@ -32,6 +32,6 @@ export async function settingsConflict(
   const changedFields = input.changedFields ?? [...new Set(changes.flatMap((change) => change.fields))];
   const latest = changes.find((change) => change.fields.some((field) => changedFields.includes(field)));
   const person = latest && (await database.query.users.findFirst({ where: and(eq(users.shopId, input.shopId), or(eq(users.email, latest.actor), eq(users.id, latest.actor))) }));
-  const detail: SettingsConflict = { changedFields: changedFields.map((field) => input.apiNames?.[field] ?? field), updatedBy: person?.displayName ?? null, updatedAt: latest?.createdAt ?? null };
+  const detail: SettingsConflict = { changedFields: [...new Set(changedFields.map((field) => input.apiNames?.[field] ?? field))], updatedBy: person?.displayName ?? null, updatedAt: latest?.createdAt ?? null };
   return new DomainError("STALE_VERSION", input.message, 409, undefined, detail);
 }

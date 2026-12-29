@@ -116,8 +116,9 @@ const invalidIdentityCommands: Array<{ description: string; input: Record<string
   { description: "non-string duplicate ID", input: { action: "MERGE", duplicateId: 42, reason: "Verified duplicate" }, field: "duplicateId" },
   { description: "oversized duplicate ID", input: { action: "MERGE", duplicateId: "x".repeat(129), reason: "Verified duplicate" }, field: "duplicateId" },
   { description: "missing merge duplicate ID", input: { action: "MERGE", reason: "Verified duplicate" }, field: "duplicateId" },
-  { description: "non-string reason", input: { action: "KEEP_SEPARATE", reason: 42 }, field: "reason" },
-  { description: "oversized reason", input: { action: "KEEP_SEPARATE", reason: "x".repeat(501) }, field: "reason" },
+  { description: "non-string reason", input: { action: "KEEP_SEPARATE", duplicateId: "other", reason: 42 }, field: "reason" },
+  { description: "oversized reason", input: { action: "KEEP_SEPARATE", duplicateId: "other", reason: "x".repeat(501) }, field: "reason" },
+  { description: "keeping both without the other customer", input: { action: "KEEP_SEPARATE", reason: "Contacts are distinct" }, field: "duplicateId" },
 ];
 
 describe("admin customer merge contract", () => {
@@ -185,25 +186,6 @@ describe("admin customer merge contract", () => {
     expect(await database.select().from(auditEntries)).toHaveLength(0);
   });
 
-  it("keeps separate profiles with a valid identity command", async () => {
-    await insertCustomer("identity-separate-primary", "Primary customer");
-
-    const response = await resolveIdentity("identity-separate-primary", {
-      action: "KEEP_SEPARATE",
-      reason: "Contacts are distinct",
-    });
-
-    expect(response.status).toBe(200);
-    expect(await response.json()).toMatchObject({ data: { resolved: true, action: "KEEP_SEPARATE" } });
-    expect(await database.query.customers.findFirst({ where: eq(customers.id, "identity-separate-primary") })).toMatchObject({
-      matchStatus: "ACTIVE",
-      notes: null,
-    });
-    expect(await database.select().from(auditEntries)).toMatchObject([
-      { action: "customer.identity_kept_separate", detailsJson: JSON.stringify({ duplicateId: null, reason: "Contacts are distinct" }) },
-    ]);
-  });
-
   it("preserves existing notes when keeping profiles separate and records the reason in the audit", async () => {
     await insertCustomer("identity-notes-primary", "Primary customer", "shop-main", "Staff context to keep");
     await insertCustomer("identity-notes-duplicate", "Duplicate customer", "shop-main", "Separate profile context");
@@ -229,12 +211,13 @@ describe("admin customer merge contract", () => {
 
   it("keeps the conflict review open when the KEEP_SEPARATE audit entry cannot be written", async () => {
     await insertCustomer("identity-separate-rollback", "Primary customer");
+    await insertCustomer("identity-separate-other", "Other customer");
     await database.update(customers).set({ matchStatus: "CONFLICT_REVIEW" }).where(eq(customers.id, "identity-separate-rollback"));
     const before = (await database.query.customers.findFirst({ where: eq(customers.id, "identity-separate-rollback") }))!;
     await database.run(sql`CREATE TRIGGER reject_customer_audit BEFORE INSERT ON audit_entries
       WHEN NEW.action = 'customer.identity_kept_separate' BEGIN SELECT RAISE(ABORT, 'audit unavailable'); END`);
 
-    const response = await resolveIdentity("identity-separate-rollback", { action: "KEEP_SEPARATE", reason: "Contacts are distinct" });
+    const response = await resolveIdentity("identity-separate-rollback", { action: "KEEP_SEPARATE", duplicateId: "identity-separate-other", reason: "Contacts are distinct" });
 
     expect(response.status).toBe(500);
     expect(await database.query.customers.findFirst({ where: eq(customers.id, "identity-separate-rollback") })).toMatchObject({

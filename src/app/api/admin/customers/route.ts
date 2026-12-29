@@ -2,7 +2,7 @@ import { hasUserPermission } from "@/domain/access";
 import { customerProfileSchema } from "./profile-schema";
 import { z } from "zod";
 import { createAdminCustomer, getAdminCustomers } from "@/domain/admin-customer-actions";
-import { DomainError } from "@/domain/errors";
+import { DomainError, fromZodError } from "@/domain/errors";
 import { assertAdminPermission, executeAdminRoute, parseJson } from "../module";
 
 export const runtime = "nodejs";
@@ -16,24 +16,26 @@ const createSchema = customerProfileSchema.extend({
   notes: z.string().max(2000).optional().nullable(),
 });
 
+const listSchema = z.object({
+  q: z.string().optional(),
+  view: z.enum(["all", "vip", "regulars", "duplicates", "consent"]).optional(),
+  productId: z.string().min(1).max(128).optional(),
+  lastOrderFrom: z.iso.date().optional(),
+  lastOrderTo: z.iso.date().optional(),
+  sort: z.enum(["recent", "spend_desc", "litres_desc", "name_asc"]).optional(),
+  page: z.coerce.number().int().min(1).optional(),
+  limit: z.coerce.number().int().min(1).max(250).optional(),
+});
+
 export async function GET(request: Request) {
   return executeAdminRoute(request, {
     permission: "customers.read",
-    parse: async () => new URL(request.url).searchParams,
-    run: async (searchParams, { database, context }) => {
-      const q = searchParams.get("q") ?? searchParams.get("search") ?? "";
-      const filter = (searchParams.get("filter") ?? "all") as "all" | "vip" | "conflicts" | "consent";
-      const sort = (searchParams.get("sort") ?? "recent") as "spend_desc" | "litres_desc" | "recent" | "name_asc";
-      const page = Math.max(1, Number(searchParams.get("page") ?? 1));
-      const limit = Math.max(1, Math.min(250, Number(searchParams.get("limit") ?? 150)));
-      return getAdminCustomers(database, { actor: context.actor, shop: { id: context.shop.shopId } }, {
-        search: q,
-        filter,
-        sort,
-        page,
-        limit,
-      });
+    parse: async () => {
+      const parsed = listSchema.safeParse(Object.fromEntries(new URL(request.url).searchParams));
+      if (!parsed.success) throw fromZodError(parsed.error, "Invalid customer list query");
+      return parsed.data;
     },
+    run: async ({ q, ...query }, { database, context }) => getAdminCustomers(database, { actor: context.actor, shop: { id: context.shop.shopId } }, { search: q, ...query }),
   });
 }
 

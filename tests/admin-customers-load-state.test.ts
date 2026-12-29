@@ -23,7 +23,7 @@ const customer = { id: "customer-1", name: "Aino", mobile: null, matchStatus: "A
 describe("customer list query path", () => {
   it("forwards only the list parameters the API understands", () => {
     const params = new URLSearchParams({ q: "aino", filter: "vip", sort: "spend_desc", page: "2", limit: "50", customer: "customer-9", view: "table" });
-    expect(customerListPath(params)).toBe("/api/admin/customers?q=aino&filter=vip&sort=spend_desc&page=2&limit=50");
+    expect(customerListPath(params)).toBe("/api/admin/customers?q=aino&view=vip&sort=spend_desc&page=2&limit=50");
   });
 
   it("always sends the page size so the server and workspace agree on page boundaries", () => {
@@ -39,7 +39,7 @@ describe("customer list response shapes", () => {
   });
 
   it("keeps the server's paging metadata and drops an invalid summary", () => {
-    const summary = { totalCustomers: 45, vipCount: 3, conflictCount: 2, totalLitres: 2.5, consentCount: 1 };
+    const summary = { totalCustomers: 45, vipCount: 3, regularCount: 4, duplicateCount: 2, totalLitres: 2.5, consentCount: 1 };
     expect(readCustomerListData({ items: [customer], total: 45, page: 2, limit: 20, totalPages: 3, summary })).toEqual({
       items: [customer], total: 45, page: 2, limit: 20, totalPages: 3, summary,
     });

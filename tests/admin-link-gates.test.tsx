@@ -69,7 +69,7 @@ describe("links and requests follow the permission of their target (#604)", () =
   });
 
   it("offers Resolve Conflict only to users who can resolve identities (C2)", async () => {
-    const customer = { id: "c1", name: "Aino Asiakas", mobile: "040", email: null, notes: null, createdAt: "2026-08-01T08:00:00.000Z", version: 1, marketingConsentStatus: "UNKNOWN", matchStatus: "CONFLICT_REVIEW" };
+    const customer = { id: "c1", name: "Aino Asiakas", mobile: "040", email: null, notes: null, createdAt: "2026-08-01T08:00:00.000Z", version: 1, marketingConsentStatus: "UNKNOWN", matchStatus: "ACTIVE", duplicate: { pairedWith: ["c2"], reasons: ["PHONE"] } };
     vi.mocked(fetch).mockImplementation(async () => new Response(JSON.stringify({ message: "Not loaded in this test" }), { status: 404 }));
     navigation.params = new URLSearchParams("view=table");
     for (const canResolveIdentity of [false, true]) {
