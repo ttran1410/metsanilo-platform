@@ -159,7 +159,8 @@ export async function resolveSale(reader: SaleReader, input: SaleRequest) {
         eq(products.shopId, input.shopId),
         eq(products.active, true),
         eq(packages.active, true),
-        input.forStaff ? undefined : eq(shops.active, true),
+        // Customers order only what the reservation page offers; staff also what is hidden from it (#745).
+        input.forStaff ? undefined : and(eq(shops.active, true), eq(products.showOnReserve, true)),
       ),
     )
     .limit(1);

@@ -78,6 +78,7 @@ Dashboard, notifications, reports, audit ◄── all of the above
 | SF-17 | Marketing opt-in | Submit with the opt-in ticked | Customer consent granted with source `ORDER_FORM` |
 | SF-18 | Double submit | Double-click submit | Exactly one order |
 | SF-19 | Finnish receipt | Complete an order on `/fi/reserve` | Finnish receipt; no identity or internal data shown |
+| SF-20 | Front page only | Turn off "Show on the reservation page" for a product with litres; open `/en` and `/fi`, click a package | "Ask us" on the card; the click shows the phone and email at the bottom of the page |
 
 ## 2. Public order intake API (OI)
 
@@ -92,7 +93,7 @@ Dashboard, notifications, reports, audit ◄── all of the above
 | OI-07 | Quantity rule | Quantity 2 on a non-10 L package | 422 `INVALID_QUANTITY` |
 | OI-08 | Invalid phone | Mobile `12` | 422 `VALIDATION_ERROR` with `mobile: INVALID_PHONE` |
 | OI-09 | Payload limits | 17 KB body; malformed JSON | 413 `PAYLOAD_TOO_LARGE`; malformed JSON 422 `VALIDATION_ERROR` |
-| OI-10 | Unknown product | Unknown product or package id | 404 `NOT_AVAILABLE` |
+| OI-10 | Product not for customers | Unknown product or package id; a product hidden from the reservation page | 404 `NOT_AVAILABLE` |
 | OI-11 | Idempotency key length | Keys of 15, 16, 64, and 65 characters | 16 and 64 succeed; 15 and 65 return 422 `VALIDATION_ERROR` with `fieldErrors.idempotencyKey` |
 
 ## 3. Public reviews (PRV)
