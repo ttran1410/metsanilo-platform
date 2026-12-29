@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { updateAdminOrderPricing } from "@/domain/admin-order-actions";
+import { updateAdminOrderPricing, visibleChangedOrder } from "@/domain/admin-order-actions";
 import { DomainError } from "@/domain/errors";
 import { executeAdminRoute, parseJson } from "../../../module";
 
@@ -17,8 +17,10 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
       const { id } = await params;
       return { orderId: id, ...parsed.data };
     },
-    run: async (input, { database, context: { actor, shop } }) =>
-      updateAdminOrderPricing(database, { actor, shop: { id: shop.shopId } }, input),
+    run: async (input, { database, context: { actor, shop } }) => {
+      const actionContext = { actor, shop: { id: shop.shopId } };
+      return visibleChangedOrder(database, actionContext, await updateAdminOrderPricing(database, actionContext, input));
+    },
   });
 }
 

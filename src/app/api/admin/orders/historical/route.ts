@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { visibleChangedOrder } from "@/domain/admin-order-actions";
 import { createAdminHistoricalOrder } from "@/domain/admin-order-operations-actions";
 import { fromZodError } from "@/domain/errors";
 import { executeAdminRoute, parseJson } from "../../module";
@@ -16,8 +17,10 @@ export async function POST(request: Request) {
       if (!parsed.success) throw fromZodError(parsed.error, "Invalid historical order payload");
       return parsed.data;
     },
-    run: async (input, { database, context }) =>
-      createAdminHistoricalOrder(database, { actor: context.actor, shop: { id: context.shop.shopId } }, input),
+    run: async (input, { database, context }) => {
+      const actionContext = { actor: context.actor, shop: { id: context.shop.shopId } };
+      return visibleChangedOrder(database, actionContext, await createAdminHistoricalOrder(database, actionContext, input));
+    },
   });
 }
 

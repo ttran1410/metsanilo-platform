@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { visibleChangedOrder } from "@/domain/admin-order-actions";
 import { createAdminExternalOrder } from "@/domain/admin-order-operations-actions";
 import { fromZodError } from "@/domain/errors";
 import { EXTERNAL_IDEMPOTENCY_KEY_MIN_LENGTH, IDEMPOTENCY_KEY_MAX_LENGTH } from "@/domain/order-input";
@@ -48,8 +49,10 @@ export async function POST(request: Request) {
       // The same right as confirming an order that is already saved (#937).
       if (input.status === "CONFIRMED") await assertAdminPermission(context, "orders.transition");
     },
-    run: async (input, { database, context }) =>
-      createAdminExternalOrder(database, { actor: context.actor, shop: { id: context.shop.shopId } }, input),
+    run: async (input, { database, context }) => {
+      const actionContext = { actor: context.actor, shop: { id: context.shop.shopId } };
+      return visibleChangedOrder(database, actionContext, await createAdminExternalOrder(database, actionContext, input));
+    },
   });
 }
 

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { setAdminDeliveryFee } from "@/domain/admin-order-actions";
+import { setAdminDeliveryFee, visibleChangedOrder } from "@/domain/admin-order-actions";
 import { DomainError } from "@/domain/errors";
 import { executeAdminRoute, parseJson } from "../../../module";
 
@@ -14,8 +14,10 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
       if (!parsed.success) throw new DomainError("VALIDATION_ERROR", "Invalid delivery fee", 422);
       return parsed.data;
     },
-    run: async (input, { database, context: { actor, shop } }) =>
-      setAdminDeliveryFee(database, { actor, shop: { id: shop.shopId } }, { orderId: (await params).id, ...input }),
+    run: async (input, { database, context: { actor, shop } }) => {
+      const actionContext = { actor, shop: { id: shop.shopId } };
+      return visibleChangedOrder(database, actionContext, await setAdminDeliveryFee(database, actionContext, { orderId: (await params).id, ...input }));
+    },
   });
 }
 
