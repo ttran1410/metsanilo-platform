@@ -7,6 +7,8 @@ import { env } from "@/lib/env";
 import { permissionLabel, type Permission } from "@/lib/permissions";
 import { AUDIT_VIEW_ACTIONS, auditActionTitle } from "./audit-actions";
 import type { AuditCategory, AuditDateRange, AuditSeverity, AuditView } from "./audit-query";
+import { PAYMENT_METHOD_NAMES } from "./payment-method-names";
+import type { PaymentMethod } from "./payment-methods";
 
 export type { AuditCategory, AuditDateRange, AuditSeverity } from "./audit-query";
 
@@ -151,12 +153,16 @@ function auditTarget(row: AuditRow, targets: Map<string, AuditTarget>, details: 
   const found = targets.get(targetKey(row.entityType, row.entityId));
   if (found) return found;
   const type = row.entityType.toLowerCase();
+  if (type === "shop_payment_method") {
+    const method = [row.entityId, details.method].find((value): value is PaymentMethod => typeof value === "string" && Object.hasOwn(PAYMENT_METHOD_NAMES, value));
+    return { label: method ? PAYMENT_METHOD_NAMES[method] : ENTITY_NAMES[type] };
+  }
   // A deleted record has its name only here.
   const values = (details.before ?? details.after ?? {}) as Record<string, unknown>;
   const kept = type === "order" ? details.publicReference ?? details.reference : details.nameEn ?? details.productName ?? values.nameEn ?? values.labelEn;
   if (typeof kept === "string" && kept) return { label: kept };
   const name = ENTITY_NAMES[type] ?? row.entityType.replaceAll("_", " ");
-  return { label: ["shop", "storefront_theme", "notification", "automation_run", "shop_payment_method"].includes(type) ? name : `${name} ${row.entityId.slice(0, 8)}` };
+  return { label: ["shop", "storefront_theme", "notification", "automation_run"].includes(type) ? name : `${name} ${row.entityId.slice(0, 8)}` };
 }
 
 /**
