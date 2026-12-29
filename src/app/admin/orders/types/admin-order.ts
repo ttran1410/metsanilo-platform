@@ -6,7 +6,7 @@ export type AdminOrder = typeof orders.$inferSelect & {
   refundedCents?: number;
   outstandingCents?: number | null;
   paymentStatus?: string;
-  /** Only without payment access, when an unpaid order can be handed over now (#924). */
+  /** Only without payment access, when an unpaid order can be sent out or handed over now (#924). */
   handoverUnpaid?: boolean;
   archived?: boolean;
   archivedAt?: string | null;

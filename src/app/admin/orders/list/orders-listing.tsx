@@ -306,6 +306,7 @@ export function OrdersListing({ createdOrder, products = [], paymentMethods = []
           <thead><tr><th scope="col">Customer</th><th scope="col">Berries</th><th scope="col">Total</th></tr></thead>
           <tbody>{checking.orders.map((order) => <tr key={order.id}><td>{order.customerName}</td><td><OrderBerries order={order} products={products} /></td><td>{orderTotal(order)}</td></tr>)}</tbody>
         </table>
+        {isHandover(checking.step) && check.later && <AdminNote kind="blocking-warning" title={check.later} text={checking.orders.length === 1 ? "Check that you have the right order." : "Check that you have the right orders."} />}
         {isHandover(checking.step) && check.unpaid > 0 && <AdminNote kind="blocking-warning" title={check.unpaid === 1 ? "One order is not paid." : `${check.unpaid} orders are not paid.`} text="You can still go on, and take the payment later." />}
       </AdminConfirmDialog>}
       {deleting && (deleting.deletable[0]
@@ -328,7 +329,9 @@ function describe(orders: AdminOrder[]) {
   const days = [...new Set(orders.map(({ fulfillmentDate }) => fulfillmentDate))];
   const litres = ordersLitres(orders);
   const when = days.length > 1 ? "for several days" : `${orders.length > 1 ? "all " : ""}for ${orderDay(days[0])}`;
-  return { summary: `${litres}${orders.length > 1 ? " in total" : ""}, ${when}`, unpaid: orders.filter(({ paymentStatus, handoverUnpaid }) => paymentStatus === "UNPAID" || handoverUnpaid).length };
+  const later = orders.map(({ fulfillmentDate }) => fulfillmentDate).filter((day) => day > shopToday());
+  const laterDay = new Set(later).size === 1 ? orderDay(later[0]) : "a later day";
+  return { summary: `${litres}${orders.length > 1 ? " in total" : ""}, ${when}`, later: later.length > 0 && `${orders.length === 1 ? "This order is" : later.length === 1 ? "One order is" : `${later.length} orders are`} for ${laterDay}.`, unpaid: orders.filter(({ paymentStatus, handoverUnpaid }) => paymentStatus === "UNPAID" || handoverUnpaid).length };
 }
 
 /** The order page's answer, in the shape of a row. */

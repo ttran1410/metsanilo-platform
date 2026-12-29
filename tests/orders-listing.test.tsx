@@ -22,6 +22,7 @@ vi.mock("@/app/admin/ui/admin-row-action-menu", async (importOriginal) => ({
 import { OrdersListing } from "@/app/admin/orders/list/orders-listing";
 import { shopToday } from "@/app/admin/orders/list/orders-url-state";
 import { AdminToastRegion } from "@/app/admin/ui/admin-messages";
+import { subtractCalendarDays } from "@/lib/format";
 import { shownText } from "./shown-text";
 
 type Order = Record<string, unknown> & { id: string; status: string; version: number };
@@ -205,6 +206,29 @@ describe("one order", () => {
     await open("open=away", { canReadPayments: false });
     await press("Hand over", preview()!);
     expect(dialog()!.textContent).toContain("One order is not paid.");
+  });
+
+  it("warns that an order is for a later day before it leaves the shop, not before other steps (#924)", async () => {
+    const tomorrow = subtractCalendarDays(shopToday(), -1);
+    orders = [order("a", "READY", { fulfillmentDate: tomorrow }), order("b", "READY", { fulfillmentDate: tomorrow }), order("c", "READY", { fulfillmentDate: subtractCalendarDays(shopToday(), -9) }), order("today", "READY"), order("new", "NEW", { fulfillmentDate: tomorrow }), order("new2", "NEW", { fulfillmentDate: tomorrow })];
+    const ask = async (ids: string[], step = `Hand over ${ids.length} orders`) => {
+      await open("view=ALL", { key: ids.join() });
+      for (const id of ids) await pick(id);
+      await press(step);
+      return dialog()!.textContent;
+    };
+    await open("view=ALL&open=a");
+    await press("Hand over", preview()!);
+    expect(dialog()!.textContent).toContain("This order is for tomorrow.");
+    expect(steps).toEqual([]);
+    expect(await ask(["a", "today"])).toContain("One order is for tomorrow.");
+    expect(await ask(["a", "b", "today"])).toContain("2 orders are for tomorrow.");
+    expect(await ask(["a", "b", "c"])).toContain("3 orders are for a later day.");
+    await open("view=ALL&open=today");
+    await press("Hand over", preview()!);
+    expect(dialog()!.textContent).toContain("R-today");
+    expect(dialog()!.textContent).not.toContain("Check that");
+    expect(await ask(["new", "new2"], "Confirm 2 orders")).not.toContain("Check that");
   });
 
   it("says why an order has to wait instead of offering a step that would be refused", async () => {
