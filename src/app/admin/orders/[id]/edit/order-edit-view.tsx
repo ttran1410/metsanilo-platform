@@ -232,7 +232,7 @@ export function OrderEditForm({ initial, products, hasRecordedPayment = false, c
       mainButton={<AdminButton key="save" type="submit" kind="main" disabled={cannotSave || (changes.length === 0 && !savesProfile)} saving={saving}>Save changes</AdminButton>}
       sections={closed ? phone ? [<div key="who" className="ui-entry-section">{closedNote}{customerFields}{addressOnly}</div>] : [<>{closedNote && <div className="ui-entry-section">{closedNote}</div>}{customerFields}</>, ...addressOnly] : phone ? [
         customerFields,
-        <FormSection key="what" title="Which berries, which day?">{berries}{question}<div className="ui-entry-heading ui-entry-day"><span className="ui-field-label">Day</span>{otherDay.button}</div>{dayFields}{stockNote}</FormSection>,
+        <FormSection key="what" title="Which berries, which day?">{berries}{question}{otherDay.heading}{dayFields}{stockNote}</FormSection>,
         <FormSection key="how" title="How do they get it?">{method}{methodNote}{addressFields}</FormSection>,
       ] : [
         customerFields,

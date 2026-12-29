@@ -151,7 +151,7 @@ function NewOrderForm({ products, timezone, canSearchCustomers = false, canSaveP
       mainButton={phone ? createButton : <>{profile}{createButton}{confirmButton}</>}
       sections={phone ? [
         customerFields,
-        <FormSection key="what" title="Which berries, which day?">{berries}{question}<div className="ui-entry-heading ui-entry-day"><span className="ui-field-label">Day</span>{otherDay.button}</div>{dayFields}{pastDay}{stockNote}</FormSection>,
+        <FormSection key="what" title="Which berries, which day?">{berries}{question}{otherDay.heading}{dayFields}{pastDay}{stockNote}</FormSection>,
         <FormSection key="how" title="How do they get it?">{method}{address}</FormSection>,
       ] : [
         customerFields,
