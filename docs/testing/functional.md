@@ -145,6 +145,7 @@ Does a planned day sell?
 | Rule | Try | Expected | Case |
 |---|---|---|---|
 | Capacity | Equal to reserved; 1 ml less | Saved; `409 BELOW_RESERVED` | AV-01, AV-03 |
+| Plan with own litres on a day | 2 L a day, 3 L reserved on one of them; then `capacityOverrides` with 3 L there | `409 BELOW_RESERVED`; all days saved, that one with 3 L | — |
 | Freeze | Without and with a reason | `422`; frozen | AV-04 |
 | Staff | Freeze; change capacity | Works; `403` | AV-05 |
 | Past day | Yesterday, today | `409 HISTORICAL_DATE`; saved | AV-07 |

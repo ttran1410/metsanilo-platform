@@ -22,6 +22,10 @@ const availabilityPlanFields = {
   endDate: calendarDateSchema,
   dates: z.array(calendarDateSchema).max(AVAILABILITY_PLAN_LIMITS.maxDatesPerPlan).optional(),
   capacityMl: z.number().int().nonnegative(),
+  capacityOverrides: z.array(z.strictObject({
+    date: calendarDateSchema,
+    capacityMl: z.number().int().nonnegative(),
+  })).max(AVAILABILITY_PLAN_LIMITS.maxDatesPerPlan).optional(),
   manualSoldOut: z.boolean().optional(),
   soldOutReason: z.string().max(500).optional(),
 };

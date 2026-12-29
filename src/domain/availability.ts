@@ -28,6 +28,8 @@ export { AVAILABILITY_PLAN_LIMITS } from "./availability-plan-limits";
 export { getDaysInMonth, getStartOfMonth, getStartOfWeek };
 
 type PlanFrequency = "DAY" | "WEEK" | "CUSTOM";
+/** Litres for single days of a plan that differ from the plan's own capacity. */
+type AvailabilityCapacityOverride = { date: string; capacityMl: number };
 type AvailabilityPlanExpectation = {
   date: string;
   availabilityId: string | null;
@@ -199,6 +201,18 @@ function planDates(input: { frequency: PlanFrequency; startDate: string; endDate
     cursor = next;
   }
   return dates;
+}
+
+/** The capacity each planned day gets: its own from `capacityOverrides`, else the plan's. */
+function planCapacity(input: { capacityMl: number; capacityOverrides?: AvailabilityCapacityOverride[] }, dates: string[]) {
+  const overrides = new Map(input.capacityOverrides?.map(({ date, capacityMl }) => [date, capacityMl]));
+  if ([input.capacityMl, ...overrides.values()].some((capacityMl) => !Number.isSafeInteger(capacityMl) || capacityMl < 0)) {
+    throw new DomainError("VALIDATION_ERROR", "Capacity must be non-negative millilitres", 422);
+  }
+  if (overrides.size !== (input.capacityOverrides?.length ?? 0) || [...overrides.keys()].some((date) => !dates.includes(date))) {
+    throw new DomainError("VALIDATION_ERROR", "Each day with its own capacity must be a planned day and appear once", 422);
+  }
+  return (date: string) => overrides.get(date) ?? input.capacityMl;
 }
 
 export async function getPublicCatalog(database: Database) {
@@ -686,14 +700,13 @@ export async function previewAvailabilityPlan(
     endDate: string;
     dates?: string[];
     capacityMl: number;
+    capacityOverrides?: AvailabilityCapacityOverride[];
     manualSoldOut?: boolean;
   },
 ) {
   const { SHOP_ID } = env();
-  if (!Number.isSafeInteger(input.capacityMl) || input.capacityMl < 0) {
-    throw new DomainError("VALIDATION_ERROR", "Capacity must be non-negative millilitres", 422);
-  }
   const dates = planDates(input);
+  const capacityOn = planCapacity(input, dates);
   const [product, shop] = await Promise.all([
     database.query.products.findFirst({ where: and(eq(products.id, input.productId), eq(products.shopId, SHOP_ID)) }),
     database.query.shops.findFirst({ where: eq(shops.id, SHOP_ID) }),
@@ -708,6 +721,7 @@ export async function previewAvailabilityPlan(
   const assignments = new Map<string, PlanAssignment>();
   for (const target of targets) {
     const current = rowOf(target);
+    const nextCapacityMl = capacityOn(target.date);
     if (target.assignment) assignments.set(target.assignment.id, target.assignment);
     entries.push({
       date: target.date,
@@ -717,15 +731,15 @@ export async function previewAvailabilityPlan(
       reservedMl: current?.reservedMl ?? 0,
       // Only for a harvest's row that can be planned: a plan that writes the legacy row itself already counts these litres in reservedMl.
       legacyReservation: target.rowSeasonId && !target.block ? legacyReservations.get(target.date) ?? null : null,
-      nextCapacityMl: input.capacityMl,
+      nextCapacityMl,
       version: current?.version ?? null,
       assignmentId: target.assignment?.id ?? null,
       assignmentVersion: target.assignment?.version ?? null,
       seasonVersion: target.assignment?.seasonVersion ?? null,
       block: target.block,
       canApply: !target.block && (input.manualSoldOut === false
-        ? input.capacityMl > (current?.reservedMl ?? 0)
-        : !current || input.capacityMl >= current.reservedMl),
+        ? nextCapacityMl > (current?.reservedMl ?? 0)
+        : !current || nextCapacityMl >= current.reservedMl),
     });
   }
   return {
@@ -752,6 +766,7 @@ export type AvailabilityPlanInput = {
   endDate: string;
   dates?: string[];
   capacityMl: number;
+  capacityOverrides?: AvailabilityCapacityOverride[];
   manualSoldOut?: boolean;
   expectedRows: AvailabilityPlanExpectation[];
   soldOutReason?: string;
@@ -763,14 +778,12 @@ type AvailabilityTransaction = Parameters<Parameters<Database["transaction"]>[0]
 type PreparedAvailabilityPlan = {
   input: AvailabilityPlanInput;
   dates: string[];
+  capacityOn: (date: string) => number;
   expectedRows: Map<string, AvailabilityPlanExpectation>;
   soldOutReason: string | null;
 };
 
 function prepareAvailabilityPlan(input: AvailabilityPlanInput): PreparedAvailabilityPlan {
-  if (!Number.isSafeInteger(input.capacityMl) || input.capacityMl < 0) {
-    throw new DomainError("VALIDATION_ERROR", "Capacity must be non-negative millilitres", 422);
-  }
   if (input.manualSoldOut && (!input.soldOutReason || input.soldOutReason.trim().length < 2)) {
     throw new DomainError("VALIDATION_ERROR", "Sold-out reason is required", 422);
   }
@@ -778,6 +791,7 @@ function prepareAvailabilityPlan(input: AvailabilityPlanInput): PreparedAvailabi
     throw new DomainError("VALIDATION_ERROR", `A plan can include at most ${AVAILABILITY_PLAN_LIMITS.maxDatesPerPlan} reviewed rows`, 422);
   }
   const dates = planDates(input);
+  const capacityOn = planCapacity(input, dates);
   const expectedRows = new Map(input.expectedRows.map((entry) => [entry.date, entry]));
   if (
     expectedRows.size !== dates.length ||
@@ -793,6 +807,7 @@ function prepareAvailabilityPlan(input: AvailabilityPlanInput): PreparedAvailabi
   return {
     input,
     dates,
+    capacityOn,
     expectedRows,
     soldOutReason: input.manualSoldOut ? input.soldOutReason!.trim() : null,
   };
@@ -800,7 +815,7 @@ function prepareAvailabilityPlan(input: AvailabilityPlanInput): PreparedAvailabi
 
 async function planAvailabilityInTransaction(tx: AvailabilityTransaction, prepared: PreparedAvailabilityPlan) {
   const { SHOP_ID } = env();
-  const { input, dates, expectedRows, soldOutReason } = prepared;
+  const { input, dates, capacityOn, expectedRows, soldOutReason } = prepared;
   const product = await tx.query.products.findFirst({ where: and(eq(products.id, input.productId), eq(products.shopId, SHOP_ID)) });
   const shop = await tx.query.shops.findFirst({ where: eq(shops.id, SHOP_ID) });
   if (!product || !shop) throw new DomainError("NOT_FOUND", "Product not found", 404);
@@ -830,10 +845,10 @@ async function planAvailabilityInTransaction(tx: AvailabilityTransaction, prepar
       throw new DomainError("STALE_VERSION", `Harvest window changed for ${formatStorefrontDate(businessDate, "en")}`, 409);
     }
     if (target.block) throw planningBlockedError(businessDate, target.block);
-    if (current && input.capacityMl < current.reservedMl) {
+    if (current && capacityOn(businessDate) < current.reservedMl) {
       throw new DomainError("BELOW_RESERVED", `Capacity for ${formatStorefrontDate(businessDate, "en")} cannot be below reserved volume`, 409);
     }
-    if (input.manualSoldOut === false && input.capacityMl <= (current?.reservedMl ?? 0)) {
+    if (input.manualSoldOut === false && capacityOn(businessDate) <= (current?.reservedMl ?? 0)) {
       throw new DomainError("BELOW_RESERVED", `Increase capacity before reopening ${formatStorefrontDate(businessDate, "en")}`, 409);
     }
     reviewedRows.push({ businessDate, seasonId: target.rowSeasonId ?? null, current });
@@ -843,7 +858,9 @@ async function planAvailabilityInTransaction(tx: AvailabilityTransaction, prepar
   const existing = reviewedRows.flatMap(({ current }) => current ?? []);
   if (existing.length) {
     const result = await tx.update(availability).set({
-      capacityMl: input.capacityMl,
+      capacityMl: input.capacityOverrides?.length
+        ? sql`case ${availability.businessDate} ${sql.join(input.capacityOverrides.map(({ date, capacityMl }) => sql`when ${date} then ${capacityMl}`), sql` `)} else ${input.capacityMl} end`
+        : input.capacityMl,
       ...(input.manualSoldOut !== undefined && {
         manualSoldOut: input.manualSoldOut,
         manualSoldOutReason: soldOutReason,
@@ -860,12 +877,12 @@ async function planAvailabilityInTransaction(tx: AvailabilityTransaction, prepar
   }
   const created = reviewedRows.filter(({ current }) => !current).map(({ businessDate, seasonId }) => ({
     id: `${SHOP_ID}:${input.productId}:${seasonId ?? "legacy"}:${businessDate}`,
-    shopId: SHOP_ID, productId: input.productId, seasonId, businessDate, capacityMl: input.capacityMl, reservedMl: 0,
+    shopId: SHOP_ID, productId: input.productId, seasonId, businessDate, capacityMl: capacityOn(businessDate), reservedMl: 0,
     acceptsOrders: input.manualSoldOut !== true, manualSoldOut: input.manualSoldOut ?? false, manualSoldOutReason: soldOutReason, version: 1, updatedAt: now,
   }));
   if (created.length) await tx.insert(availability).values(created);
   const touched = new Set([...existing, ...created].map((row) => row.id));
-  await tx.insert(auditEntries).values({ id: randomUUID(), shopId: SHOP_ID, actor: input.actor ?? "system", action: "availability.planned", entityType: "product", entityId: input.productId, detailsJson: JSON.stringify({ frequency: input.frequency, dates, capacityMl: input.capacityMl, manualSoldOut: input.manualSoldOut }), createdAt: now });
+  await tx.insert(auditEntries).values({ id: randomUUID(), shopId: SHOP_ID, actor: input.actor ?? "system", action: "availability.planned", entityType: "product", entityId: input.productId, detailsJson: JSON.stringify({ frequency: input.frequency, dates, capacityMl: input.capacityMl, capacityOverrides: input.capacityOverrides, manualSoldOut: input.manualSoldOut }), createdAt: now });
   const rows = await tx.select().from(availability).where(and(eq(availability.shopId, SHOP_ID), eq(availability.productId, input.productId), input.seasonId ? eq(availability.seasonId, input.seasonId) : undefined));
   return rows.filter((row) => touched.has(row.id));
 }
