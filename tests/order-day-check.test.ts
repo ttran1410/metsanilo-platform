@@ -6,6 +6,8 @@ import { eq } from "drizzle-orm";
 import { migrate } from "drizzle-orm/libsql/migrator";
 import { createDatabaseConnection, resetDatabaseForTests, type Database } from "@/db/client";
 import { availability, harvestSeasons, orders, packages, products, seasons, shops, userPermissions } from "@/db/schema";
+import { updateAdminSettings } from "@/domain/admin-settings-actions";
+import { findWebShopPause } from "@/domain/order-day-check";
 import { intakeOrderCore } from "@/domain/order-intake";
 import { resetEnvForTests } from "@/lib/env";
 import { PATCH } from "@/app/api/admin/orders/[id]/route";
@@ -135,6 +137,27 @@ it("takes a staff order while the web shop is paused, with every other limit, an
 
   for (const [limited, code] of [[day("blue", "2099-07-01", 3), "CAPACITY_CHANGED"], [day("blue", "2099-07-02"), "SOLD_OUT"], [day("blue", "2099-07-03"), "DATE_CLOSED"], [day("rasp", "2099-07-01"), "DATE_CLOSED"], [day("cloud", "2099-07-01"), "DATE_CLOSED"]] as const) expect(await save(limited, false)).toBe(code);
   expect(await database.select().from(orders)).toHaveLength(1);
+});
+
+it("tells one pause of the web shop from the next (#928)", async () => {
+  const change = (input: Parameters<typeof updateAdminSettings>[2]) => updateAdminSettings(database, { actor: { id: "admin", role: "ADMIN", shopId: SHOP, email: "admin@example.com" }, shop: { id: SHOP } }, input);
+  expect(await findWebShopPause(database, SHOP)).toBeNull();
+  await change({ active: false });
+  const first = await findWebShopPause(database, SHOP);
+  expect(first).toEqual({ id: expect.any(String) });
+  await change({ contactHours: "9-17" });
+  expect(await findWebShopPause(database, SHOP)).toEqual(first);
+  await change({ active: true });
+  expect(await findWebShopPause(database, SHOP)).toBeNull();
+  await new Promise((done) => setTimeout(done, 5));
+  await change({ active: false });
+  const second = await findWebShopPause(database, SHOP);
+  expect(second).toEqual({ id: expect.any(String) });
+  expect(second).not.toEqual(first);
+
+  // Paused without an audit entry, such as straight in the database.
+  await database.update(shops).set({ active: false }).where(eq(shops.id, "shop-other"));
+  expect(await findWebShopPause(database, "shop-other")).toEqual({ id: "unknown" });
 });
 
 it("reserves nothing and shows no customer", async () => {
