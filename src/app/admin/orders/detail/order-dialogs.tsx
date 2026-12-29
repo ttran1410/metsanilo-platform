@@ -130,12 +130,14 @@ function HandoverDialog({ detail, facts, capabilities, retryKey, saving, failure
   const [paying, setPaying] = useState(false);
   if (!step) return null;
   const words = STEPS[step].one;
+  // Without payment access the page knows that the order is unpaid, not how much is owed.
+  const stillOwed = owedCents > 0 ? `${orderMoney(owedCents)} is still to pay.` : "The order is still unpaid.";
   const takesPayment = unpaid && capabilities.canRecordPayment && methods.options.length > 0;
   function send(pay: boolean) {
     setPaying(pay);
     if (step === "OUT_FOR_DELIVERY") return onSend({ kind: "status", payload: { status: step, expectedVersion: order.version } }, `Order ${STEPS[step].past}`);
     const done = step === "PICKED_UP" ? "Handed over" : "Delivered";
-    onSend({ kind: "handover", payload: { expectedVersion: order.version, idempotencyKey: retryKey, ...(pay && { payment: { amountCents: owedCents, method: methods.method } }) } }, pay ? `${orderMoney(owedCents)} recorded. ${done}.` : unpaid ? `${done}. ${orderMoney(owedCents)} is still to pay.` : `${done}.`);
+    onSend({ kind: "handover", payload: { expectedVersion: order.version, idempotencyKey: retryKey, ...(pay && { payment: { amountCents: owedCents, method: methods.method } }) } }, pay ? `${orderMoney(owedCents)} recorded. ${done}.` : unpaid ? `${done}. ${stillOwed}` : `${done}.`);
   }
   const later = `${words}, pay later`;
   return (
@@ -145,7 +147,7 @@ function HandoverDialog({ detail, facts, capabilities, retryKey, saving, failure
     </> : <AdminButton type="submit" kind="main" saving={saving}>{failure?.unknown ? "Try again" : unpaid ? later : `${words} now`}</AdminButton>}>
       <Failure failure={failure} />
       {early && <AdminNote kind="blocking-warning" title={`This order is for ${orderDay(order.fulfillmentDate)}.`} text="Check that you have the right order." />}
-      {unpaid && <Sum label="To collect">{orderMoney(owedCents)}</Sum>}
+      {owedCents > 0 && unpaid && <Sum label="To collect">{orderMoney(owedCents)}</Sum>}
       {takesPayment ? <MethodField label="Paid with" {...methods} /> : unpaid && <AdminNote kind="blocking-warning" title="The order is not paid." text="It stays unpaid after the handover." />}
     </AdminDialog>
   );

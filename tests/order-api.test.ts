@@ -2290,6 +2290,34 @@ describe("payment visibility in order views (#455)", () => {
     expect(JSON.stringify(hidden.audit)).not.toMatch(/handedOverUnpaid|Cents/);
   });
 
+  it("tells somebody without payment access that an order is unpaid only when they can hand it over (#924)", async () => {
+    let cookies = await signInViewers();
+    await database.update(availability).set({ capacityMl: 1_000_000 });
+    const receipt = await submitOrder(database, pickupInput("handover-unpaid-924", "2099-08-13"));
+    let order = (await database.query.orders.findFirst({ where: eq(orders.publicReference, receipt.publicReference) }))!;
+    const read = (cookie: string) => getJson(`/api/admin/orders/${order.id}`, cookie, order.id);
+    for (const status of ["CONFIRMED", "PICKING"] as const) order = await transitionOrder(database, { actor: "test-actor", orderId: order.id, status, expectedVersion: order.version });
+    expect(await read(cookies.none)).not.toHaveProperty("handoverUnpaid");
+
+    order = await transitionOrder(database, { actor: "test-actor", orderId: order.id, status: "READY", expectedVersion: order.version });
+    const hidden = await read(cookies.none);
+    expect(hidden.handoverUnpaid).toBe(true);
+    expect(hidden).not.toHaveProperty("paymentSummary");
+    expect(hidden).not.toHaveProperty("payments");
+    // With payment access the summary says it.
+    expect(await read(cookies.read)).not.toHaveProperty("handoverUnpaid");
+
+    const admin = await authenticatedTestRequest(database, "pay-admin@example.com", "Admin!pass123");
+    await setUserPermission(database, admin, { userId: "pay-none", permission: "orders.transition", granted: false });
+    const signIn = async () => (await authenticatedTestRequest(database, "pay-none@example.com", "Staff!pass123")).headers.get("cookie")!;
+    expect(await read(await signIn())).not.toHaveProperty("handoverUnpaid");
+    await setUserPermission(database, admin, { userId: "pay-none", permission: "orders.transition", granted: true });
+    cookies = { ...cookies, none: await signIn() };
+
+    await recordPayment(database, { idempotencyKey: crypto.randomUUID(), actor: "test-actor", orderId: order.id, amountCents: order.finalTotalCents!, method: "CASH" });
+    expect(await read(cookies.none)).not.toHaveProperty("handoverUnpaid");
+  });
+
   it("returns the enabled payment methods to everybody, the customer's history only with customers.read, and no contact channel nobody chose (#946)", async () => {
     const cookies = await signInViewers();
     await database.update(availability).set({ capacityMl: 1_000_000 });

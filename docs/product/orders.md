@@ -211,7 +211,7 @@ A reviewed season link (`orders.reportingAssignmentId`) says which harvest seaso
 - The progress line shows each step with its time. An order that ended without a handover shows how, when and why instead.
 - A new order that has waited 15 minutes (`TRIAGE_NEW_MINUTES`) says for how long.
 - A delivery without a fee says **Fee missing** and **Not known yet**, never paid or 0 € (#923).
-- **Send out**, **Hand over** and **Mark delivered** ask first when the day is later than today, and the last two also when money is owed (#924). With `orders.payment.write` the dialog offers **Take 40 € and hand over** in one request, or **Hand over, pay later**. Without payment access it shows no amount. A paid order for today takes one click.
+- **Send out**, **Hand over** and **Mark delivered** ask first when the day is later than today, and the last two also when money is owed (#924). With `orders.payment.write` the dialog offers **Take 40 € and hand over** in one request, or **Hand over, pay later**. Without payment access it says that the order is not paid, but no amount: the detail response then has `handoverUnpaid: true`, only for somebody with `orders.transition` and only while the handover is the next step. A paid order for today takes one click.
 - Payment and refund offer only the enabled methods. `GET /orders/{id}` returns them as `paymentMethods` to everybody who reads the order (#926).
 - `customerHistory` (`customers.read`, only with a profile) counts the customer's earlier orders without those that ended without a handover, and says whether most were pickup or delivery.
 - Activity lists every entry with the person, day and time, and each old and new value in words (`detail/order-activity.ts`, #936). Without payment access it shows no amounts.

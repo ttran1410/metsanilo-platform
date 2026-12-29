@@ -346,6 +346,26 @@ describe("handing over (#924)", () => {
     expect(writes[0].body).not.toHaveProperty("payment");
   });
 
+  it("warns somebody without payment access about an unpaid order, without the amount", async () => {
+    for (const [order, button, done] of [[{}, "Hand over", "Handed over"], [{ ...DELIVERY, status: "OUT_FOR_DELIVERY" }, "Mark delivered", "Delivered"]] as const) {
+      writes = [];
+      await open({ ...withoutPayments(makeDetail(order)), handoverUnpaid: true }, { ...none, canTransition: true });
+      await click(button);
+      expect(writes).toEqual([]);
+      expect(shown(dialog())).toContain("The order is not paid.");
+      expect(shown(dialog())).not.toContain("€");
+      expect(control(`${button}, pay later`, dialog()!)).toBeDefined();
+      await submit();
+      expect(writes).toEqual([{ path: "/handover", method: "POST", body: { expectedVersion: 7, idempotencyKey: expect.any(String) } }]);
+      expect(shown()).toContain(`${done}. The order is still unpaid.`);
+    }
+    // The server says nothing about a paid order.
+    writes = [];
+    await open(withoutPayments(makeDetail({}, { paid: 4000 })), { ...none, canTransition: true });
+    await click("Hand over");
+    expect(writes[0].path).toBe("/status");
+  });
+
   it("asks before the planned day and names it, without an amount when payments are hidden", async () => {
     await open(withoutPayments(makeDetail({ fulfillmentDate: tomorrow })), { ...none, canTransition: true });
     await click("Hand over");

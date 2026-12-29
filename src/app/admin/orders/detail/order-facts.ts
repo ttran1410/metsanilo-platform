@@ -25,7 +25,7 @@ export function orderFacts(detail: OrderDetail, capabilities: OrderDetailCapabil
   const refundable = canOpenOrderDetailModal("refund", capabilities, status) && heldCents !== 0;
   const outcomes = getFulfillmentActions(row).filter(({ requiresReason }) => requiresReason);
   const early = (step === "OUT_FOR_DELIVERY" || step === "PICKED_UP" || step === "DELIVERED") && order.fulfillmentDate > shopToday();
-  const unpaid = (step === "PICKED_UP" || step === "DELIVERED") && owedCents > 0;
+  const unpaid = (step === "PICKED_UP" || step === "DELIVERED") && (owedCents > 0 || detail.handoverUnpaid === true);
   const age = Math.floor((now.getTime() - new Date(order.createdAt).getTime()) / 60_000);
   /** How long a new order has waited, once that is too long. */
   const waitingMinutes = status === "NEW" && age >= TRIAGE_NEW_MINUTES ? age : null;
