@@ -111,7 +111,7 @@ A product appears when it is active, has an active package, has `showOnHomepage`
 | Next harvest or its season is not started | Do not see it |
 | Last harvest is over, or it never had one | Do not see it |
 
-With `SHARED_SEASONS_ENFORCED` off, it also shows until the last day of its own sale dates. Those can still be the dates of the harvest before, so a started next harvest keeps it in the shop either way. Staff orders and existing orders do not change.
+With `SHARED_SEASONS_ENFORCED` off, it also shows from the first to the last day of its own sale dates, because it sells then. Dates still ahead count only for a product without a harvest: planning a harvest copies its dates to the product, and the product stays hidden until that harvest and its season are started, even if its days already have litres. A started harvest without a season counts too. Staff orders and existing orders do not change.
 
 ## Photos in the admin (#953)
 
