@@ -80,6 +80,10 @@ li[data-done] > .ui-order-step { border-color: var(--ui-action); background: var
 .ui-order-more [data-danger] button { color: var(--ui-blocked); }
 .ui-order-more svg { width: 20px; height: 20px; flex: none; stroke-width: 1.75; }
 
+/* A 44 px touch target that reaches over the text around it: nothing moves, however many lines the address takes. */
+@media (max-width: 639px), (pointer: coarse) {
+  .ui-order-place a { position: relative; display: inline-block; padding: 14px 0; margin: -14px 0; }
+}
 @media (max-width: 1099px) {
   .ui-order-columns { grid-template-columns: minmax(0, 1fr) 300px; }
   .ui-order-progress li > span:last-of-type { font-size: 12.5px; }
