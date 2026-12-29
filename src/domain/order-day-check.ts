@@ -9,7 +9,7 @@ import { planOrderChange, planReservation } from "./orders";
 
 type Refusal = { code: string; message: string };
 type Order = typeof orders.$inferSelect;
-type DayRequest = Omit<SaleRequest, "allowOverride">;
+type DayRequest = Omit<SaleRequest, "allowOverride" | "forStaff">;
 
 async function findOrder(database: Database, shopId: string, orderId: string | undefined) {
   if (!orderId) return undefined;
@@ -26,7 +26,7 @@ async function refusalFor(database: Database, input: DayRequest, order: Order | 
       await planReservation(database, order, await planOrderChange(database, order, { productId, packageId, quantity, fulfillmentDate }));
       return null;
     }
-    const { current, totalVolumeMl } = await resolveSale(database, { ...input, allowOverride });
+    const { current, totalVolumeMl } = await resolveSale(database, { ...input, allowOverride, forStaff: true });
     return current && current.capacityMl - current.reservedMl < totalVolumeMl ? { code: "CAPACITY_CHANGED", message: NOT_ENOUGH_LITRES } : null;
   } catch (error) {
     if (error instanceof DomainError) return { code: error.code, message: error.message };

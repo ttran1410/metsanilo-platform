@@ -146,7 +146,7 @@ In `ui/admin-controls.tsx`, with a story for every state under Admin / Controls.
 
 - Open or collapsed, and which shortcuts stay open, are kept in the browser. Under 1024 px the menu starts collapsed; under 640 px it becomes five tabs and a full-screen menu. Deliveries has no entry and marks Pickup desk.
 - The shortcut you are on is highlighted instead of its module. The collapsed menu hides the shortcuts, so there the module's icon is highlighted.
-- A page that reads its address only when it opens goes inside `AdminMenuVisit`, so a shortcut to another view of the same page works. Availability uses it; a page on `AdminList` follows the address and does not need it.
+- A page that reads its address only when it opens goes inside `AdminMenuVisit`, so a shortcut to another view of the same page works. A page that follows its address, as those on `AdminList` and Availability do, does not need it; no page uses it now.
 - A link in the menu, the header, search or notifications gets `onVisit(href)`; code that opens a page from there calls `visitFromMenu(href)`. That signal starts such a page again and closes the phone menu, also when the link leads to the page you are on.
 - While the phone menu is open, the header has only "Menu", search and notifications: the title, back arrow, logo and buttons of the page behind it are hidden (#989). The name at the bottom opens My profile and Sign out has its own button; the account menu, under the three dots, holds the rest.
 - A bar fixed to the bottom of a page must sit above the phone tabs: add `--ui-tabs-height`, which is 0 on wider screens.
@@ -190,6 +190,10 @@ New order, Edit order and Record a past order, in `src/app/admin/orders/form/` a
 
 In `src/app/admin/dashboard/`, styled by `dashboard.css`. [reports-and-dashboard.md](../product/reports-and-dashboard.md#dashboard-getdashboard-get-apiadmindashboard) says what each card counts. Stories are under Admin / Dashboard. From 1100 × 640 px everything fits the window, and a long list scrolls in its card; smaller windows scroll the page. Under 640 px, "Needs you now" shows four rows until "Show all", and the week is left out.
 
+### Availability (#950)
+
+In `src/app/admin/availability/`, styled by `availability.css`. [availability.md](../product/availability.md#availability-page-adminavailability-950) says how it behaves. Stories are under Admin / Availability. The week is a grid with one tab stop: arrow keys choose a cell, and Tab goes on to the day beside it. Under 900 px the day stands under the week; under 640 px the page shows one day, a berry opens from the bottom, and the plan is a page of its own.
+
 ### Messages (#942)
 
 In `ui/admin-messages.tsx`, with stories under Admin / Messages. [rules.md](admin-redesign/rules.md#messages) says which situation gets which message.
@@ -200,7 +204,7 @@ In `ui/admin-messages.tsx`, with stories under Admin / Messages. [rules.md](admi
 | `AdminNote` | A message next to what it is about. `kind`: `information` stays closed in this browser until its text changes; `warning` comes back the next day; `blocking-warning` and `blocking-error` have no close button; `partial-failure` can be closed. Closed notes are kept as an ID and a hash of the text, never the text |
 | `AdminConnectionBar` | In `AdminRouteFrame`, under the header, while the server cannot be reached. It appears when the browser goes offline or the menu's request, sent every 30 seconds, fails or is still unanswered when the next one is due. For a person who can read neither orders, notifications nor reviews, the menu asks `/api/health` in place of that request. While the bar shows, it asks `/api/health` every 15 seconds. An error answer counts as connected |
 
-Settings, Theme, Storefront media, Reviews, the Orders list, the order boards and the dashboard show success as a toast. The other screens still use `AdminNotice` for it until their own issue.
+Settings, Theme, Storefront media, Reviews, the Orders list, the order boards, the dashboard and Availability show success as a toast. The other screens still use `AdminNotice` for it until their own issue.
 
 Admin is English-only. `window.confirm` is not used anywhere in `src/`.
 

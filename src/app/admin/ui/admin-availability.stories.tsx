@@ -1,47 +1,76 @@
 import type { Meta, StoryObj } from "@storybook/react";
-import { useState } from "react";
-import type { AvailabilityWorkspace as AvailabilityData } from "@/domain/availability";
-import { AvailabilityWorkspace } from "../availability/availability-workspace";
-import { AdminNotice, AdminPageHeader } from "../presentation";
+import { getStartOfWeek } from "@/domain/availability-calendar";
+import { subtractCalendarDays } from "@/lib/format";
+import { Availability } from "../availability/availability-page";
+import type { AvailabilityData } from "../availability/day-model";
+import type { PlanRequest } from "../availability/requests";
+import { shopToday } from "../orders/list/orders-url-state";
+import { adminFont } from "./admin-font";
+import { AdminHeadingSlot } from "./admin-header-actions";
+import { AdminToastRegion } from "./admin-messages";
+import "./admin-menu.css";
 
-const dates = ["2026-08-20", "2026-08-21", "2026-08-22", "2026-08-23", "2026-08-24", "2026-08-25", "2026-08-26"];
-const product = { id: "story-product", shopId: "story-shop", code: "BERRY-01", slug: "metsamustikka", nameFi: "Metsamustikka", nameEn: "Wild blueberry", descriptionFi: "", descriptionEn: "", active: true, availableFrom: "2026-07-01", availableThrough: "2026-09-30", showOnHomepage: true, showOnReserve: true, sortOrder: 0 };
+const today = shopToday();
+const day = (offset: number) => subtractCalendarDays(today, -offset);
+const berries = [
+  { id: "blueberry", nameFi: "Mustikka", nameEn: "Blueberry", color: "blue" as const, litres: 200, reserved: [95, 30, 10, 20, 0, 30, 0] },
+  { id: "lingonberry", nameFi: "Puolukka", nameEn: "Lingonberry", color: "red" as const, litres: 120, reserved: [60, 30, 0, 10, 0, 5, 0] },
+  { id: "raspberry", nameFi: "Vadelma", nameEn: "Raspberry", color: "pink" as const, litres: 120, reserved: [45, 25, 5, 0, 10, 20, 0] },
+  { id: "cloudberry", nameFi: "Lakka", nameEn: "Cloudberry", color: "amber" as const, litres: 120, reserved: [30, 0, 0, 10, 0, 10, 0] },
+];
+const data = (closed: string) => (start: string) => ({
+  startDate: start, endDate: subtractCalendarDays(start, -6), today, sharedSeasonsEnforced: false,
+  products: berries.map(({ id, nameFi, nameEn }) => ({ id, nameFi, nameEn, active: true, availableFrom: "2000-01-01", availableThrough: "2099-12-31", seasons: [] })),
+  // Six days before today and nine after it; later days have no plan yet.
+  rows: berries.flatMap(({ id, litres, reserved }) => Array.from({ length: 16 }, (_, index) => {
+    const businessDate = day(index - 6);
+    const manualSoldOut = closed === `${id}/${index - 6}`;
+    return { mask: null, availability: { id: `${id}-${businessDate}`, productId: id, businessDate, seasonId: null, capacityMl: litres * 1000, reservedMl: (reserved[index - 6] ?? 0) * 1000, acceptsOrders: !manualSoldOut, manualSoldOut, manualSoldOutReason: manualSoldOut ? "Unsafe weather" : null, cutoffOverride: null, version: 1 } };
+  })),
+}) as unknown as AvailabilityData;
 
-const fixture = (soldOut = false, canReadOrders = true): AvailabilityData => ({
-  startDate: dates[0], endDate: dates[dates.length - 1], dates,
-  products: [product],
-  rows: dates.map((businessDate, index) => {
-    const capacityMl = index === 2 ? 80000 : 100000;
-    const reservedMl = soldOut && index === 2 ? capacityMl : index === 1 ? 82000 : index === 3 ? 0 : 42000;
-    return { availability: { id: `story-availability-${businessDate}`, shopId: "story-shop", productId: product.id, businessDate, capacityMl, reservedMl, acceptsOrders: !soldOut || index !== 2, manualSoldOut: soldOut && index === 2, manualSoldOutReason: soldOut && index === 2 ? "Weather lock" : null, closedByProductWindow: false, version: 1, updatedAt: "2026-08-20T10:00:00.000Z" }, product, mask: null, remainingMl: Math.max(0, capacityMl - reservedMl), utilization: Math.round((reservedMl / capacityMl) * 100), nearCapacity: reservedMl >= capacityMl * .8, soldOut: soldOut && index === 2, packages: [] };
-  }),
-  ordersByDate: {},
-  canReadOrders,
-  // Without orders.read the queues carry no order identity (#604 C3).
-  queues: canReadOrders ? { picking: [], pickup: [], delivery: [] } : { picking: [{ id: null, publicReference: null, customerName: null, productNameFi: product.nameFi, packageLabelFi: "1 l", fulfillmentDate: dates[0], fulfillmentMethod: "PICKUP", status: "CONFIRMED", quantity: 2 }], pickup: [], delivery: [] },
-} as unknown as AvailabilityData);
-
-function AvailabilityStory({ soldOut = false, canManage = true, canReadOrders = true }: { soldOut?: boolean; canManage?: boolean; canReadOrders?: boolean }) {
-  return <AvailabilityWorkspace initialWorkspace={fixture(soldOut, canReadOrders)} canManage={canManage} canSoldOut={canManage} canCutoffOverride={canManage} moduleAccess={{}} />;
+function preview({ productId, dates, capacityMl }: PlanRequest) {
+  const { rows } = data("")(dates[0]);
+  return { productId, assignments: [], entries: dates.map((date) => {
+    const row = rows.find(({ availability }) => availability.productId === productId && availability.businessDate === date)?.availability;
+    return { date, availabilityId: row?.id ?? null, version: row?.version ?? null, currentCapacityMl: row?.capacityMl ?? null, reservedMl: row?.reservedMl ?? 0, legacyReservation: null, nextCapacityMl: capacityMl, block: null, canApply: capacityMl >= (row?.reservedMl ?? 0) };
+  }) };
 }
 
-const meta = { title: "Admin / Availability", component: AvailabilityStory, parameters: { layout: "fullscreen" }, argTypes: { soldOut: { control: "boolean" }, canManage: { control: "boolean" } } } satisfies Meta<typeof AvailabilityStory>;
+/** Answers the page's requests, because Storybook has no server. Every save is refused as a change by somebody else. */
+function answer({ closed = "raspberry/3", fails = false, waits = false } = {}) {
+  return () => {
+    const original = window.fetch;
+    window.fetch = async (input, init) => {
+      const url = new URL(String(input), window.location.origin);
+      if (!url.pathname.startsWith("/api/admin/")) return original(input, init);
+      if (waits) return new Promise(() => {});
+      if (fails) return Response.json({ code: "INTERNAL_ERROR", message: "Failed" }, { status: 500 });
+      if (url.pathname.endsWith("/plan")) return Response.json({ data: preview(JSON.parse(String(init!.body))) });
+      if (init?.method) return Response.json({ code: "STALE_VERSION", message: "Availability changed" }, { status: 409 });
+      return Response.json({ data: data(closed)(url.searchParams.get("startDate") ?? getStartOfWeek(today)) });
+    };
+    return () => { window.fetch = original; };
+  };
+}
+const address = (query: Record<string, string>) => ({ nextjs: { appDirectory: true, navigation: { pathname: "/admin/availability", query } } });
+const meta = {
+  title: "Admin / Availability", component: Availability,
+  parameters: { layout: "fullscreen", ...address({}) },
+  args: { products: berries, today, permissions: { canManage: true, canClose: true, canOverrideCutoff: true, canReadOrders: true } },
+  beforeEach: answer(),
+  decorators: [(Story) => <><div className={`admin-app ${adminFont.variable}`}><header className="ui-shell-header" style={{ margin: 0 }}><div className="ui-header-row"><span id="ui-header-back" className="ui-header-back-step" /><h1 className="ui-header-title"><AdminHeadingSlot /></h1><div id="ui-header-actions" className="ui-header-actions" /></div></header><div className="ui-shell-content" style={{ margin: 0 }}><Story /></div></div><AdminToastRegion className={adminFont.variable} /></>],
+} satisfies Meta<typeof Availability>;
 export default meta;
 type Story = StoryObj<typeof meta>;
-export const PlanningWindow: Story = { args: { soldOut: false, canManage: true } };
-export const SoldOutException: Story = { args: { soldOut: true, canManage: true } };
-export const ReadOnly: Story = { args: { soldOut: false, canManage: false } };
-export const CountsOnlyWithoutOrderAccess: Story = { args: { soldOut: false, canManage: false, canReadOrders: false }, parameters: { nextjs: { appDirectory: true } } };
-
-function AvailabilitySafetyDemo({ state }: { state: "loading" | "error" | "preview" | "closed" | "conflict" }) {
-  const [closed, setClosed] = useState(state === "closed");
-  const [notice, setNotice] = useState("");
-  return <main className="admin-page-shell p-6"><AdminPageHeader eyebrow="HARVEST CAPACITY" title="Availability safety" description="Preview capacity changes, close/reopen dates, and recover from stale versions." />
-    {state === "loading" ? <div className="card p-8 text-sm muted" role="status">Loading capacity workspace…</div> : state === "error" ? <AdminNotice tone="error" live>Unable to load availability. Retry the workspace.</AdminNotice> : <section className="card mt-4 p-4"><div className="flex items-center justify-between"><div><h2 className="font-bold">20 Aug · Metsamustikka</h2><p className="text-xs muted">82 L reserved of 100 L · version 4</p></div><span className={`badge ${closed ? "badge-muted" : "badge-success"}`}>{closed ? "CLOSED" : "OPEN"}</span></div>{notice && <AdminNotice tone={state === "conflict" ? "warning" : "success"} live>{notice}</AdminNotice>}{state === "preview" && <div className="mt-4 rounded-lg border border-amber-300 bg-amber-50 p-3 text-xs">Preview: capacity decreases by 10 L. 82 L remains reserved, so the change is allowed.</div>}{state === "conflict" && <div className="mt-4 rounded-lg border border-rose-300 bg-rose-50 p-3 text-xs">This date changed in another session. Current version is 5.</div>}<div className="flex flex-wrap gap-2 mt-4"><button type="button" className="btn" onClick={() => { setClosed((current) => !current); setNotice(closed ? "Date reopened for reservations." : "Date closed. Existing reservations remain protected."); }}>{closed ? "Reopen date" : "Close date"}</button>{state === "conflict" && <button type="button" className="btn btn-secondary" onClick={() => setNotice("Latest availability loaded.")}>Reload latest</button>}</div></section>}</main>;
-}
-
-export const Loading: Story = { render: () => <AvailabilitySafetyDemo state="loading" /> };
-export const Error: Story = { render: () => <AvailabilitySafetyDemo state="error" /> };
-export const MutationPreview: Story = { render: () => <AvailabilitySafetyDemo state="preview" /> };
-export const CloseReopen: Story = { render: () => <AvailabilitySafetyDemo state="closed" /> };
-export const MutationConflict: Story = { render: () => <AvailabilitySafetyDemo state="conflict" /> };
+export const Week: Story = {};
+export const NextWeek: Story = { parameters: address({ startDate: day(7) }) };
+export const LastWeek: Story = { parameters: address({ startDate: day(-7) }) };
+export const ClosedDay: Story = { parameters: address({ productId: "raspberry", startDate: day(3) }) };
+export const Reopen: Story = { parameters: address({ productId: "raspberry", startDate: day(3), reopen: "1" }) };
+export const Plan: Story = { parameters: address({ plan: "1" }) };
+/** Staff may close a day, and no more. */
+export const CloseOnly: Story = { args: { permissions: { canManage: false, canClose: true, canOverrideCutoff: false, canReadOrders: true } } };
+export const ViewOnly: Story = { args: { permissions: { canManage: false, canClose: false, canOverrideCutoff: false, canReadOrders: false } } };
+export const Loading: Story = { beforeEach: answer({ waits: true }) };
+export const DidNotLoad: Story = { beforeEach: answer({ fails: true }) };

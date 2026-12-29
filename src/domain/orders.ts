@@ -80,7 +80,7 @@ function isClosedForCutover(row: typeof availability.$inferSelect | undefined) {
 }
 
 const nowIso = () => new Date().toISOString();
-import { intakeOrderCore, type OrderReceipt, toReceipt } from "./order-intake";
+import { closedByStaff, intakeOrderCore, type OrderReceipt, toReceipt } from "./order-intake";
 
 export { type OrderReceipt, toReceipt };
 
@@ -347,7 +347,8 @@ export async function planReservation(database: OrderAvailabilityDatabase, curre
     if (!from || from.reservedMl < current.volumeMl) throw new DomainError("CAPACITY_CHANGED", "The original capacity reservation is no longer available", 409);
     to = await findOrderReservation(database, { shopId: SHOP_ID, productId, businessDate: fulfillmentDate, seasonId });
     if (!to) throw new DomainError("NO_AVAILABILITY", "No availability is configured for the selected fulfillment date", 409);
-    if (needsOpenDay && (!to.acceptsOrders || to.manualSoldOut)) throw new DomainError("DATE_CLOSED", "The selected fulfillment date is closed for orders", 409);
+    if (needsOpenDay && to.manualSoldOut) throw closedByStaff(to.manualSoldOutReason);
+    if (needsOpenDay && !to.acceptsOrders) throw new DomainError("DATE_CLOSED", "The selected fulfillment date is closed for orders", 409);
     if (to.capacityMl - to.reservedMl + (to.id === from.id ? current.volumeMl : 0) < sold.volumeMl) throw new DomainError("CAPACITY_CHANGED", "Not enough capacity for the selected date", 409);
   }
   return { capacityChanged, seasonId, from, to };

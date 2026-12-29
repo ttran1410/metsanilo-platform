@@ -66,7 +66,7 @@ How many users to create depends on what you test:
 | `qa-manager2@example.com` | `MANAGER` | — | A Manager may not change another Manager (US-05) |
 | `qa-staff@example.com` | `STAFF` | — | Orders, payments, freezing a day; every "Staff may not" case |
 | `qa-staff-refund@example.com` | `STAFF` | Grant `orders.refund` | Refund with a grant, late refund refused (OP-05, OP-08) |
-| `qa-staff-limited@example.com` | `STAFF` | Revoke `dashboard.read`, `orders.read`, `orders.payment.read`, `orders.payment.write`, `notifications.read` | Hidden menu items, first page without a dashboard, order data hidden in Availability |
+| `qa-staff-limited@example.com` | `STAFF` | Revoke `dashboard.read`, `orders.read`, `orders.payment.read`, `orders.payment.write`, `notifications.read` | Hidden menu items, first page without a dashboard, no link to the orders in Availability |
 | `qa-content@example.com` | `CONTENT_CREATOR` | — | Copy, reviews, media, theme; no access to orders |
 | `qa-suspended@example.com` | `STAFF` | Suspend | Sign-in and open session refused (AU-10) |
 | `qa-newuser@example.com` | `STAFF` | Keep the temporary password | Forced password change (AU-07) |

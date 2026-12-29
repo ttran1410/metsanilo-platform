@@ -35,6 +35,7 @@ last_verified: 2026-12-27
 
 ## Availability
 
+- **Month and table views, a season filter, and the day's orders on the Availability page.** Removed in #950 until they have a better design (owner decision, 29 December 2026). Orders of a day are in Orders, through "See the orders".
 - **Availability override.** Placeholder permission: `availability.override`.
 - **Kilogram capacity units.** Today, capacity and orders are litres only ([availability](../product/availability.md)).
 - **Append-only capacity history**, so reports can show the plan as it was at any time.

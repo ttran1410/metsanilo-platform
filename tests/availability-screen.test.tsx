@@ -1,0 +1,564 @@
+// @vitest-environment happy-dom
+import { act, createElement } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+// Like Next, useSearchParams follows pushState, replaceState and Back.
+vi.mock("next/navigation", async () => {
+  const { useSyncExternalStore } = await import("react");
+  const subscribe = (notify: () => void) => { window.addEventListener("popstate", notify); return () => window.removeEventListener("popstate", notify); };
+  return {
+    useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }),
+    useSearchParams: () => new URLSearchParams(useSyncExternalStore(subscribe, () => window.location.search)),
+    usePathname: () => "/admin/availability",
+  };
+});
+
+import { Availability } from "@/app/admin/availability/availability-page";
+import { parseLitres, type AvailabilityData } from "@/app/admin/availability/day-model";
+import { groupBlockedDates, planDays, remainingHarvest, WEEKDAYS } from "@/app/admin/availability/plan-dates";
+import { planLimitError } from "@/app/admin/availability/requests";
+import { AdminToastRegion } from "@/app/admin/ui/admin-messages";
+import { shownText } from "./shown-text";
+
+type Row = AvailabilityData["rows"][number];
+type Day = Row["availability"];
+type PlanBody = { productId: string; dates: string[]; capacityMl: number; capacityOverrides?: { date: string; capacityMl: number }[]; expectedRows?: { date: string; version: number | null }[] };
+
+// Wednesday. The week is Mon 10 to Sun 16 August.
+const TODAY = "2099-08-12";
+const products = [{ id: "blue", nameFi: "Mustikka", nameEn: "Blueberry", color: "blue" as const }, { id: "red", nameFi: "Puolukka", nameEn: "Lingonberry", color: "red" as const }];
+const everything = { canManage: true, canClose: true, canOverrideCutoff: true, canReadOrders: true };
+const harvest = { id: "h1", productId: "blue", startDate: "2099-08-01", endDate: "2099-08-31", archivedAt: null };
+
+function row(date: string, values: Partial<Day> = {}, mask: Row["mask"] = null): Row {
+  const day = { id: `blue-${date}`, productId: "blue", businessDate: date, seasonId: null, capacityMl: 100_000, reservedMl: 30_000, acceptsOrders: true, manualSoldOut: false, manualSoldOutReason: null, cutoffOverride: null, version: 4, ...values };
+  return { availability: day, mask } as Row;
+}
+const closed = { manualSoldOut: true, acceptsOrders: false, manualSoldOutReason: "Unsafe weather" };
+
+let container: HTMLDivElement;
+let root: Root;
+let phone: boolean;
+let rows: Row[];
+let enforced: boolean;
+let harvests: object[];
+let reads: string[];
+let writes: Array<{ path: string; body: Record<string, unknown> & { plans?: PlanBody[] } }>;
+/** What the next changes answer instead of being done. */
+let refusals: Array<Response | Error>;
+let planEntry: (date: string) => object;
+
+const find = (productId: string, date: string) => rows.find(({ availability: day, mask }) => mask === null && day.productId === productId && day.businessDate === date)?.availability;
+const refuse = (code: string, message: string, status = 409) => Response.json({ code, message }, { status });
+const litresOf = (plan: PlanBody, date: string) => plan.capacityOverrides?.find((own) => own.date === date)?.capacityMl ?? plan.capacityMl;
+
+async function server(input: RequestInfo | URL, init?: RequestInit) {
+  const url = new URL(String(input), "http://localhost");
+  const path = url.pathname.replace("/api/admin/availability", "");
+  if (!init?.method || init.method === "GET") {
+    reads.push(url.search);
+    const startDate = url.searchParams.get("startDate")!;
+    return Response.json({ data: { startDate, today: TODAY, rows, sharedSeasonsEnforced: enforced, products: products.map(({ id, nameFi, nameEn }) => ({ id, nameFi, nameEn, active: true, availableFrom: "2099-08-01", availableThrough: "2099-08-31", seasons: id === "blue" ? harvests : [] })) } });
+  }
+  const body = JSON.parse(String(init.body));
+  writes.push({ path, body });
+  if (path === "/plan") {
+    return Response.json({ data: { productId: body.productId, assignments: [], entries: (body as PlanBody).dates.map((date) => {
+      const day = find(body.productId, date);
+      const nextCapacityMl = litresOf(body, date);
+      return { date, availabilityId: day?.id ?? null, version: day?.version ?? null, currentCapacityMl: day?.capacityMl ?? null, reservedMl: day?.reservedMl ?? 0, legacyReservation: null, nextCapacityMl, block: null, canApply: nextCapacityMl >= (day?.reservedMl ?? 0), ...planEntry(date) };
+    }) } });
+  }
+  const refusal = refusals.shift();
+  if (refusal instanceof Error) throw refusal;
+  if (refusal) return refusal;
+  if (path === "/plan/batch") {
+    for (const plan of body.plans as PlanBody[]) for (const date of plan.dates) {
+      const day = find(plan.productId, date);
+      if (day) Object.assign(day, { capacityMl: litresOf(plan, date), version: day.version + 1 });
+      else rows.push(row(date, { id: `${plan.productId}-${date}`, productId: plan.productId, capacityMl: litresOf(plan, date), reservedMl: 0, version: 1 }));
+    }
+  } else {
+    const day = rows.find(({ availability }) => `/${availability.id}` === path)!.availability;
+    if (body.operation === "CAPACITY") day.capacityMl = body.capacityMl;
+    if (body.operation === "SOLD_OUT") Object.assign(day, { manualSoldOut: body.manualSoldOut, acceptsOrders: !body.manualSoldOut, manualSoldOutReason: body.soldOutReason ?? null });
+    if (body.operation === "CUTOFF") day.cutoffOverride = body.cutoffOverride;
+    day.version += 1;
+  }
+  return Response.json({ data: {} });
+}
+
+const settle = (ms = 0) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+let opened = 0;
+async function open(query = "", permissions = everything) {
+  window.history.replaceState(null, "", `/admin/availability${query && `?${query}`}`);
+  await act(async () => root.render(createElement("div", null,
+    createElement("span", { id: "ui-header-back" }), createElement("h1", { id: "ui-header-heading" }), createElement("div", { id: "ui-header-actions" }),
+    createElement(Availability, { key: ++opened, products, today: TODAY, permissions }), createElement(AdminToastRegion))));
+  await settle();
+}
+const clean = (text: string | null | undefined) => (text ?? "").replace(/ | /g, " ");
+const text = (selector?: string) => { const element = selector ? document.querySelector(selector) : container; return element ? clean(shownText(element)) : ""; };
+const panel = () => text(".ui-avail-panel");
+const dialog = () => text("[role=dialog], [role=alertdialog]");
+const address = () => Object.fromEntries(new URLSearchParams(window.location.search));
+const control = (label: string) => [...document.querySelectorAll<HTMLElement>("button, a, label")].findLast((item) => clean(item.getAttribute("aria-label") ?? shownText(item)) === label);
+async function press(label: string) {
+  const found = control(label);
+  expect(found, label).toBeDefined();
+  await act(async () => found!.click());
+  await settle();
+}
+const cell = (date: string, productId = "blue") => container.querySelector<HTMLButtonElement>(`[data-cell="${productId}/${date}"]`)!;
+const cellText = (date: string, productId = "blue") => clean(cell(date, productId).getAttribute("aria-label"));
+async function choose(date: string, productId = "blue") { await act(async () => cell(date, productId).click()); await settle(); }
+async function type(label: string, value: string) {
+  const id = [...document.querySelectorAll("label")].findLast((item) => clean(shownText(item)) === label)!.htmlFor;
+  const input = document.getElementById(id) as HTMLInputElement;
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, value);
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await settle();
+}
+const saves = () => writes.filter(({ path }) => path !== "/plan");
+
+beforeEach(() => {
+  Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+  Object.assign(HTMLElement.prototype, { showPopover() {}, hidePopover() {} });
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  phone = false;
+  enforced = false;
+  harvests = [];
+  reads = [];
+  writes = [];
+  refusals = [];
+  planEntry = () => ({});
+  rows = [row("2099-08-11", { reservedMl: 80_000 }), row("2099-08-12"), row("2099-08-13", { ...closed, reservedMl: 10_000 }), row("2099-08-14", { capacityMl: 30_000 }), row("2099-08-12", { id: "red-2099-08-12", productId: "red", capacityMl: 60_000, reservedMl: 5_000 })];
+  vi.spyOn(window, "matchMedia").mockImplementation(() => ({ matches: phone, addEventListener: () => {}, removeEventListener: () => {} }) as unknown as MediaQueryList);
+  vi.spyOn(globalThis, "fetch").mockImplementation(server as typeof fetch);
+  for (const write of ["pushState", "replaceState"] as const) {
+    const original = window.history[write].bind(window.history);
+    vi.spyOn(window.history, write).mockImplementation((...args) => { original(...args); window.dispatchEvent(new Event("popstate")); });
+  }
+  container = document.createElement("div");
+  document.body.append(container);
+  root = createRoot(container);
+});
+afterEach(async () => {
+  await act(async () => root.unmount());
+  container.remove();
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
+
+describe("the week", () => {
+  it("shows what is left of every berry on every day, and what was reserved on past days", async () => {
+    await open();
+    expect(reads).toEqual(["?startDate=2099-08-10&days=7"]);
+    expect(["10", "11", "12", "13", "14"].map((day) => cellText(`2099-08-${day}`))).toEqual([
+      "Blueberry, Mon 10: no plan", "Blueberry, Tue 11: 80 L of 100 L reserved", "Blueberry, Today: 70 L left, 30 L of 100 L reserved", "Blueberry, Thu 13: closed, 10 L of 100 L reserved", "Blueberry, Fri 14: 0 L left, 30 L of 30 L reserved",
+    ]);
+    expect(cellText("2099-08-12", "red")).toBe("Lingonberry, Today: 55 L left, 5 L of 60 L reserved");
+    // A closed day has litres planned but none to sell.
+    expect(text(".ui-avail-week")).toContain("125 L left of 290 L");
+    expect(text(".ui-avail-total")).toBe("All berries0 L reserved80 L reserved125 L left0 L left0 L left0 L left0 L left");
+    expect(panel()).toContain("BlueberryWed 12 August");
+  });
+
+  it("opens the day and berry of the address, also of links made for the old views, and moves by week", async () => {
+    await open("view=MONTH&seasonId=h1&startDate=2099-08-20&productId=red");
+    expect(reads).toEqual(["?startDate=2099-08-17&days=7"]);
+    expect(panel()).toContain("LingonberryThu 20 August");
+    await press("Previous week");
+    expect(address()).toEqual({ productId: "red" });
+    expect(panel()).toContain("LingonberryWed 12 August");
+    await press("Next week");
+    expect(address()).toEqual({ productId: "red", startDate: "2099-08-17" });
+    await press("Today");
+    expect(address()).toEqual({ productId: "red" });
+    await open("startDate=2099-02-30");
+    expect(reads.at(-1)).toBe("?startDate=2099-08-10&days=7");
+  });
+
+  it("moves with the arrow keys, and stops at the edge of the week", async () => {
+    await open();
+    const key = async (name: string) => { await act(async () => document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key: name, bubbles: true, cancelable: true }))); await settle(); };
+    cell(TODAY).focus();
+    await key("ArrowDown");
+    expect(document.activeElement).toBe(cell(TODAY, "red"));
+    await key("ArrowDown");
+    await key("ArrowLeft");
+    await key("ArrowLeft");
+    await key("ArrowLeft");
+    expect(document.activeElement).toBe(cell("2099-08-10", "red"));
+    expect(address()).toEqual({ productId: "red", startDate: "2099-08-10" });
+    expect([...container.querySelectorAll("[data-cell][tabindex='0']")]).toEqual([cell("2099-08-10", "red")]);
+  });
+
+  it("offers to load again when it did not load", async () => {
+    vi.mocked(fetch).mockImplementationOnce(async () => refuse("INTERNAL_ERROR", "Failed", 500));
+    await open();
+    expect(text()).toContain("Availability did not load");
+    await press("Try again");
+    expect(cellText(TODAY)).toContain("70 L left");
+  });
+});
+
+describe("the capacity of one day", () => {
+  it("saves the litres with the version it showed, and then shows the new numbers", async () => {
+    await open();
+    expect(control("Save day")).toBeUndefined();
+    await press("10 litres more");
+    expect(panel()).toContain("Left to sell80 L");
+    await press("Save day");
+    expect(saves()).toEqual([{ path: "/blue-2099-08-12", body: { operation: "CAPACITY", expectedVersion: 4, capacityMl: 110_000 } }]);
+    expect(text()).toContain("Blueberry today is now 110 L");
+    expect(cellText(TODAY)).toBe("Blueberry, Today: 80 L left, 30 L of 110 L reserved");
+    expect(control("Save day")).toBeUndefined();
+  });
+
+  it("keeps the keyboard focus in the panel when its button goes, a question closes or the lowest amount is reached", async () => {
+    await open();
+    await type("Capacity", "35");
+    control("10 litres less")!.focus();
+    await press("10 litres less");
+    expect(document.activeElement).toBe(control("10 litres less"));
+    control("Save day")!.focus();
+    await press("Save day");
+    expect(document.activeElement).toBe(container.querySelector(".ui-avail-panel input"));
+    const box = control("Close this day to customers")!.querySelector("input")!;
+    box.focus();
+    await press("Close this day to customers");
+    await press("Close the day");
+    expect(document.activeElement).toBe(box);
+  });
+
+  it("never goes below the reserved litres", async () => {
+    await open();
+    await type("Capacity", "29,9");
+    await press("Save day");
+    expect(panel()).toContain("At least 30 L, because that is already reserved.");
+    await type("Capacity", "many");
+    expect(panel()).toContain("Write the litres, for example 120.");
+    expect(writes).toEqual([]);
+    await type("Capacity", "35");
+    await press("10 litres less");
+    expect(panel()).toContain("This is the lowest possible: 30 L are reserved.");
+    await press("Save day");
+    expect(saves()[0].body).toMatchObject({ capacityMl: 30_000 });
+  });
+
+  it("plans a day that has no litres yet, without the plan form (#932)", async () => {
+    await open("startDate=2099-08-15");
+    expect(cellText("2099-08-15")).toBe("Blueberry, Sat 15: no plan");
+    await type("Capacity", "50");
+    await press("Save day");
+    expect(writes.map(({ path }) => path)).toEqual(["/plan", "/plan/batch"]);
+    expect(writes[1].body.plans).toMatchObject([{ productId: "blue", dates: ["2099-08-15"], capacityMl: 50_000, expectedRows: [{ date: "2099-08-15", version: null }] }]);
+    expect(cellText("2099-08-15")).toBe("Blueberry, Sat 15: 50 L left, 0 L of 50 L reserved");
+  });
+
+  it.each([
+    ["outside the sale dates", "2099-09-02", false, [], "This day is outside the sale dates, 1 Aug – 31 Aug."],
+    ["without a harvest", "2099-09-02", true, [harvest], "No harvest covers this day."],
+    ["in two harvests", "2099-08-15", true, [harvest, { ...harvest, id: "h2" }], "More than one harvest covers this day. Correct the harvest dates first."],
+    ["that is over", "2099-08-11", false, [], "A past day cannot be changed."],
+  ])("says why a day %s takes no litres", async (_label, date, switchOn, covering, why) => {
+    enforced = switchOn;
+    harvests = covering;
+    await open(`startDate=${date}`);
+    expect(panel()).toContain(why);
+    expect(control("10 litres more")).toBeUndefined();
+    expect(control("Close this day to customers")).toBeUndefined();
+  });
+
+  it("asks before unsaved litres are lost", async () => {
+    await open();
+    await press("10 litres more");
+    await choose("2099-08-14");
+    expect(dialog()).toContain("Leave without saving?");
+    await press("Keep editing");
+    expect(panel()).toContain("Left to sell80 L");
+    await choose("2099-08-14");
+    await press("Discard the change");
+    expect(panel()).toContain("Fri 14 August");
+    await choose(TODAY);
+    expect(panel()).toContain("Left to sell70 L");
+    expect(writes).toEqual([]);
+  });
+
+  it("drops what was typed when somebody else changed the day, and shows the newest numbers (#806)", async () => {
+    await open();
+    await press("10 litres more");
+    find("blue", TODAY)!.capacityMl = 50_000;
+    refusals = [refuse("STALE_VERSION", "Availability changed")];
+    await press("Save day");
+    expect(panel()).toContain("This day changed meanwhile.");
+    expect(panel()).toContain("Left to sell20 L");
+    expect(control("Save day")).toBeUndefined();
+    expect(reads).toHaveLength(2);
+
+    // A second try goes to the version that was loaded, also for the cutoff.
+    find("blue", TODAY)!.version = 9;
+    refusals = [refuse("STALE_VERSION", "Availability changed")];
+    await press("Take orders after the daily cutoff");
+    expect(panel()).toContain("This day changed meanwhile.");
+    await press("Take orders after the daily cutoff");
+    await press("10 litres more");
+    await press("Save day");
+    expect(saves().slice(-2).map(({ body }) => body)).toEqual([{ operation: "CUTOFF", expectedVersion: 9, cutoffOverride: "OPEN" }, { operation: "CAPACITY", expectedVersion: 10, capacityMl: 60_000 }]);
+    expect(panel()).not.toContain("This day changed meanwhile.");
+  });
+
+  it("does not say that nothing was saved when no answer came, and keeps the litres when the server refuses", async () => {
+    await open();
+    await press("10 litres more");
+    refusals = [new TypeError("Failed to fetch")];
+    await press("Save day");
+    expect(panel()).toContain("It is not known if this was saved.");
+    await press("10 litres more");
+    refusals = [refuse("PLANNING_BLOCKED", "The harvest is completed")];
+    await press("Save day");
+    expect(panel()).toContain("The day was not changed. The harvest is completed.");
+    expect(control("Save day")).toBeDefined();
+  });
+});
+
+describe("closing and reopening a day", () => {
+  it("closes with a reason, and the message leads to reopening", async () => {
+    await open();
+    await press("Close this day to customers");
+    expect(dialog()).toContain("Close Wednesday 12 August?");
+    await press("Another reason");
+    await press("Close the day");
+    expect(dialog()).toContain("Write a short reason.");
+    await type("Your reason", " Tractor broke ");
+    await press("Close the day");
+    expect(saves()).toEqual([{ path: "/blue-2099-08-12", body: { operation: "SOLD_OUT", expectedVersion: 4, manualSoldOut: true, soldOutReason: "Tractor broke" } }]);
+    expect(dialog()).toBe("");
+    expect(cellText(TODAY)).toContain("closed");
+    expect(panel()).toContain("Closed: Tractor broke");
+    expect(text()).toContain("Today is closed for blueberry");
+    expect(control("Reopen")!.getAttribute("href")).toBe("/admin/availability?startDate=2099-08-12&productId=blue&reopen=1");
+
+    await open("startDate=2099-08-12&productId=blue&reopen=1");
+    expect(dialog()).toContain("Reopen Wednesday 12 August?Blueberry, closed: tractor broke");
+    expect(dialog()).toContain("70 L will be on sale.");
+    await press("Reopen the day");
+    expect(saves()[1].body).toEqual({ operation: "SOLD_OUT", expectedVersion: 5, manualSoldOut: false });
+    expect(cellText(TODAY)).toContain("70 L left");
+    expect(address()).not.toHaveProperty("reopen");
+  });
+
+  it("does not reopen a day without litres left", async () => {
+    Object.assign(find("blue", TODAY)!, closed, { capacityMl: 30_000 });
+    await open("reopen=1");
+    expect(dialog()).toContain("No litres are left to sell. All 30 L are reserved. Raise the capacity first.");
+    expect(control("Reopen the day")).toHaveProperty("disabled", true);
+  });
+
+  it("closes the question when the day changed meanwhile", async () => {
+    await open();
+    await press("Close this day to customers");
+    refusals = [refuse("STALE_VERSION", "Availability changed")];
+    await press("Close the day");
+    expect(dialog()).toBe("");
+    expect(panel()).toContain("This day changed meanwhile.");
+  });
+
+  it("lets one day take orders after the cutoff", async () => {
+    await open();
+    await press("Take orders after the daily cutoff");
+    await press("Take orders after the daily cutoff");
+    expect(saves().map(({ body }) => body)).toEqual([{ operation: "CUTOFF", expectedVersion: 4, cutoffOverride: "OPEN" }, { operation: "CUTOFF", expectedVersion: 5, cutoffOverride: null }]);
+  });
+});
+
+describe("days with rows customers cannot order from", () => {
+  const old = () => row(TODAY, { id: "old", reservedMl: 20_000, version: 9 }, "HARVEST_COVERS");
+
+  it.each([["first", 0], ["last", 1]])("changes the row customers order from when the old row comes %s (#722)", async (_label, position) => {
+    rows = [row(TODAY, { id: "harvest", seasonId: "h1", capacityMl: 70_000, reservedMl: 0 })];
+    rows.splice(position, 0, old());
+    await open();
+    // The old row adds only the litres that its orders hold (#755).
+    expect(cellText(TODAY)).toBe("Blueberry, Today: 70 L left, 20 L of 90 L reserved");
+    expect(panel()).toContain("Reserved0 L");
+    expect(panel()).toMatch(/On other rows.*leave litres for them\.20 L/);
+    await press("10 litres more");
+    await press("Save day");
+    await press("Close this day to customers");
+    await press("Close the day");
+    expect(saves().map(({ path }) => path)).toEqual(["/harvest", "/harvest"]);
+  });
+
+  it("does not offer an old row's litres once shared seasons decide, and says that a change does not affect sales (#854, #886)", async () => {
+    enforced = true;
+    rows = [row(TODAY)];
+    await open();
+    expect(cellText(TODAY)).toBe("Blueberry, Today: closed, 30 L of 30 L reserved");
+    expect(panel()).toContain("No harvest covers this day, so customers cannot order from it.");
+    expect(panel()).toContain("Left to sell0 L");
+    await press("Close this day to customers");
+    expect(dialog()).toContain("this does not change sales");
+    await press("Close the day");
+    expect(text()).toContain("Today is closed for blueberry. Sales did not change");
+  });
+});
+
+describe("what a person may do", () => {
+  const nothing = { canManage: false, canClose: false, canOverrideCutoff: false, canReadOrders: false };
+  it("lets staff close a day but not plan litres", async () => {
+    await open("plan=1", { ...nothing, canClose: true });
+    expect(dialog()).toBe("");
+    expect([control("Plan capacity"), control("10 litres more"), control("See the orders")]).toEqual([undefined, undefined, undefined]);
+    expect(panel()).toContain("Capacity100 L");
+    expect(control("Close this day to customers")).toBeDefined();
+  });
+  it("only shows the numbers to a person who may only read", async () => {
+    await open("startDate=2099-08-13&reopen=1", nothing);
+    expect(dialog()).toBe("");
+    expect(container.querySelectorAll(".ui-avail-panel :is(input, button, a)")).toHaveLength(0);
+    expect(panel()).toContain("Closed: Unsafe weather");
+  });
+});
+
+describe("planning many days", () => {
+  it("starts with the berry and the rest of the week, shows what changes, and saves what was checked", async () => {
+    await open();
+    await press("Plan capacity");
+    expect(address()).toEqual({ plan: "1" });
+    await type("Litres a day", "60");
+    await press("See what changes");
+    expect(dialog()).toContain("Check the plan5 days for 1 berry, 60 L a day");
+    expect(dialog()).toContain("3 days already have a plan.");
+    expect(dialog()).toContain("2 other daysNew, 60 L");
+    expect(saves()).toEqual([]);
+    await press("Apply plan");
+    expect(saves()[0].body.plans).toMatchObject([{ productId: "blue", dates: ["12", "13", "14", "15", "16"].map((day) => `2099-08-${day}`), capacityMl: 60_000, expectedRows: [{ version: 4 }, { version: 4 }, { version: 4 }, { version: null }, { version: null }] }]);
+    expect(address()).toEqual({});
+    expect(text()).toContain("Plan applied to 5 days");
+    expect(cellText("2099-08-16")).toContain("60 L left");
+  });
+
+  it("keeps the reserved litres on a day that has more than the plan", async () => {
+    await open("plan=1");
+    await type("Litres a day", "25");
+    Object.assign(find("blue", "2099-08-14")!, { reservedMl: 20_000 });
+    await press("See what changes");
+    expect(dialog()).toContain("1 day cannot be saved. Blueberry on Wed 12 already has 30 L reserved, so 25 L is too low.");
+    expect(control("Apply plan")).toHaveProperty("disabled", true);
+    await press("Use 30 L on Wed 12");
+    await press("Apply plan");
+    expect(saves()[0].body.plans).toMatchObject([{ capacityMl: 25_000, capacityOverrides: [{ date: TODAY, capacityMl: 30_000 }] }]);
+  });
+
+  it("names the days without a harvest as a range, and can leave them out", async () => {
+    planEntry = (date) => date > "2099-08-14" ? { block: "OUTSIDE_WINDOW", canApply: false } : {};
+    await open("plan=1");
+    await type("Litres a day", "60");
+    await press("See what changes");
+    expect(dialog()).toContain("2 days cannot be planned. Blueberry 15 Aug – 16 Aug: outside the harvest.");
+    expect(dialog()).toContain("Blueberry2 daysoutside the harvestBlueberry2 other days100 L to 60 L");
+    await press("Leave out these 2 days");
+    await press("Apply plan");
+    expect(saves()[0].body.plans![0].dates).toEqual(["2099-08-12", "2099-08-13", "2099-08-14"]);
+  });
+
+  it.each([[48_000, true], [60_000, false]])("warns only when orders outside the harvest leave less than the plan offers (#703): %i", async (remainingMl, warns) => {
+    planEntry = (date) => ({ legacyReservation: date === "2099-08-15" ? { capacityMl: 72_000, reservedMl: 12_000, remainingMl } : null });
+    await open("plan=1");
+    await type("Litres a day", "60");
+    await press("See what changes");
+    expect(dialog().includes("may sell the same berries twice")).toBe(warns);
+    expect(dialog()).toContain("12 L reserved outside the harvest");
+    expect(control("Apply plan")).toHaveProperty("disabled", false);
+  });
+
+  it("saves nothing over a newer change, and checks again", async () => {
+    await open("plan=1");
+    await type("Litres a day", "60");
+    await press("See what changes");
+    refusals = [refuse("STALE_VERSION", "Availability changed"), new TypeError("Failed to fetch")];
+    await press("Apply plan");
+    expect(dialog()).toContain("The plan was not applied");
+    find("blue", TODAY)!.version = 8;
+    await press("Check again");
+    await press("Apply plan");
+    expect(saves()[1].body.plans![0].expectedRows![0].version).toBe(8);
+    expect(dialog()).toContain("The plan may have been applied");
+  });
+
+  it("offers the rest of the harvest, and refuses days outside the sale dates before asking the server", async () => {
+    harvests = [harvest];
+    await open("plan=1");
+    await type("Litres a day", "60");
+    await press("Whole harvest, 12 Aug – 31 Aug");
+    await type("To", "2099-09-01");
+    await press("See what changes");
+    expect(dialog()).toContain("Blueberry is sold 1 Aug – 31 Aug. Choose days inside these dates.");
+    expect(writes).toEqual([]);
+  });
+});
+
+describe("on a phone", () => {
+  beforeEach(() => { phone = true; });
+
+  it("opens a berry's day from the bottom, and saves or closes it there", async () => {
+    await open();
+    expect(text(".ui-avail-berries")).toContain("Blueberry70 L left30 L reserved of 100 L");
+    await act(async () => container.querySelector<HTMLButtonElement>(".ui-avail-berries button")!.click());
+    expect(dialog()).toContain("Blueberry, today30 L already reserved");
+    await press("10 litres more");
+    await press("Save");
+    expect(saves()[0].body).toMatchObject({ capacityMl: 110_000 });
+    expect(dialog()).toBe("");
+    await act(async () => container.querySelector<HTMLButtonElement>(".ui-avail-berries button")!.click());
+    await press("Close the day");
+    expect(dialog()).toContain("Close blueberry today?");
+    await press("Close the day");
+    expect(saves()[1].body).toMatchObject({ manualSoldOut: true, soldOutReason: "Unsafe weather" });
+    expect(text(".ui-avail-berries")).toContain("BlueberryClosed");
+  });
+
+  it("checks a plan while it is written, and gives the way out in the note", async () => {
+    await open("plan=1");
+    await type("Litres a day", "25");
+    await settle(400);
+    find("blue", "2099-08-14")!.reservedMl = 0;
+    await type("Litres a day", "29");
+    await settle(400);
+    expect(text()).toContain("Today already has 30 L reserved. Choose 30 L or more, or start from tomorrow.");
+    await press("Use 30 L today");
+    await settle(400);
+    await press("Apply to 5 days");
+    expect(saves()[0].body.plans).toMatchObject([{ capacityMl: 29_000, capacityOverrides: [{ date: TODAY, capacityMl: 30_000 }] }]);
+  });
+});
+
+describe("the days of a plan", () => {
+  it("stops at one day more than a plan can have, and at the last supported date", () => {
+    expect(planDays("2099-01-01", "2100-01-01", WEEKDAYS)).toHaveLength(366);
+    expect(planLimitError(1, 366)).toBeNull();
+    expect(planLimitError(1, planDays("2000-01-01", "9999-12-31", WEEKDAYS).length)).toContain("at most 366 days");
+    expect(planDays("9999-12-30", "9999-12-31", WEEKDAYS)).toEqual(["9999-12-30", "9999-12-31"]);
+    expect(planDays("2099-08-10", "2099-08-23", [6, 0])).toEqual(["2099-08-15", "2099-08-16", "2099-08-22", "2099-08-23"]);
+  });
+  it.each([["2099-02-30", "2099-03-01"], ["", "2099-03-01"], ["2099-03-02", "2099-03-01"], ["10000-01-01", "10000-01-02"]])("has none from '%s' to '%s'", (from, to) => {
+    expect(planDays(from, to, WEEKDAYS)).toEqual([]);
+  });
+  it("counts today and the last day as part of the harvest", () => {
+    expect(remainingHarvest(harvest, "2099-08-31")).toEqual({ startDate: "2099-08-31", endDate: "2099-08-31" });
+    expect(remainingHarvest(harvest, "2099-09-01")).toBeNull();
+  });
+  it("starts a new range at another reason or a free day, not at a day the plan skips", () => {
+    expect(groupBlockedDates([{ date: "2027-01-01", block: "A" }, { date: "2027-01-04", block: "A" }, { date: "2027-01-05", block: "B" }, { date: "2027-01-06" }, { date: "2027-01-07", block: "B" }])).toEqual([
+      { startDate: "2027-01-01", endDate: "2027-01-04", block: "A" }, { startDate: "2027-01-05", endDate: "2027-01-05", block: "B" }, { startDate: "2027-01-07", endDate: "2027-01-07", block: "B" },
+    ]);
+  });
+  it("reads litres as staff write them, exactly", () => {
+    expect(["120", "2,5", "0.125", "1 200 L", "", "-5", "1,2345", "abc"].map(parseLitres)).toEqual([120_000, 2_500, 125, 1_200_000, null, null, null, null]);
+  });
+});

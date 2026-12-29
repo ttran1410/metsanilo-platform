@@ -3,11 +3,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { migrate } from "drizzle-orm/libsql/migrator";
-import { filterInspectorOrdersForProduct } from "@/app/admin/availability/inspector-selection";
-import type { DateOrdersEntry } from "@/app/admin/availability/dialogs/date-inspector-drawer";
 import { createDatabaseConnection, type Database } from "@/db/client";
 import { customers, harvestSeasons, orderPayments, orders, packages, products, seasons, shops } from "@/db/schema";
-import { getAvailabilityWorkspace } from "@/domain/availability";
 import { getCustomerProfile, listCustomers } from "@/domain/customers";
 import { getDashboard } from "@/domain/dashboard";
 import { recordRefund } from "@/domain/orders";
@@ -87,17 +84,6 @@ describe("refunded orders keep their litres and lose their money", () => {
     // Staff without payment access may read a profile, so it never says what one order was refunded.
     expect(profile.orders[0]).not.toHaveProperty("revenueCents");
     expect(profile.timelineBySeason).toMatchObject([{ sharedSeasonId: "season", fulfilledMl: LITRES }]);
-  });
-
-  it("in Availability, for all products and one, with the order's own price unchanged", async () => {
-    const day = async (options = {}) => ((await getAvailabilityWorkspace(database, { startDate: today, days: 1, ...options })).ordersByDate as Record<string, DateOrdersEntry>)[today];
-    const expected = { pickupVolumeMl: 27000, deliveryVolumeMl: 4000, totalRevenueCents: KEPT };
-    const all = await day();
-    expect(all).toMatchObject(expected);
-    expect(await day({ productId: "berry" })).toMatchObject(expected);
-    expect(filterInspectorOrdersForProduct(all, "berry")).toMatchObject(expected);
-    expect(all.orders.find((item) => item.id === "full")!.priceCents).toBe(4500);
-    expect(await day({ canReadOrders: false })).toMatchObject({ totalRevenueCents: null, productRevenueCents: {} });
   });
 
   it("in the season's progress and on the dashboard", async () => {
