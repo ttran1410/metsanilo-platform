@@ -2263,6 +2263,33 @@ describe("payment visibility in order views (#455)", () => {
     expect(await status(list, "/api/admin/orders?page=1&pageSize=20&sort=stages", adminRequest.headers.get("cookie")!)).toBe(422);
   });
 
+  it("names who did what, keeps litres and labels of an edit, and marks an unpaid handover only with payment access (#946)", async () => {
+    const cookies = await signInViewers();
+    await database.update(availability).set({ capacityMl: 1_000_000 });
+    const receipt = await submitOrder(database, pickupInput("activity-946", "2099-08-13"));
+    let order = (await database.query.orders.findFirst({ where: eq(orders.publicReference, receipt.publicReference) }))!;
+    const by = "pay-read@example.com";
+    order = await updateManagerOrder(database, { actor: by, orderId: order.id, expectedVersion: order.version, packageId: "package-10l", quantity: 2 });
+    await recordPayment(database, { idempotencyKey: crypto.randomUUID(), actor: "pay-read", orderId: order.id, amountCents: 100, method: "CASH" });
+    await addOrderNote(database, { actor: "system", orderId: order.id, body: "From automation" });
+    for (const status of ["CONFIRMED", "PICKING", "READY", "PICKED_UP"] as const) order = await transitionOrder(database, { actor: by, orderId: order.id, status, expectedVersion: order.version });
+
+    const name = (await database.query.users.findFirst({ where: (table, { eq: is }) => is(table.id, "pay-read") }))!.displayName;
+    type Entry = { action: string; actorName: string | null; detailsJson: string };
+    const shown = await getJson(`/api/admin/orders/${order.id}`, cookies.read, order.id);
+    const details = (audit: Entry[], action: string, to?: string) => audit.filter((entry) => entry.action === action).map((entry) => JSON.parse(entry.detailsJson)).find((entry) => !to || entry.to === to);
+    expect(shown.payments[0].actorName).toBe(name);
+    expect(shown.notes[0]).toMatchObject({ actor: "system", actorName: null });
+    expect(shown.audit.find((entry: Entry) => entry.action === "order.updated").actorName).toBe(name);
+    expect(details(shown.audit, "order.updated")).toMatchObject({ before: { volumeMl: 5000, quantity: 1, packageLabelEn: expect.any(String) }, after: { volumeMl: 20000, quantity: 2, productNameEn: order.productNameEn, packageLabelEn: order.packageLabelEn } });
+    expect(details(shown.audit, "order.status_changed", "PICKED_UP").handedOverUnpaid).toBe(true);
+    expect(details(shown.audit, "order.status_changed", "READY")).not.toHaveProperty("handedOverUnpaid");
+
+    const hidden = await getJson(`/api/admin/orders/${order.id}`, cookies.none, order.id);
+    expect(details(hidden.audit, "order.updated").after).toMatchObject({ volumeMl: 20000 });
+    expect(JSON.stringify(hidden.audit)).not.toMatch(/handedOverUnpaid|Cents/);
+  });
+
   it("filters list payment fields, the unpaid view, payment triage and counts by payment access", async () => {
     const cookies = await signInViewers();
     const { due, paid } = await seedOrders();

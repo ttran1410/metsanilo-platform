@@ -37,17 +37,17 @@ export async function canReadOrderPayments(database: Database, context: AdminAct
 /** Order events whose details are payment or refund amounts; without payment access they show only event, actor and time. */
 const PAYMENT_AUDIT_ACTIONS = new Set(["order.payment_recorded", "order.refund_recorded", "order.refund", "order.delivery_fee_set", "order.pricing_updated", "order.price_adjusted", "order.price_override"]);
 
-const withoutCentFields = (value: unknown): unknown => Array.isArray(value)
-  ? value.map(withoutCentFields)
+const withoutPaymentFields = (value: unknown): unknown => Array.isArray(value)
+  ? value.map(withoutPaymentFields)
   : value !== null && typeof value === "object"
-    ? Object.fromEntries(Object.entries(value).filter(([key]) => !key.endsWith("Cents")).map(([key, item]) => [key, withoutCentFields(item)]))
+    ? Object.fromEntries(Object.entries(value).filter(([key]) => !key.endsWith("Cents") && key !== "handedOverUnpaid").map(([key, item]) => [key, withoutPaymentFields(item)]))
     : value;
 
 function withoutPaymentAmounts<T extends { action: string; detailsJson: string }>(entry: T): T {
   if (PAYMENT_AUDIT_ACTIONS.has(entry.action)) return { ...entry, detailsJson: "{}" };
-  if (entry.action !== "order.updated") return entry;
+  if (entry.action !== "order.updated" && entry.action !== "order.status_changed") return entry;
   try {
-    return { ...entry, detailsJson: JSON.stringify(withoutCentFields(JSON.parse(entry.detailsJson))) };
+    return { ...entry, detailsJson: JSON.stringify(withoutPaymentFields(JSON.parse(entry.detailsJson))) };
   } catch {
     return { ...entry, detailsJson: "{}" };
   }
