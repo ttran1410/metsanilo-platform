@@ -5,9 +5,13 @@ import { auditEntries, shops } from "@/db/schema";
 import { DomainError } from "./errors";
 import { assertAdminActionContext, type AdminActionContext } from "./admin-action-context";
 import { isRefundWindowDays } from "./refund-window";
+import { settingsConflict } from "./settings-conflict";
 
 type AdminSettingsField = "contactPhone" | "contactEmail" | "contactHours" | "nameFi" | "nameEn" | "businessName" | "businessId" | "howItWorksVisible" | "aboutUsVisible" | "reviewsVisible" | "active" | "sameDayCutoffEnabled" | "sameDayCutoffTime" | "refundWindowDays";
 export type AdminSettingsUpdate = Partial<Pick<typeof shops.$inferInsert, AdminSettingsField>>;
+
+/** The names the settings API uses where they differ from the columns. */
+const API_NAMES: Record<string, string> = { contactPhone: "phone", contactEmail: "email", contactHours: "hours" };
 
 function definedFields(values: AdminSettingsUpdate) {
   return Object.entries(values).filter(([, value]) => value !== undefined) as [AdminSettingsField, string | boolean | number | null][];
@@ -18,7 +22,7 @@ export async function getAdminSettings(database: Database, context: AdminActionC
 /**
  * Updates only the given fields and audits the fields that changed in the same transaction.
  * Each `expected` field must still hold that value (missing text counts as ""), otherwise
- * another session changed it and the update is refused.
+ * another session changed it and the update is refused, naming the fields, the person and the time.
  */
 export async function updateAdminSettings(database: Database, context: AdminActionContext, input: AdminSettingsUpdate, options: { expected?: AdminSettingsUpdate; correlationId?: string } = {}) {
   assertAdminActionContext(context);
@@ -31,7 +35,10 @@ export async function updateAdminSettings(database: Database, context: AdminActi
     const before = await tx.query.shops.findFirst({ where: eq(shops.id, context.shop.id) });
     if (!before) throw new DomainError("NOT_FOUND", "Shop not found", 404);
     const [shop] = await tx.update(shops).set(changes).where(and(eq(shops.id, context.shop.id), ...preconditions)).returning();
-    if (!shop) throw new DomainError("STALE_VERSION", "Shop settings changed elsewhere. Reload and try again.", 409);
+    if (!shop) {
+      const changedFields = definedFields(options.expected ?? {}).filter(([field, value]) => (typeof value === "string" ? before[field] ?? "" : before[field]) !== value).map(([field]) => field);
+      throw await settingsConflict(tx, { shopId: context.shop.id, entityType: "shop", entityId: context.shop.id, message: "Shop settings changed elsewhere. Reload and try again.", changedFields, apiNames: API_NAMES });
+    }
     const changed = (Object.keys(changes) as AdminSettingsField[]).filter((field) => before[field] !== shop[field]);
     if (changed.length > 0) {
       await tx.insert(auditEntries).values({

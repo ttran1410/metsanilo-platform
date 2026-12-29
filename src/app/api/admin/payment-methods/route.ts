@@ -1,5 +1,5 @@
-import { deleteAdminPaymentMethod, listAdminPaymentMethods, setAdminPaymentMethod } from "@/domain/admin-payment-method-actions";
-import { DomainError } from "@/domain/errors";
+import { listAdminPaymentMethods, setAdminPaymentMethod } from "@/domain/admin-payment-method-actions";
+import { fromZodError } from "@/domain/errors";
 import { executeAdminRoute, parseJson } from "@/app/api/admin/module";
 import { paymentMethodCommand } from "./schema";
 
@@ -18,25 +18,12 @@ export async function PUT(request: Request) {
     permission: "settings.operational",
     parse: async (input) => {
       const parsed = paymentMethodCommand.safeParse(await parseJson(input));
-      if (!parsed.success) throw new DomainError("VALIDATION_ERROR", "Invalid payment method", 422);
+      if (!parsed.success) throw fromZodError(parsed.error, "Invalid payment method");
       return parsed.data;
     },
     run: (input, { database, context }) => {
-      const { method, enabled, ...extra } = input;
-      return setAdminPaymentMethod(database, { actor: context.actor, shop: { id: context.shop.shopId } }, method, enabled, extra);
+      const { method, enabled, expectedUpdatedAt, ...details } = input;
+      return setAdminPaymentMethod(database, { actor: context.actor, shop: { id: context.shop.shopId } }, method, enabled, details, expectedUpdatedAt);
     },
   });
 }
-
-export async function DELETE(request: Request) {
-  return executeAdminRoute(request, {
-    permission: "settings.operational",
-    parse: async (input) => {
-      const method = new URL(input.url).searchParams.get("method");
-      if (!method) throw new DomainError("VALIDATION_ERROR", "Payment method parameter is required", 422);
-      return method;
-    },
-    run: (method, { database, context }) => deleteAdminPaymentMethod(database, { actor: context.actor, shop: { id: context.shop.shopId } }, method),
-  });
-}
-

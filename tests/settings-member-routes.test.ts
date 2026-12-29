@@ -8,7 +8,6 @@ const {
   deleteAdminFulfillmentLocation,
   listAdminFulfillmentLocations,
   updateAdminFulfillmentLocation,
-  deleteAdminPaymentMethod,
   listAdminPaymentMethods,
   setAdminPaymentMethod,
   createAdminOrderSource,
@@ -26,7 +25,6 @@ const {
   deleteAdminFulfillmentLocation: vi.fn(),
   listAdminFulfillmentLocations: vi.fn(),
   updateAdminFulfillmentLocation: vi.fn(),
-  deleteAdminPaymentMethod: vi.fn(),
   listAdminPaymentMethods: vi.fn(),
   setAdminPaymentMethod: vi.fn(),
   createAdminOrderSource: vi.fn(),
@@ -51,7 +49,6 @@ vi.mock("@/domain/admin-fulfillment-actions", () => ({
   updateAdminFulfillmentLocation,
 }));
 vi.mock("@/domain/admin-payment-method-actions", () => ({
-  deleteAdminPaymentMethod,
   listAdminPaymentMethods,
   setAdminPaymentMethod,
 }));
@@ -68,7 +65,7 @@ vi.mock("@/domain/admin-media-actions", () => ({
 }));
 
 import { DELETE as deleteFulfillmentLocation, PATCH as updateFulfillmentLocation } from "@/app/api/admin/fulfillment-locations/[id]/route";
-import { DELETE as deletePaymentMethod, PUT as updatePaymentMethod } from "@/app/api/admin/payment-methods/[method]/route";
+import { PUT as updatePaymentMethod } from "@/app/api/admin/payment-methods/[method]/route";
 import { DELETE as deleteOrderSource, PATCH as updateOrderSource } from "@/app/api/admin/order-sources/[id]/route";
 import { GET as listOrderSources, POST as createOrderSource } from "@/app/api/admin/order-sources/route";
 import { GET as getAdminMedia } from "@/app/api/admin/media/route";
@@ -127,13 +124,14 @@ describe("Settings member route contracts", () => {
     expect(updateAdminFulfillmentLocation).toHaveBeenCalledWith(
       database,
       { actor: expect.objectContaining({ id: "actor-1" }), shop: { id: "shop-test" } },
-      expect.objectContaining({ id: "location-1", values: expect.objectContaining({ nameFi: "Pori" }) }),
+      { id: "location-1", values: { nameFi: "Pori" }, expectedUpdatedAt: undefined },
     );
     expect(updateAdminOrderSource).toHaveBeenCalledWith(
       database,
       { actor: expect.objectContaining({ id: "actor-1" }), shop: { id: "shop-test" } },
       "source-1",
-      expect.objectContaining({ labelEn: "Website" }),
+      { labelEn: "Website" },
+      undefined,
     );
   });
 
@@ -157,6 +155,7 @@ describe("Settings member route contracts", () => {
       "BANK_TRANSFER",
       true,
       { instructionsFi: "Maksa viitteellä 123", instructionsEn: "Pay using reference 123" },
+      undefined,
     );
   });
 
@@ -242,15 +241,6 @@ describe("Settings member route contracts", () => {
         { params: Promise.resolve({ method: "BANK_TRANSFER" }) },
       ),
       actions: [setAdminPaymentMethod],
-    },
-    {
-      name: "payment-method DELETE",
-      permission: "settings.operational",
-      run: () => deletePaymentMethod(
-        authenticatedRequest("http://localhost/api/admin/payment-methods/CARD", "DELETE"),
-        { params: Promise.resolve({ method: "CARD" }) },
-      ),
-      actions: [deleteAdminPaymentMethod],
     },
     {
       name: "media GET",

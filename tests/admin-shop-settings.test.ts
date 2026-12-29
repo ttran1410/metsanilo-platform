@@ -6,7 +6,7 @@ import { migrate } from "drizzle-orm/libsql/migrator";
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 import { GET as getShopSettings, PUT as putShopSettings } from "@/app/api/admin/shop-settings/route";
 import { createDatabaseConnection, resetDatabaseForTests, type Database } from "@/db/client";
-import { auditEntries, shops } from "@/db/schema";
+import { auditEntries, shops, users } from "@/db/schema";
 import { resetEnvForTests } from "@/lib/env";
 import { provisionAuthenticatedTestUser } from "./auth-fixture";
 
@@ -70,6 +70,37 @@ describe("shop settings saves", () => {
     expect(response.status).toBe(409);
     expect(await response.json()).toMatchObject({ code: "STALE_VERSION" });
     expect(await stored()).toMatchObject({ sameDayCutoffEnabled: true, sameDayCutoffTime: "12:00" });
+  });
+
+  it("names the changed fields, the person and the time in a conflict", async () => {
+    const colleague = await provisionAuthenticatedTestUser(database, { id: "colleague", shopId: "shop-main", role: "MANAGER", email: "colleague@example.test", password: "Disposable-test-password-437!" });
+    await database.update(users).set({ displayName: "Maija" }).where(eq(users.id, "colleague"));
+    expect((await save({ phone: "040 111 1111", hours: "9–18", expected: { phone: "", hours: "" } }, { cookie: colleague.headers.get("cookie")! })).status).toBe(200);
+    // A later save of another field must not be named as the one in the way.
+    expect((await save({ nameEn: "Metsanilo Berries", expected: { nameEn: "Metsanilo" } })).status).toBe(200);
+    const [phoneChange] = (await audits()).filter((entry) => entry.actor === "colleague@example.test");
+
+    const response = await save({ phone: "040 222 2222", email: "shop@example.test", expected: { phone: "", email: "" } });
+
+    expect(response.status).toBe(409);
+    expect(await response.json()).toMatchObject({ code: "STALE_VERSION", detail: { changedFields: ["phone"], updatedBy: "Maija", updatedAt: phoneChange.createdAt } });
+    expect(await stored()).toMatchObject({ contactPhone: "040 111 1111", contactEmail: "" });
+  });
+
+  it("names the wrong field and says how to write it", async () => {
+    const wrong = async (body: unknown) => {
+      const response = await save(body);
+      expect(response.status).toBe(422);
+      return (await response.json()).fieldErrors;
+    };
+    expect(await wrong({ businessId: "12345-6" })).toEqual({ businessId: "Use seven digits, a dash and one digit: 1234567-8." });
+    expect(await wrong({ businessId: "0112038-8" })).toEqual({ businessId: "The last digit does not match the others. Check the number." });
+    expect(Object.keys(await wrong({ email: "shop", nameFi: " ", sameDayCutoffTime: "25:00" }))).toEqual(["email", "nameFi", "sameDayCutoffTime"]);
+    expect((await stored()).businessId).toBeNull();
+
+    // 0112038-9 is Nokia's public business ID.
+    expect((await save({ businessId: "0112038-9" })).status).toBe(200);
+    expect((await save({ businessId: "" })).status).toBe(200);
   });
 
   it("treats a missing business name as the empty value the client loaded", async () => {
