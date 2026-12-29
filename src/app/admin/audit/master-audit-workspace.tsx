@@ -18,6 +18,7 @@ import {
   ReceiptText,
   RefreshCw,
   Search,
+  Settings,
   Shield,
   ShieldAlert,
   ShieldCheck,
@@ -58,6 +59,8 @@ function ActionTypeIcon({ name }: { name: string }) {
       return <UserCheck {...props} />;
     case "Calendar":
       return <Calendar {...props} />;
+    case "Settings":
+      return <Settings {...props} />;
     case "Trash2":
       return <Trash2 {...props} />;
     default:
