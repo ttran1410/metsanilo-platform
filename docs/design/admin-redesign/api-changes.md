@@ -118,6 +118,7 @@ The pictures show the idea; these rules win. Fix the picture's behaviour when yo
 | Refund | Shown to everybody | Only with `orders.refund`; Staff do not have it (Q4) |
 | Confirm with one click | Nothing about contact | Do not record a phone call nobody made (#925) |
 | Delivery "by 20.00" | A delivery time | Drop it; only pickup has a time |
+| Phone menu | An arrow to the right on every module; no way to Change password or View storefront | Modules with sub-items keep the arrow down that opens them; three dots beside Sign out open the rest of the account menu (#989) |
 | Money today | Reads as money taken today | Label it "Orders for today" until #929 and Q1 are settled |
 | Join two profiles | No conflict in address or consent | Add the step for `CUSTOMER_MERGE_REVIEW_REQUIRED` |
 | Shown as "Aino L." | A shortened name | The shop shows the full name today; shortening is decision 1 |

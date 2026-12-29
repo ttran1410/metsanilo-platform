@@ -4,7 +4,7 @@ import { useEffect, useId, useRef, useState, useSyncExternalStore, type MouseEve
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import {
-  BarChart3, CalendarDays, CalendarRange, ChevronDown, ChevronUp, Circle, Ellipsis, Keyboard, KeyRound, LayoutDashboard, LifeBuoy, Menu, MessageSquareQuote,
+  BarChart3, CalendarDays, CalendarRange, ChevronDown, ChevronRight, ChevronUp, Circle, Ellipsis, Keyboard, KeyRound, LayoutDashboard, LifeBuoy, Menu, MessageSquareQuote,
   Package, PackageOpen, PanelLeftClose, PanelLeftOpen, ScrollText, Settings, ShoppingBag, Store, User, UserCog, Users, type LucideIcon,
 } from "lucide-react";
 import type { Role } from "@/domain/access";
@@ -179,6 +179,7 @@ function MenuModule({ item, layout, keptOpen, counts }: { item: AdminNavigationI
       <div ref={rowRef} className="ui-menu-row" data-inside={inside || undefined} data-current={current && true} {...(collapsed && hover)}>
         <Link ref={linkRef} href={href} aria-current={current} onClick={onVisit(href)} onFocus={(event) => { if (collapsed && event.target.matches(":focus-visible")) setPeeking(true); }}>
           <Icon aria-hidden="true" /><span className="ui-menu-label">{item.label}</span><Count waiting={waiting} />
+          {layout === "phone" && shortcuts.length === 0 && <ChevronRight className="ui-menu-go" aria-hidden="true" />}
         </Link>
         {!collapsed && shortcuts.length > 0 && <button type="button" className="ui-menu-arrow" aria-label={`Shortcuts in ${item.label}`} aria-expanded={expanded} aria-controls={expanded ? shortcutsId : undefined} onClick={toggle} {...hover}>
           {expanded ? <ChevronUp aria-hidden="true" /> : <ChevronDown aria-hidden="true" />}
@@ -253,31 +254,38 @@ export function AdminMenu({ items, counts, role, displayName, onOpenShortcutHelp
           </section>
         ))}
       </nav>
-      <AccountMenu displayName={displayName} role={role} onOpenShortcutHelp={onOpenShortcutHelp} />
+      <AccountMenu displayName={displayName} role={role} phone={layout === "phone"} onOpenShortcutHelp={onOpenShortcutHelp} />
     </aside>
   </>;
 }
 
-/** The browser opens it, closes it with Escape or a click beside it, and gives the focus back. */
-function AccountMenu({ displayName, role, onOpenShortcutHelp }: { displayName: string; role: Role; onOpenShortcutHelp: () => void }) {
+/**
+ * The browser opens it, closes it with Escape or a click beside it, and gives the focus back.
+ * On a phone the profile and signing out are one tap away, and the menu holds the rest.
+ */
+function AccountMenu({ displayName, role, phone, onOpenShortcutHelp }: { displayName: string; role: Role; phone: boolean; onOpenShortcutHelp: () => void }) {
+  const pathname = usePathname();
   const id = useId();
   const panelRef = useRef<HTMLDivElement>(null);
   const closePanel = () => panelRef.current?.hidePopover();
+  const person = <>
+    <span className="ui-account-initials" aria-hidden="true">{initials(displayName)}</span>
+    <span className="ui-account-name"><strong>{displayName}</strong><small>{phone ? "My profile" : ROLE_NAMES[role]}</small></span>
+  </>;
   return <div className="ui-account">
-    <button type="button" className="ui-account-button" popoverTarget={id} aria-label={`Account of ${displayName}`}>
-      <span className="ui-account-initials" aria-hidden="true">{initials(displayName)}</span>
-      <span className="ui-account-name"><strong>{displayName}</strong><small>{ROLE_NAMES[role]}</small></span>
-      <Ellipsis aria-hidden="true" />
-    </button>
+    {phone ? <>
+      <Link href="/admin/profile" className="ui-account-button" aria-current={pathname === "/admin/profile" ? "page" : undefined} onClick={onVisit("/admin/profile")}>{person}</Link>
+      <AdminIconButton label="More about your account" kind="quiet" icon={<Ellipsis aria-hidden="true" />} popoverTarget={id} />
+      <SignOutButton standalone />
+    </> : <button type="button" className="ui-account-button" popoverTarget={id} aria-label={`Account of ${displayName}`}>{person}<Ellipsis aria-hidden="true" /></button>}
     <div ref={panelRef} id={id} popover="auto" className="ui-menu-panel ui-account-panel">
-      <Link href="/admin/profile" onClick={(event) => onVisit("/admin/profile", closePanel)(event)}><User aria-hidden="true" />My profile</Link>
+      {!phone && <Link href="/admin/profile" onClick={(event) => onVisit("/admin/profile", closePanel)(event)}><User aria-hidden="true" />My profile</Link>}
       <Link href="/admin/change-password" onClick={(event) => onVisit("/admin/change-password", closePanel)(event)}><KeyRound aria-hidden="true" />Change password</Link>
       <hr />
       <Link href="/fi"><Store aria-hidden="true" />View storefront</Link>
       <button type="button" onClick={() => { closePanel(); onOpenShortcutHelp(); }}><Keyboard aria-hidden="true" />Keyboard shortcuts</button>
       <a href="mailto:tranthanhtuan1410@gmail.com"><LifeBuoy aria-hidden="true" />Contact support</a>
-      <hr />
-      <SignOutButton />
+      {!phone && <><hr /><SignOutButton /></>}
     </div>
   </div>;
 }
