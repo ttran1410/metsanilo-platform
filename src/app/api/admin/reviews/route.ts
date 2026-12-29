@@ -16,7 +16,6 @@ const commandSchema = z.object({
   reason: z.string().max(500).optional(),
   rejectionReason: z.enum(["SPAM", "PROFANITY", "UNRELATED", "COMPETITOR", "OTHER"]).optional(),
   featured: z.boolean().optional(),
-  featuredUntil: z.string().optional(),
   verifiedBuyer: z.boolean().optional(),
   confirmSource: z.string().max(80).optional(),
   confirmNote: z.string().max(500).optional(),
@@ -64,12 +63,15 @@ export async function GET(request: Request) {
     run: async (_input, { database, context }) => {
       if (hasListQuery(request)) {
         const rating = adminQueryParam(request, "rating");
+        const verified = z.enum(["true", "false"]).optional().safeParse(adminQueryParam(request, "verified"));
+        if (!verified.success) throw new DomainError("VALIDATION_ERROR", "Invalid review filter", 422, { verified: "INVALID" });
         return getAdminReviews(database, { actor: context.actor, shop: { id: context.shop.shopId } }, {
           list: parseAdminListQuery(request),
           filters: {
             status: adminQueryParam(request, "status"),
             rating: rating ? Number(rating) : undefined,
             verification: adminQueryParam(request, "verification"),
+            verified: verified.data === undefined ? undefined : verified.data === "true",
             productId: adminQueryParam(request, "productId"),
             source: adminQueryParam(request, "source"),
             featured: adminQueryParam(request, "featured") === undefined ? undefined : adminQueryParam(request, "featured") === "true",
@@ -160,8 +162,8 @@ export async function PATCH(request: Request) {
       // Authorize every operation in the command before any branch mutates: featuring needs
       // reviews.feature, and everything else (identity, linking, replies, confirmation, status,
       // display text, verification) needs reviews.moderate. A pure feature toggle needs only reviews.feature.
-      const featureFields = new Set(["id", "featured", "featuredUntil"]);
-      const changesFeature = parsed.data.featured !== undefined || parsed.data.featuredUntil !== undefined;
+      const featureFields = new Set(["id", "featured"]);
+      const changesFeature = parsed.data.featured !== undefined;
       if (changesFeature) await authenticateAdmin(request, "reviews.feature");
       if (!changesFeature || Object.entries(parsed.data).some(([field, value]) => value !== undefined && !featureFields.has(field))) {
         await authenticateAdmin(request, "reviews.moderate");
@@ -208,7 +210,6 @@ export async function PATCH(request: Request) {
         reason: parsed.data.reason,
         rejectionReason: parsed.data.rejectionReason,
         featured: parsed.data.featured,
-        featuredUntil: parsed.data.featuredUntil,
         verifiedBuyer: parsed.data.verifiedBuyer,
       });
     },

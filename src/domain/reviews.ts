@@ -234,7 +234,6 @@ export async function createPublicReview(
     verifiedBuyer: verificationType !== "UNVERIFIED",
     verificationType,
     featured: false,
-    featuredUntil: null,
     moderationReason: null,
     rejectionReason: null,
     moderatedBy: null,
@@ -260,6 +259,9 @@ export async function listManagerReviews(database: Database) {
     .orderBy(sql`COALESCE(${reviews.fulfillmentDate}, ${reviews.createdAt}) DESC`);
 }
 
+/** What a review shows of its order, only to people who may read orders (#966). */
+export const REVIEW_ORDER_COLUMNS = { id: true, publicReference: true, status: true, fulfillmentDate: true, productNameEn: true, volumeMl: true } as const;
+
 /** The linked customer and order are `null` unless the caller may read them, and carry named fields only (#966). */
 export async function getManagerReviewDetail(database: Database, reviewId: string, canRead: { customers: boolean; orders: boolean }) {
   const { SHOP_ID } = env();
@@ -273,7 +275,7 @@ export async function getManagerReviewDetail(database: Database, reviewId: strin
       ? database.query.customers.findFirst({ where: and(eq(customers.id, review.customerId), eq(customers.shopId, SHOP_ID)), columns: { id: true, name: true } })
       : Promise.resolve(null),
     review.orderId && canRead.orders
-      ? database.query.orders.findFirst({ where: and(eq(orders.id, review.orderId), eq(orders.shopId, SHOP_ID)), columns: { id: true, publicReference: true, status: true, fulfillmentDate: true } })
+      ? database.query.orders.findFirst({ where: and(eq(orders.id, review.orderId), eq(orders.shopId, SHOP_ID)), columns: REVIEW_ORDER_COLUMNS })
       : Promise.resolve(null),
     review.productId
       ? database.query.products.findFirst({ where: and(eq(products.id, review.productId), eq(products.shopId, SHOP_ID)) })
@@ -343,7 +345,6 @@ export async function createManualReview(
       verifiedBuyer,
       verificationType,
       featured: false,
-      featuredUntil: null,
       moderationReason: null,
       rejectionReason: null,
       moderatedBy: null,
@@ -377,7 +378,6 @@ type ReviewModerationInput = {
   reason?: string;
   rejectionReason?: "SPAM" | "PROFANITY" | "UNRELATED" | "COMPETITOR" | "OTHER";
   featured?: boolean;
-  featuredUntil?: string;
   verifiedBuyer?: boolean;
   actor: string;
 };
@@ -410,7 +410,6 @@ async function applyReviewModeration(database: ReviewDatabase, input: ReviewMode
     ? { verifiedBuyer: current.verifiedBuyer, verificationType: current.verificationType }
     : reviewVerification(current, { verified: input.verifiedBuyer, orderId: current.orderId, customerId: current.customerId });
   const isFeatured = targetStatus === "APPROVED" ? (input.featured !== undefined ? Boolean(input.featured) : current.featured) : false;
-  const featuredUntil = targetStatus === "APPROVED" ? (input.featuredUntil !== undefined ? input.featuredUntil || null : current.featuredUntil) : null;
 
   await database
     .update(reviews)
@@ -418,12 +417,11 @@ async function applyReviewModeration(database: ReviewDatabase, input: ReviewMode
       status: targetStatus,
       displayText: input.displayText !== undefined ? input.displayText.trim() : current.displayText,
       moderationReason: input.reason?.trim() || current.moderationReason,
-      rejectionReason: targetStatus === "REJECTED" ? input.rejectionReason || "OTHER" : null,
+      rejectionReason: targetStatus === "REJECTED" ? input.rejectionReason ?? current.rejectionReason ?? "OTHER" : null,
       ...verification,
       moderatedBy: input.actor,
       moderatedAt: timestamp,
       featured: isFeatured,
-      featuredUntil,
       updatedAt: timestamp,
     })
     .where(and(eq(reviews.id, input.id), eq(reviews.shopId, SHOP_ID)));
@@ -570,12 +568,6 @@ export async function getReviewsVisibility(database: Database) {
   const { SHOP_ID } = env();
   const shop = await database.query.shops.findFirst({ where: eq(shops.id, SHOP_ID) });
   return Boolean(shop?.reviewsVisible);
-}
-
-export async function setReviewsVisibility(database: Database, visible: boolean) {
-  const { SHOP_ID } = env();
-  await database.update(shops).set({ reviewsVisible: visible }).where(eq(shops.id, SHOP_ID));
-  return visible;
 }
 
 type ReviewAssociation = Pick<typeof reviews.$inferSelect, "orderId" | "customerId" | "fulfillmentDate">;

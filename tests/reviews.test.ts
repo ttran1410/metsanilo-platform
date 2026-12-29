@@ -313,13 +313,20 @@ describe("Review Engine & Social Proof Trust System", () => {
     const featured = await moderateReview(database, {
       id: rev.id,
       featured: true,
-      featuredUntil: "2026-11-15T14:34:00.452Z",
       actor: "admin@test.fi",
     });
 
     expect(featured.featured).toBe(true);
     expect(featured.status).toBe("APPROVED");
-    expect(featured.featuredUntil).toBe("2026-11-15T14:34:00.452Z");
+  });
+
+  it("keeps the rejection reason when only the text of a rejected review changes", async () => {
+    const { id } = await createPublicReview(database, { displayName: "Sari H.", rating: 1, originalText: "Osta halvat kengät täältä!", publicationAcknowledgement: true, locale: "fi" });
+    await moderateReview(database, { id, status: "REJECTED", rejectionReason: "SPAM", actor: "admin@test.fi" });
+
+    expect(await moderateReview(database, { id, displayText: "Osta kengät", actor: "admin@test.fi" })).toMatchObject({ status: "REJECTED", rejectionReason: "SPAM", displayText: "Osta kengät" });
+    expect(await moderateReview(database, { id, status: "REJECTED", rejectionReason: "PROFANITY", actor: "admin@test.fi" })).toMatchObject({ rejectionReason: "PROFANITY" });
+    expect(await moderateReview(database, { id, status: "APPROVED", actor: "admin@test.fi" })).toMatchObject({ rejectionReason: null });
   });
 
   it("supports listFeaturedReviews random sampling and limit behavior", async () => {
@@ -745,6 +752,14 @@ describe("Review Engine & Social Proof Trust System", () => {
 
     expect(readReviewsVisibility(await (await getReviewsVisibilityRoute(request("GET"))).json())).toBe(true);
     expect(readReviewsVisibility(await (await putReviewsVisibilityRoute(request("PUT", { visible: false }))).json())).toBe(false);
+    expect(readReviewsVisibility(await (await getReviewsVisibilityRoute(request("GET"))).json())).toBe(false);
+    // #743: who changed it, and from what to what.
+    const entries = await database.select().from(auditEntries);
+    expect(entries).toMatchObject([{ actor: "admin@example.test", action: "shop.settings_updated", entityId: "shop-main" }]);
+    expect(JSON.parse(entries[0].detailsJson!)).toMatchObject({ before: { reviewsVisible: true }, after: { reviewsVisible: false } });
+
+    await database.run(sql`create trigger refuse_audit before insert on audit_entries begin select raise(abort, 'refused'); end`);
+    expect((await putReviewsVisibilityRoute(request("PUT", { visible: true }))).status).toBe(500);
     expect(readReviewsVisibility(await (await getReviewsVisibilityRoute(request("GET"))).json())).toBe(false);
     resetDatabaseForTests();
   });

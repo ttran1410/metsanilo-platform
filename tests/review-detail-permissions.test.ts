@@ -19,7 +19,7 @@ let closeDatabase = () => {};
 let testNumber = 0;
 
 const CUSTOMER = { id: "customer", name: "Profile Name" };
-const ORDER = { id: "order", publicReference: "REF-1", status: "PICKED_UP", fulfillmentDate: "2027-07-10" };
+const ORDER = { id: "order", publicReference: "REF-1", status: "PICKED_UP", fulfillmentDate: "2027-07-10", productNameEn: "Blueberry", volumeMl: 1000 };
 
 beforeEach(async () => {
   testNumber += 1;
@@ -38,12 +38,12 @@ beforeEach(async () => {
   await database.insert(customers).values({ ...CUSTOMER, shopId: SHOP, mobile: "+358401234567", email: "profile@example.test", notes: "secret profile note", createdAt: now, updatedAt: now });
   await database.insert(orders).values({
     ...ORDER, status: "PICKED_UP", shopId: SHOP, idempotencyKey: "secret-key", customerId: CUSTOMER.id, productId: "blue", packageId: "package",
-    productNameFi: "Mustikka", productNameEn: "Blueberry", packageLabelFi: "1 l", packageLabelEn: "1 l", quantity: 1, volumeMl: 1000, itemSubtotalCents: 1000, finalTotalCents: 1000,
+    productNameFi: "Mustikka", packageLabelFi: "1 l", packageLabelEn: "1 l", quantity: 1, itemSubtotalCents: 1000, finalTotalCents: 1000,
     fulfillmentMethod: "PICKUP", customerName: "Snapshot Name", mobile: "+358401234567", locale: "fi", createdAt: now, updatedAt: now,
   });
   const review = { displayName: "Aino", rating: 5, originalText: "Good berries", createdAt: now, updatedAt: now };
   await database.insert(reviews).values([
-    { ...review, id: "linked", shopId: SHOP, customerId: CUSTOMER.id, orderId: ORDER.id, productId: "blue" },
+    { ...review, id: "linked", shopId: SHOP, customerId: CUSTOMER.id, orderId: ORDER.id, productId: "blue", verifiedBuyer: true, verificationType: "DIGITAL_ORDER" },
     { ...review, id: "unlinked", shopId: SHOP },
     { ...review, id: "foreign", shopId: "shop-other" },
   ]);
@@ -96,5 +96,33 @@ describe("GET /api/admin/reviews?id=", () => {
     const response = await read("foreign", await signIn("MANAGER"));
     expect(response.status).toBe(404);
     expect(await response.json()).toMatchObject({ code: "NOT_FOUND" });
+  });
+});
+
+describe("GET /api/admin/reviews, the list", () => {
+  const list = async (query: string, cookie = "") => { const response = await GET(new Request(`http://localhost/api/admin/reviews?page=1${query}`, { headers: { cookie } })); return { status: response.status, body: await response.json() }; };
+  const ids = ({ body }: Awaited<ReturnType<typeof list>>) => (body.data.items as Array<{ id: string }>).map(({ id }) => id).sort();
+
+  it("keeps only verified buyers, or only the others", async () => {
+    const cookie = await signIn("MANAGER");
+    expect(ids(await list("&verified=true", cookie))).toEqual(["linked"]);
+    const others = await list("&verified=false", cookie);
+    expect(ids(others)).toEqual(["unlinked"]);
+    expect(others.body.data).toMatchObject({ total: 1, summary: { all: 2 } });
+    expect(ids(await list("", cookie))).toEqual(["linked", "unlinked"]);
+  });
+
+  it("refuses a buyer filter that is neither, and people who may not read reviews", async () => {
+    expect((await list("&verified=true")).status).toBe(401);
+    expect(await list("&verified=yes", await signIn("STAFF", { "reviews.read": false }))).toMatchObject({ status: 403 });
+  });
+
+  it("names the wrong filter", async () => {
+    expect(await list("&verified=yes", await signIn("MANAGER"))).toMatchObject({ status: 422, body: { code: "VALIDATION_ERROR", fieldErrors: { verified: "INVALID" } } });
+  });
+
+  it.each<[string, Role, typeof ORDER | null]>([["a manager", "MANAGER", ORDER], ["a content creator", "CONTENT_CREATOR", null]])("shows %s what was bought only with orders.read", async (_name, role, order) => {
+    const { body } = await list("&verified=true", await signIn(role));
+    expect(body.data.items[0].order).toEqual(order);
   });
 });
