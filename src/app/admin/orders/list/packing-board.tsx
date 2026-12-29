@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState, type FocusEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { CircleCheck, PackageCheck, PackageOpen } from "lucide-react";
@@ -16,6 +16,7 @@ const COLUMNS = [
   { status: "PICKING", title: "Picking", phoneTitle: "Picking", Icon: PackageOpen, empty: "Nothing is being picked" },
   { status: "READY", title: "Ready", phoneTitle: "Ready", Icon: PackageCheck, empty: "Nothing waits for handover" },
 ] as const;
+type Column = (typeof COLUMNS)[number]["status"];
 
 /** Litres still to pick per berry, in the shop's order of berries. */
 function toPick(orders: AdminOrder[], products: ProductLabel[]) {
@@ -29,15 +30,40 @@ function toPick(orders: AdminOrder[], products: ProductLabel[]) {
   return [...berries].map(([id, berry]) => ({ id, ...berry })).sort((a, b) => a.place - b.place);
 }
 
+/** The browser drops the focus when its card leaves the column. It goes to the card now in that place, or to the column's title after the last one. */
+function useFocusAfterMove(orders: AdminOrder[]) {
+  const lists = useRef<Partial<Record<Column, HTMLUListElement | null>>>({});
+  const titles = useRef<Partial<Record<Column, HTMLElement | null>>>({});
+  // React sends no blur for a removed card, so its place is still known.
+  const focused = useRef<{ status: Column; place: number } | null>(null);
+  useEffect(() => {
+    if (!focused.current || document.activeElement !== document.body) return;
+    const { status, place } = focused.current;
+    const cards = [...lists.current[status]?.children ?? []];
+    // The card's step comes last in it.
+    const step = [...cards[Math.min(place, cards.length - 1)]?.querySelectorAll<HTMLElement>("button, a") ?? []].at(-1);
+    (step ?? titles.current[status])?.focus();
+  }, [orders]);
+  return {
+    list: (status: Column) => ({
+      ref: (list: HTMLUListElement | null) => { lists.current[status] = list; },
+      onFocus: (event: FocusEvent<HTMLUListElement>) => { focused.current = { status, place: [...event.currentTarget.children].findIndex((card) => card.contains(event.target)) }; },
+      onBlur: () => { focused.current = null; },
+    }),
+    title: (status: Column) => ({ tabIndex: -1, ref: (title: HTMLElement | null) => { titles.current[status] = title; } }),
+  };
+}
+
 export function PackingBoard({ orders, products, phone, canTransition, canUpdate, isMoving, onMove, onAsk, onPrint }: BoardProps & {
   isMoving: (order: AdminOrder) => boolean;
   onMove: (order: AdminOrder, step: Step) => void;
   onPrint: (orders: AdminOrder[]) => void;
 }) {
   const router = useRouter();
-  const [tab, setTab] = useState<(typeof COLUMNS)[number]["status"]>("CONFIRMED");
+  const [tab, setTab] = useState<Column>("CONFIRMED");
   const columns = COLUMNS.map((column) => ({ ...column, orders: orders.filter(({ status }) => status === column.status) }));
   const berries = toPick(orders, products);
+  const focus = useFocusAfterMove(orders);
 
   function action(order: AdminOrder) {
     const next = canTransition ? nextStep(order) : null;
@@ -54,8 +80,8 @@ export function PackingBoard({ orders, products, phone, canTransition, canUpdate
     const shown = columns.find(({ status }) => status === tab)!;
     return <>
       <nav className="ui-board-tabs" aria-label="Packing steps">{columns.map(({ status, phoneTitle, orders: waiting }) => <button key={status} type="button" aria-pressed={status === tab} onClick={() => setTab(status)}>{phoneTitle} <span>{waiting.length}</span></button>)}</nav>
-      <p className="ui-board-sum">{shown.orders.length === 0 ? shown.empty : `${orderCount(shown.orders)}, ${ordersLitres(shown.orders)}`}</p>
-      <ul className="ui-board-cards">{shown.orders.map((order) => <li className="ui-board-card" key={order.id}>
+      <p className="ui-board-sum" {...focus.title(tab)}>{shown.orders.length === 0 ? shown.empty : `${orderCount(shown.orders)}, ${ordersLitres(shown.orders)}`}</p>
+      <ul className="ui-board-cards" {...focus.list(tab)}>{shown.orders.map((order) => <li className="ui-board-card" key={order.id}>
         <strong className="ui-board-berries"><OrderPackages order={order} products={products} /></strong>
         <div className="ui-board-line"><p>{order.customerName}<small><Link href={`/admin/orders/${order.id}`}>{order.publicReference}</Link>, {orderMethod(order).toLowerCase()}</small></p>{action(order)}</div>
       </li>)}</ul>
@@ -67,8 +93,8 @@ export function PackingBoard({ orders, products, phone, canTransition, canUpdate
       {berries.length ? <ul>{berries.map(({ id, name, color, ml }) => <li key={id}><AdminProductName color={color}>{name} <strong>{orderLitres(ml)}</strong></AdminProductName></li>)}</ul> : <p>Everything is picked</p>}
     </section>
     <div className="ui-board-columns">{columns.map(({ status, title, Icon, empty, orders: waiting }) => <section key={status} aria-label={title}>
-      <header><Icon aria-hidden="true" /><h2>{title}</h2><span>{waiting.length}</span><span>{ordersLitres(waiting)}</span></header>
-      {waiting.length === 0 ? <p className="ui-board-empty">{empty}</p> : <ul>{waiting.map((order) => <li className="ui-board-card" key={order.id}>
+      <header><Icon aria-hidden="true" /><h2 {...focus.title(status)}>{title}</h2><span>{waiting.length}</span><span>{ordersLitres(waiting)}</span></header>
+      {waiting.length === 0 ? <p className="ui-board-empty">{empty}</p> : <ul {...focus.list(status)}>{waiting.map((order) => <li className="ui-board-card" key={order.id}>
         <strong>{order.quantity > 1 ? <AdminProductName color={berryColor(order, products)}>{order.productNameEn} {orderPackages(order)}</AdminProductName> : <OrderBerries order={order} products={products} />}</strong>
         <AdminRowActionMenu compact label={`More for ${order.publicReference}`} items={[
           { id: "open", label: "Open order", onClick: () => router.push(`/admin/orders/${order.id}`) },
