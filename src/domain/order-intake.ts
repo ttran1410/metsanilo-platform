@@ -111,7 +111,7 @@ export type ExternalOrderChannelInput = {
   adjustmentReason?: string;
   /** Whether the caller holds `orders.pricing`; fails closed. */
   canChangeItemPrice?: boolean;
-  /** Staff chose "Override closed day" for this order; the caller has checked `orders.override_closed_date` (#712). */
+  /** Staff chose "Take this order anyway" for a closed day; the caller has checked `orders.override_closed_date` (#712). */
   allowDateOverride?: boolean;
   customerId?: string;
   allowCustomerProfileWrite?: boolean;

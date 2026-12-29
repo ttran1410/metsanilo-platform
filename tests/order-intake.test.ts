@@ -10,7 +10,6 @@ import { createDatabaseConnection, type Database } from "@/db/client";
 import { auditEntries, availability, customerIdentityKeys, customers, harvestSeasons, notifications, orderCustomerIdentityReviews, orderPayments, orders, outboxJobs, packages, products, seasons, shops } from "@/db/schema";
 import { createExternalOrder, createHistoricalOrder } from "@/domain/operations";
 import { getOrderMoveScope, submitOrder, transitionOrder, updateManagerOrder } from "@/domain/orders";
-import { getAdminOrderEditData } from "@/domain/admin-order-actions";
 import { getPublicCatalog } from "@/domain/availability";
 import { listPausedHarvests } from "@/domain/availability-resolver";
 import { intakeOrderCore } from "@/domain/order-intake";
@@ -995,7 +994,7 @@ describe.each([false, true])("a pause stops every new order (#757, enforced: %s)
       expect(await reserved("h1-13")).toBe(0);
     });
 
-    it("tells the edit form about the pauses that count for this order, from its own shop only", async () => {
+    it("counts the pauses for this order, from its own shop only", async () => {
       const harvest = { nameFi: "Muu", nameEn: "Other", startDate: "2099-08-01", endDate: "2099-08-31", status: "PAUSED" as const, createdAt: now, updatedAt: now };
       const [shop] = await database.select().from(shops);
       await database.insert(shops).values({ ...shop, id: "shop-foreign", slug: "shop-foreign" });
@@ -1010,17 +1009,6 @@ describe.each([false, true])("a pause stops every new order (#757, enforced: %s)
       expect([await list("h1"), await list(null)]).toEqual([[own], [blue, own]]);
       await pause("harvest", "PAUSED");
       expect(await list("h1")).toEqual([{ ...own, reason: "ASSIGNMENT_NOT_ACTIVE" }]);
-    });
-
-    it("sends the pause with the edit data, for the order's own harvest or its dates", async () => {
-      await pause("harvest", "PAUSED");
-      await database.insert(orders).values([
-        { ...order, id: "old", publicReference: "R-OLD", idempotencyKey: "old-order-key", seasonId: null },
-        { ...order, id: "manual", publicReference: "R-MANUAL", idempotencyKey: "manual-order-key", seasonId: null, historicalEntry: true, status: "PICKED_UP" },
-      ]);
-      const pausesFor = async (id: string) => (await getAdminOrderEditData(database, { actor: defaultActor, shop: { id: "shop-main" } }, id)).pausedHarvests;
-      const paused = [{ productId: "product-berries", startDate: "2099-08-10", endDate: "2099-08-20", reason: "ASSIGNMENT_NOT_ACTIVE", archived: false }];
-      expect([await pausesFor(order.id), await pausesFor("old"), await pausesFor("manual")]).toEqual([paused, paused, []]);
     });
 
     it("leaves prices, fees, and past, cancelled and historical orders as they were", async () => {

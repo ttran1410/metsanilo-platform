@@ -301,22 +301,6 @@ export async function getPublicCatalog(database: Database) {
   return { shop, today, rows: adjustedPublicRows, saleWindows, media: media.map((row) => ({ ...row.asset, productId: row.attachment.productId, sortOrder: row.attachment.sortOrder, isPrimary: row.attachment.isPrimary })) };
 }
 
-export async function listManagerAvailability(database: Database) {
-  const { SHOP_ID } = env();
-  const shop = await database.query.shops.findFirst({ where: eq(shops.id, SHOP_ID) });
-  if (!shop) return [];
-  const today = todayInTimezone(shop.timezone);
-  return database
-    .select({ availability, product: products })
-    .from(availability)
-    .innerJoin(
-      products,
-      and(eq(products.id, availability.productId), eq(products.shopId, availability.shopId)),
-    )
-    .where(and(eq(availability.shopId, SHOP_ID), gte(availability.businessDate, today)))
-    .orderBy(asc(availability.businessDate));
-}
-
 /**
  * Read model for the Operations availability workspace. This deliberately
  * composes the existing catalog, availability and order tables instead of

@@ -8,11 +8,9 @@ import { CAPACITY_RELEASING_STATUSES, isOrderOwed } from "./order-transitions";
 import { DomainError } from "./errors";
 import { assertAdminActionContext, type AdminActionContext } from "./admin-action-context";
 import { hasUserPermission, listUserPermissions } from "./access";
-import { listPausedHarvests } from "./availability-resolver";
 import { getManagerOrder, getOrderMoveScope, getOrderQueue, listManagerOrdersWithPaymentSummary } from "./orders";
 import { listPaymentMethods } from "./payment-methods";
 import { listManagerProducts } from "./products";
-import { listManagerAvailability } from "./availability";
 import { searchManagerOrders, searchOrderCommands } from "./admin-search";
 import { ADMIN_ORDER_STATUS_GROUPS, matchesAdminOrderStatusFilter } from "./admin-order-status-filter";
 import { paged, type AdminListQuery } from "@/lib/admin-list-query";
@@ -152,20 +150,15 @@ export async function getAdminOrderDetail(database: Database, context: AdminActi
 
 export async function getAdminOrderEditData(database: Database, context: AdminActionContext, orderId: string) {
   assertAdminActionContext(context);
-  const [detail, products, availabilityList, canReadPayments, shop] = await Promise.all([
+  const [detail, products, canReadPayments, shop] = await Promise.all([
     getManagerOrder(database, orderId),
     listManagerProducts(database),
-    listManagerAvailability(database),
     canReadOrderPayments(database, context),
     database.query.shops.findFirst({ where: (table, { eq }) => eq(table.id, context.shop.id), columns: { timezone: true } }),
   ]);
-  const { seasonId, historicalEntry } = detail.order;
-  const [moveScope, pausedHarvests] = await Promise.all([
-    getOrderMoveScope(database, detail.order),
-    historicalEntry ? [] : listPausedHarvests(database, { shopId: context.shop.id, seasonId }),
-  ]);
+  const moveScope = await getOrderMoveScope(database, detail.order);
   // The form takes "today" from the shop's timezone, not the browser clock (#688).
-  return { detail: visibleOrderDetail(detail, canReadPayments), products, availabilityList, moveScope, pausedHarvests, shopToday: todayInTimezone(shop?.timezone ?? "Europe/Helsinki") };
+  return { detail: visibleOrderDetail(detail, canReadPayments), products, moveScope, shopToday: todayInTimezone(shop?.timezone ?? "Europe/Helsinki") };
 }
 
 export async function getAdminOrderQueue(database: Database, context: AdminActionContext, filters: Parameters<typeof getOrderQueue>[1] = {}) {

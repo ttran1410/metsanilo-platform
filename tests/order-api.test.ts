@@ -1590,8 +1590,6 @@ describe("order operations", () => {
 
     expect(result.detail.order.id).toBe(order.id);
     expect(result.products.length).toBeGreaterThan(0);
-    expect(result.availabilityList.length).toBeGreaterThan(0);
-    expect(result.pausedHarvests).toEqual([]);
   });
   it("returns filtered queue read models", async () => {
     const actor = { id: "admin", role: "ADMIN" as const, shopId: "shop-main", email: "admin@metsanilo.fi" };

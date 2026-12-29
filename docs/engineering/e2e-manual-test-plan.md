@@ -184,13 +184,13 @@ Dashboard, notifications, reports, audit ◄── all of the above
 
 | ID | Flow | Role | Steps | Expected |
 |---|---|---|---|---|
-| MO-01 | Manual order | Staff | Create a pickup order from Manual orders for a day after today | NEW order; capacity reserved; the orders list opens with a message that names the order and its date and links to it; reload does not repeat it |
-| MO-02 | Profile picker | Admin | Choose a profile on New order | Contact details and saved defaults filled in |
-| MO-03 | Save to profile | Admin | Delivery order with "Save to profile" | Profile address and preference updated; version bumped |
-| MO-04 | Pickup address note | Admin | Choose Pickup | Address fields replaced by the pickup note |
+| MO-01 | Manual order | Staff | Create a pickup order from New order for a day after today | NEW order; capacity reserved; the orders list opens with a message that names the order and its date and links to it; reload does not repeat it |
+| MO-02 | Profile picker | Admin | Type a phone number or a name on New order and choose the customer | Contact details and saved defaults filled in |
+| MO-03 | Save to profile | Admin | Delivery order for a saved customer with **Save to customer profile** | Profile address and preference updated; version bumped |
+| MO-04 | Pickup and delivery | Admin | Choose Delivery, then Pickup | Address and fee show, then go |
 | MO-05 | Historical order | Staff | Record a completed historical order with its handover day and time | `H-` reference; no capacity change; the refund window counts from the handover |
 | MO-06 | Historical status mismatch | Staff | DELIVERED with Pickup | Refused |
-| MO-07 | Past date warning | Staff | Pick a past date on New order | Suggestion to use historical mode |
+| MO-07 | Past date warning | Staff | Pick a past date on New order | Suggestion to record a past order |
 
 ## 9. Customer identity resolution (CI)
 

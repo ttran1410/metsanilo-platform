@@ -57,7 +57,7 @@ async function dayState(database: Database, { shopId, productId, fulfillmentDate
 
 /**
  * What staff should know about a day before they save an order (#825) or, with `orderId`, a change to one (#920): its
- * season, the litres left, and why saving would refuse, without and with "Override closed day". An edit has no such
+ * season, the litres left, and why saving would refuse, without and with "Take this order anyway". An edit has no such
  * override. It decides as saving does and reserves nothing, so saving still decides again.
  */
 export async function checkOrderDay(database: Database, { orderId, ...input }: DayRequest & { orderId?: string }) {

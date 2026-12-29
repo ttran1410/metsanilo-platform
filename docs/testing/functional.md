@@ -160,7 +160,7 @@ Does a planned day sell?
 
 ## 7. Orders
 
-**UI** `/admin/orders` (also `?mode=KANBAN`, `TERMINAL`, `DELIVERIES`), `/admin/orders/{id}`, `/admin/orders/{id}/edit`, `/admin/manual-orders` · **API** `/orders`, `/orders/{id}`, `/orders/{id}/status`, `/orders/{id}/handover`, `/orders/{id}/delivery-exception`, `/orders/external`, `/orders/external/check`, `/orders/external/days`, `/orders/historical`, `/orders/batch-*`, `/orders/export` · **Permissions** `orders.*`, `delivery.override` · **Rules** [orders](../product/orders.md) · **Tests** `order-api`, `order-transitions`, `order-triage`, `admin-order-batch-routes`, `order-boards`, `batch-packing-slip`
+**UI** `/admin/orders` (also `?mode=KANBAN`, `TERMINAL`, `DELIVERIES`), `/admin/orders/{id}`, `/admin/orders/{id}/edit`, `/admin/manual-orders`, `/admin/manual-orders/past` · **API** `/orders`, `/orders/{id}`, `/orders/{id}/status`, `/orders/{id}/handover`, `/orders/{id}/delivery-exception`, `/orders/external`, `/orders/external/check`, `/orders/external/days`, `/orders/historical`, `/orders/batch-*`, `/orders/export` · **Permissions** `orders.*`, `delivery.override` · **Rules** [orders](../product/orders.md) · **Tests** `order-api`, `order-transitions`, `order-triage`, `admin-order-batch-routes`, `order-boards`, `order-forms`, `batch-packing-slip`
 
 Allowed next statuses. Test every "—" as a refusal: `409 INVALID_TRANSITION`.
 
@@ -184,14 +184,14 @@ Allowed next statuses. Test every "—" as a refusal: `409 INVALID_TRANSITION`.
 | Day check of an edit (API) | `external/check` and `external/days` with `orderId`: full, closed, unplanned and other-harvest day; more litres that fit only with its own | The answer of saving the same change | — |
 | Agreed price on a new order (API) | Staff; Manager without and with a reason; the same key with another price | `403`; `422`; saved with both prices in the audit log; `409 IDEMPOTENCY_CONFLICT` | — |
 | Language and profile on an edit (API) | `locale`; `SAVE` without `customers.write`, with an old profile version, with another customer's phone | Pickup place in that language; `403`; `409`, nothing saved | — |
-| Edit litres during a pause | Harvest, season, both; larger quantity, larger package, more litres on another day; an order without a harvest on a day a paused harvest covers, also one archived while paused; then fewer or equal litres, a move, details | More litres: `409 DATE_CLOSED`, `detail.reason` as for a new order, nothing saved, and the form warns first, without offering to resume an archived harvest; the rest is saved | OL-11 |
+| Edit litres during a pause | Harvest, season, both; larger quantity, larger package, more litres on another day; an order without a harvest on a day a paused harvest covers, also one archived while paused; then fewer or equal litres, a move, details | More litres: `409 DATE_CLOSED`, `detail.reason` as for a new order, nothing saved, and the form says so first; the rest is saved | OL-11 |
 | Edit product | Another product or harvest | `409 SEASON_MISMATCH`, `DIFFERENT_ASSIGNMENT` | — |
 | Edit closed order | Quantity; phone | `409 ORDER_LOCKED`; saved | OL-12 |
 | Item price | Staff; Manager without a reason | `403`; `422` | OL-13 |
 | Phone order | All six channels; New and Confirmed | Saved; a custom channel gives `422` | MO-01 |
-| Day shown before saving | A day on sale, full, closed, sold out, without capacity, outside every harvest, in a paused season and a paused harvest; more litres than are left; override on and off; season switch on and off | The season, state and litres left; the reason it would be refused, the same as saving gives; an exception with the override | — |
-| Confirmation of a phone order | For today, a later day and a historical one; unknown or repeated `created` in the address; reload and Back | The orders list names and links the order whatever its filters show, once; an unknown ID says nothing | MO-01 |
-| Closed day | Staff; Manager without and with **Override closed day** | `403`; refused; saved | — |
+| Day shown before saving, new order and edit | A day on sale, full, closed, sold out, without capacity, outside every harvest, in a paused season and a paused harvest; more litres than are left; override on and off; season switch on and off | The litres left; the reason it would be refused, the same as saving gives; an exception with **Take this order anyway** | — |
+| Confirmation of a phone order | For today, a later day and a historical one; on a phone; unknown or repeated `created` in the address; reload and Back | The orders list names and links the order whatever its filters show, once; a phone and a past order open the order; an unknown ID says nothing | MO-01 |
+| Closed day | Staff; Manager without and with **Take this order anyway** | `403`; refused; saved | — |
 | Override limits | Frozen day, paused harvest | Still refused | — |
 | Historical | Status and method do not match | Refused; a valid one takes no litres | MO-05, MO-06 |
 | Historical date | `not a date`, 31 June, tomorrow; today just before and after midnight in Helsinki; 29 February; years ago | Error on the date field, nothing saved; saved | — |
@@ -199,6 +199,8 @@ Allowed next statuses. Test every "—" as a refusal: `409 INVALID_TRANSITION`.
 | Historical retry | Connection lost after saving, then save again; the same with a changed amount; a new form with the same details; a page opened before the release | One order and payment; `409 IDEMPOTENCY_CONFLICT`; a second order; asks to reload, nothing saved | — |
 | Historical delivery fee | Empty, 0, 5 €, with and without a payment | Error on the fee field; saved; saved. A new phone order may still leave it empty | — |
 | Historical payment | Untouched; 12,50 and 12.50; empty, 0, -5, letters; total and 1 cent more; a method turned off; Staff without `orders.payment.write` | The total; 12.50 €; error on the field; saved, then refused; `409 PAYMENT_METHOD_DISABLED`; Paid is disabled, the order is saved unpaid | — |
+| Agreed price after a change | 2 × 10 L for an agreed price, then 1; with and without `orders.pricing` | Both prices; saving waits for a choice; keeping needs a reason and the right | — |
+| Lost answer | New, past and edited order: cut the connection while saving, then try again, also with a changed name | One order; a changed one is refused and points to Orders; an edit loads the newest version | — |
 | Delivered without a fee (old record) | **Set delivery fee**, again; a fee that leaves the total below the money it holds; then pay | Saved, then `409 ORDER_LOCKED`; `409 PAYMENT_EXCEEDS_TOTAL`; paid | — |
 | Archive | Open and closed order | Only closed; an open one gives `400 INVALID_TRANSITION` | OL-17 |
 | Delete | Unpaid; paid; fully refunded | Deleted; `400 PAYMENT_EXISTS`; deleted | OL-18 |

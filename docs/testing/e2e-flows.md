@@ -91,11 +91,11 @@ Nine flows cover how the shop earns money and stays safe. Each step has a UI act
 | # | Role | UI | API | Expected |
 |---|---|---|---|---|
 | 1 | Staff | Harvest availability → day → **Freeze** with a reason | `PUT /availability/{id}` `SOLD_OUT` | Frozen; customers get `DATE_CLOSED` |
-| 2 | Staff | New order → Phone → open day → **Create manual order** (on a phone: **Create Order**) | `POST /orders/external` | `201`, litres reserved |
-| 3 | Staff | Same for the day without a plan | with `allowDateOverride: true` | No override box; `403` |
-| 4 | Manager | Tick **Override closed day** | same | `201`; the day stays closed to customers |
-| 5 | Manager | Override on the frozen day | same | `409 SOLD_OUT` |
-| 6 | Staff | New order → **Historical Record** → **Record historical order** | `POST /orders/historical` | `H-` reference; no litres reserved |
+| 2 | Staff | New order → customer → berries → open day → **Create order** | `POST /orders/external` | `201`, litres reserved |
+| 3 | Staff | Same for the day without a plan | with `allowDateOverride: true` | The day says why; no **Take this order anyway**; `403` |
+| 4 | Manager | Tick **Take this order anyway** | same | `201`; the day stays closed to customers |
+| 5 | Manager | The frozen day | same | `409 SOLD_OUT` |
+| 6 | Staff | New order → **Record a past order** → **Record order** | `POST /orders/historical` | `H-` reference; no litres reserved |
 
 **Variations:** each of the six channels; save details to the profile; paused harvest with override → refused.
 

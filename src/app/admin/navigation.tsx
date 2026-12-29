@@ -190,6 +190,7 @@ export function AdminNavigation({ role, displayName, items, title, back }: { rol
     {searchParams.get("notificationReadError") && <div className="admin-alerts-error" role="status"><p>The order is open, but the notification’s read state could not be confirmed. Retry to mark it as read.</p><button type="button" onClick={() => void retryNavigationRead()}>Retry</button></div>}
     <div className="ui-header-row">
       <Link className="admin-brand" href="/admin" onClick={onVisit("/admin")} aria-label="Metsänilo operations home"><span className="admin-brand-mark" aria-hidden="true"><i /><i /><i /></span><strong>Metsänilo</strong></Link>
+      <span id="ui-header-back" className="ui-header-back-step" />
       {back && <AdminButtonLink kind="quiet" className="ui-button-icon ui-header-back" href={back.href} aria-label={back.label} title={back.label} icon={<ChevronLeft aria-hidden="true" />} />}
       {title && <h1 className="ui-header-title">{title}</h1>}
       <AdminButton className="ui-header-search" icon={<Search aria-hidden="true" />} onClick={() => setPaletteOpen(true)}><span>Search</span><kbd aria-hidden="true">⌘K</kbd></AdminButton>

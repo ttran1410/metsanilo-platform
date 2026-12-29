@@ -18,6 +18,7 @@ code:
   - src/app/admin/shared/menu-visit.tsx
   - src/app/admin/ui/admin-menu.css
   - src/app/admin/ui/admin-font.ts
+  - src/app/admin/orders/form
   - src/app/admin/orders/list/order-boards.css
   - src/app/admin/orders/list/order-day-board.tsx
   - src/app/admin/orders/list/packing-board.tsx
@@ -126,7 +127,7 @@ Import from `src/app/admin/presentation.tsx` (it re-exports `ui/primitives.tsx`)
 
 ### Redesigned parts (#941)
 
-In `ui/admin-controls.tsx`, with a story for every state under Admin / Controls. The menu, the messages, the lists of Orders and Reviews, the order boards below and the order page use them so far; each module moves to them in its own issue of #939. They work beside the old admin styles, because their rules outrank the old `.admin-app input` and `label` rules.
+In `ui/admin-controls.tsx`, with a story for every state under Admin / Controls. The menu, the messages, the lists of Orders and Reviews, the order boards and order forms below and the order page use them so far; each module moves to them in its own issue of #939. They work beside the old admin styles, because their rules outrank the old `.admin-app input` and `label` rules.
 
 | Component | Use |
 |---|---|
@@ -161,6 +162,7 @@ In `ui/admin-controls.tsx`, with a story for every state under Admin / Controls.
 | `useAdminListAddress` | View, search, filters, sort, page, rows per page and open row, kept only in the address. Defaults stay out of it. Opening the preview adds a step, so Back closes it |
 | `useAdminListData` | Loads the rows, drops answers for an older address, and keeps the last counts for the tabs. `reload` keeps the rows in view |
 | `AdminHeaderActions` | `ui/admin-header-actions.tsx`: a page's own button in the header row. On a phone it takes the place of New order |
+| `AdminHeaderBack` | The same file: the arrow of a page with steps, which goes to the step before |
 | `AdminHeading`, `AdminHeadingSlot` | The same file: the heading of a page that knows its title only after it has loaded. The page passes the slot as `heading` and, for one record, `back` to `AdminRouteFrame`; New order then makes room for the record's own buttons |
 
 When the focused row leaves the list, as after a decision, the focus moves to the row now in its place, or to the title of the empty list.
@@ -170,6 +172,17 @@ When the focused row leaves the list, as after a decision, the focus moves to th
 Packing, pickup desk, deliveries and the packing slip, in `src/app/admin/orders/list/` and styled by `order-boards.css`, which also holds the slip's print styles. [orders.md](../product/orders.md#packing-pickup-desk-and-deliveries) says how they behave. Stories: Packing, PickupDesk and Deliveries in `ui/admin-orders.stories.tsx`.
 
 When the focused card leaves its packing column, the focus moves to the step of the card now in its place, or to the title of the empty column.
+
+### Order forms (#947)
+
+New order, Edit order and Record a past order, in `src/app/admin/orders/form/` and styled by `order-form.css`. [orders.md](../product/orders.md#order-forms) says how they behave. Stories are under Admin / Order forms.
+
+| Part | Use |
+|---|---|
+| `OrderFormPage` | Sections beside a summary that stays in view; under 640 px one section at a time with the total and the button at the bottom |
+| `Choices` | Large radio choices with a second line, such as a day with its litres |
+| `SummaryRows` | Facts of the order; `old` shows what a change replaces |
+| `StockNote` | The server's answer for the chosen berries and day, green only when they fit |
 
 ### Messages (#942)
 
@@ -196,7 +209,7 @@ Admin is English-only. `window.confirm` is not used anywhere in `src/`.
 
 ## Storybook
 
-Admin stories live in `src/app/admin/ui/*.stories.tsx` (audit, auth, availability, catalog, controls, customers, foundation, list, manual orders, messages, order page, orders, profile, reviews, settings, shell, users) and `src/app/admin/dashboard/dashboard.stories.tsx`. Most cover loading, empty, error, filtered, read-only/permission-limited, success and conflict states. There are no storefront stories. Run `npm run storybook` or `npm run build-storybook`.
+Admin stories live in `src/app/admin/ui/*.stories.tsx` (audit, auth, availability, catalog, controls, customers, foundation, list, messages, order forms, order page, orders, profile, reviews, settings, shell, users) and `src/app/admin/dashboard/dashboard.stories.tsx`. Most cover loading, empty, error, filtered, read-only/permission-limited, success and conflict states. There are no storefront stories. Run `npm run storybook` or `npm run build-storybook`.
 
 ## Rules to enforce in review
 

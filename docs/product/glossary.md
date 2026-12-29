@@ -38,7 +38,7 @@ One meaning per word, for business, technical and test talk. Definitions match c
 | **Pause** a harvest or season, **freeze** a day, **close the shop** for all orders | "close" or "stop" | Three different actions with different rights |
 | **Payment status** and **order status** | "status" | An order can be Delivered and unpaid |
 | **Refund** for money given back | "negative payment" | Refunds are their own records and never reopen a balance |
-| **Override closed day** for one order, **cutoff override** for one day | "override" | Different permissions and effects |
+| **Take this order anyway** for one order on a closed day, **cutoff override** for one day | "override" | Different permissions and effects |
 | **The switch** for `SHARED_SEASONS_ENFORCED` | "the feature" | Off: product sale dates control sales. On: active seasons and harvests do |
 
 ## Business terms
