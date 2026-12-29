@@ -70,3 +70,4 @@ export const NothingToConfirm: Story = { beforeEach: answerWith([]), parameters:
 export const ViewOnly: Story = { args: { canExport: false, canTransition: false, canUpdate: false, canDelete: false, canArchive: false, canRecordPayment: false } };
 export const Packing: Story = { parameters: address({ mode: "KANBAN" }) };
 export const PickupDesk: Story = { parameters: address({ mode: "TERMINAL" }) };
+export const Deliveries: Story = { parameters: address({ mode: "DELIVERIES" }) };

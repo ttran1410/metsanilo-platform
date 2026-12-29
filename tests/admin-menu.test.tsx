@@ -107,6 +107,12 @@ describe("left menu (#944)", () => {
     expect(find('.ui-tabs [aria-current="page"]')?.textContent).toBe("Packing");
   });
 
+  it("marks the pickup desk on the deliveries, which open from it (#948)", async () => {
+    await render("/admin/orders?mode=DELIVERIES");
+    expect(link("/admin/orders?mode=TERMINAL")?.getAttribute("aria-current")).toBe("page");
+    expect(find('.ui-tabs [aria-current="page"]')?.textContent).toBe("Pickup");
+  });
+
   it("marks the module on each of its shortcuts while the menu is collapsed, because that hides them (#983)", async () => {
     const tablet = (query: string) => ({ matches: query === "(max-width: 1023px)", media: query, addEventListener: () => {}, removeEventListener: () => {} }) as unknown as MediaQueryList;
     vi.mocked(window.matchMedia).mockImplementation(tablet);

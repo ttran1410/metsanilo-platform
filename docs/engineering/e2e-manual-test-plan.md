@@ -3,7 +3,7 @@ status: current
 area: engineering
 code:
   - src/app
-last_verified: 2026-12-28
+last_verified: 2026-12-29
 ---
 
 # Manual end-to-end test plan
@@ -164,7 +164,7 @@ Dashboard, notifications, reports, audit ◄── all of the above
 | OL-18 | Delete | Admin | Delete an unpaid order; try an order whose payments exceed its refunds | Unpaid deleted and capacity released; the other skipped with `PAYMENT_EXISTS`. A fully refunded order is deletable |
 | OL-19 | Export | Admin | Export selected orders | CSV with headers; formula-like cells prefixed with `'`; City empty for orders without a city |
 | OL-20 | Views and counts | Staff | Click each orders view | Tab counts match the rows shown |
-| OL-21 | Kanban and pickup terminal | Staff | Use Kanban next buttons; pickup terminal payment buttons | Status and payments update |
+| OL-21 | Packing, pickup desk, deliveries | Staff | Use the step buttons on Packing; take payment and hand over at the pickup desk; on Deliveries record **Nobody home**, then mark delivered | Status and payments update; Nobody home leaves the order on its way |
 | OL-22 | Staff restrictions | Staff | Look for archive, delete, export, refund; set a pending delivery fee; change a set fee after dispatch | Archive, delete, export, refund and the later fee change hidden or 403; setting a pending fee works (`orders.update`, see [delivery fee changes](../product/orders.md#delivery-fee-changes-assertdeliveryfeechangeallowed)) |
 
 ## 7. Payments and refunds (OP)

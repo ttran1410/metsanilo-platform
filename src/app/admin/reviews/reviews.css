@@ -8,4 +8,7 @@
 .ui-review-consent svg { width: 15px; height: 15px; }
 .ui-review-form { display: grid; gap: 12px; }
 .ui-review-form > div:last-child { display: flex; justify-content: flex-end; gap: 8px; }
-@media (max-width: 639px) { .ui-list .ui-review-text:not(#_) { font-size: 19px; } }
+@media (max-width: 639px) {
+  .ui-list .ui-review-text:not(#_) { font-size: 19px; }
+  .ui-review-head > .row-action-menu > button:not(#_) { min-height: 44px; }
+}

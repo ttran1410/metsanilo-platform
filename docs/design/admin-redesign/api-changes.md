@@ -5,7 +5,7 @@ code:
   - src/app/api/admin
   - src/domain
   - src/db/schema.ts
-last_verified: 2026-12-28
+last_verified: 2026-12-29
 ---
 
 # Admin redesign: API and data changes
@@ -50,7 +50,7 @@ Only these. All of them only add.
 | O4 | Litres left: one product, package and day per call | `GET /api/admin/orders/external/days?from=&days=7` → `{ productId: string; date: string; remainingMl: number \| null; refusal: { code: string; message: string } \| null }[]`, permission `orders.create`, decided with `resolveSale`. When editing, the order's own litres count as free | M |
 | O5 | A new order cannot have an agreed price | `agreedItemSubtotalCents?: number; adjustmentReason?: string` on `orders/external`, permission `orders.pricing`, part of the idempotency hash | M |
 | O6 | Editing cannot change the language or save to the profile | `locale?: "fi" \| "en"; profileSaveIntent?: "SAVE" \| "ORDER_ONLY"; expectedCustomerVersion?: number` on `PATCH orders/[id]` | M |
-| O7 | Payment and handover are two requests; one can work without the other | API built, for the screens of #948: `POST /api/admin/orders/[id]/handover` with `{ expectedVersion: number; idempotencyKey: string; payment?: { amountCents: number; method: string; reference?: string } }`, one transaction, permission `orders.transition`, and `orders.payment.write` when it has a payment | M–L |
+| O7 | Payment and handover are two requests; one can work without the other | Built in #948, used by the pickup desk and deliveries: `POST /api/admin/orders/[id]/handover` with `{ expectedVersion: number; idempotencyKey: string; payment?: { amountCents: number; method: string; reference?: string } }`, one transaction, permission `orders.transition`, and `orders.payment.write` when it has a payment | M–L |
 | O8 | Bulk status: the browser sends one request per order | None. The current loop already gives a result per order | – |
 | D1 | Dashboard attention list has labels but no litres, money, version or berry | `needsAction: { total: number; items: { orderId: string; publicReference: string; customerName: string \| null; productNameEn: string; volumeMl: number; version: number; reason: "NEW" \| "FEE_MISSING" \| "READY_UNPAID" \| "OVERDUE" \| "ADDRESS_MISSING" \| "IDENTITY_REVIEW" \| "EXCEPTION"; waitingMinutes?: number; outstandingCents?: number }[] }` | M |
 | D2 | Totals for the day only; three days ahead | `volume.byProduct: { productId: string; productName: string; remainingMl: number; configuredMl: number }[]`; seven days ahead; `financials.pendingFeeCount: number` | S |

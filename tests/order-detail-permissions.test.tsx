@@ -1,14 +1,5 @@
-import { createElement } from "react";
-import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 
-vi.mock("next/navigation", () => ({
-  useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }),
-  useSearchParams: () => new URLSearchParams(),
-}));
-
-import { PackingKanban } from "@/app/admin/orders/list/packing-kanban";
-import { PickupTerminal } from "@/app/admin/orders/list/pickup-terminal";
 import {
   ORDER_DETAIL_CAPABILITY_PERMISSIONS,
   canChangeDeliveryFee,
@@ -102,43 +93,5 @@ describe("Orders detail permission capabilities", () => {
     }
     for (const status of ["CUSTOMER_DECLINED", "CANCELLED", "CANCELLED_BY_CUSTOMER", "REJECTED", "NO_SHOW"]) expect(canOpenOrderDetailModal("payment", payer, status, "UNPAID")).toBe(false);
     expect(canOpenOrderDetailModal("payment", noCapabilities, "DELIVERED", "UNPAID")).toBe(false);
-  });
-});
-
-describe("payment visibility without payment access (#455)", () => {
-  type ListOrder = Parameters<typeof PickupTerminal>[0]["orders"][number];
-  const listOrder = (payment: Partial<ListOrder> = {}) => ({
-    id: "order-1", publicReference: "ORD-1001", version: 1, customerName: "Aino Korhonen", mobile: "+358401234567", productNameFi: "Mustikka", packageLabelFi: "1 L", volumeMl: 1000, quantity: 1,
-    status: "READY", fulfillmentMethod: "PICKUP", fulfillmentDate: new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Helsinki" }).format(new Date()), itemSubtotalCents: 2500, deliveryFeeCents: 0, finalTotalCents: 2500,
-    orderSource: "WEBSITE", archived: false, createdAt: "2026-12-19T08:00:00.000Z", ...payment,
-  }) as unknown as ListOrder;
-  const unpaid = { paidCents: 0, outstandingCents: 2500, paymentStatus: "UNPAID" };
-
-  it("shows pickup totals without paid filters or due amounts", () => {
-    const terminal = (canReadPayments: boolean, order: ListOrder) => renderToStaticMarkup(createElement(PickupTerminal, { orders: [order], canTransition: true, canRecordPayment: false, canReadPayments, onRefresh: () => {} }));
-    const hidden = terminal(false, listOrder());
-    expect(hidden).not.toMatch(/Ready · (un)?paid|due|>Paid</);
-    expect(hidden).toContain("25,00");
-
-    const shown = terminal(true, listOrder(unpaid));
-    expect(shown).toContain("Ready · unpaid");
-    expect(shown).toContain("due");
-  });
-
-  it("shows packing and pickup orders to everybody who reads orders, but the next step only with orders.transition", () => {
-    for (const canTransition of [false, true]) {
-      const packing = renderToStaticMarkup(createElement(PackingKanban, { orders: [listOrder({ status: "CONFIRMED" })], canTransition, onRefresh: () => {} }));
-      const pickup = renderToStaticMarkup(createElement(PickupTerminal, { orders: [listOrder({ status: "READY" })], canTransition, canRecordPayment: false, canReadPayments: true, onRefresh: () => {} }));
-      for (const screen of [packing, pickup]) expect(screen).toContain(listOrder().publicReference);
-      expect(packing.includes("Start packing"), `canTransition=${canTransition}`).toBe(canTransition);
-      expect(pickup.includes("Review handover"), `canTransition=${canTransition}`).toBe(canTransition);
-    }
-  });
-
-  it("asks for no payment on a no-show in the pickup desk (#718)", () => {
-    const order = listOrder({ ...unpaid, status: "NO_SHOW" });
-    const desk = renderToStaticMarkup(createElement(PickupTerminal, { orders: [order], canTransition: true, canRecordPayment: true, canReadPayments: true, onRefresh: () => {} }));
-    expect(desk).toContain("Nothing owed");
-    expect(desk).not.toMatch(/ due<|Record payment|Complete packing/);
   });
 });

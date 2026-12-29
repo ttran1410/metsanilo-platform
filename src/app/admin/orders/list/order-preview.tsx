@@ -6,7 +6,7 @@ import { AdminButton, AdminButtonLink } from "../../ui/admin-controls";
 import { AdminListPreview } from "../../ui/admin-list";
 import { AdminNote } from "../../ui/admin-messages";
 import type { AdminOrder } from "../types/admin-order";
-import { nextStep, OrderBerries, orderDay, orderMethod, orderMoney, OrderPayment, OrderStatusBadge, orderTotal, STEPS, type ProductLabel, type Step } from "./order-presentation";
+import { nextStep, orderAddress, OrderBerries, orderDay, orderMethod, orderMoney, OrderPayment, OrderStatusBadge, orderTotal, STEPS, type ProductLabel, type Step } from "./order-presentation";
 
 export function OrderPreview({ order, products, canTransition, saving, error, onStep, onClose }: {
   order: AdminOrder;
@@ -19,7 +19,7 @@ export function OrderPreview({ order, products, canTransition, saving, error, on
   onClose: () => void;
 }) {
   const next = nextStep(order);
-  const address = [order.streetAddress, [order.postalCode, order.city].filter(Boolean).join(" ")].filter(Boolean).join(", ");
+  const address = orderAddress(order);
   return (
     <AdminListPreview id={order.id} title={order.publicReference} badge={<OrderStatusBadge status={order.status} />} onClose={onClose} actions={<>
       {canTransition && next && "step" in next && <AdminButton kind="main" saving={saving} onClick={() => onStep(next.step)}>{STEPS[next.step].one}</AdminButton>}

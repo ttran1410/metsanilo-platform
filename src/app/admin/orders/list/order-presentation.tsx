@@ -63,8 +63,21 @@ export function OrderPayment({ order }: { order: AdminOrder }) {
 
 export const orderLitres = (ml: number) => `${formatLitres(ml, "en")} L`;
 export function OrderBerries({ order, products }: { order: AdminOrder; products: ProductLabel[] }): ReactNode {
-  return <AdminProductName color={products.find(({ id }) => id === order.productId)?.color ?? null}>{order.productNameEn} {orderLitres(order.volumeMl)}</AdminProductName>;
+  return <AdminProductName color={berryColor(order, products)}>{order.productNameEn} {orderLitres(order.volumeMl)}</AdminProductName>;
 }
+
+export const ordersLitres = (orders: AdminOrder[]) => orderLitres(orders.reduce((sum, { volumeMl }) => sum + volumeMl, 0));
+export const orderCount = (orders: AdminOrder[]) => `${orders.length} ${orders.length === 1 ? "order" : "orders"}`;
+export const berryColor = (order: AdminOrder, products: ProductLabel[]) => products.find(({ id }) => id === order.productId)?.color ?? null;
+/** What to pack: "2 × 5 L", because two small packages are not one large. */
+export const orderPackages = (order: AdminOrder) => `${order.quantity} × ${orderLitres(order.volumeMl / order.quantity)}`;
+/** "1 × 5 L blueberry" behind the berry's colour. */
+export function OrderPackages({ order, products }: { order: AdminOrder; products: ProductLabel[] }): ReactNode {
+  return <AdminProductName color={berryColor(order, products)}>{orderPackages(order)} {order.productNameEn.charAt(0).toLowerCase()}{order.productNameEn.slice(1)}</AdminProductName>;
+}
+/** The money still to collect; 0 also when the person may not see payments. */
+export const orderDueCents = (order: AdminOrder) => order.paymentStatus === "UNPAID" && !isCapacityReleasingStatus(order.status) ? order.outstandingCents ?? order.finalTotalCents ?? 0 : 0;
+export const orderAddress = (order: AdminOrder) => [order.streetAddress, [order.postalCode, order.city].filter(Boolean).join(" ")].filter(Boolean).join(", ");
 
 export const orderMethod = (order: AdminOrder) => order.fulfillmentMethod === "PICKUP" ? "Pickup" : "Delivery";
 export function orderDay(date: string, { names = true } = {}) {
@@ -73,6 +86,8 @@ export function orderDay(date: string, { names = true } = {}) {
   if (names && date === subtractCalendarDays(today, -1)) return "tomorrow";
   return formatStorefrontDate(date, "en", { day: "numeric", month: "short", ...(date.slice(0, 4) !== today.slice(0, 4) && { year: "numeric" }) });
 }
+/** For paper, which outlives "today": "Tue, 29 Dec 2026". */
+export const paperDay = (date: string) => formatStorefrontDate(date, "en", { weekday: "short", day: "numeric", month: "short", year: "numeric" });
 
 /** 09.12 today, else 28 Dec, 09.12. `dated` always gives the day. */
 export function orderMoment(at: string, { dated = false } = {}) {

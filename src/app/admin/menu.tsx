@@ -69,7 +69,9 @@ function readLayout(): Layout {
 
 function isAt(href: string, pathname: string, params: URLSearchParams) {
   const target = new URL(href, "http://admin");
-  return target.pathname === pathname && [...target.searchParams].every(([key, value]) => params.get(key) === value);
+  // The deliveries have no place of their own in the menu: they open from the pickup desk.
+  const here = (key: string) => key === "mode" && params.get(key) === "DELIVERIES" ? "TERMINAL" : params.get(key);
+  return target.pathname === pathname && [...target.searchParams].every(([key, value]) => here(key) === value);
 }
 function isInside(item: AdminNavigationItem, pathname: string) {
   if (item.id === "dashboard") return pathname === "/admin";
