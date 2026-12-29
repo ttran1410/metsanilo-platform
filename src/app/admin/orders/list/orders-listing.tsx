@@ -217,6 +217,9 @@ export function OrdersListing({ createdOrder, products = [], paymentMethods = []
   const steps = selected.map((order) => nextStep(order));
   const first = steps[0];
   const sharedStep = first && "step" in first && steps.every((next) => next && "step" in next && next.step === first.step) ? first.step : null;
+  // When none of them can move, choosing others does not help: say what they wait for.
+  const waits = steps.flatMap((next) => next && "blocked" in next ? [next.blocked] : []);
+  const noSharedStep = waits.length > 0 && waits.length === steps.length ? [...new Set(waits)].join(" ") : "Select orders with the same next step to move them together.";
   const archivedOnly = used.archive === "ARCHIVED_ONLY";
   const moreForSelected: ActionMenuItem[] = [
     ...(canArchive ? [{ id: "archive", label: archivedOnly ? "Take out of archive" : "Archive", disabled: archiving, onClick: () => void archive(archivedOnly ? "unarchive" : "archive") }] : []),
@@ -280,6 +283,7 @@ export function OrdersListing({ createdOrder, products = [], paymentMethods = []
           <span className="ui-order-phone-line"><span><OrderBerries order={order} products={products} />, {orderMethod(order).toLowerCase()}{dayInRows && ` ${orderDay(order.fulfillmentDate)}`}</span><span><OrderPayment order={order} /></span></span>
         </>}
         empty={{ ...empty, action: shown.view !== "ALL" && <AdminButton onClick={() => setList({ view: "ALL" })}>See all orders</AdminButton> }}
+        impossible={shown.days.from && shown.days.to && shown.days.from > shown.days.to ? "From is after To. Choose an earlier From or a later To." : undefined}
         elsewhere={nothingFound && elsewhere > 0 ? { text: `${elsewhere === 1 ? "1 order matches" : `${elsewhere} orders match`} on another day or in another view.`, action: <AdminButton kind="main" onClick={() => change({ view: "ALL", filters: { ...noFilters(), archive: "ALL" }, sort: "" })}>{elsewhere === 1 ? "Show it" : `Show all ${elsewhere}`}</AdminButton> } : undefined}
         notice={!canTransition && !canUpdate && <AdminNote kind="information" id="orders-view-only" title="You can look, but not change orders." text={`Ask an admin for the permission “${permissionLabel("orders.transition")}”.`} />}
         selection={canTransition || canArchive || canExport ? {
@@ -287,7 +291,7 @@ export function OrdersListing({ createdOrder, products = [], paymentMethods = []
           onChange: (ids) => { if (!progress) setSelectedIds([...ids]); },
           label: (order) => order.publicReference,
           actions: <>
-            {canTransition && (sharedStep ? <AdminButton size="small" disabled={progress !== null} onClick={() => setChecking({ step: sharedStep, orders: selected })}>{stepLabel(sharedStep, selected.length)}</AdminButton> : <span>Select orders with the same next step to move them together.</span>)}
+            {canTransition && (sharedStep ? <AdminButton size="small" disabled={progress !== null} onClick={() => setChecking({ step: sharedStep, orders: selected })}>{stepLabel(sharedStep, selected.length)}</AdminButton> : <span>{noSharedStep}</span>)}
             <AdminButton size="small" icon={<Printer aria-hidden="true" />} onClick={printSelected}>{selected.length === 1 ? "Packing slip" : "Packing slips"}</AdminButton>
             {moreForSelected.length > 0 && <AdminRowActionMenu label="More for the selected orders" items={moreForSelected} />}
           </>,

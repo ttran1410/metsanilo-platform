@@ -339,6 +339,30 @@ describe("several orders", () => {
     expect(container.querySelector(".ui-list-selection")).toBeNull();
   });
 
+  it("says what the selected orders wait for when none of them can move (#993)", async () => {
+    const noFee = { fulfillmentMethod: "DELIVERY", deliveryFeeCents: null, finalTotalCents: null };
+    orders = [order("a", "READY", noFee), order("b", "READY", noFee), order("c", "NEW", { pendingIdentityReview: true }), order("d", "CONFIRMED")];
+    const selection = () => container.querySelector(".ui-list-selection")!.textContent;
+    await open();
+    await pick("a");
+    expect(selection()).toContain("Set the delivery fee before the order leaves.");
+    expect(selection()).not.toContain("same next step");
+    await pick("b");
+    expect(selection()!.split("Set the delivery fee")).toHaveLength(2);
+    await pick("c");
+    expect(selection()).toContain("Set the delivery fee before the order leaves. Open the order and choose who the customer is");
+    // One that can move: choosing others helps again.
+    await pick("d");
+    expect(selection()).toContain("Select orders with the same next step");
+  });
+
+  it("says that From is after To instead of only finding nothing (#993)", async () => {
+    await open("view=ALL&preset=CUSTOM&from=2027-01-05&to=2026-12-29");
+    expect(text()).toContain("From is after To. Choose an earlier From or a later To.");
+    await open("view=ALL&preset=CUSTOM&from=2026-12-29&to=2026-12-29");
+    expect(text()).not.toContain("From is after To");
+  });
+
   it("archives only with orders.archive, and names what was skipped", async () => {
     orders = [order("a")];
     await open("", { canArchive: false });
