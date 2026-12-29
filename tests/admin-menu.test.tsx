@@ -57,6 +57,13 @@ afterEach(async () => {
 });
 
 describe("left menu (#944)", () => {
+  it("has the role under the name, Sign out in the account menu and no arrow without shortcuts on a computer", async () => {
+    await render("/admin/reviews");
+    expect(find(".ui-account-button")?.textContent).toBe("MSMika SalonenStaff");
+    expect(find(".ui-account-panel")?.textContent).toBe("My profileChange passwordView storefrontKeyboard shortcutsContact supportSign out");
+    expect(find(".ui-menu-go")).toBeNull();
+  });
+
   it("shows a count only where work is waiting, and no module the person may not open", async () => {
     await render("/admin/reviews", { ordersTodayCount: 26, pendingReviewCount: 0 });
     expect(link("/admin/orders")?.textContent).toContain("26 not finished today");
@@ -262,5 +269,67 @@ describe("the open phone menu (#976)", () => {
       style.remove();
       happyDOM.setViewport({ width });
     }
+  });
+
+  describe("as in its picture (#989)", () => {
+    beforeEach(() => vi.mocked(window.matchMedia).mockImplementation((query) => ({ matches: query === "(max-width: 639px)", media: query, addEventListener: () => {}, removeEventListener: () => {} }) as unknown as MediaQueryList));
+
+    it.each([
+      ["a list", undefined],
+      ["one record, whose header has no room for them", { href: "/admin/orders", label: "Back to orders" }],
+    ])("has only search and notifications in the header, also over %s", async (_name, back) => {
+      const { happyDOM } = window as unknown as { happyDOM: { setViewport(size: { width: number }): void } };
+      const width = window.innerWidth;
+      const style = document.createElement("style");
+      style.textContent = readFileSync("src/app/admin/ui/admin-menu.css", "utf8");
+      const shown = (selector: string) => {
+        document.head.append(style);
+        return getComputedStyle(find(selector)!).display !== "none";
+      };
+      const extra = [".ui-header-new", ".ui-header-triage", "#ui-header-actions"];
+      const kept = [".ui-header-search", ".ui-header-row > .ui-tooltip-anchor"];
+      try {
+        happyDOM.setViewport({ width: 390 });
+        await openMenuAt("/admin/orders", { dashboard: false, back });
+        find("#ui-header-actions")!.append(document.createElement("button"));
+        expect(extra.map(shown)).toEqual([false, false, false]);
+        expect(kept.map(shown)).toEqual([true, true]);
+        await act(async () => menuTab().click());
+        // The page's own button takes the place of New order.
+        expect(extra.map(shown)).toEqual([false, !back, true]);
+        expect(kept.map(shown)).toEqual([!back, !back]);
+      } finally {
+        style.remove();
+        happyDOM.setViewport({ width });
+      }
+    });
+
+    it("opens My profile from the name, and closes also when you are on it", async () => {
+      await openMenuAt("/admin/profile");
+      const profile = find('.ui-account > a[href="/admin/profile"]')!;
+      expect(profile.textContent).toContain("Mika Salonen");
+      expect(profile.textContent).toContain("My profile");
+      expect(profile.getAttribute("aria-current")).toBe("page");
+      await click('.ui-account > a[href="/admin/profile"]');
+      expect(isOpen()).toBe(false);
+    });
+
+    it("signs out with its own button, and keeps the rest of the account menu", async () => {
+      await openMenuAt("/admin/orders");
+      const panel = find(".ui-account-panel")!;
+      expect(find(`[popovertarget="${panel.id}"]`)?.getAttribute("aria-label")).toBe("More about your account");
+      expect([...panel.querySelectorAll("a, button")].map((entry) => entry.textContent)).toEqual(["Change password", "View storefront", "Keyboard shortcuts", "Contact support"]);
+      const signOut = [...container.querySelectorAll<HTMLElement>(".ui-account button")].filter((button) => button.textContent === "Sign out");
+      expect(signOut).toHaveLength(1);
+      await act(async () => signOut[0].click());
+      expect(fetch).toHaveBeenCalledWith("/api/auth/better/sign-out", expect.objectContaining({ method: "POST" }));
+    });
+
+    it("points right at a module that only opens its page, and down at one with shortcuts", async () => {
+      await openMenuAt("/admin");
+      expect(link("/admin/reviews")!.querySelector(".ui-menu-go")).not.toBeNull();
+      expect(link("/admin/orders")!.querySelector(".ui-menu-go")).toBeNull();
+      expect(arrow()).not.toBeNull();
+    });
   });
 });

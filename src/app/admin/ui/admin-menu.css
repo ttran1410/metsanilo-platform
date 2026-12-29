@@ -105,16 +105,20 @@
   /* Out of sight and out of the tab order while the menu covers it. */
   .ui-menu[data-phone-open] ~ .ui-shell-content { visibility: hidden; }
   .ui-menu[data-phone-open] ~ .ui-shell-header .ui-header-menu-title { display: block; }
-  .ui-menu[data-phone-open] ~ .ui-shell-header .ui-header-row > :is(.admin-brand, .ui-header-title, .ui-header-back, .ui-header-back-step) { display: none; }
+  .ui-menu[data-phone-open] ~ .ui-shell-header .ui-header-row > :is(.admin-brand, .ui-header-title, .ui-header-back, .ui-header-back-step, .ui-header-new, .ui-header-triage, .ui-header-actions) { display: none; }
+  /* The header of one record hides these. */
+  .ui-menu[data-phone-open] ~ .ui-shell-header .ui-header-row > :is(.ui-header-search, .ui-tooltip-anchor) { display: inline-flex; }
   .ui-menu-top, .ui-menu [data-module="dashboard"], .ui-menu [data-module="orders"], .ui-menu section:not(:has(li:not([data-module="dashboard"], [data-module="orders"]))) { display: none; }
   .ui-menu section h2:not(#_) { font-size: 13px; font-weight: 600; }
   .ui-menu-row { height: 48px; }
   .ui-menu-row > a { gap: 14px; font-weight: 600; }
   .ui-menu-row > a > svg { width: 20px; height: 20px; }
-  .ui-menu-row > a > .ui-menu-count { margin-right: 16px; font-size: 14px; }
+  .ui-menu-row > a > .ui-menu-count { margin-right: 6px; font-size: 14px; }
+  .ui-menu-row > a > .ui-menu-go { width: 15px; height: 15px; margin-right: 16px; color: var(--ui-ink-quiet); }
   .ui-menu-shortcuts a { height: 44px; }
   .ui-menu-arrow { width: 48px; }
-  .ui-account { padding-inline: 12px; }
+  .ui-account { display: flex; align-items: center; gap: 4px; padding-inline: 12px; }
+  .ui-account-button { min-width: 0; flex: 1; text-decoration: none; }
   .ui-account-panel { bottom: calc(var(--ui-tabs-height) + 60px); width: calc(100% - 20px); font-size: 15px; }
   .ui-account-panel > :is(a, button) { height: 46px; }
 

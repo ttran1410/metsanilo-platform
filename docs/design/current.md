@@ -148,7 +148,7 @@ In `ui/admin-controls.tsx`, with a story for every state under Admin / Controls.
 - The shortcut you are on is highlighted instead of its module. The collapsed menu hides the shortcuts, so there the module's icon is highlighted.
 - A page that reads its address only when it opens goes inside `AdminMenuVisit`, so a shortcut to another view of the same page works. Availability uses it; a page on `AdminList` follows the address and does not need it.
 - A link in the menu, the header, search or notifications gets `onVisit(href)`; code that opens a page from there calls `visitFromMenu(href)`. That signal starts such a page again and closes the phone menu, also when the link leads to the page you are on.
-- While the phone menu is open, the header says "Menu" in place of the title, back arrow or logo of the page behind it (#989).
+- While the phone menu is open, the header has only "Menu", search and notifications: the title, back arrow, logo and buttons of the page behind it are hidden (#989). The name at the bottom opens My profile and Sign out has its own button; the account menu, under the three dots, holds the rest.
 - A bar fixed to the bottom of a page must sit above the phone tabs: add `--ui-tabs-height`, which is 0 on wider screens.
 
 ### List (#943)

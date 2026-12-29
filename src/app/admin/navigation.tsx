@@ -199,7 +199,7 @@ export function AdminNavigation({ role, displayName, items, title, back }: { rol
       {/* Shown only while the phone menu covers the page. */}
       <h1 className="ui-header-menu-title">Menu</h1>
       <AdminButton className="ui-header-search" icon={<Search aria-hidden="true" />} onClick={() => setPaletteOpen(true)}><span>Search</span><kbd aria-hidden="true">⌘K</kbd></AdminButton>
-      {showTriage && <Link className={`ui-button ui-button-second ui-button-medium ui-button-icon ui-header-count${summaryStatus === "ready" && triageCount > 0 ? " is-attention" : ""}`} href="/admin/orders?view=TRIAGE" onClick={onVisit("/admin/orders?view=TRIAGE")} aria-label={triageLabel} title={triageLabel}>
+      {showTriage && <Link className={`ui-button ui-button-second ui-button-medium ui-button-icon ui-header-count ui-header-triage${summaryStatus === "ready" && triageCount > 0 ? " is-attention" : ""}`} href="/admin/orders?view=TRIAGE" onClick={onVisit("/admin/orders?view=TRIAGE")} aria-label={triageLabel} title={triageLabel}>
         <AlertCircle aria-hidden="true" />
         <span className="sr-only" role="status" aria-atomic="true">{triageLabel}</span>
         {(summaryStatus !== "ready" || triageCount > 0) && <span className="admin-header-badge" aria-hidden="true">{summaryStatus === "loading" ? "…" : summaryStatus === "error" ? "!" : formatAlertCount(triageCount)}</span>}
