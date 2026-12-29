@@ -1,14 +1,13 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { archiveProduct, deleteProduct, moveProduct, restoreProduct, updateProduct } from "@/app/admin/products/actions/product-admin-actions";
 import { inviteUser, resetUserPassword, updateUserPermission, updateUserRole, updateUserStatus } from "@/app/admin/users/actions/user-admin-actions";
-import { recordOrderPayment, transitionOrder } from "@/app/admin/orders/actions/order-admin-actions";
+import { handOverOrder } from "@/app/admin/orders/actions/order-admin-actions";
 
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 describe("admin mutation action adapters", () => {
   it.each([
-    { name: "transition", run: () => transitionOrder({ orderId: "o1", status: "READY", expectedVersion: 2 }) },
-    { name: "payment", run: () => recordOrderPayment({ idempotencyKey: crypto.randomUUID(), orderId: "o1", amountCents: 1000, method: "CASH" }) },
+    { name: "handover", run: () => handOverOrder({ idempotencyKey: crypto.randomUUID(), orderId: "o1", expectedVersion: 1, payment: { amountCents: 1000, method: "CASH" } }) },
   ])("announces a successful order $name even if a follow-up read fails, but not a rejected mutation", async ({ run }) => {
     const browser = new EventTarget();
     vi.stubGlobal("window", browser);

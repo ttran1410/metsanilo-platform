@@ -5,9 +5,9 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Download, FileQuestion, Printer, UserSearch } from "lucide-react";
 import { UNASSIGNED_SEASON } from "@/domain/admin-order-status-filter";
 import type { OrderStatus } from "@/domain/order-transitions";
+import type { PaymentMethod } from "@/domain/payment-methods";
 import { formatStorefrontDate } from "@/lib/format";
 import { permissionLabel } from "@/lib/permissions";
-import { readAdminResponse } from "@/app/admin/shared/admin-response";
 import { AdminConfirmDialog } from "../../presentation";
 import { seasonOptionLabel, type SeasonOption } from "../../seasons/season-model";
 import { formatAdminQueryError } from "../../shared/admin-query-result";
@@ -24,11 +24,10 @@ import type { OrderDetail } from "../detail/order-detail-query";
 import { orderEditLabel } from "../detail/order-detail-capabilities";
 import type { AdminOrder } from "../types/admin-order";
 import { BatchPackingSlip } from "./batch-packing-slip";
-import { isHandover, nextStep, ORDER_STATUS_OPTIONS, OrderBerries, orderDay, orderLitres, orderMethod, OrderPayment, OrderStatusBadge, orderTotal, stepLabel, STEPS, type ProductLabel, type Step } from "./order-presentation";
+import { loadDayOrders, OrderDayBoard } from "./order-day-board";
+import { isHandover, nextStep, ORDER_STATUS_OPTIONS, OrderBerries, orderDay, ordersLitres, orderMethod, OrderPayment, OrderStatusBadge, orderTotal, stepLabel, STEPS, type ProductLabel, type Step } from "./order-presentation";
 import { OrderPreview } from "./order-preview";
 import { ORDER_TABS, ORDERS_ADDRESS, defaultPreset, ordersQuery, parseWorkspaceMode, resolveOrders, shopToday, viewRules, type OrdersView } from "./orders-url-state";
-import { PackingKanban } from "./packing-kanban";
-import { PickupTerminal } from "./pickup-terminal";
 import "./orders.css";
 
 type OrderPage = { items: AdminOrder[]; total: number; hasNextPage?: boolean };
@@ -47,22 +46,12 @@ const EMPTY: Partial<Record<OrdersView, { title: string; text: string }>> = {
   UNPAID: { title: "Everything is paid", text: "Orders with money to collect come here." },
 };
 
-/** Every open order of one day, for the packing slip: the list shows only one page of them. */
-async function loadDayOrders(day: string) {
-  const orders: AdminOrder[] = [];
-  for (let page = 1; ; page += 1) {
-    const response = await fetch(`/api/admin/orders?${new URLSearchParams({ from: day, to: day, archived: "false", sort: "stage", direction: "asc", page: String(page), pageSize: "100" })}`, { cache: "no-store" });
-    const body = await readAdminResponse(response);
-    if (!response.ok) throw new Error(body.message ?? "The orders did not load.");
-    orders.push(...(body.data as OrderPage).items);
-    if (!body.data.hasNextPage) return orders;
-  }
-}
-
-export function OrdersListing({ createdOrder, products = [], canExport, canTransition, canRecordPayment = false, canReadPayments = true, canUpdate = false, canDelete = false, canArchive = false }: {
+export function OrdersListing({ createdOrder, products = [], paymentMethods = [], canExport, canTransition, canRecordPayment = false, canReadPayments = true, canUpdate = false, canDelete = false, canArchive = false }: {
   /** The order `?created=` names, when it is one of this shop's. */
   createdOrder?: { id: string; publicReference: string; fulfillmentDate: string };
   products?: ProductLabel[];
+  /** The methods the shop has turned on, for somebody who can record payments. */
+  paymentMethods?: PaymentMethod[];
   canExport: boolean;
   canTransition: boolean;
   canRecordPayment?: boolean;
@@ -80,8 +69,6 @@ export function OrdersListing({ createdOrder, products = [], canExport, canTrans
   const shown = resolveOrders(address, canReadPayments);
   const query = ordersQuery(shown);
   const list = useAdminListData<OrderPage>(mode === "TABLE" ? `/api/admin/orders?${query}&page=${address.page}&pageSize=${address.pageSize}` : null, "orders-list", "Orders");
-  // The packing board and the pickup desk show the whole day at once.
-  const board = useAdminListData<OrderPage>(mode === "TABLE" ? null : `/api/admin/orders?${query}&page=1&pageSize=100`, "orders-board", "Orders");
   const { latest: counts, reload: reloadCounts } = useAdminListData<Counts>(mode === "TABLE" ? "/api/admin/orders/counts" : null, "orders-counts", "The counts");
   const [seasons, setSeasons] = useState<SeasonOption[]>([]);
   const [sources, setSources] = useState(FALLBACK_ORDER_SOURCES);
@@ -116,13 +103,12 @@ export function OrdersListing({ createdOrder, products = [], canExport, canTrans
   if (selectedFor !== listKey) { setSelectedFor(listKey); setSelectedIds([]); }
 
   const { reload: reloadList } = list;
-  const { reload: reloadBoard } = board;
   const { reload: reloadDetail } = detail;
   useEffect(() => {
-    const reload = () => { reloadList(); reloadBoard(); reloadDetail(); reloadCounts(); };
+    const reload = () => { reloadList(); reloadDetail(); reloadCounts(); };
     window.addEventListener("metsanilo:orders-refreshed", reload);
     return () => window.removeEventListener("metsanilo:orders-refreshed", reload);
-  }, [reloadBoard, reloadCounts, reloadDetail, reloadList]);
+  }, [reloadCounts, reloadDetail, reloadList]);
   useEffect(() => {
     let current = true;
     void getAdminOrderSources().then((loaded) => { if (current && loaded) setSources(loaded.filter(({ key }) => key !== "HISTORICAL")); });
@@ -215,7 +201,9 @@ export function OrdersListing({ createdOrder, products = [], canExport, canTrans
   ];
 
   async function printDay() {
-    const day = shown.oneDay || shopToday();
+    // Not `disabled`: that drops the focus, which the slip gives back when it closes.
+    if (printing) return;
+    const day = (mode === "TABLE" && shown.oneDay) || shopToday();
     setPrinting(true);
     try { setSlip({ orders: await loadDayOrders(day), date: day }); }
     catch { setResult({ title: "The packing slip did not open.", text: "The orders did not load. Check your connection and try again." }); }
@@ -252,20 +240,16 @@ export function OrdersListing({ createdOrder, products = [], canExport, canTrans
   const empty = EMPTY[shown.view] ?? { title: shown.view === "TRIAGE" ? "Nothing needs attention" : "No orders", text: shown.view === "TRIAGE" ? "Orders with a problem come here." : "Orders from the shop and from staff come here." };
   return (
     <main className="contents">
-      {!phone && <AdminHeaderActions><span className="ui-orders-tools">
-        <AdminIconButton label="Print packing slip" icon={<Printer aria-hidden="true" />} disabled={printing} onClick={() => void printDay()} />
-        {canExport && mode === "TABLE" && <a className="ui-button ui-button-second ui-button-medium ui-button-icon" href={`/api/admin/orders/export?${query}`} aria-label="Export these orders as CSV" title="Export these orders as CSV" download><Download aria-hidden="true" /></a>}
+      {mode === "KANBAN" && <AdminHeaderActions>{phone ? <AdminIconButton label="Print all slips" icon={<Printer aria-hidden="true" />} aria-disabled={printing || undefined} onClick={() => void printDay()} />
+        : <span className="ui-orders-tools"><AdminButton icon={<Printer aria-hidden="true" />} aria-disabled={printing || undefined} onClick={() => void printDay()}>Print all slips</AdminButton></span>}</AdminHeaderActions>}
+      {!phone && mode === "TABLE" && <AdminHeaderActions><span className="ui-orders-tools">
+        <AdminIconButton label="Print packing slip" icon={<Printer aria-hidden="true" />} aria-disabled={printing || undefined} onClick={() => void printDay()} />
+        {canExport && <a className="ui-button ui-button-second ui-button-medium ui-button-icon" href={`/api/admin/orders/export?${query}`} aria-label="Export these orders as CSV" title="Export these orders as CSV" download><Download aria-hidden="true" /></a>}
       </span></AdminHeaderActions>}
       {result && <div className="ui-orders-result"><AdminNote kind="partial-failure" title={result.title} text={result.text} action={result.orderId && <AdminButtonLink size="small" href={`/admin/orders/${result.orderId}`}>Open the order</AdminButtonLink>} onClose={() => setResult(null)} /></div>}
 
-      {mode !== "TABLE" ? <div className="shell admin-orders-workspace flex flex-col gap-3 py-5">
-        {board.failure ? <AdminNote kind="blocking-error" title="Orders did not load." text={formatAdminQueryError(board.failure, "Check your connection.")} action={<AdminButton size="small" onClick={board.retry}>Try again</AdminButton>} />
-          : !board.data ? <p role="status">Loading orders</p> : <>
-            {board.data.total > board.data.items.length && <AdminNote kind="blocking-warning" text={`Only the first ${board.data.items.length} of ${board.data.total} orders are shown.`} />}
-            {mode === "KANBAN" ? <PackingKanban orders={board.data.items} canTransition={canTransition} onRefresh={board.reload} />
-              : <PickupTerminal orders={board.data.items} canTransition={canTransition} canRecordPayment={canRecordPayment} canReadPayments={canReadPayments} onRefresh={board.reload} />}
-          </>}
-      </div> : <AdminList
+      {mode !== "TABLE" ? <OrderDayBoard key={mode} mode={mode} products={products} methods={paymentMethods} canTransition={canTransition} canRecordPayment={canRecordPayment} canUpdate={canUpdate} openId={address.open} onOpen={(id) => change({ open: id })} onAsk={(order, step) => setChecking({ step, orders: [order] })} onPrint={(orders) => setSlip({ orders, date: orders[0].fulfillmentDate })} />
+      : <AdminList
         one="order"
         many="orders"
         views={ORDER_TABS.filter((id) => id !== "UNPAID" || canReadPayments).map((id) => ({ id, label: TAB_LABELS[id]!, count: counts?.[COUNT_KEYS[id] ?? id] }))}
@@ -341,7 +325,7 @@ function withChosen(options: Array<{ value: string; label: string }>, value: str
 
 function describe(orders: AdminOrder[]) {
   const days = [...new Set(orders.map(({ fulfillmentDate }) => fulfillmentDate))];
-  const litres = orderLitres(orders.reduce((sum, { volumeMl }) => sum + volumeMl, 0));
+  const litres = ordersLitres(orders);
   const when = days.length > 1 ? "for several days" : `${orders.length > 1 ? "all " : ""}for ${orderDay(days[0])}`;
   return { summary: `${litres}${orders.length > 1 ? " in total" : ""}, ${when}`, unpaid: orders.filter(({ paymentStatus }) => paymentStatus === "UNPAID").length };
 }

@@ -16,7 +16,7 @@ export async function moveOrders(orders: AdminOrder[], status: OrderStatus, onPr
   for (const [index, order] of orders.entries()) {
     onProgress(index + 1);
     try {
-      await transitionOrder({ orderId: order.id, status, expectedVersion: order.version }, { announce: false });
+      await transitionOrder({ orderId: order.id, status, expectedVersion: order.version });
       moved += 1;
     } catch (error) {
       if (error instanceof AdminRequestError && error.status < 500) {

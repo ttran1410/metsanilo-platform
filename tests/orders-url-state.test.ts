@@ -45,6 +45,6 @@ describe("Orders address", () => {
 
   it("names the page after what it shows", () => {
     const title = (query: string) => ordersTitle(new URLSearchParams(query));
-    expect(["", "view=NEEDS_CONFIRMATION", "view=UNPAID", "mode=KANBAN", "mode=TERMINAL"].map(title)).toEqual(["Orders", "To confirm", "Unpaid orders", "Packing", "Pickup desk"]);
+    expect(["", "view=NEEDS_CONFIRMATION", "view=UNPAID", "mode=KANBAN", "mode=TERMINAL", "mode=DELIVERIES"].map(title)).toEqual(["Orders", "To confirm", "Unpaid orders", "Packing", "Pickup desk", "Deliveries today"]);
   });
 });

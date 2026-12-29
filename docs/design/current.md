@@ -18,12 +18,19 @@ code:
   - src/app/admin/shared/menu-visit.tsx
   - src/app/admin/ui/admin-menu.css
   - src/app/admin/ui/admin-font.ts
+  - src/app/admin/orders/list/order-boards.css
+  - src/app/admin/orders/list/order-day-board.tsx
+  - src/app/admin/orders/list/packing-board.tsx
+  - src/app/admin/orders/list/pickup-desk.tsx
+  - src/app/admin/orders/list/deliveries.tsx
+  - src/app/admin/orders/list/handover-panel.tsx
+  - src/app/admin/orders/list/batch-packing-slip.tsx
   - src/app/admin/settings/storefront-theme-manager.tsx
   - src/app/admin/theme/page.tsx
   - src/domain/storefront-themes.ts
   - .storybook/main.ts
   - .storybook/preview.ts
-last_verified: 2026-12-28
+last_verified: 2026-12-29
 ---
 
 # Design system (as implemented)
@@ -35,7 +42,7 @@ The unbuilt target design (token layers, new fonts, module redesigns) is in [adm
 
 | Concern | What the code uses |
 |---|---|
-| Styling | Tailwind v4 (`@import "tailwindcss"`) plus one global stylesheet, `src/app/globals.css` (~2,580 lines: tokens, storefront, forms, Admin shell, module styles, Storybook-only styles). The admin redesign's parts have their own `src/app/admin/ui/admin-controls.css` |
+| Styling | Tailwind v4 (`@import "tailwindcss"`) plus one global stylesheet, `src/app/globals.css` (~2,200 lines: tokens, storefront, forms, Admin shell, module styles, Storybook-only styles). The admin redesign's parts have their own `src/app/admin/ui/admin-controls.css` |
 | Fonts | The redesigned admin parts use Inter through `next/font` (`ui/admin-font.ts`), fetched only when one is on the page. Everything else uses no web fonts: `--sans` = system stack (`-apple-system … Inter … Arial`); `--serif` = `"Iowan Old Style", Baskerville, Georgia, …` used for storefront display headings and some Admin state/profile headings |
 | Icons | `lucide-react` (~47 files). Exception: `src/app/admin/ui/admin-row-action-menu.tsx` ships hand-written inline SVGs (`IconEye`, `IconPencil`, `IconTrash`, …) |
 | Components | Plain React; no component library. Admin primitives in `src/app/admin/ui/` and `src/app/admin/presentation.tsx` |
@@ -60,8 +67,8 @@ The unbuilt target design (token layers, new fonts, module redesigns) is in [adm
 | Semantic `--focus --focus-inverse --success --error --error-surface --error-surface-text` | `:root`; `arctic-mist`/`midnight-spruce` override some | Global `:focus-visible` (3px outline, 3px offset), forms, notices | No warning/info tokens at root level |
 | `--form-control-*`, `--form-field-gap`, `--form-textarea-min-height` | `:root` (56px controls); `.admin-app` overrides (`--ops-control-height` = 44px, 48px on mobile) | Native `input/select/textarea` styling under `.admin-app` and storefront forms | `midnight-spruce` overrides control colours |
 | `--store-*` (canvas, surface, ink, muted, line, footer, on-primary, primary-soft, …) | `.storefront` (derived from legacy palette) and each `[data-theme]` | Storefront CSS and ~100 inline `var(--store-*)` uses in TSX | The only theme-aware family |
-| `--admin-*` (canvas, surface, ink, primary, accent, success, warning, danger, info, border, focus, control-height, radius) | `:root` | Most Admin CSS (~570 uses) | Intended "semantic" Admin set |
-| `--ops-*` (canvas, surface, ink, spruce, focus, success, warning, danger, info, neutral, border, control-height, radius) | `:root` | Status pills and old admin parts (~115 uses, lines ~518–2283) | **Duplicates `--admin-*` with different values**: e.g. canvas `#f8fafc` vs `#f5f6f4`, focus `#c26b35` vs `#005fcc`, radius `.85rem` vs `.5rem` |
+| `--admin-*` (canvas, surface, ink, primary, accent, success, warning, danger, info, border, focus, control-height, radius) | `:root` | Most Admin CSS (~420 uses) | Intended "semantic" Admin set |
+| `--ops-*` (canvas, surface, ink, spruce, focus, success, warning, danger, info, neutral, border, control-height, radius) | `:root` | Status pills and old admin parts (~95 uses, lines ~520–1900) | **Duplicates `--admin-*` with different values**: e.g. canvas `#f8fafc` vs `#f5f6f4`, focus `#c26b35` vs `#005fcc`, radius `.85rem` vs `.5rem` |
 | `--ui-*` (surfaces, ink, lines, action, good/needs/blocked/new, product colours, text sizes, radii, spacing) | `.admin-app` in `ui/admin-controls.css` | The redesigned admin parts | The values from [admin-redesign/rules.md](admin-redesign/rules.md#colour). `--ui-product-<name>` has one entry per value of `products.color` |
 
 Rules for new code: use `--store-*` on storefront surfaces, `--ui-*` in redesigned Admin screens and `--admin-*` in the others. Do not add new `--ops-*` consumers or new raw hex values in module CSS. Do not introduce `--sys-*`, `--space-*` or `--action-*`; those belong to the unbuilt redesign.
@@ -118,7 +125,7 @@ Import from `src/app/admin/presentation.tsx` (it re-exports `ui/primitives.tsx`)
 
 ### Redesigned parts (#941)
 
-In `ui/admin-controls.tsx`, with a story for every state under Admin / Controls. Only the menu, the messages and the list below use them so far; each module moves to them in its own issue of #939. They work beside the old admin styles, because their rules outrank the old `.admin-app input` and `label` rules.
+In `ui/admin-controls.tsx`, with a story for every state under Admin / Controls. Only the menu, the messages, the list and the order boards below use them so far; each module moves to them in its own issue of #939. They work beside the old admin styles, because their rules outrank the old `.admin-app input` and `label` rules.
 
 | Component | Use |
 |---|---|
@@ -135,7 +142,7 @@ In `ui/admin-controls.tsx`, with a story for every state under Admin / Controls.
 
 `AdminMenu` in `menu.tsx`, styled by `ui/admin-menu.css`; [rules.md](admin-redesign/rules.md#left-menu) says how it behaves. `adminNavigation` in `portal-auth.ts` lists the modules and shortcuts a person may open; one without a `group` is not in the left menu.
 
-- Open or collapsed, and which shortcuts stay open, are kept in the browser. Under 1024 px the menu starts collapsed; under 640 px it becomes five tabs and a full-screen menu.
+- Open or collapsed, and which shortcuts stay open, are kept in the browser. Under 1024 px the menu starts collapsed; under 640 px it becomes five tabs and a full-screen menu. Deliveries has no entry and marks Pickup desk.
 - The shortcut you are on is highlighted instead of its module. The collapsed menu hides the shortcuts, so there the module's icon is highlighted.
 - A page that reads its address only when it opens goes inside `AdminMenuVisit`, so a shortcut to another view of the same page works. Availability uses it; a page on `AdminList` follows the address and does not need it.
 - A link in the menu, the header, search or notifications gets `onVisit(href)`; code that opens a page from there calls `visitFromMenu(href)`. That signal starts such a page again and closes the phone menu, also when the link leads to the page you are on.
@@ -156,6 +163,10 @@ In `ui/admin-controls.tsx`, with a story for every state under Admin / Controls.
 
 When the focused row leaves the list, as after a decision, the focus moves to the row now in its place, or to the title of the empty list.
 
+### Order boards (#948)
+
+Packing, pickup desk, deliveries and the packing slip, in `src/app/admin/orders/list/` and styled by `order-boards.css`, which also holds the slip's print styles. [orders.md](../product/orders.md#packing-pickup-desk-and-deliveries) says how they behave. Stories: Packing, PickupDesk and Deliveries in `ui/admin-orders.stories.tsx`.
+
 ### Messages (#942)
 
 In `ui/admin-messages.tsx`, with stories under Admin / Messages. [rules.md](admin-redesign/rules.md#messages) says which situation gets which message.
@@ -166,7 +177,7 @@ In `ui/admin-messages.tsx`, with stories under Admin / Messages. [rules.md](admi
 | `AdminNote` | A message next to what it is about. `kind`: `information` stays closed in this browser until its text changes; `warning` comes back the next day; `blocking-warning` and `blocking-error` have no close button; `partial-failure` can be closed. Closed notes are kept as an ID and a hash of the text, never the text |
 | `AdminConnectionBar` | In `AdminRouteFrame`, under the header, while the server cannot be reached. It appears when the browser goes offline or the menu's request, sent every 30 seconds, fails or is still unanswered when the next one is due. For a person who can read neither orders, notifications nor reviews, the menu asks `/api/health` in place of that request. While the bar shows, it asks `/api/health` every 15 seconds. An error answer counts as connected |
 
-Settings, Theme, Storefront media and Reviews show success as a toast. The other screens still use `AdminNotice` for it until their own issue.
+Settings, Theme, Storefront media, Reviews, the Orders list and the order boards show success as a toast. The other screens still use `AdminNotice` for it until their own issue.
 
 Admin is English-only. `window.confirm` is not used anywhere in `src/`.
 
