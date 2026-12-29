@@ -1,10 +1,12 @@
+import type { SQLiteColumn } from "drizzle-orm/sqlite-core";
 import { and, count, desc, eq, gte, inArray, lt, notInArray, or, sql, type SQL } from "drizzle-orm";
 import type { Database } from "@/db/client";
-import { auditEntries, customers, orders, products, users } from "@/db/schema";
+import { auditEntries, availability, customers, harvestSeasons, orders, packages, products, reviews, seasons, users } from "@/db/schema";
 import { normalizeEmail } from "@/lib/email";
 import { env } from "@/lib/env";
 import { permissionLabel, type Permission } from "@/lib/permissions";
-import type { AuditCategory, AuditDateRange, AuditSeverity } from "./audit-query";
+import { AUDIT_VIEW_ACTIONS, auditActionTitle } from "./audit-actions";
+import type { AuditCategory, AuditDateRange, AuditSeverity, AuditView } from "./audit-query";
 
 export type { AuditCategory, AuditDateRange, AuditSeverity } from "./audit-query";
 
@@ -22,13 +24,17 @@ function missingDetailPermission(entityType: string, access: AuditAccess): Permi
   return needed && !access[needed.access] ? needed.permission : undefined;
 }
 
+export type AuditChange = { field: string; oldVal: unknown; newVal: unknown };
+
 export interface AuditDiff {
   summary: string;
   reason?: string;
   correlationId?: string;
   before?: Record<string, unknown>;
   after?: Record<string, unknown>;
-  changes?: Array<{ field: string; oldVal: unknown; newVal: unknown }>;
+  changes?: AuditChange[];
+  /** Fields that changed, when the entry did not keep their values. */
+  changedFields?: string[];
   rawPayload?: Record<string, unknown>;
   /** The reader may not see the details; `summary` says which permission they need (#1051). */
   hidden?: true;
@@ -54,22 +60,17 @@ export interface FormattedAuditItem {
   correlationId?: string;
 }
 
-export function formatAuditActionTitle(action: string): { title: string; icon: string } {
-  const act = action.toLowerCase();
-  if (act === "order.payment_recorded" || act.includes("payment")) return { title: "Payment recorded", icon: "CreditCard" };
-  if (act === "order.status_transition" || act.includes("status")) return { title: "Status changed", icon: "RefreshCw" };
-  if (act === "order.price_adjusted" || act.includes("price")) return { title: "Price adjusted", icon: "Tag" };
-  if (act === "order.refund_recorded" || act.includes("refund")) return { title: "Refund processed", icon: "ReceiptRefund" };
-  if (act.includes("created")) return { title: "Record created", icon: "PlusCircle" };
-  if (act.includes("permission_granted") || act.includes("grant")) return { title: "Permission granted", icon: "KeyRound" };
-  if (act.includes("permission_revoked") || act.includes("revoke")) return { title: "Permission revoked", icon: "Lock" };
-  if (act.includes("role")) return { title: "Role updated", icon: "UserCheck" };
-  if (act.includes("merged")) return { title: "Profiles merged", icon: "GitMerge" };
-  if (act.includes("availability")) return { title: "Availability updated", icon: "Calendar" };
-  if (act.includes("note")) return { title: "Note added", icon: "FileText" };
-  if (act.includes("updated")) return { title: "Record updated", icon: "Pencil" };
-  if (act.includes("delete")) return { title: "Record deleted", icon: "Trash2" };
-  return { title: action.replaceAll(".", " ").replaceAll("_", " "), icon: "Activity" };
+/** The first part that an action's name starts with. */
+const ACTION_ICONS: ReadonlyArray<[string, string]> = [
+  ["payment_method.", "Settings"], ["order.payment_recorded", "CreditCard"], ["order.refund", "ReceiptRefund"], ["order.pric", "Tag"], ["order.delivery_fee_set", "Tag"],
+  ["order.status_", "RefreshCw"], ["user.permission_revoked", "Lock"], ["user.permission", "KeyRound"], ["user.role_updated", "UserCheck"],
+  ["availability.", "Calendar"], ["capacity.", "Calendar"], ["sold_out.", "Calendar"],
+];
+
+export function formatAuditActionTitle(action: string, details?: Record<string, unknown>): { title: string; icon: string } {
+  const name = action.toLowerCase();
+  const icon = ACTION_ICONS.find(([start]) => name.startsWith(start))?.[1] ?? (name.endsWith("deleted") ? "Trash2" : name.endsWith("created") ? "PlusCircle" : "Activity");
+  return { title: auditActionTitle(action, details), icon };
 }
 
 export function formatAuditActor(
@@ -78,7 +79,7 @@ export function formatAuditActor(
 ) {
   const norm = actor.toLowerCase().trim();
   if (norm === "system" || norm === "webhook" || norm.includes("cron")) {
-    return { name: "System / Webhook", type: "SYSTEM" as const };
+    return { name: "System", type: "SYSTEM" as const };
   }
   if (norm === "public" || norm === "guest" || norm === "customer") {
     return { name: "Online Customer", type: "PUBLIC" as const };
@@ -96,44 +97,66 @@ export function formatAuditActor(
   return { name: actor, type: "STAFF" as const };
 }
 
-export function resolveAuditTargetLabel(
-  entityType: string,
-  entityId: string,
-  detailsJson: string,
-  orderMap?: Map<string, string>,
-  customerMap?: Map<string, { name: string; email?: string | null }>,
-  productMap?: Map<string, string>,
-  userMap?: Map<string, { displayName: string }>
-): { label: string; href?: string } {
-  const type = entityType.toLowerCase();
+type AuditTarget = { label: string; href?: string };
+type AuditRow = typeof auditEntries.$inferSelect;
+const targetKey = (type: string, id: string) => `${type.toLowerCase()}:${id}`;
+const dayLabel = (businessDate: string) => new Date(`${businessDate}T12:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
+
+function parseDetails(detailsJson: string): Record<string, unknown> {
   try {
-    const details = JSON.parse(detailsJson);
-    if (type === "order") {
-      const ref = details.publicReference ?? details.orderRef ?? orderMap?.get(entityId);
-      if (ref) return { label: `Order #${ref}`, href: `/admin/orders/${entityId}` };
-      return { label: `Order #${entityId.slice(0, 8)}`, href: `/admin/orders/${entityId}` };
-    }
-    if (type === "customer") {
-      const cust = customerMap?.get(entityId);
-      const name = details.customerName ?? cust?.name;
-      if (name) return { label: `Customer: ${name}`, href: `/admin/customers/${entityId}` };
-      return { label: `Customer #${entityId.slice(0, 8)}`, href: `/admin/customers/${entityId}` };
-    }
-    if (type === "product") {
-      const prodName = details.productName ?? productMap?.get(entityId);
-      if (prodName) return { label: `Product: ${prodName}`, href: `/admin/products` };
-      return { label: `Product #${entityId.slice(0, 8)}`, href: `/admin/products` };
-    }
-    if (type === "user") {
-      const u = userMap?.get(entityId);
-      const name = details.displayName ?? u?.displayName;
-      if (name) return { label: `User: ${name}`, href: `/admin/users` };
-      return { label: `User #${entityId.slice(0, 8)}`, href: `/admin/users` };
-    }
+    const parsed: unknown = JSON.parse(detailsJson);
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed as Record<string, unknown> : {};
   } catch {
-    /* fallback */
+    return {};
   }
-  return { label: `${entityType}: ${entityId.slice(0, 8)}` };
+}
+
+/** Names and addresses of the records in these rows that still exist. A deleted record has none, so nothing links to it. */
+async function loadTargets(database: Database, shopId: string, access: AuditAccess, rows: AuditRow[]) {
+  const idsOf = (type: string) => [...new Set(rows.filter((row) => row.entityType.toLowerCase() === type).map((row) => row.entityId))];
+  const load = async <Row>(type: string, read: (ids: string[]) => Promise<Row[]>) => { const ids = idsOf(type); return ids.length ? read(ids) : []; };
+  const product = { productId: products.id, product: products.nameEn };
+  const [ofOrders, ofCustomers, ofUsers, ofProducts, ofPackages, ofDays, ofSeasons, ofHarvests, ofReviews] = await Promise.all([
+    load("order", (ids) => database.select({ id: orders.id, reference: orders.publicReference }).from(orders).where(and(eq(orders.shopId, shopId), inArray(orders.id, ids)))),
+    access.customers ? load("customer", (ids) => database.select({ id: customers.id, name: customers.name }).from(customers).where(and(eq(customers.shopId, shopId), inArray(customers.id, ids)))) : [],
+    load("user", (ids) => database.select({ id: users.id, name: users.displayName }).from(users).where(and(eq(users.shopId, shopId), inArray(users.id, ids)))),
+    load("product", (ids) => database.select({ id: products.id, name: products.nameEn }).from(products).where(and(eq(products.shopId, shopId), inArray(products.id, ids)))),
+    load("package", (ids) => database.select({ id: packages.id, name: packages.labelEn, ...product }).from(packages).innerJoin(products, eq(products.id, packages.productId)).where(and(eq(packages.shopId, shopId), inArray(packages.id, ids)))),
+    load("availability", (ids) => database.select({ id: availability.id, date: availability.businessDate, ...product }).from(availability).innerJoin(products, eq(products.id, availability.productId)).where(and(eq(availability.shopId, shopId), inArray(availability.id, ids)))),
+    load("season", (ids) => database.select({ id: seasons.id, name: seasons.nameEn }).from(seasons).where(and(eq(seasons.shopId, shopId), inArray(seasons.id, ids)))),
+    load("harvest_season", (ids) => database.select({ id: harvestSeasons.id, name: harvestSeasons.nameEn, seasonId: harvestSeasons.sharedSeasonId, ...product }).from(harvestSeasons).innerJoin(products, eq(products.id, harvestSeasons.productId)).where(and(eq(harvestSeasons.shopId, shopId), inArray(harvestSeasons.id, ids)))),
+    load("review", (ids) => database.select({ id: reviews.id }).from(reviews).where(and(eq(reviews.shopId, shopId), inArray(reviews.id, ids)))),
+  ]);
+  const targets = new Map<string, AuditTarget>();
+  const add = (type: string, id: string, label: string, href: string) => targets.set(targetKey(type, id), { label, href });
+  for (const row of ofOrders) add("order", row.id, row.reference, `/admin/orders/${row.id}`);
+  for (const row of ofCustomers) add("customer", row.id, row.name, `/admin/customers/${row.id}`);
+  for (const row of ofUsers) add("user", row.id, row.name, `/admin/users?open=${encodeURIComponent(row.id)}`);
+  for (const row of ofProducts) add("product", row.id, row.name, `/admin/products/${row.id}`);
+  for (const row of ofPackages) add("package", row.id, `${row.product}, ${row.name}`, `/admin/products/${row.productId}`);
+  for (const row of ofDays) add("availability", row.id, `${row.product}, ${dayLabel(row.date)}`, `/admin/availability?startDate=${row.date}&productId=${encodeURIComponent(row.productId)}`);
+  for (const row of ofSeasons) add("season", row.id, row.name, `/admin/seasons?open=${encodeURIComponent(row.id)}`);
+  for (const row of ofHarvests) add("harvest_season", row.id, `${row.product}, ${row.name}`, row.seasonId ? `/admin/seasons?open=${encodeURIComponent(row.seasonId)}` : `/admin/products/${row.productId}`);
+  for (const row of ofReviews) add("review", row.id, `Review ${row.id.slice(0, 8)}`, `/admin/reviews?open=${encodeURIComponent(row.id)}`);
+  return targets;
+}
+
+/** What a record without a name of its own is called. */
+const ENTITY_NAMES: Readonly<Record<string, string>> = {
+  order: "Order", customer: "Customer", user: "User", product: "Product", package: "Package", availability: "Day", season: "Season", harvest_season: "Harvest", review: "Review",
+  shop: "Shop", storefront_theme: "Storefront theme", notification: "Notifications", automation_run: "Daily run", shop_payment_method: "Payment method",
+};
+
+function auditTarget(row: AuditRow, targets: Map<string, AuditTarget>, details: Record<string, unknown>): AuditTarget {
+  const found = targets.get(targetKey(row.entityType, row.entityId));
+  if (found) return found;
+  const type = row.entityType.toLowerCase();
+  // A deleted record has its name only here.
+  const values = (details.before ?? details.after ?? {}) as Record<string, unknown>;
+  const kept = type === "order" ? details.publicReference ?? details.reference : details.nameEn ?? details.productName ?? values.nameEn ?? values.labelEn;
+  if (typeof kept === "string" && kept) return { label: kept };
+  const name = ENTITY_NAMES[type] ?? row.entityType.replaceAll("_", " ");
+  return { label: ["shop", "storefront_theme", "notification", "automation_run", "shop_payment_method"].includes(type) ? name : `${name} ${row.entityId.slice(0, 8)}` };
 }
 
 /**
@@ -220,13 +243,31 @@ function categoryCondition(category: AuditCategory): SQL {
   return inArray(type, AUDIT_CATEGORY_ENTITY_TYPES[category]);
 }
 
-/** Details the reader may not see do not match either, so a search cannot find them out. */
-function searchCondition(search: string, access: AuditAccess): SQL {
+/**
+ * Finds the text of an entry, the number of its order, and the people in it by name. Details the reader may not see do
+ * not match either, so a search cannot find them out.
+ */
+function searchCondition(shopId: string, search: string, access: AuditAccess): SQL {
   const pattern = `%${search.toLowerCase().replace(/[\\%_]/g, (char) => `\\${char}`)}%`;
-  const hiddenTypes = Object.keys(DETAIL_PERMISSIONS).filter((type) => missingDetailPermission(type, access));
-  const details = hiddenTypes.length ? sql`case when ${inArray(sql`lower(${auditEntries.entityType})`, hiddenTypes)} then '' else ${auditEntries.detailsJson} end` : sql`${auditEntries.detailsJson}`;
+  const matches = (value: SQL | SQLiteColumn) => sql`lower(${value}) like ${pattern} escape '\\'`;
+  const type = sql`lower(${auditEntries.entityType})`;
+  const hiddenTypes = Object.keys(DETAIL_PERMISSIONS).filter((name) => missingDetailPermission(name, access));
+  const details = hiddenTypes.length ? sql`case when ${inArray(type, hiddenTypes)} then '' else ${auditEntries.detailsJson} end` : sql`${auditEntries.detailsJson}`;
   const text = sql`${auditEntries.actor} || ' ' || ${auditEntries.action} || ' ' || ${auditEntries.entityType} || ' ' || ${auditEntries.entityId} || ' ' || ${details}`;
-  return sql`lower(${text}) like ${pattern} escape '\\'`;
+  const people = and(eq(users.shopId, shopId), matches(users.displayName));
+  return or(
+    matches(text),
+    sql`(${type} = 'order' and ${auditEntries.entityId} in (select ${orders.id} from ${orders} where ${and(eq(orders.shopId, shopId), matches(orders.publicReference))}))`,
+    sql`${auditEntries.actor} in (select ${users.id} from ${users} where ${people})`,
+    sql`lower(${auditEntries.actor}) in (select lower(${users.email}) from ${users} where ${people})`,
+    sql`(${type} = 'user' and ${auditEntries.entityId} in (select ${users.id} from ${users} where ${people}))`,
+    access.customers ? sql`(${type} = 'customer' and ${auditEntries.entityId} in (select ${customers.id} from ${customers} where ${and(eq(customers.shopId, shopId), matches(customers.name))}))` : undefined,
+  )!;
+}
+
+/** Entries name a person by user ID or, on older rows, by email. */
+function actorCondition(shopId: string, actor: string): SQL {
+  return or(eq(auditEntries.actor, actor), sql`lower(${auditEntries.actor}) = (select lower(${users.email}) from ${users} where ${and(eq(users.shopId, shopId), eq(users.id, actor))})`)!;
 }
 
 const DATE_RANGE_MS: Record<Exclude<AuditDateRange, "all">, number> = {
@@ -234,6 +275,19 @@ const DATE_RANGE_MS: Record<Exclude<AuditDateRange, "all">, number> = {
   "7d": 7 * 24 * 60 * 60 * 1000,
   "30d": 30 * 24 * 60 * 60 * 1000,
 };
+
+/** Pairs in one flat object: `priceBefore`/`priceAfter`, `priceOld`/`priceNew`, `fromMl`/`toMl`, and a plain `from`/`to`, whose field is "value". */
+function flatChanges(details: Record<string, unknown>): AuditChange[] {
+  return Object.entries(details).flatMap(([key, oldVal]) => {
+    const suffixed = /^(.+)(Before|Old)$/.exec(key);
+    const prefixed = /^from([A-Z].*)?$/.exec(key);
+    const [field, others] = suffixed ? [suffixed[1], [`${suffixed[1]}After`, `${suffixed[1]}New`]]
+      : prefixed ? [prefixed[1] ? prefixed[1][0].toLowerCase() + prefixed[1].slice(1) : "value", [`to${prefixed[1] ?? ""}`]]
+        : ["", []];
+    const other = others.find((name) => name in details);
+    return other && JSON.stringify(oldVal) !== JSON.stringify(details[other]) ? [{ field, oldVal, newVal: details[other] }] : [];
+  });
+}
 
 export function parseAuditDiff(detailsJson: string): AuditDiff {
   try {
@@ -261,22 +315,10 @@ export function parseAuditDiff(detailsJson: string): AuditDiff {
       }
       result.changes = changes;
     } else {
-      // Look for standard before/after patterns in flat payloads
-      const changes: Array<{ field: string; oldVal: unknown; newVal: unknown }> = [];
-      for (const [key, val] of Object.entries(parsed)) {
-        if (key === "summary" || key === "reason" || key === "correlationId" || key === "traceId") continue;
-        if (key.endsWith("Before") || key.endsWith("Old")) {
-          const baseKey = key.replace(/(Before|Old)$/, "");
-          const afterKey = `${baseKey}After` in parsed ? `${baseKey}After` : `${baseKey}New`;
-          if (afterKey in parsed) {
-            changes.push({ field: baseKey, oldVal: val, newVal: parsed[afterKey] });
-          }
-        }
-      }
-      if (changes.length > 0) {
-        result.changes = changes;
-      }
+      result.changes = flatChanges(parsed);
+      if (!result.changes.length) delete result.changes;
     }
+    if (Array.isArray(parsed.changedFields)) result.changedFields = parsed.changedFields.filter((field: unknown) => typeof field === "string");
 
     return result;
   } catch {
@@ -314,6 +356,7 @@ export async function getAuditMetrics(database: Database) {
 
 export type AuditFilters = {
   search?: string;
+  view?: AuditView;
   severity?: AuditSeverity | "ALL";
   category?: AuditCategory | "ALL";
   actor?: string;
@@ -325,54 +368,37 @@ function auditFilterWhere(shopId: string, access: AuditAccess, filters?: AuditFi
   if (filters?.dateRange && filters.dateRange !== "all") {
     conditions.push(gte(auditEntries.createdAt, new Date(Date.now() - DATE_RANGE_MS[filters.dateRange]).toISOString()));
   }
+  if (filters?.view && filters.view !== "all") conditions.push(inArray(sql`lower(${auditEntries.action})`, [...AUDIT_VIEW_ACTIONS[filters.view]]));
   if (filters?.severity && filters.severity !== "ALL") conditions.push(severityCondition(filters.severity));
   if (filters?.category && filters.category !== "ALL") conditions.push(categoryCondition(filters.category));
-  if (filters?.actor && filters.actor !== "ALL") conditions.push(eq(auditEntries.actor, filters.actor));
-  if (filters?.search) conditions.push(searchCondition(filters.search, access));
+  if (filters?.actor && filters.actor !== "ALL") conditions.push(actorCondition(shopId, filters.actor));
+  if (filters?.search) conditions.push(searchCondition(shopId, filters.search, access));
   return and(...conditions);
 }
 
 const newestFirst = [desc(auditEntries.createdAt), desc(auditEntries.id)];
 
-async function formatAuditRows(database: Database, shopId: string, access: AuditAccess, rows: Array<typeof auditEntries.$inferSelect>): Promise<FormattedAuditItem[]> {
-  // Load lookup rows only for the entities in these rows.
-  const idsOfType = (type: string) => [...new Set(rows.filter((entry) => entry.entityType.toLowerCase() === type).map((entry) => entry.entityId))];
-  const userIds = [...new Set([...rows.map((entry) => entry.actor), ...idsOfType("user")])];
-  // Writers record the actor as a user ID or as the user's email; resolve both against current users.
-  const actorEmails = [...new Set(rows.map((entry) => entry.actor).filter((actor) => actor.includes("@")).map(normalizeEmail))];
-  const orderIds = idsOfType("order");
-  const customerIds = access.customers ? idsOfType("customer") : [];
-  const productIds = idsOfType("product");
-  const [pageUsers, pageOrders, pageCustomers, pageProducts] = await Promise.all([
-    userIds.length ? database.select().from(users).where(and(eq(users.shopId, shopId), or(inArray(users.id, userIds), actorEmails.length ? inArray(sql`lower(${users.email})`, actorEmails) : undefined))) : [],
-    orderIds.length ? database.select({ id: orders.id, publicReference: orders.publicReference }).from(orders).where(and(eq(orders.shopId, shopId), inArray(orders.id, orderIds))) : [],
-    customerIds.length ? database.select({ id: customers.id, name: customers.name, email: customers.email }).from(customers).where(and(eq(customers.shopId, shopId), inArray(customers.id, customerIds))) : [],
-    productIds.length ? database.select({ id: products.id, nameFi: products.nameFi }).from(products).where(and(eq(products.shopId, shopId), inArray(products.id, productIds))) : [],
-  ]);
+async function loadActors(database: Database, shopId: string, actors: string[]) {
+  const emails = [...new Set(actors.filter((actor) => actor.includes("@")).map(normalizeEmail))];
+  const found = actors.length ? await database.select({ id: users.id, email: users.email, displayName: users.displayName, role: users.role }).from(users)
+    .where(and(eq(users.shopId, shopId), or(inArray(users.id, [...new Set(actors)]), emails.length ? inArray(sql`lower(${users.email})`, emails) : undefined))) : [];
+  const byId = new Map(found.map((user) => [user.id, user]));
+  const byEmail = new Map(found.flatMap((user) => (user.email ? [[normalizeEmail(user.email), user] as const] : [])));
+  return (actor: string) => byId.get(actor) ?? (actor.includes("@") ? byEmail.get(normalizeEmail(actor)) : undefined);
+}
 
-  const userMap = new Map(pageUsers.map((u) => [u.id, u]));
-  const usersByEmail = new Map(pageUsers.flatMap((u) => (u.email ? [[normalizeEmail(u.email), u] as const] : [])));
-  const findActorUser = (actor: string) => userMap.get(actor) ?? (actor.includes("@") ? usersByEmail.get(normalizeEmail(actor)) : undefined);
-  const orderMap = new Map(pageOrders.map((o) => [o.id, o.publicReference]));
-  const customerMap = new Map(pageCustomers.map((c) => [c.id, c]));
-  const productMap = new Map(pageProducts.map((p) => [p.id, p.nameFi]));
+async function formatAuditRows(database: Database, shopId: string, access: AuditAccess, rows: Array<typeof auditEntries.$inferSelect>): Promise<FormattedAuditItem[]> {
+  // Writers record the actor as a user ID or as the user's email; resolve both against current users.
+  const [findActorUser, targets] = await Promise.all([loadActors(database, shopId, rows.map((entry) => entry.actor)), loadTargets(database, shopId, access, rows)]);
 
   return rows.map((entry) => {
     const matchedUser = findActorUser(entry.actor);
     const missing = missingDetailPermission(entry.entityType, access);
     const detailsJson = missing ? "{}" : entry.detailsJson;
-    const actionMeta = formatAuditActionTitle(entry.action);
+    const actionMeta = formatAuditActionTitle(entry.action, parseDetails(detailsJson));
     const actorInfo = formatAuditActor(entry.actor, matchedUser);
-    const targetInfo = resolveAuditTargetLabel(
-      entry.entityType,
-      entry.entityId,
-      // An order's number is not hidden, and a deleted order has it only here.
-      entry.entityType.toLowerCase() === "order" ? entry.detailsJson : detailsJson,
-      orderMap,
-      customerMap,
-      productMap,
-      userMap
-    );
+    // An order's number is not hidden, and a deleted order has it only in its details.
+    const targetInfo = auditTarget(entry, targets, parseDetails(entry.entityType.toLowerCase() === "order" ? entry.detailsJson : detailsJson));
     const diff: AuditDiff = missing ? { summary: `Details are hidden. They need the permission “${permissionLabel(missing)}”.`, hidden: true } : parseAuditDiff(detailsJson);
 
     return {
@@ -404,6 +430,7 @@ export async function listAuditEntries(database: Database, access: AuditAccess, 
     database.selectDistinct({ actor: auditEntries.actor }).from(auditEntries).where(eq(auditEntries.shopId, shopId)).orderBy(auditEntries.actor),
   ]);
   const total = totalRow?.total ?? 0;
+  const findActorUser = await loadActors(database, shopId, actorRows.map(({ actor }) => actor));
 
   return {
     items: await formatAuditRows(database, shopId, access, rows),
@@ -411,7 +438,9 @@ export async function listAuditEntries(database: Database, access: AuditAccess, 
     page,
     limit,
     totalPages: Math.ceil(total / limit) || 1,
-    actors: actorRows.map((row) => row.actor),
+    /** Each person once, also when older entries name them by email. */
+    actors: [...new Map(actorRows.map(({ actor }) => { const user = findActorUser(actor); return [user?.id ?? actor, formatAuditActor(actor, user).name]; }))]
+      .map(([value, label]) => ({ value, label })).toSorted((a, b) => a.label.localeCompare(b.label, "fi")),
   };
 }
 

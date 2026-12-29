@@ -77,7 +77,7 @@ export function MasterAuditWorkspace({
     page: number;
     limit: number;
     totalPages: number;
-    actors: string[];
+    actors: Array<{ value: string; label: string }>;
     metrics: {
       highRisk: number;
       sensitiveEdits: number;
@@ -393,9 +393,9 @@ export function MasterAuditWorkspace({
             className="text-xs py-1.5 px-2.5 rounded-lg border border-line bg-surface font-semibold max-w-[180px]"
           >
             <option value="ALL">All actors</option>
-            {data.actors.map((act) => (
-              <option key={act} value={act}>
-                {act}
+            {data.actors.map(({ value, label }) => (
+              <option key={value} value={value}>
+                {label}
               </option>
             ))}
           </select>

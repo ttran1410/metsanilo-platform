@@ -9,6 +9,7 @@ code:
   - src/domain/passwords.ts
   - src/domain/audit.ts
   - src/domain/audit-query.ts
+  - src/domain/audit-actions.ts
   - src/lib/better-auth.ts
   - src/lib/session-timing.ts
   - src/lib/csv-text-cell.ts
@@ -125,7 +126,12 @@ A list beside one person's panel. The address holds the view (All, Active, Suspe
 
 - Audit actors are a user ID, a user email, or a reserved name (`system`, `public`, `manager`). Order actions record the signed-in user's email (else ID); season and harvest changes record the user ID, which survives an email change (#762), and older ones keep the email they were written with; `manager` (and `ADMIN`/`MANAGER` on archive and delete entries) remains only on rows written before #627 and #628. The list resolves ID/email actors to the current user for display without changing the stored actor.
 - Severity comes from `AUDIT_ACTION_SEVERITY` (`src/domain/audit.ts`) by exact action name; unlisted = `STANDARD`. `HIGH`: user creation/activation/suspension, role/permission/credential changes, irreversible deletions, anonymization, auth cutover, exports. `MEDIUM`: pricing, refund, delivery fee, order season link, archive, sold-out, merge, review rejection. New sensitive actions must be added to the registry.
-- Query (`GET /api/admin/audit`, `audit.read`; export `/api/admin/audit/export`, `audit.export`) parsed by `src/domain/audit-query.ts`: valid `severity`, `category`, `dateRange`, `format` (`csv`/`json`), `page` 1–10000, `limit` 1–100; `q` (alias `search`). Invalid → `422`.
-- List paginates in the database, newest first, ID tie-break; names loaded only for the returned page. Search is a case-insensitive substring of actor, action, entity, details with `%` and `_` literal (ASCII case folding).
+- Titles come from one exact table, `AUDIT_ACTION_TITLES` (`src/domain/audit-actions.ts`, #959), which also covers names that only old rows have. An order's status change is called by its step ("Handed over"). An action without a title shows its code, and a test fails when the code writes one that is missing. New actions must be added to the table.
+- `view` (`all`, `money`, `permissions`, `personal`) limits the list and the export to a fixed set of actions (`AUDIT_VIEW_ACTIONS`); an action can be in two views.
+- `targetInfo` names the record (an order's number, "Blueberry, 28 Dec") and has `href` only while the record exists. The page shows the link only to people who may open it. A deleted record keeps a name only when its entry stored one.
+- `diff.changes` reads `before`/`after`, `xBefore`/`xAfter`, `xOld`/`xNew`, `fromX`/`toX` and plain `from`/`to` (field `value`). `diff.changedFields` lists fields whose values were not kept.
+- `actors` is `{ value, label }[]`, each person once. `actor=<user ID>` also finds entries that name the person by their current email.
+- Query (`GET /api/admin/audit`, `audit.read`; export `/api/admin/audit/export`, `audit.export`) parsed by `src/domain/audit-query.ts`: valid `severity`, `category`, `dateRange`, `view`, `format` (`csv`/`json`), `page` 1–10000, `limit` 1–100; `q` (alias `search`). Invalid → `422`.
+- List paginates in the database, newest first, ID tie-break; names loaded only for the returned page. Search also finds an order by its number, a user by name and, with `customers.read`, a customer by name. Otherwise it is a case-insensitive substring of actor, action, entity, details with `%` and `_` literal (ASCII case folding).
 - The list and both exports show an entry about a customer without the customer's name and details unless the reader has `customers.read`, and one about an order without its details unless they have `orders.read` (#1051). Who, what, when, the record's ID and the order number stay, and the summary names the missing permission. The search does not match hidden details.
 - Export streams every match in batches of 500 by `(createdAt, id)` cursor; entries written during export are excluded; a later failure aborts the download rather than truncating. CSV cells use `csvTextCell` (quotes doubled; leading `=`, `+`, `-`, `@` prefixed with `'`).
