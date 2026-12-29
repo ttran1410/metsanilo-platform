@@ -15,8 +15,9 @@ export default async function OrdersPage({ searchParams }: { searchParams?: Prom
   if (!await hasAdminPermission("orders.read")) return <AdminRouteFrame permission="orders.read" title="Orders">{null}</AdminRouteFrame>;
   const created = (await searchParams)?.created;
   const canRecordPayment = await hasAdminPermission("orders.payment.write");
+  const canReadPayments = canRecordPayment || await hasAdminPermission("orders.payment.read");
   return (
-    <AdminRouteFrame permission="orders.read" title="Orders" heading={<OrdersTitle />}>
+    <AdminRouteFrame permission="orders.read" title="Orders" heading={<OrdersTitle canReadPayments={canReadPayments} />}>
       <OrdersListing
         createdOrder={typeof created === "string" ? await findCreatedOrder(db(), created) : undefined}
         products={await listProductLabels(db(), actor.shopId)}
@@ -24,7 +25,7 @@ export default async function OrdersPage({ searchParams }: { searchParams?: Prom
         canExport={await hasAdminPermission("orders.export")}
         canTransition={await hasAdminPermission("orders.transition")}
         canRecordPayment={canRecordPayment}
-        canReadPayments={canRecordPayment || await hasAdminPermission("orders.payment.read")}
+        canReadPayments={canReadPayments}
         canUpdate={await hasAdminPermission("orders.update")}
         canDelete={await hasAdminPermission("orders.delete")}
         canArchive={await hasAdminPermission("orders.archive")}

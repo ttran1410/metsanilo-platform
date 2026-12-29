@@ -56,7 +56,9 @@ describe("Orders address", () => {
   });
 
   it("names the page after what it shows", () => {
-    const title = (query: string) => ordersTitle(new URLSearchParams(query));
+    const title = (query: string) => ordersTitle(new URLSearchParams(query), true);
     expect(["", "view=NEEDS_CONFIRMATION", "view=UNPAID", "mode=KANBAN", "mode=TERMINAL", "mode=DELIVERIES"].map(title)).toEqual(["Orders", "To confirm", "Unpaid orders", "Packing", "Pickup desk", "Deliveries today"]);
+    // Without payment access the link to Unpaid shows Today (#993).
+    expect(ordersTitle(new URLSearchParams("view=UNPAID"), false)).toBe("Orders");
   });
 });

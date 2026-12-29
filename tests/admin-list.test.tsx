@@ -128,6 +128,15 @@ describe("admin list, shown with Reviews (#943)", () => {
     expect(text()).toContain("Aino");
   });
 
+  it("writes one result in the singular in the filter panel (#993)", async () => {
+    const matchMedia = vi.spyOn(window, "matchMedia").mockImplementation((query) => ({ matches: query.includes("max-width"), media: query, addEventListener: () => {}, removeEventListener: () => {} }) as unknown as MediaQueryList);
+    server = () => answer({ items: [review("r1", "Aino")], total: 1, summary });
+    await show();
+    await click(button("Filter"));
+    expect(matchMedia).toHaveBeenCalled();
+    expect(button("Show 1 review")).toBeDefined();
+  });
+
   it("keeps the tabs working when the rows fail, and tries again", async () => {
     server = () => answer(null, 500);
     await show();
