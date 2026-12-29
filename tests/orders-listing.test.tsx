@@ -184,6 +184,29 @@ describe("one order", () => {
     expect(steps.map(({ body }) => body.status)).toEqual(["PICKED_UP"]);
   });
 
+  it("says that an order is not paid also without payment access, and names no amount owed (#924)", async () => {
+    const hidden = { paidCents: undefined, refundedCents: undefined, outstandingCents: undefined, paymentStatus: undefined };
+    const unpaid = (id: string) => order(id, "READY", { ...hidden, handoverUnpaid: true });
+    orders = [unpaid("a"), unpaid("b"), order("paid", "READY", hidden)];
+    await open("open=a", { canReadPayments: false });
+    await press("Hand over", preview()!);
+    expect(dialog()!.textContent).toContain("One order is not paid.");
+    expect(dialog()!.textContent).not.toMatch(/due|owe|to collect/i);
+    await press("Back", dialog()!);
+    for (const id of ["a", "b", "paid"]) await pick(id);
+    await press("Hand over 3 orders");
+    expect(dialog()!.textContent).toContain("2 orders are not paid.");
+    await open("open=paid", { canReadPayments: false });
+    await press("Hand over", preview()!);
+    expect(dialog()!.textContent).not.toContain("not paid");
+    // An order that is not in the list comes from the order page's answer.
+    vi.mocked(fetch).mockImplementation(async (input, init) => String(input).endsWith("/api/admin/orders/away")
+      ? Response.json({ data: { order: order("away", "READY", hidden), notes: [], audit: [], handoverUnpaid: true } }) : server(input as string, init));
+    await open("open=away", { canReadPayments: false });
+    await press("Hand over", preview()!);
+    expect(dialog()!.textContent).toContain("One order is not paid.");
+  });
+
   it("says why an order has to wait instead of offering a step that would be refused", async () => {
     orders = [order("who", "NEW", { pendingIdentityReview: true }), order("fee", "READY", { fulfillmentMethod: "DELIVERY", deliveryFeeCents: null, finalTotalCents: null, paymentStatus: "PENDING_FEE" })];
     await open("open=who");
