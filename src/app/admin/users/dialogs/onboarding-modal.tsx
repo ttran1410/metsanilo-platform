@@ -30,13 +30,6 @@ const ROLE_PRESETS: Array<{ key: Role; label: string; description: string }> = [
   },
 ];
 
-function generateOneTimePassword() {
-  const words = ["Metsa", "Marja", "Nouto", "Satakunta", "Mustikka", "Pori"];
-  const word = words[Math.floor(Math.random() * words.length)];
-  const num = Math.floor(1000 + Math.random() * 9000);
-  return `${word}-${num}`;
-}
-
 export function OnboardingModal({
   actorRole = "MANAGER",
   onClose,
@@ -50,10 +43,9 @@ export function OnboardingModal({
   const [displayName, setDisplayName] = useState("");
   const [email, setEmail] = useState("");
   const [role, setRole] = useState<Role>("STAFF");
-  const [password, setPassword] = useState(generateOneTimePassword());
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const { submit } = useUserOnboardingController({ setError, setBusy, onCreated: ({ data, password: createdPassword }) => onCreated(data as CreatedUser, createdPassword) });
+  const { submit } = useUserOnboardingController({ setError, setBusy, onCreated: ({ user, temporaryPassword }) => onCreated(user, temporaryPassword) });
 
   const canGrantPrivilegedRoles = actorRole === "ADMIN";
 
@@ -68,7 +60,7 @@ export function OnboardingModal({
     const emailResult = validateEmail(email);
     if ("error" in emailResult) return setError(emailResult.error ?? "Enter a valid email address, such as name@example.com.");
 
-    await submit({ displayName: displayName.trim(), email: emailResult.email, role, password });
+    await submit({ displayName: displayName.trim(), email: emailResult.email, role });
   }
 
   return (
@@ -160,33 +152,9 @@ export function OnboardingModal({
             </div>
           </div>
 
-          {/* STEP 3: INITIAL ONE-TIME PASSWORD */}
-          <div className="flex flex-col gap-2 p-3.5 bg-surface-muted rounded-xl border border-line">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-bold uppercase tracking-wider text-muted">3. One-Time Temporary Password</span>
-              <button
-                type="button"
-                className="text-[11px] font-semibold text-primary hover:underline"
-                onClick={() => setPassword(generateOneTimePassword())}
-              >
-                Regenerate password
-              </button>
-            </div>
-
-            <div className="flex items-center gap-2">
-              <input
-                type="text"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                required
-                minLength={8}
-                className="font-mono text-sm font-bold p-2 border rounded-lg bg-surface flex-1"
-              />
-            </div>
-            <small className="muted text-[11px]">
-              User will be forced to choose a new password on their first login.
-            </small>
-          </div>
+          <p className="muted text-[11px]">
+            You get a one-time password after the account is created. The user must choose a new one at the first sign-in.
+          </p>
 
           <div className="profile-actions justify-end gap-2 border-t border-line pt-4">
             <button className="btn btn-secondary text-xs" type="button" onClick={onClose}>

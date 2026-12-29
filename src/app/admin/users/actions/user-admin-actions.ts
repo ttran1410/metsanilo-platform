@@ -32,9 +32,11 @@ export async function updateUserPermission(command: UserPermissionUpdateCommand)
   return { ok: response.ok, status: response.status, data: body.data, code: body.code, message: body.message } satisfies UserActionResult;
 }
 
-export async function inviteUser(input: { displayName: string; email: string; role: string; password: string }): Promise<UserActionResult> {
+export type InvitedUser = { user: { id: string; email: string; displayName: string; role: Role }; temporaryPassword: string; temporaryPasswordExpiresAt: string };
+
+export async function inviteUser(input: { displayName: string; email: string; role: Role }): Promise<UserActionResult<InvitedUser>> {
   const response = await fetch("/api/admin/users", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(input) });
-  const body = await response.json().catch(() => ({})) as { data?: unknown; code?: string; message?: string };
+  const body = await response.json().catch(() => ({})) as { data?: InvitedUser; code?: string; message?: string };
   return { ok: response.ok, status: response.status, data: body.data, code: body.code, message: body.message };
 }
 

@@ -45,7 +45,7 @@ describe("Identity & Access Review Hardening Tests", () => {
 
   it("derives role defaults without persisting grants that survive demotion or reset", async () => {
     const context = { actor: { id: "admin", role: "ADMIN" as const, shopId: SHOP_ID, displayName: "Admin" }, shop: { id: SHOP_ID } };
-    const user = await createUser(database, context, { email: "demote@example.test", displayName: "Manager", role: "MANAGER", password: "ValidPassword123!" });
+    const { user } = await createUser(database, context, { email: "demote@example.test", displayName: "Manager", role: "MANAGER" });
     expect(await database.select().from(userPermissions)).toHaveLength(0);
     await updateUserPermission(database, context, { userId: user.id, permission: "orders.read", granted: false });
     await updateUserPermission(database, context, { userId: user.id, permission: "orders.read", granted: true });
@@ -66,7 +66,7 @@ describe("Identity & Access Review Hardening Tests", () => {
 
   it.each(["user.created", "user.permissions_reset_to_default"])("reconciles inherited rows proven by %s while preserving deliberate overrides atomically", async (action) => {
     const context = { actor: { id: "admin", role: "ADMIN" as const, shopId: SHOP_ID, displayName: "Admin" }, shop: { id: SHOP_ID } };
-    const user = await createUser(database, context, { email: "legacy@example.test", displayName: "Legacy Manager", role: "MANAGER", password: "ValidPassword123!" });
+    const { user } = await createUser(database, context, { email: "legacy@example.test", displayName: "Legacy Manager", role: "MANAGER" });
     const timestamp = "2026-01-01T00:00:00.000Z";
     await database.insert(userPermissions).values([
       { id: "inherited", shopId: SHOP_ID, userId: user.id, permission: "shop_users.manage", granted: true, updatedAt: timestamp },
@@ -112,7 +112,6 @@ describe("Identity & Access Review Hardening Tests", () => {
         email,
         displayName: "New User",
         role: "STAFF",
-        password: "ValidPassword123!",
       })
     ).rejects.toThrowError(expect.objectContaining({ code: "CONFLICT", status: 409 }));
   });
@@ -123,11 +122,10 @@ describe("Identity & Access Review Hardening Tests", () => {
       shop: { id: SHOP_ID },
     };
 
-    const user = await createUser(database, adminContext, {
+    const { user } = await createUser(database, adminContext, {
       email: `atomic-user-${Date.now()}@example.com`,
       displayName: "Initial Name",
       role: "STAFF",
-      password: "ValidPassword123!",
     });
 
     // Execute combined update
@@ -161,8 +159,8 @@ describe("Identity & Access Review Hardening Tests", () => {
       actor: { id: "admin-1", role: "ADMIN" as const, shopId: SHOP_ID },
       shop: { id: SHOP_ID },
     };
-    const user = await createUser(database, context, {
-      email: "profile-name@example.test", displayName: "Initial Name", role: "STAFF", password: "ValidPassword123!",
+    const { user } = await createUser(database, context, {
+      email: "profile-name@example.test", displayName: "Initial Name", role: "STAFF",
     });
     const auditsBefore = await database.select().from(auditEntries);
 
@@ -188,11 +186,10 @@ describe("Identity & Access Review Hardening Tests", () => {
       shop: { id: SHOP_ID },
     };
 
-    const user = await createUser(database, adminContext, {
+    const { user } = await createUser(database, adminContext, {
       email: `noop-perm-${Date.now()}@example.com`,
       displayName: "Staff NoOp",
       role: "STAFF",
-      password: "ValidPassword123!",
     });
 
     // Count audits before no-op
@@ -225,11 +222,10 @@ describe("Identity & Access Review Hardening Tests", () => {
       shop: { id: SHOP_ID },
     };
 
-    const user = await createUser(database, adminContext, {
+    const { user } = await createUser(database, adminContext, {
       email: `custom-perm-role-${Date.now()}@example.com`,
       displayName: "Custom Perm User",
       role: "STAFF",
-      password: "ValidPassword123!",
     });
 
     // Grant custom permission not in STAFF defaults
@@ -266,7 +262,7 @@ describe("Identity & Access Review Hardening Tests", () => {
     expect(grant?.granted).toBe(true);
   });
 
-  it("createUser validates displayName, role, and password strictly in domain", async () => {
+  it("createUser validates displayName and role strictly in domain", async () => {
     const adminContext = {
       actor: { id: "admin-1", role: "ADMIN" as const, shopId: SHOP_ID, displayName: "Admin" },
       shop: { id: SHOP_ID },
@@ -278,7 +274,6 @@ describe("Identity & Access Review Hardening Tests", () => {
         email: `valid-${Date.now()}@example.com`,
         displayName: " ",
         role: "STAFF",
-        password: "ValidPassword123!",
       })
     ).rejects.toThrowError(expect.objectContaining({ code: "VALIDATION_ERROR", status: 422 }));
 
@@ -288,17 +283,6 @@ describe("Identity & Access Review Hardening Tests", () => {
         email: `valid-${Date.now()}@example.com`,
         displayName: "Valid Name",
         role: "SUPERUSER" as unknown as "STAFF",
-        password: "ValidPassword123!",
-      })
-    ).rejects.toThrowError(expect.objectContaining({ code: "VALIDATION_ERROR", status: 422 }));
-
-    // Weak password
-    await expect(
-      createUser(database, adminContext, {
-        email: `valid-${Date.now()}@example.com`,
-        displayName: "Valid Name",
-        role: "STAFF",
-        password: "short",
       })
     ).rejects.toThrowError(expect.objectContaining({ code: "VALIDATION_ERROR", status: 422 }));
   });
@@ -309,11 +293,10 @@ describe("Identity & Access Review Hardening Tests", () => {
       shop: { id: SHOP_ID },
     };
 
-    const adminUser = await createUser(database, adminContext, {
+    const { user: adminUser } = await createUser(database, adminContext, {
       email: `target-admin-${Date.now()}@example.com`,
       displayName: "Target Admin",
       role: "ADMIN",
-      password: "ValidPassword123!",
     });
 
     const managerContext = {

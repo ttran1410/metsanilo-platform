@@ -7,7 +7,7 @@ import { eq, sql } from "drizzle-orm";
 import { createDatabaseConnection, resetDatabaseForTests, type Database } from "@/db/client";
 import { auditEntries, authAccounts, authSessions, authUsers, shops, userPermissions, users } from "@/db/schema";
 import { createUser, currentUser, hasUserPermission } from "@/domain/access";
-import { hashPassword } from "@/domain/passwords";
+import { hashPassword, PASSWORD_RULE } from "@/domain/passwords";
 import { createBetterAuthInstance, resetBetterAuthForTests } from "@/lib/better-auth";
 import { reconcileBootstrapAdmin, revokeSessionById, touchBetterAuthSession } from "@/lib/auth-integration";
 import { resetEnvForTests } from "@/lib/env";
@@ -526,7 +526,7 @@ describe("Better Auth baseline", () => {
     const { PATCH } = await import("@/app/api/admin/users/[id]/route");
     const create = (role: string) => POST(new Request("http://localhost:3000/api/admin/users", {
       method: "POST", headers: { "content-type": "application/json", cookie: signedIn.cookie },
-      body: JSON.stringify({ email: `${role.toLowerCase()}-created@example.test`, displayName: "Created Member", password: "Password123!", role }),
+      body: JSON.stringify({ email: `${role.toLowerCase()}-created@example.test`, displayName: "Created Member", role }),
     }));
     const update = (action: string, role: string) => PATCH(new Request("http://localhost:3000/api/admin/users/role-target", {
       method: "PATCH", headers: { "content-type": "application/json", cookie: signedIn.cookie },
@@ -591,20 +591,52 @@ describe("Better Auth baseline", () => {
     expect(await hasUserPermission(database, { ...actor, role: "STAFF" }, "reviews.feature")).toBe(true);
   });
 
+  it("makes the first password on the server and ignores one that is sent (#965)", async () => {
+    const admin = await provision("first-password-admin");
+    const { cookie } = await signIn(admin.email, admin.password);
+    const { POST } = await import("@/app/api/admin/users/route");
+    const logged = (["log", "info", "warn", "error"] as const).map((level) => vi.spyOn(console, level));
+    const before = Date.now();
+    const response = await POST(new Request("http://localhost:3000/api/admin/users", {
+      method: "POST", headers: { "content-type": "application/json", cookie },
+      body: JSON.stringify({ email: "first-password@example.test", displayName: "New Member", role: "STAFF", password: "ChosenByCaller1!" }),
+    }));
+    const output = JSON.stringify(logged.flatMap((spy) => spy.mock.calls));
+    logged.forEach((spy) => spy.mockRestore());
+
+    expect(response.status).toBe(201);
+    expect(response.headers.get("cache-control")).toContain("no-store");
+    const { data } = await response.json();
+    expect(data).toEqual({ user: expect.objectContaining({ email: "first-password@example.test", role: "STAFF", mustChangePassword: true }), temporaryPassword: expect.stringMatching(PASSWORD_RULE), temporaryPasswordExpiresAt: data.user.temporaryPasswordExpiresAt });
+    expect(data.temporaryPassword).toHaveLength(16);
+    expect(Date.parse(data.temporaryPasswordExpiresAt) - before).toBeGreaterThanOrEqual(24 * 60 * 60 * 1000);
+    expect(output).not.toContain(data.temporaryPassword);
+    const audits = await database.select().from(auditEntries).where(eq(auditEntries.entityId, data.user.id));
+    expect(audits.map(({ action, detailsJson }) => [action, JSON.parse(detailsJson)])).toEqual([["user.created", { email: "first-password@example.test", role: "STAFF", expiresAt: data.temporaryPasswordExpiresAt }]]);
+
+    expect((await signIn(data.user.email, "ChosenByCaller1!")).response.status).toBe(401);
+    const first = await signIn(data.user.email, data.temporaryPassword);
+    expect(first.response.status).toBe(200);
+    const { GET: listOrders } = await import("@/app/api/admin/orders/route");
+    const blocked = await listOrders(new Request("http://localhost:3000/api/admin/orders", { headers: { cookie: first.cookie } }));
+    expect(blocked.status).toBe(403);
+    expect((await blocked.json()).detail).toMatchObject({ reason: "PASSWORD_CHANGE_REQUIRED" });
+  });
+
   it("creates a manager then demotes and reauthenticates without inherited privileges", async () => {
     const adminCredentials = await provision("profile-role-admin");
     const adminSession = await signIn(adminCredentials.email, adminCredentials.password);
     const { POST } = await import("@/app/api/admin/users/route");
     const created = await POST(new Request("http://localhost:3000/api/admin/users", {
       method: "POST", headers: { "content-type": "application/json", cookie: adminSession.cookie },
-      body: JSON.stringify({ email: "demoted-manager@example.test", displayName: "Manager User", role: "MANAGER", password: "InitialPassword123!" }),
+      body: JSON.stringify({ email: "demoted-manager@example.test", displayName: "Manager User", role: "MANAGER" }),
     }));
     expect(created.status).toBe(201);
-    const manager = (await created.json()).data;
-    const temporarySession = await signIn(manager.email, "InitialPassword123!");
+    const { user: manager, temporaryPassword } = (await created.json()).data;
+    const temporarySession = await signIn(manager.email, temporaryPassword);
     expect((await changePassword(new Request("http://localhost:3000/api/auth/change-password", {
       method: "POST", headers: { "content-type": "application/json", cookie: temporarySession.cookie },
-      body: JSON.stringify({ currentPassword: "InitialPassword123!", newPassword: "PermanentPassword123!" }),
+      body: JSON.stringify({ currentPassword: temporaryPassword, newPassword: "PermanentPassword123!" }),
     }))).status).toBe(200);
     const managerSession = await signIn(manager.email, "PermanentPassword123!");
     const { PATCH } = await import("@/app/api/admin/users/[id]/route");
@@ -629,7 +661,7 @@ describe("Better Auth baseline", () => {
   it("provisions the application and Better Auth identities atomically", async () => {
     const credentials = await provision("provisioning-admin");
     const admin = (await signIn(credentials.email, credentials.password)).cookie;
-    const created = await createUser(database, new Request("http://localhost/manager", { headers: { cookie: admin } }), { email: "provisioned@example.test", password: "Password123!", displayName: "Provisioned", role: "STAFF" });
+    const { user: created } = await createUser(database, new Request("http://localhost/manager", { headers: { cookie: admin } }), { email: "provisioned@example.test", displayName: "Provisioned", role: "STAFF" });
     expect(created.email).toBe("provisioned@example.test");
     expect(await database.query.authUsers.findFirst({ where: eq(authUsers.id, created.id) })).toMatchObject({ email: created.email, emailVerified: false });
     expect(await database.query.authAccounts.findFirst({ where: eq(authAccounts.userId, created.id) })).toMatchObject({ providerId: "credential", password: expect.any(String) });
@@ -640,7 +672,7 @@ describe("Better Auth baseline", () => {
     const admin = (await signIn(credentials.email, credentials.password)).cookie;
     const now = new Date();
     await database.insert(authUsers).values({ id: "existing-auth-user", name: "Existing", email: "conflict@example.test", emailVerified: false, createdAt: now, updatedAt: now });
-    await expect(createUser(database, new Request("http://localhost/manager", { headers: { cookie: admin } }), { email: "conflict@example.test", password: "Password123!", displayName: "Conflict", role: "STAFF" })).rejects.toThrow();
+    await expect(createUser(database, new Request("http://localhost/manager", { headers: { cookie: admin } }), { email: "conflict@example.test", displayName: "Conflict", role: "STAFF" })).rejects.toThrow();
     expect(await database.query.users.findFirst({ where: eq(users.email, "conflict@example.test") })).toBeUndefined();
   });
 

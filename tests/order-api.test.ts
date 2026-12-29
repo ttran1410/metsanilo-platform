@@ -2079,9 +2079,8 @@ describe("order operations", () => {
       password: "Admin!pass123",
       role: "ADMIN",
     });
-    const staff = await createUser(database, adminRequest, {
+    const { user: staff, temporaryPassword } = await createUser(database, adminRequest, {
       email: "status-transition-staff@example.com",
-      password: "Staff!pass123",
       displayName: "Status Transition Staff",
       role: "STAFF",
     });
@@ -2090,7 +2089,7 @@ describe("order operations", () => {
       permission: "orders.transition",
       granted: false,
     });
-    const signedIn = await authenticatedTestRequest(database, "status-transition-staff@example.com", "Staff!pass123");
+    const signedIn = await authenticatedTestRequest(database, "status-transition-staff@example.com", temporaryPassword);
     const cookie = signedIn.headers.get("cookie")!;
     const { POST: updateStatus } = await import("@/app/api/admin/orders/[id]/status/route");
     const receipt = await submitOrder(database, pickupInput("status-route-denied"));
@@ -2228,8 +2227,8 @@ describe("order operations", () => {
 describe("shop roles and permissions", () => {
   it("denies a staff actor without the requested permission", async () => {
     const adminRequest = await provisionAuthenticatedTestUser(database, { shopId: "shop-main", email: "admin-permissions@example.com", password: "Admin!pass123", role: "ADMIN" });
-    await createUser(database, adminRequest, { email: "permission-staff@example.com", password: "Perm!pass123", displayName: "Permission Staff", role: "STAFF" });
-    const staffRequest = await authenticatedTestRequest(database, "permission-staff@example.com", "Perm!pass123");
+    const { temporaryPassword } = await createUser(database, adminRequest, { email: "permission-staff@example.com", displayName: "Permission Staff", role: "STAFF" });
+    const staffRequest = await authenticatedTestRequest(database, "permission-staff@example.com", temporaryPassword);
 
     await expect(requirePermission(database, staffRequest, "delivery.override")).rejects.toMatchObject({ code: "FORBIDDEN", status: 403 });
   });
@@ -2237,8 +2236,8 @@ describe("shop roles and permissions", () => {
   it("applies Manager and Staff operational defaults without storing inherited overrides", async () => {
     resetEnvForTests();
     const adminRequest = await provisionAuthenticatedTestUser(database, { shopId: "shop-main", email: "admin-defaults@example.com", password: "Admin!pass123", role: "ADMIN" });
-    const staff = await createUser(database, adminRequest, { email: "picker@example.com", password: "Pick3r!pass", displayName: "Picker", role: "STAFF" });
-    const manager = await createUser(database, adminRequest, { email: "manager@example.com", password: "Manag3r!pass", displayName: "Manager", role: "MANAGER" });
+    const { user: staff, temporaryPassword } = await createUser(database, adminRequest, { email: "picker@example.com", displayName: "Picker", role: "STAFF" });
+    const { user: manager } = await createUser(database, adminRequest, { email: "manager@example.com", displayName: "Manager", role: "MANAGER" });
     const managerGrants = await database.select().from(userPermissions).where(eq(userPermissions.userId, manager.id));
     expect(managerGrants).toHaveLength(0);
     expect(await hasUserPermission(database, manager, "orders.read")).toBe(true);
@@ -2252,11 +2251,11 @@ describe("shop roles and permissions", () => {
     for (const permission of ["catalog.product.write", "delivery.override", "shop_users.manage"] as const) {
       expect(await hasUserPermission(database, staff, permission)).toBe(false);
     }
-    const staffRequest = await authenticatedTestRequest(database, "picker@example.com", "Pick3r!pass");
+    const staffRequest = await authenticatedTestRequest(database, "picker@example.com", temporaryPassword);
     await expect(requirePermission(database, staffRequest, "orders.read")).resolves.toMatchObject({ email: "picker@example.com" });
     await setUserPermission(database, adminRequest, { userId: staff.id, permission: "catalog.product.write", granted: true });
     await expect(requirePermission(database, staffRequest, "orders.read")).rejects.toMatchObject({ code: "UNAUTHORIZED", status: 401 });
-    const refreshedStaffRequest = await authenticatedTestRequest(database, "picker@example.com", "Pick3r!pass");
+    const refreshedStaffRequest = await authenticatedTestRequest(database, "picker@example.com", temporaryPassword);
     await expect(requirePermission(database, refreshedStaffRequest, "catalog.product.write")).resolves.toMatchObject({ email: "picker@example.com" });
   });
 });

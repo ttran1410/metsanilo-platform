@@ -16,7 +16,7 @@ code:
   - src/app/admin/portal-auth.ts
   - src/proxy.ts
   - src/lib/safe-redirect.ts
-last_verified: 2026-12-23
+last_verified: 2026-12-29
 ---
 
 # Access control, authentication, and audit
@@ -70,6 +70,7 @@ Staff sign in with email and password (Better Auth). Each staff user belongs to 
 - Nobody changes their own role, suspends themselves, or resets their own password here; editing your own display name is allowed.
 - `userTargetActions` (`src/domain/user-target-rules.ts`) tells the UI which actions to hide; `src/domain/admin-user-actions.ts` enforces the same rules.
 - The permission matrix needs `shop_permissions.read` (included in `shop_permissions.assign`).
+- The server makes a new user's first password with `randomPassword()`, as a password reset does (#965). `POST /api/admin/users` returns `{ user, temporaryPassword, temporaryPasswordExpiresAt }` and ignores a `password` that is sent. The screen shows it once; it works for 24 hours and must be changed at the first sign-in. It is never logged or audited. If it is lost, reset the password.
 - User creation, role changes, and permission grants/revocations are audited (`user.created`, `user.role_updated`, `user.permission_granted`, `user.permission_revoked`).
 - Users directory: server pagination; URL owns `q`, `role`, `page`, `pageSize` (default 20; legacy `limit` → `pageSize`); filter or size change resets the page. The API clamps the page to the filtered range and orders equal display names by user ID; the UI labels role/override counts as page-local.
 

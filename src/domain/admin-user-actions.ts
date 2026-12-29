@@ -3,7 +3,7 @@ import { and, desc, eq, inArray } from "drizzle-orm";
 import type { Database } from "@/db/client";
 import { auditEntries, authAccounts, authSessions, authUsers, userPermissions, users } from "@/db/schema";
 import { DomainError } from "./errors";
-import { assertPassword, hashPassword, randomPassword } from "./passwords";
+import { hashPassword, randomPassword } from "./passwords";
 import { assertAdminActionContext, type AdminActionContext } from "./admin-action-context";
 import {
   evaluateSessionTiming,
@@ -113,10 +113,11 @@ export async function executeAdminUserCommand(
   }
 }
 
+/** The first password is made here and returned only this once; nobody chooses it (#965). */
 export async function createUser(
   database: Database,
   context: AdminActionContext,
-  input: { email: string; displayName: string; role: Role; password: string },
+  input: { email: string; displayName: string; role: Role },
   now: Date = new Date()
 ) {
   assertAdminActionContext(context);
@@ -136,12 +137,6 @@ export async function createUser(
     throw new DomainError("VALIDATION_ERROR", "Display name must be between 2 and 120 characters", 422);
   }
 
-  try {
-    assertPassword(input.password);
-  } catch (error) {
-    throw new DomainError("VALIDATION_ERROR", error instanceof Error ? error.message : "Invalid password", 422);
-  }
-
   const [existingUser, existingAuthUser] = await Promise.all([
     database.query.users.findFirst({
       where: and(eq(users.shopId, context.shop.id), eq(users.email, email)),
@@ -159,7 +154,8 @@ export async function createUser(
   const recordCreationDate = new Date(createdAt);
   const issuedAt = now.toISOString();
   const expiresAt = new Date(now.getTime() + 24 * 60 * 60 * 1000).toISOString();
-  const hashedPassword = hashPassword(input.password);
+  const temporaryPassword = randomPassword();
+  const hashedPassword = hashPassword(temporaryPassword);
 
   try {
     await database.transaction(async (tx) => {
@@ -217,7 +213,7 @@ export async function createUser(
     throw error;
   }
 
-  return getScopedUserOrThrow(database, context.shop.id, id);
+  return { user: await getScopedUserOrThrow(database, context.shop.id, id), temporaryPassword, temporaryPasswordExpiresAt: expiresAt };
 }
 
 export async function updateUserProfileAndRole(

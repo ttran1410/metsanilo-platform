@@ -13,7 +13,6 @@ const command = z.object({
   ),
   displayName: z.string().trim().min(2).max(120),
   role: z.enum(["ADMIN", "MANAGER", "STAFF", "CONTENT_CREATOR"]),
-  password: z.string().min(8),
 });
 
 export async function GET(request: Request) {

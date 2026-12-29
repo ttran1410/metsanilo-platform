@@ -128,7 +128,7 @@ Dashboard, notifications, reports, audit ◄── all of the above
 
 | ID | Flow | Role | Steps | Expected |
 |---|---|---|---|---|
-| US-01 | Create user | Admin | Create a Staff user | Created; one-time password shown once; audit `user.created` |
+| US-01 | Create user | Admin | Create a Staff user | No password to type; the server's one-time password is shown once, after creation; audit `user.created` without it |
 | US-02 | Duplicate email | Admin | Create a user with an existing email | 409 |
 | US-03 | Manager creates Admin | Manager | Create an Admin user | 403 |
 | US-04 | Self-protection | Admin | Change own role; suspend self; edit own permissions | 403 each |
