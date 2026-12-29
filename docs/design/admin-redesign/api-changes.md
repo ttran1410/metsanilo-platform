@@ -35,7 +35,7 @@ Only these. All of them only add.
 
 | ID | Today | Change | Size |
 |---|---|---|---|
-| G1 | `navigation-summary` returns `{ triageCount, unreadCount }` | Built in #944: `ordersTodayCount?` (not finished), `toConfirmCount?`, `unpaidCount?`, `pendingReviewCount?`; in #951: `duplicateCustomerCount?`. Still to add, with its screen: `productsNeedingWorkCount?` (#952). Planned as: `ordersTodayCount?`, `toConfirmCount?`, `unpaidCount?`, `duplicateCustomerCount?`, `productsNeedingWorkCount?`, `pendingReviewCount?`: `number`. Polled every 30 s, so use cheap `COUNT` queries | M |
+| G1 | `navigation-summary` returns `{ triageCount, unreadCount }` | Built in #944: `ordersTodayCount?` (not finished), `toConfirmCount?`, `unpaidCount?`, `pendingReviewCount?`; in #951: `duplicateCustomerCount?`; in #952: `productsNeedingWorkCount?`. Planned as: `ordersTodayCount?`, `toConfirmCount?`, `unpaidCount?`, `duplicateCustomerCount?`, `productsNeedingWorkCount?`, `pendingReviewCount?`: `number`. Polled every 30 s, so use cheap `COUNT` queries | M |
 | G2 | Notifications: page size fixed at 20, no count for All | `pageSize?: 25 \| 50 \| 100`, `allCount: number`, and per item `order: { publicReference: string; customerName: string; status: OrderStatus; productNameEn: string; productNameFi: string; volumeMl: number } \| null` (with `orders.read`) | S |
 | G3 | One box searches orders only (`orders/command-search`) | No new route: ask the orders, customers, reviews and products lists with `q`, only those the person may read | S |
 
@@ -79,15 +79,17 @@ Only these. All of them only add.
 
 | ID | Today | Change | Size |
 |---|---|---|---|
-| P1 | Readiness exists for one product and does not look at texts or photos | On the list: `gaps: ("NAME_EN" \| "DESCRIPTION_FI" \| "DESCRIPTION_EN" \| "PACKAGE" \| "PHOTO" \| "HARVEST" \| "CAPACITY")[]`, `view?: "selling" \| "needs_work" \| "archived"`, `viewCounts: { all: number; selling: number; needsWork: number; archived: number }`, computed for the page in one query. The product page uses the same function | L |
-| P2 | `impact.activeOrders` counts closed orders too (#802) | `impact: { openOrders: number; orders: number; harvests: number; plannedDays: number; photos: number; reviews: number }`; `week: { from: string; to: string; reservedMl: number; leftMl: number }` | S |
-| P3 | Creating a product needs a code, slug and two package labels | Derive code and slug on the server, with a free name when taken; the form asks for both labels | M |
+| P1 | Readiness exists for one product and does not look at texts or photos | Built in #952: on every product `gaps: ("NAME_EN" \| "DESCRIPTION_FI" \| "DESCRIPTION_EN" \| "PACKAGE" \| "PHOTO" \| "HARVEST" \| "CAPACITY")[]` and `selling: boolean`; on the list `view?: "all" \| "selling" \| "needs_work" \| "archived"`, `seasonId?: string` and `viewCounts: { all: number; selling: number; needsWork: number; archived: number }`. A product that sells without a photo is in Selling and in Needs work | L |
+| P2 | `impact.activeOrders` counts closed orders too (#802) | Built in #952: `impact: { openOrders: number; orders: number; harvests: number; plannedDays: number; photos: number; reviews: number }`, also as `detail` of `PRODUCT_IN_USE`; `week: { from: string; to: string; reservedMl: number; leftMl: number }`, seven days from today | S |
+| P3 | Creating a product needs a code, slug and two package labels | Built in #952: code and slug are made on the server, with a free name when taken, and sale dates may be left out; the form asks for both labels | M |
 | P4 | Photos over 2 MB are refused; no image library | Shrink JPEG, PNG and WebP in the browser before upload, never SVG or ICO. The server limit stays. iPhone HEIC needs a test on a device | M |
 | P5 | The main photo cannot be removed, not even the only one | `replacementAttachmentId?: string` on `DELETE media/[id]`: promote, remove and audit in one transaction. The only photo may be removed; the product then needs work | M |
 | P6 | A new logo or shop photo is added beside the old one, and removing the old logo clears the new one (#753) | `replace` for uploads with a `pageKey` | M |
 | P7 | Adding berries to a season is one request each | `POST seasons/[id]/products` accepts `{ items: AssignProductInput[] }` in one transaction | M |
 | P8 | Reviews filter by one verification type | `verified?: boolean` | S |
 | P9 | The first published theme has nothing to go back to | On the first publish, record the previous theme as `SUPERSEDED` | S |
+| P10 | Nobody can change the colour a product got when it was created (#941) | Built in #952: `color?: "teal" \| "green" \| "brown" \| "slate" \| "amber" \| "pink" \| "red" \| "blue"` on the product update, with `catalog.product.write`; both colours in the audit entry | S |
+| – | An old product or package form overwrites a colleague's change (#726, #812) | Built in #952: every field of both updates is optional, and `expected` holds the loaded values of the changed ones; a conflict answers as in S2 | M |
 
 ## Reports, users, audit log, settings, sign-in
 

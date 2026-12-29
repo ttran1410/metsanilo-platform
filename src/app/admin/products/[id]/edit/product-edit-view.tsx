@@ -9,7 +9,7 @@ import { AdminLoadingState, AdminNotice } from "../../../presentation";
 import { fetchAdminQuery, formatAdminQueryError, isAbortError } from "../../../shared/admin-query-result";
 
 type LoadedDetail = { product: Product; impact: ProductImpact; sales: ProductSales };
-type ProductImpact = { activeOrders: number; availabilityRows: number };
+type ProductImpact = { openOrders: number; plannedDays: number };
 
 /** Client-side load of the product; errors render before the loading state so a failed load never spins forever (#588). */
 type ProductLoad = { state: "loading" } | { state: "loaded" } | { state: "not-found" } | { state: "failed"; message: string };
@@ -165,8 +165,8 @@ export function ProductEditView({
           <span>⚠️ Change Impact Preview</span>
         </div>
         <p className="text-xs text-amber-800 leading-relaxed">
-          This product is currently linked to <strong>{productImpact.activeOrders} active order(s)</strong> and{" "}
-          <strong>{productImpact.availabilityRows} planned harvest availability row(s)</strong>.{saleDatesEditable ? " Sale dates cannot leave out active orders or reserved capacity." : " Changes here do not touch its harvests."}
+          This product is currently linked to <strong>{productImpact.openOrders} open order(s)</strong> and{" "}
+          <strong>{productImpact.plannedDays} planned harvest availability row(s)</strong>.{saleDatesEditable ? " Sale dates cannot leave out active orders or reserved capacity." : " Changes here do not touch its harvests."}
         </p>
       </div>
 

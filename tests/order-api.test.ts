@@ -1443,7 +1443,7 @@ describe("product module", () => {
   it("returns product detail with impact and availability rows in one scoped query", async () => {
     const result = await getAdminProductDetail(database, { actor: { id: "admin", role: "ADMIN", shopId: "shop-main" }, shop: { id: "shop-main" } }, "product-berries");
 
-    expect(result).toMatchObject({ product: { id: "product-berries" }, impact: { activeOrders: expect.any(Number), availabilityRows: expect.any(Number) }, });
+    expect(result).toMatchObject({ product: { id: "product-berries" }, impact: { openOrders: expect.any(Number), plannedDays: expect.any(Number) } });
   });
 
   it("rejects product detail queries with a mismatched actor/shop context", async () => {

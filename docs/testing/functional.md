@@ -87,17 +87,19 @@ What each standard user can open:
 
 ## 4. Products and packages
 
-**UI** `/admin/products` with tabs General and copy, Packages, Media, Publishing; `/admin/products/{id}` · **API** `/products`, `/products/{id}`, `/products/{id}/packages`, `/packages/{id}`, `/media` · **Permissions** `catalog.product.read`, `.copy`, `.write`, `.delete`, `catalog.package.write`, `media.*` · **Rules** [catalog](../product/catalog-and-media.md) · **Tests** `product-catalog`, `product-harvests`, `product-workspace-permissions`
+**UI** `/admin/products` with tabs General and copy, Packages, Media, Publishing; `/admin/products/{id}` · **API** `/products`, `/products/{id}`, `/products/{id}/packages`, `/packages/{id}`, `/media` · **Permissions** `catalog.product.read`, `.copy`, `.write`, `.delete`, `catalog.package.write`, `media.*` · **Rules** [catalog](../product/catalog-and-media.md) · **Tests** `products-api`, `product-catalog`, `product-harvests`, `product-workspace-permissions`
 
 | Rule | Try | Expected | Case |
 |---|---|---|---|
-| Create | With and without a package | Needs at least one package, else `422` | PR-01 |
+| Create | With and without a package; names and one package only; the same English name twice | Needs at least one package, else `422`; code and slug come from the English name, the second with `-2` | PR-01 |
 | Code | `low er`; a code in use | `422`; `409 DUPLICATE_PRODUCT` | PR-02, PR-03 |
-| Copy only | Content creator changes a name, then a date | Name saved; date `403` | — |
+| Copy only | Content creator changes a name, then a date or the colour | Name saved; date and colour `403` | — |
+| Two people | One archives, renames or changes a price while the other has the form open; the other saves the same field, then another (API, with `expected`) | Same field: `409 STALE_VERSION` with fields, person and time; another field is saved and the first change stays | — |
+| Views | Product without a photo, without an English text, without a package, hidden, paused, archived | Needs work lists what is missing; the one without a photo is also under Selling; paused and hidden ones are not | — |
 | Sale dates | Product with a harvest that is not archived; any product with the season switch on | Read-only; a change gives `409 PRODUCT_DATES_MANAGED` | PR-09 |
 | Sale dates | Switch off, product without a harvest; leave out a day with orders | `409 PRODUCT_WINDOW_CONFLICT` | PR-04 |
 | Delete | Product with a day, order, harvest, image or review | `409 PRODUCT_IN_USE`; archive works | PR-05 |
-| Default package | Deactivate or delete it | `409 DEFAULT_PACKAGE_REQUIRED` | PR-06 |
+| Default package | Deactivate or delete it; add an inactive one as the default | `409 DEFAULT_PACKAGE_REQUIRED` | PR-06 |
 | Price | Change it, open an old order | Old order keeps its price | PR-07 |
 | Images | 4 and 5; 2 MB and more; remove the primary | `409 MEDIA_LIMIT`, `422`, `409 PRIMARY_MEDIA_REQUIRED` | PR-08 |
 

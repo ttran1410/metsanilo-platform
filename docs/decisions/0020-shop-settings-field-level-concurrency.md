@@ -7,6 +7,7 @@ code:
   - src/domain/settings-conflict.ts
   - src/app/admin/settings/settings-requests.ts
   - src/app/admin/settings/settings-model.ts
+  - src/domain/products.ts
 last_verified: 2026-12-29
 ---
 
@@ -31,6 +32,7 @@ Keep per-field compare-and-set for shop settings. There is no `shops.version` co
 
 - Same-field edits from a stale session return `409 STALE_VERSION`, which since #960 names the fields, the person and the time; edits to different fields both succeed.
 - Locations, payment methods and order channels are rows of their own with no other writers, so they compare the whole row with `expectedUpdatedAt` (#960).
+- Products and packages use the same check and the same answer (#952), because theirs too can be changed by people with different rights, and their rows have no version.
 - New settings fields must be added to the route's `expected` schema so the client can send their loaded values.
 - Adding a `shops.version` later needs a new decision that supersedes this one.
 

@@ -6,17 +6,18 @@ export const runtime = "nodejs";
 
 export async function GET(request: Request) {
   return executeAdminRoute(request, {
-    permissions: ["orders.read", "notifications.read", "reviews.read", "customers.identity.resolve"],
+    permissions: ["orders.read", "notifications.read", "reviews.read", "customers.identity.resolve", "catalog.product.read"],
     parse: async () => undefined,
     run: async (_input, { database, context }) => {
-      const [notifications, orders, reviews, readsCustomers, resolvesIdentity] = await Promise.all([
+      const [notifications, orders, reviews, readsCustomers, resolvesIdentity, products] = await Promise.all([
         hasUserPermission(database, context.actor, "notifications.read"),
         hasUserPermission(database, context.actor, "orders.read"),
         hasUserPermission(database, context.actor, "reviews.read"),
         hasUserPermission(database, context.actor, "customers.read"),
         hasUserPermission(database, context.actor, "customers.identity.resolve"),
+        hasUserPermission(database, context.actor, "catalog.product.read"),
       ]);
-      return getAdminNavigationSummary(database, { actor: context.actor, shop: { id: context.shop.shopId } }, { orders, notifications, reviews, duplicates: readsCustomers && resolvesIdentity });
+      return getAdminNavigationSummary(database, { actor: context.actor, shop: { id: context.shop.shopId } }, { orders, notifications, reviews, duplicates: readsCustomers && resolvesIdentity, products });
     },
   });
 }

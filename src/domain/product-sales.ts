@@ -18,6 +18,36 @@ export type ProductSales = {
   datesEditable: boolean;
 };
 
+/** What a product still lacks. Missing texts and photos are advice; the product sells without them (#952). */
+export const PRODUCT_GAPS = ["NAME_EN", "DESCRIPTION_FI", "DESCRIPTION_EN", "PACKAGE", "PHOTO", "HARVEST", "CAPACITY"] as const;
+export type ProductGap = typeof PRODUCT_GAPS[number];
+export type PlannedDay = { seasonId: string | null; businessDate: string };
+
+/** `plannedDays` are the product's days with litres from today on. `selling`: customers find it in the shop and it has something to sell. */
+export function productGaps(item: {
+  product: Pick<typeof products.$inferSelect, "nameEn" | "descriptionFi" | "descriptionEn" | "showOnHomepage" | "showOnReserve">;
+  packages: { active: boolean }[];
+  media: { active: boolean }[];
+  sales: ProductSales;
+}, plannedDays: PlannedDay[], today: string): { gaps: ProductGap[]; selling: boolean } {
+  const { product, sales: { state, windows } } = item;
+  const plannedIn = (own: ProductSaleWindow[]) => plannedDays.some((day) => own.some((window) => (window.assignmentId === null || window.assignmentId === day.seasonId) && window.startDate <= day.businessDate && day.businessDate <= window.endDate));
+  const missing: Record<ProductGap, boolean> = {
+    NAME_EN: !product.nameEn.trim(),
+    DESCRIPTION_FI: !product.descriptionFi.trim(),
+    DESCRIPTION_EN: !product.descriptionEn.trim(),
+    PACKAGE: !item.packages.some((row) => row.active),
+    PHOTO: !item.media.some((photo) => photo.active),
+    // A pause and a harvest still ahead are plans, not gaps. A harvest that has begun but was never activated is one.
+    HARVEST: windows.length === 0 || (state === "UPCOMING" && windows[0].startDate <= today),
+    CAPACITY: !plannedIn(windows),
+  };
+  return {
+    gaps: PRODUCT_GAPS.filter((gap) => missing[gap]),
+    selling: state === "IN_SEASON" && !missing.PACKAGE && plannedIn(windows.filter(({ status }) => status === null || status === "ACTIVE")) && (product.showOnHomepage || product.showOnReserve),
+  };
+}
+
 type ProductDates = Pick<typeof products.$inferSelect, "id" | "active" | "availableFrom" | "availableThrough">;
 
 export async function shopToday(database: Pick<Database, "query">, shopId: string) {
