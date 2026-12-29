@@ -24,7 +24,7 @@ type AdminButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
 };
 
 export function AdminButton({ kind = "second", size = "medium", icon, saving, type = "button", className, onClick, children, ...button }: AdminButtonProps) {
-  return <button {...button} type={type} className={buttonClass(kind, size, className)} aria-busy={saving || undefined} aria-disabled={saving || undefined} onClick={(event) => { if (saving) event.preventDefault(); else onClick?.(event); }}>
+  return <button {...button} type={type} className={buttonClass(kind, size, className)} aria-busy={saving || undefined} aria-disabled={saving || button["aria-disabled"]} onClick={(event) => { if (saving) event.preventDefault(); else onClick?.(event); }}>
     {saving === undefined ? <>{icon}{children}</> : <span className="ui-button-states">
       <span aria-hidden={saving}>{icon}{children}</span>
       <span aria-hidden={!saving}><LoaderCircle aria-hidden="true" />Saving…</span>

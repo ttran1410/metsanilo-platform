@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Download, FileQuestion, Printer, UserSearch } from "lucide-react";
 import { UNASSIGNED_SEASON } from "@/domain/admin-order-status-filter";
@@ -12,7 +12,7 @@ import { AdminConfirmDialog } from "../../presentation";
 import { seasonOptionLabel, type SeasonOption } from "../../seasons/season-model";
 import { formatAdminQueryError } from "../../shared/admin-query-result";
 import { FALLBACK_ORDER_SOURCES, getAdminOrderSources } from "../../shared/reference-data-cache";
-import { useAdminListAddress, useAdminListData } from "../../shared/use-admin-list";
+import { useAdminListAddress, useAdminListData, useOpenRecord } from "../../shared/use-admin-list";
 import { AdminButton, AdminButtonLink, AdminIconButton } from "../../ui/admin-controls";
 import { AdminHeaderActions } from "../../ui/admin-header-actions";
 import { AdminList, AdminListPreview, AdminListState, usePhone, type AdminListFilter } from "../../ui/admin-list";
@@ -79,7 +79,8 @@ export function OrdersListing({ createdOrder, products = [], paymentMethods = []
   const row = rows?.find(({ id }) => id === address.open);
   // A link can name an order on another page, and a step can move the open order out of the view.
   const detail = useAdminListData<OrderDetail>(address.open && rows && !row ? `/api/admin/orders/${encodeURIComponent(address.open)}` : null, "orders-detail", "The order");
-  const open = row ?? (detail.data && orderFromDetail(detail.data));
+  const detailOrder = useMemo(() => detail.data && orderFromDetail(detail.data), [detail.data]);
+  const open = useOpenRecord(row ?? detailOrder, address.open, detail.failure !== null);
 
   const nothingFound = list.data?.total === 0 && address.q.trim() !== "";
   const searchesAll = shown.view === "ALL" && shown.preset === "ALL" && shown.filters.archive === "ALL";
@@ -293,7 +294,7 @@ export function OrdersListing({ createdOrder, products = [], paymentMethods = []
           onChange: (ids) => { if (!progress) setSelectedIds([...ids]); },
           label: (order) => order.publicReference,
           actions: <>
-            {canTransition && (sharedStep ? <AdminButton size="small" disabled={progress !== null} onClick={() => setChecking({ step: sharedStep, orders: selected })}>{stepLabel(sharedStep, selected.length)}</AdminButton> : <span>{noSharedStep}</span>)}
+            {canTransition && (sharedStep ? <AdminButton size="small" aria-disabled={progress !== null || undefined} onClick={() => { if (!progress) setChecking({ step: sharedStep, orders: selected }); }}>{stepLabel(sharedStep, selected.length)}</AdminButton> : <span>{noSharedStep}</span>)}
             <AdminButton size="small" icon={<Printer aria-hidden="true" />} onClick={printSelected}>{selected.length === 1 ? "Packing slip" : "Packing slips"}</AdminButton>
             {moreForSelected.length > 0 && <AdminRowActionMenu label="More for the selected orders" items={moreForSelected} />}
           </>,
