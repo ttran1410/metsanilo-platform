@@ -3,9 +3,24 @@ import type { Database } from "@/db/client";
 import { auditEntries, customers, orders, products, users } from "@/db/schema";
 import { normalizeEmail } from "@/lib/email";
 import { env } from "@/lib/env";
+import { permissionLabel, type Permission } from "@/lib/permissions";
 import type { AuditCategory, AuditDateRange, AuditSeverity } from "./audit-query";
 
 export type { AuditCategory, AuditDateRange, AuditSeverity } from "./audit-query";
+
+/** Whose data the reader may see: `customers.read` and `orders.read` (#1051). */
+export type AuditAccess = { customers: boolean; orders: boolean };
+
+const DETAIL_PERMISSIONS: Readonly<Record<string, { access: keyof AuditAccess; permission: Permission }>> = {
+  customer: { access: "customers", permission: "customers.read" },
+  order: { access: "orders", permission: "orders.read" },
+};
+
+/** The permission the reader lacks for this entry's details, if any. The entry itself is always shown. */
+function missingDetailPermission(entityType: string, access: AuditAccess): Permission | undefined {
+  const needed = DETAIL_PERMISSIONS[entityType.toLowerCase()];
+  return needed && !access[needed.access] ? needed.permission : undefined;
+}
 
 export interface AuditDiff {
   summary: string;
@@ -15,6 +30,8 @@ export interface AuditDiff {
   after?: Record<string, unknown>;
   changes?: Array<{ field: string; oldVal: unknown; newVal: unknown }>;
   rawPayload?: Record<string, unknown>;
+  /** The reader may not see the details; `summary` says which permission they need (#1051). */
+  hidden?: true;
 }
 
 export interface FormattedAuditItem {
@@ -203,9 +220,12 @@ function categoryCondition(category: AuditCategory): SQL {
   return inArray(type, AUDIT_CATEGORY_ENTITY_TYPES[category]);
 }
 
-function searchCondition(search: string): SQL {
+/** Details the reader may not see do not match either, so a search cannot find them out. */
+function searchCondition(search: string, access: AuditAccess): SQL {
   const pattern = `%${search.toLowerCase().replace(/[\\%_]/g, (char) => `\\${char}`)}%`;
-  const text = sql`${auditEntries.actor} || ' ' || ${auditEntries.action} || ' ' || ${auditEntries.entityType} || ' ' || ${auditEntries.entityId} || ' ' || ${auditEntries.detailsJson}`;
+  const hiddenTypes = Object.keys(DETAIL_PERMISSIONS).filter((type) => missingDetailPermission(type, access));
+  const details = hiddenTypes.length ? sql`case when ${inArray(sql`lower(${auditEntries.entityType})`, hiddenTypes)} then '' else ${auditEntries.detailsJson} end` : sql`${auditEntries.detailsJson}`;
+  const text = sql`${auditEntries.actor} || ' ' || ${auditEntries.action} || ' ' || ${auditEntries.entityType} || ' ' || ${auditEntries.entityId} || ' ' || ${details}`;
   return sql`lower(${text}) like ${pattern} escape '\\'`;
 }
 
@@ -300,7 +320,7 @@ export type AuditFilters = {
   dateRange?: AuditDateRange;
 };
 
-function auditFilterWhere(shopId: string, filters?: AuditFilters) {
+function auditFilterWhere(shopId: string, access: AuditAccess, filters?: AuditFilters) {
   const conditions: SQL[] = [eq(auditEntries.shopId, shopId)];
   if (filters?.dateRange && filters.dateRange !== "all") {
     conditions.push(gte(auditEntries.createdAt, new Date(Date.now() - DATE_RANGE_MS[filters.dateRange]).toISOString()));
@@ -308,20 +328,20 @@ function auditFilterWhere(shopId: string, filters?: AuditFilters) {
   if (filters?.severity && filters.severity !== "ALL") conditions.push(severityCondition(filters.severity));
   if (filters?.category && filters.category !== "ALL") conditions.push(categoryCondition(filters.category));
   if (filters?.actor && filters.actor !== "ALL") conditions.push(eq(auditEntries.actor, filters.actor));
-  if (filters?.search) conditions.push(searchCondition(filters.search));
+  if (filters?.search) conditions.push(searchCondition(filters.search, access));
   return and(...conditions);
 }
 
 const newestFirst = [desc(auditEntries.createdAt), desc(auditEntries.id)];
 
-async function formatAuditRows(database: Database, shopId: string, rows: Array<typeof auditEntries.$inferSelect>): Promise<FormattedAuditItem[]> {
+async function formatAuditRows(database: Database, shopId: string, access: AuditAccess, rows: Array<typeof auditEntries.$inferSelect>): Promise<FormattedAuditItem[]> {
   // Load lookup rows only for the entities in these rows.
   const idsOfType = (type: string) => [...new Set(rows.filter((entry) => entry.entityType.toLowerCase() === type).map((entry) => entry.entityId))];
   const userIds = [...new Set([...rows.map((entry) => entry.actor), ...idsOfType("user")])];
   // Writers record the actor as a user ID or as the user's email; resolve both against current users.
   const actorEmails = [...new Set(rows.map((entry) => entry.actor).filter((actor) => actor.includes("@")).map(normalizeEmail))];
   const orderIds = idsOfType("order");
-  const customerIds = idsOfType("customer");
+  const customerIds = access.customers ? idsOfType("customer") : [];
   const productIds = idsOfType("product");
   const [pageUsers, pageOrders, pageCustomers, pageProducts] = await Promise.all([
     userIds.length ? database.select().from(users).where(and(eq(users.shopId, shopId), or(inArray(users.id, userIds), actorEmails.length ? inArray(sql`lower(${users.email})`, actorEmails) : undefined))) : [],
@@ -339,21 +359,25 @@ async function formatAuditRows(database: Database, shopId: string, rows: Array<t
 
   return rows.map((entry) => {
     const matchedUser = findActorUser(entry.actor);
+    const missing = missingDetailPermission(entry.entityType, access);
+    const detailsJson = missing ? "{}" : entry.detailsJson;
     const actionMeta = formatAuditActionTitle(entry.action);
     const actorInfo = formatAuditActor(entry.actor, matchedUser);
     const targetInfo = resolveAuditTargetLabel(
       entry.entityType,
       entry.entityId,
-      entry.detailsJson,
+      // An order's number is not hidden, and a deleted order has it only here.
+      entry.entityType.toLowerCase() === "order" ? entry.detailsJson : detailsJson,
       orderMap,
       customerMap,
       productMap,
       userMap
     );
-    const diff = parseAuditDiff(entry.detailsJson);
+    const diff: AuditDiff = missing ? { summary: `Details are hidden. They need the permission “${permissionLabel(missing)}”.`, hidden: true } : parseAuditDiff(detailsJson);
 
     return {
       ...entry,
+      detailsJson,
       actorDisplayName: matchedUser?.displayName ?? entry.actor,
       actorEmail: matchedUser?.email ?? undefined,
       actorInfo,
@@ -368,11 +392,11 @@ async function formatAuditRows(database: Database, shopId: string, rows: Array<t
   });
 }
 
-export async function listAuditEntries(database: Database, filters?: AuditFilters & { page?: number; limit?: number }) {
+export async function listAuditEntries(database: Database, access: AuditAccess, filters?: AuditFilters & { page?: number; limit?: number }) {
   const shopId = env().SHOP_ID;
   const page = filters?.page ?? 1;
   const limit = filters?.limit ?? 15;
-  const where = auditFilterWhere(shopId, filters);
+  const where = auditFilterWhere(shopId, access, filters);
 
   const [rows, [totalRow], actorRows] = await Promise.all([
     database.select().from(auditEntries).where(where).orderBy(...newestFirst).limit(limit).offset((page - 1) * limit),
@@ -382,7 +406,7 @@ export async function listAuditEntries(database: Database, filters?: AuditFilter
   const total = totalRow?.total ?? 0;
 
   return {
-    items: await formatAuditRows(database, shopId, rows),
+    items: await formatAuditRows(database, shopId, access, rows),
     total,
     page,
     limit,
@@ -396,14 +420,14 @@ export async function listAuditEntries(database: Database, filters?: AuditFilter
  * batches consistent when new entries are written during the export: they sort before the cursor and
  * are excluded, and no existing entry is skipped or repeated.
  */
-export async function* exportAuditEntries(database: Database, filters?: AuditFilters, batchSize = 500): AsyncGenerator<FormattedAuditItem[]> {
+export async function* exportAuditEntries(database: Database, access: AuditAccess, filters?: AuditFilters, batchSize = 500): AsyncGenerator<FormattedAuditItem[]> {
   const shopId = env().SHOP_ID;
-  const where = auditFilterWhere(shopId, filters);
+  const where = auditFilterWhere(shopId, access, filters);
   let cursor: { createdAt: string; id: string } | undefined;
   for (;;) {
     const afterCursor = cursor && or(lt(auditEntries.createdAt, cursor.createdAt), and(eq(auditEntries.createdAt, cursor.createdAt), lt(auditEntries.id, cursor.id)));
     const rows = await database.select().from(auditEntries).where(and(where, afterCursor)).orderBy(...newestFirst).limit(batchSize);
-    if (rows.length > 0) yield await formatAuditRows(database, shopId, rows);
+    if (rows.length > 0) yield await formatAuditRows(database, shopId, access, rows);
     if (rows.length < batchSize) return;
     const last = rows[rows.length - 1]!;
     cursor = { createdAt: last.createdAt, id: last.id };

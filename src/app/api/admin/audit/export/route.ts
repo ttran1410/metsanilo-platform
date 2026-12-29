@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
-import { exportAuditEntries, type FormattedAuditItem } from "@/domain/audit";
+import { exportAdminAuditEntries } from "@/domain/admin-audit-actions";
+import type { FormattedAuditItem } from "@/domain/audit";
 import { executeAdmin } from "@/app/api/admin/module";
 import { failure } from "@/app/api/response";
 import { csvTextCell } from "@/lib/csv-text-cell";
@@ -60,10 +61,10 @@ export async function GET(request: Request) {
     return await executeAdmin(request, {
       permission: "audit.export",
       parse: async () => parseAuditExportQuery(new URL(request.url).searchParams),
-      run: async ({ format, ...filters }, { database }) => {
+      run: async ({ format, ...filters }, { database, context: { actor, shop } }) => {
         // Exports stream every matching entry in batches. The first batch is read before the
         // response starts, so a failing query still returns the standard JSON error.
-        const entries = exportAuditEntries(database, filters);
+        const entries = await exportAdminAuditEntries(database, { actor, shop: { id: shop.shopId } }, filters);
         const first = await entries.next();
         async function* batches() {
           if (first.done) return;
