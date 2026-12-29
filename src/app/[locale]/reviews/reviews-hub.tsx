@@ -174,7 +174,7 @@ export function ReviewsHub({
           <button
             type="button"
             className={`px-3.5 py-1.5 rounded-full transition ${
-              starFilter === "all" ? "bg-[var(--forest)] text-white" : "bg-[var(--store-surface)] text-[var(--store-ink)] border border-[var(--store-line)]"
+              starFilter === "all" ? "bg-[var(--store-fill)] text-white" : "bg-[var(--store-surface)] text-[var(--store-ink)] border border-[var(--store-line)]"
             }`}
             onClick={() => setStarFilter("all")}
           >
@@ -186,7 +186,7 @@ export function ReviewsHub({
               key={star}
               type="button"
               className={`px-3.5 py-1.5 rounded-full transition ${
-                starFilter === star ? "bg-[var(--forest)] text-white" : "bg-[var(--store-surface)] text-[var(--store-ink)] border border-[var(--store-line)]"
+                starFilter === star ? "bg-[var(--store-fill)] text-white" : "bg-[var(--store-surface)] text-[var(--store-ink)] border border-[var(--store-line)]"
               }`}
               onClick={() => setStarFilter(star)}
             >
