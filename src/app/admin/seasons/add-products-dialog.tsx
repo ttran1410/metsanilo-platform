@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useId, useState, type FormEvent } from "react";
 import type { listSeasonProductOptions } from "@/domain/shared-seasons";
 import { AdminEmptyState, AdminFieldError, AdminLoadingState } from "../presentation";
+import { AdminRequestError } from "../shared/admin-response";
 import { loadAdminQuery } from "../shared/admin-query-result";
 import { ErrorActionNotice, Field, HARVEST_DAYS, harvestDayError, HarvestOptionFields, SeasonDialog, toAssignmentPayload, toFormFailure, type AssignmentValues, type FormFailure } from "./season-forms";
 import { bilingualName, formatRange, SALE_DATES_WARNING, sendSeasonCommand, type SharedSeason } from "./season-model";
@@ -20,16 +21,15 @@ function problemOf(product: ProductOption, values: AssignmentValues, failure: Fo
 }
 
 /**
- * Adds several products at once, each with its own harvest. Every product is saved on its own: the ones that
- * succeed leave the form, and the ones that conflict stay selected with the reason.
+ * Adds several products at once, each with its own harvest: all of them or none. After a refusal every choice stays,
+ * with the reason at the product it is about.
  */
 export function AddProductsDialog({ season, enforced, onAdded, onClose }: { season: SharedSeason; enforced: boolean; onAdded: (count: number) => void; onClose: () => void }) {
   const [products, setProducts] = useState<ProductOption[] | null>(null);
   const [loadError, setLoadError] = useState("");
   const [request, setRequest] = useState(0);
   const [selected, setSelected] = useState<Record<string, AssignmentValues>>({});
-  const [failures, setFailures] = useState<Record<string, FormFailure>>({});
-  const [failedCount, setFailedCount] = useState(0);
+  const [failure, setFailure] = useState<FormFailure & { /** The one product the server refused. */ productId?: string } | null>(null);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
@@ -52,40 +52,33 @@ export function AddProductsDialog({ season, enforced, onAdded, onClose }: { seas
 
   /** Undefined values take the product out again. A refusal was about the old values, so it goes with them. */
   function change(productId: string, values: AssignmentValues | undefined) {
-    const without = <Value,>(record: Record<string, Value>) => Object.fromEntries(Object.entries(record).filter(([id]) => id !== productId));
-    setSelected((current) => values ? { ...current, [productId]: values } : without(current));
-    setFailures(without);
+    setSelected((current) => values ? { ...current, [productId]: values } : Object.fromEntries(Object.entries(current).filter(([id]) => id !== productId)));
+    if (failure?.productId === productId) setFailure(null);
   }
 
   async function submit(event: FormEvent) {
     event.preventDefault();
     setBusy(true);
-    const failed: Record<string, FormFailure> = {};
-    for (const product of chosen) {
-      try {
-        await sendSeasonCommand(`/${season.id}/products`, "POST", { productId: product.id, ...toAssignmentPayload(selected[product.id]) });
-      } catch (error) {
-        failed[product.id] = toFormFailure(error);
-      }
+    setFailure(null);
+    try {
+      await sendSeasonCommand(`/${season.id}/products`, "POST", { items: chosen.map((product) => ({ productId: product.id, ...toAssignmentPayload(selected[product.id]) })) });
+      onAdded(chosen.length);
+      onClose();
+    } catch (error) {
+      const productId = error instanceof AdminRequestError ? (error.detail as { productId?: string } | null | undefined)?.productId : undefined;
+      setFailure({ ...toFormFailure(error), productId: chosen.some((product) => product.id === productId) ? productId : undefined });
+      setBusy(false);
     }
-    const refused = Object.keys(failed).length;
-    setBusy(false);
-    setFailures(failed);
-    setFailedCount(refused);
-    setSelected((current) => Object.fromEntries(Object.entries(current).filter(([productId]) => failed[productId])));
-    setProducts((current) => current && current.filter((product) => failed[product.id] || !chosen.includes(product)));
-    if (chosen.length > refused) onAdded(chosen.length - refused);
-    if (!refused) onClose();
   }
 
   return <SeasonDialog title="Add products" list description={`Choose the berries in this season and set when each one is harvested. The season runs ${formatRange(season)}; to use other dates, extend it first.${enforced ? "" : ` ${SALE_DATES_WARNING}`}`} onClose={() => { if (!busy) onClose(); }}>
     <form className="mt-4 grid gap-4" onSubmit={submit}>
-      {failedCount > 0 && <ErrorActionNotice message={`${failedCount} ${failedCount === 1 ? "product was" : "products were"} not added. See the reasons below, then try again.`} />}
+      {failure && <ErrorActionNotice message={failure.productId ? "Nothing was added. See the reason below, then try again." : failure.message} />}
       {loadError && <ErrorActionNotice message={loadError} actionLabel="Try again" onAction={retryLoad} />}
       {!products && !loadError && <AdminLoadingState label="Loading products…" />}
       {products && !products.length && <AdminEmptyState title="No more products to add" description="Every active product is already in this season." />}
       {products && products.length > 0 && <div className="admin-dialog-scroll grid content-start gap-2">
-        {products.map((product) => <ProductRow key={product.id} product={product} values={selected[product.id]} problem={selected[product.id] && problemOf(product, selected[product.id], failures[product.id])} disabled={busy}
+        {products.map((product) => <ProductRow key={product.id} product={product} values={selected[product.id]} problem={selected[product.id] && problemOf(product, selected[product.id], failure?.productId === product.id ? failure : undefined)} disabled={busy}
           onToggle={(checked) => change(product.id, checked ? { startDate: season.startDate, endDate: season.endDate, status: "UPCOMING", targetLitres: "", notes: "" } : undefined)} onChange={(values) => change(product.id, values)} />)}
       </div>}
       <div className="admin-dialog-actions items-center">

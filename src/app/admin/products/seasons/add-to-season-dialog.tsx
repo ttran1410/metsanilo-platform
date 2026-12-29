@@ -48,7 +48,7 @@ function AddToSeasonForm({ productId, options, enforced, onAdded, onClose }: { p
   const [season, setSeason] = useState(options[0]);
   const [values, setValues] = useState<AssignmentValues>({ startDate: season.startDate, endDate: season.endDate, status: "UPCOMING", targetLitres: "", notes: "" });
   const form = useSave(async () => {
-    await sendSeasonCommand(`/${season.id}/products`, "POST", { productId, ...toAssignmentPayload(values) });
+    await sendSeasonCommand(`/${season.id}/products`, "POST", { items: [{ productId, ...toAssignmentPayload(values) }] });
     onAdded(bilingualName(season));
   });
 

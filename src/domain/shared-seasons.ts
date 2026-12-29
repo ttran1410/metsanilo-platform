@@ -10,7 +10,7 @@ import { loadHarvestSales } from "./harvest-sale-state";
 import { CLOSED_ORDER_STATUSES } from "./order-transitions";
 import { shopToday } from "./product-sales";
 import { loadHarvestCapacity, loadHarvestOrders } from "./season-reporting";
-import { addDaysToDateStr, assertValidWindow, changedFields, changeHarvestSeason, createHarvestSeason, dayBlocksRemoval, findUnfinishedOrder, harvestLabel, insertHarvestSeason, newPauseReason, type SeasonStatus, type SeasonTransaction } from "./seasons";
+import { addDaysToDateStr, assertValidWindow, changedFields, changeHarvestSeason, dayBlocksRemoval, findUnfinishedOrder, harvestLabel, insertHarvestSeason, newPauseReason, type SeasonStatus, type SeasonTransaction } from "./seasons";
 
 export type SharedSeasonInput = {
   nameFi: string;
@@ -229,27 +229,27 @@ export async function deleteSharedSeason(database: Database, seasonId: string, i
   return true;
 }
 
-/** Adds a product to a season with its own harvest window, target and status. Names default to the season's. */
-export async function assignProductToSeason(
-  database: Database,
-  seasonId: string,
-  input: { productId: string; startDate: string; endDate: string; status?: SeasonStatus; targetVolumeMl?: number | null; notes?: string | null; nameFi?: string; nameEn?: string },
-  actor: string,
-) {
-  const season = await database.query.seasons.findFirst({ where: and(eq(seasons.id, seasonId), eq(seasons.shopId, env().SHOP_ID)) });
-  if (!season) throw new DomainError("NOT_FOUND", "Season not found", 404);
-  // createHarvestSeason rechecks the season, containment and overlap inside its own transaction.
-  return createHarvestSeason(database, {
-    productId: input.productId,
-    sharedSeasonId: seasonId,
-    nameFi: input.nameFi ?? season.nameFi,
-    nameEn: input.nameEn ?? season.nameEn,
-    startDate: input.startDate,
-    endDate: input.endDate,
-    status: input.status,
-    targetVolumeMl: input.targetVolumeMl,
-    notes: input.notes,
-  }, actor);
+export type SeasonProductInput = { productId: string; startDate: string; endDate: string; status?: SeasonStatus; targetVolumeMl?: number | null; notes?: string | null; nameFi?: string; nameEn?: string };
+
+/**
+ * Adds products to a season, each with its own harvest window, target and status: all of them or none. Names default to
+ * the season's. A refusal names its product in `detail.productId`.
+ */
+export async function assignProductsToSeason(database: Database, seasonId: string, items: SeasonProductInput[], actor: string) {
+  return database.transaction(async (tx) => {
+    const season = await tx.query.seasons.findFirst({ where: and(eq(seasons.id, seasonId), eq(seasons.shopId, env().SHOP_ID)) });
+    if (!season) throw new DomainError("NOT_FOUND", "Season not found", 404);
+    const added = [];
+    for (const item of items) {
+      try {
+        added.push(await insertHarvestSeason(tx, { ...item, sharedSeasonId: seasonId, nameFi: item.nameFi ?? season.nameFi, nameEn: item.nameEn ?? season.nameEn }, actor));
+      } catch (error) {
+        if (!(error instanceof DomainError)) throw error;
+        throw new DomainError(error.code, error.message, error.status, error.fieldErrors, { ...(error.detail as object | undefined), productId: item.productId });
+      }
+    }
+    return added;
+  });
 }
 
 /**

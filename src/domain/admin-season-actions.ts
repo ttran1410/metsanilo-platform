@@ -2,7 +2,7 @@ import type { Database } from "@/db/client";
 import { archiveHarvestSeason, createHarvestSeason, deleteHarvestSeason, getHarvestSeasonSummary, updateHarvestSeason } from "./seasons";
 import {
   archiveSharedSeason,
-  assignProductToSeason,
+  assignProductsToSeason,
   cloneSharedSeason,
   createSharedSeason,
   deleteSharedSeason,
@@ -111,8 +111,8 @@ export function listAdminSeasonProductOptions(database: Database, context: Admin
   return listSeasonProductOptions(database, seasonId);
 }
 
-export async function assignAdminProductToSeason(database: Database, context: AdminSeasonContext, seasonId: string, input: Parameters<typeof assignProductToSeason>[2]) {
-  return toHarvestAssignment(await assignProductToSeason(database, seasonId, input, actorId(context)));
+export async function assignAdminProductsToSeason(database: Database, context: AdminSeasonContext, seasonId: string, items: Parameters<typeof assignProductsToSeason>[2]) {
+  return (await assignProductsToSeason(database, seasonId, items, actorId(context))).map(toHarvestAssignment);
 }
 
 /** Which harvest of the season the command is for; checked together with the season, product and version (#761). */

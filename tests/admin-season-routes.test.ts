@@ -50,7 +50,11 @@ async function insertOrder(id: string, seasonId: string) {
 }
 
 async function assign(seasonId: string, productId: string, startDate = "2027-07-01", endDate = "2027-07-31", status?: string) {
-  return json(await assignMember(call(adminCookie, `${base}/${seasonId}/products`, "POST", { productId, startDate, endDate, targetVolumeMl: 50000, status }), params({ id: seasonId })));
+  const { status: code, body } = await assignAll(seasonId, [{ productId, startDate, endDate, targetVolumeMl: 50000, status }]);
+  return { status: code, body: { ...body, data: body.data?.[0] } };
+}
+async function assignAll(seasonId: string, items: object[]) {
+  return json(await assignMember(call(adminCookie, `${base}/${seasonId}/products`, "POST", { items }), params({ id: seasonId })));
 }
 
 async function setPermissions(userId: string, grants: Record<string, boolean>) {
@@ -212,7 +216,7 @@ describe("season route authorization", () => {
       createSeason(call(viewerCookie, base, "POST", { nameFi: "Kesä", nameEn: "Summer", startDate: "2027-06-01", endDate: "2027-08-31" })),
       createSeason(call(viewerCookie, base, "POST", { action: "clone", sourceSeasonId: summer.id, nameFi: "Kesä", nameEn: "Summer", startDate: "2028-06-01", endDate: "2028-08-31" })),
       deleteSeason(call(viewerCookie, `${base}/${summer.id}?expectedVersion=1`, "DELETE"), id),
-      assignMember(call(viewerCookie, `${base}/${summer.id}/products`, "POST", { productId: "raspberry", startDate: "2027-07-01", endDate: "2027-07-31" }), id),
+      assignMember(call(viewerCookie, `${base}/${summer.id}/products`, "POST", { items: [{ productId: "raspberry", startDate: "2027-07-01", endDate: "2027-07-31" }] }), id),
       deleteMember(call(viewerCookie, `${base}/${summer.id}/products/blueberry?expectedVersion=1`, "DELETE"), params({ id: summer.id, productId: "blueberry" })),
     ]);
     for (const response of writes) expect(await json(response)).toMatchObject({ status: 403, body: { code: "FORBIDDEN", correlationId: expect.any(String) } });
@@ -232,7 +236,7 @@ describe("season route authorization", () => {
       getSeason(call(adminCookie, `${base}/foreign-season`), foreign),
       commandSeason(call(adminCookie, `${base}/foreign-season`, "PATCH", { action: "update", expectedVersion: 1, nameEn: "Mine" }), foreign),
       deleteSeason(call(adminCookie, `${base}/foreign-season?expectedVersion=1`, "DELETE"), foreign),
-      assignMember(call(adminCookie, `${base}/foreign-season/products`, "POST", { productId: "blueberry", startDate: "2027-07-01", endDate: "2027-07-31" }), foreign),
+      assignMember(call(adminCookie, `${base}/foreign-season/products`, "POST", { items: [{ productId: "blueberry", startDate: "2027-07-01", endDate: "2027-07-31" }] }), foreign),
     ]);
 
     expect(list.body.data).toEqual([]);
@@ -330,7 +334,7 @@ describe("season and member commands", () => {
     const badDate = await json(await createSeason(call(adminCookie, base, "POST", { nameFi: "Kesä", nameEn: "Summer", startDate: "2027-02-29", endDate: "2027-03-31" })));
     const noVersion = await json(await commandSeason(call(adminCookie, `${base}/${summer.id}`, "PATCH", { action: "update", nameEn: "Renamed" }), id));
     const badStatus = await json(await commandSeason(call(adminCookie, `${base}/${summer.id}`, "PATCH", { action: "status", expectedVersion: 1, status: "OPEN" }), id));
-    const badTarget = await json(await assignMember(call(adminCookie, `${base}/${summer.id}/products`, "POST", { productId: "blueberry", startDate: "2027-07-01", endDate: "2027-07-31", targetVolumeMl: 1.5 }), id));
+    const badTarget = await json(await assignMember(call(adminCookie, `${base}/${summer.id}/products`, "POST", { items: [{ productId: "blueberry", startDate: "2027-07-01", endDate: "2027-07-31", targetVolumeMl: 1.5 }] }), id));
     const deleteWithoutVersion = await json(await deleteSeason(call(adminCookie, `${base}/${summer.id}`, "DELETE"), id));
 
     for (const response of [badDate, noVersion, badStatus, badTarget, deleteWithoutVersion]) {
@@ -392,6 +396,48 @@ describe("season and member commands", () => {
     expect(archived.body.data.archivedAt).toEqual(expect.any(String));
     expect(deleted).toMatchObject({ status: 200, body: { data: { deleted: true } } });
     expect(members.body.data.map((row: { productId: string }) => row.productId)).toEqual(["blueberry"]);
+  });
+});
+
+describe("adding several products to a season", () => {
+  const july = (productId: string, startDate = "2027-07-01") => ({ productId, startDate, endDate: "2027-07-31" });
+  const saved = () => database.select().from(harvestSeasons);
+
+  it("adds them together, each with its own window and audit entry", async () => {
+    const summer = (await createSummer()).body.data;
+    const added = await assignAll(summer.id, [{ ...july("raspberry", "2027-07-05"), targetVolumeMl: 9000 }, july("blueberry")]);
+    expect(added).toMatchObject({ status: 201, body: { data: [{ productId: "raspberry", startDate: "2027-07-05", targetVolumeMl: 9000, status: "UPCOMING", nameEn: "Summer 2027" }, { productId: "blueberry", startDate: "2027-07-01", targetVolumeMl: null }] } });
+    const entries = await database.select().from(auditEntries).where(eq(auditEntries.action, "harvest_season.created"));
+    expect(entries.map(({ entityId, actor }) => [entityId, actor]).sort()).toEqual(added.body.data.map((row: { assignmentId: string }) => [row.assignmentId, "admin-user"]).sort());
+  });
+
+  it("adds none when the last one is refused, and names that product", async () => {
+    const summer = (await createSummer()).body.data;
+    const before = await database.select().from(products).orderBy(products.id);
+    const refusals: Array<[string, object, number]> = [
+      ["SEASON_OUTSIDE_PARENT", july("blueberry", "2027-05-31"), 409],
+      ["NOT_FOUND", july("foreign-berry"), 404],
+    ];
+    for (const [code, item, status] of refusals) {
+      expect(await assignAll(summer.id, [july("raspberry"), item])).toMatchObject({ status, body: { code, detail: { productId: (item as { productId: string }).productId } } });
+    }
+    expect(await saved()).toEqual([]);
+    // The sale dates of the first one are back too.
+    expect(await database.select().from(products).orderBy(products.id)).toEqual(before);
+    expect(await database.select().from(auditEntries).where(eq(auditEntries.action, "harvest_season.created"))).toEqual([]);
+
+    await assign(summer.id, "blueberry");
+    expect(await assignAll(summer.id, [july("raspberry"), july("blueberry")])).toMatchObject({ status: 409, body: { code: "SEASON_ASSIGNMENT_EXISTS", detail: { productId: "blueberry" } } });
+    expect((await saved()).map(({ productId }) => productId)).toEqual(["blueberry"]);
+  });
+
+  it("refuses an empty list, a product named twice and a single product without a list", async () => {
+    const summer = (await createSummer()).body.data;
+    const send = async (body: object) => json(await assignMember(call(adminCookie, `${base}/${summer.id}/products`, "POST", body), params({ id: summer.id })));
+    for (const body of [{ items: [] }, { items: [july("raspberry"), july("raspberry", "2027-07-20")] }, july("raspberry")]) {
+      expect(await send(body)).toMatchObject({ status: 422, body: { code: "VALIDATION_ERROR" } });
+    }
+    expect(await saved()).toEqual([]);
   });
 });
 
