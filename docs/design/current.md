@@ -31,7 +31,7 @@ code:
   - src/domain/storefront-themes.ts
   - .storybook/main.ts
   - .storybook/preview.ts
-last_verified: 2026-12-29
+last_verified: 2026-12-30
 ---
 
 # Design system (as implemented)
@@ -103,7 +103,7 @@ Storefront text reaches a contrast of 4.5 : 1 in every theme, also example text 
 | `--store-placeholder` | Example text in fields | Midnight spruce |
 | `--store-hero-label`, `--store-hero-chip`, `--store-hero-highlight` | Small text at the top of the front page | Arctic mist |
 | `--store-summary-label`, `--store-footer-note` | Labels in the summary bar, small print in the footer | Arctic mist |
-| `--store-unavailable-opacity`, `--store-unavailable-picture-opacity`, `--store-unavailable-surface` | Products and packages that cannot be ordered: a muted card where only the picture is faded | Midnight spruce, which fades the whole card to .8 |
+| `--store-unavailable-opacity`, `--store-unavailable-picture-opacity`, `--store-unavailable-surface` | Products and packages that cannot be ordered: a muted card where only the picture is faded, and words that say why (#1092) | Midnight spruce, which fades the whole card to .8 |
 
 Lifecycle (`storefront-themes.ts`, table `storefrontThemeVersions`, API `src/app/api/admin/storefront-theme/`): save draft → preview in Admin → publish → rollback to a previous version → discard draft. Every step writes an audit entry. Managed at `/admin/theme` (permission `theme.manage`), styled by `storefront.css`; Settings → Storefront links to it. `StorefrontTabs` joins it with Storefront photos. On a phone the publish button is fixed at the bottom, where the tabs of the portal are. Stories are under Admin / Storefront. The published key is stored on `shops.storefrontTheme` and server-rendered.
 

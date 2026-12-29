@@ -7,7 +7,7 @@ code:
   - src/app/[locale]
   - src/domain
   - src/lib/permissions.ts
-last_verified: 2026-12-29
+last_verified: 2026-12-30
 ---
 
 # Functional tests by module
@@ -18,7 +18,7 @@ Admin paths below start with `/api/admin`. Every admin route also gets the [stan
 
 ## 1. Storefront
 
-**UI** `/fi`, `/en`, `/{locale}/reserve`, `/{locale}/reviews`, `/{locale}/about`, `/{locale}/how-it-works`, `/fi/tietosuoja`, `/en/privacy` · **Rules** [overview](../product/overview.md), [availability](../product/availability.md) · **Tests** `reservation-date-picker`, `reserve-selection`, `order-form-validation`, `storefront-*`
+**UI** `/fi`, `/en`, `/{locale}/reserve`, `/{locale}/reviews`, `/{locale}/about`, `/{locale}/how-it-works`, `/fi/tietosuoja`, `/en/privacy` · **Rules** [overview](../product/overview.md), [availability](../product/availability.md) · **Tests** `reservation-date-picker`, `reserve-selection`, `order-form-validation`, `order-form-packages`, `storefront-*`
 
 | Rule | Try | Expected | Case |
 |---|---|---|---|
@@ -26,6 +26,7 @@ Admin paths below start with `/api/admin`. Every admin route also gets the [stan
 | Product shown | Active, inactive, no active package, hidden from reserve | Only active products with an active package | SF-09 |
 | Product only on the front page | A package with litres | "Ask us" in place of "Available"; its links lead to the phone and email at the bottom, none to the reservation page | SF-20 |
 | Date shown | Open, full, frozen, paused harvest, today after cutoff | Only days that fit the chosen litres | SF-07, SF-11 |
+| Package too large | One package fits, the other needs more litres than any open day has left | The other is muted, says "Not enough litres left" and cannot be chosen | — |
 | Quantity | 5 L and 10 L package | Stepper only for 10 L | SF-10 |
 | Required fields | Empty name, empty phone, delivery without street | Message at the field; focus moves to the first one | SF-12, SF-13 |
 | Send twice | Double-click | One order | SF-18 |

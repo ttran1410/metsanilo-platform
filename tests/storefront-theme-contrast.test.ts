@@ -81,6 +81,10 @@ const READABLE_TEXT = {
   "description of an unavailable product": `<label class="reserve-product-card unavailable"><span class="reserve-product-card-copy"><small data-text></small></span></label>`,
   "badge of an unavailable product": `<label class="reserve-product-card unavailable"><span class="availability-badge reserve-product-status unavailable" data-text></span></label>`,
   "package price when reserving": `<label class="selection-card package-selection-card"><strong class="selection-price" data-text></strong></label>`,
+  "name of an unavailable package when reserving": `<label class="selection-card package-selection-card unavailable"><span class="selection-card-copy"><strong data-text></strong></span></label>`,
+  "size of an unavailable package when reserving": `<label class="selection-card package-selection-card unavailable"><span class="selection-card-copy"><small data-text></small></span></label>`,
+  "status of an unavailable package when reserving": `<label class="selection-card package-selection-card unavailable"><span class="selection-card-copy"><span class="selection-card-status" data-text></span></span></label>`,
+  "price of an unavailable package when reserving": `<label class="selection-card package-selection-card unavailable"><strong class="selection-price" data-text></strong></label>`,
   "label in the summary bar": `<div class="reservation-summary-bar"><span class="summary-kicker" data-text></span></div>`,
   "small print in the footer": `<footer class="storefront-footer"><span class="footer-copy-note" data-text></span></footer>`,
 };
