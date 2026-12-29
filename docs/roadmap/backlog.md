@@ -12,7 +12,7 @@ last_verified: 2026-12-27
 
 - Every item below is **not in the code** as of `last_verified`. Planned dates are intentionally not given.
 - When a feature ships, delete its line here and describe it in `docs/product/` (and add a decision in `docs/decisions/` if it sets a durable rule).
-- "Placeholder permissions" are codes in `COMING_SOON_PERMISSIONS` (`src/lib/permissions.ts`). They show in the Users UI, but nothing checks them yet.
+- "Placeholder permissions" are codes in `COMING_SOON_PERMISSIONS` (`src/lib/permissions.ts`). Nothing checks them yet, and the Users screen does not show them.
 - "Source" points to a tracked decision (ADR-NNNN) or a GitHub issue, when one exists.
 - Open business or legal questions that block an item are in [`open-questions.md`](open-questions.md) (Q-numbers).
 

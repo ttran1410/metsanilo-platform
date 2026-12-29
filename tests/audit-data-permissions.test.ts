@@ -82,8 +82,8 @@ describe("customer and order data in the audit log", () => {
 
   it("still says who did what to which record, and which permission shows the rest", async () => {
     const { item } = await read(await signIn("CONTENT_CREATOR", AUDITOR));
-    expect(item("of-customer")).toMatchObject({ action: "customer.merged", entityId: "customer-1", targetInfo: { label: "Customer #customer" }, detailsJson: "{}", diff: { summary: "Details are hidden. They need the permission “View customer profiles & history”." } });
-    expect(item("of-order")).toMatchObject({ action: "order.permanently_deleted", targetInfo: { label: "Order #REF-1" }, detailsJson: "{}", diff: { summary: "Details are hidden. They need the permission “View order list & details”." } });
+    expect(item("of-customer")).toMatchObject({ action: "customer.merged", entityId: "customer-1", targetInfo: { label: "Customer #customer" }, detailsJson: "{}", diff: { summary: "Details are hidden. They need the permission “See customers and their history”." } });
+    expect(item("of-order")).toMatchObject({ action: "order.permanently_deleted", targetInfo: { label: "Order #REF-1" }, detailsJson: "{}", diff: { summary: "Details are hidden. They need the permission “See orders”." } });
   });
 
   it("does not find hidden details by searching for them", async () => {

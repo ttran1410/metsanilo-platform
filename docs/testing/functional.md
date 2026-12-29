@@ -63,7 +63,7 @@ Which refusal a day gives. This is easy to get wrong in a plan:
 
 ## 3. Sign-in, users and permissions
 
-**UI** `/admin/login`, `/admin/change-password`, `/admin/profile`, `/admin/users` · **API** `/api/auth/*`, `/users`, `/users/{id}`, `/users/{id}/permissions`, `/users/{id}/password`, `/users/{id}/sessions`, `/profile` · **Permissions** `shop_users.*`, `shop_permissions.*` · **Rules** [access control](../product/access-control.md) · **Tests** `auth-*`, `role-permission-defaults`, `user-target-rules`
+**UI** `/admin/login`, `/admin/change-password`, `/admin/profile`, `/admin/users` · **API** `/api/auth/*`, `/users`, `/users/{id}`, `/users/{id}/access`, `/users/{id}/permissions`, `/users/{id}/password`, `/users/{id}/sessions`, `/profile` · **Permissions** `shop_users.*`, `shop_permissions.*` · **Rules** [access control](../product/access-control.md) · **Tests** `auth-*`, `role-permission-defaults`, `user-target-rules`, `users-api`, `users-screen`
 
 | Rule | Try | Expected | Case |
 |---|---|---|---|
@@ -73,7 +73,8 @@ Which refusal a day gives. This is easy to get wrong in a plan:
 | Return address | `?next=//example.org` | `/admin` | AU-04 |
 | Who may change whom | Manager → Manager, Manager → Admin, Admin → self | `403` | US-03 to US-05 |
 | Permission change | Grant, revoke, reset | The user is signed out, then has the new rights | US-06 to US-08 |
-| Same email | Create twice | `409 CONFLICT` | US-02 |
+| Role and permissions together | Save both; save while somebody else saved first | One sign-out; `409 STALE_VERSION`, and the screen keeps the choices | US-06, US-07, US-12 |
+| Same email | Create twice | `409 CONFLICT` with the name of the person in this shop | US-02 |
 
 What each standard user can open:
 

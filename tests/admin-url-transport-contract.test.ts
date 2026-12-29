@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { serializeUsersUrlState } from "@/app/admin/users/url-state";
 import { REVIEWS_ADDRESS } from "@/app/admin/reviews/url-state";
 import { serializeAdminListAddress } from "@/app/admin/shared/use-admin-list";
 import { serializeAuditUrlState } from "@/app/admin/audit/url-state";
@@ -8,7 +7,6 @@ describe("Admin application URL transport contract", () => {
   it("never serializes Next's _rsc transport parameter", () => {
     const current = new URLSearchParams("_rsc=transport&created=record-1");
     const results = [
-      serializeUsersUrlState(current, { selectedId: "", searchQuery: "", roleFilter: "ALL", page: 1, pageSize: 20 }),
       serializeAdminListAddress(current, { view: "all", q: "", filters: { verified: "", rating: "" }, sort: "", page: 1, pageSize: 25, open: "" }, REVIEWS_ADDRESS),
       serializeAuditUrlState(current, { selectedAuditId: null, searchQuery: "", severityFilter: "ALL", categoryFilter: "ALL", actorFilter: "", dateRange: "all", currentPage: 1 }),
     ];

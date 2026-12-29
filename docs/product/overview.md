@@ -64,7 +64,7 @@ Metsänilo is a seasonal berry shop for one configured shop (`env().SHOP_ID`). C
 | Reports | `/admin/reports` | any `reports.*.read` |
 | Notifications | `/admin/notifications` | `notifications.read` |
 | Settings | `/admin/settings` | `settings.read` |
-| Users & permissions | `/admin/users` | `shop_users.read` |
+| Users | `/admin/users` | `shop_users.read` |
 | Security & audit | `/admin/audit` | `audit.read` |
 | Profile, change password, login | `/admin/profile`, `/admin/change-password`, `/admin/login` | signed in |
 

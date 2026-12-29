@@ -1,5 +1,4 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { inviteUser, resetUserPassword, updateUserPermission, updateUserRole, updateUserStatus } from "@/app/admin/users/actions/user-admin-actions";
 import { handOverOrder } from "@/app/admin/orders/actions/order-admin-actions";
 
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
@@ -23,23 +22,5 @@ describe("admin mutation action adapters", () => {
     invalidated = false;
     await expect(run()).rejects.toThrow("Order changed");
     expect(invalidated).toBe(false);
-  });
-
-  it("maps user status, password, invite, and permission commands", async () => {
-    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(JSON.stringify({ data: { temporaryPassword: "x" } }), { status: 200 }));
-    await updateUserStatus("u1", false);
-    expect(fetchMock).toHaveBeenLastCalledWith("/api/admin/users/u1", expect.objectContaining({ method: "PATCH", body: JSON.stringify({ action: "active", active: false }) }));
-    await resetUserPassword("u1");
-    expect(fetchMock).toHaveBeenLastCalledWith("/api/admin/users/u1/password", expect.objectContaining({ method: "POST" }));
-    await inviteUser({ displayName: "A", email: "a@example.com", role: "STAFF" });
-    expect(fetchMock).toHaveBeenLastCalledWith("/api/admin/users", expect.objectContaining({ method: "POST" }));
-    await updateUserPermission({ userId: "u1", permission: "orders.read", granted: true });
-    expect(fetchMock).toHaveBeenLastCalledWith("/api/admin/users/u1/permissions", expect.objectContaining({ method: "PUT" }));
-  });
-
-  it("sends the typed role command and leaves self-downgrade enforcement to the server", async () => {
-    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(JSON.stringify({ data: { id: "u1" } }), { status: 200 }));
-    await updateUserRole({ userId: "u1", displayName: "Admin", nextRole: "STAFF" });
-    expect(fetchMock).toHaveBeenCalledWith("/api/admin/users/u1", expect.objectContaining({ method: "PATCH", body: JSON.stringify({ action: "update", displayName: "Admin", role: "STAFF" }) }));
   });
 });
