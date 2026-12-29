@@ -11,6 +11,7 @@ import { normalizeEmail, normalizeMobile, orderInputSchema, type OrderInput } fr
 import { assertPaymentMethodEnabled, type PaymentMethod } from "./payment-methods";
 import { assertPaymentRetryKey, findRecordedPayment, withBusyRetry } from "./payment-retry";
 import { CUTOVER_CLOSE_REASON, requireSaleAssignment, requireUnpausedForMoreLitres, resolveSeasonForAvailability } from "./availability-resolver";
+import { resolveCustomerIdentity } from "./customer-identity";
 import { findDefaultLocation, pickupDetails } from "./pickup-details";
 import { orderScopeFilter } from "./season-reporting";
 import { summarizeOrderPayments, withPaymentStatus } from "./order-payment-summary";
@@ -286,7 +287,71 @@ export type ManagerOrderUpdate = {
   deliveryFeeCents?: number | null;
   agreedItemSubtotalCents?: number;
   adjustmentReason?: string;
+  locale?: "fi" | "en";
+  /** `SAVE` also writes the address, handover method and language to the customer's profile. */
+  profileSaveIntent?: "SAVE" | "ORDER_ONLY";
+  /** The profile version the person saw; `SAVE` needs it. */
+  expectedCustomerVersion?: number;
+  /** Whether the caller holds `customers.write`, needed for `SAVE`; fails closed. */
+  canWriteCustomers?: boolean;
 };
+
+export type OrderChange = { productId: string; packageId: string; quantity: number; fulfillmentDate: string };
+
+/**
+ * What an order would become with these berries on this day; throws the reason when the order, product or day does not
+ * allow it. Together with `planReservation` these are the rules of saving an edit. The check before it
+ * (`order-day-check.ts`, #920) uses both, so the form never promises a day that saving refuses.
+ */
+export async function planOrderChange(database: OrderAvailabilityDatabase, current: typeof orders.$inferSelect, next: OrderChange) {
+  const { SHOP_ID, SHARED_SEASONS_ENFORCED } = env();
+  const { productId, packageId, quantity, fulfillmentDate } = next;
+  const catalog = await database.select({ product: products, package: packages, shop: shops }).from(products)
+    .innerJoin(packages, and(eq(packages.id, packageId), eq(packages.productId, products.id), eq(packages.shopId, SHOP_ID)))
+    .innerJoin(shops, and(eq(shops.id, SHOP_ID), eq(shops.id, products.shopId)))
+    .where(and(eq(products.id, productId), eq(products.shopId, SHOP_ID))).limit(1);
+  const row = catalog[0];
+  const pricingBasisChanged = productId !== current.productId || packageId !== current.packageId || quantity !== current.quantity;
+  const sameReservation = productId === current.productId && fulfillmentDate === current.fulfillmentDate;
+  assertOrderNotLocked(current, pricingBasisChanged || !sameReservation);
+  if (!row || (pricingBasisChanged && (!row.product.active || !row.package.active))) throw new DomainError("NOT_AVAILABLE", "Product or package is unavailable", 409);
+  // After the cutover the harvest window decides the date (below), not the product's single window.
+  const outsideProductWindow = !SHARED_SEASONS_ENFORCED && (fulfillmentDate < row.product.availableFrom || fulfillmentDate > row.product.availableThrough);
+  // Only a change to the reservation (date, product, package or quantity) is checked, so details stay editable on
+  // an order whose date has passed or left the product window (#688); a past date's capacity is never rewritten.
+  const sold = pricingBasisChanged
+    ? { productNameFi: row.product.nameFi, productNameEn: row.product.nameEn, packageLabelFi: row.package.labelFi, packageLabelEn: row.package.labelEn, volumeMl: row.package.volumeMl * quantity }
+    : { productNameFi: current.productNameFi, productNameEn: current.productNameEn, packageLabelFi: current.packageLabelFi, packageLabelEn: current.packageLabelEn, volumeMl: current.volumeMl };
+  // Fewer or equal litres on the same day take no new capacity, so a closed day allows them (#787).
+  const needsOpenDay = !sameReservation || sold.volumeMl > current.volumeMl;
+  if ((pricingBasisChanged || !sameReservation) && ((outsideProductWindow && needsOpenDay) || fulfillmentDate < todayInTimezone(row.shop.timezone))) throw new DomainError("DATE_CLOSED", "Fulfillment date is outside the product window", 409);
+  if (pricingBasisChanged && row.package.volumeMl !== 10000 && quantity !== 1) throw new DomainError("INVALID_QUANTITY", "Only the 10 litre package supports multiple quantity", 422);
+  return { ...next, row, sold, pricingBasisChanged, sameReservation, needsOpenDay };
+}
+
+/** Where a changed order's litres come from and go to, its own counted as free; throws when they do not fit. `from` and `to` are set when the litres move. */
+export async function planReservation(database: OrderAvailabilityDatabase, current: typeof orders.$inferSelect, change: Awaited<ReturnType<typeof planOrderChange>>) {
+  const { SHOP_ID } = env();
+  const { productId, fulfillmentDate, sold, pricingBasisChanged, sameReservation, needsOpenDay } = change;
+  const capacityChanged = !current.historicalEntry && (!sameReservation || current.volumeMl !== sold.volumeMl);
+  const seasonId = await resolveEditedReservationSeason(database, current, { productId, fulfillmentDate });
+  const from = capacityChanged || pricingBasisChanged
+    ? await findOrderReservation(database, { shopId: SHOP_ID, productId: current.productId, businessDate: current.fulfillmentDate, seasonId: current.seasonId })
+    : undefined;
+  if (pricingBasisChanged && sameReservation && !current.historicalEntry && isClosedForCutover(from)) {
+    throw new DomainError("DATE_CLOSED", "This day was closed when seasons took over, so its orders keep their package and quantity. Cancel the order and create a new one on a harvest day instead.", 409, undefined, { reason: "CLOSED_AT_CUTOVER" });
+  }
+  let to: typeof from;
+  if (capacityChanged) {
+    if (sold.volumeMl > current.volumeMl) await requireUnpausedForMoreLitres(database, { shopId: SHOP_ID, seasonId, productId, businessDate: fulfillmentDate });
+    if (!from || from.reservedMl < current.volumeMl) throw new DomainError("CAPACITY_CHANGED", "The original capacity reservation is no longer available", 409);
+    to = await findOrderReservation(database, { shopId: SHOP_ID, productId, businessDate: fulfillmentDate, seasonId });
+    if (!to) throw new DomainError("NO_AVAILABILITY", "No availability is configured for the selected fulfillment date", 409);
+    if (needsOpenDay && (!to.acceptsOrders || to.manualSoldOut)) throw new DomainError("DATE_CLOSED", "The selected fulfillment date is closed for orders", 409);
+    if (to.capacityMl - to.reservedMl + (to.id === from.id ? current.volumeMl : 0) < sold.volumeMl) throw new DomainError("CAPACITY_CHANGED", "Not enough capacity for the selected date", 409);
+  }
+  return { capacityChanged, seasonId, from, to };
+}
 
 /**
  * Update an order. Its litres, names, labels and location are what was sold, so only a changed product, package or
@@ -298,6 +363,7 @@ export async function updateManagerOrder(database: Database, input: ManagerOrder
     const current = await tx.query.orders.findFirst({ where: and(eq(orders.id, input.orderId), eq(orders.shopId, SHOP_ID)) });
     if (!current) throw new DomainError("NOT_FOUND", "Order not found", 404);
     if (current.version !== input.expectedVersion) throw new DomainError("STALE_VERSION", "Order changed", 409);
+    if (input.profileSaveIntent === "SAVE" && !input.canWriteCustomers) throw new DomainError("FORBIDDEN", "Permission required: customers.write", 403);
     const isClosed = isClosedOrderStatus(current.status);
     if (isClosed) {
       const coreChanged =
@@ -318,33 +384,14 @@ export async function updateManagerOrder(database: Database, input: ManagerOrder
     const fulfillmentDate = input.fulfillmentDate ?? current.fulfillmentDate;
     const fulfillmentMethod = input.fulfillmentMethod ?? current.fulfillmentMethod;
     const orderSource = input.orderSource ?? current.orderSource;
+    const locale = input.locale ?? current.locale;
     const facebookProfile = input.facebookProfile === undefined ? current.facebookProfile : (input.facebookProfile?.trim() || null);
 
     if (current.status === "OUT_FOR_DELIVERY" && current.fulfillmentMethod === "DELIVERY" && fulfillmentMethod === "PICKUP") throw new DomainError("INVALID_ORDER", "This order is out for delivery, so it can't become a pickup. Finish or cancel the delivery instead.", 409);
     if (!Number.isInteger(quantity) || quantity < 1 || quantity > 100) throw new DomainError("VALIDATION_ERROR", "Quantity must be between 1 and 100", 422);
     if (!/^\d{4}-\d{2}-\d{2}$/.test(fulfillmentDate)) throw new DomainError("VALIDATION_ERROR", "Fulfillment date is invalid", 422);
-    const catalog = await tx.select({ product: products, package: packages, shop: shops }).from(products)
-      .innerJoin(packages, and(eq(packages.id, packageId), eq(packages.productId, products.id), eq(packages.shopId, SHOP_ID)))
-      .innerJoin(shops, and(eq(shops.id, SHOP_ID), eq(shops.id, products.shopId)))
-      .where(and(eq(products.id, productId), eq(products.shopId, SHOP_ID))).limit(1);
-    const row = catalog[0];
-    const pricingBasisChanged =
-      productId !== current.productId ||
-      packageId !== current.packageId ||
-      quantity !== current.quantity;
-    if (!row || (pricingBasisChanged && (!row.product.active || !row.package.active))) throw new DomainError("NOT_AVAILABLE", "Product or package is unavailable", 409);
-    // After the cutover the harvest window decides the date (below), not the product's single window.
-    const outsideProductWindow = !env().SHARED_SEASONS_ENFORCED && (fulfillmentDate < row.product.availableFrom || fulfillmentDate > row.product.availableThrough);
-    // Only a change to the reservation (date, product, package or quantity) is checked, so details stay editable on
-    // an order whose date has passed or left the product window (#688); a past date's capacity is never rewritten.
-    const sold = pricingBasisChanged
-      ? { productNameFi: row.product.nameFi, productNameEn: row.product.nameEn, packageLabelFi: row.package.labelFi, packageLabelEn: row.package.labelEn, volumeMl: row.package.volumeMl * quantity }
-      : { productNameFi: current.productNameFi, productNameEn: current.productNameEn, packageLabelFi: current.packageLabelFi, packageLabelEn: current.packageLabelEn, volumeMl: current.volumeMl };
-    const sameReservation = productId === current.productId && fulfillmentDate === current.fulfillmentDate;
-    // Fewer or equal litres on the same day take no new capacity, so a closed day allows them (#787).
-    const needsOpenDay = !sameReservation || sold.volumeMl > current.volumeMl;
-    if (!isClosed && (pricingBasisChanged || !sameReservation) && ((outsideProductWindow && needsOpenDay) || fulfillmentDate < todayInTimezone(row.shop.timezone))) throw new DomainError("DATE_CLOSED", "Fulfillment date is outside the product window", 409);
-    if (pricingBasisChanged && row.package.volumeMl !== 10000 && quantity !== 1) throw new DomainError("INVALID_QUANTITY", "Only the 10 litre package supports multiple quantity", 422);
+    const change = await planOrderChange(tx, current, { productId, packageId, quantity, fulfillmentDate });
+    const { row, sold, pricingBasisChanged, sameReservation } = change;
     const itemSubtotalCents = row.package.priceCents * quantity;
     const agreed = input.agreedItemSubtotalCents;
     if (agreed !== undefined && (!Number.isSafeInteger(agreed) || agreed < 0)) throw new DomainError("VALIDATION_ERROR", "Items price must be a non-negative amount", 422);
@@ -357,39 +404,28 @@ export async function updateManagerOrder(database: Database, input: ManagerOrder
     const deliveryFeeCents = fulfillmentMethod === "PICKUP" ? 0 : input.deliveryFeeCents !== undefined ? input.deliveryFeeCents : current.fulfillmentMethod === "PICKUP" ? null : current.deliveryFeeCents;
     await assertDeliveryFeeChangeAllowed(tx, current, { fulfillmentMethod, deliveryFeeCents }, input.canOverrideDeliveryFee ?? false);
     const finalTotalCents = orderTotalCents(finalItemSubtotal, deliveryFeeCents);
-    const capacityChanged = !current.historicalEntry && (!sameReservation || current.volumeMl !== sold.volumeMl);
-    const targetSeasonId = await resolveEditedReservationSeason(tx, current, { productId, fulfillmentDate });
+    const { capacityChanged, seasonId: targetSeasonId, from, to } = await planReservation(tx, current, change);
     // A reviewed season link was made for the old product and date, so a move removes it and the order is reviewed again (#486).
     const removedSeasonLink = !sameReservation ? current.reportingAssignmentId : null;
     const reportingAssignmentId = removedSeasonLink ? null : current.reportingAssignmentId;
     const now = nowIso();
-    const currentAvailability = capacityChanged || pricingBasisChanged
-      ? await findOrderReservation(tx, { shopId: SHOP_ID, productId: current.productId, businessDate: current.fulfillmentDate, seasonId: current.seasonId })
-      : undefined;
-    if (pricingBasisChanged && sameReservation && !current.historicalEntry && isClosedForCutover(currentAvailability)) {
-      throw new DomainError("DATE_CLOSED", "This day was closed when seasons took over, so its orders keep their package and quantity. Cancel the order and create a new one on a harvest day instead.", 409, undefined, { reason: "CLOSED_AT_CUTOVER" });
-    }
     if (capacityChanged) {
-      if (sold.volumeMl > current.volumeMl) await requireUnpausedForMoreLitres(tx, { shopId: SHOP_ID, seasonId: targetSeasonId, productId, businessDate: fulfillmentDate });
-      const released = currentAvailability ? await tx.update(availability).set({ reservedMl: sql`${availability.reservedMl} - ${current.volumeMl}`, version: sql`${availability.version} + 1`, updatedAt: now }).where(and(eq(availability.id, currentAvailability.id), gte(availability.reservedMl, current.volumeMl))).run() : { rowsAffected: 0 };
+      const released = await tx.update(availability).set({ reservedMl: sql`${availability.reservedMl} - ${current.volumeMl}`, version: sql`${availability.version} + 1`, updatedAt: now }).where(and(eq(availability.id, from!.id), gte(availability.reservedMl, current.volumeMl))).run();
       if (released.rowsAffected !== 1) throw new DomainError("CAPACITY_CHANGED", "The original capacity reservation is no longer available", 409);
-      const target = await findOrderReservation(tx, { shopId: SHOP_ID, productId, businessDate: fulfillmentDate, seasonId: targetSeasonId });
-      if (!target) throw new DomainError("NO_AVAILABILITY", "No availability is configured for the selected fulfillment date", 409);
-      if (needsOpenDay && (!target.acceptsOrders || target.manualSoldOut)) throw new DomainError("DATE_CLOSED", "The selected fulfillment date is closed for orders", 409);
-      if (target.capacityMl - target.reservedMl < sold.volumeMl) throw new DomainError("CAPACITY_CHANGED", "Not enough capacity for the selected date", 409);
-      const reserved = await tx.update(availability).set({ reservedMl: sql`${availability.reservedMl} + ${sold.volumeMl}`, version: sql`${availability.version} + 1`, updatedAt: now }).where(and(eq(availability.id, target.id), gte(sql`${availability.capacityMl} - ${availability.reservedMl}`, sold.volumeMl))).run();
+      const reserved = await tx.update(availability).set({ reservedMl: sql`${availability.reservedMl} + ${sold.volumeMl}`, version: sql`${availability.version} + 1`, updatedAt: now }).where(and(eq(availability.id, to!.id), gte(sql`${availability.capacityMl} - ${availability.reservedMl}`, sold.volumeMl))).run();
       if (reserved.rowsAffected !== 1) throw new DomainError("CAPACITY_CHANGED", "Capacity changed while saving", 409);
     }
     let location: Partial<Pick<typeof current, "pickupName" | "pickupAddress" | "pickupInstructions" | "pickupTime" | "pickupLocationSnapshotJson" | "deliveryOriginSnapshotJson">> = {};
     if (fulfillmentMethod !== current.fulfillmentMethod) {
       const configuredLocation = await findDefaultLocation(tx, SHOP_ID, fulfillmentMethod === "PICKUP" ? "PICKUP" : "DELIVERY_ORIGIN");
       const locationSnapshot = configuredLocation ? JSON.stringify({ id: configuredLocation.id, type: configuredLocation.type, nameFi: configuredLocation.nameFi, nameEn: configuredLocation.nameEn, address: configuredLocation.address, instructionsFi: configuredLocation.instructionsFi, instructionsEn: configuredLocation.instructionsEn }) : null;
-      const pickupPlace = fulfillmentMethod === "PICKUP" ? pickupDetails(row.shop, configuredLocation, current.locale) : null;
+      const pickupPlace = fulfillmentMethod === "PICKUP" ? pickupDetails(row.shop, configuredLocation, locale) : null;
       location = {
         pickupName: pickupPlace?.name ?? null, pickupAddress: pickupPlace?.address ?? null, pickupInstructions: pickupPlace?.instructions ?? null, pickupTime: pickupPlace?.time ?? null,
         pickupLocationSnapshotJson: pickupPlace ? locationSnapshot : null, deliveryOriginSnapshotJson: pickupPlace ? null : locationSnapshot,
       };
     }
+    if (fulfillmentMethod === current.fulfillmentMethod && fulfillmentMethod === "PICKUP" && locale !== current.locale) location = pickupPlaceIn(locale, current, row.shop);
     let mobile = current.mobile;
     if (input.mobile !== undefined) {
       if (input.mobile === null || !input.mobile.trim()) {
@@ -402,7 +438,7 @@ export async function updateManagerOrder(database: Database, input: ManagerOrder
     const customerName = input.customerName?.trim() || current.customerName;
     const next = {
       productId, seasonId: targetSeasonId, reportingAssignmentId, packageId, ...sold, quantity, itemSubtotalCents: finalItemSubtotal, deliveryFeeCents, finalTotalCents,
-      fulfillmentDate, fulfillmentMethod, orderSource, facebookProfile, customerName, mobile, email,
+      fulfillmentDate, fulfillmentMethod, orderSource, facebookProfile, customerName, mobile, email, locale,
       streetAddress: input.streetAddress === undefined ? current.streetAddress : input.streetAddress?.trim() || null,
       postalCode: input.postalCode === undefined ? current.postalCode : input.postalCode?.trim() || null,
       city: input.city === undefined ? current.city : input.city?.trim() || null,
@@ -410,9 +446,30 @@ export async function updateManagerOrder(database: Database, input: ManagerOrder
     };
     const changed = await tx.update(orders).set({ ...next, version: sql`${orders.version} + 1` }).where(and(eq(orders.id, current.id), eq(orders.version, input.expectedVersion))).run();
     if (changed.rowsAffected !== 1) throw new DomainError("STALE_VERSION", "Order changed", 409);
-    await tx.insert(auditEntries).values({ id: randomUUID(), shopId: SHOP_ID, actor: input.actor, action: "order.updated", entityType: "order", entityId: current.id, detailsJson: JSON.stringify({ before: { productId: current.productId, packageId: current.packageId, productNameFi: current.productNameFi, productNameEn: current.productNameEn, packageLabelFi: current.packageLabelFi, packageLabelEn: current.packageLabelEn, volumeMl: current.volumeMl, quantity: current.quantity, fulfillmentDate: current.fulfillmentDate, fulfillmentMethod: current.fulfillmentMethod, itemSubtotalCents: current.itemSubtotalCents, deliveryFeeCents: current.deliveryFeeCents }, after: { productId, packageId, ...sold, quantity, fulfillmentDate, fulfillmentMethod, itemSubtotalCents: finalItemSubtotal, deliveryFeeCents }, adjustmentReason: input.adjustmentReason?.trim() || null, capacityChanged, ...(removedSeasonLink ? { removedReportingAssignmentId: removedSeasonLink } : {}) }), createdAt: now });
+    await tx.insert(auditEntries).values({ id: randomUUID(), shopId: SHOP_ID, actor: input.actor, action: "order.updated", entityType: "order", entityId: current.id, detailsJson: JSON.stringify({ before: { productId: current.productId, packageId: current.packageId, productNameFi: current.productNameFi, productNameEn: current.productNameEn, packageLabelFi: current.packageLabelFi, packageLabelEn: current.packageLabelEn, volumeMl: current.volumeMl, quantity: current.quantity, fulfillmentDate: current.fulfillmentDate, fulfillmentMethod: current.fulfillmentMethod, itemSubtotalCents: current.itemSubtotalCents, deliveryFeeCents: current.deliveryFeeCents, locale: current.locale }, after: { productId, packageId, ...sold, quantity, fulfillmentDate, fulfillmentMethod, itemSubtotalCents: finalItemSubtotal, deliveryFeeCents, locale }, adjustmentReason: input.adjustmentReason?.trim() || null, capacityChanged, ...(removedSeasonLink ? { removedReportingAssignmentId: removedSeasonLink } : {}) }), createdAt: now });
+    if (input.profileSaveIntent === "SAVE") await saveOrderToProfile(tx, { ...current, ...next }, input);
     return { ...current, ...next, version: current.version + 1 };
   });
+}
+
+/** The order's own pickup place in the other language. Its saved location holds both; without one, only the shop's own unchanged place can be translated. */
+function pickupPlaceIn(locale: "fi" | "en", order: typeof orders.$inferSelect, shop: typeof shops.$inferSelect) {
+  const saved = order.pickupLocationSnapshotJson ? JSON.parse(order.pickupLocationSnapshotJson) as Parameters<typeof pickupDetails>[1] : undefined;
+  if (!saved && shop.pickupAddress !== order.pickupAddress) return {};
+  const { name, instructions } = pickupDetails(shop, saved, locale);
+  return { pickupName: name, pickupInstructions: instructions };
+}
+
+/** The same rules as "Save to customer profile" on a new order. The order and the profile are saved together or not at all. */
+async function saveOrderToProfile(tx: OrderTransaction, order: typeof orders.$inferSelect, input: Pick<ManagerOrderUpdate, "actor" | "expectedCustomerVersion">) {
+  if (!order.customerId) throw new DomainError("CUSTOMER_IDENTITY_AMBIGUOUS", "This order has no customer profile yet. Save the order without the profile.", 409);
+  const pickup = order.fulfillmentMethod === "PICKUP";
+  const saved = await resolveCustomerIdentity(tx, {
+    shopId: order.shopId, customerId: order.customerId, expectedVersion: input.expectedCustomerVersion, profileSaveIntent: "SAVE", consentSource: "ADMIN", actor: input.actor,
+    name: order.customerName, mobile: order.mobile, email: order.email, facebookProfile: order.facebookProfile,
+    profile: { ...(pickup ? {} : { streetAddress: order.streetAddress, postalCode: order.postalCode, city: order.city }), preferredFulfillmentMethod: order.fulfillmentMethod, preferredLanguage: order.locale },
+  });
+  if (saved.kind === "CONFLICT") throw new DomainError("CUSTOMER_IDENTITY_AMBIGUOUS", "These contact details also match another customer. Save the order without the profile.", 409);
 }
 
 export async function addOrderNote(database: Database, input: { orderId: string; body: string; actor: string }) {

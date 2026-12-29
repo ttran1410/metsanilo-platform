@@ -3,7 +3,7 @@ import { hasUserPermission } from "./access";
 import { assertAdminActionContext, type AdminActionContext } from "./admin-action-context";
 import { DomainError } from "./errors";
 import { createExternalOrder, createHistoricalOrder } from "./operations";
-import { checkOrderDay } from "./order-day-check";
+import { checkOrderDay, listOrderDays } from "./order-day-check";
 
 export async function createAdminHistoricalOrder(database: Database, context: AdminActionContext, input: Omit<Parameters<typeof createHistoricalOrder>[1], "allowIdentityResolution">) {
   assertAdminActionContext(context);
@@ -18,23 +18,32 @@ export async function createAdminHistoricalOrder(database: Database, context: Ad
 export async function createAdminExternalOrder(
   database: Database,
   context: AdminActionContext,
-  input: Omit<Parameters<typeof createExternalOrder>[1], "actor" | "shopId" | "allowCustomerProfileWrite">,
+  input: Omit<Parameters<typeof createExternalOrder>[1], "actor" | "shopId" | "allowCustomerProfileWrite" | "canChangeItemPrice">,
 ) {
   assertAdminActionContext(context);
   // Holding the permission is not a choice: staff ask for the exception on each order (#712).
   if (input.allowDateOverride && !await hasUserPermission(database, context.actor, "orders.override_closed_date")) {
     throw new DomainError("FORBIDDEN", "Permission required: orders.override_closed_date", 403);
   }
-  const allowCustomerProfileWrite = await hasUserPermission(database, context.actor, "customers.write");
+  const [allowCustomerProfileWrite, canChangeItemPrice] = await Promise.all([
+    hasUserPermission(database, context.actor, "customers.write"),
+    hasUserPermission(database, context.actor, "orders.pricing"),
+  ]);
   return createExternalOrder(database, {
     ...input,
     shopId: context.shop.id,
     actor: context.actor,
     allowCustomerProfileWrite,
+    canChangeItemPrice,
   });
 }
 
 export function checkAdminOrderDay(database: Database, context: AdminActionContext, input: Omit<Parameters<typeof checkOrderDay>[1], "shopId">) {
   assertAdminActionContext(context);
   return checkOrderDay(database, { ...input, shopId: context.shop.id });
+}
+
+export function listAdminOrderDays(database: Database, context: AdminActionContext, input: Omit<Parameters<typeof listOrderDays>[1], "shopId">) {
+  assertAdminActionContext(context);
+  return listOrderDays(database, { ...input, shopId: context.shop.id });
 }

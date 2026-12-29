@@ -35,7 +35,7 @@ export function describeActivity({ action, actor, detailsJson }: OrderActivityEn
   let details: Values = {};
   try { details = record(JSON.parse(detailsJson)); } catch { /* The title still says what happened. */ }
   switch (action) {
-    case "order.created": return { title: actor === "public" ? "Ordered in the web shop" : "Added the order", lines: [] };
+    case "order.created": return { title: actor === "public" ? "Ordered in the web shop" : "Added the order", lines: [...changed("Price of the berries", cents(details.catalogItemSubtotalCents), cents(details.itemSubtotalCents)), ...(text(details.adjustmentReason) ? [`Reason: ${text(details.adjustmentReason)}`] : [])] };
     case "order.historical_created": return { title: "Added as a past order", lines: reasonLine(details) };
     case "order.status_changed": {
       const { from, to } = details;
@@ -45,6 +45,7 @@ export function describeActivity({ action, actor, detailsJson }: OrderActivityEn
     case "order.updated": {
       const before = record(details.before); const after = record(details.after);
       const method = (value: unknown) => value === "PICKUP" ? "pickup" : value === "DELIVERY" ? "delivery" : undefined;
+      const language = (value: unknown) => value === "fi" ? "Finnish" : value === "en" ? "English" : undefined;
       const lines = [
         ...changed("Berries", plain(before.productNameEn), plain(after.productNameEn)),
         ...changed("Package", plain(before.packageLabelEn), plain(after.packageLabelEn)),
@@ -52,6 +53,7 @@ export function describeActivity({ action, actor, detailsJson }: OrderActivityEn
         ...changed("Volume", litres(before.volumeMl), litres(after.volumeMl)),
         ...changed("Day", day(before.fulfillmentDate), day(after.fulfillmentDate)),
         ...changed("Handover", method(before.fulfillmentMethod), method(after.fulfillmentMethod)),
+        ...changed("Language", language(before.locale), language(after.locale)),
         ...changed("Price of the berries", cents(before.itemSubtotalCents), cents(after.itemSubtotalCents)),
         ...changed("Delivery fee", cents(before.deliveryFeeCents), cents(after.deliveryFeeCents)),
       ];

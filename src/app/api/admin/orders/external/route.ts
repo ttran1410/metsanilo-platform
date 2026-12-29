@@ -28,6 +28,9 @@ const command = z.object({
   status: z.enum(["NEW", "CONFIRMED"]),
   source: z.enum(["PHONE", "SMS", "WHATSAPP", "FACEBOOK", "WEBSITE", "OTHER"]),
   deliveryFeeCents: z.number().int().nonnegative().optional(),
+  /** The price agreed for the berries; another price than the catalog's needs `orders.pricing` and a reason (#947). */
+  agreedItemSubtotalCents: z.number().int().nonnegative().optional(),
+  adjustmentReason: z.string().optional(),
   idempotencyKey: z.string().trim().min(EXTERNAL_IDEMPOTENCY_KEY_MIN_LENGTH).max(IDEMPOTENCY_KEY_MAX_LENGTH),
 });
 
@@ -42,6 +45,8 @@ export async function POST(request: Request) {
     },
     authorize: async (input, { context }) => {
       if (input.profileSaveIntent === "SAVE") await assertAdminPermission(context, "customers.write");
+      // The same right as confirming an order that is already saved (#937).
+      if (input.status === "CONFIRMED") await assertAdminPermission(context, "orders.transition");
     },
     run: async (input, { database, context }) =>
       createAdminExternalOrder(database, { actor: context.actor, shop: { id: context.shop.shopId } }, input),

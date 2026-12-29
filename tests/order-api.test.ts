@@ -1325,6 +1325,101 @@ describe("item price and refund permissions (#603)", () => {
   });
 });
 
+describe("the order form's price, language and profile (#947)", () => {
+  type Who = "admin" | "staff";
+  let cookies: Record<Who, string>;
+  beforeEach(async () => {
+    await database.update(availability).set({ capacityMl: 1_000_000 });
+    await provisionAuthenticatedTestUser(database, { shopId: "shop-main", email: "form-admin@example.com", password: "Admin!pass123", role: "ADMIN" });
+    await provisionAuthenticatedTestUser(database, { shopId: "shop-main", email: "form-staff@example.com", password: "Staff!pass123", role: "STAFF", id: "form-staff" });
+    const admin = await authenticatedTestRequest(database, "form-admin@example.com", "Admin!pass123");
+    for (const permission of ["customers.write", "orders.transition", "orders.payment.read", "orders.payment.write"] as const) await setUserPermission(database, admin, { userId: "form-staff", permission, granted: false });
+    cookies = { admin: admin.headers.get("cookie")!, staff: (await authenticatedTestRequest(database, "form-staff@example.com", "Staff!pass123")).headers.get("cookie")! };
+  });
+  const headers = (who: Who) => ({ "content-type": "application/json", cookie: cookies[who] });
+  const create = async (body: Record<string, unknown>, who: Who = "admin") => {
+    const input = pickupInput(`form-${crypto.randomUUID()}`, "2099-08-14");
+    const response = await (await import("@/app/api/admin/orders/external/route")).POST(new Request("http://localhost/api/admin/orders/external", { method: "POST", headers: headers(who), body: JSON.stringify({ ...input, status: "NEW", source: "PHONE", ...body }) }));
+    return { status: response.status, body: await response.json() };
+  };
+  const edit = async (order: { id: string; version: number }, body: Record<string, unknown>, who: Who = "admin") => {
+    const response = await (await import("@/app/api/admin/orders/[id]/route")).PATCH(new Request(`http://localhost/api/admin/orders/${order.id}`, { method: "PATCH", headers: headers(who), body: JSON.stringify({ expectedVersion: order.version, ...body }) }), { params: Promise.resolve({ id: order.id }) });
+    return { status: response.status, body: await response.json() };
+  };
+  const auditDetails = async (id: string, action: string) => JSON.parse((await database.select().from(auditEntries).where(sql`${auditEntries.entityId} = ${id} and ${auditEntries.action} = ${action}`))[0].detailsJson);
+  const customer = async () => (await database.select().from(customers))[0];
+
+  it("creates an order with an agreed price only with orders.pricing and a reason, and keeps both prices in the audit log", async () => {
+    const agreed = { agreedItemSubtotalCents: 2000, adjustmentReason: "Regular customer" };
+    expect(await create(agreed, "staff")).toMatchObject({ status: 403, body: { code: "FORBIDDEN", message: "Permission required: orders.pricing" } });
+    for (const adjustmentReason of [undefined, " x "]) expect(await create({ ...agreed, adjustmentReason })).toMatchObject({ status: 422, body: { code: "VALIDATION_ERROR", fieldErrors: { adjustmentReason: "REQUIRED" } } });
+    for (const agreedItemSubtotalCents of [-1, 10.5, "2000"]) expect((await create({ ...agreed, agreedItemSubtotalCents })).status).toBe(422);
+    expect(await database.select().from(orders)).toHaveLength(0);
+    expect((await database.query.availability.findFirst({ where: eq(availability.id, "availability-next") }))?.reservedMl).toBe(0);
+
+    const saved = await create({ ...agreed, fulfillmentMethod: "DELIVERY", streetAddress: "Test street 1", postalCode: "28100", city: "Pori", deliveryFeeCents: 700 });
+    expect(saved).toMatchObject({ status: 201, body: { data: { itemSubtotalCents: 2000, finalTotalCents: 2700 } } });
+    expect(await auditDetails(saved.body.data.id, "order.created")).toMatchObject({ catalogItemSubtotalCents: 2500, itemSubtotalCents: 2000, adjustmentReason: "Regular customer" });
+    const { GET } = await import("@/app/api/admin/orders/[id]/route");
+    const hidden = await (await GET(new Request("http://localhost/api/admin/orders/x", { headers: headers("staff") }), { params: Promise.resolve({ id: saved.body.data.id }) })).json();
+    expect(JSON.parse(hidden.data.audit.find((entry: { action: string }) => entry.action === "order.created").detailsJson)).toMatchObject({ adjustmentReason: "Regular customer" });
+    expect(JSON.stringify(hidden.data.audit)).not.toContain("Cents");
+    // The price list's own price is no agreement.
+    expect(await create({ agreedItemSubtotalCents: 2500 }, "staff")).toMatchObject({ status: 201, body: { data: { itemSubtotalCents: 2500 } } });
+  });
+
+  it("makes the agreed price part of what a repeated request must match", async () => {
+    const order = { idempotencyKey: "form-agreed-price-key-1", agreedItemSubtotalCents: 2000, adjustmentReason: "Regular customer" };
+    const first = await create(order);
+    expect((await create(order)).body.data.id).toBe(first.body.data.id);
+    expect(await create({ ...order, agreedItemSubtotalCents: 1900 })).toMatchObject({ status: 409, body: { code: "IDEMPOTENCY_CONFLICT" } });
+    expect(await create({ ...order, agreedItemSubtotalCents: undefined })).toMatchObject({ status: 409, body: { code: "IDEMPOTENCY_CONFLICT" } });
+    expect(await database.select().from(orders)).toHaveLength(1);
+  });
+
+  it("creates a confirmed order only with orders.transition (#937)", async () => {
+    expect(await create({ status: "CONFIRMED" }, "staff")).toMatchObject({ status: 403, body: { message: "Permission required: orders.transition" } });
+    expect((await create({ status: "NEW" }, "staff")).status).toBe(201);
+    expect(await create({ status: "CONFIRMED" })).toMatchObject({ status: 201, body: { data: { status: "CONFIRMED" } } });
+  });
+
+  it("changes the language, with the pickup place the order was sold with", async () => {
+    await database.insert(fulfillmentLocations).values({ id: "place", shopId: "shop-main", type: "PICKUP", nameFi: "Tori", nameEn: "Market", address: "Market street 1", instructionsFi: "Portti B", instructionsEn: "Gate B", active: true, isDefault: true, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() });
+    const { data: order } = (await create({})).body;
+    expect(order).toMatchObject({ locale: "fi", pickupName: "Tori", pickupInstructions: "Portti B" });
+    await database.update(fulfillmentLocations).set({ nameEn: "New place", address: "Elsewhere 2" });
+    expect((await edit(order, { locale: "sv" })).status).toBe(422);
+    expect((await edit(order, { locale: "en" })).body.data).toMatchObject({ locale: "en", pickupName: "Market", pickupInstructions: "Gate B", pickupAddress: "Market street 1", version: 2 });
+    expect(await auditDetails(order.id, "order.updated")).toMatchObject({ before: { locale: "fi" }, after: { locale: "en" } });
+  });
+
+  it("saves the changed address and language to the profile only when asked, and only with customers.write", async () => {
+    const { data: order } = (await create({})).body;
+    const before = await customer();
+    const change = { fulfillmentMethod: "DELIVERY", streetAddress: "New street 5", postalCode: "28100", city: "Pori", locale: "en" };
+    const save = { ...change, profileSaveIntent: "SAVE", expectedCustomerVersion: before.version };
+    expect(await edit(order, save, "staff")).toMatchObject({ status: 403, body: { message: "Permission required: customers.write" } });
+    // A profile somebody else changed stops the whole save.
+    for (const expectedCustomerVersion of [before.version + 1, undefined]) expect(await edit(order, { ...save, expectedCustomerVersion })).toMatchObject({ status: 409, body: { code: "STALE_VERSION" } });
+    expect(await database.query.orders.findFirst({ where: eq(orders.id, order.id) })).toMatchObject({ version: 1, locale: "fi", fulfillmentMethod: "PICKUP" });
+
+    expect(await edit(order, save)).toMatchObject({ status: 200, body: { data: { version: 2 } } });
+    expect(await customer()).toMatchObject({ streetAddress: "New street 5", postalCode: "28100", city: "Pori", preferredLanguage: "en", preferredFulfillmentMethod: "DELIVERY", version: before.version + 1 });
+    expect((await edit({ ...order, version: 2 }, { streetAddress: "Other street 9" })).status).toBe(200);
+    expect((await customer()).streetAddress).toBe("New street 5");
+  });
+
+  it("saves nothing when the profile cannot be told apart", async () => {
+    const { data: order } = (await create({})).body;
+    await create({ customerName: "Somebody Else", mobile: "+358409999999", email: "else@example.com" });
+    const { version } = (await database.query.customers.findFirst({ where: eq(customers.id, order.customerId) }))!;
+    expect(await edit(order, { mobile: "+358409999999", profileSaveIntent: "SAVE", expectedCustomerVersion: version })).toMatchObject({ status: 409, body: { code: "CUSTOMER_IDENTITY_AMBIGUOUS" } });
+    await database.update(orders).set({ customerId: null }).where(eq(orders.id, order.id));
+    expect(await edit(order, { locale: "en", profileSaveIntent: "SAVE", expectedCustomerVersion: version })).toMatchObject({ status: 409, body: { code: "CUSTOMER_IDENTITY_AMBIGUOUS" } });
+    expect(await database.query.orders.findFirst({ where: eq(orders.id, order.id) })).toMatchObject({ mobile: "+358401234567", locale: "fi", version: 1 });
+  });
+});
+
 describe("effective permission list", () => {
   it("matches hasUserPermission for every role and for a revoked default", async () => {
     const { PERMISSIONS } = await import("@/lib/permissions");
