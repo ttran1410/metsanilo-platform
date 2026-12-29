@@ -20,11 +20,10 @@
 .ui-theme-preview > div { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 18px; }
 .ui-theme-preview > :first-child { background: var(--store-surface); color: var(--store-ink); }
 .ui-theme-preview > :first-child span { color: var(--store-muted); font-size: 12.5px; }
-.ui-theme-preview > :nth-child(2) { flex: 1; flex-direction: column; align-items: flex-start; justify-content: center; gap: 14px; padding: 44px; background: var(--forest); color: #fffdf7; }
+.ui-theme-preview > :nth-child(2) { flex: 1; flex-direction: column; align-items: flex-start; justify-content: center; gap: 14px; padding: 44px; background: var(--store-fill); color: #fffdf7; }
 .ui-theme-preview > :nth-child(2) strong:not(#_) { max-width: 11em; font-size: 38px; font-weight: 650; letter-spacing: -.02em; line-height: 1.12; }
 .ui-theme-preview > :nth-child(2) span { padding: 8px 14px; border-radius: 8px; background: var(--store-surface); color: var(--forest); font-weight: 650; }
-.ui-theme-preview > :last-child { border-top: 1px solid rgb(255 255 255 / 20%); background: var(--berry); color: #fff; }
-.ui-theme-preview[data-theme="midnight-spruce"] > :last-child { color: #101715; }
+.ui-theme-preview > :last-child { border-top: 1px solid rgb(255 255 255 / 20%); background: var(--store-accent-fill); color: #fff; }
 
 .ui-theme-choice { border-left: 1px solid var(--ui-line); background: var(--ui-panel); }
 .ui-theme-choice > header { padding: 14px 16px; }

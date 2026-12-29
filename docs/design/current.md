@@ -93,6 +93,8 @@ Defined in `src/domain/storefront-themes.ts` (`STOREFRONT_THEME_KEYS`), styled b
 | `arctic-mist` | Arctic mist | `#f3f7f8` | `#24596a` | `#6f8790` |
 | `midnight-spruce` (dark) | Midnight spruce | `#101715` | `#a6c6b2` | `#d7aa63` |
 
+Behind white text, use `--store-fill`, `--store-fill-hover` or `--store-accent-fill`, never `--forest`, `--moss` or `--berry`. They equal the brand and accent colours, except in Midnight spruce, where those are light and only for text (its fills are `#1f4a39`, `#2b6350` and `#7a5417`), and in Arctic mist, whose accent fill is `#566d76`.
+
 Lifecycle (`storefront-themes.ts`, table `storefrontThemeVersions`, API `src/app/api/admin/storefront-theme/`): save draft → preview in Admin → publish → rollback to a previous version → discard draft. Every step writes an audit entry. Managed at `/admin/theme` (permission `theme.manage`), styled by `storefront.css`; Settings → Storefront links to it. `StorefrontTabs` joins it with Storefront photos. On a phone the publish button is fixed at the bottom, where the tabs of the portal are. Stories are under Admin / Storefront. The published key is stored on `shops.storefrontTheme` and server-rendered.
 
 ## Admin primitives
