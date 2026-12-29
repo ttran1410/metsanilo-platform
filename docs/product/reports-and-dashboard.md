@@ -23,7 +23,7 @@ Reports give period figures for sales, capacity, payments, and customers from ex
 
 | Report | Permission | Contents |
 | --- | --- | --- |
-| `sales` | `reports.sales.read` | Fulfilled orders, litres, sales, average order value, timeline, product/method/source mix, prior-period comparison |
+| `sales` | `reports.sales.read` | Fulfilled orders, litres, sales, average order value, timeline (each entry also by product), product/method/source mix, prior-period comparison |
 | `capacity` | `reports.capacity.read` | Per date × product configured/reserved/remaining ml, manual sold-out, utilization, prior-period comparison |
 | `payments` | `reports.payments.read` | Recorded payments, refunds, net cash, counts, event list |
 | `customers` | `reports.customers.read` | Fulfilled linked customers, repeat customers and rate, unlinked order count |
@@ -31,7 +31,7 @@ Reports give period figures for sales, capacity, payments, and customers from ex
 Rules (`src/domain/reports.ts`, `formulaVersion: reporting-v2`):
 - Orders are selected by `orders.fulfillmentDate` in `[from, to]`, optional product, method, source, and outcome filters. Grouping by `day`, `week` (ISO Monday), or `month` uses the fulfillment date.
 - A season (`sharedSeasonId`, #488) replaces the dates. The report then covers exactly the orders that [count towards the season](#season-figures-srcdomainseason-reportingts-488), whatever their date, with no prior-period comparison. Capacity covers the days planned in the season's harvest seasons, inside each one's dates. `meta.season` names it, `meta.from`/`to` are its dates, and the CSV file name says `season`. A season the shop does not have is `NOT_FOUND`. The other filters still apply.
-- `GET /api/admin/reports/filters` returns the products and seasons to choose from, archived seasons included, to any report permission. The seven-day, 30-day and custom dates leave the season choice.
+- `GET /api/admin/reports/filters` returns the products (with their colour), the seasons and the order sources to choose from, to any report permission. Archived seasons are included. The sources are the shop's own, turned off ones included, then any that only old orders carry; a shop without its own list has the defaults (#739). The seven-day, 30-day and custom dates leave the season choice.
 - The page URL holds the report, the season or the dates, and the other filters (`src/app/admin/reports/url-state.ts`, #759), so a reload, a bookmark and the CSV export use the same selection. A season removes the dates from the URL and a date preset removes the season; if a link has both, the season wins. Back and Forward step through the choices. A link to a season the shop does not have shows "Season not available" and no figures. Without parameters the page shows the last seven days. A date counts once it is typed in full; until then, or when it is cleared, the last period stays.
 - "Fulfilled" = handed over: status `PICKED_UP`, `DELIVERED` or `REFUNDED`. Sales per order = `finalTotalCents`, or `itemSubtotalCents` while the fee is pending, less its refunds; 0 for `REFUNDED` ([ADR-0022](../decisions/0022-refunded-orders-in-totals.md)). The delivery fee counts only up to the sales left after refunds.
 - Payments and refunds are those recorded against the selected orders: the fulfillment dates or season, and every other filter, outcome included (#774). They use the order's current status, so `outcome=PICKED_UP` leaves out an order that was refunded in full.

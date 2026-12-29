@@ -1,8 +1,9 @@
 import { and, asc, eq, getTableColumns, gte, inArray, lte } from "drizzle-orm";
 import type { Database } from "@/db/client";
-import { orderPayments, orders, products, seasons } from "@/db/schema";
+import { orderPayments, orders, orderSources, products, seasons } from "@/db/schema";
 import { env } from "@/lib/env";
 import { csvTextCell } from "@/lib/csv-text-cell";
+import { DEFAULT_ORDER_SOURCES } from "@/lib/order-sources";
 import { loadDailyStock } from "./daily-stock";
 import { DomainError } from "./errors";
 import { orderRevenueCentsSql } from "./order-payment-summary";
@@ -65,14 +66,17 @@ export async function getReport(database: Database, filters: ReportFilters) {
 
   const fulfilled = orderRows.filter((row) => isFulfilled(row.status));
   const cancelled = orderRows.filter((row) => isCancelledOrderStatus(row.status));
-  const grouped = new Map<string, { date: string; orders: number; litres: number; salesCents: number; deliveryCents: number }>();
+  const grouped = new Map<string, { date: string; orders: number; litres: number; salesCents: number; deliveryCents: number; byProduct: Array<{ productId: string; volumeMl: number }> }>();
   for (const row of fulfilled) {
     const key = dateKey(row.fulfillmentDate, filters.groupBy);
-    const entry = grouped.get(key) ?? { date: key, orders: 0, litres: 0, salesCents: 0, deliveryCents: 0 };
+    const entry = grouped.get(key) ?? { date: key, orders: 0, litres: 0, salesCents: 0, deliveryCents: 0, byProduct: [] };
     entry.orders += 1;
     entry.litres += row.volumeMl;
     entry.salesCents += row.revenueCents;
     entry.deliveryCents += keptDeliveryFee(row);
+    const product = entry.byProduct.find(({ productId }) => productId === row.productId);
+    if (product) product.volumeMl += row.volumeMl;
+    else entry.byProduct.push({ productId: row.productId, volumeMl: row.volumeMl });
     grouped.set(key, entry);
   }
 
@@ -126,10 +130,25 @@ export async function getReport(database: Database, filters: ReportFilters) {
  */
 export async function listReportProductOptions(database: Database) {
   return database
-    .select({ id: products.id, nameEn: products.nameEn })
+    .select({ id: products.id, nameEn: products.nameEn, color: products.color })
     .from(products)
     .where(eq(products.shopId, env().SHOP_ID))
     .orderBy(asc(products.sortOrder), asc(products.nameEn), asc(products.id));
+}
+
+/**
+ * Order source choices for the report filter: the shop's own, turned off ones included because their orders remain,
+ * then sources that only old orders carry. A shop without its own list has the defaults (#739).
+ */
+export async function listReportSourceOptions(database: Database) {
+  const shopId = env().SHOP_ID;
+  const [own, used] = await Promise.all([
+    database.select({ key: orderSources.key, label: orderSources.labelEn }).from(orderSources).where(eq(orderSources.shopId, shopId)).orderBy(asc(orderSources.sortOrder), asc(orderSources.key)),
+    database.selectDistinct({ key: orders.orderSource }).from(orders).where(eq(orders.shopId, shopId)).orderBy(asc(orders.orderSource)),
+  ]);
+  const defaults = DEFAULT_ORDER_SOURCES.map(({ key, labelEn }) => ({ key: key as string, label: labelEn as string }));
+  const listed = own.length > 0 ? own : defaults;
+  return [...listed, ...used.filter(({ key }) => !listed.some((source) => source.key === key)).map(({ key }) => ({ key, label: defaults.find((source) => source.key === key)?.label ?? key }))];
 }
 
 /** The same number of days immediately before the given period. */

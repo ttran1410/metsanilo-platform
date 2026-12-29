@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { migrate } from "drizzle-orm/libsql/migrator";
 import { createDatabaseConnection, resetDatabaseForTests, type Database } from "@/db/client";
-import { availability, customers, orderPayments, orders, packages, products, shops, userPermissions } from "@/db/schema";
+import { availability, customers, orderPayments, orders, orderSources, packages, products, shops, userPermissions } from "@/db/schema";
 import { getReport, reportCsv } from "@/domain/reports";
 import { ORDER_STATUSES } from "@/domain/order-transitions";
 import { resetEnvForTests } from "@/lib/env";
@@ -119,7 +119,26 @@ describe("report filter options", () => {
 
     expect(response.status).toBe(200);
     const { data } = await response.json();
-    expect(data.products).toEqual([{ id: "product-2", nameEn: "Retired berry" }, { id: "product-1", nameEn: "Test" }]);
+    expect(data.products).toEqual([{ id: "product-2", nameEn: "Retired berry", color: null }, { id: "product-1", nameEn: "Test", color: null }]);
+  });
+
+  it("lists the shop's own order sources, so Facebook orders can be found (#739)", async () => {
+    const cookie = await signIn("reports.sales.read");
+    const sources = async () => (await (await getReportFilters(request("/api/admin/reports/filters", cookie))).json()).data.sources;
+    // Without its own list the shop has the defaults, and a source only old orders carry comes last.
+    await database.insert(orders).values([order("facebook", { orderSource: "FACEBOOK", status: "PICKED_UP" }), order("old", { orderSource: "MARKET", status: "PICKED_UP" })]);
+    expect(await sources()).toEqual([
+      { key: "WEBSITE", label: "Website" }, { key: "SMS", label: "SMS" }, { key: "WHATSAPP", label: "WhatsApp" },
+      { key: "FACEBOOK", label: "Facebook message" }, { key: "PHONE", label: "Phone" }, { key: "OTHER", label: "Other" }, { key: "MARKET", label: "MARKET" },
+    ]);
+
+    const now = "2026-08-01T08:00:00.000Z";
+    const source = (shopId: string, key: string, labelEn: string, sortOrder: number, active = true) => ({ id: `${shopId}-${key}`, shopId, key, labelFi: labelEn, labelEn, active, sortOrder, createdAt: now, updatedAt: now });
+    await database.insert(orderSources).values([source("shop-main", "MARKET", "Market stall", 1), source("shop-main", "WEBSITE", "Our site", 0, false), source("shop-other", "RADIO", "Radio", 0)]);
+    expect(await sources()).toEqual([{ key: "WEBSITE", label: "Our site" }, { key: "MARKET", label: "Market stall" }, { key: "FACEBOOK", label: "Facebook message" }]);
+
+    const report = await getReportRoute(request("/api/admin/reports/sales?from=2026-08-01&to=2026-08-07&source=FACEBOOK", cookie), { params: Promise.resolve({ report: "sales" }) });
+    expect((await report.json()).data.sales.fulfilledOrders).toBe(1);
   });
 
   it("refuses readers without a report permission", async () => {
@@ -276,6 +295,26 @@ describe("customer health report", () => {
     const { customers: health } = await getReport(database, period);
 
     expect(health).toMatchObject({ fulfilledCustomers: 0, repeatCustomers: 0, repeatRatePercent: 0, unlinkedOrders: 2 });
+  });
+});
+
+describe("sales by berry", () => {
+  it("splits each day and week by product, and counts only what was handed over", async () => {
+    await database.insert(products).values({ id: "product-2", shopId: "shop-main", code: "TWO", slug: "two", nameFi: "Kaksi", nameEn: "Two", availableFrom: "2026-01-01", availableThrough: "2026-12-31" });
+    await database.insert(orders).values([
+      order("a", { status: "PICKED_UP", volumeMl: 5000 }),
+      order("b", { status: "DELIVERED", volumeMl: 2000 }),
+      order("c", { status: "REFUNDED", volumeMl: 3000, productId: "product-2" }),
+      order("d", { status: "READY", volumeMl: 9000, productId: "product-2" }),
+      order("e", { status: "PICKED_UP", volumeMl: 1000, fulfillmentDate: "2026-08-05", productId: "product-2" }),
+    ]);
+
+    const byProduct = async (groupBy: "day" | "week") => (await getReport(database, { ...period, groupBy })).sales.timeline.map(({ date, litres, byProduct }) => ({ date, litres, byProduct: [...byProduct].sort((one, two) => one.productId.localeCompare(two.productId)) }));
+    expect(await byProduct("day")).toEqual([
+      { date: "2026-08-03", litres: 10_000, byProduct: [{ productId: "product-1", volumeMl: 7000 }, { productId: "product-2", volumeMl: 3000 }] },
+      { date: "2026-08-05", litres: 1000, byProduct: [{ productId: "product-2", volumeMl: 1000 }] },
+    ]);
+    expect(await byProduct("week")).toEqual([{ date: "2026-08-03", litres: 11_000, byProduct: [{ productId: "product-1", volumeMl: 7000 }, { productId: "product-2", volumeMl: 4000 }] }]);
   });
 });
 
