@@ -135,7 +135,7 @@ What a day counts:
 
 ## Sale state of a harvest (`src/domain/harvest-sale-state.ts`, #820)
 
-The season page and the product's Publishing tab show whether customers can order a harvest now. Season detail and the product's harvest list return it as `sale`: `state`, and `missing`, every step still to do with the first one first. `state` is the first missing step, or `ON_SALE`.
+The season page and the product page's Harvest section show whether customers can order a harvest now. Season detail and the product's harvest list return it as `sale`: `state`, and `missing`, every step still to do with the first one first. `state` is the first missing step, or `ON_SALE`.
 
 | `missing`, in this order | Shown as | Button |
 | --- | --- | --- |
@@ -152,7 +152,7 @@ The season page and the product's Publishing tab show whether customers can orde
 
 - On sale needs a day from today, in the shop's timezone, inside the harvest, open, with litres left, and before the same-day cutoff if it is today. The row is the one the storefront sells from (`selectSaleRow`), so past days and rows without a harvest do not count.
 - `ENDED`, `COMPLETED` and `ARCHIVED` have nothing missing. With the switch off, a completed or archived harvest that still sells is `ON_SALE`, because only a pause controls sales then.
-- Season and harvest buttons need `catalog.product.write`; Plan capacity needs `availability.read` and `availability.write`. The Publishing tab links to the season instead of activating it.
+- Season and harvest buttons need `catalog.product.write`; Plan capacity needs `availability.read` and `availability.write`. The Harvest section links to the season instead of activating it.
 - After activating a season or harvest, the page reloads and names what is still missing.
 - The state does not check that a package fits the litres left (#746), or that the product is shown on the home or reserve page.
 

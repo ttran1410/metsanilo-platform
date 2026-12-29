@@ -6,7 +6,6 @@ import { migrate } from "drizzle-orm/libsql/migrator";
 import { asc, eq } from "drizzle-orm";
 import { createDatabaseConnection, type Database } from "@/db/client";
 import { availability, harvestSeasons, packages, products, seasons, shops } from "@/db/schema";
-import { searchManagerProducts } from "@/domain/admin-search";
 import { createProduct, listManagerProducts, updateProduct } from "@/domain/products";
 import { resetEnvForTests } from "@/lib/env";
 
@@ -88,20 +87,6 @@ describe("product groups", () => {
     const [row] = await listManagerProducts(database, ["two-harvests"]);
     expect(row.sales.state).toBe(state);
     expect(row.sales.windows).toHaveLength(windows);
-  });
-
-  it("filters before paging, so totals, pages and shop-wide counts agree", async () => {
-    setToday("2027-07-15");
-    const page = (pageNumber: number, status?: "paused" | "no_harvest", q = "") => searchManagerProducts(database, { q, page: pageNumber, pageSize: 2, offset: (pageNumber - 1) * 2 }, { status });
-    const first = await page(1, "no_harvest");
-    const second = await page(2, "no_harvest");
-    expect(first).toMatchObject({ total: 3, totalPages: 2 });
-    expect([...first.items, ...second.items].map((row) => row.product.id)).toEqual(["unassigned", "unmapped", "season-done"]);
-    expect(first.statusCounts).toEqual({ total: 8, inSeason: 1, paused: 2, upcoming: 1, noHarvest: 3, archived: 1 });
-
-    const searched = await page(1, "paused", "parent");
-    expect(searched.items.map((row) => row.product.id)).toEqual(["parent-pause"]);
-    expect(searched.statusCounts).toEqual(first.statusCounts);
   });
 
   it("follows the product's own sale dates while seasons do not control sales, except during a pause (#757)", async () => {

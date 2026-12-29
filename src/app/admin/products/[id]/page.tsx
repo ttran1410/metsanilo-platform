@@ -1,13 +1,23 @@
-import Link from "next/link";
-import { AdminRouteFrame } from "../../route-frame";
+import { db } from "@/db/client";
+import { listProductLabels } from "@/domain/products";
+import { env } from "@/lib/env";
+import { todayInTimezone } from "@/lib/format";
 import { adminContext, hasAdminPermission } from "../../portal-auth";
-import { ProductDetailView } from "./product-detail-view";
+import { AdminRouteFrame } from "../../route-frame";
+import { AdminHeadingSlot } from "../../ui/admin-header-actions";
+import { getProductWorkspaceCapabilities } from "../product-workspace-capabilities";
+import { ProductPage } from "./product-page";
 
 export const dynamic = "force-dynamic";
 
 export default async function ProductDetailPage({ params }: { params: Promise<{ id: string }> }) {
-  await adminContext();
-  const id = (await params).id;
-  if (!(await hasAdminPermission("catalog.product.read"))) return <AdminRouteFrame permission="catalog.product.read"><div /></AdminRouteFrame>;
-  return <AdminRouteFrame><main className="shell pb-10"><div className="admin-page-heading"><Link className="back-link" href="/admin/products">← Product catalog</Link><p className="eyebrow">CATALOG DETAIL</p><h1>Product detail</h1><p>Review product packages, availability, media and readiness.</p></div><ProductDetailView productId={id} loadInitialFromApi canEditProduct={await hasAdminPermission("catalog.product.write") || await hasAdminPermission("catalog.product.copy")} canEditPackages={await hasAdminPermission("catalog.package.write")} canMedia={await hasAdminPermission("media.write")} canReadAvailability={await hasAdminPermission("availability.read")} /></main></AdminRouteFrame>;
+  const { actor } = await adminContext();
+  if (!(await hasAdminPermission("catalog.product.read"))) return <AdminRouteFrame permission="catalog.product.read" title="Products">{null}</AdminRouteFrame>;
+  const { id } = await params;
+  const { SHARED_SEASONS_ENFORCED, SHOP_TIMEZONE } = env();
+  return (
+    <AdminRouteFrame permission="catalog.product.read" title="Product" heading={<AdminHeadingSlot />} back={{ href: "/admin/products", label: "Back to products" }}>
+      <ProductPage key={id} productId={id} products={await listProductLabels(db(), actor.shopId)} capabilities={await getProductWorkspaceCapabilities(hasAdminPermission)} enforced={SHARED_SEASONS_ENFORCED} today={todayInTimezone(SHOP_TIMEZONE)} />
+    </AdminRouteFrame>
+  );
 }

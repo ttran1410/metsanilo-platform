@@ -55,8 +55,6 @@
 .ui-settings-loading { display: grid; gap: 14px; padding: 18px 20px; }
 .ui-settings-loading i { height: 62px; border-radius: var(--ui-radius-control); background: #e6eae6; }
 .ui-settings-card > .ui-list-state { margin-inline: auto; border: 0; }
-.ui-settings-leave { display: flex; width: 100%; gap: 8px; }
-.ui-settings-leave > .ui-button-quiet:not(#_) { margin-right: auto; color: var(--ui-blocked); }
 
 @media (max-width: 1099px) and (min-width: 640px) {
   .ui-settings-card > section { grid-template-columns: minmax(0, 1fr); gap: 12px; }
@@ -96,8 +94,6 @@
   .ui-settings-check:not(#_) { min-height: 44px; }
   .ui-settings-checks { display: grid; }
   .ui-settings-view-only { padding: 12px 16px; border-radius: 0; }
-  .ui-settings-leave { flex-direction: column-reverse; }
-  .ui-settings-leave > .ui-button-quiet:not(#_) { margin: 0; }
   /* The bar with the save button takes the place of the tabs. */
   .admin-app:has(.ui-settings[data-dirty]) { --ui-tabs-height: calc(69px + env(safe-area-inset-bottom)); }
   .admin-app:has(.ui-settings[data-dirty]) .ui-tabs { display: none; }

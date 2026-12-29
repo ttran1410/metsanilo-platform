@@ -105,8 +105,8 @@ export function useAdminListData<Data>(path: string | null, scope: string, name:
  * The open record, or the way it last was while its own answer is on its way after it left the view. The preview then
  * stays, with the focus in it (#1015). Pass the same object until the record changes, so memoize one that is put together.
  */
-export function useOpenRecord<Item extends { id: string }>(loaded: Item | null | undefined, openId: string, failed: boolean): Item | null {
+export function useOpenRecord<Item>(loaded: Item | null | undefined, openId: string, failed: boolean, idOf: (item: Item) => string = (item) => (item as { id: string }).id): Item | null {
   const [last, setLast] = useState(loaded);
   if (loaded && loaded !== last) setLast(loaded);
-  return loaded ?? (!failed && last?.id === openId ? last : null);
+  return loaded ?? (!failed && last && idOf(last) === openId ? last : null);
 }

@@ -17,7 +17,6 @@ vi.mock("@/app/admin/ui/admin-row-action-menu", async (importOriginal) => ({
 }));
 
 import { MasterAuditWorkspace } from "@/app/admin/audit/master-audit-workspace";
-import { ProductDetailView } from "@/app/admin/products/[id]/product-detail-view";
 import { ReviewsWorkspace } from "@/app/admin/reviews/reviews-workspace";
 import { canOpenAdminHref } from "@/app/admin/shared/admin-links";
 import { UsersWorkspace } from "@/app/admin/users/users-workspace";
@@ -88,16 +87,5 @@ describe("links and requests follow the permission of their target (#604)", () =
     expect(text()).not.toContain("Permissions by operational domain");
     await render(createElement(UsersWorkspace, { ...props, key: "reader", canReadPermissions: true }));
     expect(text()).toContain("Permissions by operational domain");
-  });
-
-  it("links Manage Harvest Dates only with availability.read (C12)", async () => {
-    const product = { id: "p1", shopId: "s", code: "BERRY-01", slug: "mustikka", nameFi: "Mustikka", nameEn: "Blueberry", descriptionFi: "", descriptionEn: "", availableFrom: "2026-07-01", availableThrough: "2026-09-30", active: true, showOnHomepage: true, showOnReserve: true, sortOrder: 0 };
-    const initial = { product, packages: [], media: [], sales: { state: "IN_SEASON" as const, windows: [], datesEditable: true } };
-    for (const canReadAvailability of [false, true]) {
-      await render(createElement(ProductDetailView, { key: String(canReadAvailability), initial: initial as never, availabilityRows: [], canEditProduct: false, canEditPackages: false, canMedia: false, canReadAvailability }));
-      expect(text().includes("Manage Harvest Dates"), `canReadAvailability=${canReadAvailability}`).toBe(canReadAvailability);
-      // The calendar reads `productId`; `product` opened it unfiltered (#485).
-      expect(container.querySelector('a[href="/admin/availability?productId=p1"]') !== null).toBe(canReadAvailability);
-    }
   });
 });

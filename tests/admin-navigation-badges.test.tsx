@@ -41,8 +41,8 @@ async function renderNavigation(items: ReturnType<typeof item>[]) {
 const summaryRequests = () => vi.mocked(fetch).mock.calls.filter(([url]) => String(url).includes("/api/admin/navigation-summary"));
 
 describe("header badges follow the permission of each count (#604 B5)", () => {
-  it("shows no triage link and requests no summary without orders, notifications or reviews access", async () => {
-    await renderNavigation([item("products", true), item("orders", false), item("notifications", false)]);
+  it("shows no triage link and requests no summary without a module that has a count", async () => {
+    await renderNavigation([item("seasons", true), item("products", false), item("orders", false), item("notifications", false)]);
     expect(container.querySelector('a[href="/admin/orders?view=TRIAGE"]')).toBeNull();
     expect(summaryRequests()).toHaveLength(0);
   });

@@ -1,0 +1,555 @@
+// @vitest-environment happy-dom
+import { act, createElement, type ReactNode } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const router = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }));
+// Like Next, useSearchParams follows pushState, replaceState and Back.
+vi.mock("next/navigation", async () => {
+  const { useSyncExternalStore } = await import("react");
+  const listeners = new Set<() => void>();
+  for (const name of ["pushState", "replaceState"] as const) {
+    const original = window.history[name].bind(window.history);
+    window.history[name] = (...args) => { original(...args); listeners.forEach((notify) => notify()); };
+  }
+  const subscribe = (notify: () => void) => { listeners.add(notify); window.addEventListener("popstate", notify); return () => { listeners.delete(notify); window.removeEventListener("popstate", notify); }; };
+  return { useRouter: () => router, useSearchParams: () => new URLSearchParams(useSyncExternalStore(subscribe, () => window.location.search)), usePathname: () => "/admin/products" };
+});
+
+import { ProductPage } from "@/app/admin/products/[id]/product-page";
+import type { ProductDetail, ProductItem, ProductPackage } from "@/app/admin/products/product-presentation";
+import type { ProductWorkspaceCapabilities } from "@/app/admin/products/product-workspace-capabilities";
+import { ProductsWorkspace } from "@/app/admin/products/products-workspace";
+import { movedProductsUrl, productsRequestPath, PRODUCTS_ADDRESS } from "@/app/admin/products/url-state";
+import { parseAdminListAddress } from "@/app/admin/shared/use-admin-list";
+import { AdminToastRegion } from "@/app/admin/ui/admin-messages";
+import { shownText } from "./shown-text";
+
+type Values = Record<string, unknown>;
+const everything: ProductWorkspaceCapabilities = { canEditCopy: true, canEditProducts: true, canDeleteProducts: true, canManagePackages: true, canManageMedia: true, canManageSeasons: true, canPlanCapacity: true };
+const nothing = Object.fromEntries(Object.keys(everything).map((name) => [name, false])) as ProductWorkspaceCapabilities;
+const noUse = { openOrders: 0, orders: 0, harvests: 0, plannedDays: 0, photos: 0, reviews: 0 };
+
+let container: HTMLDivElement;
+let root: Root;
+let phone: boolean;
+let shop: ProductItem[];
+let impact: ProductDetail["impact"];
+let reads: string[];
+let writes: Array<{ request: string; body: Values }>;
+/** Answers instead of the server, by "METHOD path after /api/admin/". Used once. `"lost"` saves and then drops the answer. */
+let instead: Record<string, Response | "lost" | "offline">;
+
+const pack = (id: string, litres: number, priceCents: number, values: Partial<ProductPackage> = {}): ProductPackage => ({ id, shopId: "s", productId: "blue", labelFi: `${litres} litraa`, labelEn: `${litres} litres`, volumeMl: litres * 1000, priceCents, active: true, sortOrder: litres, isDefault: false, ...values });
+const berry = (id: string, nameEn: string, values: Partial<ProductItem> = {}, fields: Partial<ProductItem["product"]> = {}): ProductItem => ({
+  product: { id, shopId: "s", code: id.toUpperCase(), slug: id, nameFi: `${nameEn}-fi`, nameEn, descriptionFi: "Teksti", descriptionEn: "Text", availableFrom: "2026-06-01", availableThrough: "2026-08-31", active: true, showOnHomepage: true, showOnReserve: true, sortOrder: 0, color: "blue", ...fields },
+  packages: [pack(`${id}-5`, 5, 4000, { isDefault: true }), pack(`${id}-10`, 10, 7500)], media: [], gaps: [], selling: true,
+  sales: { state: "IN_SEASON", windows: [{ assignmentId: "h", startDate: "2026-06-01", endDate: "2026-08-31", status: "ACTIVE" }], datesEditable: false }, ...values,
+});
+const find = (id: string) => shop.find(({ product }) => product.id === id)!;
+/** A colleague saves while this page stays as it is. */
+const elsewhere = (values: Partial<ProductItem["product"]>) => { shop = shop.map((item) => item.product.id === "blue" ? { ...item, product: { ...item.product, ...values } } : item); };
+const refusal = (code: string, more: Values = {}, status = 409) => Response.json({ code, message: "Refused", ...more }, { status });
+const stale = (current: Values, expected: Values = {}) => {
+  const changedFields = Object.keys(expected).filter((field) => expected[field] !== current[field]);
+  return changedFields.length > 0 ? refusal("STALE_VERSION", { detail: { changedFields, updatedBy: "Maija", updatedAt: "2026-07-01T10:05:00.000Z" } }) : null;
+};
+
+function change(method: string, [kind, id, part]: string[], body: Values): Response {
+  if (kind === "packages") {
+    const item = shop.find(({ packages }) => packages.some((one) => one.id === id))!;
+    const refused = stale(item.packages.find((one) => one.id === id)!, body.expected as Values);
+    if (refused) return refused;
+    if (method === "DELETE") item.packages = item.packages.filter((one) => one.id !== id);
+    else item.packages = item.packages.map((one) => body.action === "default" ? { ...one, isDefault: one.id === id } : one.id === id ? { ...one, ...(body.package as Partial<ProductPackage>) } : one);
+    return Response.json({ data: {} });
+  }
+  if (method === "POST" && !id) {
+    shop = [...shop, berry("new", String(body.nameEn), { gaps: ["HARVEST", "CAPACITY", "PHOTO"], selling: false })];
+    return Response.json({ data: find("new") }, { status: 201 });
+  }
+  if (!id) return Response.json({ data: { moved: true } });
+  const item = find(id);
+  if (part === "packages") {
+    if (method === "POST") item.packages = [...item.packages, pack("added", 1, 1000, body as Partial<ProductPackage>)];
+    else item.packages = (body.packageIds as string[]).map((one, sortOrder) => ({ ...item.packages.find((row) => row.id === one)!, sortOrder }));
+    return Response.json({ data: {} });
+  }
+  if (method === "DELETE") { shop = shop.filter((one) => one !== item); return Response.json({ data: {} }); }
+  const refused = stale(item.product, body.expected as Values);
+  if (refused) return refused;
+  shop = shop.map((one) => one === item ? { ...one, product: { ...one.product, ...(body.action === "active" ? { active: body.active as boolean } : body.product as Values) } } : one);
+  return Response.json({ data: find(id) });
+}
+async function server(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+  const url = new URL(String(input), "http://localhost");
+  const path = url.pathname.replace("/api/admin/", "");
+  const method = init?.method ?? "GET";
+  const body = init?.body ? JSON.parse(String(init.body)) as Values : {};
+  const planned = instead[`${method} ${path}`];
+  delete instead[`${method} ${path}`];
+  if (method === "GET") reads.push(`${path}${url.search}`); else writes.push({ request: `${method} ${path}`, body });
+  if (planned === "offline") throw new TypeError("Failed to fetch");
+  if (planned instanceof Response) return planned;
+  if (method !== "GET") {
+    const answer = change(method, path.split("/"), body);
+    if (planned === "lost") throw new TypeError("Failed to fetch");
+    return answer;
+  }
+  if (path === "seasons") return Response.json({ data: [] });
+  if (path.endsWith("/seasons") || path === "health") return Response.json({ data: [] });
+  const [, id] = path.split("/");
+  if (!id) return Response.json({ data: { items: shop, total: shop.length, viewCounts: { all: shop.length, selling: 1, needsWork: 2, archived: 0 } } });
+  if (!find(id)) return refusal("NOT_FOUND", {}, 404);
+  return Response.json({ data: { ...find(id), impact, week: { from: "2026-07-01", to: "2026-07-07", reservedMl: 105_000, leftMl: 735_000 }, availabilityRows: [] } satisfies ProductDetail });
+}
+
+const settle = () => act(async () => { await vi.advanceTimersByTimeAsync(5); });
+const render = async (screen: ReactNode) => {
+  await act(async () => root.render(createElement("div", null,
+    createElement("a", { href: "/admin/orders" }, "Orders"), createElement("h1", { id: "ui-header-heading" }), createElement("div", { id: "ui-header-actions" }), screen, createElement(AdminToastRegion))));
+  await settle();
+};
+async function openList(query = "", capabilities = everything) {
+  window.history.replaceState(null, "", `/admin/products${query}`);
+  await render(createElement(ProductsWorkspace, { capabilities }));
+}
+async function openProduct(section = "", capabilities = everything, id = "blue") {
+  window.history.replaceState(null, "", `/admin/products/${id}${section && `?section=${section}`}`);
+  const products = shop.map(({ product: { id: own, nameFi, nameEn, color } }) => ({ id: own, nameFi, nameEn, color }));
+  await render(createElement(ProductPage, { productId: id, products, capabilities, enforced: true, today: "2026-07-01" }));
+}
+const clean = (text: string | null) => (text ?? "").replace(/[  ]/g, " ");
+const text = (selector = "body") => { const element = document.querySelector(selector); return element ? clean(shownText(element)) : ""; };
+const control = (label: string) => [...document.querySelectorAll<HTMLElement>("button, a, [role=menuitem]")].findLast((item) => clean(item.getAttribute("aria-label") ?? shownText(item)) === label);
+async function press(label: string) {
+  const found = control(label);
+  expect(found, label).toBeDefined();
+  await act(async () => found!.click());
+  await settle();
+}
+/** The field or box with this label, inside `block` when several have it. */
+function field(label: string, block = "body") {
+  const found = [...document.querySelector(block)!.querySelectorAll("label")].findLast((item) => clean(shownText(item)).startsWith(label));
+  const input = found?.htmlFor ? document.getElementById(found.htmlFor) : found?.querySelector("input");
+  expect(input, label).toBeTruthy();
+  return input as HTMLInputElement;
+}
+async function type(label: string, value: string, block?: string) {
+  const input = field(label, block);
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(Object.getPrototypeOf(input), "value")!.set!.call(input, value);
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+}
+const tick = (label: string) => act(async () => field(label).click());
+const errorOf = (label: string, block?: string) => (field(label, block).getAttribute("aria-describedby") ?? "").split(" ").map((id) => clean(document.getElementById(id)?.textContent ?? "")).join(" ").trim();
+const menuItems = () => [...document.querySelectorAll("[role=menuitem]")].map((item) => clean(shownText(item)));
+const saveState = () => text(".ui-settings-save p");
+const FI = '[aria-label="Finnish"]';
+const EN = '[aria-label="English"]';
+
+beforeEach(() => {
+  Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+  Object.assign(HTMLElement.prototype, { showPopover() {}, hidePopover() {} });
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  phone = false; reads = []; writes = []; instead = {}; impact = { ...noUse };
+  shop = [
+    berry("blue", "Blueberry"),
+    berry("rasp", "Raspberry", { gaps: ["DESCRIPTION_EN"] }, { color: "pink", descriptionEn: "" }),
+    berry("straw", "Strawberry", { gaps: ["PACKAGE", "HARVEST", "CAPACITY", "PHOTO"], selling: false, packages: [], sales: { state: "NO_HARVEST", windows: [], datesEditable: false } }, { color: "teal" }),
+  ];
+  Object.values(router).forEach((mock) => mock.mockReset());
+  vi.spyOn(window, "matchMedia").mockImplementation(() => ({ matches: phone, addEventListener: () => {}, removeEventListener: () => {} }) as unknown as MediaQueryList);
+  vi.spyOn(window, "scrollTo").mockImplementation(() => {});
+  vi.spyOn(globalThis, "fetch").mockImplementation(server as typeof fetch);
+  container = document.createElement("div");
+  document.body.append(container);
+  root = createRoot(container);
+});
+afterEach(async () => {
+  await act(async () => root.unmount());
+  container.remove();
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
+
+describe("addresses", () => {
+  it("asks the server for the view, the season, the search and the page", () => {
+    const path = (query: string) => productsRequestPath(parseAdminListAddress(new URLSearchParams(query), PRODUCTS_ADDRESS));
+    expect(path("")).toBe("/api/admin/products?view=all&pageSize=25");
+    expect(path("view=needs_work&q= blue &seasonId=s-1&page=2&pageSize=50")).toBe("/api/admin/products?view=needs_work&q=blue&seasonId=s-1&page=2&pageSize=50");
+    expect(path("view=hidden&seasonId=a b&page=0")).toBe("/api/admin/products?view=all&pageSize=25");
+  });
+
+  it("leads the addresses from before to the product, its section or the view", () => {
+    expect(movedProductsUrl({ product: "blue", tab: "media" })).toBe("/admin/products/blue?section=photos");
+    expect(movedProductsUrl({ product: "a/b", tab: "general", status: "all" })).toBe("/admin/products/a%2Fb");
+    expect(movedProductsUrl({ status: "archived", q: "berry" })).toBe("/admin/products?view=archived&q=berry");
+    expect(movedProductsUrl({ status: "in_season" })).toBe("/admin/products");
+    expect(movedProductsUrl({ view: "needs_work", q: "berry", open: "blue" })).toBeNull();
+  });
+});
+
+describe("the list", () => {
+  it("says what stops the sale first, and what else is missing under it", async () => {
+    await openList();
+    expect(text(".ui-list-views")).toContain("Needs work2");
+    const rows = [...document.querySelectorAll("tbody tr")].map((row) => clean(shownText(row)));
+    expect(rows[0]).toContain("Selling5 L 40 €, 10 L 75 €");
+    expect(rows[1]).toContain("English text missing");
+    expect(rows[2]).toContain("Package missingHarvest missing, Litres missing, Photo missing");
+  });
+
+  it("shows the packages, the week and the gaps beside the list", async () => {
+    await openList("?open=rasp");
+    expect(text(".ui-list-preview")).toContain("English visitors see no description.");
+    expect(text(".ui-list-preview")).toContain("Reserved105 LLeft to sell735 L");
+    expect(control("View in shop")!.getAttribute("href")).toBe("/fi/reserve?product=rasp");
+  });
+
+  it("links to the shop only where customers find the product (#801)", async () => {
+    shop[0].product.showOnReserve = false;
+    await openList("?open=blue");
+    expect(control("View in shop")!.getAttribute("href")).toBe("/fi");
+    await openList("?open=straw");
+    expect(control("View in shop")).toBeUndefined();
+  });
+
+  it("offers moving only where every product shows", async () => {
+    await openList();
+    await press("More actions for Blueberry");
+    expect(menuItems()).toEqual(["Edit product", "View in shop", "Move up", "Move down", "Archive", "Delete"]);
+    await press("Move down");
+    expect(writes).toEqual([{ request: "PATCH products", body: { action: "move", productId: "blue", direction: "down" } }]);
+    await openList("?view=selling");
+    await press("More actions for Blueberry");
+    expect(menuItems()).toEqual(["Edit product", "View in shop", "Archive", "Delete"]);
+  });
+
+  it("archives at once and offers the way back", async () => {
+    await openList();
+    await press("More actions for Blueberry");
+    await press("Archive");
+    expect(find("blue").product.active).toBe(false);
+    expect(text(".ui-toast")).toContain("Blueberry archived");
+    await press("Bring it back");
+    expect(find("blue").product.active).toBe(true);
+  });
+
+  it("only shows products to somebody who can change nothing", async () => {
+    await openList("", nothing);
+    expect(control("New product")).toBeUndefined();
+    expect(text()).toContain("You can look, but not change products.");
+    await press("More actions for Blueberry");
+    expect(menuItems()).toEqual(["Open product", "View in shop"]);
+  });
+
+  it("needs both permissions for a new product, because its first package has a price", async () => {
+    await openList("", { ...everything, canManagePackages: false });
+    expect(control("New product")).toBeUndefined();
+  });
+});
+
+describe("a new product", () => {
+  const fill = async () => {
+    await type("Finnish name", " Mansikka ");
+    await type("English name", "Strawberry");
+    await type("Package in Finnish", "2,5 litraa");
+    await type("Package in English", "2.5 litres");
+    await type("Litres", "2,5");
+    await type("Price", "24,90");
+  };
+
+  it("names every wrong field and moves to the first one", async () => {
+    await openList();
+    await press("New product");
+    await fill();
+    await type("English name", " ");
+    await type("Price", "cheap");
+    await press("Create product");
+    expect(writes).toEqual([]);
+    expect(text('[role="dialog"]')).toContain("Fix 2 fields.");
+    expect(document.activeElement).toBe(field("English name"));
+    expect(errorOf("Price")).toContain("Write a price");
+  });
+
+  it("is made with its first package in cents and millilitres, and opens its page", async () => {
+    await openList();
+    await press("New product");
+    await fill();
+    await press("Create product");
+    expect(writes).toEqual([{ request: "POST products", body: { nameFi: "Mansikka", nameEn: "Strawberry", packages: [{ labelFi: "2,5 litraa", labelEn: "2.5 litres", volumeMl: 2500, priceCents: 2490 }] } }]);
+    expect(router.push).toHaveBeenCalledWith("/admin/products/new");
+  });
+
+  it("shows a refusal of the server at its field, and does not claim to know after a lost answer", async () => {
+    await openList();
+    await press("New product");
+    await fill();
+    instead["POST products"] = refusal("VALIDATION_ERROR", { fieldErrors: { "packages.0.volumeMl": "Too much" } }, 422);
+    await press("Create product");
+    expect(errorOf("Litres")).toContain("Too much");
+    instead["POST products"] = "offline";
+    await press("Create product");
+    expect(text('[role="dialog"]')).toContain("It is not known if the product was created.");
+    expect(router.push).not.toHaveBeenCalled();
+  });
+});
+
+describe("one save button (#726)", () => {
+  it("saves the changed fields of all sections, each with what was loaded", async () => {
+    await openProduct();
+    expect(saveState()).toBe("All changes saved");
+    await type("Description", "Sweet ", EN);
+    await tick("Green");
+    await tick("Show on the front page");
+    await type("Code", "blue-2");
+    expect(saveState()).toBe("4 changes not saved");
+    await press("Save changes");
+    expect(writes).toEqual([{ request: "PATCH products/blue", body: {
+      action: "update",
+      product: { descriptionEn: "Sweet", color: "green", showOnHomepage: false, code: "BLUE-2" },
+      expected: { descriptionEn: "Text", color: "blue", showOnHomepage: true, code: "BLUE" },
+    } }]);
+    expect(saveState()).toBe("All changes saved");
+  });
+
+  it("drops a change that goes back to the old value, and all of them with Discard", async () => {
+    await openProduct();
+    await type("Name", "Bilberry", EN);
+    await type("Name", "Blueberry", EN);
+    expect(saveState()).toBe("All changes saved");
+    await type("Name", "Bilberry", EN);
+    await press("Discard");
+    expect(field("Name", EN).value).toBe("Blueberry");
+    expect(writes).toEqual([]);
+  });
+
+  it("does not overwrite a colleague, not even after the page loaded the newer product", async () => {
+    await openProduct();
+    await type("Name", "Bilberry", EN);
+    await type("Name", "Metsämustikka", FI);
+    elsewhere({ nameEn: "Wild blueberry" });
+    await act(async () => { window.dispatchEvent(new Event("metsanilo:products-updated")); });
+    await settle();
+    expect(field("Name", EN).value).toBe("Bilberry");
+    // Typing on must not take the newer product for what this person began with.
+    await type("Name", "Bilberries", EN);
+    await press("Save changes");
+    expect(writes[0].body.expected).toEqual({ nameEn: "Blueberry", nameFi: "Blueberry-fi" });
+    expect(find("blue").product.nameEn).toBe("Wild blueberry");
+    expect(text(".ui-settings-banner")).toContain("Maija changed English name");
+
+    await press("Load the latest version");
+    expect(field("Name", EN).value).toBe("Wild blueberry");
+    expect(field("Name", FI).value).toBe("Metsämustikka");
+    await press("Save changes");
+    expect(find("blue").product).toMatchObject({ nameEn: "Wild blueberry", nameFi: "Metsämustikka" });
+  });
+
+  it("asks what was saved after a lost answer and does not send it twice", async () => {
+    await openProduct();
+    await type("Name", "Bilberry", EN);
+    instead["PATCH products/blue"] = "lost";
+    await press("Save changes");
+    expect(text(".ui-settings-banner")).toContain("It is not known if this was saved.");
+    await press("Save changes");
+    expect(writes.filter(({ request }) => request === "PATCH products/blue")).toHaveLength(1);
+    expect(saveState()).toBe("All changes saved");
+  });
+
+  it("sends nothing wrong, and names the field", async () => {
+    await openProduct();
+    await type("Name", " ", FI);
+    await type("Web name", "two words");
+    await press("Save changes");
+    expect(writes).toEqual([]);
+    expect(text(".ui-settings-banner")).toContain("Fix 2 fields: Finnish name, Web name.");
+    expect(document.activeElement).toBe(field("Name", FI));
+    await type("Web name", "two-words");
+    expect(errorOf("Web name")).not.toContain("Use 2 to 80");
+  });
+
+  it("copies Finnish only into what is empty", async () => {
+    await openProduct("", everything, "rasp");
+    await press("Copy Finnish");
+    expect(field("Description", EN).value).toBe("Teksti");
+    expect(field("Name", EN).value).toBe("Raspberry");
+    expect(control("Copy Finnish")).toBeUndefined();
+  });
+});
+
+describe("what a product still needs", () => {
+  it("lists each check and leads to its section", async () => {
+    await openProduct("", everything, "straw");
+    expect(text(".ui-product-sell")).toContain("Before you can sell2 of 6 done");
+    await press("Add: Package with a price");
+    expect(window.location.search).toBe("?section=packages");
+    expect(text("#product-packages")).toContain("Customers cannot order without one.");
+  });
+
+  it("treats a missing text as advice for a product that sells, and leads to the empty field", async () => {
+    await openProduct("", everything, "rasp");
+    expect(text(".ui-product-sell")).toContain("On sale now");
+    expect(text(".ui-product-sell")).toContain("The product also sells without them.");
+    await press("Write: English text");
+    expect(document.activeElement).toBe(field("Description", EN));
+  });
+
+  it("says who uses a colour, and still lets two products share it", async () => {
+    await openProduct();
+    expect(text(".ui-product-colors")).toContain("PinkUsed by Raspberry");
+    await tick("Pink");
+    await press("Save changes");
+    expect(find("blue").product.color).toBe("pink");
+  });
+});
+
+describe("packages", () => {
+  it("sends only the changed price with the one that was read", async () => {
+    await openProduct();
+    await press("Edit 10 litres");
+    await type("Price", "80");
+    await press("Save package");
+    expect(writes).toEqual([{ request: "PATCH packages/blue-10", body: { action: "update", package: { priceCents: 8000 }, expected: { priceCents: 7500 } } }]);
+    expect(text("#product-packages")).toContain("80 €8 €/L");
+  });
+
+  it("shows a colleague's price instead of overwriting it, and keeps the rest (#812)", async () => {
+    await openProduct();
+    await press("Edit 10 litres");
+    await type("Price", "80");
+    await type("Package in English", "Big box");
+    find("blue").packages = find("blue").packages.map((one) => one.id === "blue-10" ? { ...one, priceCents: 9000 } : one);
+    await press("Save package");
+    expect(text('[role="dialog"]')).toContain("Maija changed the price");
+    expect(field("Price").value).toBe("90");
+    expect(field("Package in English").value).toBe("Big box");
+    await press("Save package");
+    expect(find("blue").packages[1]).toMatchObject({ priceCents: 9000, labelEn: "Big box" });
+  });
+
+  it("keeps the first package in use, and offers another one first from its menu (#734)", async () => {
+    await openProduct();
+    await press("Edit 5 litres");
+    expect(field("Customers can choose it").disabled).toBe(true);
+    await press("Cancel");
+    await press("More actions for 10 litres");
+    expect(menuItems()).toEqual(["Offer first", "Move up", "Delete"]);
+    await press("Offer first");
+    expect(find("blue").packages.map(({ isDefault }) => isDefault)).toEqual([false, true]);
+  });
+
+  it("keeps unsaved text while a package is saved", async () => {
+    await openProduct();
+    await type("Name", "Bilberry", EN);
+    await press("More actions for 10 litres");
+    await press("Move up");
+    expect(writes.at(-1)).toEqual({ request: "PATCH products/blue/packages", body: { packageIds: ["blue-10", "blue-5"] } });
+    expect(field("Name", EN).value).toBe("Bilberry");
+    expect(saveState()).toBe("1 change not saved");
+  });
+});
+
+describe("deleting", () => {
+  it("offers to archive a product with orders, and deletes nothing", async () => {
+    impact = { ...noUse, orders: 12, harvests: 1 };
+    await openProduct();
+    await press("More actions");
+    await press("Delete product");
+    expect(text('[role="dialog"], [role="alertdialog"]')).toContain("12 orders and 1 harvest use it.");
+    await press("Archive product");
+    expect(writes).toEqual([{ request: "PATCH products/blue", body: { action: "active", active: false } }]);
+  });
+
+  it("deletes an unused product after a question and goes back to the list", async () => {
+    await openProduct();
+    await press("More actions");
+    await press("Delete product");
+    expect(writes).toEqual([]);
+    await press("Delete product");
+    expect(writes).toEqual([{ request: "DELETE products/blue", body: {} }]);
+    expect(router.replace).toHaveBeenCalledWith("/admin/products");
+  });
+
+  it("tells somebody without the right to archive which permission it needs", async () => {
+    impact = { ...noUse, reviews: 1 };
+    await openProduct("", { ...nothing, canDeleteProducts: true });
+    await press("More actions");
+    await press("Delete product");
+    expect(text('[role="dialog"], [role="alertdialog"]')).toContain("You can archive it with the permission");
+    expect(control("Archive product")).toBeUndefined();
+  });
+});
+
+describe("permissions on the page", () => {
+  it("lets a copy editor write texts and read the rest (#603)", async () => {
+    await openProduct("", { ...nothing, canEditCopy: true });
+    expect(field("Name", EN).disabled).toBe(false);
+    expect([field("Code"), field("Show on the front page")].map(({ disabled }) => disabled)).toEqual([true, true]);
+    expect(text("#product-visibility")).toContain("you need the permission “Edit product codes, dates & visibility”");
+    expect(text("#product-packages")).toContain("you need the permission “Edit packages & prices”");
+    expect(text("#product-text")).not.toContain("You can only read this.");
+    expect(control("Add package")).toBeUndefined();
+    expect(control("More actions")).toBeUndefined();
+  });
+
+  it("says once that somebody can change nothing", async () => {
+    await openProduct("", nothing);
+    expect(text().match(/You can look, but not change products/g)).toHaveLength(1);
+    expect(text()).not.toContain("You can only read this.");
+    expect(control("Save changes")).toBeUndefined();
+    expect([...document.querySelectorAll<HTMLInputElement>("#product-text :is(input, textarea)")].every((input) => input.disabled || input.closest("fieldset")?.disabled)).toBe(true);
+  });
+});
+
+describe("opening and leaving the page", () => {
+  it("tells a missing product from one that did not load, and tries again (#588)", async () => {
+    await openProduct("", everything, "gone");
+    expect(text("main")).toContain("This product does not exist");
+    expect(control("Try again")).toBeUndefined();
+    await act(async () => root.unmount());
+    root = createRoot(container);
+    instead["GET products/blue"] = new Response("<html>502</html>", { status: 502 });
+    await openProduct();
+    expect(text("main")).toContain("The product did not load");
+    expect(text("main")).not.toMatch(/JSON|<html>/);
+    await press("Try again");
+    expect(field("Name", EN).value).toBe("Blueberry");
+  });
+
+  it("asks before a link loses changes, and can save on the way", async () => {
+    await openProduct();
+    await type("Name", "Bilberry", EN);
+    await press("Orders");
+    expect(text('[role="dialog"]')).toContain("1 change will be lost: English name, Bilberry.");
+    expect(router.replace).not.toHaveBeenCalled();
+    await press("Save and leave");
+    expect(find("blue").product.nameEn).toBe("Bilberry");
+    expect(router.replace).toHaveBeenCalledWith("/admin/orders");
+  });
+
+  it("stays on the page when saving on the way is refused", async () => {
+    await openProduct();
+    await type("Name", "Bilberry", EN);
+    await press("Orders");
+    elsewhere({ nameEn: "Wild blueberry" });
+    await press("Save and leave");
+    expect(router.replace).not.toHaveBeenCalled();
+    expect(text(".ui-settings-banner")).toContain("Maija changed English name");
+    expect(field("Name", EN).value).toBe("Bilberry");
+  });
+
+  it("shows one section at a time on a phone and saves changes of another", async () => {
+    phone = true;
+    await openProduct();
+    expect(document.querySelectorAll(".ui-product-card")).toHaveLength(1);
+    await type("Name", "Bilberry", EN);
+    await press("Visibility");
+    expect(document.querySelector("#product-text")).toBeNull();
+    await type("Code", "BB");
+    await press("Save changes");
+    expect(writes[0].body.product).toEqual({ nameEn: "Bilberry", code: "BB" });
+  });
+});

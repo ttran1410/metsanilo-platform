@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { createAdminProduct, getAdminProducts, listAdminProducts, moveAdminProduct } from "@/domain/admin-products-actions";
-import { PRODUCT_STATUS_FILTERS, PRODUCT_VIEWS, type ProductStatusFilter } from "@/domain/admin-search";
+import { PRODUCT_VIEWS } from "@/domain/admin-search";
 import { DomainError, fromZodError } from "@/domain/errors";
 import { hasListQuery, parseAdminListQuery } from "@/lib/admin-list-query";
 import { assertAdminPermission, executeAdminRoute, parseJson } from "../module";
@@ -23,12 +23,10 @@ export async function GET(request: Request) {
     permission: "catalog.product.read",
     run: async (_input, { database, context }) => {
       const actionContext = { actor: context.actor, shop: { id: context.shop.shopId } };
-      const params = Object.fromEntries(new URL(request.url).searchParams);
-      const filters = listFilters.safeParse(params);
+      const filters = listFilters.safeParse(Object.fromEntries(new URL(request.url).searchParams));
       if (!filters.success) throw fromZodError(filters.error, "Invalid product list filter");
       if (!hasListQuery(request) && !filters.data.view && !filters.data.seasonId) return listAdminProducts(database, actionContext);
-      const { status } = params;
-      return getAdminProducts(database, actionContext, parseAdminListQuery(request), { ...filters.data, status: status && Object.hasOwn(PRODUCT_STATUS_FILTERS, status) ? status as ProductStatusFilter : undefined });
+      return getAdminProducts(database, actionContext, parseAdminListQuery(request), filters.data);
     },
   });
 }

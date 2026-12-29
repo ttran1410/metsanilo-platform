@@ -131,3 +131,4 @@ The pictures show the idea; these rules win. Fix the picture's behaviour when yo
 | User panel | No way to give a new first password | Keep today's reset; sign-in tells people to ask for it |
 | Audit export | Always there | Admin only; hide it from others |
 | Settings | Business, contact, orders | Keep the sections the design left out: storefront visibility and the automation run. Built in #960, but "Run automation" stays on the dashboard: Staff use it and cannot open Settings. Customer levels wait for C7 |
+| A product before it sells | Five checks; English visitors see the Finnish text | Six checks, because litres are a step of their own. The shop shows no text when the English is missing. Texts and a photo are advice and never block saving (#952) |

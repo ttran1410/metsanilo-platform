@@ -31,14 +31,13 @@ The catalog is a shop-scoped list of products (berry types), each with packages 
 - Only a changed sale date closes or reopens days. Any other product edit leaves every harvest and its days untouched (#485).
 - Create (`POST /api/admin/products`) also creates the first priced package, so it needs `catalog.product.write` and `catalog.package.write`. Only the names and one active package with both labels are required (#952). A code and slug left out are made from the English name, with a number when taken (`WILD-BLUEBERRY-2`). A product added without sale dates gets a day that has passed, so it cannot sell before it has a harvest or dates of its own.
 - Edit (`PATCH /api/admin/products/{id}`, action `update`): a field left out keeps its value. Copy fields (names, descriptions) need `catalog.product.copy`; code, slug, dates, visibility and colour need `catalog.product.write`. `updateProduct` compares normalized input with the stored product and returns `403 FORBIDDEN` if any changed field is outside the caller's permissions. A code or slug another product has gives `409 DUPLICATE_PRODUCT` with the field (#799).
-- `expected` holds the values the form loaded for the fields it changes, as for shop settings (ADR-0020). When one of them has changed since, the save is refused with `409 STALE_VERSION`, whose `detail` names the fields, the person and the time, and nothing is written. Edits to different fields both succeed. Packages work the same way (#726, #812). A request without `expected` is not checked: today's screens do not send it until the new editor replaces them (#952).
-- The edit page loads the product client-side (`GET /api/admin/products/{id}`). A 404 shows "Product not found" with a link back to the list; any other failure shows the API message (or the HTTP status for non-JSON bodies) with Retry and the same link, never an endless loading state.
+- `expected` holds the values the form loaded for the fields it changes, as for shop settings (ADR-0020). When one of them has changed since, the save is refused with `409 STALE_VERSION`, whose `detail` names the fields, the person and the time, and nothing is written. Edits to different fields both succeed. Packages work the same way (#726, #812). The product page and the package form always send it; a request without `expected` is not checked.
 - Archive/restore (action `active`) needs `catalog.product.write`.
-- Delete (`catalog.product.delete`) is blocked when a day, order, harvest, image or review references the product. `409 PRODUCT_IN_USE` carries the counts in `detail`, the same as `impact` on the product: `openOrders` (not finished, #802), `orders`, `harvests`, `plannedDays`, `photos`, `reviews`. The Products page then archives it instead, if the user may edit products. A broken attachment that points at another shop's asset does not count as an image: deleting the product removes it in the same transaction, and the `product.deleted` audit entry records how many were removed (`brokenMediaAttachmentsRemoved`). The other shop's asset is not touched (#915).
+- Delete (`catalog.product.delete`) is blocked when a day, order, harvest, image or review references the product. `409 PRODUCT_IN_USE` carries the counts in `detail`, the same as `impact` on the product: `openOrders` (not finished, #802), `orders`, `harvests`, `plannedDays`, `photos`, `reviews`. The screen says what uses it and offers to archive it instead, if the user may edit products. A broken attachment that points at another shop's asset does not count as an image: deleting the product removes it in the same transaction, and the `product.deleted` audit entry records how many were removed (`brokenMediaAttachmentsRemoved`). The other shop's asset is not touched (#915).
 - Reorder moves one product one position in the full shop order (`PATCH /api/admin/products`), independent of the current search, filter, or page; the UI reloads after each command instead of keeping optimistic order.
-- Each product is in exactly one group (`src/domain/product-sales.ts`), decided by its current harvest, or the next one when none covers today:
+- Each product has exactly one sale state, `sales.state` (`src/domain/product-sales.ts`), decided by its current harvest, or the next one when none covers today:
 
-  | Group | Meaning |
+  | State | Meaning |
   |---|---|
   | In season | The harvest covers today and is active together with its season |
   | Paused | The harvest or its season is paused |
@@ -46,9 +45,8 @@ The catalog is a shop-scoped list of products (berry types), each with packages 
   | No harvest planned | No current or future harvest in a season |
   | Archived | The product itself is archived |
 
-  With the switch off the groups follow the product's sale dates, because those still control sales. Paused then lists products whose harvest covering today is paused, or whose season is.
-- Groups are computed before filtering and paging. The counters are shop-wide, use the shop timezone, and ignore filters and pagination; loading or failed counts are never shown as zero. The URL restores the filter and the page.
-- The Publishing tab lists the product's harvests with their season, own status and status with the season. Staff with `catalog.product.write` add the product to an existing season and edit, pause, archive or remove a harvest; season names, dates and status change only in Seasons. Older harvests without a season stay editable until they are mapped.
+  With the switch off the state follows the product's sale dates, because those still control sales. Paused then means products whose harvest covering today is paused, or whose season is.
+- The Harvest section of the product page lists the product's harvests with their season, own status and status with the season. Staff with `catalog.product.write` add the product to an existing season and edit, pause, archive or remove a harvest; season names, dates and status change only in Seasons. Older harvests without a season stay editable until they are mapped.
 - Each product carries `gaps`, what it still lacks (`productGaps` in `src/domain/product-sales.ts`), on the list and on its own page. A missing photo or text is advice only; the product still sells.
 
   | Gap | When |
@@ -60,11 +58,32 @@ The catalog is a shop-scoped list of products (berry types), each with packages 
   | `CAPACITY` | No day with litres from today on inside those dates |
 
 - `selling` is true when the product is in season, has an active package and planned litres from today on, and is shown on the home or reserve page. A full day or a paused web shop does not change it.
-- The list takes `view`: `all` (not archived), `selling`, `needs_work` (not archived, with a gap) or `archived`, and `seasonId`. A product that sells without a photo is in both Selling and Needs work. `viewCounts` are shop-wide. Without `view` the list includes archived products.
+- The list takes `view`: `all` (not archived), `selling`, `needs_work` (not archived, with a gap) or `archived`, and `seasonId`. A product that sells without a photo is in both Selling and Needs work. Views are computed before paging; `viewCounts` are shop-wide and ignore search, season and page. Without `view` the list includes archived products.
 - The product's `week` gives reserved litres and litres left for seven days from today, counted as on the dashboard (`loadDailyStock`).
 - Catalog mutation audits record the authenticated actor and commit with the change. An update, archive or restore records the changed fields with their values before and after.
 - A product update needs `catalog.product.copy` or `catalog.product.write` before the product is looked up; staff who may only delete get `403` for any ID (#764).
 - Product window edits: see [availability.md](availability.md#seasons-and-product-windows-srcdomainseasonsts-srcdomainproductsts).
+
+## Screens (`/admin/products`, #952)
+
+The list has the views All, Selling, Needs work and Archived with their counts, a search for name or code, and a season filter; view, filters and page are in the address. A failed count is never shown as zero. **State** shows the first gap and the others under it, those that stop the sale first. A row opens a preview with packages, gaps and the next seven days; on a phone it opens the product page.
+
+- **New product** asks for both names and one package, then opens the product page. It needs `catalog.product.write` and `catalog.package.write`.
+- **Move up and down** are in the row menu only where every product shows: All, without search or season.
+- **Archive** happens at once, and the message offers **Bring it back**. **Delete** first asks the server what uses the product.
+- **View in shop** opens the reservation page with the product chosen, or the front page when it only shows there. A product that is archived, hidden or without a package has no link: there is no page for one product in the shop (#801).
+
+The product page (`/admin/products/{id}?section=`) has the sections Name and text, Packages, Photos, Harvest and Visibility. A phone shows one at a time.
+
+- One button saves the changed fields of every section, each with the value it had when the change began. A reload in between does not hide a colleague's change (#726). After a conflict, **Load the latest version** replaces the fields somebody else changed and keeps the others. After a lost answer, the next save first asks what the server has.
+- Packages, photos and harvests save by themselves and leave unsaved fields alone. A package somebody else changed shows their value and asks for a second save (#812).
+- The default package is chosen with **Offer first** in its menu, not in the form (#734).
+- The card **Before you can sell** has six checks: package, harvest, litres, Finnish text, English text and photo. The first three stop the sale; the others are advice. Each missing one leads to its section, or to its field.
+- The shop does not show Finnish text to English visitors when the English is missing; they see none.
+- Leaving with unsaved changes asks first, also with Back.
+- A person sees what they may not change, with the permission it needs. `404` says the product does not exist; any other failure offers **Try again**.
+
+Earlier addresses (`?product=`, `?tab=`, `?status=`, `/products/new`, `/products/{id}/edit`) lead to the new ones.
 
 ## Packages
 

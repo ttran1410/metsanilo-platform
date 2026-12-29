@@ -810,30 +810,7 @@ describe("Product Catalog Reordering & Archiving", () => {
     expect(await reload("marker-plan-close-date")).toMatchObject({ manualSoldOut: true, manualSoldOutReason: "Picker unavailable", version: 2 });
   });
 
-  it("filters products by status and search with pagination metadata", async () => {
-    const create = (code: string, name: string, from: string, through: string, active = true) => createProduct(database, {
-      code, slug: code.toLowerCase(), nameFi: name, nameEn: name, descriptionFi: "", descriptionEn: "", availableFrom: from, availableThrough: through,
-      active, showOnHomepage: true, showOnReserve: true, packages: [{ labelFi: "Box", labelEn: "Box", volumeMl: 1000, priceCents: 1000, active: true }],
-    });
-    await create("INSEASON", "In season", dateOffset(-1), dateOffset(1));
-    await create("UPCOMING", "Upcoming", dateOffset(2), dateOffset(4));
-    await create("ARCHIVED", "Archived", dateOffset(-4), dateOffset(-2));
-
-    const query = { q: "", page: 1, pageSize: 10, offset: 0 };
-    const inSeason = await searchManagerProducts(database, query, { status: "in_season" });
-    const upcoming = await searchManagerProducts(database, query, { status: "upcoming" });
-    const ended = await searchManagerProducts(database, query, { status: "no_harvest" });
-    const search = await searchManagerProducts(database, { ...query, q: "Upcoming" });
-    expect(inSeason.items).toHaveLength(1);
-    expect(upcoming.items).toHaveLength(1);
-    expect(ended.items.map((item) => item.product.code)).toEqual(["ARCHIVED"]);
-    expect(search.items[0]?.product.code).toBe("UPCOMING");
-    expect(upcoming.totalPages).toBe(1);
-    expect(inSeason.statusCounts).toEqual({ total: 3, inSeason: 1, paused: 0, upcoming: 1, noHarvest: 1, archived: 0 });
-    expect(search.statusCounts).toEqual(inSeason.statusCounts);
-  });
-
-  it("calculates shop-wide status counts using the shop timezone, regardless of search and pagination", async () => {
+  it("finds what a product's sale stands at in the shop's timezone, and only products of that shop", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date("2026-01-01T22:30:00.000Z"));
     const create = (code: string, from: string, through: string, active = true) => createProduct(database, {
@@ -875,11 +852,9 @@ describe("Product Catalog Reordering & Archiving", () => {
       sortOrder: 0,
     });
 
-    const result = await searchManagerProducts(database, { q: "no match", page: 2, pageSize: 1, offset: 1 }, { status: "archived" });
+    const result = await searchManagerProducts(database, { q: "", page: 1, pageSize: 10, offset: 0 });
     const otherShopResult = await searchManagerProducts(database, { q: "", page: 1, pageSize: 10, offset: 0 }, undefined, "shop-other");
-    expect(result.items).toHaveLength(0);
-    expect(result.total).toBe(0);
-    expect(result.statusCounts).toEqual({ total: 4, inSeason: 1, paused: 0, upcoming: 1, noHarvest: 1, archived: 1 });
+    expect(Object.fromEntries(result.items.map(({ product, sales }) => [product.code, sales.state]))).toEqual({ TODAY: "IN_SEASON", UPCOMING: "UPCOMING", EXPIRED: "NO_HARVEST", INACTIVE: "ARCHIVED" });
     expect(otherShopResult.total).toBe(1);
     expect(otherShopResult.items[0]?.product.id).toBe("other-shop-product");
   });

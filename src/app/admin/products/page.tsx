@@ -1,21 +1,20 @@
-import { env } from "@/lib/env";
-import { todayInTimezone } from "@/lib/format";
-import { ProductModule } from "./products-module";
-import { AdminRouteFrame } from "../route-frame";
+import { redirect } from "next/navigation";
 import { adminContext, hasAdminPermission } from "../portal-auth";
+import { AdminRouteFrame } from "../route-frame";
 import { getProductWorkspaceCapabilities } from "./product-workspace-capabilities";
+import { ProductsWorkspace } from "./products-workspace";
+import { movedProductsUrl } from "./url-state";
+
 export const dynamic = "force-dynamic";
 
-export default async function ProductsPage() {
+export default async function ProductsPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   await adminContext();
-  if (!(await hasAdminPermission("catalog.product.read"))) {
-    return <AdminRouteFrame permission="catalog.product.read"><div /></AdminRouteFrame>;
-  }
-
-  const capabilities = await getProductWorkspaceCapabilities((permission) => hasAdminPermission(permission));
+  if (!(await hasAdminPermission("catalog.product.read"))) return <AdminRouteFrame permission="catalog.product.read" title="Products">{null}</AdminRouteFrame>;
+  const moved = movedProductsUrl(await searchParams);
+  if (moved) redirect(moved);
   return (
-    <AdminRouteFrame permission="catalog.product.read">
-      <ProductModule initialProducts={[]} loadInitialFromApi enforced={env().SHARED_SEASONS_ENFORCED} today={todayInTimezone(env().SHOP_TIMEZONE)} {...capabilities} />
+    <AdminRouteFrame permission="catalog.product.read" title="Products">
+      <ProductsWorkspace capabilities={await getProductWorkspaceCapabilities(hasAdminPermission)} />
     </AdminRouteFrame>
   );
 }

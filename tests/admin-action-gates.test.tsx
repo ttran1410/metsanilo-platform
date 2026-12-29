@@ -15,7 +15,6 @@ vi.mock("@/app/admin/ui/admin-row-action-menu", async (importOriginal) => ({
   AdminRowActionMenu: ({ items }: { items: { label: string }[] }) => createElement("ul", null, items.map((item) => createElement("li", { key: item.label }, item.label))),
 }));
 
-import { ProductDetailView } from "@/app/admin/products/[id]/product-detail-view";
 import { ReviewsWorkspace } from "@/app/admin/reviews/reviews-workspace";
 
 let container: HTMLDivElement;
@@ -38,19 +37,6 @@ afterEach(async () => {
 const text = () => container.textContent ?? "";
 
 describe("actions follow the permission their request needs (#604)", () => {
-  it("gates Edit product on product write and package changes on package write (B6)", async () => {
-    const product = { id: "p1", shopId: "s", code: "BERRY-01", slug: "mustikka", nameFi: "Mustikka", nameEn: "Blueberry", descriptionFi: "", descriptionEn: "", availableFrom: "2026-07-01", availableThrough: "2026-09-30", active: true, showOnHomepage: true, showOnReserve: true, sortOrder: 0 };
-    const initial = { product, packages: [{ id: "k1", shopId: "s", productId: "p1", labelFi: "1 l", labelEn: "1 l", volumeMl: 1000, priceCents: 4800, active: true, sortOrder: 0, isDefault: true }], media: [], sales: { state: "IN_SEASON" as const, windows: [], datesEditable: true } };
-    const render = (canEditProduct: boolean, canEditPackages: boolean) => act(async () => root.render(createElement(ProductDetailView, { key: `${canEditProduct}${canEditPackages}`, initial: initial as never, availabilityRows: [], canEditProduct, canEditPackages, canMedia: false })));
-
-    await render(true, false);
-    expect(text()).toContain("Edit product");
-    expect(text()).not.toContain("Add package");
-    await render(false, true);
-    expect(text()).not.toContain("Edit product");
-    expect(text()).toContain("Add package");
-  });
-
   it("offers linking a review only to moderators who can search orders and customers (B8)", async () => {
     const review = { id: "r1", displayName: "Aino", contact: "aino@example.com", rating: 5, originalText: "Great berries.", displayText: null, source: "PUBLIC_FORM", status: "PENDING", publicationAcknowledgement: true, acknowledgementSource: "PUBLIC_FORM", acknowledgedAt: "2026-08-20T10:00:00.000Z", verifiedBuyer: false, verificationType: null, featured: false, featuredUntil: null, moderationReason: null, rejectionReason: null, sellerReplyText: null, sellerRepliedAt: null, orderId: null, createdAt: "2026-08-20T10:00:00.000Z" };
     navigation.params = new URLSearchParams("open=r1");
