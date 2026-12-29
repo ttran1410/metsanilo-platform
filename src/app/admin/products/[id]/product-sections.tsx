@@ -11,7 +11,7 @@ import { AdminBadge, AdminButton, AdminButtonLink, AdminField, AdminIconButton, 
 import { AdminNote, showAdminToast } from "../../ui/admin-messages";
 import { AdminRowActionMenu } from "../../ui/admin-row-action-menu";
 import { PackageDialog } from "../product-dialogs";
-import { colorStyle, notInShop, sellChecks, shopPageOf, type ProductColor, type ProductDetail, type ProductPackage, type SellCheck } from "../product-presentation";
+import { colorStyle, notInShop, sellChecks, shopPageOf, staffOnlyReason, type ProductColor, type ProductDetail, type ProductPackage, type SellCheck } from "../product-presentation";
 import { deletePackage, offerPackageFirst, productFailure, productsChanged, reorderPackages, type ProductFailure } from "../product-requests";
 import type { ProductWorkspaceCapabilities } from "../product-workspace-capabilities";
 import type { ProductSection } from "../url-state";
@@ -148,22 +148,21 @@ export function VisibilitySection({ product, form, needs, canEdit }: { product: 
 /** What is done and what is missing. A missing text or photo is only advice. */
 export function SellCard({ product, today, capabilities, onGo }: { product: ProductDetail; today: string; capabilities: ProductWorkspaceCapabilities; onGo: (section: ProductSection, field?: string) => void }) {
   const { canEditCopy, canEditProducts, canManagePackages, canManageMedia, canManageSeasons, canPlanCapacity } = capabilities;
-  const { product: { id, active, showOnReserve, showOnHomepage }, selling, sales, impact } = product;
+  const { product: { id, active, showOnHomepage }, selling, sales, impact } = product;
   const checks = sellChecks(product);
   const blocked = checks.some(({ done, advice }) => !done && !advice);
   const advised = checks.some(({ done, advice }) => !done && advice);
   const shopPage = shopPageOf(product);
   // Otherwise the title already says it.
   const absent = active && (blocked || sales.hiddenOffSeason) && notInShop(product);
+  const staffOnly = staffOnlyReason(product);
   const [title, text] = !active ? ["Archived", "Customers do not see it. Bring it back to sell it again."]
     : blocked ? ["Before you can sell", `${checks.filter(({ done }) => done).length} of ${checks.length} done`]
       : selling ? ["On sale now", "Customers find it in the shop."]
         : sales.state === "PAUSED" ? ["Paused", "Its harvest or season is paused."]
-          : !showOnReserve ? showOnHomepage && !sales.hiddenOffSeason ? ["Staff orders only", "Customers see it on the front page, but only staff can take orders for it."] : ["Hidden", "Customers do not see it. Staff can still take orders for it."]
+          : staffOnly ? [showOnHomepage && !sales.hiddenOffSeason ? "Staff orders only" : "Hidden", staffOnly]
             : sales.state === "UPCOMING" ? ["Ready", "It sells when its harvest starts."]
               : ["Not on sale now", "It has no litres on the days it sells now."];
-  // A pause stops staff too, so the card then says only that.
-  const staffOnly = active && !blocked && sales.state !== "PAUSED" && !showOnReserve;
   function step(check: SellCheck): ReactNode {
     const go = (label: string) => <AdminButton size="small" aria-label={`${label}: ${check.label}`} onClick={() => onGo(check.section, check.field)}>{label}</AdminButton>;
     if (check.id === "package") return canManagePackages && go("Add");

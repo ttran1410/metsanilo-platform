@@ -75,6 +75,13 @@ export function notInShop(item: Pick<ProductItem, "product" | "packages" | "sale
     : !product.showOnReserve && !product.showOnHomepage ? "This product is hidden from customers." : "It is out of season and hidden until its next harvest.";
 }
 
+/** Why only staff can take orders for a product with nothing else to stop them, or null. A pause and a missing step stop staff too. */
+export function staffOnlyReason(item: ProductItem) {
+  const { product, sales } = item;
+  if (!product.active || product.showOnReserve || sales.state === "PAUSED" || sellChecks(item).some(({ done, advice }) => !done && !advice)) return null;
+  return product.showOnHomepage && !sales.hiddenOffSeason ? "Customers see it on the front page, but only staff can take orders for it." : "Customers do not see it. Staff can still take orders for it.";
+}
+
 export type SellCheck = { id: string; label: string; done: boolean; /** The product sells without it. */ advice?: boolean; section: ProductSection; /** The field to write in. */ field?: string };
 export function sellChecks(item: ProductItem): SellCheck[] {
   const { gaps, packages, sales } = item;

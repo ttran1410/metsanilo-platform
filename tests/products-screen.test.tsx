@@ -291,6 +291,33 @@ describe("the list", () => {
     expect(control("Change who can order it")).toBeUndefined();
   });
 
+  it("says why in the list's preview too, and leads to the setting for staff who may change it (#1067)", async () => {
+    const preview = () => text(".ui-list-preview");
+    // A screen that stays open keeps what it loaded.
+    const openFresh = async (capabilities = everything) => { await render(null); await openList("?open=blue", capabilities); };
+    const reason = "Customers see it on the front page, but only staff can take orders for it.";
+    Object.assign(shop[0], { selling: false, gaps: ["PHOTO"] });
+    shop[0].product.showOnReserve = false;
+    await openFresh();
+    expect(preview()).toContain(reason);
+    expect(control("Change who can order it")!.getAttribute("href")).toBe("/admin/products/blue?section=visibility");
+    await openFresh({ ...nothing, canEditCopy: true });
+    expect(preview()).toContain(reason);
+    expect(control("Change who can order it")).toBeUndefined();
+    // On neither page, the preview already says that it is hidden.
+    shop[0].product.showOnHomepage = false;
+    await openFresh();
+    expect(preview()).toContain("Not in the shop. This product is hidden from customers.");
+    expect(control("Change who can order it")).toBeDefined();
+    // What stops staff too comes first.
+    shop[0].product.showOnHomepage = true;
+    for (const stop of [{ gaps: ["PACKAGE"] }, { gaps: [], sales: { ...shop[0].sales, state: "PAUSED" } }]) {
+      Object.assign(shop[0], stop);
+      await openFresh();
+      expect(preview()).not.toContain(reason);
+    }
+  });
+
   it.each([["UPCOMING", "Staff orders only", true], ["PAUSED", "Paused", false]] as const)("does not promise that a staff-only product sells when its harvest is %s (#1067)", async (state, title, change) => {
     shop[0].product.showOnReserve = false;
     Object.assign(shop[0], { selling: false, sales: { ...shop[0].sales, state } });

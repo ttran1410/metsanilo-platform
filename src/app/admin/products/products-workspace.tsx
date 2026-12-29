@@ -14,7 +14,7 @@ import { AdminList, AdminListPreview, AdminListState, type AdminListColumn } fro
 import { AdminNote, showAdminToast } from "../ui/admin-messages";
 import { AdminRowActionMenu } from "../ui/admin-row-action-menu";
 import { archiveProduct, DeleteProductDialog, NewProductDialog } from "./product-dialogs";
-import { gapsOf, harvestDates, notInShop, packagePrices, ProductMark, productState, ProductStateBadge, shopPageOf, type ProductDetail, type ProductItem } from "./product-presentation";
+import { gapsOf, harvestDates, notInShop, packagePrices, ProductMark, productState, ProductStateBadge, shopPageOf, staffOnlyReason, type ProductDetail, type ProductItem } from "./product-presentation";
 import { moveProduct, productFailure, productPath, productsChanged, useProductsChanged, type ProductFailure } from "./product-requests";
 import type { ProductWorkspaceCapabilities } from "./product-workspace-capabilities";
 import { PRODUCTS_ADDRESS, productsRequestPath, productUrl } from "./url-state";
@@ -116,7 +116,7 @@ export function ProductsWorkspace({ capabilities }: { capabilities: ProductWorks
         </>}
         openId={address.open}
         preview={address.open && (item
-          ? <ProductPreview item={item} week={detail.data?.week ?? null} weekFailed={detail.failure !== null} canChange={canChange} onClose={close} />
+          ? <ProductPreview item={item} week={detail.data?.week ?? null} weekFailed={detail.failure !== null} canChange={canChange} canEditProducts={canEditProducts} onClose={close} />
           : detail.failure && <AdminListPreview id={address.open} title="Product" onClose={close}>
             <AdminListState icon={<FileQuestion aria-hidden="true" />} title={missing ? "This product does not exist" : "The product did not load"} text={missing ? "It may have been deleted." : formatAdminQueryError(detail.failure, "The product did not load")}>{missing ? <AdminButton onClick={close}>Back to products</AdminButton> : <AdminButton kind="main" onClick={detail.retry}>Try again</AdminButton>}</AdminListState>
           </AdminListPreview>)}
@@ -133,11 +133,12 @@ export function ProductsWorkspace({ capabilities }: { capabilities: ProductWorks
 
 const productId = ({ product }: ProductItem) => product.id;
 
-function ProductPreview({ item, week, weekFailed, canChange, onClose }: { item: ProductItem; week: ProductDetail["week"] | null; weekFailed: boolean; canChange: boolean; onClose: () => void }) {
+function ProductPreview({ item, week, weekFailed, canChange, canEditProducts, onClose }: { item: ProductItem; week: ProductDetail["week"] | null; weekFailed: boolean; canChange: boolean; canEditProducts: boolean; onClose: () => void }) {
   const { product, packages } = item;
   const gaps = product.active ? gapsOf(item) : [];
   const shopPage = shopPageOf(item);
   const absent = notInShop(item);
+  const staffOnly = staffOnlyReason(item);
   const sold = packages.filter(({ active }) => active);
   const litres = (ml: number | undefined) => ml === undefined ? weekFailed ? "Did not load" : "…" : orderLitres(ml);
   return (
@@ -146,7 +147,8 @@ function ProductPreview({ item, week, weekFailed, canChange, onClose }: { item: 
       {shopPage && <a className="ui-button ui-button-second ui-button-medium" href={shopPage} target="_blank" rel="noreferrer"><ExternalLink aria-hidden="true" />View in shop</a>}
     </>}>
       {gaps.length > 0 ? <AdminNote kind="warning" id={`product-gaps-${product.id}`} text={gaps.map(({ text }) => text).join(" ")} /> : <div><ProductStateBadge item={item} /></div>}
-      {absent && <p className="ui-product-quiet">Not in the shop. {absent}</p>}
+      {absent ? <p className="ui-product-quiet">Not in the shop. {absent}</p> : staffOnly && <p className="ui-product-quiet">{staffOnly}</p>}
+      {staffOnly && canEditProducts && <div><AdminButtonLink size="small" aria-label="Change who can order it" href={productUrl(product.id, "visibility")}>Change</AdminButtonLink></div>}
       <section className="ui-product-facts"><h3>Packages</h3>{sold.length > 0 ? <dl>{sold.map(({ id, labelEn, priceCents }) => <div key={id}><dt>{labelEn}</dt><dd><strong>{orderMoney(priceCents)}</strong></dd></div>)}</dl> : <p className="ui-product-quiet">No package in use.</p>}</section>
       <section className="ui-product-facts"><h3>Next 7 days</h3><dl><div><dt>Reserved</dt><dd>{litres(week?.reservedMl)}</dd></div><div><dt>Left to sell</dt><dd>{litres(week?.leftMl)}</dd></div></dl></section>
     </AdminListPreview>
