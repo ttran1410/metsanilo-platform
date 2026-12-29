@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { and, asc, count, desc, eq, ne } from "drizzle-orm";
+import { and, asc, count, desc, eq, ne, notInArray } from "drizzle-orm";
 import type { Database } from "@/db/client";
 import { auditEntries, mediaAttachments, mediaAssets, products, shops } from "@/db/schema";
 import { DomainError } from "./errors";
@@ -83,14 +83,15 @@ export async function setAdminMediaPrimary(database: Database, context: AdminAct
 
 export async function deleteAdminMediaAsset(database: Database, context: AdminActionContext, input: AdminMediaAssetDeletionInput) {
   assertAdminActionContext(context);
-  const rows = await database.select({ attachment: mediaAttachments, asset: mediaAssets }).from(mediaAttachments).innerJoin(mediaAssets, sameShopAsset).where(and(eq(mediaAttachments.assetId, input.assetId), eq(mediaAttachments.shopId, context.shop.id)));
-  if (!rows.length) throw new DomainError("NOT_FOUND", "Image not found", 404);
-  if (rows.some((row) => row.attachment.isPrimary)) throw new DomainError("PRIMARY_MEDIA_REQUIRED", "Choose another primary image before deleting this image", 409);
+  const shopId = context.shop.id;
   await database.transaction(async (tx) => {
-    await tx.delete(mediaAttachments).where(and(eq(mediaAttachments.assetId, input.assetId), eq(mediaAttachments.shopId, context.shop.id)));
-    await tx.delete(mediaAssets).where(and(eq(mediaAssets.id, input.assetId), eq(mediaAssets.shopId, context.shop.id)));
-    await tx.insert(auditEntries).values({ id: randomUUID(), shopId: context.shop.id, actor: context.actor.email ?? context.actor.id, action: "media.deleted", entityType: "product", entityId: rows.find((row) => row.attachment.productId)?.attachment.productId ?? input.assetId, detailsJson: JSON.stringify({ assetId: input.assetId }), createdAt: new Date().toISOString() });
-    await removeMedia(rows[0].asset);
+    const rows = await tx.select({ attachment: mediaAttachments, asset: mediaAssets }).from(mediaAttachments).innerJoin(mediaAssets, sameShopAsset).where(and(eq(mediaAttachments.assetId, input.assetId), eq(mediaAttachments.shopId, shopId)));
+    if (!rows.length) throw new DomainError("NOT_FOUND", "Image not found", 404);
+    if (rows.some((row) => row.attachment.isPrimary)) throw new DomainError("PRIMARY_MEDIA_REQUIRED", "Choose another primary image before deleting this image", 409);
+    const unused = await detach(tx, shopId, [...rows, ...await clearLive(tx, shopId, rows)]);
+    await audit(tx, context, { action: "media.deleted", entityType: "product", entityId: rows.find((row) => row.attachment.productId)?.attachment.productId ?? input.assetId, details: { assetId: input.assetId } });
+    // Last, so a file that cannot be deleted undoes the rest and the person can try again.
+    for (const asset of unused) await removeMedia(asset);
   });
   return { deleted: true, id: input.assetId };
 }
@@ -99,8 +100,26 @@ export type AdminMediaUploadInput = { productId: string | null; pageKey: string 
 /** Shop columns that hold the address of a page's picture. */
 const shopImage = (pageKey: string | null, url: string | null) => pageKey === "logo" ? { logoUrl: url } : pageKey === "favicon" ? { faviconUrl: url } : null;
 
+type MediaRow = { attachment: typeof mediaAttachments.$inferSelect; asset: typeof mediaAssets.$inferSelect };
+
+/**
+ * Clears the shop's logo or icon address when it belongs to one of the rows about to be removed, and returns the page's other pictures.
+ * Those are older ones from before #753 and go too, or one would look live. Removing only an older one leaves the live one alone.
+ */
+async function clearLive(tx: Transaction, shopId: string, rows: MediaRow[]) {
+  const shop = await tx.query.shops.findFirst({ columns: { logoUrl: true, faviconUrl: true }, where: eq(shops.id, shopId) });
+  const older: MediaRow[] = [];
+  for (const { attachment: { pageKey }, asset } of rows) {
+    const live = pageKey === "logo" ? shop?.logoUrl : pageKey === "favicon" ? shop?.faviconUrl : null;
+    if (!pageKey || live !== asset.url) continue;
+    await tx.update(shops).set(shopImage(pageKey, null)!).where(eq(shops.id, shopId));
+    older.push(...await tx.select({ attachment: mediaAttachments, asset: mediaAssets }).from(mediaAttachments).innerJoin(mediaAssets, sameShopAsset).where(and(eq(mediaAttachments.shopId, shopId), eq(mediaAttachments.pageKey, pageKey), notInArray(mediaAttachments.id, rows.map(({ attachment }) => attachment.id)))));
+  }
+  return older;
+}
+
 /** Removes the attachments and returns the assets nothing uses any more. Their files are the caller's to delete. */
-async function detach(tx: Transaction, shopId: string, rows: Array<{ attachment: { id: string }; asset: typeof mediaAssets.$inferSelect }>) {
+async function detach(tx: Transaction, shopId: string, rows: MediaRow[]) {
   const unused = [];
   for (const { attachment, asset } of rows) {
     await tx.delete(mediaAttachments).where(and(eq(mediaAttachments.id, attachment.id), eq(mediaAttachments.shopId, shopId)));
@@ -174,15 +193,7 @@ export async function deleteAdminMediaAttachment(database: Database, context: Ad
         if (!others.some(({ id }) => id === input.replacementAttachmentId)) throw new DomainError("NOT_FOUND", "The photo that should take its place was not found", 404);
         await promote(tx, context, input.replacementAttachmentId, productId);
       } else if (isPrimary && others.length > 0) throw new DomainError("PRIMARY_MEDIA_REQUIRED", "Choose another primary image before deleting this image", 409);
-    } else if (pageKey) {
-      const shop = await tx.query.shops.findFirst({ columns: { logoUrl: true, faviconUrl: true }, where: eq(shops.id, shopId) });
-      const live = pageKey === "logo" ? shop?.logoUrl : pageKey === "favicon" ? shop?.faviconUrl : null;
-      // An older picture from before #753 leaves the live one alone. With the live one the older ones go too, or one would look live.
-      if (live === row.asset.url) {
-        await tx.update(shops).set(shopImage(pageKey, null)!).where(eq(shops.id, shopId));
-        rows.push(...await tx.select({ attachment: mediaAttachments, asset: mediaAssets }).from(mediaAttachments).innerJoin(mediaAssets, sameShopAsset).where(and(eq(mediaAttachments.shopId, shopId), eq(mediaAttachments.pageKey, pageKey), ne(mediaAttachments.id, input.attachmentId))));
-      }
-    }
+    } else rows.push(...await clearLive(tx, shopId, rows));
     const unused = await detach(tx, shopId, rows);
     await audit(tx, context, { action: "media.deleted", entityType: productId ? "product" : "page_media", entityId: productId ?? pageKey ?? input.attachmentId, details: { attachmentId: input.attachmentId, assetId: row.asset.id } });
     // Last, so a file that cannot be deleted undoes the rest and the person can try again.

@@ -10,7 +10,7 @@ import { deleteAdminMediaAsset, deleteAdminMediaAttachment, listAdminMedia, reor
 import { getPublicCatalog } from "@/domain/availability";
 import { listManagerProducts } from "@/domain/products";
 import { DELETE as deleteMediaAttachment, GET as listMediaRoute, POST as uploadMediaRoute } from "@/app/api/admin/media/route";
-import { PATCH as patchMediaRoute } from "@/app/api/admin/media/[id]/route";
+import { DELETE as deleteMediaAssetRoute, PATCH as patchMediaRoute } from "@/app/api/admin/media/[id]/route";
 import { resetEnvForTests } from "@/lib/env";
 import { removeMedia, storeMedia } from "@/lib/media-storage";
 import { provisionAuthenticatedTestUser } from "./auth-fixture";
@@ -421,6 +421,32 @@ describe("photos of a product and pictures of the shop (#953)", () => {
     await remove("attachmentId=logo-live");
     expect(await logoUrl()).toBeNull();
     expect(await listAdminMedia(database, context, { pageKey: "logo" })).toEqual([]);
+  });
+
+  it.each([["logo", "logoUrl"], ["favicon", "faviconUrl"]] as const)("clears the %s address only with its own file when deleting by asset (#753)", async (pageKey, column) => {
+    const removeAsset = async (id: string) => (await deleteMediaAssetRoute(new Request(`http://localhost/api/admin/media/${id}`, { method: "DELETE", headers: { cookie } }), { params: Promise.resolve({ id }) })).status;
+    const address = async () => (await database.query.shops.findFirst({ where: eq(shops.id, "shop-main") }))![column];
+    // As uploads before #953 left them: the oldest one is marked main, the newest one is live.
+    for (const [sortOrder, name] of ["oldest", "older", "live"].entries()) {
+      await insertAsset(name);
+      await insertAttachment({ attachmentId: `page-${name}`, assetId: name, pageKey, isPrimary: sortOrder === 0, sortOrder });
+    }
+    const live = "https://media.example.test/live.jpg";
+    await database.update(shops).set({ [column]: live }).where(eq(shops.id, "shop-main"));
+
+    expect(await removeAsset("asset-b")).toBe(200);
+    expect(await removeAsset("older")).toBe(200);
+    expect(await address()).toBe(live);
+
+    const before = await everything();
+    vi.mocked(removeMedia).mockRejectedValueOnce(new Error("storage unavailable"));
+    expect(await removeAsset("live")).toBe(500);
+    expect(await everything()).toEqual(before);
+
+    expect(await removeAsset("live")).toBe(200);
+    expect(await address()).toBeNull();
+    // Otherwise the oldest one would look live in Settings.
+    expect(await listAdminMedia(database, context, { pageKey })).toEqual([]);
   });
 
   it("refuses wrong input and people without the permission", async () => {
