@@ -122,6 +122,21 @@ it("tells staff why a day is closed and what helps, with and without the overrid
   expect(await database.select().from(orders)).toHaveLength(1);
 });
 
+it("takes a staff order while the web shop is paused, with every other limit, and refuses a customer's (#928)", async () => {
+  await database.update(shops).set({ active: false }).where(eq(shops.id, SHOP));
+  const open = day("blue", "2099-07-01");
+  const customer = { ...open, channel: "PUBLIC" as const, shopId: SHOP, locale: "en" as const, fulfillmentMethod: "PICKUP" as const, customerName: "Test Person", mobile: "0401234567", idempotencyKey: "public-order-0123456789" };
+  await expect(intakeOrderCore(database, customer)).rejects.toMatchObject({ code: "NOT_AVAILABLE" });
+  expect(await database.select().from(orders)).toHaveLength(0);
+
+  expect((await check(open)).body.data.refusal).toBeNull();
+  expect((await listDays({ from: "2099-07-01", days: "1" })).body.data).toContainEqual({ productId: "blue", date: "2099-07-01", remainingMl: 25_000, refusal: null });
+  expect(await save(open, false)).toBeNull();
+
+  for (const [limited, code] of [[day("blue", "2099-07-01", 3), "CAPACITY_CHANGED"], [day("blue", "2099-07-02"), "SOLD_OUT"], [day("blue", "2099-07-03"), "DATE_CLOSED"], [day("rasp", "2099-07-01"), "DATE_CLOSED"], [day("cloud", "2099-07-01"), "DATE_CLOSED"]] as const) expect(await save(limited, false)).toBe(code);
+  expect(await database.select().from(orders)).toHaveLength(1);
+});
+
 it("reserves nothing and shows no customer", async () => {
   const before = await database.select().from(availability);
   const { body } = await check(day("blue", "2099-07-05"));

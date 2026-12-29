@@ -57,7 +57,7 @@ The page needs `settings.read`. It has sections, one at a time, and one save but
 | Identity and contact | `nameFi`, `nameEn`, `businessName`, `businessId`, `phone`, `email`, `hours` |
 | Page visibility | `howItWorksVisible`, `aboutUsVisible`, `reviewsVisible` |
 | Same-day cutoff | `sameDayCutoffEnabled`, `sameDayCutoffTime` (default `15:00`) |
-| Public intake | `active` — `false` pauses all order intake |
+| Web shop orders | `active` — `false` pauses orders from the web shop; staff can still [enter orders](orders.md) (#928) |
 | Refund window | `refundWindowDays`: `0` (Off, no limit, default), `1`, `3` or `7`; any other value is `422 VALIDATION_ERROR`. How refunds use it: [orders](orders.md#payments-and-refunds) |
 | Customer levels | `customerLevels: { periodMonths: 12, 24, 36 or null, vipMinOrders, vipMinVolumeMl, regularMinOrders }`, sent and compared as one value. Every number is 1 or more, and a regular needs fewer orders than a VIP. How levels work: [customers](customers.md#customer-levels-srcdomaincustomer-levelsts-951). No screen yet (#951) |
 

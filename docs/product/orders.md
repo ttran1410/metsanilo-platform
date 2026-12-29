@@ -48,7 +48,7 @@ An order reserves one package × quantity of one product for a fulfillment date,
 
 Rules (`src/domain/order-intake.ts`):
 - Input is normalized and validated before persistence (`src/domain/order-input.ts`). Mobile numbers in `+358…`, `0…`, `358…`, and `00358…` form normalize to `+358…`; the storefront reservation form validates with the same `normalizeMobile`, so it accepts exactly the formats the server accepts.
-- Product, package, and shop must all be active; `shops.active = false` pauses all intake (`NOT_AVAILABLE`).
+- Product and package must be active, else `NOT_AVAILABLE`. `shops.active = false` pauses the web shop: a customer's order is refused with `NOT_AVAILABLE`, while staff can still enter external orders, within every other limit (#928).
 - Quantity is 1–100; only the 10 L package (10000 ml) allows quantity > 1 (`INVALID_QUANTITY`).
 - Date must be orderable: availability row resolved per [availability.md](availability.md), not closed (`DATE_CLOSED`), not full (`SOLD_OUT`), enough remaining capacity (`CAPACITY_CHANGED`), and today's same-day cutoff unless the row has `cutoffOverride = OPEN` (`SAME_DAY_CUTOFF`).
 - A pause of the shared season or the product's harvest refuses every new order on its days, on every channel and with the season switch on or off: `DATE_CLOSED` with `reason` `SEASON_NOT_ACTIVE` or `ASSIGNMENT_NOT_ACTIVE` (#757, [ADR-0021](../decisions/0021-shared-season-ordering-policy.md)). A replay of an accepted order still returns its receipt.
@@ -224,6 +224,7 @@ A reviewed season link (`orders.reportingAssignmentId`) says which harvest seaso
 
 New order (`/admin/manual-orders`), Edit order (`/admin/orders/{id}/edit`) and Record a past order (`/admin/manual-orders/past`) share the parts in `src/app/admin/orders/form` (#947). On a computer everything stands beside a summary with the total and the button, which stay in view. A phone asks in three steps.
 
+- While the web shop is paused, the new order form says so at the top and still saves (#928).
 - The customer comes first (#937). With `customers.read`, Phone and Name search saved customers; `040…` finds `+35840…`. A saved customer fills in the contact details, language, method and address.
 - Every berry and each of seven days shows its litres left, or why the day takes no order (`external/days`). The summary answers for exactly the chosen berries and day (`external/check`). It asks again after each change and when somebody comes back to the page, and is green only after the server's answer to that question (#825, #920). A refusal disables saving; a slow or failed check says so and does not, because saving decides again.
 - **Create and confirm** needs `orders.transition`. An unclear customer refuses it, and the order can then be created without confirming.

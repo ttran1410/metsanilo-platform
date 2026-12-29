@@ -42,6 +42,8 @@ function Block({ title, help, aside, children }: { title: string; help?: string;
   return <section aria-label={title}><header><h2>{title}</h2>{help && <p>{help}</p>}{aside}</header><div className="ui-settings-fields">{children}</div></section>;
 }
 
+const PAUSE_HELP = "Turn off to pause orders from the web shop. Staff can still enter orders.";
+
 export function ShopDetails({ form }: { form: SettingsForm }) {
   const row = form.state.draft.shop![0];
   const at = { form, part: "shop" as const, row };
@@ -49,12 +51,12 @@ export function ShopDetails({ form }: { form: SettingsForm }) {
   const business = <Block key="business" title="Business" help="The company behind the shop."><TextField {...at} field="businessName" label="Legal name" placeholder="Metsänilo Tmi" /><TextField {...at} field="businessId" label="Business ID" help="Y-tunnus: seven digits, a dash and a check digit." placeholder="1234567-1" /></Block>;
   const contact = <Block key="contact" title="Contact" help="How customers reach you."><TextField {...at} field="phone" label="Phone" type="tel" /><TextField {...at} field="email" label="Email" type="email" /><TextField {...at} field="hours" label="Hours" /></Block>;
   // A phone has the switch on the list of sections.
-  return <>{form.phone ? [contact, name, business] : [name, business, contact]}{!form.phone && <Block title="Taking orders" help="Turn off to pause all new orders."><Check {...at} field="active">The shop takes orders</Check></Block>}</>;
+  return <>{form.phone ? [contact, name, business] : [name, business, contact]}{!form.phone && <Block title="Taking orders" help={PAUSE_HELP}><Check {...at} field="active">The web shop takes orders</Check></Block>}</>;
 }
 
 export function TakingOrdersSwitch({ form }: { form: SettingsForm }) {
   const row = form.state.draft.shop![0];
-  return <label className="ui-settings-switch"><span><strong>The shop takes orders</strong><small>Turn off to pause all new orders</small></span><input type="checkbox" role="switch" checked={row.active} disabled={!form.canEdit("shop")} onChange={(event) => change({ form, part: "shop", row }, { active: event.target.checked })} /></label>;
+  return <label className="ui-settings-switch"><span><strong>The web shop takes orders</strong><small>{PAUSE_HELP}</small></span><input type="checkbox" role="switch" checked={row.active} disabled={!form.canEdit("shop")} onChange={(event) => change({ form, part: "shop", row }, { active: event.target.checked })} /></label>;
 }
 
 const mapUrl = (address: string) => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address)}`;

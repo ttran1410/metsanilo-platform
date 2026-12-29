@@ -82,7 +82,7 @@ export const SALE_STATE_LABELS: Record<HarvestSale["state"], string> = {
   NO_SEASON: "Not in a season", SEASON_NOT_STARTED: "Not started", HARVEST_NOT_STARTED: "Not started",
   SEASON_PAUSED: "Paused with the season", HARVEST_PAUSED: "Paused (this product only)",
   NO_CAPACITY: "No capacity planned", NO_OPEN_DAY: "Fully booked or closed",
-  PRODUCT_INACTIVE: "Product inactive", NO_PACKAGE: "No active package", SHOP_PAUSED: "Shop closed for orders",
+  PRODUCT_INACTIVE: "Product inactive", NO_PACKAGE: "No active package", SHOP_PAUSED: "Web shop paused",
 };
 
 /** Each missing step, worded to follow "is not on sale yet:". */
@@ -90,7 +90,7 @@ export const SALE_GAP_REASONS: Record<SaleGap, string> = {
   NO_SEASON: "its harvest is not in a season", SEASON_NOT_STARTED: "the season is not active", SEASON_PAUSED: "the season is paused",
   HARVEST_NOT_STARTED: "its harvest is not active", HARVEST_PAUSED: "its harvest is paused",
   NO_CAPACITY: "no capacity planned", NO_OPEN_DAY: "every planned day is full or closed",
-  PRODUCT_INACTIVE: "the product is inactive", NO_PACKAGE: "it has no active package", SHOP_PAUSED: "the shop is closed for all orders",
+  PRODUCT_INACTIVE: "the product is inactive", NO_PACKAGE: "it has no active package", SHOP_PAUSED: "the web shop is paused",
 };
 
 /** What to add to a success message while a product still cannot be ordered; empty when it can, or is over. */
