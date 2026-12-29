@@ -1,0 +1,143 @@
+"use client";
+
+import type { InputHTMLAttributes, ReactNode } from "react";
+import { ExternalLink, Image as ImageIcon, MapPin, Palette, Plus, Trash2 } from "lucide-react";
+import { REFUND_WINDOW_DAYS } from "@/domain/refund-window";
+import { permissionLabel } from "@/lib/permissions";
+import { methodName } from "../orders/detail/payment-method-names";
+import { AdminBadge, AdminButton, AdminButtonLink, AdminField, AdminIconButton, AdminSelect } from "../ui/admin-controls";
+import { fieldId, isCoreSource, isDefaultPlace, rowKey, setDefaultPlace, type Place, type SettingsPart, type SettingsRows, type SettingsState, type Source } from "./settings-model";
+
+export type SettingsForm = {
+  state: SettingsState;
+  errors: Record<string, string>;
+  phone: boolean;
+  canEdit: (part: SettingsPart) => boolean;
+  /** Shows these rows in the draft of the part. */
+  setRows: <Part extends SettingsPart>(part: Part, rows: SettingsRows[Part][]) => void;
+};
+type FieldsOf<Row, Value> = Extract<{ [Name in keyof Row]: Row[Name] extends Value ? Name : never }[keyof Row], string>;
+type FieldProps<Part extends SettingsPart> = { form: SettingsForm; part: Part; row: SettingsRows[Part] };
+
+function change<Part extends SettingsPart>({ form, part, row }: FieldProps<Part>, values: Partial<SettingsRows[Part]>) {
+  const rows = form.state.draft[part] as SettingsRows[Part][];
+  form.setRows(part, rows.map((other) => rowKey(part, other) === rowKey(part, row) ? { ...other, ...values } : other));
+}
+
+function TextField<Part extends SettingsPart>({ form, part, row, field, label, help, optional, ...input }: FieldProps<Part> & { field: FieldsOf<SettingsRows[Part], string>; label: string; help?: string; optional?: boolean } & Omit<InputHTMLAttributes<HTMLInputElement>, "form">) {
+  return <AdminField label={label} help={help} optional={optional} error={form.errors[fieldId(part, rowKey(part, row), field)]}>{(control) => <input autoComplete="off" {...input} {...control} value={row[field] as string} disabled={!form.canEdit(part)} onChange={(event) => change({ form, part, row }, { [field]: event.target.value } as Partial<SettingsRows[Part]>)} />}</AdminField>;
+}
+
+function Check<Part extends SettingsPart>({ form, part, row, field, children }: FieldProps<Part> & { field: FieldsOf<SettingsRows[Part], boolean>; children: ReactNode }) {
+  return <label className="ui-settings-check"><input type="checkbox" checked={row[field] as boolean} disabled={!form.canEdit(part)} onChange={(event) => change({ form, part, row }, { [field]: event.target.checked } as Partial<SettingsRows[Part]>)} /><span>{children}</span></label>;
+}
+
+/** Turns a record on or off, with its delete button beside it. */
+function InUse<Part extends SettingsPart>({ children, ...at }: FieldProps<Part> & { field: FieldsOf<SettingsRows[Part], boolean>; children?: ReactNode }) {
+  return <div className="ui-settings-line"><Check {...at}>In use</Check>{children}</div>;
+}
+
+/** What it is on the left, its fields on the right. */
+function Block({ title, help, aside, children }: { title: string; help?: string; aside?: ReactNode; children: ReactNode }) {
+  return <section aria-label={title}><header><h2>{title}</h2>{help && <p>{help}</p>}{aside}</header><div className="ui-settings-fields">{children}</div></section>;
+}
+
+export function ShopDetails({ form }: { form: SettingsForm }) {
+  const row = form.state.draft.shop![0];
+  const at = { form, part: "shop" as const, row };
+  const name = <Block key="name" title="Name" help="Shown in the shop and on messages."><TextField {...at} field="nameFi" label="Finnish" /><TextField {...at} field="nameEn" label="English" /></Block>;
+  const business = <Block key="business" title="Business" help="The company behind the shop."><TextField {...at} field="businessName" label="Legal name" placeholder="Metsänilo Tmi" /><TextField {...at} field="businessId" label="Business ID" help="Y-tunnus: seven digits, a dash and a check digit." placeholder="1234567-1" /></Block>;
+  const contact = <Block key="contact" title="Contact" help="How customers reach you."><TextField {...at} field="phone" label="Phone" type="tel" /><TextField {...at} field="email" label="Email" type="email" /><TextField {...at} field="hours" label="Hours" /></Block>;
+  // A phone has the switch on the list of sections.
+  return <>{form.phone ? [contact, name, business] : [name, business, contact]}{!form.phone && <Block title="Taking orders" help="Turn off to pause all new orders."><Check {...at} field="active">The shop takes orders</Check></Block>}</>;
+}
+
+export function TakingOrdersSwitch({ form }: { form: SettingsForm }) {
+  const row = form.state.draft.shop![0];
+  return <label className="ui-settings-switch"><span><strong>The shop takes orders</strong><small>Turn off to pause all new orders</small></span><input type="checkbox" role="switch" checked={row.active} disabled={!form.canEdit("shop")} onChange={(event) => change({ form, part: "shop", row }, { active: event.target.checked })} /></label>;
+}
+
+const mapUrl = (address: string) => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address)}`;
+export const PLACE_KINDS: Record<Place["type"], string> = { PICKUP: "Pickup place", DELIVERY_ORIGIN: "Start of deliveries" };
+
+export function Places({ form, onAdd, onDelete }: { form: SettingsForm; onAdd: () => void; onDelete: (place: Place) => void }) {
+  const canEdit = form.canEdit("places");
+  const places = form.state.draft.places!;
+  return <>
+    {places.map((row) => {
+      const at = { form, part: "places" as const, row };
+      const before = form.state.saved.places!.find(({ id }) => id === row.id)!;
+      const isDefault = isDefaultPlace(form.state, row);
+      return <Block key={row.id} title={before.nameEn} help={PLACE_KINDS[before.type]} aside={<>{before.isDefault && <AdminBadge icon={<MapPin aria-hidden="true" />}>Default</AdminBadge>}<InUse {...at} field="active">{canEdit && !before.isDefault && <AdminIconButton size="small" kind="quiet" label={`Delete ${before.nameEn}`} icon={<Trash2 aria-hidden="true" />} onClick={() => onDelete(before)} />}</InUse></>}>
+        <TextField {...at} field="nameFi" label="Finnish name" /><TextField {...at} field="nameEn" label="English name" />
+        <TextField {...at} field="address" label="Address" />
+        <AdminField label="Kind">{(control) => <AdminSelect {...control} value={row.type} disabled={!canEdit} onChange={(event) => change(at, { type: event.target.value as Place["type"] })}>{Object.entries(PLACE_KINDS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</AdminSelect>}</AdminField>
+        <TextField {...at} field="instructionsFi" label="Finnish directions" optional /><TextField {...at} field="instructionsEn" label="English directions" optional />
+        <div className="ui-settings-line">
+          <label className="ui-settings-check"><input type="checkbox" checked={isDefault} disabled={!canEdit} onChange={(event) => form.setRows("places", setDefaultPlace(form.state, row, event.target.checked))} /><span>{row.type === "PICKUP" ? "The place customers see" : "The place deliveries start from"}</span></label>
+          <a className="ui-button ui-button-quiet ui-button-small" href={mapUrl(row.address)} target="_blank" rel="noreferrer">Open map<ExternalLink aria-hidden="true" /></a>
+        </div>
+      </Block>;
+    })}
+    {places.length === 0 && <p className="ui-settings-empty">There are no places yet. Customers see the address the shop started with.</p>}
+    {canEdit && <footer><AdminButton icon={<Plus aria-hidden="true" />} onClick={onAdd}>Add a place</AdminButton></footer>}
+  </>;
+}
+
+export function PaymentMethods({ form }: { form: SettingsForm }) {
+  return form.state.draft.methods!.map((row) => {
+    const at = { form, part: "methods" as const, row };
+    return <Block key={row.method} title={methodName(row.method)} aside={<InUse {...at} field="enabled" />}>
+      <TextField {...at} field="instructionsFi" label="Finnish note to customers" optional /><TextField {...at} field="instructionsEn" label="English note to customers" optional />
+    </Block>;
+  });
+}
+
+export function OrderSources({ form, onAdd, onDelete }: { form: SettingsForm; onAdd: () => void; onDelete: (source: Source) => void }) {
+  const canEdit = form.canEdit("sources");
+  return <>
+    {form.state.draft.sources!.map((row) => {
+      const at = { form, part: "sources" as const, row };
+      const before = form.state.saved.sources!.find(({ id }) => id === row.id)!;
+      return <Block key={row.id} title={before.labelEn} aside={<InUse {...at} field="active">{canEdit && !isCoreSource(before) && <AdminIconButton size="small" kind="quiet" label={`Delete ${before.labelEn}`} icon={<Trash2 aria-hidden="true" />} onClick={() => onDelete(before)} />}</InUse>}>
+        <div className="ui-settings-source">
+          <TextField {...at} field="labelFi" label="Finnish name" /><TextField {...at} field="labelEn" label="English name" />
+          {isCoreSource(before)
+            ? <AdminField label="Code" help="The web shop needs this code, so it cannot change.">{(control) => <input {...control} value={row.key} readOnly />}</AdminField>
+            : <TextField {...at} field="key" label="Code" help="Orders keep this code. Capital letters, digits and _." />}
+          <AdminField label="Order" help="The place in lists. The smallest number comes first." error={form.errors[fieldId("sources", row.id, "sortOrder")]}>{(control) => <input {...control} type="number" min={0} value={Number.isNaN(row.sortOrder) ? "" : row.sortOrder} disabled={!canEdit} onChange={(event) => change(at, { sortOrder: event.target.valueAsNumber })} />}</AdminField>
+        </div>
+      </Block>;
+    })}
+    {canEdit && <footer><AdminButton icon={<Plus aria-hidden="true" />} onClick={onAdd}>Add a source</AdminButton></footer>}
+  </>;
+}
+
+export function Limits({ form }: { form: SettingsForm }) {
+  const row = form.state.draft.shop![0];
+  const at = { form, part: "shop" as const, row };
+  return <>
+    <Block title="Orders for today" help="Later days stay open. Finnish time.">
+      <Check {...at} field="sameDayCutoffEnabled">Stop taking orders for today at a set time</Check>
+      {row.sameDayCutoffEnabled && <TextField {...at} field="sameDayCutoffTime" label="Last time" type="time" />}
+    </Block>
+    <Block title="Refunds" help="How long after pickup or delivery.">
+      <AdminField label="Refund window" help={`It ends at 23.59 on the last day. The day of the handover does not count. After it, a refund needs the permission "${permissionLabel("orders.refund.override")}" and a reason.`}>{(control) => <AdminSelect {...control} value={row.refundWindowDays} disabled={!form.canEdit("shop")} onChange={(event) => change(at, { refundWindowDays: Number(event.target.value) })}>{REFUND_WINDOW_DAYS.map((days) => <option key={days} value={days}>{days === 0 ? "No limit" : days === 1 ? "1 day" : `${days} days`}</option>)}</AdminSelect>}</AdminField>
+    </Block>
+  </>;
+}
+
+export function StorefrontPages({ form, canReadMedia, canManageTheme }: { form: SettingsForm; canReadMedia: boolean; canManageTheme: boolean }) {
+  const at = { form, part: "shop" as const, row: form.state.draft.shop![0] };
+  return <>
+    <Block title="Pages" help="A page that is off leaves the shop's menu and cannot be opened.">
+      <div className="ui-settings-checks"><Check {...at} field="howItWorksVisible">How it works</Check><Check {...at} field="reviewsVisible">Reviews</Check><Check {...at} field="aboutUsVisible">About us</Check></div>
+    </Block>
+    {(canReadMedia || canManageTheme) && <Block title="Look" help="These have their own pages.">
+      <div className="ui-settings-line">
+        {canReadMedia && <AdminButtonLink href="/admin/media" icon={<ImageIcon aria-hidden="true" />}>Photos</AdminButtonLink>}
+        {canManageTheme && <AdminButtonLink href="/admin/theme" icon={<Palette aria-hidden="true" />}>Theme</AdminButtonLink>}
+      </div>
+    </Block>}
+  </>;
+}

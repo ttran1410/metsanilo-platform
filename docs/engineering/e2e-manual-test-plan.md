@@ -177,7 +177,7 @@ Dashboard, notifications, reports, audit ◄── all of the above
 | OP-04 | Disabled method | Admin | Disable MobilePay; try paying with it | Refused |
 | OP-05 | Refund | Manager | On a DELIVERED paid order, More → Return money for part, then the rest | Partial: payment status `PARTIALLY_REFUNDED`, no balance due. Full: order and payment status REFUNDED, the same in the detail, the list row ("Refunded") and the CSV export; Return money disappears |
 | OP-06 | Refund too large | API | Refund more than paid | 409 `REFUND_EXCEEDS_PAID` |
-| OP-07 | Refund window | Admin, Manager | Settings → Payments: set Refund window to 3 days and save; open a paid order picked up today | The setting saves and is audited; the order shows "Money can be returned until <day+3>, 23.59." and More has Return money |
+| OP-07 | Refund window | Admin, Manager | Settings → Refunds and cutoff: set Refund window to 3 days and save; open a paid order picked up today | The setting saves and is audited; the order shows "Money can be returned until <day+3>, 23.59." and More has Return money |
 | OP-08 | Late refund | Manager, Staff with `orders.refund` | On a paid order completed before the window: as Staff, look for Return money and POST a refund; as Manager, record one with a reason | Staff: button hidden and 409 `REFUND_WINDOW_CLOSED`. Manager: Return money late, the dialog says it is recorded as a late return, and the audit entry has `outsideWindow: true` |
 
 ## 8. Manual and historical orders (MO)
@@ -301,14 +301,16 @@ Run with `SHARED_SEASONS_ENFORCED` off and on. The [selling table](../testing/fu
 
 | ID | Flow | Role | Steps | Expected |
 |---|---|---|---|---|
-| ST-01 | Contact settings | Admin | Change phone and hours; invalid email; cutoff `25:00` | Valid change shows on the storefront; invalid input 422 |
+| ST-01 | Contact settings | Admin | Change phone and hours; invalid email; business ID with a wrong check digit | Valid change shows on the storefront; the wrong field is named and gets the focus |
 | ST-02 | Page visibility | Admin | Toggle About, How it works | Storefront pages follow |
-| ST-03 | Payment methods | Admin | Disable all methods; delete CASH | 422 for the last enabled; 409 for CASH |
+| ST-03 | Payment methods | Admin | Turn off all methods and save | Refused: one must stay in use |
 | ST-04 | Fulfillment locations | Admin | Add a pickup location; make it default; delete the old default | New default used on new pickup orders; deleting a default refused; each change writes one `settings.fulfillment_location.*` audit |
 | ST-05 | Order sources | Admin | Add a source; delete WEBSITE | New source selectable in manual orders; WEBSITE delete refused; the add writes one `settings.order_source.created` audit |
 | ST-06 | Theme lifecycle | Admin | Save draft; preview; publish; roll back | Storefront theme changes on publish and rollback; history updated |
 | ST-07 | Logo and favicon | Admin | Upload then delete a logo | Storefront logo appears then disappears |
 | ST-08 | Staff settings access | Staff | Open settings | Read-only or refused per permissions |
+| ST-09 | Settings conflict | Admin ×2 | Both open Shop details; A saves new hours; B changes hours and phone and saves; B loads the latest version | B's save names hours, A and the time; then B sees A's hours and still has the new phone to save |
+| ST-10 | One save button | Admin | Change hours and a payment note, follow a menu link; Stay here; Save changes | The header counts 2 changes; leaving asks first; both are saved |
 
 ## 15. Dashboard, notifications, reports, audit, health (OPS)
 

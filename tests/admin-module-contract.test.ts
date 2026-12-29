@@ -8,7 +8,6 @@ import { resetEnvForTests } from "@/lib/env";
 import { parseJson } from "@/app/api/admin/module";
 import { PUT as updatePaymentMethod } from "@/app/api/admin/payment-methods/[method]/route";
 import { PATCH as updateFulfillmentLocation } from "@/app/api/admin/fulfillment-locations/[id]/route";
-import { DELETE as deletePaymentMethod } from "@/app/api/admin/payment-methods/route";
 import { DELETE as deleteFulfillmentLocation } from "@/app/api/admin/fulfillment-locations/route";
 import { GET as getProducts } from "@/app/api/admin/products/route";
 import { GET as getOrders } from "@/app/api/admin/orders/route";
@@ -66,7 +65,7 @@ import { POST as createHistoricalOrder } from "@/app/api/admin/orders/historical
 import { POST as createExternalOrder } from "@/app/api/admin/orders/external/route";
 import { GET as exportOrders } from "@/app/api/admin/orders/export/route";
 import { GET as exportAudit } from "@/app/api/admin/audit/export/route";
-import { PUT as setPaymentMethod, DELETE as removePaymentMethod } from "@/app/api/admin/payment-methods/route";
+import { PUT as setPaymentMethod } from "@/app/api/admin/payment-methods/route";
 import { POST as createFulfillmentLocation, PATCH as editFulfillmentLocation, DELETE as removeFulfillmentLocation } from "@/app/api/admin/fulfillment-locations/route";
 import { POST as createOrderSource, PATCH as editOrderSource, DELETE as removeOrderSource } from "@/app/api/admin/order-sources/route";
 import { DELETE as deleteThemeDraft } from "@/app/api/admin/storefront-theme/drafts/[draftId]/route";
@@ -132,11 +131,8 @@ describe("admin request module contract", () => {
   });
 
   it("keeps canonical DELETE requests behind authentication", async () => {
-    const payment = await deletePaymentMethod(new Request("http://localhost/api/admin/payment-methods", { method: "DELETE" }));
     const fulfillment = await deleteFulfillmentLocation(new Request("http://localhost/api/admin/fulfillment-locations", { method: "DELETE" }));
-    expect(payment.status).toBe(401);
     expect(fulfillment.status).toBe(401);
-    expect(await payment.json()).toMatchObject({ code: "UNAUTHORIZED", correlationId: expect.any(String) });
     expect(await fulfillment.json()).toMatchObject({ code: "UNAUTHORIZED", correlationId: expect.any(String) });
   });
 
@@ -308,7 +304,6 @@ describe("admin request module contract", () => {
   it("keeps remaining Settings operational mutations behind authentication", async () => {
     const responses = await Promise.all([
       setPaymentMethod(new Request("http://localhost/api/admin/payment-methods", { method: "PUT", body: "{}" })),
-      removePaymentMethod(new Request("http://localhost/api/admin/payment-methods?method=CASH", { method: "DELETE" })),
       createFulfillmentLocation(new Request("http://localhost/api/admin/fulfillment-locations", { method: "POST", body: "{}" })),
       editFulfillmentLocation(new Request("http://localhost/api/admin/fulfillment-locations", { method: "PATCH", body: "{}" })),
       removeFulfillmentLocation(new Request("http://localhost/api/admin/fulfillment-locations?id=l1", { method: "DELETE" })),

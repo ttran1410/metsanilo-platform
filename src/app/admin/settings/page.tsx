@@ -1,5 +1,17 @@
-import { OperationsSettings } from "./settings-module";
-import { AdminRouteFrame } from "../route-frame";
 import { adminContext, hasAdminPermission } from "../portal-auth";
+import { AdminRouteFrame } from "../route-frame";
+import { AdminHeadingSlot } from "../ui/admin-header-actions";
+import { SettingsWorkspace } from "./settings-workspace";
+
 export const dynamic = "force-dynamic";
-export default async function SettingsPage() { await adminContext(); const [canManageSettings, canReadFulfillment, canManageFulfillment, canReadSources, canManageSources, canReadMedia, canManageMedia, canManageTheme] = await Promise.all([hasAdminPermission("settings.operational"), hasAdminPermission("settings.fulfillment.read"), hasAdminPermission("settings.fulfillment.manage"), hasAdminPermission("settings.sources.read"), hasAdminPermission("settings.sources.manage"), hasAdminPermission("media.read"), hasAdminPermission("media.write"), hasAdminPermission("theme.manage")]); return <AdminRouteFrame permission="settings.read"><OperationsSettings canManageSettings={canManageSettings} canReadFulfillment={canReadFulfillment} canManageFulfillment={canManageFulfillment} canReadSources={canReadSources} canManageSources={canManageSources} canReadMedia={canReadMedia} canManageMedia={canManageMedia} canManageTheme={canManageTheme} /></AdminRouteFrame>; }
+
+export default async function SettingsPage() {
+  await adminContext();
+  const [canManageSettings, canReadFulfillment, canManageFulfillment, canReadSources, canManageSources, canReadMedia, canManageMedia, canManageTheme] = await Promise.all([
+    hasAdminPermission("settings.operational"), hasAdminPermission("settings.fulfillment.read"), hasAdminPermission("settings.fulfillment.manage"), hasAdminPermission("settings.sources.read"),
+    hasAdminPermission("settings.sources.manage"), hasAdminPermission("media.read"), hasAdminPermission("media.write"), hasAdminPermission("theme.manage"),
+  ]);
+  return <AdminRouteFrame permission="settings.read" title="Settings" heading={<AdminHeadingSlot />}>
+    <SettingsWorkspace permissions={{ canManageSettings, canReadFulfillment, canManageFulfillment, canReadSources, canManageSources, canReadMedia, canManageMedia, canManageTheme }} />
+  </AdminRouteFrame>;
+}

@@ -32,12 +32,12 @@
   - Dual-text audit trail (`originalText` for legal/GDPR audit vs `displayText` for public display).
   - Moderation, featured review scheduling, staff replies, and manual import for reviews received through offline channels. No WhatsApp/SMS connector is implemented.
 - **⚙️ Categorized Administration Settings**:
-  - **🏢 Shop Identity**: Brand names (FI/EN), Y-Tunnus, legal business details, customer care lines, Logo & Favicon uploaders.
+  - **🏢 Shop Identity**: Brand names (FI/EN), Y-Tunnus, legal business details, customer care lines, Logo & icon uploaders.
   - **📍 Fulfillment Hubs**: Pickup/delivery-origin locations with operating details, Finnish/English directions, and default-location controls. No Google Routes integration is implemented.
   - **💳 Payment Methods**: Method toggles and custom customer guidance notes (MobilePay #, cash notes, card reader, B2B IBAN).
-  - **📥 Order Channels**: Drag-and-drop reorderable intake sources (`WEBSITE`, `PHONE`, `WHATSAPP`, `SMS`, `FACEBOOK`, `MARKET`) with custom channel creation.
-  - **🌐 Storefront & CMS Media**: Page visibility switches (**How It Works**, **Reviews**, **About Us**) and CMS image uploaders (Hero, Process, Story).
-  - **🛡️ System & Safety**: 1-Click Emergency Storefront Intake Pause switch and shop deactivation locks.
+  - **📥 Order Channels**: Intake sources with a sort order (`WEBSITE`, `PHONE`, `WHATSAPP`, `SMS`, `FACEBOOK`, `OTHER`) with custom channel creation.
+  - **🌐 Storefront**: Page visibility switches (**How It Works**, **Reviews**, **About Us**) and links to the photo and theme pages.
+  - **🛡️ Taking orders**: A switch that pauses all new orders, a same-day cutoff and a refund window.
   - **⚠️ Floating Dirty Bar**: Unsaved changes indicator sliding up to prevent accidental data loss.
 - **🔑 User & RBAC Management**: Better Auth integration, granular role-based access control (`settings.read`, `settings.operational`, `orders.write`, `media.write`, etc.), session management, and password updates.
 

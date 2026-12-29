@@ -93,7 +93,7 @@ Defined in `src/domain/storefront-themes.ts` (`STOREFRONT_THEME_KEYS`), styled b
 | `arctic-mist` | Arctic mist | `#f3f7f8` | `#24596a` | `#6f8790` |
 | `midnight-spruce` (dark) | Midnight spruce | `#101715` | `#a6c6b2` | `#d7aa63` |
 
-Lifecycle (`storefront-themes.ts`, table `storefrontThemeVersions`, API `src/app/api/admin/storefront-theme/`): save draft → preview in Admin → publish → rollback to a previous version → discard draft. Every step writes an audit entry. Managed at `/admin/theme` (permission `theme.manage`) and inside Settings (`settings-workspace.tsx`). The published key is stored on `shops.storefrontTheme` and server-rendered.
+Lifecycle (`storefront-themes.ts`, table `storefrontThemeVersions`, API `src/app/api/admin/storefront-theme/`): save draft → preview in Admin → publish → rollback to a previous version → discard draft. Every step writes an audit entry. Managed at `/admin/theme` (permission `theme.manage`); Settings → Storefront links to it. The published key is stored on `shops.storefrontTheme` and server-rendered.
 
 ## Admin primitives
 
@@ -116,7 +116,7 @@ Import from `src/app/admin/presentation.tsx` (it re-exports `ui/primitives.tsx`)
 | `AdminSelectionToolbar` | `ui/primitives.tsx` | "N selected of M" batch region, announced to screen readers. Render it last on the page, outside any grid, while records are listed: it sticks to the bottom during a selection and never covers the last record or the page buttons |
 | `AdminConfirmDialog` | `ui/primitives.tsx` | The only confirmation dialog (see rules); `blocked` hides the confirm button while the children explain what must happen first |
 | `AdminDialog` | `ui/primitives.tsx` | A form or a choice about the page behind it (#946): title, body, main button at the bottom, close button. `busy` keeps it open during a request. A panel from the bottom on a phone |
-| `useAdminDialogFocus` | `ui/primitives.tsx` | Focus trap/Escape/restore for bespoke dialogs and drawers |
+| `useAdminDialogFocus` | `ui/primitives.tsx` | Focus trap/Escape/restore for bespoke dialogs and drawers. The focus starts on the control with `data-first-focus`, or else on the first one |
 | `AdminTimeline` | `ui/primitives.tsx` | Activity list with `fi-FI` timestamps |
 | `AdminFeedback` | `ui/primitives.tsx` | Status/alert live message |
 | `AdminNotFoundState` | `ui/primitives.tsx` | Missing record page |
@@ -193,6 +193,10 @@ In `src/app/admin/dashboard/`, styled by `dashboard.css`. [reports-and-dashboard
 ### Availability (#950)
 
 In `src/app/admin/availability/`, styled by `availability.css`. [availability.md](../product/availability.md#availability-page-adminavailability-950) says how it behaves. Stories are under Admin / Availability. The week is a grid with one tab stop: arrow keys choose a cell, and Tab goes on to the day beside it. Under 900 px the day stands under the week; under 640 px the page shows one day, a berry opens from the bottom, and the plan is a page of its own.
+
+### Settings (#960)
+
+In `src/app/admin/settings/`, styled by `settings.css`. [settings-and-themes.md](../product/settings-and-themes.md#settings-workspace-adminsettings) says how it behaves. Stories are under Admin / Settings. The section menu stands beside one card of blocks: what it is on the left, its fields on the right. The save button and the count of changes are in the header. Logo and icon are a card of their own outside the form, because their dialogs hold a form.
 
 ### Messages (#942)
 

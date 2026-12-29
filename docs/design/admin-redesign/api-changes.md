@@ -100,9 +100,9 @@ Only these. All of them only add.
 | L1 | Filters by severity and category only | `view: "all" \| "money" \| "permissions" \| "personal"` for list and export, as fixed sets of actions | M |
 | L2 | Titles come from parts of the action name, so some are wrong (#811) | One exact table of action → words; unknown actions show the code | M |
 | L3 | Before and after are read from two name patterns only | Read the other stored shapes too (`from/to`, `fromMl/toMl`, `fromCents/toCents`, `changedFields`); names and links for availability and packages; people as `{ value: string; label: string }`; search by order number | M |
-| S1 | Settings errors do not name the field; the business ID is free text | Field errors as elsewhere; check the business ID's form and check digit | S |
-| S2 | A conflict says only that something changed | `fields: { changedFields: string[]; updatedBy: string; updatedAt: string }` | M |
-| S3 | Payment methods, sources and places save without a version check | `expectedUpdatedAt: string` per record | M |
+| S1 | Settings errors do not name the field; the business ID is free text | Built in #960: field errors as elsewhere; the business ID's form and check digit are checked | S |
+| S2 | A conflict says only that something changed | Built in #960, as `detail` because the answer has no `fields`: `{ changedFields: string[]; updatedBy: string \| null; updatedAt: string \| null }` | M |
+| S3 | Payment methods, sources and places save without a version check | Built in #960: `expectedUpdatedAt?: string` per record | M |
 | X1 | An expired first password gives the same error as a wrong one | Code `TEMPORARY_PASSWORD_EXPIRED`, only after the password was right, so it reveals nothing new | S |
 | X2 | A person can sign out this device or all others | `{ scope: "single"; sessionId: string }`, own sessions only | S |
 
@@ -127,4 +127,4 @@ The pictures show the idea; these rules win. Fix the picture's behaviour when yo
 | Banner, How it works, About us photos | They appear in the shop | The shop does not show them today. Offer only the logo and browser icon until it does |
 | User panel | No way to give a new first password | Keep today's reset; sign-in tells people to ask for it |
 | Audit export | Always there | Admin only; hide it from others |
-| Settings | Business, contact, orders | Keep the sections the design left out: storefront visibility and the automation run. Until #960, "Run automation" is on the dashboard; Staff use it but cannot open Settings |
+| Settings | Business, contact, orders | Keep the sections the design left out: storefront visibility and the automation run. Built in #960, but "Run automation" stays on the dashboard: Staff use it and cannot open Settings. Customer levels wait for C7 |

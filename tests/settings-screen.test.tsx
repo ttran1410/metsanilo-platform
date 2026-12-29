@@ -1,0 +1,460 @@
+// @vitest-environment happy-dom
+import { act, createElement } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const push = vi.hoisted(() => vi.fn());
+// Like Next, useSearchParams follows pushState and Back.
+vi.mock("next/navigation", async () => {
+  const { useSyncExternalStore } = await import("react");
+  const listeners = new Set<() => void>();
+  const original = window.history.pushState.bind(window.history);
+  window.history.pushState = (...args) => { original(...args); listeners.forEach((notify) => notify()); };
+  const subscribe = (notify: () => void) => { listeners.add(notify); window.addEventListener("popstate", notify); return () => { listeners.delete(notify); window.removeEventListener("popstate", notify); }; };
+  return { useRouter: () => ({ push, replace: vi.fn(), refresh: vi.fn() }), useSearchParams: () => new URLSearchParams(useSyncExternalStore(subscribe, () => window.location.search)), usePathname: () => "/admin/settings" };
+});
+
+import { SettingsWorkspace, type SettingsPermissions } from "@/app/admin/settings/settings-workspace";
+import { AdminToastRegion } from "@/app/admin/ui/admin-messages";
+import { shownText } from "./shown-text";
+
+type Row = Record<string, unknown>;
+const everything: SettingsPermissions = { canManageSettings: true, canReadFulfillment: true, canManageFulfillment: true, canReadSources: true, canManageSources: true, canReadMedia: true, canManageMedia: true, canManageTheme: true };
+const nothing = Object.fromEntries(Object.keys(everything).map((name) => [name, false])) as SettingsPermissions;
+
+let container: HTMLDivElement;
+let root: Root;
+let phone: boolean;
+let shop: Row;
+let lists: Record<string, Row[]>;
+let writes: Array<{ method: string; path: string; body: Row }>;
+let reads: string[];
+/** Answers instead of the server, by "METHOD path". Used once, `"lost"` saves and then drops the answer. */
+let instead: Record<string, Response | "lost" | "offline">;
+let clock: number;
+
+const PATHS: Record<string, { list: string; key: string }> = { "payment-methods": { list: "methods", key: "method" }, "fulfillment-locations": { list: "places", key: "id" }, "order-sources": { list: "sources", key: "id" } };
+const stamp = () => new Date(Date.UTC(2099, 0, 1) + ++clock).toISOString();
+const stale = (changedFields: string[], updatedBy: string | null = "Maija") => Response.json({ code: "STALE_VERSION", message: "Changed", detail: { changedFields, updatedBy, updatedAt: "2026-12-01T10:05:00.000Z" } }, { status: 409 });
+
+async function server(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+  const url = new URL(String(input), "http://localhost");
+  const [, name, id] = /^\/api\/admin\/([\w-]+)\/?(.*)$/.exec(url.pathname)!;
+  const method = init?.method ?? "GET";
+  const planned = instead[`${method} ${name}`];
+  if (planned) delete instead[`${method} ${name}`];
+  if (planned === "offline") throw new TypeError("Failed to fetch");
+  if (planned instanceof Response) return planned;
+  if (method === "GET") {
+    reads.push(name);
+    return Response.json({ data: name === "shop-settings" ? shop : name === "media" ? [] : lists[PATHS[name].list] });
+  }
+  const body = init?.body instanceof FormData ? {} : JSON.parse(String(init?.body ?? "{}")) as Row;
+  writes.push({ method, path: id ? `${name}/${id}` : name, body });
+  const { expected, expectedUpdatedAt, ...values } = body;
+  let answer: Row;
+  if (name === "shop-settings") {
+    if (Object.entries(expected as Row).some(([field, value]) => shop[field] !== value)) return stale(Object.keys(expected as Row));
+    answer = Object.assign(shop, values);
+  } else {
+    const { list, key } = PATHS[name];
+    if (method === "DELETE") { lists[list] = lists[list].filter((row) => row[key] !== id); return Response.json({ data: {} }); }
+    if (method === "POST") { answer = { id: `new-${++clock}`, active: true, isDefault: false, ...values, updatedAt: stamp() }; lists[list].push(answer); }
+    else {
+      const row = lists[list].find((other) => other[key] === id)!;
+      if (expectedUpdatedAt !== row.updatedAt) return stale([]);
+      answer = Object.assign(row, values, { updatedAt: stamp() });
+    }
+    if (values.isDefault) for (const other of lists[list]) if (other !== answer && other.type === answer.type && other.isDefault) Object.assign(other, { isDefault: false, updatedAt: stamp() });
+  }
+  if (planned === "lost") throw new TypeError("Failed to fetch");
+  return Response.json({ data: { ...answer } });
+}
+
+const settle = () => act(async () => { await vi.advanceTimersByTimeAsync(5); });
+async function open(section = "", permissions = everything) {
+  window.history.replaceState(null, "", `/admin/settings${section && `?section=${section}`}`);
+  await act(async () => root.render(createElement("div", null,
+    createElement("a", { href: "/admin/orders" }, "Orders"), createElement("span", { id: "ui-header-back" }), createElement("h1", { id: "ui-header-heading" }), createElement("div", { id: "ui-header-actions" }),
+    createElement(SettingsWorkspace, { permissions }), createElement(AdminToastRegion))));
+  await settle();
+}
+const text = (selector?: string) => { const element = selector ? document.querySelector(selector) : container; return element ? shownText(element)!.replace(/ /g, " ") : ""; };
+const control = (label: string) => [...document.querySelectorAll<HTMLElement>("button, a")].findLast((item) => (item.getAttribute("aria-label") ?? shownText(item)) === label);
+async function press(label: string) {
+  const found = control(label);
+  expect(found, label).toBeDefined();
+  await act(async () => found!.click());
+  await settle();
+}
+/** The field or box with this label, in the named block when there are several. */
+function field(label: string, block?: string) {
+  const within = block ? document.querySelector(`section[aria-label="${block}"]`)! : document;
+  const found = [...within.querySelectorAll("label")].findLast((item) => shownText(item)!.replace(/optional$/, "") === label);
+  expect(found, label).toBeDefined();
+  return (found!.htmlFor ? document.getElementById(found!.htmlFor) : found!.querySelector("input")) as HTMLInputElement;
+}
+async function type(label: string, value: string, block?: string) {
+  const input = field(label, block);
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(Object.getPrototypeOf(input), "value")!.set!.call(input, value);
+    input.dispatchEvent(new Event(input.tagName === "SELECT" ? "change" : "input", { bubbles: true }));
+  });
+}
+const check = (label: string, block?: string) => act(async () => field(label, block).click());
+const section = () => new URLSearchParams(window.location.search).get("section");
+
+beforeEach(() => {
+  Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+  Object.assign(HTMLElement.prototype, { showPopover() {}, hidePopover() {} });
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  phone = false; clock = 0; writes = []; reads = []; instead = {};
+  push.mockReset();
+  shop = { nameFi: "Metsänilo", nameEn: "Metsanilo", businessName: "", businessId: "", phone: "", email: "", hours: "9–17", howItWorksVisible: true, aboutUsVisible: true, reviewsVisible: true, active: true, sameDayCutoffEnabled: false, sameDayCutoffTime: "15:00", refundWindowDays: 0 };
+  lists = {
+    methods: ["CASH", "BANK_TRANSFER", "MOBILEPAY", "CARD", "OTHER"].map((method) => ({ method, enabled: method === "CASH", instructionsFi: null, instructionsEn: null, updatedAt: "default" })),
+    places: [["market", "Market", "PICKUP", true], ["station", "Station", "PICKUP", false], ["farm", "Farm", "DELIVERY_ORIGIN", true]].map(([id, nameEn, kind, isDefault]) => ({ id, type: kind, nameFi: "Paikka", nameEn, address: "Tie 1, Pori", instructionsFi: "", instructionsEn: "", active: true, isDefault, updatedAt: "loaded" })),
+    sources: [["web", "WEBSITE", "Website"], ["phone", "PHONE", "Phone"]].map(([id, key, labelEn], sortOrder) => ({ id, key, labelFi: labelEn, labelEn, active: true, sortOrder, updatedAt: "loaded" })),
+  };
+  vi.spyOn(window, "matchMedia").mockImplementation(() => ({ matches: phone, addEventListener: () => {}, removeEventListener: () => {} }) as unknown as MediaQueryList);
+  vi.spyOn(window, "scrollTo").mockImplementation(() => {});
+  vi.spyOn(globalThis, "fetch").mockImplementation(server as typeof fetch);
+  container = document.createElement("div");
+  document.body.append(container);
+  root = createRoot(container);
+});
+afterEach(async () => {
+  await act(async () => root.unmount());
+  container.remove();
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
+
+describe("one save button", () => {
+  it("counts the changes of all sections and saves only those, each with what was loaded", async () => {
+    await open();
+    expect(text(".ui-settings-save")).toBe("All changes savedSave changes");
+    expect(control("Save changes")!.getAttribute("aria-disabled")).toBe("true");
+
+    await type("Hours", "9–18");
+    await press("Payment methods");
+    await type("English note to customers", "Coins only", "Cash");
+    await press("Order sources");
+    await type("Finnish name", "Puhelin", "Phone");
+    expect(text(".ui-settings-save")).toContain("3 changes not saved");
+    expect(writes).toHaveLength(0);
+    await press("Save changes");
+
+    expect(writes).toEqual([
+      { method: "PUT", path: "shop-settings", body: { hours: "9–18", expected: { hours: "9–17" } } },
+      { method: "PUT", path: "payment-methods/CASH", body: { enabled: true, instructionsEn: "Coins only", expectedUpdatedAt: "default" } },
+      { method: "PATCH", path: "order-sources/phone", body: { labelFi: "Puhelin", expectedUpdatedAt: "loaded" } },
+    ]);
+    expect(text(".ui-toast")).toBe("3 changes saved");
+    expect(text(".ui-settings-save")).toContain("All changes saved");
+  });
+
+  it("takes a change back when the old value is typed again, and with Discard", async () => {
+    await open();
+    await type("Hours", "9–18");
+    await type("Hours", "9–17");
+    expect(text(".ui-settings-save")).toContain("All changes saved");
+    await check("The shop takes orders");
+    await press("Discard");
+    expect(field("The shop takes orders").checked).toBe(true);
+    expect(document.activeElement).toBe(control("Save changes"));
+    expect(writes).toHaveLength(0);
+  });
+
+  it("saves twice in a row with the new version of the record", async () => {
+    await open("channels");
+    await type("Finnish name", "Puhelin", "Phone");
+    await press("Save changes");
+    await type("Finnish name", "Puhelu", "Phone");
+    await press("Save changes");
+    expect(lists.sources[1].labelFi).toBe("Puhelu");
+    expect(text(".ui-toast")).toBe("Phone: Finnish name saved");
+  });
+});
+
+describe("a value that is wrong", () => {
+  it("saves nothing, opens the section of the field and says how to write it", async () => {
+    await open();
+    await type("Business ID", "12345-6");
+    await press("Order sources");
+    await type("Finnish name", "Puhelin", "Phone");
+    await press("Save changes");
+
+    expect(writes).toHaveLength(0);
+    expect(text(".ui-settings-banner")).toBe("Not saved. Fix 1 field: Business ID.");
+    expect(section()).toBe("identity");
+    expect(field("Business ID").getAttribute("aria-invalid")).toBe("true");
+    expect(document.activeElement).toBe(field("Business ID"));
+    expect(text(".ui-field-error")).toBe("Use seven digits, a dash and one digit: 1234567-1.");
+    await type("Business ID", "0112038-9");
+    expect(document.querySelector(".ui-field-error")).toBeNull();
+    await press("Save changes");
+    expect(shop.businessId).toBe("0112038-9");
+  });
+
+  it("shows what only the server knows at the field, and keeps the rest saved", async () => {
+    instead["PATCH order-sources"] = Response.json({ code: "CONFLICT", message: "Taken", fieldErrors: { key: "This code is already in use." } }, { status: 409 });
+    await open("channels");
+    await type("Code", "WEBSITE", "Phone");
+    await press("Shop details");
+    await type("Hours", "9–18");
+    await press("Save changes");
+
+    expect(shop.hours).toBe("9–18");
+    expect(text(".ui-settings-banner")).toBe("Saved 1 of 2 changes. Fix 1 field: Phone: code.");
+    expect(section()).toBe("channels");
+    expect(text(".ui-field-error")).toBe("This code is already in use.");
+    expect(text(".ui-settings-save")).toContain("1 change not saved");
+  });
+
+  it("needs one payment method, and turns the new one on before the old one goes off", async () => {
+    await open("payments");
+    await check("In use", "Cash");
+    await press("Save changes");
+    expect(writes).toHaveLength(0);
+    expect(text(".ui-settings-banner")).toContain("Keep at least one payment method in use.");
+
+    await check("In use", "Card");
+    await press("Save changes");
+    expect(writes.map(({ path, body }) => [path, body.enabled])).toEqual([["payment-methods/CARD", true], ["payment-methods/CASH", false]]);
+  });
+});
+
+describe("somebody else changed it", () => {
+  it("names the fields, the person and the time, then shows their value and keeps the other changes", async () => {
+    await open();
+    await type("Hours", "9–18");
+    await type("Phone", "040 1");
+    shop.hours = "10–16";
+    instead["PUT shop-settings"] = stale(["hours"]);
+    await press("Save changes");
+
+    expect(text(".ui-settings-banner")).toContain("Not saved. Maija changed Opening hours (1 Dec, 12.05).");
+    expect(field("Hours").value).toBe("9–18");
+    await press("Load the latest version");
+    expect(field("Hours").value).toBe("10–16");
+    expect(field("Phone").value).toBe("040 1");
+    expect(document.querySelector(".ui-settings-banner")).toBeNull();
+    await press("Save changes");
+    expect(shop).toMatchObject({ hours: "10–16", phone: "040 1" });
+  });
+
+  it("does not say who when the server does not know, and gives way for the whole record", async () => {
+    await open("fulfillment");
+    await type("Address", "Tie 2, Pori", "Market");
+    Object.assign(lists.places[0], { address: "Tie 9, Pori", updatedAt: "newer" });
+    await press("Save changes");
+    expect(text(".ui-settings-banner")).toContain("changed the same settings");
+    await press("Load the latest version");
+    expect(field("Address", "Market").value).toBe("Tie 9, Pori");
+    expect(text(".ui-settings-save")).toContain("All changes saved");
+  });
+});
+
+describe("no answer", () => {
+  it("asks what is there before it tries again, so a save that worked is not refused", async () => {
+    instead["PUT shop-settings"] = "lost";
+    await open();
+    await type("Hours", "9–18");
+    await press("Save changes");
+    expect(text(".ui-settings-banner")).toContain("It is not known if this was saved.");
+    expect(text(".ui-settings-save")).toContain("1 change not saved");
+
+    await press("Save changes");
+    expect(writes).toHaveLength(1);
+    expect(document.querySelector(".ui-settings-banner")).toBeNull();
+    expect(text(".ui-settings-save")).toContain("All changes saved");
+  });
+
+  it("does not send the rest, and says what was saved", async () => {
+    instead["PUT payment-methods"] = "offline";
+    await open();
+    await type("Hours", "9–18");
+    await press("Payment methods");
+    await type("English note to customers", "Coins only", "Cash");
+    await press("Order sources");
+    await type("Finnish name", "Puhelin", "Phone");
+    await press("Save changes");
+    expect(writes.map(({ path }) => path)).toEqual(["shop-settings"]);
+    expect(text(".ui-settings-banner")).toContain("Saved 1 of 3 changes. It is not known if the rest was saved.");
+  });
+
+  it("keeps the other sections working when one part does not load", async () => {
+    instead["GET shop-settings"] = Response.json({ code: "INTERNAL_ERROR", message: "Failed" }, { status: 500 });
+    await open();
+    expect(text(".ui-settings-card")).toContain("These settings did not load");
+    await press("Order sources");
+    expect(field("Finnish name", "Phone").value).toBe("Phone");
+    await press("Shop details");
+    await press("Try again");
+    expect(field("Hours").value).toBe("9–17");
+  });
+});
+
+describe("leaving", () => {
+  const leave = async () => { await act(async () => { const link = container.querySelector<HTMLElement>('a[href="/admin/orders"]')!; link.focus(); link.click(); }); await settle(); };
+
+  it("asks only with changes, and names what is lost", async () => {
+    await open();
+    await type("Hours", "9–18");
+    await leave();
+    expect(text("[role=dialog]")).toContain("1 change will be lost: Opening hours, 9–18.");
+    // A second Enter must not lose the change.
+    expect(document.activeElement?.textContent).toBe("Stay here");
+    await press("Stay here");
+    expect(document.querySelector("[role=dialog]")).toBeNull();
+    expect(field("Hours").value).toBe("9–18");
+    await leave();
+    await press("Leave and lose it");
+    expect(push).toHaveBeenCalledWith("/admin/orders");
+    expect(writes).toHaveLength(0);
+  });
+
+  it("saves and leaves, but stays when the save is refused", async () => {
+    await open();
+    await type("Email", "shop");
+    await leave();
+    await press("Save and leave");
+    expect(push).not.toHaveBeenCalled();
+    expect(text(".ui-settings-banner")).toContain("Fix 1 field: Email.");
+    expect(document.activeElement).toBe(field("Email"));
+    await type("Email", "shop@example.com");
+    await leave();
+    await press("Save and leave");
+    expect(shop.email).toBe("shop@example.com");
+    expect(push).toHaveBeenCalledWith("/admin/orders");
+  });
+});
+
+describe("places and sources", () => {
+  it("moves the default as one change, and shows it on both places after the save (#796)", async () => {
+    await open("fulfillment");
+    await check("The place customers see", "Station");
+    expect(field("The place customers see", "Market").checked).toBe(false);
+    expect(field("The place deliveries start from", "Farm").checked).toBe(true);
+    await type("Address", "Tie 3, Pori", "Market");
+    expect(text(".ui-settings-save")).toContain("2 changes not saved");
+    await press("Save changes");
+
+    expect(writes.map(({ path, body }) => [path, body.isDefault])).toEqual([["fulfillment-locations/market", undefined], ["fulfillment-locations/station", true]]);
+    expect(lists.places.map(({ isDefault }) => isDefault)).toEqual([false, true, true]);
+    expect(text('section[aria-label="Market"] header')).not.toContain("Default");
+    expect(text('section[aria-label="Station"] header')).toContain("Default");
+    // The old default was reloaded, so the next save of it is not refused and does not take the default back.
+    await type("Address", "Tie 4, Pori", "Market");
+    await press("Save changes");
+    expect(lists.places[0]).toMatchObject({ address: "Tie 4, Pori", isDefault: false });
+  });
+
+  it("adds a place and a source without an error after it was saved (#732), and keeps other changes", async () => {
+    await open("channels");
+    await type("Finnish name", "Puhelin", "Phone");
+    await press("Add a source");
+    await type("Finnish name", "Insta");
+    await type("English name", "Instagram");
+    await type("Code", "instagram");
+    await press("Add source");
+    expect(writes.at(-1)).toMatchObject({ method: "POST", path: "order-sources", body: { key: "INSTAGRAM", labelFi: "Insta", labelEn: "Instagram", sortOrder: 2 } });
+    expect(document.querySelector("[role=dialog]")).toBeNull();
+    expect(text(".ui-toast")).toBe("Instagram added");
+    expect(document.querySelector('section[aria-label="Instagram"]')).not.toBeNull();
+    expect(field("Finnish name", "Phone").value).toBe("Puhelin");
+
+    await press("Pickup and delivery");
+    await press("Add a place");
+    instead["POST fulfillment-locations"] = Response.json({ code: "VALIDATION_ERROR", message: "Invalid", fieldErrors: { address: "Write the street and the town." } }, { status: 422 });
+    await press("Add place");
+    expect(text("[role=dialog] .ui-field-error")).toBe("Write the street and the town.");
+  });
+
+  it("deletes after a question, never the default place or the web shop's source", async () => {
+    await open("fulfillment");
+    expect(control("Delete Market")).toBeUndefined();
+    await press("Delete Station");
+    expect(writes).toHaveLength(0);
+    await press("Delete");
+    expect(writes).toMatchObject([{ method: "DELETE", path: "fulfillment-locations/station" }]);
+    expect(document.querySelector('section[aria-label="Station"]')).toBeNull();
+    await press("Order sources");
+    expect(control("Delete Website")).toBeUndefined();
+    expect(field("Code", "Website").readOnly).toBe(true);
+    instead["DELETE order-sources"] = Response.json({ code: "CONFLICT", message: "Used in 3 orders." }, { status: 409 });
+    await press("Delete Phone");
+    await press("Delete");
+    expect(text(".ui-settings-banner")).toBe("Phone was not deleted. Used in 3 orders.");
+    expect(document.activeElement).toBe(container.querySelector(".ui-settings-banner"));
+  });
+});
+
+describe("permissions", () => {
+  it("only shows what a reader may read, without asking for the rest", async () => {
+    await open("", nothing);
+    expect([...container.querySelectorAll(".ui-settings-nav a")].map((link) => link.textContent)).toEqual(["Shop details", "Payment methods", "Refunds and cutoff", "Storefront"]);
+    expect(reads.sort()).toEqual(["payment-methods", "shop-settings"]);
+    expect(text(".ui-settings-view-only")).toContain("Change operational settings");
+    expect(field("Hours").disabled).toBe(true);
+    expect(control("Save changes")).toBeUndefined();
+    // An address of a section that is not theirs opens the first one.
+    await open("channels", nothing);
+    expect(text(".ui-settings-nav [aria-current]")).toBe("Shop details");
+    expect(control("Photos")).toBeUndefined();
+  });
+
+  it("follows each part's own permission", async () => {
+    await open("fulfillment", { ...nothing, canReadFulfillment: true, canManageFulfillment: true, canReadSources: true });
+    expect(field("Address", "Market").disabled).toBe(false);
+    expect(control("Save changes")).toBeDefined();
+    expect(document.querySelector(".ui-settings-view-only")).toBeNull();
+    await press("Order sources");
+    expect(field("Finnish name", "Phone").disabled).toBe(true);
+    expect(control("Add a source")).toBeUndefined();
+    expect(control("Delete Phone")).toBeUndefined();
+    expect(text(".ui-settings-view-only")).toContain("Manage order sources");
+  });
+
+  it("changes a picture only with its permission", async () => {
+    await open("", { ...nothing, canReadMedia: true });
+    expect(document.querySelector('section[aria-label="Logo and icon"]')).not.toBeNull();
+    expect(control("Change the logo")).toBeUndefined();
+    await open("", { ...nothing, canReadMedia: true, canManageMedia: true });
+    // A form in a form reloads the page in a browser, and nothing is sent.
+    await press("Change the logo");
+    expect(document.querySelector('[role="dialog"] form')).not.toBeNull();
+    expect(document.querySelector("form form")).toBeNull();
+  });
+});
+
+describe("sections", () => {
+  it("keeps the address, older links too", async () => {
+    await open("danger");
+    expect(text(".ui-settings-nav [aria-current]")).toBe("Refunds and cutoff");
+    await open("themes");
+    expect(control("Theme")!.getAttribute("href")).toBe("/admin/theme");
+    await press("Payment methods");
+    expect(section()).toBe("payments");
+  });
+
+  it("opens one section at a time on a phone, with the switch and the save bar", async () => {
+    phone = true;
+    await open();
+    expect(text("#ui-header-heading")).toBe("Settings");
+    expect(document.querySelector(".ui-settings-card")).toBeNull();
+    await act(async () => container.querySelector<HTMLElement>("[role=switch]")!.click());
+    expect(text(".ui-settings-bar")).toBe("1 changeDiscardSave");
+    await act(async () => container.querySelector<HTMLElement>('.ui-settings-nav a[href$="limits"]')!.click());
+    expect(text("#ui-header-heading")).toBe("Refunds and cutoff");
+    expect(document.querySelector(".ui-settings-nav")).toBeNull();
+    await type("Refund window", "3");
+    expect(text(".ui-settings-bar")).toContain("2 changes");
+    await press("Save");
+    expect(shop).toMatchObject({ active: false, refundWindowDays: 3 });
+    expect(document.querySelector(".ui-settings-bar")).toBeNull();
+    await press("All settings");
+    expect(section()).toBeNull();
+  });
+});
