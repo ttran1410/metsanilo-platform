@@ -1,0 +1,92 @@
+import type { ReactNode } from "react";
+import { Ban, CheckCheck, CircleCheck, CircleDot, PackageCheck, PackageOpen, RotateCcw, Truck, type LucideIcon } from "lucide-react";
+import { getLegalOrderTransitions, isCapacityReleasingStatus, isClosedOrderStatus, type OrderStatus } from "@/domain/order-transitions";
+import { formatLitres, formatStorefrontDate, subtractCalendarDays } from "@/lib/format";
+import { AdminBadge, AdminProductName } from "../../ui/admin-controls";
+import { NOTHING_OWED_LABEL } from "../detail/order-detail-capabilities";
+import type { AdminOrder } from "../types/admin-order";
+import { shopToday } from "./orders-url-state";
+
+/** How the orders list says what an order is and what it needs. */
+
+export type ProductLabel = { id: string; nameFi: string; nameEn: string; color: Parameters<typeof AdminProductName>[0]["color"] };
+
+const STATUS: Record<OrderStatus, { label: string; Icon: LucideIcon; tone?: "new" | "good" }> = {
+  NEW: { label: "New", Icon: CircleDot, tone: "new" },
+  CONFIRMED: { label: "Confirmed", Icon: CircleCheck },
+  PICKING: { label: "Picking", Icon: PackageOpen },
+  READY: { label: "Ready", Icon: PackageCheck, tone: "good" },
+  OUT_FOR_DELIVERY: { label: "On its way", Icon: Truck, tone: "good" },
+  PICKED_UP: { label: "Picked up", Icon: CheckCheck },
+  DELIVERED: { label: "Delivered", Icon: CheckCheck },
+  CUSTOMER_DECLINED: { label: "Declined", Icon: Ban },
+  CANCELLED: { label: "Cancelled", Icon: Ban },
+  CANCELLED_BY_CUSTOMER: { label: "Customer cancelled", Icon: Ban },
+  REJECTED: { label: "Rejected", Icon: Ban },
+  NO_SHOW: { label: "No-show", Icon: Ban },
+  REFUNDED: { label: "Refunded", Icon: RotateCcw },
+};
+export const ORDER_STATUS_OPTIONS = [
+  ...(["NEW", "CONFIRMED", "PICKING", "READY", "OUT_FOR_DELIVERY"] as const).map((value) => ({ value: value as string, label: STATUS[value].label })),
+  { value: "IN_PROGRESS", label: "Confirmed or picking" },
+  { value: "READY_STAGE", label: "Ready or on its way" },
+  { value: "FULFILLED", label: "Handed over" },
+  ...(["PICKED_UP", "DELIVERED", "CUSTOMER_DECLINED", "CANCELLED", "CANCELLED_BY_CUSTOMER", "REJECTED", "NO_SHOW", "REFUNDED"] as const).map((value) => ({ value: value as string, label: STATUS[value].label })),
+];
+
+export function OrderStatusBadge({ status }: { status: OrderStatus }) {
+  const { label, Icon, tone } = STATUS[status];
+  return <AdminBadge tone={tone} icon={<Icon aria-hidden="true" />}>{label}</AdminBadge>;
+}
+
+/** 40 € or 11,50 €. */
+export function orderMoney(cents: number) {
+  return new Intl.NumberFormat("fi-FI", { style: "currency", currency: "EUR", minimumFractionDigits: cents % 100 ? 2 : 0 }).format(cents / 100);
+}
+export const orderTotal = (order: AdminOrder) => order.finalTotalCents === null ? "Fee missing" : orderMoney(order.finalTotalCents);
+
+/** The list leaves payment status out without payment access (#455); then only the total shows. */
+export function OrderPayment({ order }: { order: AdminOrder }) {
+  const { paymentStatus } = order;
+  if (paymentStatus === undefined) return orderTotal(order);
+  if ((paymentStatus === "UNPAID" || paymentStatus === "PENDING_FEE") && isCapacityReleasingStatus(order.status)) return NOTHING_OWED_LABEL;
+  if (paymentStatus === "UNPAID") return <strong className="ui-order-due">{orderMoney(order.outstandingCents ?? order.finalTotalCents ?? order.itemSubtotalCents)} due</strong>;
+  if (paymentStatus === "PENDING_FEE") return <strong className="ui-order-due">Fee missing</strong>;
+  return paymentStatus === "PAID" ? "Paid" : paymentStatus === "REFUNDED" ? "Refunded" : "Partly refunded";
+}
+
+export const orderLitres = (ml: number) => `${formatLitres(ml, "en")} L`;
+export function OrderBerries({ order, products }: { order: AdminOrder; products: ProductLabel[] }): ReactNode {
+  return <AdminProductName color={products.find(({ id }) => id === order.productId)?.color ?? null}>{order.productNameEn} {orderLitres(order.volumeMl)}</AdminProductName>;
+}
+
+export const orderMethod = (order: AdminOrder) => order.fulfillmentMethod === "PICKUP" ? "Pickup" : "Delivery";
+export function orderDay(date: string) {
+  const today = shopToday();
+  if (date === today) return "today";
+  if (date === subtractCalendarDays(today, -1)) return "tomorrow";
+  return formatStorefrontDate(date, "en", { day: "numeric", month: "short", ...(date.slice(0, 4) !== today.slice(0, 4) && { year: "numeric" }) });
+}
+
+/** The words for each step: on one order, on several, while it runs, and after. */
+export const STEPS = {
+  CONFIRMED: { one: "Confirm", many: (n: number) => `Confirm ${n} orders`, doing: "Confirming", past: "confirmed" },
+  PICKING: { one: "Start picking", many: (n: number) => `Start picking ${n} orders`, doing: "Starting", past: "being picked" },
+  READY: { one: "Mark ready", many: (n: number) => `Mark ${n} orders ready`, doing: "Marking ready", past: "ready" },
+  OUT_FOR_DELIVERY: { one: "Send out", many: (n: number) => `Send out ${n} orders`, doing: "Sending out", past: "on the way" },
+  PICKED_UP: { one: "Hand over", many: (n: number) => `Hand over ${n} orders`, doing: "Handing over", past: "handed over" },
+  DELIVERED: { one: "Mark delivered", many: (n: number) => `Mark ${n} orders delivered`, doing: "Marking delivered", past: "delivered" },
+} satisfies Partial<Record<OrderStatus, { one: string; many: (n: number) => string; doing: string; past: string }>>;
+export type Step = keyof typeof STEPS;
+/** These say that the berries left the shop, which cannot be taken back. */
+export const isHandover = (step: Step) => step === "OUT_FOR_DELIVERY" || step === "PICKED_UP" || step === "DELIVERED";
+export const stepLabel = (step: Step, count: number) => count === 1 ? STEPS[step].one : STEPS[step].many(count);
+
+/** The step that moves the work forward, or why it has to wait. */
+export function nextStep(order: AdminOrder): { step: Step } | { blocked: string } | null {
+  if (isClosedOrderStatus(order.status)) return null;
+  if (order.status === "NEW" && order.pendingIdentityReview) return { blocked: "Open the order and choose who the customer is before you confirm it." };
+  const next = getLegalOrderTransitions(order).find(({ status }) => status in STEPS);
+  if (!next) return null;
+  return next.available ? { step: next.status as Step } : { blocked: "Set the delivery fee before the order leaves." };
+}

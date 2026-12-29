@@ -2247,6 +2247,22 @@ describe("payment visibility in order views (#455)", () => {
     }
   });
 
+  it("refuses the list and its counts when signed out or without orders.read, and refuses an unknown sort (#945)", async () => {
+    const adminRequest = await provisionAuthenticatedTestUser(database, { shopId: "shop-main", email: "list-admin@example.com", password: "Admin!pass123", role: "ADMIN" });
+    await provisionAuthenticatedTestUser(database, { shopId: "shop-main", email: "list-none@example.com", password: "Staff!pass123", role: "STAFF", id: "list-none" });
+    await setUserPermission(database, adminRequest, { userId: "list-none", permission: "orders.read", granted: false });
+    const denied = (await authenticatedTestRequest(database, "list-none@example.com", "Staff!pass123")).headers.get("cookie")!;
+    const { GET: list } = await import("@/app/api/admin/orders/route");
+    const { GET: counts } = await import("@/app/api/admin/orders/counts/route");
+    const status = async (get: typeof list, path: string, cookie?: string) => (await get(new Request(`http://localhost${path}`, { headers: cookie ? { cookie } : {} }))).status;
+
+    for (const [get, path] of [[list, "/api/admin/orders?page=1&pageSize=20&sort=stage"], [counts, "/api/admin/orders/counts"]] as const) {
+      expect(await status(get, path)).toBe(401);
+      expect(await status(get, path, denied)).toBe(403);
+    }
+    expect(await status(list, "/api/admin/orders?page=1&pageSize=20&sort=stages", adminRequest.headers.get("cookie")!)).toBe(422);
+  });
+
   it("filters list payment fields, the unpaid view, payment triage and counts by payment access", async () => {
     const cookies = await signInViewers();
     const { due, paid } = await seedOrders();

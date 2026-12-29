@@ -3,7 +3,7 @@ import { DomainError } from "@/domain/errors";
 import { adminQueryParam, hasListQuery } from "./admin-list-query";
 
 const adminOrdersSortSchema = z.object({
-  sort: z.enum(["fulfillment", "ref", "customer", "source", "payment", "status"]).default("fulfillment"),
+  sort: z.enum(["fulfillment", "ref", "customer", "source", "payment", "status", "stage"]).default("fulfillment"),
   direction: z.enum(["asc", "desc"]).default("desc"),
 });
 

@@ -3,13 +3,14 @@ import { FULFILLED_STATUSES, type OrderStatus } from "./order-transitions";
 /** Season filter value for orders that count towards no season. */
 export const UNASSIGNED_SEASON = "UNASSIGNED";
 
-const groupedAdminOrderStatuses = {
+export const ADMIN_ORDER_STATUS_GROUPS = {
   FULFILLED: FULFILLED_STATUSES,
+  IN_PROGRESS: ["CONFIRMED", "PICKING"],
   READY_STAGE: ["READY", "OUT_FOR_DELIVERY"],
 } as const satisfies Record<string, readonly OrderStatus[]>;
 
 export function getAdminOrderStatusFilterValues(status: string): readonly string[] {
-  return groupedAdminOrderStatuses[status as keyof typeof groupedAdminOrderStatuses] ?? [status];
+  return ADMIN_ORDER_STATUS_GROUPS[status as keyof typeof ADMIN_ORDER_STATUS_GROUPS] ?? [status];
 }
 
 export function matchesAdminOrderStatusFilter(orderStatus: string, statusFilter: string): boolean {

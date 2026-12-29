@@ -112,7 +112,7 @@ export async function searchManagerOrders(database: Database, query: AdminListQu
   );
   const [{ total }] = await database.select({ total: count() }).from(orders).where(filter);
   let rows: (typeof orders.$inferSelect)[];
-  if (sort.field === "customer" || sort.field === "ref" || sort.field === "fulfillment") {
+  if (sort.field === "customer" || sort.field === "ref" || sort.field === "fulfillment" || sort.field === "stage") {
     const allMatchingRows = await database.select().from(orders).where(filter).orderBy(desc(orders.createdAt), asc(orders.id));
     const sourceSortOrderByKey = sort.field === "fulfillment"
       ? await loadAdminOrderSourceSortOrder(database, shopId)

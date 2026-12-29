@@ -129,10 +129,13 @@ export function AdminRowActionMenu({
   items,
   align = "right",
   label,
+  compact = false,
 }: {
   items: ActionMenuItem[];
   align?: "left" | "right";
   label?: string;
+  /** Only the dots, for a table row. */
+  compact?: boolean;
 }) {
   const [isOpen, setIsOpen] = useState(false);
   const [coords, setCoords] = useState<{ top: number; left: number; openUpwards: boolean } | null>(null);
@@ -263,13 +266,13 @@ export function AdminRowActionMenu({
         aria-haspopup="menu"
         aria-expanded={isOpen}
         aria-label={label ?? "Actions menu"}
-        className={label ? "btn btn-secondary" : `w-8 h-8 rounded-lg flex items-center justify-center transition-all ${
+        className={label && compact ? "ui-button ui-button-quiet ui-button-small ui-button-icon" : label ? "btn btn-secondary" : `w-8 h-8 rounded-lg flex items-center justify-center transition-all ${
           isOpen
             ? "bg-slate-900 text-white shadow-md ring-2 ring-slate-400/40"
             : "text-slate-500 hover:text-slate-900 hover:bg-slate-100 border border-slate-200/90 bg-white shadow-2xs"
         }`}
       >
-        {label && "More"}
+        {label && !compact && "More"}
         {/* Modern Kebab SVG Icon (3 Vertical Dots) */}
         <svg className="w-4 h-4" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
           <circle cx="8" cy="3" r="1.5" />

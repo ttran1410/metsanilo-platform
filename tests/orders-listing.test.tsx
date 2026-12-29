@@ -1,0 +1,345 @@
+// @vitest-environment happy-dom
+import { act, createElement } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+// Like Next, useSearchParams follows pushState, replaceState and Back.
+vi.mock("next/navigation", async () => {
+  const { useSyncExternalStore } = await import("react");
+  const subscribe = (notify: () => void) => { window.addEventListener("popstate", notify); return () => window.removeEventListener("popstate", notify); };
+  return {
+    useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }),
+    useSearchParams: () => new URLSearchParams(useSyncExternalStore(subscribe, () => window.location.search)),
+    usePathname: () => "/admin/orders",
+  };
+});
+// Row menus render their items only when opened.
+vi.mock("@/app/admin/ui/admin-row-action-menu", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/app/admin/ui/admin-row-action-menu")>()),
+  AdminRowActionMenu: ({ items }: { items: { label: string; onClick: () => void }[] }) => createElement("div", null, items.map((item) => createElement("button", { key: item.label, type: "button", onClick: item.onClick }, item.label))),
+}));
+
+import { OrdersListing } from "@/app/admin/orders/list/orders-listing";
+import { shopToday } from "@/app/admin/orders/list/orders-url-state";
+import { AdminToastRegion } from "@/app/admin/ui/admin-messages";
+import { shownText } from "./shown-text";
+
+type Order = Record<string, unknown> & { id: string; status: string; version: number };
+type Payment = { finalTotalCents: number | null; paidCents?: number; refundedCents?: number; outstandingCents?: number | null; paymentStatus?: string };
+const order = (id: string, status = "NEW", values: Record<string, unknown> = {}): Order => ({
+  id, publicReference: `R-${id}`, status, version: 1, customerName: `Customer ${id}`, mobile: "+358400000000", fulfillmentMethod: "PICKUP", fulfillmentDate: shopToday(), productId: "p1", productNameEn: "Blueberry", volumeMl: 5000,
+  itemSubtotalCents: 4000, deliveryFeeCents: 0, finalTotalCents: 4000, paidCents: 0, refundedCents: 0, outstandingCents: 4000, paymentStatus: "UNPAID", orderSource: "WEBSITE", archived: false, createdAt: "2026-12-28T08:00:00.000Z", ...values,
+});
+
+let container: HTMLDivElement;
+let root: Root;
+let orders: Order[];
+let refusals: Record<string, Response | Error>;
+let steps: Array<{ id: string; body: Record<string, unknown> }>;
+let requests: URL[];
+
+/** Small on purpose: it knows only search, so a view must ask for the right thing itself. */
+async function server(input: RequestInfo | URL, init?: RequestInit) {
+  const url = new URL(String(input), "http://localhost");
+  requests.push(url);
+  const step = /orders\/([^/]+)\/status$/.exec(url.pathname)?.[1];
+  if (step) {
+    const body = JSON.parse(String(init!.body));
+    steps.push({ id: step, body });
+    const refusal = refusals[step];
+    if (refusal instanceof Error) throw refusal;
+    if (refusal) return refusal;
+    orders = orders.map((item) => item.id === step ? { ...item, status: body.status, version: item.version + 1 } : item);
+    return Response.json({ data: {} });
+  }
+  if (url.pathname.endsWith("/counts")) return Response.json({ data: { TODAY: 9, NEEDS_CONFIRMATION: 4, IN_PROGRESS_TODAY: 3, READY_TODAY: 2, DELIVERY_TODAY: 1, UNPAID: 7 } });
+  if (url.pathname.endsWith("/filters")) return Response.json({ data: { seasons: [] } });
+  if (url.pathname.endsWith("/order-sources")) return Response.json({ data: [] });
+  if (url.pathname !== "/api/admin/orders") return Response.json({ data: { outcomes: [{ id: orders[0]?.id, status: "skipped", reason: "Not finished" }] } });
+  const { q, from, status } = Object.fromEntries(url.searchParams);
+  const items = orders.filter((item) => (!q || String(item.customerName).includes(q)) && (!from || item.fulfillmentDate === from) && (!status || item.status === status));
+  return Response.json({ data: { items, total: items.length, hasNextPage: false } });
+}
+
+const settle = (ms = 0) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+async function open(query = "", props: object = {}) {
+  window.history.replaceState(null, "", `/admin/orders${query && `?${query}`}`);
+  await act(async () => root.render(createElement("div", null,
+    createElement("div", { id: "ui-header-actions" }),
+    createElement(OrdersListing, { key: query, products: [{ id: "p1", nameFi: "Mustikka", nameEn: "Blueberry", color: "blue" }], canExport: false, canTransition: true, ...props }),
+    createElement(AdminToastRegion))));
+  await settle();
+}
+const text = () => shownText(container) ?? "";
+const address = () => Object.fromEntries(new URLSearchParams(window.location.search));
+const button = (label: string, scope: ParentNode = container) => [...scope.querySelectorAll("button")].find((item) => (item.getAttribute("aria-label") ?? shownText(item)) === label);
+async function press(label: string, scope?: ParentNode) {
+  const found = button(label, scope);
+  expect(found, label).toBeDefined();
+  await act(async () => found!.click());
+  await settle();
+}
+const pick = (id: string) => act(async () => container.querySelector<HTMLInputElement>(`input[aria-label="Select R-${id}"]`)!.click());
+async function choose(label: string, value: string) {
+  const select = container.querySelector<HTMLSelectElement>(`select[aria-label="${label}"]`)!;
+  await act(async () => { select.value = value; select.dispatchEvent(new Event("change", { bubbles: true })); });
+  await settle();
+}
+const dialog = () => container.querySelector<HTMLElement>("[role=alertdialog]");
+const preview = () => container.querySelector<HTMLElement>(".ui-list-preview");
+const lastList = () => Object.fromEntries(requests.filter(({ pathname }) => pathname === "/api/admin/orders").at(-1)!.searchParams);
+
+beforeEach(() => {
+  Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  orders = [];
+  refusals = {};
+  steps = [];
+  requests = [];
+  vi.spyOn(globalThis, "fetch").mockImplementation(server as typeof fetch);
+  for (const write of ["pushState", "replaceState"] as const) {
+    const original = window.history[write].bind(window.history);
+    vi.spyOn(window.history, write).mockImplementation((...args) => { original(...args); window.dispatchEvent(new Event("popstate")); });
+  }
+  container = document.createElement("div");
+  document.body.append(container);
+  root = createRoot(container);
+});
+afterEach(async () => {
+  await act(async () => root.unmount());
+  container.remove();
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
+
+describe("views and days", () => {
+  it("shows six tabs with their counts, and no Unpaid or money owed without payment access", async () => {
+    orders = [order("a", "NEW", { paymentStatus: undefined, outstandingCents: undefined })];
+    await open();
+    const tabs = () => [...container.querySelectorAll(".ui-list-views button")].map((tab) => tab.textContent);
+    expect(tabs()).toEqual(["Today9", "To confirm4", "In progress3", "Ready2", "Delivery1", "Unpaid7"]);
+    await open("view=UNPAID", { canReadPayments: false });
+    expect(tabs()).toHaveLength(5);
+    expect(lastList()).not.toHaveProperty("unpaid");
+    expect(container.querySelector("thead")!.textContent).toContain("Total");
+    expect(text()).not.toMatch(/due|Paid|Unpaid/);
+  });
+
+  it("leaves the Today tab for another day, comes back to it, and keeps the day in other tabs", async () => {
+    await open();
+    await choose("Day", "TOMORROW");
+    expect(address()).toEqual({ view: "ALL", preset: "TOMORROW" });
+    expect(container.querySelector(".ui-list-views [aria-current]")).toBeNull();
+    await choose("Day", "TODAY");
+    expect(address()).toEqual({});
+    await press("Ready2");
+    await choose("Day", "");
+    expect(address()).toEqual({ view: "READY", preset: "ALL" });
+    expect(lastList()).toMatchObject({ status: "READY_STAGE" });
+    expect(lastList()).not.toHaveProperty("from");
+  });
+
+  it("offers the orders of all days when the search finds nothing here (#931)", async () => {
+    orders = [order("later", "NEW", { fulfillmentDate: "2099-01-01", customerName: "Aino" })];
+    await open("q=Aino");
+    expect(text()).toContain("No order matches “Aino”");
+    expect(text()).toContain("1 order matches on another day or in another view.");
+    await press("Show it");
+    expect(address()).toEqual({ view: "ALL", archive: "ALL", q: "Aino" });
+    expect(text()).toContain("R-later");
+
+    await open("q=Nobody");
+    expect(text()).toContain("No order matches “Nobody”");
+    expect(text()).not.toContain("on another day");
+  });
+});
+
+describe("one order", () => {
+  it("shows what the order is and takes the next step from the preview", async () => {
+    orders = [order("a")];
+    await open("open=a");
+    for (const fact of ["R-a", "New", "Customer a", "+358400000000", "Blueberry 5 L", "Pickup, today"]) expect(preview()!.textContent).toContain(fact);
+    expect(preview()!.textContent!.replace(/\s/g, " ")).toContain("40 € due");
+    await press("Confirm", preview()!);
+    expect(steps).toEqual([{ id: "a", body: { status: "CONFIRMED", expectedVersion: 1 } }]);
+    expect(text()).toContain("Order confirmed");
+    expect(button("Start picking", preview()!)).toBeDefined();
+  });
+
+  it("asks before the berries leave the shop, and says when they are not paid", async () => {
+    orders = [order("a", "READY")];
+    await open("open=a");
+    await press("Hand over", preview()!);
+    expect(steps).toEqual([]);
+    expect(dialog()!.textContent).toContain("One order is not paid.");
+    await press("Hand over", dialog()!);
+    expect(steps.map(({ body }) => body.status)).toEqual(["PICKED_UP"]);
+  });
+
+  it("says why an order has to wait instead of offering a step that would be refused", async () => {
+    orders = [order("who", "NEW", { pendingIdentityReview: true }), order("fee", "READY", { fulfillmentMethod: "DELIVERY", deliveryFeeCents: null, finalTotalCents: null, paymentStatus: "PENDING_FEE" })];
+    await open("open=who");
+    expect(button("Confirm", preview()!)).toBeUndefined();
+    expect(preview()!.textContent).toContain("choose who the customer is");
+    await open("open=fee");
+    expect(button("Send out", preview()!)).toBeUndefined();
+    expect(preview()!.textContent).toContain("Set the delivery fee");
+  });
+
+  it("explains a refused step in the preview and shows the order as it is now", async () => {
+    orders = [order("a")];
+    refusals = { a: Response.json({ code: "STALE_VERSION", message: "Order changed" }, { status: 409 }) };
+    await open("open=a");
+    await press("Confirm", preview()!);
+    expect(preview()!.querySelector("[role=alert]")!.textContent).toContain("Changed by someone else while you were working.");
+    expect(button("Confirm", preview()!)!.getAttribute("aria-disabled")).toBeNull();
+  });
+
+  it("lets a person without rights look, but offers no change", async () => {
+    orders = [order("a")];
+    await open("open=a", { canTransition: false });
+    expect(preview()!.textContent).toContain("Customer a");
+    expect(container.querySelector("input[type=checkbox]")).toBeNull();
+    for (const label of ["Confirm", "Edit order", "Delete for good"]) expect(button(label), label).toBeUndefined();
+    expect(text()).toContain("You can look, but not change orders.");
+  });
+
+  it.each([["CANCELLED", "Nothing owed"], ["NO_SHOW", "Nothing owed"], ["PICKED_UP", "40 € due"]])("shows what a %s order owes (#718)", async (status, owes) => {
+    orders = [order("a", status)];
+    await open();
+    expect(text().replace(/\s/g, " ")).toContain(owes);
+  });
+
+  it.each(["READY", "PICKED_UP"])("names the edit action of a %s order by what can be changed (#455)", async (status) => {
+    orders = [order("a", status)];
+    await open("", { canUpdate: true });
+    expect(button("Edit order") !== undefined).toBe(status === "READY");
+    expect(button("Edit details") !== undefined).toBe(status === "PICKED_UP");
+  });
+
+  // The server refuses a delete only when payments minus refunds > 0 (#664).
+  it.each<[string, Payment, boolean]>([
+    ["fee pending, nothing paid", { finalTotalCents: null, outstandingCents: null, paymentStatus: "PENDING_FEE" }, false],
+    ["fully refunded", { finalTotalCents: 2500, paidCents: 2500, refundedCents: 2500, outstandingCents: 0, paymentStatus: "REFUNDED" }, false],
+    ["fee pending with a payment", { finalTotalCents: null, paidCents: 1000, outstandingCents: null, paymentStatus: "PENDING_FEE" }, true],
+    ["partly refunded", { finalTotalCents: 2500, paidCents: 2500, refundedCents: 500, outstandingCents: 0, paymentStatus: "PARTIALLY_REFUNDED" }, true],
+  ])("deletes only an order that holds no money: %s", async (_label, payment, kept) => {
+    orders = [order("a", "CONFIRMED", payment)];
+    await open("", { canDelete: true });
+    await press("Delete for good");
+    expect(dialog()!.textContent).toContain(kept ? "cannot be deleted" : "for good?");
+    expect(button("Delete for good", dialog()!) === undefined).toBe(kept);
+  });
+});
+
+describe("several orders", () => {
+  it("lists the orders first, then changes them and says so", async () => {
+    orders = [order("a"), order("b"), order("c")];
+    await open();
+    await pick("a");
+    await pick("b");
+    await press("Confirm 2 orders");
+    expect(steps).toEqual([]);
+    expect(dialog()!.textContent).toContain("10 L in total, all for today");
+    for (const name of ["Customer a", "Customer b"]) expect(dialog()!.textContent).toContain(name);
+    expect(dialog()!.textContent).not.toContain("Customer c");
+    await press("Confirm 2 orders", dialog()!);
+    expect(steps.map(({ id }) => id)).toEqual(["a", "b"]);
+    expect(text()).toContain("2 orders confirmed");
+    expect(container.querySelector(".ui-list-selection")).toBeNull();
+  });
+
+  it("counts the progress while it runs", async () => {
+    orders = [order("a"), order("b")];
+    await open();
+    await pick("a");
+    await pick("b");
+    const answers: Array<() => void> = [];
+    vi.mocked(fetch).mockImplementation(async (input, init) => {
+      if (String(input).endsWith("/status")) await new Promise<void>((done) => { answers.push(done); });
+      return server(input as RequestInfo, init);
+    });
+    await press("Confirm 2 orders");
+    await press("Confirm 2 orders", dialog()!);
+    expect(text()).toContain("Confirming 1 of 2");
+    await act(async () => answers[0]());
+    await settle();
+    expect(text()).toContain("Confirming 2 of 2");
+    await act(async () => answers[1]());
+    await settle();
+    expect(text()).not.toContain("Confirming");
+  });
+
+  it("goes on after a refusal, names the order and the reason, and keeps it selected", async () => {
+    orders = [order("a"), order("b"), order("c")];
+    refusals = { b: Response.json({ code: "STALE_VERSION", message: "Order changed" }, { status: 409 }) };
+    await open();
+    for (const id of ["a", "b", "c"]) await pick(id);
+    await press("Confirm 3 orders");
+    await press("Confirm 3 orders", dialog()!);
+    expect(steps.map(({ id }) => id)).toEqual(["a", "b", "c"]);
+    const note = container.querySelector(".ui-orders-result")!;
+    expect(note.textContent).toContain("2 confirmed, 1 not. R-b, Customer b: changed by someone else while you were working.");
+    expect(note.querySelector("a")!.getAttribute("href")).toBe("/admin/orders/b");
+    expect([...container.querySelectorAll<HTMLInputElement>("tbody input:checked")].map((input) => input.getAttribute("aria-label"))).toEqual(["Select R-b"]);
+  });
+
+  it("stops when the server is gone, and says which orders were not tried", async () => {
+    orders = [order("a"), order("b"), order("c")];
+    refusals = { b: new TypeError("Failed to fetch") };
+    await open();
+    for (const id of ["a", "b", "c"]) await pick(id);
+    await press("Confirm 3 orders");
+    await press("Confirm 3 orders", dialog()!);
+    expect(steps.map(({ id }) => id)).toEqual(["a", "b"]);
+    const note = container.querySelector(".ui-orders-result")!.textContent;
+    expect(note).toContain("1 confirmed, 2 not.");
+    expect(note).toContain("R-b, Customer b: the server did not answer");
+    expect(note).toContain("R-c, Customer c: not tried");
+  });
+
+  it("moves only orders with the same next step together, and forgets the selection in another view", async () => {
+    orders = [order("a"), order("b", "CONFIRMED")];
+    await open();
+    await pick("a");
+    await pick("b");
+    expect(text()).toContain("Select orders with the same next step");
+    await press("To confirm4");
+    expect(container.querySelector(".ui-list-selection")).toBeNull();
+  });
+
+  it("archives only with orders.archive, and names what was skipped", async () => {
+    orders = [order("a")];
+    await open("", { canArchive: false });
+    await pick("a");
+    expect(button("Archive")).toBeUndefined();
+    await open("archive=ARCHIVED_ONLY", { canArchive: true });
+    await pick("a");
+    expect(button("Take out of archive")).toBeDefined();
+    await open("view=ALL", { canArchive: true });
+    await pick("a");
+    await press("Archive");
+    expect(container.querySelector(".ui-orders-result")!.textContent).toContain("Skipped 1. R-a: Not finished");
+  });
+});
+
+describe("confirmation of a new manual order (#824)", () => {
+  const createdOrder = { id: "later", publicReference: "R-LATER", fulfillmentDate: "2027-07-20" };
+  const toast = () => container.querySelector(".ui-toast");
+  afterEach(async () => { await settle(10_000); });
+
+  it("names and links the order, leaves the view alone, and tells it once", async () => {
+    await open("view=UNPAID&method=PICKUP&created=later", { createdOrder });
+    expect(toast()!.textContent).toContain("Order R-LATER for 20 Jul 2027 was created.");
+    expect(toast()!.querySelector("a")!.getAttribute("href")).toBe("/admin/orders/later");
+    expect(address()).toEqual({ view: "UNPAID", method: "PICKUP" });
+  });
+
+  it("says nothing when Back restores the page, or about an order of another shop", async () => {
+    await open("view=UNPAID", { createdOrder });
+    expect(toast()).toBeNull();
+    await open("created=someone-elses");
+    expect(toast()).toBeNull();
+    expect(address()).toEqual({});
+  });
+});

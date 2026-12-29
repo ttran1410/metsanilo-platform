@@ -15,6 +15,7 @@ export function BatchPackingSlip({
   onClose,
 }: {
   orders: AdminOrder[];
+  /** Empty for orders of several days. */
   date: string;
   onClose: () => void;
 }) {
@@ -70,7 +71,7 @@ export function BatchPackingSlip({
         <div className="flex items-center justify-between border-b border-line pb-3 print:hidden">
           <div>
             <span className="eyebrow">MORNING HARVEST PREP</span>
-            <h2 className="text-xl font-bold text-ink">Batch Packing List ({date || "Today"})</h2>
+            <h2 className="text-xl font-bold text-ink">Batch Packing List ({date || "Several days"})</h2>
           </div>
 
           <div className="flex items-center gap-2">
@@ -87,12 +88,12 @@ export function BatchPackingSlip({
 
         {/* PRINTABLE PACKING SLIP CONTENT */}
         {dayOrders.length === 0 ? (
-          <AdminEmptyState title="Nothing left to pack" description="No open orders for this day in the loaded list. Handed-over, refunded and cancelled orders are left out." />
+          <AdminEmptyState title="Nothing left to pack" description="No open orders to pack. Handed-over, refunded and cancelled orders are left out." />
         ) : <div className="flex flex-col gap-4 text-xs text-ink">
           <div className="border-b-2 border-ink pb-3 flex items-start justify-between">
             <div>
               <h1 className="text-2xl font-bold text-ink tracking-tight">Metsänilo — Morning Packing List</h1>
-              <p className="text-sm text-ink/80 font-semibold mt-0.5">Fulfillment Date: {date || "Today"}</p>
+              <p className="text-sm text-ink/80 font-semibold mt-0.5">Fulfillment Date: {date || "Several days"}</p>
             </div>
             <div className="text-right">
               <span className="text-xl font-bold text-primary block ops-tabular">{formatLitres(totalVolumeMl)}</span>

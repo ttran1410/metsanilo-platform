@@ -488,3 +488,9 @@ export async function deletePackage(database: Database, id: string, actor: strin
   });
   return { id, deleted: true };
 }
+
+/** Every product's names and colour, for people who read orders but not the catalog. */
+export function listProductLabels(database: Database, shopId: string) {
+  return database.select({ id: products.id, nameFi: products.nameFi, nameEn: products.nameEn, color: products.color })
+    .from(products).where(eq(products.shopId, shopId)).orderBy(asc(products.sortOrder), asc(products.nameFi));
+}

@@ -43,7 +43,7 @@ Only these. All of them only add.
 
 | ID | Today | Change | Size |
 |---|---|---|---|
-| O1 | `orders/counts` has no In progress or Ready; `sort=status` is alphabetical | `IN_PROGRESS_TODAY: number`, `READY_TODAY: number`; status group `IN_PROGRESS` (`CONFIRMED`, `PICKING`); `sort=stage` | S |
+| O1 | `orders/counts` has no In progress or Ready; `sort=status` is alphabetical | Built in #945: `IN_PROGRESS_TODAY: number`, `READY_TODAY: number`; status group `IN_PROGRESS` (`CONFIRMED`, `PICKING`); `sort=stage` | S |
 | O2 | Activity, notes and payments return the actor's email or id | `actorName: string \| null` | S |
 | O3 | Audit of an edited order keeps ids and quantity | Add `volumeMl` and labels to `before`/`after`; `handedOverUnpaid?: boolean` on the handover entry (hidden without payment access). Older entries stay as they are | S |
 | O4 | Litres left: one product, package and day per call | `GET /api/admin/orders/external/days?from=&days=7` → `{ productId: string; date: string; remainingMl: number \| null; refusal: { code: string; message: string } \| null }[]`, permission `orders.create`, decided with `resolveSale`. When editing, the order's own litres count as free | M |

@@ -163,25 +163,26 @@ describe("season in Reports", () => {
 });
 
 describe("season filter in Orders", () => {
-  const listing = { initialView: "UNPAID" as const, canExport: true, canTransition: false, loadInitialFromApi: true };
-
-  it("restores from the URL, keeps the chosen view and its shop-wide counts, and clears with a quick view", async () => {
+  const labelled = (label: string) => [...container.querySelectorAll("label")].find((item) => item.textContent === label)!;
+  it("restores from the URL, keeps the chosen view and its shop-wide counts, exports the same orders, and clears with a tab", async () => {
     openUrl("view=UNPAID&sharedSeasonId=s1");
-    await act(async () => root.render(createElement(OrdersListing, listing)));
+    await act(async () => root.render(createElement("div", null, createElement("div", { id: "ui-header-actions" }), createElement(OrdersListing, { canExport: true, canTransition: false }))));
     await settle();
     expect(last("/api/admin/orders")).toMatchObject({ unpaid: "true", sharedSeasonId: "s1" });
     expect(requests.find((url) => url.pathname.endsWith("/counts"))!.search).toBe("");
 
-    await click("Filters");
-    expect([...selectLabelled("Season Filter").options].map((option) => option.value)).toEqual(["", "UNASSIGNED", "s1"]);
-    await choose("Season Filter", "UNASSIGNED");
+    await click("More");
+    const season = document.getElementById(labelled("Season").htmlFor) as HTMLSelectElement;
+    expect([...season.options].map((option) => option.value)).toEqual(["", "UNASSIGNED", "s1"]);
+    await act(async () => { season.value = "UNASSIGNED"; season.dispatchEvent(new Event("change", { bubbles: true })); });
+    await settle();
     expect(last("/api/admin/orders")).toMatchObject({ unpaid: "true", sharedSeasonId: "UNASSIGNED" });
-    expect(new URLSearchParams(window.location.search).get("sharedSeasonId")).toBe("UNASSIGNED");
+    expect(address()).toEqual({ view: "UNPAID", sharedSeasonId: "UNASSIGNED" });
 
     const exported = Object.fromEntries(new URL(container.querySelector<HTMLAnchorElement>("a[download]")!.href).searchParams);
-    expect({ ...exported, page: "1", pageSize: "20" }).toEqual(last("/api/admin/orders"));
+    expect({ ...exported, page: "1", pageSize: "25" }).toEqual(last("/api/admin/orders"));
 
-    await click("All orders");
+    await click("Today");
     expect(last("/api/admin/orders")).not.toHaveProperty("sharedSeasonId");
   });
 });

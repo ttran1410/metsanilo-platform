@@ -319,3 +319,31 @@ it("counts the work waiting in the menu, without finished, archived or another s
   expect(await getAdminNavigationSummary(database, withoutPayments, { orders: true, notifications: false, reviews: false })).not.toHaveProperty("unpaidCount");
   expect(await getAdminNavigationSummary(database, context, { orders: false, notifications: false, reviews: true })).toEqual({ triageCount: 0, unreadCount: 0, pendingReviewCount: 0 });
 });
+
+it("counts today's work in progress and ready exactly as their views list it (#945)", async () => {
+  await database.insert(shops).values({ id: "shop-other", slug: "other", nameFi: "Other", nameEn: "Other", timezone: "Europe/Helsinki", active: true, pickupNameFi: "Nouto", pickupNameEn: "Pickup", pickupAddress: "Address", pickupInstructionsFi: "Ohje", pickupInstructionsEn: "Instruction", pickupTime: "20:00" });
+  const date = todayInTimezone("Europe/Helsinki");
+  const today = { fulfillmentDate: date, fulfillmentMethod: "PICKUP" as const };
+  await database.insert(orders).values([
+    order("new", { ...today, status: "NEW" }),
+    order("confirmed", { ...today, status: "CONFIRMED" }),
+    order("picking", { ...today, status: "PICKING" }),
+    order("picking-too", { ...today, status: "PICKING" }),
+    order("ready", { ...today, status: "READY" }),
+    order("on-its-way", { ...today, fulfillmentMethod: "DELIVERY", status: "OUT_FOR_DELIVERY" }),
+    order("handed-over", { ...today, status: "PICKED_UP" }),
+    order("later-confirmed", { status: "CONFIRMED", fulfillmentDate: "2099-01-01" }),
+    order("later-ready", { status: "READY", fulfillmentDate: "2099-01-01" }),
+    order("archived-picking", { ...today, status: "PICKING", archived: true }),
+    order("other-shop-ready", { ...today, status: "READY", shopId: "shop-other" }),
+  ]);
+  const context = { actor: { id: "admin", shopId: "shop-main", role: "ADMIN" as const }, shop: { id: "shop-main" } };
+  const listed = async (status: string) => {
+    const page = await getAdminOrders(database, context, { list: parseAdminListQuery(new Request("http://localhost?page=1&pageSize=50")), filters: { status, from: date, to: date, archived: false } });
+    return "items" in page ? page.items.map((row) => row.id).sort() : [];
+  };
+
+  expect(await getAdminOrderQuickViewCounts(database, context)).toMatchObject({ TODAY: 7, IN_PROGRESS_TODAY: 3, READY_TODAY: 2 });
+  expect(await listed("IN_PROGRESS")).toEqual(["confirmed", "picking", "picking-too"]);
+  expect(await listed("READY_STAGE")).toEqual(["on-its-way", "ready"]);
+});

@@ -164,6 +164,25 @@ describe("admin orders sorting", () => {
     expect([...ids(await getPage(1, 1, { field: "status", direction: "desc" })), ...ids(await getPage(2, 1, { field: "status", direction: "desc" }))]).toEqual(["website-picking", "sms-new"]);
   });
 
+  it("sorts by the stage of the work, not the alphabet, across pages and in the unpaid queue (#945)", async () => {
+    await database.insert(orders).values([
+      order("on-its-way", { status: "OUT_FOR_DELIVERY", fulfillmentMethod: "DELIVERY", createdAt: "2026-04-01T00:00:00.000Z" }),
+      order("confirmed", { status: "CONFIRMED", createdAt: "2026-04-02T00:00:00.000Z" }),
+      order("new-older", { status: "NEW", createdAt: "2026-04-03T00:00:00.000Z" }),
+      order("new-newer", { status: "NEW", createdAt: "2026-04-04T00:00:00.000Z" }),
+      order("delivered", { status: "DELIVERED", fulfillmentMethod: "DELIVERY", createdAt: "2026-04-05T00:00:00.000Z" }),
+      order("picking", { status: "PICKING", createdAt: "2026-04-06T00:00:00.000Z" }),
+      order("ready", { status: "READY", createdAt: "2026-04-07T00:00:00.000Z" }),
+    ]);
+    const stages = ["new-newer", "new-older", "confirmed", "picking", "ready", "on-its-way", "delivered"];
+    const all = async (direction: "asc" | "desc", unpaid?: boolean) => (await Promise.all([1, 2, 3].map((page) => getPage(page, 3, { field: "stage", direction, unpaid })))).flatMap(ids);
+
+    expect(parseAdminOrdersSort(new Request("http://localhost/api/admin/orders?sort=stage&direction=asc"))).toEqual({ field: "stage", direction: "asc" });
+    expect(await all("asc")).toEqual(stages);
+    expect(await all("asc", true)).toEqual(stages);
+    expect(await all("desc")).toEqual(["delivered", "on-its-way", "ready", "picking", "confirmed", "new-newer", "new-older"]);
+  });
+
   it("sorts derived payment states, including pending fee and refunds, before pagination", async () => {
     await database.insert(orders).values([
       order("refunded", { finalTotalCents: 1000, status: "REFUNDED", createdAt: "2026-04-05T00:00:00.000Z" }),

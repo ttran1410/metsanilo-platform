@@ -66,10 +66,10 @@ export async function adminNavigation(): Promise<AdminNavigationItem[]> {
     { id: "dashboard", label: "Dashboard", group: "Daily work", enabled: await can("dashboard.read") },
     { id: "notifications", label: "Notifications", enabled: await can("notifications.read") },
     { id: "orders", label: "Orders", group: "Daily work", enabled: await can("orders.read"), shortcuts: [
-      { id: "to-confirm", label: "To confirm", href: "/admin/orders?view=NEEDS_CONFIRMATION&status=NEW&mode=TABLE" },
+      { id: "to-confirm", label: "To confirm", href: "/admin/orders?view=NEEDS_CONFIRMATION" },
       { id: "packing", label: "Packing", href: "/admin/orders?mode=KANBAN" },
       { id: "pickup", label: "Pickup desk", href: "/admin/orders?mode=TERMINAL" },
-      ...(readsPayments ? [{ id: "unpaid", label: "Unpaid", href: "/admin/orders?view=UNPAID&mode=TABLE" }] : []),
+      ...(readsPayments ? [{ id: "unpaid", label: "Unpaid", href: "/admin/orders?view=UNPAID" }] : []),
     ] },
     { id: "availability", label: "Availability", group: "Daily work", enabled: await can("availability.read"), shortcuts: await can("availability.write") ? [{ id: "plan-capacity", label: "Plan capacity", href: "/admin/availability?plan=1" }] : [] },
     { id: "manual-orders", label: "New order", enabled: await can("orders.create") },

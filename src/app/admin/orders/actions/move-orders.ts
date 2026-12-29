@@ -1,0 +1,33 @@
+import type { OrderStatus } from "@/domain/order-transitions";
+import { AdminRequestError } from "@/app/admin/shared/admin-response";
+import type { AdminOrder } from "../types/admin-order";
+import { transitionOrder } from "./order-admin-actions";
+
+export type MoveFailure = { order: AdminOrder; reason: string };
+
+/**
+ * Moves the orders to one status, one request at a time, and never throws. It goes on after a refusal (4xx, such as a
+ * stale version) and stops at an unexpected failure, because the next requests would fail too. The rest are then
+ * reported as not tried. The open screens load again once, also after a failure, because then they showed something old.
+ */
+export async function moveOrders(orders: AdminOrder[], status: OrderStatus, onProgress: (current: number) => void = () => {}) {
+  const failures: MoveFailure[] = [];
+  let moved = 0;
+  for (const [index, order] of orders.entries()) {
+    onProgress(index + 1);
+    try {
+      await transitionOrder({ orderId: order.id, status, expectedVersion: order.version }, { announce: false });
+      moved += 1;
+    } catch (error) {
+      if (error instanceof AdminRequestError && error.status < 500) {
+        failures.push({ order, reason: error.code === "STALE_VERSION" ? "changed by someone else while you were working" : error.message.replace(/\.$/, "") });
+        continue;
+      }
+      failures.push({ order, reason: "the server did not answer, so check the order before you try again" });
+      failures.push(...orders.slice(index + 1).map((rest) => ({ order: rest, reason: "not tried" })));
+      break;
+    }
+  }
+  window.dispatchEvent(new Event("metsanilo:orders-refreshed"));
+  return { moved, failures };
+}

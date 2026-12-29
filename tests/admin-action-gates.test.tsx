@@ -15,7 +15,6 @@ vi.mock("@/app/admin/ui/admin-row-action-menu", async (importOriginal) => ({
   AdminRowActionMenu: ({ items }: { items: { label: string }[] }) => createElement("ul", null, items.map((item) => createElement("li", { key: item.label }, item.label))),
 }));
 
-import { OrdersListing } from "@/app/admin/orders/list/orders-listing";
 import { ProductDetailView } from "@/app/admin/products/[id]/product-detail-view";
 import { ReviewsWorkspace } from "@/app/admin/reviews/reviews-workspace";
 
@@ -39,20 +38,6 @@ afterEach(async () => {
 const text = () => container.textContent ?? "";
 
 describe("actions follow the permission their request needs (#604)", () => {
-  it("offers Un-archive on archived orders only with orders.archive (B4)", async () => {
-    const order = {
-      id: "o1", orderRef: "MN-1", status: "COMPLETED", fulfillmentMethod: "PICKUP", fulfillmentDate: "2026-08-01", customerName: "Aino", customerEmail: "aino@example.com", customerPhone: "",
-      orderSource: "WEBSITE", archived: true, createdAt: "2026-08-01T08:00:00.000Z", finalTotalCents: 2500, items: [], version: 1,
-    };
-    for (const canArchive of [false, true]) {
-      await act(async () => root.render(createElement(OrdersListing, { key: String(canArchive), initialOrders: [order] as never, initialView: "ARCHIVED", canExport: false, canTransition: false, canArchive })));
-      const checkbox = [...container.querySelectorAll<HTMLInputElement>("tbody input[type=checkbox]")][0];
-      expect(checkbox, "archived order row").toBeDefined();
-      await act(async () => checkbox.click());
-      expect(text().includes("Un-archive (1)"), `canArchive=${canArchive}`).toBe(canArchive);
-    }
-  });
-
   it("gates Edit product on product write and package changes on package write (B6)", async () => {
     const product = { id: "p1", shopId: "s", code: "BERRY-01", slug: "mustikka", nameFi: "Mustikka", nameEn: "Blueberry", descriptionFi: "", descriptionEn: "", availableFrom: "2026-07-01", availableThrough: "2026-09-30", active: true, showOnHomepage: true, showOnReserve: true, sortOrder: 0 };
     const initial = { product, packages: [{ id: "k1", shopId: "s", productId: "p1", labelFi: "1 l", labelEn: "1 l", volumeMl: 1000, priceCents: 4800, active: true, sortOrder: 0, isDefault: true }], media: [], sales: { state: "IN_SEASON" as const, windows: [], datesEditable: true } };

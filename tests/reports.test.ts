@@ -14,7 +14,8 @@ import { GET as getReportFilters } from "@/app/api/admin/reports/filters/route";
 import { GET as getCatalogProducts } from "@/app/api/admin/products/route";
 import { provisionAuthenticatedTestUser } from "./auth-fixture";
 import { reportOrdersHref } from "@/app/admin/reports/reports-workspace";
-import { parseOrdersUrlState } from "@/app/admin/orders/list/orders-url-state";
+import { ORDERS_ADDRESS, ordersQuery, resolveOrders } from "@/app/admin/orders/list/orders-url-state";
+import { parseAdminListAddress } from "@/app/admin/shared/use-admin-list";
 
 const directory = mkdtempSync(join(tmpdir(), "metsanilo-reports-"));
 let database: Database;
@@ -131,16 +132,15 @@ describe("report filter options", () => {
 });
 
 describe("report drill-down links", () => {
-  const ordersDefaults = { view: "TODAY" as const, status: "ALL", from: "", to: "", preset: "TODAY" as const };
+  const ordersAsked = (query: string) => Object.fromEntries(new URLSearchParams(ordersQuery(resolveOrders(parseAdminListAddress(new URLSearchParams(query), ORDERS_ADDRESS), true))));
 
   it("carries the applied filters and the fulfilled basis into Orders", () => {
     const href = reportOrdersHref("from=2026-08-01&to=2026-08-07&groupBy=week&productId=product-1&method=DELIVERY&source=WHATSAPP");
     const [path, query] = href.split("?");
 
     expect(path).toBe("/admin/orders");
-    expect(parseOrdersUrlState(new URLSearchParams(query), ordersDefaults)).toMatchObject({
-      view: "ALL", preset: "CUSTOM", from: "2026-08-01", to: "2026-08-07",
-      productId: "product-1", method: "DELIVERY", source: "WHATSAPP", status: "FULFILLED", archive: "ALL",
+    expect(ordersAsked(query)).toEqual({
+      from: "2026-08-01", to: "2026-08-07", productId: "product-1", fulfillmentMethod: "DELIVERY", source: "WHATSAPP", status: "FULFILLED", sort: "fulfillment", direction: "desc",
     });
   });
 
@@ -153,7 +153,7 @@ describe("report drill-down links", () => {
   it("leaves unset report filters open in Orders", () => {
     const query = reportOrdersHref("from=2026-08-01&to=2026-08-07&groupBy=day").split("?")[1];
 
-    expect(parseOrdersUrlState(new URLSearchParams(query), ordersDefaults)).toMatchObject({ productId: "", method: "ALL", source: "ALL", status: "FULFILLED" });
+    expect(ordersAsked(query)).toEqual({ from: "2026-08-01", to: "2026-08-07", status: "FULFILLED", sort: "fulfillment", direction: "desc" });
   });
 });
 

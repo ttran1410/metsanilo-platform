@@ -1,44 +1,50 @@
 import { describe, expect, it } from "vitest";
-import { parseOrdersUrlState, serializeOrdersUrlState } from "@/app/admin/orders/list/orders-url-state";
+import { ORDERS_ADDRESS, ordersQuery, ordersTitle, parseWorkspaceMode, presetDates, resolveOrders, shopToday } from "@/app/admin/orders/list/orders-url-state";
+import { parseAdminListAddress } from "@/app/admin/shared/use-admin-list";
 
-describe("Orders URL state", () => {
-  it("parses shareable filters and restores defaults", () => {
-    const state = parseOrdersUrlState(new URLSearchParams("view=TODAY&mode=KANBAN&q=berry&from=2026-08-28&preset=TODAY&status=NEW&entry=LIVE_ONLY"), {
-      view: "ALL", status: "ALL", from: "", to: "", preset: "ALL",
-    });
-    expect(state).toEqual({ view: "TODAY", mode: "KANBAN", query: "berry", from: "2026-08-28", to: "", preset: "TODAY", method: "ALL", status: "NEW", source: "ALL", entry: "LIVE_ONLY", productId: "", sharedSeasonId: "" });
+const resolve = (query: string, canReadPayments = true) => resolveOrders(parseAdminListAddress(new URLSearchParams(query), ORDERS_ADDRESS), canReadPayments);
+const asked = (query: string, canReadPayments = true) => Object.fromEntries(new URLSearchParams(ordersQuery(resolve(query, canReadPayments))));
+const today = { from: shopToday(), to: shopToday() };
+const byStage = { sort: "stage", direction: "asc", archived: "false" };
+const byDay = { sort: "fulfillment", direction: "desc", archived: "false" };
+
+describe("Orders address", () => {
+  it.each([
+    ["", { ...today, ...byStage }],
+    ["view=NEEDS_CONFIRMATION", { status: "NEW", ...byDay, direction: "asc" }],
+    ["view=IN_PROGRESS", { ...today, status: "IN_PROGRESS", ...byStage }],
+    ["view=READY", { ...today, status: "READY_STAGE", ...byStage }],
+    ["view=DELIVERY_TODAY", { ...today, fulfillmentMethod: "DELIVERY", ...byStage }],
+    ["view=UNPAID", { unpaid: "true", ...byDay }],
+  ])("asks for the tab at “%s”", (query, expected) => expect(asked(query)).toEqual(expected));
+
+  // The dashboard, header, reports, availability and people's own bookmarks hold these.
+  it.each([
+    ["view=triage", { triage: "true", ...byDay }],
+    ["view=IDENTITY_REVIEW", { identityReview: "true", ...byDay }],
+    ["view=PICKUP_TODAY", { ...today, fulfillmentMethod: "PICKUP", ...byStage }],
+    ["view=ARCHIVED", { ...byDay, archived: "true" }],
+    ["view=TODAY&status=FULFILLED&archive=ALL", { ...today, status: "FULFILLED", sort: "stage", direction: "asc" }],
+    ["view=NEEDS_CONFIRMATION&status=NEW&mode=TABLE", { status: "NEW", ...byDay, direction: "asc" }],
+    ["view=ALL&preset=CUSTOM&from=2026-08-01&to=2026-08-07&source=PHONE&entry=HISTORICAL_ONLY", { from: "2026-08-01", to: "2026-08-07", source: "PHONE", historicalEntry: "true", ...byDay }],
+  ])("keeps the older link “%s” working", (query, expected) => expect(asked(query)).toEqual(expected));
+
+  it("ignores what it does not know, and payment data for people without access", () => {
+    expect(asked("view=unknown&preset=bad&from=yesterday&productId=%3Cb%3E&sort=drop")).toEqual({ ...today, ...byStage });
+    expect(asked("view=UNPAID&sort=-payment", false)).toEqual({ ...today, ...byStage });
+    expect(asked("view=UNPAID&sort=-payment")).toEqual({ unpaid: "true", archived: "false", sort: "payment", direction: "desc" });
+    expect(parseWorkspaceMode(new URLSearchParams("mode=popup"))).toBe("TABLE");
   });
 
-  it("rejects unsupported values while retaining safe defaults", () => {
-    const state = parseOrdersUrlState(new URLSearchParams("view=unknown&mode=popup&preset=bad&entry=bad"), {
-      view: "TODAY", status: "ALL", from: "2026-08-28", to: "2026-08-28", preset: "TODAY",
-    });
-    expect(state).toMatchObject({ view: "TODAY", mode: "TABLE", preset: "TODAY", entry: "ALL", from: "2026-08-28", to: "2026-08-28" });
+  it("starts weeks on Monday, also on a Sunday and across a year", () => {
+    expect(presetDates("THIS_WEEK", "2027-01-03")).toEqual({ from: "2026-12-28", to: "2027-01-03" });
+    expect(presetDates("THIS_WEEK", "2026-12-28")).toEqual({ from: "2026-12-28", to: "2027-01-03" });
+    expect(presetDates("LAST_WEEK", "2026-12-28")).toEqual({ from: "2026-12-21", to: "2026-12-27" });
+    expect(presetDates("TOMORROW", "2026-12-31")).toEqual({ from: "2027-01-01", to: "2027-01-01" });
   });
 
-  it("preserves unrelated and transient parameters while serializing state", () => {
-    const next = serializeOrdersUrlState(new URLSearchParams("created=order-1&_rsc=internal"), {
-      view: "UNPAID", mode: "TABLE", query: "", from: "", to: "", preset: "ALL", method: "ALL", status: "ALL", source: "ALL", entry: "ALL", productId: "", sharedSeasonId: "",
-    });
-    expect(next.get("created")).toBe("order-1");
-    expect(next.has("_rsc")).toBe(false);
-    expect(next.get("view")).toBe("UNPAID");
-    expect(next.has("q")).toBe(false);
-  });
-
-  it("round-trips the product and season filters and an explicit archive scope", () => {
-    const defaults = { view: "ALL" as const, status: "ALL", from: "", to: "", preset: "ALL" as const };
-    const state = parseOrdersUrlState(new URLSearchParams("view=ALL&productId=product-1&sharedSeasonId=season-1&archive=ALL&status=FULFILLED"), defaults);
-    expect(state).toMatchObject({ productId: "product-1", sharedSeasonId: "season-1", archive: "ALL", status: "FULFILLED" });
-
-    const next = serializeOrdersUrlState(new URLSearchParams(), state);
-    expect(next.get("productId")).toBe("product-1");
-    expect(next.get("sharedSeasonId")).toBe("season-1");
-    expect(serializeOrdersUrlState(next, { ...state, sharedSeasonId: "" }).has("sharedSeasonId")).toBe(false);
-    expect(next.get("archive")).toBe("ALL");
-
-    // Unknown scopes fall back to the view's default, and the default scope stays out of the URL.
-    expect(parseOrdersUrlState(new URLSearchParams("archive=EVERYTHING"), defaults).archive).toBeUndefined();
-    expect(serializeOrdersUrlState(new URLSearchParams("archive=ALL"), { ...state, archive: "ACTIVE_ONLY" }).has("archive")).toBe(false);
+  it("names the page after what it shows", () => {
+    const title = (query: string) => ordersTitle(new URLSearchParams(query));
+    expect(["", "view=NEEDS_CONFIRMATION", "view=UNPAID", "mode=KANBAN", "mode=TERMINAL"].map(title)).toEqual(["Orders", "To confirm", "Unpaid orders", "Packing", "Pickup desk"]);
   });
 });
