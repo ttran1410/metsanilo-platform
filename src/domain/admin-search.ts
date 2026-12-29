@@ -8,7 +8,6 @@ import { resolveUserPermissions } from "@/lib/permissions";
 import { getAdminOrderStatusFilterValues } from "./admin-order-status-filter";
 import { loadAdminOrderSourceSortOrder, sortAdminOrders } from "./admin-order-sort";
 import type { AdminOrdersSort } from "@/lib/admin-orders-query";
-import type { ProductSaleState } from "./product-sales";
 import { listManagerProducts } from "./products";
 import { loadOrderSeasons, orderScopeFilter } from "./season-reporting";
 import { orderPaymentStatusSql, withPaymentStatus } from "./order-payment-summary";
@@ -163,12 +162,9 @@ export async function searchOrderCommands(database: Database, shopId: string, qu
   )).orderBy(desc(orders.createdAt), desc(orders.id)).limit(10);
 }
 
-export const PRODUCT_STATUS_FILTERS = { in_season: "IN_SEASON", paused: "PAUSED", upcoming: "UPCOMING", no_harvest: "NO_HARVEST", archived: "ARCHIVED" } as const satisfies Record<string, ProductSaleState>;
-export type ProductStatusFilter = keyof typeof PRODUCT_STATUS_FILTERS;
-
 export const PRODUCT_VIEWS = ["all", "selling", "needs_work", "archived"] as const;
 export type ProductView = typeof PRODUCT_VIEWS[number];
-export type ProductListFilters = { status?: ProductStatusFilter; view?: ProductView; seasonId?: string };
+export type ProductListFilters = { view?: ProductView; seasonId?: string };
 type ManagerProduct = Awaited<ReturnType<typeof listManagerProducts>>[number];
 
 /** A product that sells without a photo is in both Selling and Needs work. Archived ones are only in Archived. */
@@ -191,23 +187,14 @@ export async function searchManagerProducts(database: Database, query: AdminList
       inSeason ? inArray(products.id, inSeason) : undefined,
     )).orderBy(asc(products.sortOrder), asc(products.nameFi), asc(products.id)),
   ]);
-  const { status, view } = filters;
+  const { view } = filters;
   const byId = new Map(all.map((item) => [item.product.id, item]));
   const rows = matching.flatMap(({ id }) => byId.get(id) ?? [])
-    .filter((item) => (!status || item.sales.state === PRODUCT_STATUS_FILTERS[status]) && (!view || inProductView[view](item)));
-  const countState = (state: ProductSaleState) => all.filter((item) => item.sales.state === state).length;
+    .filter((item) => !view || inProductView[view](item));
   const countView = (name: ProductView) => all.filter(inProductView[name]).length;
   return {
     ...paged(rows.slice(query.offset, query.offset + query.pageSize), rows.length, query),
     viewCounts: { all: countView("all"), selling: countView("selling"), needsWork: countView("needs_work"), archived: countView("archived") },
-    statusCounts: {
-      total: all.length,
-      inSeason: countState("IN_SEASON"),
-      paused: countState("PAUSED"),
-      upcoming: countState("UPCOMING"),
-      noHarvest: countState("NO_HARVEST"),
-      archived: countState("ARCHIVED"),
-    },
   };
 }
 

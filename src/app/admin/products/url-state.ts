@@ -1,33 +1,30 @@
-import type { ProductStatusFilter } from "@/domain/admin-search";
+import type { ProductView } from "@/domain/admin-search";
+import type { AdminListAddress } from "../shared/use-admin-list";
 
-export type ProductFilterStatus = "all" | ProductStatusFilter;
-const filterStatuses: readonly string[] = ["in_season", "paused", "upcoming", "no_harvest", "archived"] satisfies ProductStatusFilter[];
-export type ProductTab = "general" | "packages" | "media" | "channels";
-export type ProductView = "split" | "table";
+const views = ["all", "selling", "needs_work", "archived"] as const satisfies readonly ProductView[];
+export type ProductFilter = "seasonId";
+type ProductsAddress = AdminListAddress<ProductView, ProductFilter>;
 
-export function parseProductsUrlState(params: URLSearchParams, fallbackSelectedId = "") {
-  const status = params.get("status");
-  const tab = params.get("tab");
-  const page = Number(params.get("page"));
-  return {
-    selectedId: params.get("product") ?? fallbackSelectedId,
-    searchQuery: params.get("q") ?? "",
-    filterStatus: status && filterStatuses.includes(status) ? status as ProductFilterStatus : "all" as ProductFilterStatus,
-    activeTab: tab === "packages" || tab === "media" || tab === "channels" ? tab as ProductTab : "general" as ProductTab,
-    viewMode: params.get("view") === "table" ? "table" as ProductView : "split" as ProductView,
-    // Only the table can change page, so the list view always starts at the first one.
-    page: params.get("view") === "table" && Number.isSafeInteger(page) && page > 0 ? page : 1,
-  };
+export const PRODUCTS_ADDRESS = { views, filters: { seasonId: /^[\w-]{1,100}$/ } };
+
+export function productsRequestPath({ view, q, filters, page, pageSize }: ProductsAddress) {
+  const values: Record<string, string> = { view, q: q.trim(), seasonId: filters.seasonId, page: page > 1 ? String(page) : "", pageSize: String(pageSize) };
+  return `/api/admin/products?${new URLSearchParams(Object.entries(values).filter(([, value]) => value))}`;
 }
 
-export function serializeProductsUrlState(current: URLSearchParams, state: { selectedId: string; searchQuery: string; filterStatus: ProductFilterStatus; activeTab: ProductTab; viewMode: ProductView; page: number }) {
-  const next = new URLSearchParams(current.toString());
-  next.delete("_rsc");
-  if (state.selectedId) next.set("product", state.selectedId); else next.delete("product");
-  if (state.searchQuery) next.set("q", state.searchQuery); else next.delete("q");
-  if (state.filterStatus !== "all") next.set("status", state.filterStatus); else next.delete("status");
-  if (state.activeTab !== "general") next.set("tab", state.activeTab); else next.delete("tab");
-  if (state.viewMode !== "split") next.set("view", state.viewMode); else next.delete("view");
-  if (state.page > 1) next.set("page", String(state.page)); else next.delete("page");
-  return next;
+export const PRODUCT_SECTIONS = ["text", "packages", "photos", "harvest", "visibility"] as const;
+export type ProductSection = (typeof PRODUCT_SECTIONS)[number];
+
+export const parseProductSection = (section: string | null): ProductSection => PRODUCT_SECTIONS.find((known) => known === section) ?? "text";
+export const productUrl = (id: string, section: ProductSection = "text") => `/admin/products/${encodeURIComponent(id)}${section === "text" ? "" : `?section=${section}`}`;
+
+const MOVED_TABS: Record<string, ProductSection> = { packages: "packages", media: "photos", channels: "harvest" };
+
+/** Where an address of the list before #952 leads now, or null when it needs no change. */
+export function movedProductsUrl(params: Record<string, string | string[] | undefined>) {
+  const { product, tab, status, q } = params;
+  if (typeof product === "string" && product) return productUrl(product, typeof tab === "string" ? MOVED_TABS[tab] : undefined);
+  if (status === undefined) return null;
+  const next = new URLSearchParams({ ...(status === "archived" && { view: "archived" }), ...(typeof q === "string" && q && { q }) });
+  return `/admin/products${next.size ? `?${next}` : ""}`;
 }

@@ -230,7 +230,7 @@ Verified in detail on branch `feature/customer-identity-resolution`; repeat thes
 
 | ID | Flow | Role | Steps | Expected |
 |---|---|---|---|---|
-| PR-01 | Create product | Admin | Create with code, slug, bilingual names, a package | Listed; audit `product.created` |
+| PR-01 | Create product | Admin | **New product** with both names and a package | Its page opens and says what is missing before it can sell; audit `product.created` |
 | PR-02 | Validation | Admin | Lower-case code with spaces; bad slug | 422 with field errors |
 | PR-03 | Duplicate code | Admin | Reuse an existing code | 409 `DUPLICATE_PRODUCT` |
 | PR-04 | Window conflict | Admin | On a product without harvests, switch off, shrink the sale dates past a date with orders | 409 `PRODUCT_WINDOW_CONFLICT` |
@@ -238,7 +238,7 @@ Verified in detail on branch `feature/customer-identity-resolution`; repeat thes
 | PR-06 | Default package | Admin | Deactivate the default package | 409 `DEFAULT_PACKAGE_REQUIRED` |
 | PR-07 | Price change | Admin | Change a package price | New orders use the new price; existing orders keep theirs |
 | PR-08 | Images | Admin | Upload images; a fifth image; delete the primary | 409 `MEDIA_LIMIT`; 409 `PRIMARY_MEDIA_REQUIRED` |
-| PR-09 | Product harvests | Admin | On a product's Publishing tab, add it to a season, edit the harvest dates, pause and resume it | The product moves between the list groups; its sale dates are read-only |
+| PR-09 | Product harvests | Admin | In a product's Harvest section, add it to a season, edit the harvest dates, pause and resume it | Its state in the list follows; it has no sale dates of its own |
 | PR-10 | Harvest in use | Admin | Remove a harvest with orders or capacity | The dialog says why and offers no confirm button |
 | PR-11 | Ordering | Admin | Move a product up or down | Storefront order follows |
 | PR-12 | Shared season | Admin | On Seasons, create a season, add two products, pause one harvest, pause and resume the season, duplicate it | The paused harvest stays paused; the copy is upcoming with moved dates and no orders or capacity |
@@ -260,7 +260,7 @@ Run with `SHARED_SEASONS_ENFORCED` off and on. The [selling table](../testing/fu
 | SE-08 | Delete a used season | Manager | Delete a season with products | 409 `SEASON_IN_USE` |
 | SE-09 | Archive too early | Manager | Archive a season that is not completed | 409 `SEASON_NOT_COMPLETED` |
 | SE-10 | Next harvest, switch off | Manager | Activate the next harvest during the current one | Sale dates stay; the current harvest keeps selling |
-| SE-11 | Archive the current harvest, switch off | Manager | Product → Publishing → **Archive harvest** | Sale dates move to the next harvest; a day frozen by staff stays frozen |
+| SE-11 | Archive the current harvest, switch off | Manager | Product → Harvest → **Archive harvest** | Sale dates move to the next harvest; a day frozen by staff stays frozen |
 | SE-12 | Review order seasons | Manager | Link an order to a season with a reason | Counts in that season's report; reserved litres unchanged; audit `order.season_link_changed` |
 | SE-13 | What a product still needs | Manager | Create a season, add a product, activate the season, activate the harvest, plan a day; look at the product after each step | The card lists what is missing with its button; after activating, the message names it; On sale once the shop offers the day |
 | SE-14 | Start a season with its products | Manager | Season with an upcoming, a paused and an unplanned product → **Activate season** | Upcoming ones ticked, the paused one not; a warning for the unplanned one; the ticked ones become active with the season |

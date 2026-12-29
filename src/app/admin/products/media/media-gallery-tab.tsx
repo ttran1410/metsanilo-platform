@@ -165,7 +165,7 @@ export function MediaGalleryTab({
           <span className="text-3xl">⬆️</span>
           <div>
             <strong className="text-sm text-ink block">Drag &amp; Drop New Images Here</strong>
-            <span className="text-xs muted">Supports JPG, PNG, WebP (Max 5 MB)</span>
+            <span className="text-xs muted">Supports JPG, PNG, WebP (Max 2 MB)</span>
           </div>
 
           <input name="file" type="file" accept="image/jpeg,image/png,image/webp" required className="text-xs" />

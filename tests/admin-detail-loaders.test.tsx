@@ -9,7 +9,6 @@ vi.mock("@/app/admin/orders/[id]/order-detail-view", () => ({ OrderDetailView: (
 
 import { OrderEditQueryLoader } from "@/app/admin/orders/[id]/edit/query-loader";
 import { OrderDetailQueryLoader } from "@/app/admin/orders/[id]/detail-query-loader";
-import { ProductDetailView } from "@/app/admin/products/[id]/product-detail-view";
 
 const correlationId = "6f1c2a4e-8b3d-4c5e-9f7a-1b2c3d4e5f60";
 const noCapabilities = { canUpdate: false, canTransition: false, canRecordPayment: false, canRecordRefund: false, canOverrideRefundWindow: false, canDelete: false, canOverrideDeliveryFee: false, canChangeItemPrice: false };
@@ -30,14 +29,6 @@ const loaders: Array<{ name: string; element: ReactElement; notFound: string; fa
     failure: "Could not load order.",
     data: { order: { id: "order-1" } },
     loaded: "Order detail",
-  },
-  {
-    name: "product detail",
-    element: createElement(ProductDetailView, { productId: "product-1", loadInitialFromApi: true, canEditProduct: false, canEditPackages: false, canMedia: false }),
-    notFound: "Product not found.",
-    failure: "Could not load product.",
-    data: { product: { id: "product-1", code: "BLB", nameFi: "Mustikka", nameEn: "Blueberry", active: true }, packages: [], media: [], sales: { state: "NO_HARVEST", windows: [], datesEditable: false }, availabilityRows: [] },
-    loaded: "Mustikka",
   },
 ];
 

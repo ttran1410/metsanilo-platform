@@ -199,6 +199,10 @@ In `src/app/admin/availability/`, styled by `availability.css`. [availability.md
 
 In `src/app/admin/customers/`, styled by `customers.css`; the page of one customer reuses the cards of the order page (`order-page.css`). [customers.md](../product/customers.md#screens-admincustomers-951) says how it behaves. `LevelBadge` shows VIP and Regular with the rule in its tooltip. `useListDraft` (`src/app/admin/shared/use-list-draft.ts`) keeps unsaved text in a list preview and asks before it is lost; Reviews uses it too. Stories are under Admin / Customers.
 
+### Products (#952)
+
+In `src/app/admin/products/`, styled by `products.css`; the page of one product reuses the section menu, save area and messages of Settings (`settings.css`). [catalog-and-media.md](../product/catalog-and-media.md#screens-adminproducts-952) says how it behaves. `ProductMark` shows the product's colour on a tinted square. `LeaveDialog` (`src/app/admin/shared/leave-dialog.tsx`) asks before unsaved changes are lost; Settings uses it too. The photo and harvest panels keep their earlier look until #953 and #954. Stories are under Admin / Catalog.
+
 ### Settings (#960)
 
 In `src/app/admin/settings/`, styled by `settings.css`. [settings-and-themes.md](../product/settings-and-themes.md#settings-workspace-adminsettings) says how it behaves. Stories are under Admin / Settings. The section menu stands beside one card of blocks: what it is on the left, its fields on the right. The save button and the count of changes are in the header. Logo and icon are a card of their own outside the form, because their dialogs hold a form.
@@ -209,11 +213,11 @@ In `ui/admin-messages.tsx`, with stories under Admin / Messages. [rules.md](admi
 
 | Part | Use |
 |---|---|
-| `showAdminToast(text, link?)` | Something worked. Leaves after 10 seconds, waits while pointed at or focused, and stays when the page changes, because `src/app/admin/layout.tsx` renders it once for every admin page. A new toast replaces the old one |
+| `showAdminToast(text, next?)` | Something worked. `next` is a link, or a step such as undoing it. Leaves after 10 seconds, waits while pointed at or focused, and stays when the page changes, because `src/app/admin/layout.tsx` renders it once for every admin page. A new toast replaces the old one |
 | `AdminNote` | A message next to what it is about. `kind`: `information` stays closed in this browser until its text changes; `warning` comes back the next day; `blocking-warning` and `blocking-error` have no close button; `partial-failure` can be closed. Closed notes are kept as an ID and a hash of the text, never the text |
 | `AdminConnectionBar` | In `AdminRouteFrame`, under the header, while the server cannot be reached. It appears when the browser goes offline or the menu's request, sent every 30 seconds, fails or is still unanswered when the next one is due. For a person who has none of the menu’s counts to read, the menu asks `/api/health` in place of that request. While the bar shows, it asks `/api/health` every 15 seconds. An error answer counts as connected |
 
-Settings, Theme, Storefront media, Reviews, the Orders list, the order boards, the dashboard, Availability and Customers show success as a toast. The other screens still use `AdminNotice` for it until their own issue.
+Settings, Theme, Storefront media, Reviews, the Orders list, the order boards, the dashboard, Availability, Customers and Products show success as a toast. The other screens still use `AdminNotice` for it until their own issue.
 
 Admin is English-only. `window.confirm` is not used anywhere in `src/`.
 

@@ -87,15 +87,17 @@ What each standard user can open:
 
 ## 4. Products and packages
 
-**UI** `/admin/products` with tabs General and copy, Packages, Media, Publishing; `/admin/products/{id}` · **API** `/products`, `/products/{id}`, `/products/{id}/packages`, `/packages/{id}`, `/media` · **Permissions** `catalog.product.read`, `.copy`, `.write`, `.delete`, `catalog.package.write`, `media.*` · **Rules** [catalog](../product/catalog-and-media.md) · **Tests** `products-api`, `product-catalog`, `product-harvests`, `product-workspace-permissions`
+**UI** `/admin/products` with a preview; `/admin/products/{id}` with the sections Name and text, Packages, Photos, Harvest, Visibility · **API** `/products`, `/products/{id}`, `/products/{id}/packages`, `/packages/{id}`, `/media` · **Permissions** `catalog.product.read`, `.copy`, `.write`, `.delete`, `catalog.package.write`, `media.*` · **Rules** [catalog](../product/catalog-and-media.md) · **Tests** `products-api`, `product-catalog`, `product-harvests`, `products-screen`, `product-workspace-permissions`
 
 | Rule | Try | Expected | Case |
 |---|---|---|---|
 | Create | With and without a package; names and one package only; the same English name twice | Needs at least one package, else `422`; code and slug come from the English name, the second with `-2` | PR-01 |
 | Code | `low er`; a code in use | `422`; `409 DUPLICATE_PRODUCT` | PR-02, PR-03 |
 | Copy only | Content creator changes a name, then a date or the colour | Name saved; date and colour `403` | — |
-| Two people | One archives, renames or changes a price while the other has the form open; the other saves the same field, then another (API, with `expected`) | Same field: `409 STALE_VERSION` with fields, person and time; another field is saved and the first change stays | — |
+| Two people | One archives, renames or changes a price while the other has the form open; the other saves the same field, then another | Same field: `409 STALE_VERSION` with fields, person and time; another field is saved and the first change stays. The page names the person and offers **Load the latest version**; other unsaved fields stay | — |
 | Views | Product without a photo, without an English text, without a package, hidden, paused, archived | Needs work lists what is missing; the one without a photo is also under Selling; paused and hidden ones are not | — |
+| Leaving | Change a field; press a link, Back, or reload | A question names the change; Save and leave, stay, or lose it | — |
+| Shop link | Product on the reservation page, only on the front page, hidden, archived, without a package | Opens where customers find it; no link for the last three | — |
 | Sale dates | Product with a harvest that is not archived; any product with the season switch on | Read-only; a change gives `409 PRODUCT_DATES_MANAGED` | PR-09 |
 | Sale dates | Switch off, product without a harvest; leave out a day with orders | `409 PRODUCT_WINDOW_CONFLICT` | PR-04 |
 | Delete | Product with a day, order, harvest, image or review | `409 PRODUCT_IN_USE`; archive works | PR-05 |
@@ -105,7 +107,7 @@ What each standard user can open:
 
 ## 5. Seasons and harvests
 
-**UI** `/admin/seasons`, `/admin/seasons/{id}`, product → Publishing → Harvests, `/admin/seasons/reconciliation` · **API** `/seasons`, `/seasons/{id}`, `/seasons/{id}/products`, `/seasons/{id}/product-options`, `/products/{id}/seasons`, `/seasons/reconciliation/*` · **Permissions** `catalog.product.read`, `catalog.product.write`, `orders.season_link` · **Rules** [seasons](../product/availability.md#seasons-and-product-windows-srcdomainseasonsts-srcdomainproductsts), [ADR-0021](../decisions/0021-shared-season-ordering-policy.md) · **Tests** `shared-seasons`, `harvest-sale-state`, `season-sale-dates`, `admin-season-routes`, `season-reconciliation`, `season-reconciliation-view`
+**UI** `/admin/seasons`, `/admin/seasons/{id}`, product → Harvest, `/admin/seasons/reconciliation` · **API** `/seasons`, `/seasons/{id}`, `/seasons/{id}/products`, `/seasons/{id}/product-options`, `/products/{id}/seasons`, `/seasons/reconciliation/*` · **Permissions** `catalog.product.read`, `catalog.product.write`, `orders.season_link` · **Rules** [seasons](../product/availability.md#seasons-and-product-windows-srcdomainseasonsts-srcdomainproductsts), [ADR-0021](../decisions/0021-shared-season-ordering-policy.md) · **Tests** `shared-seasons`, `harvest-sale-state`, `season-sale-dates`, `admin-season-routes`, `season-reconciliation`, `season-reconciliation-view`
 
 Run every case with `SHARED_SEASONS_ENFORCED` off and on. Restart the app to change it.
 

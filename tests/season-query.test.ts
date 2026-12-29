@@ -1,5 +1,3 @@
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   fetchSeasonList,
@@ -158,13 +156,5 @@ describe("season query loading", () => {
       onError: vi.fn(),
     });
     expect(onSuccess).not.toHaveBeenCalled();
-
-    const workspaceSource = readFileSync(
-      resolve(process.cwd(), "src/app/admin/products/products-workspace.tsx"),
-      "utf8",
-    );
-    expect(workspaceSource).toContain("loadProductList");
-    expect(workspaceSource).toContain("Showing stale products");
-    expect(workspaceSource).toContain("retryProductsList");
   });
 });

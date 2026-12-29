@@ -8,7 +8,7 @@ import { AdminIconButton } from "./admin-controls";
 /** Messages of the admin redesign (#942). Which situation gets which message: docs/design/admin-redesign/rules.md#messages. */
 
 const TOAST_MS = 10_000;
-type Toast = { id: number; text: string; link?: { href: string; label: string } };
+type Toast = { id: number; text: string; /** A page to open, or a step such as undoing it. */ next?: { label: string; href: string } | { label: string; onClick: () => void } };
 
 let toast: Toast | null = null;
 let lastToastId = 0;
@@ -23,8 +23,8 @@ function subscribeToToast(listener: () => void) {
 }
 
 /** Says that something worked. It replaces an earlier toast and stays when the page changes. Never for an error or something that must be read. */
-export function showAdminToast(text: string, link?: Toast["link"]) {
-  setToast({ id: ++lastToastId, text, link });
+export function showAdminToast(text: string, next?: Toast["next"]) {
+  setToast({ id: ++lastToastId, text, next });
 }
 
 /** Rendered once, in the admin layout. The empty region is always there, so screen readers announce what appears in it. */
@@ -33,7 +33,7 @@ export function AdminToastRegion({ className = "" }: { className?: string }) {
   return <div className={`ui-toast-region ${className}`.trim()} role="status">{current && <ToastMessage key={current.id} toast={current} />}</div>;
 }
 
-function ToastMessage({ toast: { text, link } }: { toast: Toast }) {
+function ToastMessage({ toast: { text, next } }: { toast: Toast }) {
   const [pointed, setPointed] = useState(false);
   const [focused, setFocused] = useState(false);
   const remainingMs = useRef(TOAST_MS);
@@ -55,7 +55,9 @@ function ToastMessage({ toast: { text, link } }: { toast: Toast }) {
     >
       <CircleCheck aria-hidden="true" />
       <span>{text}</span>
-      {link && <Link href={link.href} onClick={() => setToast(null)}>{link.label}</Link>}
+      {next && ("href" in next
+        ? <Link href={next.href} onClick={() => setToast(null)}>{next.label}</Link>
+        : <button type="button" className="ui-toast-step" onClick={() => { focusedBefore.current?.focus(); setToast(null); next.onClick(); }}>{next.label}</button>)}
       <AdminIconButton label="Close message" kind="quiet" size="small" icon={<X aria-hidden="true" />} onClick={() => { focusedBefore.current?.focus(); setToast(null); }} />
     </div>
   );

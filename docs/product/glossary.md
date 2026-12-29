@@ -137,7 +137,7 @@ One meaning per word, for business, technical and test talk. Definitions match c
 | Needs attention | Orders with a [triage](#business-terms) reason, for example New for 15 minutes or more. |
 | Plan capacity | Set litres for many days: check first, then apply. |
 | Close, reopen a day | Set or clear the manual sold-out lock of a day; also called freeze. |
-| Publishing | Product tab with visibility, sale dates and harvests. |
+| Needs work | View of products that lack something: a package, harvest, litres, text or photo. |
 | Review orders | The page that links orders to seasons for reports. |
 | View-only notice | Text on a form that names the permission the user lacks. |
 | Empty, loading, error state | What a screen shows without data, before data, and after a failed load. A failed load never shows as zero. |

@@ -6,6 +6,7 @@ import { ChevronLeft, ChevronRight, CircleAlert, Clock, HandCoins, Info, Message
 import { permissionLabel, type Permission } from "@/lib/permissions";
 import { AdminConfirmDialog } from "../presentation";
 import { AdminRequestError } from "../shared/admin-response";
+import { LeaveDialog } from "../shared/leave-dialog";
 import { useHeldBack } from "../shared/use-held-back";
 import { useLeavingPage } from "../shared/use-leaving-page";
 import { checkAdminConnection } from "../ui/admin-connection-bar";
@@ -14,7 +15,7 @@ import { AdminHeaderActions, AdminHeaderBack, AdminHeading } from "../ui/admin-h
 import { AdminListState, usePhone } from "../ui/admin-list";
 import { AdminNote, showAdminToast } from "../ui/admin-messages";
 import { BrandImages } from "./brand-images";
-import { AddPlaceDialog, AddSourceDialog, LeaveSettingsDialog } from "./settings-dialogs";
+import { AddPlaceDialog, AddSourceDialog } from "./settings-dialogs";
 import { changesOf, countChanges, PARTS, rowKey, settingsProblem, takeIn, wrongFields, type Place, type SettingsPart, type SettingsState, type Source } from "./settings-model";
 import { deleteRecord, loadPart, problemOf, recordsToSave, saveRecord, type RecordChanges, type SaveProblem } from "./settings-requests";
 import { CustomerLevels } from "./customer-levels";
@@ -301,7 +302,7 @@ export function SettingsWorkspace({ permissions }: { permissions: SettingsPermis
         {section?.id === "identity" && canReadMedia && state.draft.shop && <div className="ui-settings-card"><BrandImages canEdit={canManageMedia} /></div>}
       </div>
     </main>
-    {leaving && <LeaveSettingsDialog changes={changes} saving={saving} onStay={stay} onLeave={leave} onSave={() => void save().then((done) => { if (done) leave(); else stay(); })} />}
+    {leaving && <LeaveDialog changes={changes} saving={saving} onStay={stay} onLeave={leave} onSave={() => void save().then((done) => { if (done) leave(); else stay(); })} />}
     {adding === "places" && <AddPlaceDialog onClose={closeAdd} onAdded={(place) => added("places", place.nameEn)} onUnknown={() => addUnknown("places")} />}
     {adding === "sources" && <AddSourceDialog sortOrder={Math.max(-1, ...state.saved.sources!.map(({ sortOrder }) => sortOrder)) + 1} onClose={closeAdd} onAdded={(source) => added("sources", source.labelEn)} onUnknown={() => addUnknown("sources")} />}
     {deleting && <AdminConfirmDialog open title={`Delete ${deleting.name}?`} description={deleting.part === "places" ? "Orders cannot use this place any more. A place that has orders cannot be deleted; turn it off instead." : "New orders cannot use this source any more. A source that has orders cannot be deleted; turn it off instead."} confirmLabel="Delete" destructive onCancel={() => setDeleting(null)} onConfirm={() => remove(deleting)} />}
