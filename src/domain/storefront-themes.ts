@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { and, desc, eq } from "drizzle-orm";
 import type { Database } from "@/db/client";
-import { auditEntries, shops, storefrontThemeVersions } from "@/db/schema";
+import { auditEntries, shops, storefrontThemeVersions, users } from "@/db/schema";
 import { DomainError } from "./errors";
 import { env } from "@/lib/env";
 
@@ -24,19 +24,22 @@ export function resolveStorefrontTheme(value: unknown): StorefrontThemeKey {
 
 export async function getStorefrontThemeState(database: Database) {
   const shopId = env().SHOP_ID;
-  const [shop, versions] = await Promise.all([
+  const [shop, versions, staff] = await Promise.all([
     database.query.shops.findFirst({ where: eq(shops.id, shopId) }),
     database
       .select()
       .from(storefrontThemeVersions)
       .where(eq(storefrontThemeVersions.shopId, shopId))
       .orderBy(desc(storefrontThemeVersions.version)),
+    database.select({ id: users.id, email: users.email, displayName: users.displayName }).from(users).where(eq(users.shopId, shopId)),
   ]);
   if (!shop) throw new DomainError("NOT_FOUND", "Shop not found", 404);
+  const nameOf = (actor: string | null) => staff.find(({ id, email }) => actor !== null && (email === actor || id === actor))?.displayName ?? null;
   return {
     publishedTheme: resolveStorefrontTheme(shop.storefrontTheme),
     draft: versions.find((item) => item.status === "DRAFT") ?? null,
-    versions: versions.filter((item) => item.status !== "DRAFT" && item.status !== "DISCARDED").slice(0, 12),
+    versions: versions.filter((item) => item.status !== "DRAFT" && item.status !== "DISCARDED").slice(0, 12)
+      .map((item) => ({ ...item, publishedByName: nameOf(item.publishedBy) })),
   };
 }
 
@@ -90,23 +93,41 @@ export async function saveStorefrontThemeDraft(database: Database, themeKey: Sto
   });
 }
 
-export async function publishStorefrontThemeDraft(database: Database, draftId: string, actor: string) {
+/** `reviewed` is the theme the person saw: saving a draft keeps its ID, so the ID alone would publish a colleague's choice (#809). */
+export async function publishStorefrontThemeDraft(database: Database, draftId: string, reviewed: StorefrontThemeKey, actor: string) {
   const shopId = env().SHOP_ID;
   const now = new Date().toISOString();
   return database.transaction(async (tx) => {
-    const [shop, draft] = await Promise.all([
+    const [shop, draft, published] = await Promise.all([
       tx.query.shops.findFirst({ where: eq(shops.id, shopId) }),
       tx.query.storefrontThemeVersions.findFirst({
         where: and(
           eq(storefrontThemeVersions.id, draftId),
           eq(storefrontThemeVersions.shopId, shopId),
           eq(storefrontThemeVersions.status, "DRAFT"),
+          eq(storefrontThemeVersions.themeKey, reviewed),
         ),
+      }),
+      tx.query.storefrontThemeVersions.findFirst({
+        where: and(eq(storefrontThemeVersions.shopId, shopId), eq(storefrontThemeVersions.status, "PUBLISHED")),
       }),
     ]);
     if (!shop) throw new DomainError("NOT_FOUND", "Shop not found", 404);
-    if (!draft) throw new DomainError("STALE_VERSION", "Theme draft changed. Reload Settings and try again.", 409);
+    if (!draft) throw new DomainError("STALE_VERSION", "The theme choice changed. Load the page again and check it.", 409);
 
+    // Drafts start at version 1, so 0 is free for the look the shop had before it ever published one (P9).
+    if (!published) {
+      await tx.insert(storefrontThemeVersions).values({
+        id: randomUUID(),
+        shopId,
+        version: 0,
+        themeKey: resolveStorefrontTheme(shop.storefrontTheme),
+        status: "SUPERSEDED",
+        createdBy: actor,
+        createdAt: now,
+        updatedAt: now,
+      });
+    }
     await tx
       .update(storefrontThemeVersions)
       .set({ status: "SUPERSEDED", updatedAt: now })
@@ -199,25 +220,27 @@ export async function rollbackStorefrontTheme(database: Database, versionId: str
 export async function discardStorefrontThemeDraft(database: Database, draftId: string, actor: string) {
   const shopId = env().SHOP_ID;
   const now = new Date().toISOString();
-  const [draft] = await database
-    .update(storefrontThemeVersions)
-    .set({ status: "DISCARDED", updatedAt: now })
-    .where(and(
-      eq(storefrontThemeVersions.id, draftId),
-      eq(storefrontThemeVersions.shopId, shopId),
-      eq(storefrontThemeVersions.status, "DRAFT"),
-    ))
-    .returning();
-  if (!draft) throw new DomainError("STALE_VERSION", "Theme draft changed. Reload Settings and try again.", 409);
-  await database.insert(auditEntries).values({
-    id: randomUUID(),
-    shopId,
-    actor,
-    action: "theme.draft_discarded",
-    entityType: "storefront_theme",
-    entityId: draft.id,
-    detailsJson: JSON.stringify({ version: draft.version, themeKey: draft.themeKey }),
-    createdAt: now,
+  return database.transaction(async (tx) => {
+    const [draft] = await tx
+      .update(storefrontThemeVersions)
+      .set({ status: "DISCARDED", updatedAt: now })
+      .where(and(
+        eq(storefrontThemeVersions.id, draftId),
+        eq(storefrontThemeVersions.shopId, shopId),
+        eq(storefrontThemeVersions.status, "DRAFT"),
+      ))
+      .returning();
+    if (!draft) throw new DomainError("STALE_VERSION", "The theme choice changed. Load the page again and check it.", 409);
+    await tx.insert(auditEntries).values({
+      id: randomUUID(),
+      shopId,
+      actor,
+      action: "theme.draft_discarded",
+      entityType: "storefront_theme",
+      entityId: draft.id,
+      detailsJson: JSON.stringify({ version: draft.version, themeKey: draft.themeKey }),
+      createdAt: now,
+    });
+    return draft;
   });
-  return draft;
 }

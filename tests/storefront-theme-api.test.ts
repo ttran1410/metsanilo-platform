@@ -32,14 +32,16 @@ let database: Database;
 let closeDatabase: () => void;
 let auth: ReturnType<typeof createBetterAuthInstance>;
 
-function memberRequest(url: string, correlationId: string, cookie: string) {
+function memberRequest(url: string, correlationId: string, cookie: string, body?: unknown) {
   return new Request(url, {
     method: "POST",
     headers: {
       cookie,
       origin: "http://localhost",
       "x-correlation-id": correlationId,
+      "content-type": "application/json",
     },
+    body: body === undefined ? undefined : JSON.stringify(body),
   });
 }
 
@@ -128,12 +130,12 @@ describe("storefront theme member routes", () => {
   it("publishes through the authenticated route and returns the persisted state", async () => {
     const cookie = await signIn();
     const first = await saveStorefrontThemeDraft(database, "nordic-ink", adminEmail);
-    await publishStorefrontThemeDraft(database, first.id, adminEmail);
+    await publishStorefrontThemeDraft(database, first.id, "nordic-ink", adminEmail);
     const draft = await saveStorefrontThemeDraft(database, "berry-season", adminEmail);
     const correlationId = "11111111-1111-4111-8111-111111111111";
 
     const response = await publishThemeDraft(
-      memberRequest(`http://localhost/api/admin/storefront-theme/drafts/${draft.id}/publish`, correlationId, cookie),
+      memberRequest(`http://localhost/api/admin/storefront-theme/drafts/${draft.id}/publish`, correlationId, cookie, { themeKey: "berry-season" }),
       { params: Promise.resolve({ draftId: draft.id }) },
     );
 
@@ -145,8 +147,9 @@ describe("storefront theme member routes", () => {
       publishedTheme: "berry-season",
       draft: null,
       versions: [
-        expect.objectContaining({ id: draft.id, status: "PUBLISHED" }),
+        expect.objectContaining({ id: draft.id, status: "PUBLISHED", publishedByName: "Theme Admin" }),
         expect.objectContaining({ id: first.id, status: "SUPERSEDED" }),
+        expect.objectContaining({ version: 0, themeKey: "forest-harvest", status: "SUPERSEDED", publishedByName: null }),
       ],
     });
 
@@ -164,9 +167,9 @@ describe("storefront theme member routes", () => {
   it("rolls back through the authenticated route and returns the new published version", async () => {
     const cookie = await signIn();
     const first = await saveStorefrontThemeDraft(database, "nordic-ink", adminEmail);
-    await publishStorefrontThemeDraft(database, first.id, adminEmail);
+    await publishStorefrontThemeDraft(database, first.id, "nordic-ink", adminEmail);
     const second = await saveStorefrontThemeDraft(database, "berry-season", adminEmail);
-    await publishStorefrontThemeDraft(database, second.id, adminEmail);
+    await publishStorefrontThemeDraft(database, second.id, "berry-season", adminEmail);
     const correlationId = "22222222-2222-4222-8222-222222222222";
 
     const response = await rollbackThemeVersion(
@@ -185,6 +188,7 @@ describe("storefront theme member routes", () => {
         expect.objectContaining({ themeKey: "nordic-ink", status: "PUBLISHED" }),
         expect.objectContaining({ id: second.id, status: "SUPERSEDED" }),
         expect.objectContaining({ id: first.id, status: "SUPERSEDED" }),
+        expect.objectContaining({ version: 0, status: "SUPERSEDED" }),
       ],
     });
 
@@ -209,18 +213,39 @@ describe("storefront theme member routes", () => {
     expect(await unauthenticated.json()).toMatchObject({ code: "UNAUTHORIZED" });
 
     const invalidPath = await publishThemeDraft(
-      memberRequest("http://localhost:3000/api/admin/storefront-theme/drafts/not-a-uuid/publish", correlationId, cookie),
+      memberRequest("http://localhost:3000/api/admin/storefront-theme/drafts/not-a-uuid/publish", correlationId, cookie, { themeKey: "nordic-ink" }),
       { params: Promise.resolve({ draftId: "not-a-uuid" }) },
     );
     expect(invalidPath.status).toBe(422);
     expect(await invalidPath.json()).toMatchObject({ code: "VALIDATION_ERROR", correlationId });
 
     const staleDraft = await publishThemeDraft(
-      memberRequest("http://localhost:3000/api/admin/storefront-theme/drafts/00000000-0000-4000-8000-000000000004/publish", correlationId, cookie),
+      memberRequest("http://localhost:3000/api/admin/storefront-theme/drafts/00000000-0000-4000-8000-000000000004/publish", correlationId, cookie, { themeKey: "nordic-ink" }),
       { params: Promise.resolve({ draftId: "00000000-0000-4000-8000-000000000004" }) },
     );
     expect(staleDraft.status).toBe(409);
     expect(await staleDraft.json()).toMatchObject({ code: "STALE_VERSION", correlationId });
+  });
+
+  it("needs the reviewed theme and refuses another one in the draft (#809)", async () => {
+    const cookie = await signIn();
+    const draft = await saveStorefrontThemeDraft(database, "nordic-ink", adminEmail);
+    await saveStorefrontThemeDraft(database, "berry-season", "colleague@example.fi");
+    const publish = (body: unknown) => publishThemeDraft(
+      memberRequest(`http://localhost:3000/api/admin/storefront-theme/drafts/${draft.id}/publish`, "55555555-5555-4555-8555-555555555555", cookie, body),
+      { params: Promise.resolve({ draftId: draft.id }) },
+    );
+
+    for (const body of [{}, null, { themeKey: "neon" }]) {
+      const refused = await publish(body);
+      expect(refused.status).toBe(422);
+      expect(await refused.json()).toMatchObject({ code: "VALIDATION_ERROR" });
+    }
+    const stale = await publish({ themeKey: "nordic-ink" });
+    expect(stale.status).toBe(409);
+    expect(await stale.json()).toMatchObject({ code: "STALE_VERSION" });
+    expect((await database.query.shops.findFirst({ where: eq(shops.id, shopId) }))?.storefrontTheme).toBe("forest-harvest");
+    expect((await publish({ themeKey: "berry-season" })).status).toBe(200);
   });
 
   it("requires theme.manage for member route publication", async () => {

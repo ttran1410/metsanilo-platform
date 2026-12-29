@@ -1,12 +1,11 @@
-import { z } from "zod";
-import { DomainError } from "@/domain/errors";
-import { executeStorefrontThemeLifecycle } from "../../../lifecycle";
+import { parseJson } from "../../../../module";
+import { executeStorefrontThemeLifecycle, parseStorefrontThemeLifecycleCommand } from "../../../lifecycle";
 
+/** Takes the theme the person reviewed, `{ themeKey }`; another theme in the draft by now is a `409 STALE_VERSION` (#809). */
 export async function POST(request: Request, { params }: { params: Promise<{ draftId: string }> }) {
-  return executeStorefrontThemeLifecycle(request, async () => {
+  return executeStorefrontThemeLifecycle(request, async (incoming) => {
     const { draftId } = await params;
-    const parsedId = z.string().uuid().safeParse(draftId);
-    if (!parsedId.success) throw new DomainError("VALIDATION_ERROR", "Invalid theme lifecycle action", 422);
-    return { action: "publish", draftId: parsedId.data };
+    const body = await parseJson<{ themeKey?: unknown } | null>(incoming);
+    return parseStorefrontThemeLifecycleCommand({ action: "publish", draftId, themeKey: body?.themeKey });
   });
 }
