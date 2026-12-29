@@ -223,6 +223,35 @@ describe("the list of seasons", () => {
     expect(scrolled()).toBe(10 * 80 + 40 - 400);
   });
 
+  it("on a phone keeps the open season in view when the font arrives late, unless someone scrolled meanwhile (#1070)", async () => {
+    phone = true;
+    list = Array.from({ length: 100 }, (_, index) => listed(`y${index}`));
+    let width = 195;
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+      const nav = document.querySelector<HTMLElement>("nav[aria-label=Seasons]");
+      const place = [...nav?.querySelectorAll("a") ?? []].indexOf(this as HTMLAnchorElement);
+      return place < 0 ? new DOMRect(0, 0, 390, 64) : new DOMRect(place * width - nav!.scrollLeft, 10, width, 44);
+    });
+    const nav = () => document.querySelector("nav[aria-label=Seasons]")!;
+    const centred = () => 60 * width + width / 2 - 195;
+    let arrive = () => {};
+    const waitForFont = () => { width = 195; Object.defineProperty(document, "fonts", { configurable: true, value: { status: "loading", ready: new Promise<void>((resolve) => { arrive = resolve; }) } }); };
+    const fontArrives = () => act(async () => { width = 202; arrive(); });
+    try {
+      waitForFont();
+      await open({ query: "?open=y60" });
+      expect(nav().scrollLeft).toBe(centred());
+      await fontArrives();
+      expect(nav().scrollLeft).toBe(centred());
+
+      waitForFont();
+      await open({ query: "?open=y60" });
+      nav().scrollLeft = 50;
+      await fontArrives();
+      expect(nav().scrollLeft).toBe(50);
+    } finally { Reflect.deleteProperty(document, "fonts"); }
+  });
+
   it("brings a new season into view once the list has it (#1070)", async () => {
     list = [listed("first")];
     await open();

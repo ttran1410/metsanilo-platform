@@ -24,12 +24,21 @@ export const usePhone = () => useSyncExternalStore(subscribeToPhone, () => windo
 export function useCurrentInView<Row extends HTMLElement>(key: string) {
   const ref = useRef<Row>(null);
   useEffect(() => {
-    const row = ref.current;
-    const current = row?.querySelector("[aria-current]")?.getBoundingClientRect();
-    if (!row || !current) return;
-    const { left, width, top, bottom, height } = row.getBoundingClientRect();
-    row.scrollLeft += current.left + current.width / 2 - (left + width / 2);
-    if (current.top < top || current.bottom > bottom) row.scrollTop += current.top + current.height / 2 - (top + height / 2);
+    const show = () => {
+      const row = ref.current;
+      const current = row?.querySelector("[aria-current]")?.getBoundingClientRect();
+      if (!row || !current) return;
+      const { left, width, top, bottom, height } = row.getBoundingClientRect();
+      row.scrollLeft += current.left + current.width / 2 - (left + width / 2);
+      if (current.top < top || current.bottom > bottom) row.scrollTop += current.top + current.height / 2 - (top + height / 2);
+    };
+    show();
+    // The font can arrive later and make every choice wider. Whoever scrolled meanwhile stays there.
+    if (document.fonts?.status !== "loading") return;
+    const shownAt = ref.current?.scrollLeft;
+    let stale = false;
+    void document.fonts.ready.then(() => { if (!stale && ref.current?.scrollLeft === shownAt) show(); });
+    return () => { stale = true; };
   }, [key]);
   return ref;
 }
