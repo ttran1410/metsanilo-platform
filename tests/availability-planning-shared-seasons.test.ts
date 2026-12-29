@@ -226,18 +226,16 @@ describe("assignment-aware planning (#482)", () => {
     await expect(updateAvailability(database, { id: "straw-05", operation: "CUTOFF", cutoffOverride: "OPEN", expectedVersion: 2 })).rejects.toMatchObject({ code: "PLANNING_BLOCKED", detail: { reason: "MISSING_PARENT" } });
   });
 
-  it("filters the workspace to one shared season's windows across berries", async () => {
+  it("shows every berry's rows and its harvests with the status they act with", async () => {
     await database.insert(availability).values([
       { id: "straw-05", shopId: "shop-main", productId: "straw", seasonId: "straw-summer", businessDate: "2099-07-05", capacityMl: 10000, updatedAt: now },
       { id: "blue-05", shopId: "shop-main", productId: "blue", seasonId: "blue-summer", businessDate: "2099-07-05", capacityMl: 10000, updatedAt: now },
       { id: "legacy-05", shopId: "shop-main", productId: "straw", seasonId: null, businessDate: "2099-07-05", capacityMl: 10000, updatedAt: now },
     ]);
-    const workspace = await getAvailabilityWorkspace(database, { startDate: "2099-07-01", days: 7, sharedSeasonId: "summer" });
-    expect(workspace.rows.map((row) => row.availability.id).sort()).toEqual(["blue-05", "straw-05"]);
+    const workspace = await getAvailabilityWorkspace(database, { startDate: "2099-07-01", days: 7 });
+    expect(Object.fromEntries(workspace.rows.map((row) => [row.availability.id, row.mask]))).toEqual({ "blue-05": null, "straw-05": null, "legacy-05": "HARVEST_COVERS" });
     expect(workspace.sharedSeasonsEnforced).toBe(true);
-    expect(workspace.sharedSeasons.map((season) => season.id)).toEqual(["summer", "autumn"]);
     expect(workspace.products.find((item) => item.id === "blue")?.seasons).toEqual([expect.objectContaining({ id: "blue-summer", effectiveStatus: "UPCOMING" })]);
-    expect((await getAvailabilityWorkspace(database, { startDate: "2099-07-01", days: 7, sharedSeasonId: "autumn" })).rows).toEqual([]);
   });
 
   it.each([["true"], ["false"]])("saves a large plan with the same number of database calls as a small one, all or nothing (#798, enforced: %s)", async (enforced) => {

@@ -118,23 +118,16 @@ describe("Availability command authorization", () => {
       expectedRows: data.entries.map(({ date, availabilityId, version }: { date: string; availabilityId: string | null; version: number | null }) => ({ date, availabilityId, version })),
     };
   }
-  it("returns availability orders as counts and litres without orders.read, and their references and customers with it (#604 C3)", async () => {
+  it("never answers with an order or its customer, also to staff who may read orders (#604 C3)", async () => {
     const now = new Date().toISOString();
     await database.insert(packages).values({ id: "package-1", shopId: "shop-main", productId: "berries", labelFi: "1L", labelEn: "1L", volumeMl: 1000, priceCents: 2000, active: true, sortOrder: 0, isDefault: true });
     await database.insert(orders).values({ id: "o1", shopId: "shop-main", publicReference: "MN-77", idempotencyKey: "key-o1", productId: "berries", packageId: "package-1", productNameFi: "Test", productNameEn: "Test", packageLabelFi: "1L", packageLabelEn: "1L", quantity: 2, volumeMl: 2000, itemSubtotalCents: 4000, finalTotalCents: 4000, fulfillmentDate: "2099-08-13", fulfillmentMethod: "PICKUP", customerName: "Aino Asiakas", mobile: "0401234567", locale: "fi", status: "CONFIRMED", createdAt: now, updatedAt: now });
-    await grant("availability.read");
+    await database.update(availability).set({ reservedMl: 2000 }).where(eq(availability.id, "a1"));
+    await grant("availability.read", "orders.read");
 
-    const hidden = (await (await getAvailability("?startDate=2099-08-13&days=1")).json()).data;
-    expect(hidden.canReadOrders).toBe(false);
-    expect(hidden.ordersByDate["2099-08-13"]).toMatchObject({ pickupCount: 1, pickupVolumeMl: 2000, totalRevenueCents: null });
-    expect(hidden.ordersByDate["2099-08-13"].orders).toMatchObject([{ id: null, publicReference: null, customerName: null, mobile: null, priceCents: null, volumeMl: 2000 }]);
-    expect(hidden.queues.picking).toMatchObject([{ id: null, publicReference: null, customerName: null, quantity: 2 }]);
-    expect(JSON.stringify(hidden)).not.toMatch(/MN-77|Aino|0401234567/);
-
-    await grant("orders.read");
-    const shown = (await (await getAvailability("?startDate=2099-08-13&days=1")).json()).data;
-    expect(shown.ordersByDate["2099-08-13"]).toMatchObject({ totalRevenueCents: 4000, orders: [{ id: "o1", publicReference: "MN-77", customerName: "Aino Asiakas", priceCents: 4000 }] });
-    expect(shown.queues.picking).toMatchObject([{ id: "o1", publicReference: "MN-77" }]);
+    const { data } = await (await getAvailability("?startDate=2099-08-13&days=1")).json();
+    expect(data.rows).toMatchObject([{ mask: null, availability: { id: "a1", reservedMl: 2000 } }]);
+    expect(JSON.stringify(data)).not.toMatch(/MN-77|Aino|0401234567/);
   });
 
   async function insertSecondProduct(reservedMl: number) {
@@ -240,7 +233,6 @@ describe("Availability command authorization", () => {
     expect((await response.json()).data).toMatchObject({
       startDate: "2099-08-13",
       endDate: "2099-08-15",
-      dates: ["2099-08-13", "2099-08-14", "2099-08-15"],
     });
   });
 

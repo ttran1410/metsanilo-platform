@@ -389,8 +389,7 @@ describe("Multi-Harvest Seasons Domain Logic", () => {
       { id: `availability-autumn-${testSuffix}`, shopId: SHOP_ID, productId: testProductId, seasonId: autumn.id, businessDate: "2026-09-10", capacityMl: 20000, reservedMl: 5000, updatedAt: new Date().toISOString() },
     ]);
 
-    const workspace = await getAvailabilityWorkspace(db(), { startDate: "2026-07-01", days: 60, seasonId: summer.id });
-    expect(workspace.rows).toHaveLength(1);
-    expect(workspace.rows[0].availability.seasonId).toBe(summer.id);
+    const workspace = await getAvailabilityWorkspace(db(), { startDate: "2026-07-01", days: 60 });
+    expect(workspace.rows.map(({ availability: row, mask }) => [row.seasonId, mask])).toEqual([[summer.id, null]]);
   });
 });

@@ -31,7 +31,7 @@ One meaning per word, for business, technical and test talk. Definitions match c
 | Say | Not | Because |
 |---|---|---|
 | **Season** for the shop-wide period, **harvest** for one product's dates in it | "season" for both | In code and API, `seasonId` on orders and days is the **harvest** ID. The season's ID is `sharedSeasonId`. A harvest is also called harvest season or assignment (`assignmentId`) |
-| **Frozen** for a day staff closed, **full** for a day without litres | "sold out" for both | A frozen day answers `DATE_CLOSED`, a full day `SOLD_OUT` |
+| **Closed** (or frozen) for a day staff closed, **full** for a day without litres | "sold out" for both | A closed day answers `DATE_CLOSED`, a full day `SOLD_OUT` |
 | **Reserved**, **ordered**, **fulfilled** litres | "sold" | Reserved: held on a day. Ordered: all orders that were not cancelled, rejected or no-show. Fulfilled: handed over |
 | **Fulfillment date** for the handover day | "order date" | Reports use the fulfillment date, not the day the order was made |
 | **Cancel** an order, **archive** it, **delete** it | "remove" | Cancel ends it and gives litres back. Archive only hides a closed order. Delete erases it |
@@ -133,8 +133,8 @@ One meaning per word, for business, technical and test talk. Definitions match c
 | Receipt | The page after an order, with the `R-` reference. |
 | Queue view | A ready-made order filter: the tabs Today, To confirm, In progress, Ready, Delivery and Unpaid, plus Needs attention and Customer to choose under More. |
 | Needs attention | Orders with a [triage](#business-terms) reason, for example New for 15 minutes or more. |
-| Plan capacity | Set litres for many days: preview first, then apply. |
-| Freeze, reopen | Set or clear the manual sold-out lock of a day. |
+| Plan capacity | Set litres for many days: check first, then apply. |
+| Close, reopen a day | Set or clear the manual sold-out lock of a day; also called freeze. |
 | Publishing | Product tab with visibility, sale dates and harvests. |
 | Review orders | The page that links orders to seasons for reports. |
 | View-only notice | Text on a form that names the permission the user lacks. |

@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
-import { and, asc, eq, getTableColumns, gt, gte, inArray, isNull, lte, or, sql } from "drizzle-orm";
+import { and, asc, eq, gt, gte, inArray, isNull, lte, or, sql } from "drizzle-orm";
 import type { Database } from "@/db/client";
-import { auditEntries, availability, harvestSeasons, mediaAttachments, mediaAssets, orders, packages, products, seasons, shops } from "@/db/schema";
+import { auditEntries, availability, harvestSeasons, mediaAttachments, mediaAssets, packages, products, seasons, shops } from "@/db/schema";
 import { DomainError } from "./errors";
 import { env } from "@/lib/env";
 import { formatStorefrontDate, todayInTimezone } from "@/lib/format";
@@ -19,13 +19,8 @@ import {
   rowMask,
   storefrontSaleWindow,
 } from "./availability-resolver";
-import { orderRevenueCentsSql } from "./order-payment-summary";
-import { isCapacityReleasingStatus } from "./order-transitions";
 import { AVAILABILITY_PLAN_LIMITS } from "./availability-plan-limits";
-import { getDaysInMonth, getStartOfMonth, getStartOfWeek } from "./availability-calendar";
-export { calculateCapacityAdjustment } from "./capacity";
 export { AVAILABILITY_PLAN_LIMITS } from "./availability-plan-limits";
-export { getDaysInMonth, getStartOfMonth, getStartOfWeek };
 
 type PlanFrequency = "DAY" | "WEEK" | "CUSTOM";
 /** Litres for single days of a plan that differ from the plan's own capacity. */
@@ -315,185 +310,33 @@ export async function getPublicCatalog(database: Database) {
   return { shop, today, rows: adjustedPublicRows, saleWindows, media: media.map((row) => ({ ...row.asset, productId: row.attachment.productId, sortOrder: row.attachment.sortOrder, isPrimary: row.attachment.isPrimary })) };
 }
 
-/**
- * Read model for the Operations availability workspace. This deliberately
- * composes the existing catalog, availability and order tables instead of
- * introducing a second source of truth for capacity.
- */
-export async function getAvailabilityWorkspace(
-  database: Database,
-  options?: {
-    startDate?: string;
-    days?: number;
-    productId?: string;
-    seasonId?: string;
-    /** A shared season: shows each product's own harvest window in it (#482). */
-    sharedSeasonId?: string;
-    /** Without `orders.read`, orders show as counts and litres only: no reference, customer, phone, or price (#604 C3). */
-    canReadOrders?: boolean;
-  }
-) {
-  const startDate = options?.startDate;
-  const canReadOrders = options?.canReadOrders ?? true;
-  const days = options?.days ?? 7;
-  if (
-    (startDate !== undefined && !isSupportedCalendarDateRange(startDate, days))
-    || !Number.isSafeInteger(days)
-    || days < 1
-    || days > 60
-  ) {
-    throw new DomainError("VALIDATION_ERROR", "Availability date range is invalid", 422);
-  }
+/** Every product's daily rows and harvests, for the availability page. It holds no orders: their litres are in `reservedMl` (#604 C3). */
+export async function getAvailabilityWorkspace(database: Database, { startDate, days = 7 }: { startDate?: string; days?: number } = {}) {
+  const invalid = () => new DomainError("VALIDATION_ERROR", "Availability date range is invalid", 422);
+  if (!Number.isSafeInteger(days) || days < 1 || days > 60) throw invalid();
 
   const { SHOP_ID, SHARED_SEASONS_ENFORCED } = env();
   const shop = await database.query.shops.findFirst({ where: eq(shops.id, SHOP_ID) });
   const today = todayInTimezone(shop?.timezone ?? env().SHOP_TIMEZONE);
-  if (!shop) return { startDate: today, endDate: today, dates: [], rows: [], products: [], sharedSeasons: [], sharedSeasonsEnforced: SHARED_SEASONS_ENFORCED, ordersByDate: {}, queues: { picking: [], pickup: [], delivery: [] }, today };
   const start = startDate ?? today;
-  if (!isSupportedCalendarDateRange(start, days)) {
-    throw new DomainError("VALIDATION_ERROR", "Availability date range is invalid", 422);
-  }
-  const dates = [start];
-  while (dates.length < days) {
-    const next = addDaysWithinSupportedRange(start, dates.length);
-    if (!next) throw new DomainError("VALIDATION_ERROR", "Availability date range is invalid", 422);
-    dates.push(next);
-  }
-  const endDate = dates[dates.length - 1];
+  if (!isSupportedCalendarDateRange(start, days)) throw invalid();
+  const endDate = addDaysWithinSupportedRange(start, days - 1) ?? start;
 
-  const [productRows, packageRows, seasonRows, sharedSeasonRows, availabilityRows, orderRows] = await Promise.all([
+  const [productRows, harvestRows, seasonRows, availabilityRows] = await Promise.all([
     database.select().from(products).where(eq(products.shopId, SHOP_ID)),
-    database.select().from(packages).where(eq(packages.shopId, SHOP_ID)),
     database.select().from(harvestSeasons).where(eq(harvestSeasons.shopId, SHOP_ID)),
-    database.select().from(seasons).where(eq(seasons.shopId, SHOP_ID)).orderBy(asc(seasons.startDate)),
-    database.select().from(availability).where(and(eq(availability.shopId, SHOP_ID), gte(availability.businessDate, start), lte(availability.businessDate, endDate), options?.seasonId ? eq(availability.seasonId, options.seasonId) : undefined)),
-    database.select({ ...getTableColumns(orders), revenueCents: orderRevenueCentsSql }).from(orders).where(and(eq(orders.shopId, SHOP_ID), gte(orders.fulfillmentDate, start), lte(orders.fulfillmentDate, endDate), options?.seasonId ? eq(orders.seasonId, options.seasonId) : undefined)),
+    database.select().from(seasons).where(eq(seasons.shopId, SHOP_ID)),
+    database.select().from(availability).where(and(eq(availability.shopId, SHOP_ID), gte(availability.businessDate, start), lte(availability.businessDate, endDate))),
   ]);
-  const sharedSeasonById = new Map(sharedSeasonRows.map((season) => [season.id, season]));
-  // A shared season resolves to each product's own window in it; rows and orders of other windows drop out.
-  const inSharedSeason = options?.sharedSeasonId
-    ? new Set(seasonRows.filter((season) => season.sharedSeasonId === options.sharedSeasonId).map((season) => season.id))
-    : null;
-  const inScope = (seasonId: string | null) => !inSharedSeason || (seasonId !== null && inSharedSeason.has(seasonId));
-
-  const packageByProduct = new Map<string, typeof packageRows>();
-  for (const item of packageRows) packageByProduct.set(item.productId, [...(packageByProduct.get(item.productId) ?? []), item]);
-  const productById = new Map(productRows.map((item) => [item.id, item]));
-
-  const rows = availabilityRows
-    .filter((item) => inScope(item.seasonId))
-    .map((item) => {
-      const productPackages = (packageByProduct.get(item.productId) ?? []).filter((pkg) => pkg.active).sort((a, b) => b.volumeMl - a.volumeMl);
-      const largestPackageMl = productPackages[0]?.volumeMl ?? 0;
-      const remainingMl = Math.max(0, item.capacityMl - item.reservedMl);
-      return {
-        availability: item,
-        product: productById.get(item.productId)!,
-        mask: rowMask(item, seasonRows),
-        remainingMl,
-        utilization: item.capacityMl > 0 ? Math.round((item.reservedMl / item.capacityMl) * 100) : 0,
-        nearCapacity: remainingMl <= item.capacityMl * 0.2 || (largestPackageMl > 0 && remainingMl < largestPackageMl),
-        soldOut: item.manualSoldOut || !item.acceptsOrders || remainingMl <= 0,
-        packages: productPackages.map((pkg) => ({ id: pkg.id, labelFi: pkg.labelFi, labelEn: pkg.labelEn, volumeMl: pkg.volumeMl, active: pkg.active, isDefault: pkg.isDefault, availableUnits: pkg.volumeMl > 0 ? Math.floor(remainingMl / pkg.volumeMl) : 0 })),
-      };
-    })
-    .filter((row) => row.product && (!options?.productId || options.productId === "ALL" || row.product.id === options.productId));
-
-  const orderIdentity = (order: typeof orderRows[number]) => canReadOrders
-    ? { id: order.id, publicReference: order.publicReference, customerName: order.customerName }
-    : { id: null, publicReference: null, customerName: null };
-
-  // Build per-date orders breakdown map
-  const ordersByDate: Record<
-    string,
-    {
-      pickupVolumeMl: number;
-      pickupCount: number;
-      deliveryVolumeMl: number;
-      deliveryCount: number;
-      totalRevenueCents: number | null;
-      /** By product ID, less refunds. Per order it would show refunds to staff without payment access. */
-      productRevenueCents: Record<string, number>;
-      orders: Array<{
-        id: string | null;
-        publicReference: string | null;
-        customerName: string | null;
-        mobile: string | null;
-        productId: string;
-        productNameFi: string;
-        productNameEn: string;
-        packageLabelFi: string;
-        volumeMl: number;
-        priceCents: number | null;
-        status: string;
-        fulfillmentMethod: "PICKUP" | "DELIVERY";
-      }>;
-    }
-  > = {};
-
-  for (const date of dates) {
-    ordersByDate[date] = {
-      pickupVolumeMl: 0,
-      pickupCount: 0,
-      deliveryVolumeMl: 0,
-      deliveryCount: 0,
-      totalRevenueCents: canReadOrders ? 0 : null,
-      productRevenueCents: {},
-      orders: [],
-    };
-  }
-
-  const scopedOrderRows = orderRows.filter((order) => inScope(order.seasonId));
-  for (const order of scopedOrderRows) {
-    const entry = ordersByDate[order.fulfillmentDate];
-    if (entry && (!options?.productId || options.productId === "ALL" || order.productId === options.productId)) {
-      // Ended orders gave their litres back; they stay in the list but not in the totals (#795).
-      if (!isCapacityReleasingStatus(order.status)) {
-        if (order.fulfillmentMethod === "PICKUP") {
-          entry.pickupVolumeMl += order.volumeMl;
-          entry.pickupCount += 1;
-        } else {
-          entry.deliveryVolumeMl += order.volumeMl;
-          entry.deliveryCount += 1;
-        }
-        if (entry.totalRevenueCents !== null) {
-          entry.totalRevenueCents += order.revenueCents;
-          entry.productRevenueCents[order.productId] = (entry.productRevenueCents[order.productId] ?? 0) + order.revenueCents;
-        }
-      }
-      entry.orders.push({
-        ...orderIdentity(order),
-        mobile: canReadOrders ? order.mobile : null,
-        productId: order.productId,
-        productNameFi: order.productNameFi,
-        productNameEn: order.productNameEn,
-        packageLabelFi: order.packageLabelFi,
-        volumeMl: order.volumeMl,
-        priceCents: canReadOrders ? order.finalTotalCents ?? order.itemSubtotalCents : null,
-        status: order.status,
-        fulfillmentMethod: order.fulfillmentMethod,
-      });
-    }
-  }
-
-  const queueOrder = (order: typeof orderRows[number]) => ({
-    ...orderIdentity(order),
-    productNameFi: order.productNameFi,
-    packageLabelFi: order.packageLabelFi,
-    fulfillmentDate: order.fulfillmentDate,
-    fulfillmentMethod: order.fulfillmentMethod,
-    status: order.status,
-    quantity: order.quantity,
-  });
+  const seasonById = new Map(seasonRows.map((season) => [season.id, season]));
 
   return {
     startDate: start,
     endDate,
     today,
-    dates,
-    rows,
+    rows: availabilityRows.map((row) => ({ availability: row, mask: rowMask(row, harvestRows) })),
     products: productRows
-      .filter((product) => product.active || rows.some((row) => row.product.id === product.id))
+      .filter((product) => product.active || availabilityRows.some((row) => row.productId === product.id))
       .map((product) => ({
         id: product.id,
         nameFi: product.nameFi,
@@ -501,24 +344,13 @@ export async function getAvailabilityWorkspace(
         active: product.active,
         availableFrom: product.availableFrom,
         availableThrough: product.availableThrough,
-        showOnHomepage: product.showOnHomepage,
-        showOnReserve: product.showOnReserve,
-        seasons: seasonRows
-          .filter((season) => season.productId === product.id)
-          .map((season) => ({ ...season, effectiveStatus: effectiveAssignmentStatus(season, season.sharedSeasonId ? sharedSeasonById.get(season.sharedSeasonId) : undefined) })),
+        seasons: harvestRows
+          .filter((harvest) => harvest.productId === product.id)
+          .map((harvest) => ({ ...harvest, effectiveStatus: effectiveAssignmentStatus(harvest, harvest.sharedSeasonId ? seasonById.get(harvest.sharedSeasonId) : undefined) })),
       })),
-    sharedSeasons: sharedSeasonRows.map((season) => ({ id: season.id, nameFi: season.nameFi, nameEn: season.nameEn, startDate: season.startDate, endDate: season.endDate, status: season.status, archivedAt: season.archivedAt })),
     sharedSeasonsEnforced: SHARED_SEASONS_ENFORCED,
-    ordersByDate,
-    canReadOrders,
-    queues: {
-      picking: scopedOrderRows.filter((order) => order.status === "CONFIRMED" || order.status === "PICKING").map(queueOrder),
-      pickup: scopedOrderRows.filter((order) => order.status === "READY" && order.fulfillmentMethod === "PICKUP").map(queueOrder),
-      delivery: scopedOrderRows.filter((order) => (order.status === "READY" || order.status === "OUT_FOR_DELIVERY") && order.fulfillmentMethod === "DELIVERY").map(queueOrder),
-    },
   };
 }
-
 
 export type AvailabilityWorkspace = Awaited<ReturnType<typeof getAvailabilityWorkspace>>;
 

@@ -4,7 +4,7 @@ area: decisions
 code:
   - src/domain/availability.ts
   - src/app/api/admin/availability/plan/batch/route.ts
-last_verified: 2026-12-19
+last_verified: 2026-12-29
 ---
 
 # ADR-0005: Make multi-product availability plan batches atomic
@@ -84,10 +84,9 @@ not complete previews only to be rejected on apply.
 - `src/domain/admin-availability-actions.ts`
 - `src/app/api/admin/availability/plan/batch/route.ts`
 - `src/app/api/admin/availability/plan/schema.ts`
-- `src/app/admin/availability/planning/batch-planner-panel.tsx`
-- `src/app/admin/availability/planning/batch-plan-request.ts`
-- `src/app/admin/availability/planning/batch-plan-dates.ts`
+- `src/app/admin/availability/plan-capacity.tsx`
+- `src/app/admin/availability/requests.ts`
+- `src/app/admin/availability/plan-dates.ts`
 - `src/domain/availability-plan-limits.ts`
 - `tests/admin-availability-action-contract.test.ts`
-- `tests/availability-batch-plan-request.test.ts`
-- `tests/availability-batch-plan-dates.test.ts`
+- `tests/availability-screen.test.tsx`

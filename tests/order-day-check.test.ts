@@ -6,6 +6,7 @@ import { eq } from "drizzle-orm";
 import { migrate } from "drizzle-orm/libsql/migrator";
 import { createDatabaseConnection, resetDatabaseForTests, type Database } from "@/db/client";
 import { availability, harvestSeasons, orders, packages, products, seasons, shops, userPermissions } from "@/db/schema";
+import { intakeOrderCore } from "@/domain/order-intake";
 import { resetEnvForTests } from "@/lib/env";
 import { PATCH } from "@/app/api/admin/orders/[id]/route";
 import { GET } from "@/app/api/admin/orders/external/check/route";
@@ -56,7 +57,7 @@ beforeEach(async () => {
   }
   const row = (productId: string, businessDate: string, values: Partial<typeof availability.$inferInsert> = {}) => ({ id: `${productId}-${businessDate}`, shopId: SHOP, productId, businessDate, seasonId: `${productId}-july`, capacityMl: 40_000, reservedMl: 15_000, updatedAt: now, ...values });
   await database.insert(availability).values([
-    row("blue", "2099-07-01"), row("blue", "2099-07-02", { reservedMl: 40_000 }), row("blue", "2099-07-03", { acceptsOrders: false }), row("blue", "2099-07-04", { manualSoldOut: true }),
+    row("blue", "2099-07-01"), row("blue", "2099-07-02", { reservedMl: 40_000 }), row("blue", "2099-07-03", { acceptsOrders: false }), row("blue", "2099-07-04", { manualSoldOut: true, acceptsOrders: false, manualSoldOutReason: "Unsafe weather" }),
     row("rasp", "2099-07-01"), row("cloud", "2099-07-01"), row("lingon", "2099-07-01"),
   ]);
   admin = (await provisionAuthenticatedTestUser(database, { shopId: SHOP, email: "admin@example.com", password: "Valid!pass123", role: "ADMIN", id: "admin" })).headers.get("cookie")!;
@@ -78,7 +79,7 @@ const cases = [
   ["fewer litres left than ordered", day("blue", "2099-07-01", 3), { remainingMl: 25_000 }, "CAPACITY_CHANGED", "CAPACITY_CHANGED"],
   ["full", day("blue", "2099-07-02"), { remainingMl: 0 }, "SOLD_OUT", "CAPACITY_CHANGED"],
   ["closed", day("blue", "2099-07-03"), { remainingMl: 25_000 }, "DATE_CLOSED", null],
-  ["sold out by hand", day("blue", "2099-07-04"), { remainingMl: 0 }, "SOLD_OUT", "SOLD_OUT"],
+  ["closed by hand", day("blue", "2099-07-04"), { remainingMl: 0 }, "DATE_CLOSED", "DATE_CLOSED"],
   ["without capacity", day("blue", "2099-07-05"), { season: summer, status: "ACTIVE", remainingMl: null }, "DATE_CLOSED", null],
   ["outside every harvest", day("blue", "2099-08-15"), { season: null, status: null, remainingMl: null }, "DATE_CLOSED", "DATE_CLOSED", { off: null }],
   ["in a paused harvest", day("rasp", "2099-07-01"), { season: summer, status: "PAUSED", remainingMl: 25_000 }, "DATE_CLOSED", "DATE_CLOSED"],
@@ -104,6 +105,21 @@ describe.each(["true", "false"])("day check with the season switch %s", (enforce
     expect(normal).toBe(expected[0]);
     if (normal !== null) expect(await save(input, true)).toBe(expected[1]);
   });
+});
+
+it("tells staff why a day is closed and what helps, with and without the override, and never a customer (#934)", async () => {
+  const closed = day("blue", "2099-07-04");
+  const told = { code: "DATE_CLOSED", message: "This day is closed: Unsafe weather. Reopen it in Availability to take orders." };
+  expect((await check(closed)).body.data).toMatchObject({ refusal: told, overrideRefusal: told });
+  const order = await placeOrder();
+  expect((await check({ ...closed, orderId: order.id })).body.data).toMatchObject({ refusal: told, overrideRefusal: told });
+
+  const customer = { ...closed, channel: "PUBLIC" as const, shopId: SHOP, locale: "en" as const, fulfillmentMethod: "PICKUP" as const, customerName: "Test Person", mobile: "0401234567", idempotencyKey: "public-order-0123456789" };
+  await expect(intakeOrderCore(database, customer)).rejects.toMatchObject({ code: "DATE_CLOSED", message: "Date is closed" });
+  // An old row can be closed without refusing orders by itself.
+  await database.update(availability).set({ acceptsOrders: true }).where(eq(availability.id, "blue-2099-07-04"));
+  await expect(intakeOrderCore(database, customer)).rejects.toMatchObject({ code: "SOLD_OUT", message: "Product is sold out" });
+  expect(await database.select().from(orders)).toHaveLength(1);
 });
 
 it("reserves nothing and shows no customer", async () => {
@@ -142,7 +158,7 @@ describe.each(["true", "false"])("the check of a change to an order (#920) with 
     ["more litres than are left with its own", 1, day("blue", "2099-07-01", 3), "CAPACITY_CHANGED", 25_000],
     ["the new day is full", 1, day("blue", "2099-07-02"), "CAPACITY_CHANGED", 0],
     ["the new day is closed", 1, day("blue", "2099-07-03"), "DATE_CLOSED", 25_000],
-    ["the new day is sold out by hand", 1, day("blue", "2099-07-04"), "DATE_CLOSED", 0],
+    ["the new day is closed by hand", 1, day("blue", "2099-07-04"), "DATE_CLOSED", 0],
     ["the new day has no capacity", 1, day("blue", "2099-07-05"), "NO_AVAILABILITY", null],
     ["the new day is outside its harvest", 1, day("blue", "2099-08-15"), enforced === "true" ? "DATE_CLOSED" : "SEASON_MISMATCH", null],
     ["the berries are from another harvest", 1, day("lingon", "2099-07-01"), "SEASON_MISMATCH", 25_000],
@@ -190,7 +206,7 @@ describe("the days of the order form (#947)", () => {
     expect(status).toBe(200);
     expect(body.data).toHaveLength(4 * 7);
     expect(answers(body, "blue")).toEqual([
-      ["30", null, "DATE_CLOSED"], ["01", 25_000, null], ["02", 0, "SOLD_OUT"], ["03", 25_000, "DATE_CLOSED"], ["04", 0, "SOLD_OUT"], ["05", null, "DATE_CLOSED"], ["06", null, "DATE_CLOSED"],
+      ["30", null, "DATE_CLOSED"], ["01", 25_000, null], ["02", 0, "SOLD_OUT"], ["03", 25_000, "DATE_CLOSED"], ["04", 0, "DATE_CLOSED"], ["05", null, "DATE_CLOSED"], ["06", null, "DATE_CLOSED"],
     ]);
     expect(answers(body, "rasp")[1]).toEqual(["01", 25_000, "DATE_CLOSED"]);
     expect(answers(body, "foreign")).toEqual([]);
