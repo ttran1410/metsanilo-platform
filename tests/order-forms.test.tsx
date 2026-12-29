@@ -137,6 +137,20 @@ describe("a new order (#947, #937)", () => {
     expect(push).toHaveBeenCalledWith("/admin/orders?created=new-1&open=new-1");
   });
 
+  it.each([
+    ["winter", "2026-12-28T22:30:00Z", "2026-12-28", "2026-12-29"],
+    ["summer", "2026-08-10T21:30:00Z", "2026-08-10", "2026-08-11"],
+  ])("warns about yesterday, not today, at 00:30 in Finland in %s (#1014)", async (_season, now, yesterday, today) => {
+    vi.setSystemTime(new Date(now));
+    await openNew();
+    await click("Other day");
+    expect(field("Day").value).toBe(today);
+    expect(shown()).not.toContain("This day has passed.");
+    await type("Day", yesterday);
+    expect(shown()).toContain("This day has passed.");
+    expect(control("Record a past order", document.querySelector("form")!)?.getAttribute("href")).toBe("/admin/manual-orders/past");
+  });
+
   it("does not search or save customers without those rights", async () => {
     await openNew({ canReadOrders: true });
     await writeCustomer();
