@@ -4,10 +4,11 @@ import { useEffect, useEffectEvent, useRef } from "react";
 
 /**
  * Calls `onBack` instead of leaving when somebody goes Back in the browser while `held` is true. A browser cannot stop
- * Back, so the page adds one history entry for its own address, and Back uses that one up. The returned function adds it
- * again, for a page that stays. A page that leaves by itself while held uses `router.replace`, so the entry goes with it.
+ * Back, so the page adds one history entry for its own address, and Back uses that one up. A page that stays adds it
+ * again with `hold`, which `onBack` gets and the hook returns. A page that leaves by itself while held uses
+ * `router.replace`, so the entry goes with it.
  */
-export function useHeldBack(held: boolean, onBack: () => void) {
+export function useHeldBack(held: boolean, onBack: (hold: () => void) => void) {
   const added = useRef(false);
   const hold = () => {
     if (added.current) return;
@@ -19,7 +20,7 @@ export function useHeldBack(held: boolean, onBack: () => void) {
     // Without the entry the browser is really leaving.
     if (!added.current) return;
     added.current = false;
-    if (held) onBack(); else window.history.back();
+    if (held) onBack(hold); else window.history.back();
   });
   useEffect(() => { whenHeld(); }, [held]);
   useEffect(() => {

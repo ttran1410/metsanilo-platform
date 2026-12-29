@@ -41,8 +41,8 @@ export function OrderFormPage({ phone, label, banner, unsaved, sections, step, o
   const [left, setLeft] = useState(false);
   const { leavingTo, stay } = useLeavingPage(unsaved && !left);
   const [leavingBack, setLeavingBack] = useState(false);
-  const holdBack = useHeldBack(unsaved || (phone && step > 0), () => {
-    if (phone && step > 0) { holdBack(); onStep(step - 1); } else setLeavingBack(true);
+  const holdBack = useHeldBack(unsaved || (phone && step > 0), (hold) => {
+    if (phone && step > 0) { hold(); onStep(step - 1); } else setLeavingBack(true);
   });
   function keepEditing() {
     stay();
