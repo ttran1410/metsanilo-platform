@@ -9,7 +9,7 @@ code:
   - src/app/admin/availability
   - src/app/api/public
   - src/app/api/admin
-last_verified: 2026-12-28
+last_verified: 2026-12-29
 ---
 
 # End-to-end flows
@@ -170,7 +170,7 @@ Restore every setting afterwards. Do not run this next to other flows.
 | # | Role | UI | API | Expected |
 |---|---|---|---|---|
 | 1 | Staff | Dashboard → **Run automation** | `POST /automation/run` | Today's order is Picking; waiting order raises a notification |
-| 2 | Staff | Orders → Packing, Pickup | `GET /orders/queue` | The order is in the queue |
+| 2 | Staff | Orders → Packing, Pickup desk | `GET /orders?from=&to=` (today) | Under Picking on Packing; the desk finds a pickup by search |
 | 3 | Staff | Reports | `GET /reports/capacity`, `/reports/sales` | Capacity opens; sales `403` |
 | 4 | Manager | Reports → each tab → CSV | `GET /reports/{report}?format=csv` | Headers, ml and cents |
 | 5 | Manager | Export orders | `GET /orders/export` | CSV; Staff get `403` |

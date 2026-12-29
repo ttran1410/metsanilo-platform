@@ -1,5 +1,6 @@
 import { db } from "@/db/client";
 import { findCreatedOrder } from "@/domain/orders";
+import { listPaymentMethods } from "@/domain/payment-methods";
 import { listProductLabels } from "@/domain/products";
 import { OrdersListing } from "../orders/list/orders-listing";
 import { adminContext, hasAdminPermission } from "../portal-auth";
@@ -19,6 +20,7 @@ export default async function OrdersPage({ searchParams }: { searchParams?: Prom
       <OrdersListing
         createdOrder={typeof created === "string" ? await findCreatedOrder(db(), created) : undefined}
         products={await listProductLabels(db(), actor.shopId)}
+        paymentMethods={canRecordPayment ? (await listPaymentMethods(db())).filter(({ enabled }) => enabled).map(({ method }) => method) : []}
         canExport={await hasAdminPermission("orders.export")}
         canTransition={await hasAdminPermission("orders.transition")}
         canRecordPayment={canRecordPayment}

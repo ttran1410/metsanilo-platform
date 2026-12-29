@@ -106,6 +106,12 @@ describe("left menu (#944)", () => {
     expect(link("/admin/orders")?.getAttribute("aria-current")).toBeNull();
     expect(find('.ui-tabs [aria-current="page"]')?.textContent).toBe("Packing");
   });
+
+  it("marks the pickup desk on the deliveries, which open from it (#948)", async () => {
+    await render("/admin/orders?mode=DELIVERIES");
+    expect(link("/admin/orders?mode=TERMINAL")?.getAttribute("aria-current")).toBe("page");
+    expect(find('.ui-tabs [aria-current="page"]')?.textContent).toBe("Pickup");
+  });
 });
 
 it("starts the page again when the menu leads to another view of it, and never for the page's own changes (#944)", async () => {

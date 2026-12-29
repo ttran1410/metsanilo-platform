@@ -1,5 +1,5 @@
 /* What only the Orders list needs (#945). */
-.ui-list .ui-order-due:not(#_) { color: var(--ui-needs); font-weight: 600; }
+.ui-order-due:not(#_) { color: var(--ui-needs); font-weight: 600; }
 .ui-order-person { display: flex; align-items: center; gap: 8px; }
 .ui-order-person > p { min-width: 0; margin-right: auto !important; }
 .ui-order-person span { color: var(--ui-ink-quiet); font-variant-numeric: tabular-nums; }

@@ -7,7 +7,7 @@ code:
   - src/app/[locale]
   - src/domain
   - src/lib/permissions.ts
-last_verified: 2026-12-28
+last_verified: 2026-12-29
 ---
 
 # Functional tests by module
@@ -160,7 +160,7 @@ Does a planned day sell?
 
 ## 7. Orders
 
-**UI** `/admin/orders`, `/admin/orders/{id}`, `/admin/orders/{id}/edit`, `/admin/manual-orders` · **API** `/orders`, `/orders/{id}`, `/orders/{id}/status`, `/orders/external`, `/orders/external/check`, `/orders/historical`, `/orders/batch-*`, `/orders/export` · **Permissions** `orders.*`, `delivery.override` · **Rules** [orders](../product/orders.md) · **Tests** `order-api`, `order-transitions`, `order-triage`, `admin-order-batch-routes`
+**UI** `/admin/orders` (also `?mode=KANBAN`, `TERMINAL`, `DELIVERIES`), `/admin/orders/{id}`, `/admin/orders/{id}/edit`, `/admin/manual-orders` · **API** `/orders`, `/orders/{id}`, `/orders/{id}/status`, `/orders/{id}/handover`, `/orders/{id}/delivery-exception`, `/orders/external`, `/orders/external/check`, `/orders/historical`, `/orders/batch-*`, `/orders/export` · **Permissions** `orders.*`, `delivery.override` · **Rules** [orders](../product/orders.md) · **Tests** `order-api`, `order-transitions`, `order-triage`, `admin-order-batch-routes`, `order-boards`, `batch-packing-slip`
 
 Allowed next statuses. Test every "—" as a refusal: `409 INVALID_TRANSITION`.
 
@@ -199,13 +199,15 @@ Allowed next statuses. Test every "—" as a refusal: `409 INVALID_TRANSITION`.
 | Delivered without a fee (old record) | **Set Delivery Fee**, again; a fee that leaves the total below the money it holds; then pay | Saved, then `409 ORDER_LOCKED`; `409 PAYMENT_EXCEEDS_TOTAL`; paid | — |
 | Archive | Open and closed order | Only closed; an open one gives `400 INVALID_TRANSITION` | OL-17 |
 | Delete | Unpaid; paid; fully refunded | Deleted; `400 PAYMENT_EXISTS`; deleted | OL-18 |
-| Packing slip | A day with an order in every status; a day with only closed orders; another day's order | Only open orders of the day in the list, litres and packages; "Nothing left to pack" without a print button | — |
+| Packing slip | A day with an order in every status; a day with only closed orders; another day's order; two pickup places and a delivery; more orders than one sheet; print preview | Only open orders of the day, with the date; totals per berry and package; each order under its own pickup place, deliveries last; only the slip prints, on as many sheets as needed; "Nothing left to pack" without a print button | — |
+| Packing board | More than 100 orders today; a pickup and a delivery at each step; a missing fee; two people move one order; a phone | All of today's orders and litres; Send out asks first; Hand over opens the desk; **Set the fee**; the second person is told why; one step at a time | — |
+| Pickup desk and Deliveries | Search by name, order number and `040…`; pay and hand over; pay later; MobilePay off; without `orders.payment.write`; without payment access; **Nobody home** | Today's pickups in any state; one request; a confirmation before pay later; only turned-on methods; unpaid only; total only, no confirmation; the order stays on its way and the activity log has the entry | — |
 
-Button names for UI steps: **Confirm Order**, **Start Picking**, **Mark Ready**, **Confirm Pickup** or **Dispatch Delivery**, **Mark Delivered**, **Cancel**.
+Button names for UI steps: **Confirm Order**, **Start Picking**, **Mark Ready**, **Confirm Pickup** or **Dispatch Delivery**, **Mark Delivered**, **Cancel**. On the list and the boards: **Confirm**, **Start picking**, **Mark ready**, **Send out**, **Hand over**, **Mark delivered**.
 
 ## 8. Payments and refunds
 
-**UI** order page → Financial settlement: **Record Payment**, **Adjust Pricing / Fee**, **Record Refund** · **API** `/orders/{id}/payment`, `/refund`, `/pricing`, `/delivery-fee` · **Permissions** `orders.payment.*`, `orders.pricing`, `orders.refund`, `orders.refund.override` · **Tests** `refund-window`, `order-pricing-controls`, `order-api`
+**UI** order page → Financial settlement: **Record Payment**, **Adjust Pricing / Fee**, **Record Refund**; pickup desk and Deliveries → handover panel · **API** `/orders/{id}/payment`, `/handover`, `/refund`, `/pricing`, `/delivery-fee` · **Permissions** `orders.payment.*`, `orders.pricing`, `orders.refund`, `orders.refund.override` · **Tests** `refund-window`, `order-pricing-controls`, `order-api`
 
 | Rule | Try | Expected | Case |
 |---|---|---|---|
@@ -214,7 +216,7 @@ Button names for UI steps: **Confirm Order**, **Start Picking**, **Mark Ready**,
 | Method off | Pay with it | `409 PAYMENT_METHOD_DISABLED` | OP-04 |
 | Refund | Before handover; part; rest; 1 cent more | Refused; `PARTIALLY_REFUNDED`; order `REFUNDED`; `409 REFUND_EXCEEDS_PAID` | OP-05, OP-06 |
 | Ended without a handover | Pay part, then cancel, decline, reject or mark no-show; look in Unpaid; pay; refund part, then the rest, with a closed refund window | Not in the Unpaid view or count, **Nothing owed**; `409 INVALID_ORDER`; both refunds saved without the override, status kept, litres given back once | — |
-| Retry | Go offline, confirm a part payment, go online, confirm again; the same for a refund and at the Pickup desk; then open a new dialog with the same amount | One row and one audit entry, also when the first request was saved; the balance is reloaded; the new dialog records a second one | — |
+| Retry | Go offline, confirm a part payment, go online, confirm again; the same for a refund; then open a new dialog with the same amount. At the Pickup desk, take payment and hand over offline, then again online | One row and one audit entry, also when the first request was saved; the order page reloads the balance; the new dialog records a second one | — |
 | Payment and handover in one request | `/orders/{id}/handover` with a payment, without one, with 1 cent too much, with an old version, twice, and from two people at once | Both saved or neither; unpaid without a payment; the repeat changes nothing; the second person gets `409 STALE_VERSION` | — |
 | Request without a retry key | `/payment` and `/refund` without `idempotencyKey`, with 15 and 65 characters; the same key with another amount or method | `422` asking to reload; `409 IDEMPOTENCY_CONFLICT`; nothing saved | — |
 | Who may refund | Staff; Staff with `orders.refund`; Manager | `403`; saved; saved | OP-05 |

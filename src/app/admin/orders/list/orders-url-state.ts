@@ -5,7 +5,7 @@ import { subtractCalendarDays, todayInTimezone } from "@/lib/format";
 const views = ["TODAY", "NEEDS_CONFIRMATION", "IN_PROGRESS", "READY", "DELIVERY_TODAY", "UNPAID", "ALL", "TRIAGE", "IDENTITY_REVIEW", "PICKUP_TODAY", "ARCHIVED"] as const;
 export type OrdersView = (typeof views)[number];
 export const ORDER_TABS = views.slice(0, 6) as readonly OrdersView[];
-export type WorkspaceMode = "TABLE" | "KANBAN" | "TERMINAL";
+export type WorkspaceMode = "TABLE" | "KANBAN" | "TERMINAL" | "DELIVERIES";
 export type DatePreset = "TODAY" | "TOMORROW" | "YESTERDAY" | "THIS_WEEK" | "LAST_WEEK" | "LAST_7_DAYS" | "ALL" | "CUSTOM";
 
 const id = /^[\w-]{1,80}$/;
@@ -96,12 +96,12 @@ export function ordersQuery({ view, q, filters, days, sort }: Pick<ResolvedOrder
 
 export function parseWorkspaceMode(params: URLSearchParams): WorkspaceMode {
   const mode = params.get("mode");
-  return mode === "KANBAN" || mode === "TERMINAL" ? mode : "TABLE";
+  return mode === "KANBAN" || mode === "TERMINAL" || mode === "DELIVERIES" ? mode : "TABLE";
 }
 
 export function ordersTitle(params: URLSearchParams) {
   const mode = parseWorkspaceMode(params);
-  if (mode !== "TABLE") return mode === "KANBAN" ? "Packing" : "Pickup desk";
+  if (mode !== "TABLE") return mode === "KANBAN" ? "Packing" : mode === "TERMINAL" ? "Pickup desk" : "Deliveries today";
   const { view } = parseAdminListAddress(params, ORDERS_ADDRESS);
   return view === "NEEDS_CONFIRMATION" ? "To confirm" : view === "UNPAID" ? "Unpaid orders" : view === "TRIAGE" ? "Orders needing attention" : "Orders";
 }
