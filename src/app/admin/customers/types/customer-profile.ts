@@ -1,7 +1,26 @@
+import type { DuplicateReason } from "@/domain/customer-duplicates";
+import type { CustomerLevelRule } from "@/domain/customer-levels";
+import type { OrderStatus } from "@/domain/order-transitions";
 import type { CustomerRow } from "./customer-row";
 
-export type OrderItem = { id: string; publicReference: string; productId?: string; productNameFi: string; packageLabelFi: string; status: string; fulfillmentDate: string; fulfillmentMethod: "PICKUP" | "DELIVERY"; volumeMl: number; finalTotalCents?: number | null; itemSubtotalCents?: number; createdAt: string };
-export type ReviewItem = { id: string; rating: number; originalText: string; displayText?: string | null; status: string; featured: boolean; verifiedBuyer: boolean; orderId?: string | null; sellerReplyText?: string | null; sellerRepliedAt?: string | null; createdAt: string };
+export type OrderItem = { id: string; publicReference: string; productId: string; productNameFi: string; productNameEn: string; packageLabelFi: string; packageLabelEn: string; status: OrderStatus; fulfillmentDate: string; fulfillmentMethod: "PICKUP" | "DELIVERY"; volumeMl: number; finalTotalCents: number | null; itemSubtotalCents: number; createdAt: string };
+export type ReviewItem = { id: string; rating: number; originalText: string; displayText: string | null; status: "PENDING" | "PENDING_CONFIRMATION" | "APPROVED" | "REJECTED" | "HIDDEN" | "ARCHIVED"; featured: boolean; verifiedBuyer: boolean; orderId: string | null; sellerReplyText: string | null; sellerRepliedAt: string | null; createdAt: string };
 /** `sharedSeasonId` and the season fields are null for orders that count towards no season. */
 export type SeasonTimelineGroup = { sharedSeasonId: string | null; nameFi: string | null; nameEn: string | null; startDate: string | null; endDate: string | null; archivedAt: string | null; orderCount: number; fulfilledMl: number; orders: OrderItem[] };
-export type CustomerProfile = { customer: CustomerRow; orders: OrderItem[]; reviews?: ReviewItem[]; timelineBySeason: SeasonTimelineGroup[]; audit: Array<{ id: string; action: string; actor: string; createdAt: string }>; metrics: NonNullable<CustomerRow["metrics"]>; identityConflicts: Array<Pick<CustomerRow, "id" | "name" | "mobile" | "email" | "streetAddress" | "city" | "postalCode" | "preferredLanguage" | "preferredFulfillmentMethod" | "marketingConsentStatus" | "version">> };
+export type CustomerMetrics = NonNullable<CustomerRow["metrics"]>;
+export type CustomerProfile = {
+  customer: CustomerRow;
+  /** The personal data was erased. */
+  anonymized: boolean;
+  levelRule: CustomerLevelRule;
+  /** Reviews that lose their name when the customer is erased. */
+  erasableReviewCount: number;
+  orders: OrderItem[];
+  /** Only with `reviews.read`. */
+  reviews?: ReviewItem[];
+  timelineBySeason: SeasonTimelineGroup[];
+  /** `actorName` is null for the customer, automation and people whose account is gone. */
+  audit: Array<{ id: string; action: string; actor: string; actorName: string | null; detailsJson: string; createdAt: string }>;
+  metrics: CustomerMetrics;
+  identityConflicts: Array<Pick<CustomerRow, "id" | "name"> & { reasons: DuplicateReason[] }>;
+};

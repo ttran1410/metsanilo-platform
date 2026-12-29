@@ -1,15 +1,20 @@
-import { redirect } from "next/navigation";
+import { db } from "@/db/client";
+import { listProductLabels } from "@/domain/products";
 import { adminContext, hasAdminPermission } from "../../portal-auth";
 import { AdminRouteFrame } from "../../route-frame";
+import { AdminHeadingSlot } from "../../ui/admin-header-actions";
+import { customerPermissions } from "../customer-permissions";
+import { CustomerPage } from "./customer-page";
 
 export const dynamic = "force-dynamic";
 
-// The customers master-detail workspace is the single rendering surface for
-// customer detail. This route survives only as a deep-link alias that
-// forwards into it (audit trail links, order listing, bookmarks).
 export default async function CustomerProfilePage({ params }: { params: Promise<{ id: string }> }) {
-  await adminContext();
-  if (!(await hasAdminPermission("customers.read"))) return <AdminRouteFrame><main className="shell py-10"><p className="card" role="alert">You do not have access to customer profiles.</p></main></AdminRouteFrame>;
+  const { actor } = await adminContext();
+  if (!(await hasAdminPermission("customers.read"))) return <AdminRouteFrame permission="customers.read" title="Customers">{null}</AdminRouteFrame>;
   const { id } = await params;
-  redirect(`/admin/customers?customer=${encodeURIComponent(id)}&view=split`);
+  return (
+    <AdminRouteFrame permission="customers.read" title="Customer" heading={<AdminHeadingSlot />} back={{ href: "/admin/customers", label: "Back to customers" }}>
+      <CustomerPage key={id} customerId={id} products={await listProductLabels(db(), actor.shopId)} permissions={await customerPermissions()} />
+    </AdminRouteFrame>
+  );
 }

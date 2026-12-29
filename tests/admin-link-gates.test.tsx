@@ -17,7 +17,6 @@ vi.mock("@/app/admin/ui/admin-row-action-menu", async (importOriginal) => ({
 }));
 
 import { MasterAuditWorkspace } from "@/app/admin/audit/master-audit-workspace";
-import { CustomersWorkspace } from "@/app/admin/customers/customers-workspace";
 import { ProductDetailView } from "@/app/admin/products/[id]/product-detail-view";
 import { ReviewsWorkspace } from "@/app/admin/reviews/reviews-workspace";
 import { canOpenAdminHref } from "@/app/admin/shared/admin-links";
@@ -49,7 +48,7 @@ describe("links and requests follow the permission of their target (#604)", () =
     const access = { orders: false, customers: true };
     expect(canOpenAdminHref("/admin/orders?view=ALL", access)).toBe(false);
     expect(canOpenAdminHref("/admin/orders/o1", access)).toBe(false);
-    expect(canOpenAdminHref("/admin/customers?customer=c1", access)).toBe(true);
+    expect(canOpenAdminHref("/admin/customers/c1", access)).toBe(true);
     expect(canOpenAdminHref("/admin/profile", access)).toBe(true);
     expect(canOpenAdminHref("/api/admin/reports/sales?format=csv", access)).toBe(true);
   });
@@ -65,16 +64,6 @@ describe("links and requests follow the permission of their target (#604)", () =
       await render(createElement(MasterAuditWorkspace, { key: String(orders), initialData, moduleAccess: { orders } }));
       expect(text().includes("Jump to entity"), `orders=${orders}`).toBe(orders);
       expect(Boolean(container.querySelector('a[href="/admin/orders/o1"]')), `orders=${orders}`).toBe(orders);
-    }
-  });
-
-  it("offers Resolve Conflict only to users who can resolve identities (C2)", async () => {
-    const customer = { id: "c1", name: "Aino Asiakas", mobile: "040", email: null, notes: null, createdAt: "2026-08-01T08:00:00.000Z", version: 1, marketingConsentStatus: "UNKNOWN", matchStatus: "ACTIVE", duplicate: { pairedWith: ["c2"], reasons: ["PHONE"] } };
-    vi.mocked(fetch).mockImplementation(async () => new Response(JSON.stringify({ message: "Not loaded in this test" }), { status: 404 }));
-    navigation.params = new URLSearchParams("view=table");
-    for (const canResolveIdentity of [false, true]) {
-      await render(createElement(CustomersWorkspace, { key: String(canResolveIdentity), initialCustomers: [customer] as never, canEdit: false, canResolveIdentity, canAnonymize: false, canRetention: false }));
-      expect(text().includes("Resolve Conflict"), `canResolveIdentity=${canResolveIdentity}`).toBe(canResolveIdentity);
     }
   });
 

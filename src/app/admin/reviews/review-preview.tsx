@@ -27,7 +27,7 @@ export function ReviewStars({ rating }: { rating: number }) {
 }
 
 const STATUS: Record<Review["status"], string> = { PENDING: "To decide", PENDING_CONFIRMATION: "To decide", APPROVED: "Published", REJECTED: "Rejected", HIDDEN: "Hidden", ARCHIVED: "Archived" };
-export function ReviewStatus({ review }: { review: Review }) {
+export function ReviewStatus({ review }: { review: Pick<Review, "status" | "featured"> }) {
   if (review.featured) return <AdminBadge tone="good" icon={<Star aria-hidden="true" />}>Featured</AdminBadge>;
   return <AdminBadge tone={review.status === "APPROVED" ? "good" : "neutral"} icon={review.status === "APPROVED" ? <CircleCheck aria-hidden="true" /> : review.status === "REJECTED" ? <Ban aria-hidden="true" /> : STATUS[review.status] === "To decide" ? <Clock aria-hidden="true" /> : <EyeOff aria-hidden="true" />}>{STATUS[review.status]}</AdminBadge>;
 }

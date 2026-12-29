@@ -1,3 +1,4 @@
+import type { CustomerLevelRule } from "@/domain/customer-levels";
 import type { PaymentMethod } from "@/domain/payment-methods";
 import { CORE_ORDER_SOURCE_KEY } from "@/lib/order-sources";
 import { fulfillmentLocationUpdate } from "@/app/api/admin/fulfillment-locations/schema";
@@ -10,6 +11,7 @@ export type ShopSettings = {
   nameFi: string; nameEn: string; businessName: string; businessId: string; phone: string; email: string; hours: string;
   howItWorksVisible: boolean; aboutUsVisible: boolean; reviewsVisible: boolean; active: boolean;
   sameDayCutoffEnabled: boolean; sameDayCutoffTime: string; /** 0 is off. */ refundWindowDays: number;
+  customerLevels: CustomerLevelRule;
 };
 export type Method = { method: PaymentMethod; enabled: boolean; instructionsFi: string; instructionsEn: string; updatedAt: string };
 export type Source = { id: string; key: string; labelFi: string; labelEn: string; active: boolean; sortOrder: number; updatedAt: string };
@@ -32,16 +34,19 @@ export function rowKey(part: SettingsPart, row: SettingsRows[SettingsPart]) {
 const FIELDS: { [Part in SettingsPart]: Partial<Record<keyof SettingsRows[Part], string>> } = {
   shop: {
     nameFi: "Finnish name", nameEn: "English name", businessName: "Legal name", businessId: "Business ID", phone: "Phone", email: "Email", hours: "Opening hours", active: "Taking orders",
-    sameDayCutoffEnabled: "Orders for today", sameDayCutoffTime: "Last time for today", refundWindowDays: "Refund window", howItWorksVisible: "How it works page", reviewsVisible: "Reviews page", aboutUsVisible: "About us page",
+    sameDayCutoffEnabled: "Orders for today", sameDayCutoffTime: "Last time for today", refundWindowDays: "Refund window", customerLevels: "Customer levels", howItWorksVisible: "How it works page", reviewsVisible: "Reviews page", aboutUsVisible: "About us page",
   },
   methods: { enabled: "in use", instructionsFi: "Finnish note", instructionsEn: "English note" },
   places: { type: "kind", nameFi: "Finnish name", nameEn: "English name", address: "address", instructionsFi: "Finnish directions", instructionsEn: "English directions", active: "in use", isDefault: "default" },
   sources: { labelFi: "Finnish name", labelEn: "English name", key: "code", sortOrder: "place in lists", active: "in use" },
 };
 const SHOP_SECTIONS: Partial<Record<keyof ShopSettings, SettingsSection>> = {
-  sameDayCutoffEnabled: "limits", sameDayCutoffTime: "limits", refundWindowDays: "limits", howItWorksVisible: "storefront", reviewsVisible: "storefront", aboutUsVisible: "storefront",
+  sameDayCutoffEnabled: "limits", sameDayCutoffTime: "limits", refundWindowDays: "limits", customerLevels: "levels", howItWorksVisible: "storefront", reviewsVisible: "storefront", aboutUsVisible: "storefront",
 };
 const PART_SECTIONS: Record<SettingsPart, SettingsSection> = { shop: "identity", methods: "payments", places: "fulfillment", sources: "channels" };
+
+/** The rule for customer levels is one field with four numbers. */
+const same = (one: unknown, other: unknown) => one === other || (typeof one === "object" && JSON.stringify(one) === JSON.stringify(other));
 
 /** One changed field. `id` also names its error. */
 export type Change = { id: string; part: SettingsPart; key: string; field: string; label: string; value: unknown; section: SettingsSection };
@@ -60,7 +65,7 @@ export function changesOf({ saved, draft }: SettingsState): Change[] {
   return PARTS.flatMap((part) => (draft[part] ?? []).flatMap((row) => {
     const key = rowKey(part, row);
     const before = (saved[part] as SettingsRows[SettingsPart][]).find((other) => rowKey(part, other) === key)!;
-    return Object.keys(FIELDS[part]).filter((field) => (row as Row)[field] !== (before as Row)[field]).map((field) => ({
+    return Object.keys(FIELDS[part]).filter((field) => !same((row as Row)[field], (before as Row)[field])).map((field) => ({
       id: fieldId(part, key, field), part, key, field, label: fieldLabel(part, before, field), value: (row as Row)[field],
       section: part === "shop" ? SHOP_SECTIONS[field as keyof ShopSettings] ?? "identity" : PART_SECTIONS[part],
     }));
@@ -81,7 +86,7 @@ export function takeIn<Part extends SettingsPart>(state: SettingsState, part: Pa
     const typed = find(state.draft[part] as SettingsRows[Part][] | undefined, key);
     if (!before || !typed) return row;
     const own = settled[key] ?? {};
-    const kept = Object.keys(FIELDS[part]).filter((field) => typed[field] !== before[field] && !(field in own && own[field] === typed[field]));
+    const kept = Object.keys(FIELDS[part]).filter((field) => !same(typed[field], before[field]) && !(field in own && same(own[field], typed[field])));
     return { ...row, ...Object.fromEntries(kept.map((field) => [field, typed[field]])) };
   });
   return { saved: { ...state.saved, [part]: saved }, draft: { ...state.draft, [part]: draft } };

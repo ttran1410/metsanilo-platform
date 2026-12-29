@@ -1,72 +1,51 @@
-export type CustomerFilter = "all" | "vip" | "conflicts" | "consent";
-export type CustomerSort = "recent" | "spend_desc" | "litres_desc" | "name_asc";
-export type CustomerView = "split" | "table";
+import { subtractCalendarDays } from "@/lib/format";
+import { shopToday } from "../orders/list/orders-url-state";
+import type { AdminListAddress } from "../shared/use-admin-list";
 
-export const CUSTOMER_PAGE_SIZES = [20, 50, 100] as const;
-export const DEFAULT_CUSTOMER_PAGE_SIZE: (typeof CUSTOMER_PAGE_SIZES)[number] = 20;
+const views = ["all", "vip", "regulars", "duplicates", "consent"] as const;
+export type CustomerView = (typeof views)[number];
+export type CustomerFilter = "last" | "productId";
+type CustomersAddress = AdminListAddress<CustomerView, CustomerFilter>;
 
-/**
- * The URL owns the customer list query. The loader fetches exactly what it
- * describes and the workspace renders that page without filtering, sorting,
- * or slicing it again.
- */
-export type CustomersUrlState = {
-  selectedId: string;
-  searchQuery: string;
-  filterChip: CustomerFilter;
-  sortMode: CustomerSort;
-  workspaceView: CustomerView;
-  page: number;
-  limit: number;
-};
+export const LAST_ORDER_OPTIONS = [
+  { value: "30", label: "Last 30 days" },
+  { value: "90", label: "Last 90 days" },
+  { value: "365", label: "Last 12 months" },
+  { value: "older", label: "Over a year ago" },
+];
 
-function parsePage(value: string | null) {
-  const page = Number(value);
-  return Number.isInteger(page) && page > 0 ? page : 1;
+export const CUSTOMERS_ADDRESS = { views, filters: { last: LAST_ORDER_OPTIONS.map(({ value }) => value) as readonly string[], productId: /^[\w-]{1,80}$/ } };
+
+/** The server sorts each field in one direction. */
+const SORTS: Record<string, string> = { name: "name_asc", "-spent": "spend_desc", "-volume": "litres_desc" };
+
+/** A click on a heading sorts by it, and a second click goes back to the latest changes first. */
+export function nextCustomerSort(asked: string, current: string) {
+  const field = asked.replace(/^-/, "");
+  if (field === current.replace(/^-/, "")) return "";
+  return field in SORTS ? field : `-${field}`;
 }
 
-function parseLimit(value: string | null) {
-  const limit = Number(value);
-  return (CUSTOMER_PAGE_SIZES as readonly number[]).includes(limit) ? limit : DEFAULT_CUSTOMER_PAGE_SIZE;
-}
-
-export function parseCustomersUrlState(params: URLSearchParams): CustomersUrlState {
-  const filter = params.get("filter") as CustomerFilter | null;
-  const sort = params.get("sort") as CustomerSort | null;
-  const filterChip: CustomerFilter = filter === "vip" || filter === "conflicts" || filter === "consent" ? filter : "all";
-  const sortMode: CustomerSort = sort === "spend_desc" || sort === "litres_desc" || sort === "name_asc" ? sort : "recent";
-  return {
-    selectedId: params.get("customer") ?? "",
-    searchQuery: params.get("q") ?? "",
-    filterChip,
-    sortMode,
-    workspaceView: params.get("view") === "table" ? "table" : "split",
-    page: parsePage(params.get("page")),
-    limit: parseLimit(params.get("limit")),
+export function customersRequestPath({ view, q, filters, sort, page, pageSize }: CustomersAddress, today = shopToday()) {
+  const yearAgo = subtractCalendarDays(today, 365);
+  const values: Record<string, string> = {
+    q: q.trim(),
+    view: view === "all" ? "" : view,
+    productId: filters.productId,
+    lastOrderFrom: filters.last && filters.last !== "older" ? subtractCalendarDays(today, Number(filters.last)) : "",
+    lastOrderTo: filters.last === "older" ? subtractCalendarDays(yearAgo, 1) : "",
+    sort: SORTS[sort] ?? "",
+    page: page > 1 ? String(page) : "",
+    limit: String(pageSize),
   };
+  return `/api/admin/customers?${new URLSearchParams(Object.entries(values).filter(([, value]) => value))}`;
 }
 
-export function serializeCustomersUrlState(current: URLSearchParams, state: CustomersUrlState) {
-  const next = new URLSearchParams(current.toString());
-  next.delete("_rsc");
-  if (state.selectedId) next.set("customer", state.selectedId); else next.delete("customer");
-  if (state.searchQuery) next.set("q", state.searchQuery); else next.delete("q");
-  if (state.filterChip !== "all") next.set("filter", state.filterChip); else next.delete("filter");
-  if (state.sortMode !== "recent") next.set("sort", state.sortMode); else next.delete("sort");
-  if (state.workspaceView !== "split") next.set("view", state.workspaceView); else next.delete("view");
-  if (state.page > 1) next.set("page", String(state.page)); else next.delete("page");
-  if (state.limit !== DEFAULT_CUSTOMER_PAGE_SIZE) next.set("limit", String(state.limit)); else next.delete("limit");
-  return next;
-}
-
-/**
- * Applies a partial change to the state encoded in `current`. Returns the new
- * params, or null when they would not change, so callers can skip a history
- * write. Unrelated params survive.
- */
-export function applyCustomersUrlState(current: URLSearchParams, patch: Partial<CustomersUrlState>) {
-  const next = serializeCustomersUrlState(current, { ...parseCustomersUrlState(current), ...patch });
-  const comparable = new URLSearchParams(current.toString());
-  comparable.delete("_rsc");
-  return next.toString() === comparable.toString() ? null : next;
+/** Where an address of the list before #951 leads now, or null when it needs no change. */
+export function movedCustomersUrl(params: Record<string, string | string[] | undefined>) {
+  if (typeof params.customer === "string" && params.customer) return `/admin/customers/${encodeURIComponent(params.customer)}`;
+  if (typeof params.filter !== "string") return null;
+  const view = params.filter === "conflicts" ? "duplicates" : views.find((known) => known === params.filter);
+  const next = new URLSearchParams({ ...(view && view !== "all" && { view }), ...(typeof params.q === "string" && params.q && { q: params.q }) });
+  return `/admin/customers${next.size ? `?${next}` : ""}`;
 }

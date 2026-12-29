@@ -5,7 +5,7 @@ import { canonicalMobile, resolveCustomerIdentity, lookupCustomerIdentity, updat
 import { randomUUID } from "node:crypto";
 import { and, count, desc, eq, inArray, isNotNull, isNull, like, notInArray, or, sql } from "drizzle-orm";
 import type { Database } from "@/db/client";
-import { auditEntries, customerIdentityKeys, customers, harvestSeasons, orderCustomerIdentityReviews, orders, reviews, seasons, shops } from "@/db/schema";
+import { auditEntries, customerIdentityKeys, customers, harvestSeasons, orderCustomerIdentityReviews, orders, reviews, seasons, shops, users } from "@/db/schema";
 import { env } from "@/lib/env";
 import { todayInTimezone } from "@/lib/format";
 import { DomainError } from "./errors";
@@ -455,7 +455,7 @@ export async function getCustomerProfile(database: Database, customerId: string)
     .where(and(eq(customers.shopId, SHOP_ID), inArray(customers.id, [...matches.keys()].slice(0, 20)))))
     .map((other) => ({ ...other, reasons: matches.get(other.id)! }));
 
-  const audit = await database
+  const [auditRows, staff] = await Promise.all([database
     .select({
       id: auditEntries.id,
       action: auditEntries.action,
@@ -472,7 +472,10 @@ export async function getCustomerProfile(database: Database, customerId: string)
       )
     )
     .orderBy(desc(auditEntries.createdAt))
-    .limit(30);
+    .limit(30),
+  database.select({ id: users.id, email: users.email, displayName: users.displayName }).from(users).where(eq(users.shopId, SHOP_ID))]);
+  // Entries store the person's email, else their ID. Automation and people who are gone have no name.
+  const audit = auditRows.map((row) => ({ ...row, actorName: staff.find(({ id, email }) => email === row.actor || id === row.actor)?.displayName ?? null }));
 
   const timelineBySeason = groupOrdersBySeason(orderRows);
 

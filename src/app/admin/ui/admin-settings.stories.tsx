@@ -7,7 +7,7 @@ import { AdminToastRegion } from "./admin-messages";
 import "./admin-menu.css";
 
 const updatedAt = "2026-12-01T10:00:00.000Z";
-const shop: ShopSettings = { nameFi: "Metsänilo", nameEn: "Metsänilo", businessName: "", businessId: "", phone: "+358 40 999 0000", email: "shop@example.com", hours: "9–17", howItWorksVisible: true, aboutUsVisible: true, reviewsVisible: false, active: true, sameDayCutoffEnabled: true, sameDayCutoffTime: "15:00", refundWindowDays: 7 };
+const shop: ShopSettings = { nameFi: "Metsänilo", nameEn: "Metsänilo", businessName: "", businessId: "", phone: "+358 40 999 0000", email: "shop@example.com", hours: "9–17", howItWorksVisible: true, aboutUsVisible: true, reviewsVisible: false, active: true, sameDayCutoffEnabled: true, sameDayCutoffTime: "15:00", refundWindowDays: 7, customerLevels: { periodMonths: 24, vipMinOrders: 5, vipMinVolumeMl: 50_000, regularMinOrders: 3 } };
 const methods: Method[] = (["CASH", "BANK_TRANSFER", "MOBILEPAY", "CARD", "OTHER"] as const).map((method) => ({ method, enabled: method !== "OTHER", instructionsFi: method === "MOBILEPAY" ? "Maksa noudettaessa numeroon 12345." : "", instructionsEn: method === "MOBILEPAY" ? "Pay to number 12345 at pickup." : "", updatedAt }));
 const places: Place[] = [
   { id: "market", type: "PICKUP", nameFi: "Porin tori", nameEn: "Pori market square", address: "Kauppatori 1, Pori", instructionsFi: "Punainen teltta", instructionsEn: "The red tent", active: true, isDefault: true, updatedAt },
@@ -27,13 +27,13 @@ function answer({ conflict = false, fails = false, waits = false } = {}) {
       if (fails) return Response.json({ code: "INTERNAL_ERROR", message: "Failed" }, { status: 500 });
       if (init?.method && conflict) return Response.json({ code: "STALE_VERSION", message: "Changed", detail: { changedFields: ["hours", "phone"], updatedBy: "Maija Mäkinen", updatedAt } }, { status: 409 });
       if (init?.method) return Response.json({ data: { ...shop, ...JSON.parse(String(init.body)) } });
-      return Response.json({ data: pathname.endsWith("shop-settings") ? shop : pathname.endsWith("payment-methods") ? methods : pathname.endsWith("fulfillment-locations") ? places : pathname.endsWith("order-sources") ? sources : [] });
+      return Response.json({ data: pathname.endsWith("shop-settings") ? shop : pathname.endsWith("level-counts") ? { vip: 14, regular: 31, others: 167 } : pathname.endsWith("payment-methods") ? methods : pathname.endsWith("fulfillment-locations") ? places : pathname.endsWith("order-sources") ? sources : [] });
     };
     return () => { window.fetch = original; };
   };
 }
 const section = (name?: string) => ({ nextjs: { appDirectory: true, navigation: { pathname: "/admin/settings", query: name ? { section: name } : {} } } });
-const everything = { canManageSettings: true, canReadFulfillment: true, canManageFulfillment: true, canReadSources: true, canManageSources: true, canReadMedia: true, canManageMedia: true, canManageTheme: true };
+const everything = { canManageSettings: true, canReadFulfillment: true, canManageFulfillment: true, canReadSources: true, canManageSources: true, canReadMedia: true, canManageMedia: true, canManageTheme: true, canReadCustomers: true };
 
 const meta = {
   title: "Admin / Settings", component: SettingsWorkspace,
@@ -51,6 +51,7 @@ export const PickupAndDelivery: Story = { parameters: section("fulfillment") };
 export const PaymentMethods: Story = { parameters: section("payments") };
 export const OrderSources: Story = { parameters: section("channels") };
 export const RefundsAndCutoff: Story = { parameters: section("limits") };
+export const CustomerLevels: Story = { parameters: section("levels") };
 export const Storefront: Story = { parameters: section("storefront") };
 /** Change the hours and save. */
 export const Conflict: Story = { beforeEach: answer({ conflict: true }) };

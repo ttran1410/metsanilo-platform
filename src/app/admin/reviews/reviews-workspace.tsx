@@ -8,7 +8,7 @@ import { AdminConfirmDialog } from "../presentation";
 import { formatAdminQueryError } from "../shared/admin-query-result";
 import { FALLBACK_ORDER_SOURCES, getAdminOrderSources } from "../shared/reference-data-cache";
 import { useAdminListAddress, useAdminListData, useOpenRecord } from "../shared/use-admin-list";
-import { useLeavingPage } from "../shared/use-leaving-page";
+import { useListDraft } from "../shared/use-list-draft";
 import { AdminBadge, AdminButton, AdminButtonLink, AdminField, AdminSelect } from "../ui/admin-controls";
 import { AdminHeaderActions } from "../ui/admin-header-actions";
 import { AdminList, AdminListPreview, AdminListState } from "../ui/admin-list";
@@ -52,16 +52,7 @@ export function ReviewsWorkspace({ canCreate, canReadVisibility = false, canOpen
   canOpenSettings?: boolean;
 }) {
   const [latest, change] = useAdminListAddress(REVIEWS_ADDRESS);
-  // Text that is not saved, with the address it was written at. When the address moves on, by a click or by Back, the page stays there until the person decides.
-  const [draft, setDraft] = useState<(ReviewDraft & { address: typeof latest }) | null>(null);
-  const moved = draft !== null && latest.open !== draft.address.open;
-  const unsaved = draft !== null && draft.text !== draft.saved;
-  const leaving = moved && unsaved;
-  if (moved && !leaving) setDraft(null);
-  // The list corrects a page that is gone, and "Keep writing" must not go back to it.
-  if (draft && !moved && latest.page !== draft.address.page) setDraft({ ...draft, address: latest });
-  const address = leaving ? draft.address : latest;
-  const { leavingTo, leave, stay } = useLeavingPage(unsaved);
+  const { address, draft, onDraft, drop, question } = useListDraft<ReviewDraft, typeof latest>(latest, change);
   const list = useAdminListData<ReviewPage>(reviewsRequestPath(address), "reviews-list", "Reviews");
   const row = list.data?.items.find(({ id }) => id === address.open);
   // A link can name a review on another page, and a change can move the open review out of the view.
@@ -118,7 +109,7 @@ export function ReviewsWorkspace({ canCreate, canReadVisibility = false, canOpen
   async function remove(id: string) {
     const { failure } = await sendReview("DELETE", id);
     if (failure) { setError(failure); setDialog(null); return; }
-    setDraft(null);
+    drop();
     change({ open: "" });
     finish("Review deleted for good");
   }
@@ -170,13 +161,13 @@ export function ReviewsWorkspace({ canCreate, canReadVisibility = false, canOpen
         </>}
         openId={address.open}
         preview={address.open && (review
-          ? <ReviewPreview key={review.id} review={review} sources={sources} permissions={permissions} busy={busy} error={error} draft={draft} onDraft={(next) => setDraft((current) => next ? { ...next, address } : current === draft ? null : current)} onUpdate={update} onDialog={(next) => { setError(""); setDialog(next); }} onClose={() => open("")} />
+          ? <ReviewPreview key={review.id} review={review} sources={sources} permissions={permissions} busy={busy} error={error} draft={draft} onDraft={onDraft} onUpdate={update} onDialog={(next) => { setError(""); setDialog(next); }} onClose={() => open("")} />
           : detail.failure && <AdminListPreview id={address.open} title="Review" onClose={() => open("")}>
             <AdminListState icon={<FileQuestion aria-hidden="true" />} title={missing ? "This review does not exist" : "The review did not load"} text={missing || !detail.failure ? "It may have been deleted." : formatAdminQueryError(detail.failure, "The review did not load")}>{missing ? <AdminButton onClick={() => open("")}>Back to reviews</AdminButton> : <AdminButton kind="main" onClick={detail.retry}>Try again</AdminButton>}</AdminListState>
           </AdminListPreview>)}
       />
 
-      {(leaving || leavingTo !== null) && <AdminConfirmDialog open title="Leave without saving?" description="The text you wrote is not saved." confirmLabel="Discard the text" cancelLabel="Keep writing" destructive onCancel={() => { stay(); if (leaving) change(draft.address); }} onConfirm={() => { setDraft(null); leave(); }} />}
+      {question && <AdminConfirmDialog open title="Leave without saving?" description="The text you wrote is not saved." confirmLabel="Discard the text" cancelLabel="Keep writing" destructive onCancel={question.onStay} onConfirm={question.onDiscard} />}
       {adding && <ImportReviewModal sources={sources} onClose={() => setAdding(false)} onSubmit={add} />}
       {review && dialog === "approve" && <AdminConfirmDialog open title="Publish this review?" description={visible === false ? "Reviews are hidden in the shop now, so it shows when they are turned on again." : "Everybody can read it in the shop."} confirmLabel="Publish" onCancel={() => setDialog(null)} onConfirm={async () => { await update({ status: "APPROVED" }, "Review published"); }}>
         <p>“{review.displayText || review.originalText}”</p>

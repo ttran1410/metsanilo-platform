@@ -130,7 +130,7 @@ Nine flows cover how the shop earns money and stays safe. Each step has a UI act
 | 3 | Staff | Try to resolve | `POST /orders/{id}/customer-identity` | A manager must do it; `403` |
 | 4 | Manager | Choose A, give a reason | same | Linked; contact on the order unchanged |
 | 5 | Staff | **Confirm** | `/status` | Confirmed |
-| 6 | Admin | Customers → B → **Start anonymization** | `POST /customers/{id}` | Personal data gone |
+| 6 | Admin | Customers → B → **Erase personal data** | `POST /customers/{id}` | Personal data gone |
 
 **Variations:** merge A and B; order again with the old email of B → linked to the merged profile.
 

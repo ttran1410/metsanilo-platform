@@ -21,7 +21,7 @@ import { AdminToastRegion } from "@/app/admin/ui/admin-messages";
 import { shownText } from "./shown-text";
 
 type Row = Record<string, unknown>;
-const everything: SettingsPermissions = { canManageSettings: true, canReadFulfillment: true, canManageFulfillment: true, canReadSources: true, canManageSources: true, canReadMedia: true, canManageMedia: true, canManageTheme: true };
+const everything: SettingsPermissions = { canManageSettings: true, canReadFulfillment: true, canManageFulfillment: true, canReadSources: true, canManageSources: true, canReadMedia: true, canManageMedia: true, canManageTheme: true, canReadCustomers: true };
 const nothing = Object.fromEntries(Object.keys(everything).map((name) => [name, false])) as SettingsPermissions;
 
 let container: HTMLDivElement;
@@ -49,14 +49,14 @@ async function server(input: RequestInfo | URL, init?: RequestInit): Promise<Res
   if (planned instanceof Response) return planned;
   if (method === "GET") {
     reads.push(name);
-    return Response.json({ data: name === "shop-settings" ? shop : name === "media" ? [] : lists[PATHS[name].list] });
+    return Response.json({ data: name === "shop-settings" ? shop : name === "customers" ? levelCounts(url.searchParams) : name === "media" ? [] : lists[PATHS[name].list] });
   }
   const body = init?.body instanceof FormData ? {} : JSON.parse(String(init?.body ?? "{}")) as Row;
   writes.push({ method, path: id ? `${name}/${id}` : name, body });
   const { expected, expectedUpdatedAt, ...values } = body;
   let answer: Row;
   if (name === "shop-settings") {
-    if (Object.entries(expected as Row).some(([field, value]) => shop[field] !== value)) return stale(Object.keys(expected as Row));
+    if (Object.entries(expected as Row).some(([field, value]) => JSON.stringify(shop[field]) !== JSON.stringify(value))) return stale(Object.keys(expected as Row));
     answer = Object.assign(shop, values);
   } else {
     const { list, key } = PATHS[name];
@@ -73,6 +73,8 @@ async function server(input: RequestInfo | URL, init?: RequestInit): Promise<Res
   return Response.json({ data: { ...answer } });
 }
 
+/** A regular customer becomes a VIP when four orders are enough. */
+const levelCounts = (rule: URLSearchParams) => Number(rule.get("vipMinOrders")) <= 4 ? { vip: 3, regular: 4, others: 9 } : { vip: 2, regular: 5, others: 9 };
 const settle = () => act(async () => { await vi.advanceTimersByTimeAsync(5); });
 async function open(section = "", permissions = everything) {
   window.history.replaceState(null, "", `/admin/settings${section && `?section=${section}`}`);
@@ -112,7 +114,7 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   phone = false; clock = 0; writes = []; reads = []; instead = {};
   replace.mockReset();
-  shop = { nameFi: "Metsänilo", nameEn: "Metsanilo", businessName: "", businessId: "", phone: "", email: "", hours: "9–17", howItWorksVisible: true, aboutUsVisible: true, reviewsVisible: true, active: true, sameDayCutoffEnabled: false, sameDayCutoffTime: "15:00", refundWindowDays: 0 };
+  shop = { nameFi: "Metsänilo", nameEn: "Metsanilo", businessName: "", businessId: "", phone: "", email: "", hours: "9–17", howItWorksVisible: true, aboutUsVisible: true, reviewsVisible: true, active: true, sameDayCutoffEnabled: false, sameDayCutoffTime: "15:00", refundWindowDays: 0, customerLevels: { periodMonths: 24, vipMinOrders: 5, vipMinVolumeMl: 50_000, regularMinOrders: 3 } };
   lists = {
     methods: ["CASH", "BANK_TRANSFER", "MOBILEPAY", "CARD", "OTHER"].map((method) => ({ method, enabled: method === "CASH", instructionsFi: null, instructionsEn: null, updatedAt: "default" })),
     places: [["market", "Market", "PICKUP", true], ["station", "Station", "PICKUP", false], ["farm", "Farm", "DELIVERY_ORIGIN", true]].map(([id, nameEn, kind, isDefault]) => ({ id, type: kind, nameFi: "Paikka", nameEn, address: "Tie 1, Pori", instructionsFi: "", instructionsEn: "", active: true, isDefault, updatedAt: "loaded" })),
@@ -255,6 +257,60 @@ describe("somebody else changed it", () => {
     await press("Load the latest version");
     expect(field("Address", "Market").value).toBe("Tie 9, Pori");
     expect(text(".ui-settings-save")).toContain("All changes saved");
+  });
+});
+
+describe("customer levels", () => {
+  const wait = () => act(async () => { await vi.advanceTimersByTimeAsync(400); });
+  const number = (label: string) => document.querySelector<HTMLInputElement>(`[aria-label="${label}"]`)!;
+  const write = (label: string, value: string) => act(async () => {
+    const input = number(label);
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, value);
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+
+  it("shows the result before saving, and saves the four numbers as one setting", async () => {
+    await open("levels");
+    await wait();
+    expect(text(".ui-settings-result")).toBe("2 VIP5 regular9 others");
+    await write("VIP: orders", "4");
+    expect(text(".ui-settings-result")).toBe("… VIP… regular… others");
+    await wait();
+    expect(text(".ui-settings-result")).toBe("3 VIP4 regular9 others");
+    await write("VIP: litres", "42.5");
+    expect(text(".ui-settings-save")).toContain("1 change not saved");
+    await press("Save changes");
+    const rule = { periodMonths: 24, vipMinOrders: 5, vipMinVolumeMl: 50_000, regularMinOrders: 3 };
+    expect(writes).toEqual([{ method: "PUT", path: "shop-settings", body: { customerLevels: { ...rule, vipMinOrders: 4, vipMinVolumeMl: 42_500 }, expected: { customerLevels: rule } } }]);
+    expect(text(".ui-settings-save")).toContain("All changes saved");
+    expect(number("VIP: litres").value).toBe("42.5");
+  });
+
+  it("is not changed when the old number is typed again", async () => {
+    await open("levels");
+    await write("VIP: orders", "4");
+    await write("VIP: orders", "5");
+    expect(text(".ui-settings-save")).toContain("All changes saved");
+  });
+
+  it("says which number is wrong, and asks for no result", async () => {
+    await open("levels");
+    await wait();
+    const asked = reads.filter((name) => name === "customers").length;
+    await write("Regular: orders", "9");
+    await wait();
+    expect(reads.filter((name) => name === "customers")).toHaveLength(asked);
+    await press("Save changes");
+    expect(writes).toHaveLength(0);
+    expect(number("Regular: orders").getAttribute("aria-invalid")).toBe("true");
+    expect(text(".ui-settings-banner")).toContain("Fix 1 field: Customer levels.");
+  });
+
+  it("needs the right to read customers for the result", async () => {
+    await open("levels", { ...everything, canReadCustomers: false });
+    await wait();
+    expect(reads).not.toContain("customers");
+    expect(document.querySelector(".ui-settings-result")).toBeNull();
   });
 });
 
@@ -462,7 +518,7 @@ describe("places and sources", () => {
 describe("permissions", () => {
   it("only shows what a reader may read, without asking for the rest", async () => {
     await open("", nothing);
-    expect([...container.querySelectorAll(".ui-settings-nav a")].map((link) => link.textContent)).toEqual(["Shop details", "Payment methods", "Refunds and cutoff", "Storefront"]);
+    expect([...container.querySelectorAll(".ui-settings-nav a")].map((link) => link.textContent)).toEqual(["Shop details", "Payment methods", "Refunds and cutoff", "Customer levels", "Storefront"]);
     expect(reads.sort()).toEqual(["payment-methods", "shop-settings"]);
     expect(text(".ui-settings-view-only")).toContain("Change operational settings");
     expect(field("Hours").disabled).toBe(true);

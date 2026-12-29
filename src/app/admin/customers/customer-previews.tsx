@@ -1,0 +1,104 @@
+"use client";
+
+import { useState } from "react";
+import { ArrowRight, Plus } from "lucide-react";
+import type { DuplicateReason } from "@/domain/customer-duplicates";
+import type { CustomerLevelRule } from "@/domain/customer-levels";
+import { isCustomerLinkEligible } from "@/domain/customer-link-eligibility";
+import { permissionLabel } from "@/lib/permissions";
+import { orderLitres, orderMoney, type ProductLabel } from "../orders/list/order-presentation";
+import type { AdminQueryFailure } from "../shared/admin-query-result";
+import { AdminButton, AdminButtonLink, AdminField, AdminSelect, initials } from "../ui/admin-controls";
+import { AdminListPreview, usePhone } from "../ui/admin-list";
+import { AdminNote } from "../ui/admin-messages";
+import { ContactButtons, contactLine, duplicateSentence, LevelBadge, OrderLine, type CustomerPermissions } from "./customer-presentation";
+import { CustomerNote, type NoteDraft } from "./customer-note";
+import { JoinButton, JoinDialog, JoinFields, KeepBothDialog, useJoin, type JoinedCustomer } from "./join-profiles";
+import type { OrderItem } from "./types/customer-profile";
+import type { CustomerRow } from "./types/customer-row";
+
+export const newOrderPath = (id: string) => `/admin/manual-orders?customer=${encodeURIComponent(id)}`;
+
+/** Who is calling: contact, what they buy, the note and the latest orders. */
+export function CustomerPreview({ customer, rule, orders, failure, onRetry, products, permissions, draft, onDraft, onChanged, onEdit, onClose }: {
+  customer: CustomerRow;
+  rule?: CustomerLevelRule;
+  /** Null while they load. */
+  orders: OrderItem[] | null;
+  failure: AdminQueryFailure | null;
+  onRetry: () => void;
+  products: ProductLabel[];
+  permissions: CustomerPermissions;
+  draft: NoteDraft | null;
+  onDraft: (draft: NoteDraft | null) => void;
+  onChanged: () => void;
+  onEdit: () => void;
+  onClose: () => void;
+}) {
+  const { metrics } = customer;
+  const erased = !isCustomerLinkEligible(customer);
+  const latest = orders && [...orders].sort((a, b) => b.fulfillmentDate.localeCompare(a.fulfillmentDate)).slice(0, 3);
+  return (
+    <AdminListPreview id={customer.id} title={customer.name} lead={<span className="ui-account-initials" aria-hidden="true">{initials(customer.name)}</span>} badge={metrics?.level && <LevelBadge level={metrics.level} rule={rule} />} onClose={onClose} actions={!erased && (permissions.canCreateOrder || permissions.canEdit) && <>
+      {permissions.canCreateOrder && <AdminButtonLink kind="main" href={newOrderPath(customer.id)} icon={<Plus aria-hidden="true" />}>New order</AdminButtonLink>}
+      {permissions.canEdit && <AdminButton onClick={onEdit}>Edit profile</AdminButton>}
+    </>}>
+      <div className="ui-customer-contact"><p>{contactLine(customer)}</p>{!erased && <ContactButtons customer={customer} />}</div>
+      {metrics && <ul className="ui-customer-figures" aria-label="Orders in total">
+        <li><strong>{metrics.totalOrders}</strong><small>{metrics.totalOrders === 1 ? "order" : "orders"}</small></li>
+        <li><strong>{orderLitres(metrics.lifetimeLitres)}</strong><small>in total</small></li>
+        <li><strong>{orderMoney(metrics.totalSpendCents)}</strong><small>spent</small></li>
+      </ul>}
+      {!erased && <CustomerNote key={customer.id} customer={customer} canEdit={permissions.canEdit} draft={draft} onDraft={onDraft} onSaved={onChanged} />}
+      <section className="ui-customer-latest" aria-label="Latest orders">
+        <h3>Latest orders</h3>
+        {latest ? latest.length > 0 ? <ul>{latest.map((order) => <li key={order.id}><OrderLine order={order} products={products} /></li>)}</ul> : <p className="ui-customer-quiet">No orders yet.</p>
+          : failure ? <AdminNote kind="blocking-error" text="The orders did not load." action={<AdminButton size="small" onClick={onRetry}>Try again</AdminButton>} />
+            : <p role="status" className="ui-customer-quiet">Loading the orders</p>}
+        <AdminButtonLink kind="quiet" size="small" className="ui-customer-open" href={`/admin/customers/${customer.id}`}>Open profile<ArrowRight aria-hidden="true" /></AdminButtonLink>
+      </section>
+    </AdminListPreview>
+  );
+}
+
+type DuplicateProps = { customer: CustomerRow; canResolve: boolean; onJoined: (kept: JoinedCustomer) => void; onKept: () => void; onClose: () => void };
+
+/** One profile and the one it may be the same person as. */
+export function DuplicatePreview(props: DuplicateProps) {
+  const others = props.customer.duplicate?.pairedWith ?? [];
+  const [chosen, setChosen] = useState("");
+  const otherId = others.includes(chosen) ? chosen : others[0];
+  if (!otherId) return null;
+  return <DuplicatePair key={otherId} {...props} otherId={otherId} several={others.length > 1} onOther={setChosen} />;
+}
+
+function DuplicatePair({ customer, otherId, several, canResolve, onOther, onJoined, onKept, onClose }: DuplicateProps & { otherId: string; several: boolean; onOther: (id: string) => void }) {
+  const phone = usePhone();
+  const [dialog, setDialog] = useState<"join" | "keep" | null>(null);
+  const join = useJoin(customer.id, otherId, onJoined);
+  const sides = join.pair && [join.pair.keep, join.pair.other];
+  const own = sides?.find((side) => side.customer.id === customer.id);
+  const other = sides?.find((side) => side.customer.id === otherId);
+  const matches = own?.identityConflicts ?? [];
+  const reasons: DuplicateReason[] = matches.find(({ id }) => id === otherId)?.reasons ?? customer.duplicate?.reasons ?? [];
+  const keepBoth = <AdminButton disabled={!other || join.busy} onClick={() => setDialog("keep")}>Keep both</AdminButton>;
+  return <>
+    <AdminListPreview id={customer.id} title="Same person?" onClose={onClose} actions={canResolve && (phone
+      ? <>{keepBoth}<JoinButton join={join} /></>
+      : <><AdminButton kind="main" onClick={() => setDialog("join")}>Compare</AdminButton>{keepBoth}</>)}>
+      <AdminNote kind="blocking-warning" text={duplicateSentence(reasons)} />
+      {!canResolve && <AdminNote kind="information" id="customers-duplicates-view-only" title="You can look, but not join profiles." text={`Ask an admin for the permission “${permissionLabel("customers.identity.resolve")}”.`} />}
+      {several && matches.length > 1 && <AdminField label="Compare with">{(control) => <AdminSelect {...control} value={otherId} disabled={join.busy} onChange={(event) => onOther(event.target.value)}>{matches.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}</AdminSelect>}</AdminField>}
+      {phone && canResolve ? <JoinFields join={join} phone /> : <>
+        <dl className="ui-customer-pair">
+          <div><dt>Name</dt><dd>{customer.name}</dd></div>
+          <div><dt>Other name</dt><dd>{other?.customer.name ?? "…"}</dd></div>
+          <div><dt>Orders</dt><dd>{customer.metrics?.totalOrders ?? 0} and {other?.metrics.totalOrders ?? "…"}</dd></div>
+        </dl>
+        {join.failure && !dialog && !join.pair && <AdminNote kind="blocking-error" title={join.failure.title} text={join.failure.text} />}
+      </>}
+    </AdminListPreview>
+    {dialog === "join" && <JoinDialog join={join} phone={phone} onClose={() => setDialog(null)} />}
+    {dialog === "keep" && other && <KeepBothDialog id={customer.id} otherId={otherId} names={[customer.name, other.customer.name]} onClose={() => setDialog(null)} onKept={onKept} />}
+  </>;
+}

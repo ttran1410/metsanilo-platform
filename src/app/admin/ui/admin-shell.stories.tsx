@@ -13,7 +13,7 @@ const items: NavigationItem[] = [
   ] },
   { id: "availability", label: "Availability", group: "Daily work", enabled: true, shortcuts: [{ id: "plan-capacity", label: "Plan capacity", href: "/admin/availability?plan=1" }] },
   { id: "manual-orders", label: "New order", enabled: true },
-  { id: "customers", label: "Customers", group: "Daily work", enabled: true, shortcuts: [{ id: "duplicates", label: "Possible duplicates", href: "/admin/customers?filter=conflicts" }] },
+  { id: "customers", label: "Customers", group: "Daily work", enabled: true, shortcuts: [{ id: "duplicates", label: "Possible duplicates", href: "/admin/customers?view=duplicates" }] },
   { id: "products", label: "Products", group: "Catalog", enabled: true },
   { id: "seasons", label: "Seasons", group: "Catalog", enabled: true },
   { id: "reviews", label: "Reviews", group: "Catalog", enabled: true },

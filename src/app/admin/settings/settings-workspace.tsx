@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { ChevronLeft, ChevronRight, CircleAlert, Clock, HandCoins, Info, MessageCircle, Monitor, Store, Truck } from "lucide-react";
+import { ChevronLeft, ChevronRight, CircleAlert, Clock, HandCoins, Info, MessageCircle, Monitor, Star, Store, Truck } from "lucide-react";
 import { permissionLabel, type Permission } from "@/lib/permissions";
 import { AdminConfirmDialog } from "../presentation";
 import { AdminRequestError } from "../shared/admin-response";
@@ -17,11 +17,12 @@ import { BrandImages } from "./brand-images";
 import { AddPlaceDialog, AddSourceDialog, LeaveSettingsDialog } from "./settings-dialogs";
 import { changesOf, countChanges, PARTS, rowKey, settingsProblem, takeIn, wrongFields, type Place, type SettingsPart, type SettingsState, type Source } from "./settings-model";
 import { deleteRecord, loadPart, problemOf, recordsToSave, saveRecord, type RecordChanges, type SaveProblem } from "./settings-requests";
+import { CustomerLevels } from "./customer-levels";
 import { Limits, OrderSources, PaymentMethods, Places, ShopDetails, StorefrontPages, TakingOrdersSwitch, type SettingsForm } from "./settings-sections";
 import { parseSettingsSection, settingsUrl, type SettingsSection } from "./url-state";
 import "./settings.css";
 
-export type SettingsPermissions = { canManageSettings: boolean; canReadFulfillment: boolean; canManageFulfillment: boolean; canReadSources: boolean; canManageSources: boolean; canReadMedia: boolean; canManageMedia: boolean; canManageTheme: boolean };
+export type SettingsPermissions = { canManageSettings: boolean; canReadFulfillment: boolean; canManageFulfillment: boolean; canReadSources: boolean; canManageSources: boolean; canReadMedia: boolean; canManageMedia: boolean; canManageTheme: boolean; canReadCustomers: boolean };
 type Conflict = Pick<RecordChanges, "part" | "key"> & { fields: string[] };
 type Banner = { title: string; text: string; conflicts?: Conflict[] };
 
@@ -31,13 +32,14 @@ const SECTIONS: Array<{ id: SettingsSection; label: string; about: string; Icon:
   { id: "payments", label: "Payment methods", about: "MobilePay, cash, card", Icon: HandCoins, part: "methods", permission: "settings.operational" },
   { id: "channels", label: "Order sources", about: "Phone, WhatsApp and more", Icon: MessageCircle, part: "sources", permission: "settings.sources.manage" },
   { id: "limits", label: "Refunds and cutoff", about: "Time limits", Icon: Clock, part: "shop", permission: "settings.operational" },
+  { id: "levels", label: "Customer levels", about: "Who is a VIP or regular", Icon: Star, part: "shop", permission: "settings.operational" },
   { id: "storefront", label: "Storefront", about: "Pages, photos, theme", Icon: Monitor, part: "shop", permission: "settings.operational" },
 ];
 const FORM = "settings-form";
 const SAVE = "settings-save";
 
 export function SettingsWorkspace({ permissions }: { permissions: SettingsPermissions }) {
-  const { canManageSettings, canReadFulfillment, canManageFulfillment, canReadSources, canManageSources, canReadMedia, canManageMedia, canManageTheme } = permissions;
+  const { canManageSettings, canReadFulfillment, canManageFulfillment, canReadSources, canManageSources, canReadMedia, canManageMedia, canManageTheme, canReadCustomers } = permissions;
   const router = useRouter();
   const phone = usePhone();
   const reads = (part: SettingsPart) => part === "places" ? canReadFulfillment : part === "sources" ? canReadSources : true;
@@ -257,6 +259,7 @@ export function SettingsWorkspace({ permissions }: { permissions: SettingsPermis
       case "payments": return <PaymentMethods form={settingsForm} />;
       case "channels": return <OrderSources form={settingsForm} onAdd={() => setAdding("sources")} onDelete={(source: Source) => askDelete("sources", source.id, source.labelEn)} />;
       case "limits": return <Limits form={settingsForm} />;
+      case "levels": return <CustomerLevels form={settingsForm} canReadCustomers={canReadCustomers} />;
       case "storefront": return <StorefrontPages form={settingsForm} canReadMedia={canReadMedia} canManageTheme={canManageTheme} />;
     }
   }

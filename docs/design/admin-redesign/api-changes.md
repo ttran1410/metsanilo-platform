@@ -35,7 +35,7 @@ Only these. All of them only add.
 
 | ID | Today | Change | Size |
 |---|---|---|---|
-| G1 | `navigation-summary` returns `{ triageCount, unreadCount }` | Built in #944: `ordersTodayCount?` (not finished), `toConfirmCount?`, `unpaidCount?`, `pendingReviewCount?`. Still to add, with their screens: `duplicateCustomerCount?` (#951), `productsNeedingWorkCount?` (#952). Planned as: `ordersTodayCount?`, `toConfirmCount?`, `unpaidCount?`, `duplicateCustomerCount?`, `productsNeedingWorkCount?`, `pendingReviewCount?`: `number`. Polled every 30 s, so use cheap `COUNT` queries | M |
+| G1 | `navigation-summary` returns `{ triageCount, unreadCount }` | Built in #944: `ordersTodayCount?` (not finished), `toConfirmCount?`, `unpaidCount?`, `pendingReviewCount?`; in #951: `duplicateCustomerCount?`. Still to add, with its screen: `productsNeedingWorkCount?` (#952). Planned as: `ordersTodayCount?`, `toConfirmCount?`, `unpaidCount?`, `duplicateCustomerCount?`, `productsNeedingWorkCount?`, `pendingReviewCount?`: `number`. Polled every 30 s, so use cheap `COUNT` queries | M |
 | G2 | Notifications: page size fixed at 20, no count for All | `pageSize?: 25 \| 50 \| 100`, `allCount: number`, and per item `order: { publicReference: string; customerName: string; status: OrderStatus; productNameEn: string; productNameFi: string; volumeMl: number } \| null` (with `orders.read`) | S |
 | G3 | One box searches orders only (`orders/command-search`) | No new route: ask the orders, customers, reviews and products lists with `q`, only those the person may read | S |
 
@@ -73,6 +73,7 @@ Only these. All of them only add.
 | C5 | "Last order" is the day of the newest created order; profile orders have no English names; an erased profile still shows the address from old orders | Built in #951: the latest fulfilment day; `productNameEn`, `packageLabelEn`; `anonymized: boolean` and no address when true | S |
 | C6 | Erase counts only reviews linked to the profile | Built in #951: `erasableReviewCount` also counts reviews linked through its orders | S |
 | C7 | The VIP limit cannot be changed | Built in #951 (`periodMonths=all` in the address is all time): on `shop-settings`: `customerLevels: { periodMonths: 12 \| 24 \| 36 \| null; vipMinOrders: number; vipMinVolumeMl: number; regularMinOrders: number }` with the existing `expected` check and audit, permission `settings.operational`. `GET /api/admin/customers/level-counts` with the same four values → `{ vip: number; regular: number; others: number }`, permissions `settings.operational` and `customers.read` | M |
+| – | A profile's activity shows the email of the person | Built in #951: `actorName: string \| null` on each `audit` entry of `customers/[id]` | S |
 
 ## Catalog
 

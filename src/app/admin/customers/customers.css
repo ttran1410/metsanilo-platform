@@ -1,0 +1,107 @@
+/* The customer list, its previews and dialogs, and what the page of one customer adds to the order page's cards (#951). */
+.ui-customer-quiet { color: var(--ui-ink-quiet); font-weight: 400; }
+.ui-customer-level { display: inline-flex; border-radius: 6px; }
+.ui-customer-level:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: 2px; }
+.ui-customer-name:not(#_) { display: flex; min-width: 0; align-items: center; gap: 8px; }
+.ui-customer-name > strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ui-customer-name .ui-badge { height: 18px; padding: 0 7px; }
+
+/* Preview */
+.ui-customer-contact { display: flex; align-items: center; gap: 8px; }
+.ui-customer-contact > p { min-width: 0; margin-right: auto !important; font-variant-numeric: tabular-nums; }
+.ui-customer-figures:not(#_) { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.ui-customer-figures :is(strong, small) { display: block; font-variant-numeric: tabular-nums; }
+.ui-customer-figures strong:not(#_) { font-size: 18px; font-weight: 650; line-height: 1.35; }
+.ui-list-preview .ui-customer-note, .ui-customer-latest { padding-top: 14px; border-top: 1px solid var(--ui-line); }
+:is(.ui-customer-note, .ui-customer-latest, .ui-customer-erase) h3:not(#_) { margin: 0; color: var(--ui-ink); font-family: inherit; font-size: 13px; font-weight: 650; letter-spacing: 0; line-height: 1.45; }
+.ui-customer-note { display: grid; min-width: 0; gap: 4px; }
+.ui-customer-note > div { display: flex; min-height: 30px; align-items: center; justify-content: space-between; }
+.ui-customer-note p:not(#_) { margin: 0; }
+.ui-customer-note-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+.ui-customer-note form { display: grid; gap: 10px; }
+.ui-customer-note form > div:last-child { display: flex; justify-content: flex-end; gap: 8px; }
+.ui-customer-latest li, .ui-customer-season-phone li > a, .ui-customer-season-phone li:not(:has(a)) { display: flex; min-height: 32px; align-items: center; gap: 8px; color: inherit; font-variant-numeric: tabular-nums; text-decoration: none; }
+.ui-customer-day { min-width: 58px; flex: none; color: var(--ui-ink-quiet); }
+.ui-customer-value { flex: none; margin-left: auto; }
+.ui-customer-open { margin: 8px 0 0 -10px; }
+.ui-list-preview .ui-customer-pair { padding-top: 0; border-top: 0; }
+
+/* Phone list */
+.ui-list-phone-row > .ui-customer-phone-row { display: flex; align-items: center; gap: 12px; }
+.ui-customer-phone-row > .ui-account-initials { width: 40px; height: 40px; font-size: 14px; }
+.ui-customer-phone-row > span:nth-child(2) { display: grid; min-width: 0; flex: 1; gap: 2px; }
+.ui-customer-phone-row > span:last-child { display: grid; flex: none; gap: 2px; font-variant-numeric: tabular-nums; text-align: right; }
+.ui-customer-phone-row .ui-badge { height: 22px; }
+.ui-customer-phone-row small:not(#_) { overflow: hidden; font-size: 14px; text-overflow: ellipsis; white-space: nowrap; }
+.ui-customer-waiting { display: flex; width: calc(100% + 32px); min-height: 48px; align-items: center; gap: 12px; margin: 0 -16px; padding: 8px 16px; border: 0; background: var(--ui-needs-soft); color: var(--ui-ink); font: inherit; text-align: left; cursor: pointer; }
+.ui-customer-waiting svg { width: 20px; height: 20px; flex: none; color: var(--ui-needs); stroke-width: 1.75; }
+.ui-customer-waiting strong { flex: 1; }
+
+/* Dialogs */
+.ui-customer-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 12px; }
+.ui-customer-form > :is(:first-child, .ui-customer-check, :has(textarea)) { grid-column: 1 / -1; }
+.ui-customer-form-pair { display: grid; grid-template-columns: 144px minmax(0, 1fr); align-items: start; gap: 12px; }
+.ui-dialog:has(.ui-customer-form, .ui-customer-join):not(#_) { width: 620px; max-width: calc(100vw - 32px); }
+.ui-customer-check:not(#_) { display: flex; min-height: 0; align-items: flex-start; gap: 10px; color: var(--ui-ink); font-size: inherit; font-weight: 400; cursor: pointer; }
+.ui-customer-check input:not(#_) { width: 18px; height: 18px; min-height: 0; flex: none; margin: 1px 0 0; accent-color: var(--ui-action); }
+.ui-customer-missing:not(#_) { color: var(--ui-blocked); font-weight: 600; }
+.ui-customer-join-fields { display: grid; gap: 12px; }
+.ui-customer-join:not(#_) { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 13px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.ui-customer-join :is(th, td):not(#_) { height: 38px; padding: 6px 10px; border: 0; border-bottom: 1px solid var(--ui-line); background: none; color: var(--ui-ink); font-size: inherit; font-weight: 400; letter-spacing: 0; text-align: left; text-transform: none; vertical-align: top; }
+.ui-customer-join thead :is(th, td):not(#_) { height: 34px; background: #fafbfa; color: var(--ui-ink-quiet); font-size: var(--ui-text-label); font-weight: 600; }
+.ui-customer-join tr > :first-child:not(#_) { width: 22%; }
+.ui-customer-swap { justify-self: start; }
+.ui-dialog .ui-customer-swap { margin-left: -10px; }
+.ui-customer-erase { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.ui-customer-erase ul:not(#_) { margin: 4px 0 0; padding: 0; list-style: none; }
+
+/* The page of one customer */
+.ui-customer-page .ui-customer-note h3:not(#_) { font-size: var(--ui-text-section); }
+.ui-customer-choices { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.ui-customer-facts dt { flex: none; }
+.ui-customer-facts dd { min-width: 0; font-weight: 550; }
+.ui-customer-facts dd > a { color: inherit; text-underline-offset: 3px; }
+.ui-customer-facts dd > .ui-tooltip-anchor:has(> .ui-button) { margin: -6px -6px -6px 2px; vertical-align: middle; }
+.ui-customer-facts small { font-weight: 400; }
+.ui-customer-page .ui-customer-erased:not(#_) { display: flex; align-items: center; gap: 8px; color: var(--ui-good); font-weight: 600; }
+.ui-customer-erased svg { width: 17px; height: 17px; stroke-width: 1.75; }
+.ui-customer-page .ui-customer-empty:not(#_) { padding: 20px 16px; color: var(--ui-ink-quiet); }
+.ui-customer-page .ui-order-entries.ui-order-box:not(#_) { padding: 14px 16px; }
+.ui-customer-page .ui-customer-review:not(#_) { display: grid; gap: 6px; }
+.ui-customer-review + .ui-customer-review { padding-top: 12px; border-top: 1px solid var(--ui-line); }
+.ui-customer-review small > a { color: var(--ui-action); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+.ui-customer-page .ui-customer-reply:not(#_) { padding-left: 10px; border-left: 2px solid var(--ui-line); }
+.ui-customer-orders:not(#_) { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.ui-customer-orders :is(th, td):not(#_) { height: 44px; padding: 4px 12px; border: 0; border-bottom: 1px solid var(--ui-line); background: none; color: inherit; font-size: var(--ui-text-body); font-weight: 400; letter-spacing: 0; text-align: left; text-transform: none; }
+.ui-customer-orders thead th:not(#_) { height: 34px; background: #fafbfa; color: var(--ui-ink-quiet); font-size: var(--ui-text-label); font-weight: 600; }
+.ui-customer-orders tr:not(.ui-customer-season) > :nth-child(5):not(#_) { text-align: right; white-space: nowrap; }
+.ui-customer-orders tbody:last-child tr:last-child > *:not(#_) { border-bottom: 0; }
+.ui-customer-orders a { color: inherit; font-weight: 600; text-decoration: none; }
+.ui-customer-orders a:hover { text-decoration: underline; text-underline-offset: 3px; }
+.ui-customer-season th:not(#_) { height: 36px; background: #fafbfa; }
+.ui-customer-season th > div, .ui-customer-page .ui-customer-season-phone > h3:not(#_) { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 12px; }
+.ui-customer-season small { display: inline; }
+.ui-customer-season-phone { padding: 12px 16px; border-bottom: 1px solid var(--ui-line); }
+.ui-customer-season-phone:last-child { border-bottom: 0; }
+.ui-customer-page .ui-customer-season-phone > h3:not(#_) { margin: 0; font-family: inherit; font-size: inherit; font-weight: 400; letter-spacing: 0; }
+.ui-customer-season-phone small { display: inline; }
+.ui-customer-season-phone li > a, .ui-customer-season-phone li:not(:has(a)) { min-height: 44px; }
+
+@media (max-width: 639px) {
+  .ui-customer-reach { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .ui-customer-reach .ui-button { height: 48px; border-radius: 10px; }
+  .ui-customer-form { grid-template-columns: minmax(0, 1fr); }
+  .ui-dialog:has(.ui-customer-form, .ui-customer-join):not(#_) { width: 100%; max-width: none; }
+  .ui-customer-check:not(#_) { min-height: 44px; align-items: center; }
+  .ui-list-preview .ui-customer-join:not(#_) { border: 1px solid var(--ui-line); border-collapse: separate; border-spacing: 0; border-radius: 12px; font-size: 14px; overflow: hidden; }
+  .ui-list-preview .ui-customer-join tr:last-child > *:not(#_) { border-bottom: 0; }
+  .ui-list-preview .ui-customer-join tr > :nth-child(2):not(#_) { background: #f4f8f5; }
+  .ui-customer-join tr > :first-child:not(#_) { width: 88px; padding-right: 4px; }
+  .ui-customer-page > .ui-note:has(.ui-customer-choices) { flex-wrap: wrap; }
+  .ui-customer-page > .ui-note > .ui-customer-choices { flex-basis: 100%; }
+  .ui-customer-page > .ui-note > .ui-customer-choices > .ui-button { flex: 1; }
+  .ui-list-preview .ui-customer-swap { width: 100%; height: 48px; border-radius: 10px; }
+  .ui-customer-latest li { min-height: 40px; }
+  .ui-customer-note form .ui-button, .ui-customer-choices .ui-button { min-height: 44px; }
+  .ui-customer-page .ui-customer-note h3:not(#_) { font-size: 16px; }
+}

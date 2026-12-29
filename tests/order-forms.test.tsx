@@ -151,6 +151,13 @@ describe("a new order (#947, #937)", () => {
     expect(control("Record a past order", document.querySelector("form")!)?.getAttribute("href")).toBe("/admin/manual-orders/past");
   });
 
+  it("starts with the customer it was opened for, who can still be changed (#951)", async () => {
+    await openNew({ ...everything, forCustomer: aino });
+    expect([field("Name").value, field("Street address").value, choice("Handover", "Delivery").checked]).toEqual(["Aino Laine", "Testikatu 4", true]);
+    await submit();
+    expect(sent[0].body).toMatchObject({ customerId: "c1", expectedCustomerVersion: 4, locale: "en", fulfillmentMethod: "DELIVERY" });
+  });
+
   it("does not search or save customers without those rights", async () => {
     await openNew({ canReadOrders: true });
     await writeCustomer();
