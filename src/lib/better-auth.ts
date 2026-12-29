@@ -1,4 +1,5 @@
 import { betterAuth } from "better-auth";
+import { APIError } from "better-auth/api";
 import { drizzleAdapter } from "@better-auth/drizzle-adapter";
 import { and, eq } from "drizzle-orm";
 import { createDatabase, type Database } from "@/db/client";
@@ -84,9 +85,11 @@ export function createBetterAuthInstance(options?: CreateBetterAuthOptions) {
             try {
               const currentShopId = env().SHOP_ID;
               const user = await database.query.users.findFirst({
-                where: and(eq(users.id, session.userId), eq(users.shopId, currentShopId), eq(users.active, true)),
+                where: and(eq(users.id, session.userId), eq(users.shopId, currentShopId)),
               });
               if (!user) return false;
+              // Runs only after the right password, so it tells a stranger nothing.
+              if (!user.active) throw new APIError("UNAUTHORIZED", { code: "ACCOUNT_SUSPENDED", message: "Your account is suspended. Ask an admin to activate it." });
               if (!isCredentialStateValid(user)) return false;
               if (user.mustChangePassword && !isTemporaryCredentialActive(user, nowProvider())) {
                 try {
@@ -96,7 +99,8 @@ export function createBetterAuthInstance(options?: CreateBetterAuthOptions) {
                 }
                 return false;
               }
-            } catch {
+            } catch (error) {
+              if (error instanceof APIError) throw error;
               return false; // Fail closed on database error
             }
 

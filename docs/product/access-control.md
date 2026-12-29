@@ -85,6 +85,7 @@ Staff sign in with email and password (Better Auth). Each staff user belongs to 
 - An email that somebody has already is `409 CONFLICT`. Its `detail` has the `displayName` of that person when they belong to this shop, and nothing for anybody else.
 - User creation, role changes, and permission grants/revocations are audited (`user.created`, `user.role_updated`, `user.permission_granted`, `user.permission_revoked`).
 - Users directory: server pagination; URL owns `q`, `role`, `page`, `pageSize` (the API's default is 20, the screen asks for 25; legacy `limit` → `pageSize`); filter or size change resets the page. The API clamps the page to the filtered range and orders equal display names by user ID. `counts` (`all`, `active`, `suspended`) covers the whole shop, whatever is filtered.
+- A suspended person who signs in with the right password gets `401 ACCOUNT_SUSPENDED` and is told to ask an admin. With a wrong password the answer is the same as for an unknown email, so nobody can test who works here.
 - `lastSeenAt` on each user is when the person last used the admin. Signing in writes it (`src/lib/better-auth.ts`), then the activity call of an open admin page at most every five minutes (`LAST_SEEN_THROTTLE_MS`), and it stays after sign-out. It is null until their first sign-in or activity after migration 0059.
 
 ## Users screen (`/admin/users`, #958)

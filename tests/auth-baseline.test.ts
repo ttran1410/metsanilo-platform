@@ -341,6 +341,28 @@ describe("Better Auth baseline", () => {
     expect(await database.select().from(authSessions)).toHaveLength(0);
   });
 
+  it("tells a suspended person why they cannot sign in, but only after the right password", async () => {
+    const suspended = await provision("suspended-member", "shop-main", false, "STAFF");
+    const foreign = await provision("suspended-foreign", "shop-other", false, "STAFF");
+    const attempt = async (email: string, password: string) => {
+      const { response, cookie } = await signIn(email, password);
+      return { status: response.status, cookie, body: await response.json() };
+    };
+
+    expect(await attempt(suspended.email, suspended.password)).toEqual({
+      status: 401, cookie: "", body: { code: "ACCOUNT_SUSPENDED", message: "Your account is suspended. Ask an admin to activate it." },
+    });
+    // Nobody can test who works here, or who is suspended.
+    const unknown = await attempt("nobody@example.test", "WrongPassword123!");
+    expect(await attempt(suspended.email, "WrongPassword123!")).toEqual(unknown);
+    expect(unknown.body.code).toBe("INVALID_EMAIL_OR_PASSWORD");
+    expect((await attempt(foreign.email, foreign.password)).body.code).toBe("FAILED_TO_CREATE_SESSION");
+    expect(await database.select().from(authSessions)).toHaveLength(0);
+
+    await database.update(users).set({ active: true }).where(eq(users.id, "suspended-member"));
+    expect((await attempt(suspended.email, suspended.password)).status).toBe(200);
+  });
+
   it("blocks session issuance when temporary credential has expired using injected now provider", async () => {
     const credentials = await provision("temp-expired-user");
     const issued = "2026-09-12T12:00:00.000Z";

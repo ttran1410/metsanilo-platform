@@ -71,6 +71,7 @@ Which refusal a day gives. This is easy to get wrong in a plan:
 | Password | 7 and 8 characters; without upper, lower, digit or special | 8 with all four | AU-08 |
 | First sign-in | Temporary password | Only the password change works | AU-07, AU-09 |
 | Session | Idle 60 minutes; 8 hours in total; suspended user | Signed out, `401` | AU-10, AU-14 |
+| Suspended sign-in | Right password; wrong password | `401 ACCOUNT_SUSPENDED`; `401 INVALID_EMAIL_OR_PASSWORD` | AU-10 |
 | Return address | `?next=//example.org` | `/admin` | AU-04 |
 | Who may change whom | Manager → Manager, Manager → Admin, Admin → self | `403` | US-03 to US-05 |
 | Permission change | Grant, revoke, reset | The user is signed out, then has the new rights | US-06 to US-08 |

@@ -119,7 +119,7 @@ Dashboard, notifications, reports, audit ◄── all of the above
 | AU-07 | Forced password change | New user | Sign in with the temporary password | Redirect to `/admin/change-password`; admin APIs return 403 `FORBIDDEN` with `detail.reason` `PASSWORD_CHANGE_REQUIRED` |
 | AU-08 | Password rules | New user | Weak password; mismatched confirmation; wrong current password | Rule message; mismatch message; 401 for wrong current password |
 | AU-09 | Password change success | New user | Change password | Login page with success banner; all sessions revoked; audit `user.password_changed` |
-| AU-10 | Suspended user | Staff (suspended) | Sign in | Refused |
+| AU-10 | Suspended user | Staff (suspended) | Sign in with the right, then a wrong password | Right: says the account is suspended. Wrong: same message as for an unknown email |
 | AU-11 | Sign out | Admin | Sign out from navigation | Login page; `/admin` redirects to login |
 | AU-12 | Revoke other sessions | Admin, two browsers | Profile → revoke other sessions | Other browser signed out; audit `user.sessions_revoked` |
 | AU-13 | Profile name | Any role | Change display name | Saved; audit `user.profile_updated` |
