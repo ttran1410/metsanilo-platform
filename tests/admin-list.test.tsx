@@ -10,6 +10,7 @@ vi.mock("next/navigation", () => ({
 }));
 
 import { ReviewsWorkspace } from "@/app/admin/reviews/reviews-workspace";
+import * as referenceData from "@/app/admin/shared/reference-data-cache";
 
 const review = (id: string, name: string, more = {}) => ({ id, displayName: name, contact: null, rating: 4, originalText: `Text of ${name}`, displayText: null, source: "PUBLIC_FORM", status: "PENDING", publicationAcknowledgement: true, acknowledgementSource: null, acknowledgedAt: null, verifiedBuyer: false, verificationType: "UNVERIFIED", featured: false, featuredUntil: null, moderationReason: null, rejectionReason: null, sellerReplyText: null, sellerRepliedAt: null, orderId: null, createdAt: "2026-08-20T10:00:00.000Z", ...more });
 const summary = { pending: 60, approved: 7, featured: 2, rejected: 1, all: 68 };
@@ -71,6 +72,23 @@ describe("admin list, shown with Reviews (#943)", () => {
     expect(window.location.search).toBe("?page=2");
     await click(button("Published7"));
     expect(window.location.search).toBe("?status=approved");
+  });
+
+  it("scrolls the selected view into sight when the list opens and when Back changes it (#985)", async () => {
+    // A phone 390 px wide, with views of 120 px that start at the left edge.
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+      const views = this.closest(".ui-list-views");
+      if (this === views) return new DOMRect(0, 0, 390, 64);
+      return this.parentElement === views ? new DOMRect([...views!.children].indexOf(this) * 120 - views!.scrollLeft, 0, 120, 44) : new DOMRect();
+    });
+    const selected = () => { const { left, right } = container.querySelector(".ui-list-views [aria-current]")!.getBoundingClientRect(); return left >= 0 && right <= 390; };
+    window.history.replaceState(null, "", "/admin/reviews?status=all");
+    await show();
+    expect(button("All68").getAttribute("aria-current")).toBe("true");
+    expect(selected()).toBe(true);
+    await act(async () => window.history.replaceState(null, "", "/admin/reviews"));
+    expect(button("To decide60").getAttribute("aria-current")).toBe("true");
+    expect(selected()).toBe(true);
   });
 
   it("searches when typing stops and drops an older answer that arrives late", async () => {
@@ -164,6 +182,33 @@ describe("admin list, shown with Reviews (#943)", () => {
     expect(text()).not.toContain("Text of Aino");
   });
 
+  it("keeps the focus in the list when a decision removes the open row, also when nothing is left (#984)", async () => {
+    let items = ["Aino", "Mikko", "Sari"].map((name, index) => review(`r${index + 1}`, name));
+    server = async (_url, init) => {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      if (init?.method !== "PATCH") return answer({ items, total: items.length, summary });
+      items = items.filter(({ id }) => id !== JSON.parse(String(init.body)).id);
+      return answer(review("r0", "Decided"));
+    };
+    await show();
+    await settle(10);
+    const publish = async (id: string) => {
+      container.querySelector<HTMLElement>(`[data-row=${id}]`)!.focus();
+      await click(container.querySelector<HTMLElement>(`[data-row=${id}]`)!);
+      button("Publish").focus();
+      await click(button("Publish"));
+      await click([...container.querySelectorAll<HTMLButtonElement>("[role=alertdialog] button")].find((element) => shownText(element) === "Publish")!);
+      await settle(50);
+      return document.activeElement as HTMLElement;
+    };
+    expect((await publish("r2")).dataset.row).toBe("r3");
+    expect((await publish("r3")).dataset.row).toBe("r1");
+    const title = await publish("r1");
+    expect(title.textContent).toBe("Every review is decided");
+    // happy-dom focuses any element; a browser needs the tabindex.
+    expect(title.getAttribute("tabindex")).toBe("-1");
+  });
+
   it("keeps the review open and says why when a change is refused", async () => {
     window.history.replaceState(null, "", "/admin/reviews?open=r1");
     await show();
@@ -173,12 +218,142 @@ describe("admin list, shown with Reviews (#943)", () => {
     expect(preview()?.querySelector("[role=alert]")?.textContent).toContain("Somebody else changed it.");
   });
 
+  describe("text that is not saved (#982)", () => {
+    const write = async (value: string) => {
+      await act(async () => {
+        const field = preview()!.querySelector("textarea")!;
+        Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(field, value);
+        field.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+    };
+    const question = () => container.querySelector("[role=alertdialog]");
+    const ways: Array<[string, () => Promise<void>, string]> = [
+      ["another review", () => click(container.querySelector<HTMLElement>("[data-row=r2]")!), "?page=2&open=r2"],
+      ["closing the preview", () => click(button("Close preview")), "?page=2"],
+      ["another view", () => click(button("Published7")), "?status=approved"],
+      ["a search", async () => { await type("Mikko"); await settle(300); }, "?q=Mikko"],
+      ["a filter", async () => { await act(async () => { const filter = container.querySelector<HTMLSelectElement>("[aria-label=Rating]")!; filter.value = "5"; filter.dispatchEvent(new Event("change", { bubbles: true })); }); await settle(); }, "?rating=5"],
+      ["another page", () => click(button("Next page")), "?page=3"],
+      ["Back", async () => { await act(async () => window.history.replaceState(null, "", "/admin/reviews?page=2")); await settle(); }, "?page=2"],
+    ];
+    beforeEach(async () => {
+      window.history.replaceState(null, "", "/admin/reviews?page=2&open=r1");
+      server = () => answer({ items: [review("r1", "Aino", { status: "APPROVED" }), review("r2", "Mikko")], total: 60, summary });
+      await show();
+      await click(button("Edit the published text"));
+    });
+
+    it.each(ways)("asks before %s drops it, and keeps everything or leaves", async (_name, leave, address) => {
+      await write("Better words");
+      await leave();
+      expect(question()?.textContent).toContain("The text you wrote is not saved.");
+      expect(preview()?.querySelector("textarea")?.value).toBe("Better words");
+      await click(button("Keep writing"));
+      expect(question()).toBeNull();
+      expect(window.location.search).toBe("?page=2&open=r1");
+      expect(preview()?.querySelector("textarea")?.value).toBe("Better words");
+      expect(container.querySelector<HTMLInputElement>("input[type=search]")!.value).toBe("");
+      await leave();
+      await click(button("Discard the text"));
+      expect(question()).toBeNull();
+      expect(window.location.search).toBe(address);
+      expect(container.querySelector("textarea")).toBeNull();
+    });
+
+    it.each(ways)("does not ask before %s when nothing changed", async (_name, leave, address) => {
+      await leave();
+      expect(question()).toBeNull();
+      expect(window.location.search).toBe(address);
+      await act(async () => window.history.replaceState(null, "", "/admin/reviews?page=2&open=r1"));
+      await settle();
+      expect(container.querySelector("textarea")).toBeNull();
+    });
+
+    it("leaves without asking when the review itself is deleted", async () => {
+      await write("Better words");
+      server = (url, init) => init?.method === "DELETE" ? answer(review("r1", "Aino")) : url.searchParams.has("id") ? answer(null, 404) : answer({ items: [review("r2", "Mikko")], total: 60, summary });
+      await click(button("More actions for Aino"));
+      await click([...document.querySelectorAll<HTMLElement>("[role=menuitem]")].find((item) => item.textContent === "Delete for good")!);
+      await click([...question()!.querySelectorAll("button")].find((element) => shownText(element) === "Delete for good")!);
+      expect(question()).toBeNull();
+      expect(preview()).toBeNull();
+      expect(window.location.search).toBe("?page=2");
+    });
+
+    it("keeps text written on another review when a slow save of the first one ends", async () => {
+      await write("Better words");
+      let finish: (response: Response) => void = () => {};
+      const list = server;
+      server = (url, init) => init?.method === "PATCH" ? new Promise((resolve) => { finish = resolve; }) : list(url, init);
+      await click(button("Save"));
+      await click(container.querySelector<HTMLElement>("[data-row=r2]")!);
+      await click(button("Discard the text"));
+      await click(button("Edit the published text"));
+      await write("Words for Mikko");
+      await act(async () => finish(answer(review("r1", "Aino"))));
+      await settle();
+      expect(preview()?.querySelector("textarea")?.value).toBe("Words for Mikko");
+    });
+
+    it("stays on the review when its page of the list is gone", async () => {
+      await write("Better words");
+      server = (url, init) => init?.method === "PATCH" ? answer(review("r1", "Aino"))
+        : url.searchParams.has("id") ? answer({ review: review("r1", "Aino"), season: null })
+          : answer({ items: url.searchParams.get("page") === "1" ? [review("r2", "Mikko")] : [], total: 1, summary });
+      await click(button("Feature"));
+      await settle();
+      expect(question()).toBeNull();
+      expect(window.location.search).toBe("?open=r1");
+      expect(text()).toContain("1–1 of 1 review");
+      expect(preview()?.querySelector("textarea")?.value).toBe("Better words");
+      await click(container.querySelector<HTMLElement>("[data-row=r2]")!);
+      expect(question()).not.toBeNull();
+      await click(button("Keep writing"));
+      expect(window.location.search).toBe("?open=r1");
+      expect(preview()?.querySelector("textarea")?.value).toBe("Better words");
+    });
+
+    it("turns Publish and Reject off, and says why, until the text is saved or cancelled", async () => {
+      const decisions = () => [button("Publish").disabled, button("Reject").disabled];
+      const reason = "Save or cancel your text first.";
+      await click(container.querySelector<HTMLElement>("[data-row=r2]")!);
+      await click(button("Edit the published text"));
+      expect(decisions()).toEqual([false, false]);
+      await write("Better words");
+      expect(decisions()).toEqual([true, true]);
+      expect(preview()?.textContent).toContain(reason);
+      await click(button("Cancel"));
+      expect(decisions()).toEqual([false, false]);
+      expect(preview()?.textContent).not.toContain(reason);
+      await click(button("Edit the published text"));
+      await write("Better words");
+      await click(button("Save"));
+      expect(decisions()).toEqual([false, false]);
+    });
+
+    it("does not offer the reply while the published text is being written, because it would take its place", async () => {
+      await click(button("More actions for Aino"));
+      const actions = [...document.querySelectorAll("[role=menuitem]")].map((item) => item.textContent);
+      expect(actions).toContain("Edit review");
+      expect(actions).not.toContain("Reply to the reviewer");
+    });
+  });
+
   it("does not offer to publish without a recorded agreement", async () => {
     window.history.replaceState(null, "", "/admin/reviews?open=r1");
     server = () => answer({ items: [review("r1", "Aino", { publicationAcknowledgement: false })], total: 1, summary });
     await show();
     expect(button("Publish").disabled).toBe(true);
     expect(preview()?.textContent).toContain("Cannot be published yet.");
+  });
+
+  it.each([["SMS", "Text message"], ["MARKET_STALL", "Market stall in Pori"], ["OLD_FAIR", "Old fair"], [null, "Added by staff"]])("names the source %s in words (#986)", async (acknowledgementSource, name) => {
+    window.history.replaceState(null, "", "/admin/reviews?open=r1");
+    const sources = [{ key: "SMS", labelEn: "Text message" }, { key: "MARKET_STALL", labelEn: "Market stall in Pori" }];
+    vi.spyOn(referenceData, "getAdminOrderSources").mockResolvedValue(sources as never);
+    server = () => answer({ items: [review("r1", "Aino", { source: "WHATSAPP", acknowledgementSource })], total: 1, summary });
+    await show();
+    expect([...preview()!.querySelectorAll("dl > div")].map((fact) => fact.textContent)).toContain(`Came through${name}`);
   });
 
   it("shows everything but changes nothing in a view-only role", async () => {

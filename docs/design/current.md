@@ -143,6 +143,7 @@ In `ui/admin-controls.tsx`, with a story for every state under Admin / Controls.
 `AdminMenu` in `menu.tsx`, styled by `ui/admin-menu.css`; [rules.md](admin-redesign/rules.md#left-menu) says how it behaves. `adminNavigation` in `portal-auth.ts` lists the modules and shortcuts a person may open; one without a `group` is not in the left menu.
 
 - Open or collapsed, and which shortcuts stay open, are kept in the browser. Under 1024 px the menu starts collapsed; under 640 px it becomes five tabs and a full-screen menu. Deliveries has no entry and marks Pickup desk.
+- The shortcut you are on is highlighted instead of its module. The collapsed menu hides the shortcuts, so there the module's icon is highlighted.
 - A page that reads its address only when it opens goes inside `AdminMenuVisit`, so a shortcut to another view of the same page works. Availability uses it; a page on `AdminList` follows the address and does not need it.
 - A link in the menu, the header, search or notifications gets `onVisit(href)`; code that opens a page from there calls `visitFromMenu(href)`. That signal starts such a page again and closes the phone menu, also when the link leads to the page you are on.
 - A bar fixed to the bottom of a page must sit above the phone tabs: add `--ui-tabs-height`, which is 0 on wider screens.
@@ -153,12 +154,14 @@ In `ui/admin-controls.tsx`, with a story for every state under Admin / Controls.
 
 | Part | Use |
 |---|---|
-| `AdminList` | Tabs with counts, search, filters, rows, selection bar and page buttons, with the loading, empty, no match and failed states. It fills the window, so only the rows and the preview scroll. Under 640 px it shows `phoneRow` instead of the columns, one filter button, and no selection. Filters with `more` open from a More button. `phoneHref` opens the full page from a phone row, and `elsewhere` offers matches outside the view |
+| `AdminList` | Tabs with counts, search, filters, rows, selection bar and page buttons, with the loading, empty, no match and failed states. It fills the window, so only the rows and the preview scroll. Under 640 px it shows `phoneRow` instead of the columns, one filter button, and no selection. The row of views scrolls the selected one into sight. Filters with `more` open from a More button. `phoneHref` opens the full page from a phone row, and `elsewhere` offers matches outside the view |
 | `AdminListPreview` | One row's facts, with its actions fixed at the bottom. It covers the page on a phone. Escape closes it and returns the focus to the row |
 | `AdminListState` | A whole area with nothing to show: icon, reason and next step. Also the page without access |
 | `useAdminListAddress` | View, search, filters, sort, page, rows per page and open row, kept only in the address. Defaults stay out of it. Opening the preview adds a step, so Back closes it |
 | `useAdminListData` | Loads the rows, drops answers for an older address, and keeps the last counts for the tabs. `reload` keeps the rows in view |
 | `AdminHeaderActions` | `ui/admin-header-actions.tsx`: a page's own button in the header row. On a phone it takes the place of New order |
+
+When the focused row leaves the list, as after a decision, the focus moves to the row now in its place, or to the title of the empty list.
 
 ### Order boards (#948)
 

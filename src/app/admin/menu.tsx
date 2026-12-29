@@ -142,6 +142,8 @@ function MenuModule({ item, layout, keptOpen, counts }: { item: AdminNavigationI
   const inside = isInside(item, pathname);
   const activeId = shortcuts.find((shortcut) => isAt(shortcut.href, pathname, params))?.id;
   const collapsed = layout === "collapsed";
+  // The shortcut you are on carries the mark, unless the collapsed menu hides it.
+  const current = !inside ? undefined : !activeId ? "page" : collapsed ? "true" : undefined;
   const expanded = !collapsed && shortcuts.length > 0 && (keptOpen || (inside && !closedHere));
   const canPeek = collapsed || (layout === "open" && !expanded);
   const waiting = waitingFor(item.id, counts);
@@ -174,8 +176,8 @@ function MenuModule({ item, layout, keptOpen, counts }: { item: AdminNavigationI
       data-module={item.id}
       onBlur={(event) => { if (collapsed && !event.currentTarget.contains(event.relatedTarget)) stopPeeking(); }}
     >
-      <div ref={rowRef} className="ui-menu-row" data-inside={inside || undefined} data-current={(inside && !activeId) || undefined} {...(collapsed && hover)}>
-        <Link ref={linkRef} href={href} aria-current={inside && !activeId ? "page" : undefined} onClick={onVisit(href)} onFocus={(event) => { if (collapsed && event.target.matches(":focus-visible")) setPeeking(true); }}>
+      <div ref={rowRef} className="ui-menu-row" data-inside={inside || undefined} data-current={current && true} {...(collapsed && hover)}>
+        <Link ref={linkRef} href={href} aria-current={current} onClick={onVisit(href)} onFocus={(event) => { if (collapsed && event.target.matches(":focus-visible")) setPeeking(true); }}>
           <Icon aria-hidden="true" /><span className="ui-menu-label">{item.label}</span><Count waiting={waiting} />
         </Link>
         {!collapsed && shortcuts.length > 0 && <button type="button" className="ui-menu-arrow" aria-label={`Shortcuts in ${item.label}`} aria-expanded={expanded} aria-controls={expanded ? shortcutsId : undefined} onClick={toggle} {...hover}>
