@@ -483,4 +483,22 @@ describe("rights", () => {
     await press("Hand over");
     expect(toast()).toContain("Handed over.");
   });
+
+  it("warns somebody without payment access about an unpaid order, without the amount owed (#924)", async () => {
+    const hidden = { paidCents: undefined, outstandingCents: undefined, paymentStatus: undefined, handoverUnpaid: true };
+    for (const [mode, item, act, done] of [["TERMINAL", order("1", "READY", hidden), "Hand over", "Handed over."], ["DELIVERIES", order("1", "OUT_FOR_DELIVERY", { ...delivery, ...hidden }), "Mark delivered", "Delivered."]] as const) {
+      orders = [item];
+      posts = [];
+      await open(mode, { canRecordPayment: false, canReadPayments: false, paymentMethods: [] }, "&open=1");
+      expect(text(panel())).toContain("Total40 €");
+      expect(text(panel())).not.toContain("To collect");
+      await press(`${act}, pay later`, panel()!);
+      expect(posts).toEqual([]);
+      expect(text(alertDialog())).toContain("The order is not paid.");
+      expect(text(alertDialog())).not.toContain("€");
+      await press(`${act}, pay later`, alertDialog());
+      expect(posts).toEqual([{ path: "1/handover", body: { expectedVersion: 3, idempotencyKey: expect.any(String) } }]);
+      expect(toast()).toContain(`${done} The order is still unpaid.`);
+    }
+  });
 });

@@ -42,6 +42,8 @@ export function HandoverPanel({ order, products, methods, canTransition, canReco
   const titleId = useId();
   const delivery = order.fulfillmentMethod === "DELIVERY";
   const dueCents = orderDueCents(order);
+  // Without payment access the panel knows that the order is unpaid, not how much is owed.
+  const unpaid = dueCents > 0 || order.handoverUnpaid === true;
   const choices = handoverMethods(methods);
   const takesPayment = dueCents > 0 && canRecordPayment && choices.length > 0;
   const [chosen, setChosen] = useState<PaymentMethod | null>(null);
@@ -67,11 +69,11 @@ export function HandoverPanel({ order, products, methods, canTransition, canReco
 
   async function handOver(withPayment: boolean) {
     if (busy.current) return;
-    setBusy(withPayment || dueCents === 0 ? "HANDOVER" : "LATER");
+    setBusy(withPayment || !unpaid ? "HANDOVER" : "LATER");
     setError(null);
     try {
       await handOverOrder({ orderId: order.id, expectedVersion: order.version, idempotencyKey, ...(withPayment && { payment: { amountCents: dueCents, method } }) });
-      showAdminToast(withPayment ? `${orderMoney(dueCents)} recorded. ${done}` : dueCents > 0 ? `${done} ${orderMoney(dueCents)} is on Unpaid.` : done);
+      showAdminToast(withPayment ? `${orderMoney(dueCents)} recorded. ${done}` : dueCents > 0 ? `${done} ${orderMoney(dueCents)} is on Unpaid.` : unpaid ? `${done} The order is still unpaid.` : done);
       setBusy(null);
       onDone();
     } catch (failure) {
@@ -109,8 +111,8 @@ export function HandoverPanel({ order, products, methods, canTransition, canReco
     }
   }
 
-  const askLater = askingLater && <AdminConfirmDialog open title={delivery ? "Mark delivered without payment?" : "Hand over without payment?"} description={`${order.customerName} still owes ${orderMoney(dueCents)}.`} cancelLabel={takesPayment ? "Take payment first" : "Back"} confirmLabel={`${actAlone}, pay later`} onCancel={() => setAskingLater(false)} onConfirm={() => handOver(false)}>
-    <AdminNote kind="blocking-warning" text="The order stays on the Unpaid list until the money is recorded." />
+  const askLater = askingLater && <AdminConfirmDialog open title={delivery ? "Mark delivered without payment?" : "Hand over without payment?"} description={dueCents > 0 ? `${order.customerName} still owes ${orderMoney(dueCents)}.` : "The order is not paid."} cancelLabel={takesPayment ? "Take payment first" : "Back"} confirmLabel={`${actAlone}, pay later`} onCancel={() => setAskingLater(false)} onConfirm={() => handOver(false)}>
+    <AdminNote kind="blocking-warning" text={dueCents > 0 ? "The order stays on the Unpaid list until the money is recorded." : "It stays unpaid after the handover."} />
   </AdminConfirmDialog>;
   // Two panels over each other would both take Escape.
   if (modal && askingLater) return askLater;
@@ -126,14 +128,14 @@ export function HandoverPanel({ order, products, methods, canTransition, canReco
       <p className="ui-handover-money"><span>{dueCents > 0 ? "To collect" : order.paymentStatus === undefined ? "Total" : "Payment"}</span><strong>{dueCents > 0 ? orderMoney(dueCents) : <OrderPayment order={order} />}</strong></p>
       {error && <AdminNote kind="blocking-error" title={error.title} text={error.text} />}
       {canHandOver && takesPayment && <div className="ui-handover-method"><span aria-hidden="true">Paid with</span><AdminSegmented label="Paid with" value={method} options={choices.map((value) => ({ value, label: METHOD_LABELS[value] }))} onChange={setChosen} /></div>}
-      {canHandOver && dueCents > 0 && !takesPayment && <AdminNote kind="blocking-warning" text={canRecordPayment ? "No payment method is turned on in Settings." : `You cannot record payments. Ask an admin for the permission “${permissionLabel("orders.payment.write")}”.`} />}
+      {canHandOver && unpaid && !takesPayment && <AdminNote kind="blocking-warning" text={canRecordPayment ? "No payment method is turned on in Settings." : `You cannot record payments. Ask an admin for the permission “${permissionLabel("orders.payment.write")}”.`} />}
       {canTransition && !canHandOver && <AdminNote kind="blocking-warning" text={order.completedAt ? "This order has left the shop already." : "This order cannot be handed over now. Its state is shown above."} />}
     </div>
     <footer>
       {canHandOver && (takesPayment ? <>
         <AdminButton kind="main" size="large" saving={saving === "HANDOVER"} disabled={saving !== null && saving !== "HANDOVER"} onClick={() => void handOver(true)}>Take {orderMoney(dueCents)} and {act}</AdminButton>
         <AdminButton kind={delivery ? "second" : "quiet"} size="large" disabled={saving !== null} onClick={() => setAskingLater(true)}>{actAlone}, pay later</AdminButton>
-      </> : <AdminButton kind="main" size="large" saving={saving === "HANDOVER"} disabled={saving !== null && saving !== "HANDOVER"} onClick={() => dueCents > 0 ? setAskingLater(true) : void handOver(false)}>{actAlone}{dueCents > 0 && ", pay later"}</AdminButton>)}
+      </> : <AdminButton kind="main" size="large" saving={saving === "HANDOVER"} disabled={saving !== null && saving !== "HANDOVER"} onClick={() => unpaid ? setAskingLater(true) : void handOver(false)}>{actAlone}{unpaid && ", pay later"}</AdminButton>)}
       {canHandOver && delivery && <AdminButton kind="quiet" size="large" saving={saving === "NOBODY_HOME"} disabled={saving !== null && saving !== "NOBODY_HOME"} onClick={() => void nobodyHome()}>Nobody home</AdminButton>}
       {!canHandOver && <AdminButtonLink size="large" href={`/admin/orders/${order.id}`}>Open order</AdminButtonLink>}
     </footer>
