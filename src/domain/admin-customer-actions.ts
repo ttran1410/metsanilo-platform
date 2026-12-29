@@ -1,9 +1,12 @@
 import { randomUUID } from "node:crypto";
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import type { Database } from "@/db/client";
-import { auditEntries, customers } from "@/db/schema";
+import { auditEntries, customerDistinctPairs, customers } from "@/db/schema";
+import { orderedPair } from "./customer-duplicates";
+import { isCustomerLinkEligible } from "./customer-link-eligibility";
+import { assertLevelRule, type CustomerLevelRule } from "./customer-levels";
 import { DomainError } from "./errors";
-import { anonymizeCustomer, clearCustomerRetentionHold, confirmCustomerContact, createCustomer, findRetentionEligibleCustomers, getCustomerProfile, listCustomers, mergeCustomers, renewCustomerContact, setCustomerRetentionHold, updateCustomer } from "./customers";
+import { anonymizeCustomer, clearCustomerRetentionHold, confirmCustomerContact, countCustomerLevels, createCustomer, findRetentionEligibleCustomers, getCustomerProfile, listCustomers, mergeCustomers, renewCustomerContact, setCustomerRetentionHold, updateCustomer } from "./customers";
 import { assertAdminActionContext, type AdminActionContext } from "./admin-action-context";
 
 function actorName(context: AdminActionContext) { assertAdminActionContext(context); return context.actor.email ?? context.actor.id; }
@@ -12,6 +15,12 @@ export type AdminCustomersQuery = Parameters<typeof listCustomers>[1];
 export async function getAdminCustomers(database: Database, context: AdminActionContext, query?: AdminCustomersQuery) {
   assertAdminActionContext(context);
   return listCustomers(database, query);
+}
+
+export async function getAdminCustomerLevelCounts(database: Database, context: AdminActionContext, rule: CustomerLevelRule) {
+  assertAdminActionContext(context);
+  assertLevelRule(rule);
+  return countCustomerLevels(database, rule);
 }
 
 /** The profile's review list needs `reviews.read`; its rating and review count stay in the metrics, as in the customer list (#604 C1). */
@@ -72,17 +81,24 @@ export async function resolveAdminCustomerIdentity(database: Database, context: 
   const actor = actorName(context);
   const reason = input.reason.trim();
   if (!reason) throw new DomainError("VALIDATION_ERROR", "A reason is required to resolve customer identity", 422);
+  const { duplicateId } = input;
+  if (!duplicateId) throw new DomainError("VALIDATION_ERROR", "Choose the other customer", 422, { duplicateId: "REQUIRED" });
   const now = new Date().toISOString();
   if (input.action === "KEEP_SEPARATE") {
+    if (duplicateId === input.id) throw new DomainError("VALIDATION_ERROR", "Choose two different customers", 422, { duplicateId: "SAME_CUSTOMER" });
+    const [customerAId, customerBId] = orderedPair(input.id, duplicateId);
     await database.transaction(async (tx) => {
-      const [updated] = await tx.update(customers).set({ matchStatus: "ACTIVE", updatedAt: now }).where(and(eq(customers.id, input.id), eq(customers.shopId, context.shop.id))).returning();
-      if (!updated) throw new DomainError("NOT_FOUND", "Customer not found", 404);
-      await tx.insert(auditEntries).values({ id: randomUUID(), shopId: context.shop.id, actor, action: "customer.identity_kept_separate", entityType: "customer", entityId: input.id, detailsJson: JSON.stringify({ duplicateId: input.duplicateId ?? null, reason }), createdAt: now });
+      const both = await tx.select({ id: customers.id, mobile: customers.mobile }).from(customers).where(and(inArray(customers.id, [input.id, duplicateId]), eq(customers.shopId, context.shop.id)));
+      if (both.filter(isCustomerLinkEligible).length !== 2) throw new DomainError("NOT_FOUND", "Customer not found", 404);
+      const saved = await tx.insert(customerDistinctPairs).values({ shopId: context.shop.id, customerAId, customerBId, reason, decidedBy: actor, decidedAt: now }).onConflictDoNothing().run();
+      // Somebody else decided the same already.
+      if (saved.rowsAffected === 0) return;
+      await tx.update(customers).set({ matchStatus: "ACTIVE" }).where(and(eq(customers.id, input.id), eq(customers.shopId, context.shop.id)));
+      await tx.insert(auditEntries).values({ id: randomUUID(), shopId: context.shop.id, actor, action: "customer.identity_kept_separate", entityType: "customer", entityId: input.id, detailsJson: JSON.stringify({ duplicateId, reason }), createdAt: now });
     });
     return { resolved: true, action: input.action };
   }
 
-  if (!input.duplicateId) throw new DomainError("VALIDATION_ERROR", "Choose the duplicate customer to merge", 422);
-  await mergeCustomers(database, input.id, input.duplicateId, actor, reason, { requireMatchingMobile: true, confirmProfilePrecedence: input.confirmProfilePrecedence, primaryVersion: input.primaryVersion, duplicateVersion: input.duplicateVersion });
+  await mergeCustomers(database, input.id, duplicateId, actor, reason, { requireMatchingMobile: true, confirmProfilePrecedence: input.confirmProfilePrecedence, primaryVersion: input.primaryVersion, duplicateVersion: input.duplicateVersion });
   return { resolved: true, action: input.action };
 }

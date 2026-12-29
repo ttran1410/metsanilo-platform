@@ -1,17 +1,18 @@
 import { randomUUID } from "node:crypto";
-import { and, eq, sql, type SQL } from "drizzle-orm";
+import { and, eq, isNull, sql, type SQL } from "drizzle-orm";
 import type { Database } from "@/db/client";
 import { auditEntries, shops } from "@/db/schema";
 import { DomainError } from "./errors";
 import { assertAdminActionContext, type AdminActionContext } from "./admin-action-context";
+import { assertLevelRule, levelRuleOf } from "./customer-levels";
 import { isRefundWindowDays } from "./refund-window";
 import { settingsConflict } from "./settings-conflict";
 
-type AdminSettingsField = "contactPhone" | "contactEmail" | "contactHours" | "nameFi" | "nameEn" | "businessName" | "businessId" | "howItWorksVisible" | "aboutUsVisible" | "reviewsVisible" | "active" | "sameDayCutoffEnabled" | "sameDayCutoffTime" | "refundWindowDays";
+type AdminSettingsField = "contactPhone" | "contactEmail" | "contactHours" | "nameFi" | "nameEn" | "businessName" | "businessId" | "howItWorksVisible" | "aboutUsVisible" | "reviewsVisible" | "active" | "sameDayCutoffEnabled" | "sameDayCutoffTime" | "refundWindowDays" | "customerLevelPeriodMonths" | "vipMinOrders" | "vipMinVolumeMl" | "regularMinOrders";
 export type AdminSettingsUpdate = Partial<Pick<typeof shops.$inferInsert, AdminSettingsField>>;
 
 /** The names the settings API uses where they differ from the columns. */
-const API_NAMES: Record<string, string> = { contactPhone: "phone", contactEmail: "email", contactHours: "hours" };
+const API_NAMES: Record<string, string> = { contactPhone: "phone", contactEmail: "email", contactHours: "hours", customerLevelPeriodMonths: "customerLevels", vipMinOrders: "customerLevels", vipMinVolumeMl: "customerLevels", regularMinOrders: "customerLevels" };
 
 function definedFields(values: AdminSettingsUpdate) {
   return Object.entries(values).filter(([, value]) => value !== undefined) as [AdminSettingsField, string | boolean | number | null][];
@@ -30,7 +31,7 @@ export async function updateAdminSettings(database: Database, context: AdminActi
   const changes = Object.fromEntries(definedFields(input));
   if (Object.keys(changes).length === 0) return getAdminSettings(database, context);
   const preconditions: SQL[] = definedFields(options.expected ?? {}).map(([field, value]) =>
-    typeof value === "string" ? sql`coalesce(${shops[field]}, '') = ${value}` : eq(shops[field], value as boolean | number));
+    value === null ? isNull(shops[field]) : typeof value === "string" ? sql`coalesce(${shops[field]}, '') = ${value}` : eq(shops[field], value as boolean | number));
   return database.transaction(async (tx) => {
     const before = await tx.query.shops.findFirst({ where: eq(shops.id, context.shop.id) });
     if (!before) throw new DomainError("NOT_FOUND", "Shop not found", 404);
@@ -39,6 +40,8 @@ export async function updateAdminSettings(database: Database, context: AdminActi
       const changedFields = definedFields(options.expected ?? {}).filter(([field, value]) => (typeof value === "string" ? before[field] ?? "" : before[field]) !== value).map(([field]) => field);
       throw await settingsConflict(tx, { shopId: context.shop.id, entityType: "shop", entityId: context.shop.id, message: "Shop settings changed elsewhere. Reload and try again.", changedFields, apiNames: API_NAMES });
     }
+    // The four numbers are one rule, also when only some of them are sent.
+    assertLevelRule(levelRuleOf(shop));
     const changed = (Object.keys(changes) as AdminSettingsField[]).filter((field) => before[field] !== shop[field]);
     if (changed.length > 0) {
       await tx.insert(auditEntries).values({

@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { check, index, integer, real, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
+import { check, index, integer, primaryKey, real, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 
 export const shops = sqliteTable("shops", {
   id: text("id").primaryKey(),
@@ -18,6 +18,11 @@ export const shops = sqliteTable("shops", {
   sameDayCutoffTime: text("same_day_cutoff_time").notNull().default("15:00"),
   /** Days after completion that refunds need no override; 0 = off (no limit). See `src/domain/refund-window.ts`. */
   refundWindowDays: integer("refund_window_days").notNull().default(0),
+  /** Who is a VIP or a regular; a null period is all time. See `src/domain/customer-levels.ts`. */
+  customerLevelPeriodMonths: integer("customer_level_period_months").default(24),
+  vipMinOrders: integer("vip_min_orders").notNull().default(5),
+  vipMinVolumeMl: integer("vip_min_volume_ml").notNull().default(50000),
+  regularMinOrders: integer("regular_min_orders").notNull().default(3),
   contactPhone: text("contact_phone").notNull().default(""),
   contactEmail: text("contact_email").notNull().default(""),
   contactHours: text("contact_hours").notNull().default(""),
@@ -116,6 +121,20 @@ export const customers = sqliteTable(
     updatedAt: text("updated_at").notNull(),
   },
   (table) => [index("customers_shop_mobile_idx").on(table.shopId, table.mobile), index("customers_shop_email_idx").on(table.shopId, table.email)],
+);
+
+/** Two customers that staff decided are different people. The smaller ID is always `customerAId`. */
+export const customerDistinctPairs = sqliteTable(
+  "customer_distinct_pairs",
+  {
+    shopId: text("shop_id").notNull().references(() => shops.id),
+    customerAId: text("customer_a_id").notNull().references(() => customers.id, { onDelete: "cascade" }),
+    customerBId: text("customer_b_id").notNull().references(() => customers.id, { onDelete: "cascade" }),
+    reason: text("reason").notNull(),
+    decidedBy: text("decided_by").notNull(),
+    decidedAt: text("decided_at").notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.shopId, table.customerAId, table.customerBId] })],
 );
 
 export const reviews = sqliteTable(

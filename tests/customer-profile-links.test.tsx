@@ -21,7 +21,7 @@ const profile = {
     { sharedSeasonId: null, nameFi: null, nameEn: null, startDate: null, endDate: null, archivedAt: null, orderCount: 1, fulfilledMl: 1000, orders: [{ ...order, id: "o3", publicReference: "MN-3", fulfillmentDate: "2025-08-02" }] },
   ], audit: [], identityConflicts: [],
   reviews: [{ id: "r1", rating: 5, originalText: "Hyvät marjat", status: "APPROVED", featured: false, verifiedBuyer: true, orderId: "o1", createdAt: "2026-08-03T08:00:00.000Z" }],
-  metrics: { lifetimeLitres: 1000, totalSpendCents: 2500, totalOrders: 1, completedOrders: 1, noShowCount: 0, reliabilityRatePercent: 100, isVip: false, preferredMethod: "PICKUP", lastFulfillmentDate: "2026-08-02", reviewCount: 1, averageRating: 5, primaryAddress: null },
+  metrics: { lifetimeLitres: 1000, totalSpendCents: 2500, totalOrders: 1, completedOrders: 1, noShowCount: 0, reliabilityRatePercent: 100, level: null, preferredMethod: "PICKUP", lastFulfillmentDate: "2026-08-02", reviewCount: 1, averageRating: 5, primaryAddress: null },
 };
 
 let container: HTMLDivElement;

@@ -11,7 +11,7 @@ const identityRouteParamsSchema = z.strictObject({ id: customerIdSchema });
 const identityResolutionSchema = z.discriminatedUnion("action", [
   z.strictObject({
     action: z.literal("KEEP_SEPARATE"),
-    duplicateId: customerIdSchema.optional(),
+    duplicateId: customerIdSchema,
     reason: identityReasonSchema,
   }),
   z.strictObject({

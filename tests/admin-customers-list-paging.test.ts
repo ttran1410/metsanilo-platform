@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { migrate } from "drizzle-orm/libsql/migrator";
-import { eq } from "drizzle-orm";
+import { inArray } from "drizzle-orm";
 import { createDatabaseConnection, type Database } from "@/db/client";
 import { customers, shops } from "@/db/schema";
 import { createCustomer, listCustomers } from "@/domain/customers";
@@ -57,16 +57,17 @@ describe("listCustomers paging", () => {
       const customer = await createCustomer(database, { name, mobile: `+35840100000${index}` });
       created[name] = customer.id;
     }
-    await database.update(customers).set({ matchStatus: "CONFLICT_REVIEW" }).where(eq(customers.id, created.Daniel));
+    // Saved before contacts were checked, so two profiles have one address.
+    await database.update(customers).set({ email: "yhteinen@example.test" }).where(inArray(customers.id, [created.Daniel, created.Antti]));
 
     const pageTwo = await listCustomers(database, { sort: "name_asc", page: 2, limit: 2 });
     expect(pageTwo.items.map((item) => item.name)).toEqual(["Cecilia", "Daniel"]);
     expect(pageTwo).toMatchObject({ total: 5, page: 2, limit: 2, totalPages: 3 });
-    expect(pageTwo.summary).toMatchObject({ totalCustomers: 5, conflictCount: 1 });
+    expect(pageTwo.summary).toMatchObject({ totalCustomers: 5, duplicateCount: 2 });
 
-    const conflicts = await listCustomers(database, { filter: "conflicts", sort: "name_asc", page: 1, limit: 2 });
-    expect(conflicts.items.map((item) => item.id)).toEqual([created.Daniel]);
-    expect(conflicts.total).toBe(1);
+    const conflicts = await listCustomers(database, { view: "duplicates", sort: "name_asc", page: 1, limit: 2 });
+    expect(conflicts.items.map((item) => item.id)).toEqual([created.Antti, created.Daniel]);
+    expect(conflicts.total).toBe(2);
     // Chip counts describe the shop, not the filtered result.
     expect(conflicts.summary.totalCustomers).toBe(5);
   });

@@ -79,17 +79,34 @@ export function canonicalMobile(mobile: string | null) {
   }
 }
 
-/** The numeric account ID in a facebook.com profile URL; every other Facebook value is weak. */
-export function stableFacebookId(profile: string | null) {
-  if (!profile) return null;
+/** The account named in a facebook.com address: its numeric ID or its username. Null for another page or no address. */
+function facebookAccount(profile: string) {
   try {
     const url = new URL(profile.includes("://") ? profile : `https://${profile}`);
     if (!["facebook.com", "www.facebook.com", "m.facebook.com"].includes(url.hostname)) return null;
-    const id = url.pathname === "/profile.php" ? url.searchParams.get("id") : url.pathname.replace(/^\/|\/$/g, "");
-    return id && /^\d+$/.test(id) ? id : null;
+    const account = url.pathname === "/profile.php" ? url.searchParams.get("id") : url.pathname.replace(/^\/|\/$/g, "");
+    return account && !account.includes("/") ? account : null;
   } catch {
     return null;
   }
+}
+
+/** The numeric account ID in a facebook.com profile URL; every other Facebook value is weak. */
+export function stableFacebookId(profile: string | null) {
+  const account = profile && facebookAccount(profile);
+  return account && /^\d+$/.test(account) ? account : null;
+}
+
+/**
+ * One form for the ways to write the same Facebook profile, to suggest duplicates to staff.
+ * A username can move to another person, so only `stableFacebookId` may link an order by itself.
+ */
+export function comparableFacebookProfile(profile: string | null) {
+  const text = profile?.trim();
+  if (!text) return null;
+  const account = facebookAccount(text) ?? text.replace(/^@/, "");
+  const isAddressWithoutAccount = /^(https?:\/\/)?((www|m)\.)?facebook\.com\/?$/i.test(text);
+  return isAddressWithoutAccount ? null : account.toLowerCase();
 }
 
 function identityValues(normalized: NormalizedIdentity) {

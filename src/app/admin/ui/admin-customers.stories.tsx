@@ -4,7 +4,7 @@ import { CustomersWorkspace } from "../customers/customers-workspace";
 import { AdminEmptyState, AdminNotice, AdminPageHeader } from "../presentation";
 
 const initialCustomers = [{
-  id: "story-customer", name: "Aino Korhonen", mobile: "+358 40 123 4567", email: "aino@example.com", matchStatus: "MATCHED", marketingConsent: true, marketingConsentStatus: "GRANTED", marketingConsentAt: "2026-08-01T10:00:00.000Z", marketingConsentSource: "PUBLIC_FORM", marketingConsentUpdatedBy: null, notes: "Prefers pickup.", facebookProfile: null, updatedAt: "2026-08-20T10:00:00.000Z", metrics: { totalOrders: 12, completedOrders: 11, noShowCount: 0, reliabilityRatePercent: 100, lifetimeLitres: 48, totalSpendCents: 31200, lastFulfillmentDate: "2026-08-20", isVip: true, preferredMethod: "PICKUP" as const, reviewCount: 3, averageRating: 4.8, primaryAddress: "Pori" },
+  id: "story-customer", name: "Aino Korhonen", mobile: "+358 40 123 4567", email: "aino@example.com", matchStatus: "MATCHED", marketingConsent: true, marketingConsentStatus: "GRANTED", marketingConsentAt: "2026-08-01T10:00:00.000Z", marketingConsentSource: "PUBLIC_FORM", marketingConsentUpdatedBy: null, notes: "Prefers pickup.", facebookProfile: null, updatedAt: "2026-08-20T10:00:00.000Z", metrics: { totalOrders: 12, completedOrders: 11, noShowCount: 0, reliabilityRatePercent: 100, lifetimeLitres: 48, totalSpendCents: 31200, lastFulfillmentDate: "2026-08-20", level: "VIP" as const, preferredMethod: "PICKUP" as const, reviewCount: 3, averageRating: 4.8, primaryAddress: "Pori" },
 }];
 
 function CustomersStory({ canEdit = true, canResolveIdentity = true, canAnonymize = true, canRetention = true }: { canEdit?: boolean; canResolveIdentity?: boolean; canAnonymize?: boolean; canRetention?: boolean }) {
