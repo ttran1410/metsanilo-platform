@@ -309,6 +309,15 @@ describe("joining two profiles", () => {
     expect(text()).toContain("No duplicates left");
   });
 
+  it("says 0 orders on both sides", async () => {
+    makeDuplicates();
+    for (const { metrics } of people) metrics!.totalOrders = 0;
+    await openList("?view=duplicates&open=aino");
+    await press("Compare");
+    const orders = [...document.querySelectorAll(".ui-customer-join tbody tr")].find((row) => row.children[0].textContent === "Orders")!;
+    expect([...orders.children].map((cell) => clean(cell.textContent))).toEqual(["Orders", "0", "0"]);
+  });
+
   it("keeps the other one, and asks again about the names and what differs", async () => {
     makeDuplicates({ preferredLanguage: "en" });
     aino().preferredLanguage = "fi";
