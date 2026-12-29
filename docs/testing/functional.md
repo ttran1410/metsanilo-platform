@@ -304,6 +304,8 @@ The price form asks for an adjustment reason every time, also when staff set the
 | Channel key | Used twice; delete `WEBSITE` | `409 CONFLICT` | ST-05 |
 | Default location | Delete it | Refused | ST-04 |
 | Theme | Draft, publish, restore | The storefront changes only on publish and restore | ST-06 |
+| Theme, first publish | Publish once, then Undo or go back in History | The look from before is live again | ST-06 |
+| Theme, two people | Choose a theme in two sessions, publish in the first | 409; nothing is published and the page shows the other choice | ST-06 |
 
 ## 12. Dashboard, notifications, reports and audit
 
