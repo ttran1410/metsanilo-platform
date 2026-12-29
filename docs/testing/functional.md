@@ -94,7 +94,7 @@ What each standard user can open:
 | Create | With and without a package; names and one package only; the same English name twice | Needs at least one package, else `422`; code and slug come from the English name, the second with `-2` | PR-01 |
 | Code | `low er`; a code in use | `422`; `409 DUPLICATE_PRODUCT` | PR-02, PR-03 |
 | Copy only | Content creator changes a name, then a date or the colour | Name saved; date and colour `403` | — |
-| Two people | One archives, renames or changes a price while the other has the form open; the other saves the same field, then another | Same field: `409 STALE_VERSION` with fields, person and time; another field is saved and the first change stays. The page names the person and offers **Load the latest version**; other unsaved fields stay | — |
+| Two people | One archives, renames or changes a price while the other has the form open; the other saves the same field, then another | Same field: `409 STALE_VERSION` with fields, person and time; another field is saved and the first change stays. The page names the person and offers **Load the latest version**, in view and with the focus, also when saved from the bottom of the page; other unsaved fields stay | — |
 | Views | Product without a photo, without an English text, without a package, hidden, paused, archived | Needs work lists what is missing; the one without a photo is also under Selling; paused and hidden ones are not | — |
 | Leaving | Change a field; press a link, Back, or reload | A question names the change; Save and leave, stay, or lose it | — |
 | Shop link | Product on the reservation page, only on the front page, hidden, archived, without a package | Opens where customers find it; for the last three it is unavailable and says why | — |

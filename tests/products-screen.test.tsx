@@ -387,6 +387,41 @@ describe("one save button (#726)", () => {
     expect(find("blue").product).toMatchObject({ nameEn: "Wild blueberry", nameFi: "Metsämustikka" });
   });
 
+  /** The answer comes while React still has to draw what it changes, as in a browser. */
+  const answerLater = () => vi.mocked(fetch).mockImplementation(async (...request) => {
+    await new Promise((resolve) => { setTimeout(resolve, 1); });
+    return server(...request);
+  });
+  const banner = () => document.querySelector(".ui-settings-banner");
+
+  it("brings a refusal into view and moves the focus to it, also when it says the same again (#952)", async () => {
+    await openProduct("visibility");
+    answerLater();
+    const seen = vi.spyOn(HTMLElement.prototype, "scrollIntoView");
+    await type("Web name", "mine");
+    elsewhere({ slug: "theirs" });
+    for (const time of [1, 2]) {
+      field("Web name").focus();
+      await press("Save changes");
+      expect(text(".ui-settings-banner")).toContain("Maija changed Web name");
+      expect(document.activeElement).toBe(banner());
+      expect(seen.mock.contexts).toEqual(Array(time).fill(banner()));
+    }
+  });
+
+  it("does the same when the shop does not answer, twice in a row (#952)", async () => {
+    await openProduct();
+    answerLater();
+    await type("Name", "Bilberry", EN);
+    for (const request of ["PATCH products/blue", "GET products/blue"]) {
+      instead[request] = "offline";
+      field("Name", EN).focus();
+      await press("Save changes");
+      expect(text(".ui-settings-banner")).toContain("It is not known if this was saved.");
+      expect(document.activeElement).toBe(banner());
+    }
+  });
+
   it("asks what was saved after a lost answer and does not send it twice", async () => {
     await openProduct();
     await type("Name", "Bilberry", EN);
@@ -592,11 +627,14 @@ describe("opening and leaving the page", () => {
   it("stays on the page when saving on the way is refused", async () => {
     await openProduct();
     await type("Name", "Bilberry", EN);
+    field("Name", EN).focus();
     await press("Orders");
     elsewhere({ nameEn: "Wild blueberry" });
     await press("Save and leave");
     expect(router.replace).not.toHaveBeenCalled();
     expect(text(".ui-settings-banner")).toContain("Maija changed English name");
+    // The question gives the focus back to the field first.
+    expect(document.activeElement).toBe(document.querySelector(".ui-settings-banner"));
     expect(field("Name", EN).value).toBe("Bilberry");
   });
 
