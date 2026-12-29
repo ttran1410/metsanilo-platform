@@ -15,6 +15,7 @@ import {
   parseAuditDiff,
 } from "@/domain/audit";
 
+const EVERYTHING = { customers: true, orders: true };
 const directory = mkdtempSync(join(tmpdir(), "metsanilo-audit-test-"));
 let databaseUrl = "";
 let database: Database;
@@ -96,7 +97,7 @@ describe("Security & Audit Engine", () => {
       id: `aud_role_${index}`, shopId: "shop-main", actor: "usr_admin", action, entityType: "user", entityId: "usr_staff", detailsJson: "{}", createdAt: now,
     })));
 
-    const high = await listAuditEntries(database, { severity: "HIGH" });
+    const high = await listAuditEntries(database, EVERYTHING, { severity: "HIGH" });
     expect(high.items.map((item) => item.action).sort()).toEqual(["user.permission_granted", "user.role_updated"]);
     const metrics = await getAuditMetrics(database);
     expect(metrics).toMatchObject({ highRisk: 2, opsActions: 1 });
@@ -123,24 +124,24 @@ describe("Security & Audit Engine", () => {
       row("aud_other_shop", { shopId: "shop-other", action: "customer.anonymized", actor: "intruder" }),
     ]);
 
-    const firstPage = await listAuditEntries(database, { page: 1, limit: 2, category: "ORDERS" });
-    const secondPage = await listAuditEntries(database, { page: 2, limit: 2, category: "ORDERS" });
+    const firstPage = await listAuditEntries(database, EVERYTHING, { page: 1, limit: 2, category: "ORDERS" });
+    const secondPage = await listAuditEntries(database, EVERYTHING, { page: 2, limit: 2, category: "ORDERS" });
     expect(firstPage.total).toBe(5);
     expect(firstPage.totalPages).toBe(3);
     expect([...firstPage.items, ...secondPage.items].map((item) => item.id)).toEqual(["aud_under", "aud_pct", "aud_c", "aud_b"]);
 
-    const high = await listAuditEntries(database, { severity: "HIGH", dateRange: "7d" });
+    const high = await listAuditEntries(database, EVERYTHING, { severity: "HIGH", dateRange: "7d" });
     expect(high.items.map((item) => item.id)).toEqual(["aud_cust"]);
     expect(high.items[0]?.targetInfo.label).toBe("Customer: Aino Asiakas");
-    expect((await listAuditEntries(database, { severity: "STANDARD", category: "SYSTEM" })).items.map((item) => item.id)).toEqual(["aud_theme"]);
-    expect((await listAuditEntries(database, { dateRange: "all", category: "USERS" })).items.map((item) => item.id)).toEqual(["aud_old"]);
-    expect((await listAuditEntries(database, { dateRange: "7d", category: "USERS" })).total).toBe(0);
+    expect((await listAuditEntries(database, EVERYTHING, { severity: "STANDARD", category: "SYSTEM" })).items.map((item) => item.id)).toEqual(["aud_theme"]);
+    expect((await listAuditEntries(database, EVERYTHING, { dateRange: "all", category: "USERS" })).items.map((item) => item.id)).toEqual(["aud_old"]);
+    expect((await listAuditEntries(database, EVERYTHING, { dateRange: "7d", category: "USERS" })).total).toBe(0);
 
-    expect((await listAuditEntries(database, { search: "100%" })).items.map((item) => item.id)).toEqual(["aud_pct"]);
-    expect((await listAuditEntries(database, { search: "DISCOUNT" })).total).toBe(2);
-    expect((await listAuditEntries(database, { search: "ops@metsanilo", actor: "ops@metsanilo.fi" })).items.map((item) => item.id)).toEqual(["aud_under"]);
+    expect((await listAuditEntries(database, EVERYTHING, { search: "100%" })).items.map((item) => item.id)).toEqual(["aud_pct"]);
+    expect((await listAuditEntries(database, EVERYTHING, { search: "DISCOUNT" })).total).toBe(2);
+    expect((await listAuditEntries(database, EVERYTHING, { search: "ops@metsanilo", actor: "ops@metsanilo.fi" })).items.map((item) => item.id)).toEqual(["aud_under"]);
 
-    const all = await listAuditEntries(database, { limit: 100 });
+    const all = await listAuditEntries(database, EVERYTHING, { limit: 100 });
     expect(all.total).toBe(8);
     expect(all.items.some((item) => item.id === "aud_other_shop")).toBe(false);
     expect(all.actors).toEqual(["ops@metsanilo.fi", "system", "usr_admin"]);
@@ -160,7 +161,7 @@ describe("Security & Audit Engine", () => {
       createdAt: new Date(Date.now() - index * 1000).toISOString(),
     })));
 
-    const { items } = await listAuditEntries(database, { limit: 10 });
+    const { items } = await listAuditEntries(database, EVERYTHING, { limit: 10 });
     const byActor = new Map(items.map((item) => [item.actor, item]));
     for (const actor of ["usr_admin", "Admin@Metsanilo.fi"]) {
       expect(byActor.get(actor)).toMatchObject({ actor, actorDisplayName: "Juho Metsä", actorEmail: "admin@metsanilo.fi", actorInfo: { name: "Juho Metsä", type: "STAFF" } });
@@ -179,7 +180,7 @@ describe("Security & Audit Engine", () => {
       })));
     }
     let exported = 0;
-    for await (const batch of exportAuditEntries(database, { category: "ORDERS" })) exported += batch.length;
+    for await (const batch of exportAuditEntries(database, EVERYTHING, { category: "ORDERS" })) exported += batch.length;
     expect(exported).toBe(10_001);
   }, 30_000);
 
@@ -189,7 +190,7 @@ describe("Security & Audit Engine", () => {
       id: `aud_${index}`, shopId: "shop-main", actor: "system", action: "order.note_added", entityType: "order", entityId: "ord_1", detailsJson: "{}", createdAt,
     })));
     const ids: string[] = [];
-    for await (const batch of exportAuditEntries(database, {}, batchSize)) ids.push(...batch.map((item) => item.id));
+    for await (const batch of exportAuditEntries(database, EVERYTHING, {}, batchSize)) ids.push(...batch.map((item) => item.id));
     expect(ids).toEqual(Array.from({ length: count }, (_, index) => `aud_${count - 1 - index}`));
   });
 
@@ -199,7 +200,7 @@ describe("Security & Audit Engine", () => {
       createdAt: new Date(Date.now() - (10 - index) * 1000).toISOString(),
     })));
     const ids: string[] = [];
-    for await (const batch of exportAuditEntries(database, {}, 2)) {
+    for await (const batch of exportAuditEntries(database, EVERYTHING, {}, 2)) {
       ids.push(...batch.map((item) => item.id));
       await database.insert(auditEntries).values({ id: `aud_new_${ids.length}`, shopId: "shop-main", actor: "system", action: "order.note_added", entityType: "order", entityId: "ord_1", detailsJson: "{}", createdAt: new Date().toISOString() });
     }
@@ -270,7 +271,7 @@ describe("Security & Audit Engine", () => {
       },
     ]);
 
-    const result = await listAuditEntries(database, { page: 1, limit: 10 });
+    const result = await listAuditEntries(database, EVERYTHING, { page: 1, limit: 10 });
     expect(result.items).toHaveLength(2);
     expect(result.items[0]?.actorDisplayName).toBe("Juho Metsä");
     expect(result.items[0]?.severity).toBe("HIGH");

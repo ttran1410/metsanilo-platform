@@ -14,7 +14,10 @@ vi.mock("@/domain/access", async (importOriginal) => ({
   currentUser,
   hasUserPermission,
 }));
-vi.mock("@/domain/admin-audit-actions", () => ({ getAdminAuditData }));
+vi.mock("@/domain/admin-audit-actions", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/domain/admin-audit-actions")>()),
+  getAdminAuditData,
+}));
 vi.mock("@/domain/audit", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/domain/audit")>()),
   exportAuditEntries,
