@@ -42,6 +42,7 @@ last_verified: 2026-12-27
 
 ## Catalog and media
 
+- **Browser icon of the shop.** The API stores `shops.faviconUrl`, but `src/app/layout.tsx` always uses `/icon.svg`. Use it there and offer the row again in `src/app/admin/media/shop-photos.tsx` (hidden by the owner, 29 December 2026).
 - **Catalog preview.** Placeholder permission: `catalog.preview`.
 - **Media delete and a primary-image action.** Placeholder permissions: `media.delete`, `media.primary_image`.
 - **Sanitise SVG uploads.** `src/app/api/admin/media/route.ts` accepts `image/svg+xml` without sanitising it. Source: security review.
