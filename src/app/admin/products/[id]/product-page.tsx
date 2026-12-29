@@ -120,14 +120,24 @@ function ProductEditor({ product, onProduct, load, products, capabilities, enfor
     });
   }
 
+  // A refused save shows its first wrong field, or else its message, once that is on the page.
   const bannerRef = useRef<HTMLDivElement>(null);
+  const showsBanner = useRef(false);
+  // A closing question gives the focus back to where it was, so this waits for that.
+  const asking = leaving || deleting;
+  useEffect(() => {
+    if (!showsBanner.current || !banner || asking) return;
+    showsBanner.current = false;
+    bannerRef.current?.scrollIntoView?.({ block: "center" });
+    bannerRef.current?.focus({ preventScroll: true });
+  }, [asking, banner]);
+
   function refuse(next: Banner, wrong: FieldsForm["errors"] = {}) {
+    const first = (Object.keys(wrong) as ProductField[]).find((field) => field in FIELDS);
+    showsBanner.current = !first;
     setErrors(wrong);
     setBanner(next);
-    const first = (Object.keys(wrong) as ProductField[]).find((field) => field in FIELDS);
-    if (first) return go(FIELDS[first].section, first);
-    // A closing question gives the focus back to where it was, so this comes after it.
-    setTimeout(() => { bannerRef.current?.scrollIntoView?.({ block: "center" }); bannerRef.current?.focus({ preventScroll: true }); });
+    if (first) go(FIELDS[first].section, first);
   }
 
   /** True when nothing is left to save. */
