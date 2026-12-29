@@ -95,7 +95,7 @@ Earlier addresses (`?product=`, `?tab=`, `?status=`, `/products/new`, `/products
 
 ## Public catalog (`getPublicCatalog`, `src/domain/availability.ts`)
 
-A product appears when it is active, has an active package, and has `showOnHomepage` or `showOnReserve`. Its orderable dates are availability rows from today onward, filtered by the season resolver, sold-out state, `acceptsOrders`, remaining capacity, and the same-day cutoff (see [availability.md](availability.md)).
+A product appears when it is active, has an active package, and has `showOnHomepage` or `showOnReserve`. With `showOnHomepage` alone, only staff take orders for it (#745): its card keeps the prices, says "Ask us" where it would say "Available", and links to the shop's phone and email at the bottom of the page. Its days and litres are left out of the next pickup at the top. Its orderable dates are availability rows from today onward, filtered by the season resolver, sold-out state, `acceptsOrders`, remaining capacity, and the same-day cutoff (see [availability.md](availability.md)).
 
 ## Photos in the admin (#953)
 

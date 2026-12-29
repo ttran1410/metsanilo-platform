@@ -24,6 +24,7 @@ Admin paths below start with `/api/admin`. Every admin route also gets the [stan
 |---|---|---|---|
 | Language | `/`, `/fi`, `/en`, `/de` | Redirect to `/fi`; two languages; 404 | SF-01 to SF-04 |
 | Product shown | Active, inactive, no active package, hidden from reserve | Only active products with an active package | SF-09 |
+| Product only on the front page | A package with litres | "Ask us" in place of "Available"; its links lead to the phone and email at the bottom, none to the reservation page | SF-20 |
 | Date shown | Open, full, frozen, paused harvest, today after cutoff | Only days that fit the chosen litres | SF-07, SF-11 |
 | Quantity | 5 L and 10 L package | Stepper only for 10 L | SF-10 |
 | Required fields | Empty name, empty phone, delivery without street | Message at the field; focus moves to the first one | SF-12, SF-13 |
@@ -57,6 +58,8 @@ Which refusal a day gives. This is easy to get wrong in a plan:
 | Today after the cutoff | `409 SAME_DAY_CUTOFF` |
 | Web shop paused, customer's order | `404 NOT_AVAILABLE` |
 | Web shop paused, staff's order | Saved |
+| Product hidden from the reservation page, customer's order | `404 NOT_AVAILABLE` |
+| Product hidden from the reservation page, staff's order | Saved |
 
 ## 3. Sign-in, users and permissions
 
