@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { and, eq, inArray } from "drizzle-orm";
 import type { Database } from "@/db/client";
 import { auditEntries, customerDistinctPairs, customers } from "@/db/schema";
+import { hasUserPermission } from "./access";
 import { orderedPair } from "./customer-duplicates";
 import { isCustomerLinkEligible } from "./customer-link-eligibility";
 import { assertLevelRule, type CustomerLevelRule } from "./customer-levels";
@@ -34,6 +35,13 @@ export async function getAdminCustomerProfile(database: Database, context: Admin
 export async function getAdminRetentionEligibleCustomers(database: Database, context: AdminActionContext) {
   assertAdminActionContext(context);
   return findRetentionEligibleCustomers(database);
+}
+
+/** What a change answers: the profile only with `customers.read`, else no more than the next change needs (#1050). */
+export async function visibleChangedCustomer(database: Database, context: AdminActionContext, customer: typeof customers.$inferSelect) {
+  assertAdminActionContext(context);
+  if (await hasUserPermission(database, context.actor, "customers.read")) return customer;
+  return { id: customer.id, version: customer.version, consentVersion: customer.consentVersion };
 }
 
 export type AdminCustomerCommand =

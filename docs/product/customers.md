@@ -37,6 +37,7 @@ A customer profile is the deduplicated record of a buyer, separate from the cont
 - Completed orders, lifetime litres, total spend and preferred method, in the list and the profile, count every order except `CAPACITY_RELEASING_STATUSES`: cancelled by staff or customer, declined, rejected, and no-show (#719). Open and refunded orders count, but spend leaves out refunded money ([ADR-0022](../decisions/0022-refunded-orders-in-totals.md)). Reliability is completed orders out of completed orders and no-shows. Excluded orders stay in the history and in the total number of orders.
 - The last order is the latest fulfilment day of those orders, not the day of the order entered last.
 - `GET /customers` takes `q`, `view` (`all`, `vip`, `regulars`, `duplicates`, `consent`), `productId`, `lastOrderFrom`, `lastOrderTo`, `sort`, `page` and `limit`; another value is `422`. `q` also finds a phone number written the Finnish way (`040 123`). `summary` counts the whole shop.
+- Creating, editing or joining a customer answers the profile only with `customers.read`. Without it the answer is `id`, `version` and `consentVersion` (#1050).
 - Outside the Orders module, customer name and contact are nulled for users without `orders.read` (dashboard items, availability workspace).
 
 ## Screens (`/admin/customers`, #951)

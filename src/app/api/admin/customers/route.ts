@@ -1,7 +1,7 @@
 import { hasUserPermission } from "@/domain/access";
 import { customerProfileSchema } from "./profile-schema";
 import { z } from "zod";
-import { createAdminCustomer, getAdminCustomers } from "@/domain/admin-customer-actions";
+import { createAdminCustomer, getAdminCustomers, visibleChangedCustomer } from "@/domain/admin-customer-actions";
 import { DomainError, fromZodError } from "@/domain/errors";
 import { assertAdminPermission, executeAdminRoute, parseJson } from "../module";
 
@@ -51,8 +51,9 @@ export async function POST(request: Request) {
       if (input.marketingConsent !== undefined) await assertAdminPermission(context, "customers.consent.write");
     },
     run: async (input, { database, context: { actor, shop } }) => {
+      const actionContext = { actor, shop: { id: shop.shopId } };
       try {
-        return await createAdminCustomer(database, { actor, shop: { id: shop.shopId } }, input);
+        return await visibleChangedCustomer(database, actionContext, await createAdminCustomer(database, actionContext, input));
       } catch (error) {
         if (error instanceof DomainError && error.code === "CUSTOMER_ALREADY_EXISTS" &&
           !(await hasUserPermission(database, actor, "customers.read"))) {

@@ -2,7 +2,7 @@ import { customerProfileSchema } from "../profile-schema";
 import { z } from "zod";
 import { assertAdminPermission, executeAdminRoute, parseJson } from "../../module";
 import { getAdminCustomerProfile } from "@/domain/admin-customer-actions";
-import { anonymizeAdminCustomer, executeAdminCustomerCommand } from "@/domain/admin-customer-actions";
+import { anonymizeAdminCustomer, executeAdminCustomerCommand, visibleChangedCustomer } from "@/domain/admin-customer-actions";
 import { DomainError } from "@/domain/errors";
 import { hasUserPermission } from "@/domain/access";
 
@@ -72,18 +72,20 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
       const { id } = await context.params;
       const actionContext = { actor: execContext.actor, shop: { id: execContext.shop.shopId } };
 
+      const answer = async (changed: ReturnType<typeof executeAdminCustomerCommand>) => visibleChangedCustomer(database, actionContext, await changed);
+
       if (input.action === "merge") {
         if (!input.duplicateId) {
           throw new DomainError("VALIDATION_ERROR", "duplicateId is required to merge customers", 422);
         }
-        return executeAdminCustomerCommand(database, actionContext, { action: "merge", id, duplicateId: input.duplicateId, reason: input.reason!, confirmProfilePrecedence: input.confirmProfilePrecedence, primaryVersion: input.primaryVersion, duplicateVersion: input.duplicateVersion });
+        return answer(executeAdminCustomerCommand(database, actionContext, { action: "merge", id, duplicateId: input.duplicateId, reason: input.reason!, confirmProfilePrecedence: input.confirmProfilePrecedence, primaryVersion: input.primaryVersion, duplicateVersion: input.duplicateVersion }));
       }
 
       if (input.action === "notes") {
-        return executeAdminCustomerCommand(database, actionContext, { action: "notes", id, values: { notes: input.notes, expectedVersion: input.expectedVersion } });
+        return answer(executeAdminCustomerCommand(database, actionContext, { action: "notes", id, values: { notes: input.notes, expectedVersion: input.expectedVersion } }));
       }
 
-      return executeAdminCustomerCommand(database, actionContext, { action: "update", id, values: input });
+      return answer(executeAdminCustomerCommand(database, actionContext, { action: "update", id, values: input }));
     },
   });
 }
