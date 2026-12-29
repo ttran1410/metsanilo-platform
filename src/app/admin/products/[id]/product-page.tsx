@@ -120,6 +120,19 @@ function ProductEditor({ product, onProduct, load, products, capabilities, enfor
     });
   }
 
+  // A link from another page can name a section, and all but a phone show that one further down.
+  const arriving = useRef(section === "text" ? null : section);
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      const card = arriving.current && document.getElementById(`product-${arriving.current}`);
+      arriving.current = null;
+      if (!card) return;
+      if (!phone) card.scrollIntoView?.({ block: "start" });
+      card.querySelector<HTMLElement>("h2")?.focus({ preventScroll: true });
+    });
+    return () => clearTimeout(timer);
+  }, [phone]);
+
   // A refused save shows its first wrong field, or else its message, once that is on the page.
   const bannerRef = useRef<HTMLDivElement>(null);
   const showsBanner = useRef(false);

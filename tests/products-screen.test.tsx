@@ -327,6 +327,18 @@ describe("the list", () => {
     expect(Boolean(control("Change who can order it"))).toBe(change);
   });
 
+  it("opens the product page at the section its address names (#1067)", async () => {
+    const seen = vi.spyOn(HTMLElement.prototype, "scrollIntoView");
+    await openProduct("visibility");
+    await settle();
+    expect(seen.mock.contexts.map((element) => (element as HTMLElement).id)).toEqual(["product-visibility"]);
+    expect(document.activeElement?.textContent).toBe("Visibility");
+    seen.mockClear();
+    await openProduct();
+    await settle();
+    expect(seen).not.toHaveBeenCalled();
+  });
+
   it("opens the shop from the row menu without access to this page (#801)", async () => {
     const opened = vi.spyOn(window, "open").mockReturnValue(null);
     await openList();
