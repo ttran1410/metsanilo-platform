@@ -323,18 +323,20 @@ function withChosen(options: Array<{ value: string; label: string }>, value: str
   return !value || options.some((option) => option.value === value) ? options : [...options, { value, label }];
 }
 
+/** Without payment access only `handoverUnpaid` says that an order is unpaid (#924). */
 function describe(orders: AdminOrder[]) {
   const days = [...new Set(orders.map(({ fulfillmentDate }) => fulfillmentDate))];
   const litres = ordersLitres(orders);
   const when = days.length > 1 ? "for several days" : `${orders.length > 1 ? "all " : ""}for ${orderDay(days[0])}`;
-  return { summary: `${litres}${orders.length > 1 ? " in total" : ""}, ${when}`, unpaid: orders.filter(({ paymentStatus }) => paymentStatus === "UNPAID").length };
+  return { summary: `${litres}${orders.length > 1 ? " in total" : ""}, ${when}`, unpaid: orders.filter(({ paymentStatus, handoverUnpaid }) => paymentStatus === "UNPAID" || handoverUnpaid).length };
 }
 
 /** The order page's answer, in the shape of a row. */
-function orderFromDetail({ order, paymentSummary, identityReview }: OrderDetail): AdminOrder {
+function orderFromDetail({ order, paymentSummary, identityReview, handoverUnpaid }: OrderDetail): AdminOrder {
   return {
     ...order as unknown as AdminOrder,
     pendingIdentityReview: Boolean(identityReview),
+    handoverUnpaid,
     ...(paymentSummary && { paidCents: paymentSummary.paidCents, refundedCents: paymentSummary.refundedCents, outstandingCents: paymentSummary.outstandingCents, paymentStatus: paymentSummary.status }),
     status: order.status as OrderStatus,
   };
