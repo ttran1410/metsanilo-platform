@@ -169,6 +169,8 @@ When the focused row leaves the list, as after a decision, the focus moves to th
 
 Packing, pickup desk, deliveries and the packing slip, in `src/app/admin/orders/list/` and styled by `order-boards.css`, which also holds the slip's print styles. [orders.md](../product/orders.md#packing-pickup-desk-and-deliveries) says how they behave. Stories: Packing, PickupDesk and Deliveries in `ui/admin-orders.stories.tsx`.
 
+When the focused card leaves its packing column, the focus moves to the step of the card now in its place, or to the title of the empty column.
+
 ### Messages (#942)
 
 In `ui/admin-messages.tsx`, with stories under Admin / Messages. [rules.md](admin-redesign/rules.md#messages) says which situation gets which message.

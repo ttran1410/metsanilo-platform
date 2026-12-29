@@ -158,6 +158,45 @@ describe("packing", () => {
     expect(posts).toHaveLength(1);
   });
 
+  it("moves the focus to the next card when the focused one leaves, and to the heading after the last (#948)", async () => {
+    orders = [order("1", "CONFIRMED"), order("2", "CONFIRMED"), order("3", "CONFIRMED"), order("4", "PICKING")];
+    await open("KANBAN");
+    const focused = () => document.activeElement!.closest("li") ? text(document.activeElement!.closest("li")) : text(document.activeElement);
+    const start = async (customer: string) => {
+      const card = [...column("Confirmed").querySelectorAll("li")].find((item) => text(item).includes(customer))!;
+      button("Start picking", card)!.focus();
+      await press("Start picking", card);
+    };
+    await start("Customer 2");
+    expect(focused()).toContain("Customer 3");
+    expect(nameOf(document.activeElement!)).toBe("Start picking");
+    await start("Customer 3");
+    expect(focused()).toContain("Customer 1");
+    await start("Customer 1");
+    expect(focused()).toBe("Confirmed");
+  });
+
+  it("moves the focus the same way on a phone, and leaves it alone when it is elsewhere (#948)", async () => {
+    usePhoneScreen();
+    orders = [order("1", "CONFIRMED"), order("2", "CONFIRMED")];
+    await open("KANBAN");
+    button("Start picking")!.focus();
+    await press("Start picking");
+    expect(text(document.activeElement!.closest("li"))).toContain("Customer 2");
+    (document.activeElement as HTMLElement).blur();
+    await press("Start picking");
+    expect(document.activeElement).toBe(document.body);
+  });
+
+  it("keeps the focus on the card that was not moved (#948)", async () => {
+    orders = [order("1", "CONFIRMED"), order("2", "CONFIRMED")];
+    await open("KANBAN");
+    answers = [refusal("STALE_VERSION")];
+    button("Start picking")!.focus();
+    await press("Start picking");
+    expect(text(document.activeElement!.closest("li"))).toContain("Customer 1");
+  });
+
   it("sends pickups to the desk, asks before a delivery leaves, and asks for a missing fee first", async () => {
     orders = [order("1", "READY"), order("2", "READY", delivery), order("3", "READY", { ...delivery, finalTotalCents: null, outstandingCents: null, paymentStatus: "PENDING_FEE" })];
     await open("KANBAN");
