@@ -21,7 +21,7 @@ const ICONS: Record<string, LucideIcon> = {
   reviews: MessageSquareQuote, storefront: Store, reports: BarChart3, users: UserCog, audit: ScrollText, settings: Settings,
 };
 const ROLE_NAMES: Record<Role, string> = { ADMIN: "Admin", MANAGER: "Manager", STAFF: "Staff", CONTENT_CREATOR: "Content creator" };
-/** Long enough to cross the gap to the panel, and to pass an arrow without opening it. */
+/** Long enough to cross the gap to the panel, and to pass a module without opening it. */
 const PEEK_MS = 150;
 
 export type MenuCounts = { ordersTodayCount?: number; toConfirmCount?: number; unpaidCount?: number; pendingReviewCount?: number; duplicateCustomerCount?: number; productsNeedingWorkCount?: number };
@@ -147,7 +147,7 @@ function MenuModule({ item, layout, keptOpen, counts }: { item: AdminNavigationI
   // The shortcut you are on carries the mark, unless the collapsed menu hides it.
   const current = !inside ? undefined : !activeId ? "page" : collapsed ? "true" : undefined;
   const expanded = !collapsed && shortcuts.length > 0 && (keptOpen || (inside && !closedHere));
-  const canPeek = collapsed || (layout === "open" && !expanded);
+  const canPeek = collapsed || (layout === "open" && shortcuts.length > 0 && !expanded);
   const waiting = waitingFor(item.id, counts);
   const Icon = ICONS[item.id] ?? Circle;
 
@@ -171,6 +171,18 @@ function MenuModule({ item, layout, keptOpen, counts }: { item: AdminNavigationI
     else opened.add(item.id);
     saveSetting(OPENED_KEY, [...opened].join(","));
   }
+  /** The name opens the page with its shortcuts under it. On that page already, it does what the arrow does. */
+  function openModule(event: MouseEvent) {
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    if (layout === "open" && shortcuts.length > 0 && pathname === href && params.size === 0) {
+      event.preventDefault();
+      toggle();
+      return;
+    }
+    stopPeeking();
+    setClosedHere(false);
+    visitFromMenu(href);
+  }
 
   return (
     <li
@@ -178,12 +190,12 @@ function MenuModule({ item, layout, keptOpen, counts }: { item: AdminNavigationI
       data-module={item.id}
       onBlur={(event) => { if (collapsed && !event.currentTarget.contains(event.relatedTarget)) stopPeeking(); }}
     >
-      <div ref={rowRef} className="ui-menu-row" data-inside={inside || undefined} data-current={current && true} {...(collapsed && hover)}>
-        <Link ref={linkRef} href={href} aria-current={current} onClick={onVisit(href)} onFocus={(event) => { if (collapsed && event.target.matches(":focus-visible")) setPeeking(true); }}>
+      <div ref={rowRef} className="ui-menu-row" data-inside={inside || undefined} data-current={current && true} {...hover}>
+        <Link ref={linkRef} href={href} aria-current={current} onClick={openModule} onFocus={(event) => { if (collapsed && event.target.matches(":focus-visible")) setPeeking(true); }}>
           <Icon aria-hidden="true" /><span className="ui-menu-label">{item.label}</span><Count waiting={waiting} />
           {layout === "phone" && shortcuts.length === 0 && <ChevronRight className="ui-menu-go" aria-hidden="true" />}
         </Link>
-        {!collapsed && shortcuts.length > 0 && <button type="button" className="ui-menu-arrow" aria-label={`Shortcuts in ${item.label}`} aria-expanded={expanded} aria-controls={expanded ? shortcutsId : undefined} onClick={toggle} {...hover}>
+        {!collapsed && shortcuts.length > 0 && <button type="button" className="ui-menu-arrow" aria-label={`Shortcuts in ${item.label}`} aria-expanded={expanded} aria-controls={expanded ? shortcutsId : undefined} onClick={toggle}>
           {expanded ? <ChevronUp aria-hidden="true" /> : <ChevronDown aria-hidden="true" />}
         </button>}
       </div>

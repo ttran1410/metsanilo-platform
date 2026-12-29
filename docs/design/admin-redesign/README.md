@@ -36,7 +36,7 @@ Never add screenshots of the real admin or of customers here.
 | Success messages leave after 10 seconds and have a close button; warnings and errors that block do not | 2026-12-28 |
 | The left menu collapses and has quick-access sub-items | 2026-12-28 |
 | Phone tabs: Today, Orders, Packing, Pickup, Menu | 2026-12-28 |
-| Clicking a module's name opens its page. Pointing at its arrow shows the sub-items beside the menu; clicking the arrow keeps them open | 2026-12-28 |
+| Clicking a module's name opens its page, and on that page closes and opens the sub-items. Pointing anywhere at the module shows them beside the menu; clicking the arrow keeps them open without leaving the page | 2026-12-29 |
 | The menu's open or closed state is kept per browser; no migration | 2026-12-28 |
 | Taking the payment and handing over is one safe step (O7); "Hand over, pay later" stays | 2026-12-28 |
 | VIP and regular customers follow a rule that can be changed in Settings, with the first values under [Customer levels](#customer-levels) | 2026-12-28 |

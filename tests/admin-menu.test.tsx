@@ -84,28 +84,57 @@ describe("left menu (#944)", () => {
     expect(link("/admin/orders?mode=KANBAN")).toBeNull();
   });
 
-  it("shows them beside the menu while a mouse points at the arrow, but not for a touch or a passing pointer", async () => {
+  it("shows them beside the menu while a mouse points anywhere at the module, but not for a touch or a passing pointer", async () => {
     await render("/admin/reviews");
-    await point(arrow(), "pointerover", "touch");
+    const name = link("/admin/orders")!;
+    await point(name, "pointerover", "touch");
     await pass(500);
     expect(find(".ui-menu-peek")).toBeNull();
-    await point(arrow(), "pointerover");
+    await point(name, "pointerover");
     await pass(100);
-    await point(arrow(), "pointerout");
+    await point(name, "pointerout");
     await pass(500);
     expect(find(".ui-menu-peek")).toBeNull();
-    await point(arrow(), "pointerover");
+    await point(link("/admin/reviews")!, "pointerover");
+    await pass(500);
+    expect(find(".ui-menu-peek")).toBeNull();
+    await point(link("/admin/reviews")!, "pointerout");
+    await point(name, "pointerover");
     await pass(150);
     expect(find('.ui-menu-peek a[href="/admin/orders?mode=KANBAN"]')).not.toBeNull();
     expect(arrow().getAttribute("aria-expanded")).toBe("false");
-    // The way to the panel leaves the arrow for a moment.
-    await point(arrow(), "pointerout");
+    // The way to the panel leaves the module for a moment.
+    await point(name, "pointerout");
     await pass(100);
     await point(find(".ui-menu-peek")!, "pointerover");
     await pass(500);
     expect(find(".ui-menu-peek")).not.toBeNull();
     await act(async () => { document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" })); });
     expect(find(".ui-menu-peek")).toBeNull();
+  });
+
+  it("opens and closes the shortcuts with the module's name on its own page, and otherwise opens that page", async () => {
+    const shown = () => link("/admin/orders?mode=KANBAN") !== null;
+    const clickName = (init: MouseEventInit = {}) => act(async () => { link("/admin/orders")!.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, ...init })); });
+    await render("/admin/orders");
+    expect(shown()).toBe(true);
+    await clickName();
+    expect(shown()).toBe(false);
+    await clickName({ metaKey: true });
+    expect(shown()).toBe(false);
+    await clickName();
+    expect(shown()).toBe(true);
+    // From a shortcut the name leads back to the whole list, and closes nothing.
+    await render("/admin/orders?mode=KANBAN");
+    await clickName();
+    expect(shown()).toBe(true);
+    // Closed on an earlier visit, they show again when the name opens the page.
+    await act(async () => arrow().click());
+    expect(shown()).toBe(false);
+    await render("/admin/reviews");
+    await clickName();
+    await render("/admin/orders");
+    expect(shown()).toBe(true);
   });
 
   it("marks the shortcut you are on instead of its module", async () => {
