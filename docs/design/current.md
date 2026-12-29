@@ -6,7 +6,6 @@ code:
   - src/app/admin/route-frame.tsx
   - src/app/admin/presentation.tsx
   - src/app/admin/ui/primitives.tsx
-  - src/app/admin/ui/admin-pagination.tsx
   - src/app/admin/ui/admin-row-action-menu.tsx
   - src/app/admin/ui/admin-search-field.tsx
   - src/app/admin/ui/admin-controls.tsx
@@ -133,7 +132,6 @@ Import from `src/app/admin/presentation.tsx` (it re-exports `ui/primitives.tsx`)
 | `AdminFeedback` | `ui/primitives.tsx` | Status/alert live message |
 | `AdminNotFoundState` | `ui/primitives.tsx` | Missing record page |
 | `formatAdminMoney`, `formatAdminReference` | `ui/primitives.tsx` | `fi-FI` EUR; tabular reference |
-| `AdminPagination`, `AdminSidebarInfiniteFooter` | `ui/admin-pagination.tsx` | List pagination |
 | `AdminRowActionMenu` (+ inline icons) | `ui/admin-row-action-menu.tsx` | Per-row "more actions" menu. With `label` it is a **More** button next to at most two direct buttons, and destructive items come last, apart from the others (#827). Arrow keys, Home and End move; Escape returns to the button. An item with `unavailable` stays in reach and shows why the record's state does not allow it; an action the person has no permission for is left out. `compact` shows only the dots, and `onOpenInstead` opens something else, such as the panel of the order page on a phone |
 | `AdminSearchField` | `ui/admin-search-field.tsx` | Search input with icon and required `aria-label` |
 
@@ -166,11 +164,11 @@ In `ui/admin-controls.tsx`, with a story for every state under Admin / Controls.
 
 ### List (#943)
 
-`AdminList` in `ui/admin-list.tsx`, styled by `ui/admin-list.css`, with a story for every state under Admin / List. [rules.md](admin-redesign/rules.md#lists) says how a list behaves. Orders, Customers, Products, Reviews and Users use it; the other modules move to it in their own issue of #939 and keep `AdminPagination` until then.
+`AdminList` in `ui/admin-list.tsx`, styled by `ui/admin-list.css`, with a story for every state under Admin / List. [rules.md](admin-redesign/rules.md#lists) says how a list behaves. Orders, Customers, Products, Reviews, Users and the audit log use it; the other modules move to it in their own issue of #939.
 
 | Part | Use |
 |---|---|
-| `AdminList` | Tabs with counts, search, filters, rows, selection bar and page buttons, with the loading, empty, no match and failed states. It fills the window, so only the rows and the preview scroll. Under 640 px it shows `phoneRow` instead of the columns, one filter button, and no selection. The row of views scrolls the selected one into sight. Filters with `more` open from a More button. `phoneHref` opens the full page from a phone row, and `elsewhere` offers matches outside the view |
+| `AdminList` | Tabs with counts, search, filters, rows, selection bar and page buttons, with the loading, empty, no match and failed states. It fills the window, so only the rows and the preview scroll. Under 640 px it shows `phoneRow` instead of the columns, one filter button, and no selection. The row of views scrolls the selected one into sight. Filters with `more` open from a More button. `phoneHref` opens the full page from a phone row, `phoneGroup` puts a heading such as the day above the first row of each group, and `elsewhere` offers matches outside the view |
 | `AdminListPreview` | One row's facts, with its actions fixed at the bottom. It covers the page on a phone. Escape closes it and returns the focus to the row, or to the row now in its place |
 | `AdminListState` | A whole area with nothing to show: icon, reason and next step. Also the page without access |
 | `useAdminListAddress` | View, search, filters, sort, page, rows per page and open row, kept only in the address. Defaults stay out of it. Opening the preview adds a step, so Back closes it |
@@ -223,6 +221,10 @@ In `src/app/admin/reviews/`, styled by `reviews.css`. [reviews.md](../product/re
 
 In `src/app/admin/users/`, styled by `users.css`. [access-control.md](../product/access-control.md#users-screen-adminusers-958) says how it behaves. `user-access.ts` has the role texts, the permission groups and the unsaved choice, and `user-dialogs.tsx` every form. The dialog with the first password is the one success that stays open. Stories are under Admin / Users.
 
+### Audit log (#959)
+
+In `src/app/admin/audit/`, styled by `audit.css`. [access-control.md](../product/access-control.md#audit-log-adminaudit) says how it behaves. `audit-words.ts` turns stored fields and values into words. A phone shows one change as two large boxes, and several as the table. Stories are under Admin / Audit log.
+
 ### Seasons (#954)
 
 In `src/app/admin/seasons/`, styled by `seasons.css`. [availability.md](../product/availability.md#screens-adminseasons-954) says how it behaves. From 640 px only the rows of the list scroll, as in `AdminList`; under 900 px it shows about three (#1070). `season-panel.tsx` draws the timeline in the products' colours, `season-parts.tsx` has the states, steps and figures, and `season-dialogs.tsx` every form; the product page uses the last two as well. `useDialogForm` keeps what was typed after a refusal and moves the focus to the first wrong field. Review orders keeps its earlier look (`reconciliation/review-forms.tsx`). Stories are under Admin / Seasons.
@@ -245,7 +247,7 @@ In `ui/admin-messages.tsx`, with stories under Admin / Messages. [rules.md](admi
 | `AdminNote` | A message next to what it is about. `kind`: `information` stays closed in this browser until its text changes; `warning` comes back the next day; `blocking-warning` and `blocking-error` have no close button; `partial-failure` can be closed. Closed notes are kept as an ID and a hash of the text, never the text |
 | `AdminConnectionBar` | In `AdminRouteFrame`, under the header, while the server cannot be reached. It appears when the browser goes offline or the menu's request, sent every 30 seconds, fails or is still unanswered when the next one is due. For a person who has none of the menu’s counts to read, the menu asks `/api/health` in place of that request. While the bar shows, it asks `/api/health` every 15 seconds. An error answer counts as connected |
 
-Settings, Theme, Storefront photos, Reviews, the Orders list, the order boards, the dashboard, Availability, Customers, Products and Users show success as a toast. The other screens still use `AdminNotice` for it until their own issue.
+Settings, Theme, Storefront photos, Reviews, the Orders list, the order boards, the dashboard, Availability, Customers, Products, Users and the audit log show success as a toast. The other screens still use `AdminNotice` for it until their own issue.
 
 Admin is English-only. `window.confirm` is not used anywhere in `src/`.
 

@@ -9,7 +9,6 @@ import { resetEnvForTests } from "@/lib/env";
 import {
   exportAuditEntries,
   getAuditCategory,
-  getAuditMetrics,
   getAuditSeverity,
   listAuditEntries,
   parseAuditDiff,
@@ -91,7 +90,7 @@ describe("Security & Audit Engine", () => {
     expect(getAuditSeverity(action)).toBe(severity);
   });
 
-  it("counts emitted role and permission changes as high risk in list filters and metrics", async () => {
+  it("counts emitted role and permission changes as high risk in the list filter", async () => {
     const now = new Date().toISOString();
     await database.insert(auditEntries).values(["user.role_updated", "user.permission_granted", "user.profile_updated"].map((action, index) => ({
       id: `aud_role_${index}`, shopId: "shop-main", actor: "usr_admin", action, entityType: "user", entityId: "usr_staff", detailsJson: "{}", createdAt: now,
@@ -99,8 +98,6 @@ describe("Security & Audit Engine", () => {
 
     const high = await listAuditEntries(database, EVERYTHING, { severity: "HIGH" });
     expect(high.items.map((item) => item.action).sort()).toEqual(["user.permission_granted", "user.role_updated"]);
-    const metrics = await getAuditMetrics(database);
-    expect(metrics).toMatchObject({ highRisk: 2, opsActions: 1 });
   });
 
   it("filters, counts, and paginates in the database with a stable order and shop scope", async () => {
@@ -145,8 +142,6 @@ describe("Security & Audit Engine", () => {
     expect(all.total).toBe(8);
     expect(all.items.some((item) => item.id === "aud_other_shop")).toBe(false);
     expect(all.actors).toEqual([{ value: "usr_admin", label: "Juho Metsä" }, { value: "ops@metsanilo.fi", label: "ops" }, { value: "system", label: "System" }]);
-
-    expect(await getAuditMetrics(database)).toEqual({ highRisk: 1, sensitiveEdits: 0, opsActions: 6, failedLogins: 0, total7Days: 7 });
   });
 
   it("resolves ID and email actors to current shop users while keeping the recorded actor", async () => {
@@ -250,7 +245,7 @@ describe("Security & Audit Engine", () => {
     expect(diff.summary).toBe("Customer consent updated");
   });
 
-  it("fetches filtered audit entries and calculates anomaly metrics", async () => {
+  it("fetches filtered audit entries with the name of the person", async () => {
     const now = new Date().toISOString();
     const earlier = new Date(Date.now() - 1000).toISOString();
     await database.insert(auditEntries).values([
@@ -280,9 +275,5 @@ describe("Security & Audit Engine", () => {
     expect(result.items).toHaveLength(2);
     expect(result.items[0]?.actorDisplayName).toBe("Juho Metsä");
     expect(result.items[0]?.severity).toBe("HIGH");
-
-    const metrics = await getAuditMetrics(database);
-    expect(metrics.highRisk).toBe(1);
-    expect(metrics.sensitiveEdits).toBe(1);
   });
 });

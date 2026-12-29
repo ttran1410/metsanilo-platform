@@ -1,0 +1,96 @@
+import type { AuditChange, FormattedAuditItem } from "@/domain/audit";
+import { isSupportedCalendarDate } from "@/lib/calendar-date";
+import { dateKeyInTimezone, formatStorefrontDate, localTimeInTimezone } from "@/lib/format";
+import { PERMISSION_LABELS, permissionLabel, type Permission } from "@/lib/permissions";
+import { methodName } from "../orders/detail/payment-method-names";
+import { clock, orderDay, orderLitres, orderMoment, orderMoney, ORDER_STATUS_OPTIONS } from "../orders/list/order-presentation";
+import { SHOP_TIMEZONE, shopToday } from "../orders/list/orders-url-state";
+import { SEASON_STATUS_LABELS } from "../seasons/season-model";
+import { THEME_NAMES } from "../theme/theme-requests";
+
+/** How the audit log says what an entry stored (#959). Older entries stored other shapes, so every value has a readable fallback. */
+
+/** Names that taking the code's own name apart would not give. */
+const FIELD_LABELS: Readonly<Record<string, string>> = {
+  itemSubtotalCents: "Berries", catalogItemSubtotalCents: "Price in the catalog", deliveryFeeCents: "Delivery fee", finalTotalCents: "Total", totalCents: "Total", amountCents: "Amount", priceCents: "Price",
+  volumeMl: "Litres", capacityMl: "Capacity", reservedMl: "Reserved", targetVolumeMl: "Target",
+  nameFi: "Finnish name", nameEn: "English name", descriptionFi: "Finnish description", descriptionEn: "English description", labelFi: "Finnish label", labelEn: "English label",
+  productNameEn: "Berry", packageLabelEn: "Package", fulfillmentDate: "Day", fulfillmentMethod: "Handover", businessDate: "Day", rescheduledDate: "New day",
+  themeKey: "Theme", contactChannel: "Contacted by", expiresAt: "Works until", readAt: "Read", mobile: "Phone", marketingConsentStatus: "Offers", role: "Role", targetRole: "Role",
+  availableFrom: "First day", availableThrough: "Last day", startDate: "First day", endDate: "Last day", active: "On", isDefault: "Default", displayName: "Name", method: "Method", until: "Until",
+};
+const words = (name: string) => { const text = name.replace(/(Cents|Ml)$/, "").replace(/([a-z0-9])([A-Z])/g, "$1 $2").replaceAll(/[_.]/g, " ").toLowerCase().trim(); return text.charAt(0).toUpperCase() + text.slice(1); };
+
+export function fieldLabel(field: string, action = "") {
+  if (field === "value") return action.includes("consent") ? "Offers" : action.includes("cutoff") ? "Same-day cutoff" : "Status";
+  if (field === "ml") return action.startsWith("capacity.reserved") ? "Reserved" : "Capacity";
+  if (field === "cents") return "Delivery fee";
+  return FIELD_LABELS[field] ?? words(field);
+}
+
+const CODES: Readonly<Record<string, string>> = {
+  PICKUP: "Pickup", DELIVERY: "Delivery", ADMIN: "Admin", MANAGER: "Manager", STAFF: "Staff", CONTENT_CREATOR: "Content creator",
+  CONSENTED: "Yes", NOT_CONSENTED: "No", REVOKED: "Withdrawn",
+};
+
+/** Text for any stored value. Codes become words, and anything else stays as it was written. */
+export function valueText(field: string, value: unknown, action = ""): string {
+  if (value === null || value === undefined || value === "") return "None";
+  if (typeof value === "boolean") return value ? "Yes" : "No";
+  if (typeof value === "number") return /cents$/i.test(field) ? orderMoney(value) : /ml$/i.test(field) ? orderLitres(value) : String(value);
+  if (Array.isArray(value)) return value.map((item) => valueText(field, item, action)).join(", ") || "None";
+  if (typeof value === "object") return JSON.stringify(value);
+  const text = String(value);
+  if (field === "permission" && Object.hasOwn(PERMISSION_LABELS, text)) return permissionLabel(text as Permission);
+  if (field === "method") return methodName(text);
+  if (field === "themeKey" && Object.hasOwn(THEME_NAMES, text)) return THEME_NAMES[text as keyof typeof THEME_NAMES];
+  if (field === "status" || field === "value") {
+    if (action.includes("season") && Object.hasOwn(SEASON_STATUS_LABELS, text)) return SEASON_STATUS_LABELS[text as keyof typeof SEASON_STATUS_LABELS];
+    if (action.startsWith("order.")) return ORDER_STATUS_OPTIONS.find((option) => option.value === text)?.label ?? words(text);
+  }
+  if (Object.hasOwn(CODES, text)) return CODES[text];
+  if (isSupportedCalendarDate(text)) return formatStorefrontDate(text, "en");
+  if (/^\d{4}-\d{2}-\d{2}T[\d:.]+Z$/.test(text)) return orderMoment(text, { dated: true });
+  return /^[A-Z]+(_[A-Z]+)*$/.test(text) && text.length > 3 && field !== "code" ? words(text) : text;
+}
+
+/** Said elsewhere in the entry, or of no use to a reader. All of it is still under "Everything stored". */
+const NOT_FACTS = new Set(["before", "after", "changedFields", "summary", "message", "reason", "moderationReason", "correlationId", "traceId", "requestId", "version", "createdAt", "updatedAt", "publicReference", "reference", "mechanism", "affectedCount", "selfService", "scope", "deltaMl", "active", "enabled", "acceptsOrders", "profilePrecedence", "impact", "capacityChanged", "sizeBytes"]);
+
+export type AuditFact = { label: string; text: string };
+export type AuditWords = { changes: Array<{ label: string; before: string; after: string }>; facts: AuditFact[]; reason: string | null; /** One line for the list. */ line: string };
+
+export function auditWords({ action, diff }: Pick<FormattedAuditItem, "action" | "diff">): AuditWords {
+  if (diff.hidden) return { changes: [], facts: [], reason: null, line: "Hidden" };
+  const name = action.toLowerCase();
+  const stored = diff.rawPayload ?? {};
+  // The day's own state is in the name of the action only.
+  const day: AuditChange[] = name === "availability.closed" ? [{ field: "day", oldVal: "Open", newVal: "Closed" }] : name === "availability.reopened" ? [{ field: "day", oldVal: "Closed", newVal: "Open" }] : [];
+  const readable = [...day, ...(diff.changes ?? [])].filter(({ field }) => !/(^id|Ids?)$/.test(field) && field !== "version" && field !== "updatedAt");
+  const changes = readable.map(({ field, oldVal, newVal }) => ({ label: fieldLabel(field, name), before: valueText(field, oldVal, name), after: valueText(field, newVal, name) }));
+  const inPairs = (key: string) => /^(from|to)([A-Z]|$)/.test(key) || /(Before|After|Old|New)$/.test(key);
+  const facts = Object.entries(stored).filter(([key, value]) => !NOT_FACTS.has(key) && !/(^id|Ids?)$/.test(key) && !inPairs(key) && value !== null && value !== "" && (typeof value !== "object" || (Array.isArray(value) && value.every((item) => typeof item !== "object"))))
+    .map(([key, value]) => ({ label: fieldLabel(key, name), text: valueText(key, value, name) }));
+  const unkept = diff.changedFields?.filter((field) => !readable.some((change) => change.field === field)).map((field) => fieldLabel(field, name)) ?? [];
+  if (unkept.length) facts.unshift({ label: "Changed", text: unkept.join(", ") });
+  const reason = diff.reason ? String(diff.reason) : null;
+  const said = typeof stored.summary === "string" && !changes.length ? stored.summary : null;
+  const [first, ...others] = changes;
+  const step = first && `${first.before} to ${first.after}`;
+  const line = first ? others.length ? `${first.label}: ${step}, and ${others.length} more` : step : said ?? ((name === "order.created" ? ["volumeMl", "source"].flatMap((field) => stored[field] ? { text: valueText(field, stored[field], name) } : []) : facts.slice(0, 2)).map(({ text }) => text).join(", ") || reason || "");
+  return { changes, facts: said ? [{ label: "Note", text: said }, ...facts] : facts, reason: reason && /^[a-z]+(_[a-z]+)+$/.test(reason) ? words(reason) : reason, line };
+}
+
+/** "28 Dec, 11.31.08" by the shop's clock (#935). */
+export function exactMoment(at: string) {
+  const time = new Intl.DateTimeFormat("en-GB", { timeZone: SHOP_TIMEZONE, hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" }).format(new Date(at));
+  return `${orderDay(dateKeyInTimezone(SHOP_TIMEZONE, at), { names: false })}, ${clock(clock(time))}`;
+}
+
+/** The clock alone, for a list that names the day above the rows. */
+export const auditTime = (at: string) => clock(localTimeInTimezone(SHOP_TIMEZONE, new Date(at)));
+/** "Today" or "28 Dec", by the shop's day. */
+export function auditDay(at: string) {
+  const day = dateKeyInTimezone(SHOP_TIMEZONE, at);
+  return day === shopToday() ? "Today" : orderDay(day, { names: false });
+}

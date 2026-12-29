@@ -1,31 +1,57 @@
 import type { Meta, StoryObj } from "@storybook/react";
-import { useState } from "react";
-import { MasterAuditWorkspace } from "../audit/master-audit-workspace";
-import { AdminEmptyState, AdminNotice, AdminPageHeader } from "../presentation";
+import type { AuditDiff, FormattedAuditItem } from "@/domain/audit";
+import { AuditLog } from "../audit/audit-log";
+import { adminFont } from "./admin-font";
+import { AdminToastRegion } from "./admin-messages";
+import "./admin-menu.css";
 
-const initialData = { items: [], total: 0, page: 1, limit: 15, totalPages: 1, actors: [{ value: "aino", label: "Aino Korhonen" }], metrics: { highRisk: 1, sensitiveEdits: 3, opsActions: 18, failedLogins: 1, total7Days: 23 } };
+const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
+const entry = (id: string, minutes: number, who: string, action: string, actionTitle: string, entityType: string, label: string, href: string | undefined, diff: Partial<AuditDiff>): FormattedAuditItem => ({
+  id, actor: who, actorInfo: { name: who, type: who === "System" ? "SYSTEM" : "STAFF", ...(who !== "System" && { subtitle: `${who.split(" ")[0].toLowerCase()}@example.com` }) }, action, actionTitle, actionIcon: "Activity", entityType, entityId: id,
+  targetInfo: { label, href }, detailsJson: "{}", createdAt: ago(minutes), severity: "STANDARD", category: "ORDERS", diff: { summary: "", ...diff },
+});
+const change = (field: string, oldVal: unknown, newVal: unknown) => ({ field, oldVal, newVal });
+const events = [
+  entry("price", 1, "Maria Example", "order.pricing_updated", "Changed the price", "order", "R-D7EF5FC18", "/admin/orders/1", { changes: [change("itemSubtotalCents", 4000, 3500)], reason: "Own crate", rawPayload: { fromItemSubtotalCents: 4000, toItemSubtotalCents: 3500, reason: "Own crate" } }),
+  entry("confirm", 8, "Pekka Example", "order.status_changed", "Confirmed the order", "order", "R-EE57FDC16", "/admin/orders/2", { changes: [change("value", "NEW", "CONFIRMED")] }),
+  entry("capacity", 30, "Shop Admin", "capacity.updated", "Changed capacity", "availability", "Blueberry, 28 Dec", "/admin/availability", { changes: [change("ml", 180_000, 200_000)] }),
+  entry("paid", 44, "Pekka Example", "order.payment_recorded", "Took a payment", "order", "R-04C09BC14", "/admin/orders/3", { rawPayload: { amountCents: 4800, method: "MOBILEPAY" } }),
+  entry("season", 1500, "Maria Example", "season.updated", "Edited the season", "season", "Winter 2026", "/admin/seasons", { changes: [change("nameEn", "Winter", "Winter 2026"), change("endDate", "2027-01-15", "2027-01-31"), change("nameFi", "Talvi", "Talvi 2026")] }),
+  entry("text", 1560, "Maria Example", "product.updated", "Edited the product", "product", "Cloudberry", "/admin/products/1", { changedFields: ["descriptionFi"], rawPayload: { changedFields: ["descriptionFi"] } }),
+  entry("hidden", 1600, "Shop Admin", "customer.updated", "Edited the customer", "customer", "Customer 1f03ab2c", undefined, { summary: "Details are hidden. They need the permission “See customers”.", hidden: true }),
+];
 
-function AuditStory({ canExportAudit = true }: { canExportAudit?: boolean }) {
-  return <MasterAuditWorkspace initialData={initialData} canExportAudit={canExportAudit} />;
+/** Answers the screen's requests, because Storybook has no server. */
+function answerWith(items: FormattedAuditItem[], fails = false) {
+  return () => {
+    const original = window.fetch;
+    window.fetch = async (input, init) => {
+      const url = String(input);
+      if (!url.startsWith("/api/admin/audit")) return original(input, init);
+      if (fails) return Response.json({ message: "No", correlationId: "story" }, { status: 500 });
+      return Response.json({ data: { items, total: items.length, page: 1, limit: 25, totalPages: 1, actors: ["Maria Example", "Pekka Example", "Shop Admin", "System"].map((label) => ({ value: label, label })) } });
+    };
+    return () => { window.fetch = original; };
+  };
 }
 
-const meta = { title: "Admin / Audit", component: AuditStory, parameters: { layout: "fullscreen" }, argTypes: { canExportAudit: { control: "boolean" } } } satisfies Meta<typeof AuditStory>;
+const meta = {
+  title: "Admin / Audit log", component: AuditLog, // Storybook does not follow changes of the address, so the event is open from the start.
+  parameters: { layout: "fullscreen", nextjs: { appDirectory: true, navigation: { pathname: "/admin/audit", query: { open: "price" } } } },
+  args: { canExport: true, moduleAccess: { orders: true, customers: true, products: true, availability: true, seasons: true } },
+  beforeEach: answerWith(events),
+  decorators: [(Story) => <><div className={`admin-app ${adminFont.variable}`}><header className="ui-header-row"><div id="ui-header-actions" className="ui-header-actions" /></header><div className="ui-shell-content" style={{ margin: 0 }}><Story /></div></div><AdminToastRegion className={adminFont.variable} /></>],
+} satisfies Meta<typeof AuditLog>;
 export default meta;
 type Story = StoryObj<typeof meta>;
-export const Ledger: Story = { args: { canExportAudit: true } };
-export const ReadOnly: Story = { args: { canExportAudit: false } };
-
-function AuditStateDemo({ state }: { state: "loading" | "empty" | "error" | "filtered" | "drawer" }) {
-  const [query, setQuery] = useState("");
-  const [selected, setSelected] = useState(false);
-  const entries = [{ id: "audit-1", action: "product.updated", actor: "Aino Korhonen", detail: "Metsamustikka availability window changed", risk: "LOW" }, { id: "audit-2", action: "user.permissions_reset", actor: "Tomi Admin", detail: "Role defaults restored", risk: "HIGH" }];
-  const visible = query ? entries.filter((entry) => `${entry.action} ${entry.actor}`.toLowerCase().includes(query.toLowerCase())) : entries;
-  return <main className="admin-page-shell p-6"><AdminPageHeader eyebrow="IMMUTABLE APPEND LEDGER" title="Security & audit trail" description="Audit states with filters and preserved diff context." />
-    {state === "loading" ? <div className="card p-8 text-sm muted" role="status">Loading audit entries…</div> : state === "empty" ? <AdminEmptyState title="No audit events" description="Events will appear here as operators make changes." /> : state === "error" ? <AdminNotice tone="error" live>Unable to load audit events. Retry without losing filters.</AdminNotice> : <><label className="field mt-4 max-w-sm"><span>Search audit</span><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Action or actor" /></label>{state === "filtered" && !visible.length ? <AdminEmptyState title="No matching events" description="Clear the search to return to the ledger." /> : <div className="card mt-4 p-4 text-sm">{visible.map((entry) => <button key={entry.id} type="button" className="w-full flex items-center justify-between gap-3 border-b border-line py-3 text-left" onClick={() => setSelected(true)}><span><strong>{entry.action}</strong><span className="block text-xs muted">{entry.actor} · {entry.detail}</span></span><span className={entry.risk === "HIGH" ? "text-rose-700 font-bold" : "muted"}>{entry.risk}</span></button>)}{selected && <AdminNotice tone="neutral" live>Diff drawer open. The active ledger context remains visible behind the drawer.</AdminNotice>}</div>}</>}</main>;
-}
-
-export const Loading: Story = { render: () => <AuditStateDemo state="loading" /> };
-export const Empty: Story = { render: () => <AuditStateDemo state="empty" /> };
-export const Error: Story = { render: () => <AuditStateDemo state="error" /> };
-export const Filtered: Story = { render: () => <AuditStateDemo state="filtered" /> };
-export const DiffDrawer: Story = { render: () => <AuditStateDemo state="drawer" /> };
+const address = (query: Record<string, string>) => ({ nextjs: { navigation: { query } } });
+export const OneEvent: Story = {};
+export const List: Story = { parameters: address({ open: "" }) };
+export const SeveralChanges: Story = { parameters: address({ open: "season" }) };
+export const ValuesNotKept: Story = { parameters: address({ open: "text" }) };
+export const HiddenDetails: Story = { parameters: address({ open: "hidden" }) };
+export const MissingEvent: Story = { parameters: address({ open: "gone" }) };
+export const NothingFound: Story = { beforeEach: answerWith([]), parameters: address({ open: "", actor: "Maria Example" }) };
+export const NoEvents: Story = { beforeEach: answerWith([]), parameters: address({ open: "" }) };
+export const LoadFailed: Story = { beforeEach: answerWith([], true), parameters: address({ open: "" }) };
+export const WithoutExportOrLinks: Story = { args: { canExport: false, moduleAccess: { orders: false } } };

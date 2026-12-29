@@ -1,0 +1,24 @@
+/* What only the audit log needs (#959). */
+.ui-audit-time, .ui-audit-quiet { color: var(--ui-ink-quiet); font-variant-numeric: tabular-nums; }
+.ui-list-preview .ui-audit-facts { padding-top: 0; border-top: 0; }
+.ui-audit-facts small { display: block; color: var(--ui-ink-quiet); }
+.ui-list-preview .ui-audit-section > h3:not(#_) { margin: 0; font-size: inherit; font-weight: 650; }
+.ui-audit-copy { margin-left: -10px; }
+.ui-list-preview section > .ui-audit-changes { margin-top: 8px; }
+.ui-audit-changes:not(#_) { width: 100%; border-collapse: collapse; font-size: 13px; }
+.ui-audit-changes :is(th, td):not(#_) { padding: 10px; border-bottom: 1px solid var(--ui-line); background: none; color: var(--ui-ink); font-size: 13px; font-weight: 400; letter-spacing: 0; text-align: left; text-transform: none; vertical-align: top; }
+.ui-audit-changes thead th:not(#_) { background: var(--ui-sunk); color: var(--ui-ink-quiet); font-size: var(--ui-text-label); font-weight: 600; }
+.ui-audit-changes :is(th, td):not(:first-child):not(#_) { text-align: right; }
+.ui-audit-changes td:nth-child(2):not(#_) { color: var(--ui-ink-quiet); }
+.ui-audit-changes td:last-child:not(#_) { font-weight: 650; }
+.ui-audit-stored > summary { width: fit-content; min-height: 24px; color: var(--ui-ink-quiet); font-size: 13px; cursor: pointer; }
+.ui-audit-stored > summary:focus-visible, .ui-audit-stored > pre:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: 2px; }
+.ui-audit-stored > pre { overflow: auto; max-height: 260px; margin: 6px 0 0; padding: 10px; border-radius: var(--ui-radius-control); background: var(--ui-sunk); font-size: 12px; white-space: pre-wrap; }
+.ui-list-phone-row > .ui-audit-phone-row:not(#_) { display: grid; width: 100%; grid-template-columns: minmax(0, 1fr) auto; gap: 3px 12px; }
+.ui-audit-phone-row > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ui-audit-phone-row > :nth-child(even) { max-width: 160px; text-align: right; }
+.ui-audit-phone-row > :not(strong) { color: var(--ui-ink-quiet); font-size: 13.5px; }
+.ui-list-preview .ui-audit-one-change { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 8px; padding: 0; border: 0; }
+.ui-list-preview .ui-audit-one-change > div { display: block; padding: 12px 14px; border: 1px solid var(--ui-line); border-radius: var(--ui-radius-control); }
+.ui-list-preview .ui-audit-one-change dd { font-size: 20px; font-weight: 650; text-align: left; }
+@media (max-width: 639px) { .ui-audit-stored > summary { min-height: 44px; padding-top: 12px; } }

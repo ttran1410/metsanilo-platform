@@ -324,8 +324,8 @@ Run with `SHARED_SEASONS_ENFORCED` off and on. The [selling table](../testing/fu
 | OPS-04 | Notifications | Staff | Mark read, unread, filtered read | Counts update; another user's read state unchanged |
 | OPS-05 | Reports | Manager | Sales, capacity, payments, customers; CSV; empty CSV; `from` after `to` | Each loads; CSV downloads with column headers and ml/cents units; empty exports contain headers; formula-like text is neutralized; 422 for the bad range |
 | OPS-06 | Report permissions | Staff | Open the sales report | 403; the capacity report returns only capacity data |
-| OPS-07 | Audit log | Admin | Filter by category and date range | Only matching entries |
-| OPS-08 | Audit export | Admin | Export CSV and JSON | Files download |
+| OPS-07 | Audit log | Admin | Change the view, period, person and area; search by order number; open an event | Only matching events; the event shows who, when, before and after, and opens its record |
+| OPS-08 | Audit export | Admin, Manager | **Export**; `GET /api/admin/audit/export?format=json` | CSV with the events of the list; JSON; the Manager has no button and gets 403 |
 | OPS-09 | Health | Public | GET `/api/health` | 200 `{status: "ok"}` |
 | OPS-10 | Command search | Staff | Search an order reference from the command palette | Opens the order |
 

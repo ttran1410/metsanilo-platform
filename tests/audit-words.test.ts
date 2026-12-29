@@ -56,6 +56,9 @@ describe("before and after", () => {
     [{ from: "NEW", to: "CONFIRMED" }, [{ field: "value", oldVal: "NEW", newVal: "CONFIRMED" }]],
     [{ priceBefore: 1, priceAfter: 2, nameOld: "a", nameNew: "b" }, [{ field: "price", oldVal: 1, newVal: 2 }, { field: "name", oldVal: "a", newVal: "b" }]],
     [{ from: "UPCOMING", to: "ACTIVE", before: { status: "UPCOMING" }, after: { status: "ACTIVE" } }, [{ field: "status", oldVal: "UPCOMING", newVal: "ACTIVE" }]],
+    // How older product and package edits were stored.
+    [{ from: { nameEn: "Blueberry", active: true }, to: { nameEn: "Bilberry", active: true } }, [{ field: "nameEn", oldVal: "Blueberry", newVal: "Bilberry" }]],
+    [{ changedFields: { priceCents: [4000, 3500], volumeMl: [5000, 5000] } }, [{ field: "priceCents", oldVal: 4000, newVal: 3500 }]],
     [{ from: "NEW" }, undefined],
   ])("reads %j", (details, changes) => {
     expect(parseAuditDiff(JSON.stringify(details)).changes).toEqual(changes);
@@ -121,6 +124,10 @@ describe("entries", () => {
     const exported: string[] = [];
     for await (const batch of exportAuditEntries(database, EVERYTHING, { view })) exported.push(...batch.map(({ id }) => id));
     expect(exported.toSorted()).toEqual([...ids].toSorted());
+  });
+
+  it("finds an entry by its own ID, which is the support ID", async () => {
+    expect((await listAuditEntries(database, EVERYTHING, { search: "gone-product" })).items.map(({ id }) => id)).toEqual(["gone-product"]);
   });
 
   it("finds an order by its number, although its entries keep only the ID", async () => {

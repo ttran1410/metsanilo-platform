@@ -89,6 +89,8 @@ type AdminListProps<Row, View extends string, Filter extends string> = {
   rowId: (row: Row) => string;
   /** Two lines on a phone: the name, then what and how. */
   phoneRow: (row: Row) => ReactNode;
+  /** Puts a heading above the first row of each group on a phone, such as its day. The rows must come in that order. */
+  phoneGroup?: (row: Row) => string;
   /** The page a tap opens on a phone, for a module whose page does more than the preview. */
   phoneHref?: (row: Row) => string;
   /** The field the rows are sorted by, with "-" in front for the last first. */
@@ -246,9 +248,9 @@ function Table<Row, View extends string, Filter extends string>({ many, rows, co
   );
 }
 
-function PhoneRows<Row, View extends string, Filter extends string>({ rows, rowId, phoneRow, phoneHref, onChange }: AdminListProps<Row, View, Filter>) {
+function PhoneRows<Row, View extends string, Filter extends string>({ rows, rowId, phoneRow, phoneGroup, phoneHref, onChange }: AdminListProps<Row, View, Filter>) {
   if (!rows) return <div aria-hidden="true">{Array.from({ length: 7 }, (_, row) => <div key={row} className="ui-list-phone-row"><i className="ui-list-shape" style={{ width: `${48 + row * 11 % 24}%` }} /><i className="ui-list-shape" style={{ width: `${34 + row * 11 % 24}%` }} /></div>)}</div>;
-  return <ul>{rows.map((row) => <li key={rowId(row)}>{phoneHref
+  return <ul>{rows.map((row, index) => <li key={rowId(row)}>{phoneGroup && (index === 0 || phoneGroup(rows[index - 1]) !== phoneGroup(row)) && <h2 className="ui-list-phone-group">{phoneGroup(row)}</h2>}{phoneHref
     ? <Link className="ui-list-phone-row" href={phoneHref(row)}>{phoneRow(row)}</Link>
     : <button type="button" className="ui-list-phone-row" data-row={rowId(row)} onClick={() => onChange({ open: rowId(row) })}>{phoneRow(row)}</button>}</li>)}</ul>;
 }
