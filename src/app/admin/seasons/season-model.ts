@@ -99,7 +99,7 @@ export const harvestDates = (range: DateRange) => shortRange(range.startDate, ra
 
 /** Seasons can share a name, so a filter choice also shows the dates. */
 export const seasonOptionLabel = (season: SeasonOption) => `${bilingualName(season)} · ${formatRange(season)}`;
-export const litres = (volumeMl: number) => `${formatLitres(volumeMl, "en")} L`;
+export const litres = (volumeMl: number) => `${formatLitres(volumeMl, "fi")} L`;
 
 /** Fulfilled litres against a target, as "70% of 10 L"; rounded down, so 100% always means the target is met. */
 export function targetProgress(fulfilledMl: number, targetMl: number | null) {

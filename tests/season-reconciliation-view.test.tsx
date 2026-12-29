@@ -73,7 +73,7 @@ describe("order season review (#486)", () => {
   it("preselects nothing and saves only the ticked orders with the versions that were reviewed", async () => {
     expect(boxes().map((box) => box.checked)).toEqual([false, false]);
     expect(button("Save ")).toBeUndefined();
-    expect(container.querySelector("li")!.textContent).toContain("Blueberry (Mustikka) · 10 Jul 2027 · 2.5 L · Entered afterwards");
+    expect(container.querySelector("li")!.textContent).toContain("Blueberry (Mustikka) · 10 Jul 2027 · 2,5 L · Entered afterwards");
     await act(async () => boxes()[1].click());
     await saveWith("Delivery list");
     expect(posts()).toEqual([{ reason: "Delivery list", choices: [{ orderId: "B", expectedVersion: 3, assignmentId: "july", assignmentVersion: 7 }] }]);
@@ -113,7 +113,7 @@ describe("order season review (#486)", () => {
     await setValue(field("Product"), "blue");
     expect(asked()).toEqual({ group: "SUGGESTED", page: "1", productId: "blue", from: "2027-07-01" });
     expect(boxes().map((box) => box.checked)).toEqual([false, false]);
-    expect(container.textContent).toContain("2 orders · 7.5 L");
+    expect(container.textContent).toContain("2 orders · 7,5 L");
     await click("Linked");
     expect(asked()).toEqual({ group: "LINKED", page: "1", productId: "blue", from: "2027-07-01" });
     expect(Object.fromEntries(new URLSearchParams(window.location.search))).toEqual(asked());
@@ -182,7 +182,7 @@ describe("order season review (#486)", () => {
   it("names the litres of the selection before saving (#789)", async () => {
     await act(async () => boxes()[0].click());
     await click("Save ");
-    expect(dialog()!.textContent).toContain("2.5 L in total.");
+    expect(dialog()!.textContent).toContain("2,5 L in total.");
   });
 
   it("says an unfinished order must be finished before it can join a closed harvest, and offers no choice (#778)", async () => {

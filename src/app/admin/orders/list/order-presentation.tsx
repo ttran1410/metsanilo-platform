@@ -61,7 +61,8 @@ export function OrderPayment({ order }: { order: AdminOrder }) {
   return paymentStatus === "PAID" ? "Paid" : paymentStatus === "REFUNDED" ? "Refunded" : "Partly refunded";
 }
 
-export const orderLitres = (ml: number) => `${formatLitres(ml, "en")} L`;
+/** Written as money is, "1 400 L" beside "1 978 €", though the admin is in English. */
+export const orderLitres = (ml: number) => `${formatLitres(ml, "fi")} L`;
 export function OrderBerries({ order, products }: { order: AdminOrder; products: ProductLabel[] }): ReactNode {
   return <AdminProductName color={berryColor(order, products)} amount={orderLitres(order.volumeMl)}>{order.productNameEn}</AdminProductName>;
 }

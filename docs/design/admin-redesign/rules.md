@@ -60,7 +60,7 @@ A customer without a level has no badge.
 | Spacing | 4, 8, 12, 16, 20 px |
 | Shadow | Only on things that float: menus, dialogs, toasts |
 | Case | Sentence case everywhere, no capitals for headings or badges |
-| Dates, money | `28 Dec`, `11.32`, `40 €`; never `2026-12-28` on screen |
+| Dates, money, litres | `28 Dec`, `11.32`, `40 €`, `1 978 €`, `1 400 L`, `2,5 L`; never `2026-12-28` on screen |
 | Words | Plain words for states ("Ready", never `READY`). Codes stay unchanged in the data |
 
 ## Buttons and icons
