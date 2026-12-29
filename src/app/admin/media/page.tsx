@@ -1,18 +1,20 @@
+import { permissionLabel } from "@/lib/permissions";
 import { AdminRouteFrame } from "../route-frame";
-import { AdminPageHeader } from "../presentation";
 import { adminContext, hasAdminPermission } from "../portal-auth";
-import { StorefrontMediaManager } from "../settings/storefront-media";
+import { AdminNote } from "../ui/admin-messages";
+import { ShopPhotos } from "./shop-photos";
 
 export const dynamic = "force-dynamic";
 
-/** The storefront media gallery on its own page, so `media.read` reaches it without Settings (#603). */
+/** The pictures of the shop itself on their own page, so `media.read` reaches them without Settings (#603). */
 export default async function MediaPage() {
   await adminContext();
+  const canEdit = await hasAdminPermission("media.write");
   return (
-    <AdminRouteFrame permission="media.read">
-      <main className="shell pb-10 flex flex-col gap-5">
-        <AdminPageHeader eyebrow="Content" title="Storefront media" description="Imagery for the homepage hero, How it works, and About us." />
-        <StorefrontMediaManager canReadMedia canManageMedia={await hasAdminPermission("media.write")} />
+    <AdminRouteFrame permission="media.read" title="Storefront photos">
+      <main className="ui-photos-page">
+        {!canEdit && <AdminNote kind="information" id="shop-photos-view-only" title="You can look, but not change photos." text={`Ask an admin for the permission “${permissionLabel("media.write")}”.`} />}
+        <ShopPhotos canEdit={canEdit} />
       </main>
     </AdminRouteFrame>
   );

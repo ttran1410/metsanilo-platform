@@ -34,7 +34,7 @@ The page needs `settings.read`. It has sections, one at a time, and one save but
 | Section (`?section=`) | Holds | Read | Change |
 | --- | --- | --- | --- |
 | Shop details (`identity`) | Names, business, contact, taking orders | `settings.read` | `settings.operational` |
-| – Logo and icon, in Shop details | The two pictures | `media.read` | `media.write` |
+| – Logo and icon, in Shop details | The two [pictures](catalog-and-media.md#photos-in-the-admin-953), the same as on `/admin/media` | `media.read` | `media.write` |
 | Pickup and delivery (`fulfillment`) | [Fulfillment locations](#fulfillment-locations-fulfillment_locations) | `settings.fulfillment.read` | `settings.fulfillment.manage` |
 | Payment methods (`payments`) | [Payment methods](#payment-methods-shop_payment_methods) | `settings.read` | `settings.operational` |
 | Order sources (`channels`) | [Order channels](#order-channels-order_sources) | `settings.sources.read` | `settings.sources.manage` |
@@ -65,7 +65,7 @@ The page needs `settings.read`. It has sections, one at a time, and one save but
 - A save changes only the fields sent. The client sends loaded values in `expected`; the update applies only if every expected field is unchanged (missing text counts as `""`), else `409 STALE_VERSION` with a [conflict detail](#conflicts). There is deliberately no `shops.version`/`expectedVersion`, so edits to different fields from stale sessions both succeed ([ADR-0020](../decisions/0020-shop-settings-field-level-concurrency.md)).
 - `businessId` is empty or a Finnish business ID: seven digits, a dash and the right check digit. Refused input is `422 VALIDATION_ERROR` with the field in `fieldErrors`.
 - The change and its `shop.settings_updated` audit (actor, before/after of changed fields, valid correlation ID) commit together; a no-op writes no audit; an audit failure rolls back.
-- Info pages (How it works, About, Reviews) are fixed localized pages; settings only toggle visibility and attach media. There is no general CMS.
+- Info pages (How it works, About, Reviews) are fixed localized pages; settings only toggle visibility. There is no general CMS.
 - Timezone, the pickup time (`pickupTime`, default `20:00`), the fallback pickup name, address and instructions, and slug are set at seed time; there is no UI for them.
 
 ## Conflicts

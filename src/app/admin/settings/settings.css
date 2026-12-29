@@ -1,6 +1,6 @@
 /* Settings in sections with one save button (#960). */
 .ui-settings { display: flex; align-items: flex-start; flex-wrap: wrap; gap: 14px 20px; padding: 16px 20px; color: var(--ui-ink); font-family: var(--ui-font), sans-serif; font-size: var(--ui-text-body); line-height: 1.45; }
-.ui-settings :is(h2, h3):not(#_), .ui-settings :is(section > header, .ui-settings-image, .ui-settings-view-only, .ui-settings-bar) p:not(#_), .ui-settings-empty:not(#_), .ui-settings-save p:not(#_) { margin: 0; color: inherit; font-family: inherit; letter-spacing: 0; line-height: 1.45; }
+.ui-settings :is(h2, h3):not(#_), .ui-settings :is(section > header, .ui-settings-view-only, .ui-settings-bar) p:not(#_), .ui-settings-empty:not(#_), .ui-settings-save p:not(#_) { margin: 0; color: inherit; font-family: inherit; letter-spacing: 0; line-height: 1.45; }
 .ui-settings :is(h2, h3):not(#_) { font-size: 14px; font-weight: 650; }
 .ui-settings h3:not(#_) { font-size: 13px; font-weight: 600; }
 .ui-settings-body { display: grid; min-width: 0; max-width: 860px; flex: 1; gap: 14px; }
@@ -23,7 +23,7 @@
 .ui-settings-card > * + * { border-top: 1px solid var(--ui-line); }
 .ui-settings-card > section { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 20px; padding: 18px 20px; }
 .ui-settings-card > section > header { display: grid; align-content: start; justify-items: start; gap: 2px; overflow-wrap: anywhere; }
-.ui-settings-card > section > header p:not(#_), .ui-settings-image p:not(#_), .ui-settings-empty:not(#_) { color: var(--ui-ink-quiet); font-size: var(--ui-text-label); }
+.ui-settings-card > section > header p:not(#_), .ui-settings-empty:not(#_) { color: var(--ui-ink-quiet); font-size: var(--ui-text-label); }
 .ui-settings-card > section > header > :is(.ui-badge, .ui-settings-line) { margin-top: 6px; }
 .ui-settings-card > section > header > .ui-settings-line { width: 100%; }
 .ui-settings-card > footer { padding: 14px 20px; }
@@ -46,10 +46,6 @@
 .ui-settings-amount > .ui-field-error { flex-basis: 100%; }
 .ui-settings-result:not(#_) { display: flex; flex-wrap: wrap; gap: 4px 28px; font-variant-numeric: tabular-nums; }
 .ui-settings-result strong:not(#_) { color: inherit; font-size: 20px; font-weight: 650; }
-.ui-settings-image { display: flex; align-items: flex-start; gap: 12px; }
-.ui-settings-image > img { width: 48px; height: 48px; flex: none; padding: 5px; border: 1px solid var(--ui-line); border-radius: var(--ui-radius-control); object-fit: contain; }
-.ui-settings-image .ui-settings-line { margin-top: 8px; }
-.ui-dialog input[type="file"].ui-control:not(#_) { height: auto; padding-block: 8px; }
 .ui-settings-view-only { display: flex; align-items: center; gap: 10px; padding: 10px 20px; border-radius: var(--ui-radius-card) var(--ui-radius-card) 0 0; background: var(--ui-new-soft); }
 .ui-settings-view-only > svg { width: 18px; height: 18px; flex: none; color: var(--ui-new); stroke-width: 1.75; }
 .ui-settings-loading { display: grid; gap: 14px; padding: 18px 20px; }
@@ -86,7 +82,7 @@
   .ui-settings-card > section { grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 16px; }
   .ui-settings-card > footer { padding: 16px; }
   .ui-settings-card > footer > .ui-button { width: 100%; height: 48px; border-radius: 10px; }
-  .ui-settings-card > section > header p:not(#_), .ui-settings-image p:not(#_), .ui-settings-empty:not(#_) { font-size: 14px; }
+  .ui-settings-card > section > header p:not(#_), .ui-settings-empty:not(#_) { font-size: 14px; }
   .ui-settings-fields { grid-template-columns: minmax(0, 1fr); gap: 16px; }
   .ui-settings .ui-control:not(#_) { height: 48px; border-radius: 10px; }
   .ui-settings .ui-field-label { font-size: 14px; }
@@ -95,8 +91,8 @@
   .ui-settings-checks { display: grid; }
   .ui-settings-view-only { padding: 12px 16px; border-radius: 0; }
   /* The bar with the save button takes the place of the tabs. */
-  .admin-app:has(.ui-settings[data-dirty]) { --ui-tabs-height: calc(69px + env(safe-area-inset-bottom)); }
-  .admin-app:has(.ui-settings[data-dirty]) .ui-tabs { display: none; }
+  .admin-app:has(.ui-settings-bar) { --ui-tabs-height: calc(69px + env(safe-area-inset-bottom)); }
+  .admin-app:has(.ui-settings-bar) .ui-tabs { display: none; }
   .ui-settings-bar { position: fixed; inset: auto 0 0; z-index: 40; display: flex; align-items: center; gap: 10px; padding: 10px 16px max(10px, env(safe-area-inset-bottom)); border-top: 1px solid var(--ui-line); background: var(--ui-panel); }
   .ui-settings-bar p:not(#_) { flex: 1; color: var(--ui-ink-quiet); font-size: 14px; }
   .ui-settings-bar > .ui-button { height: 48px; border-radius: 10px; }

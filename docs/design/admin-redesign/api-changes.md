@@ -82,7 +82,7 @@ Only these. All of them only add.
 | P1 | Readiness exists for one product and does not look at texts or photos | Built in #952: on every product `gaps: ("NAME_EN" \| "DESCRIPTION_FI" \| "DESCRIPTION_EN" \| "PACKAGE" \| "PHOTO" \| "HARVEST" \| "CAPACITY")[]` and `selling: boolean`; on the list `view?: "all" \| "selling" \| "needs_work" \| "archived"`, `seasonId?: string` and `viewCounts: { all: number; selling: number; needsWork: number; archived: number }`. A product that sells without a photo is in Selling and in Needs work | L |
 | P2 | `impact.activeOrders` counts closed orders too (#802) | Built in #952: `impact: { openOrders: number; orders: number; harvests: number; plannedDays: number; photos: number; reviews: number }`, also as `detail` of `PRODUCT_IN_USE`; `week: { from: string; to: string; reservedMl: number; leftMl: number }`, seven days from today | S |
 | P3 | Creating a product needs a code, slug and two package labels | Built in #952: code and slug are made on the server, with a free name when taken, and sale dates may be left out; the form asks for both labels | M |
-| P4 | Photos over 2 MB are refused; no image library | Shrink JPEG, PNG and WebP in the browser before upload, never SVG or ICO. The server limit stays. iPhone HEIC needs a test on a device | M |
+| P4 | Photos over 2 MB are refused; no image library | Built in #953: JPEG, PNG and WebP are made smaller in the browser before upload, never SVG or ICO. The server limit stays. iPhone HEIC still needs a test on a device | M |
 | P5 | The main photo cannot be removed, not even the only one | Built in #953, on `DELETE media?attachmentId=`, which the screens use: `replacementAttachmentId?: string`: promote, remove and audit in one transaction. The only photo may be removed; the product then needs work | M |
 | P6 | A new logo or shop photo is added beside the old one, and removing the old logo clears the new one (#753) | Built in #953: an upload with a `pageKey` always replaces, because every page shows one picture | M |
 | P7 | Adding berries to a season is one request each | `POST seasons/[id]/products` accepts `{ items: AssignProductInput[] }` in one transaction | M |
@@ -127,7 +127,7 @@ The pictures show the idea; these rules win. Fix the picture's behaviour when yo
 | Join two profiles | No conflict in address or consent | Add the step for `CUSTOMER_MERGE_REVIEW_REQUIRED` |
 | Shown as "Aino L." | A shortened name | The shop shows the full name today; shortening is decision 1 |
 | Pausing a season | Always stops new orders | True only with `SHARED_SEASONS_ENFORCED`; otherwise the product's sale dates decide |
-| Banner, How it works, About us photos | They appear in the shop | The shop does not show them today. Offer only the logo and browser icon until it does |
+| Banner, How it works, About us photos | They appear in the shop | The shop does not show them today. Only the logo and browser icon are offered until it does (#953). The shop does not use the browser icon yet either, and the page says so |
 | User panel | No way to give a new first password | Keep today's reset; sign-in tells people to ask for it |
 | Audit export | Always there | Admin only; hide it from others |
 | Settings | Business, contact, orders | Keep the sections the design left out: storefront visibility and the automation run. Built in #960, but "Run automation" stays on the dashboard: Staff use it and cannot open Settings. Customer levels wait for C7 |

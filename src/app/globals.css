@@ -949,16 +949,6 @@ html:has(.admin-selection-toolbar.is-active) { scroll-padding-bottom: 8rem; }
 }
 
 /* Settings workspace: a calm configuration desk with explicit section boundaries. */
-.settings-section-heading { display: flex; align-items: flex-start; gap: .75rem; }
-.settings-section-heading h3 { margin: 0; }
-.settings-section-heading p { margin: .2rem 0 0; line-height: 1.5; }
-.settings-asset-card { display: grid; gap: .85rem; border: 1px solid var(--admin-border); border-radius: var(--admin-radius); background: var(--admin-surface); padding: 1rem; }
-.settings-asset-card .btn svg { width: .9rem; height: .9rem; flex: 0 0 .9rem; }
-.settings-asset-preview { display: flex; flex-direction: column; align-items: center; justify-content: center; border: 1px solid var(--admin-border); border-radius: var(--admin-radius); background: var(--admin-surface-muted); padding: .75rem; text-align: center; }
-.settings-dropzone { display: flex; min-height: 8rem; flex-direction: column; align-items: center; justify-content: center; border: 2px dashed var(--admin-border); border-radius: var(--admin-radius); padding: 1rem; text-align: center; cursor: pointer; transition: border-color .15s ease,background .15s ease; }
-.settings-dropzone > svg { width: 1.35rem; height: 1.35rem; margin-bottom: .35rem; color: var(--admin-primary); stroke-width: 1.6; }
-.settings-upload-spinner { animation: admin-spin .8s linear infinite; }
-.settings-alt-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: .75rem; border-top: 1px solid var(--admin-border); padding-top: .75rem; }
 .admin-status-badge svg { width: .75rem; height: .75rem; }
 @keyframes admin-spin { to { transform: rotate(360deg); } }
 .theme-manager { display: grid; gap: 1.25rem; }
@@ -1028,7 +1018,6 @@ html:has(.admin-selection-toolbar.is-active) { scroll-padding-bottom: 8rem; }
 .theme-history-list .btn { min-height: 2.3rem; border-radius: .45rem; gap: .4rem; padding: .45rem .65rem; font-size: .68rem; }
 .theme-history-empty { border-top: 1px solid var(--admin-border); padding-top: 1rem; }
 @media (max-width: 760px) {
-  .settings-alt-grid { grid-template-columns: 1fr; }
   .theme-manager-heading { align-items: stretch; flex-direction: column; }
   .theme-published-status { min-width: 0; text-align: left; }
   .theme-manager-grid { grid-template-columns: 1fr; }

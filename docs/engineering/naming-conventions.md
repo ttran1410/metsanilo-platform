@@ -18,7 +18,7 @@ These conventions are repository policy. They follow the patterns used in the co
 |---|---|---|
 | Variables and functions | descriptive `camelCase` | `remainingMl`, `parseAdminListQuery`, `createOrder` |
 | React components, classes, types, interfaces | descriptive `PascalCase` | `OrdersWorkspace`, `AdminActionContext`, `OrderInput` |
-| React hooks | `use` + PascalCase concept | `useOrderListQuery`, `useMediaGalleryController` |
+| React hooks | `use` + PascalCase concept | `useOrderListQuery`, `usePhoto` |
 | True module constants | `UPPER_SNAKE_CASE` | `CACHE_TTL_MS`, `PERMISSION_GROUPS` |
 | Zod schemas | camelCase ending in `Schema` | `envSchema`, `orderInputSchema`, `querySchema` |
 | Boolean values | positive predicate where practical | `acceptsOrders`, `canManage`, `isLocale` |

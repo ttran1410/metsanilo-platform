@@ -201,7 +201,11 @@ In `src/app/admin/customers/`, styled by `customers.css`; the page of one custom
 
 ### Products (#952)
 
-In `src/app/admin/products/`, styled by `products.css`; the page of one product reuses the section menu, save area and messages of Settings (`settings.css`). [catalog-and-media.md](../product/catalog-and-media.md#screens-adminproducts-952) says how it behaves. `ProductMark` shows the product's colour on a tinted square. `LeaveDialog` (`src/app/admin/shared/leave-dialog.tsx`) asks before unsaved changes are lost; Settings uses it too. The photo and harvest panels keep their earlier look until #953 and #954. Stories are under Admin / Catalog.
+In `src/app/admin/products/`, styled by `products.css`; the page of one product reuses the section menu, save area and messages of Settings (`settings.css`). [catalog-and-media.md](../product/catalog-and-media.md#screens-adminproducts-952) says how it behaves. `ProductMark` shows the product's colour on a tinted square. `LeaveDialog` (`src/app/admin/shared/leave-dialog.tsx`) asks before unsaved changes are lost; Settings uses it too. The harvest panel keeps its earlier look until #954. Stories are under Admin / Catalog.
+
+### Photos (#953)
+
+In `src/app/admin/media/`, styled by `photos.css`. [catalog-and-media.md](../product/catalog-and-media.md#photos-in-the-admin-953) says how it behaves. `PhotoDialog` shows a photo beside its two texts, for a new photo, a new logo and a changed text; it fills the screen on a phone. `usePhoto` opens the chosen file and makes it smaller. `ShopPhotos` is the list of the shop's own pictures, on Storefront photos and in Settings. Stories are under Admin / Catalog.
 
 ### Settings (#960)
 
@@ -217,7 +221,7 @@ In `ui/admin-messages.tsx`, with stories under Admin / Messages. [rules.md](admi
 | `AdminNote` | A message next to what it is about. `kind`: `information` stays closed in this browser until its text changes; `warning` comes back the next day; `blocking-warning` and `blocking-error` have no close button; `partial-failure` can be closed. Closed notes are kept as an ID and a hash of the text, never the text |
 | `AdminConnectionBar` | In `AdminRouteFrame`, under the header, while the server cannot be reached. It appears when the browser goes offline or the menu's request, sent every 30 seconds, fails or is still unanswered when the next one is due. For a person who has none of the menu’s counts to read, the menu asks `/api/health` in place of that request. While the bar shows, it asks `/api/health` every 15 seconds. An error answer counts as connected |
 
-Settings, Theme, Storefront media, Reviews, the Orders list, the order boards, the dashboard, Availability, Customers and Products show success as a toast. The other screens still use `AdminNotice` for it until their own issue.
+Settings, Theme, Storefront photos, Reviews, the Orders list, the order boards, the dashboard, Availability, Customers and Products show success as a toast. The other screens still use `AdminNotice` for it until their own issue.
 
 Admin is English-only. `window.confirm` is not used anywhere in `src/`.
 

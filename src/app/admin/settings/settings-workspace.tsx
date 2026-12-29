@@ -14,7 +14,7 @@ import { AdminButton, AdminIconButton } from "../ui/admin-controls";
 import { AdminHeaderActions, AdminHeaderBack, AdminHeading } from "../ui/admin-header-actions";
 import { AdminListState, usePhone } from "../ui/admin-list";
 import { AdminNote, showAdminToast } from "../ui/admin-messages";
-import { BrandImages } from "./brand-images";
+import { ShopPhotos } from "../media/shop-photos";
 import { AddPlaceDialog, AddSourceDialog } from "./settings-dialogs";
 import { changesOf, countChanges, PARTS, rowKey, settingsProblem, takeIn, wrongFields, type Place, type SettingsPart, type SettingsState, type Source } from "./settings-model";
 import { deleteRecord, loadPart, problemOf, recordsToSave, saveRecord, type RecordChanges, type SaveProblem } from "./settings-requests";
@@ -284,7 +284,7 @@ export function SettingsWorkspace({ permissions }: { permissions: SettingsPermis
       {discardButton}
       <AdminButton id={SAVE} type="submit" form={FORM} kind="main" saving={saving} aria-disabled={!dirty}>Save changes</AdminButton>
     </div></AdminHeaderActions>}
-    <main className="ui-settings" data-dirty={dirty || undefined}>
+    <main className="ui-settings">
       {banner && <div ref={bannerRef} tabIndex={-1} className="ui-settings-banner"><AdminNote kind="blocking-error" title={banner.title} text={banner.conflicts?.length ? `${banner.text} Load the latest version to see it. Your other changes stay.` : banner.text}
         action={banner.conflicts?.length ? <AdminButton size="small" onClick={() => void loadLatest(banner.conflicts!)}>Load the latest version</AdminButton> : undefined} /></div>}
       {(!phone || !section) && <nav className="ui-settings-nav" aria-label="Settings sections">
@@ -299,7 +299,7 @@ export function SettingsWorkspace({ permissions }: { permissions: SettingsPermis
           {phone && dirty && <div className="ui-settings-bar"><p role="status">{countChanges(changes.length)}</p>{discardButton}<AdminButton type="submit" kind="main" saving={saving}>Save</AdminButton></div>}
         </form>
         {/* Beside the form: its dialogs have a form of their own, and a browser reloads the page on the submit of a form in a form. */}
-        {section?.id === "identity" && canReadMedia && state.draft.shop && <div className="ui-settings-card"><BrandImages canEdit={canManageMedia} /></div>}
+        {section?.id === "identity" && canReadMedia && state.draft.shop && <div className="ui-settings-card"><section aria-label="Logo and icon"><header><h2>Logo and icon</h2><p>Without a picture the shop shows the leaf.</p></header><ShopPhotos canEdit={canManageMedia} /></section></div>}
       </div>
     </main>
     {leaving && <LeaveDialog changes={changes} saving={saving} onStay={stay} onLeave={leave} onSave={() => void save().then((done) => { if (done) leave(); else stay(); })} />}

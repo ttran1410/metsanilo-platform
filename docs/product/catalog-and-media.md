@@ -97,12 +97,24 @@ Earlier addresses (`?product=`, `?tab=`, `?status=`, `/products/new`, `/products
 
 A product appears when it is active, has an active package, and has `showOnHomepage` or `showOnReserve`. Its orderable dates are availability rows from today onward, filtered by the season resolver, sold-out state, `acceptsOrders`, remaining capacity, and the same-day cutoff (see [availability.md](availability.md)).
 
+## Photos in the admin (#953)
+
+`photo-file.ts`, `photo-dialog.tsx` and `photo-requests.ts` in `src/app/admin/media/` serve the product page, `/admin/media` and Settings.
+
+- The browser opens the chosen file first. A JPEG, PNG or WebP over 2 MB is drawn again with its longest side at 2400, 1800, 1200 or 800 pixels, the first that fits; the server limit stays. PNG and WebP become WebP, so see-through parts stay; Safari cannot write WebP and keeps PNG. SVG and ICO are never drawn again and are taken only for the logo and icon.
+- HEIC becomes JPEG where the browser can open it (Safari); elsewhere the message asks for another file. The file list leaves HEIC out, so an iPhone converts its photo itself. Not yet tried on a real iPhone.
+- A file that cannot be used is named, with what works instead. Nothing else changes.
+- The texts start as the product's names. After a failed send the photo and the texts stay. After a send without an answer, the next try first looks for a new photo of the same size, so none is added twice.
+- Arrows change the order and keep the focus on the photo. Removing the main photo asks which one takes its place. At four photos nothing more can be added.
+- A phone offers the camera or its photos, and shows the new photo on the whole screen.
+- `/admin/media` and Settings, Shop details, show the logo and browser icon. The banner, How it works and About us are not offered, because the shop does not show them. The shop shows the logo at the top of How it works and About us; it does not use the browser icon yet, and the page says so.
+
 ## Media
 
 | Rule | Detail |
 | --- | --- |
 | Permissions | `media.read` to list (`/admin/media` page has its own nav item); `media.write` to upload, reorder, edit, remove |
-| Upload | Product or page key required; ≤ 2 MB; Finnish and English alt text of 1 to 240 characters; at most 4 images per product (`MEDIA_LIMIT`). The limits are in `src/lib/media-limits.ts` |
+| Upload | Product or page key required; ≤ 2 MB; Finnish and English alt text of 1 to 240 characters; at most 4 images per product (`MEDIA_LIMIT`). The limits are in `src/lib/media-limits.ts`; the screens use the same ones (#803) |
 | Primary | First image on a product becomes primary; removing it needs `replacementAttachmentId`, the photo that takes its place, and both happen or neither. Without one the answer is `409 PRIMARY_MEDIA_REQUIRED`; when somebody chose another primary meanwhile, `409 STALE_VERSION`. The only photo needs no replacement; the product then needs work (#953) |
 | Page media | A page has one picture: an upload with a `pageKey` replaces the one before. `logo` / `favicon` also update `shops.logoUrl` / `faviconUrl`. Removing the live one, by attachment or by asset, clears the address and takes older ones along; removing an older one, left from before #953, does not (#753) |
 | Removal | Gallery removal targets one shop-scoped attachment, not the asset. The asset and its stored file are deleted only after its last attachment is gone |

@@ -87,7 +87,7 @@ What each standard user can open:
 
 ## 4. Products and packages
 
-**UI** `/admin/products` with a preview; `/admin/products/{id}` with the sections Name and text, Packages, Photos, Harvest, Visibility · **API** `/products`, `/products/{id}`, `/products/{id}/packages`, `/packages/{id}`, `/media` · **Permissions** `catalog.product.read`, `.copy`, `.write`, `.delete`, `catalog.package.write`, `media.*` · **Rules** [catalog](../product/catalog-and-media.md) · **Tests** `products-api`, `product-catalog`, `product-harvests`, `products-screen`, `product-workspace-permissions`
+**UI** `/admin/products` with a preview; `/admin/products/{id}` with the sections Name and text, Packages, Photos, Harvest, Visibility · **API** `/products`, `/products/{id}`, `/products/{id}/packages`, `/packages/{id}`, `/media` · **Permissions** `catalog.product.read`, `.copy`, `.write`, `.delete`, `catalog.package.write`, `media.*` · **Rules** [catalog](../product/catalog-and-media.md) · **Tests** `products-api`, `product-catalog`, `product-harvests`, `products-screen`, `photos-screen`, `admin-media-actions`, `product-workspace-permissions`
 
 | Rule | Try | Expected | Case |
 |---|---|---|---|
@@ -104,6 +104,7 @@ What each standard user can open:
 | Default package | Deactivate or delete it; add an inactive one as the default | `409 DEFAULT_PACKAGE_REQUIRED` | PR-06 |
 | Price | Change it, open an old order | Old order keeps its price | PR-07 |
 | Images | 4 and 5; 2 MB and more; remove the primary with and without a replacement, and the only photo; a new logo over an old one | `409 MEDIA_LIMIT`; `422`; without a replacement `409 PRIMARY_MEDIA_REQUIRED`; the only photo goes; one logo is left | PR-08 |
+| Photo files | A photo over 2 MB; a photo taken on its side; a PDF; a HEIC file; the connection lost while sending | Made smaller and upright; the PDF and, outside Safari, the HEIC are named and refused; the texts stay and a new try adds the photo once | — |
 
 ## 5. Seasons and harvests
 
@@ -281,7 +282,7 @@ The price form asks for an adjustment reason every time, also when staff set the
 
 ## 11. Settings, theme and media
 
-**UI** `/admin/settings` (Shop details, Pickup and delivery, Payment methods, Order sources, Refunds and cutoff, Storefront), `/admin/theme`, `/admin/media` · **API** `/shop-settings`, `/fulfillment-locations`, `/payment-methods`, `/order-sources`, `/storefront-theme` · **Permissions** `settings.*`, `theme.manage`, `media.*` · **Rules** [settings](../product/settings-and-themes.md) · **Tests** `admin-shop-settings`, `settings-*`, `storefront-theme*`
+**UI** `/admin/settings` (Shop details, Pickup and delivery, Payment methods, Order sources, Refunds and cutoff, Storefront), `/admin/theme`, `/admin/media` · **API** `/shop-settings`, `/fulfillment-locations`, `/payment-methods`, `/order-sources`, `/storefront-theme` · **Permissions** `settings.*`, `theme.manage`, `media.*` · **Rules** [settings](../product/settings-and-themes.md) · **Tests** `admin-shop-settings`, `settings-*`, `photos-screen`, `storefront-theme*`
 
 | Rule | Try | Expected | Case |
 |---|---|---|---|
