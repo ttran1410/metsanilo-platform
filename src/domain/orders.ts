@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { and, asc, desc, eq, gte, inArray, isNull, lte, sql, type SQL } from "drizzle-orm";
 import type { Database } from "@/db/client";
-import { auditEntries, availability, customers, harvestSeasons, orderNotes, orderCustomerIdentityReviews, orderPayments, orders, packages, products, shops } from "@/db/schema";
+import { auditEntries, availability, customers, harvestSeasons, orderNotes, orderCustomerIdentityReviews, orderPayments, orders, packages, products, shops, users } from "@/db/schema";
 import { env } from "@/lib/env";
 import { FULFILLED_STATUSES, getLegalOrderTransitions, isCapacityReleasingStatus, isClosedOrderStatus, isDeliveryFeeCorrectionOpen, isMissingFeeOpen, releasesCapacity } from "./order-transitions";
 import { todayInTimezone } from "@/lib/format";
@@ -158,7 +158,7 @@ export async function getManagerOrder(database: Database, orderId: string) {
   const { SHOP_ID } = env();
   const order = await database.query.orders.findFirst({ where: and(eq(orders.id, orderId), eq(orders.shopId, SHOP_ID)) });
   if (!order) throw new DomainError("NOT_FOUND", "Order not found", 404);
-  const [notes, payments, audit, identityReview, shop] = await Promise.all([
+  const [notes, payments, audit, identityReview, shop, staff] = await Promise.all([
     database.select().from(orderNotes).where(and(eq(orderNotes.orderId, orderId), eq(orderNotes.shopId, SHOP_ID))).orderBy(desc(orderNotes.createdAt)),
     database.select().from(orderPayments).where(and(eq(orderPayments.orderId, orderId), eq(orderPayments.shopId, SHOP_ID))).orderBy(desc(orderPayments.recordedAt)),
     database.select().from(auditEntries).where(and(eq(auditEntries.entityType, "order"), eq(auditEntries.entityId, orderId), eq(auditEntries.shopId, SHOP_ID))).orderBy(desc(auditEntries.createdAt)),
@@ -167,10 +167,13 @@ export async function getManagerOrder(database: Database, orderId: string) {
       columns: { reason: true, candidateIdsJson: true },
     }),
     database.query.shops.findFirst({ where: eq(shops.id, SHOP_ID), columns: { refundWindowDays: true } }),
+    database.select({ id: users.id, email: users.email, displayName: users.displayName }).from(users).where(eq(users.shopId, SHOP_ID)),
   ]);
+  // Entries store the person's email, else their ID. Automation and people who are gone have no name.
+  const named = <T extends { actor: string }>(rows: T[]) => rows.map((row) => ({ ...row, actorName: staff.find(({ id, email }) => email === row.actor || id === row.actor)?.displayName ?? null }));
   const summary = summarizeOrderPayments(order.finalTotalCents, payments);
   // The detail applies the refund window with `isWithinRefundWindow`, the rule `recordRefund` enforces (#654).
-  return { order, notes, payments, audit, identityReview, refundWindowDays: shop?.refundWindowDays ?? 0, paymentSummary: { ...summary, outstandingCents: summary.outstandingCents ?? 0 } };
+  return { order, notes: named(notes), payments: named(payments), audit: named(audit), identityReview, refundWindowDays: shop?.refundWindowDays ?? 0, paymentSummary: { ...summary, outstandingCents: summary.outstandingCents ?? 0 } };
 }
 
 /** What the orders list says about an order staff just created; undefined when this shop has no such order. */
@@ -407,7 +410,7 @@ export async function updateManagerOrder(database: Database, input: ManagerOrder
     };
     const changed = await tx.update(orders).set({ ...next, version: sql`${orders.version} + 1` }).where(and(eq(orders.id, current.id), eq(orders.version, input.expectedVersion))).run();
     if (changed.rowsAffected !== 1) throw new DomainError("STALE_VERSION", "Order changed", 409);
-    await tx.insert(auditEntries).values({ id: randomUUID(), shopId: SHOP_ID, actor: input.actor, action: "order.updated", entityType: "order", entityId: current.id, detailsJson: JSON.stringify({ before: { productId: current.productId, packageId: current.packageId, quantity: current.quantity, fulfillmentDate: current.fulfillmentDate, fulfillmentMethod: current.fulfillmentMethod, itemSubtotalCents: current.itemSubtotalCents, deliveryFeeCents: current.deliveryFeeCents }, after: { productId, packageId, quantity, fulfillmentDate, fulfillmentMethod, itemSubtotalCents: finalItemSubtotal, deliveryFeeCents }, adjustmentReason: input.adjustmentReason?.trim() || null, capacityChanged, ...(removedSeasonLink ? { removedReportingAssignmentId: removedSeasonLink } : {}) }), createdAt: now });
+    await tx.insert(auditEntries).values({ id: randomUUID(), shopId: SHOP_ID, actor: input.actor, action: "order.updated", entityType: "order", entityId: current.id, detailsJson: JSON.stringify({ before: { productId: current.productId, packageId: current.packageId, productNameFi: current.productNameFi, productNameEn: current.productNameEn, packageLabelFi: current.packageLabelFi, packageLabelEn: current.packageLabelEn, volumeMl: current.volumeMl, quantity: current.quantity, fulfillmentDate: current.fulfillmentDate, fulfillmentMethod: current.fulfillmentMethod, itemSubtotalCents: current.itemSubtotalCents, deliveryFeeCents: current.deliveryFeeCents }, after: { productId, packageId, ...sold, quantity, fulfillmentDate, fulfillmentMethod, itemSubtotalCents: finalItemSubtotal, deliveryFeeCents }, adjustmentReason: input.adjustmentReason?.trim() || null, capacityChanged, ...(removedSeasonLink ? { removedReportingAssignmentId: removedSeasonLink } : {}) }), createdAt: now });
     return { ...current, ...next, version: current.version + 1 };
   });
 }
@@ -566,7 +569,7 @@ export async function transitionOrder(database: Database, input: TransitionInput
   return database.transaction((tx) => transitionOrderIn(tx, input));
 }
 
-async function transitionOrderIn(tx: OrderTransaction, input: TransitionInput, handoverKey?: string) {
+async function transitionOrderIn(tx: OrderTransaction, input: TransitionInput, handover?: { key: string; /** Taken in the same transaction, after this. */ paymentCents: number }) {
   const { SHOP_ID } = env();
   const current = await tx.query.orders.findFirst({
     where: and(eq(orders.id, input.orderId), eq(orders.shopId, SHOP_ID)),
@@ -586,7 +589,8 @@ async function transitionOrderIn(tx: OrderTransaction, input: TransitionInput, h
   if (!legalTransition.available) throw new DomainError("DELIVERY_FEE_PENDING", legalTransition.blockedReason ?? "Order is not ready for handover", 409);
   const reason = input.reason?.trim() || "";
   if (legalTransition.requiresReason && reason.length < 2) throw new DomainError("VALIDATION_ERROR", "A reason is required for this transition", 422);
-  const contactChannel = input.contactChannel ?? (input.status === "CONFIRMED" ? "PHONE" : undefined);
+  // Only what staff chose: nobody may have called (#925).
+  const { contactChannel } = input;
   const actor = input.actor;
   if (input.status === "PICKED_UP" && current.fulfillmentMethod !== "PICKUP") throw new DomainError("INVALID_TRANSITION", "Only pickup orders can be picked up", 409);
   if (input.status === "OUT_FOR_DELIVERY" && current.fulfillmentMethod !== "DELIVERY") throw new DomainError("INVALID_TRANSITION", "Only delivery orders can be dispatched", 409);
@@ -603,7 +607,7 @@ async function transitionOrderIn(tx: OrderTransaction, input: TransitionInput, h
       statusReason: reason || null,
       contactedAt: input.status === "CONFIRMED" ? now : current.contactedAt,
       contactedBy: input.status === "CONFIRMED" ? actor : current.contactedBy,
-      contactChannel: input.status === "CONFIRMED" ? contactChannel! : current.contactChannel,
+      contactChannel: input.status === "CONFIRMED" ? contactChannel ?? null : current.contactChannel,
       fulfillmentStartedAt: input.status === "PICKING" ? now : current.fulfillmentStartedAt,
       readyAt: input.status === "READY" ? now : current.readyAt,
       dispatchedAt: input.status === "OUT_FOR_DELIVERY" ? now : current.dispatchedAt,
@@ -648,12 +652,17 @@ async function transitionOrderIn(tx: OrderTransaction, input: TransitionInput, h
       detailsJson: JSON.stringify({ volumeMl: current.volumeMl, reason }), createdAt: now,
     });
   }
+  let handedOverUnpaid = false;
+  if (input.status === "PICKED_UP" || input.status === "DELIVERED") {
+    const payments = await tx.select().from(orderPayments).where(and(eq(orderPayments.orderId, current.id), eq(orderPayments.shopId, SHOP_ID)));
+    handedOverUnpaid = (summarizeOrderPayments(current.finalTotalCents, payments).outstandingCents ?? 0) > (handover?.paymentCents ?? 0);
+  }
   await tx.insert(auditEntries).values({
     id: randomUUID(), shopId: SHOP_ID, actor, action: "order.status_changed",
     entityType: "order", entityId: current.id,
-    detailsJson: JSON.stringify({ from: current.status, to: input.status, reason, contactChannel, ...(input.automationRun ? { automationRun: input.automationRun } : {}), ...(handoverKey ? { handoverKey } : {}) }), createdAt: now,
+    detailsJson: JSON.stringify({ from: current.status, to: input.status, reason, contactChannel, ...(input.automationRun ? { automationRun: input.automationRun } : {}), ...(handover ? { handoverKey: handover.key } : {}), ...(handedOverUnpaid ? { handedOverUnpaid } : {}) }), createdAt: now,
   });
-  return { ...current, status: input.status, statusReason: reason || null, contactedAt: input.status === "CONFIRMED" ? now : current.contactedAt, contactedBy: input.status === "CONFIRMED" ? actor : current.contactedBy, contactChannel: input.status === "CONFIRMED" ? contactChannel! : current.contactChannel, fulfillmentStartedAt: input.status === "PICKING" ? now : current.fulfillmentStartedAt, readyAt: input.status === "READY" ? now : current.readyAt, dispatchedAt: input.status === "OUT_FOR_DELIVERY" ? now : current.dispatchedAt, completedAt, pickupConfirmedAt: input.status === "PICKED_UP" ? now : current.pickupConfirmedAt, pickupConfirmedBy: input.status === "PICKED_UP" ? actor : current.pickupConfirmedBy, version: current.version + 1, updatedAt: now };
+  return { ...current, status: input.status, statusReason: reason || null, contactedAt: input.status === "CONFIRMED" ? now : current.contactedAt, contactedBy: input.status === "CONFIRMED" ? actor : current.contactedBy, contactChannel: input.status === "CONFIRMED" ? contactChannel ?? null : current.contactChannel, fulfillmentStartedAt: input.status === "PICKING" ? now : current.fulfillmentStartedAt, readyAt: input.status === "READY" ? now : current.readyAt, dispatchedAt: input.status === "OUT_FOR_DELIVERY" ? now : current.dispatchedAt, completedAt, pickupConfirmedAt: input.status === "PICKED_UP" ? now : current.pickupConfirmedAt, pickupConfirmedBy: input.status === "PICKED_UP" ? actor : current.pickupConfirmedBy, version: current.version + 1, updatedAt: now };
 }
 
 /**
@@ -677,7 +686,7 @@ export async function handOverOrder(database: Database, input: { orderId: string
       return { order, payment: payment ? await recordPaymentIn(tx, payment) : null };
     }
     // The handover first: when someone else changed the order, that is the reason to show.
-    const handedOver = await transitionOrderIn(tx, { orderId, expectedVersion, actor, status: order.fulfillmentMethod === "PICKUP" ? "PICKED_UP" : "DELIVERED" }, idempotencyKey);
+    const handedOver = await transitionOrderIn(tx, { orderId, expectedVersion, actor, status: order.fulfillmentMethod === "PICKUP" ? "PICKED_UP" : "DELIVERED" }, { key: idempotencyKey, paymentCents: payment?.amountCents ?? 0 });
     return { order: handedOver, payment: payment ? await recordPaymentIn(tx, payment) : null };
   }));
 }

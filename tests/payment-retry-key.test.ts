@@ -133,6 +133,7 @@ describe("handover with or without its payment (#948)", () => {
     const row = (await database.query.orders.findFirst({ where: eq(orders.id, orderId) }))!;
     return { status: row.status, version: row.version, paid: (await rows(orderId)).map(({ amountCents }) => amountCents), audits: await audits(orderId) };
   };
+  const leftUnpaid = async (orderId: string) => (await database.select().from(auditEntries).where(eq(auditEntries.entityId, orderId))).some(({ detailsJson }) => JSON.parse(detailsJson).handedOverUnpaid === true);
   const untouched = { status: "READY", version: 1, paid: [], audits: 0 };
   beforeEach(async () => {
     await database.insert(orders).values([
@@ -145,6 +146,7 @@ describe("handover with or without its payment (#948)", () => {
   it("takes the payment and hands over a pickup and a delivery", async () => {
     expect(await send("handover", "open", handover)).toMatchObject({ status: 200, body: { data: { order: { status: "PICKED_UP", version: 2, pickupConfirmedBy: "manager@example.test" }, payment: { amountCents: 4500, method: "CASH", reference: "till 1" } } } });
     expect(await state("open")).toEqual({ status: "PICKED_UP", version: 2, paid: [4500], audits: 2 });
+    expect(await leftUnpaid("open")).toBe(false);
     expect((await send("handover", "door", { ...handover, idempotencyKey: OTHER_KEY })).status).toBe(200);
     expect(await state("door")).toEqual({ status: "DELIVERED", version: 2, paid: [4500], audits: 2 });
   });
@@ -152,6 +154,7 @@ describe("handover with or without its payment (#948)", () => {
   it("hands over unpaid without a payment, and the payment can follow", async () => {
     expect(await send("handover", "open", payLater)).toMatchObject({ status: 200, body: { data: { order: { status: "PICKED_UP" }, payment: null } } });
     expect(await state("open")).toEqual({ status: "PICKED_UP", version: 2, paid: [], audits: 1 });
+    expect(await leftUnpaid("open")).toBe(true);
     expect((await send("payment", "open", { ...full, idempotencyKey: OTHER_KEY })).status).toBe(201);
   });
 

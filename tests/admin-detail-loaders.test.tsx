@@ -65,7 +65,7 @@ describe.each(loaders)("$name loader errors (#655)", ({ element, notFound, failu
   }
 
   const envelope = (status: number, body: unknown) => () => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
-  const alertText = () => container.querySelector('[role="alert"]')?.textContent ?? "";
+  const alertText = () => (container.querySelector('[role="alert"] h2') ?? container.querySelector('[role="alert"]'))?.textContent ?? "";
 
   it("shows the API message and correlation ID for a 500, not the not-found message", async () => {
     respond = envelope(500, { code: "INTERNAL_ERROR", message: "Unexpected server error", correlationId });

@@ -70,7 +70,7 @@ export function PackingBoard({ orders, products, phone, canTransition, canUpdate
       <header><Icon aria-hidden="true" /><h2>{title}</h2><span>{waiting.length}</span><span>{ordersLitres(waiting)}</span></header>
       {waiting.length === 0 ? <p className="ui-board-empty">{empty}</p> : <ul>{waiting.map((order) => <li className="ui-board-card" key={order.id}>
         <strong>{order.quantity > 1 ? <AdminProductName color={berryColor(order, products)}>{order.productNameEn} {orderPackages(order)}</AdminProductName> : <OrderBerries order={order} products={products} />}</strong>
-        <AdminRowActionMenu compact label={`More for ${order.publicReference}`} items={[
+        <AdminRowActionMenu compact="row" label={`More for ${order.publicReference}`} items={[
           { id: "open", label: "Open order", onClick: () => router.push(`/admin/orders/${order.id}`) },
           { id: "print", label: "Print packing slip", onClick: () => onPrint([order]) },
           { id: "copy", label: "Copy order number", onClick: () => void navigator.clipboard.writeText(order.publicReference).then(() => showAdminToast(`${order.publicReference} copied`), () => undefined) },

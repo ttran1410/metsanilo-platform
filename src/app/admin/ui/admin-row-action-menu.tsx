@@ -129,13 +129,16 @@ export function AdminRowActionMenu({
   items,
   align = "right",
   label,
-  compact = false,
+  compact,
+  onOpenInstead,
 }: {
   items: ActionMenuItem[];
   align?: "left" | "right";
   label?: string;
-  /** Only the dots, for a table row. */
-  compact?: boolean;
+  /** Only the dots: `"row"` for a table row, `"header"` beside the page's other buttons. */
+  compact?: "row" | "header";
+  /** Opens something else than the menu, such as a panel from the bottom on a phone. */
+  onOpenInstead?: () => void;
 }) {
   const [isOpen, setIsOpen] = useState(false);
   const [coords, setCoords] = useState<{ top: number; left: number; openUpwards: boolean } | null>(null);
@@ -244,6 +247,7 @@ export function AdminRowActionMenu({
 
   const toggleMenu = (e: React.MouseEvent) => {
     e.stopPropagation();
+    if (onOpenInstead) return onOpenInstead();
     if (!isOpen) {
       const pos = calculatePosition();
       if (pos) setCoords(pos);
@@ -263,10 +267,10 @@ export function AdminRowActionMenu({
         ref={buttonRef}
         type="button"
         onClick={toggleMenu}
-        aria-haspopup="menu"
+        aria-haspopup={onOpenInstead ? "dialog" : "menu"}
         aria-expanded={isOpen}
         aria-label={label ?? "Actions menu"}
-        className={label && compact ? "ui-button ui-button-quiet ui-button-small ui-button-icon" : label ? "btn btn-secondary" : `w-8 h-8 rounded-lg flex items-center justify-center transition-all ${
+        className={label && compact ? `ui-button ui-button-icon ${compact === "row" ? "ui-button-quiet ui-button-small" : "ui-button-second ui-button-medium"}` : label ? "btn btn-secondary" : `w-8 h-8 rounded-lg flex items-center justify-center transition-all ${
           isOpen
             ? "bg-slate-900 text-white shadow-md ring-2 ring-slate-400/40"
             : "text-slate-500 hover:text-slate-900 hover:bg-slate-100 border border-slate-200/90 bg-white shadow-2xs"
@@ -313,7 +317,7 @@ export function AdminRowActionMenu({
                     closeToButton();
                     item.onClick();
                   }}
-                  className={`w-full flex items-center gap-2.5 px-3 py-2 text-xs font-semibold rounded-lg transition-colors text-left ${
+                  className={`ui-menu-item w-full flex items-center gap-2.5 px-3 py-2 rounded-lg transition-colors text-left ${
                     item.danger
                       ? "text-rose-600 hover:bg-rose-50"
                       : "text-slate-700 hover:text-slate-900 hover:bg-slate-100"

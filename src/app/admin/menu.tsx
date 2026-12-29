@@ -11,7 +11,7 @@ import type { Role } from "@/domain/access";
 import { SignOutButton } from "./sign-out-button";
 import { adminNavigationHref, type AdminNavigationItem, type AdminShortcut } from "./shared/admin-links";
 import { subscribeToVisits, visitFromMenu } from "./shared/menu-visit";
-import { AdminIconButton } from "./ui/admin-controls";
+import { AdminIconButton, initials } from "./ui/admin-controls";
 import "./ui/admin-menu.css";
 
 /** Which rules it follows: docs/design/admin-redesign/rules.md#left-menu. */
@@ -263,10 +263,9 @@ function AccountMenu({ displayName, role, onOpenShortcutHelp }: { displayName: s
   const id = useId();
   const panelRef = useRef<HTMLDivElement>(null);
   const closePanel = () => panelRef.current?.hidePopover();
-  const initials = displayName.trim().split(/\s+/).slice(0, 2).map((name) => name[0]).join("").toUpperCase();
   return <div className="ui-account">
     <button type="button" className="ui-account-button" popoverTarget={id} aria-label={`Account of ${displayName}`}>
-      <span className="ui-account-initials" aria-hidden="true">{initials}</span>
+      <span className="ui-account-initials" aria-hidden="true">{initials(displayName)}</span>
       <span className="ui-account-name"><strong>{displayName}</strong><small>{ROLE_NAMES[role]}</small></span>
       <Ellipsis aria-hidden="true" />
     </button>

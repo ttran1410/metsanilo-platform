@@ -41,8 +41,8 @@ Nine flows cover how the shop earns money and stays safe. Each step has a UI act
 | 3 | Staff | Bell, then **Open inbox** | `GET /notifications` | "New order" |
 | 4 | Staff | Orders → To confirm → order → **Confirm** | `POST /orders/{id}/status` `CONFIRMED` | Confirmed |
 | 5 | Staff | **Start Picking**, **Mark Ready** | `PICKING`, `READY` | Ready |
-| 6 | Staff | **Record Payment** → Cash → **Confirm Payment** | `POST /orders/{id}/payment` | Paid, balance 0 |
-| 7 | Staff | **Confirm Pickup** | `PICKED_UP` | Picked up; litres stay reserved |
+| 6 | Staff | **Take payment** → Cash → **Record …€** | `POST /orders/{id}/payment` | Paid, balance 0 |
+| 7 | Staff | **Hand over** | `PICKED_UP` | Picked up; litres stay reserved |
 | 8 | Customer | `/en/reviews`: write a review with the reference as contact | `POST /api/public/reviews` | `201`, waiting |
 | 9 | Content creator | Reviews → To decide → Publish | `PATCH /reviews` `APPROVED` | Public, "Verified buyer" |
 | 10 | Manager | Reports → Sales, the pickup day | `GET /reports/sales` | 35.00 €, 5 L |
@@ -58,17 +58,17 @@ Nine flows cover how the shop earns money and stays safe. Each step has a UI act
 | # | Role | UI | API | Expected |
 |---|---|---|---|---|
 | 1 | Customer | Choose Delivery; street and 5-digit postal code | `POST /api/public/orders` | Fee "to be agreed" |
-| 2 | Staff | Open the order | `POST /orders/{id}/payment` | No Record Payment button; API `409 DELIVERY_FEE_PENDING` |
+| 2 | Staff | Open the order | `POST /orders/{id}/payment` | **Fee missing**, no **Take payment**; API `409 DELIVERY_FEE_PENDING` |
 | 3 | Staff | Confirm, pick, mark ready | `/status` × 3 | Ready |
-| 4 | Staff | **Dispatch Delivery** | `OUT_FOR_DELIVERY` | Refused, `409 DELIVERY_FEE_PENDING` |
-| 5 | Staff | **Adjust Pricing / Fee**: 9 €, a reason, **Save Pricing** | `PUT /orders/{id}/pricing` with both amounts and `reason`, or `PUT /orders/{id}/delivery-fee`, which takes no reason | Total 44.00 € |
-| 6 | Staff | **Dispatch Delivery**, **Mark Delivered** | `OUT_FOR_DELIVERY`, `DELIVERED` | Delivered |
-| 7 | Staff | **Record Payment** 44.00 € | `/payment` | Paid |
-| 8 | Staff | Look for Record Refund | `/refund` | Hidden; `403` |
-| 9 | Staff with `orders.refund` | **Record Refund** 4 € | `/refund` | Partially refunded |
+| 4 | Staff | Look for **Send out** | `OUT_FOR_DELIVERY` | **Set delivery fee** in its place; the API refuses with `409 DELIVERY_FEE_PENDING` |
+| 5 | Staff | **Set delivery fee**: 9, **Set 9 €** | `PUT /orders/{id}/delivery-fee`. More → **Change price** uses `/pricing` with both amounts and `reason` | Total 44.00 € |
+| 6 | Staff | **Send out**, then **Mark delivered** → **Mark delivered, pay later** | `OUT_FOR_DELIVERY`, `DELIVERED` | Delivered |
+| 7 | Staff | **Take payment** 44 € | `/payment` | Paid |
+| 8 | Staff | Look for More → Return money | `/refund` | Hidden; `403` |
+| 9 | Staff with `orders.refund` | More → **Return money** 4 € | `/refund` | Partially refunded |
 | 10 | Manager | Refund 40.01 €, then 40 € | `/refund` | `409 REFUND_EXCEEDS_PAID`; then Refunded |
 
-**Variations:** [refund window](../product/orders.md#payments-and-refunds) of 1 day and an order from last month; customer not at home (**Delivery Exception**); no-show while out for delivery.
+**Variations:** [refund window](../product/orders.md#payments-and-refunds) of 1 day and an order from last month; customer not at home (More → **Delivery problem**); no-show while out for delivery.
 
 ## E2E-03 Last litres
 
@@ -129,7 +129,7 @@ Nine flows cover how the shop earns money and stays safe. Each step has a UI act
 | 2 | Staff | Orders → **More** → Needs a person: Customer to choose | `/status` `CONFIRMED` | No confirm button; `409 CUSTOMER_IDENTITY_AMBIGUOUS` |
 | 3 | Staff | Try to resolve | `POST /orders/{id}/customer-identity` | A manager must do it; `403` |
 | 4 | Manager | Choose A, give a reason | same | Linked; contact on the order unchanged |
-| 5 | Staff | **Confirm Order** | `/status` | Confirmed |
+| 5 | Staff | **Confirm** | `/status` | Confirmed |
 | 6 | Admin | Customers → B → **Start anonymization** | `POST /customers/{id}` | Personal data gone |
 
 **Variations:** merge A and B; order again with the old email of B → linked to the merged profile.

@@ -37,7 +37,7 @@ const VIEW: Partial<Record<OrdersView, { today?: boolean; status?: string; metho
 export const viewRules = (view: OrdersView) => VIEW[view] ?? {};
 export const defaultPreset = (view: OrdersView): DatePreset => viewRules(view).today ? "TODAY" : "ALL";
 
-const SHOP_TIMEZONE = "Europe/Helsinki";
+export const SHOP_TIMEZONE = "Europe/Helsinki";
 export const shopToday = () => todayInTimezone(SHOP_TIMEZONE);
 
 export function presetDates(preset: DatePreset, today = shopToday()): { from: string; to: string } {

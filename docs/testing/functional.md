@@ -196,18 +196,18 @@ Allowed next statuses. Test every "—" as a refusal: `409 INVALID_TRANSITION`.
 | Historical retry | Connection lost after saving, then save again; the same with a changed amount; a new form with the same details; a page opened before the release | One order and payment; `409 IDEMPOTENCY_CONFLICT`; a second order; asks to reload, nothing saved | — |
 | Historical delivery fee | Empty, 0, 5 €, with and without a payment | Error on the fee field; saved; saved. A new phone order may still leave it empty | — |
 | Historical payment | Untouched; 12,50 and 12.50; empty, 0, -5, letters; total and 1 cent more; a method turned off; Staff without `orders.payment.write` | The total; 12.50 €; error on the field; saved, then refused; `409 PAYMENT_METHOD_DISABLED`; Paid is disabled, the order is saved unpaid | — |
-| Delivered without a fee (old record) | **Set Delivery Fee**, again; a fee that leaves the total below the money it holds; then pay | Saved, then `409 ORDER_LOCKED`; `409 PAYMENT_EXCEEDS_TOTAL`; paid | — |
+| Delivered without a fee (old record) | **Set delivery fee**, again; a fee that leaves the total below the money it holds; then pay | Saved, then `409 ORDER_LOCKED`; `409 PAYMENT_EXCEEDS_TOTAL`; paid | — |
 | Archive | Open and closed order | Only closed; an open one gives `400 INVALID_TRANSITION` | OL-17 |
 | Delete | Unpaid; paid; fully refunded | Deleted; `400 PAYMENT_EXISTS`; deleted | OL-18 |
 | Packing slip | A day with an order in every status; a day with only closed orders; another day's order; two pickup places and a delivery; more orders than one sheet; print preview | Only open orders of the day, with the date; totals per berry and package; each order under its own pickup place, deliveries last; only the slip prints, on as many sheets as needed; "Nothing left to pack" without a print button | — |
 | Packing board | More than 100 orders today; a pickup and a delivery at each step; a missing fee; two people move one order; a phone | All of today's orders and litres; Send out asks first; Hand over opens the desk; **Set the fee**; the second person is told why; one step at a time | — |
 | Pickup desk and Deliveries | Search by name, order number and `040…`; pay and hand over; pay later; MobilePay off; without `orders.payment.write`; without payment access; **Nobody home** | Today's pickups in any state; one request; a confirmation before pay later; only turned-on methods; unpaid only; total only, no confirmation; the order stays on its way and the activity log has the entry | — |
 
-Button names for UI steps: **Confirm Order**, **Start Picking**, **Mark Ready**, **Confirm Pickup** or **Dispatch Delivery**, **Mark Delivered**, **Cancel**. On the list and the boards: **Confirm**, **Start picking**, **Mark ready**, **Send out**, **Hand over**, **Mark delivered**.
+Button names for UI steps: **Confirm**, **Start picking**, **Mark ready**, **Hand over** or **Send out**, **Mark delivered**, More → **Cancel order**. The list and the boards use the same names.
 
 ## 8. Payments and refunds
 
-**UI** order page → Financial settlement: **Record Payment**, **Adjust Pricing / Fee**, **Record Refund**; pickup desk and Deliveries → handover panel · **API** `/orders/{id}/payment`, `/handover`, `/refund`, `/pricing`, `/delivery-fee` · **Permissions** `orders.payment.*`, `orders.pricing`, `orders.refund`, `orders.refund.override` · **Tests** `refund-window`, `order-pricing-controls`, `order-api`
+**UI** order page → Payment: **Take payment**, **Set delivery fee**; More: **Change price**, **Return money**; pickup desk and Deliveries → handover panel · **API** `/orders/{id}/payment`, `/handover`, `/refund`, `/pricing`, `/delivery-fee` · **Permissions** `orders.payment.*`, `orders.pricing`, `orders.refund`, `orders.refund.override` · **Tests** `refund-window`, `order-page`, `order-pricing-controls`, `order-api`
 
 | Rule | Try | Expected | Case |
 |---|---|---|---|

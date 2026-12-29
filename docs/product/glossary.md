@@ -101,18 +101,18 @@ One meaning per word, for business, technical and test talk. Definitions match c
 | Order status | On screen | Button that sets it | Litres |
 |---|---|---|---|
 | `NEW` | New | — | Held |
-| `CONFIRMED` | Confirmed | Confirm Order | Held |
+| `CONFIRMED` | Confirmed | Confirm | Held |
 | `PICKING` | Picking | Start Picking | Held |
 | `READY` | Ready | Mark Ready | Held |
-| `OUT_FOR_DELIVERY` | Out for delivery | Dispatch Delivery | Held |
-| `PICKED_UP` | Picked up | Confirm Pickup | Stay used |
-| `DELIVERED` | Delivered | Mark Delivered | Stay used |
+| `OUT_FOR_DELIVERY` | On its way | Send out | Held |
+| `PICKED_UP` | Picked up | Hand over | Stay used |
+| `DELIVERED` | Delivered | Mark delivered | Stay used |
 | `CUSTOMER_DECLINED` | Customer declined | Cancel → Decline order | Given back |
 | `CANCELLED` | Cancelled | Cancel → Cancel order | Given back |
 | `CANCELLED_BY_CUSTOMER` | Customer-cancelled | Cancel → Mark customer-cancelled | Given back |
 | `REJECTED` | Rejected | Cancel → Reject order | Given back |
 | `NO_SHOW` | No-show | Cancel → Mark no-show | Given back |
-| `REFUNDED` | Refunded | Record Refund, in full | Stay used |
+| `REFUNDED` | Refunded | Return money, in full | Stay used |
 
 | Other status | Values |
 |---|---|

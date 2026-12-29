@@ -104,7 +104,7 @@ Sign in with `authenticatedTestRequest` from `tests/auth-fixture.ts`. To prove a
 
 For stable browser steps:
 
-- Find elements by role and visible name, for example button "Confirm Order". Do not use CSS classes.
+- Find elements by role and visible name, for example button "Confirm". Do not use CSS classes.
 - Match the start of a name. Many order buttons end with an emoji.
 - Wait for a text that proves the result, for example "Order updated: CONFIRMED". Do not wait a fixed time.
 - Create the data through the API and use the browser only for the step under test.
@@ -170,7 +170,7 @@ For stable browser steps:
 ```markdown
 | ID | Role | Data | Steps | Expected | UI / API | Automated by |
 |---|---|---|---|---|---|---|
-| OL-23 | Staff | READY pickup order, unpaid | Confirm Pickup | PICKED_UP; litres stay reserved; audit `order.status_changed` | Both | tests/order-api.test.ts |
+| OL-23 | Staff | READY pickup order, unpaid | Hand over, pay later | PICKED_UP; litres stay reserved; audit `order.status_changed` | Both | tests/order-api.test.ts |
 ```
 
 ## When is testing done?

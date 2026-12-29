@@ -24,9 +24,6 @@ export async function transitionOrder(command: OrderStatusTransitionCommand) {
   return body.data;
 }
 
-/** Whether a payment or refund was saved is unknown after a lost answer or a server failure. Its retry key makes confirming again safe (#791). */
-export const PAYMENT_RETRY_MESSAGE = "The connection was lost before the answer arrived. Confirm again: it will not be recorded twice.";
-
 /** Takes the payment and hands the order over: both or neither (#948). The same key again returns the first answer and records nothing twice. */
 export async function handOverOrder({ orderId, ...command }: OrderHandoverCommand) {
   const response = await fetch(`/api/admin/orders/${orderId}/handover`, {

@@ -1,13 +1,13 @@
 import type { ReactNode } from "react";
 import { Ban, CheckCheck, CircleCheck, CircleDot, PackageCheck, PackageOpen, RotateCcw, Truck, type LucideIcon } from "lucide-react";
 import { getLegalOrderTransitions, isCapacityReleasingStatus, isClosedOrderStatus, type OrderStatus } from "@/domain/order-transitions";
-import { formatLitres, formatStorefrontDate, subtractCalendarDays } from "@/lib/format";
+import { dateKeyInTimezone, formatLitres, formatStorefrontDate, localTimeInTimezone, subtractCalendarDays } from "@/lib/format";
 import { AdminBadge, AdminProductName } from "../../ui/admin-controls";
 import { NOTHING_OWED_LABEL } from "../detail/order-detail-capabilities";
 import type { AdminOrder } from "../types/admin-order";
-import { shopToday } from "./orders-url-state";
+import { SHOP_TIMEZONE, shopToday } from "./orders-url-state";
 
-/** How the orders list says what an order is and what it needs. */
+/** How the orders list and the order page say what an order is and what it needs. */
 
 export type ProductLabel = { id: string; nameFi: string; nameEn: string; color: Parameters<typeof AdminProductName>[0]["color"] };
 
@@ -33,6 +33,12 @@ export const ORDER_STATUS_OPTIONS = [
   { value: "FULFILLED", label: "Handed over" },
   ...(["PICKED_UP", "DELIVERED", "CUSTOMER_DECLINED", "CANCELLED", "CANCELLED_BY_CUSTOMER", "REJECTED", "NO_SHOW", "REFUNDED"] as const).map((value) => ({ value: value as string, label: STATUS[value].label })),
 ];
+
+export const orderStatusLabel = (status: OrderStatus) => STATUS[status].label;
+export function OrderStatusIcon({ status }: { status: OrderStatus }) {
+  const { Icon } = STATUS[status];
+  return <Icon aria-hidden="true" />;
+}
 
 export function OrderStatusBadge({ status }: { status: OrderStatus }) {
   const { label, Icon, tone } = STATUS[status];
@@ -74,14 +80,22 @@ export const orderDueCents = (order: AdminOrder) => order.paymentStatus === "UNP
 export const orderAddress = (order: AdminOrder) => [order.streetAddress, [order.postalCode, order.city].filter(Boolean).join(" ")].filter(Boolean).join(", ");
 
 export const orderMethod = (order: AdminOrder) => order.fulfillmentMethod === "PICKUP" ? "Pickup" : "Delivery";
-export function orderDay(date: string) {
+export function orderDay(date: string, { names = true } = {}) {
   const today = shopToday();
-  if (date === today) return "today";
-  if (date === subtractCalendarDays(today, -1)) return "tomorrow";
+  if (names && date === today) return "today";
+  if (names && date === subtractCalendarDays(today, -1)) return "tomorrow";
   return formatStorefrontDate(date, "en", { day: "numeric", month: "short", ...(date.slice(0, 4) !== today.slice(0, 4) && { year: "numeric" }) });
 }
 /** For paper, which outlives "today": "Tue, 29 Dec 2026". */
 export const paperDay = (date: string) => formatStorefrontDate(date, "en", { weekday: "short", day: "numeric", month: "short", year: "numeric" });
+
+/** 09.12 today, else 28 Dec, 09.12. `dated` always gives the day. */
+export function orderMoment(at: string, { dated = false } = {}) {
+  const day = dateKeyInTimezone(SHOP_TIMEZONE, at);
+  const time = clock(localTimeInTimezone(SHOP_TIMEZONE, new Date(at)));
+  return !dated && day === shopToday() ? time : `${orderDay(day, { names: false })}, ${time}`;
+}
+export const clock = (time: string) => time.replace(":", ".");
 
 /** The words for each step: on one order, on several, while it runs, and after. */
 export const STEPS = {
@@ -98,10 +112,10 @@ export const isHandover = (step: Step) => step === "OUT_FOR_DELIVERY" || step ==
 export const stepLabel = (step: Step, count: number) => count === 1 ? STEPS[step].one : STEPS[step].many(count);
 
 /** The step that moves the work forward, or why it has to wait. */
-export function nextStep(order: AdminOrder): { step: Step } | { blocked: string } | null {
+export function nextStep(order: AdminOrder): { step: Step } | { blocked: string; feeMissing?: true } | null {
   if (isClosedOrderStatus(order.status)) return null;
   if (order.status === "NEW" && order.pendingIdentityReview) return { blocked: "Open the order and choose who the customer is before you confirm it." };
   const next = getLegalOrderTransitions(order).find(({ status }) => status in STEPS);
   if (!next) return null;
-  return next.available ? { step: next.status as Step } : { blocked: "Set the delivery fee before the order leaves." };
+  return next.available ? { step: next.status as Step } : { blocked: "Set the delivery fee before the order leaves.", feeMissing: true };
 }

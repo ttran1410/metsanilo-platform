@@ -272,7 +272,7 @@ export function OrdersListing({ createdOrder, products = [], paymentMethods = []
           { id: "handover", label: "Handover", width: dayInRows ? "150px" : "12%", wide: true, sort: "fulfillment", cell: (order) => <span className="ui-list-line">{orderMethod(order)}{dayInRows && `, ${orderDay(order.fulfillmentDate)}`}</span> },
           { id: "status", label: "Status", width: "122px", sort: "stage", cell: (order) => <OrderStatusBadge status={order.status} /> },
           { id: "payment", label: canReadPayments ? "Payment" : "Total", width: "112px", sort: canReadPayments ? "payment" : undefined, cell: (order) => <OrderPayment order={order} /> },
-          { id: "more", label: "", width: "50px", align: "right", cell: (order) => <AdminRowActionMenu compact label={`More for ${order.publicReference}`} items={rowMenu(order)} /> },
+          { id: "more", label: "", width: "50px", align: "right", cell: (order) => <AdminRowActionMenu compact="row" label={`More for ${order.publicReference}`} items={rowMenu(order)} /> },
         ]}
         phoneHref={({ id }) => `/admin/orders/${id}`}
         phoneRow={(order) => <>
