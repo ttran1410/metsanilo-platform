@@ -226,7 +226,7 @@ A reviewed season link (`orders.reportingAssignmentId`) says which harvest seaso
 - Deliveries: the orders on their way, then the Ready ones, each with call and map links.
 - The handover panel takes the whole outstanding amount and hands over in one request, and stays open until the answer is there. **Hand over, pay later** (**Mark delivered, pay later**) asks first, and is the only handover of an unpaid order without `orders.payment.write` or a turned-on method. It offers the turned-on methods among MobilePay, Cash and Card, and the other methods only when those three are off. Without payment access it shows the total and hands over without asking.
 - **Nobody home**, on a delivery on its way, records a `CUSTOMER_UNAVAILABLE` delivery exception (`orders.transition`); the order stays `OUT_FOR_DELIVERY`.
-- The packing slip has its date, totals per berry and package, and one list per pickup place as saved on the order, deliveries last.
+- The packing slip has its date, totals per berry and package, and one list per pickup place as saved on the order, deliveries last. The list scrolls, also with the keyboard, while **Close** and **Print** stay in view; Escape closes it (#991).
 
 ## Order list
 

@@ -109,6 +109,7 @@ aside.ui-handover { position: sticky; top: calc(var(--ui-header-height) + 16px);
 
 /* Packing slip */
 .ui-slip:not(#_) { max-width: 680px; }
+.ui-slip .ui-dialog-body:focus-visible { outline-offset: -3px; }
 .ui-slip table:not(#_) { width: 100%; border-collapse: collapse; font-size: 13.5px; }
 .ui-slip caption { padding: 6px 0; font-size: var(--ui-text-section); font-weight: 650; text-align: left; }
 .ui-slip caption span { margin-left: 6px; color: var(--ui-ink-quiet); font-size: 13px; font-weight: 400; }
@@ -124,7 +125,7 @@ aside.ui-handover { position: sticky; top: calc(var(--ui-header-height) + 16px);
   body:has(.ui-slip) :is(.ui-shell-content > :not(main), .ui-shell-content > main > :not(.ui-slip-backdrop), .ui-menu, .ui-tabs, .ui-shell-header) { display: none !important; }
   .ui-slip-backdrop { position: static; display: block; padding: 0; background: none; }
   .ui-slip:not(#_) { display: block; max-width: none; max-height: none; overflow: visible; border-radius: 0; box-shadow: none; }
-  .ui-slip .ui-dialog-body { display: block; overflow: visible; padding: 0; }
+  .ui-slip .ui-dialog-body:not(#_) { display: block; overflow: visible; padding: 0; outline: 0; }
   .ui-slip .ui-dialog-actions { display: none; }
   .ui-slip tr { break-inside: avoid; }
 }
