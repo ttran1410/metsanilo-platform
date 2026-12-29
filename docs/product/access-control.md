@@ -82,7 +82,7 @@ Staff sign in with email and password (Better Auth). Each staff user belongs to 
 - Hide a section or toolbar that becomes empty.
 - Links to other admin pages show only when the user can open them (`adminModuleAccess`, `canOpenAdminHref` in `src/app/admin/portal-auth.ts`). Reports opens with any one report permission.
 - `/admin` sends a user without `dashboard.read` to the first navigation item they can open (`firstPermittedAdminHref` over `adminNavigation`), for example Products for a default Content creator; the "no access" message shows only when no item is enabled (#531).
-- Manual order entry (`orders.create`) has its own nav item and keeps users without `orders.read` on the form after saving. Its submit buttons stay disabled until products load and the catalog has at least one product; a failed load shows Retry, and an empty catalog links to Products only with `catalog.product.read`.
+- New order and past order (`orders.create`) keep users without `orders.read` on an empty form after saving. Without anything on sale New order says so, and links to Products only with `catalog.product.read`.
 - Self-service routes (`GET/PATCH /api/admin/profile`) use `authenticatedOnly: true`: active session in this shop, no permission.
 
 ## Authentication and sessions

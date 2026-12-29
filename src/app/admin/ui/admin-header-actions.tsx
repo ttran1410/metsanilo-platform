@@ -16,6 +16,11 @@ export function AdminHeading({ children }: { children: ReactNode }) {
 }
 export const AdminHeadingSlot = () => <span id="ui-header-heading" className="ui-header-heading" />;
 
+/** The way back of a page with steps, where the arrow first goes to the step before. The page passes `back` as well, for its first step. */
+export function AdminHeaderBack({ children }: { children: ReactNode }) {
+  return <HeaderSlot id="ui-header-back">{children}</HeaderSlot>;
+}
+
 function HeaderSlot({ id, children }: { id: string; children: ReactNode }) {
   const slot = useSyncExternalStore(subscribe, () => document.getElementById(id), () => null);
   return slot && createPortal(children, slot);

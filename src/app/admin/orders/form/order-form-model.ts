@@ -1,0 +1,115 @@
+import { useEffect, useState } from "react";
+import type { products } from "@/db/schema";
+import { normalizeEmail, normalizeMobile } from "@/domain/order-input";
+import { FALLBACK_ORDER_SOURCES, getAdminOrderSources } from "../../shared/reference-data-cache";
+import { AdminRequestError, adminRequest } from "../../shared/admin-response";
+import { parseEuros } from "../detail/order-facts";
+import { orderLitres } from "../list/order-presentation";
+
+/** What the forms for a new, a changed and a past order share (#947). The field names are those of the API. */
+
+export type FormPackage = { id: string; labelEn: string; volumeMl: number; priceCents: number; active: boolean };
+export type FormProduct = { product: Pick<typeof products.$inferSelect, "id" | "nameEn" | "color" | "active">; packages: FormPackage[] };
+
+export type OrderDraft = {
+  customerName: string; mobile: string; email: string; facebookProfile: string; orderSource: string; locale: "fi" | "en";
+  productId: string; packageId: string; quantity: number;
+  fulfillmentDate: string; fulfillmentMethod: "PICKUP" | "DELIVERY";
+  streetAddress: string; postalCode: string; city: string; deliveryFee: string;
+};
+export type OrderFieldErrors = Partial<Record<keyof OrderDraft | "completedAt" | "paymentAmountCents" | "reason", string>>;
+export type SetDraft = (change: Partial<OrderDraft>) => void;
+
+/** The first berry with its default package. The server lists the default package first. */
+export function emptyDraft(products: FormProduct[], fulfillmentDate: string): OrderDraft {
+  return {
+    customerName: "", mobile: "", email: "", facebookProfile: "", orderSource: "PHONE", locale: "fi",
+    productId: products[0]?.product.id ?? "", packageId: products[0]?.packages[0]?.id ?? "", quantity: 1,
+    fulfillmentDate, fulfillmentMethod: "PICKUP", streetAddress: "", postalCode: "", city: "Pori", deliveryFee: "",
+  };
+}
+
+/** A changed field loses its error. */
+export function useOrderDraft(initial: OrderDraft) {
+  const [draft, setDraft] = useState(initial);
+  const [errors, setErrors] = useState<OrderFieldErrors>({});
+  const set: SetDraft = (change) => {
+    setDraft((old) => ({ ...old, ...change }));
+    setErrors((old) => Object.fromEntries(Object.entries(old).filter(([field]) => !(field in change))));
+  };
+  return { draft, set, errors, setErrors };
+}
+
+/** The active sources, and `current` also when it is no longer one of them. */
+export function useOrderSources(current?: string) {
+  const [sources, setSources] = useState(FALLBACK_ORDER_SOURCES);
+  useEffect(() => {
+    let mounted = true;
+    void getAdminOrderSources().then((rows) => { if (mounted && rows?.length) setSources(rows.filter(({ active, key }) => active || key === current)); });
+    return () => { mounted = false; };
+  }, [current]);
+  return !current || sources.some(({ key }) => key === current) ? sources : [...sources, { key: current, labelEn: current }];
+}
+
+/** The server takes several packages of this size only. */
+export const canOrderSeveral = (pack: FormPackage | undefined) => pack?.volumeMl === 10_000;
+export const findPackage = (products: FormProduct[], { productId, packageId }: Pick<OrderDraft, "productId" | "packageId">) => products.find(({ product }) => product.id === productId)?.packages.find(({ id }) => id === packageId);
+/** Two orders with the same key hold the same berries. */
+export const itemKey = ({ productId, packageId, quantity }: Pick<OrderDraft, "productId" | "packageId" | "quantity">) => `${productId}/${packageId}/${quantity}`;
+export const packagesText = (quantity: number, volumeMl: number) => `${quantity} × ${orderLitres(volumeMl)}`;
+
+const validMobile = (mobile: string) => { try { normalizeMobile(mobile); return true; } catch { return false; } };
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+export function contactErrors({ customerName, mobile, email, facebookProfile, orderSource }: OrderDraft): OrderFieldErrors {
+  return {
+    ...(customerName.trim().length < 2 && { customerName: "Write the customer's name." }),
+    ...(mobile.trim() ? !validMobile(mobile) && { mobile: FIELD_ERRORS.mobile } : !email.trim() && !facebookProfile.trim() && { mobile: "Write a phone number, an email or a Facebook name." }),
+    ...(email.trim() && !EMAIL.test(email.trim()) && { email: FIELD_ERRORS.email }),
+    ...(orderSource === "FACEBOOK" && !facebookProfile.trim() && { facebookProfile: "Write the customer's Facebook name." }),
+  };
+}
+
+export function deliveryErrors({ fulfillmentMethod, streetAddress, postalCode, city, deliveryFee }: OrderDraft, { address = true, whole = false, fee = false } = {}): OrderFieldErrors {
+  if (fulfillmentMethod !== "DELIVERY") return {};
+  return {
+    ...(address && streetAddress.trim().length < 2 && { streetAddress: "Write the street address." }),
+    ...(postalCode.trim() ? !/^\d{5}$/.test(postalCode.trim()) && { postalCode: "Write five digits." } : whole && { postalCode: "The profile needs the postcode." }),
+    ...(whole && !city.trim() && { city: "The profile needs the city." }),
+    ...(deliveryFee.trim() ? parseEuros(deliveryFee) === null && { deliveryFee: "Write the fee, such as 8 or 7,50." } : fee && { deliveryFee: "Enter the fee, or 0 if it was free." }),
+  };
+}
+
+/** The contact details as the server stores them. */
+export const contactValues = ({ customerName, mobile, email, facebookProfile }: OrderDraft) => ({ customerName: customerName.trim(), mobile: mobile.trim() ? normalizeMobile(mobile) : undefined, email: normalizeEmail(email) ?? undefined, facebookProfile: facebookProfile.trim() || undefined });
+export const deliveryValues = ({ fulfillmentMethod, streetAddress, postalCode, city, deliveryFee }: OrderDraft) => fulfillmentMethod === "PICKUP" ? { deliveryFeeCents: 0 } : { streetAddress: streetAddress.trim() || undefined, postalCode: postalCode.trim() || undefined, city: city.trim() || undefined, deliveryFeeCents: parseEuros(deliveryFee) ?? undefined };
+
+const FIELD_ERRORS = {
+  customerName: "Write the customer's name.",
+  mobile: "Write a phone number, such as 040 123 4567.",
+  email: "Write an email address, such as name@example.com.",
+  streetAddress: "Write the street address.",
+  postalCode: "Write five digits.",
+  fulfillmentDate: "Choose another day.",
+  completedAt: "Enter a time that has passed.",
+  paymentAmountCents: "Check the amount.",
+  reason: "Write a short reason.",
+} satisfies OrderFieldErrors;
+
+export type SaveFailure = { title: string; text: string; code?: string; /** No usable answer came, so it may have been saved. */ unknown: boolean; fields: OrderFieldErrors };
+
+/** Sends the form once. A refusal says which fields to fix; a lost answer says that nobody knows. */
+export async function saveOrderForm<Saved>(path: string, method: "POST" | "PATCH", body: unknown): Promise<{ saved: Saved } | { failure: SaveFailure }> {
+  try {
+    const saved = await adminRequest<Saved | undefined>(path, { method, headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+    if (saved) return { saved };
+  } catch (error) {
+    if (error instanceof AdminRequestError && error.status < 500) {
+      const { code, message, fieldErrors = {} } = error;
+      const fields: OrderFieldErrors = Object.fromEntries(Object.entries(FIELD_ERRORS).filter(([field]) => field in fieldErrors));
+      if ("deliveryFeeCents" in fieldErrors) fields.deliveryFee = "Enter the fee, or 0 if it was free.";
+      return { failure: { title: "Not saved.", text: message, code, unknown: false, fields } };
+    }
+  }
+  return { failure: { title: "The connection failed, so we do not know if the order was saved.", text: "Try again: it will not be saved twice.", unknown: true, fields: {} } };
+}

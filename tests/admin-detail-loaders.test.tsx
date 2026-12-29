@@ -20,7 +20,7 @@ const loaders: Array<{ name: string; element: ReactElement; notFound: string; fa
     element: createElement(OrderEditQueryLoader, { orderId: "order-1", canOverrideDeliveryFee: false, canChangeItemPrice: false }),
     notFound: "Order not found.",
     failure: "Could not load order.",
-    data: { detail: { order: { id: "order-1" } }, products: [], availabilityList: [] },
+    data: { detail: { order: { id: "order-1" } }, products: [] },
     loaded: "Edit form",
   },
   {

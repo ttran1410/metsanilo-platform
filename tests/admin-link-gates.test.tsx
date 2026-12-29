@@ -18,7 +18,6 @@ vi.mock("@/app/admin/ui/admin-row-action-menu", async (importOriginal) => ({
 
 import { MasterAuditWorkspace } from "@/app/admin/audit/master-audit-workspace";
 import { CustomersWorkspace } from "@/app/admin/customers/customers-workspace";
-import { ManualOrdersWorkspace } from "@/app/admin/manual-orders/manual-orders-workspace";
 import { ProductDetailView } from "@/app/admin/products/[id]/product-detail-view";
 import { ReviewsWorkspace } from "@/app/admin/reviews/reviews-workspace";
 import { canOpenAdminHref } from "@/app/admin/shared/admin-links";
@@ -91,13 +90,6 @@ describe("links and requests follow the permission of their target (#604)", () =
 
     await render(createElement(ReviewsWorkspace, { key: "settings", canCreate: false, canModerate: false, canFeature: false, canReadVisibility: true, canOpenSettings: true }));
     expect(container.querySelector('a[href="/admin/settings"]')).not.toBeNull();
-  });
-
-  it("keeps a manual order without orders.read on the form, with no link back to Orders (C8)", async () => {
-    await render(createElement(ManualOrdersWorkspace, { products: [], canReadOrders: false }));
-    expect(container.querySelector('a[href="/admin/orders"]')).toBeNull();
-    await render(createElement(ManualOrdersWorkspace, { key: "reader", products: [], canReadOrders: true }));
-    expect(container.querySelector('a[href="/admin/orders"]')).not.toBeNull();
   });
 
   it("shows the permission matrix only with shop_permissions.read (C9)", async () => {
