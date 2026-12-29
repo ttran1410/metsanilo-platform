@@ -74,7 +74,7 @@ type AdminListProps<Row, View extends string, Filter extends string> = {
 };
 
 export function AdminList<Row, View extends string, Filter extends string>(props: AdminListProps<Row, View, Filter>) {
-  const { one, many, views, view, search, filters = [], rows, total, page, pageSize, failure, empty, elsewhere, notice, preview, selection, onChange, onRetry } = props;
+  const { one, many, views, view, search, filters = [], rows, total, page, pageSize, failure, empty, elsewhere, notice, openId, preview, selection, onChange, onRetry } = props;
   const phone = usePhone();
   const [filtersOpen, setFiltersOpen] = useState(false);
   const used = filters.filter(isUsed);
@@ -88,7 +88,10 @@ export function AdminList<Row, View extends string, Filter extends string>(props
   const gone = rows?.length === 0 && total > 0 && page > pages;
   const changeRef = useRef(onChange);
   useEffect(() => { changeRef.current = onChange; }, [onChange]);
-  useEffect(() => { if (gone) changeRef.current({ page: pages }); }, [gone, pages]);
+  const openRef = useRef(openId);
+  useEffect(() => { openRef.current = openId; }, [openId]);
+  // Nobody asked for another page, so the open record stays open.
+  useEffect(() => { if (gone) changeRef.current({ page: pages, open: openRef.current }); }, [gone, pages]);
 
   return (
     <div className="ui-list">

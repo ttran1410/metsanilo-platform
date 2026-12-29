@@ -16,7 +16,7 @@ import { EditReviewModal } from "./dialogs/edit-review-modal";
 import { ImportReviewModal } from "./dialogs/import-review-modal";
 import { LinkIdentityModal } from "./dialogs/link-identity-modal";
 import { PublicationIdentityModal } from "./dialogs/publication-identity-modal";
-import { ReviewPreview, ReviewStars, ReviewStatus, reviewDate, reviewerName, type Review, type ReviewDialog, type ReviewPermissions } from "./review-preview";
+import { ReviewPreview, ReviewStars, ReviewStatus, reviewDate, reviewerName, type Review, type ReviewDialog, type ReviewDraft, type ReviewPermissions } from "./review-preview";
 import { REVIEWS_ADDRESS, reviewsRequestPath, type ReviewView } from "./url-state";
 import "./reviews.css";
 
@@ -50,7 +50,15 @@ export function ReviewsWorkspace({ canCreate, canReadVisibility = false, canOpen
   canReadVisibility?: boolean;
   canOpenSettings?: boolean;
 }) {
-  const [address, change] = useAdminListAddress(REVIEWS_ADDRESS);
+  const [latest, change] = useAdminListAddress(REVIEWS_ADDRESS);
+  // Text that is not saved, with the address it was written at. When the address moves on, by a click or by Back, the page stays there until the person decides.
+  const [draft, setDraft] = useState<(ReviewDraft & { address: typeof latest }) | null>(null);
+  const moved = draft !== null && latest.open !== draft.address.open;
+  const leaving = moved && draft.text !== draft.saved;
+  if (moved && !leaving) setDraft(null);
+  // The list corrects a page that is gone, and "Keep writing" must not go back to it.
+  if (draft && !moved && latest.page !== draft.address.page) setDraft({ ...draft, address: latest });
+  const address = leaving ? draft.address : latest;
   const list = useAdminListData<ReviewPage>(reviewsRequestPath(address), "reviews-list", "Reviews");
   const row = list.data?.items.find(({ id }) => id === address.open);
   // A link can name a review on another page, and a change can move the open review out of the view.
@@ -106,6 +114,7 @@ export function ReviewsWorkspace({ canCreate, canReadVisibility = false, canOpen
   async function remove(id: string) {
     const { failure } = await sendReview("DELETE", id);
     if (failure) { setError(failure); setDialog(null); return; }
+    setDraft(null);
     change({ open: "" });
     finish("Review deleted for good");
   }
@@ -129,7 +138,7 @@ export function ReviewsWorkspace({ canCreate, canReadVisibility = false, canOpen
         many="reviews"
         views={REVIEWS_ADDRESS.views.map((id) => ({ id, label: VIEW_LABELS[id], count: summary?.[id] }))}
         view={address.view}
-        search={{ label: "Reviewer, order or text", value: address.q }}
+        search={{ label: "Reviewer, order or text", value: latest.q }}
         filters={[{ name: "rating", label: "Rating", value: address.filters.rating, options: REVIEWS_ADDRESS.filters.rating.map((value) => ({ value, label: value === "1" ? "1 star" : `${value} stars` })) }]}
         rows={list.data?.items ?? null}
         total={list.data?.total ?? 0}
@@ -137,7 +146,7 @@ export function ReviewsWorkspace({ canCreate, canReadVisibility = false, canOpen
         pageSize={address.pageSize}
         failure={list.failure}
         onRetry={list.retry}
-        onChange={(next) => { if (next.open) open(next.open); else change(next); }}
+        onChange={(next) => { if (next.open && !next.page) open(next.open); else change(next); }}
         rowId={({ id }) => id}
         columns={[
           { id: "reviewer", label: "Reviewer", width: "22%", cell: (item) => <><strong>{reviewerName(item)}</strong><small>{reviewDate(item.createdAt)}</small></> },
@@ -157,12 +166,13 @@ export function ReviewsWorkspace({ canCreate, canReadVisibility = false, canOpen
         </>}
         openId={address.open}
         preview={address.open && (review
-          ? <ReviewPreview key={review.id} review={review} permissions={permissions} busy={busy} error={error} onUpdate={update} onDialog={(next) => { setError(""); setDialog(next); }} onClose={() => open("")} />
+          ? <ReviewPreview key={review.id} review={review} permissions={permissions} busy={busy} error={error} draft={draft} onDraft={(next) => setDraft((current) => next ? { ...next, address } : current === draft ? null : current)} onUpdate={update} onDialog={(next) => { setError(""); setDialog(next); }} onClose={() => open("")} />
           : detail.failure && <AdminListPreview id={address.open} title="Review" onClose={() => open("")}>
             <AdminListState icon={<FileQuestion aria-hidden="true" />} title={missing ? "This review does not exist" : "The review did not load"} text={missing || !detail.failure ? "It may have been deleted." : formatAdminQueryError(detail.failure, "The review did not load")}>{missing ? <AdminButton onClick={() => open("")}>Back to reviews</AdminButton> : <AdminButton kind="main" onClick={detail.retry}>Try again</AdminButton>}</AdminListState>
           </AdminListPreview>)}
       />
 
+      {leaving && <AdminConfirmDialog open title="Leave without saving?" description="The text you wrote is not saved." confirmLabel="Discard the text" cancelLabel="Keep writing" destructive onCancel={() => change(draft.address)} onConfirm={() => setDraft(null)} />}
       {adding && <ImportReviewModal sources={sources} onClose={() => setAdding(false)} onSubmit={add} />}
       {review && dialog === "approve" && <AdminConfirmDialog open title="Publish this review?" description={visible === false ? "Reviews are hidden in the shop now, so it shows when they are turned on again." : "Everybody can read it in the shop."} confirmLabel="Publish" onCancel={() => setDialog(null)} onConfirm={async () => { await update({ status: "APPROVED" }, "Review published"); }}>
         <p>“{review.displayText || review.originalText}”</p>
