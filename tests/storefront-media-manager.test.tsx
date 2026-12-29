@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { existsSync } from "node:fs";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -34,6 +35,13 @@ describe("storefront media manager outside Settings (#603)", () => {
     ]);
     expect(container.textContent).toContain("View only");
     expect([...container.querySelectorAll<HTMLInputElement>('input[type="file"]')].every((input) => input.disabled)).toBe(true);
+  });
+
+  it("shows a default picture that exists when nothing was uploaded", async () => {
+    await render(false);
+    const pictures = [...container.querySelectorAll("img")].map((image) => image.getAttribute("src"));
+    expect(pictures).toHaveLength(3);
+    for (const picture of pictures) expect(existsSync(`public${picture}`), String(picture)).toBe(true);
   });
 
   it("lets media writers upload", async () => {
