@@ -36,7 +36,7 @@ describe("audit query validation", () => {
 
   it("applies explicit defaults and accepts the q and legacy search aliases", () => {
     expect(parseAuditListQuery(new URLSearchParams())).toEqual({
-      page: 1, limit: 15, search: "", severity: "ALL", category: "ALL", actor: "ALL", dateRange: "all",
+      page: 1, limit: 15, search: "", view: "all", severity: "ALL", category: "ALL", actor: "ALL", dateRange: "all",
     });
     expect(parseAuditListQuery(new URLSearchParams("q=refund&search=old&page=3&limit=100&severity=HIGH&category=USERS&dateRange=24h"))).toMatchObject({
       search: "refund", page: 3, limit: 100, severity: "HIGH", category: "USERS", dateRange: "24h",
@@ -56,6 +56,7 @@ describe("audit query validation", () => {
     ["severity=CRITICAL", "severity"],
     ["severity=high", "severity"],
     ["category=SECURITY", "category"],
+    ["view=secrets", "view"],
     ["dateRange=90d", "dateRange"],
     ["actor=", "actor"],
   ])("rejects %s on the list route with a %s field error", async (query, field) => {
@@ -71,6 +72,7 @@ describe("audit query validation", () => {
     ["format=xlsx", "format"],
     ["severity=CRITICAL", "severity"],
     ["category=SECURITY", "category"],
+    ["view=secrets", "view"],
     ["dateRange=forever", "dateRange"],
   ])("rejects %s on the export route instead of falling back", async (query, field) => {
     const response = await exportAudit(new Request(`http://localhost/api/admin/audit/export?${query}`));
@@ -85,7 +87,7 @@ describe("audit query validation", () => {
     const response = await listAudit(new Request("http://localhost/api/admin/audit?page=2&limit=20&severity=MEDIUM&actor=usr-2&q=refund"));
     expect(response.status).toBe(200);
     expect(getAdminAuditData).toHaveBeenCalledWith(expect.anything(), expect.anything(), {
-      page: 2, limit: 20, search: "refund", severity: "MEDIUM", category: "ALL", actor: "usr-2", dateRange: "all",
+      page: 2, limit: 20, search: "refund", view: "all", severity: "MEDIUM", category: "ALL", actor: "usr-2", dateRange: "all",
     });
   });
 });

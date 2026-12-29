@@ -3,7 +3,7 @@ import { useState } from "react";
 import { MasterAuditWorkspace } from "../audit/master-audit-workspace";
 import { AdminEmptyState, AdminNotice, AdminPageHeader } from "../presentation";
 
-const initialData = { items: [], total: 0, page: 1, limit: 15, totalPages: 1, actors: ["Aino Korhonen"], metrics: { highRisk: 1, sensitiveEdits: 3, opsActions: 18, failedLogins: 1, total7Days: 23 } };
+const initialData = { items: [], total: 0, page: 1, limit: 15, totalPages: 1, actors: [{ value: "aino", label: "Aino Korhonen" }], metrics: { highRisk: 1, sensitiveEdits: 3, opsActions: 18, failedLogins: 1, total7Days: 23 } };
 
 function AuditStory({ canExportAudit = true }: { canExportAudit?: boolean }) {
   return <MasterAuditWorkspace initialData={initialData} canExportAudit={canExportAudit} />;

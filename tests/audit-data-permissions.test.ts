@@ -66,9 +66,9 @@ const AUDITOR = { "audit.read": true, "audit.export": true };
 describe("customer and order data in the audit log", () => {
   it.each<[string, Record<string, boolean>, string[], string[]]>([
     ["neither", {}, [], ["Alpha", "alpha", "Beta", "beta", "4321"]],
-    ["only customers.read", { "customers.read": true }, ["Customer: Alpha Buyer", "alpha reason"], ["Beta", "beta", "4321"]],
+    ["only customers.read", { "customers.read": true }, ["Alpha Buyer", "alpha reason"], ["Beta", "beta", "4321"]],
     ["only orders.read", { "orders.read": true }, ["Beta Buyer", "4321", "beta old"], ["Alpha", "alpha"]],
-    ["both", { "customers.read": true, "orders.read": true }, ["Customer: Alpha Buyer", "alpha reason", "Beta Buyer", "4321"], ["Details are hidden"]],
+    ["both", { "customers.read": true, "orders.read": true }, ["Alpha Buyer", "alpha reason", "Beta Buyer", "4321"], ["Details are hidden"]],
   ])("follows the reader's permissions: %s", async (_name, granted, shown, hidden) => {
     const cookie = await signIn("CONTENT_CREATOR", { ...AUDITOR, ...granted });
     const { ids, text } = await read(cookie);
@@ -82,8 +82,8 @@ describe("customer and order data in the audit log", () => {
 
   it("still says who did what to which record, and which permission shows the rest", async () => {
     const { item } = await read(await signIn("CONTENT_CREATOR", AUDITOR));
-    expect(item("of-customer")).toMatchObject({ action: "customer.merged", entityId: "customer-1", targetInfo: { label: "Customer #customer" }, detailsJson: "{}", diff: { summary: "Details are hidden. They need the permission “See customers and their history”." } });
-    expect(item("of-order")).toMatchObject({ action: "order.permanently_deleted", targetInfo: { label: "Order #REF-1" }, detailsJson: "{}", diff: { summary: "Details are hidden. They need the permission “See orders”." } });
+    expect(item("of-customer")).toMatchObject({ action: "customer.merged", entityId: "customer-1", targetInfo: { label: "Customer customer" }, detailsJson: "{}", diff: { summary: "Details are hidden. They need the permission “See customers and their history”." } });
+    expect(item("of-order")).toMatchObject({ action: "order.permanently_deleted", targetInfo: { label: "REF-1" }, detailsJson: "{}", diff: { summary: "Details are hidden. They need the permission “See orders”." } });
   });
 
   it("does not find hidden details by searching for them", async () => {

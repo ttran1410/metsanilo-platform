@@ -57,7 +57,7 @@ describe("links and requests follow the permission of their target (#604)", () =
       entityType: "order", entityId: "o1", targetInfo: { label: "Order MN-1", href: "/admin/orders/o1" }, detailsJson: "{}", createdAt: "2026-12-01T10:00:00.000Z",
       severity: "STANDARD", category: "ORDERS", diff: { summary: "Updated" },
     };
-    const initialData = { items: [item], total: 1, page: 1, limit: 20, totalPages: 1, actors: ["system"], metrics: { highRisk: 0, sensitiveEdits: 0, opsActions: 1, failedLogins: 0, total7Days: 1 } };
+    const initialData = { items: [item], total: 1, page: 1, limit: 20, totalPages: 1, actors: [{ value: "system", label: "System" }], metrics: { highRisk: 0, sensitiveEdits: 0, opsActions: 1, failedLogins: 0, total7Days: 1 } };
     for (const orders of [false, true]) {
       await render(createElement(MasterAuditWorkspace, { key: String(orders), initialData, moduleAccess: { orders } }));
       expect(text().includes("Jump to entity"), `orders=${orders}`).toBe(orders);

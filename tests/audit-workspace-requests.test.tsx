@@ -19,7 +19,7 @@ function auditPage(label: string, total: number) {
     entityType: "order", entityId: "ord-1", targetInfo: { label }, detailsJson: "{}", createdAt: "2026-12-01T10:00:00.000Z",
     severity: "STANDARD", category: "ORDERS", diff: { summary: label },
   };
-  return { items: [item], total, page: 1, limit: 20, totalPages: 1, actors: ["system"], metrics };
+  return { items: [item], total, page: 1, limit: 20, totalPages: 1, actors: [{ value: "system", label: "System" }], metrics };
 }
 
 describe("Audit workspace request ordering", () => {

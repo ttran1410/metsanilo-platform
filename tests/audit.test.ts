@@ -132,7 +132,7 @@ describe("Security & Audit Engine", () => {
 
     const high = await listAuditEntries(database, EVERYTHING, { severity: "HIGH", dateRange: "7d" });
     expect(high.items.map((item) => item.id)).toEqual(["aud_cust"]);
-    expect(high.items[0]?.targetInfo.label).toBe("Customer: Aino Asiakas");
+    expect(high.items[0]?.targetInfo.label).toBe("Aino Asiakas");
     expect((await listAuditEntries(database, EVERYTHING, { severity: "STANDARD", category: "SYSTEM" })).items.map((item) => item.id)).toEqual(["aud_theme"]);
     expect((await listAuditEntries(database, EVERYTHING, { dateRange: "all", category: "USERS" })).items.map((item) => item.id)).toEqual(["aud_old"]);
     expect((await listAuditEntries(database, EVERYTHING, { dateRange: "7d", category: "USERS" })).total).toBe(0);
@@ -144,7 +144,7 @@ describe("Security & Audit Engine", () => {
     const all = await listAuditEntries(database, EVERYTHING, { limit: 100 });
     expect(all.total).toBe(8);
     expect(all.items.some((item) => item.id === "aud_other_shop")).toBe(false);
-    expect(all.actors).toEqual(["ops@metsanilo.fi", "system", "usr_admin"]);
+    expect(all.actors).toEqual([{ value: "usr_admin", label: "Juho Metsä" }, { value: "ops@metsanilo.fi", label: "ops" }, { value: "system", label: "System" }]);
 
     expect(await getAuditMetrics(database)).toEqual({ highRisk: 1, sensitiveEdits: 0, opsActions: 6, failedLogins: 0, total7Days: 7 });
   });
@@ -162,12 +162,17 @@ describe("Security & Audit Engine", () => {
     })));
 
     const { items } = await listAuditEntries(database, EVERYTHING, { limit: 10 });
+    // One person is one choice, and choosing them finds the entries that name them by email too.
+    expect((await listAuditEntries(database, EVERYTHING)).actors.filter(({ label }) => label === "Juho Metsä")).toEqual([{ value: "usr_admin", label: "Juho Metsä" }]);
+    expect((await listAuditEntries(database, EVERYTHING, { actor: "usr_admin" })).items.map(({ actor }) => actor)).toEqual(["usr_admin", "Admin@Metsanilo.fi"]);
+    expect((await listAuditEntries(database, EVERYTHING, { search: "juho" })).items.map(({ actor }) => actor)).toEqual(["usr_admin", "Admin@Metsanilo.fi"]);
+    expect((await listAuditEntries(database, EVERYTHING, { search: "Other Shop" })).total).toBe(0);
     const byActor = new Map(items.map((item) => [item.actor, item]));
     for (const actor of ["usr_admin", "Admin@Metsanilo.fi"]) {
       expect(byActor.get(actor)).toMatchObject({ actor, actorDisplayName: "Juho Metsä", actorEmail: "admin@metsanilo.fi", actorInfo: { name: "Juho Metsä", type: "STAFF" } });
     }
     expect(byActor.get("gone@metsanilo.fi")).toMatchObject({ actorDisplayName: "gone@metsanilo.fi", actorEmail: undefined, actorInfo: { name: "gone", type: "STAFF" } });
-    expect(byActor.get("system")).toMatchObject({ actorDisplayName: "system", actorInfo: { name: "System / Webhook", type: "SYSTEM" } });
+    expect(byActor.get("system")).toMatchObject({ actorDisplayName: "system", actorInfo: { name: "System", type: "SYSTEM" } });
     expect(byActor.get("outsider@metsanilo.fi")).toMatchObject({ actorDisplayName: "outsider@metsanilo.fi", actorEmail: undefined });
   });
 

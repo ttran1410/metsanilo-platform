@@ -3,16 +3,19 @@ import { fromZodError } from "./errors";
 
 export const AUDIT_SEVERITIES = ["HIGH", "MEDIUM", "STANDARD"] as const;
 export const AUDIT_CATEGORIES = ["ORDERS", "USERS", "CUSTOMERS", "AVAILABILITY", "SYSTEM"] as const;
+export const AUDIT_VIEWS = ["all", "money", "permissions", "personal"] as const;
 export const AUDIT_DATE_RANGES = ["24h", "7d", "30d", "all"] as const;
 export const AUDIT_EXPORT_FORMATS = ["csv", "json"] as const;
 export const AUDIT_MAX_PAGE = 10_000;
 
 export type AuditSeverity = (typeof AUDIT_SEVERITIES)[number];
 export type AuditCategory = (typeof AUDIT_CATEGORIES)[number];
+export type AuditView = (typeof AUDIT_VIEWS)[number];
 export type AuditDateRange = (typeof AUDIT_DATE_RANGES)[number];
 
 const filterSchema = z.object({
   search: z.string().trim().max(160).default(""),
+  view: z.enum(AUDIT_VIEWS).default("all"),
   severity: z.enum(["ALL", ...AUDIT_SEVERITIES]).default("ALL"),
   category: z.enum(["ALL", ...AUDIT_CATEGORIES]).default("ALL"),
   actor: z.string().trim().min(1).max(320).default("ALL"),
