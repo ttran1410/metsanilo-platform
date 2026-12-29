@@ -136,6 +136,7 @@ In `ui/admin-controls.tsx`, with a story for every state under Admin / Controls.
 `AdminMenu` in `menu.tsx`, styled by `ui/admin-menu.css`; [rules.md](admin-redesign/rules.md#left-menu) says how it behaves. `adminNavigation` in `portal-auth.ts` lists the modules and shortcuts a person may open; one without a `group` is not in the left menu.
 
 - Open or collapsed, and which shortcuts stay open, are kept in the browser. Under 1024 px the menu starts collapsed; under 640 px it becomes five tabs and a full-screen menu.
+- The shortcut you are on is highlighted instead of its module. The collapsed menu hides the shortcuts, so there the module's icon is highlighted.
 - A page that reads its address only when it opens goes inside `AdminMenuVisit`, so a shortcut to another view of the same page works. Availability uses it; a page on `AdminList` follows the address and does not need it.
 - A link in the menu, the header, search or notifications gets `onVisit(href)`; code that opens a page from there calls `visitFromMenu(href)`. That signal starts such a page again and closes the phone menu, also when the link leads to the page you are on.
 - A bar fixed to the bottom of a page must sit above the phone tabs: add `--ui-tabs-height`, which is 0 on wider screens.
