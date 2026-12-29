@@ -181,7 +181,7 @@ New order, Edit order and Record a past order, in `src/app/admin/orders/form/` a
 
 | Part | Use |
 |---|---|
-| `OrderFormPage` | Sections beside a summary that stays in view; under 640 px one section at a time with the total and the button at the bottom. `unsaved` makes it ask before a link or Back drops what was entered |
+| `OrderFormPage` | Sections beside a summary that stays in view; under 640 px one section at a time with the total and the button at the bottom. `unsaved` makes it ask before a link or Back drops what was entered. `note` stands above the form |
 | `Choices` | Large radio choices with a second line, such as a day with its litres |
 | `SummaryRows` | Facts of the order; `old` shows what a change replaces |
 | `StockNote` | The server's answer for the chosen berries and day, green only when they fit |

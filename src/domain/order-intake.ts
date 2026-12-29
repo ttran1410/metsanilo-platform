@@ -130,7 +130,7 @@ export type OrderIntakeResult = {
 export const NOT_ENOUGH_LITRES = "Not enough litres left on this day. Add capacity in Availability first.";
 
 type SaleReader = Database | Parameters<Parameters<Database["transaction"]>[0]>[0];
-export type SaleRequest = { shopId: string; productId: string; packageId: string; quantity: number; fulfillmentDate: string; /** Staff take a closed, unplanned or past day for this one order. */ allowOverride: boolean; /** A refusal may tell staff why a day is closed; a customer never sees the reason (#934). */ forStaff: boolean };
+export type SaleRequest = { shopId: string; productId: string; packageId: string; quantity: number; fulfillmentDate: string; /** Staff take a closed, unplanned or past day for this one order. */ allowOverride: boolean; /** Staff may order while the web shop is paused (#928), and a refusal may tell them why a day is closed; a customer never sees the reason (#934). */ forStaff: boolean };
 
 /** What staff read when they closed the day themselves. No order can take it, so the message says what does help. */
 export const closedByStaff = (reason: string | null) => new DomainError("DATE_CLOSED", `This day is closed${reason ? `: ${reason.replace(/\.$/, "")}` : ""}. Reopen it in Availability to take orders.`, 409);
@@ -159,7 +159,7 @@ export async function resolveSale(reader: SaleReader, input: SaleRequest) {
         eq(products.shopId, input.shopId),
         eq(products.active, true),
         eq(packages.active, true),
-        eq(shops.active, true),
+        input.forStaff ? undefined : eq(shops.active, true),
       ),
     )
     .limit(1);

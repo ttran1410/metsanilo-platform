@@ -317,6 +317,16 @@ describe("a new order (#947, #937)", () => {
     expect(sent).toEqual([]);
   });
 
+  it("says that the web shop is paused, and still creates the order (#928)", async () => {
+    await openNew();
+    expect(shown()).not.toContain("The web shop is paused.");
+    await openNew({ ...everything, webShopPaused: true });
+    expect(shown()).toContain("The web shop is paused.");
+    await writeCustomer();
+    await submit();
+    expect(sent).toHaveLength(1);
+  });
+
   it("says when there is nothing to sell, and links products only for those who may open them", async () => {
     await openNew({ ...everything, products: [] });
     expect(shown()).toContain("There is nothing to sell.");

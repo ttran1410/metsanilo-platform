@@ -1,6 +1,6 @@
 import { and, eq, gte, isNull, lte } from "drizzle-orm";
 import type { Database } from "@/db/client";
-import { availability, harvestSeasons, orders, packages, products, seasons } from "@/db/schema";
+import { availability, harvestSeasons, orders, packages, products, seasons, shops } from "@/db/schema";
 import { subtractCalendarDays } from "@/lib/format";
 import { effectiveAssignmentStatus } from "./availability-resolver";
 import { DomainError } from "./errors";
@@ -10,6 +10,12 @@ import { planOrderChange, planReservation } from "./orders";
 type Refusal = { code: string; message: string };
 type Order = typeof orders.$inferSelect;
 type DayRequest = Omit<SaleRequest, "allowOverride" | "forStaff">;
+
+/** Customers cannot order now; staff still can (#928). */
+export async function isWebShopPaused(database: Database, shopId: string) {
+  const shop = await database.query.shops.findFirst({ columns: { active: true }, where: eq(shops.id, shopId) });
+  return shop?.active === false;
+}
 
 async function findOrder(database: Database, shopId: string, orderId: string | undefined) {
   if (!orderId) return undefined;

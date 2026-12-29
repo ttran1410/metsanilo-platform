@@ -159,9 +159,9 @@ describe("one save button", () => {
     await type("Hours", "9–18");
     await type("Hours", "9–17");
     expect(text(".ui-settings-save")).toContain("All changes saved");
-    await check("The shop takes orders");
+    await check("The web shop takes orders");
     await press("Discard");
-    expect(field("The shop takes orders").checked).toBe(true);
+    expect(field("The web shop takes orders").checked).toBe(true);
     expect(document.activeElement).toBe(control("Save changes"));
     expect(writes).toHaveLength(0);
   });

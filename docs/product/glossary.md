@@ -35,7 +35,7 @@ One meaning per word, for business, technical and test talk. Definitions match c
 | **Reserved**, **ordered**, **fulfilled** litres | "sold" | Reserved: held on a day. Ordered: all orders that were not cancelled, rejected or no-show. Fulfilled: handed over |
 | **Fulfillment date** for the handover day | "order date" | Reports use the fulfillment date, not the day the order was made |
 | **Cancel** an order, **archive** it, **delete** it | "remove" | Cancel ends it and gives litres back. Archive only hides a closed order. Delete erases it |
-| **Pause** a harvest or season, **freeze** a day, **close the shop** for all orders | "close" or "stop" | Three different actions with different rights |
+| **Pause** a harvest or season, **freeze** a day, **pause the web shop** | "close" or "stop" | Three different actions with different rights |
 | **Payment status** and **order status** | "status" | An order can be Delivered and unpaid |
 | **Refund** for money given back | "negative payment" | Refunds are their own records and never reopen a balance |
 | **Take this order anyway** for one order on a closed day, **cutoff override** for one day | "override" | Different permissions and effects |
@@ -173,7 +173,7 @@ One meaning per word, for business, technical and test talk. Definitions match c
 | Area | Codes |
 |---|---|
 | Any | `UNAUTHORIZED`, `FORBIDDEN`, `NOT_FOUND`, `VALIDATION_ERROR`, `PAYLOAD_TOO_LARGE`, `STALE_VERSION` (changed since you read it), `CONFLICT` (already exists or in use), `INTERNAL_ERROR` |
-| New order | `NOT_AVAILABLE` (shop, product or package not for sale), `DATE_CLOSED`, `SOLD_OUT` (no litres), `CAPACITY_CHANGED` (too few litres), `SAME_DAY_CUTOFF`, `INVALID_QUANTITY`, `IDEMPOTENCY_CONFLICT` (same key, other data) |
+| New order | `NOT_AVAILABLE` (product or package not for sale, or the web shop is paused for a customer's order), `DATE_CLOSED`, `SOLD_OUT` (no litres), `CAPACITY_CHANGED` (too few litres), `SAME_DAY_CUTOFF`, `INVALID_QUANTITY`, `IDEMPOTENCY_CONFLICT` (same key, other data) |
 | Order change | `INVALID_TRANSITION`, `ORDER_LOCKED` (closed order), `INVALID_ORDER`, `SEASON_MISMATCH` (day or product outside the order's harvest) |
 | Money | `DELIVERY_FEE_PENDING`, `PAYMENT_EXCEEDS_TOTAL`, `PAYMENT_METHOD_DISABLED`, `PAYMENT_EXISTS` (cannot delete), `REFUND_EXCEEDS_PAID`, `REFUND_WINDOW_CLOSED`, `IDEMPOTENCY_CONFLICT` (same retry key, other amount or method) |
 | Capacity | `BELOW_RESERVED`, `HISTORICAL_DATE` (past day), `OUTSIDE_PRODUCT_WINDOW`, `PLANNING_BLOCKED`, `AMBIGUOUS_AVAILABILITY`, `NO_AVAILABILITY` (the new day has no row) |

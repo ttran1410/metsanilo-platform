@@ -30,8 +30,8 @@ export type FormBanner = { title: string; text: string; action?: ReactNode; /** 
  * at the bottom. `step` counts from 0. With `unsaved` it asks before a link or Back drops what was entered; the form itself
  * leaves with `router.replace` (see `useHeldBack`).
  */
-export function OrderFormPage({ phone, label, banner, unsaved, sections, step, onStep, summary, total, mainButton, nextDisabled, cancelHref, cancelLabel = "Cancel", onSubmit, children }: {
-  phone: boolean; label: string; banner: FormBanner | null; unsaved: boolean; sections: ReactNode[]; step: number; onStep: (step: number) => void; summary: ReactNode; total: string; mainButton: ReactNode; nextDisabled?: boolean; cancelHref: string; cancelLabel?: string; onSubmit: () => void;
+export function OrderFormPage({ phone, label, banner, note, unsaved, sections, step, onStep, summary, total, mainButton, nextDisabled, cancelHref, cancelLabel = "Cancel", onSubmit, children }: {
+  phone: boolean; label: string; banner: FormBanner | null; /** Above the form, about all of it. */ note?: ReactNode; unsaved: boolean; sections: ReactNode[]; step: number; onStep: (step: number) => void; summary: ReactNode; total: string; mainButton: ReactNode; nextDisabled?: boolean; cancelHref: string; cancelLabel?: string; onSubmit: () => void;
   /** Outside the form, such as dialogs. */
   children?: ReactNode;
 }) {
@@ -83,6 +83,7 @@ export function OrderFormPage({ phone, label, banner, unsaved, sections, step, o
       {phone && step > 0 && <AdminHeaderBack><AdminIconButton kind="quiet" label="Previous step" icon={<ChevronLeft aria-hidden="true" />} onClick={() => onStep(step - 1)} /></AdminHeaderBack>}
       {phone && <AdminHeaderActions><AdminButtonLink kind="quiet" href={cancelHref}>Cancel</AdminButtonLink></AdminHeaderActions>}
       <form noValidate aria-label={label} onSubmit={submit}>
+        {note && <div className="ui-entry-banner">{note}</div>}
         {banner && <div key={banner.attempt} ref={bannerRef} tabIndex={-1} className="ui-entry-banner"><AdminNote kind="blocking-error" title={banner.title} text={banner.text} action={banner.action} /></div>}
         {phone ? <>
           {sections.length > 1 && <div className="ui-entry-steps"><div aria-hidden="true">{sections.map((_, index) => <i key={index} data-done={index <= step || undefined} />)}</div><p role="status">Step {step + 1} of {sections.length}</p></div>}

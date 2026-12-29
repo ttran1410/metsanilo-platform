@@ -148,7 +148,7 @@ The season page and the product's Publishing tab show whether customers can orde
 | `NO_OPEN_DAY` | Fully booked or closed | Plan capacity |
 | `PRODUCT_INACTIVE` | Product inactive | — |
 | `NO_PACKAGE` | No active package | — |
-| `SHOP_PAUSED` | Shop closed for orders | — |
+| `SHOP_PAUSED` | Web shop paused | — |
 
 - On sale needs a day from today, in the shop's timezone, inside the harvest, open, with litres left, and before the same-day cutoff if it is today. The row is the one the storefront sells from (`selectSaleRow`), so past days and rows without a harvest do not count.
 - `ENDED`, `COMPLETED` and `ARCHIVED` have nothing missing. With the switch off, a completed or archived harvest that still sells is `ON_SALE`, because only a pause controls sales then.
