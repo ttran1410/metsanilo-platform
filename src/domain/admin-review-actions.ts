@@ -1,8 +1,9 @@
 import type { Database } from "@/db/client";
 import { hasUserPermission } from "./access";
 import { assertAdminActionContext, type AdminActionContext } from "./admin-action-context";
-import { bulkModerateReviews, confirmManualReview, createManualReview, deleteReview, getReviewsVisibility, getManagerReviewDetail, linkReviewToCustomerOrOrder, listManagerReviews, moderateReview, replyToReview, setReviewsVisibility, updateFullReview, updateReviewPublicationIdentity } from "./reviews";
+import { bulkModerateReviews, confirmManualReview, createManualReview, deleteReview, getReviewsVisibility, getManagerReviewDetail, linkReviewToCustomerOrOrder, listManagerReviews, moderateReview, replyToReview, updateFullReview, updateReviewPublicationIdentity } from "./reviews";
 import { searchManagerReviews } from "./admin-search";
+import { updateAdminSettings } from "./admin-settings-actions";
 import type { AdminListQuery } from "@/lib/admin-list-query";
 
 function actorName(context: AdminActionContext) {
@@ -10,10 +11,11 @@ function actorName(context: AdminActionContext) {
   return context.actor.email ?? context.actor.id;
 }
 
-export type AdminReviewsQueryFilters = { status?: string; rating?: number; verification?: string; productId?: string; source?: string; featured?: boolean; hasReply?: boolean };
+export type AdminReviewsQueryFilters = { status?: string; rating?: number; verification?: string; verified?: boolean; productId?: string; source?: string; featured?: boolean; hasReply?: boolean };
 export async function getAdminReviews(database: Database, context: AdminActionContext, query?: { list?: AdminListQuery; filters?: AdminReviewsQueryFilters }) {
   assertAdminActionContext(context);
-  return query?.list ? searchManagerReviews(database, query.list, query.filters) : listManagerReviews(database);
+  if (!query?.list) return listManagerReviews(database);
+  return searchManagerReviews(database, query.list, query.filters, { orders: await hasUserPermission(database, context.actor, "orders.read") });
 }
 
 export async function getAdminReviewDetail(database: Database, context: AdminActionContext, reviewId: string) {
@@ -51,4 +53,4 @@ export async function deleteAdminReview(database: Database, context: AdminAction
 export type AdminReviewConfirmationInput = Omit<Parameters<typeof confirmManualReview>[1], "actor">;
 export async function confirmAdminReview(database: Database, context: AdminActionContext, input: AdminReviewConfirmationInput) { return confirmManualReview(database, { ...input, actor: actorName(context) }); }
 export async function getAdminReviewsVisibility(database: Database, context: AdminActionContext) { assertAdminActionContext(context); return getReviewsVisibility(database); }
-export async function setAdminReviewsVisibility(database: Database, context: AdminActionContext, visible: boolean) { assertAdminActionContext(context); return setReviewsVisibility(database, visible); }
+export async function setAdminReviewsVisibility(database: Database, context: AdminActionContext, visible: boolean) { return (await updateAdminSettings(database, context, { reviewsVisible: visible })).reviewsVisible; }

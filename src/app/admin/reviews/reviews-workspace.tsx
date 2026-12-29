@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { CircleCheck, FileQuestion, Plus } from "lucide-react";
 import { readAdminResponse } from "@/app/admin/shared/admin-response";
 import { permissionLabel } from "@/lib/permissions";
@@ -9,15 +9,13 @@ import { formatAdminQueryError } from "../shared/admin-query-result";
 import { FALLBACK_ORDER_SOURCES, getAdminOrderSources } from "../shared/reference-data-cache";
 import { useAdminListAddress, useAdminListData, useOpenRecord } from "../shared/use-admin-list";
 import { useListDraft } from "../shared/use-list-draft";
-import { AdminBadge, AdminButton, AdminButtonLink, AdminField, AdminSelect } from "../ui/admin-controls";
+import { AdminBadge, AdminButton, AdminButtonLink } from "../ui/admin-controls";
 import { AdminHeaderActions } from "../ui/admin-header-actions";
-import { AdminList, AdminListPreview, AdminListState } from "../ui/admin-list";
+import { AdminList, AdminListPreview, AdminListState, usePhone } from "../ui/admin-list";
 import { AdminNote, showAdminToast } from "../ui/admin-messages";
-import { EditReviewModal } from "./dialogs/edit-review-modal";
-import { ImportReviewModal } from "./dialogs/import-review-modal";
-import { LinkIdentityModal } from "./dialogs/link-identity-modal";
-import { PublicationIdentityModal } from "./dialogs/publication-identity-modal";
+import { AddReviewDialog, EditReviewDialog, LinkBuyerDialog, PublicNameDialog, PublishDialog, RejectDialog } from "./review-dialogs";
 import { ReviewPreview, ReviewStars, ReviewStatus, reviewDate, reviewerName, type Review, type ReviewDialog, type ReviewDraft, type ReviewPermissions } from "./review-preview";
+import { sendReview } from "./review-requests";
 import { REVIEWS_ADDRESS, reviewsRequestPath, type ReviewView } from "./url-state";
 import "./reviews.css";
 
@@ -25,24 +23,11 @@ import "./reviews.css";
 type ReviewPage = { items: Review[]; total: number; summary?: Record<ReviewView, number> };
 
 const VIEW_LABELS: Record<ReviewView, string> = { pending: "To decide", approved: "Published", featured: "Featured", rejected: "Rejected", all: "All" };
-const REJECTION_REASONS = { SPAM: "Spam", PROFANITY: "Bad language", UNRELATED: "Not about the shop", COMPETITOR: "From a competitor", OTHER: "Another reason" };
 
 /** Reads `{ data: { visible } }` from GET/PUT /api/admin/reviews/visibility; null when the response has no answer. */
 export function readReviewsVisibility(body: unknown): boolean | null {
   const visible = (body as { data?: { visible?: unknown } } | null)?.data?.visible;
   return typeof visible === "boolean" ? visible : null;
-}
-
-/** Sends one change and never throws: it returns the data, or why it failed. */
-async function sendReview(method: "POST" | "PATCH" | "DELETE", body: Record<string, unknown> | string) {
-  try {
-    const response = await fetch(`/api/admin/reviews${typeof body === "string" ? `?id=${encodeURIComponent(body)}` : ""}`, typeof body === "string" ? { method } : { method, headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
-    const answer = await response.json().catch(() => null);
-    if (response.ok && answer?.data) return { data: answer.data as Review };
-    return { failure: String(answer?.message || "The server refused the change. Try again.") };
-  } catch {
-    return { failure: "The server could not be reached, so it is not known if the change was saved. Reload the page to check." };
-  }
 }
 
 export function ReviewsWorkspace({ canCreate, canReadVisibility = false, canOpenSettings = false, ...permissions }: ReviewPermissions & {
@@ -56,15 +41,15 @@ export function ReviewsWorkspace({ canCreate, canReadVisibility = false, canOpen
   const list = useAdminListData<ReviewPage>(reviewsRequestPath(address), "reviews-list", "Reviews");
   const row = list.data?.items.find(({ id }) => id === address.open);
   // A link can name a review on another page, and a change can move the open review out of the view.
-  const detail = useAdminListData<{ review: Review; season: Review["season"] }>(address.open && list.data && !row ? `/api/admin/reviews?id=${encodeURIComponent(address.open)}` : null, "reviews-detail", "The review");
-  const detailReview = useMemo(() => detail.data && { ...detail.data.review, season: detail.data.season }, [detail.data]);
+  const detail = useAdminListData<{ review: Review; season: Review["season"]; order: Review["order"] }>(address.open && list.data && !row ? `/api/admin/reviews?id=${encodeURIComponent(address.open)}` : null, "reviews-detail", "The review");
+  const detailReview = useMemo(() => detail.data && { ...detail.data.review, season: detail.data.season, order: detail.data.order }, [detail.data]);
   const review = useOpenRecord(row ?? detailReview, address.open, detail.failure !== null);
 
+  const phone = usePhone();
   const [dialog, setDialog] = useState<ReviewDialog | null>(null);
   const [adding, setAdding] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [rejectionReason, setRejectionReason] = useState("SPAM");
   const [sources, setSources] = useState(FALLBACK_ORDER_SOURCES);
   // Unknown until the visibility API answers; staff without access never see a guessed state.
   const [visible, setVisible] = useState<boolean | null>(null);
@@ -77,6 +62,14 @@ export function ReviewsWorkspace({ canCreate, canReadVisibility = false, canOpen
       .then((body) => setVisible(readReviewsVisibility(body)))
       .catch(() => {});
   }, [canReadVisibility]);
+
+  // The title says which review is open now. The address, and so the preview, can change a moment after the decision.
+  const decidedNext = useRef("");
+  useEffect(() => {
+    if (!decidedNext.current || review?.id !== decidedNext.current) return;
+    decidedNext.current = "";
+    document.querySelector<HTMLElement>(".ui-list-preview h2")?.focus();
+  }, [review?.id]);
 
   function open(id: string) {
     setError("");
@@ -100,10 +93,18 @@ export function ReviewsWorkspace({ canCreate, canReadVisibility = false, canOpen
     const { failure } = await sendReview("PATCH", { id: review.id, ...patch });
     setBusy(false);
     if (failure) { setError(failure); setDialog(null); return false; }
-    // A decision ends the work on this review, and it leaves most views.
-    if (patch.status) change({ open: "" });
     finish(done);
     return true;
+  }
+
+  /** The next review opens, so the queue is read from top to bottom. A phone goes back to the list. */
+  async function decide(patch: Record<string, unknown>, done: string) {
+    const rows = list.data?.items ?? [];
+    const place = rows.findIndex(({ id }) => id === address.open);
+    const next = phone || place < 0 ? undefined : rows[place + 1] ?? rows[place - 1];
+    if (!await update(patch, done)) return;
+    decidedNext.current = next?.id ?? "";
+    change({ open: next?.id ?? "" });
   }
 
   async function remove(id: string) {
@@ -114,11 +115,9 @@ export function ReviewsWorkspace({ canCreate, canReadVisibility = false, canOpen
     finish("Review deleted for good");
   }
 
-  async function add(input: Record<string, unknown>) {
-    const { data, failure } = await sendReview("POST", input);
-    if (!data) return failure;
+  function added({ id }: Review) {
     setAdding(false);
-    change({ view: "pending", q: "", filters: { rating: "" }, open: data.id });
+    change({ view: "pending", q: "", filters: { rating: "", verified: "" }, open: id });
     finish("Review added");
   }
 
@@ -134,7 +133,7 @@ export function ReviewsWorkspace({ canCreate, canReadVisibility = false, canOpen
         views={REVIEWS_ADDRESS.views.map((id) => ({ id, label: VIEW_LABELS[id], count: summary?.[id] }))}
         view={address.view}
         search={{ label: "Reviewer, order or text", value: latest.q }}
-        filters={[{ name: "rating", label: "Rating", value: address.filters.rating, options: REVIEWS_ADDRESS.filters.rating.map((value) => ({ value, label: value === "1" ? "1 star" : `${value} stars` })) }]}
+        filters={[{ name: "rating", label: "Rating", value: address.filters.rating, options: REVIEWS_ADDRESS.filters.rating.map((value) => ({ value, label: value === "1" ? "1 star" : `${value} stars` })) }, { name: "verified", label: "Buyer", value: address.filters.verified, options: [{ value: "true", label: "Verified buyer" }, { value: "false", label: "Not matched" }] }]}
         rows={list.data?.items ?? null}
         total={list.data?.total ?? 0}
         page={address.page}
@@ -153,7 +152,7 @@ export function ReviewsWorkspace({ canCreate, canReadVisibility = false, canOpen
         ]}
         phoneRow={(item) => <><span className="ui-list-phone-first"><strong>{reviewerName(item)}</strong><ReviewStars rating={item.rating} /></span><span>{item.displayText || item.originalText}</span></>}
         empty={address.view === "pending"
-          ? { title: "Every review is decided", text: "New reviews from the shop come here before anybody else sees them.", action: <AdminButton onClick={() => change({ view: "approved" })}>See published reviews</AdminButton> }
+          ? { done: true, title: "All reviews are decided", text: "New reviews appear here, and the number shows in the menu.", action: <AdminButton onClick={() => change({ view: "approved" })}>See published</AdminButton> }
           : { title: address.view === "all" ? "No reviews yet" : `No ${VIEW_LABELS[address.view].toLowerCase()} reviews`, text: address.view === "featured" ? "Open a published review and choose Feature to show it on the home page." : "Reviews come here after a decision.", action: address.view !== "all" && <AdminButton onClick={() => change({ view: "pending" })}>See reviews to decide</AdminButton> }}
         notice={<>
           {!canModerate && !canFeature && <AdminNote kind="information" id="reviews-view-only" title="You can look, but not change reviews." text={`Ask an admin for the permission “${permissionLabel("reviews.moderate")}”.`} />}
@@ -161,25 +160,20 @@ export function ReviewsWorkspace({ canCreate, canReadVisibility = false, canOpen
         </>}
         openId={address.open}
         preview={address.open && (review
-          ? <ReviewPreview key={review.id} review={review} sources={sources} permissions={permissions} busy={busy} error={error} draft={draft} onDraft={onDraft} onUpdate={update} onDialog={(next) => { setError(""); setDialog(next); }} onClose={() => open("")} />
+          ? <ReviewPreview review={review} sources={sources} permissions={permissions} busy={busy} error={error} draft={draft} onDraft={onDraft} onUpdate={update} onDialog={(next) => { setError(""); setDialog(next); }} onClose={() => open("")} />
           : detail.failure && <AdminListPreview id={address.open} title="Review" onClose={() => open("")}>
             <AdminListState icon={<FileQuestion aria-hidden="true" />} title={missing ? "This review does not exist" : "The review did not load"} text={missing || !detail.failure ? "It may have been deleted." : formatAdminQueryError(detail.failure, "The review did not load")}>{missing ? <AdminButton onClick={() => open("")}>Back to reviews</AdminButton> : <AdminButton kind="main" onClick={detail.retry}>Try again</AdminButton>}</AdminListState>
           </AdminListPreview>)}
       />
 
       {question && <AdminConfirmDialog open title="Leave without saving?" description="The text you wrote is not saved." confirmLabel="Discard the text" cancelLabel="Keep writing" destructive onCancel={question.onStay} onConfirm={question.onDiscard} />}
-      {adding && <ImportReviewModal sources={sources} onClose={() => setAdding(false)} onSubmit={add} />}
-      {review && dialog === "approve" && <AdminConfirmDialog open title="Publish this review?" description={visible === false ? "Reviews are hidden in the shop now, so it shows when they are turned on again." : "Everybody can read it in the shop."} confirmLabel="Publish" onCancel={() => setDialog(null)} onConfirm={async () => { await update({ status: "APPROVED" }, "Review published"); }}>
-        <p>“{review.displayText || review.originalText}”</p>
-        <p>Shown as {review.isAnonymous ? "anonymous" : reviewerName(review)}.</p>
-      </AdminConfirmDialog>}
-      {review && dialog === "reject" && <AdminConfirmDialog open title="Reject this review?" description="It does not show in the shop. You can publish it later." confirmLabel="Reject" onCancel={() => setDialog(null)} onConfirm={async () => { await update({ status: "REJECTED", rejectionReason }, "Review rejected"); }}>
-        <AdminField label="Reason">{(control) => <AdminSelect {...control} value={rejectionReason} onChange={(event) => setRejectionReason(event.target.value)}>{Object.entries(REJECTION_REASONS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</AdminSelect>}</AdminField>
-      </AdminConfirmDialog>}
+      {adding && <AddReviewDialog sources={sources} onClose={() => setAdding(false)} onSaved={added} />}
+      {review && dialog === "approve" && <PublishDialog review={review} hidden={visible === false} busy={busy} onClose={() => setDialog(null)} onPublish={() => void decide({ status: "APPROVED" }, visible === false ? "Review published" : phone ? "Review is on the shop page" : `Review by ${reviewerName(review)} is on the shop page`)} />}
+      {review && dialog === "reject" && <RejectDialog busy={busy} onClose={() => setDialog(null)} onReject={(rejectionReason) => void decide({ status: "REJECTED", rejectionReason }, "Review rejected")} />}
       {review && dialog === "delete" && <AdminConfirmDialog open title="Delete this review for good?" description={`The review by ${reviewerName(review)} cannot be brought back. Reject it instead to keep its history.`} confirmLabel="Delete for good" destructive onCancel={() => setDialog(null)} onConfirm={() => remove(review.id)} />}
-      {review && dialog === "edit" && <EditReviewModal review={review} onClose={() => setDialog(null)} onSaved={() => finish("Review saved")} />}
-      {review && dialog === "identity" && <PublicationIdentityModal review={review} sources={sources} onClose={() => setDialog(null)} onSaved={(updated) => finish(updated.isAnonymous ? "Reviewer is now anonymous" : "Reviewer name saved. Decide the review again.")} />}
-      {review && dialog === "link" && <LinkIdentityModal review={review} onClose={() => setDialog(null)} onLinked={() => finish("Review linked")} />}
+      {review && dialog === "edit" && <EditReviewDialog review={review} sources={sources} onClose={() => setDialog(null)} onSaved={() => finish("Review saved")} />}
+      {review && dialog === "identity" && <PublicNameDialog review={review} sources={sources} onClose={() => setDialog(null)} onSaved={(updated) => finish(updated.isAnonymous ? "Reviewer is now anonymous" : "Reviewer name saved. Decide the review again.")} />}
+      {review && dialog === "link" && <LinkBuyerDialog review={review} onClose={() => setDialog(null)} onLinked={() => finish("Review linked")} />}
     </main>
   );
 }

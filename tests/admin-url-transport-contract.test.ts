@@ -9,7 +9,7 @@ describe("Admin application URL transport contract", () => {
     const current = new URLSearchParams("_rsc=transport&created=record-1");
     const results = [
       serializeUsersUrlState(current, { selectedId: "", searchQuery: "", roleFilter: "ALL", page: 1, pageSize: 20 }),
-      serializeAdminListAddress(current, { view: "all", q: "", filters: { rating: "" }, sort: "", page: 1, pageSize: 25, open: "" }, REVIEWS_ADDRESS),
+      serializeAdminListAddress(current, { view: "all", q: "", filters: { verified: "", rating: "" }, sort: "", page: 1, pageSize: 25, open: "" }, REVIEWS_ADDRESS),
       serializeAuditUrlState(current, { selectedAuditId: null, searchQuery: "", severityFilter: "ALL", categoryFilter: "ALL", actorFilter: "", dateRange: "all", currentPage: 1 }),
     ];
     for (const result of results) expect(result.has("_rsc")).toBe(false);

@@ -86,7 +86,7 @@ Only these. All of them only add.
 | P5 | The main photo cannot be removed, not even the only one | Built in #953, on `DELETE media?attachmentId=`, which the screens use: `replacementAttachmentId?: string`: promote, remove and audit in one transaction. The only photo may be removed; the product then needs work | M |
 | P6 | A new logo or shop photo is added beside the old one, and removing the old logo clears the new one (#753) | Built in #953: an upload with a `pageKey` always replaces, because every page shows one picture | M |
 | P7 | Adding berries to a season is one request each | Built in #954: `POST seasons/[id]/products` takes `{ items: SeasonProductInput[] }` in one transaction, also for one product, and returns the list of new harvests. A refusal names its product in `detail.productId` | M |
-| P8 | Reviews filter by one verification type | `verified?: boolean` | S |
+| P8 | Reviews filter by one verification type | Built in #955: `verified?: boolean`; each row also carries `order` with `orders.read` | S |
 | P9 | The first published theme has nothing to go back to | On the first publish, record the previous theme as `SUPERSEDED` | S |
 | P10 | Nobody can change the colour a product got when it was created (#941) | Built in #952: `color?: "teal" \| "green" \| "brown" \| "slate" \| "amber" \| "pink" \| "red" \| "blue"` on the product update, with `catalog.product.write`; both colours in the audit entry | S |
 | – | An old product or package form overwrites a colleague's change (#726, #812) | Built in #952: every field of both updates is optional, and `expected` holds the loaded values of the changed ones; a conflict answers as in S2 | M |
