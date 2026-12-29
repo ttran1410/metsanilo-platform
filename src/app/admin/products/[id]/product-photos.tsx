@@ -113,36 +113,38 @@ export function PhotosSection({ product: { product, media }, needs, canEdit, pho
       {(!phone || media.length > 0) && <p className="ui-photos-about">Up to {MEDIA_MAX_PER_PRODUCT}. The main photo shows in the shop list.</p>}
       {failure && <AdminNote kind="partial-failure" title={failure.title} text={failure.text} onClose={() => setFailure(null)} />}
       {!photo && problem && <AdminNote kind="blocking-error" title={problem.title} text={problem.text} />}
-      {media.length > 0 && <ul className="ui-photos-list">{media.map((item, index) => {
-        const { attachmentId, url, altEn, altFi, isPrimary } = item;
-        const name = `photo ${index + 1}`;
-        return <li key={attachmentId} data-photo={attachmentId}>
-          <div>
-            <Image src={url} alt={altEn || altFi} width={640} height={450} unoptimized />
-            {isPrimary ? <AdminBadge tone="good" icon={<Star aria-hidden="true" />}>Main photo</AdminBadge>
-              : canEdit && <AdminButton size="small" data-main aria-label={`Make main: ${name}`} aria-disabled={busy || undefined} onClick={() => void makeMain(attachmentId)}>Make main</AdminButton>}
-          </div>
-          <p>{altEn || altFi}</p>
-          {canEdit && <span>
-            {media.length > 1 && <>
-              <AdminIconButton size="small" data-step="-1" label={`Move ${name} left`} icon={<ArrowLeft aria-hidden="true" />} disabled={index === 0} aria-disabled={busy || undefined} onClick={() => void move(index, -1)} />
-              <AdminIconButton size="small" data-step="1" label={`Move ${name} right`} icon={<ArrowRight aria-hidden="true" />} disabled={index === media.length - 1} aria-disabled={busy || undefined} onClick={() => void move(index, 1)} />
-            </>}
-            <i />
-            <AdminIconButton kind="quiet" size="small" data-edit label={`Edit the text of ${name}`} icon={<Pencil aria-hidden="true" />} onClick={() => setDialog({ kind: "text", item })} />
-            <AdminIconButton kind="quiet" size="small" label={`Remove ${name}`} icon={<Trash2 aria-hidden="true" />} onClick={() => { setReplacement(media.find((other) => other !== item)?.attachmentId ?? ""); setDialog({ kind: "remove", item }); }} />
-          </span>}
-        </li>;
-      })}</ul>}
-      {canEdit && !phone && room > 0 && <div className="ui-photos-drop" data-over={over || undefined} data-empty={media.length === 0 || undefined}
-        onDragOver={(event) => { event.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)}
-        onDrop={(event) => { event.preventDefault(); setOver(false); setFailure(null); void read([...event.dataTransfer.files]); }}>
-        <ImagePlus aria-hidden="true" />
-        <strong>{media.length === 0 ? "Drop a photo here" : `Add ${room} more ${room === 1 ? "photo" : "photos"}`}</strong>
-        <p role="status">{reading ? "Getting the photo ready…" : "JPG, PNG or WebP. Large photos are made smaller for you."}</p>
-        <AdminButton icon={<Upload aria-hidden="true" />} aria-disabled={reading || undefined} onClick={() => { if (!reading) choose(files.current); }}>Choose a photo</AdminButton>
-      </div>}
-      {media.length === 0 && (phone || !canEdit) && <div className="ui-photos-drop" data-empty><ImagePlus aria-hidden="true" /><strong>No photo yet</strong>{canEdit && <p role="status">{reading ? "Getting the photo ready…" : `Up to ${MEDIA_MAX_PER_PRODUCT}. The first becomes the main photo.`}</p>}</div>}
+      <div className="ui-photos-row" data-beside={!phone && (media.length === 1 || media.length === 2) ? media.length : undefined}>
+        {media.length > 0 && <ul className="ui-photos-list">{media.map((item, index) => {
+          const { attachmentId, url, altEn, altFi, isPrimary } = item;
+          const name = `photo ${index + 1}`;
+          return <li key={attachmentId} data-photo={attachmentId}>
+            <div>
+              <Image src={url} alt={altEn || altFi} width={640} height={450} unoptimized />
+              {isPrimary ? <AdminBadge tone="good" icon={<Star aria-hidden="true" />}>Main photo</AdminBadge>
+                : canEdit && <AdminButton size="small" data-main aria-label={`Make main: ${name}`} aria-disabled={busy || undefined} onClick={() => void makeMain(attachmentId)}>Make main</AdminButton>}
+            </div>
+            <p>{altEn || altFi}</p>
+            {canEdit && <span>
+              {media.length > 1 && <>
+                <AdminIconButton size="small" data-step="-1" label={`Move ${name} left`} icon={<ArrowLeft aria-hidden="true" />} disabled={index === 0} aria-disabled={busy || undefined} onClick={() => void move(index, -1)} />
+                <AdminIconButton size="small" data-step="1" label={`Move ${name} right`} icon={<ArrowRight aria-hidden="true" />} disabled={index === media.length - 1} aria-disabled={busy || undefined} onClick={() => void move(index, 1)} />
+              </>}
+              <i />
+              <AdminIconButton kind="quiet" size="small" data-edit label={`Edit the text of ${name}`} icon={<Pencil aria-hidden="true" />} onClick={() => setDialog({ kind: "text", item })} />
+              <AdminIconButton kind="quiet" size="small" label={`Remove ${name}`} icon={<Trash2 aria-hidden="true" />} onClick={() => { setReplacement(media.find((other) => other !== item)?.attachmentId ?? ""); setDialog({ kind: "remove", item }); }} />
+            </span>}
+          </li>;
+        })}</ul>}
+        {canEdit && !phone && room > 0 && <div className="ui-photos-drop" data-over={over || undefined} data-empty={media.length === 0 || undefined}
+          onDragOver={(event) => { event.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)}
+          onDrop={(event) => { event.preventDefault(); setOver(false); setFailure(null); void read([...event.dataTransfer.files]); }}>
+          <ImagePlus aria-hidden="true" />
+          <strong>{media.length === 0 ? "Drop a photo here" : `Add ${room} more ${room === 1 ? "photo" : "photos"}`}</strong>
+          <p role="status">{reading ? "Getting the photo ready…" : "JPG, PNG or WebP. Large photos are made smaller for you."}</p>
+          <AdminButton icon={<Upload aria-hidden="true" />} aria-disabled={reading || undefined} onClick={() => { if (!reading) choose(files.current); }}>Choose a photo</AdminButton>
+        </div>}
+        {media.length === 0 && (phone || !canEdit) && <div className="ui-photos-drop" data-empty><ImagePlus aria-hidden="true" /><strong>No photo yet</strong>{canEdit && <p role="status">{reading ? "Getting the photo ready…" : `Up to ${MEDIA_MAX_PER_PRODUCT}. The first becomes the main photo.`}</p>}</div>}
+      </div>
       {canEdit && room <= 0 && <p className="ui-photos-about">This product has all {MEDIA_MAX_PER_PRODUCT} photos. Remove one to add another.</p>}
       {canEdit && phone && room > 0 && <div className={barTaken ? "ui-photos-add" : "ui-settings-bar"}><AdminButton kind={media.length === 0 ? "main" : "second"} icon={<Camera aria-hidden="true" />} aria-disabled={reading || undefined} onClick={() => { if (!reading) setChoosing(true); }}>{media.length === 0 ? "Add a photo" : "Add another"}</AdminButton></div>}
       {canEdit && <>{picker(files, "Choose a photo")}{picker(camera, "Take a photo", "environment")}</>}

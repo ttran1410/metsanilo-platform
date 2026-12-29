@@ -266,6 +266,18 @@ describe("photos of a product", () => {
     expect(text(".ui-photos")).toContain("This product has all 4 photos. Remove one to add another.");
   });
 
+  it("puts the place for more photos beside one or two, and below three", async () => {
+    const beside = () => document.querySelector(".ui-photos-row > .ui-photos-drop")!.parentElement!.getAttribute("data-beside");
+    for (const [count, expected] of [[1, "1"], [2, "2"], [3, null]] as const) {
+      photos = ["a", "b", "c"].slice(0, count).map((id, index) => photo(id, index === 0));
+      await openProduct();
+      expect(beside(), String(count)).toBe(expected);
+    }
+    photos = [photo("a", true)];
+    await openProduct({ phone: true });
+    expect(document.querySelector("[data-beside]")).toBeNull();
+  });
+
   it("only shows the photos without the permission", async () => {
     photos = [photo("a", true), photo("b")];
     await openProduct({ canEdit: false });
@@ -292,6 +304,8 @@ describe("pictures of the shop", () => {
     await render(createElement(ShopPhotos, { canEdit: true }));
     expect([...document.querySelectorAll("h3")].map((item) => item.textContent)).toEqual(["Logo"]);
     expect(control("Remove the logo")).toBeUndefined();
+    // The same leaf as in the menu.
+    expect(document.querySelectorAll('.ui-shop-photos [role=img][aria-label="The leaf"] > .admin-brand-mark > i')).toHaveLength(3);
   });
 
   it("replaces and removes the logo", async () => {
