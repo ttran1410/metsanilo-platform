@@ -127,7 +127,7 @@ The pictures show the idea; these rules win. Fix the picture's behaviour when yo
 | Join two profiles | No conflict in address or consent | Add the step for `CUSTOMER_MERGE_REVIEW_REQUIRED` |
 | Shown as "Aino L." | A shortened name | The shop shows the full name today; shortening is decision 1 |
 | Pausing a season | Always stops new orders | True only with `SHARED_SEASONS_ENFORCED`; otherwise the product's sale dates decide |
-| Banner, How it works, About us photos | They appear in the shop | The shop does not show them today. Only the logo and browser icon are offered until it does (#953). The shop does not use the browser icon yet either, and the page says so |
+| Banner, How it works, About us photos, browser icon | They appear in the shop | The shop does not show them today. Only the logo is offered until it does (#953) |
 | User panel | No way to give a new first password | Keep today's reset; sign-in tells people to ask for it |
 | Audit export | Always there | Admin only; hide it from others |
 | Settings | Business, contact, orders | Keep the sections the design left out: storefront visibility and the automation run. Built in #960, but "Run automation" stays on the dashboard: Staff use it and cannot open Settings. Customer levels wait for C7 |

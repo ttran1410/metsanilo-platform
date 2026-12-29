@@ -543,7 +543,7 @@ describe("permissions", () => {
 
   it("changes a picture only with its permission", async () => {
     await open("", { ...nothing, canReadMedia: true });
-    expect(document.querySelector('section[aria-label="Logo and icon"]')).not.toBeNull();
+    expect(document.querySelector('section[aria-label="Shop logo"]')).not.toBeNull();
     expect(control("Replace the logo")).toBeUndefined();
     await open("", { ...nothing, canReadMedia: true, canManageMedia: true });
     // A form in a form reloads the page in a browser, and nothing is sent.

@@ -101,13 +101,13 @@ A product appears when it is active, has an active package, and has `showOnHomep
 
 `photo-file.ts`, `photo-dialog.tsx` and `photo-requests.ts` in `src/app/admin/media/` serve the product page, `/admin/media` and Settings.
 
-- The browser opens the chosen file first. A JPEG, PNG or WebP over 2 MB is drawn again with its longest side at 2400, 1800, 1200 or 800 pixels, the first that fits; the server limit stays. PNG and WebP become WebP, so see-through parts stay; Safari cannot write WebP and keeps PNG. SVG and ICO are never drawn again and are taken only for the logo and icon.
+- The browser opens the chosen file first. A JPEG, PNG or WebP over 2 MB is drawn again with its longest side at 2400, 1800, 1200 or 800 pixels, the first that fits; the server limit stays. PNG and WebP become WebP, so see-through parts stay; Safari cannot write WebP and keeps PNG. SVG and ICO are never drawn again and are taken only for the logo.
 - HEIC becomes JPEG where the browser can open it (Safari); elsewhere the message asks for another file. The file list leaves HEIC out, so an iPhone converts its photo itself. Not yet tried on a real iPhone.
 - A file that cannot be used is named, with what works instead. Nothing else changes.
 - The texts start as the product's names. After a failed send the photo and the texts stay. After a send without an answer, the next try first looks for a new photo of the same size, so none is added twice.
 - Arrows change the order and keep the focus on the photo. Removing the main photo asks which one takes its place. At four photos nothing more can be added.
 - A phone offers the camera or its photos, and shows the new photo on the whole screen.
-- `/admin/media` and Settings, Shop details, show the logo and browser icon. The banner, How it works and About us are not offered, because the shop does not show them. The shop shows the logo at the top of How it works and About us; it does not use the browser icon yet, and the page says so.
+- `/admin/media` and Settings, Shop details, show the logo, which the shop has at the top of How it works and About us. The browser icon, the banner, How it works and About us are not offered, because the shop does not show them. The API still takes them.
 
 ## Media
 

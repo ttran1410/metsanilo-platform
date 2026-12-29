@@ -34,7 +34,7 @@ The page needs `settings.read`. It has sections, one at a time, and one save but
 | Section (`?section=`) | Holds | Read | Change |
 | --- | --- | --- | --- |
 | Shop details (`identity`) | Names, business, contact, taking orders | `settings.read` | `settings.operational` |
-| – Logo and icon, in Shop details | The two [pictures](catalog-and-media.md#photos-in-the-admin-953), the same as on `/admin/media` | `media.read` | `media.write` |
+| – Shop logo, in Shop details | The [logo](catalog-and-media.md#photos-in-the-admin-953), the same as on `/admin/media` | `media.read` | `media.write` |
 | Pickup and delivery (`fulfillment`) | [Fulfillment locations](#fulfillment-locations-fulfillment_locations) | `settings.fulfillment.read` | `settings.fulfillment.manage` |
 | Payment methods (`payments`) | [Payment methods](#payment-methods-shop_payment_methods) | `settings.read` | `settings.operational` |
 | Order sources (`channels`) | [Order channels](#order-channels-order_sources) | `settings.sources.read` | `settings.sources.manage` |
@@ -48,7 +48,7 @@ The page needs `settings.read`. It has sections, one at a time, and one save but
 - After a conflict the message names the field, the person and the time. "Load the latest version" takes the other person's value for those fields and keeps the other changes.
 - After a save without an answer, the next save first loads what is there, so it never sends a change twice.
 - Leaving with changes asks: leave and lose them, stay, or save and leave. The focus starts on staying. It asks for a link and for Back in the browser; Back between sections does not ask. For closing or reloading the tab the browser asks.
-- Adding or deleting a place or source, and changing the logo or icon, happens at once and is not part of the save button.
+- Adding or deleting a place or source, and changing the logo, happens at once and is not part of the save button.
 - Under 640 px the page first lists the sections, with the switch for taking orders. The bar with the save button replaces the tabs while something is not saved.
 
 ## Shop settings (`GET`/`PUT /api/admin/shop-settings`)

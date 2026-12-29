@@ -62,7 +62,7 @@ async function server(input: RequestInfo | URL, init?: RequestInit): Promise<Res
 
 beforeEach(() => {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
-  photos = []; pages = { logo: null, favicon: null }; writes = []; sent = []; next = null; opens = true; canvases = [];
+  photos = []; pages = { logo: null }; writes = []; sent = []; next = null; opens = true; canvases = [];
   written = () => MB; writesAs = (asked) => asked;
   vi.spyOn(globalThis, "fetch").mockImplementation(server);
   Object.assign(HTMLElement.prototype, { showPopover: () => undefined, hidePopover: () => undefined });
@@ -288,21 +288,21 @@ describe("photos of a product", () => {
 });
 
 describe("pictures of the shop", () => {
-  it("offers only the logo and the browser icon, until the shop shows more", async () => {
+  it("offers only the logo, until the shop shows more", async () => {
     await render(createElement(ShopPhotos, { canEdit: true }));
-    expect([...document.querySelectorAll("h3")].map((item) => item.textContent)).toEqual(["Logo", "Browser icon"]);
+    expect([...document.querySelectorAll("h3")].map((item) => item.textContent)).toEqual(["Logo"]);
     expect(control("Remove the logo")).toBeUndefined();
   });
 
-  it("replaces and removes the chosen one", async () => {
-    pages.favicon = photo("old");
+  it("replaces and removes the logo", async () => {
+    pages.logo = photo("old");
     await render(createElement(ShopPhotos, { canEdit: true }));
-    await press("Replace the browser icon");
+    await press("Replace the logo");
     await pick(fileOf("icon.svg", "image/svg+xml"), "Choose a picture");
     expect(field("altEn").value).toBe("old en");
     await press("Replace");
-    expect(sent).toEqual([{ pageKey: "favicon", altFi: "old fi", altEn: "old en", file: "icon.svg" }]);
-    await press("Remove the browser icon");
+    expect(sent).toEqual([{ pageKey: "logo", altFi: "old fi", altEn: "old en", file: "icon.svg" }]);
+    await press("Remove the logo");
     await press("Remove");
     expect(writes.at(-1)).toBe("DELETE media?attachmentId=new1");
   });

@@ -299,7 +299,7 @@ export function SettingsWorkspace({ permissions }: { permissions: SettingsPermis
           {phone && dirty && <div className="ui-settings-bar"><p role="status">{countChanges(changes.length)}</p>{discardButton}<AdminButton type="submit" kind="main" saving={saving}>Save</AdminButton></div>}
         </form>
         {/* Beside the form: its dialogs have a form of their own, and a browser reloads the page on the submit of a form in a form. */}
-        {section?.id === "identity" && canReadMedia && state.draft.shop && <div className="ui-settings-card"><section aria-label="Logo and icon"><header><h2>Logo and icon</h2><p>Without a picture the shop shows the leaf.</p></header><ShopPhotos canEdit={canManageMedia} /></section></div>}
+        {section?.id === "identity" && canReadMedia && state.draft.shop && <div className="ui-settings-card"><section aria-label="Shop logo"><header><h2>Shop logo</h2><p>Without a picture the shop shows the leaf.</p></header><ShopPhotos canEdit={canManageMedia} /></section></div>}
       </div>
     </main>
     {leaving && <LeaveDialog changes={changes} saving={saving} onStay={stay} onLeave={leave} onSave={() => void save().then((done) => { if (done) leave(); else stay(); })} />}

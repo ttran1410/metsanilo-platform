@@ -11,10 +11,9 @@ import { PICTURE_TYPES, usePhoto } from "./photo-file";
 import { loadPagePhoto, photoFailure, removePhoto, sendPhoto, type Photo } from "./photo-requests";
 import "./photos.css";
 
-/** The banner, How it works and About us wait until the shop shows their pictures (#953). */
+/** The browser icon, the banner, How it works and About us wait until the shop shows their pictures (#953). */
 const PLACES = [
   { key: "logo", label: "Logo", help: "At the top of How it works and About us", texts: { altFi: "Logo", altEn: "Logo" } },
-  { key: "favicon", label: "Browser icon", help: "For the browser tab. The shop does not use it yet", texts: { altFi: "Kuvake", altEn: "Icon" } },
 ] as const;
 type Place = (typeof PLACES)[number];
 
