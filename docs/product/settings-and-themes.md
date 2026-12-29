@@ -4,6 +4,7 @@ area: settings
 code:
   - src/domain/admin-settings-actions.ts
   - src/domain/admin-fulfillment-actions.ts
+  - src/domain/settings-conflict.ts
   - src/domain/pickup-details.ts
   - src/domain/payment-methods.ts
   - src/domain/admin-payment-method-actions.ts
@@ -11,6 +12,7 @@ code:
   - src/domain/storefront-themes.ts
   - src/domain/admin-storefront-theme-actions.ts
   - src/lib/order-sources.ts
+  - src/lib/business-id.ts
   - src/app/api/admin/shop-settings/route.ts
   - src/app/api/admin/fulfillment-locations
   - src/app/api/admin/payment-methods
@@ -18,7 +20,7 @@ code:
   - src/app/api/admin/storefront-theme
   - src/app/admin/settings
   - src/app/admin/theme
-last_verified: 2026-12-28
+last_verified: 2026-12-29
 ---
 
 # Settings and storefront themes
@@ -27,15 +29,26 @@ Settings configure the single shop: identity and contact, which storefront info 
 
 ## Settings workspace (`/admin/settings`)
 
-- Page needs `settings.read`. Each section follows the permission of the API it calls and shows a permission notice instead of controls (without requesting data) when the user cannot read it.
+The page needs `settings.read`. It has sections, one at a time, and one save button for all of them (#960). `?section=` names the section, and older names still open the right one.
 
-| Section | Read | Change |
-| --- | --- | --- |
-| Shop settings (identity, page visibility, cutoff, intake) | `settings.read` | `settings.operational` |
-| Payment methods and refund window | `settings.read` | `settings.operational` |
-| Fulfillment locations | `settings.fulfillment.read` | `settings.fulfillment.manage` |
-| Order channels | `settings.sources.read` (or `orders.read`) | `settings.sources.manage` |
-| Brand and storefront imagery | `media.read` | `media.write` |
+| Section (`?section=`) | Holds | Read | Change |
+| --- | --- | --- | --- |
+| Shop details (`identity`) | Names, business, contact, taking orders | `settings.read` | `settings.operational` |
+| – Logo and icon, in Shop details | The two pictures | `media.read` | `media.write` |
+| Pickup and delivery (`fulfillment`) | [Fulfillment locations](#fulfillment-locations-fulfillment_locations) | `settings.fulfillment.read` | `settings.fulfillment.manage` |
+| Payment methods (`payments`) | [Payment methods](#payment-methods-shop_payment_methods) | `settings.read` | `settings.operational` |
+| Order sources (`channels`) | [Order channels](#order-channels-order_sources) | `settings.sources.read` | `settings.sources.manage` |
+| Refunds and cutoff (`limits`) | Refund window, same-day cutoff | `settings.read` | `settings.operational` |
+| Storefront (`storefront`) | Page visibility, links to Photos and Theme | `settings.read` | `settings.operational` |
+
+- A section the person may not read is not shown and not requested. One they may read but not change is read-only and names the missing permission.
+- The header counts the changes that are not saved, over all sections. Every record is its own request, so a save can partly succeed: the message then says how many were saved, and the rest stay on the page.
+- The page checks every field first, with the schemas of the API, and sends nothing while one is wrong. It then opens the section of the first wrong field and moves the focus there.
+- After a conflict the message names the field, the person and the time. "Load the latest version" takes the other person's value for those fields and keeps the other changes.
+- After a save without an answer, the next save first loads what is there, so it never sends a change twice.
+- Leaving with changes asks: leave and lose them, stay, or save and leave.
+- Adding or deleting a place or source, and changing the logo or icon, happens at once and is not part of the save button.
+- Under 640 px the page first lists the sections, with the switch for taking orders. The bar with the save button replaces the tabs while something is not saved.
 
 ## Shop settings (`GET`/`PUT /api/admin/shop-settings`)
 
@@ -45,17 +58,23 @@ Settings configure the single shop: identity and contact, which storefront info 
 | Page visibility | `howItWorksVisible`, `aboutUsVisible`, `reviewsVisible` |
 | Same-day cutoff | `sameDayCutoffEnabled`, `sameDayCutoffTime` (default `15:00`) |
 | Public intake | `active` — `false` pauses all order intake |
-| Refund window (Payments section) | `refundWindowDays`: `0` (Off, no limit, default), `1`, `3` or `7`; any other value is `422 VALIDATION_ERROR`. How refunds use it: [orders](orders.md#payments-and-refunds) |
+| Refund window | `refundWindowDays`: `0` (Off, no limit, default), `1`, `3` or `7`; any other value is `422 VALIDATION_ERROR`. How refunds use it: [orders](orders.md#payments-and-refunds) |
 
-- A save changes only the fields sent. The client sends loaded values in `expected`; the update applies only if every expected field is unchanged (missing text counts as `""`), else `409 STALE_VERSION`. There is deliberately no `shops.version`/`expectedVersion`, so edits to different fields from stale sessions both succeed ([ADR-0020](../decisions/0020-shop-settings-field-level-concurrency.md)).
-- The workspace saves one section's changed fields at a time so sections never overwrite each other.
+- A save changes only the fields sent. The client sends loaded values in `expected`; the update applies only if every expected field is unchanged (missing text counts as `""`), else `409 STALE_VERSION` with a [conflict detail](#conflicts). There is deliberately no `shops.version`/`expectedVersion`, so edits to different fields from stale sessions both succeed ([ADR-0020](../decisions/0020-shop-settings-field-level-concurrency.md)).
+- `businessId` is empty or a Finnish business ID: seven digits, a dash and the right check digit. Refused input is `422 VALIDATION_ERROR` with the field in `fieldErrors`.
 - The change and its `shop.settings_updated` audit (actor, before/after of changed fields, valid correlation ID) commit together; a no-op writes no audit; an audit failure rolls back.
 - Info pages (How it works, About, Reviews) are fixed localized pages; settings only toggle visibility and attach media. There is no general CMS.
 - Timezone, the pickup time (`pickupTime`, default `20:00`), the fallback pickup name, address and instructions, and slug are set at seed time; there is no UI for them.
 
+## Conflicts
+
+A settings `409 STALE_VERSION` carries `detail: { changedFields, updatedBy, updatedAt }`: the API names of the fields somebody else changed, the display name of that person and the time. They come from the audit entries, so `updatedBy` and `updatedAt` are `null` when no entry explains the change (`src/domain/settings-conflict.ts`).
+
+An update of a location, payment method or order channel takes an optional `expectedUpdatedAt`, the `updatedAt` the client loaded. A payment method that was never saved has `"default"`. An update changes only the fields sent (#752).
+
 ## Fulfillment locations (`fulfillment_locations`)
 
-- Type `PICKUP` or `DELIVERY_ORIGIN`; bilingual name and instructions; address; `active`; `isDefault` (one default per type — setting a new default clears the old).
+- Type `PICKUP` or `DELIVERY_ORIGIN`; bilingual name and instructions; address; `active`; `isDefault` (one default per type — setting a new default clears the old and changes its `updatedAt`).
 - The default location cannot be deleted; a location used by orders cannot be deleted (deactivate instead).
 - The active default pickup location is what customers and staff see: on the reserve page, on the receipt and on the admin order page. Without one, the reserve page and receipt use the pickup fields on `shops`. The pickup time always comes from `shops` (`src/domain/pickup-details.ts`, #728).
 - Orders store the location when they are created or change method: a snapshot for staff (`pickupLocationSnapshotJson`, `deliveryOriginSnapshotJson`) and, for pickup, the details in the order's language for the receipt and CSV (`pickupName`, `pickupAddress`, `pickupInstructions`, `pickupTime`). A later change in Settings does not touch existing orders.
@@ -64,7 +83,7 @@ Settings configure the single shop: identity and contact, which storefront info 
 ## Payment methods (`shop_payment_methods`)
 
 - Methods: `CASH`, `BANK_TRANSFER`, `MOBILEPAY`, `CARD`, `OTHER`, each with `enabled`, bilingual instructions, merchant details.
-- At least one method must stay enabled. `CASH`, `BANK_TRANSFER`, `MOBILEPAY` cannot be deleted (disable instead); a method used by recorded payments cannot be deleted.
+- At least one method must stay enabled. A method cannot be deleted, only turned off (#793).
 - Payments and refunds can only use an enabled method. Changes are audited.
 - There is no payment gateway; methods describe how the customer pays outside the system.
 

@@ -15,7 +15,7 @@
 /* A page with steps puts its own arrow here. */
 .ui-header-back-step:empty, .ui-header-back-step:not(:empty) + .ui-header-back { display: none; }
 /* The page of one record keeps its own buttons in view. */
-.ui-header-row:has(> .ui-header-back) > .ui-header-new { display: none; }
+.ui-header-row:has(> :is(.ui-header-back, .ui-header-back-step:not(:empty))) > .ui-header-new { display: none; }
 .ui-header-actions { display: flex; flex: none; gap: 8px; }
 .ui-header-actions:empty { display: none; }
 .ui-header-search { width: 190px; justify-content: flex-start; color: var(--ui-ink-quiet); font-weight: 400; }
@@ -124,9 +124,7 @@
 
   /* Bars that stick to the bottom of a page stay above the tabs. */
   .admin-app .fixed.bottom-6 { bottom: calc(var(--ui-tabs-height) + .75rem); }
-  .admin-app .settings-savebar { bottom: calc(var(--ui-tabs-height) + .75rem); }
   .admin-app .admin-selection-toolbar.is-active { bottom: calc(var(--ui-tabs-height) + .75rem); }
   .admin-app:has(.ui-tabs) ~ .ui-toast-region { bottom: calc(74px + env(safe-area-inset-bottom)); }
-  .admin-app:has(.settings-savebar) ~ .ui-toast-region { bottom: calc(62px + 9rem + env(safe-area-inset-bottom)); }
 }
 @media (max-width: 379px) { .ui-header-row > .admin-brand strong { display: none; } }

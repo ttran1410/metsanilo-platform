@@ -1,13 +1,13 @@
-export type SettingsSection = "identity" | "fulfillment" | "payments" | "channels" | "storefront" | "themes" | "danger";
+export const SETTINGS_SECTIONS = ["identity", "fulfillment", "payments", "channels", "limits", "storefront"] as const;
+export type SettingsSection = (typeof SETTINGS_SECTIONS)[number];
 
-export function parseSettingsUrlState(params: URLSearchParams): SettingsSection {
-  const section = params.get("section");
-  return section === "fulfillment" || section === "payments" || section === "channels" || section === "storefront" || section === "themes" || section === "danger" ? section : "identity";
+/** Sections of older links. */
+const MOVED: Record<string, SettingsSection> = { danger: "limits", themes: "storefront" };
+
+/** Null without a section: a computer then shows the first one, and a phone the list of sections. */
+export function parseSettingsSection(params: URLSearchParams): SettingsSection | null {
+  const section = params.get("section") ?? "";
+  return SETTINGS_SECTIONS.find((known) => known === section) ?? MOVED[section] ?? null;
 }
 
-export function serializeSettingsUrlState(current: URLSearchParams, section: SettingsSection) {
-  const next = new URLSearchParams(current.toString());
-  next.delete("_rsc");
-  if (section === "identity") next.delete("section"); else next.set("section", section);
-  return next;
-}
+export const settingsUrl = (section: SettingsSection | null) => `/admin/settings${section ? `?section=${section}` : ""}`;

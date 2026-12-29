@@ -93,7 +93,7 @@ describe("shop settings saves", () => {
       expect(response.status).toBe(422);
       return (await response.json()).fieldErrors;
     };
-    expect(await wrong({ businessId: "12345-6" })).toEqual({ businessId: "Use seven digits, a dash and one digit: 1234567-8." });
+    expect(await wrong({ businessId: "12345-6" })).toEqual({ businessId: "Use seven digits, a dash and one digit: 1234567-1." });
     expect(await wrong({ businessId: "0112038-8" })).toEqual({ businessId: "The last digit does not match the others. Check the number." });
     expect(Object.keys(await wrong({ email: "shop", nameFi: " ", sameDayCutoffTime: "25:00" }))).toEqual(["email", "nameFi", "sameDayCutoffTime"]);
     expect((await stored()).businessId).toBeNull();

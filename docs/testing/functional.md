@@ -270,15 +270,18 @@ The price form asks for an adjustment reason every time, also when staff set the
 
 ## 11. Settings, theme and media
 
-**UI** `/admin/settings` (Shop identity, Fulfillment hubs, Payment methods, Order channels, Storefront & media, Frontstore themes, System & safety), `/admin/theme`, `/admin/media` · **API** `/shop-settings`, `/fulfillment-locations`, `/payment-methods`, `/order-sources`, `/storefront-theme` · **Permissions** `settings.*`, `theme.manage`, `media.*` · **Rules** [settings](../product/settings-and-themes.md) · **Tests** `admin-shop-settings`, `settings-*`, `storefront-theme*`
+**UI** `/admin/settings` (Shop details, Pickup and delivery, Payment methods, Order sources, Refunds and cutoff, Storefront), `/admin/theme`, `/admin/media` · **API** `/shop-settings`, `/fulfillment-locations`, `/payment-methods`, `/order-sources`, `/storefront-theme` · **Permissions** `settings.*`, `theme.manage`, `media.*` · **Rules** [settings](../product/settings-and-themes.md) · **Tests** `admin-shop-settings`, `settings-*`, `storefront-theme*`
 
 | Rule | Try | Expected | Case |
 |---|---|---|---|
 | Cutoff time | `00:00`, `23:59`, `25:00` | Saved, saved, `422` | ST-01 |
-| Old value | Send an `expected` value that changed | `409 STALE_VERSION` | — |
+| Old value | Send an `expected` value, or an `expectedUpdatedAt`, that changed | `409 STALE_VERSION` with the fields, the person and the time | ST-09 |
+| Business ID | `1234567-1`, `1234567-8`, `12345-6`, empty | `422` with a field error for a wrong form or check digit; empty is saved | ST-01 |
+| One save button | Change fields in two sections; make one wrong | Nothing is sent while a field is wrong; then both are saved | ST-10 |
+| Leaving | Follow a menu link with a change | Leave and lose it, stay, or save and leave | ST-10 |
 | Two people, different fields | Both save | Both saved | — |
 | Refund window | 0, 1, 3, 7 and 2 days | `422` for 2 | OP-07 |
-| Payment methods | Turn off the last one; delete `CASH` | Refused; `409` | ST-03 |
+| Payment methods | Turn off the last one | Refused | ST-03 |
 | Channel key | Used twice; delete `WEBSITE` | `409 CONFLICT` | ST-05 |
 | Default location | Delete it | Refused | ST-04 |
 | Theme | Draft, publish, restore | The storefront changes only on publish and restore | ST-06 |

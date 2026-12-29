@@ -1,25 +1,59 @@
 import type { Meta, StoryObj } from "@storybook/react";
-import { useState } from "react";
-import { OperationsSettings } from "../settings/settings-module";
-import { AdminNotice, AdminPageHeader } from "../presentation";
+import type { Method, Place, ShopSettings, Source } from "../settings/settings-model";
+import { SettingsWorkspace } from "../settings/settings-workspace";
+import { adminFont } from "./admin-font";
+import { AdminHeadingSlot } from "./admin-header-actions";
+import { AdminToastRegion } from "./admin-messages";
+import "./admin-menu.css";
 
-function SettingsStory({ canManageSettings = true }: { canManageSettings?: boolean }) {
-  return <OperationsSettings canManageSettings={canManageSettings} canReadFulfillment canManageFulfillment={canManageSettings} canReadSources canManageSources={canManageSettings} canReadMedia canManageMedia={canManageSettings} canManageTheme={canManageSettings} />;
+const updatedAt = "2026-12-01T10:00:00.000Z";
+const shop: ShopSettings = { nameFi: "Metsänilo", nameEn: "Metsänilo", businessName: "", businessId: "", phone: "+358 40 999 0000", email: "shop@example.com", hours: "9–17", howItWorksVisible: true, aboutUsVisible: true, reviewsVisible: false, active: true, sameDayCutoffEnabled: true, sameDayCutoffTime: "15:00", refundWindowDays: 7 };
+const methods: Method[] = (["CASH", "BANK_TRANSFER", "MOBILEPAY", "CARD", "OTHER"] as const).map((method) => ({ method, enabled: method !== "OTHER", instructionsFi: method === "MOBILEPAY" ? "Maksa noudettaessa numeroon 12345." : "", instructionsEn: method === "MOBILEPAY" ? "Pay to number 12345 at pickup." : "", updatedAt }));
+const places: Place[] = [
+  { id: "market", type: "PICKUP", nameFi: "Porin tori", nameEn: "Pori market square", address: "Kauppatori 1, Pori", instructionsFi: "Punainen teltta", instructionsEn: "The red tent", active: true, isDefault: true, updatedAt },
+  { id: "station", type: "PICKUP", nameFi: "Asema", nameEn: "Railway station", address: "Asematie 2, Pori", instructionsFi: "", instructionsEn: "", active: false, isDefault: false, updatedAt },
+  { id: "farm", type: "DELIVERY_ORIGIN", nameFi: "Tila", nameEn: "Farm", address: "Metsätie 5, Ulvila", instructionsFi: "", instructionsEn: "", active: true, isDefault: true, updatedAt },
+];
+const sources: Source[] = [["WEBSITE", "Verkkosivu", "Website"], ["SMS", "SMS", "SMS"], ["WHATSAPP", "WhatsApp", "WhatsApp"], ["FACEBOOK", "Facebook-viesti", "Facebook message"], ["PHONE", "Puhelin", "Phone"], ["OTHER", "Muu", "Other"]].map(([key, labelFi, labelEn], sortOrder) => ({ id: key, key, labelFi, labelEn, active: true, sortOrder, updatedAt }));
+
+/** Answers the page's requests, because Storybook has no server. */
+function answer({ conflict = false, fails = false, waits = false } = {}) {
+  return () => {
+    const original = window.fetch;
+    window.fetch = async (input, init) => {
+      const { pathname } = new URL(String(input), window.location.origin);
+      if (!pathname.startsWith("/api/admin/")) return original(input, init);
+      if (waits) return new Promise(() => {});
+      if (fails) return Response.json({ code: "INTERNAL_ERROR", message: "Failed" }, { status: 500 });
+      if (init?.method && conflict) return Response.json({ code: "STALE_VERSION", message: "Changed", detail: { changedFields: ["hours", "phone"], updatedBy: "Maija Mäkinen", updatedAt } }, { status: 409 });
+      if (init?.method) return Response.json({ data: { ...shop, ...JSON.parse(String(init.body)) } });
+      return Response.json({ data: pathname.endsWith("shop-settings") ? shop : pathname.endsWith("payment-methods") ? methods : pathname.endsWith("fulfillment-locations") ? places : pathname.endsWith("order-sources") ? sources : [] });
+    };
+    return () => { window.fetch = original; };
+  };
 }
+const section = (name?: string) => ({ nextjs: { appDirectory: true, navigation: { pathname: "/admin/settings", query: name ? { section: name } : {} } } });
+const everything = { canManageSettings: true, canReadFulfillment: true, canManageFulfillment: true, canReadSources: true, canManageSources: true, canReadMedia: true, canManageMedia: true, canManageTheme: true };
 
-const meta = { title: "Admin / Settings", component: SettingsStory, parameters: { layout: "fullscreen" }, argTypes: { canManageSettings: { control: "boolean" } } } satisfies Meta<typeof SettingsStory>;
+const meta = {
+  title: "Admin / Settings", component: SettingsWorkspace,
+  parameters: { layout: "fullscreen", ...section() },
+  args: { permissions: everything },
+  beforeEach: answer(),
+  decorators: [(Story) => <><div className={`admin-app ${adminFont.variable}`}><header className="ui-shell-header" style={{ margin: 0 }}><div className="ui-header-row"><span id="ui-header-back" className="ui-header-back-step" /><h1 className="ui-header-title"><AdminHeadingSlot /></h1><div id="ui-header-actions" className="ui-header-actions" /></div></header><div className="ui-shell-content" style={{ margin: 0 }}><Story /></div></div><AdminToastRegion className={adminFont.variable} /></>],
+} satisfies Meta<typeof SettingsWorkspace>;
 export default meta;
 type Story = StoryObj<typeof meta>;
-export const Editable: Story = { args: { canManageSettings: true } };
-export const ReadOnly: Story = { args: { canManageSettings: false } };
-
-function SettingsStateDemo({ state }: { state: "loading" | "limited" | "success" | "conflict" }) {
-  const [notice, setNotice] = useState(state === "success" ? "Shop settings saved." : state === "conflict" ? "Settings changed elsewhere. Reload before retrying." : "");
-  return <main className="admin-page-shell p-6"><AdminPageHeader eyebrow="SYSTEM CONFIGURATION" title="Settings" description="Operational settings and recoverable mutation states." />
-    {state === "loading" ? <div className="card p-8 text-sm muted" role="status">Loading shop settings…</div> : state === "limited" ? <AdminNotice tone="warning" live>You can view settings, but you do not have permission to change operational configuration.</AdminNotice> : <section className="card mt-4 p-4 max-w-xl"><label className="field"><span>Shop display name</span><input defaultValue="Metsänilo" disabled={state === "conflict"} /></label>{notice && <AdminNotice tone={state === "conflict" ? "warning" : "success"} live>{notice}</AdminNotice>}<div className="flex gap-2 mt-4"><button type="button" className="btn" onClick={() => setNotice("Shop settings saved.")}>Save settings</button>{state === "conflict" && <button type="button" className="btn btn-secondary" onClick={() => setNotice("Latest settings loaded.")}>Reload latest</button>}</div></section>}</main>;
-}
-
-export const Loading: Story = { render: () => <SettingsStateDemo state="loading" /> };
-export const PermissionLimited: Story = { render: () => <SettingsStateDemo state="limited" /> };
-export const MutationSuccess: Story = { render: () => <SettingsStateDemo state="success" /> };
-export const MutationConflict: Story = { render: () => <SettingsStateDemo state="conflict" /> };
+export const ShopDetails: Story = {};
+/** On a phone the default story is the list of sections, and this one the section. */
+export const ShopDetailsSection: Story = { parameters: section("identity") };
+export const PickupAndDelivery: Story = { parameters: section("fulfillment") };
+export const PaymentMethods: Story = { parameters: section("payments") };
+export const OrderSources: Story = { parameters: section("channels") };
+export const RefundsAndCutoff: Story = { parameters: section("limits") };
+export const Storefront: Story = { parameters: section("storefront") };
+/** Change the hours and save. */
+export const Conflict: Story = { beforeEach: answer({ conflict: true }) };
+export const ViewOnly: Story = { args: { permissions: { ...everything, canManageSettings: false, canManageFulfillment: false, canManageSources: false, canManageMedia: false, canManageTheme: false } } };
+export const Loading: Story = { beforeEach: answer({ waits: true }) };
+export const DidNotLoad: Story = { beforeEach: answer({ fails: true }) };

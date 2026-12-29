@@ -5,7 +5,6 @@ import { serializeProductsUrlState } from "@/app/admin/products/url-state";
 import { REVIEWS_ADDRESS } from "@/app/admin/reviews/url-state";
 import { serializeAdminListAddress } from "@/app/admin/shared/use-admin-list";
 import { serializeAuditUrlState } from "@/app/admin/audit/url-state";
-import { serializeSettingsUrlState } from "@/app/admin/settings/url-state";
 
 describe("Admin application URL transport contract", () => {
   it("never serializes Next's _rsc transport parameter", () => {
@@ -16,7 +15,6 @@ describe("Admin application URL transport contract", () => {
       serializeProductsUrlState(current, { selectedId: "", searchQuery: "", filterStatus: "all", activeTab: "general", viewMode: "split", page: 1 }),
       serializeAdminListAddress(current, { view: "all", q: "", filters: { rating: "" }, sort: "", page: 1, pageSize: 25, open: "" }, REVIEWS_ADDRESS),
       serializeAuditUrlState(current, { selectedAuditId: null, searchQuery: "", severityFilter: "ALL", categoryFilter: "ALL", actorFilter: "", dateRange: "all", currentPage: 1 }),
-      serializeSettingsUrlState(current, "identity"),
     ];
     for (const result of results) expect(result.has("_rsc")).toBe(false);
   });

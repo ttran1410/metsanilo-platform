@@ -24,7 +24,7 @@ export async function listAdminOrderSources(database: Database, context: AdminAc
   const rows = await database.select().from(orderSources).where(eq(orderSources.shopId, context.shop.id));
   return rows.sort((a, b) => a.sortOrder - b.sortOrder);
 }
-function duplicateKeyError() { return new DomainError("CONFLICT", "An order source with this key already exists", 409, { key: "Key is already in use" }); }
+function duplicateKeyError() { return new DomainError("CONFLICT", "An order source with this key already exists", 409, { key: "This code is already in use." }); }
 // Drizzle wraps driver errors, so the SQLite message can sit on `cause`.
 function isDuplicateKeyViolation(error: unknown) { for (let current = error; current instanceof Error; current = current.cause) { if (current.message.includes("UNIQUE constraint failed: order_sources.shop_id, order_sources.key")) return true; } return false; }
 async function assertKeyAvailable(database: Pick<Database, "query">, shopId: string, key: string, exceptId?: string) { const existing = await database.query.orderSources.findFirst({ where: and(eq(orderSources.shopId, shopId), eq(orderSources.key, key)) }); if (existing && existing.id !== exceptId) throw duplicateKeyError(); }

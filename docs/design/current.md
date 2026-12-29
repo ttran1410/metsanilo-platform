@@ -93,7 +93,7 @@ Defined in `src/domain/storefront-themes.ts` (`STOREFRONT_THEME_KEYS`), styled b
 | `arctic-mist` | Arctic mist | `#f3f7f8` | `#24596a` | `#6f8790` |
 | `midnight-spruce` (dark) | Midnight spruce | `#101715` | `#a6c6b2` | `#d7aa63` |
 
-Lifecycle (`storefront-themes.ts`, table `storefrontThemeVersions`, API `src/app/api/admin/storefront-theme/`): save draft → preview in Admin → publish → rollback to a previous version → discard draft. Every step writes an audit entry. Managed at `/admin/theme` (permission `theme.manage`) and inside Settings (`settings-workspace.tsx`). The published key is stored on `shops.storefrontTheme` and server-rendered.
+Lifecycle (`storefront-themes.ts`, table `storefrontThemeVersions`, API `src/app/api/admin/storefront-theme/`): save draft → preview in Admin → publish → rollback to a previous version → discard draft. Every step writes an audit entry. Managed at `/admin/theme` (permission `theme.manage`); Settings → Storefront links to it. The published key is stored on `shops.storefrontTheme` and server-rendered.
 
 ## Admin primitives
 
@@ -193,6 +193,10 @@ In `src/app/admin/dashboard/`, styled by `dashboard.css`. [reports-and-dashboard
 ### Availability (#950)
 
 In `src/app/admin/availability/`, styled by `availability.css`. [availability.md](../product/availability.md#availability-page-adminavailability-950) says how it behaves. Stories are under Admin / Availability. The week is a grid with one tab stop: arrow keys choose a cell, and Tab goes on to the day beside it. Under 900 px the day stands under the week; under 640 px the page shows one day, a berry opens from the bottom, and the plan is a page of its own.
+
+### Settings (#960)
+
+In `src/app/admin/settings/`, styled by `settings.css`. [settings-and-themes.md](../product/settings-and-themes.md#settings-workspace-adminsettings) says how it behaves. Stories are under Admin / Settings. The section menu stands beside one card of blocks: what it is on the left, its fields on the right. The save button and the count of changes are in the header. Logo and icon are a card of their own outside the form, because their dialogs hold a form.
 
 ### Messages (#942)
 
