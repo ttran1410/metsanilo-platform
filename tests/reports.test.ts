@@ -176,6 +176,35 @@ describe("report drill-down links", () => {
   });
 });
 
+describe("payments by dates", () => {
+  // The shop's day is three hours ahead of UTC in August.
+  it("count on the shop day the money was recorded, whatever day the order is for (#929)", async () => {
+    await database.insert(shops).values({ id: "shop-other", slug: "other", nameFi: "Muu", nameEn: "Other", timezone: "Europe/Helsinki", active: true, pickupNameFi: "Nouto", pickupNameEn: "Pickup", pickupAddress: "Address", pickupInstructionsFi: "Ohje", pickupInstructionsEn: "Instruction", pickupTime: "20:00" });
+    await database.insert(orders).values([
+      order("for-the-day"), order("for-later", { fulfillmentDate: "2026-08-20", fulfillmentMethod: "DELIVERY" }), order("long-gone", { fulfillmentDate: "2026-07-01", status: "PICKED_UP" }), order("elsewhere", { shopId: "shop-other" }),
+    ]);
+    const money = (id: string, orderId: string, amountCents: number, recordedAt: string, values: Partial<typeof orderPayments.$inferInsert> = {}) => ({ id, shopId: "shop-main", orderId, amountCents, method: "CASH" as const, recordedAt, actor: "admin", ...values });
+    await database.insert(orderPayments).values([
+      money("day-before", "for-the-day", 1, "2026-08-02T20:59:59.999Z"),
+      money("first", "for-later", 10, "2026-08-02T21:00:00.000Z"),
+      money("card", "for-later", 100, "2026-08-03T10:00:00.000Z", { method: "CARD" }),
+      money("refund", "long-gone", 4, "2026-08-03T11:00:00.000Z", { kind: "REFUND" }),
+      money("last", "for-the-day", 1000, "2026-08-03T20:59:59.999Z"),
+      money("day-after", "for-the-day", 10000, "2026-08-03T21:00:00.000Z"),
+      money("other-shop", "elsewhere", 100000, "2026-08-03T10:00:00.000Z", { shopId: "shop-other" }),
+    ]);
+    const day = { from: "2026-08-03", to: "2026-08-03" };
+
+    const { payments, sales } = await getReport(database, day);
+    expect(payments).toMatchObject({ recordedPaymentsCents: 1110, refundsCents: 4, netCashCents: 1106, paymentCount: 3, refundCount: 1 });
+    expect(payments.byMethod).toEqual([{ method: "CASH", paymentsCents: 1010, refundsCents: 4 }, { method: "CARD", paymentsCents: 100, refundsCents: 0 }]);
+    expect(payments.events.map(({ id, orderReference }) => [id, orderReference])).toEqual([["last", "for-the-day"], ["refund", "long-gone"], ["card", "for-later"], ["first", "for-later"]]);
+    // Sales keep the day of the order.
+    expect(sales.fulfilledOrders).toBe(0);
+    expect((await getReport(database, { ...day, method: "DELIVERY" })).payments.recordedPaymentsCents).toBe(110);
+  });
+});
+
 describe("capacity records", () => {
   it("returns every record ordered by date then product, matching totals and CSV", async () => {
     await database.insert(products).values({ id: "product-2", shopId: "shop-main", code: "APPLE", slug: "apple", nameFi: "Omena", nameEn: "Apple", availableFrom: "2026-01-01", availableThrough: "2026-12-31" });

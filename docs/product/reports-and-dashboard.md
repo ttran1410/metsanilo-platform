@@ -25,15 +25,15 @@ Reports give period figures for sales, capacity, payments, and customers from ex
 | --- | --- | --- |
 | `sales` | `reports.sales.read` | Fulfilled orders, litres, sales, average order value, timeline (each entry also by product), product/method/source mix, prior-period comparison |
 | `capacity` | `reports.capacity.read` | Per date × product configured/reserved/remaining ml, manual sold-out, utilization, prior-period comparison |
-| `payments` | `reports.payments.read` | Recorded payments, refunds, net cash, counts, event list |
+| `payments` | `reports.payments.read` | Recorded payments, refunds, net cash, counts, the same by payment method, event list |
 | `customers` | `reports.customers.read` | Fulfilled linked customers, repeat customers and rate, unlinked order count |
 
 Rules (`src/domain/reports.ts`, `formulaVersion: reporting-v2`):
-- Orders are selected by `orders.fulfillmentDate` in `[from, to]`, optional product, method, source, and outcome filters. Grouping by `day`, `week` (ISO Monday), or `month` uses the fulfillment date.
+- Sales and customers: orders are selected by `orders.fulfillmentDate` in `[from, to]`, optional product, method, source, and outcome filters. Grouping by `day`, `week` (ISO Monday), or `month` uses the fulfillment date.
 - A season (`sharedSeasonId`, #488) replaces the dates. The report then covers exactly the orders that [count towards the season](#season-figures-srcdomainseason-reportingts-488), whatever their date, with no prior-period comparison. Capacity covers the days planned in the season's harvest seasons, inside each one's dates. `meta.season` names it, `meta.from`/`to` are its dates, and the CSV file name says `season`. A season the shop does not have is `NOT_FOUND`. The other filters still apply.
 - `GET /api/admin/reports/filters` returns the products (with their colour), the seasons and the order sources to choose from, to any report permission. Archived seasons are included. The sources are the shop's own, turned off ones included, then any that only old orders carry; a shop without its own list has the defaults (#739).
 - "Fulfilled" = handed over: status `PICKED_UP`, `DELIVERED` or `REFUNDED`. Sales per order = `finalTotalCents`, or `itemSubtotalCents` while the fee is pending, less its refunds; 0 for `REFUNDED` ([ADR-0022](../decisions/0022-refunded-orders-in-totals.md)). The delivery fee counts only up to the sales left after refunds.
-- Payments and refunds are those recorded against the selected orders: the fulfillment dates or season, and every other filter, outcome included (#774). They use the order's current status, so `outcome=PICKED_UP` leaves out an order that was refunded in full.
+- Payments and refunds by dates count on the shop day they were recorded (`order_payments.recordedAt`), whatever day their order is for ([ADR-0023](../decisions/0023-payments-on-the-day-recorded.md), #929). A past order's payment has the time of its handover. A season report has every payment of the season's orders. The other filters, outcome included (#774), choose by the order. They use the order's current status, so `outcome=PICKED_UP` leaves out an order that was refunded in full.
 - Unlinked orders (no customer) share one bucket and are excluded from repeat-customer metrics.
 - Each response carries only its own section and comparison; prior period = the same number of days immediately before.
 - Archived orders are included. Report product filter lists every product (including inactive) without needing catalog access.
@@ -43,8 +43,6 @@ Rules (`src/domain/reports.ts`, `formulaVersion: reporting-v2`):
 - From today on, remaining litres are what a customer can still order, by the rule checkout uses: 0 for a day that is sold out or closed, a paused harvest, or an inactive product, and with the season switch on also for an old row or a harvest that is not active. The [same-day cutoff](availability.md#same-day-cutoff) does not lower them (#847): after it, today's litres still show although customers can no longer order them, because staff can still sell them with a date override. Before today they are the litres left unsold. A season report covers its own harvests' rows only, so commitments on old rows show in the report by dates.
 - Capacity reports show the final configured capacity per date; the plan as it looked earlier cannot be reconstructed.
 
-> Open question ([Q1](../roadmap/open-questions.md)): the original reporting decision recognizes sales and litres when an order *first* reaches `PICKED_UP`/`DELIVERED` and refunds by `recordedAt`. Code groups everything by `orders.fulfillmentDate` and selects payments by their order's fulfillment date.
-
 ### Screen (`/admin/reports`, #957)
 
 The page opens with any one report permission and shows only the reports a person may read, with the first of them when the address names another.
@@ -53,6 +51,7 @@ The page opens with any one report permission and shows only the reports a perso
 - **Period**: the last 7 or 30 days, two days, or a season, chosen in a dialog that changes nothing until **Show report**. Berry, handover and source apply at once. A phone has one button and one dialog for all of them. Capacity has no handover or source filter, but keeps them for the other reports.
 - **Bars**: litres handed over, one bar per day up to 31 days, per week up to half a year and for a season, and per month from there. The period dialog can set another step (`groupBy` in the address). Days without orders show as 0 L, because the API leaves them out. A season that is still running ends today, and an order from outside its dates has its own bar. A phone shows one colour; every bar says its berries to a screen reader.
 - **Sales** also has a table by berry, in the products' colours and today's names, and below it orders and litres by handover and by source.
+- **Payments** also has a table by payment method, to compare with the cash drawer.
 - **Capacity**, **Payments** and **Customers** list their rows a hundred at a time; the CSV has them all.
 - Sales, litres, orders and the reserved share say how they differ from the period before, when it had any and the report is not of a season.
 - **Export CSV** downloads the report as filtered, and is off when it is empty.
@@ -85,7 +84,7 @@ Page and API both need `dashboard.read`. One request loads three parts at the sa
 | Stages, with litres | — | Orders planned for today. Ready includes orders on their way |
 | Needs you now | Unpaid orders: `orders.payment.read` or `.write`. Customer names: `orders.read`, else null | One row per order, on any day |
 | Left to sell today, Reserved this week | — | The capacity report's rows for today and the next six days, so an old row next to a harvest is not counted twice |
-| Orders for today (money) | `orders.payment.read` or `.write`, else the card and its figures are left out | The orders planned for today, not the money taken today (#929) |
+| Orders for today (money) | `orders.payment.read` or `.write`, else the card and its figures are left out | The orders planned for today. Its link opens the payments report for today, which counts the money taken today (#929) |
 
 **Needs you now** (`needsActionReason` in `src/domain/order-triage.ts`):
 

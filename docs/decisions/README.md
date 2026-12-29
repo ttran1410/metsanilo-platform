@@ -39,3 +39,4 @@ A decision records **why** the system works a certain way when there was a real 
 | [0020](0020-shop-settings-field-level-concurrency.md) | Shop settings use per-field compare-and-set, not a row version | accepted | settings |
 | [0021](0021-shared-season-ordering-policy.md) | Pause sales across channels and preserve harvest assignments | accepted (implementation gaps #757 and #760) | orders |
 | [0022](0022-refunded-orders-in-totals.md) | Refunded orders keep their litres and lose their money | accepted | reports |
+| [0023](0023-payments-on-the-day-recorded.md) | Payments count on the day the money is taken | accepted | reports |

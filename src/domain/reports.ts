@@ -1,8 +1,10 @@
-import { and, asc, eq, getTableColumns, gte, inArray, lte } from "drizzle-orm";
+import { and, asc, eq, getTableColumns, gte, lt, lte } from "drizzle-orm";
 import type { Database } from "@/db/client";
 import { orderPayments, orders, orderSources, products, seasons } from "@/db/schema";
 import { env } from "@/lib/env";
+import { addCalendarDays } from "@/lib/calendar-date";
 import { csvTextCell } from "@/lib/csv-text-cell";
+import { instantInTimezone } from "@/lib/format";
 import { DEFAULT_ORDER_SOURCES } from "@/lib/order-sources";
 import { loadDailyStock } from "./daily-stock";
 import { DomainError } from "./errors";
@@ -50,19 +52,25 @@ export async function getReport(database: Database, filters: ReportFilters) {
     ? await database.query.seasons.findFirst({ where: and(eq(seasons.id, filters.sharedSeasonId), eq(seasons.shopId, shopId)), columns: { id: true, nameFi: true, nameEn: true, startDate: true, endDate: true } })
     : undefined;
   if (filters.sharedSeasonId && !season) throw new DomainError("NOT_FOUND", "Season not found", 404);
-  const orderRows = await database.select({ ...getTableColumns(orders), revenueCents: orderRevenueCentsSql }).from(orders).where(and(
+  const matches = [
     eq(orders.shopId, shopId),
-    season ? countsTowardsSeason(season.id) : and(gte(orders.fulfillmentDate, filters.from), lte(orders.fulfillmentDate, filters.to)),
     ...(filters.productId ? [eq(orders.productId, filters.productId)] : []),
     ...(filters.method ? [eq(orders.fulfillmentMethod, filters.method)] : []),
     ...(filters.source ? [eq(orders.orderSource, filters.source)] : []),
     ...(filters.outcome ? [eq(orders.status, filters.outcome)] : []),
+  ];
+  const orderRows = await database.select({ ...getTableColumns(orders), revenueCents: orderRevenueCentsSql }).from(orders).where(and(
+    ...matches,
+    season ? countsTowardsSeason(season.id) : and(gte(orders.fulfillmentDate, filters.from), lte(orders.fulfillmentDate, filters.to)),
   ));
-  const orderIds = orderRows.map((row) => row.id);
-  const paymentRows = orderIds.length
-    ? await database.select().from(orderPayments).where(and(eq(orderPayments.shopId, shopId), inArray(orderPayments.orderId, orderIds)))
-    : [];
-  const orderReferenceById = new Map(orderRows.map((row) => [row.id, row.publicReference]));
+  // Money counts on the shop day it was recorded, whatever day its order is for (ADR-0023).
+  const midnight = (date: string) => instantInTimezone(date, "00:00", env().SHOP_TIMEZONE).toISOString();
+  const paymentRows = await database.select({ ...getTableColumns(orderPayments), orderReference: orders.publicReference }).from(orderPayments)
+    .innerJoin(orders, eq(orders.id, orderPayments.orderId))
+    .where(and(
+      eq(orderPayments.shopId, shopId), ...matches,
+      season ? countsTowardsSeason(season.id) : and(gte(orderPayments.recordedAt, midnight(filters.from)), lt(orderPayments.recordedAt, midnight(addCalendarDays(filters.to, 1)))),
+    ));
 
   const fulfilled = orderRows.filter((row) => isFulfilled(row.status));
   const cancelled = orderRows.filter((row) => isCancelledOrderStatus(row.status));
@@ -80,8 +88,9 @@ export async function getReport(database: Database, filters: ReportFilters) {
     grouped.set(key, entry);
   }
 
-  const refundsCents = paymentRows.filter((row) => row.kind === "REFUND").reduce((sum, row) => sum + row.amountCents, 0);
-  const paymentsCents = paymentRows.filter((row) => row.kind === "PAYMENT").reduce((sum, row) => sum + row.amountCents, 0);
+  const moneyOf = (kind: "PAYMENT" | "REFUND", method?: string) => paymentRows.filter((row) => row.kind === kind && (!method || row.method === method)).reduce((sum, row) => sum + row.amountCents, 0);
+  const refundsCents = moneyOf("REFUND");
+  const paymentsCents = moneyOf("PAYMENT");
   const productMix = [...new Map(fulfilled.map((row) => [row.productId, { productId: row.productId, label: row.productNameEn, orders: 0, litres: 0, salesCents: 0 }])).values()];
   for (const row of fulfilled) {
     const item = productMix.find((entry) => entry.productId === row.productId);
@@ -116,8 +125,9 @@ export async function getReport(database: Database, filters: ReportFilters) {
       netCashCents: paymentsCents - refundsCents,
       paymentCount: paymentRows.filter((row) => row.kind === "PAYMENT").length,
       refundCount: paymentRows.filter((row) => row.kind === "REFUND").length,
+      byMethod: orderPayments.method.enumValues.filter((method) => paymentRows.some((row) => row.method === method)).map((method) => ({ method, paymentsCents: moneyOf("PAYMENT", method), refundsCents: moneyOf("REFUND", method) })),
       events: paymentRows
-        .map((row) => ({ id: row.id, orderId: row.orderId, orderReference: orderReferenceById.get(row.orderId) ?? row.orderId, kind: row.kind, method: row.method, amountCents: row.amountCents, recordedAt: row.recordedAt }))
+        .map((row) => ({ id: row.id, orderId: row.orderId, orderReference: row.orderReference, kind: row.kind, method: row.method, amountCents: row.amountCents, recordedAt: row.recordedAt }))
         .sort((a, b) => b.recordedAt.localeCompare(a.recordedAt)),
     },
     customers: { fulfilledCustomers: linkedCustomerRows.length, repeatCustomers, repeatRatePercent: linkedCustomerRows.length ? Math.round((repeatCustomers / linkedCustomerRows.length) * 100) : 0, unlinkedOrders: customerRows.find((row) => row.key === "unlinked")?.orders ?? 0, groups: customerRows },
