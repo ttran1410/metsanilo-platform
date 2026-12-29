@@ -44,9 +44,9 @@ beforeEach(() => {
   vi.spyOn(window, "matchMedia").mockImplementation((query) => ({ matches: false, media: query, addEventListener: () => {}, removeEventListener: () => {} }) as unknown as MediaQueryList);
   container = document.createElement("div");
   document.body.append(container);
-  // Links do not leave the test page.
-  container.addEventListener("click", (event) => event.preventDefault());
   root = createRoot(container);
+  // Links do not leave the test page. After React, whose handlers must see the click as it was.
+  container.addEventListener("click", (event) => event.preventDefault());
 });
 afterEach(async () => {
   await act(async () => root.unmount());

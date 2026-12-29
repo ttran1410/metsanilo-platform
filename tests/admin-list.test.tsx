@@ -4,11 +4,15 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { shownText } from "./shown-text";
 
+const { push } = vi.hoisted(() => ({ push: vi.fn() }));
 // Like Next, which gives new search params after every history change.
 vi.mock("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(useSyncExternalStore((listener) => { window.addEventListener("test:address", listener); return () => window.removeEventListener("test:address", listener); }, () => window.location.search)),
+  useRouter: () => ({ push, replace: vi.fn() }),
+  usePathname: () => window.location.pathname,
 }));
 
+import { AdminNavigation } from "@/app/admin/navigation";
 import { ReviewsWorkspace } from "@/app/admin/reviews/reviews-workspace";
 import * as referenceData from "@/app/admin/shared/reference-data-cache";
 
@@ -23,6 +27,7 @@ let server: (url: URL, init?: RequestInit) => Response | Promise<Response>;
 beforeEach(() => {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
   vi.useFakeTimers();
+  push.mockClear();
   window.history.replaceState(null, "", "/admin/reviews");
   for (const method of ["pushState", "replaceState"] as const) {
     const original = window.history[method].bind(window.history);
@@ -267,6 +272,103 @@ describe("admin list, shown with Reviews (#943)", () => {
       await act(async () => window.history.replaceState(null, "", "/admin/reviews?page=2&open=r1"));
       await settle();
       expect(container.querySelector("textarea")).toBeNull();
+    });
+
+    describe("on the way to another admin page (#1012)", () => {
+      const alert = { id: "n1", title: "New order", body: "MN-1", createdAt: "2026-12-28T08:00:00.000Z", orderId: "o1", deepLink: "/admin/orders/o1", relatedOrderState: "AVAILABLE", readAt: null };
+      const find = (selector: string) => document.querySelector<HTMLElement>(selector)!;
+      let shell: Root;
+      let shellBox: HTMLDivElement;
+      /** Clicks, and says whether the page may still follow the link. */
+      const follow = async (selector: string, init: MouseEventInit = {}) => {
+        const event = new MouseEvent("click", { bubbles: true, cancelable: true, ...init });
+        let open = false;
+        // Asked last; then the test itself stops the browser from leaving.
+        window.addEventListener("click", (last) => { open = !last.defaultPrevented; last.preventDefault(); }, { once: true });
+        await act(async () => { find(selector).dispatchEvent(event); });
+        await settle();
+        return open;
+      };
+      const openSearch = () => click(find(".ui-header-search"));
+      const closePage = () => { const event = new Event("beforeunload", { cancelable: true }); window.dispatchEvent(event); return event.defaultPrevented; };
+      const leaveBy: Array<[string, () => Promise<unknown>, string]> = [
+        ["the menu", () => follow('.ui-menu a[href="/admin/orders"]'), "/admin/orders"],
+        ["a button in the header", () => follow(".ui-header-new"), "/admin/manual-orders"],
+        ["a search result", async () => { await openSearch(); await follow('.admin-command-results a[href="/admin/orders"]'); }, "/admin/orders"],
+        ["Enter in the search", async () => { await openSearch(); await act(async () => { find(".admin-command-palette input").dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })); }); await settle(); }, "/admin/orders"],
+        ["a notification", async () => { await click(find('[aria-label$="unread notifications"]')); await follow(".admin-alerts-list a"); }, "/admin/orders/o1"],
+      ];
+
+      beforeEach(async () => {
+        const others = vi.mocked(fetch).getMockImplementation()!;
+        vi.mocked(fetch).mockImplementation(async (input, init) => String(input).includes("navigation-summary") ? answer({ triageCount: 0, unreadCount: 1 }) : String(input).includes("/notifications") ? answer([alert]) : others(input, init));
+        shellBox = document.createElement("div");
+        document.body.append(shellBox);
+        shell = createRoot(shellBox);
+        const items = [{ id: "orders", label: "Orders", enabled: true, group: "Work" }, { id: "notifications", label: "Notifications", enabled: true }, { id: "manual-orders", label: "New order", enabled: true }];
+        await act(async () => shell.render(createElement(AdminNavigation, { role: "STAFF", displayName: "Mika", items })));
+        await settle(1);
+      });
+      afterEach(async () => { await act(async () => shell.unmount()); shellBox.remove(); });
+
+      it.each(leaveBy)("asks before %s drops it, and keeps everything or goes on", async (_name, leave, href) => {
+        await write("Better words");
+        await leave();
+        expect(question()?.textContent).toContain("The text you wrote is not saved.");
+        // Nothing covers the question, and it has the focus.
+        expect(question()!.contains(document.activeElement)).toBe(true);
+        expect(find(".admin-command-backdrop")).toBeNull();
+        expect(push).not.toHaveBeenCalled();
+        await click(button("Keep writing"));
+        expect(question()).toBeNull();
+        expect(push).not.toHaveBeenCalled();
+        expect(preview()?.querySelector("textarea")?.value).toBe("Better words");
+        await leave();
+        await click(button("Discard the text"));
+        expect(push.mock.calls).toEqual([[href]]);
+        expect(question()).toBeNull();
+        expect(closePage()).toBe(false);
+      });
+
+      it("does not ask when nothing changed, or after saving", async () => {
+        expect(await follow(".ui-header-new")).toBe(true);
+        expect(closePage()).toBe(false);
+        await write("Better words");
+        await click(button("Save"));
+        expect(await follow(".ui-header-new")).toBe(true);
+        expect(question()).toBeNull();
+        expect(closePage()).toBe(false);
+      });
+
+      it("does not ask when the link opens somewhere else, because this page stays", async () => {
+        await write("Better words");
+        expect(await follow(".ui-header-new", { metaKey: true })).toBe(true);
+        expect(await follow('a[href^="mailto:"]')).toBe(true);
+        expect(question()).toBeNull();
+      });
+
+      it("lets the browser ask before the tab closes or loads again", async () => {
+        await write("Better words");
+        expect(closePage()).toBe(true);
+        await click(button("Cancel"));
+        expect(closePage()).toBe(false);
+      });
+
+      it("forgets where the person was going when the text gets saved in the meantime", async () => {
+        await write("Better words");
+        let finish: (response: Response) => void = () => {};
+        const list = server;
+        server = (url, init) => init?.method === "PATCH" ? new Promise((resolve) => { finish = resolve; }) : list(url, init);
+        await click(button("Save"));
+        await follow(".ui-header-new");
+        expect(question()).not.toBeNull();
+        await act(async () => finish(answer(review("r1", "Aino"))));
+        await settle();
+        expect(question()).toBeNull();
+        await click(button("Edit the published text"));
+        await write("Other words");
+        expect(question()).toBeNull();
+      });
     });
 
     it("leaves without asking when the review itself is deleted", async () => {
