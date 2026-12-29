@@ -409,6 +409,7 @@ async function applyReviewModeration(database: ReviewDatabase, input: ReviewMode
   const verification = input.verifiedBuyer === undefined
     ? { verifiedBuyer: current.verifiedBuyer, verificationType: current.verificationType }
     : reviewVerification(current, { verified: input.verifiedBuyer, orderId: current.orderId, customerId: current.customerId });
+  const rejectionReason = targetStatus === "REJECTED" ? input.rejectionReason ?? current.rejectionReason ?? "OTHER" : null;
   const isFeatured = targetStatus === "APPROVED" ? (input.featured !== undefined ? Boolean(input.featured) : current.featured) : false;
 
   await database
@@ -417,7 +418,7 @@ async function applyReviewModeration(database: ReviewDatabase, input: ReviewMode
       status: targetStatus,
       displayText: input.displayText !== undefined ? input.displayText.trim() : current.displayText,
       moderationReason: input.reason?.trim() || current.moderationReason,
-      rejectionReason: targetStatus === "REJECTED" ? input.rejectionReason ?? current.rejectionReason ?? "OTHER" : null,
+      rejectionReason,
       ...verification,
       moderatedBy: input.actor,
       moderatedAt: timestamp,
@@ -435,7 +436,7 @@ async function applyReviewModeration(database: ReviewDatabase, input: ReviewMode
     entityId: input.id,
     detailsJson: JSON.stringify({
       reason: input.reason ?? null,
-      rejectionReason: input.rejectionReason ?? null,
+      rejectionReason,
       featured: isFeatured,
     }),
     createdAt: timestamp,

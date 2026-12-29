@@ -2,7 +2,7 @@
 
 import { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from "react";
 import Link from "next/link";
-import { ArrowDown, ArrowLeft, ArrowUp, ChevronLeft, ChevronRight, CircleAlert, Copy, Filter, Inbox, Search, SearchX, SlidersHorizontal, X } from "lucide-react";
+import { ArrowDown, ArrowLeft, ArrowUp, CheckCheck, ChevronLeft, ChevronRight, CircleAlert, Copy, Filter, Inbox, Search, SearchX, SlidersHorizontal, X } from "lucide-react";
 import type { AdminQueryFailure } from "../shared/admin-query-result";
 import { DayInput } from "../shared/day-input";
 import { ADMIN_PAGE_SIZES } from "../shared/use-admin-list";
@@ -84,7 +84,7 @@ type AdminListProps<Row, View extends string, Filter extends string> = {
   /** The field the rows are sorted by, with "-" in front for the last first. */
   sort?: string;
   /** Why the view has no rows when nothing is searched or filtered. */
-  empty: { title: string; text: string; action?: ReactNode };
+  empty: { title: string; text: string; action?: ReactNode; /** Empty because the work is finished. */ done?: boolean };
   /** Why these filters can never match, instead of naming them. */
   impossible?: string;
   /** Where else the search has results. */
@@ -149,7 +149,7 @@ export function AdminList<Row, View extends string, Filter extends string>(props
           {failure ? <ListFailure many={many} failure={failure} onRetry={onRetry} />
             : rows?.length === 0 && !gone ? search.value || used.length > 0
               ? <AdminListState icon={<SearchX aria-hidden="true" />} title={search.value ? `No ${one} matches “${search.value}”` : `No ${one} matches`} text={impossible ?? elsewhere?.text ?? `You are looking at ${[views.find(({ id }) => id === view)?.label, ...used.map(({ label, value, all, options }) => options?.find((option) => option.value === value)?.label ?? (value ? `${label.toLowerCase()} ${value}` : all?.toLowerCase()))].filter(Boolean).join(", ") || `all ${many}`} only.`}>{elsewhere?.action}<AdminButton kind={elsewhere ? "second" : "main"} onClick={clear}>Clear filters</AdminButton></AdminListState>
-              : <AdminListState icon={<Inbox aria-hidden="true" />} title={empty.title} text={empty.text}>{empty.action}</AdminListState>
+              : <AdminListState icon={empty.done ? <CheckCheck aria-hidden="true" /> : <Inbox aria-hidden="true" />} tone={empty.done ? "good" : undefined} title={empty.title} text={empty.text}>{empty.action}</AdminListState>
             : phone ? <PhoneRows {...props} /> : <Table {...props} />}
         </div>
         {selection && selection.ids.size > 0 && !phone && <div className="ui-list-selection" role="region" aria-label="Selected rows" onFocus={() => { focusedPlace.current = rows?.findIndex((row) => selection.ids.has(rowId(row))) ?? -1; }} onBlur={() => { focusedPlace.current = -1; }}><strong>{selection.ids.size} selected</strong>{selection.actions}<AdminButton size="small" kind="quiet" onClick={() => selection.onChange(new Set())}>Clear</AdminButton></div>}
@@ -302,7 +302,7 @@ export function AdminListPreview({ id, title, lead, badge, onClose, actions, chi
 }
 
 /** A whole area with nothing to show: why, and the next step. */
-export function AdminListState({ icon, tone, title, text, children }: { icon: ReactNode; tone?: "blocked"; title: string; text: string; children?: ReactNode }) {
+export function AdminListState({ icon, tone, title, text, children }: { icon: ReactNode; tone?: "blocked" | "good"; title: string; text: string; children?: ReactNode }) {
   return <div className="ui-list-state" data-tone={tone} role={tone === "blocked" ? "alert" : undefined}><span>{icon}</span><h2 tabIndex={-1}>{title}</h2><p>{text}</p>{children && <div>{children}</div>}</div>;
 }
 

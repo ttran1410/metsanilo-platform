@@ -325,6 +325,7 @@ describe("Review Engine & Social Proof Trust System", () => {
     await moderateReview(database, { id, status: "REJECTED", rejectionReason: "SPAM", actor: "admin@test.fi" });
 
     expect(await moderateReview(database, { id, displayText: "Osta kengät", actor: "admin@test.fi" })).toMatchObject({ status: "REJECTED", rejectionReason: "SPAM", displayText: "Osta kengät" });
+    expect((await database.select().from(auditEntries)).map(({ detailsJson }) => JSON.parse(detailsJson!).rejectionReason)).toEqual(["SPAM", "SPAM"]);
     expect(await moderateReview(database, { id, status: "REJECTED", rejectionReason: "PROFANITY", actor: "admin@test.fi" })).toMatchObject({ rejectionReason: "PROFANITY" });
     expect(await moderateReview(database, { id, status: "APPROVED", actor: "admin@test.fi" })).toMatchObject({ rejectionReason: null });
   });

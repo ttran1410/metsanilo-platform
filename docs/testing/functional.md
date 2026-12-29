@@ -268,7 +268,7 @@ The price form asks for an adjustment reason every time, also when staff set the
 
 ## 10. Reviews
 
-**UI** `/{locale}/reviews`, `/admin/reviews` · **API** `/api/public/reviews`, `/reviews`, `/reviews/visibility` · **Permissions** `reviews.*` · **Rules** [reviews](../product/reviews.md) · **Tests** `reviews`, `reviews-api`, `edit-review-modal`
+**UI** `/{locale}/reviews`, `/admin/reviews` · **API** `/api/public/reviews`, `/reviews`, `/reviews/visibility` · **Permissions** `reviews.*` · **Rules** [reviews](../product/reviews.md) · **Tests** `reviews`, `reviews-api`, `review-detail-permissions`, `reviews-screen`, `admin-list`
 
 | Rule | Try | Expected | Case |
 |---|---|---|---|
@@ -279,6 +279,10 @@ The price form asks for an adjustment reason every time, also when staff set the
 | Verified buyer | Order reference, or a contact with exactly one order; contact of a buyer with several orders; unknown | `DIGITAL_ORDER`; `HISTORICAL_MATCH`; `UNVERIFIED` | PRV-04 |
 | Publish | Pending, approved, rejected, hidden | Only approved is public | RM-01, RM-03 |
 | Feature | Staff; Manager on a pending review | `403`; refused | RM-02 |
+| Decide | Publish or reject the first, a middle and the last review; the only one; on a phone | The next opens, else the one before; "All reviews are decided"; back to the list | — |
+| Reject | Without a reason; with one, then edit the text | Asks for it; the reason stays | — |
+| Link to a buyer | A customer after the first 150; "Ä", "&", "+", "040…"; fast typing; an API error | Found; only the last search shows; says it could not search | — |
+| Show or hide reviews | Turn off, then open the audit log | One entry with the person, before and after | — |
 
 ## 11. Settings, theme and media
 

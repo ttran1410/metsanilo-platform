@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { Info } from "lucide-react";
 import { orderLitres } from "../orders/list/order-presentation";
-import { AdminButton, AdminField, AdminSelect } from "../ui/admin-controls";
+import { AdminButton, AdminField, AdminRadioCards, AdminSelect } from "../ui/admin-controls";
 import { AdminNote } from "../ui/admin-messages";
 import { AdminDialog } from "../ui/primitives";
 import { CLOSE_REASONS, longDay, lowerFirst, onDay, reasonText, type BerryDay } from "./day-model";
@@ -27,7 +27,7 @@ export function CloseDayDialog({ berry, day, today, phone, saving, onClose, onSu
     actions={<div className="ui-avail-actions"><AdminButton kind={phone ? "second" : "quiet"} disabled={saving} onClick={onClose}>Keep open</AdminButton><AdminButton type="submit" kind="main" saving={saving}>Close the day</AdminButton></div>}>
     {phone
       ? <AdminField label="Reason">{(control) => <AdminSelect {...control} value={choice} onChange={(event) => setChoice(event.target.value)}>{[...CLOSE_REASONS, OTHER].map((item) => <option key={item}>{item}</option>)}</AdminSelect>}</AdminField>
-      : <div className="ui-avail-reasons" role="radiogroup" aria-label="Reason">{[...CLOSE_REASONS, OTHER].map((item) => <label key={item}><input type="radio" name="close-reason" checked={choice === item} onChange={() => setChoice(item)} />{item}</label>)}</div>}
+      : <AdminRadioCards label="Reason" value={choice} options={[...CLOSE_REASONS, OTHER].map((item) => ({ value: item, label: item }))} onChange={setChoice} />}
     {choice === OTHER && <AdminField label="Your reason" error={error}>{(control) => <input {...control} value={own} maxLength={500} autoFocus onChange={(event) => setOwn(event.target.value)} />}</AdminField>}
     {!day.sells ? <InfoNote text={NO_SALES} /> : phone ? day.reservedMl > 0 && <InfoNote text={stay} /> : <InfoNote text="Customers cannot reserve this day. Orders you already have stay." />}
   </AdminDialog>;

@@ -129,6 +129,17 @@ export function AdminSegmented<Value extends string>({ label, value, options, on
   );
 }
 
+/** One choice of a few, each on its own line. Nothing is chosen while `value` is null. */
+export function AdminRadioCards<Value extends string>({ label, value, options, error, onChange }: { label: string; value: Value | null; options: Array<{ value: Value; label: string }>; error?: string; onChange: (value: Value) => void }) {
+  const name = useId();
+  return (
+    <div className="ui-radio-cards" role="radiogroup" aria-label={label} aria-describedby={error && `${name}-error`} aria-invalid={error ? true : undefined}>
+      {options.map((option) => <label key={option.value}><input type="radio" name={name} checked={option.value === value} onChange={() => onChange(option.value)} />{option.label}</label>)}
+      {error && <p className="ui-field-error" id={`${name}-error`} role="alert"><CircleAlert aria-hidden="true" />{error}</p>}
+    </div>
+  );
+}
+
 /** A state in words with its icon. Grey is normal; a colour says that somebody must act, or that it worked. */
 export function AdminBadge({ tone = "neutral", icon, children }: { tone?: "neutral" | "good" | "needs" | "blocked" | "new" | "vip"; icon: ReactNode; children: ReactNode }) {
   return <span className={`ui-badge ui-badge-${tone}`}>{icon}{children}</span>;

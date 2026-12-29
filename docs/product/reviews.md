@@ -22,8 +22,9 @@ Customers submit reviews on the storefront; staff can also import reviews manual
 - `status`: `PENDING`, `PENDING_CONFIRMATION`, `APPROVED`, `REJECTED`, `HIDDEN`, `ARCHIVED`.
 - Publication identity: `isAnonymous`, `displayName`, `publicNameConsent*`; publication acknowledgement and source.
 - Verification: `verifiedBuyer` + `verificationType` (`DIGITAL_ORDER`, `HISTORICAL_MATCH`, `STAFF_MANUAL`, `UNVERIFIED`).
-- Moderation actor/time/reason, `rejectionReason` (`SPAM`, `PROFANITY`, `UNRELATED`, `COMPETITOR`, `OTHER`), `featured`/`featuredUntil`, seller reply text/actor/time.
+- Moderation actor/time/reason, `rejectionReason` (`SPAM`, `PROFANITY`, `UNRELATED`, `COMPETITOR`, `OTHER`), `featured`, seller reply text/actor/time.
 - Links: optional `customerId`, `orderId`, `productId`, and `fulfillmentDate` (cleared when the order link is removed).
+- `featuredUntil` is an old column that nothing sets or reads (#750). Dropping it waits for a later migration.
 - The admin list and detail also return `season`, the season the linked order counts towards ([season figures](reports-and-dashboard.md#season-figures-srcdomainseason-reportingts-488)), or `null`. It is read, never stored on the review.
 
 ## Submission
@@ -52,22 +53,28 @@ Customers submit reviews on the storefront; staff can also import reviews manual
 
 Permissions are checked per operation before any write.
 
-The detail (`GET /api/admin/reviews?id=`) also returns the linked customer and order, each only to people who may read them (#966): the customer's `id` and `name` with `customers.read`; the order's `id`, `publicReference`, `status` and `fulfillmentDate` with `orders.read`. Without the permission, or without a link, the value is `null`.
+The detail (`GET /api/admin/reviews?id=`) also returns the linked customer and order, each only to people who may read them (#966): the customer's `id` and `name` with `customers.read`; the order's `id`, `publicReference`, `status`, `fulfillmentDate`, `productNameEn` and `volumeMl` with `orders.read`. Each row of the list carries the same `order` (#955). Without the permission, or without a link, the value is `null`.
 
 ## Admin list
 
 `/admin/reviews` is the [shared admin list](../design/current.md#list-943) with a preview beside it.
 
 - Views, in the address as `status`: To decide (`PENDING` and `PENDING_CONFIRMATION`, the default), Published, Featured, Rejected and All. Hidden and archived reviews are only in All. The numbers count the whole shop, not the search.
-- Search and one rating narrow the view. A link with `open=<id>` shows that review even when it is not on the page.
+- Search, one rating and **Buyer** (verified or not matched; `verified=true` or `false`, else `422`) narrow the view. A link with `open=<id>` shows that review even when it is not on the page.
 - **Publish** stays off, with the reason beside it, until the reviewer's agreement to publish is recorded.
-- Publishing or rejecting closes the preview, because the review leaves most views.
+- **Bought** names the berry, litres and day of the linked order and opens it. People without `orders.read` see only whether the buyer is verified.
+- **Publish** asks first and shows the text, name, buyer label and stars as visitors will see them. **Reject** needs a reason; nothing is chosen for the person. A rejected review shows its reason.
+- After either decision the next review of the list opens, else the one before, and its name gets the focus. On a phone the list returns.
+- **Link to a buyer** asks the server for the first five orders and customers that match (#808). A search that fails says so, instead of reporting no match.
 - While a published text or a reply is not saved, opening another review, closing the preview, Back, a change of view, search, filter or page, or a link to another page asks first. **Keep writing** returns to the same address. Before the tab closes or loads again, the browser asks in its own words. Signing out, and Back to the page before Reviews, do not ask (#1012). **Publish** and **Reject** stay off, with the reason in the preview, until the text is saved or cancelled.
 - **Came through** names the source with the shop's own label. A deleted source shows its code in plain words, and so does a source the shop added when the person has neither `orders.read` nor `settings.sources.read`, such as a content creator.
 - Someone with only `reviews.read` sees everything and a note that names the permission to ask for. A note also says when reviews are hidden in the shop, for people with `reviews.visibility`.
 
 ## Rules
 
+- A rejection keeps its reason while only the text or another field changes; a new reason replaces it, and leaving `REJECTED` clears it. The API records `OTHER` for a rejection sent without one.
+- A review stays featured until staff stop it or it is no longer published. There is no end date (#750, owner decision of 27 December 2026).
+- Turning reviews on or off, here or in Settings, is one audited settings change with before and after (#743).
 - Review edits cannot change `originalText`; the API rejects it with a field error.
 - Publication identity changes need a consent source and note (≥ 2 chars); a named review needs a public name (≥ 2 chars). Making a named review anonymous needs no re-moderation; switching from anonymous to named, or changing the public name, moves the review to `PENDING_CONFIRMATION` and unfeatures it.
 - Buyer verification needs evidence: marking verified without a linked order or customer returns `VALIDATION_ERROR` (`verifiedBuyer: EVIDENCE_REQUIRED`). With an order → `DIGITAL_ORDER`; with a customer only → keeps an earlier `HISTORICAL_MATCH`/`STAFF_MANUAL` for that customer, else `STAFF_MANUAL`; unverified → `UNVERIFIED`. Reviews verified without a link before this rule keep that state through unrelated edits.

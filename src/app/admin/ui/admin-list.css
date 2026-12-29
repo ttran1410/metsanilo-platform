@@ -98,6 +98,7 @@
 .ui-list-state > span { display: grid; width: 56px; height: 56px; place-items: center; margin-bottom: 4px; border-radius: 50%; background: var(--ui-sunk); color: var(--ui-ink-quiet); }
 .ui-list-state > span > svg { width: 24px; height: 24px; stroke-width: 1.75; }
 .ui-list-state[data-tone="blocked"] > span { background: var(--ui-blocked-soft); color: var(--ui-blocked); }
+.ui-list-state[data-tone="good"] > span { background: var(--ui-good-soft); color: var(--ui-good); }
 .ui-list-state > h2:not(#_) { margin: 0; color: inherit; font-family: inherit; font-size: 17px; font-weight: 650; letter-spacing: -.01em; }
 .ui-list-state > p:not(#_) { margin: 0; color: var(--ui-ink-quiet); }
 .ui-list-state > div { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 6px; }
