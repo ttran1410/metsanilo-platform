@@ -36,7 +36,7 @@ export function CloseDayDialog({ berry, day, today, phone, saving, onClose, onSu
 export function ReopenDayDialog({ berry, day, saving, onClose, onSubmit }: DayDialogProps & { onSubmit: () => void }) {
   const row = day.row!;
   const leftMl = row.capacityMl - row.reservedMl;
-  return <AdminDialog title={`Reopen ${longDay(day.date)}?`} description={row.manualSoldOutReason ? `${berry}, closed: ${lowerFirst(reasonText(row.manualSoldOutReason))}` : berry} busy={saving} cancelLabel={null} onClose={onClose} onSubmit={() => { if (leftMl > 0) onSubmit(); }}
+  return <AdminDialog title={`Reopen ${longDay(day.date)}?`} description={row.manualSoldOutReason ? `${berry}, closed: ${reasonText(row.manualSoldOutReason)}` : berry} busy={saving} cancelLabel={null} onClose={onClose} onSubmit={() => { if (leftMl > 0) onSubmit(); }}
     actions={<div className="ui-avail-actions"><AdminButton kind="quiet" disabled={saving} onClick={onClose}>Keep closed</AdminButton><AdminButton type="submit" kind="main" saving={saving} disabled={leftMl <= 0}>Reopen the day</AdminButton></div>}>
     {leftMl <= 0
       ? <AdminNote kind="blocking-error" title="No litres are left to sell." text={row.capacityMl > 0 ? `All ${orderLitres(row.capacityMl)} are reserved. Raise the capacity first.` : "Raise the capacity first."} />

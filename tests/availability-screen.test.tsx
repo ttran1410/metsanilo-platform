@@ -344,7 +344,7 @@ describe("closing and reopening a day", () => {
     expect(control("Reopen")!.getAttribute("href")).toBe("/admin/availability?startDate=2099-08-12&productId=blue&reopen=1");
 
     await open("startDate=2099-08-12&productId=blue&reopen=1");
-    expect(dialog()).toContain("Reopen Wednesday 12 August?Blueberry, closed: tractor broke");
+    expect(dialog()).toContain("Reopen Wednesday 12 August?Blueberry, closed: Tractor broke");
     expect(dialog()).toContain("70 L will be on sale.");
     await press("Reopen the day");
     expect(saves()[1].body).toEqual({ operation: "SOLD_OUT", expectedVersion: 5, manualSoldOut: false });
