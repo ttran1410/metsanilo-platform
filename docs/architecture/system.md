@@ -91,7 +91,7 @@ See [season operations](../product/availability.md#shared-season-api) and [order
 ## Frontend structure
 
 - **Storefront:** server-rendered pages under `src/app/[locale]` (`fi`, `en`) with client components for the reservation form, galleries, reviews, and navigation.
-- **Admin:** one folder per area under `src/app/admin/<area>`. Orders and customers split into `list/`, `detail/` and `actions/` (orders also `form/`), and products keep their harvests in `seasons/`. `media/` has the photo parts that products, Settings and the Storefront photos page share. Availability is one page: `availability-page.tsx` with the day panel, the plan form, their requests in `requests.ts`, and the address in `url-state.ts`. Shared primitives are in `src/app/admin/ui` ([design](../design/current.md)).
+- **Admin:** one folder per area under `src/app/admin/<area>`. Orders and customers split into `list/`, `detail/` and `actions/` (orders also `form/`), and products keep their harvests in `seasons/`. `media/` has the photo parts that products, Settings and the Storefront photos page share. Availability is one page: `availability-page.tsx` with the day panel, the plan form, their requests in `requests.ts`, and the address in `url-state.ts`. Seasons is one page too: the list in `seasons-workspace.tsx`, the open season in `season-panel.tsx`. Shared primitives are in `src/app/admin/ui` ([design](../design/current.md)).
 - **State:** local React state, URL state (`src/lib/admin-list-query.ts` and each area's `url-state.ts`), and server queries. No global client state library; keep state local to the feature.
 - Navigation shows only pages the user can open, but the server still authorizes every request.
 

@@ -10,7 +10,7 @@ code:
   - src/domain/availability-resolver.ts
   - src/domain/availability.ts
   - src/domain/orders.ts
-  - src/app/admin/seasons/[id]/season-detail-view.tsx
+  - src/app/admin/seasons/season-panel.tsx
   - src/domain/admin-search.ts
   - src/domain/season-reconciliation.ts
   - src/domain/customers.ts
@@ -125,7 +125,7 @@ The diagram records original delivery order. Reopened acceptance tickets depend 
 | [#481](https://github.com/ttran1410/metsanilo-platform/issues/481) | Eligibility | `domain/availability-resolver.ts:85` | New sales are rejected at either pause level, staff overrides included; advance orders and existing fulfillment still work. Fixed by #757. |
 | [#482](https://github.com/ttran1410/metsanilo-platform/issues/482) | Planning | `domain/availability.ts:686` | Single-row preview and save share the eligibility and volume checks. Fixed by #758. |
 | [#483](https://github.com/ttran1410/metsanilo-platform/issues/483) | Checkout and edits | `domain/orders.ts:46` | Edits keep the original harvest in both modes, paused intake is refused and stored volume survives a package resize. Fixed by #713, #757 and #760. |
-| [#484](https://github.com/ttran1410/metsanilo-platform/issues/484) | Seasons UI | `app/admin/seasons/[id]/season-detail-view.tsx` | Exercise parent pause and child resume indicators. A replaced harvest asks staff to load the latest version (#761).  |
+| [#484](https://github.com/ttran1410/metsanilo-platform/issues/484) | Seasons UI | `app/admin/seasons/season-panel.tsx` | Exercise parent pause and child resume indicators. A replaced harvest asks staff to load the latest version (#761).  |
 | [#485](https://github.com/ttran1410/metsanilo-platform/issues/485) | Products | `domain/admin-search.ts` | Check current, gap and upcoming filters before pagination. Verify the product editor returns to the parent. Separate authorization follow-up in #764.  |
 | [#486](https://github.com/ttran1410/metsanilo-platform/issues/486) | Attribution | `domain/season-reconciliation.ts:145` | Preview a legacy delivery, link it with a reason, retry and reverse. Confirm totals change once and reservation IDs never change.  |
 | [#487](https://github.com/ttran1410/metsanilo-platform/issues/487) | Customer timeline | `domain/customers.ts:350` | Grouping follows attribution over the whole history. Reconcile the oldest of 101 orders and check full counts and litres against Reports. Fixed by #756. |

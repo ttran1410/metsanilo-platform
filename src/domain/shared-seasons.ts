@@ -261,7 +261,7 @@ export async function listSeasonProductOptions(database: Database, seasonId: str
   const season = await database.query.seasons.findFirst({ where: and(eq(seasons.id, seasonId), eq(seasons.shopId, SHOP_ID)) });
   if (!season) throw new DomainError("NOT_FOUND", "Season not found", 404);
   const [productRows, harvestRows] = await Promise.all([
-    database.select({ id: products.id, nameFi: products.nameFi, nameEn: products.nameEn }).from(products)
+    database.select({ id: products.id, nameFi: products.nameFi, nameEn: products.nameEn, color: products.color }).from(products)
       .where(and(eq(products.shopId, SHOP_ID), eq(products.active, true))).orderBy(asc(products.sortOrder), asc(products.nameFi)),
     database.select({ harvest: harvestSeasons, season: seasons }).from(harvestSeasons)
       .leftJoin(seasons, and(eq(seasons.id, harvestSeasons.sharedSeasonId), eq(seasons.shopId, harvestSeasons.shopId)))
@@ -289,7 +289,7 @@ export function toSharedSeason<T extends { id: string }>(season: T) {
   return { ...season, sharedSeasonId: season.id };
 }
 
-/** Every season with its number of products, and how many of them behave as active or paused, the season's own state included (#790). */
+/** Every season with its number of products, and how many of them behave as paused, the season's own state included (#790). */
 export async function listSharedSeasons(database: Database, options: { includeOrderMetrics: boolean }) {
   const { SHOP_ID } = env();
   const archived = sql<string | null>`max(${harvestSeasons.archivedAt})`;
@@ -304,8 +304,8 @@ export async function listSharedSeasons(database: Database, options: { includeOr
   const ordersOf = options.includeOrderMetrics ? await loadHarvestOrders(database, targeted.map((row) => row.id)) : null;
   return rows.map((season) => {
     const own = groups.filter((group) => group.sharedSeasonId === season.id);
-    const total = (status?: "ACTIVE" | "PAUSED") => own.reduce((sum, group) => sum + (!status || effectiveAssignmentStatus(group, season) === status ? group.products : 0), 0);
-    return { ...toSharedSeason(season), productCount: total(), activeCount: total("ACTIVE"), pausedCount: total("PAUSED"), progress: ordersOf && targetTotals(targeted.filter((row) => row.sharedSeasonId === season.id), (id) => ordersOf(id).fulfilledVolumeMl) };
+    const total = (status?: "PAUSED") => own.reduce((sum, group) => sum + (!status || effectiveAssignmentStatus(group, season) === status ? group.products : 0), 0);
+    return { ...toSharedSeason(season), productCount: total(), pausedCount: total("PAUSED"), progress: ordersOf && targetTotals(targeted.filter((row) => row.sharedSeasonId === season.id), (id) => ordersOf(id).fulfilledVolumeMl) };
   });
 }
 
@@ -413,7 +413,7 @@ export async function getSharedSeason(database: Database, seasonId: string, opti
   ]);
   const usage = options.includeUsage ? await loadAssignmentUsage(database, assignments.map((row) => row.id)) : null;
   const productRows = assignments.length
-    ? await database.select({ id: products.id, nameFi: products.nameFi, nameEn: products.nameEn }).from(products)
+    ? await database.select({ id: products.id, nameFi: products.nameFi, nameEn: products.nameEn, color: products.color }).from(products)
       .where(and(eq(products.shopId, SHOP_ID), inArray(products.id, assignments.map((row) => row.productId))))
     : [];
   const productById = new Map(productRows.map((row) => [row.id, row]));

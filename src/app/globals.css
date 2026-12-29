@@ -665,11 +665,6 @@ html:has(.admin-selection-toolbar.is-active) { scroll-padding-bottom: 8rem; }
 .admin-dialog .profile-actions { display: flex; justify-content: flex-end; gap: .65rem; margin-top: 1.5rem; }
 .admin-dialog-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .75rem; margin-top: 1rem; padding-top: 1rem; border-top: 1px solid var(--admin-border, var(--line)); }
 .admin-dialog-actions .btn { flex: 0 0 auto; }
-/* A dialog around a long list: the list scrolls while the title and buttons stay in view. On a short screen the dialog scrolls instead. */
-.admin-dialog-list { display: flex; flex-direction: column; width: min(100%, 46rem); max-width: 46rem; }
-.admin-dialog-list > form { display: flex; flex-direction: column; min-height: 0; }
-.admin-dialog-scroll { min-height: 9rem; overflow-y: auto; padding: .25rem; }
-.admin-dialog-scroll > .admin-record-card { padding: .75rem; }
 .admin-dialog button:focus-visible { outline: 3px solid var(--admin-focus, var(--focus)); outline-offset: 3px; }
 .field-checkbox { display: flex; min-height: auto !important; align-items: flex-start; gap: .65rem; line-height: 1.4; }
 .field-checkbox input[type="checkbox"], .field-checkbox input[type="radio"] { margin-top: .05rem; }

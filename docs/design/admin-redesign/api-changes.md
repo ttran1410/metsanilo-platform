@@ -126,7 +126,8 @@ The pictures show the idea; these rules win. Fix the picture's behaviour when yo
 | Money today | Reads as money taken today | Label it "Orders for today" until #929 and Q1 are settled |
 | Join two profiles | No conflict in address or consent | Add the step for `CUSTOMER_MERGE_REVIEW_REQUIRED` |
 | Shown as "Aino L." | A shortened name | The shop shows the full name today; shortening is decision 1 |
-| Pausing a season | Always stops new orders | True only with `SHARED_SEASONS_ENFORCED`; otherwise the product's sale dates decide |
+| Pausing a season | Always stops new orders | True with the switch on or off (#757). Only completing differs: it stops orders with `SHARED_SEASONS_ENFORCED` alone, and the page says so |
+| A season's berries | A table while the season runs, a timeline before | The timeline in every state, with the state under each name (#954) |
 | Banner, How it works, About us photos, browser icon | They appear in the shop | The shop does not show them today. Only the logo is offered until it does (#953) |
 | User panel | No way to give a new first password | Keep today's reset; sign-in tells people to ask for it |
 | Audit export | Always there | Admin only; hide it from others |

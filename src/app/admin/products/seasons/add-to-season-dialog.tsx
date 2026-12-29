@@ -1,67 +1,48 @@
 "use client";
 
-import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
-import { AdminEmptyState, AdminLoadingState } from "../../presentation";
-import { loadAdminQuery } from "../../shared/admin-query-result";
-import { AssignmentFields, ErrorActionNotice, Field, FormDialog, SeasonDialog, toAssignmentPayload, useSave, type AssignmentValues } from "../../seasons/season-forms";
-import { formatRange, SALE_DATES_WARNING, bilingualName, sendSeasonCommand, type SeasonListItem } from "../../seasons/season-model";
+import { useState } from "react";
+import { formatAdminQueryError } from "../../shared/admin-query-result";
+import { useAdminListData } from "../../shared/use-admin-list";
+import { AdminButton, AdminButtonLink, AdminField, AdminSelect } from "../../ui/admin-controls";
+import { AdminNote } from "../../ui/admin-messages";
+import { AdminDialog } from "../../ui/primitives";
+import { Check, FormDialog, HarvestFields, harvestPayload, newHarvest, useDialogForm, wrongHarvest } from "../../seasons/season-dialogs";
+import { SALE_DATES_WARNING, seasonDates, sendSeasonCommand, type SeasonListItem } from "../../seasons/season-model";
 
-const TITLE = "Add to season";
+const TITLE = "Add to a season";
 
 /** Adds one product to a season that already exists; the season itself is created and changed in Seasons. */
-export function AddToSeasonDialog({ productId, memberSeasonIds, enforced, onAdded, onClose }: { productId: string; memberSeasonIds: string[]; enforced: boolean; onAdded: (seasonLabel: string) => void; onClose: () => void }) {
-  const [seasons, setSeasons] = useState<SeasonListItem[] | null>(null);
-  const [loadError, setLoadError] = useState("");
-  const [request, setRequest] = useState(0);
-
-  useEffect(() => {
-    const controller = new AbortController();
-    void loadAdminQuery<SeasonListItem[]>({
-      path: "/api/admin/seasons",
-      scope: "product-season-options",
-      fallbackMessage: "Could not load seasons",
-      signal: controller.signal,
-      readData: (data) => Array.isArray(data) ? data as SeasonListItem[] : null,
-      isCurrentRequest: () => !controller.signal.aborted,
-      onSuccess: setSeasons,
-      onError: setLoadError,
-    });
-    return () => controller.abort();
-  }, [request]);
-
-  const retryLoad = useCallback(() => { setLoadError(""); setRequest((current) => current + 1); }, []);
+export function AddToSeasonDialog({ productId, memberSeasonIds, enforced, onAdded, onClose }: { productId: string; memberSeasonIds: string[]; enforced: boolean; onAdded: (season: string) => void; onClose: () => void }) {
+  const { data: seasons, failure, retry } = useAdminListData<SeasonListItem[]>("/api/admin/seasons", "product-season-options", "Seasons");
   const options = seasons?.filter((season) => !season.archivedAt && !memberSeasonIds.includes(season.id)) ?? [];
   if (options.length) return <AddToSeasonForm productId={productId} options={options} enforced={enforced} onAdded={onAdded} onClose={onClose} />;
 
-  return <SeasonDialog title={TITLE} onClose={onClose}>
-    <div className="mt-4 grid gap-4">
-      {loadError ? <ErrorActionNotice message={loadError} actionLabel="Try again" onAction={retryLoad} />
-        : !seasons ? <AdminLoadingState label="Loading seasons…" />
-          : <AdminEmptyState title="No season to add it to" description="Create the season in Seasons first, then add this product." />}
-      <div className="admin-dialog-actions"><button type="button" className="btn btn-secondary" onClick={onClose}>Cancel</button>{seasons && <Link className="btn" href="/admin/seasons">Open Seasons</Link>}</div>
-    </div>
-  </SeasonDialog>;
+  return <AdminDialog title={TITLE} onClose={onClose} onSubmit={onClose} actions={seasons ? <AdminButtonLink kind="main" href="/admin/seasons">Open Seasons</AdminButtonLink> : undefined}>
+    {failure ? <AdminNote kind="blocking-error" title="Seasons did not load." text={formatAdminQueryError(failure, "Seasons did not load")} action={<AdminButton size="small" onClick={retry}>Try again</AdminButton>} />
+      : !seasons ? <p role="status">Loading the seasons</p> : <p>There is no season to add it to. Create one in Seasons first, then add this product.</p>}
+  </AdminDialog>;
 }
 
-function AddToSeasonForm({ productId, options, enforced, onAdded, onClose }: { productId: string; options: SeasonListItem[]; enforced: boolean; onAdded: (seasonLabel: string) => void; onClose: () => void }) {
+function AddToSeasonForm({ productId, options, enforced, onAdded, onClose }: { productId: string; options: SeasonListItem[]; enforced: boolean; onAdded: (season: string) => void; onClose: () => void }) {
   const [season, setSeason] = useState(options[0]);
-  const [values, setValues] = useState<AssignmentValues>({ startDate: season.startDate, endDate: season.endDate, status: "UPCOMING", targetLitres: "", notes: "" });
-  const form = useSave(async () => {
-    await sendSeasonCommand(`/${season.id}/products`, "POST", { items: [{ productId, ...toAssignmentPayload(values) }] });
-    onAdded(bilingualName(season));
+  const [values, setValues] = useState(() => newHarvest(season));
+  const [startNow, setStartNow] = useState(false);
+  const form = useDialogForm(() => wrongHarvest(values), async () => {
+    await sendSeasonCommand(`/${encodeURIComponent(season.id)}/products`, "POST", { items: [{ productId, ...harvestPayload({ ...values, status: startNow && season.status === "ACTIVE" ? "ACTIVE" : "UPCOMING" }) }] });
+    onAdded(season.nameEn);
   });
-
-  function chooseSeason(seasonId: string) {
-    const next = options.find((option) => option.id === seasonId);
+  function chooseSeason(id: string) {
+    const next = options.find((option) => option.id === id);
     if (!next) return;
     setSeason(next);
-    // Dates from another season are never valid here, so start from this season's own.
+    // Days from another season are never valid here, so start from this season's own.
     setValues((current) => ({ ...current, startDate: next.startDate, endDate: next.endDate }));
+    form.typed("startDate", "endDate");
   }
 
-  return <FormDialog title={TITLE} description={enforced ? "Harvest dates decide when this product sells." : SALE_DATES_WARNING} onClose={onClose} submitLabel={TITLE} form={form}>
-    <Field label="Season" name="season">{(props) => <select {...props} value={season.id} onChange={(event) => chooseSeason(event.target.value)}>{options.map((option) => <option key={option.id} value={option.id}>{bilingualName(option)}, {formatRange(option)}</option>)}</select>}</Field>
-    <AssignmentFields isNew values={values} onChange={setValues} errors={form.failure?.fields} seasonRange={formatRange(season)} />
+  return <FormDialog title={TITLE} description={enforced ? "Its harvest days decide when customers can order it." : SALE_DATES_WARNING} onClose={onClose} submitLabel="Add to season" form={form}>
+    <AdminField label="Season">{(control) => <AdminSelect {...control} value={season.id} onChange={(event) => chooseSeason(event.target.value)}>{options.map((option) => <option key={option.id} value={option.id}>{option.nameEn}, {seasonDates(option)}</option>)}</AdminSelect>}</AdminField>
+    <HarvestFields values={values} errors={form.errors} seasonRange={season} onChange={(change) => { setValues((current) => ({ ...current, ...change })); form.typed(...Object.keys(change), ...("target" in change ? ["targetVolumeMl"] : [])); }} />
+    {season.status === "ACTIVE" && <Check checked={startNow} onChange={setStartNow}>Start it at once</Check>}
   </FormDialog>;
 }

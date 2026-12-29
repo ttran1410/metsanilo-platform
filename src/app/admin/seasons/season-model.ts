@@ -1,6 +1,9 @@
 import type { HarvestSale, SaleGap } from "@/domain/harvest-sale-state";
+import type { products } from "@/db/schema";
 import { addCalendarDays, addCalendarYears, isSupportedCalendarDate } from "@/lib/calendar-date";
-import { bilingualName, formatDateRange, formatLitres, formatStorefrontDate } from "@/lib/format";
+import { bilingualName, formatDateRange, formatLitres } from "@/lib/format";
+import { shortRange } from "../availability/day-model";
+import { availabilityUrl } from "../availability/url-state";
 import { adminRequest, AdminRequestError } from "../shared/admin-response";
 
 export { bilingualName };
@@ -24,13 +27,13 @@ export type SharedSeason = {
 /** A season as a filter choice. */
 export type SeasonOption = Pick<SharedSeason, "id" | "nameFi" | "nameEn" | "startDate" | "endDate">;
 
-/** `activeCount` and `pausedCount` follow the state each product behaves with; `progress` is null when the viewer may not read orders. */
-export type SeasonListItem = SharedSeason & { productCount: number; activeCount: number; pausedCount: number; progress: { targetCount: number; targetVolumeMl: number; fulfilledTowardsTargetMl: number } | null };
+/** `pausedCount` follows the state each product behaves with; `progress` is null when the viewer may not read orders. */
+export type SeasonListItem = SharedSeason & { productCount: number; pausedCount: number; progress: { targetCount: number; targetVolumeMl: number; fulfilledTowardsTargetMl: number } | null };
 
 export type SeasonAssignment = {
   id: string;
   productId: string;
-  product: { id: string; nameFi: string; nameEn: string } | null;
+  product: { id: string; nameFi: string; nameEn: string; color: typeof products.$inferSelect["color"] } | null;
   startDate: string;
   endDate: string;
   status: SeasonStatus;
@@ -68,36 +71,31 @@ export const SEASON_STATUS_LABELS: Record<SeasonAssignment["effectiveStatus"], s
   UPCOMING: "Upcoming", ACTIVE: "Active", PAUSED: "Paused", COMPLETED: "Completed", ARCHIVED: "Archived", NO_SEASON: "No season",
 };
 
-/** The badge of a season. One past its last day says so until staff complete it (#828). */
-export function seasonBadge(season: SharedSeason, today: string) {
-  if (season.archivedAt) return { status: "ARCHIVED", label: "Archived" };
-  return hasEnded(season, today) ? { status: "ENDED", label: `Ended ${formatStorefrontDate(season.endDate, "en")}` } : { status: season.status, label: SEASON_STATUS_LABELS[season.status] };
-}
-
 /** Its last day has passed and nobody has completed it. */
 export const hasEnded = (season: SharedSeason, today: string) => !season.archivedAt && season.status !== "COMPLETED" && season.endDate < today;
 
-export const SALE_STATE_LABELS: Record<HarvestSale["state"], string> = {
-  ON_SALE: "On sale", ENDED: "Ended", COMPLETED: "Completed", ARCHIVED: "Archived",
-  NO_SEASON: "Not in a season", SEASON_NOT_STARTED: "Not started", HARVEST_NOT_STARTED: "Not started",
-  SEASON_PAUSED: "Paused with the season", HARVEST_PAUSED: "Paused (this product only)",
-  NO_CAPACITY: "No capacity planned", NO_OPEN_DAY: "Fully booked or closed",
-  PRODUCT_INACTIVE: "Product inactive", NO_PACKAGE: "No active package", SHOP_PAUSED: "Web shop paused",
-};
-
-/** Each missing step, worded to follow "is not on sale yet:". */
+/** Each missing step, worded to follow "Raspberry:" or "cannot be ordered yet:". */
 export const SALE_GAP_REASONS: Record<SaleGap, string> = {
-  NO_SEASON: "its harvest is not in a season", SEASON_NOT_STARTED: "the season is not active", SEASON_PAUSED: "the season is paused",
-  HARVEST_NOT_STARTED: "its harvest is not active", HARVEST_PAUSED: "its harvest is paused",
-  NO_CAPACITY: "no capacity planned", NO_OPEN_DAY: "every planned day is full or closed",
-  PRODUCT_INACTIVE: "the product is inactive", NO_PACKAGE: "it has no active package", SHOP_PAUSED: "the web shop is paused",
+  NO_SEASON: "its harvest is not in a season", SEASON_NOT_STARTED: "the season has not started", SEASON_PAUSED: "the season is paused",
+  HARVEST_NOT_STARTED: "its harvest has not started", HARVEST_PAUSED: "its harvest is paused",
+  NO_CAPACITY: "no litres are planned", NO_OPEN_DAY: "every planned day is full or closed",
+  PRODUCT_INACTIVE: "the product is archived", NO_PACKAGE: "it has no package", SHOP_PAUSED: "the web shop takes no orders",
 };
+export const gapReasons = (gaps: SaleGap[]) => gaps.map((gap) => SALE_GAP_REASONS[gap]).join(", ");
+const HARVEST_STEPS: SaleGap[] = ["HARVEST_NOT_STARTED", "HARVEST_PAUSED"];
+const SEASON_STEPS: SaleGap[] = ["SEASON_NOT_STARTED", "SEASON_PAUSED"];
+/** What still stops orders once this harvest has started. */
+export const gapsAfterHarvestStart = ({ missing }: HarvestSale) => missing.filter((gap) => !HARVEST_STEPS.includes(gap));
+/** What still stops orders once the season and this harvest have started. */
+export const gapsAfterSeasonStart = (sale: HarvestSale) => gapsAfterHarvestStart(sale).filter((gap) => !SEASON_STEPS.includes(gap));
 
-/** What to add to a success message while a product still cannot be ordered; empty when it can, or is over. */
-export const stillMissing = (name: string, { missing }: HarvestSale) => missing.length ? ` ${name} is not on sale yet: ${missing.map((gap) => SALE_GAP_REASONS[gap]).join(", ")}.` : "";
-
-export const productName = (assignment: SeasonAssignment) => assignment.product ? bilingualName(assignment.product) : "Unknown product";
-export const formatRange = (range: { startDate: string; endDate: string }) => formatDateRange(range, "en");
+/** A product as the season pages name it; its Finnish name shows on its own page. */
+export const productName = (assignment: SeasonAssignment) => assignment.product?.nameEn || assignment.product?.nameFi || "Unknown product";
+export const formatRange = (range: DateRange) => formatDateRange(range, "en");
+/** 1 Jun – 30 Sep 2027, or both years when they differ. */
+export const seasonDates = (range: DateRange) => range.startDate.slice(0, 4) === range.endDate.slice(0, 4) ? `${shortRange(range.startDate, range.endDate)} ${range.endDate.slice(0, 4)}` : formatRange(range);
+/** 10 Jul – 31 Aug: the season says the year. */
+export const harvestDates = (range: DateRange) => shortRange(range.startDate, range.endDate);
 
 /** Seasons can share a name, so a filter choice also shows the dates. */
 export const seasonOptionLabel = (season: SeasonOption) => `${bilingualName(season)} · ${formatRange(season)}`;
@@ -111,12 +109,34 @@ export function targetProgress(fulfilledMl: number, targetMl: number | null) {
 
 export const nextYear = (date: string) => addCalendarYears(date, 1);
 
-type DateRange = { startDate: string; endDate: string };
+export type DateRange = { startDate: string; endDate: string };
 
 /** The harvests new season dates would leave out. Archived ones cannot move, so the server refuses those dates itself. */
 export function leftOutHarvests(range: DateRange, harvests: SeasonAssignment[]) {
   if (!isSupportedCalendarDate(range.startDate) || !isSupportedCalendarDate(range.endDate) || range.startDate > range.endDate) return [];
   return harvests.filter((harvest) => !harvest.archivedAt && (harvest.startDate < range.startDate || harvest.endDate > range.endDate));
+}
+
+/** The last day before the first. A year still being typed is not a wrong order yet. */
+export function dayOrderError([first, last]: readonly [string, string], { startDate, endDate }: DateRange) {
+  const complete = [startDate, endDate].every((date) => isSupportedCalendarDate(date) && date >= "1000");
+  return complete && endDate < startDate ? `The ${last.toLowerCase()} cannot be before the ${first.toLowerCase()}` : undefined;
+}
+
+/** The months a season touches, and where a harvest lies in them, in percent. Every month is as wide as the next. */
+export function seasonMonths({ startDate, endDate }: DateRange) {
+  const index = (date: string) => Number(date.slice(0, 4)) * 12 + Number(date.slice(5, 7)) - 1;
+  const first = index(startDate);
+  const count = Math.max(1, index(endDate) - first + 1);
+  const at = (date: string, days: number) => {
+    const month = index(date);
+    const length = new Date(Date.UTC(Math.floor(month / 12), (month % 12) + 1, 0)).getUTCDate();
+    return Math.min(100, Math.max(0, ((month - first + (Number(date.slice(8, 10)) - 1 + days) / length) * 100) / count));
+  };
+  return {
+    months: Array.from({ length: count }, (_, offset) => `${Math.floor((first + offset) / 12)}-${String(((first + offset) % 12) + 1).padStart(2, "0")}-01`),
+    place: (harvest: DateRange) => { const left = at(harvest.startDate, 0); return { left, width: at(harvest.endDate, 1) - left }; },
+  };
 }
 
 /** A harvest moved by as many days as its season's first day, then cut to fit the season. */
@@ -136,18 +156,18 @@ export type SeasonBlocker = { assignment: SeasonAssignment; reason: string };
  */
 export function seasonBlockers(action: SeasonAction, assignments: SeasonAssignment[]): SeasonBlocker[] {
   return assignments.flatMap((assignment) => {
-    if (action === "DELETE") return [{ assignment, reason: "Still in this season" }];
+    if (action === "DELETE") return [{ assignment, reason: "still in this season" }];
     if (action !== "COMPLETED" && action !== "ARCHIVE") return [];
     const reasons = [
-      ...(assignment.usage?.hasUnfinishedOrders ? ["Has unfinished orders"] : []),
-      ...(action === "ARCHIVE" && !assignment.archivedAt && assignment.status !== "COMPLETED" ? [`Harvest is ${SEASON_STATUS_LABELS[assignment.status].toLowerCase()}, not completed`] : []),
+      ...(assignment.usage?.hasUnfinishedOrders ? ["has unfinished orders"] : []),
+      ...(action === "ARCHIVE" && !assignment.archivedAt && assignment.status !== "COMPLETED" ? [`its harvest is ${SEASON_STATUS_LABELS[assignment.status].toLowerCase()}, not completed`] : []),
     ];
-    return reasons.length ? [{ assignment, reason: reasons.join(". ") }] : [];
+    return reasons.length ? [{ assignment, reason: reasons.join(" and ") }] : [];
   });
 }
 
 /** Before the cutover a harvest change re-syncs its product's sale dates and closes days outside them. */
-export const SALE_DATES_WARNING = "Until seasons control sales, this can change the dates a product sells on and close days outside them.";
+export const SALE_DATES_WARNING = "Seasons do not control sales yet, so this can change the dates the berry sells on and close days outside them.";
 
 /** Puts the products a refused season command is about (`detail.productId(s)`) in front of the server's reason. */
 export function nameProducts(error: unknown, assignments: SeasonAssignment[]) {
@@ -176,17 +196,26 @@ export function removalBlockers({ usage }: Pick<SeasonAssignment, "usage">) {
   ];
 }
 
-export function availabilityHref(assignment: Pick<SeasonAssignment, "id" | "productId" | "startDate" | "endDate">, seasonId: string, options: { today: string; enforced: boolean }) {
-  const startDate = options.today >= assignment.startDate && options.today <= assignment.endDate ? options.today : assignment.startDate;
-  // The calendar filters by shared season after the cutover, and by the product's own harvest before it.
-  const params = new URLSearchParams({ view: "WEEK", productId: assignment.productId, startDate });
-  params.set(options.enforced ? "sharedSeasonId" : "seasonId", options.enforced ? seasonId : assignment.id);
-  return `/admin/availability?${params}`;
+/** The week where work on a harvest begins: today, or its first day. `plan` opens the form that plans its litres. */
+export function availabilityHref({ productId, startDate, endDate }: Pick<SeasonAssignment, "productId"> & DateRange, today: string, plan = false) {
+  return availabilityUrl({ productId, startDate: today >= startDate && today <= endDate ? today : startDate, plan });
 }
+
 
 /** The orders that count towards one product's harvest in a season, archived ones included as the totals do. */
 export function ordersHref(assignment: SeasonAssignment, seasonId: string) {
   return `/admin/orders?${new URLSearchParams({ view: "ALL", sharedSeasonId: seasonId, productId: assignment.productId, archive: "ALL" })}`;
+}
+
+export type FormFailure = { message: string; stale: boolean; fields: Record<string, string> };
+
+export function toFormFailure(error: unknown): FormFailure {
+  if (!(error instanceof AdminRequestError)) return { message: "The server did not answer. Check your connection and whether the change was saved, then try again.", stale: false, fields: {} };
+  // A record that is gone was removed, or removed and added again, since the page loaded (#761).
+  const stale = error.code === "STALE_VERSION" || error.code === "NOT_FOUND";
+  const named = (error.detail as { productNames?: string } | null | undefined)?.productNames;
+  const message = stale ? `${named ? `${named}: ` : ""}Someone else changed this since you opened it. Load the latest version before you save.` : error.message;
+  return { message: error.correlationId && error.status >= 500 ? `${message} (Reference: ${error.correlationId})` : message, stale, fields: error.fieldErrors ?? {} };
 }
 
 const base = "/api/admin/seasons";

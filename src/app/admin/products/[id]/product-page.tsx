@@ -12,7 +12,7 @@ import { useLeavingPage } from "../../shared/use-leaving-page";
 import { checkAdminConnection } from "../../ui/admin-connection-bar";
 import { AdminButton, AdminButtonLink } from "../../ui/admin-controls";
 import { AdminHeaderActions, AdminHeading } from "../../ui/admin-header-actions";
-import { AdminListState, usePhone } from "../../ui/admin-list";
+import { AdminListState, useCurrentInView, usePhone } from "../../ui/admin-list";
 import { AdminNote, showAdminToast } from "../../ui/admin-messages";
 import { AdminRowActionMenu } from "../../ui/admin-row-action-menu";
 import { archiveProduct, DeleteProductDialog } from "../product-dialogs";
@@ -217,15 +217,7 @@ function ProductEditor({ product, onProduct, load, products, capabilities, enfor
       }
     },
   };
-  // On a phone the sections scroll sideways. Only they may move, and `scrollIntoView` could move the page too.
-  const tabs = useRef<HTMLElement>(null);
-  useEffect(() => {
-    const row = tabs.current;
-    const selected = row?.querySelector("[aria-current]")?.getBoundingClientRect();
-    if (!phone || !row || !selected) return;
-    const { left, width } = row.getBoundingClientRect();
-    row.scrollLeft += selected.left + selected.width / 2 - (left + width / 2);
-  }, [section, phone]);
+  const tabs = useCurrentInView<HTMLElement>(`${section} ${phone}`);
   const shopPage = shopPageOf(product);
   const archive = (next: boolean) => { setBanner(null); return archiveProduct(product, next, refuse); };
   const menu = [

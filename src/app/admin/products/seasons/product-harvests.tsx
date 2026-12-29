@@ -1,19 +1,25 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState } from "react";
-import { AdminEmptyState, AdminLoadingState, AdminNotice, AdminRecordCard } from "../../presentation";
+import { useEffect, useState } from "react";
+import { Plus } from "lucide-react";
+import type { SaleGap } from "@/domain/harvest-sale-state";
+import { availabilityHref, gapReasons, gapsAfterHarvestStart, litres, SALE_DATES_WARNING, seasonDates, targetProgress, toFormFailure } from "../../seasons/season-model";
+import { CloseHarvestDialog, HarvestDialog, PauseDialog } from "../../seasons/season-dialogs";
+import { Figures, harvestMenu, HarvestSteps, harvestState, PauseNote, startHarvestLabel, StateBadge } from "../../seasons/season-parts";
+import { seasonUrl } from "../../seasons/season-url";
 import { adminRequest } from "../../shared/admin-response";
-import { HarvestCloseDialogs, HarvestSaleBadge, HarvestSaleSteps, harvestToggle, pauseHarvestCopy, PauseReason, toAssignmentValues, toggleIsStep } from "../../seasons/harvest-controls";
-import { AssignmentFormDialog, ErrorActionNotice, PauseDialog, toFormFailure } from "../../seasons/season-forms";
-import { availabilityHref, formatRange, litres, SALE_DATES_WARNING, SEASON_STATUS_LABELS, bilingualName, stillMissing, targetProgress, type SeasonStatus } from "../../seasons/season-model";
+import { AdminButton, AdminButtonLink } from "../../ui/admin-controls";
+import { AdminNote, showAdminToast } from "../../ui/admin-messages";
+import { AdminRowActionMenu } from "../../ui/admin-row-action-menu";
 import { AddToSeasonDialog } from "./add-to-season-dialog";
 import { loadSeasonList, loadSeasonSummary, type ProductHarvest, type SeasonSummary } from "./season-query";
+import "../../seasons/seasons.css";
 
 /** An edit keeps the record it opened with, so a reload behind it cannot pair old values with a newer version. */
 type OpenDialog = { kind: "add" } | { kind: "edit" | "pause" | "archive" | "remove"; harvest: ProductHarvest };
 
-const harvestName = (harvest: ProductHarvest) => bilingualName(harvest.season ?? harvest);
+const harvestName = (harvest: ProductHarvest) => (harvest.season ?? harvest).nameEn;
 
 /** Capacity and order totals of one harvest, loaded when staff open them. */
 function HarvestTotals({ productId, harvest }: { productId: string; harvest: ProductHarvest }) {
@@ -27,19 +33,17 @@ function HarvestTotals({ productId, harvest }: { productId: string; harvest: Pro
     return () => controller.abort();
   }, [harvest.id, productId, request]);
 
-  const retry = useCallback(() => { setError(""); setRequest((current) => current + 1); }, []);
-  if (error) return <ErrorActionNotice message={error} actionLabel="Try again" onAction={retry} />;
-  if (!summary) return <AdminLoadingState label="Loading totals…" />;
-  const totals = [
+  if (error) return <AdminNote kind="blocking-error" title="The figures did not load." text={error} action={<AdminButton size="small" onClick={() => { setError(""); setRequest((current) => current + 1); }}>Try again</AdminButton>} />;
+  if (!summary) return <p role="status">Loading the figures</p>;
+  return <Figures label={`${harvestName(harvest)} figures`} rows={[
     ["Planned days", String(summary.availabilityDays)],
     ["Planned", litres(summary.plannedVolumeMl)],
     ["Reserved", litres(summary.reservedVolumeMl)],
-    ["Remaining", litres(summary.remainingVolumeMl)],
-    ...(summary.orderCount === null ? [] : [["Orders", String(summary.orderCount)]]),
-    ...(summary.orderedVolumeMl === null ? [] : [["Ordered", litres(summary.orderedVolumeMl)]]),
-    ...(summary.fulfilledVolumeMl === null ? [] : [["Fulfilled", litres(summary.fulfilledVolumeMl)], ...(harvest.targetVolumeMl === null ? [] : [["Progress", targetProgress(summary.fulfilledVolumeMl, harvest.targetVolumeMl)]])]),
-  ];
-  return <dl className="flex flex-wrap gap-4 text-sm">{totals.map(([label, value]) => <div key={label}><dt className="muted">{label}</dt><dd className="ops-tabular font-bold">{value}</dd></div>)}</dl>;
+    ["Left", litres(summary.remainingVolumeMl)],
+    ...(summary.orderCount === null ? [] : [["Orders", String(summary.orderCount)]] as Array<[string, string]>),
+    ...(summary.orderedVolumeMl === null ? [] : [["Ordered", litres(summary.orderedVolumeMl)]] as Array<[string, string]>),
+    ...(summary.fulfilledVolumeMl === null ? [] : [["Handed over", litres(summary.fulfilledVolumeMl)], ...(harvest.targetVolumeMl === null ? [] : [["Of the target", targetProgress(summary.fulfilledVolumeMl, harvest.targetVolumeMl)]])] as Array<[string, string]>),
+  ]} />;
 }
 
 /** One product's harvests across seasons. Season names, dates and status change only in Seasons. */
@@ -48,38 +52,27 @@ export function ProductHarvests({ productId, canManage, canPlanCapacity, enforce
   const [loadError, setLoadError] = useState("");
   const [request, setRequest] = useState(0);
   const [dialog, setDialog] = useState<OpenDialog | null>(null);
-  const [notice, setNotice] = useState<{ tone: "success" | "warning" | "error"; text: string } | null>(null);
-  /** A success message that waits for the reload, to add what is still missing. */
-  const pendingNotice = useRef<{ text: string; harvestId: string } | null>(null);
-  const [togglingId, setTogglingId] = useState<string | null>(null);
+  const [failure, setFailure] = useState<{ title: string; text: string } | null>(null);
+  const [busy, setBusy] = useState(false);
   const [totalsId, setTotalsId] = useState<string | null>(null);
 
   useEffect(() => {
     const controller = new AbortController();
-    const showPending = (loaded: ProductHarvest[] = []) => {
-      const pending = pendingNotice.current;
-      if (!pending) return;
-      pendingNotice.current = null;
-      const harvest = loaded.find((candidate) => candidate.id === pending.harvestId);
-      const missing = harvest ? stillMissing("It", harvest.sale) : "";
-      setNotice({ tone: missing ? "warning" : "success", text: `${pending.text}${missing}` });
-    };
     void loadSeasonList({
       productId,
       signal: controller.signal,
       isCurrentRequest: () => !controller.signal.aborted,
-      onSuccess: (data) => { setHarvests(data); setLoadError(""); showPending(data); },
-      onError: (message) => { setLoadError(message); showPending(); },
+      onSuccess: (data) => { setHarvests(data); setLoadError(""); },
+      onError: setLoadError,
     });
     return () => controller.abort();
   }, [productId, request]);
 
   const reload = () => setRequest((current) => current + 1);
-  // Stable, because the confirm dialog moves focus again whenever its cancel handler changes.
-  const close = useCallback(() => setDialog(null), []);
-  const loadLatest = useCallback(() => { setDialog(null); setNotice(null); setRequest((current) => current + 1); }, []);
-  const retryLoad = useCallback(() => { setLoadError(""); setRequest((current) => current + 1); }, []);
-  function succeed(text: string) { setNotice({ tone: "success", text }); reload(); onChanged(); }
+  /** Closes only the dialog this render shows, so a harvest that finishes starting leaves a form opened meanwhile. */
+  const close = () => setDialog((current) => current === dialog ? null : current);
+  const loadLatest = () => { setDialog(null); setFailure(null); reload(); };
+  function succeed(text: string) { setFailure(null); close(); showAdminToast(text); reload(); onChanged(); }
 
   function send(harvest: ProductHarvest, method: "PATCH" | "DELETE", body?: object) {
     const path = `/api/admin/products/${encodeURIComponent(productId)}/seasons/${encodeURIComponent(harvest.id)}`;
@@ -91,91 +84,73 @@ export function ProductHarvests({ productId, canManage, canPlanCapacity, enforce
   }
 
   /** A refused command says why and reloads, because the reason is usually newer than the page. */
-  async function runCommand(command: () => Promise<unknown>, done: string | (() => void)) {
+  async function run(command: () => Promise<unknown>, done: string) {
+    if (busy) return;
+    setBusy(true);
     try { await command(); } catch (error) {
-      const failure = toFormFailure(error);
-      setNotice({ tone: "error", text: failure.stale ? "Someone else changed this harvest, so nothing was saved. The latest version is shown now." : failure.message });
+      const refused = toFormFailure(error);
+      setFailure({ title: "Nothing was saved.", text: refused.stale ? "Someone else changed this harvest. The latest version is shown now." : refused.message });
+      close();
       reload();
       return;
-    }
-    if (typeof done === "string") succeed(done); else done();
+    } finally { setBusy(false); }
+    succeed(done);
+  }
+  function start(harvest: ProductHarvest) {
+    const left = gapsAfterHarvestStart(harvest.sale);
+    return run(() => send(harvest, "PATCH", { action: "update", status: "ACTIVE" }), `Harvest in ${harvestName(harvest)} ${harvest.status === "PAUSED" ? "resumed" : "started"}${left.length > 0 ? `. It cannot be ordered yet: ${gapReasons(left)}.` : ""}`);
   }
 
-  async function toggle(harvest: ProductHarvest, status: SeasonStatus) {
-    setTogglingId(harvest.id);
-    await runCommand(() => send(harvest, "PATCH", { action: "update", status }), () => {
-      setNotice(null);
-      pendingNotice.current = { text: `The ${harvestName(harvest)} harvest is now ${SEASON_STATUS_LABELS[status].toLowerCase()}.`, harvestId: harvest.id };
-      reload();
-      onChanged();
-    });
-    setTogglingId(null);
+  function stepAction(harvest: ProductHarvest, editable: boolean, step: SaleGap) {
+    if (step === "NO_CAPACITY" || step === "NO_OPEN_DAY") return canPlanCapacity && (harvest.season || !enforced) && <AdminButtonLink size="small" href={availabilityHref(harvest, today, true)}>Plan litres</AdminButtonLink>;
+    if (!editable) return null;
+    if (harvest.season && (step === "SEASON_NOT_STARTED" || step === "SEASON_PAUSED")) return <AdminButtonLink size="small" href={seasonUrl(harvest.season.id)}>Open season</AdminButtonLink>;
+    if (harvest.status !== "COMPLETED" && (step === "HARVEST_NOT_STARTED" || step === "HARVEST_PAUSED")) return <AdminButton size="small" onClick={() => void start(harvest)}>{startHarvestLabel(harvest)}</AdminButton>;
+    return null;
   }
-
   const chosen = dialog && dialog.kind !== "add" ? dialog.harvest : null;
-  return <section className="card p-4 md:p-5 grid gap-4" aria-labelledby="product-harvests">
-    <div className="flex flex-wrap items-center justify-between gap-3">
-      <div><h3 id="product-harvests" className="text-base font-bold text-ink">Harvests</h3><p className="muted text-sm">Season names and dates are changed in <Link className="underline" href="/admin/seasons">Seasons</Link>.</p></div>
-      {canManage && harvests && <button type="button" className="btn" onClick={() => setDialog({ kind: "add" })}>Add to season</button>}
-    </div>
-    {notice && <AdminNotice tone={notice.tone} live>{notice.text}</AdminNotice>}
-    {loadError && <ErrorActionNotice message={`${loadError}${harvests ? " The list may be out of date." : ""}`} actionLabel="Try again" onAction={retryLoad} />}
-    {!harvests && !loadError && <AdminLoadingState label="Loading harvests…" />}
-    {harvests && !harvests.length && <AdminEmptyState title="Not in any season" description={enforced ? "You can prepare this product, but customers cannot order it until it has a harvest." : "Until it has a harvest, this product sells on its own sale dates below."} />}
-    {harvests && harvests.length > 0 && <ul className="grid gap-3" aria-label="Harvests of this product">{harvests.map((harvest) => {
+  const chosenName = chosen ? `the harvest in ${harvestName(chosen)}` : "";
+  return <div className="ui-harvests">
+    <div className="ui-harvests-head"><p>You change the season itself in <Link href="/admin/seasons">Seasons</Link>.</p>{canManage && harvests && <AdminButton size="small" icon={<Plus aria-hidden="true" />} onClick={() => setDialog({ kind: "add" })}>Add to a season</AdminButton>}</div>
+    {failure && <AdminNote kind="partial-failure" title={failure.title} text={failure.text} onClose={() => setFailure(null)} />}
+    {loadError && <AdminNote kind="blocking-error" title={harvests ? "The list may be out of date." : "The harvests did not load."} text={loadError} action={<AdminButton size="small" onClick={() => { setLoadError(""); reload(); }}>Try again</AdminButton>} />}
+    {!harvests && !loadError && <p role="status">Loading the harvests</p>}
+    {harvests && !harvests.length && <p>Not in any season. {enforced ? "Customers cannot order it until it has a harvest." : "Until it has a harvest, it sells on its own dates below."}</p>}
+    {harvests && harvests.length > 0 && <ul aria-label="Harvests of this product">{harvests.map((harvest) => {
       const name = harvestName(harvest);
       const editable = canManage && !harvest.season?.archivedAt;
-      const toggleAction = harvestToggle(harvest.status);
-      const stepAction = (step: ProductHarvest["sale"]["missing"][number]) => {
-        if (step === "NO_CAPACITY" || step === "NO_OPEN_DAY") return canPlanCapacity && (harvest.season || !enforced) && <Link className="btn btn-secondary" href={availabilityHref(harvest, harvest.season?.id ?? "", { today, enforced })}>Plan capacity</Link>;
-        if (!editable) return null;
-        if (harvest.season && (step === "SEASON_NOT_STARTED" || step === "SEASON_PAUSED")) return <Link className="btn btn-secondary" href={`/admin/seasons/${harvest.season.id}`}>Open season</Link>;
-        if (toggleAction && (step === "HARVEST_NOT_STARTED" || step === "HARVEST_PAUSED")) return <button type="button" className="btn btn-secondary" disabled={togglingId !== null} onClick={() => void toggle(harvest, toggleAction.next)}>{toggleAction.label}</button>;
-        return null;
-      };
-      return <li key={harvest.id}><AdminRecordCard className="grid gap-3">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="min-w-0">
-            <h4 className="font-bold">{harvest.season ? <Link className="underline" href={`/admin/seasons/${harvest.season.id}`}>{name}</Link> : name}</h4>
-            <p className="muted text-sm">{formatRange(harvest)} · {harvest.targetVolumeMl === null ? "No target" : `Target ${litres(harvest.targetVolumeMl)}`}</p>
-          </div>
-          <HarvestSaleBadge sale={harvest.sale} />
-        </div>
-        <HarvestSaleSteps name={name} sale={harvest.sale} action={stepAction} />
-        {!harvest.season && <p className="text-sm">This older harvest is not linked to a season yet.{enforced ? " It cannot sell until it is." : ""}</p>}
-        {harvest.season && <PauseReason label="Season" record={harvest.season} />}
-        <PauseReason label="Harvest" record={harvest} />
-        {harvest.notes && <p className="text-sm">{harvest.notes}</p>}
-        {totalsId === harvest.id && <HarvestTotals productId={productId} harvest={harvest} />}
-        <div className="flex flex-wrap gap-2" role="group" aria-label={`${name} harvest actions`}>
-          <button type="button" className="btn btn-secondary" aria-expanded={totalsId === harvest.id} onClick={() => setTotalsId((current) => current === harvest.id ? null : harvest.id)}>{totalsId === harvest.id ? "Hide totals" : "Show totals"}</button>
-          {editable && !harvest.archivedAt && <button type="button" className="btn btn-secondary" onClick={() => setDialog({ kind: "edit", harvest })}>Edit harvest</button>}
-          {editable && !harvest.archivedAt && toggleAction && !toggleIsStep(harvest.sale) && <button type="button" className="btn btn-secondary" disabled={togglingId !== null} onClick={() => toggleAction.next === "PAUSED" ? setDialog({ kind: "pause", harvest }) : void toggle(harvest, toggleAction.next)}>{toggleAction.label}</button>}
-          {canManage && !harvest.archivedAt && <button type="button" className="btn btn-secondary" onClick={() => setDialog({ kind: "archive", harvest })}>Archive harvest</button>}
-          {editable && <button type="button" className="btn btn-secondary" onClick={() => setDialog({ kind: "remove", harvest })}>Remove harvest</button>}
-        </div>
-      </AdminRecordCard></li>;
+      const open = (kind: "edit" | "pause" | "archive" | "remove") => () => setDialog({ kind, harvest });
+      const menu = canManage ? harvestMenu(harvest, { editable, removeLabel: "Remove harvest", on: { edit: open("edit"), pause: open("pause"), archive: open("archive"), remove: open("remove"), start: () => void start(harvest) } }) : [];
+      const showsTotals = totalsId === harvest.id;
+      return <li key={harvest.id}>
+        <header>
+          <div><h3>{harvest.season ? <Link href={seasonUrl(harvest.season.id)}>{name}</Link> : name}</h3><p>{seasonDates(harvest)} · {harvest.targetVolumeMl === null ? "No target" : `${litres(harvest.targetVolumeMl)} target`}</p></div>
+          <StateBadge state={harvestState(harvest.sale)} />
+          {menu.length > 0 && <AdminRowActionMenu compact="row" label={`More actions for ${name}`} items={menu} />}
+        </header>
+        <HarvestSteps name={name} sale={harvest.sale} action={(step) => stepAction(harvest, editable, step)} />
+        {!harvest.season && <p>This older harvest is not in a season yet.{enforced ? " It cannot sell until it is." : ""}</p>}
+        {harvest.season && <PauseNote title="The whole season is paused." record={harvest.season} />}
+        <PauseNote title="Only this harvest is paused." record={harvest} />
+        {harvest.notes && <p>{harvest.notes}</p>}
+        <div><AdminButton kind="quiet" size="small" className="ui-season-link" aria-expanded={showsTotals} onClick={() => setTotalsId(showsTotals ? null : harvest.id)}>{showsTotals ? "Hide figures" : "Show figures"}</AdminButton></div>
+        {showsTotals && <HarvestTotals productId={productId} harvest={harvest} />}
+      </li>;
     })}</ul>}
 
-    {dialog?.kind === "add" && <AddToSeasonDialog productId={productId} memberSeasonIds={(harvests ?? []).flatMap((harvest) => harvest.season ? [harvest.season.id] : [])} enforced={enforced} onClose={close} onAdded={(label) => { close(); succeed(`Added to ${label}.`); }} />}
-    {dialog?.kind === "edit" && <AssignmentFormDialog title={`Edit ${harvestName(dialog.harvest)} harvest`} description={enforced ? undefined : SALE_DATES_WARNING} seasonRange={dialog.harvest.season ? formatRange(dialog.harvest.season) : undefined} initial={toAssignmentValues(dialog.harvest)} onClose={close} onLoadLatest={loadLatest} onSave={async (payload) => {
+    {dialog?.kind === "add" && <AddToSeasonDialog productId={productId} memberSeasonIds={(harvests ?? []).flatMap((harvest) => harvest.season ? [harvest.season.id] : [])} enforced={enforced} onClose={close} onAdded={(season) => succeed(`Added to ${season}`)} />}
+    {dialog?.kind === "edit" && <HarvestDialog title={`Edit ${chosenName}`} description={enforced ? undefined : SALE_DATES_WARNING} seasonRange={dialog.harvest.season ?? undefined} harvest={dialog.harvest} onClose={close} onLoadLatest={loadLatest} onSave={async (payload) => {
       await send(dialog.harvest, "PATCH", { action: "update", ...payload });
-      close();
-      succeed(`${harvestName(dialog.harvest)} harvest saved.`);
+      succeed(`Harvest in ${harvestName(dialog.harvest)} saved`);
     }} />}
-    {dialog?.kind === "pause" && <PauseDialog {...pauseHarvestCopy(harvestName(dialog.harvest), enforced)} onClose={close} onLoadLatest={loadLatest} onSave={async (reason) => {
+    {dialog?.kind === "pause" && <PauseDialog title={`Pause ${chosenName}?`} submitLabel="Pause harvest" onClose={close} onLoadLatest={loadLatest} onSave={async (reason) => {
       await send(dialog.harvest, "PATCH", { action: "update", status: "PAUSED", reason });
-      close();
-      succeed(`The ${harvestName(dialog.harvest)} harvest is now paused.`);
+      succeed(`Harvest in ${harvestName(dialog.harvest)} paused`);
     }} />}
-    <HarvestCloseDialogs action={dialog?.kind === "archive" || dialog?.kind === "remove" ? dialog.kind : null} harvest={chosen} enforced={enforced} onCancel={close}
-      archiveTitle={`Archive the ${chosen ? harvestName(chosen) : ""} harvest?`}
-      remove={{ title: `Remove the ${chosen ? harvestName(chosen) : ""} harvest?`, description: "This permanently deletes this product's harvest dates, target, notes and unused days there. The product and the season stay.", label: "Remove harvest" }}
-      onConfirm={async (action) => {
-        if (chosen) await (action === "archive"
-          ? runCommand(() => send(chosen, "PATCH", { action: "archive" }), `${harvestName(chosen)} harvest archived.`)
-          : runCommand(() => send(chosen, "DELETE"), `${harvestName(chosen)} harvest removed.`));
-        close();
-      }} />
-  </section>;
+    {(dialog?.kind === "archive" || dialog?.kind === "remove") && <CloseHarvestDialog action={dialog.kind} harvest={dialog.harvest} name={chosenName} enforced={enforced} onCancel={close}
+      removal={{ title: `Remove ${chosenName}?`, text: "This product's harvest days, target, note and unused litres there are deleted for good. The product and the season stay.", label: "Remove harvest" }}
+      onConfirm={() => dialog.kind === "archive"
+        ? run(() => send(dialog.harvest, "PATCH", { action: "archive" }), `Harvest in ${harvestName(dialog.harvest)} archived`)
+        : run(() => send(dialog.harvest, "DELETE"), `Harvest in ${harvestName(dialog.harvest)} removed`)} />}
+  </div>;
 }

@@ -201,7 +201,11 @@ In `src/app/admin/customers/`, styled by `customers.css`; the page of one custom
 
 ### Products (#952)
 
-In `src/app/admin/products/`, styled by `products.css`; the page of one product reuses the section menu, save area and messages of Settings (`settings.css`). [catalog-and-media.md](../product/catalog-and-media.md#screens-adminproducts-952) says how it behaves. `ProductMark` shows the product's colour on a tinted square. `LeaveDialog` (`src/app/admin/shared/leave-dialog.tsx`) asks before unsaved changes are lost; Settings uses it too. The harvest panel keeps its earlier look until #954. Stories are under Admin / Catalog.
+In `src/app/admin/products/`, styled by `products.css`; the page of one product reuses the section menu, save area and messages of Settings (`settings.css`). [catalog-and-media.md](../product/catalog-and-media.md#screens-adminproducts-952) says how it behaves. `ProductMark` shows the product's colour on a tinted square. `LeaveDialog` (`src/app/admin/shared/leave-dialog.tsx`) asks before unsaved changes are lost; Settings uses it too. Its harvest panel uses the parts of [Seasons](#seasons-954). Stories are under Admin / Catalog.
+
+### Seasons (#954)
+
+In `src/app/admin/seasons/`, styled by `seasons.css`. [availability.md](../product/availability.md#screens-adminseasons-954) says how it behaves. `season-panel.tsx` draws the timeline in the products' colours, `season-parts.tsx` has the states, steps and figures, and `season-dialogs.tsx` every form; the product page uses the last two as well. `useDialogForm` keeps what was typed after a refusal and moves the focus to the first wrong field. Review orders keeps its earlier look (`reconciliation/review-forms.tsx`). Stories are under Admin / Seasons.
 
 ### Photos (#953)
 
@@ -264,7 +268,7 @@ Admin pages treat missing permissions the same way (#455).
 - Button labels describe the result ("Save changes", not "Submit"); success feedback mirrors it ("Order confirmed").
 - Storefront uses reservation-request wording: `Lähetä varauspyyntö` / `Send reservation request` (`src/lib/i18n.ts`). Don't use Tilaa/Osta/Order now/Place order for the submit path.
 - Persisted status codes stay unchanged in data and APIs; translate labels at presentation time.
-- Admin pages about seasons (Seasons, Availability, New order, Review orders) write a product or season as English with Finnish in brackets, once when both are the same: "Raspberry (Vadelma)". Use `bilingualName`, `formatRange` and `litres` from `src/app/admin/seasons/season-model.ts`, and `formatStorefrontDate(date, "en")` for one date. URLs, API values and CSV files keep ISO dates and IDs (#829).
+- Seasons shows English names, with a season's Finnish name beside its heading. Review orders, New order and season filters write a product or season as English with Finnish in brackets, once when both are the same: "Raspberry (Vadelma)". Use `bilingualName`, `formatRange` and `litres` from `src/app/admin/seasons/season-model.ts`, and `formatStorefrontDate(date, "en")` for one date. URLs, API values and CSV files keep ISO dates and IDs (#829).
 - Never show stack traces, database keys or protected identifiers in UI errors.
 
 ### Colour, icons, motion
