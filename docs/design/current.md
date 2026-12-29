@@ -90,10 +90,20 @@ Defined in `src/domain/storefront-themes.ts` (`STOREFRONT_THEME_KEYS`), styled b
 | `forest-harvest` (default/fallback) | Forest harvest | `#f7f7f2` | `#14532d` | `#343a75` |
 | `nordic-ink` | Nordic ink | `#ffffff` | `#111111` | `#111111` |
 | `berry-season` | Berry season | `#fff8f4` | `#3f1e2c` | `#8b3f5c` |
-| `arctic-mist` | Arctic mist | `#f3f7f8` | `#24596a` | `#6f8790` |
+| `arctic-mist` | Arctic mist | `#f3f7f8` | `#24596a` | `#506770` |
 | `midnight-spruce` (dark) | Midnight spruce | `#101715` | `#a6c6b2` | `#d7aa63` |
 
-Behind white text, use `--store-fill`, `--store-fill-hover` or `--store-accent-fill`, never `--forest`, `--moss` or `--berry`. They equal the brand and accent colours, except in Midnight spruce, where those are light and only for text (its fills are `#1f4a39`, `#2b6350` and `#7a5417`), and in Arctic mist, whose accent fill is `#566d76`.
+Behind white text, use `--store-fill`, `--store-fill-hover` or `--store-accent-fill`, never `--forest`, `--moss` or `--berry`. They equal the brand and accent colours, except in Midnight spruce, where those are light and only for text (its fills are `#1f4a39`, `#2b6350` and `#7a5417`).
+
+Storefront text reaches a contrast of 4.5 : 1 in every theme, also example text in fields and products that cannot be ordered; decorative marks and unavailable calendar days are exempt. `tests/storefront-theme-contrast.test.ts` checks it. Colours of their own that a theme may have to change are variables in `.storefront`:
+
+| Variable | Used for | Themes with their own value |
+|---|---|---|
+| `--store-action` | "Select" on a package | Midnight spruce |
+| `--store-placeholder` | Example text in fields | Midnight spruce |
+| `--store-hero-label`, `--store-hero-chip`, `--store-hero-highlight` | Small text at the top of the front page | Arctic mist |
+| `--store-summary-label`, `--store-footer-note` | Labels in the summary bar, small print in the footer | Arctic mist |
+| `--store-unavailable-opacity`, `--store-unavailable-picture-opacity`, `--store-unavailable-surface` | Products and packages that cannot be ordered: a muted card where only the picture is faded | Midnight spruce, which fades the whole card to .8 |
 
 Lifecycle (`storefront-themes.ts`, table `storefrontThemeVersions`, API `src/app/api/admin/storefront-theme/`): save draft → preview in Admin → publish → rollback to a previous version → discard draft. Every step writes an audit entry. Managed at `/admin/theme` (permission `theme.manage`), styled by `storefront.css`; Settings → Storefront links to it. `StorefrontTabs` joins it with Storefront photos. On a phone the publish button is fixed at the bottom, where the tabs of the portal are. Stories are under Admin / Storefront. The published key is stored on `shops.storefrontTheme` and server-rendered.
 
