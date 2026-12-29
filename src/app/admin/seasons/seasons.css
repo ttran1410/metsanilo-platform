@@ -14,7 +14,13 @@
 .ui-seasons-list a > span:first-child { min-width: 0; overflow-wrap: anywhere; }
 .ui-seasons-list :is(strong, small) { display: block; }
 .ui-seasons-list small { margin-top: 1px; color: var(--ui-ink-quiet); font-size: var(--ui-text-label); }
-.ui-seasons-list > .ui-button { margin: 10px 6px; }
+.ui-seasons-list > .ui-button { flex: none; align-self: flex-start; margin: 10px 6px; }
+/* Only the seasons scroll, so the open one stays beside them (#1070). */
+@media (min-width: 640px) {
+  .ui-seasons-list { position: sticky; top: var(--ui-header-height); display: flex; height: calc(100dvh - var(--ui-header-height)); flex-direction: column; }
+  .ui-seasons-list ul { min-height: 0; overflow-y: auto; overscroll-behavior: contain; box-shadow: 0 1px var(--ui-line); }
+  .ui-seasons-list li:last-child a { border-bottom: 0; }
+}
 
 .ui-season-side { display: flex; min-width: 0; flex: 1; flex-direction: column; gap: 14px; padding: 16px 20px 24px; }
 .ui-season-panel { display: flex; min-width: 0; flex: 1; flex-direction: column; gap: 14px; }
@@ -102,7 +108,8 @@
 @media (max-width: 1023px) { .ui-seasons-list { width: 230px; } .ui-season-timeline > ul > li:not(#_) { grid-template-columns: 160px minmax(0, 1fr) 44px; } .ui-season-months { margin-left: 160px; } }
 @media (max-width: 899px) and (min-width: 640px) {
   .ui-seasons { flex-direction: column; }
-  .ui-seasons-list { width: auto; border-right: 0; }
+  .ui-seasons-list { position: static; width: auto; height: auto; border-right: 0; }
+  .ui-seasons-list ul { max-height: 240px; }
 }
 @media (max-width: 639px) {
   .ui-seasons { min-height: calc(100dvh - var(--ui-header-height) - var(--ui-tabs-height)); flex-direction: column; font-size: 15px; }
@@ -110,7 +117,7 @@
   .ui-seasons-list ul { display: flex; gap: 8px; }
   .ui-seasons-list a { height: 44px; padding: 0 14px; border: 1px solid var(--ui-line-button); border-radius: 22px; font-size: 14.5px; font-weight: 600; white-space: nowrap; }
   .ui-seasons-list a[aria-current] { border-color: var(--ui-selected-line); background: var(--ui-selected); color: var(--ui-action); }
-  .ui-seasons-list > .ui-button { margin: 0; }
+  .ui-seasons-list > .ui-button { align-self: center; margin: 0; }
   .ui-season-side { gap: 12px; padding: 14px 16px 20px; }
   .ui-season-panel > header { flex-wrap: nowrap; align-items: flex-start; }
   .ui-season-panel > header > div:first-child { flex: 1; row-gap: 2px; }

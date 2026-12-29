@@ -201,6 +201,40 @@ describe("the list of seasons", () => {
     expect(buttons(document)).toContain("Show 1 archived");
   });
 
+  it("brings the open season into view in a long list, and leaves the rows still when it is in view (#1070)", async () => {
+    list = Array.from({ length: 100 }, (_, index) => listed(`y${index}`, index === 1 ? { archivedAt: "2099-12-01T10:00:00.000Z" } : {}));
+    // 80 px rows in a list of 800 px.
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+      const rows = document.querySelector<HTMLElement>("nav[aria-label=Seasons] ul");
+      const place = [...rows?.querySelectorAll("a") ?? []].indexOf(this as HTMLAnchorElement);
+      return place < 0 ? new DOMRect(0, 0, 280, 800) : new DOMRect(0, place * 80 - rows!.scrollTop, 280, 80);
+    });
+    const scrolled = () => document.querySelector("nav[aria-label=Seasons] ul")!.scrollTop;
+
+    await open({ query: "?open=y50" });
+    expect(scrolled()).toBe(49 * 80 + 40 - 400);
+    await press("Show 1 archived");
+    expect(scrolled()).toBe(49 * 80 + 40 - 400);
+    await act(async () => document.querySelector<HTMLElement>("nav a[href$='open=y52']")!.click());
+    await settle();
+    expect(scrolled()).toBe(49 * 80 + 40 - 400);
+    await act(async () => { window.history.pushState(null, "", "/admin/seasons?open=y10"); });
+    await settle();
+    expect(scrolled()).toBe(10 * 80 + 40 - 400);
+  });
+
+  it("brings a new season into view once the list has it (#1070)", async () => {
+    list = [listed("first")];
+    await open();
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) { return this.tagName === "A" ? new DOMRect(0, 2000, 280, 80) : new DOMRect(0, 0, 280, 800); });
+    await press("New season");
+    for (const [label, value] of [["Name in Finnish", "Uusi"], ["Name in English", "New"], ["First day", "2028-06-01"], ["Last day", "2028-08-31"]]) await type(field(label), value);
+    instead = (request) => { if (request.method !== "POST") return undefined; list = [listed("first"), listed("new")]; return { body: { data: { ...summer, id: "new" } } }; };
+    await submit();
+    expect(current()).toEqual(["new"]);
+    expect(document.querySelector("nav[aria-label=Seasons] ul")!.scrollTop).toBe(2000 + 40 - 400);
+  });
+
   it("says that a season ended only after its last day, until someone completes it (#828)", async () => {
     list = [listed("yesterday", { endDate: "2027-06-30" }), listed("today", { endDate: "2027-07-01" }), listed("upcoming", { endDate: "2027-06-30", status: "UPCOMING" }), listed("done", { endDate: "2027-06-30", status: "COMPLETED" })];
     await open({ today: "2027-07-01" });

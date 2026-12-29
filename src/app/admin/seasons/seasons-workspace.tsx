@@ -46,7 +46,10 @@ export function SeasonsWorkspace({ access, enforced, today }: { access: SeasonAc
   const listed = seasons?.filter((season) => !season.archivedAt || showsArchived || season.id === openId) ?? [];
   const hidden = archived.filter((season) => season.id !== openId).length;
   const waiting = review.data?.waiting ?? 0;
-  const row = useCurrentInView<HTMLElement>(`${openId} ${Boolean(seasons)} ${phone}`);
+  const shown = `${openId} ${listed.some((season) => season.id === openId)} ${showsArchived} ${phone}`;
+  // A phone scrolls the whole row sideways; a larger screen only the seasons, above the archived button.
+  const row = useCurrentInView<HTMLElement>(shown);
+  const rows = useCurrentInView<HTMLUListElement>(shown);
 
   const open = (id: string) => window.history.pushState(null, "", id ? seasonUrl(id) : "/admin/seasons");
   const follow = (id: string) => (event: MouseEvent) => {
@@ -69,7 +72,7 @@ export function SeasonsWorkspace({ access, enforced, today }: { access: SeasonAc
         ? <AdminListState icon={<CalendarPlus aria-hidden="true" />} title="No seasons yet" text={canManage ? "Give the season a name and its days. Then add the berries you harvest in it." : "Nobody has made a season yet."}>{canManage && <AdminButton kind="main" onClick={() => setCreating(true)}>New season</AdminButton>}</AdminListState>
         : <>
           <nav ref={row} className="ui-seasons-list" aria-label="Seasons">
-            <ul>{listed.map((season) => <li key={season.id}><a href={seasonUrl(season.id)} aria-current={season.id === openId || undefined} onClick={follow(season.id)}>
+            <ul ref={rows}>{listed.map((season) => <li key={season.id}><a href={seasonUrl(season.id)} aria-current={season.id === openId || undefined} onClick={follow(season.id)}>
               {phone ? <>{season.nameEn}{season.status !== "UPCOMING" || season.archivedAt ? `, ${seasonState(season, today).label.toLowerCase()}` : ""}</>
                 : <><span><strong>{season.nameEn}</strong><small>{seasonDates(season)}</small><small>{berryLine(season)}</small></span><StateBadge state={seasonState(season, today)} /></>}
             </a></li>)}</ul>

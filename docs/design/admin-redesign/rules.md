@@ -110,6 +110,8 @@ One list pattern for Orders, Customers, Products, Reviews, Users, Audit log and 
 
 States: *loading* keeps the shape of the list in grey; *empty* says why and offers the next step; *no match* names the filters and clears them; *failed* keeps the rest of the page working and offers "Try again".
 
+Seasons is not such a list: its few rows stand beside the open season, without search or pages, and scroll by themselves when there are many (#1070).
+
 ## Forms
 
 - Fields on the left; the result and the save button on the right, both visible.

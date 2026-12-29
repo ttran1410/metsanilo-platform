@@ -3,7 +3,7 @@ status: future
 area: design
 code:
   - src/app/admin
-last_verified: 2026-12-28
+last_verified: 2026-12-29
 ---
 
 # Admin redesign: screens

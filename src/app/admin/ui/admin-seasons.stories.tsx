@@ -80,6 +80,11 @@ export const Ended: Story = { render: () => page(), beforeEach: answer({ open: d
 /** Seasons do not control sales yet. */
 export const NotEnforced: Story = { render: () => page(all, false), beforeEach: answer({ open: detailOf(summer, berries([])) }) };
 export const ViewOnly: Story = { render: () => page(readOnly) };
+/** The open season is far down the list (#1070). */
+export const ManySeasons: Story = { render: () => page(), parameters: at({ open: "y1960" }), beforeEach: answer({
+  open: detailOf(season("y1960", "Season 1960", "Satokausi 1960", "1960-06-01", "1960-09-30", "COMPLETED"), []),
+  seasons: [listed(summer, 4), listed(winter, 4), listed(old, 3), ...Array.from({ length: 100 }, (_, index) => 2024 - index).map((year) => listed(season(`y${year}`, `Season ${year}`, `Satokausi ${year}`, `${year}-06-01`, `${year}-09-30`, "COMPLETED"), 4))],
+}) };
 export const NoSeasons: Story = { render: () => page(), beforeEach: answer({ seasons: [] }), parameters: at() };
 export const DidNotLoad: Story = { render: () => page(), beforeEach: answer({ fails: true }) };
 /** Add raspberry, and the server refuses it. */
