@@ -1,6 +1,6 @@
-import { and, eq, gte, isNull, lte } from "drizzle-orm";
+import { and, desc, eq, gte, isNull, lte, sql } from "drizzle-orm";
 import type { Database } from "@/db/client";
-import { availability, harvestSeasons, orders, packages, products, seasons, shops } from "@/db/schema";
+import { auditEntries, availability, harvestSeasons, orders, packages, products, seasons, shops } from "@/db/schema";
 import { subtractCalendarDays } from "@/lib/format";
 import { effectiveAssignmentStatus } from "./availability-resolver";
 import { DomainError } from "./errors";
@@ -11,10 +11,17 @@ type Refusal = { code: string; message: string };
 type Order = typeof orders.$inferSelect;
 type DayRequest = Omit<SaleRequest, "allowOverride" | "forStaff">;
 
-/** Customers cannot order now; staff still can (#928). */
-export async function isWebShopPaused(database: Database, shopId: string) {
+/**
+ * The pause of the web shop, or null while customers can order; staff can order in both cases (#928). `id` tells this
+ * pause from an earlier one: it is the audit entry that recorded it, or "unknown" when no entry did.
+ */
+export async function findWebShopPause(database: Database, shopId: string): Promise<{ id: string } | null> {
   const shop = await database.query.shops.findFirst({ columns: { active: true }, where: eq(shops.id, shopId) });
-  return shop?.active === false;
+  if (shop?.active !== false) return null;
+  const [entry] = await database.select({ id: auditEntries.id }).from(auditEntries)
+    .where(and(eq(auditEntries.shopId, shopId), eq(auditEntries.action, "shop.settings_updated"), sql`json_extract(${auditEntries.detailsJson}, '$.after.active') = 0`))
+    .orderBy(desc(auditEntries.createdAt)).limit(1);
+  return { id: entry?.id ?? "unknown" };
 }
 
 async function findOrder(database: Database, shopId: string, orderId: string | undefined) {

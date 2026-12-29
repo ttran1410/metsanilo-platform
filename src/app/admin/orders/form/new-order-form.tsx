@@ -30,7 +30,7 @@ type SavedOrder = { id: string; publicReference: string; customerId: string | nu
 type NewStatus = "NEW" | "CONFIRMED";
 
 /** Starts again with an empty form after an order that this person cannot open. */
-export function NewOrder(props: { products: FormProduct[]; timezone: string; webShopPaused?: boolean; /** The form was opened from this customer's page. */ forCustomer?: CustomerRow } & NewOrderPermissions) {
+export function NewOrder(props: { products: FormProduct[]; timezone: string; webShopPause?: { id: string } | null; /** The form was opened from this customer's page. */ forCustomer?: CustomerRow } & NewOrderPermissions) {
   const [round, setRound] = useState(0);
   return <NewOrderForm key={round} {...props} forCustomer={round === 0 ? props.forCustomer : undefined} onAgain={() => setRound(round + 1)} />;
 }
@@ -43,7 +43,7 @@ const customerDraft = (chosen: CustomerRow | null) => ({
 
 const stepOf = (errors: OrderFieldErrors) => errors.customerName || errors.mobile || errors.email || errors.facebookProfile ? 0 : errors.fulfillmentDate ? 1 : 2;
 
-function NewOrderForm({ products, timezone, webShopPaused = false, forCustomer, canSearchCustomers = false, canSaveProfile = false, canChangePrice = false, canOverrideClosedDay = false, canConfirm = false, canReadOrders = false, canReadProducts = false, onAgain }: { products: FormProduct[]; timezone: string; webShopPaused?: boolean; forCustomer?: CustomerRow; onAgain: () => void } & NewOrderPermissions) {
+function NewOrderForm({ products, timezone, webShopPause, forCustomer, canSearchCustomers = false, canSaveProfile = false, canChangePrice = false, canOverrideClosedDay = false, canConfirm = false, canReadOrders = false, canReadProducts = false, onAgain }: { products: FormProduct[]; timezone: string; webShopPause?: { id: string } | null; forCustomer?: CustomerRow; onAgain: () => void } & NewOrderPermissions) {
   const router = useRouter();
   const phone = usePhone();
   const today = todayInTimezone(timezone);
@@ -150,7 +150,7 @@ function NewOrderForm({ products, timezone, webShopPaused = false, forCustomer, 
   return (
     <OrderFormPage
       phone={phone} label="New order" banner={banner}
-      note={webShopPaused && step === 0 && <AdminNote kind="warning" id="web-shop-paused" title="The web shop is paused." text="Customers cannot order there now. You can still enter orders here." />}
+      note={webShopPause && step === 0 && <AdminNote kind="warning" id={`web-shop-paused-${webShopPause.id}`} title="The web shop is paused." text="Customers cannot order there now. You can still enter orders here." />}
       unsaved={changed || price.isAgreed} step={step} onStep={goTo} cancelHref={canReadOrders ? "/admin/orders" : "/admin"} onSubmit={() => void create("NEW")}
       total={total} nextDisabled={step === 1 && cannotSave}
       mainButton={phone ? createButton : <>{profile}{createButton}{confirmButton}</>}

@@ -327,11 +327,21 @@ describe("a new order (#947, #937)", () => {
   it("says that the web shop is paused, and still creates the order (#928)", async () => {
     await openNew();
     expect(shown()).not.toContain("The web shop is paused.");
-    await openNew({ ...everything, webShopPaused: true });
+    await openNew({ ...everything, webShopPause: { id: "pause-1" } });
     expect(shown()).toContain("The web shop is paused.");
     await writeCustomer();
     await submit();
     expect(sent).toHaveLength(1);
+  });
+
+  it("shows a closed note about the pause again after the next pause (#928)", async () => {
+    const paused = (id: string) => openNew({ ...everything, webShopPause: { id } });
+    await paused("pause-1");
+    await click("Close message");
+    await paused("pause-1");
+    expect(shown()).not.toContain("The web shop is paused.");
+    await paused("pause-2");
+    expect(shown()).toContain("The web shop is paused.");
   });
 
   it("says when there is nothing to sell, and links products only for those who may open them", async () => {
