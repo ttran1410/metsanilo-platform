@@ -1,15 +1,15 @@
 "use client";
 
-import { inviteUser } from "./user-admin-actions";
+import { inviteUser, type InvitedUser } from "./user-admin-actions";
 import type { Role } from "@/lib/permissions";
 
-export function useUserOnboardingController({ setError, setBusy, onCreated }: { setError: (message: string) => void; setBusy: (busy: boolean) => void; onCreated: (result: { data: unknown; password: string }) => void }) {
-  async function submit(input: { displayName: string; email: string; role: Role; password: string }) {
+export function useUserOnboardingController({ setError, setBusy, onCreated }: { setError: (message: string) => void; setBusy: (busy: boolean) => void; onCreated: (result: InvitedUser) => void }) {
+  async function submit(input: { displayName: string; email: string; role: Role }) {
     setBusy(true);
     try {
       const result = await inviteUser(input);
       if (!result.ok || !result.data) return setError(result.message ?? result.code ?? "Could not create user account.");
-      onCreated({ data: result.data, password: input.password });
+      onCreated(result.data);
     } catch {
       setError("An unexpected network error occurred.");
     } finally {

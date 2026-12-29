@@ -189,6 +189,40 @@ describe("Users workspace query results", () => {
     expect(manager?.querySelector("input")?.disabled).toBe(true);
   });
 
+  it("shows the first password the server made, only after the user is created (#965)", async () => {
+    await act(async () => root.render(createElement(UsersWorkspace, {
+      actorRole: "ADMIN", actorId: "admin", usersPage: page([user("member", "Member")]),
+      canManageUsers: true, canAssignPermissions: false, canResetPasswords: false, onRefreshUsers: async () => {},
+    })));
+    const button = (label: string) => [...container.querySelectorAll("button")].find((item) => item.textContent?.includes(label));
+    await act(async () => button("Add team member")!.click());
+    const dialog = container.querySelector("[aria-label='Create user onboarding']")!;
+    expect(dialog.querySelectorAll("input:not([type=radio])")).toHaveLength(2);
+    expect(button("Regenerate password")).toBeUndefined();
+
+    const created = { id: "new", email: "new@example.test", displayName: "New Member", role: "STAFF" };
+    vi.mocked(fetch).mockImplementation(async (_url, init) => new Response(JSON.stringify({ data: init?.method === "POST" ? { user: created, temporaryPassword: "FromTheServer-9", temporaryPasswordExpiresAt: "2026-12-30T10:00:00.000Z" } : { sessions: [], audit: [] } })));
+    const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+    await act(async () => {
+      for (const [index, value] of [created.displayName, created.email].entries()) {
+        const input = dialog.querySelectorAll<HTMLInputElement>("input:not([type=radio])")[index];
+        setValue.call(input, value);
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+      }
+    });
+    await act(async () => dialog.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })));
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
+
+    const [url, init] = vi.mocked(fetch).mock.calls.find(([, options]) => options?.method === "POST")!;
+    expect(url).toBe("/api/admin/users");
+    expect(JSON.parse(String(init?.body))).toEqual({ displayName: "New Member", email: "new@example.test", role: "STAFF" });
+    const password = container.querySelector("[aria-label='Temporary access password']")!;
+    expect(password.textContent).toContain("New Member");
+    expect(password.textContent).toContain("FromTheServer-9");
+    await act(async () => button("Done")!.click());
+    expect(container.textContent).not.toContain("FromTheServer-9");
+  });
+
   it("renders server pages once in both views, including username-only matches and the final page", async () => {
     const props = { canManageUsers: false, canAssignPermissions: false, canResetPasswords: false, onRefreshUsers: async () => {} };
     navigation.params = new URLSearchParams("q=username-only&page=2&pageSize=20");

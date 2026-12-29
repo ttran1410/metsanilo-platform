@@ -119,7 +119,7 @@ import {
 export async function createUser(
   database: Database,
   request: Request,
-  input: { email: string; displayName: string; role: Role; password: string }
+  input: { email: string; displayName: string; role: Role }
 ) {
   const actor = await requirePermission(database, request, "shop_users.manage");
   return createCanonicalUser(database, { actor, shop: { id: env().SHOP_ID } }, input);

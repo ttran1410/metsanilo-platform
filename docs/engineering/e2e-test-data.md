@@ -76,7 +76,7 @@ Two people doing the same thing at once need two sessions, not two users. Read s
 
 Role defaults are in `defaultPermissionsForRole` (`src/lib/permissions.ts`); [access control](../product/access-control.md) lists them.
 
-- Admin creates each user with `POST /api/admin/users` and a temporary password made for the run. The first sign-in must change it (AU-07): sign in, call `POST /api/auth/change-password`, sign in again.
+- Admin creates each user with `POST /api/admin/users`; the answer carries the temporary password once, as `data.temporaryPassword`. The first sign-in must change it (AU-07): sign in, call `POST /api/auth/change-password`, sign in again.
 - Changing a user's permissions, role or status signs them out. Sign in again before the next step.
 - One request changes one permission: `PUT /api/admin/users/{id}/permissions` with `{ "permission": "orders.refund", "granted": true }`.
 - A change made for one case stays. Note it in the run log or reset it with `PATCH /api/admin/users/{id}` `{ "action": "reset_permissions" }`.
