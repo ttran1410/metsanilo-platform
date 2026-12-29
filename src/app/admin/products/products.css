@@ -71,8 +71,6 @@
 .ui-product-packages strong:not(#_) { color: inherit; font-weight: 600; }
 .ui-product-packages td > span:has(.ui-button) { display: inline-flex; align-items: center; gap: 2px; }
 
-/* The harvest panel keeps its old look until #954. */
-.ui-product-card > .card:not(#_) { border: 0; border-top: 1px solid var(--ui-line); border-radius: 0 0 var(--ui-radius-card) var(--ui-radius-card); box-shadow: none; }
 .ui-product-card > .ui-product-dates { padding-top: 14px; border-top: 1px solid var(--ui-line); }
 .ui-product-dates p:not(#_) { margin: 0 0 10px; }
 

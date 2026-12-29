@@ -106,14 +106,14 @@ Nine flows cover how the shop earns money and stays safe. Each step has a UI act
 | # | Role | UI | API | Expected |
 |---|---|---|---|---|
 | 1 | Manager | Seasons → **New season** | `POST /seasons` | Upcoming |
-| 2 | Manager | **Add products**, harvest dates | `POST /seasons/{id}/products` | Upcoming |
-| 3 | Manager | Harvest availability → **Plan capacity** → preview, apply | `POST /availability/plan` twice | Days planned |
-| 4 | Manager | **Activate season** with the product ticked | `PATCH /seasons/{id}` `status`, `harvests` | Active; the product shows On sale |
+| 2 | Manager | **Add berries**, harvest dates | `POST /seasons/{id}/products` | Upcoming |
+| 3 | Manager | The berry's bar → **Plan litres** → preview, apply | `POST /availability/plan` twice | Days planned |
+| 4 | Manager | **Start season** with the product ticked | `PATCH /seasons/{id}` `status`, `harvests` | Active; the product shows On sale |
 | 5 | Customer | Order a day | `POST /api/public/orders` | `201` |
-| 6 | Manager | **Pause season**, with a reason | `PATCH /seasons/{id}` `status`, `reason` | Paused; the page shows the reason |
+| 6 | Manager | **Pause**, with a reason | `PATCH /seasons/{id}` `status`, `reason` | Paused; the page shows the reason |
 | 7 | Customer | Order again | same | `409 DATE_CLOSED`, `SEASON_NOT_ACTIVE` |
 | 8 | Manager | **Resume season**; customer orders | same | `201` |
-| 9 | Manager | **More** → **Complete season** | `PATCH /seasons/{id}` | `409 SEASON_HAS_UNFINISHED_ORDERS` |
+| 9 | Manager | Three dots → **Complete season** | `PATCH /seasons/{id}` | `409 SEASON_HAS_UNFINISHED_ORDERS` |
 | 10 | Staff, Manager | Finish the orders, complete the season, then archive it | same | Completed; archive refused with `409 SEASON_WINDOWS_OPEN` while a harvest is still open |
 | 11 | Manager | Complete each harvest, then archive the season | `PATCH /seasons/{id}/products/{productId}`; `PATCH /seasons/{id}` | Archived |
 

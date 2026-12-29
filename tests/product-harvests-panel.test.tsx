@@ -5,6 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ProductHarvests } from "@/app/admin/products/seasons/product-harvests";
 import type { ProductHarvest } from "@/app/admin/products/seasons/season-query";
 import type { SharedSeason } from "@/app/admin/seasons/season-model";
+import { AdminToastRegion } from "@/app/admin/ui/admin-messages";
+import { shownText } from "./shown-text";
 
 type Sent = { path: string; method: string; body: Record<string, unknown> | undefined };
 let container: HTMLDivElement;
@@ -18,6 +20,7 @@ const harvest = (id: string, values: Partial<ProductHarvest> = {}): ProductHarve
 
 beforeEach(() => {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+  Object.assign(HTMLElement.prototype, { showPopover() {}, hidePopover() {} });
   sent = [];
   onChanged.mockReset();
   vi.spyOn(globalThis, "fetch").mockImplementation(async (path, init) => {
@@ -37,14 +40,17 @@ afterEach(async () => {
 });
 
 const text = () => container.textContent ?? "";
-const labels = () => [...container.querySelectorAll("button")].map((button) => button.textContent);
+const nameOf = (item: Element) => item.getAttribute("aria-label") ?? shownText(item);
+const labels = (scope: ParentNode = container) => [...scope.querySelectorAll("button")].map(nameOf);
+const toast = () => shownText(container.querySelector(".ui-toast-region")!);
 const dialog = () => container.querySelector<HTMLElement>("[role=alertdialog], [role=dialog]")!;
 const writes = () => sent.filter((request) => request.method !== "GET");
 async function click(label: string, scope: ParentNode = container) {
-  const button = [...scope.querySelectorAll("button")].find((candidate) => candidate.textContent === label);
+  const button = [...scope.querySelectorAll<HTMLElement>("button")].find((candidate) => nameOf(candidate) === label);
   expect(button, label).toBeDefined();
   await act(async () => button!.click());
 }
+async function pick(name: string, label: string) { await click(`More actions for ${name}`); await click(label, document.querySelector("[role=menu]")!); }
 async function type(input: HTMLInputElement | HTMLTextAreaElement, value: string) {
   await act(async () => {
     Object.getOwnPropertyDescriptor(Object.getPrototypeOf(input), "value")!.set!.call(input, value);
@@ -52,7 +58,7 @@ async function type(input: HTMLInputElement | HTMLTextAreaElement, value: string
   });
 }
 const submit = () => act(async () => { dialog().querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })); });
-const render = (productId = "blue", canManage = true, enforced = true) => act(async () => root.render(createElement(ProductHarvests, { key: productId, productId, canManage, canPlanCapacity: canManage, enforced, today: "2027-07-10", onChanged })));
+const render = (productId = "blue", canManage = true, enforced = true) => act(async () => root.render(createElement("div", null, createElement(ProductHarvests, { key: productId, productId, canManage, canPlanCapacity: canManage, enforced, today: "2027-07-10", onChanged }), createElement(AdminToastRegion))));
 
 describe("product harvests panel (#485)", () => {
   it("shows a failed load as a failure, never as a product without harvests, and recovers", async () => {
@@ -60,7 +66,7 @@ describe("product harvests panel (#485)", () => {
     await render();
     expect(text()).toContain("Database busy");
     expect(text()).not.toContain("Not in any season");
-    expect(labels()).not.toContain("Add to season");
+    expect(labels()).not.toContain("Add to a season");
     answer = () => ({ body: { data: [] } });
     await click("Try again");
     expect(text()).toContain("Not in any season");
@@ -80,11 +86,11 @@ describe("product harvests panel (#485)", () => {
   it("links each harvest to its season and pauses only that harvest, with its version", async () => {
     answer = (request) => ({ body: { data: request.method === "GET" ? [harvest("sept", { startDate: "2027-09-01", endDate: "2027-09-30" }), harvest("july")] : {} } });
     await render();
-    expect([...container.querySelectorAll("h4 a")].map((link) => link.getAttribute("href"))).toEqual(["/admin/seasons/season-sept", "/admin/seasons/season-july"]);
-    await act(async () => [...container.querySelectorAll("button")].filter((button) => button.textContent === "Pause harvest")[1].click());
-    expect(dialog().textContent).toContain("Pause the season-july harvest?");
+    expect([...container.querySelectorAll("h3 a")].map((link) => link.getAttribute("href"))).toEqual(["/admin/seasons?open=season-sept", "/admin/seasons?open=season-july"]);
+    await pick("season-july", "Pause harvest");
+    expect(dialog().textContent).toContain("Pause the harvest in season-july?");
     expect(writes()).toEqual([]);
-    await type(dialog().querySelector("textarea")!, "Heavy rain");
+    await type(dialog().querySelector("input")!, "Heavy rain");
     await submit();
     expect(writes()).toEqual([{ path: "/api/admin/products/blue/seasons/july", method: "PATCH", body: { action: "update", status: "PAUSED", reason: "Heavy rain", expectedVersion: 3 } }]);
     expect(dialog()).toBeNull();
@@ -95,24 +101,24 @@ describe("product harvests panel (#485)", () => {
     answer = () => ({ body: { data: [harvest("july", { status: "PAUSED", pauseReason: null, season: season("summer", { status: "PAUSED", pauseReason: "Van broken" }) }), harvest("sept", { pauseReason: null })] } });
     await render();
     const [july, sept] = [...container.querySelectorAll("li")].map((item) => item.textContent);
-    expect(july).toContain("Season paused: Van broken");
-    expect(july).toContain("Harvest paused: no reason was recorded.");
-    expect(sept).not.toContain("paused:");
+    expect(july).toContain("The whole season is paused. Reason: Van broken");
+    expect(july).toContain("Only this harvest is paused. No reason was recorded.");
+    expect(sept).not.toContain("paused");
   });
 
-  it("shows the same sale state and steps as the season page, and what is missing after activating (#820)", async () => {
+  it("shows the same sale state and steps as the season page, and what is missing after starting (#820)", async () => {
     let status: "UPCOMING" | "ACTIVE" = "UPCOMING";
     answer = (request) => {
       if (request.method === "PATCH") { status = "ACTIVE"; return { body: { data: {} } }; }
       return { body: { data: [harvest("july", { status, sale: status === "UPCOMING" ? { state: "SEASON_PAUSED", missing: ["SEASON_PAUSED", "HARVEST_NOT_STARTED", "NO_CAPACITY"] } : { state: "NO_CAPACITY", missing: ["NO_CAPACITY"] } })] } };
     };
     await render();
-    expect(container.querySelector(".status-pill")!.textContent).toBe("Paused with the season");
-    expect([...container.querySelectorAll("ol a, ol button")].map((item) => [item.textContent, item.getAttribute("href")])).toEqual([
-      ["Open season", "/admin/seasons/season-july"], ["Activate harvest", null], ["Plan capacity", "/admin/availability?view=WEEK&productId=blue&startDate=2027-07-10&sharedSeasonId=season-july"],
+    expect(container.querySelector(".ui-badge")!.textContent).toBe("Paused");
+    expect([...container.querySelectorAll("ol a, ol button")].map((item) => [shownText(item), item.getAttribute("href")])).toEqual([
+      ["Open season", "/admin/seasons?open=season-july"], ["Start harvest", null], ["Plan litres", "/admin/availability?startDate=2027-07-10&productId=blue&plan=1"],
     ]);
-    await click("Activate harvest");
-    expect(container.querySelector("[role=status]")!.textContent).toBe("The season-july harvest is now active. It is not on sale yet: no capacity planned.");
+    await click("Start harvest");
+    expect(toast()).toBe("Harvest in season-july started. It cannot be ordered yet: the season is paused, no litres are planned.");
     await render("other", false);
     expect(container.querySelectorAll("ol a, ol button")).toHaveLength(0);
   });
@@ -124,7 +130,7 @@ describe("product harvests panel (#485)", () => {
       return { body: { data: request.path === "/api/admin/seasons" ? [season("season-july"), season("old", { archivedAt: "2027-01-01" }), season("autumn", { startDate: "2027-09-01", endDate: "2027-10-31" })] : [harvest("july")] } };
     };
     await render();
-    await click("Add to season");
+    await click("Add to a season");
     expect([...dialog().querySelectorAll("select")[0].options].map((option) => option.value)).toEqual(["autumn"]);
     await submit();
     expect(dialog().textContent).toContain("Overlaps July");
@@ -133,27 +139,30 @@ describe("product harvests panel (#485)", () => {
     await submit();
     expect(writes().at(-1)).toEqual({ path: "/api/admin/seasons/autumn/products", method: "POST", body: { items: [{ productId: "blue", startDate: "2027-09-01", endDate: "2027-10-31", status: "UPCOMING", targetVolumeMl: null, notes: null }] } });
     expect(dialog()).toBeNull();
-    expect(text()).toContain("Added to autumn.");
+    expect(toast()).toBe("Added to autumn");
   });
 
   it("warns before archiving that the sale dates can move, until seasons control sales (#835)", async () => {
     answer = () => ({ body: { data: [harvest("july")] } });
     for (const [productId, enforced] of [["blue", false], ["other", true]] as const) {
       await render(productId, true, enforced);
-      await click("Archive harvest");
-      expect(dialog().textContent!.includes("this can change the dates a product sells on")).toBe(!enforced);
-      await click("Cancel", dialog());
+      await pick("season-july", "Archive harvest");
+      expect(dialog().textContent!.includes("this can change the dates the berry sells on")).toBe(!enforced);
+      await click("Keep it", dialog());
     }
   });
 
-  it("blocks removing a used harvest, and offers readers no changes", async () => {
-    answer = () => ({ body: { data: [harvest("july", { usage: { hasUnfinishedOrders: true, hasSales: true, hasOrders: true, orderCount: 1, plannedDays: 0 } })] } });
+  it("blocks removing a harvest with planned days, leaves removal out once it sold, and offers readers no changes", async () => {
+    const used = (values: object) => ({ hasUnfinishedOrders: false, hasSales: false, hasOrders: false, orderCount: 0, plannedDays: 2, ...values });
+    answer = () => ({ body: { data: [harvest("july", { usage: used({}) }), harvest("sold", { usage: used({ hasSales: true, hasOrders: true, orderCount: 1 }) })] } });
     await render();
-    await click("Remove harvest");
-    expect(dialog().textContent).toContain("It has 1 order, so it cannot be deleted");
-    expect([...dialog().querySelectorAll("button")].map((button) => button.textContent)).toEqual(["Cancel"]);
-    await click("Cancel", dialog());
+    await pick("season-july", "Remove harvest");
+    expect(dialog().textContent).toContain("It has 2 days with planned or reserved litres, so it cannot be deleted");
+    expect(labels(dialog())).toEqual(["Close"]);
+    await click("Close", dialog());
+    await click("More actions for season-sold");
+    expect(labels(document.querySelector("[role=menu]")!)).toEqual(["Edit harvest", "Pause harvest", "Archive harvest"]);
     await render("other", false);
-    expect(labels()).toEqual(["Show totals"]);
+    expect(labels().filter((label) => label !== "Close message")).toEqual(["Show figures", "Show figures"]);
   });
 });

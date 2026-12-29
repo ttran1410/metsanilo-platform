@@ -47,7 +47,7 @@ The catalog is a shop-scoped list of products (berry types), each with packages 
   | Archived | The product itself is archived |
 
   With the switch off the state follows the product's sale dates, because those still control sales. Paused then means products whose harvest covering today is paused, or whose season is.
-- The Harvest section of the product page lists the product's harvests with their season, own status and status with the season. Staff with `catalog.product.write` add the product to an existing season and edit, pause, archive or remove a harvest; season names, dates and status change only in Seasons. Older harvests without a season stay editable until they are mapped.
+- The Harvest section of the product page lists the product's harvests with their season and [sale state](availability.md#sale-state-of-a-harvest-srcdomainharvest-sale-statets-820). Staff with `catalog.product.write` add the product to an existing season and edit, start, pause, archive or remove a harvest; season names, dates and status change only in Seasons. Older harvests without a season stay editable until they are mapped.
 - Each product carries `gaps`, what it still lacks (`productGaps` in `src/domain/product-sales.ts`), on the list and on its own page. A missing photo or text is advice only; the product still sells.
 
   | Gap | When |

@@ -1,0 +1,147 @@
+/* All seasons beside the open one, with a timeline of its berries (#954). A product's Harvest section uses the last part. */
+.ui-seasons { display: flex; min-height: calc(100dvh - var(--ui-header-height)); color: var(--ui-ink); font-family: var(--ui-font), sans-serif; font-size: var(--ui-text-body); font-variant-numeric: tabular-nums; line-height: 1.45; }
+:is(.ui-seasons, .ui-harvests) :where(ul, ol, dl, dd, p, h2, h3, h4):not(#_):not(.ui-field-hint, .ui-list-state *, .ui-dialog *), .ui-dialog :is(.ui-season-starts, .ui-season-blockers, .ui-season-facts, .ui-season-facts dd, .ui-season-moves > p, .ui-season-moves > fieldset, .ui-season-add > fieldset):not(#_) { margin: 0; padding: 0; border: 0; list-style: none; }
+:is(.ui-seasons, .ui-harvests) :is(h2, h3, h4):not(#_):not(.ui-list-state *, .ui-dialog *) { color: var(--ui-ink); font-family: inherit; font-size: 13px; font-weight: 650; letter-spacing: 0; line-height: 1.45; }
+:is(.ui-seasons, .ui-harvests) strong:not(#_) { color: inherit; font-weight: 650; }
+.ui-seasons-loading:not(#_), .ui-season-panel > p[role="status"]:not(#_) { padding: 20px; color: var(--ui-ink-quiet); }
+.ui-season-quiet:not(#_) { color: var(--ui-ink-quiet); overflow-wrap: anywhere; }
+
+.ui-seasons-list { width: 280px; flex: none; border-right: 1px solid var(--ui-line); background: var(--ui-panel); }
+.ui-seasons-list a { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 12px 16px; border-bottom: 1px solid var(--ui-line); color: inherit; line-height: 1.35; text-decoration: none; }
+.ui-seasons-list a:hover { background: var(--ui-sunk); }
+.ui-seasons-list a[aria-current] { background: #eff5f1; }
+.ui-seasons-list a:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: -2px; }
+.ui-seasons-list a > span:first-child { min-width: 0; overflow-wrap: anywhere; }
+.ui-seasons-list :is(strong, small) { display: block; }
+.ui-seasons-list small { margin-top: 1px; color: var(--ui-ink-quiet); font-size: var(--ui-text-label); }
+.ui-seasons-list > .ui-button { margin: 10px 6px; }
+
+.ui-season-side { display: flex; min-width: 0; flex: 1; flex-direction: column; gap: 14px; padding: 16px 20px 24px; }
+.ui-season-panel { display: flex; min-width: 0; flex: 1; flex-direction: column; gap: 14px; }
+.ui-season-panel > header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
+.ui-season-panel > header > div { display: flex; min-width: 0; flex-wrap: wrap; align-items: center; gap: 8px; }
+.ui-season-panel > header h2:not(#_):not(#_) { font-size: var(--ui-text-page); letter-spacing: -.01em; overflow-wrap: anywhere; }
+.ui-season-panel > header h2:focus { outline: none; }
+.ui-season-panel > header :is(p, span[lang]):not(#_) { color: var(--ui-ink-quiet); }
+.ui-season-card { border: 1px solid var(--ui-line); border-radius: var(--ui-radius-card); background: var(--ui-panel); }
+.ui-season-card:has(> .ui-list-state) { display: flex; flex: 1; }
+
+/* Berries and months */
+.ui-season-timeline { overflow: hidden; border: 1px solid var(--ui-line); border-radius: var(--ui-radius-card); background: var(--ui-panel); }
+.ui-season-months { display: grid; margin: 0 44px 0 190px; grid-template-columns: repeat(var(--ui-months), minmax(0, 1fr)); }
+.ui-season-months > span { overflow: hidden; min-height: 38px; padding: 9px 10px; border-left: 1px solid var(--ui-line); color: var(--ui-ink-quiet); font-size: var(--ui-text-label); font-weight: 600; white-space: nowrap; }
+.ui-season-timeline > ul > li:not(#_) { display: grid; grid-template-columns: 190px minmax(0, 1fr) 44px; border-top: 1px solid var(--ui-line); }
+.ui-season-berry { display: flex; min-width: 0; min-height: 68px; flex-direction: column; align-items: flex-start; justify-content: center; gap: 4px; padding: 6px 12px 6px 16px; overflow-wrap: anywhere; }
+.ui-season-lane { position: relative; background: linear-gradient(90deg, var(--ui-line) 1px, transparent 1px) 0 0 / calc(100% / var(--ui-months)) 100%; }
+.ui-season-bar-button { position: absolute; top: 12px; display: flex; height: 44px; min-width: 128px; align-items: center; justify-content: space-between; gap: 6px; overflow: hidden; padding: 3px 8px 3px 10px; border: 1px solid var(--ui-product-color, var(--ui-line-control)); border-radius: 8px; background: color-mix(in srgb, var(--ui-product-color, var(--ui-line-control)) 10%, #fff); color: inherit; font: inherit; font-size: var(--ui-text-label); line-height: 1.35; text-align: left; white-space: nowrap; cursor: pointer; }
+.ui-season-bar-button:hover { background: color-mix(in srgb, var(--ui-product-color, var(--ui-line-control)) 18%, #fff); }
+.ui-season-bar-button strong:not(#_) { display: block; font-size: 12.5px; }
+:is(.ui-season-bar-button, .ui-season-berry-card):focus-visible { outline: 2px solid var(--ui-focus); outline-offset: 2px; }
+.ui-season-bar-button > svg { width: 14px; height: 14px; flex: none; color: var(--ui-ink-quiet); }
+[aria-expanded="true"] > svg { transform: rotate(180deg); }
+.ui-season-menu { display: grid; place-items: center; }
+.ui-season-details { display: grid; grid-column: 1 / -1; gap: 12px; padding: 4px 16px 16px; }
+.ui-season-details[hidden] { display: none; }
+.ui-season-details > p:not(#_) { overflow-wrap: anywhere; }
+.ui-season-links { display: flex; flex-wrap: wrap; gap: 4px 18px; }
+:is(.ui-season-links, .ui-harvests) a:not(.ui-button) { color: var(--ui-action); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+
+.ui-season-figures { display: flex; flex-wrap: wrap; gap: 10px 28px; }
+.ui-season-figures dt { color: var(--ui-ink-quiet); font-size: var(--ui-text-label); }
+.ui-season-figures dd { font-weight: 650; }
+.ui-season-progress { display: grid; gap: 8px; padding: 12px 16px 14px; }
+.ui-season-progress h3 { display: flex; align-items: center; gap: 4px; }
+
+.ui-harvest-steps { display: grid; max-width: 560px; gap: 4px; }
+.ui-harvest-steps li { display: flex; min-height: 34px; align-items: center; gap: 8px; }
+.ui-harvest-steps li > span { flex: 1; }
+:is(.ui-harvest-steps li, .ui-season-starts li) > svg { width: 16px; height: 16px; flex: none; color: var(--ui-needs); stroke-width: 1.75; }
+
+/* Dialogs */
+.ui-season-form { display: grid; min-width: 0; gap: 14px; }
+.ui-season-form:empty { display: none; }
+.ui-dialog:has(.ui-season-form):not(#_) { max-width: 520px; }
+.ui-dialog:has(.ui-season-add):not(#_) { max-width: 660px; }
+.ui-season-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 12px; }
+.ui-season-pair + .ui-field-hint { margin-top: 6px; }
+.ui-season-link:not(#_) { margin-left: -10px; }
+.ui-season-moves { display: grid; gap: 12px; }
+.ui-dialog .ui-season-moves > fieldset:not(#_) { min-width: 0; padding: 12px; border: 1px solid var(--ui-line); border-radius: var(--ui-radius-card); }
+.ui-season-moves legend { display: flex; float: left; width: 100%; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; margin-bottom: 10px; padding: 0; font-weight: 600; }
+.ui-season-moves legend + * { clear: both; }
+.ui-season-moves small { color: var(--ui-ink-quiet); font-size: var(--ui-text-label); font-weight: 400; }
+.ui-season-check:not(#_) { display: flex; min-height: 34px; align-items: center; gap: 10px; color: var(--ui-ink); font-size: inherit; font-weight: 500; cursor: pointer; }
+.ui-season-check input:not(#_) { width: 18px; height: 18px; min-height: 0; flex: none; margin: 0; accent-color: var(--ui-action); }
+.ui-season-check:has(:disabled):not(#_) { color: var(--ui-ink-quiet); cursor: default; }
+.ui-season-starts li { display: flex; min-height: 40px; align-items: center; gap: 10px; }
+.ui-season-starts li > :first-child { flex: 1; }
+.ui-season-starts small { color: var(--ui-ink-quiet); font-size: inherit; font-weight: 400; }
+.ui-season-starts li[data-ready] > svg { color: var(--ui-good); }
+.ui-season-blockers { display: grid; gap: 8px; }
+.ui-season-facts { display: grid; gap: 10px; }
+.ui-season-facts dt { font-weight: 650; }
+.ui-season-facts dd { color: var(--ui-ink-quiet); }
+.ui-season-add { display: grid; gap: 8px; }
+.ui-season-add > :is(fieldset, .ui-season-add-head) { display: grid; min-width: 0; grid-template-columns: minmax(0, 1fr) 146px 146px 88px; align-items: center; gap: 6px 10px; }
+.ui-season-add-head { font-size: 12.5px; font-weight: 600; }
+.ui-season-add > fieldset { min-height: 38px; }
+.ui-season-add fieldset > label:not(.ui-season-check):not(#_) { display: block; min-height: 0; }
+.ui-season-add fieldset > label:not(.ui-season-check) > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.ui-season-add fieldset > .ui-field-error { grid-column: 1 / -1; }
+
+/* A product's harvests */
+.ui-harvests { display: grid; gap: 12px; padding: 0 16px 16px; }
+.ui-harvests-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.ui-harvests-head > p:not(#_), .ui-harvests li > header p:not(#_) { color: var(--ui-ink-quiet); }
+.ui-harvests li:not(#_) { display: grid; gap: 8px; padding: 12px 0 8px; border-top: 1px solid var(--ui-line); }
+.ui-harvests li > header { display: flex; align-items: center; gap: 8px; }
+.ui-harvests li > header > div:first-child { min-width: 0; flex: 1; }
+.ui-harvests li > header h3 a:not(.ui-button) { font-weight: 650; }
+.ui-harvests li > ol li:not(#_), .ui-harvest-steps li:not(#_) { display: flex; padding: 0; border: 0; }
+
+@media (max-width: 1023px) { .ui-seasons-list { width: 230px; } .ui-season-timeline > ul > li:not(#_) { grid-template-columns: 160px minmax(0, 1fr) 44px; } .ui-season-months { margin-left: 160px; } }
+@media (max-width: 899px) and (min-width: 640px) {
+  .ui-seasons { flex-direction: column; }
+  .ui-seasons-list { width: auto; border-right: 0; }
+}
+@media (max-width: 639px) {
+  .ui-seasons { min-height: calc(100dvh - var(--ui-header-height) - var(--ui-tabs-height)); flex-direction: column; font-size: 15px; }
+  .ui-seasons-list { display: flex; width: auto; align-items: center; gap: 8px; overflow-x: auto; padding: 10px 16px; border: 0; border-bottom: 1px solid var(--ui-line); scrollbar-width: none; }
+  .ui-seasons-list ul { display: flex; gap: 8px; }
+  .ui-seasons-list a { height: 44px; padding: 0 14px; border: 1px solid var(--ui-line-button); border-radius: 22px; font-size: 14.5px; font-weight: 600; white-space: nowrap; }
+  .ui-seasons-list a[aria-current] { border-color: var(--ui-selected-line); background: var(--ui-selected); color: var(--ui-action); }
+  .ui-seasons-list > .ui-button { margin: 0; }
+  .ui-season-side { gap: 12px; padding: 14px 16px 20px; }
+  .ui-season-panel > header { flex-wrap: nowrap; align-items: flex-start; }
+  .ui-season-panel > header > div:first-child { flex: 1; row-gap: 2px; }
+  .ui-season-panel > header > div:last-child:not(:first-child) { flex: none; }
+  .ui-season-panel > header p { flex-basis: 100%; }
+  .ui-season-panel > header h2:not(#_):not(#_) { font-size: 18px; }
+  .ui-season-timeline { overflow: visible; border: 0; background: none; }
+  .ui-season-timeline ul { display: grid; gap: 12px; }
+  .ui-season-timeline > ul > li:not(#_) { grid-template-columns: minmax(0, 1fr) auto; border: 1px solid var(--ui-line); border-radius: 12px; background: var(--ui-panel); }
+  .ui-season-berry-card { display: grid; min-width: 0; gap: 8px; padding: 14px 0 16px 16px; border: 0; background: none; color: inherit; font: inherit; text-align: left; }
+  .ui-season-timeline > ul > li > .ui-season-berry-card:not(:has(+ .ui-season-menu)) { padding-right: 16px; }
+  .ui-season-berry-card > span:not(.ui-season-track) { display: flex; min-width: 0; align-items: center; justify-content: space-between; gap: 12px; }
+  .ui-season-berry-card > span:nth-child(2) { color: var(--ui-ink-quiet); }
+  .ui-season-menu { padding: 0 4px; }
+  .ui-season-track { position: relative; height: 8px; border-radius: 4px; background: #e6eae6; }
+  .ui-season-track i { position: absolute; height: 8px; min-width: 4px; border-radius: 4px; background: var(--ui-product-color, var(--ui-line-control)); }
+  .ui-season-months { margin: 4px 52px 0 17px; }
+  .ui-season-months > span { min-height: 0; padding: 0; border: 0; font-size: 13px; font-weight: 400; overflow: visible; }
+  .ui-season-side > .ui-button, .ui-season-panel > .ui-button { height: 48px; }
+  .admin-app:has(.ui-season-bar) { --ui-tabs-height: calc(69px + env(safe-area-inset-bottom)); }
+  .admin-app:has(.ui-season-bar) .ui-tabs { display: none; }
+  .ui-season-bar { position: fixed; inset: auto 0 0; z-index: 40; display: grid; padding: 10px 16px max(10px, env(safe-area-inset-bottom)); border-top: 1px solid var(--ui-line); background: var(--ui-panel); }
+  .ui-season-bar > .ui-button { height: 48px; border-radius: 10px; }
+  .ui-harvest-steps li { min-height: 48px; }
+  .ui-season-links a { padding: 11px 0; }
+  .ui-season-check:not(#_) { min-height: 44px; }
+  .ui-season-add > .ui-season-add-head { display: none; }
+  .ui-season-add > :is(fieldset, .ui-season-add-head) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ui-season-add > fieldset > .ui-season-check { grid-column: 1 / -1; }
+  .ui-dialog .ui-season-add > fieldset[data-chosen]:not(#_):not(:last-child) { padding-bottom: 12px; border-bottom: 1px solid var(--ui-line); }
+  .ui-season-add fieldset > label:not(.ui-season-check) > span { position: static; display: block; width: auto; height: auto; margin-bottom: 4px; clip-path: none; font-size: 13px; font-weight: 600; }
+  .ui-harvests { font-size: 15px; }
+  .ui-harvests-head { flex-wrap: wrap; }
+}

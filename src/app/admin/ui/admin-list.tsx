@@ -20,6 +20,19 @@ function subscribeToPhone(listener: () => void) {
 }
 export const usePhone = () => useSyncExternalStore(subscribeToPhone, () => window.matchMedia(PHONE).matches, () => false);
 
+/** For a row of choices that scrolls sideways on a phone: shows the current one whenever `key` changes. Only the row may move, and `scrollIntoView` could move the page too. */
+export function useCurrentInView<Row extends HTMLElement>(key: string) {
+  const ref = useRef<Row>(null);
+  useEffect(() => {
+    const row = ref.current;
+    const current = row?.querySelector("[aria-current]")?.getBoundingClientRect();
+    if (!row || !current) return;
+    const { left, width } = row.getBoundingClientRect();
+    row.scrollLeft += current.left + current.width / 2 - (left + width / 2);
+  }, [key]);
+  return ref;
+}
+
 export type AdminListColumn<Row> = { id: string; label: string; /** Share of the table's width, such as "22%", or pixels. */ width?: string; /** Left out when the rows get less than 740 px, such as beside the preview on a small screen. */ wide?: boolean; align?: "right"; /** The field the server sorts by. Its heading becomes a button. */ sort?: string; cell: (row: Row) => ReactNode };
 export type AdminListFilter<Name extends string = string> = {
   name: Name;
@@ -114,16 +127,7 @@ export function AdminList<Row, View extends string, Filter extends string>(props
   // Nobody asked for another page, so the open record stays open.
   useEffect(() => { if (gone) changeRef.current({ page: pages, open: openRef.current }); }, [gone, pages]);
 
-  // On a phone the views scroll sideways. Only they may move, and `scrollIntoView` could move the page too.
-  const viewsRef = useRef<HTMLDivElement>(null);
-  const counted = views.some(({ count }) => count !== undefined);
-  useEffect(() => {
-    const row = viewsRef.current;
-    const selected = row?.querySelector("[aria-current]")?.getBoundingClientRect();
-    if (!row || !selected) return;
-    const { left, width } = row.getBoundingClientRect();
-    row.scrollLeft += selected.left + selected.width / 2 - (left + width / 2);
-  }, [view, counted, phone]);
+  const viewsRef = useCurrentInView<HTMLDivElement>(`${view} ${views.some(({ count }) => count !== undefined)} ${phone}`);
 
   return (
     <div className="ui-list">

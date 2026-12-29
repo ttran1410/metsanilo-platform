@@ -78,7 +78,7 @@ beforeEach(async () => {
   const now = new Date().toISOString();
   await database.insert(seasons).values({ id: "foreign-season", shopId: "shop-other", nameFi: "Muu", nameEn: "Other", startDate: "2027-06-01", endDate: "2027-08-31", createdAt: now, updatedAt: now });
   for (const [id, shopId] of [["blueberry", SHOP], ["raspberry", SHOP], ["foreign-berry", "shop-other"]]) {
-    await database.insert(products).values({ id, shopId, code: id, slug: id, nameFi: id, nameEn: id, availableFrom: "2027-06-01", availableThrough: "2027-09-30" });
+    await database.insert(products).values({ id, shopId, code: id, slug: id, nameFi: id, nameEn: id, color: id === "blueberry" ? "blue" : null, availableFrom: "2027-06-01", availableThrough: "2027-09-30" });
     await database.insert(packages).values({ id: `package-${id}`, shopId, productId: id, labelFi: "1 l", labelEn: "1 l", volumeMl: 1000, priceCents: 1000 });
   }
   adminCookie = (await provisionAuthenticatedTestUser(database, { shopId: SHOP, email: "admin@example.com", password: "Admin!pass123", role: "ADMIN", id: "admin-user" })).headers.get("cookie")!;
@@ -108,7 +108,7 @@ describe("products a season can still take (#826)", () => {
     await database.insert(products).values({ id: "retired", shopId: SHOP, code: "retired", slug: "retired", nameFi: "retired", nameEn: "retired", active: false, availableFrom: "2027-06-01", availableThrough: "2027-09-30" });
 
     const label = "Summer 2027 (Kesä 2027), 1 Aug 2027 – 31 Aug 2027";
-    expect(await optionsOf(autumn.id)).toMatchObject({ status: 200, body: { data: [{ id: "blueberry", nameFi: "blueberry", nameEn: "blueberry", harvests: [{ startDate: "2027-08-01", endDate: "2027-08-31", label }] }] } });
+    expect(await optionsOf(autumn.id)).toMatchObject({ status: 200, body: { data: [{ id: "blueberry", nameFi: "blueberry", nameEn: "blueberry", color: "blue", harvests: [{ startDate: "2027-08-01", endDate: "2027-08-31", label }] }] } });
     expect(await assign(autumn.id, "blueberry", "2027-08-31", "2027-09-05")).toMatchObject({ status: 409, body: { code: "SEASON_WINDOW_CONFLICT", fieldErrors: { startDate: `Overlaps ${label}` } } });
     // An archived harvest keeps its days (R4).
     await database.update(harvestSeasons).set({ archivedAt: "2027-12-01" }).where(eq(harvestSeasons.sharedSeasonId, summer.id));
@@ -122,7 +122,7 @@ describe("products a season can still take (#826)", () => {
   });
 });
 
-it("counts active and paused products in the list by the state they behave with (#790)", async () => {
+it("counts paused products in the list by the state they behave with (#790)", async () => {
   const summer = (await createSummer()).body.data;
   const now = new Date().toISOString();
   for (const [id, status, archivedAt] of [["one", "ACTIVE", null], ["two", "ACTIVE", null], ["three", "PAUSED", null], ["four", "UPCOMING", null], ["five", "COMPLETED", now]] as const) {
@@ -131,13 +131,13 @@ it("counts active and paused products in the list by the state they behave with 
   }
   const listed = async (values: Partial<typeof seasons.$inferInsert>) => {
     await database.update(seasons).set(values).where(eq(seasons.id, summer.id));
-    const { productCount, activeCount, pausedCount } = (await json(await listSeasons(call(viewerCookie, base)))).body.data.find((row: { id: string }) => row.id === summer.id);
-    return [productCount, activeCount, pausedCount];
+    const { productCount, pausedCount } = (await json(await listSeasons(call(viewerCookie, base)))).body.data.find((row: { id: string }) => row.id === summer.id);
+    return [productCount, pausedCount];
   };
-  expect(await listed({ status: "ACTIVE" })).toEqual([5, 2, 1]);
-  expect(await listed({ status: "PAUSED" })).toEqual([5, 0, 4]);
-  expect(await listed({ status: "UPCOMING" })).toEqual([5, 0, 1]);
-  expect(await listed({ status: "COMPLETED" })).toEqual([5, 0, 0]);
+  expect(await listed({ status: "ACTIVE" })).toEqual([5, 1]);
+  expect(await listed({ status: "PAUSED" })).toEqual([5, 4]);
+  expect(await listed({ status: "UPCOMING" })).toEqual([5, 1]);
+  expect(await listed({ status: "COMPLETED" })).toEqual([5, 0]);
 });
 
 it("shows the same target progress in the list as on the season page, only to staff who read orders (#790)", async () => {
@@ -207,7 +207,7 @@ describe("season route authorization", () => {
     const memberWrite = await json(await commandMember(call(viewerCookie, `${base}/${summer.id}/products/blueberry`, "PATCH", { action: "archive", expectedVersion: 1 }), params({ id: summer.id, productId: "blueberry" })));
 
     expect(list).toMatchObject({ status: 200, body: { data: [{ id: summer.id, sharedSeasonId: summer.id, productCount: 1 }] } });
-    expect(detail.body.data.assignments).toEqual([expect.objectContaining({ assignmentId: window.assignmentId, sharedSeasonId: summer.id, orderMetrics: null, usage: null, product: { id: "blueberry", nameFi: "blueberry", nameEn: "blueberry" } })]);
+    expect(detail.body.data.assignments).toEqual([expect.objectContaining({ assignmentId: window.assignmentId, sharedSeasonId: summer.id, orderMetrics: null, usage: null, product: { id: "blueberry", nameFi: "blueberry", nameEn: "blueberry", color: "blue" } })]);
     expect(write).toMatchObject({ status: 403, body: { code: "FORBIDDEN", correlationId: expect.any(String) } });
     expect(memberWrite).toMatchObject({ status: 403, body: { code: "FORBIDDEN" } });
 
