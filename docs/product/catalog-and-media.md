@@ -76,7 +76,7 @@ The list has the views All, Selling, Needs work and Archived with their counts, 
 - **When it is out of season**, in Visibility, is the choice between keeping the product in the shop and hiding it until the next harvest (`offSeasonDisplay`). The line under it says whether customers see it now. A product hidden this way shows **Hidden, out of season**, with what is missing under it; it stays in Needs work when it has a gap (#1066).
 - **View in shop** opens the reservation page with the product chosen, or the front page when it only shows there. A product that is archived, hidden, out of season and set to hide, or without a package has no link, because the shop has no page for one product. The row menu then shows the item as unavailable with the reason, and the preview and the product page say it too (#801).
 
-The product page (`/admin/products/{id}?section=`) has the sections Name and text, Packages, Photos, Harvest and Visibility. A phone shows one at a time.
+The product page (`/admin/products/{id}?section=`) has the sections Name and text, Packages, Photos, Harvest and Visibility. A link that names a section opens the page there. A phone shows one at a time.
 
 - One button saves the changed fields of every section, each with the value it had when the change began. A reload in between does not hide a colleague's change (#726). After a conflict, **Load the latest version** replaces the fields somebody else changed and keeps the others. After a lost answer, the next save first asks what the server has.
 - Packages, photos and harvests save by themselves and leave unsaved fields alone. A package somebody else changed shows their value and asks for a second save (#812).
