@@ -1,57 +1,66 @@
 import type { Meta, StoryObj } from "@storybook/react";
-import { useState } from "react";
+import type { Dashboard } from "@/domain/dashboard";
+import { subtractCalendarDays } from "@/lib/format";
+import { shopToday } from "../orders/list/orders-url-state";
+import { adminFont } from "../ui/admin-font";
+import { AdminHeadingSlot } from "../ui/admin-header-actions";
+import { AdminToastRegion } from "../ui/admin-messages";
 import { AdminDashboard } from "./dashboard-workspace";
-import type { DashboardData } from "./dashboard-data";
-import { AdminEmptyState, AdminLoadingState, AdminNotice, AdminPageHeader } from "../presentation";
+import type { DashboardCapabilities } from "./dashboard-capabilities";
+import type { NeedsActionItem } from "./needs-you-now";
+import "../ui/admin-menu.css";
 
-const fixture: DashboardData = {
-  businessDate: "Thursday, 20 August",
-  asOf: "2026-08-20T09:42:00+03:00",
-  unreadNotifications: 2,
-  attentionCount: 3,
-  overdueNew: [
-    { id: "order-1042", publicReference: "MN-1042", customerName: "Liisa Korhonen", createdAt: "2026-08-20T09:20:00+03:00", ageMinutes: 22, mobile: "+358 40 123 4567", version: 2 },
-  ],
-  unconfirmedDeliveryCount: 1,
-  funnel: {
-    intake: { count: 8, volumeLitres: 18.4 },
-    confirm: { count: 24, volumeLitres: 52.1 },
-    packing: { count: 12, volumeLitres: 31.2 },
-    ready: { count: 9, volumeLitres: 22.7 },
-    done: { count: 31, volumeLitres: 74.3 },
-  },
-  volume: { capacityLitres: 120, reservedLitres: 82.4, remainingLitres: 37.6, percentage: 68, pickupVolumeLitres: 46.2, pickupCrates: 14, deliveryVolumeLitres: 36.2, deliveryCrates: 9 },
-  financials: { grossBookedCents: 284000, collectedCents: 198800, outstandingCents: 85200, collectedPercentage: 70, fulfilledSalesCents: 240000, fulfilledLitres: 74.3 },
-  lookahead: [
-    { label: "Today", date: "2026-08-20", capacityLitres: 120, reservedLitres: 82.4, remainingLitres: 37.6, percentage: 68 },
-    { label: "Tomorrow", date: "2026-08-21", capacityLitres: 120, reservedLitres: 91.2, remainingLitres: 28.8, percentage: 76 },
-    { label: "Saturday", date: "2026-08-22", capacityLitres: 100, reservedLitres: 94, remainingLitres: 6, percentage: 94 },
-  ],
-  attention: [],
-  activity: [],
+const today = shopToday();
+const item = (number: number, customerName: string, berry: "blueberry" | "lingonberry" | "raspberry", volumeMl: number, more: Partial<NeedsActionItem> & Pick<NeedsActionItem, "reason">): NeedsActionItem => ({
+  orderId: `story-${number}`, publicReference: `R-10000${number}`, customerName, productId: berry, productNameEn: `${berry[0].toUpperCase()}${berry.slice(1)}`, volumeMl, version: 1, status: "NEW", fulfillmentDate: today, ...more,
+});
+const items = [
+  item(1, "Aino Laine", "blueberry", 5000, { reason: "NEW", waitingMinutes: 42 }),
+  item(2, "Mikko Koski", "lingonberry", 5000, { reason: "NEW", waitingMinutes: 18 }),
+  item(3, "Sari Niemi", "raspberry", 5000, { reason: "NEW", waitingMinutes: 9 }),
+  item(4, "Jari Salo", "blueberry", 10000, { reason: "NEW", waitingMinutes: 4 }),
+  item(5, "Anna Berg", "lingonberry", 10000, { reason: "FEE_MISSING", status: "CONFIRMED" }),
+  item(6, "Jari Salo", "blueberry", 5000, { reason: "READY_UNPAID", status: "READY", outstandingCents: 4800 }),
+  item(7, "Olli Virta", "blueberry", 5000, { reason: "READY_UNPAID", status: "READY", outstandingCents: 4000 }),
+];
+const stock = [["blueberry", "Blueberry", 105000, 200000], ["cloudberry", "Cloudberry", 90000, 120000], ["lingonberry", "Lingonberry", 60000, 120000], ["raspberry", "Raspberry", 75000, 120000]] as const;
+const data: Dashboard = {
+  businessDate: today,
+  asOf: new Date().toISOString(),
+  needsAction: { total: items.length, items },
+  funnel: { intake: { count: 4, volumeMl: 25000 }, confirm: { count: 9, volumeMl: 60000 }, packing: { count: 6, volumeMl: 45000 }, ready: { count: 7, volumeMl: 50000 }, done: { count: 5, volumeMl: 50000 } },
+  financials: { outstandingCents: 111000, collectedCents: 99400, grossBookedCents: 210400, pendingFeeCount: 2 },
+  volume: { configuredMl: 560000, reservedMl: 230000, remainingMl: 330000, byProduct: stock.map(([productId, productName, remainingMl, configuredMl]) => ({ productId, productName, remainingMl, configuredMl })) },
+  lookahead: [230, 85, 15, 40, 10, 65, 0].map((litres, day) => ({ date: subtractCalendarDays(today, -day), configuredMl: 560000, reservedMl: litres * 1000, remainingMl: 560000 - litres * 1000 })),
 };
+const all: DashboardCapabilities = { canReadOrders: true, canReadAvailability: true, canReadPaymentsReport: true, canTransitionOrders: true, canUpdateOrders: true, canRecordPayment: true, canResolveIdentity: true };
 
-const capabilities = { canReadOrders: true, canReadAvailability: true, canReadReports: true, canReadNotifications: true, canTransitionOrders: true };
-
-const meta = { title: "Admin / Dashboard", component: AdminDashboard, args: { capabilities }, parameters: { layout: "fullscreen" }, tags: ["autodocs"] } satisfies Meta<typeof AdminDashboard>;
+const meta = {
+  title: "Admin / Dashboard", component: AdminDashboard,
+  parameters: { layout: "fullscreen", nextjs: { appDirectory: true, navigation: { pathname: "/admin" } } },
+  args: { initialData: data, capabilities: all, products: [{ id: "blueberry", nameFi: "Mustikka", nameEn: "Blueberry", color: "blue" }, { id: "lingonberry", nameFi: "Puolukka", nameEn: "Lingonberry", color: "red" }, { id: "raspberry", nameFi: "Vadelma", nameEn: "Raspberry", color: "pink" }, { id: "cloudberry", nameFi: "Lakka", nameEn: "Cloudberry", color: "amber" }] },
+  // Storybook has no server: every request fails, so a refresh keeps the numbers and says that they may be old.
+  beforeEach: () => {
+    const original = window.fetch;
+    window.fetch = async (input, init) => String(input).startsWith("/api/admin/") ? Response.json({ code: "STALE_VERSION", message: "Order changed" }, { status: 409 }) : original(input, init);
+    return () => { window.fetch = original; };
+  },
+  decorators: [(Story) => <><div className={`admin-app ${adminFont.variable}`}><header className="ui-shell-header" style={{ margin: 0 }}><div className="ui-header-row"><h1 className="ui-header-title"><AdminHeadingSlot /></h1></div></header><div className="ui-shell-content" style={{ margin: 0 }}><Story /></div></div><AdminToastRegion className={adminFont.variable} /></>],
+} satisfies Meta<typeof AdminDashboard>;
 export default meta;
 type Story = StoryObj<typeof meta>;
-export const HarvestDay: Story = { args: { initialData: fixture } };
-export const QuietDay: Story = { args: { initialData: { ...fixture, attentionCount: 0, unreadNotifications: 0, overdueNew: [], unconfirmedDeliveryCount: 0 } } };
-
-function OverviewStateDemo({ state }: { state: "loading" | "error" | "permission" | "mutation" | "mobile" }) {
-  const [notice, setNotice] = useState(state === "mutation" ? "Order MN-1042 confirmed." : "");
-  if (state === "loading") return <main className="admin-overview"><AdminLoadingState label="Loading today's operations..." /></main>;
-  if (state === "error") return <main className="admin-overview"><div className="admin-overview-error" role="alert"><strong>Dashboard unavailable</strong><span>Dashboard data could not be loaded.</span><button className="btn btn-secondary" type="button">Try again</button></div></main>;
-  if (state === "permission") return <main className="shell py-10"><AdminNotice tone="error" live>You do not have access to the dashboard.</AdminNotice></main>;
-  if (state === "mobile") return <div className="max-w-sm"><AdminDashboard initialData={fixture} capabilities={capabilities} /></div>;
-  return <main className="admin-page-shell p-6"><AdminPageHeader eyebrow="LIVE OPERATIONS" title="Overview feedback" description="Mutation feedback remains visible while the dashboard refreshes." />{notice && <AdminNotice tone="success" live>{notice}</AdminNotice>}<AdminEmptyState title="No overdue orders" description="The queue is clear for now." /><button type="button" className="btn" onClick={() => setNotice("Dashboard refreshed from the authoritative response.")}>Refresh overview</button></main>;
-}
-
-export const Loading: Story = { render: () => <OverviewStateDemo state="loading" /> };
-export const ErrorRecovery: Story = { render: () => <OverviewStateDemo state="error" /> };
-export const PermissionLimited: Story = { render: () => <OverviewStateDemo state="permission" /> };
-export const MutationFeedback: Story = { render: () => <OverviewStateDemo state="mutation" /> };
-export const Mobile: Story = { render: () => <OverviewStateDemo state="mobile" />, parameters: { viewport: { defaultViewport: "mobile1" } } };
-export const KeyboardFocus: Story = { args: { initialData: fixture }, parameters: { a11y: { element: ".admin-overview" } } };
-export const ReducedMotion: Story = { args: { initialData: fixture }, parameters: { reducedMotion: "reduce" } };
+export const HarvestDay: Story = {};
+export const EveryReason: Story = { args: { initialData: { ...data, needsAction: { total: 63, items: [
+  item(8, "Eero Mäki", "raspberry", 5000, { reason: "OVERDUE", status: "CONFIRMED", fulfillmentDate: subtractCalendarDays(today, 2) }),
+  item(9, "Helmi Aalto", "blueberry", 5000, { reason: "IDENTITY_REVIEW" }),
+  ...items.slice(0, 5),
+  item(10, "Liisa Rantanen-Korhonen", "blueberry", 12500, { reason: "ADDRESS_MISSING", status: "CONFIRMED" }),
+  ...items.slice(5),
+  item(11, "Pekka Oja", "lingonberry", 5000, { reason: "READY_UNPAID", status: "PICKED_UP", outstandingCents: 104850 }),
+  item(12, "Tiina Lehto", "blueberry", 5000, { reason: "EXCEPTION", status: "CANCELLED_BY_CUSTOMER" }),
+] } } } };
+export const QuietDay: Story = { args: { initialData: { ...data, needsAction: { total: 0, items: [] }, volume: { configuredMl: 0, reservedMl: 0, remainingMl: 0, byProduct: [] } } } };
+export const OnePartFailed: Story = { args: { initialData: { ...data, volume: null, lookahead: null } } };
+export const ViewOnly: Story = { args: { initialData: { ...data, financials: undefined, needsAction: { total: 5, items: items.slice(0, 5) } }, capabilities: { ...all, canReadPaymentsReport: false, canTransitionOrders: false, canUpdateOrders: false, canRecordPayment: false, canResolveIdentity: false } } };
+export const Loading: Story = { args: { initialData: undefined }, beforeEach: () => { const original = window.fetch; window.fetch = () => new Promise(() => {}); return () => { window.fetch = original; }; } };
+export const DidNotLoad: Story = { args: { initialData: undefined } };

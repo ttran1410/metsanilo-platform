@@ -33,7 +33,7 @@ Notifications are in-app alerts for staff (there is no email, SMS, or push). The
 
 ## Read state
 
-- Read state is stored per shop + notification + user in `notification_reads`. Inbox, unread counts, navigation alerts, dashboard counts, and bulk actions all use the current user's rows.
+- Read state is stored per shop + notification + user in `notification_reads`. Inbox, unread counts, navigation alerts, and bulk actions all use the current user's rows.
 - There is no shared read state. Migration 0045 created no read rows, so every notification started unread for every user; migrations 0048 and 0049 removed the legacy shared `notifications.read_at` index and column without copying its values into anyone's personal read state.
 - Single read/unread (`POST /notifications/{id}/read|unread`): reads the event and the user's row, changes only that row, writes the audit — one transaction. Already in the requested state → no-op, keeps `readAt`, no audit. A concurrent change that breaks the precondition → `409 CONFLICT`, no audit.
 - Bulk mark-read inserts rows only for the user's matching unread events with one summary audit; zero matches → no-op without audit.

@@ -5,7 +5,7 @@ code:
   - src/app/globals.css
   - src/app/admin/ui
   - src/app/admin/navigation.tsx
-last_verified: 2026-12-28
+last_verified: 2026-12-29
 ---
 
 # Admin redesign: design rules
@@ -135,7 +135,7 @@ States: *loading* keeps the shape of the list in grey; *empty* says why and offe
 - The number beside Orders is today's orders that are not finished, so it reaches zero.
 - Storefront has the sub-items Photos and Theme, because each has its own permission.
 - The account menu (My profile, Change password, View storefront, Keyboard shortcuts, Contact support, Sign out) opens from the person's name at the bottom.
-- The header has search, orders needing attention (until the new dashboard shows them), notifications and New order on every page.
+- The header has search, notifications and New order on every page. Orders needing attention are on the dashboard; the header has them only for people who cannot open it.
 
 ## Phone (under 640 px)
 

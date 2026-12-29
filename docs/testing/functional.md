@@ -285,7 +285,7 @@ The price form asks for an adjustment reason every time, also when staff set the
 
 | Rule | Try | Expected | Case |
 |---|---|---|---|
-| Needs attention | A New order at 14 and 15 minutes | Listed from 15 minutes | OPS-01 |
+| Needs attention | A New order at 14 and 15 minutes; the dashboard | In the Orders view from 15 minutes; on the dashboard at once, yellow from 15 minutes | OPS-01 |
 | Automation | Before and after 10:00 with a Confirmed order for today | Unchanged; Picking | OPS-03 |
 | Automation | Before and after 19:00 with a Picking order for today | Nothing; a "Ready review" notification | — |
 | Read state | Two users | Each has their own | OPS-04 |

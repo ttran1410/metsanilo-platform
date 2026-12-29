@@ -150,12 +150,12 @@ describe("the open phone menu (#976)", () => {
   const openNotifications = () => click('[aria-label$="unread notifications"]');
   const hidePopover = vi.fn();
 
-  async function openMenuAt(at: string) {
+  async function openMenuAt(at: string, { dashboard = true } = {}) {
     address.value = at;
     hidePopover.mockClear();
     HTMLElement.prototype.hidePopover = hidePopover;
     vi.spyOn(globalThis, "fetch").mockImplementation(async (url) => new Response(JSON.stringify({ data: String(url).includes("navigation-summary") ? { triageCount: 3, unreadCount: 1 } : String(url).includes("notifications") ? [alert] : [] })));
-    const all = [...items, { id: "notifications", label: "Notifications", enabled: true }, { id: "manual-orders", label: "New order", enabled: true }];
+    const all = [...items.map((entry) => entry.id === "dashboard" ? { ...entry, enabled: dashboard } : entry), { id: "notifications", label: "Notifications", enabled: true }, { id: "manual-orders", label: "New order", enabled: true }];
     await act(async () => root.render(createElement(AdminNavigation, { items: all, role: "STAFF", displayName: "Mika Salonen" })));
     await pass(1);
     await act(async () => menuTab().click());
@@ -169,7 +169,8 @@ describe("the open phone menu (#976)", () => {
     ["My profile", "/admin/profile", '.ui-account-panel a[href="/admin/profile"]'],
     ["Change password", "/admin/change-password", '.ui-account-panel a[href="/admin/change-password"]'],
   ])("closes when %s leads to the page you are on", async (_name, at, selector) => {
-    await openMenuAt(at);
+    // The header has the orders needing attention only without the dashboard, which lists them.
+    await openMenuAt(at, { dashboard: !selector.includes("TRIAGE") });
     // Another tab opens, and this one stays as it is.
     await click(selector, { metaKey: true });
     expect(isOpen()).toBe(true);

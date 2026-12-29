@@ -18,7 +18,7 @@ code:
   - src/app/admin/products/seasons
   - src/app/api/admin/availability
   - src/app/admin/availability
-last_verified: 2026-12-28
+last_verified: 2026-12-29
 ---
 
 # Availability and capacity
@@ -124,7 +124,7 @@ Each request needs `expectedVersion` and exactly one `operation`; the server der
 - With `SHARED_SEASONS_ENFORCED=true`, a new harvest season without `sharedSeasonId` is `SEASON_REQUIRED` (422). The product season route (`POST /api/admin/products/{id}/seasons`) requires it with the switch off too (#485): staff add harvests only to an existing season. On `/{seasonId}`, `PATCH` takes `action` `update` or `archive` and, like `DELETE`, needs `expectedVersion`. The list returns each harvest with its `season`, `effectiveStatus`, `sale` and `usage`.
 - Before the switch is turned on, `src/domain/season-cutover.ts` (#489) checks the shop, which includes unfinished orders in completed or archived harvests and seasons (#782), and closes every future day without a harvest season: sold out with the reason "Season cutover", capacity and reservations unchanged, audited as `availability.closed_for_cutover`. Its orders can be fulfilled or cancelled, but their day, package and quantity cannot change; staff cancel and create a new order on a harvest day instead. Steps are in [operations](../engineering/operations.md#season-cutover).
 - Eligibility lives in `src/domain/availability-resolver.ts`, as separate rules for matching a date, selling, and planning; existing reservations are found through the row stored on the order (`src/domain/orders.ts`). With `SHARED_SEASONS_ENFORCED=true`, a new sale needs exactly one harvest season covering the date, in a shared season, neither archived, both `ACTIVE` (a future date is an advance sale). It sells only from that harvest season's own daily row, never a legacy row, and no longer reads the product's `availableFrom`/`availableThrough`. Anything else is refused with `DATE_CLOSED` and a `reason`, or `SEASON_MISMATCH` for overlapping harvest seasons. Staff external orders with a date override may also use `UPCOMING` windows and seasons, never `PAUSED`, `COMPLETED` or archived ones. An existing order may still move inside its own `PAUSED` harvest season, but not with more litres (#880). Cutoff, `OPEN` override, closed dates, sold-out and capacity checks are unchanged, so `OPEN` never reopens a paused season. Existing reservations are released through their stored row whatever the season's state. Planning eligibility (prepare `UPCOMING` and `PAUSED`, never `COMPLETED` or archived) applies to plans and single-row edits (see Planning).
-- Dashboard capacity and three-day forecast sum all rows for today + 2 days in SQL, no row limit.
+- The dashboard sums all rows of today and the next six days, no row limit.
 
 ## Sale state of a harvest (`src/domain/harvest-sale-state.ts`, #820)
 
