@@ -183,6 +183,27 @@ describe("views and days", () => {
     expect(label.querySelector(".ui-product-name")?.textContent).toBe("Sea buckthorn");
   });
 
+  it("keeps the sort of a clicked heading in the address, also on the next page, and starts another sort at page one (#989)", async () => {
+    orders = Array.from({ length: 30 }, (_, index) => order(String(index)));
+    const heading = (label: string) => [...container.querySelectorAll("th")].find((item) => shownText(item) === label)!;
+    await open();
+    await press("Customer", heading("Customer"));
+    expect(address()).toEqual({ sort: "customer" });
+    expect(heading("Customer").getAttribute("aria-sort")).toBe("ascending");
+    expect(lastList()).toMatchObject({ sort: "customer", direction: "asc", page: "1" });
+
+    await press("Customer", heading("Customer"));
+    await press("Next page");
+    expect(address()).toEqual({ sort: "-customer", page: "2" });
+    expect(heading("Customer").getAttribute("aria-sort")).toBe("descending");
+    expect(lastList()).toMatchObject({ sort: "customer", direction: "desc", page: "2" });
+
+    await press("Order", heading("Order"));
+    expect(address()).toEqual({ sort: "ref" });
+    expect(heading("Customer").hasAttribute("aria-sort")).toBe(false);
+    expect(lastList()).toMatchObject({ sort: "ref", direction: "asc", page: "1" });
+  });
+
   it("offers the orders of all days when the search finds nothing here (#931)", async () => {
     orders = [order("later", "NEW", { fulfillmentDate: "2099-01-01", customerName: "Aino" })];
     await open("q=Aino");
