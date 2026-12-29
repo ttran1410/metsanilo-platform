@@ -68,7 +68,7 @@ describe("refunded orders keep their litres and lose their money", () => {
     for (const filters of [{ from: today, to: today }, { from: "", to: "", sharedSeasonId: "season" }]) {
       const { sales, customers: health, payments } = await getReport(database, filters);
       expect(sales).toMatchObject({ fulfilledOrders: 5, fulfilledLitresMl: LITRES, fulfilledSalesCents: KEPT, averageOrderValueCents: KEPT / 5, deliveryFeeCents: 0 });
-      expect(sales.timeline).toEqual([{ date: today, orders: 5, litres: LITRES, salesCents: KEPT, deliveryCents: 0 }]);
+      expect(sales.timeline).toEqual([{ date: today, orders: 5, litres: LITRES, salesCents: KEPT, deliveryCents: 0, byProduct: [{ productId: "berry", volumeMl: LITRES }] }]);
       expect(sales.productMix).toMatchObject([{ litres: LITRES, salesCents: KEPT }]);
       expect(health.groups).toMatchObject([{ key: "aino", orders: 5, litres: LITRES, salesCents: KEPT }]);
       // The payment report still shows both movements.

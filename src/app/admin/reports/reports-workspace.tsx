@@ -83,6 +83,7 @@ export function ReportsWorkspace({ permissions, moduleAccess = {} }: { permissio
   const report = useMemo(() => tabs.find((tab) => tab.key === requestedReport && permissions[tab.key])?.key ?? tabs.find((tab) => permissions[tab.key])?.key ?? "sales", [permissions, requestedReport]);
   const [products, setProducts] = useState<Array<{ id: string; nameEn: string }>>([]);
   const [seasons, setSeasons] = useState<SeasonOption[]>([]);
+  const [sources, setSources] = useState<Array<{ key: string; label: string }>>([]);
   const [optionsFailed, setOptionsFailed] = useState(false);
   const [loaded, setLoaded] = useState<{ report: ReportKey; data: ReportData } | null>(null);
   const [loading, setLoading] = useState(true);
@@ -101,9 +102,9 @@ export function ReportsWorkspace({ permissions, moduleAccess = {} }: { permissio
 
   useEffect(() => {
     // Report filters have their own endpoint, so report readers need no catalog access.
-    void getAdminQuery<{ products: Array<{ id: string; nameEn: string }>; seasons: SeasonOption[] }>("/api/admin/reports/filters", "admin-report-filters", "Unable to load report filters")
+    void getAdminQuery<{ products: Array<{ id: string; nameEn: string }>; seasons: SeasonOption[]; sources: Array<{ key: string; label: string }> }>("/api/admin/reports/filters", "admin-report-filters", "Unable to load report filters")
       .then((result) => {
-        if (result.ok) { setProducts(result.data.products); setSeasons(result.data.seasons); }
+        if (result.ok) { setProducts(result.data.products); setSeasons(result.data.seasons); setSources(result.data.sources); }
         else setOptionsFailed(true);
       });
   }, []);
@@ -139,12 +140,13 @@ export function ReportsWorkspace({ permissions, moduleAccess = {} }: { permissio
 
   const season = seasons.find((option) => option.id === seasonId);
   const selectedProduct = products.find((product) => product.id === productId)?.nameEn;
+  const sourceLabel = (key: string) => sources.find((option) => option.key === key)?.label ?? key;
   const relevantFilters = [
     season ? seasonOptionLabel(season) : seasonId ? "Selected season" : `${from}–${to}`,
     report === "sales" ? `Grouped by ${groupBy}` : null,
     selectedProduct ?? (productId ? "Selected product" : "All products"),
     report !== "capacity" ? (method || "All fulfilment methods") : null,
-    report !== "capacity" ? (source || "All sources") : null,
+    report !== "capacity" ? (source ? sourceLabel(source) : "All sources") : null,
   ].filter(Boolean).join(" · ");
 
   if (!allowedTabs.length) {
@@ -163,12 +165,12 @@ export function ReportsWorkspace({ permissions, moduleAccess = {} }: { permissio
       {report === "sales" && <label><span>Group by</span><select value={groupBy} onChange={(event) => updateReportUrl({ groupBy: event.target.value as ReportGrouping })}><option value="day">Day</option><option value="week">Week</option><option value="month">Month</option></select></label>}
       <label><span>Product</span><select value={productId} onChange={(event) => updateReportUrl({ productId: event.target.value })}><option value="">All products</option>{productId && !selectedProduct && <option value={productId}>Selected product</option>}{products.map((product) => <option key={product.id} value={product.id}>{product.nameEn}</option>)}</select></label>
       {report !== "capacity" && <label><span>Fulfilment</span><select value={method} onChange={(event) => updateReportUrl({ method: event.target.value })}><option value="">All methods</option><option value="PICKUP">Pickup</option><option value="DELIVERY">Delivery</option></select></label>}
-      {report !== "capacity" && <label><span>Source</span><select value={source} onChange={(event) => updateReportUrl({ source: event.target.value })}><option value="">All sources</option><option value="WEBSITE">Website</option><option value="WHATSAPP">WhatsApp</option><option value="MESSENGER">Messenger</option><option value="SMS">SMS</option><option value="PHONE">Phone</option><option value="OTHER">Other</option></select></label>}
+      {report !== "capacity" && <label><span>Source</span><select value={source} onChange={(event) => updateReportUrl({ source: event.target.value })}><option value="">All sources</option>{source && !sources.some(({ key }) => key === source) && <option value={source}>{source}</option>}{sources.map(({ key, label }) => <option key={key} value={key}>{label}</option>)}</select></label>}
       <div className="admin-report-applied"><CalendarRange aria-hidden="true" /><span><strong>Applied instantly</strong>{relevantFilters}</span></div>
     </section>
 
     {invalidRange && <AdminNotice tone="error" live>Start date must be on or before end date.</AdminNotice>}
-    {optionsFailed && <AdminNotice tone="warning" live>Season and product options could not be loaded, so you cannot choose them here. Reload the page to try again.</AdminNotice>}
+    {optionsFailed && <AdminNotice tone="warning" live>Season, product and source options could not be loaded, so you cannot choose them here. Reload the page to try again.</AdminNotice>}
 
     <nav className="admin-report-tabs" role="tablist" aria-label="Report lenses">{allowedTabs.map((tab) => <button key={tab.key} type="button" role="tab" aria-selected={report === tab.key} className={report === tab.key ? "is-active" : ""} onClick={() => updateReportUrl({ report: tab.key })}>{tab.label}</button>)}</nav>
     {loading ? <AdminLoadingState label="Assembling the period report…" /> : seasonMissing ? <AdminEmptyState title="Season not available" description="This link names a season that does not exist in this shop. Choose another season or a date period above." /> : error ? <AdminEmptyState title="Report unavailable" description={error} /> : loaded?.report === report ? <ReportContent moduleAccess={moduleAccess} report={report} data={loaded.data} query={query} filterSummary={relevantFilters} /> : null}

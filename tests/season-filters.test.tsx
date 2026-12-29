@@ -46,7 +46,7 @@ beforeEach(() => {
     const sales = { fulfilledOrders: 1, fulfilledLitresMl: 1000, fulfilledSalesCents: 1000, averageOrderValueCents: 1000, deliveryFeeCents: 0, cancelledOrders: 0, timeline: [], productMix: [], methodMix: [], sourceMix: [] };
     if (url.searchParams.get("sharedSeasonId") === "unknown") return new Response(JSON.stringify({ code: "NOT_FOUND", message: "Season not found" }), { status: 404 });
     const bySeason = url.searchParams.has("sharedSeasonId");
-    const data = url.pathname.endsWith("/filters") ? { products: [], seasons }
+    const data = url.pathname.endsWith("/filters") ? { products: [], seasons, sources: [{ key: "WEBSITE", label: "Website" }, { key: "FACEBOOK", label: "Facebook message" }] }
       : url.pathname.includes("/reports/") ? { meta: { from: "2027-06-01", to: "2027-08-31", season: bySeason ? seasons[0] : null, groupBy: "day", timezone: "Europe/Helsinki", generatedAt: "2027-09-01T00:00:00.000Z", formulaVersion: "v1" }, sales, capacity: { configuredMl: 0, reservedMl: 0, remainingMl: 0, utilizationPercent: 0, rows: [] }, ...(bySeason ? {} : { comparison: { from: "2027-01-01", to: "2027-01-07", fulfilledSalesCents: 500, fulfilledLitresMl: 500, fulfilledOrders: 1 } }) }
         : url.pathname.endsWith("/counts") ? { TODAY: 1, TRIAGE: 0, IDENTITY_REVIEW: 0, NEEDS_CONFIRMATION: 0, PICKUP_TODAY: 0, DELIVERY: 0, UNPAID: 7, ALL: 9, ARCHIVED: 0 }
           : { items: [], total: 0 };
@@ -107,6 +107,7 @@ describe("season in Reports", () => {
     await act(async () => root.render(createElement(ReportsWorkspace, reports)));
     await settle();
     expect(selectLabelled("Season").value).toBe("s1");
+    expect([...selectLabelled("Source").options].map(({ value }) => value)).toEqual(["", "WEBSITE", "FACEBOOK"]);
     expect(last("/api/admin/reports/sales")).toEqual({ sharedSeasonId: "s1", groupBy: "day", method: "PICKUP" });
     expect(exported()).toEqual({ ...last("/api/admin/reports/sales"), format: "csv" });
 
