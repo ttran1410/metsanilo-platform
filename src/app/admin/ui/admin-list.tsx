@@ -152,15 +152,20 @@ export function AdminList<Row, View extends string, Filter extends string>(props
         {!failure && <div className="ui-list-pager">
           <p role="status">{!rows || gone ? `Loading ${many}` : <><strong>{total === 0 ? 0 : `${(page - 1) * pageSize + 1}–${(page - 1) * pageSize + rows.length}`}</strong> of {total} {total === 1 ? one : many}</>}</p>
           <label>Rows<AdminSelect aria-label="Rows per page" value={pageSize} onChange={(event) => onChange({ pageSize: Number(event.target.value) })}>{ADMIN_PAGE_SIZES.map((size) => <option key={size}>{size}</option>)}</AdminSelect></label>
-          <AdminIconButton size="small" label="Previous page" icon={<ChevronLeft aria-hidden="true" />} disabled={!rows || page <= 1} onClick={() => onChange({ page: page - 1 })} />
+          <PageButton label="Previous page" icon={<ChevronLeft aria-hidden="true" />} off={!rows || page <= 1} onPage={() => onChange({ page: page - 1 })} />
           <span>Page {page} of {rows ? pages : "…"}</span>
-          <AdminIconButton size="small" label="Next page" icon={<ChevronRight aria-hidden="true" />} disabled={!rows || page >= pages} onClick={() => onChange({ page: page + 1 })} />
+          <PageButton label="Next page" icon={<ChevronRight aria-hidden="true" />} off={!rows || page >= pages} onPage={() => onChange({ page: page + 1 })} />
         </div>}
       </section>
       <OpenPlace value={openPlace}>{preview}</OpenPlace>
       {filtersOpen && (phone || behindMore.length > 0) && <FilterPanel filters={phone ? filters : behindMore} one={one} many={many} total={rows ? total : null} onFilter={setFilter} onClear={phone ? clear : () => onChange({ filters: filterValues((filter) => filter.more ? filter.initial ?? "" : filter.value) })} onClose={() => setFiltersOpen(false)} />}
     </div>
   );
+}
+
+/** Not `disabled` while the rows load or on the last page: the browser would drop the keyboard focus. */
+function PageButton({ label, icon, off, onPage }: { label: string; icon: ReactNode; off: boolean; onPage: () => void }) {
+  return <AdminIconButton size="small" label={label} icon={icon} aria-disabled={off || undefined} onClick={() => { if (!off) onPage(); }} />;
 }
 
 function InlineFilter({ filter: { name, label, value, options, all }, onFilter }: { filter: AdminListFilter; onFilter: (name: string, value: string) => void }) {
