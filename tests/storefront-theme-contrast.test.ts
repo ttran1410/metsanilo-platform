@@ -85,6 +85,7 @@ const READABLE_TEXT = {
   "size of an unavailable package when reserving": `<label class="selection-card package-selection-card unavailable"><span class="selection-card-copy"><small data-text></small></span></label>`,
   "status of an unavailable package when reserving": `<label class="selection-card package-selection-card unavailable"><span class="selection-card-copy"><span class="selection-card-status" data-text></span></span></label>`,
   "price of an unavailable package when reserving": `<label class="selection-card package-selection-card unavailable"><strong class="selection-price" data-text></strong></label>`,
+  "error under a field": `<div class="reserve-product-card"><label class="field field-invalid"><small class="field-error-message" data-text></small></label></div>`,
   "label in the summary bar": `<div class="reservation-summary-bar"><span class="summary-kicker" data-text></span></div>`,
   "small print in the footer": `<footer class="storefront-footer"><span class="footer-copy-note" data-text></span></footer>`,
 };
