@@ -26,6 +26,7 @@
   color: var(--ui-ink); font-family: inherit; font-size: 12.5px; font-weight: 500; line-height: 1; cursor: pointer;
 }
 .ui-list-filter:not(#_)[data-used] { border-color: var(--ui-selected-line); background-color: var(--ui-selected); }
+.ui-list-filter:not(#_):focus-visible { outline: 2px solid var(--ui-focus); outline-offset: 1px; }
 .ui-list-day:not(#_) { padding-right: 10px; background-image: none; }
 .ui-list-more:not(#_) { display: inline-flex; align-items: center; gap: 6px; padding-right: 10px; background-image: none; }
 .ui-list-more svg { width: 13px; height: 13px; stroke-width: 1.75; }

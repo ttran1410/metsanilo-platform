@@ -72,11 +72,37 @@ describe("admin list, shown with Reviews (#943)", () => {
     await show();
     expect(text()).toContain("1–2 of 60 reviews");
     expect(text()).toContain("Page 1 of 3");
-    expect(button("Previous page").disabled).toBe(true);
+    expect(button("Previous page").getAttribute("aria-disabled")).toBe("true");
+    await click(button("Previous page"));
+    expect(window.location.search).toBe("");
     await click(button("Next page"));
     expect(window.location.search).toBe("?page=2");
     await click(button("Published7"));
     expect(window.location.search).toBe("?status=approved");
+  });
+
+  it("keeps the page buttons able to hold the focus, and turns one page at a time (#989)", async () => {
+    await show();
+    const next = button("Next page");
+    next.focus();
+    let arrive = (_: Response) => {};
+    server = () => new Promise((resolve) => { arrive = resolve; });
+    await click(next);
+    // A browser takes the focus from a disabled button, and Enter then does nothing.
+    expect([next.disabled, next.getAttribute("aria-disabled")]).toEqual([false, "true"]);
+    await click(next);
+    expect(window.location.search).toBe("?page=2");
+    server = () => answer({ items: [review("r3", "Sari")], total: 60, summary });
+    arrive(await server(new URL("http://localhost")));
+    await settle();
+    expect(next.hasAttribute("aria-disabled")).toBe(false);
+    await click(next);
+    expect(window.location.search).toBe("?page=3");
+    // The last page.
+    expect([next.disabled, next.getAttribute("aria-disabled")]).toEqual([false, "true"]);
+    await click(next);
+    expect(window.location.search).toBe("?page=3");
+    expect(document.activeElement).toBe(next);
   });
 
   it("scrolls the selected view into sight when the list opens and when Back changes it (#985)", async () => {

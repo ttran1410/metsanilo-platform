@@ -167,7 +167,7 @@ In `ui/admin-controls.tsx`, with a story for every state under Admin / Controls.
 | `AdminHeaderBack` | The same file: the arrow of a page with steps, which goes to the step before |
 | `AdminHeading`, `AdminHeadingSlot` | The same file: the heading of a page that knows its title only after it has loaded. The page passes the slot as `heading` and, for one record, `back` to `AdminRouteFrame`; New order then makes room for the record's own buttons |
 
-When the focused row leaves the list, as after a decision, or the selection bar goes, as after a bulk change, the focus moves to the row now in its place, or to the title of the empty list. A preview stays open when a step takes its row out of the view; when that step also takes its button away, the focus moves to the title of the preview (#984, #1015). A button that waits for its own change is `aria-disabled`, never `disabled`, which drops the focus.
+When the focused row leaves the list, as after a decision, or the selection bar goes, as after a bulk change, the focus moves to the row now in its place, or to the title of the empty list. A preview stays open when a step takes its row out of the view; when that step also takes its button away, the focus moves to the title of the preview (#984, #1015). A button that waits for its own change, and a page button that cannot turn the page now, is `aria-disabled`, never `disabled`, which drops the focus (#989).
 
 ### Order boards (#948)
 
