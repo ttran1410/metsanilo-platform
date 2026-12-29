@@ -73,7 +73,7 @@ The list has the views All, Selling, Needs work and Archived with their counts, 
 - **Move up and down** are in the row menu only where every product shows: All, without search or season.
 - **Archive** happens at once, and the message offers **Bring it back**. **Delete** first asks the server what uses the product.
 - A product that is not on the reservation page shows **Staff orders only**, or **Hidden** when it is not on the front page either, once nothing is missing. A pause shows first, and the list shows the first day of a harvest still ahead. That is a choice, so it is not in Needs work. The product page links to the setting (#1067).
-- **When it is out of season**, in Visibility, is the choice between keeping the product in the shop and hiding it until the next harvest (`offSeasonDisplay`). The help under it says whether customers see it now. A product hidden this way shows **Hidden, out of season**, with what is missing under it; it stays in Needs work when it has a gap (#1066).
+- **When it is out of season**, in Visibility, is the choice between keeping the product in the shop and hiding it until the next harvest (`offSeasonDisplay`). The line under it says whether customers see it now. A product hidden this way shows **Hidden, out of season**, with what is missing under it; it stays in Needs work when it has a gap (#1066).
 - **View in shop** opens the reservation page with the product chosen, or the front page when it only shows there. A product that is archived, hidden, out of season and set to hide, or without a package has no link, because the shop has no page for one product. The row menu then shows the item as unavailable with the reason, and the preview and the product page say it too (#801).
 
 The product page (`/admin/products/{id}?section=`) has the sections Name and text, Packages, Photos, Harvest and Visibility. A phone shows one at a time.
@@ -111,7 +111,7 @@ A product appears when it is active, has an active package, has `showOnHomepage`
 | Next harvest or its season is not started | Do not see it |
 | Last harvest is over, or it never had one | Do not see it |
 
-With `SHARED_SEASONS_ENFORCED` off, the product's own sale dates decide: it shows until their last day. Staff orders and existing orders do not change.
+With `SHARED_SEASONS_ENFORCED` off, it also shows until the last day of its own sale dates. Those can still be the dates of the harvest before, so a started next harvest keeps it in the shop either way. Staff orders and existing orders do not change.
 
 ## Photos in the admin (#953)
 

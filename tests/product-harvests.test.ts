@@ -141,14 +141,17 @@ describe("what customers see out of season (#1066)", () => {
     expect((await shown()).includes("two-harvests")).toBe(visible);
   });
 
-  it("follows the product's own sale dates while seasons do not control sales", async () => {
+  it("follows the product's own sale dates, and then its next active harvest, while seasons do not control sales", async () => {
     enforce(false);
     await hide();
     setToday("2027-06-15");
     expect(await shown()).toEqual(berries);
     setToday("2027-07-31");
     expect(await shown()).toEqual(berries);
+    // Nobody saved a harvest since July, so the product still has July's dates.
     setToday("2027-08-01");
+    expect(await shown()).toEqual(["two-harvests"]);
+    await database.update(harvestSeasons).set({ status: "UPCOMING" }).where(eq(harvestSeasons.id, "september"));
     expect(await shown()).toEqual([]);
   });
 

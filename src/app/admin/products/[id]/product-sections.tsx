@@ -7,7 +7,7 @@ import { availabilityUrl } from "../../availability/url-state";
 import { orderLitres, orderMoney, type ProductLabel } from "../../orders/list/order-presentation";
 import { AdminConfirmDialog } from "../../presentation";
 import { DayInput } from "../../shared/day-input";
-import { AdminBadge, AdminButton, AdminButtonLink, AdminField, AdminIconButton } from "../../ui/admin-controls";
+import { AdminBadge, AdminButton, AdminButtonLink, AdminField, AdminIconButton, AdminSelect } from "../../ui/admin-controls";
 import { AdminNote, showAdminToast } from "../../ui/admin-messages";
 import { AdminRowActionMenu } from "../../ui/admin-row-action-menu";
 import { PackageDialog } from "../product-dialogs";
@@ -133,9 +133,9 @@ export function VisibilitySection({ product, form, needs, canEdit }: { product: 
     <form className="ui-product-form" noValidate onSubmit={(event) => { event.preventDefault(); form.save(); }}>
       {!product.product.active && <AdminNote kind="blocking-warning" text="This product is archived, so customers do not see it anywhere." />}
       <div>{check("showOnReserve", "Show on the reservation page")}<p id="staff-only-hint" className="ui-field-hint">When this is off, only staff can take orders for it.</p>{check("showOnHomepage", "Show on the front page")}</div>
-      <AdminField label="When it is out of season" help={`${notInShop(product) ? `Customers do not see it now. ${notInShop(product)}` : "Customers see it now."} A hidden product comes back when its next harvest and season are active.`}>{(control) => <select {...control} name="offSeasonDisplay" disabled={!canEdit} value={values.offSeasonDisplay} onChange={(event) => set({ offSeasonDisplay: event.target.value as ProductFields["offSeasonDisplay"] })}>
+      <AdminField label="When it is out of season" help="A hidden product comes back when its next harvest and season are active." hint={notInShop(product) ? `Customers do not see it now. ${notInShop(product)}` : "Customers see it now."}>{(control) => <AdminSelect {...control} name="offSeasonDisplay" disabled={!canEdit} value={values.offSeasonDisplay} onChange={(event) => set({ offSeasonDisplay: event.target.value as ProductFields["offSeasonDisplay"] })}>
         <option value="SHOW">Keep showing it</option><option value="HIDE">Hide it until the next harvest</option>
-      </select>}</AdminField>
+      </AdminSelect>}</AdminField>
       <div className="ui-product-pair">
         <AdminField label="Code" help="For search and reports. Customers do not see it." error={errors.code}>{(control) => <input {...control} name="code" autoComplete="off" maxLength={40} disabled={!canEdit} value={values.code} onChange={(event) => set({ code: event.target.value })} />}</AdminField>
         <AdminField label="Web name" help="A short name without spaces, kept for web addresses." error={errors.slug}>{(control) => <input {...control} name="slug" autoComplete="off" maxLength={80} disabled={!canEdit} value={values.slug} onChange={(event) => set({ slug: event.target.value })} />}</AdminField>

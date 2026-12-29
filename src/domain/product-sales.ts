@@ -55,11 +55,12 @@ type ProductDates = Pick<typeof products.$inferSelect, "id" | "active" | "availa
 /**
  * Whether a product set to hide out of season is hidden now (#1066). It shows from the moment a harvest that is not over
  * has been started together with its season, also before its first day; a pause does not hide it. Both levels are checked
- * because a paused season makes a harvest that was never started count as paused. Before the cutover its own sale dates decide.
+ * because a paused season makes a harvest that was never started count as paused. Before the cutover it also shows until its own sale
+ * dates end: those may still be of the harvest before, because only saving a harvest moves them.
  */
 export function isHiddenOffSeason(product: Pick<ProductDates, "availableThrough" | "offSeasonDisplay">, harvests: Array<{ harvest: Pick<AssignmentWindow, "endDate" | "status" | "archivedAt">; parent: ParentSeason | null | undefined }>, today: string) {
   if (product.offSeasonDisplay === "SHOW") return false;
-  if (!env().SHARED_SEASONS_ENFORCED) return product.availableThrough < today;
+  if (!env().SHARED_SEASONS_ENFORCED && product.availableThrough >= today) return false;
   return !harvests.some(({ harvest, parent }) => harvest.endDate >= today && harvest.status !== "UPCOMING" && parent?.status !== "UPCOMING"
     && ["ACTIVE", "PAUSED"].includes(effectiveAssignmentStatus(harvest, parent ?? undefined)));
 }

@@ -247,8 +247,8 @@ describe("the list", () => {
     expect(text(".ui-product-sell")).toContain(`Not in the shop. ${reason}`);
     expect(control("View in shop")).toBeUndefined();
     await openProduct("visibility");
-    expect(text("#product-visibility")).toContain(`Customers do not see it now. ${reason}`);
     const choice = document.querySelector<HTMLSelectElement>("select[name=offSeasonDisplay]")!;
+    expect(choice.getAttribute("aria-describedby")!.split(" ").map((id) => document.getElementById(id)?.textContent)).toContain(`Customers do not see it now. ${reason}`);
     expect(choice.value).toBe("HIDE");
     await act(async () => { choice.value = "SHOW"; choice.dispatchEvent(new Event("change", { bubbles: true })); });
     await press("Save changes");
