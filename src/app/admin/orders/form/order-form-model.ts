@@ -31,13 +31,16 @@ export function emptyDraft(products: FormProduct[], fulfillmentDate: string): Or
 
 /** A changed field loses its error. */
 export function useOrderDraft(initial: OrderDraft) {
-  const [draft, setDraft] = useState(initial);
+  const [start] = useState(initial);
+  const [draft, setDraft] = useState(start);
   const [errors, setErrors] = useState<OrderFieldErrors>({});
   const set: SetDraft = (change) => {
     setDraft((old) => ({ ...old, ...change }));
     setErrors((old) => Object.fromEntries(Object.entries(old).filter(([field]) => !(field in change))));
   };
-  return { draft, set, errors, setErrors };
+  /** Somebody entered something. */
+  const changed = (Object.keys(draft) as Array<keyof OrderDraft>).some((field) => draft[field] !== start[field]);
+  return { draft, set, changed, errors, setErrors };
 }
 
 /** The active sources, and `current` also when it is no longer one of them. */

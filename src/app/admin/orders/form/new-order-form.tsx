@@ -43,7 +43,7 @@ function NewOrderForm({ products, timezone, canSearchCustomers = false, canSaveP
   const today = todayInTimezone(timezone);
   /** One opened form makes one order, whatever is edited between attempts. */
   const [idempotencyKey] = useState(() => crypto.randomUUID());
-  const { draft, set, errors, setErrors } = useOrderDraft(emptyDraft(products, today));
+  const { draft, set, changed, errors, setErrors } = useOrderDraft(emptyDraft(products, today));
   const [customer, setCustomer] = useState<CustomerRow | null>(null);
   const [saveProfile, setSaveProfile] = useState(true);
   const [from, setFrom] = useState(today);
@@ -116,8 +116,8 @@ function NewOrderForm({ products, timezone, canSearchCustomers = false, canSaveP
     const { id, publicReference, customerId } = result.saved;
     if (!canReadOrders) { showAdminToast(`Order ${publicReference} created`); onAgain(); return; }
     // Somebody must first choose who the customer is; on a phone the order itself is the next screen.
-    if (customerId === null || phone) { showAdminToast(`Order created for ${orderDay(fulfillmentDate)}`); router.push(`/admin/orders/${encodeURIComponent(id)}`); return; }
-    router.push(`/admin/orders?${new URLSearchParams({ created: id, open: id })}`);
+    if (customerId === null || phone) { showAdminToast(`Order created for ${orderDay(fulfillmentDate)}`); router.replace(`/admin/orders/${encodeURIComponent(id)}`); return; }
+    router.replace(`/admin/orders?${new URLSearchParams({ created: id, open: id })}`);
   }
 
   const stockNote = <StockNote check={check} day={draft.fulfillmentDate} volumeMl={(pack?.volumeMl ?? 0) * draft.quantity} override={override} onOverride={canOverrideClosedDay ? (on) => setExceptionFor(on ? place : "") : undefined} onRetry={reload} />;
@@ -146,7 +146,7 @@ function NewOrderForm({ products, timezone, canSearchCustomers = false, canSaveP
   if (products.length === 0) return <main className="ui-entry"><AdminNote kind="blocking-warning" title="There is nothing to sell." text="An order needs a berry with a package that is on sale." action={canReadProducts && <AdminButtonLink size="small" href="/admin/products">Open products</AdminButtonLink>} /></main>;
   return (
     <OrderFormPage
-      phone={phone} label="New order" banner={banner} step={step} onStep={goTo} cancelHref={canReadOrders ? "/admin/orders" : "/admin"} onSubmit={() => void create("NEW")}
+      phone={phone} label="New order" banner={banner} unsaved={changed || price.isAgreed} step={step} onStep={goTo} cancelHref={canReadOrders ? "/admin/orders" : "/admin"} onSubmit={() => void create("NEW")}
       total={total} nextDisabled={step === 1 && cannotSave}
       mainButton={phone ? createButton : <>{profile}{createButton}{confirmButton}</>}
       sections={phone ? [
