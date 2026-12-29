@@ -8,6 +8,7 @@ import { createDatabaseConnection, type Database } from "@/db/client";
 import { auditEntries, availability, harvestSeasons, packages, products, seasons, shops } from "@/db/schema";
 import { getPublicCatalog } from "@/domain/availability";
 import { createProduct, listManagerProducts, updateProduct } from "@/domain/products";
+import { syncProductLegacyWindow } from "@/domain/seasons";
 import { resetEnvForTests } from "@/lib/env";
 
 // #485: product groups, sale dates and edits when a product has several harvests.
@@ -144,8 +145,10 @@ describe("what customers see out of season (#1066)", () => {
   it("follows the product's own sale dates, and then its next active harvest, while seasons do not control sales", async () => {
     enforce(false);
     await hide();
+    // Before its first day a harvest shows its product only once it is started with its season; without a harvest the own dates decide.
     setToday("2027-06-15");
-    expect(await shown()).toEqual(berries);
+    expect(await shown()).toEqual(["two-harvests", "own-pause", "parent-pause", "unassigned"]);
+    // On the sale dates themselves the product can be ordered, whatever its harvest says.
     setToday("2027-07-31");
     expect(await shown()).toEqual(berries);
     // Nobody saved a harvest since July, so the product still has July's dates.
@@ -153,6 +156,31 @@ describe("what customers see out of season (#1066)", () => {
     expect(await shown()).toEqual(["two-harvests"]);
     await database.update(harvestSeasons).set({ status: "UPCOMING" }).where(eq(harvestSeasons.id, "september"));
     expect(await shown()).toEqual([]);
+  });
+
+  it.each([["UPCOMING", "ACTIVE"], ["ACTIVE", "UPCOMING"], ["UPCOMING", "PAUSED"]] as const)("stays hidden when staff save the next harvest %s in a season %s, which moves its sale dates there", async (status, parent) => {
+    enforce(false);
+    await hide();
+    setToday("2027-08-01");
+    await database.update(harvestSeasons).set({ status }).where(eq(harvestSeasons.id, "september"));
+    await database.update(seasons).set({ status: parent }).where(eq(seasons.id, "autumn"));
+    await syncProductLegacyWindow(database, "two-harvests");
+    expect((await database.query.products.findFirst({ where: eq(products.id, "two-harvests") }))).toMatchObject({ availableFrom: "2027-09-01", availableThrough: "2027-09-30" });
+    expect(await shown()).not.toContain("two-harvests");
+    await database.update(harvestSeasons).set({ status: "ACTIVE" }).where(eq(harvestSeasons.id, "september"));
+    await database.update(seasons).set({ status: "ACTIVE" }).where(eq(seasons.id, "autumn"));
+    expect(await shown()).toContain("two-harvests");
+  });
+
+  it("shows a started harvest without a season ahead of its first day only while seasons do not control sales", async () => {
+    await hide();
+    setToday("2027-06-15");
+    await database.update(harvestSeasons).set({ sharedSeasonId: null }).where(eq(harvestSeasons.productId, "two-harvests"));
+    expect(await shown()).not.toContain("two-harvests");
+    enforce(false);
+    expect(await shown()).toContain("two-harvests");
+    await database.update(harvestSeasons).set({ status: "UPCOMING" }).where(eq(harvestSeasons.productId, "two-harvests"));
+    expect(await shown()).not.toContain("two-harvests");
   });
 
   it("never shows a product on a page whose own box is off", async () => {

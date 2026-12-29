@@ -55,14 +55,20 @@ type ProductDates = Pick<typeof products.$inferSelect, "id" | "active" | "availa
 /**
  * Whether a product set to hide out of season is hidden now (#1066). It shows from the moment a harvest that is not over
  * has been started together with its season, also before its first day; a pause does not hide it. Both levels are checked
- * because a paused season makes a harvest that was never started count as paused. Before the cutover it also shows until its own sale
- * dates end: those may still be of the harvest before, because only saving a harvest moves them.
+ * because a paused season makes a harvest that was never started count as paused. Before the cutover it also shows on its own sale
+ * dates, because it sells then, and a harvest needs no season. Dates still ahead count only without a harvest: otherwise
+ * they are a harvest's, copied when it was planned, and that harvest may not have been started.
  */
-export function isHiddenOffSeason(product: Pick<ProductDates, "availableThrough" | "offSeasonDisplay">, harvests: Array<{ harvest: Pick<AssignmentWindow, "endDate" | "status" | "archivedAt">; parent: ParentSeason | null | undefined }>, today: string) {
+export function isHiddenOffSeason(product: Pick<ProductDates, "availableFrom" | "availableThrough" | "offSeasonDisplay">, harvests: Array<{ harvest: Pick<AssignmentWindow, "endDate" | "status" | "archivedAt">; parent: ParentSeason | null | undefined }>, today: string) {
   if (product.offSeasonDisplay === "SHOW") return false;
-  if (!env().SHARED_SEASONS_ENFORCED && product.availableThrough >= today) return false;
-  return !harvests.some(({ harvest, parent }) => harvest.endDate >= today && harvest.status !== "UPCOMING" && parent?.status !== "UPCOMING"
-    && ["ACTIVE", "PAUSED"].includes(effectiveAssignmentStatus(harvest, parent ?? undefined)));
+  const { SHARED_SEASONS_ENFORCED } = env();
+  if (!SHARED_SEASONS_ENFORCED && product.availableThrough >= today
+    && (product.availableFrom <= today || harvests.every(({ harvest }) => harvest.archivedAt))) return false;
+  return !harvests.some(({ harvest, parent }) => {
+    if (harvest.endDate < today || harvest.status === "UPCOMING" || parent?.status === "UPCOMING") return false;
+    const status = effectiveAssignmentStatus(harvest, parent ?? undefined);
+    return status === "ACTIVE" || status === "PAUSED" || (!SHARED_SEASONS_ENFORCED && status === "NO_SEASON" && harvest.status !== "COMPLETED");
+  });
 }
 
 export async function shopToday(database: Pick<Database, "query">, shopId: string) {
