@@ -135,7 +135,10 @@ select.ui-control:not(#_) {
 .ui-badge-new { background: var(--ui-new-soft); color: var(--ui-new); }
 .ui-badge-vip { background: var(--ui-selected); box-shadow: inset 0 0 0 1px var(--ui-selected-line); color: var(--ui-action); }
 .ui-badge-vip svg { fill: currentcolor; }
-.ui-product { display: inline-flex; align-items: center; gap: 8px; }
+.ui-product { display: inline-flex; max-width: 100%; align-items: center; gap: 8px; }
+.ui-product-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* A flex box drops the space between the two, and its gap is for the colour. */
+.ui-product-amount { flex: none; margin-left: -4px; white-space: nowrap; }
 .ui-product::before { width: 9px; height: 9px; flex: none; border-radius: 3px; background: var(--ui-product-color, transparent); box-shadow: inset 0 0 0 1.5px var(--ui-product-color, var(--ui-line-control)); content: ""; }
 
 /* Tooltips open in the top layer, so a scrolling table cannot cut them off. The clear padding lets the pointer reach the text. */
