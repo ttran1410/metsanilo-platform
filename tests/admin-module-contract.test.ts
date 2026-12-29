@@ -50,6 +50,7 @@ import { PUT as updateAvailability } from "@/app/api/admin/availability/[id]/rou
 import { POST as publishTheme } from "@/app/api/admin/storefront-theme/drafts/[draftId]/publish/route";
 import { POST as rollbackTheme } from "@/app/api/admin/storefront-theme/versions/[versionId]/rollback/route";
 import { POST as planAvailability } from "@/app/api/admin/availability/plan/route";
+import { POST as planAvailabilityBatch } from "@/app/api/admin/availability/plan/batch/route";
 import { POST as uploadMedia } from "@/app/api/admin/media/route";
 import { PATCH as updateMedia, DELETE as deleteMedia } from "@/app/api/admin/media/[id]/route";
 import { POST as markNotificationRead } from "@/app/api/admin/notifications/[id]/read/route";
@@ -218,6 +219,7 @@ describe("admin request module contract", () => {
   it("keeps remaining operational mutations behind authentication", async () => {
     const responses = await Promise.all([
       planAvailability(new Request("http://localhost/api/admin/availability/plan", { method: "POST", body: "{}" })),
+      planAvailabilityBatch(new Request("http://localhost/api/admin/availability/plan/batch", { method: "POST", body: "{}" })),
       uploadMedia(new Request("http://localhost/api/admin/media", { method: "POST" })),
       updateMedia(new Request("http://localhost/api/admin/media/media-1", { method: "PATCH", body: "{}" }), { params: Promise.resolve({ id: "media-1" }) }),
       deleteMedia(new Request("http://localhost/api/admin/media/media-1", { method: "DELETE" }), { params: Promise.resolve({ id: "media-1" }) }),
