@@ -288,9 +288,10 @@ export function OrderForm({
           {product?.packages.map((item) => {
             const litres = item.volumeMl / 1000;
             const unitPriceCents = litres > 0 ? Math.round(item.priceCents / litres) : item.priceCents;
-            return <label className={`selection-card package-selection-card${item.id === selectedPackage?.id ? " selected" : ""}`} key={item.id}>
-              <input type="radio" name="packageId" value={item.id} checked={item.id === selectedPackage?.id} onChange={() => { setPackageId(item.id); setQuantity(1); setDate(""); }} disabled={!isPackageOrderable(product, item.volumeMl)} required aria-describedby={fieldErrors.packageId ? "packageId-error" : undefined} />
-              <span className="selection-card-copy"><strong>{item.label}</strong><small>{formatLitres(item.volumeMl, locale)} l · {formatEuros(unitPriceCents, locale)}/{locale === "fi" ? "l" : "L"}</small></span>
+            const orderable = isPackageOrderable(product, item.volumeMl);
+            return <label className={`selection-card package-selection-card${item.id === selectedPackage?.id ? " selected" : ""}${orderable ? "" : " unavailable"}`} key={item.id}>
+              <input type="radio" name="packageId" value={item.id} checked={item.id === selectedPackage?.id} onChange={() => { setPackageId(item.id); setQuantity(1); setDate(""); }} disabled={!orderable} required aria-describedby={fieldErrors.packageId ? "packageId-error" : undefined} />
+              <span className="selection-card-copy"><strong>{item.label}</strong><small>{formatLitres(item.volumeMl, locale)} l · {formatEuros(unitPriceCents, locale)}/{locale === "fi" ? "l" : "L"}</small>{!orderable && <span className="selection-card-status">{locale === "fi" ? "Ei riittävästi litroja jäljellä" : "Not enough litres left"}</span>}</span>
               <strong className="selection-price">{formatEuros(item.priceCents, locale)}</strong>
               <span className="selection-check" aria-hidden="true"><Check /></span>
             </label>;
