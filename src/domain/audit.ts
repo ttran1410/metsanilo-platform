@@ -30,6 +30,8 @@ export interface AuditDiff {
   after?: Record<string, unknown>;
   changes?: Array<{ field: string; oldVal: unknown; newVal: unknown }>;
   rawPayload?: Record<string, unknown>;
+  /** The reader may not see the details; `summary` says which permission they need (#1051). */
+  hidden?: true;
 }
 
 export interface FormattedAuditItem {
@@ -371,7 +373,7 @@ async function formatAuditRows(database: Database, shopId: string, access: Audit
       productMap,
       userMap
     );
-    const diff: AuditDiff = missing ? { summary: `Details are hidden. They need the permission “${permissionLabel(missing)}”.` } : parseAuditDiff(detailsJson);
+    const diff: AuditDiff = missing ? { summary: `Details are hidden. They need the permission “${permissionLabel(missing)}”.`, hidden: true } : parseAuditDiff(detailsJson);
 
     return {
       ...entry,

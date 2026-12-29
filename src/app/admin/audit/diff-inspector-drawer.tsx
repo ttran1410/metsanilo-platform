@@ -226,6 +226,7 @@ export function DiffInspectorDrawer({
           </div>
         )}
 
+        {!diff.hidden && <>
         {/* VISUAL DIFF INSPECTOR */}
         <div className="flex flex-col gap-2">
           <div className="flex items-center justify-between">
@@ -294,6 +295,8 @@ export function DiffInspectorDrawer({
             {rawJsonFormatted}
           </pre>
         </div>
+
+        </>}
 
         {/* FOOTER ACTIONS */}
         <div className="pt-3 border-t border-line flex flex-wrap items-center justify-between gap-2 mt-auto">
