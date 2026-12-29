@@ -70,7 +70,7 @@ describe("what the dashboard shows", () => {
     await render();
     expect(shownText(container.querySelector("h1")!)).toContain("Thursday 20 August");
     expect(text()).toContain("Updated 11.32");
-    expect(areaText("Today's orders by stage")).toBe("To confirm4 25 LConfirmed9 60 LPicking6 45 LReady7 52.5 LHanded over5 50 L");
+    expect(areaText("Today's orders by stage")).toBe("To confirm4 25 LConfirmed9 60 LPicking6 45 LReady7 52,5 LHanded over5 50 L");
     expect(areaText("Left to sell today")).toContain("165 L of 300 LBlueberry105 L leftLingonberry60 L left");
     expect([...area("Reserved this week").querySelectorAll("li a")].map((day) => day.getAttribute("aria-label"))).toEqual([
       "Today: 0 L of 300 L reserved", "Friday: 10 L of 300 L reserved", "Saturday: 20 L of 300 L reserved", "Sunday: 30 L of 300 L reserved", "Monday: 40 L of 300 L reserved", "Tuesday: 50 L of 300 L reserved", "Wednesday: 60 L of 300 L reserved",
@@ -128,7 +128,7 @@ describe("what the dashboard shows", () => {
     phone = true;
     await render(dashboard({}, [item("pay", { reason: "READY_UNPAID", status: "READY", outstandingCents: 4000 }), ...["b", "c", "d", "e", "f"].map((id) => newItem(id, 20))]));
     expect(shownText(container.querySelector("h1")!)).toBe("Today");
-    expect(areaText("Today's orders by stage")).toBe("To confirm4 25 LTo pack9 60 LPicking6 45 LReady7 52.5 L");
+    expect(areaText("Today's orders by stage")).toBe("To confirm4 25 LTo pack9 60 LPicking6 45 LReady7 52,5 L");
     expect(shownText(container.querySelector("[data-step]")!)!.replace(/ /g, " ")).toBe("Take 40 €");
     expect(container.querySelectorAll("[data-step]")).toHaveLength(4);
     await click("Show all 6");

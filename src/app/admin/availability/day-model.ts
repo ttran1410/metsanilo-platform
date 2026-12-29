@@ -83,4 +83,4 @@ export function parseLitres(text: string) {
   return match && Number(match[1]) * 1000 + Number((match[2] ?? "").padEnd(3, "0"));
 }
 /** The same without thousands separators, for a field. */
-export const litresText = (ml: number) => formatLitres(ml, "en").replaceAll(",", "");
+export const litresText = (ml: number) => formatLitres(ml, "fi").replace(/\s/g, "");

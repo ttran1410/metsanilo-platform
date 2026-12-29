@@ -433,7 +433,7 @@ describe("whether customers can order a berry (#820)", () => {
     const metrics = (orderCount: number, orderedVolumeMl: number, fulfilledVolumeMl: number) => ({ orderCount, orderedVolumeMl, fulfilledVolumeMl });
     const figures = (label: string) => Object.fromEntries([...document.querySelectorAll(`dl[aria-label="${label}"] > div`)].map((item) => [item.querySelector("dt")!.textContent, item.querySelector("dd")!.textContent]));
     await openSeason([berry("blue", { targetVolumeMl: 10_000, reservedVolumeMl: 1000, orderMetrics: metrics(4, 13_000, 12_500) }), berry("rasp", { reservedVolumeMl: 2000, orderMetrics: metrics(1, 3000, 3000) })]);
-    expect(figures("Season figures")).toEqual({ Reserved: "3 L", Orders: "5", Ordered: "16 L", "Handed over": "15.5 L", "Of the target": "125% of 10 L" });
+    expect(figures("Season figures")).toEqual({ Reserved: "3 L", Orders: "5", Ordered: "16 L", "Handed over": "15,5 L", "Of the target": "125% of 10 L" });
     expect(text()).toContain("The target counts only the 1 berry that has one, of 2.");
     await openBerry("rasp");
     expect(figures("rasp figures")).toEqual({ Planned: "0 L", "Last planned day": "None", Reserved: "2 L", Ordered: "3 L", "Handed over": "3 L" });

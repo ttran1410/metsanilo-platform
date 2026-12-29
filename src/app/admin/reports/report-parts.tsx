@@ -53,7 +53,7 @@ export function LitresChart({ entries, groupBy, berries, phone }: { entries: Tim
         return <li key={date} title={text}>
           <span className="sr-only">{text}</span>
           <div aria-hidden="true">
-            <strong>{phone || dense ? formatLitres(litres, "en") : orderLitres(litres)}</strong>
+            <strong>{phone || dense ? formatLitres(litres, "fi") : orderLitres(litres)}</strong>
             {litres > 0 && <span className="ui-report-bar" style={{ "--ui-share": litres / most } as CSSProperties}>{phone
               ? <i style={{ flexGrow: 1, background: "var(--ui-report-bar)" }} />
               : parts.map(({ id, color, volumeMl }) => <i key={id} style={{ flexGrow: volumeMl, background: color ? `var(--ui-product-${color})` : "var(--ui-line-control)" }} />)}</span>}

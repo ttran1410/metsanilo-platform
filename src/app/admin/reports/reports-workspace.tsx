@@ -212,7 +212,7 @@ function Report({ report, data, query, groupBy, options, phone, moduleAccess }: 
           <Card title={`Litres handed over each ${groupBy}`} legend={!phone && <Legend berries={berries} />}><LitresChart entries={fillTimeline(sales.timeline, meta, groupBy)} groupBy={groupBy} berries={berries} phone={phone} /></Card>
           <Card title="By berry" className="ui-report-list"><ReportTable plain caption="Litres and sales by berry" rows={berries} rowId={({ id }) => id} columns={[
             { label: "Berry", total: "Total", cell: (berry) => <AdminProductName color={berry.color}>{berry.nameEn}</AdminProductName> },
-            { label: "Litres", align: "right", width: "21%", total: formatLitres(sales.fulfilledLitresMl, "en"), cell: ({ litres }) => phone ? orderLitres(litres) : formatLitres(litres, "en") },
+            { label: "Litres", align: "right", width: "21%", total: formatLitres(sales.fulfilledLitresMl, "fi"), cell: ({ litres }) => phone ? orderLitres(litres) : formatLitres(litres, "fi") },
             { label: "Share", align: "right", width: "18%", wide: true, total: "100 %", cell: ({ litres }) => share(litres) },
             { label: "Sales", align: "right", width: phone ? "29%" : "26%", total: orderMoney(sales.fulfilledSalesCents), cell: ({ salesCents }) => orderMoney(salesCents) },
           ]} /></Card>
@@ -277,7 +277,7 @@ function Report({ report, data, query, groupBy, options, phone, moduleAccess }: 
     <Card title="Each customer" note={count(customers.groups.length, "row")} className="ui-report-list ui-report-rest"><ReportTable caption="Orders, litres and sales by customer" rows={customers.groups} rowId={({ key }) => key} columns={[
       { label: "Customer", cell: ({ key }) => key === "unlinked" ? "Without a customer" : link("/admin/customers") ? <Link href={`/admin/customers/${key}`}>Customer {key.slice(0, 8)}</Link> : `Customer ${key.slice(0, 8)}` },
       { label: "Orders", align: "right", width: phone ? "18%" : "16%", cell: ({ orders }) => orders },
-      { label: "Litres", align: "right", width: phone ? "20%" : "16%", cell: ({ litres }) => formatLitres(litres, "en") },
+      { label: "Litres", align: "right", width: phone ? "20%" : "16%", cell: ({ litres }) => formatLitres(litres, "fi") },
       { label: "Sales", align: "right", width: phone ? "26%" : "18%", cell: ({ salesCents }) => orderMoney(salesCents) },
     ]} /></Card>
   </div>;
@@ -288,6 +288,6 @@ function Split({ caption, first, rows }: { caption: string; first: string; rows:
   return <ReportTable caption={caption} rows={rows} rowId={({ name }) => name} columns={[
     { label: first, cell: ({ name }) => name },
     { label: "Orders", align: "right", width: "24%", cell: ({ orders }) => orders },
-    { label: "Litres", align: "right", width: "24%", cell: ({ litres }) => formatLitres(litres, "en") },
+    { label: "Litres", align: "right", width: "24%", cell: ({ litres }) => formatLitres(litres, "fi") },
   ]} />;
 }
