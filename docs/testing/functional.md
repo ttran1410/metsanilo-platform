@@ -319,7 +319,7 @@ The price form asks for an adjustment reason every time, also when staff set the
 | Automation | Before and after 10:00 with a Confirmed order for today | Unchanged; Picking | OPS-03 |
 | Automation | Before and after 19:00 with a Picking order for today | Nothing; a "Ready review" notification | — |
 | Read state | Two users | Each has their own | OPS-04 |
-| Report dates | Last day before first day | `422` | OPS-05 |
+| Report dates | Last day before first day, in the API and in the period dialog | `422`; the dialog says so and stays | OPS-05 |
 | Report rights | Staff on sales, on capacity | `403`; `200` | OPS-06 |
 | Season report | Order linked to another season | Counts in the linked season | — |
 | Payment report by outcome | API with `outcome` for picked-up, delivered, refunded and an outcome no order has; with dates and with a season; without `outcome` | Payments, refunds, net, counts, events and CSV cover only those orders; zeros and a header-only CSV when none match | — |

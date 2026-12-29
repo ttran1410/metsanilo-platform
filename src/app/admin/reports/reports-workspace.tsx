@@ -1,272 +1,287 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { CalendarRange, Download, ExternalLink, RefreshCw, SlidersHorizontal } from "lucide-react";
-import { AdminEmptyState, AdminLoadingState, AdminNotice, AdminPageHeader } from "../presentation";
-import { DayInput } from "../shared/day-input";
-import { getAdminQuery } from "../shared/query-cache";
+import { CalendarDays, CalendarX2, ChevronDown, CircleAlert, Copy, Download, Inbox, Lock } from "lucide-react";
+import { formatDateInTimezone, formatLitres, formatStorefrontDate } from "@/lib/format";
+import { methodName } from "../orders/detail/payment-method-names";
+import { orderLitres, orderMoney } from "../orders/list/order-presentation";
 import { canOpenAdminHref, type AdminModuleAccess } from "../shared/admin-links";
-import { seasonOptionLabel, type SeasonOption } from "../seasons/season-model";
-import { AdminPagination } from "../ui/admin-pagination";
-import { formatDateInTimezone } from "@/lib/format";
-import { readAdminResponse } from "@/app/admin/shared/admin-response";
+import { fetchAdminQuery, isAbortError, type AdminQueryFailure } from "../shared/admin-query-result";
+import { getAdminQuery } from "../shared/query-cache";
+import { AdminButton, AdminProductName, AdminSegmented } from "../ui/admin-controls";
+import { AdminHeaderActions } from "../ui/admin-header-actions";
+import { AdminListState, useCurrentInView, usePhone } from "../ui/admin-list";
+import { AdminNote, showAdminToast } from "../ui/admin-messages";
+import { HANDOVERS, PeriodDialog, withChosen } from "./period-dialog";
+import { fillTimeline, groupingOf, lastDays, latestSeason, periodName, reportOrdersHref, type ReportData, type ReportOptions } from "./report-model";
+import { Card, Figures, Legend, LitresChart, ReportTable } from "./report-parts";
 import { parseReportsUrlState, serializeReportsUrlState, type ReportGrouping, type ReportKey, type ReportsUrlState } from "./url-state";
+import "./reports.css";
 
-// The API returns only the requested report's section and its own comparison fields.
-type ReportData = {
-  meta: { from: string; to: string; season: { id: string; nameFi: string; nameEn: string } | null; groupBy: string; timezone: string; generatedAt: string; formulaVersion: string };
-  sales?: { fulfilledOrders: number; fulfilledLitresMl: number; fulfilledSalesCents: number; averageOrderValueCents: number; deliveryFeeCents: number; cancelledOrders: number; timeline: Array<{ date: string; orders: number; litres: number; salesCents: number; deliveryCents: number }>; productMix: Array<{ label: string; orders: number; litres: number }>; methodMix: Array<{ method: string; orders: number; litres: number }>; sourceMix: Array<{ source: string; orders: number; litres: number }> };
-  capacity?: { configuredMl: number; reservedMl: number; remainingMl: number; utilizationPercent: number; rows: Array<{ date: string; productId: string; productName: string; configuredMl: number; reservedMl: number; remainingMl: number; manualSoldOut: boolean }> };
-  payments?: { recordedPaymentsCents: number; refundsCents: number; netCashCents: number; paymentCount: number; refundCount: number; events: Array<{ id: string; orderId: string; orderReference: string; kind: string; method: string; amountCents: number; recordedAt: string }> };
-  customers?: { fulfilledCustomers: number; repeatCustomers: number; repeatRatePercent: number; unlinkedOrders: number; groups: Array<{ key: string; orders: number; litres: number; salesCents: number }> };
-  comparison?: { from: string; to: string; fulfilledSalesCents?: number; fulfilledLitresMl?: number; fulfilledOrders?: number; capacityUtilizationPercent?: number };
-};
+const TABS: Array<{ value: ReportKey; label: string }> = [{ value: "sales", label: "Sales" }, { value: "capacity", label: "Capacity" }, { value: "payments", label: "Payments" }, { value: "customers", label: "Customers" }];
+const NO_OPTIONS: ReportOptions = { products: [], seasons: [], sources: [] };
 
-const tabs: Array<{ key: ReportKey; label: string }> = [
-  { key: "sales", label: "Sales and fulfilment" },
-  { key: "capacity", label: "Capacity and demand" },
-  { key: "payments", label: "Payments and refunds" },
-  { key: "customers", label: "Customer health" },
-];
-
-const dateBasis: Record<ReportKey, string> = {
-  sales: "Fulfilment date · orders handed over, sales after refunds",
-  capacity: "Availability business date · configured and reserved capacity",
-  payments: "Order fulfilment date · payment events attached to matching orders",
-  customers: "Fulfilment date · linked orders handed over, value after refunds",
-};
-
-/** A season counts the orders assigned to it, whatever their date. */
-const seasonBasis: Record<ReportKey, string> = {
-  sales: "Orders that count towards this season · handed over, sales after refunds",
-  capacity: "Days planned in this season's harvests · configured and reserved capacity",
-  payments: "Orders that count towards this season · their payment events",
-  customers: "Orders that count towards this season · linked orders handed over, value after refunds",
-};
-
-function todayInFinland() {
-  return new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Helsinki" }).format(new Date());
-}
-
-function addDays(date: string, amount: number) {
-  const value = new Date(`${date}T12:00:00Z`);
-  value.setUTCDate(value.getUTCDate() + amount);
-  return value.toISOString().slice(0, 10);
-}
-
-function lastDays(days: number) {
-  const to = todayInFinland();
-  return { from: addDays(to, -(days - 1)), to };
-}
-
-/** Each choice is a step for Back and Forward; typing a date replaces the current one. */
-function updateReportUrl(patch: Partial<ReportsUrlState>, write: "pushState" | "replaceState" = "pushState") {
+/** Each choice is a step for Back and Forward. */
+function updateReportUrl(patch: Partial<ReportsUrlState>) {
   const current = parseReportsUrlState(new URLSearchParams(window.location.search), lastDays(7));
   // Pass null, not window.history.state: with its own state Next would skip updating useSearchParams.
-  window.history[write](null, "", `${window.location.pathname}?${serializeReportsUrlState({ ...current, ...patch })}`);
+  window.history.pushState(null, "", `${window.location.pathname}?${serializeReportsUrlState({ ...current, ...patch })}`);
 }
 
-function money(cents: number) {
-  return new Intl.NumberFormat("en-GB", { style: "currency", currency: "EUR" }).format(cents / 100);
+const count = (number: number, one: string, many = `${one}s`) => `${number} ${number === 1 ? one : many}`;
+/** What the report lists; none means that there is nothing to show or export. */
+function contents(report: ReportKey, data: ReportData): { amount: number; text: string } {
+  const amount = report === "sales" ? data.sales?.fulfilledOrders ?? 0 : report === "capacity" ? data.capacity?.rows.length ?? 0 : report === "payments" ? data.payments?.events.length ?? 0 : data.customers?.groups.length ?? 0;
+  return { amount, text: report === "sales" ? count(amount, "order") : report === "capacity" ? count(amount, "row") : report === "payments" ? count(amount, "payment or refund", "payments and refunds") : count(amount, "row") };
 }
 
-function litres(ml: number) {
-  return `${(ml / 1000).toLocaleString("en-GB", { maximumFractionDigits: 1 })} L`;
-}
-
-/** Drill-down links show only for modules the user can open (#604 C4). */
+/** Links to other modules show only to people who can open them (#604 C4). */
 export function ReportsWorkspace({ permissions, moduleAccess = {} }: { permissions: Record<ReportKey, boolean>; moduleAccess?: AdminModuleAccess }) {
-  const allowedTabs = tabs.filter((tab) => permissions[tab.key]);
-  const { report: requestedReport, sharedSeasonId: seasonId, from, to, groupBy, productId, method, source } = parseReportsUrlState(useSearchParams(), lastDays(7));
-  const report = useMemo(() => tabs.find((tab) => tab.key === requestedReport && permissions[tab.key])?.key ?? tabs.find((tab) => permissions[tab.key])?.key ?? "sales", [permissions, requestedReport]);
-  const [products, setProducts] = useState<Array<{ id: string; nameEn: string }>>([]);
-  const [seasons, setSeasons] = useState<SeasonOption[]>([]);
-  const [sources, setSources] = useState<Array<{ key: string; label: string }>>([]);
+  const phone = usePhone();
+  const tabs = TABS.filter(({ value }) => permissions[value]);
+  const state = parseReportsUrlState(useSearchParams(), lastDays(7));
+  const { sharedSeasonId, from, to, productId, method, source } = state;
+  const report = tabs.find(({ value }) => value === state.report)?.value ?? tabs[0]?.value;
+  const groupBy = groupingOf(state);
+  const [options, setOptions] = useState<ReportOptions>(NO_OPTIONS);
   const [optionsFailed, setOptionsFailed] = useState(false);
-  const [loaded, setLoaded] = useState<{ report: ReportKey; data: ReportData } | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
-  const [seasonMissing, setSeasonMissing] = useState(false);
-  const requestId = useRef(0);
-  const invalidRange = !seasonId && from > to;
+  const [answer, setAnswer] = useState<{ address: string; data?: ReportData; failure?: AdminQueryFailure } | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  const [choosing, setChoosing] = useState(false);
+  const [exporting, setExporting] = useState(false);
+  const [exportFailed, setExportFailed] = useState("");
 
-  const query = useMemo(() => {
-    const params = new URLSearchParams(seasonId ? { sharedSeasonId: seasonId, groupBy } : { from, to, groupBy });
-    if (productId) params.set("productId", productId);
-    if (method) params.set("method", method);
-    if (source) params.set("source", source);
-    return params.toString();
-  }, [from, groupBy, method, productId, seasonId, source, to]);
+  const backwards = !sharedSeasonId && from > to;
+  const params = new URLSearchParams(sharedSeasonId ? { sharedSeasonId, groupBy } : { from, to, groupBy });
+  for (const [name, value] of Object.entries({ productId, method, source })) if (value) params.set(name, value);
+  const query = params.toString();
+  const address = `/api/admin/reports/${report}?${query}`;
 
   useEffect(() => {
     // Report filters have their own endpoint, so report readers need no catalog access.
-    void getAdminQuery<{ products: Array<{ id: string; nameEn: string }>; seasons: SeasonOption[]; sources: Array<{ key: string; label: string }> }>("/api/admin/reports/filters", "admin-report-filters", "Unable to load report filters")
-      .then((result) => {
-        if (result.ok) { setProducts(result.data.products); setSeasons(result.data.seasons); setSources(result.data.sources); }
-        else setOptionsFailed(true);
-      });
+    void getAdminQuery<ReportOptions>("/api/admin/reports/filters", "admin-report-filters", "The filters did not load").then((result) => {
+      if (result.ok) setOptions(result.data); else setOptionsFailed(true);
+    });
   }, []);
 
-  const load = useCallback(async () => {
-    if (!permissions[report]) return;
-    if (invalidRange) {
-      setLoading(false);
-      setError("Start date must be on or before end date.");
-      return;
-    }
-    const currentRequest = ++requestId.current;
-    setLoading(true);
-    setError("");
-    setSeasonMissing(false);
-    try {
-      const response = await fetch(`/api/admin/reports/${report}?${query}`, { cache: "no-store" });
-      const body = await readAdminResponse(response);
-      if (response.status === 404 && seasonId && currentRequest === requestId.current) setSeasonMissing(true);
-      if (!response.ok) throw new Error(body.message ?? "Report unavailable");
-      if (currentRequest === requestId.current) setLoaded({ report, data: body.data });
-    } catch (caught) {
-      if (currentRequest === requestId.current) setError(caught instanceof Error ? caught.message : "Report unavailable");
-    } finally {
-      if (currentRequest === requestId.current) setLoading(false);
-    }
-  }, [invalidRange, permissions, query, report, seasonId]);
-
   useEffect(() => {
-    const timer = window.setTimeout(() => void load(), 0);
-    return () => window.clearTimeout(timer);
-  }, [load]);
+    if (!report || backwards) return;
+    const request = new AbortController();
+    fetchAdminQuery<ReportData>({ path: address, scope: "admin-report", fallbackMessage: "The report did not load", signal: request.signal, readData: (data) => (data ?? null) as ReportData | null })
+      .then((result) => { if (!request.signal.aborted) setAnswer(result.ok ? { address, data: result.data } : { address, failure: result }); })
+      .catch((error) => { if (!request.signal.aborted && !isAbortError(error)) setAnswer({ address, failure: { ok: false, status: 0, message: "" } }); });
+    return () => request.abort();
+  }, [address, attempt, backwards, report]);
 
-  const season = seasons.find((option) => option.id === seasonId);
-  const selectedProduct = products.find((product) => product.id === productId)?.nameEn;
-  const sourceLabel = (key: string) => sources.find((option) => option.key === key)?.label ?? key;
-  const relevantFilters = [
-    season ? seasonOptionLabel(season) : seasonId ? "Selected season" : `${from}–${to}`,
-    report === "sales" ? `Grouped by ${groupBy}` : null,
-    selectedProduct ?? (productId ? "Selected product" : "All products"),
-    report !== "capacity" ? (method || "All fulfilment methods") : null,
-    report !== "capacity" ? (source ? sourceLabel(source) : "All sources") : null,
-  ].filter(Boolean).join(" · ");
+  const tabsRef = useCurrentInView<HTMLDivElement>(`${report} ${phone}`);
 
-  if (!allowedTabs.length) {
-    return <main className="shell admin-report-shell"><AdminPageHeader eyebrow="Operations insight" title="Reports" description="Period-based operational reporting." /><AdminEmptyState title="No report access" description="Ask an administrator for access to at least one reporting lens." /></main>;
+  if (!report) return <main><AdminListState icon={<Lock aria-hidden="true" />} title="You cannot open Reports" text="Ask an admin if you need a report." /></main>;
+
+  const { data, failure } = answer?.address === address && !backwards ? answer : {};
+  const season = options.seasons.find(({ id }) => id === sharedSeasonId);
+  const seasonName = season?.nameEn ?? data?.meta.season?.nameEn ?? "Chosen season";
+  const period = sharedSeasonId ? seasonName : periodName(from, to);
+  const berryName = options.products.find(({ id }) => id === productId)?.nameEn ?? "Chosen berry";
+  const byOrders = report !== "capacity";
+  const filtered = Boolean(productId || (byOrders && (method || source)));
+  const held = data && contents(report, data);
+
+  async function exportCsv() {
+    if (exporting || !data || !held) return;
+    setExporting(true);
+    setExportFailed("");
+    try {
+      const response = await fetch(`${address}&format=csv`, { cache: "no-store" });
+      if (!response.ok) throw new Error("The export failed");
+      const link = document.createElement("a");
+      link.href = URL.createObjectURL(await response.blob());
+      link.download = `metsanilo-${report}-${data.meta.season ? "season-" : ""}${data.meta.from}-${data.meta.to}.csv`;
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
+      showAdminToast(`${TABS.find(({ value }) => value === report)!.label} ${sharedSeasonId ? seasonName : periodName(from, to, "long")} downloaded, ${held.text}`);
+    } catch {
+      setExportFailed(address);
+    } finally {
+      setExporting(false);
+    }
   }
 
-  return <main className="shell admin-report-shell">
-    <AdminPageHeader eyebrow="Operations insight" title="Reports" description="Choose a period or a season, then inspect fulfilment, capacity, cash events, or customer return using the same applied filters." meta={<span className="admin-report-asof">Europe/Helsinki · EUR · reporting-v2</span>} actions={<button className="btn btn-secondary" type="button" onClick={() => void load()} disabled={loading || invalidRange}><RefreshCw aria-hidden="true" />{loading ? "Refreshing…" : "Refresh"}</button>} />
-
-    <section className="admin-report-filterbar" aria-label="Report filters">
-      <div className="admin-report-filter-title"><SlidersHorizontal aria-hidden="true" /><span>Period</span></div>
-      <div className="admin-report-presets" aria-label="Period presets"><button type="button" onClick={() => updateReportUrl({ sharedSeasonId: "", ...lastDays(7) })}>7 days</button><button type="button" onClick={() => updateReportUrl({ sharedSeasonId: "", ...lastDays(30) })}>30 days</button></div>
-      <label><span>Season</span><select value={seasonId} onChange={(event) => updateReportUrl({ sharedSeasonId: event.target.value })}><option value="">By dates</option>{seasonId && !season && <option value={seasonId}>{seasonMissing ? "Season not available" : "Selected season"}</option>}{seasons.map((option) => <option key={option.id} value={option.id}>{seasonOptionLabel(option)}</option>)}</select></label>
-      {!seasonId && <><label><span>From</span><DayInput value={from} max={to} onDay={(from) => { if (from) updateReportUrl({ from }, "replaceState"); }} /></label>
-      <label><span>To</span><DayInput value={to} min={from} onDay={(to) => { if (to) updateReportUrl({ to }, "replaceState"); }} /></label></>}
-      {report === "sales" && <label><span>Group by</span><select value={groupBy} onChange={(event) => updateReportUrl({ groupBy: event.target.value as ReportGrouping })}><option value="day">Day</option><option value="week">Week</option><option value="month">Month</option></select></label>}
-      <label><span>Product</span><select value={productId} onChange={(event) => updateReportUrl({ productId: event.target.value })}><option value="">All products</option>{productId && !selectedProduct && <option value={productId}>Selected product</option>}{products.map((product) => <option key={product.id} value={product.id}>{product.nameEn}</option>)}</select></label>
-      {report !== "capacity" && <label><span>Fulfilment</span><select value={method} onChange={(event) => updateReportUrl({ method: event.target.value })}><option value="">All methods</option><option value="PICKUP">Pickup</option><option value="DELIVERY">Delivery</option></select></label>}
-      {report !== "capacity" && <label><span>Source</span><select value={source} onChange={(event) => updateReportUrl({ source: event.target.value })}><option value="">All sources</option>{source && !sources.some(({ key }) => key === source) && <option value={source}>{source}</option>}{sources.map(({ key, label }) => <option key={key} value={key}>{label}</option>)}</select></label>}
-      <div className="admin-report-applied"><CalendarRange aria-hidden="true" /><span><strong>Applied instantly</strong>{relevantFilters}</span></div>
-    </section>
-
-    {invalidRange && <AdminNotice tone="error" live>Start date must be on or before end date.</AdminNotice>}
-    {optionsFailed && <AdminNotice tone="warning" live>Season, product and source options could not be loaded, so you cannot choose them here. Reload the page to try again.</AdminNotice>}
-
-    <nav className="admin-report-tabs" role="tablist" aria-label="Report lenses">{allowedTabs.map((tab) => <button key={tab.key} type="button" role="tab" aria-selected={report === tab.key} className={report === tab.key ? "is-active" : ""} onClick={() => updateReportUrl({ report: tab.key })}>{tab.label}</button>)}</nav>
-    {loading ? <AdminLoadingState label="Assembling the period report…" /> : seasonMissing ? <AdminEmptyState title="Season not available" description="This link names a season that does not exist in this shop. Choose another season or a date period above." /> : error ? <AdminEmptyState title="Report unavailable" description={error} /> : loaded?.report === report ? <ReportContent moduleAccess={moduleAccess} report={report} data={loaded.data} query={query} filterSummary={relevantFilters} /> : null}
-  </main>;
-}
-
-/**
- * Orders link for a fulfilled-order metric: the applied season or dates and report filters plus the metric's basis,
- * picked-up, delivered and refunded orders, including archived ones as the report does.
- */
-export function reportOrdersHref(reportQuery: string) {
-  const applied = new URLSearchParams(reportQuery);
-  const seasonId = applied.get("sharedSeasonId");
-  const period: Record<string, string> = seasonId ? { sharedSeasonId: seasonId } : { preset: "CUSTOM", from: applied.get("from") ?? "", to: applied.get("to") ?? "" };
-  const params = new URLSearchParams({ view: "ALL", ...period, status: "FULFILLED", archive: "ALL" });
-  for (const key of ["productId", "method", "source"]) {
-    const value = applied.get(key);
-    if (value) params.set(key, value);
+  const tryAgain = () => { setAnswer(null); setAttempt((current) => current + 1); };
+  function body() {
+    if (backwards) return <AdminListState icon={<CalendarX2 aria-hidden="true" />} title="The last day is before the first" text={`This link asks for ${periodName(from, from)} to ${periodName(to, to)}.`}><AdminButton kind="main" onClick={() => setChoosing(true)}>Choose the period</AdminButton></AdminListState>;
+    if (failure?.status === 404 && sharedSeasonId) return <AdminListState icon={<CalendarX2 aria-hidden="true" />} title="This season does not exist" text="It may have been deleted. Choose another season or two days."><AdminButton kind="main" onClick={() => setChoosing(true)}>Choose the period</AdminButton></AdminListState>;
+    if (failure) return <ReportFailure failure={failure} onRetry={tryAgain} />;
+    if (!data) return <Loading />;
+    if (!held?.amount) return <Nothing report={report} state={state} filtered={filtered} period={sharedSeasonId ? `in ${seasonName}` : from === to ? `on ${periodName(from, to, "long")}` : `from ${periodName(from, to, "long").replace(" – ", " to ")}`} seasons={options.seasons} />;
+    return <Report report={report} data={data} query={query} groupBy={groupBy} options={options} phone={phone} moduleAccess={moduleAccess} />;
   }
-  return `/admin/orders?${params}`;
+
+  return (
+    <main className="ui-report">
+      <AdminHeaderActions><AdminButton className="ui-header-new" icon={<Download aria-hidden="true" />} disabled={!held?.amount} aria-busy={exporting || undefined} onClick={() => void exportCsv()}><span>Export CSV</span></AdminButton></AdminHeaderActions>
+      <div className="ui-report-tools">
+        {phone
+          ? <div ref={tabsRef} className="ui-report-tabs" role="group" aria-label="Reports">{tabs.map(({ value, label }) => <button key={value} type="button" aria-current={value === report || undefined} onClick={() => updateReportUrl({ report: value })}>{label}</button>)}</div>
+          : <AdminSegmented label="Reports" value={report} options={tabs} onChange={(value) => updateReportUrl({ report: value })} />}
+        {phone
+          ? <button type="button" className="ui-report-all-filters" aria-haspopup="dialog" onClick={() => setChoosing(true)}><CalendarDays aria-hidden="true" /><span>{[period, productId ? berryName : "all berries", ...(byOrders ? [method && HANDOVERS.find(({ value }) => value === method)?.label.toLowerCase(), source && (options.sources.find(({ key }) => key === source)?.label ?? source)] : [])].filter(Boolean).join(", ")}</span><ChevronDown aria-hidden="true" /></button>
+          : <div className="ui-report-filters" role="group" aria-label="Filters">
+            <button type="button" className="ui-list-filter" data-used="" aria-haspopup="dialog" aria-label={`Period: ${period}`} onClick={() => setChoosing(true)}>{period}</button>
+            <Filter label="Berry" all="All berries" value={productId} options={withChosen(options.products.map(({ id, nameEn }) => ({ value: id, label: nameEn })), productId, berryName)} onChange={(value) => updateReportUrl({ productId: value })} />
+            {byOrders && <Filter label="Handover" all="Pickup and delivery" value={method} options={HANDOVERS} onChange={(value) => updateReportUrl({ method: value })} />}
+            {byOrders && <Filter label="Came through" all="All sources" value={source} options={withChosen(options.sources.map(({ key, label }) => ({ value: key, label })), source, source)} onChange={(value) => updateReportUrl({ source: value })} />}
+          </div>}
+      </div>
+      {optionsFailed && <AdminNote kind="blocking-error" title="The filters did not load." text="You cannot choose a season, berry or source now. Reload the page to try again." />}
+      {exportFailed === address && <AdminNote kind="partial-failure" title="The file was not downloaded." text="Check your connection and try again." onClose={() => setExportFailed("")} />}
+      {body()}
+      {choosing && <PeriodDialog state={state} options={options} bars={report === "sales"} filters={phone ? { orders: byOrders } : undefined} onClose={() => setChoosing(false)} onApply={(patch) => { setChoosing(false); updateReportUrl(patch); }} />}
+    </main>
+  );
 }
 
-function ReportContent({ report, data, query, filterSummary, moduleAccess }: { report: ReportKey; data: ReportData; query: string; filterSummary: string; moduleAccess: AdminModuleAccess }) {
-  const ordersHref = reportOrdersHref(query);
-  return <section className="admin-report-content">
-    <div className="admin-report-toolbar"><div><strong>Applied result</strong><span>{filterSummary}</span><small>{(data.meta.season ? seasonBasis : dateBasis)[report]} · Refreshed {new Date(data.meta.generatedAt).toLocaleString("en-GB", { timeZone: data.meta.timezone })}</small></div><a className="btn btn-secondary" href={`/api/admin/reports/${report}?${query}&format=csv`} download={`metsanilo-${report}-${data.meta.season ? "season-" : ""}${data.meta.from}-${data.meta.to}.csv`}><Download aria-hidden="true" />Export filtered CSV</a></div>
-
-    {report === "sales" && data.sales && <><MetricLedger moduleAccess={moduleAccess} items={[{ label: "Fulfilled litres", value: litres(data.sales.fulfilledLitresMl), comparison: data.comparison && delta(data.sales.fulfilledLitresMl, data.comparison.fulfilledLitresMl), href: ordersHref }, { label: "Fulfilled sales", value: money(data.sales.fulfilledSalesCents), comparison: data.comparison && delta(data.sales.fulfilledSalesCents, data.comparison.fulfilledSalesCents), href: ordersHref }, { label: "Fulfilled orders", value: String(data.sales.fulfilledOrders), comparison: data.comparison && delta(data.sales.fulfilledOrders, data.comparison.fulfilledOrders), href: ordersHref }, { label: "Average order value", value: money(data.sales.averageOrderValueCents), href: ordersHref }]} /><div className="admin-report-grid"><Panel title="Fulfilment over time"><Bars rows={data.sales.timeline.map((row) => ({ label: row.date, value: row.litres / 1000, suffix: " L" }))} empty="No fulfilled orders in this period." /></Panel><Panel title="Fulfilment mix"><Mix rows={data.sales.methodMix.map((row) => ({ label: row.method === "PICKUP" ? "Pickup" : "Delivery", value: row.litres / 1000 }))} empty="No fulfilled pickup or delivery volume." /></Panel></div><Panel title="Order source"><Mix rows={data.sales.sourceMix.map((row) => ({ label: row.source, value: row.orders, suffix: " orders" }))} empty="No fulfilled order sources in this period." /></Panel></>}
-
-    {report === "capacity" && data.capacity && <><MetricLedger moduleAccess={moduleAccess} items={[{ label: "Configured", value: litres(data.capacity.configuredMl), href: "/admin/availability" }, { label: "Reserved", value: litres(data.capacity.reservedMl), href: "/admin/availability" }, { label: "Remaining", value: litres(data.capacity.remainingMl), href: "/admin/availability" }, { label: "Utilisation", value: `${data.capacity.utilizationPercent}%`, comparison: pointDelta(data.capacity.utilizationPercent, data.comparison?.capacityUtilizationPercent), href: "/admin/availability" }]} /><CapacityRecords rows={data.capacity.rows} /></>}
-
-    {report === "payments" && data.payments && <><MetricLedger moduleAccess={moduleAccess} items={[{ label: "Payments recorded", value: money(data.payments.recordedPaymentsCents) }, { label: "Refunds recorded", value: money(data.payments.refundsCents) }, { label: "Net cash events", value: money(data.payments.netCashCents) }, { label: "Refund count", value: String(data.payments.refundCount) }]} /><Panel title="Payment event drill-down"><ReportTable headers={["Recorded", "Order", "Kind", "Method", "Amount"]} rows={data.payments.events.map((event) => [formatDateInTimezone(event.recordedAt, data.meta.timezone), (canOpenAdminHref("/admin/orders", moduleAccess) ? <Link key={event.id} href={`/admin/orders/${event.orderId}`}>{event.orderReference}<ExternalLink aria-hidden="true" /></Link> : event.orderReference), event.kind, event.method, money(event.amountCents)])} empty="No payment or refund events are attached to orders in this period." /></Panel><Panel title="Recognition basis"><p className="admin-report-copy">Payments are cash events attached to orders {data.meta.season ? "that count towards the season" : "whose fulfilment date matches the period"}. Refunds are also taken off fulfilled sales; the litres of a refunded order still count.</p></Panel></>}
-
-    {report === "customers" && data.customers && <><MetricLedger moduleAccess={moduleAccess} items={[{ label: "Fulfilled customers", value: String(data.customers.fulfilledCustomers), href: "/admin/customers" }, { label: "Repeat in period", value: String(data.customers.repeatCustomers), href: "/admin/customers" }, { label: "Repeat rate", value: `${data.customers.repeatRatePercent}%`, href: "/admin/customers" }, { label: "Unlinked orders", value: String(data.customers.unlinkedOrders), href: ordersHref }]} /><Panel title="Customer drill-down"><ReportTable headers={["Customer", "Fulfilled orders", "Volume", "Value"]} rows={data.customers.groups.map((group) => [group.key === "unlinked" ? "Unlinked identity" : (canOpenAdminHref("/admin/customers", moduleAccess) ? <Link key={group.key} href={`/admin/customers/${group.key}`}>Customer {group.key.slice(0, 8)}<ExternalLink aria-hidden="true" /></Link> : `Customer ${group.key.slice(0, 8)}`), String(group.orders), litres(group.litres), money(group.salesCents)])} empty="No fulfilled customer activity in this period." /></Panel><Panel title="Recognition basis"><p className="admin-report-copy">Repeat rate means more than one fulfilled order within this selected period. Unlinked identities are excluded from fulfilled-customer counts and shown separately.</p></Panel></>}
-  </section>;
+function Filter({ label, all, value, options, onChange }: { label: string; all: string; value: string; options: Array<{ value: string; label: string }>; onChange: (value: string) => void }) {
+  return <select className="ui-list-filter" aria-label={label} data-used={value ? "" : undefined} value={value} onChange={(event) => onChange(event.target.value)}>
+    <option value="">{all}</option>
+    {options.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+  </select>;
 }
 
-const CAPACITY_CHART_LIMIT = 31;
-
-function CapacityRecords({ rows }: { rows: NonNullable<ReportData["capacity"]>["rows"] }) {
-  const [requestedPage, setPage] = useState(1);
-  const [limit, setLimit] = useState(50);
-  // New filters can return fewer rows; stay on the last page that exists.
-  const page = Math.min(requestedPage, Math.max(1, Math.ceil(rows.length / limit)));
-  const chartRows = rows.slice(0, CAPACITY_CHART_LIMIT);
-  const pageRows = rows.slice((page - 1) * limit, page * limit);
-  return <>
-    <Panel title="Capacity by business date">{rows.length ? <>
-      {rows.length > chartRows.length && <p className="admin-report-copy">Showing the first {chartRows.length} of {rows.length} records, by date and product. Capacity records below and the CSV export list every record.</p>}
-      <div className="admin-capacity-ribbon">{chartRows.map((row) => <div className="admin-capacity-lane" key={`${row.date}-${row.productId}`} title={`${row.date} · ${row.productName}: ${litres(row.reservedMl)} reserved of ${litres(row.configuredMl)}`}><span>{row.date.slice(5)}</span><i style={{ width: `${row.configuredMl ? Math.min(100, (row.reservedMl / row.configuredMl) * 100) : 0}%` }} /><small>{row.manualSoldOut ? "Manual sold-out" : `${litres(row.remainingMl)} left`}</small></div>)}</div>
-    </> : <ReportEmpty>No capacity rows in this period.</ReportEmpty>}</Panel>
-    <Panel title="Capacity records">
-      <ReportTable headers={["Date", "Product", "Configured", "Reserved", "Remaining"]} rows={pageRows.map((row) => [row.date, row.productName, litres(row.configuredMl), litres(row.reservedMl), `${litres(row.remainingMl)}${row.manualSoldOut ? " · manual sold-out" : ""}`])} empty="No capacity records match these filters." />
-      {rows.length > 0 && <AdminPagination page={page} limit={limit} total={rows.length} onPageChange={setPage} onLimitChange={(next) => { setLimit(next); setPage(1); }} itemLabel="records" />}
-    </Panel>
-  </>;
+function Loading() {
+  return <div className="ui-report-first" role="status">
+    <span className="sr-only">Loading the report</span>
+    <ul className="ui-report-figures" aria-hidden="true">{[1, 2, 3, 4].map((figure) => <li key={figure}><div><i className="ui-list-shape" style={{ width: "34%" }} /><i className="ui-list-shape" style={{ width: "45%", height: 24, marginTop: 12 }} /></div></li>)}</ul>
+    <div className="ui-report-columns" aria-hidden="true">
+      <div className="ui-report-card"><i className="ui-list-shape" style={{ width: 180 }} /><div className="ui-report-shapes">{[45, 75, 18, 3, 38, 69, 26].map((height) => <i key={height} style={{ height: `${height}%` }} />)}</div></div>
+      <div className="ui-report-card ui-report-lines">{[1, 2, 3, 4, 5].map((line) => <i key={line} className="ui-list-shape" />)}</div>
+    </div>
+  </div>;
 }
 
-function delta(current: number, previous: number | undefined) {
-  if (!previous) return "No prior-period baseline";
-  const change = Math.round(((current - previous) / Math.abs(previous)) * 100);
-  return `${change >= 0 ? "+" : ""}${change}%`;
+function ReportFailure({ failure, onRetry }: { failure: AdminQueryFailure; onRetry: () => void }) {
+  const [copied, setCopied] = useState(false);
+  const { correlationId } = failure;
+  return <AdminListState icon={<CircleAlert aria-hidden="true" />} tone="blocked" title="The report did not load" text={failure.status === 0 ? "Your numbers are safe. Check your connection and try again." : "Your numbers are safe. Try again, or send the support ID if it keeps happening."}>
+    {correlationId && <AdminButton icon={<Copy aria-hidden="true" />} onClick={() => void navigator.clipboard.writeText(correlationId).then(() => setCopied(true), () => undefined)}>{copied ? "Copied" : "Copy support ID"}</AdminButton>}
+    <AdminButton kind="main" onClick={onRetry}>Try again</AdminButton>
+  </AdminListState>;
 }
 
-function pointDelta(current: number, previous: number | undefined) {
-  if (previous === undefined) return undefined;
-  const change = Math.round((current - previous) * 10) / 10;
-  return `${change >= 0 ? "+" : ""}${change} pp`;
+const NOTHING: Record<ReportKey, { title: string; what: string }> = {
+  sales: { title: "No berries were handed over", what: "sales" },
+  capacity: { title: "No litres were planned", what: "planned days" },
+  payments: { title: "No money was recorded", what: "payments or refunds" },
+  customers: { title: "No berries were handed over", what: "customers" },
+};
+/** Why there is nothing, and the way to something. */
+function Nothing({ report, state, filtered, period, seasons }: { report: ReportKey; state: ReportsUrlState; filtered: boolean; period: string; seasons: ReportOptions["seasons"] }) {
+  const { title, what } = NOTHING[report];
+  const season = latestSeason(seasons);
+  if (filtered) return <AdminListState icon={<Inbox aria-hidden="true" />} title={title} text={`There are no ${what} ${period} that match the filters.`}><AdminButton kind="main" onClick={() => updateReportUrl({ productId: "", method: "", source: "" })}>Clear filters</AdminButton></AdminListState>;
+  const other = season && season.id !== state.sharedSeasonId ? season : null;
+  return <AdminListState icon={<Inbox aria-hidden="true" />} title={title} text={`There are no ${what} ${period}.${other ? ` ${other.nameEn} started on ${formatStorefrontDate(other.startDate, "en", { day: "numeric", month: "long" })}.` : ""}`}>
+    {other && <AdminButton kind="main" onClick={() => updateReportUrl({ sharedSeasonId: other.id, groupBy: "" })}>Show this season</AdminButton>}
+  </AdminListState>;
 }
 
-type MetricItem = { label: string; value: string; comparison?: string; href?: string };
-function MetricLedger({ items, moduleAccess }: { items: MetricItem[]; moduleAccess: AdminModuleAccess }) {
-  return <div className="admin-report-ledger">{items.map((item) => <div key={item.label}><span>{item.label}</span><strong>{item.value}</strong>{item.comparison && <small className="admin-report-comparison">{item.comparison} vs previous period</small>}{item.href && canOpenAdminHref(item.href, moduleAccess) && <Link href={item.href}>Open records<ExternalLink aria-hidden="true" /></Link>}</div>)}</div>;
+const signed = (change: number) => change > 0 ? `+${change}` : String(change).replace("-", "−");
+
+function Report({ report, data, query, groupBy, options, phone, moduleAccess }: { report: ReportKey; data: ReportData; query: string; groupBy: ReportGrouping; options: ReportOptions; phone: boolean; moduleAccess: AdminModuleAccess }) {
+  const { meta, comparison, sales, capacity, payments, customers } = data;
+  const before = comparison && periodName(comparison.from, comparison.to);
+  const against = (difference: number, unit: string) => difference === 0 ? `Same as ${before}` : `${signed(difference)}${unit} from ${before}`;
+  const change = (now: number, then: number | undefined) => then ? against(Math.round((now - then) / Math.abs(then) * 100), "%") : undefined;
+  const link = (href: string) => canOpenAdminHref(href, moduleAccess) ? href : undefined;
+  const color = (id: string) => options.products.find((product) => product.id === id)?.color ?? null;
+  const which = meta.season ? "orders of this season" : "orders with their pickup or delivery day in this period";
+
+  if (report === "sales" && sales) {
+    const berries = [...sales.productMix].sort((a, b) => b.litres - a.litres).map((item) => ({ ...item, id: item.productId, color: color(item.productId), nameEn: options.products.find(({ id }) => id === item.productId)?.nameEn ?? item.label }));
+    const share = (ml: number) => `${Math.round(ml / (sales.fulfilledLitresMl || 1) * 100)} %`;
+    return <>
+      <div className="ui-report-first">
+        <Figures items={[
+          { label: "Sales", value: orderMoney(sales.fulfilledSalesCents), change: change(sales.fulfilledSalesCents, comparison?.fulfilledSalesCents) },
+          { label: phone ? "Handed over" : "Litres handed over", value: orderLitres(sales.fulfilledLitresMl), change: change(sales.fulfilledLitresMl, comparison?.fulfilledLitresMl) },
+          { label: "Orders", value: String(sales.fulfilledOrders), change: change(sales.fulfilledOrders, comparison?.fulfilledOrders), href: link(reportOrdersHref(query)) },
+          { label: "Average order", value: orderMoney(sales.averageOrderValueCents), help: `Sales divided by orders. This report counts ${which} that were handed over. Refunds are taken off the sales.` },
+        ]} />
+        <div className="ui-report-columns">
+          <Card title={`Litres handed over each ${groupBy}`} legend={!phone && <Legend berries={berries} />}><LitresChart entries={fillTimeline(sales.timeline, meta, groupBy)} groupBy={groupBy} berries={berries} phone={phone} /></Card>
+          <Card title="By berry" className="ui-report-list"><ReportTable plain caption="Litres and sales by berry" rows={berries} rowId={({ id }) => id} columns={[
+            { label: "Berry", total: "Total", cell: (berry) => <AdminProductName color={berry.color}>{berry.nameEn}</AdminProductName> },
+            { label: "Litres", align: "right", width: "21%", total: formatLitres(sales.fulfilledLitresMl, "en"), cell: ({ litres }) => phone ? orderLitres(litres) : formatLitres(litres, "en") },
+            { label: "Share", align: "right", width: "18%", wide: true, total: "100 %", cell: ({ litres }) => share(litres) },
+            { label: "Sales", align: "right", width: phone ? "29%" : "26%", total: orderMoney(sales.fulfilledSalesCents), cell: ({ salesCents }) => orderMoney(salesCents) },
+          ]} /></Card>
+        </div>
+      </div>
+      <div className="ui-report-halves">
+        <Card title="Pickup and delivery" className="ui-report-list"><Split caption="Orders and litres by handover" first="Handover" rows={sales.methodMix.map(({ method, ...row }) => ({ ...row, name: HANDOVERS.find(({ value }) => value === method)?.label ?? method }))} /></Card>
+        <Card title="Where orders came from" className="ui-report-list"><Split caption="Orders and litres by source" first="Came through" rows={[...sales.sourceMix].sort((a, b) => b.orders - a.orders).map(({ source, ...row }) => ({ ...row, name: options.sources.find(({ key }) => key === source)?.label ?? source }))} /></Card>
+      </div>
+    </>;
+  }
+
+  if (report === "capacity" && capacity) {
+    const points = comparison?.capacityUtilizationPercent === undefined ? undefined : capacity.utilizationPercent - comparison.capacityUtilizationPercent;
+    return <div className="ui-report-first">
+      <Figures items={[
+        { label: "Planned", value: orderLitres(capacity.configuredMl), href: link("/admin/availability") },
+        { label: "Reserved", value: orderLitres(capacity.reservedMl) },
+        { label: "Left", value: orderLitres(capacity.remainingMl), help: "From today on, the litres customers can still order. Before today, the litres that were not sold." },
+        { label: "Share reserved", value: `${capacity.utilizationPercent} %`, change: points === undefined ? undefined : against(points, Math.abs(points) === 1 ? " point" : " points") },
+      ]} />
+      <Card title="Each day and berry" note={count(capacity.rows.length, "row")} className="ui-report-list ui-report-rest"><ReportTable caption="Litres planned, reserved and left" rows={capacity.rows} rowId={({ date, productId }) => `${date} ${productId}`} columns={[
+        { label: "Day", width: "14%", wide: true, cell: ({ date }) => periodName(date, date) },
+        { label: "Berry", cell: ({ date, productId, productName }) => <><AdminProductName color={color(productId)}>{productName}</AdminProductName>{phone && <small>{periodName(date, date)}</small>}</> },
+        { label: "Planned", align: "right", width: phone ? "20%" : "12%", cell: ({ configuredMl }) => orderLitres(configuredMl) },
+        { label: "Reserved", align: "right", width: phone ? "22%" : "12%", cell: ({ reservedMl }) => orderLitres(reservedMl) },
+        { label: "Share reserved", width: "20%", wide: true, cell: ({ configuredMl, reservedMl }) => <span className="ui-report-share" aria-hidden="true"><i style={{ width: `${configuredMl ? Math.min(100, reservedMl / configuredMl * 100) : 0}%` }} /></span> },
+        { label: "Left", align: "right", width: phone ? "18%" : "14%", cell: ({ remainingMl, manualSoldOut }) => <>{orderLitres(remainingMl)}{manualSoldOut && <small>Closed</small>}</> },
+      ]} /></Card>
+    </div>;
+  }
+
+  if (report === "payments" && payments) return <div className="ui-report-first">
+    <Figures items={[
+      { label: "Payments", value: orderMoney(payments.recordedPaymentsCents) },
+      { label: "Refunds", value: orderMoney(payments.refundsCents) },
+      { label: phone ? "After refunds" : "Payments less refunds", value: orderMoney(payments.netCashCents), help: `This report counts the money of ${which}, whatever day it was paid.` },
+      { label: "Number of refunds", value: String(payments.refundCount) },
+    ]} />
+    <Card title="Each payment and refund" note={count(payments.events.length, "row")} className="ui-report-list ui-report-rest"><ReportTable caption="Payments and refunds, newest first" rows={payments.events} rowId={({ id }) => id} columns={[
+      { label: "Recorded", width: phone ? "30%" : "18%", cell: ({ recordedAt }) => formatDateInTimezone(recordedAt, meta.timezone) },
+      { label: "Order", cell: ({ orderId, orderReference, kind, method }) => <>{link("/admin/orders") ? <Link href={`/admin/orders/${orderId}`}>{orderReference}</Link> : orderReference}{phone && <small>{kind === "REFUND" ? "Refund" : "Payment"}, {methodName(method)}</small>}</> },
+      { label: "Kind", width: "16%", wide: true, cell: ({ kind }) => kind === "REFUND" ? "Refund" : "Payment" },
+      { label: "Paid with", width: "18%", wide: true, cell: ({ method }) => methodName(method) },
+      { label: "Amount", align: "right", width: phone ? "30%" : "16%", cell: ({ kind, amountCents }) => orderMoney(kind === "REFUND" ? -amountCents : amountCents) },
+    ]} /></Card>
+  </div>;
+
+  if (report === "customers" && customers) return <div className="ui-report-first">
+    <Figures items={[
+      { label: "Customers", value: String(customers.fulfilledCustomers), href: link("/admin/customers") },
+      { label: "Came back", value: String(customers.repeatCustomers), help: `Customers with more than one order. This report counts ${which} that were handed over.` },
+      { label: "Share that came back", value: `${customers.repeatRatePercent} %` },
+      { label: phone ? "Without customer" : "Orders without a customer", value: String(customers.unlinkedOrders) },
+    ]} />
+    <Card title="Each customer" note={count(customers.groups.length, "row")} className="ui-report-list ui-report-rest"><ReportTable caption="Orders, litres and sales by customer" rows={customers.groups} rowId={({ key }) => key} columns={[
+      { label: "Customer", cell: ({ key }) => key === "unlinked" ? "Without a customer" : link("/admin/customers") ? <Link href={`/admin/customers/${key}`}>Customer {key.slice(0, 8)}</Link> : `Customer ${key.slice(0, 8)}` },
+      { label: "Orders", align: "right", width: phone ? "18%" : "16%", cell: ({ orders }) => orders },
+      { label: "Litres", align: "right", width: phone ? "20%" : "16%", cell: ({ litres }) => formatLitres(litres, "en") },
+      { label: "Sales", align: "right", width: phone ? "26%" : "18%", cell: ({ salesCents }) => orderMoney(salesCents) },
+    ]} /></Card>
+  </div>;
+  return null;
 }
 
-function Panel({ title, children }: { title: string; children: ReactNode }) {
-  return <section className="admin-report-panel"><div className="admin-report-panel-heading"><h2>{title}</h2><span>Applied period</span></div>{children}</section>;
-}
-
-function ReportEmpty({ children }: { children: ReactNode }) {
-  return <div className="admin-report-empty">{children}</div>;
-}
-
-function Bars({ rows, empty }: { rows: Array<{ label: string; value: number; suffix?: string }>; empty: string }) {
-  if (!rows.length || rows.every((row) => row.value === 0)) return <ReportEmpty>{empty}</ReportEmpty>;
-  const max = Math.max(1, ...rows.map((row) => row.value));
-  return <div className="admin-report-bars">{rows.map((row) => <div key={row.label}><div className="admin-report-bar-value">{row.value.toLocaleString("en-GB", { maximumFractionDigits: 1 })}{row.suffix}</div><i style={{ height: `${Math.max(8, (row.value / max) * 100)}%` }} /><span>{row.label}</span></div>)}</div>;
-}
-
-function Mix({ rows, empty }: { rows: Array<{ label: string; value: number; suffix?: string }>; empty: string }) {
-  if (!rows.length || rows.every((row) => row.value === 0)) return <ReportEmpty>{empty}</ReportEmpty>;
-  const max = Math.max(1, ...rows.map((row) => row.value));
-  return <div className="admin-report-mix">{rows.map((row) => <div key={row.label}><div><span>{row.label}</span><strong>{row.value.toLocaleString("en-GB", { maximumFractionDigits: 1 })}{row.suffix ?? " L"}</strong></div><b><i style={{ width: `${(row.value / max) * 100}%` }} /></b></div>)}</div>;
-}
-
-function ReportTable({ headers, rows, empty }: { headers: string[]; rows: ReactNode[][]; empty: string }) {
-  if (!rows.length) return <ReportEmpty>{empty}</ReportEmpty>;
-  return <div className="admin-report-table"><div className="admin-report-table-row admin-report-table-head">{headers.map((header) => <span key={header}>{header}</span>)}</div>{rows.map((row, rowIndex) => <div className="admin-report-table-row" key={rowIndex}>{row.map((cell, cellIndex) => <span key={cellIndex} data-label={headers[cellIndex]}>{cell}</span>)}</div>)}</div>;
+function Split({ caption, first, rows }: { caption: string; first: string; rows: Array<{ name: string; orders: number; litres: number }> }) {
+  return <ReportTable caption={caption} rows={rows} rowId={({ name }) => name} columns={[
+    { label: first, cell: ({ name }) => name },
+    { label: "Orders", align: "right", width: "24%", cell: ({ orders }) => orders },
+    { label: "Litres", align: "right", width: "24%", cell: ({ litres }) => formatLitres(litres, "en") },
+  ]} />;
 }

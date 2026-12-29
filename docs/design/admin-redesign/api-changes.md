@@ -96,7 +96,7 @@ Only these. All of them only add.
 | ID | Today | Change | Size |
 |---|---|---|---|
 | R1 | The day series has totals only | Built for #957: `sales.timeline[].byProduct: { productId: string; volumeMl: number }[]`; `products[]` in `reports/filters` also carry `color` | S |
-| R2 | The source filter is a fixed list (#739) | Built for #957: `sources: { key: string; label: string }[]` in `reports/filters`, also used by today's screen | S |
+| R2 | The source filter is a fixed list (#739) | Built for #957: `sources: { key: string; label: string }[]` in `reports/filters` | S |
 | U1 | The add-user request carries the first password | Built in #965: the server makes it with `randomPassword()` and returns `{ user, temporaryPassword, temporaryPasswordExpiresAt }` | S |
 | U2 | No last seen; counts cover only the current page | `lastSeenAt: string \| null` (M3), `counts: { all: number; active: number; suspended: number }` | M |
 | U3 | One request per permission; each signs the person out, and a failure leaves half | `PUT users/[id]/access` with `{ role: Role; permissions: Permission[]; expected: { role: Role; permissions: Permission[] } }`, one transaction, keeps `PERMISSION_REVIEW_REQUIRED` | M |

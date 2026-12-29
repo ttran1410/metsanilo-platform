@@ -31,8 +31,7 @@ Reports give period figures for sales, capacity, payments, and customers from ex
 Rules (`src/domain/reports.ts`, `formulaVersion: reporting-v2`):
 - Orders are selected by `orders.fulfillmentDate` in `[from, to]`, optional product, method, source, and outcome filters. Grouping by `day`, `week` (ISO Monday), or `month` uses the fulfillment date.
 - A season (`sharedSeasonId`, #488) replaces the dates. The report then covers exactly the orders that [count towards the season](#season-figures-srcdomainseason-reportingts-488), whatever their date, with no prior-period comparison. Capacity covers the days planned in the season's harvest seasons, inside each one's dates. `meta.season` names it, `meta.from`/`to` are its dates, and the CSV file name says `season`. A season the shop does not have is `NOT_FOUND`. The other filters still apply.
-- `GET /api/admin/reports/filters` returns the products (with their colour), the seasons and the order sources to choose from, to any report permission. Archived seasons are included. The sources are the shop's own, turned off ones included, then any that only old orders carry; a shop without its own list has the defaults (#739). The seven-day, 30-day and custom dates leave the season choice.
-- The page URL holds the report, the season or the dates, and the other filters (`src/app/admin/reports/url-state.ts`, #759), so a reload, a bookmark and the CSV export use the same selection. A season removes the dates from the URL and a date preset removes the season; if a link has both, the season wins. Back and Forward step through the choices. A link to a season the shop does not have shows "Season not available" and no figures. Without parameters the page shows the last seven days. A date counts once it is typed in full; until then, or when it is cleared, the last period stays.
+- `GET /api/admin/reports/filters` returns the products (with their colour), the seasons and the order sources to choose from, to any report permission. Archived seasons are included. The sources are the shop's own, turned off ones included, then any that only old orders carry; a shop without its own list has the defaults (#739).
 - "Fulfilled" = handed over: status `PICKED_UP`, `DELIVERED` or `REFUNDED`. Sales per order = `finalTotalCents`, or `itemSubtotalCents` while the fee is pending, less its refunds; 0 for `REFUNDED` ([ADR-0022](../decisions/0022-refunded-orders-in-totals.md)). The delivery fee counts only up to the sales left after refunds.
 - Payments and refunds are those recorded against the selected orders: the fulfillment dates or season, and every other filter, outcome included (#774). They use the order's current status, so `outcome=PICKED_UP` leaves out an order that was refunded in full.
 - Unlinked orders (no customer) share one bucket and are excluded from repeat-customer metrics.
@@ -45,6 +44,20 @@ Rules (`src/domain/reports.ts`, `formulaVersion: reporting-v2`):
 - Capacity reports show the final configured capacity per date; the plan as it looked earlier cannot be reconstructed.
 
 > Open question ([Q1](../roadmap/open-questions.md)): the original reporting decision recognizes sales and litres when an order *first* reaches `PICKED_UP`/`DELIVERED` and refunds by `recordedAt`. Code groups everything by `orders.fulfillmentDate` and selects payments by their order's fulfillment date.
+
+### Screen (`/admin/reports`, #957)
+
+The page opens with any one report permission and shows only the reports a person may read, with the first of them when the address names another.
+
+- **Address** (`src/app/admin/reports/url-state.ts`, #759): it holds the report, the season or the dates, and the filters, so a reload, a bookmark and the CSV export use the same selection. If a link has both a season and dates, the season wins. A day that does not exist counts as left out. Without a period the page shows the last seven days. Back and Forward step through the choices.
+- **Period**: the last 7 or 30 days, two days, or a season, chosen in a dialog that changes nothing until **Show report**. Berry, handover and source apply at once. A phone has one button and one dialog for all of them. Capacity has no handover or source filter, but keeps them for the other reports.
+- **Bars**: litres handed over, one bar per day up to 31 days, per week up to half a year and for a season, and per month from there. The period dialog can set another step (`groupBy` in the address). Days without orders show as 0 L, because the API leaves them out. A season that is still running ends today, and an order from outside its dates has its own bar. A phone shows one colour; every bar says its berries to a screen reader.
+- **Sales** also has a table by berry, in the products' colours and today's names, and below it orders and litres by handover and by source.
+- **Capacity**, **Payments** and **Customers** list their rows a hundred at a time; the CSV has them all.
+- Sales, litres, orders and the reserved share say how they differ from the period before, when it had any and the report is not of a season.
+- **Export CSV** downloads the report as filtered, and is off when it is empty.
+- An empty report says so and leads to the season that runs now or started last, or clears the filters that hide everything. A season the shop does not have and a report that fails keep the tabs and filters.
+- Links to Orders, Availability and Customers show only to people who may open them (#604).
 
 ## Season figures (`src/domain/season-reporting.ts`, #488)
 

@@ -302,6 +302,10 @@ Check changed UI at these sizes, plus 200% text zoom:
 | Storefront | 320×700, 390×844, 768×1024, 1440×900 |
 | Admin | 390×844, 768×1024, 1280×720, 1440×900 |
 
+### Reports (#957)
+
+In `src/app/admin/reports/`, styled by `reports.css`. [reports-and-dashboard.md](../product/reports-and-dashboard.md#screen-adminreports-957) says how it behaves. From 900 px the figures, the bars and the table by berry fill the window, and the page scrolls to the rest. `report-parts.tsx` has the figures, the bars and the tables, and `period-dialog.tsx` the period and, on a phone, every filter. Stories are under Admin / Reports.
+
 ### Preserve
 
 - Finnish routes, `fi-FI` price/date formatting, and the English locale switch.

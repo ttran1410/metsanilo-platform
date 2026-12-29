@@ -172,7 +172,7 @@ Restore every setting afterwards. Do not run this next to other flows.
 | 1 | Staff | Dashboard → **Run automation** | `POST /automation/run` | Today's order is Picking; waiting order raises a notification |
 | 2 | Staff | Orders → Packing, Pickup desk | `GET /orders?from=&to=` (today) | Under Picking on Packing; the desk finds a pickup by search |
 | 3 | Staff | Reports | `GET /reports/capacity`, `/reports/sales` | Capacity opens; sales `403` |
-| 4 | Manager | Reports → each tab → CSV | `GET /reports/{report}?format=csv` | Headers, ml and cents |
+| 4 | Manager | Reports → each tab → **Export CSV** | `GET /reports/{report}?format=csv` | Headers, ml and cents |
 | 5 | Manager | Export orders | `GET /orders/export` | CSV; Staff get `403` |
 | 6 | Admin | Audit → export | `GET /audit/export?format=csv` | File; Manager gets `403` |
 
