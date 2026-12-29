@@ -1,5 +1,6 @@
 import { executeAdminRoute, parseJson } from "../../module";
 import { deleteAdminMediaAsset, findAdminMediaAttachment, reorderAdminMedia, setAdminMediaPrimary, updateAdminMediaMetadata } from "@/domain/admin-media-actions";
+import { MEDIA_ALT_MAX_LENGTH } from "@/lib/media-limits";
 import { DomainError } from "@/domain/errors";
 
 export const runtime = "nodejs";
@@ -16,7 +17,7 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
       if (input.action === "metadata") {
         const altFi = String(input.altFi ?? "").trim();
         const altEn = String(input.altEn ?? "").trim();
-        if (!altFi || !altEn || altFi.length > 240 || altEn.length > 240) throw new DomainError("VALIDATION_ERROR", "Finnish and English alt text are required", 422);
+        if (!altFi || !altEn || altFi.length > MEDIA_ALT_MAX_LENGTH || altEn.length > MEDIA_ALT_MAX_LENGTH) throw new DomainError("VALIDATION_ERROR", "Finnish and English alt text are required", 422);
         return updateAdminMediaMetadata(database, { actor, shop: { id: shop.shopId } }, { attachmentId, altFi, altEn });
       }
       if (input.action === "reorder") {
