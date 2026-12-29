@@ -164,6 +164,33 @@ describe("admin list, shown with Reviews (#943)", () => {
     expect(text()).not.toContain("Text of Aino");
   });
 
+  it("keeps the focus in the list when a decision removes the open row, also when nothing is left (#984)", async () => {
+    let items = ["Aino", "Mikko", "Sari"].map((name, index) => review(`r${index + 1}`, name));
+    server = async (_url, init) => {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      if (init?.method !== "PATCH") return answer({ items, total: items.length, summary });
+      items = items.filter(({ id }) => id !== JSON.parse(String(init.body)).id);
+      return answer(review("r0", "Decided"));
+    };
+    await show();
+    await settle(10);
+    const publish = async (id: string) => {
+      container.querySelector<HTMLElement>(`[data-row=${id}]`)!.focus();
+      await click(container.querySelector<HTMLElement>(`[data-row=${id}]`)!);
+      button("Publish").focus();
+      await click(button("Publish"));
+      await click([...container.querySelectorAll<HTMLButtonElement>("[role=alertdialog] button")].find((element) => shownText(element) === "Publish")!);
+      await settle(50);
+      return document.activeElement as HTMLElement;
+    };
+    expect((await publish("r2")).dataset.row).toBe("r3");
+    expect((await publish("r3")).dataset.row).toBe("r1");
+    const title = await publish("r1");
+    expect(title.textContent).toBe("Every review is decided");
+    // happy-dom focuses any element; a browser needs the tabindex.
+    expect(title.getAttribute("tabindex")).toBe("-1");
+  });
+
   it("keeps the review open and says why when a change is refused", async () => {
     window.history.replaceState(null, "", "/admin/reviews?open=r1");
     await show();

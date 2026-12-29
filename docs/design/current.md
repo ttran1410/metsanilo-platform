@@ -154,6 +154,8 @@ In `ui/admin-controls.tsx`, with a story for every state under Admin / Controls.
 | `useAdminListData` | Loads the rows, drops answers for an older address, and keeps the last counts for the tabs. `reload` keeps the rows in view |
 | `AdminHeaderActions` | `ui/admin-header-actions.tsx`: a page's own button in the header row. On a phone it takes the place of New order |
 
+When the focused row leaves the list, as after a decision, the focus moves to the row now in its place, or to the title of the empty list.
+
 ### Messages (#942)
 
 In `ui/admin-messages.tsx`, with stories under Admin / Messages. [rules.md](admin-redesign/rules.md#messages) says which situation gets which message.
