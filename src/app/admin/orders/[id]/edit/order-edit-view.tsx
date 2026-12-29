@@ -186,7 +186,7 @@ export function OrderEditForm({ initial, products, hasRecordedPayment = false, c
       reload();
       return say("Not saved.", failure.text);
     }
-    router.push(`${backHref}${backHref.includes("?") ? "&" : "?"}updated=1`);
+    router.replace(`${backHref}${backHref.includes("?") ? "&" : "?"}updated=1`);
     router.refresh();
   }
 
@@ -228,7 +228,7 @@ export function OrderEditForm({ initial, products, hasRecordedPayment = false, c
   const addressOnly = delivery ? [<FormSection key="address" title="Address">{addressFields}</FormSection>] : [];
   return (
     <OrderFormPage
-      phone={phone} label={`Edit ${initial.publicReference}`} banner={banner} step={step} onStep={goTo} cancelHref={backHref} cancelLabel="Discard" onSubmit={() => void save()} total={total} nextDisabled={step === 1 && cannotSave}
+      phone={phone} label={`Edit ${initial.publicReference}`} banner={banner} unsaved={changes.length > 0 || savesProfile} step={step} onStep={goTo} cancelHref={backHref} cancelLabel="Discard" onSubmit={() => void save()} total={total} nextDisabled={step === 1 && cannotSave}
       mainButton={<AdminButton key="save" type="submit" kind="main" disabled={cannotSave || (changes.length === 0 && !savesProfile)} saving={saving}>Save changes</AdminButton>}
       sections={closed ? phone ? [<div key="who" className="ui-entry-section">{closedNote}{customerFields}{addressOnly}</div>] : [<>{closedNote && <div className="ui-entry-section">{closedNote}</div>}{customerFields}</>, ...addressOnly] : phone ? [
         customerFields,
@@ -244,7 +244,7 @@ export function OrderEditForm({ initial, products, hasRecordedPayment = false, c
       <AdminHeading><span>Edit <span className="ui-order-number">{initial.publicReference}</span></span>{!phone && <OrderStatusBadge status={initial.status} />}</AdminHeading>
       {pricing && <AgreedPriceDialog price={price} onClose={() => setPricing(false)} />}
       {stale && <AdminDialog title="This order changed while you were editing" description="Your changes are not saved." busy={loading} cancelLabel={null} onClose={() => setStale(false)} onSubmit={() => void loadLatest()} actions={<>
-        <AdminButton kind="quiet" disabled={loading} onClick={() => router.push(backHref)}>Leave without saving</AdminButton>
+        <AdminButton kind="quiet" disabled={loading} onClick={() => router.replace(backHref)}>Leave without saving</AdminButton>
         <AdminButton type="submit" kind="main" disabled={loading}>Load newest version</AdminButton>
       </>}>
         {loadFailed && <AdminNote kind="blocking-error" title="The newest version did not load." text="Your changes are still here. Check your connection and try again." />}

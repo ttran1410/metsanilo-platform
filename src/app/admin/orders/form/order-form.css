@@ -5,7 +5,7 @@
 :is(.ui-entry, .ui-entry-dialog) strong:not(#_) { color: inherit; font-weight: 600; }
 .ui-entry-dialog h3:not(#_) { color: var(--ui-ink); font-family: inherit; font-size: var(--ui-text-body); font-weight: 600; line-height: 1.45; }
 .ui-entry-banner { margin-bottom: 14px; border-radius: 9px; }
-.ui-entry-banner:focus { outline: none; }
+:is(.ui-entry-banner, .ui-entry-step h2:not(#_)):focus { outline: none; }
 .ui-entry-columns { display: grid; grid-template-columns: minmax(0, 1fr) 320px; align-items: start; gap: 14px; }
 .ui-entry-card { min-width: 0; border: 1px solid var(--ui-line); border-radius: var(--ui-radius-card); background: var(--ui-panel); }
 .ui-entry-card > div + div { border-top: 1px solid var(--ui-line); }

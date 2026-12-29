@@ -32,7 +32,7 @@ function PastOrderForm({ products, timezone, paymentMethods, canSearchCustomers 
   const today = todayInTimezone(timezone);
   /** One opened form records one past order, whatever is edited between attempts (#766). */
   const [idempotencyKey] = useState(() => crypto.randomUUID());
-  const { draft, set, errors, setErrors } = useOrderDraft(emptyDraft(products, ""));
+  const { draft, set, changed, errors, setErrors } = useOrderDraft(emptyDraft(products, ""));
   const [customer, setCustomer] = useState<CustomerRow | null>(null);
   const [choosing, setChoosing] = useState(false);
   /** Set when the day is chosen, not on every render: a retry a minute later must send the same time (#766). */
@@ -107,7 +107,7 @@ function PastOrderForm({ products, timezone, paymentMethods, canSearchCustomers 
     }
     if (!canReadOrders) { showAdminToast(`Past order ${result.saved.publicReference} recorded`); onAgain(); return; }
     showAdminToast("Past order recorded");
-    router.push(`/admin/orders/${encodeURIComponent(result.saved.id)}`);
+    router.replace(`/admin/orders/${encodeURIComponent(result.saved.id)}`);
   }
 
   const customerFields = (
@@ -159,7 +159,7 @@ function PastOrderForm({ products, timezone, paymentMethods, canSearchCustomers 
   if (products.length === 0) return <main className="ui-entry"><AdminNote kind="blocking-warning" title="There are no berries." text="Add a product with a package first." /></main>;
   return (
     <OrderFormPage
-      phone={phone} label="Past order" banner={banner} step={step} onStep={goTo} cancelHref={canReadOrders ? "/admin/orders" : "/admin/manual-orders"} onSubmit={() => void record()} total={total}
+      phone={phone} label="Past order" banner={banner} unsaved={changed || customer !== null || typedTime !== null || typedAmount !== null || reason !== "" || paid !== takesPayment} step={step} onStep={goTo} cancelHref={canReadOrders ? "/admin/orders" : "/admin/manual-orders"} onSubmit={() => void record()} total={total}
       mainButton={<AdminButton key="record" type="submit" kind="main" saving={saving}>{unknown ? "Try again" : "Record order"}</AdminButton>}
       sections={phone ? [
         customerFields,

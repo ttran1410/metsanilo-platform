@@ -3,8 +3,8 @@ import { act, createElement, type ReactElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const { push } = vi.hoisted(() => ({ push: vi.fn() }));
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push, replace: vi.fn(), refresh: vi.fn() }), useSearchParams: () => new URLSearchParams(), usePathname: () => "/admin/manual-orders" }));
+const { replace } = vi.hoisted(() => ({ replace: vi.fn() }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), replace, refresh: vi.fn() }), useSearchParams: () => new URLSearchParams(), usePathname: () => "/admin/manual-orders" }));
 
 import { OrderEditForm } from "@/app/admin/orders/[id]/edit/order-edit-view";
 import { OrderEditQueryLoader } from "@/app/admin/orders/[id]/edit/query-loader";
@@ -57,7 +57,7 @@ beforeEach(() => {
   onSave = saved();
   onCheck = () => free;
   onGet = () => undefined;
-  push.mockClear();
+  replace.mockClear();
   vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
     const url = new URL(String(input), "http://localhost");
     const query = Object.fromEntries(url.searchParams);
@@ -134,7 +134,7 @@ describe("a new order (#947, #937)", () => {
     expect(sent).toEqual([{ url: "/api/admin/orders/external", method: "POST", body: expect.objectContaining({ status: "NEW", customerId: "c1", expectedCustomerVersion: 4, profileSaveIntent: "SAVE", locale: "en", fulfillmentMethod: "DELIVERY", postalCode: "28100", productId: "blue", packageId: "blue-5", quantity: 1, fulfillmentDate: "2026-08-11" }) }]);
     // The fee is still open, not 0.
     expect(sent[0].body).not.toHaveProperty("deliveryFeeCents");
-    expect(push).toHaveBeenCalledWith("/admin/orders?created=new-1&open=new-1");
+    expect(replace).toHaveBeenCalledWith("/admin/orders?created=new-1&open=new-1");
   });
 
   it.each([
@@ -167,11 +167,11 @@ describe("a new order (#947, #937)", () => {
     await click("Create and confirm");
     expect(sent[0].body.status).toBe("CONFIRMED");
     expect(shown()).toContain("match more than one customer");
-    expect(push).not.toHaveBeenCalled();
+    expect(replace).not.toHaveBeenCalled();
     onSave = saved({ customerId: null });
     await submit();
     expect(sent[1].body.status).toBe("NEW");
-    expect(push).toHaveBeenCalledWith("/admin/orders/new-1");
+    expect(replace).toHaveBeenCalledWith("/admin/orders/new-1");
   });
 
   it("stays on an empty form with a new key when the person cannot open orders (#604)", async () => {
@@ -181,7 +181,7 @@ describe("a new order (#947, #937)", () => {
     await submit();
     expect(shown()).toContain("Order R-2001 created");
     expect(field("Name").value).toBe("");
-    expect(push).not.toHaveBeenCalled();
+    expect(replace).not.toHaveBeenCalled();
     await writeCustomer();
     await submit();
     expect(sent[1].body.idempotencyKey).not.toBe(sent[0].body.idempotencyKey);
@@ -347,7 +347,7 @@ describe("a new order (#947, #937)", () => {
     expect(sent).toEqual([]);
     await submit();
     expect(sent).toHaveLength(1);
-    expect(push).toHaveBeenCalledWith("/admin/orders/new-1");
+    expect(replace).toHaveBeenCalledWith("/admin/orders/new-1");
   });
 });
 
@@ -391,7 +391,7 @@ describe("changing an order", () => {
     expect(summary()).toContain("Before: 40 € 75 €");
     await submit();
     expect(sent).toEqual([{ url: "/api/admin/orders/order-1", method: "PATCH", body: { expectedVersion: 3, customerName: "Aino Korhonen", packageId: "blue-10" } }]);
-    expect(push).toHaveBeenCalledWith("/admin/orders/order-1?updated=1");
+    expect(replace).toHaveBeenCalledWith("/admin/orders/order-1?updated=1");
   });
 
   describe("with an agreed price (#933)", () => {
@@ -563,7 +563,7 @@ describe("a past order", () => {
       await submit();
       expect(sent, String(typed)).toEqual([{ url: "/api/admin/orders/historical", method: "POST", body: expect.objectContaining({ itemSubtotalCents: 4000, paymentAmountCents: cents, paymentMethod: "CASH", completedStatus: "PICKED_UP", reason: "Paper record" }) }]);
     }
-    expect(push).toHaveBeenLastCalledWith("/admin/orders/new-1");
+    expect(replace).toHaveBeenLastCalledWith("/admin/orders/new-1");
   });
 
   it("refuses an amount that is not above zero or is above the total, on its field", async () => {
@@ -676,5 +676,106 @@ describe("a past order", () => {
     await openPast();
     await submit();
     expect(errorOf("Amount")).toBe("Check the amount.");
+  });
+});
+
+describe("leaving a form", () => {
+  const forms: Array<[string, () => Promise<void>, string]> = [
+    ["a new order", () => openNew(), "Cancel"],
+    ["an edit", () => openEdit(), "Discard"],
+    ["a past order", () => show(createElement(PastOrder, { products, timezone: "Europe/Helsinki", paymentMethods: ["CASH"], canReadOrders: true })), "Cancel"],
+  ];
+  /** Clicks a link, and says whether the page may follow it. */
+  const follow = async (name: string) => {
+    let open = false;
+    window.addEventListener("click", (event) => { open = !event.defaultPrevented; event.preventDefault(); }, { once: true });
+    await click(name);
+    await settle();
+    return open;
+  };
+  const back = () => act(async () => { window.dispatchEvent(new PopStateEvent("popstate", { state: null })); });
+  const closesTab = () => { const event = new Event("beforeunload", { cancelable: true }); window.dispatchEvent(event); return !event.defaultPrevented; };
+  let goBack: ReturnType<typeof vi.spyOn>;
+  let addEntry: ReturnType<typeof vi.spyOn>;
+  beforeEach(() => {
+    goBack = vi.spyOn(window.history, "back").mockImplementation(() => undefined);
+    addEntry = vi.spyOn(window.history, "pushState").mockImplementation(() => undefined);
+  });
+
+  it.each(forms)("asks before a link drops %s, and keeps everything or goes on", async (_name, open, link) => {
+    await open();
+    await type("Name", "Somebody Else");
+    expect(closesTab()).toBe(false);
+    const href = control(link)!.getAttribute("href");
+    expect(await follow(link)).toBe(false);
+    expect(shown(dialog())).toContain("Leave without saving?");
+    await click("Keep editing");
+    expect(dialog()).toBeNull();
+    expect(field("Name").value).toBe("Somebody Else");
+    expect(replace).not.toHaveBeenCalled();
+    await follow(link);
+    await click("Leave");
+    expect(replace).toHaveBeenCalledWith(href);
+  });
+
+  it.each(forms)("asks before Back drops %s", async (_name, open) => {
+    await open();
+    await type("Name", "Somebody Else");
+    expect(addEntry).toHaveBeenCalledTimes(1);
+    await back();
+    expect(shown(dialog())).toContain("Leave without saving?");
+    expect(goBack).not.toHaveBeenCalled();
+    await click("Keep editing");
+    expect(addEntry).toHaveBeenCalledTimes(2);
+    await back();
+    await click("Leave");
+    expect(goBack).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(forms)("does not ask when nothing was entered in %s", async (_name, open, link) => {
+    await open();
+    expect(closesTab()).toBe(true);
+    expect(await follow(link)).toBe(true);
+    await back();
+    expect(dialog()).toBeNull();
+    expect(addEntry).not.toHaveBeenCalled();
+  });
+
+  it("does not ask when the text is as it was again, and Back then leaves at once", async () => {
+    await openEdit();
+    await type("Name", "Somebody Else");
+    await type("Name", "Aino Laine");
+    await back();
+    expect(dialog()).toBeNull();
+    expect(goBack).toHaveBeenCalledTimes(1);
+  });
+
+  it("goes one step back on a phone, and starts each step at its heading", async () => {
+    usePhoneScreen();
+    await openNew();
+    await writeCustomer();
+    await submit();
+    expect(shown(document.activeElement)).toBe("Which berries, which day?");
+    await submit();
+    expect(shown(document.activeElement)).toBe("How do they get it?");
+    await back();
+    expect(shown()).toContain("Step 2 of 3");
+    await back();
+    expect(field("Name").value).toBe("Aino Laine");
+    expect(dialog()).toBeNull();
+    await back();
+    expect(shown(dialog())).toContain("Leave without saving?");
+  });
+
+  it("goes to the wrong field, not to the heading, when saving sends the person to another step", async () => {
+    usePhoneScreen();
+    await openNew();
+    await writeCustomer();
+    await submit();
+    await submit();
+    onSave = refusal("VALIDATION_ERROR", "Check the phone", { mobile: ["Wrong"] });
+    await submit();
+    expect(shown()).toContain("Step 1 of 3");
+    expect(document.activeElement).toBe(field("Phone"));
   });
 });

@@ -2,14 +2,18 @@
 
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { CalendarDays, ChevronLeft, CircleAlert, CircleCheck, Info, Minus, Pencil, Plus, Store, Truck } from "lucide-react";
+import { useRouter } from "next/navigation";
 import { isCustomerLinkEligible } from "@/domain/customer-link-eligibility";
 import { formatStorefrontDate, subtractCalendarDays } from "@/lib/format";
 import type { CustomerRow } from "../../customers/types/customer-row";
 import { adminRequest } from "../../shared/admin-response";
 import { DayInput } from "../../shared/day-input";
+import { useHeldBack } from "../../shared/use-held-back";
+import { useLeavingPage } from "../../shared/use-leaving-page";
 import { AdminBadge, AdminButton, AdminButtonLink, AdminField, AdminHelp, AdminIconButton, AdminProductName, AdminSegmented, AdminSelect } from "../../ui/admin-controls";
 import { AdminHeaderActions, AdminHeaderBack } from "../../ui/admin-header-actions";
 import { AdminNote } from "../../ui/admin-messages";
+import { AdminConfirmDialog } from "../../ui/primitives";
 import { orderLitres, orderMoney } from "../list/order-presentation";
 import { canOrderSeveral, findPackage, type FormProduct, type OrderDraft, type OrderFieldErrors, type SetDraft } from "./order-form-model";
 import type { Answer, DayCheck, OrderDay } from "./use-order-stock";
@@ -23,14 +27,41 @@ export type FormBanner = { title: string; text: string; action?: ReactNode; /** 
 
 /**
  * One form: on a computer all sections beside the summary, on a phone one step at a time with the total and the button
- * at the bottom. `step` counts from 0.
+ * at the bottom. `step` counts from 0. With `unsaved` it asks before a link or Back drops what was entered; the form itself
+ * leaves with `router.replace` (see `useHeldBack`).
  */
-export function OrderFormPage({ phone, label, banner, sections, step, onStep, summary, total, mainButton, nextDisabled, cancelHref, cancelLabel = "Cancel", onSubmit, children }: {
-  phone: boolean; label: string; banner: FormBanner | null; sections: ReactNode[]; step: number; onStep: (step: number) => void; summary: ReactNode; total: string; mainButton: ReactNode; nextDisabled?: boolean; cancelHref: string; cancelLabel?: string; onSubmit: () => void;
+export function OrderFormPage({ phone, label, banner, unsaved, sections, step, onStep, summary, total, mainButton, nextDisabled, cancelHref, cancelLabel = "Cancel", onSubmit, children }: {
+  phone: boolean; label: string; banner: FormBanner | null; unsaved: boolean; sections: ReactNode[]; step: number; onStep: (step: number) => void; summary: ReactNode; total: string; mainButton: ReactNode; nextDisabled?: boolean; cancelHref: string; cancelLabel?: string; onSubmit: () => void;
   /** Outside the form, such as dialogs. */
   children?: ReactNode;
 }) {
+  const router = useRouter();
   const last = step === sections.length - 1;
+  const { leavingTo, stay } = useLeavingPage(unsaved);
+  const [leavingBack, setLeavingBack] = useState(false);
+  const holdBack = useHeldBack(unsaved || (phone && step > 0), () => {
+    if (phone && step > 0) { holdBack(); onStep(step - 1); } else setLeavingBack(true);
+  });
+  function keepEditing() {
+    stay();
+    if (leavingBack) { setLeavingBack(false); holdBack(); }
+  }
+  function leave() {
+    setLeavingBack(false);
+    stay();
+    if (leavingTo !== null) router.replace(leavingTo); else window.history.back();
+  }
+  // A new step starts at its top. This stands before the effect below, which puts the focus on a wrong field.
+  const stepRef = useRef<HTMLDivElement>(null);
+  const shownStep = useRef(step);
+  useEffect(() => {
+    if (shownStep.current === step) return;
+    shownStep.current = step;
+    window.scrollTo(0, 0);
+    // The button that was pressed may be gone, and the heading says where the person is.
+    const heading = stepRef.current?.querySelector("h2");
+    if (heading) { heading.tabIndex = -1; heading.focus({ preventScroll: true }); }
+  }, [step]);
   const bannerRef = useRef<HTMLDivElement>(null);
   const attempt = banner?.attempt;
   useEffect(() => {
@@ -41,9 +72,6 @@ export function OrderFormPage({ phone, label, banner, sections, step, onStep, su
     bannerRef.current?.scrollIntoView({ block: "center" });
     bannerRef.current?.focus({ preventScroll: true });
   }, [attempt]);
-  // A new step starts at its top.
-  const shownStep = useRef(step);
-  useEffect(() => { if (shownStep.current !== step) { shownStep.current = step; window.scrollTo(0, 0); } }, [step]);
   function submit(event: FormEvent) {
     event.preventDefault();
     if (phone && !last) { if (!nextDisabled) onStep(step + 1); } else onSubmit();
@@ -56,7 +84,7 @@ export function OrderFormPage({ phone, label, banner, sections, step, onStep, su
         {banner && <div key={banner.attempt} ref={bannerRef} tabIndex={-1} className="ui-entry-banner"><AdminNote kind="blocking-error" title={banner.title} text={banner.text} action={banner.action} /></div>}
         {phone ? <>
           {sections.length > 1 && <div className="ui-entry-steps"><div aria-hidden="true">{sections.map((_, index) => <i key={index} data-done={index <= step || undefined} />)}</div><p role="status">Step {step + 1} of {sections.length}</p></div>}
-          <div className="ui-entry-step">{sections[step]}{last && summary}</div>
+          <div ref={stepRef} className="ui-entry-step">{sections[step]}{last && summary}</div>
           <div className="ui-entry-bar">{step > 0 && <p><span>Total</span><strong>{total}</strong></p>}{last ? mainButton : <AdminButton key="next" type="submit" kind="main" disabled={nextDisabled}>Next</AdminButton>}</div>
         </> : <div className="ui-entry-columns">
           <div className="ui-entry-card">{sections.map((section, index) => <div key={index}>{section}</div>)}</div>
@@ -65,6 +93,7 @@ export function OrderFormPage({ phone, label, banner, sections, step, onStep, su
       </form>
     </main>
     {children}
+    {(leavingBack || leavingTo !== null) && <AdminConfirmDialog open title="Leave without saving?" description="What you entered here is not saved." confirmLabel="Leave" cancelLabel="Keep editing" destructive onCancel={keepEditing} onConfirm={leave} />}
   </>;
 }
 

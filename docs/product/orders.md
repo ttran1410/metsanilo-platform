@@ -230,6 +230,7 @@ New order (`/admin/manual-orders`), Edit order (`/admin/orders/{id}/edit`) and R
 - **Change price** needs `orders.pricing` and a reason. An agreed price belongs to the berries it was agreed for: after another berry, package or quantity the form shows both prices, and cannot be saved until somebody keeps the agreed one, with a reason, or uses the normal one (#933). Without the permission only the normal one is offered.
 - **Save to customer profile** (`customers.write`) starts on for a new order with a saved customer, and off for an edit.
 - One opened form has one idempotency key. After a lost answer, trying again returns the same order. If details were changed in between, the server refuses and the form says to find the order in Orders.
+- Leaving asks first when something was entered: a link, Cancel, Discard, the back arrow and Back in the browser. For closing or reloading the tab the browser asks. On a phone, Back in the browser goes to the step before, and each step starts at its heading.
 - An edit lists old and new of everything that changes and sends only that. An order that has ended offers the contact details, the source and, for a delivery, the address.
 
 ## Packing, pickup desk and deliveries
