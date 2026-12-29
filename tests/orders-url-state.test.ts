@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ORDERS_ADDRESS, ordersQuery, ordersTitle, parseWorkspaceMode, presetDates, resolveOrders, shopToday } from "@/app/admin/orders/list/orders-url-state";
+import { dayOfTabs, ORDERS_ADDRESS, ordersQuery, ordersTitle, parseWorkspaceMode, presetDates, resolveOrders, shopToday } from "@/app/admin/orders/list/orders-url-state";
 import { parseAdminListAddress } from "@/app/admin/shared/use-admin-list";
 
 const resolve = (query: string, canReadPayments = true) => resolveOrders(parseAdminListAddress(new URLSearchParams(query), ORDERS_ADDRESS), canReadPayments);
@@ -35,6 +35,18 @@ describe("Orders address", () => {
     expect(asked("view=UNPAID&sort=-payment")).toEqual({ unpaid: "true", archived: "false", sort: "payment", direction: "desc" });
     expect(parseWorkspaceMode(new URLSearchParams("mode=popup"))).toBe("TABLE");
   });
+
+  // #1019: In progress, Ready and Delivery keep the day somebody chose.
+  it.each([
+    ["", {}, today],
+    ["view=NEEDS_CONFIRMATION", {}, today],
+    ["view=UNPAID", {}, today],
+    ["view=ALL", { preset: "ALL" }, { from: "", to: "" }],
+    ["view=NEEDS_CONFIRMATION&preset=TODAY", {}, today],
+    ["view=ALL&preset=TOMORROW", { preset: "TOMORROW" }, presetDates("TOMORROW")],
+    ["view=READY&preset=ALL", { preset: "ALL" }, { from: "", to: "" }],
+    ["view=READY&from=2026-08-01&to=2026-08-07", { preset: "CUSTOM", from: "2026-08-01", to: "2026-08-07" }, { from: "2026-08-01", to: "2026-08-07" }],
+  ])("gives the day tabs the day chosen at “%s”", (query, filters, days) => expect(dayOfTabs(resolve(query))).toEqual({ filters: { preset: "", from: "", to: "", ...filters }, days }));
 
   it("starts weeks on Monday, also on a Sunday and across a year", () => {
     expect(presetDates("THIS_WEEK", "2027-01-03")).toEqual({ from: "2026-12-28", to: "2027-01-03" });

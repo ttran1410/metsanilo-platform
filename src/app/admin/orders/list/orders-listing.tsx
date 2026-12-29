@@ -27,15 +27,15 @@ import { BatchPackingSlip } from "./batch-packing-slip";
 import { loadDayOrders, OrderDayBoard } from "./order-day-board";
 import { isHandover, nextStep, ORDER_STATUS_OPTIONS, OrderBerries, orderDay, ordersLitres, orderMethod, OrderPayment, OrderStatusBadge, orderTotal, stepLabel, STEPS, type ProductLabel, type Step } from "./order-presentation";
 import { OrderPreview } from "./order-preview";
-import { ORDER_TABS, ORDERS_ADDRESS, defaultPreset, ordersQuery, parseWorkspaceMode, resolveOrders, shopToday, viewRules, type OrdersView } from "./orders-url-state";
+import { dayOfTabs, ORDER_TABS, ORDERS_ADDRESS, defaultPreset, ordersQuery, parseWorkspaceMode, resolveOrders, shopToday, viewRules, type OrdersView } from "./orders-url-state";
 import "./orders.css";
 
 type OrderPage = { items: AdminOrder[]; total: number; hasNextPage?: boolean };
-type Counts = Partial<Record<OrdersView | "IN_PROGRESS_TODAY" | "READY_TODAY", number>>;
+type Counts = Partial<Record<OrdersView | "DELIVERY", number>>;
 type FilterName = "day" | "from" | "to" | "productId" | "method" | "attention" | "status" | "source" | "sharedSeasonId" | "entry" | "archive";
 
 const TAB_LABELS: Partial<Record<OrdersView, string>> = { TODAY: "Today", NEEDS_CONFIRMATION: "To confirm", IN_PROGRESS: "In progress", READY: "Ready", DELIVERY_TODAY: "Delivery", UNPAID: "Unpaid" };
-const COUNT_KEYS: Partial<Record<OrdersView, keyof Counts>> = { IN_PROGRESS: "IN_PROGRESS_TODAY", READY: "READY_TODAY" };
+const COUNT_KEYS: Partial<Record<OrdersView, keyof Counts>> = { DELIVERY_TODAY: "DELIVERY" };
 const DAY_OPTIONS = [["TODAY", "Today"], ["TOMORROW", "Tomorrow"], ["YESTERDAY", "Yesterday"], ["THIS_WEEK", "This week"], ["LAST_WEEK", "Last week"], ["LAST_7_DAYS", "Last 7 days"], ["CUSTOM", "Choose dates"]].map(([value, label]) => ({ value, label }));
 const EMPTY: Partial<Record<OrdersView, { title: string; text: string }>> = {
   TODAY: { title: "No orders for today", text: "Orders to hand over today come here." },
@@ -68,8 +68,10 @@ export function OrdersListing({ createdOrder, products = [], paymentMethods = []
   const [address, change] = useAdminListAddress(ORDERS_ADDRESS);
   const shown = resolveOrders(address, canReadPayments);
   const query = ordersQuery(shown);
+  const tabDay = dayOfTabs(shown);
+  const countedDays = new URLSearchParams(Object.entries(tabDay.days).filter(([, day]) => day)).toString();
   const list = useAdminListData<OrderPage>(mode === "TABLE" ? `/api/admin/orders?${query}&page=${address.page}&pageSize=${address.pageSize}` : null, "orders-list", "Orders");
-  const { latest: counts, reload: reloadCounts } = useAdminListData<Counts>(mode === "TABLE" ? "/api/admin/orders/counts" : null, "orders-counts", "The counts");
+  const { latest: counts, reload: reloadCounts } = useAdminListData<Counts>(mode === "TABLE" ? `/api/admin/orders/counts${countedDays && `?${countedDays}`}` : null, "orders-counts", "The counts");
   const [seasons, setSeasons] = useState<SeasonOption[]>([]);
   const [sources, setSources] = useState(FALLBACK_ORDER_SOURCES);
 
@@ -167,7 +169,7 @@ export function OrdersListing({ createdOrder, products = [], paymentMethods = []
   function setList(update: { view?: OrdersView; q?: string; filters?: Record<FilterName, string>; sort?: string; page?: number; pageSize?: number; open?: string }) {
     const { view: tab, filters, ...rest } = update;
     if (update.open !== undefined) setStepError("");
-    if (tab) return change({ ...rest, view: tab, filters: noFilters(), sort: "" });
+    if (tab) return change({ ...rest, view: tab, filters: { ...noFilters(), ...(tab !== "TODAY" && viewRules(tab).today && tabDay.filters) }, sort: "" });
     if (!filters) return change(rest);
     const { day, attention, ...plain } = filters;
     let view: OrdersView = shown.view;

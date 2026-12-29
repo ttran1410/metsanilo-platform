@@ -20,7 +20,7 @@ vi.mock("@/app/admin/ui/admin-row-action-menu", async (importOriginal) => ({
 }));
 
 import { OrdersListing } from "@/app/admin/orders/list/orders-listing";
-import { shopToday } from "@/app/admin/orders/list/orders-url-state";
+import { presetDates, shopToday } from "@/app/admin/orders/list/orders-url-state";
 import { AdminToastRegion } from "@/app/admin/ui/admin-messages";
 import { shownText } from "./shown-text";
 
@@ -52,7 +52,7 @@ async function server(input: RequestInfo | URL, init?: RequestInit) {
     orders = orders.map((item) => item.id === step ? { ...item, status: body.status, version: item.version + 1 } : item);
     return Response.json({ data: {} });
   }
-  if (url.pathname.endsWith("/counts")) return Response.json({ data: { TODAY: 9, NEEDS_CONFIRMATION: 4, IN_PROGRESS_TODAY: 3, READY_TODAY: 2, DELIVERY_TODAY: 1, UNPAID: 7 } });
+  if (url.pathname.endsWith("/counts")) { const from = url.searchParams.get("from"); const tomorrow = presetDates("TOMORROW").from; return Response.json({ data: { TODAY: 9, NEEDS_CONFIRMATION: 4, IN_PROGRESS: from === tomorrow ? 6 : 3, READY: 2, DELIVERY: 1, UNPAID: 7 } }); }
   if (url.pathname.endsWith("/filters")) return Response.json({ data: { seasons: [] } });
   if (url.pathname.endsWith("/order-sources")) return Response.json({ data: [] });
   if (url.pathname !== "/api/admin/orders") return Response.json({ data: { outcomes: [{ id: orders[0]?.id, status: "skipped", reason: "Not finished" }] } });
@@ -136,6 +136,41 @@ describe("views and days", () => {
     await choose("Day", "");
     expect(address()).toEqual({ view: "READY", preset: "ALL" });
     expect(lastList()).toMatchObject({ status: "READY_STAGE" });
+    expect(lastList()).not.toHaveProperty("from");
+  });
+
+  it("keeps the chosen day in the tabs of one day, and counts it there (#1019)", async () => {
+    const lastCounts = () => Object.fromEntries(requests.filter(({ pathname }) => pathname.endsWith("/counts")).at(-1)!.searchParams);
+    const tomorrow = presetDates("TOMORROW");
+    const today = { from: shopToday(), to: shopToday() };
+    await open();
+    expect(lastCounts()).toEqual(today);
+    await choose("Day", "TOMORROW");
+    expect(lastCounts()).toEqual(tomorrow);
+    await press("In progress6");
+    expect(address()).toEqual({ view: "IN_PROGRESS", preset: "TOMORROW" });
+    expect(lastList()).toMatchObject({ status: "IN_PROGRESS", ...tomorrow });
+    await press("Delivery1");
+    expect(address()).toEqual({ view: "DELIVERY_TODAY", preset: "TOMORROW" });
+    await choose("Day", "");
+    expect(lastCounts()).toEqual({});
+
+    // To confirm covers every day, so the day is no longer chosen after it.
+    await press("To confirm4");
+    expect(address()).toEqual({ view: "NEEDS_CONFIRMATION" });
+    expect(lastCounts()).toEqual(today);
+    await press("In progress3");
+    expect(lastList()).toMatchObject({ status: "IN_PROGRESS", ...today });
+    await choose("Day", "TOMORROW");
+    await press("Today9");
+    expect(address()).toEqual({});
+
+    // Any day in Today is the list of all orders, whose address names no day.
+    await choose("Day", "");
+    expect(address()).toEqual({ view: "ALL" });
+    expect(lastCounts()).toEqual({});
+    await press("In progress3");
+    expect(address()).toEqual({ view: "IN_PROGRESS", preset: "ALL" });
     expect(lastList()).not.toHaveProperty("from");
   });
 

@@ -74,6 +74,12 @@ export function resolveOrders(address: OrdersAddress, canReadPayments: boolean) 
 }
 export type ResolvedOrders = ReturnType<typeof resolveOrders>;
 
+/** What a click on In progress, Ready or Delivery opens: the day somebody chose, or today (#1019). The list of all orders is any day; To confirm and Unpaid only start there. */
+export function dayOfTabs({ view, preset, filters: { preset: chosen, from, to }, days }: Pick<ResolvedOrders, "view" | "preset" | "filters" | "days">) {
+  if (!chosen && !from && !to && view !== "ALL") return { filters: { preset: "", from: "", to: "" }, days: presetDates("TODAY") };
+  return { filters: { preset: preset === "TODAY" ? "" : preset, from, to }, days };
+}
+
 /** Search, filters and sort without the page; the CSV export uses the same query. */
 export function ordersQuery({ view, q, filters, days, sort }: Pick<ResolvedOrders, "view" | "q" | "filters" | "days" | "sort">) {
   const { flag, status, method } = viewRules(view);
