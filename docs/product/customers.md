@@ -48,7 +48,7 @@ A customer profile is the deduplicated record of a buyer, separate from the cont
 
 ## Possible duplicates (`src/domain/customer-duplicates.ts`, #951)
 
-- Two profiles are possible duplicates when they share a phone, an email or a Facebook profile in canonical form, so `040…` and `+358…` match. This is worked out on each read. `view=duplicates` lists them with `duplicate: { pairedWith, reasons }`, and the profile shows the same matches as `identityConflicts` with their `reasons`.
+- Two profiles are possible duplicates when they share a phone, an email or a Facebook profile in canonical form, so `040…` and `+358…` match. A Facebook username matches with or without the address, a last `/`, or capitals; it only suggests a duplicate and never links an order by itself. This is worked out on each read. `view=duplicates` lists them with `duplicate: { pairedWith, reasons }`, and the profile shows the same matches as `identityConflicts` with their `reasons`.
 - "Keep both" (`KEEP_SEPARATE`) needs `duplicateId` and a reason. It saves the pair in `customer_distinct_pairs`, so the two are not shown as duplicates of each other again. A third profile with the same phone still is. Repeating the decision changes nothing.
 - A merge or an anonymization of one of the two removes the saved decision.
 

@@ -1,7 +1,7 @@
 import { and, eq, inArray, or } from "drizzle-orm";
 import type { Database } from "@/db/client";
 import { customerDistinctPairs, customers } from "@/db/schema";
-import { canonicalMobile, stableFacebookId } from "./customer-identity";
+import { canonicalMobile, comparableFacebookProfile } from "./customer-identity";
 import { isCustomerLinkEligible } from "./customer-link-eligibility";
 import { normalizeEmail } from "./order-input";
 
@@ -27,7 +27,7 @@ export async function findDuplicateCustomers(database: Reader, shopId: string): 
     const contacts: Array<[DuplicateReason, string | null | undefined]> = [
       ["PHONE", canonicalMobile(row.mobile) ?? row.mobile?.trim()],
       ["EMAIL", normalizeEmail(row.email)],
-      ["FACEBOOK", stableFacebookId(row.facebookProfile) ?? row.facebookProfile?.trim().toLowerCase()],
+      ["FACEBOOK", comparableFacebookProfile(row.facebookProfile)],
     ];
     for (const [reason, value] of contacts) {
       if (!value) continue;

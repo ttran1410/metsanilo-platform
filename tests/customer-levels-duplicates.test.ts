@@ -194,6 +194,15 @@ describe("possible duplicates", () => {
     expect((await profile("a-old")).identityConflicts).toMatchObject([{ id: "anna", reasons: ["PHONE"] }]);
   });
 
+  it("matches the ways to write one Facebook username, but not other pages", async () => {
+    const same = { "u-full": "https://www.facebook.com/aino.berry", "u-slash": "https://www.facebook.com/Aino.Berry/", "u-short": "facebook.com/aino.berry", "u-query": "https://m.facebook.com/aino.berry?ref=share", "u-at": "@aino.berry" };
+    const others = { "o-name": "https://www.facebook.com/aino.berries", "o-group": "https://www.facebook.com/groups/aino.berry", "o-site": "https://example.test/aino.berry", "o-home": "https://www.facebook.com/", "o-home-2": "facebook.com" };
+    for (const [id, facebookProfile] of Object.entries({ ...same, ...others })) await customer(id, { facebookProfile });
+    const found = Object.fromEntries((await list("view=duplicates")).items.map((item: { id: string; duplicate: { pairedWith: string[] } }) => [item.id, item.duplicate.pairedWith.toSorted()]));
+    for (const id of Object.keys(same)) expect(found[id], id).toEqual(Object.keys(same).filter((other) => other !== id).sort());
+    for (const id of Object.keys(others)) expect(found[id], id).toBeUndefined();
+  });
+
   it("remembers \"keep both\" for that pair only, from either side", async () => {
     await dataOf(await keepBoth("anna", "a-old"));
     await dataOf(await keepBoth("a-old", "anna"));
