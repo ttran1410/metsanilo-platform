@@ -58,7 +58,8 @@ export function ShopPhotos({ canEdit }: { canEdit: boolean }) {
       const { key, label, help } = one;
       const current = photos[key];
       return <li key={key} data-place={key}>
-        <Image src={current?.url ?? "/icon.svg"} alt={current ? `${label} now` : "The leaf"} width={132} height={72} unoptimized />
+        {current ? <Image src={current.url} alt={`${label} now`} width={132} height={72} unoptimized />
+          : <span className="ui-shop-photos-leaf" role="img" aria-label="The leaf"><span className="admin-brand-mark"><i /><i /><i /></span></span>}
         <div><h3>{label}</h3><p>{help}</p></div>
         {canEdit && current !== undefined && <span>
           <AdminButton icon={<Upload aria-hidden="true" />} aria-label={`Replace the ${label.toLowerCase()}`} aria-disabled={reading || undefined} onClick={() => { if (reading) return; setPlace(one); input.current?.click(); }}>Replace</AdminButton>

@@ -205,7 +205,7 @@ In `src/app/admin/products/`, styled by `products.css`; the page of one product 
 
 ### Photos (#953)
 
-In `src/app/admin/media/`, styled by `photos.css`. [catalog-and-media.md](../product/catalog-and-media.md#photos-in-the-admin-953) says how it behaves. `PhotoDialog` shows a photo beside its two texts, for a new photo, a new logo and a changed text; it fills the screen on a phone. `usePhoto` opens the chosen file and makes it smaller. `ShopPhotos` is the list of the shop's own pictures, on Storefront photos and in Settings. Stories are under Admin / Catalog.
+In `src/app/admin/media/`, styled by `photos.css`. [catalog-and-media.md](../product/catalog-and-media.md#photos-in-the-admin-953) says how it behaves. `PhotoDialog` shows a photo beside its two texts, for a new photo, a new logo and a changed text; it fills the screen on a phone. `usePhoto` opens the chosen file and makes it smaller. `ShopPhotos` is the list of the shop's own pictures, on Storefront photos and in Settings. The place for more photos stands beside one photo, and beside two from 1360 pixels; otherwise it is below. Without a logo the list shows the leaf of the menu (`admin-brand-mark`), not `icon.svg`. Stories are under Admin / Catalog.
 
 ### Settings (#960)
 
