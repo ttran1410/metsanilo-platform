@@ -70,6 +70,11 @@ function withoutPaymentStatus<T extends Record<PaymentRowField, unknown>>(order:
   return Object.fromEntries(Object.entries(order).filter(([key]) => !PAYMENT_ROW_FIELDS.includes(key))) as Omit<T, PaymentRowField>;
 }
 
+/** An unpaid order whose next step is the handover: what somebody without payment access is warned about (#924). */
+function isUnpaidAtHandover(order: { status: string; fulfillmentMethod: string; paymentStatus: string }) {
+  return order.status === (order.fulfillmentMethod === "PICKUP" ? "READY" : "OUT_FOR_DELIVERY") && isOrderOwed(order);
+}
+
 export async function countAdminTriageOrders(database: Database, context: AdminActionContext) {
   assertAdminActionContext(context);
   const canReadPayments = await canReadOrderPayments(database, context);
@@ -140,12 +145,10 @@ async function customerHistory(database: Database, { id, shopId, customerId, cre
 export async function getAdminOrderDetail(database: Database, context: AdminActionContext, orderId: string) {
   assertAdminActionContext(context);
   const [detail, canReadPayments, canReadCustomers, canTransition, methods] = await Promise.all([getManagerOrder(database, orderId), canReadOrderPayments(database, context), hasUserPermission(database, context.actor, "customers.read"), hasUserPermission(database, context.actor, "orders.transition"), listPaymentMethods(database)]);
-  const { status, fulfillmentMethod } = detail.order;
-  const handoverIsNext = status === (fulfillmentMethod === "PICKUP" ? "READY" : "OUT_FOR_DELIVERY");
   return {
     ...visibleOrderDetail(detail, canReadPayments),
     paymentMethods: methods.filter(({ enabled }) => enabled).map(({ method }) => method),
-    handoverUnpaid: !canReadPayments && canTransition && handoverIsNext && isOrderOwed({ status, paymentStatus: detail.paymentSummary.status }) ? true : undefined,
+    handoverUnpaid: !canReadPayments && canTransition && isUnpaidAtHandover({ ...detail.order, paymentStatus: detail.paymentSummary.status }) ? true : undefined,
     customerHistory: canReadCustomers ? await customerHistory(database, detail.order) : undefined,
   };
 }
@@ -194,17 +197,20 @@ export async function getAdminOrderCommands(database: Database, context: AdminAc
   return searchOrderCommands(database, context.shop.id, query);
 }
 
-/** Without payment access the list leaves out payment fields, ignores the unpaid filter and payment sort, and triage skips the unpaid reason (#455). */
+/** Without payment access the list leaves out payment fields, ignores the unpaid filter and payment sort, and triage skips the unpaid reason (#455). `handoverUnpaid` is as in `getAdminOrderDetail`. */
 export async function getAdminOrders(database: Database, context: AdminActionContext, query?: { list?: AdminListQuery; sort?: AdminOrdersSort; filters?: AdminOrdersQueryFilters }) {
   assertAdminActionContext(context);
   const canReadPayments = await canReadOrderPayments(database, context);
+  const warns = !canReadPayments && await hasUserPermission(database, context.actor, "orders.transition");
+  const hidePayments = <T extends Record<PaymentRowField, unknown> & Parameters<typeof isUnpaidAtHandover>[0]>(order: T): Omit<T, PaymentRowField> & { handoverUnpaid?: true } =>
+    ({ ...withoutPaymentStatus(order), ...(warns && isUnpaidAtHandover(order) && { handoverUnpaid: true as const }) });
   if (query?.list) {
     const requestedSort = query.sort ?? DEFAULT_ADMIN_ORDERS_SORT;
     const sort = !canReadPayments && requestedSort.field === "payment" ? DEFAULT_ADMIN_ORDERS_SORT : requestedSort;
     const filters = canReadPayments ? query.filters : { ...query.filters, unpaid: false };
     if (filters?.triage || filters?.unpaid || filters?.identityReview) {
       const withPayments = await listManagerOrdersWithPaymentSummary(database, orderScopeFilter(filters));
-      const all = canReadPayments ? withPayments : withPayments.map(withoutPaymentStatus);
+      const all = canReadPayments ? withPayments : withPayments.map(hidePayments);
       const filtered = all.filter((order) => {
         if (filters?.identityReview && (!order.pendingIdentityReview || TRIAGE_CLOSED_STATUSES.some((status) => status === order.status))) return false;
         if (filters?.triage && getOrderTriageReasons(order).length === 0) return false;
@@ -227,10 +233,10 @@ export async function getAdminOrders(database: Database, context: AdminActionCon
       return result;
     }
     const result = await searchManagerOrders(database, query.list, filters, sort);
-    return canReadPayments ? result : { ...result, items: result.items.map(withoutPaymentStatus) };
+    return canReadPayments ? result : { ...result, items: result.items.map(hidePayments) };
   }
   const all = await listManagerOrdersWithPaymentSummary(database);
-  return canReadPayments ? all : all.map(withoutPaymentStatus);
+  return canReadPayments ? all : all.map(hidePayments);
 }
 import { addDeliveryException, addOrderNote, archiveManagerOrder, assertDeliveryFeeChangeAllowed, assertOrderNotLocked, confirmPickup, deleteManagerOrder, handOverOrder, orderTotalCents, recordPayment, recordRefund, setDeliveryFee, transitionOrder, unarchiveManagerOrder, updateManagerOrder } from "./orders";
 import type { PaymentMethod } from "./payment-methods";

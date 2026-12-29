@@ -2390,7 +2390,17 @@ describe("payment visibility in order views (#455)", () => {
     await database.update(availability).set({ capacityMl: 1_000_000 });
     const receipt = await submitOrder(database, pickupInput("handover-unpaid-924", "2099-08-13"));
     let order = (await database.query.orders.findFirst({ where: eq(orders.publicReference, receipt.publicReference) }))!;
-    const read = (cookie: string) => getJson(`/api/admin/orders/${order.id}`, cookie, order.id);
+    // The order page, the boards and the whole list say the same.
+    const read = async (cookie: string) => {
+      const detail = await getJson(`/api/admin/orders/${order.id}`, cookie, order.id);
+      const rows = [(await getJson("/api/admin/orders?page=1&pageSize=20&sort=stage", cookie)).items[0], (await getJson("/api/admin/orders", cookie))[0]];
+      for (const row of rows) {
+        expect(row.id).toBe(order.id);
+        expect(row.handoverUnpaid).toBe(detail.handoverUnpaid);
+        if (detail.handoverUnpaid) expect(row).not.toHaveProperty("paymentStatus");
+      }
+      return detail;
+    };
     for (const status of ["CONFIRMED", "PICKING"] as const) order = await transitionOrder(database, { actor: "test-actor", orderId: order.id, status, expectedVersion: order.version });
     expect(await read(cookies.none)).not.toHaveProperty("handoverUnpaid");
 
