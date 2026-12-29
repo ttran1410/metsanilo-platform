@@ -591,6 +591,33 @@ describe("Better Auth baseline", () => {
     expect(await hasUserPermission(database, { ...actor, role: "STAFF" }, "reviews.feature")).toBe(true);
   });
 
+  it("adds nobody when signed out, without shop_users.manage or with wrong input (#958)", async () => {
+    const admin = await provision("add-refused-admin");
+    const reader = await provision("add-refused-reader", "shop-main", true, "STAFF");
+    // Seeing the users is not enough to add one.
+    await database.insert(userPermissions).values({ id: "reader-read", shopId: "shop-main", userId: "add-refused-reader", permission: "shop_users.read", granted: true, updatedAt: new Date().toISOString() });
+    const adminSession = await signIn(admin.email, admin.password);
+    const readerSession = await signIn(reader.email, reader.password);
+    const { POST } = await import("@/app/api/admin/users/route");
+    const valid = { email: "refused@example.test", displayName: "Refused Member", role: "STAFF" };
+    const refusal = async (cookie: string, body: unknown) => {
+      const response = await POST(new Request("http://localhost:3000/api/admin/users", {
+        method: "POST", headers: { "content-type": "application/json", cookie }, body: typeof body === "string" ? body : JSON.stringify(body),
+      }));
+      return { status: response.status, body: await response.json() };
+    };
+    const refused = (status: number, code: string) => ({ status, body: { code, correlationId: expect.any(String) } });
+
+    expect(await refusal("", valid)).toMatchObject(refused(401, "UNAUTHORIZED"));
+    expect(await refusal(readerSession.cookie, valid)).toMatchObject(refused(403, "FORBIDDEN"));
+    for (const wrong of ["{", {}, { ...valid, email: "not-an-email" }, { ...valid, displayName: " A " }, { ...valid, displayName: "A".repeat(121) }, { ...valid, role: "OWNER" }]) {
+      expect(await refusal(adminSession.cookie, wrong), JSON.stringify(wrong)).toMatchObject(refused(422, "VALIDATION_ERROR"));
+    }
+    expect(await database.select().from(users)).toHaveLength(2);
+    expect(await database.select().from(authUsers)).toHaveLength(2);
+    expect(await database.select().from(auditEntries)).toHaveLength(0);
+  });
+
   it("makes the first password on the server and ignores one that is sent (#965)", async () => {
     const admin = await provision("first-password-admin");
     const { cookie } = await signIn(admin.email, admin.password);
