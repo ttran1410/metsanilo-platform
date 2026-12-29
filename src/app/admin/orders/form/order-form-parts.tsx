@@ -199,7 +199,9 @@ export function BerryFields({ draft, set, phone, products, days, locked = false 
     if ("failed" in days) return "";
     // A day outside the week in view has no row.
     const day = days.data.find((row) => row.productId === productId && row.date === draft.fulfillmentDate);
-    return day ? dayLitres(day, " left") : "";
+    if (!day) return "";
+    // The day refuses a berry that the order cannot change to, whatever is left of it.
+    return locked && productId !== draft.productId ? plannedLitres(day.remainingMl, " left") : dayLitres(day, " left");
   };
   return <>
     <Choices label="Berries" kind="berries" value={draft.productId} options={products.map(({ product }) => ({ value: product.id, title: <AdminProductName color={product.color}>{product.nameEn}</AdminProductName>, detail: days === undefined ? !product.active && "Not on sale now" : left(product.id) ?? "…", disabled: locked && product.id !== draft.productId }))} onChange={(id) => { const next = products.find(({ product }) => product.id === id)!; choosePackage(next, next.packages.find(({ volumeMl }) => volumeMl === pack?.volumeMl) ?? next.packages[0]); }} />
@@ -230,10 +232,11 @@ function Quantity({ value, several, onChange }: { value: number; several: boolea
 /* Which day, and how */
 
 const REFUSED: Record<string, string> = { SOLD_OUT: "Sold out", NO_AVAILABILITY: "Not planned", NOT_AVAILABLE: "Not on sale" };
+const plannedLitres = (remainingMl: number | null, after = "") => remainingMl === null ? "Not planned" : remainingMl > 0 ? `${orderLitres(remainingMl)}${after}` : "Full";
 /** "105 L", or in a word or two why the day takes no order. */
 function dayLitres({ remainingMl, refusal }: OrderDay, after = "") {
   if (!refusal) return remainingMl === null ? "Open" : `${orderLitres(remainingMl)}${after}`;
-  if (refusal.code === "CAPACITY_CHANGED" && remainingMl !== null) return remainingMl > 0 ? `${orderLitres(remainingMl)}${after}` : "Full";
+  if (refusal.code === "CAPACITY_CHANGED" && remainingMl !== null) return plannedLitres(remainingMl, after);
   return REFUSED[refusal.code] ?? (remainingMl === null ? "Not planned" : "Closed");
 }
 /** "Today" or "Tue 29". */
@@ -241,10 +244,11 @@ export const shortDay = (date: string, today: string) => date === today ? "Today
 /** Also names the month of a day outside the week in view. */
 export const summaryDay = (date: string, today: string) => !date ? "Not chosen" : date >= today && date < subtractCalendarDays(today, -7) ? shortDay(date, today) : formatStorefrontDate(date, "en", { weekday: "short", day: "numeric", month: "short", ...(date.slice(0, 4) !== today.slice(0, 4) && { year: "numeric" }) });
 
-/** The date field for a day outside the week in view. Its button stands in the heading. */
+/** The date field for a day outside the week in view. Its button stands in the heading; a phone uses `heading`, which goes when the field brings its own label. */
 export function useOtherDay(initial = false) {
   const [open, setOpen] = useState(initial);
-  return { open, setOpen, button: !open && <AdminButton kind="quiet" size="small" icon={<CalendarDays aria-hidden="true" />} onClick={() => setOpen(true)}>Other day</AdminButton> };
+  const button = !open && <AdminButton kind="quiet" size="small" icon={<CalendarDays aria-hidden="true" />} onClick={() => setOpen(true)}>Other day</AdminButton>;
+  return { open, setOpen, button, heading: !open && <div className="ui-entry-heading ui-entry-day"><span className="ui-field-label">Day</span>{button}</div> };
 }
 type OtherDay = ReturnType<typeof useOtherDay>;
 

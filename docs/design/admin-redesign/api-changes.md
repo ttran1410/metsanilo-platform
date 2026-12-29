@@ -43,7 +43,7 @@ Only these. All of them only add.
 
 | ID | Today | Change | Size |
 |---|---|---|---|
-| O1 | `orders/counts` has no In progress or Ready; `sort=status` is alphabetical | Built in #945: `IN_PROGRESS_TODAY: number`, `READY_TODAY: number`; status group `IN_PROGRESS` (`CONFIRMED`, `PICKING`); `sort=stage` | S |
+| O1 | `orders/counts` has no In progress or Ready; `sort=status` is alphabetical | Built in #945, with `?from=&to=` since #1019: `IN_PROGRESS`, `READY` and `DELIVERY: number`; status group `IN_PROGRESS` (`CONFIRMED`, `PICKING`); `sort=stage` | S |
 | O2 | Activity, notes and payments return the actor's email or id | Built in #946: `actorName: string \| null` | S |
 | O3 | Audit of an edited order keeps ids and quantity | Built in #946: `volumeMl` and labels to `before`/`after`; `handedOverUnpaid?: boolean` on the handover entry (hidden without payment access). Older entries stay as they are | S |
 | – | The order page cannot know the enabled payment methods without `settings.payments.read`, or the customer's earlier orders | Built in #946: `paymentMethods: string[]` and `customerHistory?: { ordersBefore: number; usually: "PICKUP" \| "DELIVERY" \| null }` (with `customers.read`) on `GET orders/[id]` | S |

@@ -450,6 +450,34 @@ describe("changing an order", () => {
     expect(shown(field("Day").closest(".ui-field"))).toContain("between 10 Aug and 20 Aug");
   });
 
+  it("shows the litres of a berry that the order cannot change to, not that its day is closed", async () => {
+    const days = (remainingMl: number | null) => () => Response.json({ data: [{ productId: "blue", date: "2026-08-14", remainingMl: 50_000, refusal: null }, { productId: "rasp", date: "2026-08-14", remainingMl, refusal: closed }] });
+    for (const [remainingMl, words] of [[40_000, "40 L left"], [0, "Full"], [null, "Not planned"]] as const) {
+      onGet = (path) => path.includes("/external/days") ? days(remainingMl)() : undefined;
+      await openEdit({}, { moveScope: { kind: "WINDOW", nameFi: "Elo", startDate: "2026-08-10", endDate: "2026-08-20" } });
+      expect(choice("Berries", "Raspberry").disabled).toBe(true);
+      expect(shown(choice("Berries", "Raspberry").closest("label"))).toContain(words);
+    }
+    // A berry that can be chosen still says that the day refuses it.
+    onGet = (path) => path.includes("/external/days") ? days(40_000)() : undefined;
+    await openEdit();
+    expect(shown(choice("Berries", "Raspberry").closest("label"))).toContain("Closed");
+  });
+
+  it("names the day once on a phone, also with the field for another day open", async () => {
+    usePhoneScreen();
+    const dayLabels = () => [...document.querySelectorAll(".ui-field-label")].filter((element) => clean(element.textContent) === "Day").length;
+    await openEdit({ fulfillmentDate: "2026-08-25" });
+    await submit();
+    expect([field("Day").value, dayLabels()]).toEqual(["2026-08-25", 1]);
+    await openNew();
+    await writeCustomer();
+    await submit();
+    expect(dayLabels()).toBe(1);
+    await click("Other day");
+    expect(dayLabels()).toBe(1);
+  });
+
   it("offers Pickup only when the server would accept it, and says why not (#767, #794)", async () => {
     for (const [props, status, disabled, text] of [
       [{}, "CONFIRMED", false, null], [{ hasRecordedPayment: true, canOverrideDeliveryFee: true }, "CONFIRMED", false, null],
