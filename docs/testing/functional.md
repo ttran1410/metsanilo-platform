@@ -160,7 +160,7 @@ Does a planned day sell?
 
 ## 7. Orders
 
-**UI** `/admin/orders` (also `?mode=KANBAN`, `TERMINAL`, `DELIVERIES`), `/admin/orders/{id}`, `/admin/orders/{id}/edit`, `/admin/manual-orders` · **API** `/orders`, `/orders/{id}`, `/orders/{id}/status`, `/orders/{id}/handover`, `/orders/{id}/delivery-exception`, `/orders/external`, `/orders/external/check`, `/orders/historical`, `/orders/batch-*`, `/orders/export` · **Permissions** `orders.*`, `delivery.override` · **Rules** [orders](../product/orders.md) · **Tests** `order-api`, `order-transitions`, `order-triage`, `admin-order-batch-routes`, `order-boards`, `batch-packing-slip`
+**UI** `/admin/orders` (also `?mode=KANBAN`, `TERMINAL`, `DELIVERIES`), `/admin/orders/{id}`, `/admin/orders/{id}/edit`, `/admin/manual-orders` · **API** `/orders`, `/orders/{id}`, `/orders/{id}/status`, `/orders/{id}/handover`, `/orders/{id}/delivery-exception`, `/orders/external`, `/orders/external/check`, `/orders/external/days`, `/orders/historical`, `/orders/batch-*`, `/orders/export` · **Permissions** `orders.*`, `delivery.override` · **Rules** [orders](../product/orders.md) · **Tests** `order-api`, `order-transitions`, `order-triage`, `admin-order-batch-routes`, `order-boards`, `batch-packing-slip`
 
 Allowed next statuses. Test every "—" as a refusal: `409 INVALID_TRANSITION`.
 
@@ -181,6 +181,9 @@ Allowed next statuses. Test every "—" as a refusal: `409 INVALID_TRANSITION`.
 | Pickup details after a method change | Delivery to pickup, then export; back to delivery, then export; edit only the phone after the pickup time changed | Pickup Time filled; empty; unchanged | — |
 | Old version | Save from two tabs | Second: `409 STALE_VERSION` | OL-09 |
 | Edit litres | Other day, package, quantity | Litres move with the order | OL-11 |
+| Day check of an edit (API) | `external/check` and `external/days` with `orderId`: full, closed, unplanned and other-harvest day; more litres that fit only with its own | The answer of saving the same change | — |
+| Agreed price on a new order (API) | Staff; Manager without and with a reason; the same key with another price | `403`; `422`; saved with both prices in the audit log; `409 IDEMPOTENCY_CONFLICT` | — |
+| Language and profile on an edit (API) | `locale`; `SAVE` without `customers.write`, with an old profile version, with another customer's phone | Pickup place in that language; `403`; `409`, nothing saved | — |
 | Edit litres during a pause | Harvest, season, both; larger quantity, larger package, more litres on another day; an order without a harvest on a day a paused harvest covers, also one archived while paused; then fewer or equal litres, a move, details | More litres: `409 DATE_CLOSED`, `detail.reason` as for a new order, nothing saved, and the form warns first, without offering to resume an archived harvest; the rest is saved | OL-11 |
 | Edit product | Another product or harvest | `409 SEASON_MISMATCH`, `DIFFERENT_ASSIGNMENT` | — |
 | Edit closed order | Quantity; phone | `409 ORDER_LOCKED`; saved | OL-12 |

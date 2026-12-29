@@ -46,7 +46,7 @@ const withoutPaymentFields = (value: unknown): unknown => Array.isArray(value)
 
 function withoutPaymentAmounts<T extends { action: string; detailsJson: string }>(entry: T): T {
   if (PAYMENT_AUDIT_ACTIONS.has(entry.action)) return { ...entry, detailsJson: "{}" };
-  if (entry.action !== "order.updated" && entry.action !== "order.status_changed") return entry;
+  if (!["order.created", "order.updated", "order.status_changed"].includes(entry.action)) return entry;
   try {
     return { ...entry, detailsJson: JSON.stringify(withoutPaymentFields(JSON.parse(entry.detailsJson))) };
   } catch {
@@ -293,10 +293,10 @@ export async function addAdminDeliveryException(database: Database, context: Ord
 export type AdminPickupConfirmationInput = { orderId: string; expectedVersion: number };
 export async function confirmAdminOrderPickup(database: Database, context: OrderActionContext, input: AdminPickupConfirmationInput) { return confirmPickup(database, { ...input, actor: prepare(context) }); }
 
-export type AdminOrderUpdateInput = Omit<Parameters<typeof updateManagerOrder>[1], "actor" | "canOverrideDeliveryFee" | "canChangeItemPrice">;
+export type AdminOrderUpdateInput = Omit<Parameters<typeof updateManagerOrder>[1], "actor" | "canOverrideDeliveryFee" | "canChangeItemPrice" | "canWriteCustomers">;
 export async function updateAdminOrder(database: Database, context: OrderActionContext, input: AdminOrderUpdateInput) {
   const actor = prepare(context);
-  return updateManagerOrder(database, { ...input, actor, canOverrideDeliveryFee: await canOverrideDeliveryFee(database, context), canChangeItemPrice: await canChangeItemPrice(database, context) });
+  return updateManagerOrder(database, { ...input, actor, canOverrideDeliveryFee: await canOverrideDeliveryFee(database, context), canChangeItemPrice: await canChangeItemPrice(database, context), canWriteCustomers: await hasUserPermission(database, context.actor, "customers.write") });
 }
 
 export async function deleteAdminOrder(database: Database, context: OrderActionContext, orderId: string) { const actor = prepare(context); return deleteManagerOrder(database, orderId, actor); }

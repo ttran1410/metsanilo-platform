@@ -430,7 +430,7 @@ describe("notes and activity (#936)", () => {
 
   it("says who did what and when, with old and new values, for every entry", async () => {
     const audit = [
-      entry("1", "order.updated", { before: { quantity: 1, volumeMl: 5000, fulfillmentDate: "2026-12-18", itemSubtotalCents: 4000 }, after: { quantity: 2, volumeMl: 10000, fulfillmentDate: "2026-12-20", itemSubtotalCents: 7500 }, adjustmentReason: "Bigger order" }),
+      entry("1", "order.updated", { before: { quantity: 1, volumeMl: 5000, fulfillmentDate: "2026-12-18", itemSubtotalCents: 4000, locale: "fi" }, after: { quantity: 2, volumeMl: 10000, fulfillmentDate: "2026-12-20", itemSubtotalCents: 7500, locale: "en" }, adjustmentReason: "Bigger order" }),
       entry("2", "order.status_changed", { from: "NEW", to: "CONFIRMED" }),
       ...Array.from({ length: 10 }, (_, index) => entry(`n${index}`, "order.note_added", {})),
       entry("3", "order.created", {}, null),
@@ -439,7 +439,7 @@ describe("notes and activity (#936)", () => {
     await click(`Activity ${audit.length}`);
     const items = [...document.querySelectorAll(".ui-order-entries li")].map((item) => shown(item));
     expect(items).toHaveLength(audit.length);
-    for (const text of ["Quantity: from 1 to 2", "Volume: from 5 L to 10 L", "Day: from 18 Dec to 20 Dec", "Price of the berries: from 40 € to 75 €", "Reason: Bigger order", "Shop Admin, 18 Dec, 12.00"]) expect(items[0]).toContain(text);
+    for (const text of ["Quantity: from 1 to 2", "Volume: from 5 L to 10 L", "Day: from 18 Dec to 20 Dec", "Price of the berries: from 40 € to 75 €", "Language: from Finnish to English", "Reason: Bigger order", "Shop Admin, 18 Dec, 12.00"]) expect(items[0]).toContain(text);
     expect(items[1]).toContain("Status: from New to Confirmed");
     expect(items.at(-1)).toMatch(/Ordered in the web shop.*Customer, 18 Dec/);
   });

@@ -106,6 +106,11 @@ export type ExternalOrderChannelInput = {
   source: "PHONE" | "SMS" | "WHATSAPP" | "FACEBOOK" | "WEBSITE" | "OTHER";
   status: "NEW" | "CONFIRMED";
   deliveryFeeCents?: number | null;
+  /** The price agreed for the berries. Another price than the catalog's needs `canChangeItemPrice` and a reason. */
+  agreedItemSubtotalCents?: number;
+  adjustmentReason?: string;
+  /** Whether the caller holds `orders.pricing`; fails closed. */
+  canChangeItemPrice?: boolean;
   /** Staff chose "Override closed day" for this order; the caller has checked `orders.override_closed_date` (#712). */
   allowDateOverride?: boolean;
   customerId?: string;
@@ -290,6 +295,7 @@ function idempotencyFingerprint(input: OrderIntakeChannelInput) {
     channel: input.channel,
     ...(input.channel === "EXTERNAL" && input.customerId ? { customerId: input.customerId } : {}),
     ...(input.channel === "EXTERNAL" && input.profileSaveIntent === "SAVE" ? { profileSaveIntent: "SAVE" } : {}),
+    ...(input.channel === "EXTERNAL" && input.agreedItemSubtotalCents !== undefined ? { agreedItemSubtotalCents: input.agreedItemSubtotalCents, adjustmentReason: input.adjustmentReason?.trim() || null } : {}),
     shopId: input.shopId,
     locale: input.locale || "fi",
     productId: input.productId,
@@ -396,7 +402,16 @@ async function intakeOrder(
     const sale = await resolveSale(tx, { ...normalizedInput, allowOverride });
     const { row, season, totalVolumeMl } = sale;
     let { current } = sale;
-    const itemSubtotalCents = row.package.priceCents * normalizedInput.quantity;
+    const catalogSubtotalCents = row.package.priceCents * normalizedInput.quantity;
+    const agreedCents = normalizedInput.channel === "EXTERNAL" ? normalizedInput.agreedItemSubtotalCents : undefined;
+    const itemSubtotalCents = agreedCents ?? catalogSubtotalCents;
+    const adjustmentReason = normalizedInput.channel === "EXTERNAL" ? normalizedInput.adjustmentReason?.trim() ?? "" : "";
+    const priceAgreed = itemSubtotalCents !== catalogSubtotalCents;
+    if (normalizedInput.channel === "EXTERNAL" && priceAgreed) {
+      if (!Number.isSafeInteger(itemSubtotalCents) || itemSubtotalCents < 0) throw new DomainError("VALIDATION_ERROR", "Items price must be a non-negative amount", 422);
+      if (!normalizedInput.canChangeItemPrice) throw new DomainError("FORBIDDEN", "Permission required: orders.pricing", 403);
+      if (adjustmentReason.length < 2) throw new DomainError("VALIDATION_ERROR", "Adjustment reason is required when changing the catalog price", 422, { adjustmentReason: "REQUIRED" });
+    }
 
     if (!current) {
       // An unplanned day gets exactly this order's litres and stays closed to the public, also after a cancellation (#712).
@@ -643,6 +658,7 @@ async function intakeOrder(
           channel: normalizedInput.channel,
           source: orderSource,
           ...(allowOverride ? { closedDateOverride: true } : {}),
+          ...(priceAgreed ? { catalogItemSubtotalCents: catalogSubtotalCents, itemSubtotalCents, adjustmentReason } : {}),
         }),
         createdAt,
       },

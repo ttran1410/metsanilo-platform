@@ -2,11 +2,14 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
+import { eq } from "drizzle-orm";
 import { migrate } from "drizzle-orm/libsql/migrator";
 import { createDatabaseConnection, resetDatabaseForTests, type Database } from "@/db/client";
-import { availability, harvestSeasons, packages, products, seasons, shops, userPermissions } from "@/db/schema";
+import { availability, harvestSeasons, orders, packages, products, seasons, shops, userPermissions } from "@/db/schema";
 import { resetEnvForTests } from "@/lib/env";
+import { PATCH } from "@/app/api/admin/orders/[id]/route";
 import { GET } from "@/app/api/admin/orders/external/check/route";
+import { GET as GET_DAYS } from "@/app/api/admin/orders/external/days/route";
 import { POST } from "@/app/api/admin/orders/external/route";
 import { provisionAuthenticatedTestUser } from "./auth-fixture";
 
@@ -115,4 +118,115 @@ it("needs a session, the permission to create orders and valid input", async () 
   expect((await check(input, "")).status).toBe(401);
   expect(await check(input, blocked)).toMatchObject({ status: 403, body: { code: "FORBIDDEN" } });
   for (const wrong of [{ fulfillmentDate: "2099-02-30" }, { quantity: 0 }, { quantity: 101 }, { productId: "" }]) expect(await check({ ...input, ...wrong })).toMatchObject({ status: 422, body: { code: "VALIDATION_ERROR" } });
+});
+
+/** A saved order for blueberries on 1 July. */
+async function placeOrder(quantity = 1) {
+  expect(await save(day("blue", "2099-07-01", quantity), false)).toBeNull();
+  return (await database.select().from(orders))[0];
+}
+const saveEdit = async (order: typeof orders.$inferSelect, input: ReturnType<typeof day>) => {
+  const response = await PATCH(new Request(`http://localhost/api/admin/orders/${order.id}`, { method: "PATCH", headers: { cookie: admin, "content-type": "application/json" }, body: JSON.stringify({ ...input, expectedVersion: order.version }) }), { params: Promise.resolve({ id: order.id }) });
+  return response.status === 200 ? null : (await response.json()).code as string;
+};
+const listDays = async (query: Record<string, string>, cookie = admin) => {
+  const response = await GET_DAYS(new Request(`${base}/days?${new URLSearchParams(query)}`, { headers: { cookie } }));
+  return { status: response.status, body: await response.json() };
+};
+
+/** The order holds 10 of the 25 litres reserved on 1 July, so 15 are free for others and 25 for the order itself. */
+describe.each(["true", "false"])("the check of a change to an order (#920) with the season switch %s", (enforced) => {
+  it.each([
+    ["nothing changes", 1, day("blue", "2099-07-01"), null, 25_000],
+    ["its own litres make the difference", 1, day("blue", "2099-07-01", 2), null, 25_000],
+    ["more litres than are left with its own", 1, day("blue", "2099-07-01", 3), "CAPACITY_CHANGED", 25_000],
+    ["the new day is full", 1, day("blue", "2099-07-02"), "CAPACITY_CHANGED", 0],
+    ["the new day is closed", 1, day("blue", "2099-07-03"), "DATE_CLOSED", 25_000],
+    ["the new day is sold out by hand", 1, day("blue", "2099-07-04"), "DATE_CLOSED", 0],
+    ["the new day has no capacity", 1, day("blue", "2099-07-05"), "NO_AVAILABILITY", null],
+    ["the new day is outside its harvest", 1, day("blue", "2099-08-15"), enforced === "true" ? "DATE_CLOSED" : "SEASON_MISMATCH", null],
+    ["the berries are from another harvest", 1, day("lingon", "2099-07-01"), "SEASON_MISMATCH", 25_000],
+  ] as const)("says what saving then does when %s", async (_label, quantity, change, refusal, remainingMl) => {
+    process.env.SHARED_SEASONS_ENFORCED = enforced;
+    resetEnvForTests();
+    const order = await placeOrder(quantity);
+    const { status, body } = await check({ ...change, orderId: order.id });
+    expect(status).toBe(200);
+    expect([body.data.refusal?.code ?? null, body.data.overrideRefusal?.code ?? null, body.data.remainingMl]).toEqual([refusal, refusal, remainingMl]);
+    expect(await saveEdit(order, change)).toBe(refusal);
+  });
+
+  it("lets an order on a day that closed later get smaller, never larger (#787)", async () => {
+    process.env.SHARED_SEASONS_ENFORCED = enforced;
+    resetEnvForTests();
+    const order = await placeOrder(2);
+    await database.update(availability).set({ acceptsOrders: false, capacityMl: 90_000 }).where(eq(availability.id, "blue-2099-07-01"));
+    for (const [quantity, refusal] of [[3, "DATE_CLOSED"], [1, null]] as const) {
+      const change = day("blue", "2099-07-01", quantity);
+      expect((await check({ ...change, orderId: order.id })).body.data.refusal?.code ?? null).toBe(refusal);
+      expect(await saveEdit(order, change)).toBe(refusal);
+    }
+  });
+
+  it("refuses every change to an order that is over", async () => {
+    process.env.SHARED_SEASONS_ENFORCED = enforced;
+    resetEnvForTests();
+    const order = await placeOrder();
+    await database.update(orders).set({ status: "PICKED_UP" });
+    const change = day("blue", "2099-07-01", 2);
+    expect((await check({ ...change, orderId: order.id })).body.data.refusal.code).toBe("ORDER_LOCKED");
+    expect(await saveEdit(order, change)).toBe("ORDER_LOCKED");
+  });
+});
+
+describe("the days of the order form (#947)", () => {
+  const answers = (body: { data: Array<{ productId: string; date: string; remainingMl: number | null; refusal: { code: string } | null }> }, productId: string) =>
+    body.data.filter((item) => item.productId === productId).map(({ date, remainingMl, refusal }) => [date.slice(8), remainingMl, refusal?.code ?? null]);
+
+  it("lists the litres left or the reason, for every product on sale, over a month's end", async () => {
+    process.env.SHARED_SEASONS_ENFORCED = "true";
+    resetEnvForTests();
+    const { status, body } = await listDays({ from: "2099-06-30" });
+    expect(status).toBe(200);
+    expect(body.data).toHaveLength(4 * 7);
+    expect(answers(body, "blue")).toEqual([
+      ["30", null, "DATE_CLOSED"], ["01", 25_000, null], ["02", 0, "SOLD_OUT"], ["03", 25_000, "DATE_CLOSED"], ["04", 0, "SOLD_OUT"], ["05", null, "DATE_CLOSED"], ["06", null, "DATE_CLOSED"],
+    ]);
+    expect(answers(body, "rasp")[1]).toEqual(["01", 25_000, "DATE_CLOSED"]);
+    expect(answers(body, "foreign")).toEqual([]);
+  });
+
+  it("answers for the smallest package, so a day that still fits one is open", async () => {
+    await database.insert(packages).values({ id: "small", shopId: SHOP, productId: "blue", labelFi: "5 l", labelEn: "5 l", volumeMl: 5_000, priceCents: 600 });
+    await database.update(availability).set({ reservedMl: 35_000 }).where(eq(availability.id, "blue-2099-07-01"));
+    expect(answers((await listDays({ from: "2099-07-01", days: "1" })).body, "blue")).toEqual([["01", 5_000, null]]);
+    await database.update(availability).set({ reservedMl: 36_000 }).where(eq(availability.id, "blue-2099-07-01"));
+    expect(answers((await listDays({ from: "2099-07-01", days: "1" })).body, "blue")).toEqual([["01", 4_000, "CAPACITY_CHANGED"]]);
+  });
+
+  it("counts an order's own litres as free, and keeps berries that are no longer sold", async () => {
+    const order = await placeOrder();
+    await database.update(availability).set({ reservedMl: 40_000 }).where(eq(availability.id, "blue-2099-07-01"));
+    expect(answers((await listDays({ from: "2099-07-01", days: "1" })).body, "blue")).toEqual([["01", 0, "SOLD_OUT"]]);
+    expect(answers((await listDays({ from: "2099-07-01", days: "2", orderId: order.id })).body, "blue")).toEqual([["01", 10_000, null], ["02", 0, "CAPACITY_CHANGED"]]);
+    await database.update(products).set({ active: false }).where(eq(products.id, "blue"));
+    expect(answers((await listDays({ from: "2099-07-01", days: "1" })).body, "blue")).toEqual([]);
+    expect(answers((await listDays({ from: "2099-07-01", days: "1", orderId: order.id })).body, "blue")).toEqual([["01", 10_000, null]]);
+  });
+
+  it("needs a session, the right for the form that asks, valid input and an order of this shop", async () => {
+    const order = await placeOrder();
+    const query = { from: "2099-07-01" };
+    expect((await listDays(query, "")).status).toBe(401);
+    expect(await listDays(query, blocked)).toMatchObject({ status: 403, body: { code: "FORBIDDEN" } });
+    // Somebody who may change orders but not create them.
+    expect((await listDays({ ...query, orderId: order.id }, blocked)).status).toBe(200);
+    expect((await check({ ...day("blue", "2099-07-01"), orderId: order.id }, blocked)).status).toBe(200);
+    await database.insert(userPermissions).values({ id: "deny-update", shopId: SHOP, userId: "staff", permission: "orders.update", granted: false, updatedAt: "2099-01-01T00:00:00.000Z" });
+    expect((await listDays({ ...query, orderId: order.id }, blocked)).status).toBe(403);
+    expect((await check({ ...day("blue", "2099-07-01"), orderId: order.id }, blocked)).status).toBe(403);
+    for (const wrong of [{ from: "2099-02-30" }, { days: "0" }, { days: "15" }, { orderId: "" }] as Array<Record<string, string>>) expect(await listDays({ ...query, ...wrong })).toMatchObject({ status: 422, body: { code: "VALIDATION_ERROR" } });
+    await database.update(orders).set({ shopId: "shop-other", productId: "foreign", packageId: "package-foreign", seasonId: null, customerId: null });
+    expect(await listDays({ ...query, orderId: order.id })).toMatchObject({ status: 404, body: { code: "NOT_FOUND" } });
+  });
 });

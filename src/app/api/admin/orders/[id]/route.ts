@@ -36,6 +36,9 @@ const updateSchema = z.object({
   deliveryFeeCents: z.number().int().nonnegative().nullable().optional(),
   agreedItemSubtotalCents: z.number().int().nonnegative().optional(),
   adjustmentReason: z.string().optional(),
+  locale: z.enum(["fi", "en"]).optional(),
+  profileSaveIntent: z.enum(["SAVE", "ORDER_ONLY"]).optional(),
+  expectedCustomerVersion: z.number().int().positive().optional(),
 });
 
 export async function PATCH(request: Request, { params }: { params: Promise<{ id: string }> }) {
