@@ -52,6 +52,11 @@ describe("header badges follow the permission of each count (#604 B5)", () => {
     expect(container.querySelector('a[href="/admin/orders?view=TRIAGE"]')?.getAttribute("aria-label")).toBe("3 orders needing attention");
     expect(summaryRequests()).toHaveLength(1);
   });
+
+  it("leaves the triage link out for a person whose dashboard lists these orders (#949)", async () => {
+    await renderNavigation([item("orders", true), item("dashboard", true)]);
+    expect(container.querySelector('a[href="/admin/orders?view=TRIAGE"]')).toBeNull();
+  });
 });
 
 it("shows the number on the bell in white, like the one on orders needing attention (#977)", async () => {

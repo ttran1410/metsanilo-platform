@@ -18,7 +18,7 @@ import { todayInTimezone } from "@/lib/format";
 
 const directory = mkdtempSync(join(tmpdir(), "metsanilo-orders-counts-test-"));
 let database: Database;
-const dashboardOptions = { actorId: "test-admin", canReadNotifications: false, canReadOrders: false, canReadPayments: true, canReadSales: true };
+const dashboardOptions = { canReadOrders: false, canReadPayments: true };
 let closeDatabase = () => {};
 
 beforeEach(async () => {
@@ -147,13 +147,13 @@ describe("Orders quick-count parity", () => {
     const queue = await getAdminOrders(database, context, { list: parseAdminListQuery(new Request("http://localhost?page=1&pageSize=50")), filters: { triage: true, archived: false } });
     expect("items" in queue && queue.items.map((row) => row.id).sort()).toEqual(["future-unpaid", "past-fulfillment"]);
     expect(await getAdminNavigationSummary(database, context, { orders: true, notifications: false, reviews: false })).toMatchObject({ triageCount: 2 });
-    expect(await getDashboard(database, dashboardOptions)).toMatchObject({ attentionCount: 2 });
+    expect(await getDashboard(database, dashboardOptions)).toMatchObject({ needsAction: { total: 2 } });
     expect(await getAdminOrderQuickViewCounts(database, context)).toMatchObject({ TRIAGE: 2 });
 
     await database.delete(orderPayments);
     await database.delete(orders);
     expect(await getAdminNavigationSummary(database, context, { orders: true, notifications: false, reviews: false })).toMatchObject({ triageCount: 0 });
-    expect(await getDashboard(database, dashboardOptions)).toMatchObject({ attentionCount: 0 });
+    expect(await getDashboard(database, dashboardOptions)).toMatchObject({ needsAction: { total: 0 } });
   });
 
   it("keeps daily totals and cross-date triage with historical orders and payments", async () => {
@@ -172,11 +172,10 @@ describe("Orders quick-count parity", () => {
       ...history.map((item, index) => ({ id: `old-payment-${index}`, shopId: "shop-main", orderId: item.id, amountCents: 1000, method: "CASH" as const, recordedAt: new Date().toISOString(), actor: "admin" })),
     ]);
     const dashboard = await getDashboard(database, dashboardOptions);
-    expect(dashboard.attentionCount).toBe(1);
+    expect(dashboard.needsAction!.total).toBe(1);
     expect(dashboard.financials).toMatchObject({ grossBookedCents: 3500, collectedCents: 1500, outstandingCents: 2000 });
-    expect(dashboard.volume).toMatchObject({ pickupVolumeLitres: 3, deliveryVolumeLitres: 0 });
-    expect(dashboard.funnel.ready).toMatchObject({ count: 1, volumeLitres: 2 });
-    expect(dashboard.funnel.confirm).toMatchObject({ count: 1, volumeLitres: 1 });
+    expect(dashboard.funnel!.ready).toMatchObject({ count: 1, volumeMl: 2000 });
+    expect(dashboard.funnel!.confirm).toMatchObject({ count: 1, volumeMl: 1000 });
   });
 
   it("matches baseline triage and unpaid behavior while excluding another shop", async () => {
@@ -204,7 +203,7 @@ describe("Orders quick-count parity", () => {
     expect(actual.ALL).toBe(4);
     const context = { actor: { id: "admin", shopId: "shop-main", role: "ADMIN" as const }, shop: { id: "shop-main" } };
     expect(await getAdminNavigationSummary(database, context, { orders: true, notifications: false, reviews: false })).toMatchObject({ triageCount: expectedTriage });
-    expect(await getDashboard(database, dashboardOptions)).toMatchObject({ attentionCount: expectedTriage });
+    expect(await getDashboard(database, dashboardOptions)).toMatchObject({ needsAction: { total: expectedTriage } });
   });
 });
 
@@ -245,22 +244,20 @@ it("counts a newly pending identity review in both Dashboard and Orders", async 
   const counts = await getAdminOrderQuickViewCounts(database, {
     actor: { id: "test-admin", shopId: "shop-main", role: "ADMIN" }, shop: { id: "shop-main" },
   });
-  expect(dashboard.attentionCount).toBe(1);
-  expect(dashboard.attention).toMatchObject([{ orderId: "pending-identity", code: "IDENTITY_REVIEW" }]);
-  expect(counts).toMatchObject({ TRIAGE: dashboard.attentionCount, IDENTITY_REVIEW: 1 });
+  expect(dashboard.needsAction!.total).toBe(1);
+  expect(dashboard.needsAction!.items).toMatchObject([{ orderId: "pending-identity", reason: "IDENTITY_REVIEW" }]);
+  expect(counts).toMatchObject({ TRIAGE: dashboard.needsAction!.total, IDENTITY_REVIEW: 1 });
 });
 
 it("leaves customer names and contact details out of the dashboard without orders.read (#604 B9)", async () => {
   await database.insert(orders).values(order("waiting-new", { fulfillmentDate: todayInTimezone("Europe/Helsinki"), fulfillmentMethod: "PICKUP", customerName: "Aino Asiakas", mobile: "0401234567", email: "aino@example.com" }));
 
   const hidden = await getDashboard(database, dashboardOptions);
-  expect(hidden.overdueNew).toMatchObject([{ id: "waiting-new", publicReference: "waiting-new", customerName: null, mobile: null, email: null, facebookProfile: null }]);
-  expect(hidden.attention.length).toBeGreaterThan(0);
-  expect(hidden.attention.every((item) => item.customerName === null)).toBe(true);
+  expect(hidden.needsAction!.items).toMatchObject([{ publicReference: "waiting-new", customerName: null }]);
+  expect(JSON.stringify(hidden)).not.toMatch(/Aino|0401234567|aino@/);
 
   const shown = await getDashboard(database, { ...dashboardOptions, canReadOrders: true });
-  expect(shown.overdueNew).toMatchObject([{ customerName: "Aino Asiakas", mobile: "0401234567", email: "aino@example.com" }]);
-  expect(shown.attention[0].customerName).toBe("Aino Asiakas");
+  expect(shown.needsAction!.items).toMatchObject([{ customerName: "Aino Asiakas" }]);
 });
 
 it("keeps archived orders out of Dashboard workflow counts but in today's fulfilled totals, matching each drill-down", async () => {
@@ -280,18 +277,17 @@ it("keeps archived orders out of Dashboard workflow counts but in today's fulfil
 
   const dashboard = await getDashboard(database, dashboardOptions);
 
-  // Workflow: only the open NEW order, the same order triage counts.
-  expect(dashboard.overdueNew.map((item) => item.id)).toEqual(["open-new"]);
-  expect(dashboard.funnel.intake.count).toBe(1);
-  expect(dashboard.funnel.confirm.count).toBe(0);
-  expect(dashboard.unconfirmedDeliveryCount).toBe(0);
-  expect(dashboard.attentionCount).toBe((await getAdminOrderQuickViewCounts(database, context)).TRIAGE);
-  expect(await drillDownTotal({ status: "NEW", archived: false })).toBe(dashboard.funnel.intake.count);
-  expect(await drillDownTotal({ status: "CONFIRMED", archived: false })).toBe(dashboard.funnel.confirm.count);
+  // Workflow: the open new order and the unpaid one, the same orders triage counts.
+  expect(dashboard.needsAction!.items.map((item) => item.orderId)).toEqual(["open-new", "picked-up"]);
+  expect(dashboard.funnel!.intake.count).toBe(1);
+  expect(dashboard.funnel!.confirm.count).toBe(0);
+  expect(dashboard.needsAction!.total).toBe((await getAdminOrderQuickViewCounts(database, context)).TRIAGE);
+  expect(await drillDownTotal({ status: "NEW", archived: false })).toBe(dashboard.funnel!.intake.count);
+  expect(await drillDownTotal({ status: "CONFIRMED", archived: false })).toBe(dashboard.funnel!.confirm.count);
   // History: archived fulfilled sales still count, and the Done drill-down includes archived orders.
-  expect(dashboard.funnel.done).toMatchObject({ count: 2, volumeLitres: 5 });
-  expect(dashboard.financials).toMatchObject({ fulfilledSalesCents: 5000, fulfilledLitres: 5 });
-  expect(await drillDownTotal({ status: "FULFILLED" })).toBe(dashboard.funnel.done.count);
+  expect(dashboard.funnel!.done).toMatchObject({ count: 2, volumeMl: 5000 });
+  expect(dashboard.financials).toMatchObject({ grossBookedCents: 8000 });
+  expect(await drillDownTotal({ status: "FULFILLED" })).toBe(dashboard.funnel!.done.count);
 });
 
 it("counts the work waiting in the menu, without finished, archived or another shop's orders (#944)", async () => {

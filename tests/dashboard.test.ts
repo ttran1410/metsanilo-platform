@@ -1,21 +1,21 @@
-import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { migrate } from "drizzle-orm/libsql/migrator";
 import { createDatabaseConnection, resetDatabaseForTests, type Database } from "@/db/client";
-import { availability, harvestSeasons, orderPayments, orders, packages, products, seasons, shops } from "@/db/schema";
+import { availability, harvestSeasons, orderCustomerIdentityReviews, orderPayments, orders, packages, products, seasons, shops } from "@/db/schema";
 import { getDashboard } from "@/domain/dashboard";
 import { getReport, getReportView, reportCsv } from "@/domain/reports";
-import { setUserPermission } from "@/domain/access";
+import { setUserPermission, type Permission } from "@/domain/access";
 import { GET as getDashboardRoute } from "@/app/api/admin/dashboard/route";
 import { authenticatedTestRequest, provisionAuthenticatedTestUser } from "./auth-fixture";
 import { resetEnvForTests } from "@/lib/env";
 import { todayInTimezone } from "@/lib/format";
 
 const directory = mkdtempSync(join(tmpdir(), "metsanilo-dashboard-test-"));
-const dashboardOptions = { actorId: "test-admin", canReadNotifications: false, canReadOrders: false, canReadPayments: true, canReadSales: true };
+const dashboardOptions = { canReadOrders: false, canReadPayments: true };
 const shopValues = { nameFi: "Test", nameEn: "Test", timezone: "Europe/Helsinki", active: true, pickupNameFi: "Nouto", pickupNameEn: "Pickup", pickupAddress: "Address", pickupInstructionsFi: "Ohje", pickupInstructionsEn: "Instruction", pickupTime: "20:00" };
 let database: Database;
 let closeDatabase = () => {};
@@ -55,7 +55,7 @@ function addDays(date: string, days: number) {
 }
 
 describe("Dashboard capacity", () => {
-  it("totals every availability row for today and the next two days, however many rows exist", async () => {
+  it("totals every availability row for today and the six days after it, however many rows exist", async () => {
     const today = todayInTimezone("Europe/Helsinki");
     const productIds = Array.from({ length: 20 }, (_, index) => `product-${index}`);
     await database.insert(products).values([
@@ -64,19 +64,20 @@ describe("Dashboard capacity", () => {
     ]);
     const row = (shopId: string, productId: string, offset: number, capacityMl: number, reservedMl: number) =>
       ({ id: `${productId}-${offset}`, shopId, productId, businessDate: addDays(today, offset), capacityMl, reservedMl, updatedAt: new Date().toISOString() });
-    // 60 later-dated rows are inserted first, so an unordered 50-row read would miss the forecast days entirely.
-    await database.insert(availability).values(productIds.flatMap((id) => [3, 4, 5].map((offset) => row("shop-main", id, offset, 9000, 9000))));
+    // The last two days are outside the week.
+    await database.insert(availability).values(productIds.flatMap((id) => [5, 7, 8].map((offset) => row("shop-main", id, offset, 9000, 9000))));
     await database.insert(availability).values(productIds.flatMap((id, index) => [0, 1, 2].map((offset) => row("shop-main", id, offset, (index + 1) * 1000 + offset * 100, index * 100 + offset * 10))));
     await database.insert(availability).values(row("shop-other", "product-other", 0, 50000, 50000));
 
     const dashboard = await getDashboard(database, dashboardOptions);
 
     // Sum over 20 products: capacity = 210,000 + 2,000·offset ml, reserved = 19,000 + 200·offset ml.
-    expect(dashboard.volume).toMatchObject({ capacityLitres: 210, reservedLitres: 19, remainingLitres: 191, percentage: 9 });
-    expect(dashboard.lookahead.map(({ date, capacityLitres, reservedLitres }) => ({ date, capacityLitres, reservedLitres }))).toEqual([
-      { date: today, capacityLitres: 210, reservedLitres: 19 },
-      { date: addDays(today, 1), capacityLitres: 212, reservedLitres: 19.2 },
-      { date: addDays(today, 2), capacityLitres: 214, reservedLitres: 19.4 },
+    expect(dashboard.volume).toMatchObject({ configuredMl: 210_000, reservedMl: 19_000, remainingMl: 191_000 });
+    expect(dashboard.volume!.byProduct).toHaveLength(20);
+    expect(dashboard.volume!.byProduct.find(({ productId }) => productId === "product-4")).toEqual({ productId: "product-4", productName: "product-4", configuredMl: 5000, remainingMl: 4600 });
+    expect(dashboard.lookahead!.map(({ date, configuredMl, reservedMl }) => [date, configuredMl, reservedMl])).toEqual([
+      [today, 210_000, 19_000], [addDays(today, 1), 212_000, 19_200], [addDays(today, 2), 214_000, 19_400],
+      [addDays(today, 3), 0, 0], [addDays(today, 4), 0, 0], [addDays(today, 5), 180_000, 180_000], [addDays(today, 6), 0, 0],
     ]);
   });
 });
@@ -94,10 +95,10 @@ describe("stock on days with an old row and a harvest row (#755)", () => {
   async function stock(date = today) {
     const dashboard = await getDashboard(database, dashboardOptions);
     const report = await getReport(database, { from: date, to: date });
-    const shown = dashboard.lookahead.find((row) => row.date === date);
-    const { configuredMl, reservedMl, remainingMl, utilizationPercent, rows } = report.capacity;
-    if (shown) expect([shown.capacityLitres * 1000, shown.reservedLitres * 1000, shown.remainingLitres * 1000, shown.percentage]).toEqual([configuredMl, reservedMl, remainingMl, utilizationPercent]);
-    if (date === today) expect(dashboard.volume).toMatchObject({ capacityLitres: configuredMl / 1000, reservedLitres: reservedMl / 1000, remainingLitres: remainingMl / 1000 });
+    const shown = dashboard.lookahead!.find((row) => row.date === date);
+    const { configuredMl, reservedMl, remainingMl, rows } = report.capacity;
+    if (shown) expect(shown).toEqual({ date, configuredMl, reservedMl, remainingMl });
+    if (date === today) expect(dashboard.volume).toMatchObject({ configuredMl, reservedMl, remainingMl });
     expect(new Set(rows.map((row) => row.productId)).size).toBe(rows.length);
     expect(reportCsv(report, "capacity").split("\n")).toHaveLength(rows.length + 1);
     return [configuredMl / 1000, reservedMl / 1000, remainingMl / 1000];
@@ -201,13 +202,11 @@ describe("Dashboard payments", () => {
     ]);
     await database.insert(orderPayments).values([payment("CONFIRMED", 400), payment("NO_SHOW", 8000)]);
 
-    const { volume, financials, funnel, attention } = await getDashboard(database, dashboardOptions);
-    expect(volume).toMatchObject({ pickupVolumeLitres: 3, deliveryVolumeLitres: 4 });
-    expect(financials).toMatchObject({ grossBookedCents: 7000, collectedCents: 400, outstandingCents: 6600, fulfilledLitres: 6 });
-    expect(funnel.done).toEqual({ count: 2, volumeLitres: 6 });
+    const { financials, funnel, needsAction } = await getDashboard(database, dashboardOptions);
+    expect(financials).toMatchObject({ grossBookedCents: 7000, collectedCents: 400, outstandingCents: 6600 });
+    expect(funnel!.done).toEqual({ count: 2, volumeMl: 6000 });
     // A no-show still asks for attention.
-    expect(attention.filter((item) => item.status === "NO_SHOW").map((item) => item.orderId)).toEqual(["NO_SHOW"]);
-    expect(await getDashboard(database, { ...dashboardOptions, canReadPayments: false })).toMatchObject({ volume: { pickupVolumeLitres: 3, deliveryVolumeLitres: 4 } });
+    expect(needsAction!.items.filter((item) => item.status === "NO_SHOW").map(({ orderId, reason }) => [orderId, reason])).toEqual([["NO_SHOW", "EXCEPTION"]]);
   });
 
   it("reports nothing due when every order is settled", async () => {
@@ -220,33 +219,104 @@ describe("Dashboard payments", () => {
     expect(financials).toMatchObject({ grossBookedCents: 2000, collectedCents: 2000, outstandingCents: 0 });
   });
 
-  it("returns recognized sales only with reports.sales.read, and payment figures and unpaid attention only with payment access (#455)", async () => {
+  it("counts today's orders that wait for a delivery fee, without cancelled ones", async () => {
+    await addCatalog();
+    const waiting = { fulfillmentMethod: "DELIVERY" as const, deliveryFeeCents: null, finalTotalCents: null };
+    await database.insert(orders).values([
+      order("waiting", waiting), order("waiting-too", { ...waiting, status: "NEW" }), order("cancelled", { ...waiting, status: "CANCELLED" }),
+      order("tomorrow", { ...waiting, fulfillmentDate: addDays(todayInTimezone("Europe/Helsinki"), 1) }), order("priced"),
+    ]);
+    expect((await getDashboard(database, dashboardOptions)).financials).toMatchObject({ pendingFeeCount: 2 });
+  });
+});
+
+describe("Needs you now (#949)", () => {
+  const today = todayInTimezone("Europe/Helsinki");
+  const tomorrow = addDays(today, 1);
+  const minutesAgo = (minutes: number) => new Date(Date.now() - minutes * 60_000 - 5_000).toISOString();
+  const address = { fulfillmentMethod: "DELIVERY" as const, streetAddress: "Testikatu 1", postalCode: "28100", city: "Pori", deliveryFeeCents: 500 };
+  const list = async (options = dashboardOptions) => (await getDashboard(database, options)).needsAction!;
+
+  it("gives each order one row with its most urgent reason, on any day", async () => {
+    await addCatalog();
+    await database.insert(orders).values([
+      order("exception", { status: "REJECTED" }),
+      order("unpaid", { status: "READY", finalTotalCents: 4800, volumeMl: 5000 }),
+      order("unpaid-gone", { status: "PICKED_UP", fulfillmentDate: addDays(today, -3) }),
+      order("no-fee", { ...address, deliveryFeeCents: null, finalTotalCents: null }),
+      order("no-address-or-fee", { ...address, streetAddress: null, deliveryFeeCents: null, finalTotalCents: null }),
+      order("just-in", { status: "NEW", createdAt: minutesAgo(0) }),
+      order("waiting", { status: "NEW", createdAt: minutesAgo(42), fulfillmentDate: tomorrow, version: 3 }),
+      order("unknown-customer", { status: "NEW", createdAt: minutesAgo(60) }),
+      order("new-but-late", { status: "NEW", createdAt: minutesAgo(3000), fulfillmentDate: addDays(today, -1) }),
+      // Nothing to do.
+      order("confirmed"), order("paid", { status: "READY" }), order("archived", { status: "NEW", archived: true }), order("other-shop", { status: "NEW", shopId: "shop-other" }),
+    ]);
+    await database.insert(orderPayments).values([payment("paid", 1000), payment("unpaid", 800)]);
+    await database.insert(orderCustomerIdentityReviews).values({ id: "review", orderId: "unknown-customer", shopId: "shop-main", reason: "AMBIGUOUS_IDENTIFIERS", candidateIdsJson: "[]", createdAt: minutesAgo(60) });
+
+    const { total, items } = await list();
+    expect(items.map(({ orderId, reason }) => [orderId, reason])).toEqual([
+      ["new-but-late", "OVERDUE"], ["unknown-customer", "IDENTITY_REVIEW"], ["waiting", "NEW"], ["just-in", "NEW"],
+      ["no-address-or-fee", "ADDRESS_MISSING"], ["no-fee", "FEE_MISSING"], ["unpaid-gone", "READY_UNPAID"], ["unpaid", "READY_UNPAID"], ["exception", "EXCEPTION"],
+    ]);
+    expect(total).toBe(9);
+    expect(items[2]).toEqual({ orderId: "waiting", publicReference: "waiting", customerName: null, productId: "product-1", productNameEn: "Test", volumeMl: 1000, version: 3, status: "NEW", fulfillmentDate: tomorrow, reason: "NEW", waitingMinutes: 42 });
+    expect(items[3]).toMatchObject({ waitingMinutes: 0 });
+    expect(items[7]).toMatchObject({ volumeMl: 5000, outstandingCents: 4000 });
+
+    const hidden = await list({ canReadOrders: true, canReadPayments: false });
+    expect(hidden.items.map(({ reason }) => reason)).not.toContain("READY_UNPAID");
+    expect(JSON.stringify(hidden)).not.toMatch(/cents/i);
+    expect(hidden.items.every(({ customerName }) => customerName === "Customer")).toBe(true);
+  });
+
+  it("counts every order but lists at most 50", async () => {
+    await addCatalog();
+    await database.insert(orders).values(Array.from({ length: 52 }, (_, index) => order(`new-${index}`, { status: "NEW" })));
+    const { total, items } = await list();
+    expect([total, items.length]).toEqual([52, 50]);
+  });
+
+  it("keeps the other parts when one cannot be read, and logs no database text", async () => {
+    await addCatalog();
+    await database.insert(orders).values(order("new", { status: "NEW" }));
+    await database.run(sql`drop table availability`);
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const dashboard = await getDashboard(database, dashboardOptions);
+    expect(dashboard).toMatchObject({ volume: null, lookahead: null, needsAction: { total: 1 }, funnel: { intake: { count: 1 } } });
+    expect(log.mock.calls).toEqual([["Dashboard part failed", { part: "stock", errorType: expect.any(String) }]]);
+    log.mockRestore();
+  });
+});
+
+describe("GET /api/admin/dashboard", () => {
+  it("needs a session and dashboard.read, and gives amounts only with payment access (#455)", async () => {
     resetDatabaseForTests();
     await addCatalog();
     await database.insert(orders).values([order("ready-unpaid", { status: "READY" }), order("picked-up", { status: "PICKED_UP" })]);
     await database.insert(orderPayments).values(payment("picked-up", 1000));
+    expect((await getDashboardRoute(new Request("http://localhost/api/admin/dashboard"))).status).toBe(401);
+
     const adminRequest = await provisionAuthenticatedTestUser(database, { shopId: "shop-main", email: "dash-admin@example.com", password: "Admin!pass123", role: "ADMIN" });
-    const viewers = { staff: [], sales: [["reports.sales.read", true]], none: [["orders.payment.read", false], ["orders.payment.write", false]] } as const;
-    const dashboards: Record<string, { financials: Record<string, unknown>; attention: Array<{ code: string }>; attentionCount: number }> = {};
-    for (const [viewer, overrides] of Object.entries(viewers)) {
+    const load = async (viewer: string, revoked: Permission[]) => {
       await provisionAuthenticatedTestUser(database, { shopId: "shop-main", email: `dash-${viewer}@example.com`, password: "Staff!pass123", role: "STAFF", id: `dash-${viewer}` });
-      for (const [permission, granted] of overrides) await setUserPermission(database, adminRequest, { userId: `dash-${viewer}`, permission, granted });
+      for (const permission of revoked) await setUserPermission(database, adminRequest, { userId: `dash-${viewer}`, permission, granted: false });
       // Permission changes end the user's sessions, so sign in afterwards.
       const cookie = (await authenticatedTestRequest(database, `dash-${viewer}@example.com`, "Staff!pass123")).headers.get("cookie")!;
-      const response = await getDashboardRoute(new Request("http://localhost/api/admin/dashboard", { headers: { cookie } }));
-      expect(response.status).toBe(200);
-      dashboards[viewer] = (await response.json()).data;
-    }
-    const payments = { grossBookedCents: 2000, collectedCents: 1000, outstandingCents: 1000, collectedPercentage: 50 };
+      return getDashboardRoute(new Request("http://localhost/api/admin/dashboard", { headers: { cookie } }));
+    };
 
-    // STAFF by default: today's payments, but not recognized sales.
-    expect(dashboards.staff.financials).toMatchObject(payments);
-    expect(dashboards.staff.financials).not.toHaveProperty("fulfilledSalesCents");
-    expect(dashboards.staff.attention.map((item) => item.code)).toEqual(["PAYMENT_DUE"]);
-    expect(dashboards.sales.financials).toMatchObject({ ...payments, fulfilledSalesCents: 1000, fulfilledLitres: 1 });
-    // Without payment access: neither money figure, and no unpaid-balance attention item.
-    for (const field of [...Object.keys(payments), "fulfilledSalesCents"]) expect(dashboards.none.financials).not.toHaveProperty(field);
-    expect(dashboards.none.financials).toMatchObject({ fulfilledLitres: 1 });
-    expect(dashboards.none).toMatchObject({ attention: [], attentionCount: 0 });
+    const staff = (await (await load("staff", [])).json()).data;
+    expect(staff.financials).toEqual({ grossBookedCents: 2000, collectedCents: 1000, outstandingCents: 1000, pendingFeeCount: 0 });
+    expect(staff.needsAction).toMatchObject({ total: 1, items: [{ reason: "READY_UNPAID", outstandingCents: 1000, customerName: "Customer" }] });
+
+    const none = (await (await load("none", ["orders.payment.read", "orders.payment.write"])).json()).data;
+    expect(none).not.toHaveProperty("financials");
+    expect(none).toMatchObject({ needsAction: { total: 0, items: [] }, funnel: { ready: { count: 1 } } });
+
+    const refused = await load("refused", ["dashboard.read"]);
+    expect(refused.status).toBe(403);
+    expect(await refused.json()).not.toHaveProperty("data");
   });
 });

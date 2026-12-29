@@ -37,6 +37,8 @@ export function AdminNavigation({ role, displayName, items, title, back }: { rol
   const searchRef = useRef<HTMLInputElement>(null);
   const canReadNotifications = items.some((item) => item.id === "notifications" && item.enabled);
   const canReadOrders = items.some((item) => item.id === "orders" && item.enabled);
+  // The dashboard lists these orders itself.
+  const showTriage = canReadOrders && !items.some((item) => item.id === "dashboard" && item.enabled);
   const canReadReviews = items.some((item) => item.id === "reviews" && item.enabled);
   const canCreateOrders = items.some((item) => item.id === "manual-orders" && item.enabled);
 
@@ -194,7 +196,7 @@ export function AdminNavigation({ role, displayName, items, title, back }: { rol
       {back && <AdminButtonLink kind="quiet" className="ui-button-icon ui-header-back" href={back.href} aria-label={back.label} title={back.label} icon={<ChevronLeft aria-hidden="true" />} />}
       {title && <h1 className="ui-header-title">{title}</h1>}
       <AdminButton className="ui-header-search" icon={<Search aria-hidden="true" />} onClick={() => setPaletteOpen(true)}><span>Search</span><kbd aria-hidden="true">⌘K</kbd></AdminButton>
-      {canReadOrders && <Link className={`ui-button ui-button-second ui-button-medium ui-button-icon ui-header-count${summaryStatus === "ready" && triageCount > 0 ? " is-attention" : ""}`} href="/admin/orders?view=TRIAGE" onClick={onVisit("/admin/orders?view=TRIAGE")} aria-label={triageLabel} title={triageLabel}>
+      {showTriage && <Link className={`ui-button ui-button-second ui-button-medium ui-button-icon ui-header-count${summaryStatus === "ready" && triageCount > 0 ? " is-attention" : ""}`} href="/admin/orders?view=TRIAGE" onClick={onVisit("/admin/orders?view=TRIAGE")} aria-label={triageLabel} title={triageLabel}>
         <AlertCircle aria-hidden="true" />
         <span className="sr-only" role="status" aria-atomic="true">{triageLabel}</span>
         {(summaryStatus !== "ready" || triageCount > 0) && <span className="admin-header-badge" aria-hidden="true">{summaryStatus === "loading" ? "…" : summaryStatus === "error" ? "!" : formatAlertCount(triageCount)}</span>}
