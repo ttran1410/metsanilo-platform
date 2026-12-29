@@ -32,7 +32,10 @@ export function productState(item: ProductItem): State {
   const { product, sales, selling } = item;
   const plain = (label: string, Icon: LucideIcon): State => ({ tone: "neutral", label, short: label, Icon, more: [] });
   if (!product.active) return plain("Archived", Archive);
-  const [first, ...rest] = gapsOf(item);
+  const gaps = gapsOf(item);
+  // Hiding is a choice, so it comes before what is missing; that stays listed under it.
+  if (sales.hiddenOffSeason && (product.showOnReserve || product.showOnHomepage)) return { ...plain("Hidden, out of season", EyeOff), short: "Hidden", more: gaps.map(({ label }) => label) };
+  const [first, ...rest] = gaps;
   if (first) return { tone: "needs", label: first.label, short: first.short, Icon: TriangleAlert, more: rest.map(({ label }) => label) };
   if (selling) return { ...plain("Selling", CircleCheck), tone: "good" };
   if (sales.state === "PAUSED") return plain("Paused", CirclePause);
@@ -59,15 +62,17 @@ export function harvestDates({ sales: { windows } }: Pick<ProductItem, "sales">)
 }
 
 /** The page where customers find the product, or null when they do not. There is no page for one product (#801). */
-export function shopPageOf({ product, packages }: Pick<ProductItem, "product" | "packages">) {
-  if (!product.active || !packages.some(({ active }) => active)) return null;
+export function shopPageOf({ product, packages, sales }: Pick<ProductItem, "product" | "packages" | "sales">) {
+  if (!product.active || sales.hiddenOffSeason || !packages.some(({ active }) => active)) return null;
   return product.showOnReserve ? `/fi/reserve?product=${encodeURIComponent(product.id)}` : product.showOnHomepage ? "/fi" : null;
 }
 
 /** Why `shopPageOf` has no page, for the place where its link would be. */
-export function notInShop(item: Pick<ProductItem, "product" | "packages">) {
+export function notInShop(item: Pick<ProductItem, "product" | "packages" | "sales">) {
   if (shopPageOf(item)) return null;
-  return !item.product.active ? "This product is archived." : !item.packages.some(({ active }) => active) ? "Customers can choose no package." : "This product is hidden from customers.";
+  const { product, packages } = item;
+  return !product.active ? "This product is archived." : !packages.some(({ active }) => active) ? "Customers can choose no package."
+    : !product.showOnReserve && !product.showOnHomepage ? "This product is hidden from customers." : "It is out of season and hidden until its next harvest.";
 }
 
 export type SellCheck = { id: string; label: string; done: boolean; /** The product sells without it. */ advice?: boolean; section: ProductSection; /** The field to write in. */ field?: string };

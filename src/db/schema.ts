@@ -295,6 +295,8 @@ export const products = sqliteTable(
     active: integer("active", { mode: "boolean" }).notNull().default(true),
     showOnHomepage: integer("show_on_homepage", { mode: "boolean" }).notNull().default(true),
     showOnReserve: integer("show_on_reserve", { mode: "boolean" }).notNull().default(true),
+    /** Out of season: keep the product on the pages above, or hide it until its next harvest is active (#1066). */
+    offSeasonDisplay: text("off_season_display", { enum: ["SHOW", "HIDE"] }).notNull().default("SHOW"),
     sortOrder: integer("sort_order").notNull().default(0),
     /** One colour per product in every admin list and chart. Listed in the order products without a berry colour of their own take them. */
     color: text("color", { enum: ["teal", "green", "brown", "slate", "amber", "pink", "red", "blue"] }),

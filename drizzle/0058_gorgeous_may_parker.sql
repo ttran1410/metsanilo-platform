@@ -1,0 +1,1 @@
+ALTER TABLE `products` ADD `off_season_display` text DEFAULT 'SHOW' NOT NULL;

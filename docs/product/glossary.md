@@ -122,6 +122,7 @@ One meaning per word, for business, technical and test talk. Definitions match c
 | Season, harvest | `UPCOMING`, `ACTIVE`, `PAUSED`, `COMPLETED`; archived is separate |
 | With season | The less open of the harvest's and its season's status (`effectiveStatus`) |
 | Sale state | On sale, or the first step that stops orders: Not started, Paused, No litres planned, Full or closed, Staff orders only, and [more](availability.md#sale-state-of-a-harvest-srcdomainharvest-sale-statets-820); Ready when only the season's start is missing; Ended, Completed, Archived |
+| Out of season | No harvest of the product that is not over has been started together with its season. Each product either stays in the shop then or [hides until its next harvest](catalog-and-media.md#out-of-season-ishiddenoffseason-srcdomainproduct-salests-1066) |
 | Product group | In season, Paused, Upcoming, No harvest planned, Archived |
 | Review | `PENDING`, `PENDING_CONFIRMATION`, `APPROVED`, `REJECTED`, `HIDDEN`, `ARCHIVED` |
 | Theme | `DRAFT`, `PUBLISHED`, `SUPERSEDED`, `DISCARDED` |

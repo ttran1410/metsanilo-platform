@@ -7,7 +7,7 @@ import { availabilityUrl } from "../../availability/url-state";
 import { orderLitres, orderMoney, type ProductLabel } from "../../orders/list/order-presentation";
 import { AdminConfirmDialog } from "../../presentation";
 import { DayInput } from "../../shared/day-input";
-import { AdminBadge, AdminButton, AdminButtonLink, AdminField, AdminIconButton } from "../../ui/admin-controls";
+import { AdminBadge, AdminButton, AdminButtonLink, AdminField, AdminIconButton, AdminSelect } from "../../ui/admin-controls";
 import { AdminNote, showAdminToast } from "../../ui/admin-messages";
 import { AdminRowActionMenu } from "../../ui/admin-row-action-menu";
 import { PackageDialog } from "../product-dialogs";
@@ -126,13 +126,16 @@ export function SaleDates({ form: { values, errors, set, save }, disabled }: { f
   </form>;
 }
 
-export function VisibilitySection({ form, archived, needs, canEdit }: { form: FieldsForm; archived: boolean; needs: Needs; canEdit: boolean }) {
+export function VisibilitySection({ product, form, needs, canEdit }: { product: ProductDetail; form: FieldsForm; needs: Needs; canEdit: boolean }) {
   const { values, errors, set } = form;
   const check = (field: "showOnReserve" | "showOnHomepage", label: string) => <label className="ui-product-check"><input type="checkbox" name={field} aria-describedby={field === "showOnReserve" ? "staff-only-hint" : undefined} checked={values[field]} disabled={!canEdit} onChange={(event) => set({ [field]: event.target.checked })} /><span>{label}</span></label>;
   return <Card id="visibility" title="Visibility" needs={needs}>
     <form className="ui-product-form" noValidate onSubmit={(event) => { event.preventDefault(); form.save(); }}>
-      {archived && <AdminNote kind="blocking-warning" text="This product is archived, so customers do not see it anywhere." />}
+      {!product.product.active && <AdminNote kind="blocking-warning" text="This product is archived, so customers do not see it anywhere." />}
       <div>{check("showOnReserve", "Show on the reservation page")}<p id="staff-only-hint" className="ui-field-hint">When this is off, only staff can take orders for it.</p>{check("showOnHomepage", "Show on the front page")}</div>
+      <AdminField label="When it is out of season" help="A hidden product comes back when its next harvest and season are active." hint={notInShop(product) ? `Customers do not see it now. ${notInShop(product)}` : "Customers see it now."}>{(control) => <AdminSelect {...control} name="offSeasonDisplay" disabled={!canEdit} value={values.offSeasonDisplay} onChange={(event) => set({ offSeasonDisplay: event.target.value as ProductFields["offSeasonDisplay"] })}>
+        <option value="SHOW">Keep showing it</option><option value="HIDE">Hide it until the next harvest</option>
+      </AdminSelect>}</AdminField>
       <div className="ui-product-pair">
         <AdminField label="Code" help="For search and reports. Customers do not see it." error={errors.code}>{(control) => <input {...control} name="code" autoComplete="off" maxLength={40} disabled={!canEdit} value={values.code} onChange={(event) => set({ code: event.target.value })} />}</AdminField>
         <AdminField label="Web name" help="A short name without spaces, kept for web addresses." error={errors.slug}>{(control) => <input {...control} name="slug" autoComplete="off" maxLength={80} disabled={!canEdit} value={values.slug} onChange={(event) => set({ slug: event.target.value })} />}</AdminField>
@@ -151,12 +154,12 @@ export function SellCard({ product, today, capabilities, onGo }: { product: Prod
   const advised = checks.some(({ done, advice }) => !done && advice);
   const shopPage = shopPageOf(product);
   // Otherwise the title already says it.
-  const absent = active && blocked && notInShop(product);
+  const absent = active && (blocked || sales.hiddenOffSeason) && notInShop(product);
   const [title, text] = !active ? ["Archived", "Customers do not see it. Bring it back to sell it again."]
     : blocked ? ["Before you can sell", `${checks.filter(({ done }) => done).length} of ${checks.length} done`]
       : selling ? ["On sale now", "Customers find it in the shop."]
         : sales.state === "PAUSED" ? ["Paused", "Its harvest or season is paused."]
-          : !showOnReserve ? showOnHomepage ? ["Staff orders only", "Customers see it on the front page, but only staff can take orders for it."] : ["Hidden", "Customers do not see it. Staff can still take orders for it."]
+          : !showOnReserve ? showOnHomepage && !sales.hiddenOffSeason ? ["Staff orders only", "Customers see it on the front page, but only staff can take orders for it."] : ["Hidden", "Customers do not see it. Staff can still take orders for it."]
             : sales.state === "UPCOMING" ? ["Ready", "It sells when its harvest starts."]
               : ["Not on sale now", "It has no litres on the days it sells now."];
   // A pause stops staff too, so the card then says only that.

@@ -42,9 +42,9 @@ let instead: Record<string, Response | "lost" | "offline">;
 
 const pack = (id: string, litres: number, priceCents: number, values: Partial<ProductPackage> = {}): ProductPackage => ({ id, shopId: "s", productId: "blue", labelFi: `${litres} litraa`, labelEn: `${litres} litres`, volumeMl: litres * 1000, priceCents, active: true, sortOrder: litres, isDefault: false, ...values });
 const berry = (id: string, nameEn: string, values: Partial<ProductItem> = {}, fields: Partial<ProductItem["product"]> = {}): ProductItem => ({
-  product: { id, shopId: "s", code: id.toUpperCase(), slug: id, nameFi: `${nameEn}-fi`, nameEn, descriptionFi: "Teksti", descriptionEn: "Text", availableFrom: "2026-06-01", availableThrough: "2026-08-31", active: true, showOnHomepage: true, showOnReserve: true, sortOrder: 0, color: "blue", ...fields },
+  product: { id, shopId: "s", code: id.toUpperCase(), slug: id, nameFi: `${nameEn}-fi`, nameEn, descriptionFi: "Teksti", descriptionEn: "Text", availableFrom: "2026-06-01", availableThrough: "2026-08-31", active: true, showOnHomepage: true, showOnReserve: true, offSeasonDisplay: "SHOW", sortOrder: 0, color: "blue", ...fields },
   packages: [pack(`${id}-5`, 5, 4000, { isDefault: true }), pack(`${id}-10`, 10, 7500)], media: [], gaps: [], selling: true,
-  sales: { state: "IN_SEASON", windows: [{ assignmentId: "h", startDate: "2026-06-01", endDate: "2026-08-31", status: "ACTIVE" }], datesEditable: false }, ...values,
+  sales: { state: "IN_SEASON", windows: [{ assignmentId: "h", startDate: "2026-06-01", endDate: "2026-08-31", status: "ACTIVE" }], datesEditable: false, hiddenOffSeason: false }, ...values,
 });
 const find = (id: string) => shop.find(({ product }) => product.id === id)!;
 /** A colleague saves while this page stays as it is. */
@@ -157,7 +157,7 @@ beforeEach(() => {
   shop = [
     berry("blue", "Blueberry"),
     berry("rasp", "Raspberry", { gaps: ["DESCRIPTION_EN"] }, { color: "pink", descriptionEn: "" }),
-    berry("straw", "Strawberry", { gaps: ["PACKAGE", "HARVEST", "CAPACITY", "PHOTO"], selling: false, packages: [], sales: { state: "NO_HARVEST", windows: [], datesEditable: false } }, { color: "teal" }),
+    berry("straw", "Strawberry", { gaps: ["PACKAGE", "HARVEST", "CAPACITY", "PHOTO"], selling: false, packages: [], sales: { state: "NO_HARVEST", windows: [], datesEditable: false, hiddenOffSeason: false } }, { color: "teal" }),
   ];
   Object.values(router).forEach((mock) => mock.mockReset());
   vi.spyOn(window, "matchMedia").mockImplementation(() => ({ matches: phone, addEventListener: () => {}, removeEventListener: () => {} }) as unknown as MediaQueryList);
@@ -233,6 +233,30 @@ describe("the list", () => {
     await act(async () => item.click());
     expect(opened).not.toHaveBeenCalled();
     expect(menuItems()).not.toEqual([]);
+  });
+
+  it("says where the shop does not show a product out of season, and saves the choice (#1066)", async () => {
+    Object.assign(shop[0], { selling: false, gaps: ["HARVEST"], sales: { state: "NO_HARVEST", windows: [], datesEditable: false, hiddenOffSeason: true } });
+    shop[0].product.offSeasonDisplay = "HIDE";
+    const reason = "It is out of season and hidden until its next harvest.";
+    await openList("?open=blue");
+    expect(text("tbody tr")).toContain("Hidden, out of season");
+    expect(text("tbody tr")).toContain("Harvest missing");
+    expect(text(".ui-list-preview")).toContain(`Not in the shop. ${reason}`);
+    await openProduct();
+    expect(text(".ui-product-sell")).toContain(`Not in the shop. ${reason}`);
+    expect(control("View in shop")).toBeUndefined();
+    await openProduct("visibility");
+    const choice = document.querySelector<HTMLSelectElement>("select[name=offSeasonDisplay]")!;
+    expect(choice.getAttribute("aria-describedby")!.split(" ").map((id) => document.getElementById(id)?.textContent)).toContain(`Customers do not see it now. ${reason}`);
+    expect(choice.value).toBe("HIDE");
+    await act(async () => { choice.value = "SHOW"; choice.dispatchEvent(new Event("change", { bubbles: true })); });
+    await press("Save changes");
+    expect(writes.at(-1)!.body).toMatchObject({ product: { offSeasonDisplay: "SHOW" }, expected: { offSeasonDisplay: "HIDE" } });
+    // Hidden by its own boxes, the season is not the reason.
+    Object.assign(shop[0].product, { showOnReserve: false, showOnHomepage: false });
+    await openList("?open=blue");
+    expect(text(".ui-list-preview")).toContain("Not in the shop. This product is hidden from customers.");
   });
 
   it("says that a product without a package is not in the shop", async () => {

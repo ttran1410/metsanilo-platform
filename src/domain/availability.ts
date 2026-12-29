@@ -3,6 +3,7 @@ import { and, asc, eq, gt, gte, inArray, isNull, lte, or, sql } from "drizzle-or
 import type { Database } from "@/db/client";
 import { auditEntries, availability, harvestSeasons, mediaAttachments, mediaAssets, packages, products, seasons, shops } from "@/db/schema";
 import { DomainError } from "./errors";
+import { isHiddenOffSeason } from "./product-sales";
 import { env } from "@/lib/env";
 import { formatStorefrontDate, todayInTimezone } from "@/lib/format";
 import { isSupportedCalendarDate, isSupportedCalendarDateRange } from "@/lib/calendar-date";
@@ -217,7 +218,7 @@ export async function getPublicCatalog(database: Database) {
   });
   if (!shop) return null;
   const today = todayInTimezone(shop.timezone);
-  const rows = await database
+  const listedRows = await database
     .select({ product: products, package: packages, availability })
     .from(products)
     .innerJoin(
@@ -250,6 +251,7 @@ export async function getPublicCatalog(database: Database) {
   for (const season of harvestWindows) {
     seasonsByProduct.set(season.productId, [...(seasonsByProduct.get(season.productId) ?? []), season]);
   }
+  const rows = listedRows.filter(({ product }) => !isHiddenOffSeason(product, (seasonsByProduct.get(product.id) ?? []).map((harvest) => ({ harvest, parent: harvest.sharedSeasonId ? parentSeasons.get(harvest.sharedSeasonId) : null })), today));
   const availabilityGroups = new Map<string, {
     productId: string;
     businessDate: string;
