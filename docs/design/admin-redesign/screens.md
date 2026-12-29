@@ -3,7 +3,7 @@ status: future
 area: design
 code:
   - src/app/admin
-last_verified: 2026-12-28
+last_verified: 2026-12-29
 ---
 
 # Admin redesign: screens
@@ -275,11 +275,13 @@ Issue: [#953](https://github.com/ttran1410/metsanilo-platform/issues/953)
 
 ## Simpler season page
 
-Issue: [#954](https://github.com/ttran1410/metsanilo-platform/issues/954)
+Issues: [#954](https://github.com/ttran1410/metsanilo-platform/issues/954), and [#1070](https://github.com/ttran1410/metsanilo-platform/issues/1070) for many seasons
 
 | Screen | Shows |
 |---|---|
 | [Seasons](screens/Seasons.webp) |  |
+| [Seasons: many](screens/SeasonsMany.webp) | Only the rows scroll. The archived button stays under them. |
+| [Tablet: Seasons, many](screens/SeasonsManyTablet.webp) | About three seasons above the open one. |
 | [Open a season: Name and dates](screens/Season1.webp) | Nothing is visible to customers yet. |
 | [Open a season: Add the berries](screens/Season2.webp) | An empty season shows the next step in the middle of the page. |
 | [Open a season: Start, with one gap](screens/Season3.webp) | You may start anyway. It tells you who cannot be ordered yet. |

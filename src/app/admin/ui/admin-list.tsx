@@ -20,15 +20,16 @@ function subscribeToPhone(listener: () => void) {
 }
 export const usePhone = () => useSyncExternalStore(subscribeToPhone, () => window.matchMedia(PHONE).matches, () => false);
 
-/** For a row of choices that scrolls sideways on a phone: shows the current one whenever `key` changes. Only the row may move, and `scrollIntoView` could move the page too. */
+/** For choices that scroll by themselves: shows the current one whenever `key` changes, and moves up or down only when it is not in view. Only the choices may move, and `scrollIntoView` could move the page too. */
 export function useCurrentInView<Row extends HTMLElement>(key: string) {
   const ref = useRef<Row>(null);
   useEffect(() => {
     const row = ref.current;
     const current = row?.querySelector("[aria-current]")?.getBoundingClientRect();
     if (!row || !current) return;
-    const { left, width } = row.getBoundingClientRect();
+    const { left, width, top, bottom, height } = row.getBoundingClientRect();
     row.scrollLeft += current.left + current.width / 2 - (left + width / 2);
+    if (current.top < top || current.bottom > bottom) row.scrollTop += current.top + current.height / 2 - (top + height / 2);
   }, [key]);
   return ref;
 }

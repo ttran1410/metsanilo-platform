@@ -210,7 +210,7 @@ In `src/app/admin/reviews/`, styled by `reviews.css`. [reviews.md](../product/re
 
 ### Seasons (#954)
 
-In `src/app/admin/seasons/`, styled by `seasons.css`. [availability.md](../product/availability.md#screens-adminseasons-954) says how it behaves. `season-panel.tsx` draws the timeline in the products' colours, `season-parts.tsx` has the states, steps and figures, and `season-dialogs.tsx` every form; the product page uses the last two as well. `useDialogForm` keeps what was typed after a refusal and moves the focus to the first wrong field. Review orders keeps its earlier look (`reconciliation/review-forms.tsx`). Stories are under Admin / Seasons.
+In `src/app/admin/seasons/`, styled by `seasons.css`. [availability.md](../product/availability.md#screens-adminseasons-954) says how it behaves. From 640 px only the rows of the list scroll, as in `AdminList`; under 900 px it shows about three (#1070). `season-panel.tsx` draws the timeline in the products' colours, `season-parts.tsx` has the states, steps and figures, and `season-dialogs.tsx` every form; the product page uses the last two as well. `useDialogForm` keeps what was typed after a refusal and moves the focus to the first wrong field. Review orders keeps its earlier look (`reconciliation/review-forms.tsx`). Stories are under Admin / Seasons.
 
 ### Photos (#953)
 
