@@ -728,8 +728,12 @@ describe("leaving a form", () => {
     await click("Keep editing");
     expect(addEntry).toHaveBeenCalledTimes(2);
     await back();
+    let asksAgain = false;
+    goBack.mockImplementation(() => { setTimeout(() => { asksAgain = !closesTab(); }); });
     await click("Leave");
+    await settle();
     expect(goBack).toHaveBeenCalledTimes(1);
+    expect(asksAgain).toBe(false);
   });
 
   it.each(forms)("does not ask when nothing was entered in %s", async (_name, open, link) => {

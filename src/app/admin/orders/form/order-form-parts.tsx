@@ -37,7 +37,9 @@ export function OrderFormPage({ phone, label, banner, unsaved, sections, step, o
 }) {
   const router = useRouter();
   const last = step === sections.length - 1;
-  const { leavingTo, stay } = useLeavingPage(unsaved);
+  /** The person decided to leave, so the browser must not ask once more when the page before is a new load. */
+  const [left, setLeft] = useState(false);
+  const { leavingTo, stay } = useLeavingPage(unsaved && !left);
   const [leavingBack, setLeavingBack] = useState(false);
   const holdBack = useHeldBack(unsaved || (phone && step > 0), () => {
     if (phone && step > 0) { holdBack(); onStep(step - 1); } else setLeavingBack(true);
@@ -47,6 +49,7 @@ export function OrderFormPage({ phone, label, banner, unsaved, sections, step, o
     if (leavingBack) { setLeavingBack(false); holdBack(); }
   }
   function leave() {
+    setLeft(true);
     setLeavingBack(false);
     stay();
     if (leavingTo !== null) router.replace(leavingTo); else window.history.back();
