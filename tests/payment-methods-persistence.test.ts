@@ -7,6 +7,8 @@ import { createDatabaseConnection, type Database } from "@/db/client";
 import { shops, shopPaymentMethods } from "@/db/schema";
 import { resetEnvForTests } from "@/lib/env";
 import { listPaymentMethods, setPaymentMethod } from "@/domain/payment-methods";
+import * as collectionRoute from "@/app/api/admin/payment-methods/route";
+import * as memberRoute from "@/app/api/admin/payment-methods/[method]/route";
 
 const directory = mkdtempSync(join(tmpdir(), "metsanilo-payment-method-test-"));
 const previousDatabaseUrl = process.env.TURSO_DATABASE_URL;
@@ -58,6 +60,12 @@ afterEach(() => {
 afterAll(() => rmSync(directory, { recursive: true, force: true }));
 
 describe("payment method persistence", () => {
+  // Deleting the row of a method that was turned off turned it on again.
+  it("cannot be deleted through the API (#793)", () => {
+    expect(collectionRoute).not.toHaveProperty("DELETE");
+    expect(memberRoute).not.toHaveProperty("DELETE");
+  });
+
   it("round-trips localized instructions and preserves omitted values on updates", async () => {
     const initial = await setPaymentMethod(database, "BANK_TRANSFER", true, "admin@example.test", {
       instructionsFi: "Maksa viitteellä 123",

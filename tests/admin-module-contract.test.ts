@@ -17,7 +17,7 @@ import { GET as getUsers } from "@/app/api/admin/users/route";
 import { GET as getAvailability } from "@/app/api/admin/availability/route";
 import { GET as getNotifications } from "@/app/api/admin/notifications/route";
 import { GET as getAudit } from "@/app/api/admin/audit/route";
-import { GET as getSettings } from "@/app/api/admin/shop-settings/route";
+import { GET as getSettings, PUT as saveSettings } from "@/app/api/admin/shop-settings/route";
 import { GET as getDashboard } from "@/app/api/admin/dashboard/route";
 import { GET as getNavigationSummary } from "@/app/api/admin/navigation-summary/route";
 import { GET as getMedia } from "@/app/api/admin/media/route";
@@ -303,6 +303,7 @@ describe("admin request module contract", () => {
 
   it("keeps remaining Settings operational mutations behind authentication", async () => {
     const responses = await Promise.all([
+      saveSettings(new Request("http://localhost/api/admin/shop-settings", { method: "PUT", body: "{}" })),
       setPaymentMethod(new Request("http://localhost/api/admin/payment-methods", { method: "PUT", body: "{}" })),
       createFulfillmentLocation(new Request("http://localhost/api/admin/fulfillment-locations", { method: "POST", body: "{}" })),
       editFulfillmentLocation(new Request("http://localhost/api/admin/fulfillment-locations", { method: "PATCH", body: "{}" })),

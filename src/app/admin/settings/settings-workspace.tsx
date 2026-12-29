@@ -6,6 +6,7 @@ import { ChevronLeft, ChevronRight, CircleAlert, Clock, HandCoins, Info, Message
 import { permissionLabel, type Permission } from "@/lib/permissions";
 import { AdminConfirmDialog } from "../presentation";
 import { AdminRequestError } from "../shared/admin-response";
+import { useHeldBack } from "../shared/use-held-back";
 import { useLeavingPage } from "../shared/use-leaving-page";
 import { checkAdminConnection } from "../ui/admin-connection-bar";
 import { AdminButton, AdminIconButton } from "../ui/admin-controls";
@@ -57,7 +58,31 @@ export function SettingsWorkspace({ permissions }: { permissions: SettingsPermis
   const [deleting, setDeleting] = useState<{ part: "places" | "sources"; id: string; name: string } | null>(null);
 
   const changes = changesOf(state);
-  const { leavingTo, leave, stay } = useLeavingPage(changes.length > 0);
+  const dirty = changes.length > 0;
+  /** The person decided to leave, so the browser must not ask once more when the page before is a new load. */
+  const [left, setLeft] = useState(false);
+  const { leavingTo, stay: stayFromLink } = useLeavingPage(dirty && !left);
+  const [leavingBack, setLeavingBack] = useState(false);
+  const leaving = dirty && (leavingBack || leavingTo !== null);
+  /** The sections before this one. Back goes through them first, and asks only when it would leave the page. */
+  const [trail, setTrail] = useState<Array<SettingsSection | null>>([]);
+  // Back changes the address before this page hears of it, so the address does not say what was open.
+  const opened = useRef(asked);
+  const leaveBack = useHeldBack(dirty || trail.length > 0, () => {
+    if (trail.length > 0) { setTrail(trail.slice(0, -1)); show(trail[trail.length - 1]); return; }
+    show(opened.current);
+    setLeavingBack(true);
+  }, "/admin");
+  function stay() {
+    stayFromLink();
+    setLeavingBack(false);
+  }
+  function leave() {
+    setLeft(true);
+    stay();
+    // The page added a history entry for Back, and `replace` takes it away.
+    if (leavingTo !== null) router.replace(leavingTo); else leaveBack();
+  }
 
   const load = useCallback((part: SettingsPart) => loadPart(part).then((rows) => {
     setState((old) => takeIn(old, part, rows));
@@ -67,9 +92,14 @@ export function SettingsWorkspace({ permissions }: { permissions: SettingsPermis
     for (const part of PARTS) if (part === "places" ? canReadFulfillment : part === "sources" ? canReadSources : true) void load(part);
   }, [canReadFulfillment, canReadSources, load]);
 
+  function show(next: SettingsSection | null) {
+    opened.current = next;
+    window.history.replaceState(null, "", settingsUrl(next));
+  }
   function go(next: SettingsSection | null) {
     if (window.location.pathname !== "/admin/settings") return;
-    window.history.pushState(null, "", settingsUrl(next));
+    setTrail([...trail, opened.current]);
+    show(next);
     window.scrollTo(0, 0);
   }
 
@@ -79,7 +109,7 @@ export function SettingsWorkspace({ permissions }: { permissions: SettingsPermis
   const wantsFocus = useRef(false);
   const shown = section?.id;
   // A closing question gives the focus back to where it was, so this waits for that.
-  const asking = leavingTo !== null || deleting !== null;
+  const asking = leaving || deleting !== null;
   useEffect(() => {
     if (!wantsFocus.current || !banner || asking) return;
     const target = Object.keys(errors).length > 0 ? form.current?.querySelector<HTMLElement>('[aria-invalid="true"]') : bannerRef.current;
@@ -240,7 +270,6 @@ export function SettingsWorkspace({ permissions }: { permissions: SettingsPermis
     if (id !== section?.id) go(id);
   };
   const editsAnything = PARTS.some(canEdit);
-  const dirty = changes.length > 0;
   const discardButton = dirty && <AdminButton kind="quiet" disabled={saving} onClick={discard}>Discard</AdminButton>;
 
   return <>
@@ -269,7 +298,7 @@ export function SettingsWorkspace({ permissions }: { permissions: SettingsPermis
         {section?.id === "identity" && canReadMedia && state.draft.shop && <div className="ui-settings-card"><BrandImages canEdit={canManageMedia} /></div>}
       </div>
     </main>
-    {leavingTo !== null && <LeaveSettingsDialog changes={changes} saving={saving} onStay={stay} onLeave={leave} onSave={() => { const to = leavingTo; void save().then((done) => { if (done) router.push(to); else stay(); }); }} />}
+    {leaving && <LeaveSettingsDialog changes={changes} saving={saving} onStay={stay} onLeave={leave} onSave={() => void save().then((done) => { if (done) leave(); else stay(); })} />}
     {adding === "places" && <AddPlaceDialog onClose={closeAdd} onAdded={(place) => added("places", place.nameEn)} onUnknown={() => addUnknown("places")} />}
     {adding === "sources" && <AddSourceDialog sortOrder={Math.max(-1, ...state.saved.sources!.map(({ sortOrder }) => sortOrder)) + 1} onClose={closeAdd} onAdded={(source) => added("sources", source.labelEn)} onUnknown={() => addUnknown("sources")} />}
     {deleting && <AdminConfirmDialog open title={`Delete ${deleting.name}?`} description={deleting.part === "places" ? "Orders cannot use this place any more. A place that has orders cannot be deleted; turn it off instead." : "New orders cannot use this source any more. A source that has orders cannot be deleted; turn it off instead."} confirmLabel="Delete" destructive onCancel={() => setDeleting(null)} onConfirm={() => remove(deleting)} />}

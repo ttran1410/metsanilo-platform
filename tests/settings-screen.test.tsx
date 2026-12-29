@@ -3,15 +3,17 @@ import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const push = vi.hoisted(() => vi.fn());
-// Like Next, useSearchParams follows pushState and Back.
+const replace = vi.hoisted(() => vi.fn());
+// Like Next, useSearchParams follows pushState, replaceState and Back.
 vi.mock("next/navigation", async () => {
   const { useSyncExternalStore } = await import("react");
   const listeners = new Set<() => void>();
-  const original = window.history.pushState.bind(window.history);
-  window.history.pushState = (...args) => { original(...args); listeners.forEach((notify) => notify()); };
+  for (const name of ["pushState", "replaceState"] as const) {
+    const original = window.history[name].bind(window.history);
+    window.history[name] = (...args) => { original(...args); listeners.forEach((notify) => notify()); };
+  }
   const subscribe = (notify: () => void) => { listeners.add(notify); window.addEventListener("popstate", notify); return () => { listeners.delete(notify); window.removeEventListener("popstate", notify); }; };
-  return { useRouter: () => ({ push, replace: vi.fn(), refresh: vi.fn() }), useSearchParams: () => new URLSearchParams(useSyncExternalStore(subscribe, () => window.location.search)), usePathname: () => "/admin/settings" };
+  return { useRouter: () => ({ push: vi.fn(), replace, refresh: vi.fn() }), useSearchParams: () => new URLSearchParams(useSyncExternalStore(subscribe, () => window.location.search)), usePathname: () => "/admin/settings" };
 });
 
 import { SettingsWorkspace, type SettingsPermissions } from "@/app/admin/settings/settings-workspace";
@@ -109,7 +111,7 @@ beforeEach(() => {
   Object.assign(HTMLElement.prototype, { showPopover() {}, hidePopover() {} });
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   phone = false; clock = 0; writes = []; reads = []; instead = {};
-  push.mockReset();
+  replace.mockReset();
   shop = { nameFi: "Metsänilo", nameEn: "Metsanilo", businessName: "", businessId: "", phone: "", email: "", hours: "9–17", howItWorksVisible: true, aboutUsVisible: true, reviewsVisible: true, active: true, sameDayCutoffEnabled: false, sameDayCutoffTime: "15:00", refundWindowDays: 0 };
   lists = {
     methods: ["CASH", "BANK_TRANSFER", "MOBILEPAY", "CARD", "OTHER"].map((method) => ({ method, enabled: method === "CASH", instructionsFi: null, instructionsEn: null, updatedAt: "default" })),
@@ -311,7 +313,7 @@ describe("leaving", () => {
     expect(field("Hours").value).toBe("9–18");
     await leave();
     await press("Leave and lose it");
-    expect(push).toHaveBeenCalledWith("/admin/orders");
+    expect(replace).toHaveBeenCalledWith("/admin/orders");
     expect(writes).toHaveLength(0);
   });
 
@@ -320,14 +322,80 @@ describe("leaving", () => {
     await type("Email", "shop");
     await leave();
     await press("Save and leave");
-    expect(push).not.toHaveBeenCalled();
+    expect(replace).not.toHaveBeenCalled();
     expect(text(".ui-settings-banner")).toContain("Fix 1 field: Email.");
     expect(document.activeElement).toBe(field("Email"));
     await type("Email", "shop@example.com");
     await leave();
     await press("Save and leave");
     expect(shop.email).toBe("shop@example.com");
-    expect(push).toHaveBeenCalledWith("/admin/orders");
+    expect(replace).toHaveBeenCalledWith("/admin/orders");
+  });
+});
+
+describe("leaving with Back", () => {
+  /** What the browser does with the entry the page added: it goes to the page's own entry, with the address it had. */
+  const back = async (own = "/admin/settings") => {
+    await act(async () => { window.history.replaceState(null, "", own); window.dispatchEvent(new PopStateEvent("popstate")); });
+    await settle();
+  };
+  const question = () => document.querySelector("[role=dialog]");
+  let go: ReturnType<typeof vi.spyOn>;
+  beforeEach(() => {
+    vi.spyOn(window.history, "length", "get").mockReturnValue(3);
+    go = vi.spyOn(window.history, "go").mockImplementation(() => {});
+  });
+
+  it("asks, and stays with the change", async () => {
+    await open("limits");
+    await type("Refund window", "3");
+    await back("/admin/settings?section=limits");
+    expect(text("[role=dialog]")).toContain("1 change will be lost: Refund window");
+    expect(document.activeElement?.textContent).toBe("Stay here");
+    await press("Stay here");
+    expect(field("Refund window").value).toBe("3");
+    await back("/admin/settings?section=limits");
+    expect(question()).not.toBeNull();
+    expect(go).not.toHaveBeenCalled();
+  });
+
+  it("goes through the sections before it asks", async () => {
+    await open();
+    await type("Hours", "9–18");
+    await press("Payment methods");
+    await press("Refunds and cutoff");
+    await back();
+    expect(section()).toBe("payments");
+    await back();
+    expect(section()).toBeNull();
+    expect(question()).toBeNull();
+    expect(field("Hours").value).toBe("9–18");
+    await back();
+    expect(question()).not.toBeNull();
+  });
+
+  it("goes back without the change, or after the save", async () => {
+    await open();
+    await type("Hours", "9–18");
+    await back();
+    await press("Leave and lose it");
+    expect(go).toHaveBeenCalledWith(-2);
+    expect(writes).toHaveLength(0);
+  });
+
+  it("saves and goes back, but stays when the save is refused", async () => {
+    await open();
+    await type("Email", "shop");
+    await back();
+    await press("Save and leave");
+    expect(go).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(field("Email"));
+    await type("Email", "shop@example.com");
+    await back();
+    await press("Save and leave");
+    expect(shop.email).toBe("shop@example.com");
+    expect(go).toHaveBeenCalledWith(-2);
+    expect(question()).toBeNull();
   });
 });
 
