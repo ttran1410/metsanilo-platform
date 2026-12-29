@@ -130,7 +130,10 @@ export type OrderIntakeResult = {
 export const NOT_ENOUGH_LITRES = "Not enough litres left on this day. Add capacity in Availability first.";
 
 type SaleReader = Database | Parameters<Parameters<Database["transaction"]>[0]>[0];
-export type SaleRequest = { shopId: string; productId: string; packageId: string; quantity: number; fulfillmentDate: string; /** Staff take a closed, unplanned or past day for this one order. */ allowOverride: boolean };
+export type SaleRequest = { shopId: string; productId: string; packageId: string; quantity: number; fulfillmentDate: string; /** Staff take a closed, unplanned or past day for this one order. */ allowOverride: boolean; /** A refusal may tell staff why a day is closed; a customer never sees the reason (#934). */ forStaff: boolean };
+
+/** What staff read when they closed the day themselves. No order can take it, so the message says what does help. */
+export const closedByStaff = (reason: string | null) => new DomainError("DATE_CLOSED", `This day is closed${reason ? `: ${reason.replace(/\.$/, "")}` : ""}. Reopen it in Availability to take orders.`, 409);
 
 /**
  * Whether an order may take this day, and the daily row it reserves from; throws the reason when it may not. Saving an
@@ -201,6 +204,7 @@ export async function resolveSale(reader: SaleReader, input: SaleRequest) {
     if (input.fulfillmentDate < today || outsideProductWindow) {
       throw new DomainError("DATE_CLOSED", "Date is not orderable", 409);
     }
+    if (input.forStaff && current?.manualSoldOut) throw closedByStaff(current.manualSoldOutReason);
 
     if (
       input.fulfillmentDate === today &&
@@ -218,7 +222,7 @@ export async function resolveSale(reader: SaleReader, input: SaleRequest) {
       throw new DomainError("SOLD_OUT", "Product is sold out", 409);
     }
   } else if (current?.manualSoldOut) {
-    throw new DomainError("SOLD_OUT", "Product is sold out", 409);
+    throw closedByStaff(current.manualSoldOutReason);
   }
 
   return { row, season, current, totalVolumeMl };
@@ -399,7 +403,7 @@ async function intakeOrder(
     }
 
     const allowOverride = normalizedInput.channel === "EXTERNAL" && Boolean(normalizedInput.allowDateOverride);
-    const sale = await resolveSale(tx, { ...normalizedInput, allowOverride });
+    const sale = await resolveSale(tx, { ...normalizedInput, allowOverride, forStaff: normalizedInput.channel === "EXTERNAL" });
     const { row, season, totalVolumeMl } = sale;
     let { current } = sale;
     const catalogSubtotalCents = row.package.priceCents * normalizedInput.quantity;

@@ -140,21 +140,23 @@ Does a planned day sell?
 
 ## 6. Availability
 
-**UI** `/admin/availability` with Week, Month, Table and Plan capacity · **API** `/availability`, `/availability/{id}`, `/availability/plan`, `/availability/plan/batch` · **Permissions** `availability.read`, `.write`, `.sold_out`, `.cutoff.override` · **Rules** [availability](../product/availability.md) · **Tests** `availability-*`, `admin-availability-action-contract`
+**UI** `/admin/availability`, its day panel and Plan capacity · **API** `/availability`, `/availability/{id}`, `/availability/plan`, `/availability/plan/batch` · **Permissions** `availability.read`, `.write`, `.sold_out`, `.cutoff.override` · **Rules** [availability](../product/availability.md) · **Tests** `availability-*`, `admin-availability-action-contract`
 
 | Rule | Try | Expected | Case |
 |---|---|---|---|
 | Capacity | Equal to reserved; 1 ml less | Saved; `409 BELOW_RESERVED` | AV-01, AV-03 |
 | Plan with own litres on a day | 2 L a day, 3 L reserved on one of them; then `capacityOverrides` with 3 L there | `409 BELOW_RESERVED`; all days saved, that one with 3 L | — |
-| Freeze | Without and with a reason | `422`; frozen | AV-04 |
-| Staff | Freeze; change capacity | Works; `403` | AV-05 |
+| Close a day | Without and with a reason; then reopen, also with no litres left | `422`; closed; open again; refused until the capacity is raised | AV-04 |
+| Day without litres | Type litres on it; the same outside the harvest or sale dates, and on a past day | Planned (#932); no litres to type, and the reason | AV-10 |
+| Somebody else changed the day | Save litres, or close the day, from an old page | Nothing saved, the typed litres go, the newest numbers show | AV-02 |
+| Staff | Close a day; change capacity | Works; `403` | AV-05 |
 | Past day | Yesterday, today | `409 HISTORICAL_DATE`; saved | AV-07 |
 | Cutoff | Override `OPEN`, then clear | Today sells only while `OPEN` | AV-06 |
 | Plan | Preview, then apply | Days created | AV-08 |
-| Plan | Open from one product in a season; extend past the harvest | Starts with the rest of the harvest; blocked days are listed first, not counted as new, and can be cut off | AV-11 |
-| A day customers cannot order from | Only an old row under a harvest; two harvests covering the date; season switch on and an old row without a harvest; with one and all products; today and a past day; Week and Month | From today on 0 L remaining, capacity equal to the reserved litres, not green; other products and past days keep their figures | — |
-| Order totals of a day | An order in every status, pickup and delivery; one and all products; a season; without `orders.read` | Cancelled, declined, rejected and no-show orders add no count, litres or revenue on the card or in the inspector, which still lists them; the totals agree with every filter | — |
-| Names and dates | Follow Availability from a season; week, month and table; a week over New Year; a product with one name in both languages | Same names, dates and litres as in Seasons; **Open season** leads back, and is hidden without `catalog.product.read` | — |
+| Plan | Open from one product in a season; extend past the harvest | **Whole harvest** gives the rest of the harvest; blocked days are listed first with the reason, and can be left out | AV-11 |
+| A day customers cannot order from | Only an old row under a harvest; two harvests covering the date; season switch on and an old row without a harvest; today and a past day | From today on 0 L left, capacity equal to the reserved litres; other products and past days keep their figures | — |
+| No customer data | Read the page's data with and without `orders.read` | Litres only, no order, customer or price (#604) | — |
+| Weeks and dates | Follow Availability from a season; a week over New Year; an old link with `view=MONTH` | The week of that day; the same litres as in Seasons | — |
 | Plan | Apply the same preview twice | `409 STALE_VERSION`, nothing changed | AV-08 |
 | Several products | One changed since the preview | All or nothing | AV-09 |
 | Size | 366 and 367 days; 20 and 21 products; 1,000 and 1,001 rows | `422` above the limit | — |
@@ -193,7 +195,7 @@ Allowed next statuses. Test every "—" as a refusal: `409 INVALID_TRANSITION`.
 | Day shown before saving, new order and edit | A day on sale, full, closed, sold out, without capacity, outside every harvest, in a paused season and a paused harvest; more litres than are left; override on and off; season switch on and off | The litres left; the reason it would be refused, the same as saving gives; an exception with **Take this order anyway** | — |
 | Confirmation of a phone order | For today, a later day and a historical one; on a phone; unknown or repeated `created` in the address; reload and Back | The orders list names and links the order whatever its filters show, once; a phone and a past order open the order; an unknown ID says nothing | MO-01 |
 | Closed day | Staff; Manager without and with **Take this order anyway** | `403`; refused; saved | — |
-| Override limits | Frozen day, paused harvest | Still refused | — |
+| Override limits | Day closed by staff, paused harvest | Still refused; for the closed day staff read the reason and that reopening helps, customers only that it is closed (#934) | — |
 | Historical | Status and method do not match | Refused; a valid one takes no litres | MO-05, MO-06 |
 | Historical date | `not a date`, 31 June, tomorrow; today just before and after midnight in Helsinki; 29 February; years ago | Error on the date field, nothing saved; saved | — |
 | Historical handover | Time untouched for a past day and for today, then changed and another date chosen; time cleared; in the future; a month ago with a 3-day refund window, then a refund by Staff and by a Manager; the same day | 12:00, the current time, the changed time stays; error on the field; error; the refund needs the override; no override | — |

@@ -1,0 +1,149 @@
+/* The week of every berry, with the chosen day beside it (#950). */
+.ui-avail { display: flex; min-height: calc(100dvh - var(--ui-header-height)); color: var(--ui-ink); font-family: var(--ui-font), sans-serif; font-size: var(--ui-text-body); font-variant-numeric: tabular-nums; line-height: 1.45; }
+:where(.ui-avail, .ui-dialog) :where(.ui-avail-week, .ui-avail-panel, .ui-avail-legend, .ui-avail-figures) :is(h2, p, dl, dd):not(#_), :is(.ui-avail-legend, .ui-avail-figures, .ui-avail-berries, .ui-avail-quiet):not(#_) { margin: 0; padding: 0; list-style: none; }
+.ui-avail strong:not(#_) { color: inherit; font-weight: 650; }
+.ui-avail > section { display: flex; min-width: 0; flex: 1; flex-direction: column; gap: 12px; padding: 16px 20px; }
+.ui-avail-quiet { color: var(--ui-ink-quiet); }
+
+/* One main button in the header. */
+.ui-header-row:has(.ui-avail-plan-open) > .ui-header-new { display: none; }
+
+.ui-avail-week { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.ui-avail-week h2:not(#_) { padding: 0 6px; color: var(--ui-ink); font-family: inherit; font-size: var(--ui-text-section); font-weight: 650; letter-spacing: 0; line-height: 1.45; }
+.ui-avail-week > p:not(#_) { margin-left: auto; color: var(--ui-ink-quiet); }
+.ui-avail-week > p strong:not(#_) { color: var(--ui-ink); }
+
+/* Berries and days */
+.ui-avail-card { flex: none; overflow-x: auto; padding: 8px; border: 1px solid var(--ui-line); border-radius: var(--ui-radius-card); background: var(--ui-panel); }
+.ui-avail-grid { display: grid; grid-template-columns: minmax(104px, auto) repeat(7, minmax(78px, 1fr)); gap: 4px; }
+.ui-avail-grid > [role="row"] { display: contents; }
+.ui-avail-grid [role="columnheader"] { padding: 6px 10px; color: var(--ui-ink-quiet); font-size: var(--ui-text-label); font-weight: 500; }
+.ui-avail-grid [data-today] { color: var(--ui-action); font-weight: 650; }
+.ui-avail-grid [role="rowheader"] { display: flex; align-items: center; padding: 0 6px; font-weight: 600; }
+.ui-avail-grid [role="gridcell"] { display: grid; min-width: 0; }
+.ui-avail-grid button { display: flex; min-width: 0; min-height: 97px; flex-direction: column; align-items: stretch; justify-content: center; gap: 8px; padding: 12px 11px; border: 2px solid transparent; border-radius: 9px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.ui-avail-grid button:hover { background: var(--ui-sunk); }
+.ui-avail-grid [aria-selected="true"] > button { border-color: var(--ui-action); }
+.ui-avail-grid button:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: 1px; }
+.ui-avail-grid button strong:not(#_) { font-size: 17px; line-height: 1.1; white-space: nowrap; }
+.ui-avail-grid button small { min-height: 1.45em; color: var(--ui-ink-quiet); font-size: var(--ui-text-label); white-space: nowrap; }
+.ui-avail-grid :is([data-state="past"], [data-state="unplanned"]) strong:not(#_) { color: var(--ui-ink-quiet); }
+.ui-avail-grid [data-state="unplanned"] strong:not(#_) { font-size: 14px; font-weight: 500; line-height: 1.33; }
+.ui-avail-grid [data-state="closed"], .ui-avail-stripes { background: repeating-linear-gradient(135deg, var(--ui-sunk) 0 6px, #e4e8e4 6px 10px); }
+.ui-avail-grid [data-state="closed"]:hover { background: repeating-linear-gradient(135deg, #e8ebe7 0 6px, #dce1dc 6px 10px); }
+.ui-avail-grid > .ui-avail-total > span { display: block; padding: 10px; color: var(--ui-ink-quiet); font-size: var(--ui-text-label); font-weight: 400; }
+.ui-avail-total > [role="rowheader"]:not(#_) { padding-inline: 6px; font-weight: 600; }
+.ui-avail-total strong:not(#_) { color: var(--ui-ink); font-size: var(--ui-text-body); white-space: nowrap; }
+.ui-avail-bar { display: block; overflow: hidden; height: 5px; flex: none; border-radius: 4px; background: #e6eae6; }
+.ui-avail-bar i { display: block; height: 100%; border-radius: 0 4px 4px 0; }
+.ui-avail-legend { display: flex; flex-wrap: wrap; gap: 4px 16px; color: var(--ui-ink-quiet); font-size: var(--ui-text-label); }
+.ui-avail-legend > span { display: inline-flex; align-items: center; gap: 8px; }
+.ui-avail-legend .ui-avail-bar { width: 30px; }
+.ui-avail-legend .ui-avail-bar i { width: 45%; background: var(--ui-ink-quiet); }
+.ui-avail-stripes { width: 16px; height: 12px; border-radius: 3px; background-size: auto; }
+.ui-avail-loading { display: grid; flex: none; gap: 8px; }
+.ui-avail-loading i { height: 97px; border-radius: var(--ui-radius-card); background: #e6eae6; }
+
+/* The chosen day */
+.ui-avail-panel { position: sticky; top: var(--ui-header-height); width: 320px; height: calc(100dvh - var(--ui-header-height)); flex: none; overflow-y: auto; border-left: 1px solid var(--ui-line); background: var(--ui-panel); }
+.ui-avail-panel > header { padding: 14px 16px; border-bottom: 1px solid var(--ui-line); }
+.ui-avail-panel > header h2:not(#_) { color: var(--ui-ink); font-family: inherit; font-size: 14px; font-weight: 650; letter-spacing: 0; line-height: 1.45; }
+.ui-avail-panel > header p { color: var(--ui-ink-quiet); }
+.ui-avail-panel > form { display: grid; gap: 14px; padding: 14px 16px; }
+.ui-avail-panel .ui-field-hint:empty, .ui-dialog .ui-field-hint:empty { display: none; }
+.ui-avail-stepper { display: flex; align-items: center; gap: 8px; }
+.ui-avail-stepper > span:not(.ui-tooltip-anchor) { display: flex; min-width: 0; flex: 1; align-items: baseline; justify-content: center; gap: 5px; font-size: 22px; font-weight: 650; }
+.ui-avail-stepper input:not(#_) { width: auto; min-width: 1ch; max-width: 150px; height: 36px; min-height: 0; padding: 0 2px; border: 0; border-radius: 6px; background: none; box-shadow: none; color: inherit; field-sizing: content; font: inherit; font-variant-numeric: tabular-nums; text-align: right; }
+.ui-avail-stepper input:not(#_):hover { background: var(--ui-sunk); }
+.ui-avail-stepper input:not(#_):focus-visible { outline: 2px solid var(--ui-focus); }
+.ui-avail-stepper[data-invalid] > span { color: var(--ui-blocked); }
+.ui-avail-figures > div { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 4px 0; font-size: 13px; }
+.ui-avail-figures dt { display: flex; align-items: center; gap: 5px; color: var(--ui-ink-quiet); }
+.ui-avail-figures dd { font-weight: 600; font-variant-numeric: tabular-nums; }
+.ui-avail-checks { display: grid; gap: 10px; padding-top: 14px; border-top: 1px solid var(--ui-line); }
+.ui-avail-check:not(#_) { display: flex; min-height: 0; align-items: center; gap: 10px; color: var(--ui-ink); font-size: inherit; font-weight: 400; cursor: pointer; }
+.ui-avail-check input:not(#_) { width: 16px; height: 16px; min-height: 0; flex: none; margin: 0; accent-color: var(--ui-action); }
+.ui-avail-check-row { display: flex; align-items: center; gap: 5px; }
+.ui-avail-save { display: flex; gap: 8px; }
+.ui-avail-save > .ui-button-main { flex: 1; }
+
+/* Dialogs */
+.ui-avail-actions { display: flex; width: 100%; justify-content: flex-end; gap: 8px; }
+.ui-avail-actions > .ui-button-quiet { margin-right: auto; }
+.ui-avail-reasons { display: grid; gap: 6px; }
+.ui-avail-reasons > label:not(#_) { display: flex; min-height: 38px; align-items: center; gap: 10px; padding: 0 11px; border: 1px solid var(--ui-line-button); border-radius: 9px; color: var(--ui-ink); font-size: inherit; font-weight: 600; cursor: pointer; }
+.ui-avail-reasons > label:not(#_):hover { border-color: var(--ui-line-control); }
+.ui-avail-reasons > label:not(#_):has(:checked) { border-color: var(--ui-action); background: #f4f8f5; box-shadow: inset 0 0 0 1px var(--ui-action); }
+.ui-avail-reasons > label:not(#_):has(:focus-visible) { outline: 2px solid var(--ui-focus); outline-offset: 2px; }
+.ui-avail-reasons input:not(#_) { width: 14px; height: 14px; min-height: 0; flex: none; margin: 0; accent-color: var(--ui-action); outline: none; }
+
+/* Plan */
+.ui-dialog:has(.ui-plan):not(#_) { max-width: 640px; }
+.ui-dialog .ui-plan { display: grid; min-width: 0; gap: 12px; }
+.ui-plan-group:not(#_) { display: grid; min-width: 0; gap: 6px; margin: 0; padding: 0; border: 0; }
+.ui-plan-group > legend:not(#_) { margin-bottom: 6px; padding: 0; color: var(--ui-ink); font-size: 12.5px; font-weight: 600; line-height: 1.45; }
+.ui-choice.ui-plan-berry:not(#_) { flex-direction: row; align-items: center; justify-content: flex-start; gap: 8px; }
+.ui-choice.ui-plan-berry input:not(#_) { position: static; width: 14px; height: 14px; flex: none; accent-color: var(--ui-action); opacity: 1; outline: none; }
+.ui-plan-berry .ui-product { min-width: 0; overflow-wrap: anywhere; }
+.ui-plan-dates { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: start; gap: 12px; }
+.ui-plan-harvest { justify-self: start; margin: -6px 0 -4px -10px; }
+.ui-plan-days { display: flex; flex-wrap: wrap; gap: 8px; }
+.ui-plan-days button { display: inline-flex; height: 28px; align-items: center; justify-content: center; gap: 6px; padding: 0 9px; border: 1px solid var(--ui-line-button); border-radius: 14px; background: var(--ui-panel); color: var(--ui-ink); font: inherit; font-size: 12.5px; font-weight: 500; cursor: pointer; }
+.ui-plan-days button[aria-pressed="true"] { border-color: var(--ui-selected-line); background: var(--ui-selected); }
+.ui-plan-days button:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: 2px; }
+.ui-plan-days svg { width: 13px; height: 13px; }
+.ui-plan-table .ui-list-table tbody tr:not(#_) { cursor: default; }
+.ui-plan-table .ui-list-table th:not(#_):first-child { width: 26%; }
+.ui-plan-table .ui-list-table th:not(#_):nth-child(2) { width: 24%; }
+.ui-plan-table .ui-list-table td:not(#_) { white-space: normal; }
+
+/* "0 L reserved" does not fit beside its number in narrow columns. */
+@media (max-width: 1399px) { .ui-avail-total strong:not(#_) { display: block; } }
+@media (max-width: 1099px) { .ui-avail-panel { width: 280px; } }
+@media (max-width: 899px) and (min-width: 640px) {
+  .ui-avail-grid { grid-template-columns: minmax(100px, auto) repeat(7, minmax(70px, 1fr)); }
+  .ui-avail-grid button { padding-inline: 5px; }
+  .ui-avail-grid button strong:not(#_) { font-size: 15px; }
+  .ui-avail-grid [role="columnheader"], .ui-avail-grid > .ui-avail-total > span { padding-inline: 7px; }
+  .ui-avail { flex-direction: column; }
+  .ui-avail > section { flex: none; }
+  .ui-avail-panel { position: static; width: auto; height: auto; border-top: 1px solid var(--ui-line); border-left: 0; }
+}
+@media (pointer: coarse) and (min-width: 640px) { .ui-plan-days button { height: 44px; padding-inline: 14px; border-radius: 22px; } }
+@media (max-width: 639px) {
+  .ui-avail { min-height: calc(100dvh - var(--ui-header-height) - var(--ui-tabs-height)); background: var(--ui-panel); font-size: 15px; }
+  .ui-avail > section { gap: 0; padding: 0; }
+  .ui-avail-week { padding: 12px 16px 10px; }
+  .ui-avail-week h2:not(#_) { flex: 1; text-align: center; }
+  .ui-avail-chips { position: relative; display: flex; flex: none; gap: 8px; overflow-x: auto; padding: 2px 16px 12px; border-bottom: 1px solid var(--ui-line); scrollbar-width: none; }
+  .ui-avail-chips button { min-width: 64px; height: 52px; flex: none; padding: 0 10px; border: 1px solid var(--ui-line-button); border-radius: 10px; background: var(--ui-panel); color: var(--ui-ink); font: inherit; font-size: 14px; white-space: nowrap; }
+  .ui-avail-chips button[aria-pressed="true"] { border-color: var(--ui-action); background: #f4f8f5; box-shadow: inset 0 0 0 1px var(--ui-action); font-weight: 650; }
+  :is(.ui-avail-chips, .ui-avail-berries) button:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: -2px; }
+  .ui-avail-failure { padding: 12px 16px 0; }
+  .ui-avail-berries button { position: relative; display: grid; width: 100%; min-height: 92px; align-content: center; gap: 8px; padding: 10px 46px 10px 16px; border: 0; border-bottom: 1px solid var(--ui-line); background: none; color: inherit; font: inherit; text-align: left; }
+  .ui-avail-berries button > svg { position: absolute; top: 50%; right: 16px; width: 18px; height: 18px; margin-top: -9px; color: var(--ui-ink-quiet); }
+  .ui-avail-line { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; font-weight: 600; }
+  .ui-avail-line strong:not(#_) { font-size: 18px; white-space: nowrap; }
+  .ui-avail-line strong[data-closed]:not(#_) { color: var(--ui-blocked); }
+  .ui-avail-berries .ui-avail-bar { height: 8px; }
+  .ui-avail-berries .ui-avail-quiet { font-size: 14px; }
+  .ui-avail-plan { display: grid; padding: 16px; }
+  .ui-avail-plan > .ui-button { height: 48px; border-radius: 10px; }
+  .ui-avail-loading { padding: 16px; }
+  .ui-avail-stepper[data-large] { height: 52px; padding: 0 3px; border: 1px solid var(--ui-line-control); border-radius: 10px; }
+  .ui-avail-stepper[data-large] .ui-button:not(#_) { border-color: transparent; background: none; }
+  .ui-avail-stepper[data-large] > span:not(.ui-tooltip-anchor) { font-size: 19px; }
+  .ui-avail-stepper input:not(#_) { height: 44px; }
+  .ui-avail-figures > div { padding: 6px 0; font-size: 15px; }
+  .ui-avail-check:not(#_) { min-height: 44px; }
+  .ui-avail-actions > .ui-button:not(#_) { width: auto; flex: 1; margin: 0; border-radius: 10px; }
+  .ui-avail-actions > .ui-button-quiet { border-color: var(--ui-line-button); }
+  .ui-plan .ui-entry-step { padding-bottom: 24px; }
+  .ui-plan-group > legend:not(#_) { font-size: 13px; }
+  .ui-choice.ui-plan-berry:not(#_) { min-height: 48px; font-weight: 400; }
+  .ui-choice.ui-plan-berry input:not(#_) { position: absolute; width: 100%; height: 100%; opacity: 0; }
+  .ui-plan-dates { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .ui-plan-days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 3px; }
+  .ui-plan-days button { height: 46px; padding: 0; border-radius: 9px; font-size: 15px; font-weight: 400; }
+  .ui-plan-days button[aria-pressed="true"] { border-color: var(--ui-action); background: #f4f8f5; box-shadow: inset 0 0 0 1px var(--ui-action); }
+}

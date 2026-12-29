@@ -137,7 +137,7 @@ describe("cutover check", () => {
     await database.insert(availability).values(day("h-10", "blue-summer", "2099-07-10", { capacityMl: 0, acceptsOrders: false, manualSoldOut: true }));
     expect((await check()).blockers).toEqual([]);
     enforce(true);
-    await expect(phoneOrder("2099-07-10")).rejects.toMatchObject({ code: "SOLD_OUT" });
+    await expect(phoneOrder("2099-07-10")).rejects.toMatchObject({ code: "DATE_CLOSED" });
   });
 
   it("does not block on two finished harvests that overlap, but does when one can still sell", async () => {
@@ -384,7 +384,7 @@ describe("full cutover rehearsal", () => {
     await saveHarvest();
     await expect(buy("2099-07-10")).rejects.toMatchObject({ code: "SOLD_OUT" });
     await expect(buy("2099-08-20")).rejects.toMatchObject({ code: "DATE_CLOSED" });
-    await expect(phoneOrder("2099-08-20")).rejects.toMatchObject({ code: "SOLD_OUT" });
+    await expect(phoneOrder("2099-08-20")).rejects.toMatchObject({ code: "DATE_CLOSED" });
     await buy("2099-07-11");
     expect((await check()).ready).toBe(true);
   });

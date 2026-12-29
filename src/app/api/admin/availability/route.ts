@@ -1,5 +1,4 @@
 import { getAdminAvailabilityWorkspace } from "@/domain/admin-availability-actions";
-import { hasUserPermission } from "@/domain/access";
 import { DomainError } from "@/domain/errors";
 import { isSupportedCalendarDateRange } from "@/lib/calendar-date";
 import { executeAdminRoute } from "../module";
@@ -24,9 +23,6 @@ function parseAvailabilityQuery(request: Request) {
   return {
     startDate: requestedStartDate ?? undefined,
     days,
-    productId: searchParams.get("productId") ?? undefined,
-    seasonId: searchParams.get("seasonId") ?? undefined,
-    sharedSeasonId: searchParams.get("sharedSeasonId") ?? undefined,
   };
 }
 
@@ -34,10 +30,7 @@ export async function GET(request: Request) {
   return executeAdminRoute(request, {
     permission: "availability.read",
     parse: async (incoming) => parseAvailabilityQuery(incoming),
-    run: async (query, { database, context }) => {
-      const canReadOrders = await hasUserPermission(database, context.actor, "orders.read");
-      return getAdminAvailabilityWorkspace(database, { actor: context.actor, shop: { id: context.shop.shopId } }, { ...query, canReadOrders });
-    },
+    run: async (query, { database, context }) => getAdminAvailabilityWorkspace(database, { actor: context.actor, shop: { id: context.shop.shopId } }, query),
   });
 }
 

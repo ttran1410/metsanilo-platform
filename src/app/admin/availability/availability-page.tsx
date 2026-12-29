@@ -1,0 +1,258 @@
+"use client";
+
+import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
+import { useSearchParams } from "next/navigation";
+import { CalendarPlus, ChevronLeft, ChevronRight, CircleAlert, Package } from "lucide-react";
+import { getStartOfWeek } from "@/domain/availability-calendar";
+import { subtractCalendarDays } from "@/lib/format";
+import { shortDay } from "../orders/form/order-form-parts";
+import { orderLitres, type ProductLabel } from "../orders/list/order-presentation";
+import { AdminConfirmDialog } from "../presentation";
+import { useAdminListData } from "../shared/use-admin-list";
+import { useLeavingPage } from "../shared/use-leaving-page";
+import { checkAdminConnection } from "../ui/admin-connection-bar";
+import { AdminButton, AdminIconButton, AdminProductName } from "../ui/admin-controls";
+import { AdminHeaderActions, AdminHeading } from "../ui/admin-header-actions";
+import { AdminListState, usePhone } from "../ui/admin-list";
+import { AdminNote, showAdminToast } from "../ui/admin-messages";
+import { CloseDayDialog, ReopenDayDialog } from "./day-dialogs";
+import { berryDay, litresText, longDay, lowerFirst, onDay, parseLitres, weekRange, type AvailabilityData, type BerryDay } from "./day-model";
+import { DayPanel, DaySheet, litresError, type DayPanelProps, type DayPermissions } from "./day-panel";
+import { PlanCapacity } from "./plan-capacity";
+import { applyPlans, outcomeOf, planRequest, previewPlan, updateDay } from "./requests";
+import { availabilityUrl, parseAvailabilityAddress, type AvailabilityAddress } from "./url-state";
+import "./availability.css";
+
+type Berry = ProductLabel & { days: BerryDay[] };
+type Failure = { title: string; text: string };
+
+const share = ({ reservedMl, capacityMl }: BerryDay) => capacityMl > 0 ? Math.min(100, reservedMl / capacityMl * 100) : 0;
+const barColor = (color: ProductLabel["color"]) => color ? `var(--ui-product-${color})` : "var(--ui-line-control)";
+const Bar = ({ day, color }: { day: BerryDay; color: ProductLabel["color"] }) => <span className="ui-avail-bar" aria-hidden="true"><i style={{ width: `${share(day)}%`, background: barColor(color) } as CSSProperties} /></span>;
+const total = (days: BerryDay[], litres: (day: BerryDay) => number) => days.reduce((sum, day) => sum + litres(day), 0);
+
+export function Availability({ products, today, permissions }: { products: ProductLabel[]; /** In the shop's timezone. */ today: string; permissions: DayPermissions }) {
+  const phone = usePhone();
+  const address = parseAvailabilityAddress(new URLSearchParams(useSearchParams()));
+  const date = address.startDate || today;
+  const week = getStartOfWeek(date);
+  const { data, failure: loadFailure, reload, retry } = useAdminListData<AvailabilityData>(`/api/admin/availability?startDate=${week}&days=7`, "availability", "Availability");
+  const dates = Array.from({ length: 7 }, (_, index) => subtractCalendarDays(week, -index));
+
+  const berries: Berry[] = data ? products.flatMap((label) => {
+    const product = data.products.find(({ id }) => id === label.id);
+    return product ? [{ ...label, days: dates.map((day) => berryDay(data, product, day)) }] : [];
+  }) : [];
+  const berry = berries.find(({ id }) => id === address.productId) ?? berries[0];
+  const day = berry?.days.find((item) => item.date === date);
+  const cell = `${berry?.id}/${date}`;
+
+  const [draft, setDraft] = useState<{ cell: string; litres: string } | null>(null);
+  const [tried, setTried] = useState(false);
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const [closing, setClosing] = useState(false);
+  const [failure, setFailure] = useState<Failure | null>(null);
+  /** A change is on its way, and then the numbers after it: `after` is what the page showed when it was saved. */
+  const [saving, setSaving] = useState<{ after: AvailabilityData | null; draft: boolean } | null>(null);
+  if (saving?.after && saving.after !== data) {
+    setSaving(null);
+    if (saving.draft) setDraft(null);
+  }
+
+  const savedLitres = day?.row ? litresText(day.row.capacityMl) : "";
+  const litres = draft?.cell === cell ? draft.litres : savedLitres;
+  const changed = litres !== savedLitres && (!day?.row || parseLitres(litres) !== day.row.capacityMl);
+  const error = tried && changed ? litresError(litres, day?.row?.reservedMl ?? 0) : null;
+
+  const { leavingTo, leave, stay } = useLeavingPage(changed && saving === null);
+  /** What a click asked for while there are unsaved litres. */
+  const [waiting, setWaiting] = useState<(() => void) | null>(null);
+  function forget() { setDraft(null); setTried(false); setFailure(null); }
+  /** Goes on at once, or asks first when typed litres would be lost. */
+  function guard(next: () => void) {
+    if (changed && !saving) { setWaiting(() => next); return false; }
+    forget();
+    next();
+    return true;
+  }
+
+  function go(change: Partial<AvailabilityAddress>, push = false) {
+    // A save can end after the person has left for another page.
+    if (window.location.pathname !== "/admin/availability") return;
+    const url = availabilityUrl({ ...parseAvailabilityAddress(new URLSearchParams(window.location.search)), ...change });
+    if (push) window.history.pushState(null, "", url); else window.history.replaceState(null, "", url);
+  }
+  const choose = (productId: string, chosen: string) => go({ productId, startDate: chosen === today ? "" : chosen });
+  /** A week opens on its Monday, and this week on today. */
+  function showWeek(monday: string) { guard(() => go({ startDate: monday === getStartOfWeek(today) ? "" : monday })); }
+
+  async function change(request: () => Promise<unknown>, done: () => void, savesDraft = false) {
+    if (saving) return;
+    setFailure(null);
+    setSaving({ after: null, draft: savesDraft });
+    try {
+      await request();
+      done();
+      setSaving({ after: data, draft: savesDraft });
+      reload();
+    } catch (reason) {
+      setSaving(null);
+      const outcome = outcomeOf(reason);
+      if (outcome === "refused") {
+        setFailure({ title: "The day was not changed.", text: `${(reason as Error).message.replace(/\.$/, "")}.` });
+      } else {
+        // Nothing typed is saved over a day that looks different now (#806).
+        setDraft(null);
+        setFailure(outcome === "stale"
+          ? { title: "This day changed meanwhile.", text: "Nothing was saved. Check the newest numbers, then try again." }
+          : { title: "It is not known if this was saved.", text: "Check the newest numbers before you try again." });
+        if (outcome === "unknown") void checkAdminConnection();
+        reload();
+      }
+    }
+    setClosing(false);
+    go({ reopen: false });
+  }
+
+  function save() {
+    if (!day || !berry) return;
+    const capacityMl = parseLitres(litres);
+    if (capacityMl === null || litresError(litres, day.row?.reservedMl ?? 0)) { setTried(true); return; }
+    const { row } = day;
+    void change(async () => {
+      if (row) return updateDay(row.id, { operation: "CAPACITY", expectedVersion: row.version, capacityMl });
+      // A day without litres has no row yet. A plan for this berry and day makes it (#932).
+      const plan = planRequest(berry.id, [date], capacityMl);
+      return applyPlans([plan], [await previewPlan(plan)]);
+    }, () => { showAdminToast(`${berry.nameEn} ${onDay(date, today)} is now ${orderLitres(capacityMl)}`); setTried(false); setSheetOpen(false); }, true);
+  }
+  function close(reason: string) {
+    const { row, sells } = day!;
+    void change(() => updateDay(row!.id, { operation: "SOLD_OUT", expectedVersion: row!.version, manualSoldOut: true, soldOutReason: reason }), () => {
+      setSheetOpen(false);
+      showAdminToast(`${date === today ? "Today" : longDay(date)} is closed for ${lowerFirst(berry.nameEn)}${sells ? "" : ". Sales did not change"}`, { href: availabilityUrl({ startDate: date, productId: berry.id, reopen: true }), label: "Reopen" });
+    });
+  }
+  function reopen() {
+    const { row, sells } = day!;
+    void change(() => updateDay(row!.id, { operation: "SOLD_OUT", expectedVersion: row!.version, manualSoldOut: false }), () => {
+      setSheetOpen(false);
+      showAdminToast(`${date === today ? "Today" : longDay(date)} is open again for ${lowerFirst(berry.nameEn)}${sells ? "" : ". Sales did not change"}`);
+    });
+  }
+  function setCutoff(open: boolean) {
+    const { row } = day!;
+    void change(() => updateDay(row!.id, { operation: "CUTOFF", expectedVersion: row!.version, cutoffOverride: open ? "OPEN" : null }), () => showAdminToast(`${berry.nameEn} ${onDay(date, today)} ${open ? "takes orders after the daily cutoff" : "follows the daily cutoff again"}`));
+  }
+
+  const isClosed = Boolean(day?.row && !day.past && (!day.row.acceptsOrders || day.row.manualSoldOut));
+  const planOpen = address.plan && permissions.canManage && berries.length > 0;
+  const reopenOpen = address.reopen && isClosed && permissions.canClose && !planOpen;
+  const range = weekRange(dates[0], dates[6], today);
+
+  // A narrow phone does not show all seven days, so the chosen one comes into view.
+  const chips = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const chosen = chips.current?.querySelector<HTMLElement>("[aria-pressed=true]");
+    if (chips.current && chosen) chips.current.scrollLeft = chosen.offsetLeft - (chips.current.clientWidth - chosen.offsetWidth) / 2;
+  }, [phone, date, planOpen]);
+
+  /** Arrow keys move in the week, and Tab goes on to the day's details. */
+  function moveInGrid(event: KeyboardEvent<HTMLDivElement>) {
+    const step = { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] }[event.key];
+    if (!step || !berry) return;
+    event.preventDefault();
+    const next = berries[berries.indexOf(berry) + step[0]];
+    const nextDate = dates[dates.indexOf(date) + step[1]];
+    if (!next || !nextDate) return;
+    const button = event.currentTarget.querySelector<HTMLElement>(`[data-cell="${CSS.escape(`${next.id}/${nextDate}`)}"]`);
+    if (guard(() => choose(next.id, nextDate))) button?.focus();
+  }
+
+  const note = failure && <AdminNote kind="partial-failure" title={failure.title} text={failure.text} onClose={() => setFailure(null)} />;
+  const openPlan = () => { guard(() => go({ plan: true }, true)); };
+  const panel: DayPanelProps | null = berry && day ? {
+    berry: { id: berry.id, name: berry.nameEn, color: berry.color }, day, today, permissions, litres, error, changed, saving: saving !== null, failure: note,
+    onLitres: (typed) => setDraft({ cell, litres: typed }), onSave: save, onDiscard: forget, onClosing: () => { if (isClosed) go({ reopen: true }); else setClosing(true); }, onCutoff: setCutoff,
+  } : null;
+
+  const heading = <AdminHeading>{phone && planOpen ? "Plan many days" : "Availability"}</AdminHeading>;
+  const plan = planOpen && data && berry && <PlanCapacity data={data} berries={berries} phone={phone} initial={planStart(berry, dates, today)} onClose={() => go({ plan: false })} onChanged={reload}
+    onApplied={(count) => { go({ plan: false }); showAdminToast(`Plan applied to ${count} ${count === 1 ? "day" : "days"}`); reload(); }} />;
+  if (phone && plan) return <>{heading}{plan}</>;
+
+  const ahead = berries.flatMap(({ days }) => days).filter(({ past }) => !past);
+  const weekBar = <div className="ui-avail-week">
+    <AdminIconButton kind={phone ? "quiet" : "second"} label="Previous week" icon={<ChevronLeft aria-hidden="true" />} onClick={() => showWeek(subtractCalendarDays(week, 7))} />
+    {phone && <h2 aria-live="polite">{range}</h2>}
+    <AdminIconButton kind={phone ? "quiet" : "second"} label="Next week" icon={<ChevronRight aria-hidden="true" />} onClick={() => showWeek(subtractCalendarDays(week, -7))} />
+    {!phone && <><h2 aria-live="polite">{range}</h2><AdminButton kind="quiet" onClick={() => guard(() => go({ startDate: "" }))}>Today</AdminButton>
+      {ahead.length > 0 && <p><strong>{orderLitres(total(ahead, ({ leftMl }) => leftMl))}</strong> left of {orderLitres(total(ahead, ({ capacityMl }) => capacityMl))}</p>}</>}
+  </div>;
+
+  const body = loadFailure ? <AdminListState icon={<CircleAlert aria-hidden="true" />} tone="blocked" title="Availability did not load" text="Nothing was lost or changed. Check your connection and try again."><AdminButton kind="main" onClick={retry}>Try again</AdminButton></AdminListState>
+    : !data ? <div className="ui-avail-loading" role="status"><span className="sr-only">Loading availability</span>{products.slice(0, 6).map(({ id }) => <i key={id} />)}</div>
+      : !berry ? <AdminListState icon={<Package aria-hidden="true" />} title="No berries yet" text="Add a product first. Then you can plan its litres here." />
+        : null;
+
+  return <>
+    {heading}
+    {permissions.canManage && !phone && <AdminHeaderActions><AdminButton kind="main" className="ui-avail-plan-open" icon={<CalendarPlus aria-hidden="true" />} onClick={openPlan}>Plan capacity</AdminButton></AdminHeaderActions>}
+    <main className="ui-avail" aria-busy={data === null || undefined}>
+      <section aria-label={`Week ${range}`}>
+        {weekBar}
+        {phone && <div className="ui-avail-chips" ref={chips} role="group" aria-label="Day">{dates.map((item) => <button type="button" key={item} aria-pressed={item === date} onClick={() => choose(berry?.id ?? address.productId, item)}>{shortDay(item, today)}</button>)}</div>}
+        {phone && !sheetOpen && note && <div className="ui-avail-failure">{note}</div>}
+        {body ?? (phone ? <>
+          <ul className="ui-avail-berries">{berries.map((item) => { const own = item.days[dates.indexOf(date)]; return <li key={item.id}><button type="button" onClick={() => { forget(); choose(item.id, date); setSheetOpen(true); }}>
+            <span className="ui-avail-line"><AdminProductName color={item.color}>{item.nameEn}</AdminProductName><strong data-closed={own.state === "closed" || undefined}>{phoneFigure(own)}</strong></span>
+            <Bar day={own} color={item.color} />
+            <span className="ui-avail-quiet">{isEmpty(own) ? `No litres ${own.past ? "were" : "are"} planned` : `${orderLitres(own.reservedMl)} reserved of ${orderLitres(own.capacityMl)}`}</span>
+            <ChevronRight aria-hidden="true" />
+          </button></li>; })}</ul>
+          {permissions.canManage && <div className="ui-avail-plan"><AdminButton size="large" icon={<CalendarPlus aria-hidden="true" />} onClick={openPlan}>Plan many days</AdminButton></div>}
+        </> : <>
+          <div className="ui-avail-card"><div className="ui-avail-grid" role="grid" aria-label={`Litres left, ${range}`} onKeyDown={moveInGrid}>
+            <div role="row"><span role="columnheader"><span className="sr-only">Berry</span></span>{dates.map((item) => <span role="columnheader" key={item} data-today={item === today || undefined}>{shortDay(item, today)}</span>)}</div>
+            {berries.map((item) => <div role="row" key={item.id}>
+              <span role="rowheader"><AdminProductName color={item.color}>{item.nameEn}</AdminProductName></span>
+              {item.days.map((own) => { const chosen = item === berry && own.date === date; return <span role="gridcell" key={own.date} aria-selected={chosen}>
+                <button type="button" data-cell={`${item.id}/${own.date}`} data-state={own.past && !isEmpty(own) ? "past" : own.state} tabIndex={chosen ? 0 : -1} aria-label={`${item.nameEn}, ${shortDay(own.date, today)}: ${cellText(own)}`} onClick={() => { if (!chosen) guard(() => choose(item.id, own.date)); }}>
+                  <strong>{isEmpty(own) ? "No plan" : own.past ? orderLitres(own.reservedMl) : own.state === "closed" ? "Closed" : own.state === "unplanned" ? "No plan" : orderLitres(own.leftMl)}</strong>
+                  <Bar day={own} color={item.color} />
+                  <small>{isEmpty(own) ? "" : own.past ? `of ${orderLitres(own.capacityMl)}` : `${orderLitres(own.reservedMl).replace(" L", "")} of ${orderLitres(own.capacityMl).replace(" L", "")}`}</small>
+                </button>
+              </span>; })}
+            </div>)}
+            <div role="row" className="ui-avail-total"><span role="rowheader">All berries</span>{dates.map((item, index) => { const all = berries.map(({ days }) => days[index]); return <span role="gridcell" key={item}>{item < today ? <><strong>{orderLitres(total(all, ({ reservedMl }) => reservedMl))}</strong> reserved</> : <><strong>{orderLitres(total(all, ({ leftMl }) => leftMl))}</strong> left</>}</span>; })}</div>
+          </div></div>
+          <p className="ui-avail-legend"><span>Large number: litres you can still promise{dates[0] < today && ", on past days the litres reserved"}</span><span><span className="ui-avail-bar" aria-hidden="true"><i /></span>Reserved</span><span><i className="ui-avail-stripes" aria-hidden="true" />Closed to customers</span></p>
+        </>)}
+      </section>
+      {!phone && (panel ? <DayPanel {...panel} /> : !loadFailure && !data ? <aside className="ui-avail-panel" aria-hidden="true" /> : null)}
+    </main>
+    {plan}
+    {phone && sheetOpen && panel && !closing && !reopenOpen && <DaySheet {...panel} onClose={() => { forget(); setSheetOpen(false); }} />}
+    {closing && berry && day?.row && !isClosed && <CloseDayDialog berry={berry.nameEn} day={day} today={today} phone={phone} saving={saving !== null} onClose={() => setClosing(false)} onSubmit={close} />}
+    {reopenOpen && berry && day && <ReopenDayDialog berry={berry.nameEn} day={day} today={today} saving={saving !== null} onClose={() => go({ reopen: false })} onSubmit={reopen} />}
+    {(waiting || leavingTo !== null) && <AdminConfirmDialog open title="Leave without saving?" description="The new capacity is not saved." confirmLabel="Discard the change" cancelLabel="Keep editing" destructive onCancel={() => { stay(); setWaiting(null); }} onConfirm={() => { forget(); setWaiting(null); if (waiting) waiting(); else leave(); }} />}
+  </>;
+}
+
+/** Nothing was planned for the day, and no order holds litres on it. */
+const isEmpty = (day: BerryDay) => day.state === "unplanned" && !day.capacityMl && !day.reservedMl;
+const phoneFigure = (day: BerryDay) => day.past ? "Past" : day.state === "closed" ? "Closed" : day.state === "unplanned" ? "No plan" : `${orderLitres(day.leftMl)} left`;
+function cellText(day: BerryDay) {
+  const reserved = `${orderLitres(day.reservedMl)} of ${orderLitres(day.capacityMl)} reserved`;
+  if (isEmpty(day)) return "no plan";
+  if (day.past) return reserved;
+  if (day.state === "unplanned") return `no plan, ${orderLitres(day.reservedMl)} reserved`;
+  return `${day.state === "closed" ? "closed" : `${orderLitres(day.leftMl)} left`}, ${reserved}`;
+}
+
+/** A plan starts with what is on screen: the chosen berry, the week from today on, and its litres when all days have the same. */
+function planStart(berry: Berry, dates: string[], today: string) {
+  const litres = new Set(berry.days.flatMap(({ row }) => row && row.capacityMl > 0 ? [row.capacityMl] : []));
+  const fromToday = (date: string) => date < today ? today : date;
+  return { berries: [berry.id], from: fromToday(dates[0]), to: fromToday(dates[6]), litres: litres.size === 1 ? litresText([...litres][0]) : "" };
+}
