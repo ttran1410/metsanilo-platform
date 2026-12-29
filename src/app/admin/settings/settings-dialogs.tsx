@@ -9,12 +9,12 @@ import { countChanges, type Change, type Place, type Source } from "./settings-m
 import { addRecord } from "./settings-requests";
 import { PLACE_KINDS } from "./settings-sections";
 
-/** Asked only when there is something to lose. */
+/** Asked only when there is something to lose. The focus starts on staying, so a second Enter loses nothing. */
 export function LeaveSettingsDialog({ changes, saving, onStay, onLeave, onSave }: { changes: Change[]; saving: boolean; onStay: () => void; onLeave: () => void; onSave: () => void }) {
   const [first] = changes;
   const value = changes.length === 1 && typeof first.value === "string" && first.value.trim() ? `, ${first.value.trim()}` : "";
   return <AdminDialog title="Leave without saving?" description={`${countChanges(changes.length)} will be lost: ${changes.map(({ label }) => label).join(", ")}${value}.`} busy={saving} cancelLabel={null} onClose={onStay} onSubmit={onSave}
-    actions={<div className="ui-settings-leave"><AdminButton kind="quiet" disabled={saving} onClick={onLeave}>Leave and lose {changes.length === 1 ? "it" : "them"}</AdminButton><AdminButton disabled={saving} onClick={onStay}>Stay here</AdminButton><AdminButton type="submit" kind="main" saving={saving}>Save and leave</AdminButton></div>} />;
+    actions={<div className="ui-settings-leave"><AdminButton kind="quiet" disabled={saving} onClick={onLeave}>Leave and lose {changes.length === 1 ? "it" : "them"}</AdminButton><AdminButton data-first-focus disabled={saving} onClick={onStay}>Stay here</AdminButton><AdminButton type="submit" kind="main" saving={saving}>Save and leave</AdminButton></div>} />;
 }
 
 type AddProps<Row> = { onClose: () => void; onAdded: (row: Row) => void; /** No answer came, so the list says whether it is there. */ onUnknown: () => void };

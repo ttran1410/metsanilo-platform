@@ -116,7 +116,7 @@ Import from `src/app/admin/presentation.tsx` (it re-exports `ui/primitives.tsx`)
 | `AdminSelectionToolbar` | `ui/primitives.tsx` | "N selected of M" batch region, announced to screen readers. Render it last on the page, outside any grid, while records are listed: it sticks to the bottom during a selection and never covers the last record or the page buttons |
 | `AdminConfirmDialog` | `ui/primitives.tsx` | The only confirmation dialog (see rules); `blocked` hides the confirm button while the children explain what must happen first |
 | `AdminDialog` | `ui/primitives.tsx` | A form or a choice about the page behind it (#946): title, body, main button at the bottom, close button. `busy` keeps it open during a request. A panel from the bottom on a phone |
-| `useAdminDialogFocus` | `ui/primitives.tsx` | Focus trap/Escape/restore for bespoke dialogs and drawers |
+| `useAdminDialogFocus` | `ui/primitives.tsx` | Focus trap/Escape/restore for bespoke dialogs and drawers. The focus starts on the control with `data-first-focus`, or else on the first one |
 | `AdminTimeline` | `ui/primitives.tsx` | Activity list with `fi-FI` timestamps |
 | `AdminFeedback` | `ui/primitives.tsx` | Status/alert live message |
 | `AdminNotFoundState` | `ui/primitives.tsx` | Missing record page |

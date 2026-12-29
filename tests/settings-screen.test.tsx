@@ -297,13 +297,15 @@ describe("no answer", () => {
 });
 
 describe("leaving", () => {
-  const leave = async () => { await act(async () => container.querySelector<HTMLElement>('a[href="/admin/orders"]')!.click()); await settle(); };
+  const leave = async () => { await act(async () => { const link = container.querySelector<HTMLElement>('a[href="/admin/orders"]')!; link.focus(); link.click(); }); await settle(); };
 
   it("asks only with changes, and names what is lost", async () => {
     await open();
     await type("Hours", "9–18");
     await leave();
     expect(text("[role=dialog]")).toContain("1 change will be lost: Opening hours, 9–18.");
+    // A second Enter must not lose the change.
+    expect(document.activeElement?.textContent).toBe("Stay here");
     await press("Stay here");
     expect(document.querySelector("[role=dialog]")).toBeNull();
     expect(field("Hours").value).toBe("9–18");
@@ -320,6 +322,7 @@ describe("leaving", () => {
     await press("Save and leave");
     expect(push).not.toHaveBeenCalled();
     expect(text(".ui-settings-banner")).toContain("Fix 1 field: Email.");
+    expect(document.activeElement).toBe(field("Email"));
     await type("Email", "shop@example.com");
     await leave();
     await press("Save and leave");
@@ -384,6 +387,7 @@ describe("places and sources", () => {
     await press("Delete Phone");
     await press("Delete");
     expect(text(".ui-settings-banner")).toBe("Phone was not deleted. Used in 3 orders.");
+    expect(document.activeElement).toBe(container.querySelector(".ui-settings-banner"));
   });
 });
 

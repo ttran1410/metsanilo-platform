@@ -114,7 +114,7 @@ export function AdminDialog({ title, description, busy = false, cancelLabel, onC
   );
 }
 
-/** Focus and keyboard contract for bespoke workflow dialogs and drawers. */
+/** Focus and keyboard contract for bespoke workflow dialogs and drawers. The focus starts on `data-first-focus`, or else on the first control. */
 export function useAdminDialogFocus<T extends HTMLElement = HTMLDivElement>(open: boolean, onClose: () => void) {
   const dialogRef = useRef<T>(null);
   const closeRef = useRef(onClose);
@@ -124,7 +124,7 @@ export function useAdminDialogFocus<T extends HTMLElement = HTMLDivElement>(open
     const previous = document.activeElement as HTMLElement | null;
     const dialog = dialogRef.current;
     const focusable = () => Array.from(dialog?.querySelectorAll<HTMLElement>("button, [href], input, select, textarea, [tabindex]:not([tabindex=\"-1\"])") ?? []).filter((element) => !element.hasAttribute("disabled"));
-    focusable()[0]?.focus();
+    (dialog?.querySelector<HTMLElement>("[data-first-focus]") ?? focusable()[0])?.focus();
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") { event.preventDefault(); closeRef.current(); return; }
       if (event.key !== "Tab") return;

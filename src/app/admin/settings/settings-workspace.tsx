@@ -78,14 +78,16 @@ export function SettingsWorkspace({ permissions }: { permissions: SettingsPermis
   const bannerRef = useRef<HTMLDivElement>(null);
   const wantsFocus = useRef(false);
   const shown = section?.id;
+  // A closing question gives the focus back to where it was, so this waits for that.
+  const asking = leavingTo !== null || deleting !== null;
   useEffect(() => {
-    if (!wantsFocus.current || !banner) return;
+    if (!wantsFocus.current || !banner || asking) return;
     const target = Object.keys(errors).length > 0 ? form.current?.querySelector<HTMLElement>('[aria-invalid="true"]') : bannerRef.current;
     if (!target) return;
     wantsFocus.current = false;
     target.scrollIntoView?.({ block: "center" });
     target.focus({ preventScroll: true });
-  }, [banner, errors, shown]);
+  }, [asking, banner, errors, shown]);
 
   function refuse(next: Banner, wrong: Record<string, string> = {}, at?: SettingsSection) {
     wantsFocus.current = true;
