@@ -59,7 +59,7 @@ Only these. All of them only add.
 
 | ID | Today | Change | Size |
 |---|---|---|---|
-| A1 | One capacity per product in a plan, so one blocked day blocks the plan | `capacityOverrides?: { date: string; capacityMl: number }[]` on preview, apply and batch, audited, still one atomic apply (ADR-0005) | M |
+| A1 | One capacity per product in a plan, so one blocked day blocks the plan | Built for #950: `capacityOverrides?: { date: string; capacityMl: number }[]` on preview, apply and batch, audited, still one atomic apply (ADR-0005) | M |
 
 ## Customers
 

@@ -50,6 +50,10 @@ unreadable responses are treated as uncertain: the UI clears the stale preview,
 refreshes availability, and asks the operator to review current state before
 retrying instead of claiming nothing changed.
 
+A plan can give single days their own capacity (`capacityOverrides`, #950).
+They are part of the same product plan and the same transaction, so a day with
+its own capacity never saves apart from the rest.
+
 Batch requests are bounded before database processing: at most 20 products (100 until #842),
 366 dates/reviewed rows per product, and 1000 planned rows per batch. Domain
 planning also bounds generated date ranges, so oversized requests return

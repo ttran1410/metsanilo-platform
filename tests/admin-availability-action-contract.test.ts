@@ -420,6 +420,65 @@ describe("Availability command authorization", () => {
     await expectError(await sendPlan(), 422, "VALIDATION_ERROR");
   });
 
+  it("gives single days their own capacity in preview, apply and audit, on saved and new days (#950)", async () => {
+    await grant("availability.write");
+    await database.insert(availability).values({ id: "a2", shopId: "shop-main", productId: "berries", businessDate: "2099-08-14", capacityMl: 20000, reservedMl: 0, version: 4, updatedAt: new Date().toISOString() });
+    // 3 L are reserved on the 13th, so 2 L a day is blocked there and only there.
+    const low = { endDate: "2099-08-16", capacityMl: 2000 };
+    const blocked = (await (await plan({ ...low, preview: true })).json()).data;
+    expect(blocked.entries.map((entry: { canApply: boolean }) => entry.canApply)).toEqual([false, true, true, true]);
+    await expectError(await plan(low), 409, "BELOW_RESERVED");
+    await expectError(await plan({ ...low, capacityOverrides: [{ date: "2099-08-13", capacityMl: 2999 }] }), 409, "BELOW_RESERVED");
+
+    const solved = { ...low, capacityOverrides: [{ date: "2099-08-13", capacityMl: 3000 }, { date: "2099-08-16", capacityMl: 9000 }] };
+    const preview = (await (await plan({ ...solved, preview: true })).json()).data;
+    expect(preview.entries.map((entry: { nextCapacityMl: number; canApply: boolean }) => [entry.nextCapacityMl, entry.canApply])).toEqual([[3000, true], [2000, true], [2000, true], [9000, true]]);
+    expect(preview.summary).toEqual({ creates: 2, overwrites: 2, blocked: 0 });
+
+    expect((await plan(solved)).status).toBe(200);
+    const state = await snapshot();
+    expect(Object.fromEntries(state.rows.map((row) => [row.businessDate, [row.capacityMl, row.version]]))).toEqual({
+      "2099-08-13": [3000, 2], "2099-08-14": [2000, 5], "2099-08-15": [2000, 1], "2099-08-16": [9000, 1],
+    });
+    expect(state.audits).toHaveLength(1);
+    expect(state.audits[0].actor).toBe("restricted@example.com");
+    expect(JSON.parse(state.audits[0].detailsJson!)).toMatchObject({ capacityMl: 2000, capacityOverrides: solved.capacityOverrides });
+  });
+
+  it("needs more than the reserved litres on a day with its own capacity when the plan reopens it (#950)", async () => {
+    await grant("availability.write", "availability.sold_out");
+    const reopen = (capacityMl: number) => ({ manualSoldOut: false, capacityOverrides: [{ date: "2099-08-13", capacityMl }] });
+    expect((await (await plan({ ...reopen(3000), preview: true })).json()).data.entries[0].canApply).toBe(false);
+    await expectError(await plan(reopen(3000)), 409, "BELOW_RESERVED");
+    expect((await plan(reopen(3001))).status).toBe(200);
+    expect((await snapshot()).rows.find((row) => row.id === "a1")).toMatchObject({ capacityMl: 3001, acceptsOrders: true });
+  });
+
+  it("applies a batch with own capacities together or not at all, and refuses unusable ones (#950)", async () => {
+    await grant("availability.write");
+    await insertSecondProduct(10000);
+    const berries = await reviewedPlan("berries", { capacityMl: 2000, capacityOverrides: [{ date: "2099-08-13", capacityMl: 3000 }] });
+    const blueberries = await reviewedPlan("blueberries", { capacityMl: 15000 });
+    const before = await snapshot();
+    await expectError(await sendBatch([berries, { ...blueberries, capacityMl: 0 }]), 409, "BELOW_RESERVED");
+    for (const capacityOverrides of [
+      [{ date: "2099-08-15", capacityMl: 5000 }],
+      [{ date: "2099-08-13", capacityMl: 5000 }, { date: "2099-08-13", capacityMl: 6000 }],
+      [{ date: "2099-08-13", capacityMl: -1 }],
+      [{ date: "2099-08-13", capacityMl: 0.5 }],
+      [{ date: "2099-02-30", capacityMl: 5000 }],
+    ]) {
+      await expectError(await sendPlan({ preview: true, capacityOverrides }), 422, "VALIDATION_ERROR");
+      await expectError(await sendBatch([{ ...berries, capacityOverrides }, blueberries]), 422, "VALIDATION_ERROR");
+    }
+    expect(await snapshot()).toEqual(before);
+
+    expect((await sendBatch([berries, blueberries])).status).toBe(200);
+    const { rows } = await snapshot();
+    expect(rows.filter((row) => row.productId === "berries").map((row) => row.capacityMl).sort()).toEqual([2000, 3000]);
+    expect(rows.filter((row) => row.productId === "blueberries").map((row) => row.capacityMl)).toEqual([15000, 15000]);
+  });
+
   it("rolls back every product when a later product plan conflicts, then applies the batch on retry", async () => {
     await grant("availability.write");
     await insertSecondProduct(30000);
