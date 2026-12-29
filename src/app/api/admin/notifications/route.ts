@@ -26,16 +26,21 @@ function filtersFromUrl(url: URL): NotificationFilters & { state: NonNullable<No
   return { ...filters, state: filters.state ?? "UNREAD" };
 }
 
+/** Without it, 20: the size before the screen could choose. */
+const pageSizeSchema = z.enum(["25", "50", "100"]).transform(Number).optional();
+
 export async function GET(request: Request) {
   return executeAdminRoute(request, {
     permission: "notifications.read",
     parse: async (incoming) => {
       const url = new URL(incoming.url);
       const view = url.searchParams.get("view");
+      const pageSize = pageSizeSchema.safeParse(url.searchParams.get("pageSize") ?? undefined);
+      if (!pageSize.success) throw fromZodError(pageSize.error, "Invalid notification page size");
       return {
         ...filtersFromUrl(url),
         page: Number(url.searchParams.get("page") || 1),
-        pageSize: view === "recent" ? 6 : 20,
+        pageSize: view === "recent" ? 6 : pageSize.data ?? 20,
         recent: view === "recent",
       };
     },

@@ -5,8 +5,9 @@ import { join } from "node:path";
 import { migrate } from "drizzle-orm/libsql/migrator";
 import { eq } from "drizzle-orm";
 import { createDatabaseConnection, type Database } from "@/db/client";
-import { orderCustomerIdentityReviews, orders, orderPayments, packages, products, shops } from "@/db/schema";
+import { orderCustomerIdentityReviews, orders, orderPayments, packages, products, reviews, shops } from "@/db/schema";
 import { getAdminOrderCommands, getAdminOrderQuickViewCounts, getAdminOrders, type AdminOrdersQueryFilters } from "@/domain/admin-order-actions";
+import { searchManagerProducts, searchManagerReviews } from "@/domain/admin-search";
 import { getAdminNavigationSummary } from "@/domain/admin-navigation-actions";
 import { getDashboard } from "@/domain/dashboard";
 import { parseAdminListQuery } from "@/lib/admin-list-query";
@@ -113,6 +114,44 @@ describe("Admin order status filters", () => {
         expect("items" in result ? result.items.map((item) => item.status).sort() : []).toEqual([...group.memberStatuses].sort());
       }
     }
+  });
+});
+
+describe("Orders search (#721)", () => {
+  it.each([
+    ["äijälä", ["hit"]], ["ÄIJÄLÄ", ["hit"]], ["ÖSTMAN", ["hit"]], ["matti_v", ["hit"]], ["50%", ["percent"]], ["a\\b", ["percent"]],
+    ["0401234567", ["hit"]], ["040 123 4567", ["hit"]], ["+358401234567", ["hit"]], ["358401234567", ["hit"]], ["00358401234567", ["hit"]], ["0401", ["hit"]],
+    ["R-HIT", ["hit"]], ["nobody", []],
+  ])("finds the same orders for %s in every view", async (q, ids) => {
+    await database.insert(shops).values({ id: "shop-other", slug: "other", nameFi: "Other", nameEn: "Other", timezone: "Europe/Helsinki", active: true, pickupNameFi: "Nouto", pickupNameEn: "Pickup", pickupAddress: "Address", pickupInstructionsFi: "Ohje", pickupInstructionsEn: "Instruction", pickupTime: "20:00" });
+    const hit = { publicReference: "R-HIT", customerName: "Äijälä-Östman", mobile: "+358401234567", email: "matti_v@example.test" };
+    await database.insert(orders).values([
+      order("hit", hit),
+      order("percent", { customerName: "50% a\\b", mobile: "+358501111111" }),
+      order("lookalike", { customerName: "Aijala 500", mobile: "+358509999999", email: "mattixv@example.test" }),
+      order("elsewhere", { ...hit, shopId: "shop-other" }),
+    ]);
+    const context = { actor: { id: "admin", shopId: "shop-main", role: "ADMIN" as const }, shop: { id: "shop-main" } };
+    const list = parseAdminListQuery(new Request(`http://localhost/api/admin/orders?${new URLSearchParams({ q, page: "1", pageSize: "10" })}`));
+    // The last two are filtered in memory, the first in the database.
+    for (const filters of [undefined, { triage: true }, { unpaid: true }]) {
+      const result = await getAdminOrders(database, context, { list, filters }) as { items: Array<{ id: string }>; total: number };
+      expect(result.items.map(({ id }) => id), JSON.stringify(filters)).toEqual(ids);
+      expect(result.total).toBe(ids.length);
+    }
+    expect((await getAdminOrderCommands(database, context, q)).map(({ id }) => id)).toEqual(ids);
+  });
+});
+
+describe("Search in the other lists (#721)", () => {
+  it("finds Finnish letters, literal characters and local phone numbers in reviews and products", async () => {
+    const at = "2026-12-01T10:00:00.000Z";
+    const review = (id: string, displayName: string, originalText: string, contact: string | null = null) => ({ id, shopId: "shop-main", productId: "product-1", displayName, contact, rating: 5, originalText, createdAt: at, updatedAt: at });
+    await database.insert(reviews).values([review("a", "Äijälä", "100% fresh", "+358401234567"), review("b", "Aijala", "1000 fresh")]);
+    await database.insert(products).values({ id: "product-2", shopId: "shop-main", code: "TYRNI_5", slug: "tyrni", nameFi: "Mäntymarja", nameEn: "Pine", availableFrom: "2026-01-01", availableThrough: "2026-12-31" });
+    const query = (q: string) => ({ q, page: 1, pageSize: 25, offset: 0 });
+    for (const q of ["äijälä", "ÄIJÄLÄ", "100%", "0401234567"]) expect((await searchManagerReviews(database, query(q))).items.map(({ id }) => id), q).toEqual(["a"]);
+    for (const q of ["MÄNTY", "mänty", "i_5"]) expect((await searchManagerProducts(database, query(q))).items.map(({ product }) => product.id), q).toEqual(["product-2"]);
   });
 });
 

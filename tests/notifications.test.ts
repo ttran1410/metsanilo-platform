@@ -173,6 +173,14 @@ describe("notification inbox domain", () => {
     expect(historyById.has("dangling-order-notification")).toBe(true);
     expect(historyById.has("read-dangling-order-notification")).toBe(true);
 
+    expect(historyById.get("valid-order-notification")!.order).toEqual({ publicReference: "R-VALID", customerName: "Valid Customer", status: "NEW", productNameEn: "Strawberry", productNameFi: "Mansikka", volumeMl: 1000 });
+    expect(historyById.get("dangling-order-notification")!.order).toBeNull();
+    expect(historyById.get("other-shop-order-notification")!.order).toBeNull();
+    // The customer is in the order, not in the text of the notification.
+    expect((await listNotifications(database, { state: "UNREAD", query: "valid cust" }, { canReadOrders: true }))).toMatchObject({ total: 1, matchingUnreadCount: 1, allCount: 7, items: [{ id: "valid-order-notification" }] });
+    expect((await listNotifications(database, { state: "ALL", query: "other cust" }, { canReadOrders: true })).total).toBe(0);
+    expect((await listNotifications(database, { state: "ALL", query: "valid cust" })).total).toBe(0);
+
     const unread = await listNotifications(database, { state: "UNREAD" }, { canReadOrders: true });
     const read = await listNotifications(database, { state: "READ" }, { canReadOrders: true });
     expect(unread.items.map((item) => item.id)).toEqual(expect.arrayContaining(["valid-order-notification"]));
@@ -205,8 +213,12 @@ describe("notification inbox domain", () => {
       deepLink: null,
     });
 
+    expect(withoutOrderAccess.items.every(({ order }) => order === null)).toBe(true);
+
+    expect((await markFilteredNotificationsRead(database, { query: "valid cust" }, "manager@example.fi", false)).count).toBe(0);
+    expect((await markFilteredNotificationsRead(database, { query: "valid cust" }, "manager@example.fi", true)).count).toBe(1);
     const marked = await markFilteredNotificationsRead(database, { state: "ALL", category: "NEW_ORDER" }, "manager@example.fi", true);
-    expect(marked.count).toBe(2);
+    expect(marked.count).toBe(1);
     expect(await database.query.notificationReads.findFirst({ where: and(eq(notificationReads.notificationId, "valid-order-notification"), eq(notificationReads.userId, testActorId)) })).toBeDefined();
     expect(await database.query.notificationReads.findFirst({ where: and(eq(notificationReads.notificationId, "read-newer"), eq(notificationReads.userId, testActorId)) })).toBeDefined();
     await expect(markNotificationReadState(database, "dangling-order-notification", true, "manager@example.fi", true)).rejects.toMatchObject({
@@ -301,6 +313,13 @@ describe("notification inbox domain", () => {
     await expect(listNotifications(database, { state: "ALL", query: `${query}x` })).rejects.toMatchObject({ code: "VALIDATION_ERROR", status: 422 });
     await expect(markFilteredNotificationsRead(database, { state: "UNREAD", category: `${category}x` }, "staff@example.fi")).rejects.toMatchObject({ code: "VALIDATION_ERROR", status: 422 });
     await expect(markFilteredNotificationsRead(database, { state: "UNREAD", query: `${query}x` }, "staff@example.fi")).rejects.toMatchObject({ code: "VALIDATION_ERROR", status: 422 });
+  });
+
+  it("takes 25, 50 or 100 rows a page, and refuses another number", async () => {
+    const { headers } = await provisionAuthenticatedTestUser(database, { shopId: "shop-main", email: "page-size@example.com", password: "Notification-test-123!", role: "ADMIN" });
+    const get = (pageSize: string) => getNotifications(new Request(`http://localhost/api/admin/notifications?state=ALL&pageSize=${pageSize}`, { headers: { cookie: headers.get("cookie")! } }));
+    for (const pageSize of [25, 50, 100]) expect((await (await get(String(pageSize))).json()).data).toMatchObject({ pageSize, allCount: 3 });
+    for (const pageSize of ["20", "1000", "many"]) expect((await get(pageSize)).status).toBe(422);
   });
 
   it("enforces the same notification filter boundaries at the GET and bulk mutation API", async () => {
