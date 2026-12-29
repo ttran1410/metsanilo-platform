@@ -109,7 +109,7 @@ describe("what the dashboard shows", () => {
 
   it("links only to what the person may open, and leaves the money out without payment access", async () => {
     await render();
-    expect(hrefs()).toEqual(expect.arrayContaining(["/admin/orders?view=TODAY&status=NEW", "/admin/orders?view=TODAY&status=FULFILLED&archive=ALL", "/admin/orders?view=TODAY", "/admin/availability", "/admin/availability?view=WEEK&startDate=2026-08-21", "/admin/reports?report=payments"]));
+    expect(hrefs()).toEqual(expect.arrayContaining(["/admin/orders?view=TODAY&status=NEW", "/admin/orders?view=TODAY&status=FULFILLED&archive=ALL", "/admin/orders?view=TODAY", "/admin/availability", "/admin/availability?view=WEEK&startDate=2026-08-21", "/admin/reports?report=payments&from=2026-08-20&to=2026-08-20"]));
     await render(dashboard({ financials: undefined }, [item("a", { reason: "NEW", waitingMinutes: 42, customerName: null })]), none);
     expect(hrefs()).toEqual([]);
     expect(text()).toContain("R-a");

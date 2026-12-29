@@ -67,8 +67,8 @@ Repeat INT-12 with two orders at the same moment for the last 5 L: one is accept
 
 | ID | Action | Check | Expected |
 |---|---|---|---|
-| INT-18 | Pick up and pay an order | Sales and payments reports for the **fulfillment date** | Order, litres and money are there |
-| INT-19 | Refund it in full | Order; sales report; payments report | `REFUNDED`; no longer in fulfilled sales; refund listed |
+| INT-18 | Pick up and pay an order | Sales report for the **fulfillment date**; payments report for the **day of payment** | Order and litres; the money |
+| INT-19 | Refund it in full | Order; sales report; payments report | `REFUNDED`; no longer in fulfilled sales; refund listed on the day it was made |
 | INT-20 | Finish an order | Customer page | Listed under its season |
 | INT-21 | Write a review with the order reference | Review in admin | Linked to the order, verified buyer |
 | INT-22 | Merge two customers | Orders and reviews of the second | Belong to the first |

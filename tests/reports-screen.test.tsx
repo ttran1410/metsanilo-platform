@@ -50,7 +50,7 @@ async function server(input: RequestInfo | URL): Promise<Response> {
     meta: { from, to, season, groupBy: url.searchParams.get("groupBy"), currency: "EUR", timezone: "Europe/Helsinki", generatedAt: "2027-07-01T00:00:00.000Z", formulaVersion: "reporting-v2" },
     sales: { fulfilledOrders: empty ? 0 : 4, fulfilledLitresMl: 40000, fulfilledSalesCents: 33050, averageOrderValueCents: 8263, deliveryFeeCents: 0, cancelledOrders: 0, timeline: some(timeline.map((item) => url.searchParams.get("groupBy") === "month" ? { ...item, date: item.date.slice(0, 7) } : item)), productMix: some([{ productId: "ling", label: "Old name", orders: 1, litres: 10000, salesCents: 6050 }, { productId: "blue", label: "Blueberry", orders: 3, litres: 30000, salesCents: 27000 }]), methodMix: [{ method: "PICKUP", orders: 3, litres: 25000 }, { method: "DELIVERY", orders: 1, litres: 15000 }], sourceMix: some([{ source: "FACEBOOK", orders: 4, litres: 40000 }]) },
     capacity: { configuredMl: 90000, reservedMl: 30000, remainingMl: 60000, utilizationPercent: 33, rows: some(Array.from({ length: 130 }, (_, index) => ({ date: "2027-06-30", productId: `p${index}`, productName: `Berry ${index}`, configuredMl: 90000, reservedMl: 30000, remainingMl: 0, manualSoldOut: index === 0 }))) },
-    payments: { recordedPaymentsCents: 5000, refundsCents: 1000, netCashCents: 4000, paymentCount: 1, refundCount: 1, events: some([{ id: "e1", orderId: "o1", orderReference: "R-1", kind: "PAYMENT", method: "MOBILEPAY", amountCents: 5000, recordedAt: "2027-06-29T22:30:00.000Z" }, { id: "e2", orderId: "o1", orderReference: "R-1", kind: "REFUND", method: "CASH", amountCents: 1000, recordedAt: "2027-06-29T09:00:00.000Z" }]) },
+    payments: { recordedPaymentsCents: 5000, refundsCents: 1000, netCashCents: 4000, paymentCount: 1, refundCount: 1, byMethod: some([{ method: "CASH", paymentsCents: 0, refundsCents: 1000 }, { method: "MOBILEPAY", paymentsCents: 5000, refundsCents: 0 }]), events: some([{ id: "e1", orderId: "o1", orderReference: "R-1", kind: "PAYMENT", method: "MOBILEPAY", amountCents: 5000, recordedAt: "2027-06-29T22:30:00.000Z" }, { id: "e2", orderId: "o1", orderReference: "R-1", kind: "REFUND", method: "CASH", amountCents: 1000, recordedAt: "2027-06-29T09:00:00.000Z" }]) },
     customers: { fulfilledCustomers: 1, repeatCustomers: 1, repeatRatePercent: 100, unlinkedOrders: 1, groups: some([{ key: "abcdef123456", orders: 3, litres: 30000, salesCents: 27000 }, { key: "unlinked", orders: 1, litres: 10000, salesCents: 6050 }]) },
     ...(season ? {} : { comparison: { from: "2027-06-18", to: "2027-06-24", fulfilledSalesCents: 66100, fulfilledLitresMl: 40000, fulfilledOrders: 0, capacityUtilizationPercent: 32 } }),
   } });
@@ -296,8 +296,9 @@ describe("the other reports", () => {
     expect(button("Show more")).toBeUndefined();
   });
 
-  it("lists payments by the shop's own day, with refunds as minus", async () => {
+  it("lists payments by the shop's own day and by method, with refunds as minus", async () => {
     await open("report=payments");
+    expect(rows("Payments and refunds by payment method")).toEqual(["Cash | 0 € | −10 € | −10 €", "MobilePay | 50 € | 0 € | 50 €"]);
     expect(rows("Payments and refunds, newest first")).toEqual(["30/06/2027 | R-1 | Payment | MobilePay | 50 €", "29/06/2027 | R-1 | Refund | Cash | −10 €"]);
   });
 

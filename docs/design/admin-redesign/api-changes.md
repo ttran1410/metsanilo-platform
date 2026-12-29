@@ -123,7 +123,7 @@ The pictures show the idea; these rules win. Fix the picture's behaviour when yo
 | Confirm with one click | Nothing about contact | Do not record a phone call nobody made (#925) |
 | Delivery "by 20.00" | A delivery time | Drop it; only pickup has a time |
 | Phone menu | An arrow to the right on every module; no way to Change password or View storefront | Modules with sub-items keep the arrow down that opens them; three dots beside Sign out open the rest of the account menu (#989) |
-| Money today | Reads as money taken today | Label it "Orders for today" until #929 and Q1 are settled |
+| Money today | Reads as money taken today | Keep "Orders for today"; its link opens the payments report for today, which counts the money taken (#929) |
 | Join two profiles | No conflict in address or consent | Add the step for `CUSTOMER_MERGE_REVIEW_REQUIRED` |
 | Shown as "Aino L." | A shortened name | The shop shows the full name today; shortening is decision 1 |
 | Pausing a season | Always stops new orders | True with the switch on or off (#757). Only completing differs: it stops orders with `SHARED_SEASONS_ENFORCED` alone, and the page says so |

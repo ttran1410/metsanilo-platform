@@ -2,7 +2,6 @@
 status: future
 area: roadmap
 code:
-  - src/domain/reports.ts
   - src/domain/orders.ts
   - src/domain/order-input.ts
   - src/domain/customers.ts
@@ -18,14 +17,6 @@ These questions are unanswered and block or shape future work. Each one lists wh
 "Owner" means the person or role who must decide. Business, Legal, and Operations are all the shop owner unless someone else is named.
 
 ## Product and engineering
-
-**Q1. Which date should sales and payment reports use?**
-- Context: the original reporting decision said fulfilled sales count on the first `PICKED_UP`/`DELIVERED` completion time, and payments and refunds count on their `recorded_at` time.
-- Code today: `getReport` (`src/domain/reports.ts`) filters and groups every metric by `orders.fulfillmentDate`, and loads only the payments of those orders.
-- Options:
-  - (a) Keep the fulfilment date (current code).
-  - (b) Implement completion time and `recorded_at` per metric.
-- Owner: shop owner (business), then engineering.
 
 **Q2. Should order hard-delete be limited to test or draft orders?**
 - Context: ADR-0016 says only test orders or unsubmitted drafts with no dependencies may be deleted.

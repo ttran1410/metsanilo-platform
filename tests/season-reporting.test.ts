@@ -98,16 +98,17 @@ const EARLY = ["cancelled", "customer-cancelled", "declined", "delivered", "link
 
 describe("reports for a season", () => {
   it("counts payments and refunds only of orders with the chosen outcome (#774)", async () => {
-    const paid = (orderId: string, amountCents: number, kind: "PAYMENT" | "REFUND" = "PAYMENT") => ({ id: `${orderId}-${kind}`, shopId: SHOP, orderId, amountCents, kind, method: "CASH", recordedAt: now, actor: "admin" } as const);
+    const paid = (orderId: string, amountCents: number, kind: "PAYMENT" | "REFUND" = "PAYMENT") => ({ id: `${orderId}-${kind}`, shopId: SHOP, orderId, amountCents, kind, method: "CASH", recordedAt: "2027-07-10T09:00:00.000Z", actor: "admin" } as const);
     await database.insert(orderPayments).values([
       paid("picked", 1000), paid("picked", 300, "REFUND"), paid("delivered", 400), paid("delivered", 100, "REFUND"), paid("refunded", 700), paid("refunded", 700, "REFUND"),
       paid("moved", 5000), paid("unassigned", 60), { ...paid("other-shop", 9000), shopId: "shop-other" },
     ]);
-    const all = [2160, 1100, 4, 3], early = [2100, 1100, 3, 3], picked = [1000, 300, 1, 1], none = [0, 0, 0, 0];
+    // By dates the money counts on its own day, so "moved", an order for August, is in it.
+    const all = [7160, 1100, 5, 3], early = [2100, 1100, 3, 3], picked = [1000, 300, 1, 1], none = [0, 0, 0, 0];
     const dates = "from=2027-07-10&to=2027-07-10";
     // Total paid, total refunded, number of payments, number of refunds.
     for (const [query, expected] of [
-      [dates, all], [`${dates}&outcome=PICKED_UP`, [1060, 300, 2, 1]], [`${dates}&outcome=DELIVERED`, [400, 100, 1, 1]], [`${dates}&outcome=REFUNDED`, [700, 700, 1, 1]], [`${dates}&outcome=NEW`, none],
+      [dates, all], [`${dates}&outcome=PICKED_UP`, [6060, 300, 3, 1]], [`${dates}&outcome=DELIVERED`, [400, 100, 1, 1]], [`${dates}&outcome=REFUNDED`, [700, 700, 1, 1]], [`${dates}&outcome=NEW`, none],
       ["sharedSeasonId=early", early], ["sharedSeasonId=early&outcome=PICKED_UP", picked], ["sharedSeasonId=late&outcome=PICKED_UP", [5000, 0, 1, 0]],
       ["sharedSeasonId=early&outcome=DELIVERED&productId=rasp&method=PICKUP", [400, 100, 1, 1]], ["sharedSeasonId=early&outcome=DELIVERED&productId=blue", none],
     ] as const) {

@@ -249,9 +249,15 @@ function Report({ report, data, query, groupBy, options, phone, moduleAccess }: 
     <Figures items={[
       { label: "Payments", value: orderMoney(payments.recordedPaymentsCents) },
       { label: "Refunds", value: orderMoney(payments.refundsCents) },
-      { label: phone ? "After refunds" : "Payments less refunds", value: orderMoney(payments.netCashCents), help: `This report counts the money of ${which}, whatever day it was paid.` },
+      { label: phone ? "After refunds" : "Payments less refunds", value: orderMoney(payments.netCashCents), help: meta.season ? "This report counts all payments and refunds of this season's orders, whatever day they were made." : "This report counts money on the day it was paid or returned, whatever day the order is for." },
       { label: "Number of refunds", value: String(payments.refundCount) },
     ]} />
+    <Card title="By payment method" className="ui-report-list"><ReportTable caption="Payments and refunds by payment method" rows={payments.byMethod} rowId={({ method }) => method} columns={[
+      { label: "Paid with", cell: ({ method }) => methodName(method) },
+      { label: "Payments", align: "right", width: phone ? "24%" : "20%", cell: ({ paymentsCents }) => orderMoney(paymentsCents) },
+      { label: "Refunds", align: "right", width: phone ? "24%" : "20%", cell: ({ refundsCents }) => orderMoney(refundsCents ? -refundsCents : 0) },
+      { label: "Left", align: "right", width: phone ? "24%" : "20%", cell: ({ paymentsCents, refundsCents }) => orderMoney(paymentsCents - refundsCents) },
+    ]} /></Card>
     <Card title="Each payment and refund" note={count(payments.events.length, "row")} className="ui-report-list ui-report-rest"><ReportTable caption="Payments and refunds, newest first" rows={payments.events} rowId={({ id }) => id} columns={[
       { label: "Recorded", width: phone ? "30%" : "18%", cell: ({ recordedAt }) => formatDateInTimezone(recordedAt, meta.timezone) },
       { label: "Order", cell: ({ orderId, orderReference, kind, method }) => <>{link("/admin/orders") ? <Link href={`/admin/orders/${orderId}`}>{orderReference}</Link> : orderReference}{phone && <small>{kind === "REFUND" ? "Refund" : "Payment"}, {methodName(method)}</small>}</> },

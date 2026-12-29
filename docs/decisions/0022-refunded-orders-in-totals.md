@@ -33,7 +33,7 @@ The alternatives were to count neither, which makes a season's harvest look smal
 
 ## Consequences
 
-- A refund changes past figures, because reports use the order's fulfillment date (Q1 is still open).
+- A refund changes past figures, because sales use the order's fulfillment date. The refund itself counts on its own day in the payment report ([ADR-0023](0023-payments-on-the-day-recorded.md)).
 - A refunded order lowers the average order value: it counts as an order with no sales.
 - The payment report and an order's own price are unchanged: they show what was paid, refunded and agreed.
 - Totals after refunds let staff without payment access infer that something was refunded. No screen gives them the refund of one order.

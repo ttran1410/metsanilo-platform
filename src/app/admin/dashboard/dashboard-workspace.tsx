@@ -165,8 +165,8 @@ export function AdminDashboard({ initialData, products, capabilities }: { initia
           })}</ul>}
         </Card>}
 
-        {/* Counts the orders planned for today, not the money taken today (#929). */}
-        {financials !== undefined && <Card className="ui-dash-money" title="Orders for today" link={capabilities.canReadPaymentsReport && { href: "/admin/reports?report=payments", label: "Report", about: "payments" }}>
+        {/* Counts the orders planned for today. The report counts the money taken today (ADR-0023). */}
+        {financials !== undefined && <Card className="ui-dash-money" title="Orders for today" link={capabilities.canReadPaymentsReport && { href: `/admin/reports?report=payments&from=${data.businessDate}&to=${data.businessDate}`, label: "Money taken today", about: "in Reports" }}>
           {!financials ? <PartFailed onRetry={refresh} /> : <>
             {!phone && <><p className="ui-dash-figure"><strong>{orderMoney(financials.outstandingCents)}</strong> still to collect</p>
               <Bar share={share(financials.collectedCents, financials.collectedCents + financials.outstandingCents)} color="var(--ui-action)" /></>}
