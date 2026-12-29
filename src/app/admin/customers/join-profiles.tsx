@@ -110,7 +110,7 @@ export function JoinFields({ join, phone }: { join: Join; phone: boolean }) {
         {choice("Handover", ({ preferredFulfillmentMethod }) => methodText(preferredFulfillmentMethod))}
         {choice("Language", ({ preferredLanguage }) => languageText(preferredLanguage))}
         {choice("Offers", consentText)}
-        <Row label="Orders" keep={pair.keep.metrics.totalOrders} other={String(pair.other.metrics.totalOrders)} />
+        <Row label="Orders" keep={String(pair.keep.metrics.totalOrders)} other={String(pair.other.metrics.totalOrders)} />
         <Row label="Spent" keep={orderMoney(pair.keep.metrics.totalSpendCents)} other={orderMoney(pair.other.metrics.totalSpendCents)} />
         <Row label="Note" keep={keep.notes} other={other.notes} mark={other.notes ? "added" : undefined} />
       </tbody>
