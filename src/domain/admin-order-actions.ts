@@ -209,7 +209,7 @@ export async function getAdminOrders(database: Database, context: AdminActionCon
   const all = await listManagerOrdersWithPaymentSummary(database);
   return canReadPayments ? all : all.map(withoutPaymentStatus);
 }
-import { addDeliveryException, addOrderNote, archiveManagerOrder, assertDeliveryFeeChangeAllowed, assertOrderNotLocked, confirmPickup, deleteManagerOrder, orderTotalCents, recordPayment, recordRefund, setDeliveryFee, transitionOrder, unarchiveManagerOrder, updateManagerOrder } from "./orders";
+import { addDeliveryException, addOrderNote, archiveManagerOrder, assertDeliveryFeeChangeAllowed, assertOrderNotLocked, confirmPickup, deleteManagerOrder, handOverOrder, orderTotalCents, recordPayment, recordRefund, setDeliveryFee, transitionOrder, unarchiveManagerOrder, updateManagerOrder } from "./orders";
 import type { PaymentMethod } from "./payment-methods";
 
 type OrderActionContext = AdminActionContext;
@@ -244,6 +244,11 @@ export type AdminOrderPaymentInput = { orderId: string; amountCents: number; met
 
 export async function recordAdminOrderPayment(database: Database, context: OrderActionContext, input: AdminOrderPaymentInput) {
   return recordPayment(database, { ...input, actor: prepare(context) });
+}
+
+export type AdminOrderHandoverInput = Omit<Parameters<typeof handOverOrder>[1], "actor">;
+export async function handOverAdminOrder(database: Database, context: OrderActionContext, input: AdminOrderHandoverInput) {
+  return handOverOrder(database, { ...input, actor: prepare(context) });
 }
 
 export type AdminOrderRefundInput = { orderId: string; amountCents: number; method: PaymentMethod; reason: string; idempotencyKey: string };

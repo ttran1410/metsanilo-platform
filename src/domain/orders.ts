@@ -3,7 +3,7 @@ import { and, asc, desc, eq, gte, inArray, isNull, lte, sql, type SQL } from "dr
 import type { Database } from "@/db/client";
 import { auditEntries, availability, customers, harvestSeasons, orderNotes, orderCustomerIdentityReviews, orderPayments, orders, packages, products, shops } from "@/db/schema";
 import { env } from "@/lib/env";
-import { getLegalOrderTransitions, isCapacityReleasingStatus, isClosedOrderStatus, isDeliveryFeeCorrectionOpen, isMissingFeeOpen, releasesCapacity } from "./order-transitions";
+import { FULFILLED_STATUSES, getLegalOrderTransitions, isCapacityReleasingStatus, isClosedOrderStatus, isDeliveryFeeCorrectionOpen, isMissingFeeOpen, releasesCapacity } from "./order-transitions";
 import { todayInTimezone } from "@/lib/format";
 import { DomainError } from "./errors";
 import { isWithinRefundWindow, refundWindowClosesAt, refundWindowDaysFor } from "./refund-window";
@@ -15,7 +15,8 @@ import { findDefaultLocation, pickupDetails } from "./pickup-details";
 import { orderScopeFilter } from "./season-reporting";
 import { summarizeOrderPayments, withPaymentStatus } from "./order-payment-summary";
 
-type OrderAvailabilityDatabase = Database | Parameters<Parameters<Database["transaction"]>[0]>[0];
+type OrderTransaction = Parameters<Parameters<Database["transaction"]>[0]>[0];
+type OrderAvailabilityDatabase = Database | OrderTransaction;
 
 async function findOrderReservation(database: OrderAvailabilityDatabase, input: {
   shopId: string; productId: string; businessDate: string; seasonId: string | null;
@@ -461,36 +462,40 @@ export async function setDeliveryFee(database: Database, input: { orderId: strin
   });
 }
 
+type PaymentInput = { orderId: string; amountCents: number; method: PaymentMethod; reference?: string; idempotencyKey: string; actor: string };
+
 /** A repeated `idempotencyKey` with the same content returns the row it already recorded and writes nothing (#791). */
-export async function recordPayment(database: Database, input: { orderId: string; amountCents: number; method: PaymentMethod; reference?: string; idempotencyKey: string; actor: string }) {
+export async function recordPayment(database: Database, input: PaymentInput) {
+  return withBusyRetry(() => database.transaction((tx) => recordPaymentIn(tx, input)));
+}
+
+async function recordPaymentIn(tx: OrderTransaction, input: PaymentInput) {
   const { SHOP_ID } = env();
   if (!Number.isSafeInteger(input.amountCents) || input.amountCents <= 0) throw new DomainError("VALIDATION_ERROR", "Payment amount must be positive cents", 422);
   assertPaymentRetryKey(input.idempotencyKey);
   const reference = input.reference?.trim() || null;
-  return withBusyRetry(() => database.transaction(async (tx) => {
-    const recorded = await findRecordedPayment(tx, { ...input, shopId: SHOP_ID, kind: "PAYMENT", reference });
-    if (recorded) return recorded;
-    await assertPaymentMethodEnabled(tx, input.method);
-    const order = await tx.query.orders.findFirst({ where: and(eq(orders.id, input.orderId), eq(orders.shopId, SHOP_ID)) });
-    if (!order) throw new DomainError("NOT_FOUND", "Order not found", 404);
-    if (isCapacityReleasingStatus(order.status)) throw new DomainError("INVALID_ORDER", "This order was cancelled, declined, rejected or a no-show, so nothing is owed and it takes no payment", 409);
-    if (order.finalTotalCents === null) throw new DomainError("DELIVERY_FEE_PENDING", "Set the delivery fee before recording payment", 409);
-    let effectiveTotalCents = order.finalTotalCents;
-    if (order.historicalEntry && effectiveTotalCents === 0) {
-      const packageRow = await tx.query.packages.findFirst({ where: and(eq(packages.id, order.packageId), eq(packages.shopId, SHOP_ID)) });
-      if (packageRow) {
-        effectiveTotalCents = packageRow.priceCents * order.quantity;
-        await tx.update(orders).set({ itemSubtotalCents: effectiveTotalCents, finalTotalCents: effectiveTotalCents, updatedAt: nowIso() }).where(eq(orders.id, order.id));
-      }
+  const recorded = await findRecordedPayment(tx, { ...input, shopId: SHOP_ID, kind: "PAYMENT", reference });
+  if (recorded) return recorded;
+  await assertPaymentMethodEnabled(tx, input.method);
+  const order = await tx.query.orders.findFirst({ where: and(eq(orders.id, input.orderId), eq(orders.shopId, SHOP_ID)) });
+  if (!order) throw new DomainError("NOT_FOUND", "Order not found", 404);
+  if (isCapacityReleasingStatus(order.status)) throw new DomainError("INVALID_ORDER", "This order was cancelled, declined, rejected or a no-show, so nothing is owed and it takes no payment", 409);
+  if (order.finalTotalCents === null) throw new DomainError("DELIVERY_FEE_PENDING", "Set the delivery fee before recording payment", 409);
+  let effectiveTotalCents = order.finalTotalCents;
+  if (order.historicalEntry && effectiveTotalCents === 0) {
+    const packageRow = await tx.query.packages.findFirst({ where: and(eq(packages.id, order.packageId), eq(packages.shopId, SHOP_ID)) });
+    if (packageRow) {
+      effectiveTotalCents = packageRow.priceCents * order.quantity;
+      await tx.update(orders).set({ itemSubtotalCents: effectiveTotalCents, finalTotalCents: effectiveTotalCents, updatedAt: nowIso() }).where(eq(orders.id, order.id));
     }
-    const previous = await tx.select().from(orderPayments).where(and(eq(orderPayments.orderId, order.id), eq(orderPayments.shopId, SHOP_ID)));
-    const paidCents = previous.filter((payment) => payment.kind === "PAYMENT").reduce((sum, payment) => sum + payment.amountCents, 0);
-    if (paidCents + input.amountCents > effectiveTotalCents) throw new DomainError("PAYMENT_EXCEEDS_TOTAL", "Payment exceeds order total", 409);
-    const id = randomUUID(); const recordedAt = nowIso();
-    await tx.insert(orderPayments).values({ id, shopId: SHOP_ID, orderId: order.id, amountCents: input.amountCents, kind: "PAYMENT", method: input.method, reference, recordedAt, actor: input.actor, idempotencyKey: input.idempotencyKey });
-    await tx.insert(auditEntries).values({ id: randomUUID(), shopId: SHOP_ID, actor: input.actor, action: "order.payment_recorded", entityType: "order", entityId: order.id, detailsJson: JSON.stringify({ paymentId: id, amountCents: input.amountCents, method: input.method }), createdAt: recordedAt });
-    return (await tx.query.orderPayments.findFirst({ where: eq(orderPayments.id, id) }))!;
-  }));
+  }
+  const previous = await tx.select().from(orderPayments).where(and(eq(orderPayments.orderId, order.id), eq(orderPayments.shopId, SHOP_ID)));
+  const paidCents = previous.filter((payment) => payment.kind === "PAYMENT").reduce((sum, payment) => sum + payment.amountCents, 0);
+  if (paidCents + input.amountCents > effectiveTotalCents) throw new DomainError("PAYMENT_EXCEEDS_TOTAL", "Payment exceeds order total", 409);
+  const id = randomUUID(); const recordedAt = nowIso();
+  await tx.insert(orderPayments).values({ id, shopId: SHOP_ID, orderId: order.id, amountCents: input.amountCents, kind: "PAYMENT", method: input.method, reference, recordedAt, actor: input.actor, idempotencyKey: input.idempotencyKey });
+  await tx.insert(auditEntries).values({ id: randomUUID(), shopId: SHOP_ID, actor: input.actor, action: "order.payment_recorded", entityType: "order", entityId: order.id, detailsJson: JSON.stringify({ paymentId: id, amountCents: input.amountCents, method: input.method }), createdAt: recordedAt });
+  return (await tx.query.orderPayments.findFirst({ where: eq(orderPayments.id, id) }))!;
 }
 
 /**
@@ -545,109 +550,136 @@ export async function confirmPickup(database: Database, input: { orderId: string
   });
 }
 
-export async function transitionOrder(
-  database: Database,
-  input: {
-    orderId: string;
-    status: "CONFIRMED" | "PICKING" | "READY" | "OUT_FOR_DELIVERY" | "PICKED_UP" | "DELIVERED" | "CUSTOMER_DECLINED" | "CANCELLED" | "CANCELLED_BY_CUSTOMER" | "REJECTED" | "NO_SHOW" | "REFUNDED";
-    expectedVersion: number;
-    reason?: string;
-    contactChannel?: "PHONE" | "SMS" | "EMAIL" | "OTHER";
-    /** The signed-in user (email or id), or "system" for automation. */
-    actor: string;
-    /** Links a system transition to the automation run, and its initiating operator, that caused it. */
-    automationRun?: { id: string; trigger: "SCHEDULED" | "MANUAL"; initiatedBy?: string };
-  },
-) {
-  const { SHOP_ID } = env();
-  return database.transaction(async (tx) => {
-    const current = await tx.query.orders.findFirst({
-      where: and(eq(orders.id, input.orderId), eq(orders.shopId, SHOP_ID)),
-    });
-    if (!current) throw new DomainError("NOT_FOUND", "Order not found", 404);
-    if (current.version !== input.expectedVersion) throw new DomainError("STALE_VERSION", "Order changed", 409);
-    if (!current.customerId && input.status === "CONFIRMED") {
-      const review = await tx.query.orderCustomerIdentityReviews.findFirst({
-        where: and(eq(orderCustomerIdentityReviews.shopId, SHOP_ID), eq(orderCustomerIdentityReviews.orderId, current.id), eq(orderCustomerIdentityReviews.status, "PENDING")),
-      });
-      if (review) throw new DomainError("CUSTOMER_IDENTITY_AMBIGUOUS", "Resolve the customer identity before confirming this order.", 409);
-    }
-    // Only `recordRefund` sets REFUNDED, together with the ledger row that proves it (#768).
-    if (input.status === "REFUNDED") throw new DomainError("INVALID_TRANSITION", "A status change can't mark an order as refunded. Use Record Refund on the order; a full refund sets the status.", 409);
-    const legalTransition = getLegalOrderTransitions(current).find((transition) => transition.status === input.status);
-    if (!legalTransition) throw new DomainError("INVALID_TRANSITION", `${current.status} cannot transition to ${input.status}`, 409);
-    if (!legalTransition.available) throw new DomainError("DELIVERY_FEE_PENDING", legalTransition.blockedReason ?? "Order is not ready for handover", 409);
-    const reason = input.reason?.trim() || "";
-    if (legalTransition.requiresReason && reason.length < 2) throw new DomainError("VALIDATION_ERROR", "A reason is required for this transition", 422);
-    const contactChannel = input.contactChannel ?? (input.status === "CONFIRMED" ? "PHONE" : undefined);
-    const actor = input.actor;
-    if (input.status === "PICKED_UP" && current.fulfillmentMethod !== "PICKUP") throw new DomainError("INVALID_TRANSITION", "Only pickup orders can be picked up", 409);
-    if (input.status === "OUT_FOR_DELIVERY" && current.fulfillmentMethod !== "DELIVERY") throw new DomainError("INVALID_TRANSITION", "Only delivery orders can be dispatched", 409);
-    if (input.status === "DELIVERED" && current.fulfillmentMethod !== "DELIVERY") throw new DomainError("INVALID_TRANSITION", "Only delivery orders can be delivered", 409);
+type TransitionInput = {
+  orderId: string;
+  status: "CONFIRMED" | "PICKING" | "READY" | "OUT_FOR_DELIVERY" | "PICKED_UP" | "DELIVERED" | "CUSTOMER_DECLINED" | "CANCELLED" | "CANCELLED_BY_CUSTOMER" | "REJECTED" | "NO_SHOW" | "REFUNDED";
+  expectedVersion: number;
+  reason?: string;
+  contactChannel?: "PHONE" | "SMS" | "EMAIL" | "OTHER";
+  /** The signed-in user (email or id), or "system" for automation. */
+  actor: string;
+  /** Links a system transition to the automation run, and its initiating operator, that caused it. */
+  automationRun?: { id: string; trigger: "SCHEDULED" | "MANUAL"; initiatedBy?: string };
+};
 
-    const now = nowIso();
-    const releaseCapacity = releasesCapacity(current.status, input.status);
-    const currentSeasonId = current.seasonId;
-    const completedAt = ["PICKED_UP", "DELIVERED"].includes(input.status) ? now : current.completedAt;
-    const changed = await tx
-      .update(orders)
+export async function transitionOrder(database: Database, input: TransitionInput) {
+  return database.transaction((tx) => transitionOrderIn(tx, input));
+}
+
+async function transitionOrderIn(tx: OrderTransaction, input: TransitionInput, handoverKey?: string) {
+  const { SHOP_ID } = env();
+  const current = await tx.query.orders.findFirst({
+    where: and(eq(orders.id, input.orderId), eq(orders.shopId, SHOP_ID)),
+  });
+  if (!current) throw new DomainError("NOT_FOUND", "Order not found", 404);
+  if (current.version !== input.expectedVersion) throw new DomainError("STALE_VERSION", "Order changed", 409);
+  if (!current.customerId && input.status === "CONFIRMED") {
+    const review = await tx.query.orderCustomerIdentityReviews.findFirst({
+      where: and(eq(orderCustomerIdentityReviews.shopId, SHOP_ID), eq(orderCustomerIdentityReviews.orderId, current.id), eq(orderCustomerIdentityReviews.status, "PENDING")),
+    });
+    if (review) throw new DomainError("CUSTOMER_IDENTITY_AMBIGUOUS", "Resolve the customer identity before confirming this order.", 409);
+  }
+  // Only `recordRefund` sets REFUNDED, together with the ledger row that proves it (#768).
+  if (input.status === "REFUNDED") throw new DomainError("INVALID_TRANSITION", "A status change can't mark an order as refunded. Use Record Refund on the order; a full refund sets the status.", 409);
+  const legalTransition = getLegalOrderTransitions(current).find((transition) => transition.status === input.status);
+  if (!legalTransition) throw new DomainError("INVALID_TRANSITION", `${current.status} cannot transition to ${input.status}`, 409);
+  if (!legalTransition.available) throw new DomainError("DELIVERY_FEE_PENDING", legalTransition.blockedReason ?? "Order is not ready for handover", 409);
+  const reason = input.reason?.trim() || "";
+  if (legalTransition.requiresReason && reason.length < 2) throw new DomainError("VALIDATION_ERROR", "A reason is required for this transition", 422);
+  const contactChannel = input.contactChannel ?? (input.status === "CONFIRMED" ? "PHONE" : undefined);
+  const actor = input.actor;
+  if (input.status === "PICKED_UP" && current.fulfillmentMethod !== "PICKUP") throw new DomainError("INVALID_TRANSITION", "Only pickup orders can be picked up", 409);
+  if (input.status === "OUT_FOR_DELIVERY" && current.fulfillmentMethod !== "DELIVERY") throw new DomainError("INVALID_TRANSITION", "Only delivery orders can be dispatched", 409);
+  if (input.status === "DELIVERED" && current.fulfillmentMethod !== "DELIVERY") throw new DomainError("INVALID_TRANSITION", "Only delivery orders can be delivered", 409);
+
+  const now = nowIso();
+  const releaseCapacity = releasesCapacity(current.status, input.status);
+  const currentSeasonId = current.seasonId;
+  const completedAt = ["PICKED_UP", "DELIVERED"].includes(input.status) ? now : current.completedAt;
+  const changed = await tx
+    .update(orders)
+    .set({
+      status: input.status,
+      statusReason: reason || null,
+      contactedAt: input.status === "CONFIRMED" ? now : current.contactedAt,
+      contactedBy: input.status === "CONFIRMED" ? actor : current.contactedBy,
+      contactChannel: input.status === "CONFIRMED" ? contactChannel! : current.contactChannel,
+      fulfillmentStartedAt: input.status === "PICKING" ? now : current.fulfillmentStartedAt,
+      readyAt: input.status === "READY" ? now : current.readyAt,
+      dispatchedAt: input.status === "OUT_FOR_DELIVERY" ? now : current.dispatchedAt,
+      completedAt,
+      pickupConfirmedAt: input.status === "PICKED_UP" ? now : current.pickupConfirmedAt,
+      pickupConfirmedBy: input.status === "PICKED_UP" ? actor : current.pickupConfirmedBy,
+      version: sql`${orders.version} + 1`, updatedAt: now,
+    })
+    .where(
+      and(
+        eq(orders.id, current.id),
+        eq(orders.shopId, SHOP_ID),
+        eq(orders.status, current.status),
+        eq(orders.version, input.expectedVersion),
+      ),
+    )
+    .run();
+  if (changed.rowsAffected !== 1) throw new DomainError("STALE_VERSION", "Order changed", 409);
+
+  if (releaseCapacity) {
+    const released = await tx
+      .update(availability)
       .set({
-        status: input.status,
-        statusReason: reason || null,
-        contactedAt: input.status === "CONFIRMED" ? now : current.contactedAt,
-        contactedBy: input.status === "CONFIRMED" ? actor : current.contactedBy,
-        contactChannel: input.status === "CONFIRMED" ? contactChannel! : current.contactChannel,
-        fulfillmentStartedAt: input.status === "PICKING" ? now : current.fulfillmentStartedAt,
-        readyAt: input.status === "READY" ? now : current.readyAt,
-        dispatchedAt: input.status === "OUT_FOR_DELIVERY" ? now : current.dispatchedAt,
-        completedAt,
-        pickupConfirmedAt: input.status === "PICKED_UP" ? now : current.pickupConfirmedAt,
-        pickupConfirmedBy: input.status === "PICKED_UP" ? actor : current.pickupConfirmedBy,
-        version: sql`${orders.version} + 1`, updatedAt: now,
+        reservedMl: sql`${availability.reservedMl} - ${current.volumeMl}`,
+        version: sql`${availability.version} + 1`,
+        updatedAt: nowIso(),
       })
       .where(
         and(
-          eq(orders.id, current.id),
-          eq(orders.shopId, SHOP_ID),
-          eq(orders.status, current.status),
-          eq(orders.version, input.expectedVersion),
+          eq(availability.shopId, SHOP_ID),
+          eq(availability.productId, current.productId),
+          currentSeasonId ? eq(availability.seasonId, currentSeasonId) : isNull(availability.seasonId),
+          eq(availability.businessDate, current.fulfillmentDate),
+          gte(availability.reservedMl, current.volumeMl),
         ),
       )
       .run();
-    if (changed.rowsAffected !== 1) throw new DomainError("STALE_VERSION", "Order changed", 409);
-
-    if (releaseCapacity) {
-      const released = await tx
-        .update(availability)
-        .set({
-          reservedMl: sql`${availability.reservedMl} - ${current.volumeMl}`,
-          version: sql`${availability.version} + 1`,
-          updatedAt: nowIso(),
-        })
-        .where(
-          and(
-            eq(availability.shopId, SHOP_ID),
-            eq(availability.productId, current.productId),
-            currentSeasonId ? eq(availability.seasonId, currentSeasonId) : isNull(availability.seasonId),
-            eq(availability.businessDate, current.fulfillmentDate),
-            gte(availability.reservedMl, current.volumeMl),
-          ),
-        )
-        .run();
-      if (released.rowsAffected !== 1) throw new DomainError("CAPACITY_CHANGED", "The original capacity reservation is no longer available", 409);
-      await tx.insert(auditEntries).values({
-        id: randomUUID(), shopId: SHOP_ID, actor, action: "capacity.released",
-        entityType: "order", entityId: current.id,
-        detailsJson: JSON.stringify({ volumeMl: current.volumeMl, reason }), createdAt: now,
-      });
-    }
+    if (released.rowsAffected !== 1) throw new DomainError("CAPACITY_CHANGED", "The original capacity reservation is no longer available", 409);
     await tx.insert(auditEntries).values({
-      id: randomUUID(), shopId: SHOP_ID, actor, action: "order.status_changed",
+      id: randomUUID(), shopId: SHOP_ID, actor, action: "capacity.released",
       entityType: "order", entityId: current.id,
-      detailsJson: JSON.stringify({ from: current.status, to: input.status, reason, contactChannel, ...(input.automationRun ? { automationRun: input.automationRun } : {}) }), createdAt: now,
+      detailsJson: JSON.stringify({ volumeMl: current.volumeMl, reason }), createdAt: now,
     });
-    return { ...current, status: input.status, statusReason: reason || null, contactedAt: input.status === "CONFIRMED" ? now : current.contactedAt, contactedBy: input.status === "CONFIRMED" ? actor : current.contactedBy, contactChannel: input.status === "CONFIRMED" ? contactChannel! : current.contactChannel, fulfillmentStartedAt: input.status === "PICKING" ? now : current.fulfillmentStartedAt, readyAt: input.status === "READY" ? now : current.readyAt, dispatchedAt: input.status === "OUT_FOR_DELIVERY" ? now : current.dispatchedAt, completedAt, pickupConfirmedAt: input.status === "PICKED_UP" ? now : current.pickupConfirmedAt, pickupConfirmedBy: input.status === "PICKED_UP" ? actor : current.pickupConfirmedBy, version: current.version + 1, updatedAt: now };
+  }
+  await tx.insert(auditEntries).values({
+    id: randomUUID(), shopId: SHOP_ID, actor, action: "order.status_changed",
+    entityType: "order", entityId: current.id,
+    detailsJson: JSON.stringify({ from: current.status, to: input.status, reason, contactChannel, ...(input.automationRun ? { automationRun: input.automationRun } : {}), ...(handoverKey ? { handoverKey } : {}) }), createdAt: now,
   });
+  return { ...current, status: input.status, statusReason: reason || null, contactedAt: input.status === "CONFIRMED" ? now : current.contactedAt, contactedBy: input.status === "CONFIRMED" ? actor : current.contactedBy, contactChannel: input.status === "CONFIRMED" ? contactChannel! : current.contactChannel, fulfillmentStartedAt: input.status === "PICKING" ? now : current.fulfillmentStartedAt, readyAt: input.status === "READY" ? now : current.readyAt, dispatchedAt: input.status === "OUT_FOR_DELIVERY" ? now : current.dispatchedAt, completedAt, pickupConfirmedAt: input.status === "PICKED_UP" ? now : current.pickupConfirmedAt, pickupConfirmedBy: input.status === "PICKED_UP" ? actor : current.pickupConfirmedBy, version: current.version + 1, updatedAt: now };
+}
+
+/**
+ * Takes the payment, when there is one, and hands the order over: both or neither (#948). Without a payment the order
+ * stays unpaid. The audit entry keeps the retry key, so a repeated request returns what the first one did.
+ */
+export async function handOverOrder(database: Database, input: { orderId: string; expectedVersion: number; idempotencyKey: string; payment?: Pick<PaymentInput, "amountCents" | "method" | "reference">; actor: string }) {
+  const { SHOP_ID } = env();
+  const { orderId, expectedVersion, idempotencyKey, actor } = input;
+  assertPaymentRetryKey(idempotencyKey);
+  const payment = input.payment && { ...input.payment, orderId, idempotencyKey, actor };
+  return withBusyRetry(() => database.transaction(async (tx) => {
+    const order = await tx.query.orders.findFirst({ where: and(eq(orders.id, orderId), eq(orders.shopId, SHOP_ID)) });
+    if (!order) throw new DomainError("NOT_FOUND", "Order not found", 404);
+    const repeated = (FULFILLED_STATUSES as readonly string[]).includes(order.status) && await tx.query.auditEntries.findFirst({
+      where: and(eq(auditEntries.shopId, SHOP_ID), eq(auditEntries.entityId, orderId), eq(auditEntries.action, "order.status_changed"), sql`json_extract(${auditEntries.detailsJson}, '$.handoverKey') = ${idempotencyKey}`),
+    });
+    if (repeated) {
+      const recorded = await tx.query.orderPayments.findFirst({ where: and(eq(orderPayments.shopId, SHOP_ID), eq(orderPayments.idempotencyKey, idempotencyKey)) });
+      if (Boolean(recorded) !== Boolean(payment)) throw new DomainError("IDEMPOTENCY_CONFLICT", "This dialog already handed the order over with other payment details. Close it, reload the order and check its payments.", 409);
+      return { order, payment: payment ? await recordPaymentIn(tx, payment) : null };
+    }
+    // The handover first: when someone else changed the order, that is the reason to show.
+    const handedOver = await transitionOrderIn(tx, { orderId, expectedVersion, actor, status: order.fulfillmentMethod === "PICKUP" ? "PICKED_UP" : "DELIVERED" }, idempotencyKey);
+    return { order: handedOver, payment: payment ? await recordPaymentIn(tx, payment) : null };
+  }));
 }
 
 export async function deleteManagerOrder(database: Database, orderId: string, actor: string) {
