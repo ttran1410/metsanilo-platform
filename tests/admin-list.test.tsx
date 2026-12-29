@@ -85,7 +85,7 @@ describe("admin list, shown with Reviews (#943)", () => {
     await show();
     const next = button("Next page");
     next.focus();
-    let arrive = (_: Response) => {};
+    let arrive: (response: Response) => void = () => {};
     server = () => new Promise((resolve) => { arrive = resolve; });
     await click(next);
     // A browser takes the focus from a disabled button, and Enter then does nothing.
