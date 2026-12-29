@@ -27,8 +27,7 @@ code:
   - src/app/admin/orders/list/deliveries.tsx
   - src/app/admin/orders/list/handover-panel.tsx
   - src/app/admin/orders/list/batch-packing-slip.tsx
-  - src/app/admin/settings/storefront-theme-manager.tsx
-  - src/app/admin/theme/page.tsx
+  - src/app/admin/theme
   - src/domain/storefront-themes.ts
   - .storybook/main.ts
   - .storybook/preview.ts
@@ -57,7 +56,7 @@ The unbuilt target design (token layers, new fonts, module redesigns) is in [adm
 | `:root` | `globals.css` top | Legacy palette, semantic colours, form tokens, fonts, plus both `--ops-*` and `--admin-*` sets |
 | `.storefront[data-theme="<key>"]` | `src/app/[locale]/page.tsx`, `reserve/page.tsx`, `reviews/page.tsx`, `info-page.tsx` (published theme via `resolveStorefrontTheme`); `not-found.tsx`, `privacy-notice.tsx` hard-code `forest-harvest` | Sets `--store-*` and overrides the legacy palette per theme |
 | `.admin-app[data-theme="operations"]` | `src/app/admin/route-frame.tsx` (`AdminRouteFrame`) | `data-theme="operations"` has no CSS selector of its own; styling hangs off `.admin-app` |
-| `.theme-live-preview.storefront[data-theme]` | `storefront-theme-manager.tsx` | In-Admin preview of a storefront theme |
+| `.ui-theme-preview.storefront[data-theme]`, `.ui-theme-swatch.storefront[data-theme]` | `src/app/admin/theme/storefront-theme.tsx` | Preview and colour samples of a storefront theme in Admin, with the real theme variables |
 
 `body` defaults to `background: var(--cream)` and `font-family: var(--sans)`.
 
@@ -84,7 +83,7 @@ Rules for new code: use `--store-*` on storefront surfaces, `--ui-*` in redesign
 
 ## Storefront themes
 
-Defined in `src/domain/storefront-themes.ts` (`STOREFRONT_THEME_KEYS`), styled by `.storefront[data-theme=…]` in `globals.css`, labelled in `storefront-theme-manager.tsx`.
+Defined in `src/domain/storefront-themes.ts` (`STOREFRONT_THEME_KEYS`), styled by `.storefront[data-theme=…]` in `globals.css`, labelled in `src/app/admin/theme/theme-requests.ts` (`THEME_NAMES`).
 
 | Key | Label | Canvas | Brand (`--forest`) | Accent (`--berry`) |
 |---|---|---|---|---|
@@ -94,7 +93,7 @@ Defined in `src/domain/storefront-themes.ts` (`STOREFRONT_THEME_KEYS`), styled b
 | `arctic-mist` | Arctic mist | `#f3f7f8` | `#24596a` | `#6f8790` |
 | `midnight-spruce` (dark) | Midnight spruce | `#101715` | `#a6c6b2` | `#d7aa63` |
 
-Lifecycle (`storefront-themes.ts`, table `storefrontThemeVersions`, API `src/app/api/admin/storefront-theme/`): save draft → preview in Admin → publish → rollback to a previous version → discard draft. Every step writes an audit entry. Managed at `/admin/theme` (permission `theme.manage`); Settings → Storefront links to it. The published key is stored on `shops.storefrontTheme` and server-rendered.
+Lifecycle (`storefront-themes.ts`, table `storefrontThemeVersions`, API `src/app/api/admin/storefront-theme/`): save draft → preview in Admin → publish → rollback to a previous version → discard draft. Every step writes an audit entry. Managed at `/admin/theme` (permission `theme.manage`), styled by `storefront.css`; Settings → Storefront links to it. `StorefrontTabs` joins it with Storefront photos. On a phone the publish button is fixed at the bottom, where the tabs of the portal are. Stories are under Admin / Storefront. The published key is stored on `shops.storefrontTheme` and server-rendered.
 
 ## Admin primitives
 

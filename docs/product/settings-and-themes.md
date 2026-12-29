@@ -101,6 +101,16 @@ An update of a location, payment method or order channel takes an optional `expe
 - Presets: `forest-harvest` (default), `nordic-ink`, `berry-season`, `arctic-mist`, `midnight-spruce`.
 - `GET /api/admin/storefront-theme` accepts `settings.read` or `theme.manage`; every change needs `theme.manage`.
 - Version status: `DRAFT` → `PUBLISHED` → `SUPERSEDED`, or `DISCARDED`. At most one draft exists.
-- Publish: the current `PUBLISHED` becomes `SUPERSEDED`, the draft becomes `PUBLISHED`, `shops.storefrontTheme` is updated, audited — one transaction. A changed draft returns `STALE_VERSION`.
+- Publish (`POST storefront-theme/drafts/[draftId]/publish`) takes the theme the person reviewed, `{ themeKey }`. The current `PUBLISHED` becomes `SUPERSEDED`, the draft becomes `PUBLISHED`, `shops.storefrontTheme` is updated, audited — one transaction. When the draft is gone or holds another theme by now, it returns 409 `STALE_VERSION` and changes nothing (#809).
+- The first publish also records the look the shop had before as a `SUPERSEDED` version 0, without a publisher or a publish time, so it can be restored (#956).
+- Discarding a draft and its audit entry are one transaction.
 - Restore (rollback) re-publishes a previously `PUBLISHED`/`SUPERSEDED` version and discards any open draft.
-- History shows the 12 most recent non-draft versions.
+- History shows the 12 most recent non-draft versions, each with the display name of who published it (`publishedByName`).
+
+### Storefront page (#956)
+
+- Storefront has the tabs Theme (`/admin/theme`), Photos (`/admin/media`) and History (`/admin/theme?view=history`). A person sees only the tabs they may open. No permission lets a person only look at themes: without `theme.manage` the page is closed.
+- Choosing a theme saves the draft at once and shows it in the preview. A bar says what customers still see. Choosing the live theme discards the draft, as Discard does.
+- With a draft, "Try in the shop" opens the shop in that theme (`/fi?theme-preview=<key>`); otherwise the button is "Open shop".
+- After publishing, the message has Undo, which asks and then restores the theme that was live before. History offers "Go back" for every earlier version of another theme than the live one, and says when that discards a draft.
+- When a colleague changed the choice meanwhile, or an answer is lost, the page loads what is there now and says whether the theme is live.

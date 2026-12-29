@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react";
 import type { ReactNode } from "react";
 import type { ProductGap } from "@/domain/product-sales";
 import { ShopPhotos } from "../media/shop-photos";
+import { StorefrontTabs } from "../theme/storefront-tabs";
 import { ProductPage } from "../products/[id]/product-page";
 import type { ProductColor, ProductDetail, ProductItem } from "../products/product-presentation";
 import type { ProductWorkspaceCapabilities } from "../products/product-workspace-capabilities";
@@ -117,4 +118,4 @@ export const EditorPhotos: Story = { render: () => page("cloudberry"), parameter
 export const EditorPhotosViewOnly: Story = { render: () => page("cloudberry", nothing), parameters: photosOf, beforeEach: answer({ photos: threePhotos }) };
 /** Add a photo: the connection fails, and the texts stay. */
 export const EditorPhotoNotSent: Story = { render: () => page("cloudberry"), parameters: photosOf, beforeEach: answer({ notSent: true }) };
-export const StorefrontPhotos: Story = { render: () => <Frame title="Storefront photos"><main className="ui-photos-page"><ShopPhotos canEdit /></main></Frame>, parameters: at("/admin/media") };
+export const StorefrontPhotos: Story = { render: () => <Frame title="Storefront"><main className="ui-photos-page"><StorefrontTabs current="photos" access={{ photos: true, theme: true }} /><ShopPhotos canEdit /></main></Frame>, parameters: at("/admin/media") };
