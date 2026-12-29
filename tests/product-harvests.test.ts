@@ -5,7 +5,8 @@ import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vites
 import { migrate } from "drizzle-orm/libsql/migrator";
 import { asc, eq } from "drizzle-orm";
 import { createDatabaseConnection, type Database } from "@/db/client";
-import { availability, harvestSeasons, packages, products, seasons, shops } from "@/db/schema";
+import { auditEntries, availability, harvestSeasons, packages, products, seasons, shops } from "@/db/schema";
+import { getPublicCatalog } from "@/domain/availability";
 import { createProduct, listManagerProducts, updateProduct } from "@/domain/products";
 import { resetEnvForTests } from "@/lib/env";
 
@@ -95,6 +96,81 @@ describe("product groups", () => {
     expect(await states()).toMatchObject({ "two-harvests": "IN_SEASON", "own-pause": "PAUSED", "parent-pause": "PAUSED", unassigned: "IN_SEASON", inactive: "ARCHIVED" });
     setToday("2027-08-15");
     expect(await states()).toMatchObject({ "two-harvests": "NO_HARVEST", unassigned: "NO_HARVEST" });
+  });
+});
+
+describe("what customers see out of season (#1066)", () => {
+  const berries = ["two-harvests", "own-pause", "parent-pause", "pending", "unassigned", "season-done"];
+  /** The products on the public pages; the admin must say the same about each. */
+  async function shown() {
+    const seen = new Set((await getPublicCatalog(database))!.rows.map((row) => row.product.id));
+    for (const { product, sales } of await listManagerProducts(database, berries)) expect(sales.hiddenOffSeason, product.id).toBe(!seen.has(product.id));
+    return berries.filter((id) => seen.has(id));
+  }
+  beforeEach(async () => {
+    await database.insert(packages).values(berries.map((id) => ({ id: `${id}-pack`, shopId: "shop-main", productId: id, labelFi: "5 l", labelEn: "5 l", volumeMl: 5_000, priceCents: 1_000 })));
+  });
+  const hide = () => database.update(products).set({ offSeasonDisplay: "HIDE" });
+
+  it.each([true, false])("keeps showing every product by default (enforced: %s)", async (enforced) => {
+    enforce(enforced);
+    for (const date of ["2027-01-15", "2027-07-15", "2027-12-15"]) {
+      setToday(date);
+      expect(await shown()).toEqual(berries);
+    }
+  });
+
+  it("hides one without a started or paused harvest ahead, and shows it again by itself", async () => {
+    await hide();
+    setToday("2027-07-15");
+    // No litres are planned: a product in season stays, and so does a paused one.
+    expect(await shown()).toEqual(["two-harvests", "own-pause", "parent-pause"]);
+    setToday("2027-10-01");
+    expect(await shown()).toEqual([]);
+  });
+
+  it.each([
+    ["ACTIVE", "ACTIVE", true], ["UPCOMING", "ACTIVE", false], ["ACTIVE", "UPCOMING", false], ["UPCOMING", "PAUSED", false], ["PAUSED", "UPCOMING", false],
+  ] as const)("between two harvests, with the next one %s in a season %s, shows: %s", async (status, parent, visible) => {
+    await hide();
+    await database.update(harvestSeasons).set({ status }).where(eq(harvestSeasons.id, "september"));
+    await database.update(seasons).set({ status: parent }).where(eq(seasons.id, "autumn"));
+    setToday("2027-07-31");
+    expect(await shown()).toContain("two-harvests");
+    setToday("2027-08-01");
+    expect((await shown()).includes("two-harvests")).toBe(visible);
+  });
+
+  it("follows the product's own sale dates while seasons do not control sales", async () => {
+    enforce(false);
+    await hide();
+    setToday("2027-06-15");
+    expect(await shown()).toEqual(berries);
+    setToday("2027-07-31");
+    expect(await shown()).toEqual(berries);
+    setToday("2027-08-01");
+    expect(await shown()).toEqual([]);
+  });
+
+  it("never shows a product on a page whose own box is off", async () => {
+    setToday("2027-07-15");
+    await hide();
+    await database.update(products).set({ showOnHomepage: false, showOnReserve: false }).where(eq(products.id, "two-harvests"));
+    await database.update(products).set({ showOnReserve: false }).where(eq(products.id, "own-pause"));
+    const rows = (await getPublicCatalog(database))!.rows.map((row) => row.product);
+    expect(rows.map(({ id }) => id)).not.toContain("two-harvests");
+    expect(rows.find(({ id }) => id === "own-pause")).toMatchObject({ showOnHomepage: true, showOnReserve: false });
+  });
+
+  it("saves the choice with the change in the audit log, and refuses one somebody else changed", async () => {
+    const save = (value: "SHOW" | "HIDE", expected: "SHOW" | "HIDE") => updateProduct(database, "pending", { offSeasonDisplay: value }, "admin", undefined, { offSeasonDisplay: expected });
+    expect((await save("HIDE", "SHOW")).product.offSeasonDisplay).toBe("HIDE");
+    const [entry] = await database.select().from(auditEntries).where(eq(auditEntries.entityId, "pending"));
+    expect(JSON.parse(entry.detailsJson)).toMatchObject({ changedFields: ["offSeasonDisplay"], before: { offSeasonDisplay: "SHOW" }, after: { offSeasonDisplay: "HIDE" } });
+    await expect(save("SHOW", "SHOW")).rejects.toMatchObject({ code: "STALE_VERSION", status: 409 });
+    // An edit that leaves it out keeps it.
+    expect((await updateProduct(database, "pending", { nameEn: "Renamed" }, "admin")).product.offSeasonDisplay).toBe("HIDE");
+    await expect(updateProduct(database, "pending", { offSeasonDisplay: "SHOW" }, "admin", { canEditCopy: true, canEditProduct: false })).rejects.toMatchObject({ code: "FORBIDDEN", status: 403 });
   });
 });
 

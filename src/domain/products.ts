@@ -24,6 +24,7 @@ export type ProductInput = {
   active: boolean;
   showOnHomepage?: boolean;
   showOnReserve?: boolean;
+  offSeasonDisplay?: typeof products.$inferSelect["offSeasonDisplay"];
 };
 
 type ProductColor = NonNullable<typeof products.$inferSelect["color"]>;
@@ -117,7 +118,7 @@ function validateProduct(input: ProductInput, saleDates?: { availableFrom: strin
     nameFi: cleanText(input.nameFi, "nameFi", 120), nameEn: cleanText(input.nameEn, "nameEn", 120),
     descriptionFi: cleanText(input.descriptionFi, "descriptionFi", 5000, false), descriptionEn: cleanText(input.descriptionEn, "descriptionEn", 5000, false),
     availableFrom, availableThrough, active: input.active,
-    showOnHomepage: input.showOnHomepage ?? true, showOnReserve: input.showOnReserve ?? true,
+    showOnHomepage: input.showOnHomepage ?? true, showOnReserve: input.showOnReserve ?? true, offSeasonDisplay: input.offSeasonDisplay ?? "SHOW",
   };
 }
 

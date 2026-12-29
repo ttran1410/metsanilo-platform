@@ -3,7 +3,7 @@ import type { ProductRecord } from "../product-presentation";
 import type { ProductSection } from "../url-state";
 
 /** The fields the page saves with its one button. Packages, photos and harvests save by themselves. */
-export type ProductFields = Pick<ProductRecord, "nameFi" | "nameEn" | "descriptionFi" | "descriptionEn" | "color" | "showOnHomepage" | "showOnReserve" | "code" | "slug" | "availableFrom" | "availableThrough">;
+export type ProductFields = Pick<ProductRecord, "nameFi" | "nameEn" | "descriptionFi" | "descriptionEn" | "color" | "showOnHomepage" | "showOnReserve" | "offSeasonDisplay" | "code" | "slug" | "availableFrom" | "availableThrough">;
 export type ProductField = keyof ProductFields;
 
 export const FIELDS: Record<ProductField, { label: string; section: ProductSection }> = {
@@ -16,6 +16,7 @@ export const FIELDS: Record<ProductField, { label: string; section: ProductSecti
   availableThrough: { label: "Last day of sale", section: "harvest" },
   showOnReserve: { label: "Reservation page", section: "visibility" },
   showOnHomepage: { label: "Front page", section: "visibility" },
+  offSeasonDisplay: { label: "When it is out of season", section: "visibility" },
   code: { label: "Code", section: "visibility" },
   slug: { label: "Web name", section: "visibility" },
 };

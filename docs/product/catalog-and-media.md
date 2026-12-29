@@ -25,7 +25,7 @@ The catalog is a shop-scoped list of products (berry types), each with packages 
 
 ## Products
 
-- Fields: `code` (unique per shop), `slug`, `nameFi/En`, `descriptionFi/En`, `availableFrom ≤ availableThrough`, `active`, `showOnHomepage`, `showOnReserve`, `sortOrder`, `color`.
+- Fields: `code` (unique per shop), `slug`, `nameFi/En`, `descriptionFi/En`, `availableFrom ≤ availableThrough`, `active`, `showOnHomepage`, `showOnReserve`, `offSeasonDisplay`, `sortOrder`, `color`.
 - `color` is one of eight fixed names (`products.color` in `src/db/schema.ts`), so the admin can show a product in the same colour everywhere. A new product gets its berry's own colour (blueberry, lingonberry, raspberry, cloudberry, found by name) unless another product in the shop has it; otherwise the colour the fewest products use. Staff with `catalog.product.write` may change it, also to a colour another product has; old orders and charts then show the new colour (#941, #952).
 - Sale dates must exist in the calendar, else `422 VALIDATION_ERROR`. A save that keeps both dates is not checked, so an impossible date stored earlier does not block other edits (#800).
 - Sale dates (`availableFrom`, `availableThrough`) are the product's own only while it has no unarchived harvest and `SHARED_SEASONS_ENFORCED` is off. Otherwise harvests set them: editors show them read-only and leave them out of the save, and a changed date is refused with `409 PRODUCT_DATES_MANAGED`. With the switch on, a new product needs no dates; it can be prepared but cannot sell until it joins a season.
@@ -73,7 +73,8 @@ The list has the views All, Selling, Needs work and Archived with their counts, 
 - **Move up and down** are in the row menu only where every product shows: All, without search or season.
 - **Archive** happens at once, and the message offers **Bring it back**. **Delete** first asks the server what uses the product.
 - A product that is not on the reservation page shows **Staff orders only**, or **Hidden** when it is not on the front page either, once nothing is missing. A pause shows first, and the list shows the first day of a harvest still ahead. That is a choice, so it is not in Needs work. The product page links to the setting (#1067).
-- **View in shop** opens the reservation page with the product chosen, or the front page when it only shows there. A product that is archived, hidden or without a package has no link, because the shop has no page for one product. The row menu then shows the item as unavailable with the reason, and the preview and the product page say it too (#801).
+- **When it is out of season**, in Visibility, is the choice between keeping the product in the shop and hiding it until the next harvest (`offSeasonDisplay`). The help under it says whether customers see it now. A product hidden this way shows **Hidden, out of season**, with what is missing under it; it stays in Needs work when it has a gap (#1066).
+- **View in shop** opens the reservation page with the product chosen, or the front page when it only shows there. A product that is archived, hidden, out of season and set to hide, or without a package has no link, because the shop has no page for one product. The row menu then shows the item as unavailable with the reason, and the preview and the product page say it too (#801).
 
 The product page (`/admin/products/{id}?section=`) has the sections Name and text, Packages, Photos, Harvest and Visibility. A phone shows one at a time.
 
@@ -96,7 +97,21 @@ Earlier addresses (`?product=`, `?tab=`, `?status=`, `/products/new`, `/products
 
 ## Public catalog (`getPublicCatalog`, `src/domain/availability.ts`)
 
-A product appears when it is active, has an active package, and has `showOnHomepage` or `showOnReserve`. With `showOnHomepage` alone, only staff take orders for it (#745): its card keeps the prices, says "Ask us" where it would say "Available", and links to the shop's phone and email at the bottom of the page. Its days and litres are left out of the next pickup at the top. Its orderable dates are availability rows from today onward, filtered by the season resolver, sold-out state, `acceptsOrders`, remaining capacity, and the same-day cutoff (see [availability.md](availability.md)).
+A product appears when it is active, has an active package, has `showOnHomepage` or `showOnReserve`, and is not hidden out of season. With `showOnHomepage` alone, only staff take orders for it (#745): its card keeps the prices, says "Ask us" where it would say "Available", and links to the shop's phone and email at the bottom of the page. Its days and litres are left out of the next pickup at the top. Its orderable dates are availability rows from today onward, filtered by the season resolver, sold-out state, `acceptsOrders`, remaining capacity, and the same-day cutoff (see [availability.md](availability.md)).
+
+### Out of season (`isHiddenOffSeason`, `src/domain/product-sales.ts`, #1066)
+
+`products.offSeasonDisplay` is `SHOW` (default) or `HIDE`. It applies to both pages, and only narrows: a page whose own box is off stays off. The public catalog and the admin (`sales.hiddenOffSeason`) use the same function, with the shop's day. No job runs; the pages change by themselves.
+
+| Situation, with `HIDE` | Customers |
+|---|---|
+| In season, also sold out or without litres | See it |
+| A started harvest or its season is paused | See it |
+| Next harvest and its season are active, also before the first day | See it, with the start date |
+| Next harvest or its season is not started | Do not see it |
+| Last harvest is over, or it never had one | Do not see it |
+
+With `SHARED_SEASONS_ENFORCED` off, the product's own sale dates decide: it shows until their last day. Staff orders and existing orders do not change.
 
 ## Photos in the admin (#953)
 

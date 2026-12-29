@@ -9,7 +9,7 @@ export const runtime = "nodejs";
 // A field left out keeps its value. `expected` holds the values the form loaded for the fields it changes.
 const update = z.object({
   code: z.string(), slug: z.string(), nameFi: z.string(), nameEn: z.string(), descriptionFi: z.string(), descriptionEn: z.string(),
-  availableFrom: z.string(), availableThrough: z.string(), active: z.boolean(), showOnHomepage: z.boolean(), showOnReserve: z.boolean(),
+  availableFrom: z.string(), availableThrough: z.string(), active: z.boolean(), showOnHomepage: z.boolean(), showOnReserve: z.boolean(), offSeasonDisplay: z.enum(products.offSeasonDisplay.enumValues),
   color: z.enum(products.color.enumValues),
 }).partial();
 const command = z.discriminatedUnion("action", [z.object({ action: z.literal("update"), product: update, expected: update.extend({ color: z.enum(products.color.enumValues).nullable().optional() }).optional() }), z.object({ action: z.literal("active"), active: z.boolean() }), z.object({ action: z.literal("delete") })]);

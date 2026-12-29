@@ -3,7 +3,7 @@ import type { Database } from "@/db/client";
 import { harvestSeasons, products, seasons, shops } from "@/db/schema";
 import { env } from "@/lib/env";
 import { todayInTimezone } from "@/lib/format";
-import { effectiveAssignmentStatus, salePause, type EffectiveAssignmentStatus } from "./availability-resolver";
+import { effectiveAssignmentStatus, salePause, type AssignmentWindow, type EffectiveAssignmentStatus, type ParentSeason } from "./availability-resolver";
 
 export const PRODUCT_SALE_STATES = ["IN_SEASON", "PAUSED", "UPCOMING", "NO_HARVEST", "ARCHIVED"] as const;
 export type ProductSaleState = typeof PRODUCT_SALE_STATES[number];
@@ -16,6 +16,8 @@ export type ProductSales = {
   windows: ProductSaleWindow[];
   /** Only a product without harvest dates keeps its own sale dates, and only before the cutover. */
   datesEditable: boolean;
+  /** Out of season and set to hide then, so no public page shows it (#1066). */
+  hiddenOffSeason: boolean;
 };
 
 /** What a product still lacks. Missing texts and photos are advice; the product sells without them (#952). */
@@ -48,7 +50,19 @@ export function productGaps(item: {
   };
 }
 
-type ProductDates = Pick<typeof products.$inferSelect, "id" | "active" | "availableFrom" | "availableThrough">;
+type ProductDates = Pick<typeof products.$inferSelect, "id" | "active" | "availableFrom" | "availableThrough" | "offSeasonDisplay">;
+
+/**
+ * Whether a product set to hide out of season is hidden now (#1066). It shows from the moment a harvest that is not over
+ * has been started together with its season, also before its first day; a pause does not hide it. Both levels are checked
+ * because a paused season makes a harvest that was never started count as paused. Before the cutover its own sale dates decide.
+ */
+export function isHiddenOffSeason(product: Pick<ProductDates, "availableThrough" | "offSeasonDisplay">, harvests: Array<{ harvest: Pick<AssignmentWindow, "endDate" | "status" | "archivedAt">; parent: ParentSeason | null | undefined }>, today: string) {
+  if (product.offSeasonDisplay === "SHOW") return false;
+  if (!env().SHARED_SEASONS_ENFORCED) return product.availableThrough < today;
+  return !harvests.some(({ harvest, parent }) => harvest.endDate >= today && harvest.status !== "UPCOMING" && parent?.status !== "UPCOMING"
+    && ["ACTIVE", "PAUSED"].includes(effectiveAssignmentStatus(harvest, parent ?? undefined)));
+}
 
 export async function shopToday(database: Pick<Database, "query">, shopId: string) {
   const shop = await database.query.shops.findFirst({ columns: { timezone: true }, where: eq(shops.id, shopId) });
@@ -88,7 +102,7 @@ export async function loadProductSales(database: Database, shopId: string, produ
       })).filter((window) => window.status !== "COMPLETED" && window.status !== "ARCHIVED" && window.status !== "NO_SEASON")
       : [{ assignmentId: null, startDate: product.availableFrom, endDate: product.availableThrough, status: pausedToday(own) ? "PAUSED" : null }];
     const windows = planned.filter((window) => window.endDate >= today);
-    const sales: ProductSales = { state: saleState(product.active, windows, today), windows, datesEditable: !SHARED_SEASONS_ENFORCED && own.length === 0 };
+    const sales: ProductSales = { state: saleState(product.active, windows, today), windows, datesEditable: !SHARED_SEASONS_ENFORCED && own.length === 0, hiddenOffSeason: isHiddenOffSeason(product, own, today) };
     return [product.id, sales];
   }));
 }

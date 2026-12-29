@@ -104,6 +104,13 @@ describe("products list", () => {
     expect((await detail("blue")).data).toMatchObject({ selling: false, gaps: [] });
   });
 
+  it("takes what customers see out of season, and keeps showing a product when it is left out (#1066)", async () => {
+    expect((await detail("blue")).data.product.offSeasonDisplay).toBe("SHOW");
+    expect((await save("blue", { offSeasonDisplay: "HIDE" }, { offSeasonDisplay: "SHOW" })).data.product.offSeasonDisplay).toBe("HIDE");
+    expect(await save("blue", { offSeasonDisplay: "SHOW" }, { offSeasonDisplay: "SHOW" })).toMatchObject({ status: 409, code: "STALE_VERSION" });
+    expect(await save("blue", { offSeasonDisplay: "LATER" })).toMatchObject({ status: 422, code: "VALIDATION_ERROR" });
+  });
+
   it("does not take another shop's picture for a photo", async () => {
     await addPhoto("nophoto", "shop-other");
     expect((await detail("nophoto")).data.gaps).toContain("PHOTO");

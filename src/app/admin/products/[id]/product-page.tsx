@@ -264,7 +264,7 @@ function ProductEditor({ product, onProduct, load, products, capabilities, enfor
           <ProductHarvests key={String(product.product.showOnReserve)} productId={id} canManage={canManageSeasons} canPlanCapacity={canPlanCapacity} enforced={enforced} today={today} onChanged={productsChanged} onVisibility={() => go("visibility", "showOnReserve")} />
           {product.sales.datesEditable && <SaleDates form={form} disabled={!canEditProducts} />}
         </Card>}
-        {shown("visibility") && <VisibilitySection form={form} archived={!active} needs={needs(canEditProducts, "catalog.product.write")} canEdit={canEditProducts} />}
+        {shown("visibility") && <VisibilitySection product={product} form={form} needs={needs(canEditProducts, "catalog.product.write")} canEdit={canEditProducts} />}
       </div>
       {shown("text") && <SellCard product={product} today={today} capabilities={capabilities} onGo={go} />}
       {phone && dirty && <div className="ui-settings-bar"><AdminButton kind="quiet" disabled={saving} onClick={discard}>Discard</AdminButton><AdminButton kind="main" saving={saving} onClick={form.save}>Save changes</AdminButton></div>}

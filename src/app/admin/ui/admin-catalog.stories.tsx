@@ -16,9 +16,9 @@ function berry(id: string, nameEn: string, nameFi: string, color: ProductColor, 
   const { gaps = [], active = true, descriptionEn = `Hand-picked ${nameEn.toLowerCase()} from Satakunta.` } = change;
   const planned = !gaps.includes("HARVEST");
   const item: ProductItem = {
-    product: { id, shopId: "story", code: id.toUpperCase(), slug: id, nameFi, nameEn, descriptionFi: `${nameFi}, käsin poimittu Satakunnasta.`, descriptionEn, availableFrom: "2026-12-20", availableThrough: "2027-02-15", active, showOnHomepage: true, showOnReserve: true, sortOrder: 0, color },
+    product: { id, shopId: "story", code: id.toUpperCase(), slug: id, nameFi, nameEn, descriptionFi: `${nameFi}, käsin poimittu Satakunnasta.`, descriptionEn, availableFrom: "2026-12-20", availableThrough: "2027-02-15", active, showOnHomepage: true, showOnReserve: true, offSeasonDisplay: "SHOW", sortOrder: 0, color },
     packages: prices.map((priceCents, index) => ({ id: `${id}-${index}`, shopId: "story", productId: id, labelFi: index ? "10 litraa" : "5 litraa", labelEn: index ? "10 litres" : "5 litres", volumeMl: index ? 10_000 : 5_000, priceCents, active: true, sortOrder: index, isDefault: index === 0 })),
-    sales: { state: active ? planned ? "IN_SEASON" : "NO_HARVEST" : "ARCHIVED", windows: planned ? [{ assignmentId: `${id}-harvest`, startDate: "2026-12-20", endDate: "2027-02-15", status: "ACTIVE" }] : [], datesEditable: false },
+    sales: { state: active ? planned ? "IN_SEASON" : "NO_HARVEST" : "ARCHIVED", windows: planned ? [{ assignmentId: `${id}-harvest`, startDate: "2026-12-20", endDate: "2027-02-15", status: "ACTIVE" }] : [], datesEditable: false, hiddenOffSeason: false },
     media: [], gaps, selling: active && planned && !gaps.includes("CAPACITY"),
   };
   return item;
