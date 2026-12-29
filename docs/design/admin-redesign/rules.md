@@ -150,6 +150,8 @@ States: *loading* keeps the shape of the list in grey; *empty* says why and offe
 | Dialog | Panel from the bottom |
 | Bulk change | Not on the phone |
 
+While Menu is open, the header says "Menu", not the title of the page behind it.
+
 Everything to tap is at least 44 px. Text is 15 px, and 16 px in fields. Tablets keep the computer layout with the menu collapsed.
 
 ## Accessibility
