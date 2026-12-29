@@ -272,6 +272,6 @@ describe("review context", () => {
     const seasonOf = Object.fromEntries(items.map((item: { id: string; season: unknown }) => [item.id, item.season]));
     const late = { id: "late", nameFi: "Kausi", nameEn: "Season", startDate: "2027-07-01", endDate: "2027-09-30" };
     expect(seasonOf).toEqual({ "r-moved": late, "r-unassigned": null, "r-null": null });
-    expect((await getManagerReviewDetail(database, "r-moved")).season).toEqual(late);
+    expect((await getManagerReviewDetail(database, "r-moved", { customers: false, orders: false })).season).toEqual(late);
   });
 });
