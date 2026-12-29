@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { handOverAdminOrder } from "@/domain/admin-order-actions";
+import { handOverAdminOrder, visibleChangedOrder } from "@/domain/admin-order-actions";
 import { fromZodError } from "@/domain/errors";
 import { assertAdminPermission, executeAdminRoute, parseJson } from "../../../module";
 
@@ -27,7 +27,10 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     authorize: async (input, { context }) => {
       if (input.payment) await assertAdminPermission(context, "orders.payment.write");
     },
-    run: async (input, { database, context: { actor, shop } }) =>
-      handOverAdminOrder(database, { actor, shop: { id: shop.shopId } }, { orderId: (await params).id, ...input }),
+    run: async (input, { database, context: { actor, shop } }) => {
+      const actionContext = { actor, shop: { id: shop.shopId } };
+      const { order, payment } = await handOverAdminOrder(database, actionContext, { orderId: (await params).id, ...input });
+      return { order: await visibleChangedOrder(database, actionContext, order), payment };
+    },
   });
 }

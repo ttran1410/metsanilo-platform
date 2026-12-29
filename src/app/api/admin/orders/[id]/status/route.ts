@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { fromZodError } from "@/domain/errors";
-import { transitionAdminOrder } from "@/domain/admin-order-actions";
+import { transitionAdminOrder, visibleChangedOrder } from "@/domain/admin-order-actions";
 import { executeAdminRoute, parseJson } from "../../../module";
 
 export const runtime = "nodejs";
@@ -20,8 +20,10 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       if (!parsed.success) throw fromZodError(parsed.error, "Unable to update order status. Please check your inputs.");
       return parsed.data;
     },
-    run: async (input, { database, context: { actor, shop } }) =>
-      transitionAdminOrder(database, { actor, shop: { id: shop.shopId } }, { orderId: (await params).id, ...input }),
+    run: async (input, { database, context: { actor, shop } }) => {
+      const actionContext = { actor, shop: { id: shop.shopId } };
+      return visibleChangedOrder(database, actionContext, await transitionAdminOrder(database, actionContext, { orderId: (await params).id, ...input }));
+    },
   });
 }
 

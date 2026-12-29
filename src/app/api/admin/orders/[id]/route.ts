@@ -1,4 +1,4 @@
-import { deleteAdminOrder, getAdminOrderDetail, getAdminOrderEditData, updateAdminOrder } from "@/domain/admin-order-actions";
+import { deleteAdminOrder, getAdminOrderDetail, getAdminOrderEditData, updateAdminOrder, visibleChangedOrder } from "@/domain/admin-order-actions";
 import { DomainError, fromZodError } from "@/domain/errors";
 import { z } from "zod";
 import { executeAdminRoute, parseJson } from "../../module";
@@ -55,7 +55,8 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
       if (!parsed.success) {
         throw fromZodError(parsed.error, "Unable to update order details. Please check input fields.");
       }
-      return updateAdminOrder(database, { actor, shop: { id: shop.shopId } }, { ...parsed.data, orderId: id });
+      const actionContext = { actor, shop: { id: shop.shopId } };
+      return visibleChangedOrder(database, actionContext, await updateAdminOrder(database, actionContext, { ...parsed.data, orderId: id }));
     },
   });
 }

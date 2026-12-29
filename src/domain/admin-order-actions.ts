@@ -253,6 +253,13 @@ function prepare(context: OrderActionContext) {
   return context.actor.email ?? context.actor.id;
 }
 
+/** What a change answers: the order only with `orders.read`, else its number and what the next change needs (#1052). */
+export async function visibleChangedOrder(database: Database, context: OrderActionContext, order: typeof orders.$inferSelect) {
+  assertAdminActionContext(context);
+  if (await hasUserPermission(database, context.actor, "orders.read")) return order;
+  return { id: order.id, publicReference: order.publicReference, status: order.status, version: order.version };
+}
+
 export type AdminOrderStatusInput = {
   orderId: string;
   status: Parameters<typeof transitionOrder>[1]["status"];
@@ -329,6 +336,7 @@ export async function updateAdminOrderPricing(database: Database, context: Order
     if (changed.rowsAffected !== 1) throw new DomainError("STALE_VERSION", "Order changed", 409);
 
     await tx.insert(auditEntries).values({ id: randomUUID(), shopId: context.shop.id, actor, action: "order.pricing_updated", entityType: "order", entityId: input.orderId, detailsJson: JSON.stringify({ fromItemSubtotalCents: current.itemSubtotalCents, toItemSubtotalCents: input.itemSubtotalCents, fromDeliveryFeeCents: current.deliveryFeeCents, toDeliveryFeeCents: fee, reason: input.reason }), createdAt: now });
-    return tx.query.orders.findFirst({ where: and(eq(orders.id, input.orderId), eq(orders.shopId, context.shop.id)) });
+    const [updated] = await tx.select().from(orders).where(and(eq(orders.id, input.orderId), eq(orders.shopId, context.shop.id)));
+    return updated;
   });
 }
