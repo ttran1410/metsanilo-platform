@@ -41,18 +41,17 @@ export function OrderFormPage({ phone, label, banner, unsaved, sections, step, o
   const [left, setLeft] = useState(false);
   const { leavingTo, stay } = useLeavingPage(unsaved && !left);
   const [leavingBack, setLeavingBack] = useState(false);
-  const holdBack = useHeldBack(unsaved || (phone && step > 0), (hold) => {
-    if (phone && step > 0) { hold(); onStep(step - 1); } else setLeavingBack(true);
-  });
+  const leaveBack = useHeldBack(unsaved || (phone && step > 0), () => {
+    if (phone && step > 0) onStep(step - 1); else setLeavingBack(true);
+  }, cancelHref);
   function keepEditing() {
     stay();
-    if (leavingBack) { setLeavingBack(false); holdBack(); }
+    setLeavingBack(false);
   }
   function leave() {
     setLeft(true);
-    setLeavingBack(false);
-    stay();
-    if (leavingTo !== null) router.replace(leavingTo); else window.history.back();
+    keepEditing();
+    if (leavingTo !== null) router.replace(leavingTo); else leaveBack();
   }
   // A new step starts at its top. This stands before the effect below, which puts the focus on a wrong field.
   const stepRef = useRef<HTMLDivElement>(null);

@@ -696,9 +696,13 @@ describe("leaving a form", () => {
   const back = () => act(async () => { window.dispatchEvent(new PopStateEvent("popstate", { state: null })); });
   const closesTab = () => { const event = new Event("beforeunload", { cancelable: true }); window.dispatchEvent(event); return !event.defaultPrevented; };
   let goBack: ReturnType<typeof vi.spyOn>;
+  let go: ReturnType<typeof vi.spyOn>;
   let addEntry: ReturnType<typeof vi.spyOn>;
   beforeEach(() => {
     goBack = vi.spyOn(window.history, "back").mockImplementation(() => undefined);
+    go = vi.spyOn(window.history, "go").mockImplementation(() => undefined);
+    // The page before, the form, and the entry that the form adds.
+    vi.spyOn(window.history, "length", "get").mockReturnValue(3);
     addEntry = vi.spyOn(window.history, "pushState").mockImplementation(() => undefined);
   });
 
@@ -724,16 +728,42 @@ describe("leaving a form", () => {
     expect(addEntry).toHaveBeenCalledTimes(1);
     await back();
     expect(shown(dialog())).toContain("Leave without saving?");
-    expect(goBack).not.toHaveBeenCalled();
-    await click("Keep editing");
+    // A second Back must not get past the question.
     expect(addEntry).toHaveBeenCalledTimes(2);
     await back();
+    expect(shown(dialog())).toContain("Leave without saving?");
+    expect(go).not.toHaveBeenCalled();
+    await click("Keep editing");
+    expect(dialog()).toBeNull();
+    expect(field("Name").value).toBe("Somebody Else");
+    await back();
     let asksAgain = false;
-    goBack.mockImplementation(() => { setTimeout(() => { asksAgain = !closesTab(); }); });
+    go.mockImplementation(() => { setTimeout(() => { asksAgain = !closesTab(); }); });
     await click("Leave");
     await settle();
-    expect(goBack).toHaveBeenCalledTimes(1);
+    expect(go).toHaveBeenCalledExactlyOnceWith(-2);
     expect(asksAgain).toBe(false);
+    expect(replace).not.toHaveBeenCalled();
+  });
+
+  it.each(forms)("leaves to the page of the cancel link when there is no page before %s", async (_name, open, link) => {
+    vi.spyOn(window.history, "length", "get").mockReturnValue(2);
+    await open();
+    await type("Name", "Somebody Else");
+    const href = control(link)!.getAttribute("href");
+    await back();
+    await click("Leave");
+    expect(go).not.toHaveBeenCalled();
+    expect(replace).toHaveBeenCalledExactlyOnceWith(href);
+  });
+
+  it("leaves also when the page before is this form again, such as after a reload", async () => {
+    await openNew();
+    await type("Name", "Somebody Else");
+    await back();
+    await click("Leave");
+    await back();
+    expect(replace).toHaveBeenCalledExactlyOnceWith("/admin/orders");
   });
 
   it.each(forms)("does not ask when nothing was entered in %s", async (_name, open, link) => {
