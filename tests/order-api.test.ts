@@ -2290,6 +2290,35 @@ describe("payment visibility in order views (#455)", () => {
     expect(JSON.stringify(hidden.audit)).not.toMatch(/handedOverUnpaid|Cents/);
   });
 
+  it("returns the enabled payment methods to everybody, the customer's history only with customers.read, and no contact channel nobody chose (#946)", async () => {
+    const cookies = await signInViewers();
+    await database.update(availability).set({ capacityMl: 1_000_000 });
+    await setPaymentMethod(database, "CARD", false, "test-actor");
+    const place = async (key: string, delivery = false) => {
+      const receipt = await submitOrder(database, { ...pickupInput(key), ...(delivery ? { fulfillmentMethod: "DELIVERY" as const, streetAddress: "Test street 1", postalCode: "00100", city: "Helsinki" } : {}) });
+      return (await database.query.orders.findFirst({ where: eq(orders.publicReference, receipt.publicReference) }))!;
+    };
+    const placed = [await place("history-1", true), await place("history-2"), await place("history-3", true), await place("history-4", true), await place("history-5")];
+    for (const [index, { id }] of placed.entries()) await database.update(orders).set({ createdAt: `2026-12-0${index + 1}T10:00:00.000Z` }).where(eq(orders.id, id));
+    // A cancelled order is not one the customer had, and the fifth comes later.
+    await transitionOrder(database, { actor: "test-actor", orderId: placed[1].id, status: "CANCELLED", reason: "Changed plans", expectedVersion: placed[1].version });
+    const current = placed[3];
+
+    const shown = await getJson(`/api/admin/orders/${current.id}`, cookies.read, current.id);
+    expect(shown.customerHistory).toEqual({ ordersBefore: 2, usually: "DELIVERY" });
+    expect((await getJson(`/api/admin/orders/${current.id}`, cookies.none, current.id)).paymentMethods.sort()).toEqual(["BANK_TRANSFER", "CASH", "MOBILEPAY", "OTHER"]);
+
+    const admin = await authenticatedTestRequest(database, "pay-admin@example.com", "Admin!pass123");
+    await setUserPermission(database, admin, { userId: "pay-read", permission: "customers.read", granted: false });
+    const cookie = (await authenticatedTestRequest(database, "pay-read@example.com", "Staff!pass123")).headers.get("cookie")!;
+    expect(await getJson(`/api/admin/orders/${current.id}`, cookie, current.id)).not.toHaveProperty("customerHistory");
+
+    const confirmed = await transitionOrder(database, { actor: "test-actor", orderId: current.id, status: "CONFIRMED", expectedVersion: current.version });
+    expect(confirmed).toMatchObject({ contactChannel: null, contactedBy: "test-actor", contactedAt: expect.any(String) });
+    const called = await transitionOrder(database, { actor: "test-actor", orderId: placed[4].id, status: "CONFIRMED", contactChannel: "PHONE", expectedVersion: placed[4].version });
+    expect(called.contactChannel).toBe("PHONE");
+  });
+
   it("filters list payment fields, the unpaid view, payment triage and counts by payment access", async () => {
     const cookies = await signInViewers();
     const { due, paid } = await seedOrders();

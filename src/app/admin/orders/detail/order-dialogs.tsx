@@ -1,0 +1,297 @@
+"use client";
+
+import { useState, type ReactNode } from "react";
+import { HandCoins, Info } from "lucide-react";
+import type { OrderStatus } from "@/domain/order-transitions";
+import { permissionLabel } from "@/lib/permissions";
+import { CustomerProfilePicker } from "../../customers/customer-profile-picker";
+import type { CustomerRow } from "../../customers/types/customer-row";
+import { AdminConfirmDialog, AdminDialog } from "../../presentation";
+import { AdminButton, AdminField, AdminSegmented, AdminSelect } from "../../ui/admin-controls";
+import { AdminNote } from "../../ui/admin-messages";
+import type { OrderFailure, OrderRequest } from "../actions/order-page-requests";
+import { orderDay, orderLitres, orderMoney, STEPS } from "../list/order-presentation";
+import { DELIVERY_PROBLEMS } from "./order-activity";
+import { canChangeDeliveryFee, DELIVERY_FEE_LOCKED_REASON, ITEM_PRICE_LOCKED_REASON, mustKeepDeliveryFee, type OrderDetailCapabilities } from "./order-detail-capabilities";
+import type { OrderDetail } from "./order-detail-query";
+import { euroText, parseEuros, type OrderDialog, type OrderFacts } from "./order-facts";
+import { methodName, methodOptions } from "./payment-method-names";
+
+type DialogProps = {
+  detail: OrderDetail;
+  facts: OrderFacts;
+  capabilities: OrderDetailCapabilities;
+  /** Made when the dialog opened: every attempt from it is the same payment, refund or handover (#791). */
+  retryKey: string;
+  saving: boolean;
+  failure: OrderFailure | null;
+  onSend: (request: OrderRequest, done: string) => void;
+  onClose: () => void;
+};
+
+export function OrderDialogs({ kind, ...props }: DialogProps & { kind: Exclude<OrderDialog, "more"> }) {
+  switch (kind) {
+    case "payment": return <PaymentDialog {...props} />;
+    case "refund": return <RefundDialog {...props} />;
+    case "handover": return <HandoverDialog {...props} />;
+    case "fee": return <FeeDialog {...props} />;
+    case "price": return <PriceDialog {...props} />;
+    case "problem": return <ProblemDialog {...props} />;
+    case "cancel": return <CancelDialog {...props} />;
+    case "customer": return <CustomerDialog {...props} />;
+    case "delete": return <DeleteDialog {...props} />;
+  }
+}
+
+const Failure = ({ failure }: { failure: OrderFailure | null }) => failure && <AdminNote kind="blocking-error" title={failure.title} text={failure.text} />;
+const Fact = ({ children }: { children: ReactNode }) => <div className="ui-note ui-note-new"><Info aria-hidden="true" /><p>{children}</p></div>;
+const Sum = ({ label, children }: { label: string; children: ReactNode }) => <p className="ui-order-sum"><span>{label}</span><strong>{children}</strong></p>;
+
+function EuroField({ label, value, onChange, error, hint, readOnly }: { label: string; value: string; onChange: (value: string) => void; error?: string; hint?: string; readOnly?: boolean }) {
+  return <AdminField label={`${label} €`} error={error} hint={hint}>{(control) => <input {...control} inputMode="decimal" autoComplete="off" value={value} readOnly={readOnly} onChange={(event) => onChange(event.target.value)} />}</AdminField>;
+}
+
+/** Only the methods that are turned on (#926). */
+function useMethod(detail: OrderDetail, preferred?: string) {
+  const options = methodOptions(detail.paymentMethods ?? []);
+  const [chosen, setMethod] = useState(preferred ?? "");
+  const method = options.some(({ value }) => value === chosen) ? chosen : options[0]?.value ?? "";
+  return { options, method, setMethod };
+}
+function MethodField({ label, options, method, setMethod }: ReturnType<typeof useMethod> & { label: string }) {
+  if (options.length === 0) return <AdminNote kind="blocking-warning" title="No payment method is turned on." text="Turn one on in Settings first." />;
+  if (options.length > 4) return <AdminField label={label}>{(control) => <AdminSelect {...control} value={method} onChange={(event) => setMethod(event.target.value)}>{options.map(({ value, label: name }) => <option key={value} value={value}>{name}</option>)}</AdminSelect>}</AdminField>;
+  return <div className="ui-field"><span className="ui-field-label">{label}</span><AdminSegmented label={label} value={method} options={options} onChange={setMethod} /></div>;
+}
+
+const AMOUNT_ERROR = "Write an amount, such as 40 or 12,50.";
+const REASON_ERROR = "Write a short reason. It is kept in the audit log.";
+const person = ({ order }: OrderDetail) => `${order.customerName}, ${order.publicReference}`;
+
+function PaymentDialog({ detail, facts, retryKey, saving, failure, onSend, onClose }: DialogProps) {
+  const { owedCents } = facts;
+  const [amount, setAmount] = useState(euroText(owedCents));
+  const [reference, setReference] = useState("");
+  const [checked, setChecked] = useState(false);
+  const methods = useMethod(detail);
+  const cents = parseEuros(amount);
+  // After a lost answer the balance may already include this payment, and its key makes sending it again safe.
+  const error = !cents ? AMOUNT_ERROR : cents > owedCents && !failure?.unknown ? `Only ${orderMoney(owedCents)} is left to pay.` : undefined;
+  function submit() {
+    setChecked(true);
+    if (error || !cents || !methods.method) return;
+    onSend({ kind: "payment", payload: { amountCents: cents, method: methods.method, reference: reference.trim() || undefined, idempotencyKey: retryKey } }, `${orderMoney(cents)} recorded with ${methodName(methods.method)}`);
+  }
+  return (
+    <AdminDialog title="Take payment" description={person(detail)} busy={saving} onClose={onClose} onSubmit={submit} actions={<AdminButton type="submit" kind="main" saving={saving} disabled={!methods.method}>{failure?.unknown ? "Try again" : cents ? `Record ${orderMoney(cents)}` : "Record payment"}</AdminButton>}>
+      <Failure failure={failure} />
+      <Sum label="Left to pay">{orderMoney(owedCents)}</Sum>
+      <EuroField label="Amount" value={amount} onChange={setAmount} error={checked ? error : undefined} />
+      <MethodField label="Paid with" {...methods} />
+      <AdminField label="Reference" optional>{(control) => <input {...control} maxLength={200} value={reference} onChange={(event) => setReference(event.target.value)} />}</AdminField>
+    </AdminDialog>
+  );
+}
+
+function RefundDialog({ detail, facts, retryKey, saving, failure, onSend, onClose }: DialogProps) {
+  const { heldCents, endedWithoutHandover, refundWindow } = facts;
+  // The newest payment comes first.
+  const paidWith = detail.payments?.find(({ kind }) => kind === "PAYMENT")?.method;
+  const [amount, setAmount] = useState(heldCents === undefined ? "" : euroText(heldCents));
+  const [reason, setReason] = useState(endedWithoutHandover ? "Order cancelled" : "");
+  const [checked, setChecked] = useState(false);
+  const methods = useMethod(detail, paidWith);
+  const cents = parseEuros(amount);
+  const amountError = !cents ? AMOUNT_ERROR : heldCents !== undefined && cents > heldCents && !failure?.unknown ? `The shop holds only ${orderMoney(heldCents)} for this order.` : undefined;
+  const reasonError = reason.trim().length < 2 ? REASON_ERROR : undefined;
+  function submit() {
+    setChecked(true);
+    if (amountError || reasonError || !cents || !methods.method) return;
+    onSend({ kind: "refund", payload: { amountCents: cents, method: methods.method, reason: reason.trim(), idempotencyKey: retryKey } }, `${orderMoney(cents)} recorded as returned`);
+  }
+  return (
+    <AdminDialog title="Return money" description={heldCents === undefined ? person(detail) : `${detail.order.customerName} has paid ${orderMoney(heldCents)}${paidWith ? ` with ${methodName(paidWith)}` : ""}`} busy={saving} onClose={onClose} onSubmit={submit} actions={<AdminButton type="submit" kind="main" saving={saving} disabled={!methods.method}>{failure?.unknown ? "Try again" : cents ? `Record ${orderMoney(cents)} returned` : "Record return"}</AdminButton>}>
+      <Failure failure={failure} />
+      {!refundWindow.open && <AdminNote kind="blocking-warning" title="The time for returns has passed." text="This is recorded as a late return. Say why, for example a defect or a wrong price." />}
+      <EuroField label="Amount" value={amount} onChange={setAmount} error={checked ? amountError : undefined} />
+      <MethodField label="Returned with" {...methods} />
+      <AdminField label="Reason" error={checked ? reasonError : undefined}>{(control) => <input {...control} maxLength={500} value={reason} onChange={(event) => setReason(event.target.value)} />}</AdminField>
+      {methods.method && <Fact>This records the return. {methods.method === "CASH" ? "Give the money yourself." : methods.method === "OTHER" ? "Send the money yourself." : `Send the money yourself: ${methodName(methods.method)}.`}{!endedWithoutHandover && " Returning everything marks the order as refunded."}</Fact>}
+    </AdminDialog>
+  );
+}
+
+/** Asks before an unpaid order or one for a later day leaves (#924). Payment and handover are one step. */
+function HandoverDialog({ detail, facts, capabilities, retryKey, saving, failure, onSend, onClose }: DialogProps) {
+  const { order } = detail;
+  const { step, early, unpaid, owedCents } = facts;
+  const methods = useMethod(detail);
+  // Which of the two buttons is running.
+  const [paying, setPaying] = useState(false);
+  if (!step) return null;
+  const words = STEPS[step].one;
+  const takesPayment = unpaid && capabilities.canRecordPayment && methods.options.length > 0;
+  function send(pay: boolean) {
+    setPaying(pay);
+    if (step === "OUT_FOR_DELIVERY") return onSend({ kind: "status", payload: { status: step, expectedVersion: order.version } }, `Order ${STEPS[step].past}`);
+    const done = step === "PICKED_UP" ? "Handed over" : "Delivered";
+    onSend({ kind: "handover", payload: { expectedVersion: order.version, idempotencyKey: retryKey, ...(pay && { payment: { amountCents: owedCents, method: methods.method } }) } }, pay ? `${orderMoney(owedCents)} recorded. ${done}.` : unpaid ? `${done}. ${orderMoney(owedCents)} is still to pay.` : `${done}.`);
+  }
+  const later = `${words}, pay later`;
+  return (
+    <AdminDialog title={unpaid ? order.customerName : `${words} before the planned day?`} description={unpaid ? order.publicReference : person(detail)} busy={saving} cancelLabel={takesPayment ? null : "Back"} onClose={onClose} onSubmit={() => send(takesPayment)} actions={takesPayment ? <>
+      <AdminButton saving={saving && !paying} disabled={saving && paying} onClick={() => send(false)}>{later}</AdminButton>
+      <AdminButton type="submit" kind="main" icon={<HandCoins aria-hidden="true" />} saving={saving && paying} disabled={saving && !paying}>{failure?.unknown ? "Try again" : `Take ${orderMoney(owedCents)} and ${words.toLowerCase()}`}</AdminButton>
+    </> : <AdminButton type="submit" kind="main" saving={saving}>{failure?.unknown ? "Try again" : unpaid ? later : `${words} now`}</AdminButton>}>
+      <Failure failure={failure} />
+      {early && <AdminNote kind="blocking-warning" title={`This order is for ${orderDay(order.fulfillmentDate)}.`} text="Check that you have the right order." />}
+      {unpaid && <Sum label="To collect">{orderMoney(owedCents)}</Sum>}
+      {takesPayment ? <MethodField label="Paid with" {...methods} /> : unpaid && <AdminNote kind="blocking-warning" title="The order is not paid." text="It stays unpaid after the handover." />}
+    </AdminDialog>
+  );
+}
+
+function FeeDialog({ detail, facts, saving, failure, onSend, onClose }: DialogProps) {
+  const { order } = detail;
+  const [fee, setFee] = useState("");
+  const [checked, setChecked] = useState(false);
+  const cents = parseEuros(fee);
+  function submit() {
+    setChecked(true);
+    if (cents === null) return;
+    onSend({ kind: "delivery-fee", payload: { expectedVersion: order.version, deliveryFeeCents: cents } }, `Delivery fee is ${orderMoney(cents)}`);
+  }
+  return (
+    <AdminDialog title="Set delivery fee" description={deliveryAddress(order) || person(detail)} busy={saving} onClose={onClose} onSubmit={submit} actions={<AdminButton type="submit" kind="main" saving={saving}>{cents === null ? "Set fee" : `Set ${orderMoney(cents)}`}</AdminButton>}>
+      <Failure failure={failure} />
+      <EuroField label="Fee" value={fee} onChange={setFee} hint="Enter 0 for free delivery." error={checked && cents === null ? "Write the fee, such as 8 or 7,50." : undefined} />
+      <dl className="ui-order-money">
+        <div><dt>Berries</dt><dd>{orderMoney(order.itemSubtotalCents)}</dd></div>
+        <div><dt>Delivery</dt><dd>{cents === null ? "Not set" : orderMoney(cents)}</dd></div>
+        <div><dt>New total</dt><dd><strong>{cents === null ? "Not known yet" : orderMoney(order.itemSubtotalCents + cents)}</strong></dd></div>
+      </dl>
+      {facts.closed && <Fact>The order is already delivered, so you can set the fee only once.</Fact>}
+    </AdminDialog>
+  );
+}
+
+function PriceDialog({ detail, capabilities, saving, failure, onSend, onClose }: DialogProps) {
+  const { order, paymentSummary } = detail;
+  const delivery = order.fulfillmentMethod === "DELIVERY";
+  const paidCents = paymentSummary?.paidCents ?? 0;
+  const feeOpen = canChangeDeliveryFee(order, paidCents > 0, capabilities.canOverrideDeliveryFee);
+  const [price, setPrice] = useState(euroText(order.itemSubtotalCents));
+  const [fee, setFee] = useState(order.deliveryFeeCents === null ? "" : euroText(order.deliveryFeeCents));
+  const [reason, setReason] = useState("");
+  const [checked, setChecked] = useState(false);
+  const priceCents = parseEuros(price);
+  const feeCents = delivery ? parseEuros(fee) : 0;
+  // An empty fee leaves it open, until the order is on its way.
+  const feeError = feeCents === null && (fee.trim() !== "" || mustKeepDeliveryFee(order)) ? "Write the fee, or 0 for free delivery." : undefined;
+  const reasonError = reason.trim().length < 2 ? REASON_ERROR : undefined;
+  function submit() {
+    setChecked(true);
+    if (priceCents === null || feeError || reasonError) return;
+    onSend({ kind: "pricing", payload: { expectedVersion: order.version, itemSubtotalCents: priceCents, deliveryFeeCents: feeCents, reason: reason.trim() } }, feeCents === null ? "Price changed" : `The total is now ${orderMoney(priceCents + feeCents)}`);
+  }
+  return (
+    <AdminDialog title="Change price" description={person(detail)} busy={saving} onClose={onClose} onSubmit={submit} actions={<AdminButton type="submit" kind="main" saving={saving}>Save price</AdminButton>}>
+      <Failure failure={failure} />
+      <EuroField label="Berries" value={price} onChange={setPrice} readOnly={!capabilities.canChangeItemPrice} hint={capabilities.canChangeItemPrice ? undefined : ITEM_PRICE_LOCKED_REASON} error={checked && priceCents === null ? AMOUNT_ERROR : undefined} />
+      {delivery && <EuroField label="Delivery fee" value={fee} onChange={setFee} readOnly={!feeOpen} hint={!feeOpen ? DELIVERY_FEE_LOCKED_REASON : mustKeepDeliveryFee(order) ? undefined : "Leave it empty when it is not agreed yet."} error={checked ? feeError : undefined} />}
+      <AdminField label="Reason" error={checked ? reasonError : undefined}>{(control) => <input {...control} maxLength={500} value={reason} placeholder="For example: discount for a regular customer" onChange={(event) => setReason(event.target.value)} />}</AdminField>
+      <Sum label="New total">{priceCents === null || feeCents === null ? "Not known yet" : orderMoney(priceCents + feeCents)}</Sum>
+      {paidCents > 0 && <Fact>The customer has already paid {orderMoney(paidCents)}.</Fact>}
+    </AdminDialog>
+  );
+}
+
+function ProblemDialog({ detail, saving, failure, onSend, onClose }: DialogProps) {
+  const [type, setType] = useState<string>("CUSTOMER_UNAVAILABLE");
+  const [nextAction, setNextAction] = useState("");
+  const [note, setNote] = useState("");
+  const [checked, setChecked] = useState(false);
+  const missing = !nextAction.trim();
+  function submit() {
+    setChecked(true);
+    if (!missing) onSend({ kind: "delivery-exception", payload: { type, nextAction: nextAction.trim(), note: note.trim() || undefined } }, "Delivery problem recorded");
+  }
+  return (
+    <AdminDialog title="Record a delivery problem" description={person(detail)} busy={saving} onClose={onClose} onSubmit={submit} actions={<AdminButton type="submit" kind="main" saving={saving}>Record problem</AdminButton>}>
+      <Failure failure={failure} />
+      <AdminField label="What happened">{(control) => <AdminSelect {...control} value={type} onChange={(event) => setType(event.target.value)}>{Object.entries(DELIVERY_PROBLEMS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</AdminSelect>}</AdminField>
+      <AdminField label="What to do next" error={checked && missing ? "Write what somebody should do next." : undefined}>{(control) => <input {...control} maxLength={120} value={nextAction} placeholder="For example: call again at 17.00" onChange={(event) => setNextAction(event.target.value)} />}</AdminField>
+      <AdminField label="More details" optional>{(control) => <textarea {...control} maxLength={1000} value={note} onChange={(event) => setNote(event.target.value)} />}</AdminField>
+      <Fact>The order keeps its status and its day.</Fact>
+    </AdminDialog>
+  );
+}
+
+const OUTCOMES: Partial<Record<OrderStatus, { label: string; done: string }>> = {
+  CANCELLED_BY_CUSTOMER: { label: "Customer cancelled", done: "cancelled" },
+  CUSTOMER_DECLINED: { label: "Customer declined", done: "declined" },
+  CANCELLED: { label: "Shop cancelled", done: "cancelled" },
+  NO_SHOW: { label: "Customer did not come", done: "marked as no-show" },
+  REJECTED: { label: "Rejected at handover", done: "rejected" },
+};
+
+function CancelDialog({ detail, facts, saving, failure, onSend, onClose }: DialogProps) {
+  const { order } = detail;
+  const { heldCents } = facts;
+  // Only what the order's status allows, the customer's own choice first.
+  const outcomes = (Object.keys(OUTCOMES) as OrderStatus[]).filter((status) => facts.outcomes.some((outcome) => outcome.status === status));
+  const [chosen, setChosen] = useState(outcomes[0]);
+  const outcome = outcomes.includes(chosen) ? chosen : outcomes[0];
+  const [reason, setReason] = useState("");
+  const [checked, setChecked] = useState(false);
+  const reasonError = reason.trim().length < 2 ? REASON_ERROR : undefined;
+  function submit() {
+    setChecked(true);
+    if (!reasonError) onSend({ kind: "status", payload: { status: outcome, expectedVersion: order.version, reason: reason.trim() } }, `${order.publicReference} ${OUTCOMES[outcome]!.done}`);
+  }
+  return (
+    <AdminDialog title="Cancel this order?" description={`${order.customerName}, ${orderLitres(order.volumeMl)} ${order.productNameEn.toLowerCase()}`} busy={saving} cancelLabel="Keep order" onClose={onClose} onSubmit={submit} actions={<AdminButton type="submit" kind="danger" saving={saving}>Cancel order</AdminButton>}>
+      <Failure failure={failure} />
+      <AdminField label="What happened">{(control) => <AdminSelect {...control} value={outcome} onChange={(event) => setChosen(event.target.value as OrderStatus)}>{outcomes.map((status) => <option key={status} value={status}>{OUTCOMES[status]!.label}</option>)}</AdminSelect>}</AdminField>
+      <AdminField label="Reason" error={checked ? reasonError : undefined}>{(control) => <textarea {...control} maxLength={500} value={reason} placeholder="For example: found berries elsewhere" onChange={(event) => setReason(event.target.value)} />}</AdminField>
+      <Fact>{orderLitres(order.volumeMl)} go back on sale for {orderDay(order.fulfillmentDate)}.</Fact>
+      {heldCents !== undefined && heldCents > 0 && <AdminNote kind="blocking-warning" text={`The customer has paid ${orderMoney(heldCents)}. You can record the return after this.`} />}
+    </AdminDialog>
+  );
+}
+
+function CustomerDialog({ detail, saving, failure, onSend, onClose }: DialogProps) {
+  const { order } = detail;
+  const [customer, setCustomer] = useState<CustomerRow | null>(null);
+  const [reason, setReason] = useState("");
+  const [checked, setChecked] = useState(false);
+  const reasonError = reason.trim().length < 2 ? REASON_ERROR : undefined;
+  function submit() {
+    setChecked(true);
+    if (customer && !reasonError) onSend({ kind: "customer-identity", payload: { customerId: customer.id, expectedVersion: order.version, reason: reason.trim() } }, `The order belongs to ${customer.name}`);
+  }
+  return (
+    <AdminDialog title="Who is the customer?" description={[order.customerName, order.mobile, order.email].filter(Boolean).join(", ")} busy={saving} onClose={onClose} onSubmit={submit} actions={<AdminButton type="submit" kind="main" saving={saving}>Choose customer</AdminButton>}>
+      <Failure failure={failure} />
+      <Fact>The contact details match more than one profile, or a profile with another name. Choose the right one.</Fact>
+      <CustomerProfilePicker onSelect={setCustomer} />
+      {customer ? <p>Chosen: <strong>{customer.name}</strong>{customer.mobile && `, ${customer.mobile}`}</p> : checked && <p className="ui-field-error" role="alert">Find a profile and choose it.</p>}
+      <AdminField label="Reason" error={checked ? reasonError : undefined}>{(control) => <input {...control} maxLength={500} value={reason} placeholder="For example: same phone number" onChange={(event) => setReason(event.target.value)} />}</AdminField>
+    </AdminDialog>
+  );
+}
+
+function DeleteDialog({ detail, facts, saving, failure, onSend, onClose }: DialogProps) {
+  const { order } = detail;
+  if ((facts.heldCents ?? 0) > 0) return <AdminConfirmDialog open blocked title={`${order.publicReference} cannot be deleted`} description={`It holds a payment of ${orderMoney(facts.heldCents!)}, and payments must stay on record. ${facts.closed ? "Return the money first." : "Cancel the order and return the money first."}`} cancelLabel="Close" onCancel={onClose} onConfirm={() => {}} />;
+  return (
+    <AdminDialog title={`Delete ${order.publicReference} for good?`} description={`The order of ${order.customerName} cannot be brought back.${facts.closed ? "" : ` ${orderLitres(order.volumeMl)} go back on sale for ${orderDay(order.fulfillmentDate)}.`}`} busy={saving} cancelLabel="Keep order" onClose={onClose} onSubmit={() => onSend({ kind: "delete" }, `${order.publicReference} deleted`)} actions={<AdminButton type="submit" kind="danger" saving={saving}>Delete for good</AdminButton>}>
+      <Failure failure={failure} />
+    </AdminDialog>
+  );
+}
+
+export function deliveryAddress({ streetAddress, postalCode, city }: OrderDetail["order"]) {
+  return streetAddress ? [streetAddress, [postalCode, city].filter(Boolean).join(" ")].filter(Boolean).join(", ") : "";
+}
+export const paymentAccessNote = `Payments are hidden. Ask an admin for the permission “${permissionLabel("orders.payment.read")}”.`;

@@ -1,15 +1,16 @@
 import { pendingOrderIdentityReview } from "./order-customer-identity-review";
 import { randomUUID } from "node:crypto";
-import { and, count, eq, inArray, isNull, lt, notInArray, or, sql } from "drizzle-orm";
+import { and, count, eq, inArray, isNull, lt, ne, notInArray, or, sql } from "drizzle-orm";
 import type { Database } from "@/db/client";
 import { auditEntries, orders } from "@/db/schema";
 import { orderOwedSql } from "./order-payment-summary";
-import { isOrderOwed } from "./order-transitions";
+import { CAPACITY_RELEASING_STATUSES, isOrderOwed } from "./order-transitions";
 import { DomainError } from "./errors";
 import { assertAdminActionContext, type AdminActionContext } from "./admin-action-context";
 import { hasUserPermission, listUserPermissions } from "./access";
 import { listPausedHarvests } from "./availability-resolver";
 import { getManagerOrder, getOrderMoveScope, getOrderQueue, listManagerOrdersWithPaymentSummary } from "./orders";
+import { listPaymentMethods } from "./payment-methods";
 import { listManagerProducts } from "./products";
 import { listManagerAvailability } from "./availability";
 import { searchManagerOrders, searchOrderCommands } from "./admin-search";
@@ -121,10 +122,28 @@ export async function getAdminOrderQuickViewCounts(database: Database, context: 
   ));
   return { IDENTITY_REVIEW: Number(identityReview?.value ?? 0), TODAY: Number(today[0]?.value ?? 0), TRIAGE: triage, NEEDS_CONFIRMATION: Number(confirmation[0]?.value ?? 0), PICKUP_TODAY: Number(pickup[0]?.value ?? 0), DELIVERY_TODAY: Number(delivery[0]?.value ?? 0), IN_PROGRESS_TODAY: Number(inProgress[0]?.value ?? 0), READY_TODAY: Number(ready[0]?.value ?? 0), ...(canReadPayments ? { UNPAID: unpaid?.value ?? 0 } : {}), ALL: Number(all[0]?.value ?? 0), ARCHIVED: Number(archived[0]?.value ?? 0) };
 }
-export async function getAdminOrderDetail(database: Database, context: AdminActionContext, orderId: string): Promise<AdminOrderDetail> {
+
+/** The customer's earlier orders, without those that ended without a handover. */
+async function customerHistory(database: Database, { id, shopId, customerId, createdAt }: ManagerOrderDetail["order"]) {
+  if (!customerId) return undefined;
+  const [row] = await database.select({ ordersBefore: count(), pickups: sql<number>`coalesce(sum(${orders.fulfillmentMethod} = 'PICKUP'), 0)` }).from(orders)
+    .where(and(eq(orders.shopId, shopId), eq(orders.customerId, customerId), ne(orders.id, id), lt(orders.createdAt, createdAt), notInArray(orders.status, [...CAPACITY_RELEASING_STATUSES])));
+  const usually: "PICKUP" | "DELIVERY" | null = row.pickups * 2 === row.ordersBefore ? null : row.pickups * 2 > row.ordersBefore ? "PICKUP" : "DELIVERY";
+  return { ordersBefore: row.ordersBefore, usually };
+}
+
+/**
+ * `paymentMethods` are the enabled ones, also for staff who cannot open Settings (#926). `customerHistory` needs
+ * `customers.read`, and is left out when the order has no profile.
+ */
+export async function getAdminOrderDetail(database: Database, context: AdminActionContext, orderId: string) {
   assertAdminActionContext(context);
-  const [detail, canReadPayments] = await Promise.all([getManagerOrder(database, orderId), canReadOrderPayments(database, context)]);
-  return visibleOrderDetail(detail, canReadPayments);
+  const [detail, canReadPayments, canReadCustomers, methods] = await Promise.all([getManagerOrder(database, orderId), canReadOrderPayments(database, context), hasUserPermission(database, context.actor, "customers.read"), listPaymentMethods(database)]);
+  return {
+    ...visibleOrderDetail(detail, canReadPayments),
+    paymentMethods: methods.filter(({ enabled }) => enabled).map(({ method }) => method),
+    customerHistory: canReadCustomers ? await customerHistory(database, detail.order) : undefined,
+  };
 }
 
 export async function getAdminOrderEditData(database: Database, context: AdminActionContext, orderId: string) {

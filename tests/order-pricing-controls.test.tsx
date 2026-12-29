@@ -8,11 +8,9 @@ vi.mock("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(),
 }));
 
-import { OrderDetailView } from "@/app/admin/orders/[id]/order-detail-view";
 import { OrderEditForm } from "@/app/admin/orders/[id]/edit/order-edit-view";
 import { OrderEditQueryLoader } from "@/app/admin/orders/[id]/edit/query-loader";
 
-type Detail = Parameters<typeof OrderDetailView>[0]["initial"];
 const order = {
   id: "order-1", publicReference: "ORD-1001", status: "CONFIRMED", version: 1, customerName: "Aino Korhonen", mobile: "+358401234567", email: null,
   fulfillmentDate: "2099-08-14", fulfillmentMethod: "DELIVERY", productId: "product-1", packageId: "package-1", productNameFi: "Mustikka", productNameEn: "Blueberry", packageLabelFi: "1 L", packageLabelEn: "1 L",
@@ -38,18 +36,6 @@ afterEach(async () => {
 });
 
 describe("item price controls follow orders.pricing (#603)", () => {
-  it("keeps the item price read-only in Adjust Pricing / Fee without orders.pricing, while the pending fee stays editable", async () => {
-    for (const canChangeItemPrice of [false, true]) {
-      const capabilities = { canUpdate: true, canTransition: false, canRecordPayment: false, canRecordRefund: false, canOverrideRefundWindow: false, canDelete: false, canOverrideDeliveryFee: false, canChangeItemPrice };
-      await act(async () => root.render(createElement(OrderDetailView, { key: String(canChangeItemPrice), initial: { order, notes: [], payments: [], audit: [] } as unknown as Detail, capabilities })));
-      await act(async () => [...container.querySelectorAll("button")].find((button) => button.textContent?.includes("Adjust Pricing / Fee"))!.click());
-      const price = container.querySelector<HTMLInputElement>('input[name="itemEuros"]')!;
-      expect(price.readOnly, `canChangeItemPrice=${canChangeItemPrice}`).toBe(!canChangeItemPrice);
-      expect(container.textContent?.includes("Change agreed item prices permission")).toBe(!canChangeItemPrice);
-      expect(container.querySelector<HTMLInputElement>('input[name="feeEuros"]')!.readOnly).toBe(false);
-    }
-  });
-
   it("locks the agreed price on the edit form without orders.pricing", async () => {
     for (const canChangeItemPrice of [false, true]) {
       await act(async () => root.render(createElement(OrderEditForm, { key: String(canChangeItemPrice), initial: order as never, products: products as never, canChangeItemPrice, shopToday: "2026-12-23" })));
@@ -229,28 +215,6 @@ describe("order edit dates (#688)", () => {
   });
 });
 
-describe("missing fee on a delivered order (#717)", () => {
-  it("offers Set Delivery Fee once, to staff who may update orders, and saves only the fee", async () => {
-    const capabilities = { canUpdate: true, canTransition: false, canRecordPayment: false, canRecordRefund: false, canOverrideRefundWindow: false, canDelete: false, canOverrideDeliveryFee: false, canChangeItemPrice: false };
-    const show = (key: string, change: Record<string, unknown>, canUpdate = true) => act(async () => root.render(createElement(OrderDetailView, { key, initial: { order: { ...order, status: "DELIVERED", ...change }, notes: [], payments: [], audit: [] } as unknown as Detail, capabilities: { ...capabilities, canUpdate } })));
-    const button = () => [...container.querySelectorAll("button")].find((item) => item.textContent?.includes("Set Delivery Fee"));
-    await show("priced", { deliveryFeeCents: 0, finalTotalCents: 2000 });
-    expect(button()).toBeUndefined();
-    await show("cancelled", { status: "CANCELLED" });
-    expect(button()).toBeUndefined();
-    await show("reader", {}, false);
-    expect(button()).toBeUndefined();
-
-    await show("missing", {});
-    await act(async () => button()!.click());
-    const fee = container.querySelector<HTMLInputElement>('input[name="feeEuros"]')!;
-    expect(fee.required).toBe(true);
-    fee.value = "5.50";
-    await act(async () => { fee.form!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })); });
-    expect(vi.mocked(fetch).mock.calls[0]).toEqual(["/api/admin/orders/order-1/delivery-fee", expect.objectContaining({ method: "PUT", body: JSON.stringify({ expectedVersion: 1, deliveryFeeCents: 550 }) })]);
-  });
-});
-
 describe("method and fee controls after dispatch or payment (#767, #794)", () => {
   const priced = { ...order, deliveryFeeCents: 500, finalTotalCents: 2500 };
   const edit = async (key: string, props: Record<string, unknown>) => {
@@ -267,46 +231,31 @@ describe("method and fee controls after dispatch or payment (#767, #794)", () =>
     expect((await edit("dispatched", { initial: { ...priced, status: "OUT_FOR_DELIVERY" }, canOverrideDeliveryFee: true })).disabled).toBe(true);
     expect(container.textContent).toMatch(/out for delivery can't become a pickup/);
   });
-
-  it("requires a fee once the order is dispatched, and blocks Mark Delivered without a total", async () => {
-    const capabilities = { canUpdate: true, canTransition: true, canRecordPayment: false, canRecordRefund: false, canOverrideRefundWindow: false, canDelete: false, canOverrideDeliveryFee: true, canChangeItemPrice: true };
-    for (const [status, required] of [["READY", false], ["OUT_FOR_DELIVERY", true]] as const) {
-      await act(async () => root.render(createElement(OrderDetailView, { key: status, initial: { order: { ...priced, status }, notes: [], payments: [], audit: [] } as unknown as Detail, capabilities })));
-      await act(async () => [...container.querySelectorAll("button")].find((button) => button.textContent?.includes("Adjust Pricing / Fee"))!.click());
-      expect(container.querySelector<HTMLInputElement>('input[name="feeEuros"]')!.required, status).toBe(required);
-    }
-    for (const finalTotalCents of [null, 2500]) {
-      await act(async () => root.render(createElement(OrderDetailView, { key: String(finalTotalCents), initial: { order: { ...order, status: "OUT_FOR_DELIVERY", finalTotalCents }, notes: [], payments: [], audit: [] } as unknown as Detail, capabilities })));
-      const deliver = [...container.querySelectorAll("button")].filter((button) => button.textContent?.includes("Mark Delivered"));
-      expect(deliver).toHaveLength(2);
-      for (const button of deliver) expect(button.disabled).toBe(finalTotalCents === null);
-      expect(container.textContent?.includes("Resolve the order total before handover")).toBe(finalTotalCents === null);
-    }
-  });
 });
 
-describe("Record Refund on order detail (#523)", () => {
-  it("posts the amount in cents, the method and the reason to the refund endpoint", async () => {
-    const delivered = { ...order, status: "DELIVERED", deliveryFeeCents: 500, finalTotalCents: 2500 };
-    const detail = {
-      order: delivered, notes: [], audit: [],
-      payments: [{ id: "p1", amountCents: 2500, method: "MOBILEPAY", kind: "PAYMENT", recordedAt: "2026-12-19T09:00:00.000Z" }],
-      paymentSummary: { paidCents: 2500, refundedCents: 0, outstandingCents: 0, status: "PAID" },
-    } as unknown as Detail;
-    const capabilities = { canUpdate: false, canTransition: false, canRecordPayment: false, canRecordRefund: true, canOverrideRefundWindow: false, canDelete: false, canOverrideDeliveryFee: false, canChangeItemPrice: false };
-    await act(async () => root.render(createElement(OrderDetailView, { initial: detail, capabilities })));
-    await act(async () => [...container.querySelectorAll("button")].find((button) => button.textContent?.includes("Record Refund"))!.click());
+describe("somebody else changed the order meanwhile (#936)", () => {
+  const button = () => [...container.querySelectorAll("button")].find((item) => item.textContent === "Load the latest version");
+  const quantity = () => [...container.querySelectorAll("label")].find((item) => item.textContent?.startsWith("Quantity"))!.querySelector("input")!;
+  const pickup = { ...order, fulfillmentMethod: "PICKUP", deliveryFeeCents: 0, itemSubtotalCents: 2500 };
 
-    const amount = container.querySelector<HTMLInputElement>('input[name="refundEuros"]')!;
-    const method = container.querySelector<HTMLSelectElement>('select[name="method"]')!;
-    // Defaults: the refundable amount and the method of the last payment.
-    expect(amount.value).toBe("25.00");
-    expect(method.value).toBe("MOBILEPAY");
-    amount.value = "12.35";
-    container.querySelector<HTMLInputElement>('input[name="reason"]')!.value = " Crushed berries ";
-    await act(async () => { amount.form!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })); });
+  it("offers the latest version, says that changes are lost, and keeps them until it has loaded", async () => {
+    let load: () => Response = () => Response.json({ data: { detail: { order: pickup }, products, availabilityList: [], shopToday: "2026-12-23" } });
+    vi.mocked(globalThis.fetch).mockImplementation(async (url, init) => init?.method === "PATCH" ? Response.json({ code: "STALE_VERSION", message: "Order changed" }, { status: 409 }) : String(url).includes("view=edit") ? load() : Response.json({ data: [] }));
+    await act(async () => root.render(createElement(OrderEditQueryLoader, { orderId: "order-1", canOverrideDeliveryFee: false, canChangeItemPrice: false })));
+    expect(button()).toBeUndefined();
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(quantity(), "3");
+      quantity().dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await act(async () => container.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })));
+    expect(container.querySelector('[role="alert"]')!.textContent).toMatch(/Someone else changed this order.*unsaved changes will be lost/);
 
-    expect(vi.mocked(fetch).mock.calls[0]).toEqual(["/api/admin/orders/order-1/refund", expect.objectContaining({ method: "POST" })]);
-    expect(JSON.parse(vi.mocked(fetch).mock.calls[0][1]!.body as string)).toEqual({ amountCents: 1235, method: "MOBILEPAY", reason: "Crushed berries", idempotencyKey: expect.any(String) });
+    load = () => { throw new TypeError("Failed to fetch"); };
+    await act(async () => button()!.click());
+    expect(quantity().value).toBe("3");
+    load = () => Response.json({ data: { detail: { order: { ...pickup, version: 2, quantity: 2 } }, products, availabilityList: [], shopToday: "2026-12-23" } });
+    await act(async () => button()!.click());
+    expect(quantity().value).toBe("2");
+    expect(button()).toBeUndefined();
   });
 });

@@ -2,7 +2,8 @@
 
 import { useEffect, useId, useRef, useState, type ElementType, type ReactNode } from "react";
 import Link from "next/link";
-import { AdminButton } from "./admin-controls";
+import { X } from "lucide-react";
+import { AdminButton, AdminIconButton } from "./admin-controls";
 
 /** Small, domain-neutral building blocks shared by Operations workspaces. */
 export function AdminCard({ as: Component = "section", children, className = "" }: { as?: ElementType; children: ReactNode; className?: string }) {
@@ -81,6 +82,33 @@ export function AdminConfirmDialog({ open, title, description, confirmLabel = "C
           <AdminButton onClick={cancel} disabled={busy}>{cancelLabel}</AdminButton>
           {!blocked && <AdminButton kind={destructive ? "danger" : "main"} saving={busy} onClick={() => void handleConfirm()}>{confirmLabel}</AdminButton>}
         </div>
+      </section>
+    </div>
+  );
+}
+
+/** A form or a choice about the page behind it. The first field gets the focus. A panel from the bottom on a phone. */
+export function AdminDialog({ title, description, busy = false, cancelLabel, onClose, onSubmit, actions, children }: { title: string; description?: ReactNode; /** A request is running, so the dialog stays. */ busy?: boolean; /** The word for leaving without a change. A phone shows only the close button when it says nothing special. `null` leaves it out everywhere. */ cancelLabel?: string | null; onClose: () => void; onSubmit: () => void; actions?: ReactNode; children?: ReactNode }) {
+  const titleId = useId();
+  const descriptionId = useId();
+  const close = () => { if (!busy) onClose(); };
+  const dialogRef = useAdminDialogFocus<HTMLElement>(true, close);
+  return (
+    <div className="ui-dialog-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) close(); }}>
+      <section ref={dialogRef} className="admin-dialog ui-dialog" role="dialog" aria-modal="true" aria-labelledby={titleId} aria-describedby={description ? descriptionId : undefined}>
+        <form noValidate className="ui-dialog-form" onSubmit={(event) => { event.preventDefault(); if (!busy) onSubmit(); }}>
+          <div className="ui-dialog-body">
+            <h2 id={titleId}>{title}</h2>
+            {description && <p id={descriptionId}>{description}</p>}
+            {children}
+          </div>
+          {actions && <div className="ui-dialog-actions">
+            {cancelLabel !== null && <AdminButton kind="quiet" className={cancelLabel ? "" : "ui-dialog-cancel"} onClick={close} disabled={busy}>{cancelLabel ?? "Cancel"}</AdminButton>}
+            {actions}
+          </div>}
+        </form>
+        {/* Last in the page order, so the focus starts in the form. */}
+        <AdminIconButton className="ui-dialog-close" label="Close" kind="quiet" icon={<X aria-hidden="true" />} onClick={close} />
       </section>
     </div>
   );

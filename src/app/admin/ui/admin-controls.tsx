@@ -134,6 +134,9 @@ export function AdminBadge({ tone = "neutral", icon, children }: { tone?: "neutr
   return <span className={`ui-badge ui-badge-${tone}`}>{icon}{children}</span>;
 }
 
+/** For the circle beside a person's name. */
+export const initials = (name: string) => name.trim().split(/\s+/).slice(0, 2).map((part) => part[0]).join("").toUpperCase();
+
 /** A product's name behind its colour. A product without a colour gets a hollow dot. */
 export function AdminProductName({ color, children }: { color: typeof products.$inferSelect["color"]; children: ReactNode }) {
   return <span className="ui-product" style={color ? { "--ui-product-color": `var(--ui-product-${color})` } as CSSProperties : undefined}>{children}</span>;

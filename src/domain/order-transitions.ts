@@ -93,7 +93,7 @@ export function getLegalOrderTransitions(order: TransitionOrder): OrderTransitio
     if (status === "CONFIRMED") return !order.pendingIdentityReview;
     return true;
   }).map((status) => {
-    const blockedReason = HANDOVER_STATUSES.has(status) && order.finalTotalCents == null ? "Resolve the order total before handover" : undefined;
+    const blockedReason = HANDOVER_STATUSES.has(status) && order.finalTotalCents == null ? "Set the delivery fee before the order leaves" : undefined;
     return { status, label: LABELS[status], requiresReason: REASON_REQUIRED.has(status), available: !blockedReason, blockedReason };
   });
 }

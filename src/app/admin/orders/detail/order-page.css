@@ -1,0 +1,114 @@
+/* The page of one order and its dialogs (#946). */
+.ui-order-page { display: grid; gap: 14px; padding: 16px 20px; color: var(--ui-ink); font-family: var(--ui-font), sans-serif; font-size: var(--ui-text-body); line-height: 1.45; }
+.ui-order-page :is(p, h2, ul, ol, dl, dd):not(#_) { margin: 0; padding: 0; list-style: none; }
+.ui-order-page strong:not(#_) { color: inherit; font-weight: 600; }
+.ui-order-page small { display: block; color: var(--ui-ink-quiet); font-size: var(--ui-text-label); font-variant-numeric: tabular-nums; }
+.ui-order-page :is(a, button):not(.ui-button):focus-visible { outline: 2px solid var(--ui-focus); outline-offset: 2px; }
+.ui-order-page .ui-list-views button:focus-visible { outline-offset: -2px; }
+.ui-order-number { font-variant-numeric: tabular-nums; }
+.ui-order-columns { display: grid; grid-template-columns: minmax(0, 1fr) 340px; align-items: start; gap: 14px; }
+.ui-order-columns > div { display: grid; min-width: 0; gap: 14px; }
+.ui-order-card { min-width: 0; border: 1px solid var(--ui-line); border-radius: var(--ui-radius-card); background: var(--ui-panel); overflow-wrap: anywhere; }
+.ui-order-box { display: grid; min-width: 0; gap: 10px; padding: 14px 16px; }
+.ui-order-page h2:not(#_) { color: var(--ui-ink); font-family: inherit; font-size: var(--ui-text-section); font-weight: 650; letter-spacing: -.01em; line-height: 1.45; }
+.ui-order-page .ui-order-heading:not(#_) { padding: 12px 16px; }
+.ui-order-line { display: flex; min-width: 0; align-items: center; gap: 8px; }
+.ui-order-line > :first-child { min-width: 0; margin-right: auto !important; }
+.ui-order-line > .ui-account-initials:first-child { margin-right: 2px !important; }
+.ui-order-line > .ui-account-initials + p { min-width: 0; margin-right: auto !important; }
+.ui-order-quiet { color: var(--ui-ink-quiet); font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.ui-order-page .ui-order-due:not(#_) { color: var(--ui-needs); }
+.ui-order-profile { margin-right: -10px; }
+
+/* Progress */
+.ui-order-page .ui-order-progress:not(#_) { display: flex; padding: 14px 18px; }
+.ui-order-progress li { position: relative; display: flex; min-width: 0; flex: 1; align-items: center; gap: 8px; }
+.ui-order-progress li:last-child { flex: none; }
+.ui-order-progress li:not(:last-child)::after { min-width: 12px; height: 2px; flex: 1; margin-right: 10px; margin-left: 2px; background: var(--ui-line); content: ""; }
+.ui-order-progress li[data-passed]::after { background: var(--ui-action); }
+.ui-order-progress li > span:last-of-type { line-height: 1.25; }
+.ui-order-progress li:not([data-done]) strong:not(#_) { color: var(--ui-ink-quiet); font-weight: 500; }
+.ui-order-step { display: grid; width: 24px; height: 24px; flex: none; place-items: center; border: 1.5px solid #b4bdb7; border-radius: 50%; color: var(--ui-ink-quiet); font-size: 12px; font-weight: 650; }
+.ui-order-step svg { width: 14px; height: 14px; stroke-width: 2.25; }
+li[data-done] > .ui-order-step { border-color: var(--ui-action); background: var(--ui-action); color: #fff; }
+.ui-order-progress[data-complete] { border-color: #bfdfcd; background: var(--ui-good-soft); }
+[data-complete] li[data-done] > .ui-order-step { border-color: var(--ui-good); background: var(--ui-good); }
+.ui-order-progress[data-complete] li[data-passed]::after { background: var(--ui-good); }
+.ui-order-ended { display: flex; align-items: center; gap: 12px; padding: 14px 18px; }
+.ui-order-ended > svg { width: 20px; height: 20px; flex: none; stroke-width: 1.75; }
+
+/* Berries and handover */
+.ui-order-table:not(#_) { width: 100%; border-collapse: collapse; }
+.ui-order-table th:not(#_) { height: 34px; padding: 0 16px; border: 0; border-block: 1px solid var(--ui-line); background: #fafbfa; color: var(--ui-ink-quiet); font-size: var(--ui-text-label); font-weight: 600; letter-spacing: 0; text-align: left; text-transform: none; }
+.ui-order-table td:not(#_) { height: 44px; padding: 4px 16px; border: 0; border-bottom: 1px solid var(--ui-line); font-size: var(--ui-text-body); font-variant-numeric: tabular-nums; }
+.ui-order-table :is(th, td):nth-child(n + 3):not(#_) { text-align: right; white-space: nowrap; }
+.ui-order-facts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; padding: 14px 16px !important; }
+.ui-order-facts dt { color: var(--ui-ink-quiet); font-size: var(--ui-text-label); }
+.ui-order-facts dd { font-weight: 600; font-variant-numeric: tabular-nums; }
+.ui-order-facts small { font-weight: 400; }
+.ui-order-place a { color: inherit; text-decoration: none; }
+.ui-order-place a:hover { text-decoration: underline; text-underline-offset: 3px; }
+.ui-order-place svg { display: inline; width: 14px; height: 14px; margin-left: 4px; color: var(--ui-ink-quiet); stroke-width: 1.75; vertical-align: -2px; }
+
+/* Payment and customer. The first two also stand in the dialogs. */
+.ui-order-money, .ui-order-history { margin: 0; font-variant-numeric: tabular-nums; }
+:is(.ui-order-money, .ui-order-history) > div { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 4px 0; }
+:is(.ui-order-money, .ui-order-history) dt { color: var(--ui-ink-quiet); }
+:is(.ui-order-money, .ui-order-history) dd { margin: 0; text-align: right; }
+.ui-order-page .ui-order-key dd { font-size: 22px; font-weight: 650; letter-spacing: -.01em; line-height: 1.3; }
+.ui-order-page .ui-order-history:not(#_) { padding-top: 8px; border-top: 1px solid var(--ui-line); }
+.ui-order-history dd { font-weight: 600; }
+.ui-order-contacts { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12.5px; }
+.ui-order-contacts a { display: inline-flex; min-width: 0; align-items: center; gap: 5px; color: var(--ui-action); font-weight: 600; text-decoration: none; }
+.ui-order-contacts a:hover { text-decoration: underline; text-underline-offset: 3px; }
+.ui-order-contacts svg { width: 14px; height: 14px; flex: none; stroke-width: 1.75; }
+
+/* Notes and activity */
+.ui-order-note { display: flex; gap: 8px; }
+.ui-order-entries { display: grid; gap: 12px; }
+.ui-order-entries li { display: flex; align-items: flex-start; gap: 8px; }
+.ui-order-entries li > div { min-width: 0; }
+
+/* Dialogs */
+.ui-dialog .ui-order-sum:not(#_) { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin: 0; }
+.ui-order-sum span { color: var(--ui-ink-quiet); }
+.ui-order-sum strong:not(#_) { color: var(--ui-ink); font-size: 26px; font-weight: 650; font-variant-numeric: tabular-nums; letter-spacing: -.02em; line-height: 1.3; }
+.ui-order-more:not(#_) { margin: 0 -16px; padding: 0; list-style: none; }
+.ui-order-more li[data-danger]:not([data-danger] + [data-danger]) { border-top: 1px solid var(--ui-line); }
+.ui-order-more button { display: flex; width: 100%; height: 54px; align-items: center; gap: 13px; padding: 0 16px; border: 0; background: none; color: var(--ui-ink); font: inherit; font-size: 15px; font-weight: 600; text-align: left; cursor: pointer; }
+.ui-order-more button:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: -2px; }
+.ui-order-more [data-danger] button { color: var(--ui-blocked); }
+.ui-order-more svg { width: 20px; height: 20px; flex: none; stroke-width: 1.75; }
+
+@media (max-width: 1099px) {
+  .ui-order-columns { grid-template-columns: minmax(0, 1fr) 300px; }
+  .ui-order-progress li > span:last-of-type { font-size: 12.5px; }
+}
+@media (max-width: 899px) {
+  .ui-order-columns { grid-template-columns: minmax(0, 1fr); }
+  .ui-order-page .ui-order-progress:not(#_) { flex-wrap: wrap; gap: 10px 0; }
+}
+@media (max-width: 639px) {
+  .admin-app:has(.ui-order-page) { --ui-tabs-height: 0px; }
+  .admin-app:has(.ui-order-page[data-bar]) { --ui-tabs-height: calc(69px + env(safe-area-inset-bottom)); }
+  /* The page has its own bar and a way back to the list. */
+  .admin-app:has(.ui-order-page) .ui-tabs { display: none; }
+  .ui-order-page { gap: 16px; padding: 16px; font-size: 15px; }
+  .ui-order-page h2:not(#_) { font-size: 16px; }
+  .ui-order-card { border-radius: 14px; }
+  .ui-order-box { padding: 14px 16px; }
+  .ui-order-page .ui-order-quiet, .ui-order-page small { font-size: 13.5px; }
+  .ui-order-progress-phone { display: grid; gap: 10px; }
+  .ui-order-progress-phone > p { display: flex; align-items: center; gap: 8px; color: var(--ui-ink-quiet); }
+  .ui-order-progress-phone > div { display: flex; gap: 4px; }
+  .ui-order-progress-phone i { height: 5px; flex: 1; border-radius: 3px; background: #dde2de; }
+  .ui-order-progress-phone i[data-done] { background: var(--ui-action); }
+  .ui-order-person-phone { display: grid; gap: 8px; }
+  .ui-order-person-phone .ui-account-initials { width: 40px; height: 40px; font-size: 14px; }
+  .ui-order-person-phone strong:not(#_) { font-size: 16px; }
+  .ui-order-contacts { gap: 0 18px; font-size: 14px; }
+  .ui-order-contacts a { min-height: 44px; }
+  .ui-order-page .ui-order-key dd { font-size: 20px; }
+  .ui-order-bar { position: fixed; inset: auto 0 0; z-index: 40; padding: 10px 16px max(10px, env(safe-area-inset-bottom)); border-top: 1px solid var(--ui-line); background: var(--ui-panel); }
+  .ui-order-bar > .ui-button { width: 100%; height: 48px; border-radius: 10px; }
+}

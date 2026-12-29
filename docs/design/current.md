@@ -107,18 +107,19 @@ Import from `src/app/admin/presentation.tsx` (it re-exports `ui/primitives.tsx`)
 | `AdminFilterBar` | `ui/primitives.tsx` | Filter fields + "Clear filters" |
 | `AdminSelectionToolbar` | `ui/primitives.tsx` | "N selected of M" batch region, announced to screen readers. Render it last on the page, outside any grid, while records are listed: it sticks to the bottom during a selection and never covers the last record or the page buttons |
 | `AdminConfirmDialog` | `ui/primitives.tsx` | The only confirmation dialog (see rules); `blocked` hides the confirm button while the children explain what must happen first |
+| `AdminDialog` | `ui/primitives.tsx` | A form or a choice about the page behind it (#946): title, body, main button at the bottom, close button. `busy` keeps it open during a request. A panel from the bottom on a phone |
 | `useAdminDialogFocus` | `ui/primitives.tsx` | Focus trap/Escape/restore for bespoke dialogs and drawers |
 | `AdminTimeline` | `ui/primitives.tsx` | Activity list with `fi-FI` timestamps |
 | `AdminFeedback` | `ui/primitives.tsx` | Status/alert live message |
 | `AdminNotFoundState` | `ui/primitives.tsx` | Missing record page |
 | `formatAdminMoney`, `formatAdminReference` | `ui/primitives.tsx` | `fi-FI` EUR; tabular reference |
 | `AdminPagination`, `AdminSidebarInfiniteFooter` | `ui/admin-pagination.tsx` | List pagination |
-| `AdminRowActionMenu` (+ inline icons) | `ui/admin-row-action-menu.tsx` | Per-row "more actions" menu. With `label` it is a **More** button next to at most two direct buttons, and destructive items come last, apart from the others (#827). Arrow keys, Home and End move; Escape returns to the button |
+| `AdminRowActionMenu` (+ inline icons) | `ui/admin-row-action-menu.tsx` | Per-row "more actions" menu. With `label` it is a **More** button next to at most two direct buttons, and destructive items come last, apart from the others (#827). Arrow keys, Home and End move; Escape returns to the button. `compact` shows only the dots, and `onOpenInstead` opens something else, such as the panel of the order page on a phone |
 | `AdminSearchField` | `ui/admin-search-field.tsx` | Search input with icon and required `aria-label` |
 
 ### Redesigned parts (#941)
 
-In `ui/admin-controls.tsx`, with a story for every state under Admin / Controls. Only the menu, the messages and the list below use them so far; each module moves to them in its own issue of #939. They work beside the old admin styles, because their rules outrank the old `.admin-app input` and `label` rules.
+In `ui/admin-controls.tsx`, with a story for every state under Admin / Controls. The menu, the messages, the lists of Orders and Reviews and the order page use them so far; each module moves to them in its own issue of #939. They work beside the old admin styles, because their rules outrank the old `.admin-app input` and `label` rules.
 
 | Component | Use |
 |---|---|
@@ -153,6 +154,7 @@ In `ui/admin-controls.tsx`, with a story for every state under Admin / Controls.
 | `useAdminListAddress` | View, search, filters, sort, page, rows per page and open row, kept only in the address. Defaults stay out of it. Opening the preview adds a step, so Back closes it |
 | `useAdminListData` | Loads the rows, drops answers for an older address, and keeps the last counts for the tabs. `reload` keeps the rows in view |
 | `AdminHeaderActions` | `ui/admin-header-actions.tsx`: a page's own button in the header row. On a phone it takes the place of New order |
+| `AdminHeading`, `AdminHeadingSlot` | The same file: the heading of a page that knows its title only after it has loaded. The page passes the slot as `heading` and, for one record, `back` to `AdminRouteFrame`; New order then makes room for the record's own buttons |
 
 When the focused row leaves the list, as after a decision, the focus moves to the row now in its place, or to the title of the empty list.
 
@@ -181,7 +183,7 @@ Admin is English-only. `window.confirm` is not used anywhere in `src/`.
 
 ## Storybook
 
-Admin stories live in `src/app/admin/ui/*.stories.tsx` (audit, auth, availability, catalog, controls, customers, foundation, list, manual orders, messages, orders, profile, reviews, settings, shell, users) and `src/app/admin/dashboard/dashboard.stories.tsx`. Most cover loading, empty, error, filtered, read-only/permission-limited, success and conflict states. There are no storefront stories. Run `npm run storybook` or `npm run build-storybook`.
+Admin stories live in `src/app/admin/ui/*.stories.tsx` (audit, auth, availability, catalog, controls, customers, foundation, list, manual orders, messages, order page, orders, profile, reviews, settings, shell, users) and `src/app/admin/dashboard/dashboard.stories.tsx`. Most cover loading, empty, error, filtered, read-only/permission-limited, success and conflict states. There are no storefront stories. Run `npm run storybook` or `npm run build-storybook`.
 
 ## Rules to enforce in review
 
@@ -190,7 +192,7 @@ Admin stories live in `src/app/admin/ui/*.stories.tsx` (audit, auth, availabilit
 Admin pages treat missing permissions the same way (#455).
 - Hide actions the user cannot use: buttons, menu items, and links that start an operation. Don't render them disabled, and don't explain them only in a `title` tooltip (touch and keyboard users never see it).
 - Keep forms visible but read-only, with one `AdminViewOnlyNotice` at the top naming the missing permission through `permissionLabel`.
-- When the user can do their part but a step depends on someone else's permission, show a short explanation in place of the button (as order detail does for a pending delivery fee).
+- When the user can do their part but a step depends on someone else's permission, show a short explanation in place of the button (as the order page does for a missing delivery fee).
 - If hiding actions leaves a section or toolbar empty, hide it too.
 - The server still enforces every permission; this rule only covers what the UI shows.
 

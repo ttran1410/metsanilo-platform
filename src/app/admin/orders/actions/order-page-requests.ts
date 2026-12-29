@@ -1,0 +1,34 @@
+import { AdminRequestError, adminRequest } from "@/app/admin/shared/admin-response";
+
+/** One change from the order page. Payments, refunds and handovers carry a key, so a repeated request is saved once (#791, #948). */
+export type OrderRequest =
+  | { kind: "notes"; payload: { body: string } }
+  | { kind: "payment"; payload: { amountCents: number; method: string; reference?: string; idempotencyKey: string } }
+  | { kind: "refund"; payload: { amountCents: number; method: string; reason: string; idempotencyKey: string } }
+  | { kind: "handover"; payload: { expectedVersion: number; idempotencyKey: string; payment?: { amountCents: number; method: string } } }
+  | { kind: "status"; payload: { status: string; expectedVersion: number; reason?: string } }
+  | { kind: "pricing"; payload: { expectedVersion: number; itemSubtotalCents: number; deliveryFeeCents: number | null; reason: string } }
+  | { kind: "delivery-fee"; payload: { expectedVersion: number; deliveryFeeCents: number } }
+  | { kind: "delivery-exception"; payload: { type: string; nextAction: string; note?: string; rescheduledDate?: string } }
+  | { kind: "customer-identity"; payload: { customerId: string; expectedVersion: number; reason: string } }
+  | { kind: "delete" };
+
+export function sendOrderRequest(orderId: string, request: OrderRequest) {
+  if (request.kind === "delete") return adminRequest(`/api/admin/orders/${orderId}`, { method: "DELETE" });
+  return adminRequest(`/api/admin/orders/${orderId}/${request.kind}`, {
+    method: request.kind === "pricing" || request.kind === "delivery-fee" ? "PUT" : "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(request.payload),
+  });
+}
+
+export type OrderFailure = { title: string; text: string; /** No usable answer came, so the change may have been saved. */ unknown: boolean; /** The page shows something old. */ stale: boolean };
+
+export function describeFailure(error: unknown, { kind }: OrderRequest): OrderFailure {
+  if (!(error instanceof AdminRequestError) || error.status >= 500) {
+    const safe = kind === "payment" || kind === "refund" || kind === "handover";
+    return { title: "We could not reach the shop.", text: safe ? `Try again: ${kind === "handover" ? "it" : `the ${kind}`} will not be recorded twice.` : "Check the order before you try again.", unknown: true, stale: true };
+  }
+  if (error.code === "STALE_VERSION") return { title: "Someone else changed this order.", text: "The newest version is shown now. Check it, then try again.", unknown: false, stale: true };
+  return { title: "Not saved.", text: error.message, unknown: false, stale: false };
+}

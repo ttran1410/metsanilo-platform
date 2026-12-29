@@ -589,7 +589,8 @@ async function transitionOrderIn(tx: OrderTransaction, input: TransitionInput, h
   if (!legalTransition.available) throw new DomainError("DELIVERY_FEE_PENDING", legalTransition.blockedReason ?? "Order is not ready for handover", 409);
   const reason = input.reason?.trim() || "";
   if (legalTransition.requiresReason && reason.length < 2) throw new DomainError("VALIDATION_ERROR", "A reason is required for this transition", 422);
-  const contactChannel = input.contactChannel ?? (input.status === "CONFIRMED" ? "PHONE" : undefined);
+  // Only what staff chose: nobody may have called (#925).
+  const { contactChannel } = input;
   const actor = input.actor;
   if (input.status === "PICKED_UP" && current.fulfillmentMethod !== "PICKUP") throw new DomainError("INVALID_TRANSITION", "Only pickup orders can be picked up", 409);
   if (input.status === "OUT_FOR_DELIVERY" && current.fulfillmentMethod !== "DELIVERY") throw new DomainError("INVALID_TRANSITION", "Only delivery orders can be dispatched", 409);
@@ -606,7 +607,7 @@ async function transitionOrderIn(tx: OrderTransaction, input: TransitionInput, h
       statusReason: reason || null,
       contactedAt: input.status === "CONFIRMED" ? now : current.contactedAt,
       contactedBy: input.status === "CONFIRMED" ? actor : current.contactedBy,
-      contactChannel: input.status === "CONFIRMED" ? contactChannel! : current.contactChannel,
+      contactChannel: input.status === "CONFIRMED" ? contactChannel ?? null : current.contactChannel,
       fulfillmentStartedAt: input.status === "PICKING" ? now : current.fulfillmentStartedAt,
       readyAt: input.status === "READY" ? now : current.readyAt,
       dispatchedAt: input.status === "OUT_FOR_DELIVERY" ? now : current.dispatchedAt,
@@ -661,7 +662,7 @@ async function transitionOrderIn(tx: OrderTransaction, input: TransitionInput, h
     entityType: "order", entityId: current.id,
     detailsJson: JSON.stringify({ from: current.status, to: input.status, reason, contactChannel, ...(input.automationRun ? { automationRun: input.automationRun } : {}), ...(handover ? { handoverKey: handover.key } : {}), ...(handedOverUnpaid ? { handedOverUnpaid } : {}) }), createdAt: now,
   });
-  return { ...current, status: input.status, statusReason: reason || null, contactedAt: input.status === "CONFIRMED" ? now : current.contactedAt, contactedBy: input.status === "CONFIRMED" ? actor : current.contactedBy, contactChannel: input.status === "CONFIRMED" ? contactChannel! : current.contactChannel, fulfillmentStartedAt: input.status === "PICKING" ? now : current.fulfillmentStartedAt, readyAt: input.status === "READY" ? now : current.readyAt, dispatchedAt: input.status === "OUT_FOR_DELIVERY" ? now : current.dispatchedAt, completedAt, pickupConfirmedAt: input.status === "PICKED_UP" ? now : current.pickupConfirmedAt, pickupConfirmedBy: input.status === "PICKED_UP" ? actor : current.pickupConfirmedBy, version: current.version + 1, updatedAt: now };
+  return { ...current, status: input.status, statusReason: reason || null, contactedAt: input.status === "CONFIRMED" ? now : current.contactedAt, contactedBy: input.status === "CONFIRMED" ? actor : current.contactedBy, contactChannel: input.status === "CONFIRMED" ? contactChannel ?? null : current.contactChannel, fulfillmentStartedAt: input.status === "PICKING" ? now : current.fulfillmentStartedAt, readyAt: input.status === "READY" ? now : current.readyAt, dispatchedAt: input.status === "OUT_FOR_DELIVERY" ? now : current.dispatchedAt, completedAt, pickupConfirmedAt: input.status === "PICKED_UP" ? now : current.pickupConfirmedAt, pickupConfirmedBy: input.status === "PICKED_UP" ? actor : current.pickupConfirmedBy, version: current.version + 1, updatedAt: now };
 }
 
 /**

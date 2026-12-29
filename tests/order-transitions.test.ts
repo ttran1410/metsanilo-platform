@@ -30,10 +30,10 @@ describe("order transition domain", () => {
     const handover = actions.find((action) => action.status === "OUT_FOR_DELIVERY");
 
     expect(handover?.available).toBe(false);
-    expect(handover?.blockedReason).toMatch(/order total/i);
+    expect(handover?.blockedReason).toMatch(/delivery fee/i);
 
     const onTheWay = (finalTotalCents: number | null) => getFulfillmentActions({ status: "OUT_FOR_DELIVERY", fulfillmentMethod: "DELIVERY", finalTotalCents });
-    expect(onTheWay(null).find((action) => action.status === "DELIVERED")).toMatchObject({ available: false, blockedReason: expect.stringMatching(/order total/i) });
+    expect(onTheWay(null).find((action) => action.status === "DELIVERED")).toMatchObject({ available: false, blockedReason: expect.stringMatching(/delivery fee/i) });
     expect(onTheWay(null).find((action) => action.status === "NO_SHOW")).toMatchObject({ available: true });
     expect(onTheWay(0).find((action) => action.status === "DELIVERED")).toMatchObject({ available: true });
   });

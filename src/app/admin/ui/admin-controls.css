@@ -3,8 +3,8 @@
  * `:not(#_)` lifts a rule above the old `.admin-app input` and `.admin-app label` rules in globals.css,
  * so both designs can share a page. #963 removes the old rules and then this lift.
  */
-/* The toast region is outside the page frame. */
-.admin-app, .ui-toast-region {
+/* The toast region and the menus are outside the page frame. */
+.admin-app, .ui-toast-region, .ui-menu-item {
   --ui-canvas: #f5f6f4;
   --ui-panel: #ffffff;
   --ui-sunk: #f0f2ef;
@@ -86,6 +86,9 @@
 .ui-button[aria-busy="true"] { cursor: progress; }
 .ui-button[aria-busy="true"] svg { animation: ui-spin .8s linear infinite; }
 @keyframes ui-spin { to { transform: rotate(360deg); } }
+
+/* An action in a "More" or row menu. The class wins over `button { font: inherit }`. */
+.ui-menu-item { font-family: var(--ui-font), sans-serif; font-size: var(--ui-text-body); font-weight: 500; line-height: 1.45; }
 
 /* Fields */
 .ui-field { display: flex; min-width: 0; flex-direction: column; gap: 5px; color: var(--ui-ink); }
@@ -174,7 +177,7 @@ select.ui-control:not(#_) {
 /* Confirmation. `.admin-dialog` still styles the old fields inside it. */
 .ui-dialog-backdrop { position: fixed; inset: 0; z-index: 75; display: grid; place-items: center; padding: 16px; background: rgb(22 32 27 / 44%); }
 .ui-dialog:not(#_) {
-  display: flex; width: 100%; max-width: 460px; max-height: 100%; flex-direction: column; overflow: hidden; padding: 0;
+  position: relative; display: flex; width: 100%; max-width: 460px; max-height: 100%; flex-direction: column; overflow: hidden; padding: 0;
   border-radius: var(--ui-radius-dialog); background: var(--ui-panel); box-shadow: var(--ui-shadow); color: var(--ui-ink);
   font-family: var(--ui-font), sans-serif; font-size: var(--ui-text-body); line-height: 1.45;
 }
@@ -182,6 +185,9 @@ select.ui-control:not(#_) {
 .ui-dialog-body > h2:not(#_) { margin: 0; color: var(--ui-ink); font-family: inherit; font-size: 16px; font-weight: 650; letter-spacing: -.01em; line-height: 1.35; }
 .ui-dialog-body > h2 + p { margin: -6px 0 0; color: var(--ui-ink-quiet); }
 .ui-dialog-actions { display: flex; flex: none; justify-content: flex-end; gap: 8px; padding: 12px 16px; border-top: 1px solid var(--ui-line); }
+.ui-dialog-form { display: flex; min-height: 0; flex-direction: column; }
+.ui-dialog-form h2:not(#_), .ui-dialog-form h2 + p { padding-right: 40px; }
+.ui-dialog:has(> .ui-dialog-form) > .ui-tooltip-anchor { position: absolute; top: 10px; right: 10px; }
 
 @media (pointer: coarse), (max-width: 639px) {
   .ui-button { height: 44px; padding-inline: 16px; font-size: 15px; }
@@ -206,6 +212,9 @@ select.ui-control:not(#_) {
   .ui-dialog-body > h2:not(#_) { font-size: 18px; }
   .ui-dialog-actions { padding-bottom: max(12px, env(safe-area-inset-bottom)); }
   .ui-dialog-actions .ui-button { height: 48px; flex: 1; }
+  .ui-dialog-form .ui-dialog-actions { flex-direction: column-reverse; }
+  .ui-dialog-form .ui-dialog-actions .ui-button { width: 100%; flex: none; }
+  .ui-dialog-cancel { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
   .ui-toast, .ui-dialog:not(#_) { animation: none; }

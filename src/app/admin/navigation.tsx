@@ -4,7 +4,7 @@ import type { Role } from "@/domain/access";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
-import { AlertCircle, Bell, Plus, Search, X } from "lucide-react";
+import { AlertCircle, Bell, ChevronLeft, Plus, Search, X } from "lucide-react";
 import { useAdminDialogFocus } from "./presentation";
 import { AdminMenu, formatAlertCount, onVisit, type MenuCounts } from "./menu";
 import { AdminButton, AdminButtonLink, AdminIconButton } from "./ui/admin-controls";
@@ -15,7 +15,7 @@ import { clearNavigationReadErrorQuery, createNavigationAlertsController, type T
 
 type OrderResult = { id: string; publicReference: string; customerName: string; mobile: string | null; status: string };
 
-export function AdminNavigation({ role, displayName, items, title }: { role: Role; displayName: string; items: AdminNavigationItem[]; title?: ReactNode }) {
+export function AdminNavigation({ role, displayName, items, title, back }: { role: Role; displayName: string; items: AdminNavigationItem[]; title?: ReactNode; back?: { href: string; label: string } }) {
   const pathname = usePathname();
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -190,6 +190,7 @@ export function AdminNavigation({ role, displayName, items, title }: { role: Rol
     {searchParams.get("notificationReadError") && <div className="admin-alerts-error" role="status"><p>The order is open, but the notification’s read state could not be confirmed. Retry to mark it as read.</p><button type="button" onClick={() => void retryNavigationRead()}>Retry</button></div>}
     <div className="ui-header-row">
       <Link className="admin-brand" href="/admin" onClick={onVisit("/admin")} aria-label="Metsänilo operations home"><span className="admin-brand-mark" aria-hidden="true"><i /><i /><i /></span><strong>Metsänilo</strong></Link>
+      {back && <AdminButtonLink kind="quiet" className="ui-button-icon ui-header-back" href={back.href} aria-label={back.label} title={back.label} icon={<ChevronLeft aria-hidden="true" />} />}
       {title && <h1 className="ui-header-title">{title}</h1>}
       <AdminButton className="ui-header-search" icon={<Search aria-hidden="true" />} onClick={() => setPaletteOpen(true)}><span>Search</span><kbd aria-hidden="true">⌘K</kbd></AdminButton>
       {canReadOrders && <Link className={`ui-button ui-button-second ui-button-medium ui-button-icon ui-header-count${summaryStatus === "ready" && triageCount > 0 ? " is-attention" : ""}`} href="/admin/orders?view=TRIAGE" onClick={onVisit("/admin/orders?view=TRIAGE")} aria-label={triageLabel} title={triageLabel}>

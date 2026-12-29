@@ -1,0 +1,505 @@
+// @vitest-environment happy-dom
+import { act, createElement } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { CLOSED_ORDER_STATUSES } from "@/domain/order-transitions";
+
+const { push } = vi.hoisted(() => ({ push: vi.fn() }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push, replace: vi.fn(), refresh: vi.fn() }), useSearchParams: () => new URLSearchParams(), usePathname: () => "/admin/orders/order-1" }));
+
+import { OrderDetailView } from "@/app/admin/orders/[id]/order-detail-view";
+import type { OrderDetailCapabilities } from "@/app/admin/orders/detail/order-detail-capabilities";
+import type { OrderDetail } from "@/app/admin/orders/detail/order-detail-query";
+import { shopToday } from "@/app/admin/orders/list/orders-url-state";
+import { AdminToastRegion } from "@/app/admin/ui/admin-messages";
+import { subtractCalendarDays } from "@/lib/format";
+import { shownText } from "./shown-text";
+
+const none: OrderDetailCapabilities = { canUpdate: false, canTransition: false, canRecordPayment: false, canRecordRefund: false, canOverrideRefundWindow: false, canDelete: false, canOverrideDeliveryFee: false, canChangeItemPrice: false };
+const all = Object.fromEntries(Object.keys(none).map((key) => [key, true])) as OrderDetailCapabilities;
+const DELIVERY = { fulfillmentMethod: "DELIVERY", deliveryFeeCents: 500, finalTotalCents: 4500, streetAddress: "Test street 1", postalCode: "28100", city: "Pori" } as const;
+const NO_FEE = { ...DELIVERY, deliveryFeeCents: null, finalTotalCents: null };
+
+/** A 40 € pickup for today. The payment summary follows the amounts, as on the server. */
+function makeDetail(order: Partial<OrderDetail["order"]> = {}, { paid = 0, returned = 0, ...rest }: { paid?: number; returned?: number } & Partial<OrderDetail> = {}): OrderDetail {
+  const full = {
+    id: "order-1", publicReference: "R-1001", status: "READY", version: 7, customerId: "customer-1", customerName: "Aino Korhonen", mobile: "+358401234567", email: null, facebookProfile: null,
+    productId: "p1", productNameFi: "Mustikka", productNameEn: "Blueberry", packageLabelFi: "5 litraa", packageLabelEn: "5 litres", quantity: 1, volumeMl: 5000,
+    itemSubtotalCents: 4000, deliveryFeeCents: 0, finalTotalCents: 4000, fulfillmentDate: shopToday(), fulfillmentMethod: "PICKUP", pickupName: "Pickup point", pickupAddress: "Test street 2", pickupTime: "20:00",
+    streetAddress: null, postalCode: null, city: null, orderSource: "WEBSITE", statusReason: null, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(), ...order,
+  } as OrderDetail["order"];
+  const total = full.finalTotalCents;
+  return {
+    order: full, notes: [], audit: [], paymentMethods: ["CASH", "MOBILEPAY"],
+    payments: [
+      ...(returned ? [{ id: "r1", amountCents: returned, method: "CASH", kind: "REFUND", recordedAt: "2026-12-19T10:00:00.000Z" }] : []),
+      ...(paid ? [{ id: "p1", amountCents: paid, method: "MOBILEPAY", kind: "PAYMENT", recordedAt: "2026-12-18T10:00:00.000Z" }] : []),
+    ],
+    paymentSummary: { paidCents: paid, refundedCents: returned, outstandingCents: total === null ? 0 : Math.max(0, total - paid), status: total === null ? "PENDING_FEE" : returned ? (returned === paid ? "REFUNDED" : "PARTIALLY_REFUNDED") : paid < total ? "UNPAID" : "PAID" },
+    ...rest,
+  };
+}
+/** What somebody without payment access gets. */
+const withoutPayments = (detail: OrderDetail): OrderDetail => ({ ...detail, payments: undefined, paymentSummary: undefined });
+
+let root: Root;
+let server: OrderDetail;
+let writes: Array<{ path: string; method: string; body: Record<string, unknown> }>;
+let onWrite: () => Response;
+const saved = () => Response.json({ data: {} });
+const lost = (after: OrderDetail) => () => { server = after; throw new TypeError("Failed to fetch"); };
+
+beforeEach(() => {
+  Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+  document.body.innerHTML = '<h1 id="ui-header-heading"></h1><div id="ui-header-actions"></div><div id="page"></div>';
+  root = createRoot(document.getElementById("page")!);
+  writes = [];
+  onWrite = saved;
+  push.mockClear();
+  vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+    const path = String(input);
+    if (init?.method && init.method !== "GET") {
+      writes.push({ path: path.replace("/api/admin/orders/order-1", ""), method: init.method, body: init.body ? JSON.parse(String(init.body)) : {} });
+      return onWrite();
+    }
+    if (path.endsWith("/order-sources")) return Response.json({ data: [{ key: "WEBSITE", labelEn: "Website" }] });
+    return Response.json({ data: server });
+  });
+});
+afterEach(async () => {
+  await act(async () => root.unmount());
+  vi.restoreAllMocks();
+});
+
+const usePhoneScreen = () => vi.spyOn(window, "matchMedia").mockImplementation((query) => ({ matches: true, media: query, addEventListener() {}, removeEventListener() {} }) as unknown as MediaQueryList);
+async function open(detail: OrderDetail, capabilities = all, more: { canResolveIdentity?: boolean; canReadCustomers?: boolean } = {}) {
+  server = detail;
+  await act(async () => root.render(createElement("div", { key: crypto.randomUUID() }, createElement(OrderDetailView, { initial: detail, capabilities, ...more }), createElement(AdminToastRegion))));
+}
+const clean = (text: string | null | undefined) => (text ?? "").replace(/\s/g, " ");
+const nameOf = (element: Element) => clean(element.getAttribute("aria-label") ?? shownText(element));
+const controls = (within: ParentNode = document) => [...within.querySelectorAll<HTMLElement>("button, a")];
+const control = (name: string, within?: ParentNode) => controls(within).find((element) => nameOf(element) === name);
+const click = (name: string) => act(async () => { const target = control(name, dialog() ?? document); if (!target) throw new Error(`No control “${name}”`); target.click(); });
+const dialog = () => document.querySelector('[role="dialog"], [role="alertdialog"]');
+const shown = (within: Element | null = document.body) => clean(within && shownText(within));
+const field = (label: string) => document.getElementById([...document.querySelectorAll("label")].find((element) => clean(element.textContent).startsWith(label))?.htmlFor ?? "") as HTMLInputElement;
+const type = (label: string, value: string) => act(async () => {
+  const input = field(label);
+  Object.getOwnPropertyDescriptor(Object.getPrototypeOf(input), "value")!.set!.call(input, value);
+  input.dispatchEvent(new Event(input.tagName === "SELECT" ? "change" : "input", { bubbles: true }));
+});
+const submit = () => act(async () => { dialog()!.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })); });
+/** What the More menu offers. */
+async function menu() {
+  await click("More actions");
+  const items = [...document.querySelectorAll('[role="menuitem"]')].map(nameOf);
+  await click("More actions");
+  return items;
+}
+async function choose(item: string) {
+  await click("More actions");
+  await click(item);
+}
+const section = (title: string) => [...document.querySelectorAll("section")].find((element) => element.querySelector("h2")?.textContent === title)!;
+
+describe("what the order page offers", () => {
+  const order = makeDetail({ ...DELIVERY, status: "CONFIRMED" });
+  const always = ["Print slip", "Copy order number"];
+  it.each([
+    ["nothing", none, [], always],
+    ["orders.update", { ...none, canUpdate: true }, ["Edit", "Add"], ["Change price", ...always]],
+    ["orders.transition", { ...none, canTransition: true }, ["Start picking"], ["Delivery problem", ...always, "Cancel order"]],
+    ["orders.payment.write", { ...none, canRecordPayment: true }, ["Take payment"], always],
+    ["orders.delete", { ...none, canDelete: true }, [], [...always, "Delete for good"]],
+    ["everything", all, ["Edit", "Add", "Start picking", "Take payment"], ["Change price", "Delivery problem", ...always, "Cancel order", "Delete for good"]],
+  ] as const)("with %s", async (_name, capabilities, buttons, items) => {
+    await open(order, capabilities);
+    expect(["Edit", "Add", "Start picking", "Take payment"].filter((name) => control(name))).toEqual(buttons);
+    expect(await menu()).toEqual(items);
+    expect(shown()).toContain("Aino Korhonen");
+  });
+
+  it("says Edit details on an order that is over, and keeps its price and steps closed", async () => {
+    for (const status of CLOSED_ORDER_STATUSES) {
+      await open(makeDetail({ status }, { paid: 4000 }));
+      expect(control("Edit details"), status).toBeDefined();
+      expect(await menu(), status).not.toEqual(expect.arrayContaining(["Change price"]));
+      expect(await menu(), status).not.toEqual(expect.arrayContaining(["Cancel order"]));
+    }
+  });
+
+  it("asks who the customer is before a new order can be confirmed (#604 A2)", async () => {
+    const review = makeDetail({ status: "NEW" }, { identityReview: { reason: "CONFLICTING_IDENTIFIERS", candidateIdsJson: "[]" } });
+    await open(review);
+    expect(control("Confirm")).toBeUndefined();
+    expect(control("Choose customer")).toBeUndefined();
+    expect(shown()).toMatch(/must choose the profile/);
+    await open(review, all, { canResolveIdentity: true });
+    expect(control("Confirm")).toBeUndefined();
+    expect(control("Choose customer")).toBeDefined();
+  });
+
+  it("says how long a new order has waited, from 15 minutes on", async () => {
+    for (const [minutes, waits] of [[14, false], [18, true]] as const) {
+      await open(makeDetail({ status: "NEW", createdAt: new Date(Date.now() - minutes * 60_000).toISOString() }));
+      expect(shown().includes("Waiting for 18 minutes."), String(minutes)).toBe(waits);
+    }
+  });
+});
+
+describe("the payment card", () => {
+  it("shows no payment status or balance without payment access, but keeps the total (#455)", async () => {
+    await open(withoutPayments(makeDetail()), { ...all, canRecordPayment: false });
+    expect(shown(section("Payment"))).toMatch(/Total40 €Payments are hidden.*View payment status/);
+    expect(shown(section("Payment"))).not.toMatch(/Unpaid|To collect/);
+  });
+
+  it("offers a payment only while something is owed (#653)", async () => {
+    await open(makeDetail({ status: "PICKED_UP" }, { paid: 1000 }));
+    expect(control("Take payment")).toBeDefined();
+    expect(shown(section("Payment"))).toContain("To collect30 €");
+    for (const detail of [makeDetail({ status: "PICKED_UP" }, { paid: 4000 }), makeDetail({ status: "CANCELLED" }), makeDetail(NO_FEE)]) {
+      await open(detail);
+      expect(control("Take payment")).toBeUndefined();
+    }
+  });
+
+  it("calls a missing delivery fee missing, never paid or 0 €, with the button that sets it (#923)", async () => {
+    await open(makeDetail({ ...NO_FEE, status: "READY" }));
+    expect(shown(section("Payment"))).toMatch(/Fee missing.*DeliveryNot setTo collectNot known yet/);
+    expect(section("Payment").querySelector(".ui-badge-good")).toBeNull();
+    expect(control("Send out")).toBeUndefined();
+    onWrite = () => { server = makeDetail(DELIVERY); return saved(); };
+    await click("Set delivery fee");
+    await submit();
+    expect(writes).toEqual([]);
+    await type("Fee", "5,50");
+    expect(shown(dialog())).toContain("New total45,50 €");
+    await submit();
+    expect(writes).toEqual([{ path: "/delivery-fee", method: "PUT", body: { expectedVersion: 7, deliveryFeeCents: 550 } }]);
+    expect(control("Send out")).toBeDefined();
+  });
+
+  it("sets a missing fee on a delivered order once, and only with orders.update (#717)", async () => {
+    await open(makeDetail({ ...NO_FEE, status: "DELIVERED" }));
+    expect(control("Set delivery fee")).toBeDefined();
+    for (const [detail, capabilities] of [[makeDetail({ ...DELIVERY, status: "DELIVERED" }), all], [makeDetail({ ...NO_FEE, status: "CANCELLED" }), all], [makeDetail({ ...NO_FEE, status: "DELIVERED" }), { ...all, canUpdate: false }]] as const) {
+      await open(detail, capabilities);
+      expect(control("Set delivery fee")).toBeUndefined();
+    }
+  });
+
+  it("offers a return only with orders.refund, while the shop holds money, on an order that is over (#523)", async () => {
+    const refunder = { ...none, canRecordRefund: true };
+    const offered = async (detail: OrderDetail, capabilities = refunder) => { await open(detail, capabilities); return (await menu()).includes("Return money"); };
+    expect(await offered(makeDetail({ status: "PICKED_UP" }, { paid: 4000 }))).toBe(true);
+    expect(await offered(makeDetail({ status: "PICKED_UP" }, { paid: 4000, returned: 1000 }))).toBe(true);
+    expect(await offered(makeDetail({ status: "PICKED_UP" }, { paid: 4000, returned: 4000 }))).toBe(false);
+    expect(await offered(makeDetail({ status: "READY" }, { paid: 4000 }))).toBe(false);
+    expect(await offered(makeDetail({ status: "PICKED_UP" }, { paid: 4000 }), { ...all, canRecordRefund: false })).toBe(false);
+  });
+
+  it("says when the time for returns ends, and offers a late return only with the override (#654)", async () => {
+    const refunder = { ...none, canRecordRefund: true };
+    const handedOver = (completedAt: string | null, refundWindowDays = 3) => makeDetail({ status: "PICKED_UP", completedAt }, { paid: 4000, refundWindowDays });
+    await open(handedOver(new Date(Date.now() - 60_000).toISOString()), refunder);
+    expect(await menu()).toContain("Return money");
+    expect(shown()).toMatch(/Money can be returned until .*, 23\.59\./);
+
+    // Handed over 21 Sep 14.00 in Helsinki, so three days end on 24 Sep.
+    await open(handedOver("2026-09-21T11:00:00.000Z"), refunder);
+    expect((await menu()).join()).not.toMatch(/Return/);
+    expect(shown()).toMatch(/The time for returns ended 24 Sept?.*, 23\.59\./);
+    await open(handedOver("2026-09-21T11:00:00.000Z"), { ...refunder, canOverrideRefundWindow: true });
+    await choose("Return money late");
+    expect(shown(dialog())).toContain("recorded as a late return");
+
+    await open(handedOver(null), { ...refunder, canOverrideRefundWindow: true });
+    expect(shown()).toContain("The time for returns has passed");
+    await open(handedOver("2026-09-21T11:00:00.000Z", 0), refunder);
+    expect(await menu()).toContain("Return money");
+    expect(shown()).not.toMatch(/time for returns|can be returned/);
+  });
+
+  it("asks for nothing on a no-show, and returns what it holds whatever the refund window (#716, #718)", async () => {
+    await open(makeDetail({ status: "NO_SHOW", completedAt: null }, { paid: 1000, refundWindowDays: 1 }));
+    expect(shown(section("Payment"))).toContain("10 € to return");
+    expect(shown(section("Payment"))).not.toMatch(/Unpaid|30 €|time for returns/);
+    expect(control("Return 10 €")).toBeDefined();
+    await open(makeDetail({ status: "NO_SHOW" }));
+    expect(shown(section("Payment"))).toContain("Nothing owed");
+  });
+
+  it("records a return with the method of the last payment (#523)", async () => {
+    await open(makeDetail({ status: "PICKED_UP" }, { paid: 4000 }));
+    await choose("Return money");
+    expect(field("Amount").value).toBe("40");
+    await type("Amount", "12,35");
+    await submit();
+    expect(writes).toEqual([]);
+    await type("Reason", " Crushed berries ");
+    await submit();
+    expect(writes).toEqual([{ path: "/refund", method: "POST", body: { amountCents: 1235, method: "MOBILEPAY", reason: "Crushed berries", idempotencyKey: expect.any(String) } }]);
+  });
+});
+
+describe("taking a payment", () => {
+  const methods = () => [...dialog()!.querySelectorAll<HTMLInputElement>("input[type=radio]")].map(({ value }) => value);
+
+  it("offers only the methods that are turned on, also for a return (#926)", async () => {
+    await open(makeDetail({}, { paymentMethods: ["CARD", "CASH"] }));
+    await click("Take payment");
+    expect(methods()).toEqual(["CASH", "CARD"]);
+    // The payment's own method is off now.
+    await open(makeDetail({ status: "PICKED_UP" }, { paid: 4000, paymentMethods: ["CARD"] }));
+    await choose("Return money");
+    expect(methods()).toEqual(["CARD"]);
+    await open(makeDetail({}, { paymentMethods: [] }));
+    await click("Take payment");
+    await submit();
+    expect(shown(dialog())).toContain("No payment method is turned on");
+    expect(writes).toEqual([]);
+  });
+
+  it("refuses an amount that is wrong or more than is owed", async () => {
+    await open(makeDetail());
+    await click("Take payment");
+    for (const amount of ["", "0", "abc", "40,01", "12,345"]) { await type("Amount", amount); await submit(); }
+    expect(writes).toEqual([]);
+    expect(dialog()!.querySelector("[aria-invalid]")).not.toBeNull();
+  });
+
+  it("sends the same key and amount after a lost answer, and a new key from the next dialog (#791)", async () => {
+    await open(makeDetail());
+    await click("Take payment");
+    await type("Amount", "30");
+    // It was saved, so less is left now than the amount that is sent again.
+    onWrite = lost(makeDetail({}, { paid: 3000 }));
+    await submit();
+    expect(shown(dialog())).toMatch(/will not be recorded twice.*Left to pay10 €/);
+    onWrite = saved;
+    await submit();
+    expect(dialog()).toBeNull();
+    await click("Take payment");
+    await submit();
+    const bodies = writes.map(({ body }) => body);
+    expect(bodies.map(({ amountCents }) => amountCents)).toEqual([3000, 3000, 1000]);
+    expect(bodies[0].idempotencyKey).toMatch(/^[0-9a-f-]{36}$/);
+    expect(bodies[1].idempotencyKey).toBe(bodies[0].idempotencyKey);
+    expect(bodies[2].idempotencyKey).not.toBe(bodies[0].idempotencyKey);
+  });
+
+  it("closes with an explanation when nothing is left to pay after a lost answer (#791)", async () => {
+    await open(makeDetail());
+    await click("Take payment");
+    onWrite = lost(makeDetail({}, { paid: 4000 }));
+    await submit();
+    expect(dialog()).toBeNull();
+    expect(shown()).toMatch(/could not reach the shop.*already done/i);
+  });
+
+  it("keeps the key after a refusal, and treats a server failure like a lost answer (#791)", async () => {
+    await open(makeDetail());
+    await click("Take payment");
+    onWrite = () => Response.json({ code: "PAYMENT_EXCEEDS_TOTAL", message: "Payment exceeds order total" }, { status: 409 });
+    await submit();
+    expect(shown(dialog())).toContain("Payment exceeds order total");
+    onWrite = () => new Response("<html>Bad gateway</html>", { status: 502 });
+    await submit();
+    expect(shown(dialog())).toContain("will not be recorded twice");
+    expect(new Set(writes.map(({ body }) => body.idempotencyKey)).size).toBe(1);
+  });
+});
+
+describe("handing over (#924)", () => {
+  const tomorrow = subtractCalendarDays(shopToday(), -1);
+
+  it("takes one click for a paid order for today", async () => {
+    for (const [order, button, status] of [[{}, "Hand over", "PICKED_UP"], [{ ...DELIVERY, status: "OUT_FOR_DELIVERY" }, "Mark delivered", "DELIVERED"]] as const) {
+      writes = [];
+      await open(makeDetail(order, { paid: 4500 }));
+      await click(button);
+      expect(dialog()).toBeNull();
+      expect(writes).toEqual([{ path: "/status", method: "POST", body: { status, expectedVersion: 7 } }]);
+    }
+  });
+
+  it("takes the money and hands over in one request, or leaves it for later", async () => {
+    for (const [button, payment] of [["Take 40 € and hand over", { payment: { amountCents: 4000, method: "MOBILEPAY" } }], ["Hand over, pay later", {}]] as const) {
+      writes = [];
+      await open(makeDetail());
+      await click("Hand over");
+      expect(writes).toEqual([]);
+      expect(shown(dialog())).toContain("To collect40 €");
+      if (button.startsWith("Take")) await submit(); else await click(button);
+      expect(writes).toEqual([{ path: "/handover", method: "POST", body: { expectedVersion: 7, idempotencyKey: expect.any(String), ...payment } }]);
+    }
+  });
+
+  it("asks somebody who may not take payments, without offering it", async () => {
+    await open(makeDetail({ ...DELIVERY, status: "OUT_FOR_DELIVERY" }), { ...none, canTransition: true });
+    await click("Mark delivered");
+    expect(shown(dialog())).toContain("45 €");
+    expect(dialog()!.querySelector("input")).toBeNull();
+    await submit();
+    expect(writes[0].body).not.toHaveProperty("payment");
+  });
+
+  it("asks before the planned day and names it, without an amount when payments are hidden", async () => {
+    await open(withoutPayments(makeDetail({ fulfillmentDate: tomorrow })), { ...none, canTransition: true });
+    await click("Hand over");
+    expect(shown(dialog())).toContain("This order is for tomorrow.");
+    expect(shown(dialog())).not.toContain("€");
+    await submit();
+    expect(writes[0].path).toBe("/handover");
+
+    await open(makeDetail({ ...DELIVERY, fulfillmentDate: tomorrow }, { paid: 4500 }));
+    await click("Send out");
+    await submit();
+    expect(writes[1]).toEqual({ path: "/status", method: "POST", body: { status: "OUT_FOR_DELIVERY", expectedVersion: 7 } });
+  });
+});
+
+describe("cancelling", () => {
+  const outcomes = () => [...(field("What happened") as unknown as HTMLSelectElement).options].map(({ value }) => value);
+
+  it("offers only what the order's status allows, and needs a reason", async () => {
+    for (const [order, expected] of [
+      [{ status: "NEW" }, ["CUSTOMER_DECLINED", "CANCELLED"]],
+      [{ status: "CONFIRMED" }, ["CANCELLED_BY_CUSTOMER", "CANCELLED"]],
+      [{ ...DELIVERY, status: "OUT_FOR_DELIVERY" }, ["CANCELLED_BY_CUSTOMER", "NO_SHOW", "REJECTED"]],
+    ] as const) {
+      await open(makeDetail(order));
+      await choose("Cancel order");
+      expect(outcomes()).toEqual(expected);
+    }
+    await submit();
+    expect(writes).toEqual([]);
+    await type("What happened", "NO_SHOW");
+    await type("Reason", "Nobody home");
+    await submit();
+    expect(writes).toEqual([{ path: "/status", method: "POST", body: { status: "NO_SHOW", reason: "Nobody home", expectedVersion: 7 } }]);
+  });
+
+  it("shows how the order ended instead of its progress", async () => {
+    await open(makeDetail({ status: "CANCELLED_BY_CUSTOMER", statusReason: "Found berries elsewhere" }));
+    expect(document.querySelector('[aria-label="Order progress"]')).toBeNull();
+    expect(shown()).toMatch(/Cancelled by the customer at \d\d\.\d\d.*Reason: Found berries elsewhere\. 5 L went back on sale\./);
+  });
+
+  it("keeps an order that holds money from being deleted", async () => {
+    await open(makeDetail({}, { paid: 1000 }));
+    await choose("Delete for good");
+    expect(shown(dialog())).toContain("cannot be deleted");
+    expect(control("Delete for good", dialog()!)).toBeUndefined();
+  });
+});
+
+describe("changing the price", () => {
+  it("locks the item price without orders.pricing and always needs a reason (#603)", async () => {
+    for (const canChangeItemPrice of [false, true]) {
+      await open(makeDetail({ ...NO_FEE, status: "CONFIRMED" }), { ...none, canUpdate: true, canChangeItemPrice });
+      await choose("Change price");
+      expect(field("Berries").readOnly).toBe(!canChangeItemPrice);
+      expect(field("Delivery fee").readOnly).toBe(false);
+    }
+    await type("Berries", "35");
+    await submit();
+    expect(writes).toEqual([]);
+    await type("Reason", "Regular customer");
+    await submit();
+    expect(writes).toEqual([{ path: "/pricing", method: "PUT", body: { expectedVersion: 7, itemSubtotalCents: 3500, deliveryFeeCents: null, reason: "Regular customer" } }]);
+  });
+
+  it("cannot leave the fee open once the order is on its way (#794)", async () => {
+    for (const [status, sent] of [["OUT_FOR_DELIVERY", 0], ["READY", 1]] as const) {
+      await open(makeDetail({ ...DELIVERY, status }));
+      await choose("Change price");
+      await type("Delivery fee", "");
+      await type("Reason", "Not agreed");
+      await submit();
+      expect(writes, status).toHaveLength(sent);
+    }
+  });
+});
+
+describe("notes and activity (#936)", () => {
+  const at = "2026-12-18T10:00:00.000Z";
+  const entry = (id: string, action: string, details: object, actorName: string | null = "Shop Admin") => ({ id, action, actor: actorName ? "admin@example.com" : "public", actorName, createdAt: at, detailsJson: JSON.stringify(details) });
+
+  it("says who did what and when, with old and new values, for every entry", async () => {
+    const audit = [
+      entry("1", "order.updated", { before: { quantity: 1, volumeMl: 5000, fulfillmentDate: "2026-12-18", itemSubtotalCents: 4000 }, after: { quantity: 2, volumeMl: 10000, fulfillmentDate: "2026-12-20", itemSubtotalCents: 7500 }, adjustmentReason: "Bigger order" }),
+      entry("2", "order.status_changed", { from: "NEW", to: "CONFIRMED" }),
+      ...Array.from({ length: 10 }, (_, index) => entry(`n${index}`, "order.note_added", {})),
+      entry("3", "order.created", {}, null),
+    ];
+    await open(makeDetail({}, { audit }));
+    await click(`Activity ${audit.length}`);
+    const items = [...document.querySelectorAll(".ui-order-entries li")].map((item) => shown(item));
+    expect(items).toHaveLength(audit.length);
+    for (const text of ["Quantity: from 1 to 2", "Volume: from 5 L to 10 L", "Day: from 18 Dec to 20 Dec", "Price of the berries: from 40 € to 75 €", "Reason: Bigger order", "Shop Admin, 18 Dec, 12.00"]) expect(items[0]).toContain(text);
+    expect(items[1]).toContain("Status: from New to Confirmed");
+    expect(items.at(-1)).toMatch(/Ordered in the web shop.*Customer, 18 Dec/);
+  });
+
+  it("shows no amounts when the server left them out", async () => {
+    await open(withoutPayments(makeDetail({}, { audit: [entry("1", "order.payment_recorded", {}), entry("2", "order.pricing_updated", { reason: "Discount" })] })));
+    await click("Activity 2");
+    const text = shown(document.querySelector(".ui-order-entries"));
+    expect(text).toMatch(/Took a payment.*Changed the price.*Discount/);
+    expect(text).not.toMatch(/€|undefined|NaN/);
+  });
+
+  it("keeps the typed note when it was not saved", async () => {
+    await open(makeDetail());
+    const note = () => document.querySelector<HTMLInputElement>('[aria-label="Add a note"]')!;
+    const write = async () => {
+      await act(async () => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(note(), "Call first"); note().dispatchEvent(new Event("input", { bubbles: true })); });
+      await act(async () => { note().form!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })); });
+    };
+    onWrite = () => { throw new TypeError("Failed to fetch"); };
+    await write();
+    expect(note().value).toBe("Call first");
+    expect(shown()).toContain("could not reach the shop");
+    onWrite = saved;
+    await write();
+    expect(note().value).toBe("");
+  });
+});
+
+it("shows the newest version after somebody else changed the order", async () => {
+  await open(makeDetail({ status: "CONFIRMED" }));
+  onWrite = () => { server = makeDetail({ status: "PICKING", version: 8 }); return Response.json({ code: "STALE_VERSION", message: "Order changed" }, { status: 409 }); };
+  await click("Start picking");
+  expect(shown()).toContain("Someone else changed this order.");
+  onWrite = saved;
+  await click("Mark ready");
+  expect(writes.at(-1)!.body).toEqual({ status: "READY", expectedVersion: 8 });
+});
+
+describe("on a phone", () => {
+  it("has the next step in a bar and the rest in a panel", async () => {
+    usePhoneScreen();
+    await open(makeDetail({ status: "CONFIRMED" }), all, { canReadCustomers: true });
+    expect(control("Start picking", document.querySelector(".ui-order-bar")!)).toBeDefined();
+    expect(document.querySelector('[role="img"]')!.getAttribute("aria-label")).toBe("Step 2 of 5");
+    await click("More actions");
+    expect(controls(dialog()!).map(nameOf)).toEqual(["Take payment", "Change price", "Print slip", "Copy order number", "Open customer", "Cancel order", "Delete for good", "Close"]);
+    await click("Take payment");
+    expect(shown(dialog())).toContain("Left to pay40 €");
+  });
+
+  it("goes back to the list after a cancel, unless money must go back", async () => {
+    usePhoneScreen();
+    for (const [paid, target] of [[0, ["/admin/orders"]], [4000, undefined]] as const) {
+      push.mockClear();
+      await open(makeDetail({ status: "CONFIRMED" }, { paid }));
+      await choose("Cancel order");
+      await type("Reason", "Changed plans");
+      await submit();
+      expect(push.mock.calls[0]).toEqual(target);
+    }
+  });
+});

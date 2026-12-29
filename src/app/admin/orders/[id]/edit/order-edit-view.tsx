@@ -10,6 +10,7 @@ import { FALLBACK_ORDER_SOURCES, getAdminOrderSources } from "../../../shared/re
 import { canChangeDeliveryFee, DELIVERY_FEE_LOCKED_REASON, ITEM_PRICE_LOCKED_REASON, mustKeepDeliveryFee, pickupLockedReason } from "../../detail/order-detail-capabilities";
 import { readAdminResponse } from "@/app/admin/shared/admin-response";
 import { AdminNotice } from "@/app/admin/presentation";
+import { AdminButton } from "@/app/admin/ui/admin-controls";
 
 export type Product = {
   product: { id: string; nameFi: string; nameEn: string };
@@ -87,6 +88,7 @@ export function OrderEditForm({
   moveScope = null,
   pausedHarvests = [],
   shopToday,
+  onLoadLatest,
 }: {
   initial: Order;
   products: Product[];
@@ -98,6 +100,8 @@ export function OrderEditForm({
   moveScope?: OrderMoveScope;
   pausedHarvests?: PausedHarvest[];
   shopToday: string;
+  /** Replaces this form with the saved order; rejects when it did not load. */
+  onLoadLatest?: () => Promise<void>;
 }) {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -130,7 +134,7 @@ export function OrderEditForm({
   });
 
   /** Why the last save was refused. `attempt` makes a repeated reason show and announce itself again (#884). */
-  const [refusal, setRefusal] = useState({ message: "", attempt: 0 });
+  const [refusal, setRefusal] = useState({ message: "", attempt: 0, stale: false });
   const refusalRef = useRef<HTMLDivElement>(null);
   /** The server refused these values; the next edit clears it. */
   const [notSaved, setNotSaved] = useState(false);
@@ -172,9 +176,14 @@ export function OrderEditForm({
     setForm(change);
   }
 
-  function refuse(message: string) {
+  function refuse(message: string, stale = false) {
     setSaving(false);
-    setRefusal((old) => ({ message, attempt: old.attempt + 1 }));
+    setRefusal((old) => ({ message, attempt: old.attempt + 1, stale }));
+  }
+
+  async function loadLatest() {
+    try { await onLoadLatest?.(); }
+    catch { refuse("The latest version did not load. Your changes are still here. Check your connection and try again.", true); }
   }
 
   function handleProductChange(nextProductId: string) {
@@ -305,6 +314,7 @@ export function OrderEditForm({
     const body = await readAdminResponse(response);
     if (!response.ok) {
       setNotSaved(true);
+      if (body.code === "STALE_VERSION") return refuse("Someone else changed this order, so your changes were not saved. If you load the latest version, your unsaved changes will be lost.", true);
       return refuse(body.message ?? body.code ?? "Could not save order");
     }
     setSaving(false);
@@ -328,6 +338,7 @@ export function OrderEditForm({
       {refusal.message && (
         <div key={refusal.attempt} ref={refusalRef}>
           <AdminNotice tone="error" live>{refusal.message}</AdminNotice>
+          {refusal.stale && onLoadLatest && <AdminButton className="mt-2" onClick={() => void loadLatest()}>Load the latest version</AdminButton>}
         </div>
       )}
 

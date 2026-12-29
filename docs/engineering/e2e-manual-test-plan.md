@@ -144,7 +144,7 @@ Dashboard, notifications, reports, audit ◄── all of the above
 
 | ID | Flow | Role | Steps | Expected |
 |---|---|---|---|---|
-| OL-01 | Confirm | Staff | NEW order → Confirm | CONFIRMED; contact time and channel recorded; audit `order.status_changed` |
+| OL-01 | Confirm | Staff | NEW order → Confirm | CONFIRMED; contact time recorded, no channel; audit `order.status_changed` |
 | OL-02 | Pickup path | Staff | CONFIRMED → PICKING → READY → PICKED_UP | Each timestamp set; order closed |
 | OL-03 | Delivery fee gate | Staff | READY delivery order without fee → dispatch | 409 `DELIVERY_FEE_PENDING`; blocked reason shown |
 | OL-04 | Delivery path | Admin | Set fee; READY → OUT_FOR_DELIVERY → DELIVERED | Total = items + fee; DELIVERED |
@@ -171,14 +171,14 @@ Dashboard, notifications, reports, audit ◄── all of the above
 
 | ID | Flow | Role | Steps | Expected |
 |---|---|---|---|---|
-| OP-01 | Partial payments | Staff | Pay half, then the rest | Payment status `PAID`; Record Payment disappears |
+| OP-01 | Partial payments | Staff | Pay half, then the rest | Payment status `PAID`; Take payment disappears |
 | OP-02 | Overpayment | Staff | Pay more than the outstanding amount | 409 `PAYMENT_EXCEEDS_TOTAL` |
-| OP-03 | Payment before fee | Staff | Open a delivery order without a fee; call the payment API directly | Record Payment is hidden (`PENDING_FEE`); the API returns 409 `DELIVERY_FEE_PENDING` |
+| OP-03 | Payment before fee | Staff | Open a delivery order without a fee; call the payment API directly | Take payment is hidden (`PENDING_FEE`); the API returns 409 `DELIVERY_FEE_PENDING` |
 | OP-04 | Disabled method | Admin | Disable MobilePay; try paying with it | Refused |
-| OP-05 | Refund | Manager | On a DELIVERED paid order, Record Refund for part, then the rest | Partial: payment status `PARTIALLY_REFUNDED`, no balance due. Full: order and payment status REFUNDED, the same in the detail, the list row ("Refunded") and the CSV export; Record Refund disappears |
+| OP-05 | Refund | Manager | On a DELIVERED paid order, More → Return money for part, then the rest | Partial: payment status `PARTIALLY_REFUNDED`, no balance due. Full: order and payment status REFUNDED, the same in the detail, the list row ("Refunded") and the CSV export; Return money disappears |
 | OP-06 | Refund too large | API | Refund more than paid | 409 `REFUND_EXCEEDS_PAID` |
-| OP-07 | Refund window | Admin, Manager | Settings → Payments: set Refund window to 3 days and save; open a paid order picked up today | The setting saves and is audited; the order shows "Refund window: until <day+3>. 23:59" next to Record Refund |
-| OP-08 | Late refund | Manager, Staff with `orders.refund` | On a paid order completed before the window: as Staff, look for Record Refund and POST a refund; as Manager, record one with a reason | Staff: button hidden and 409 `REFUND_WINDOW_CLOSED`. Manager: Record Late Refund, the dialog says the window has closed, and the audit entry has `outsideWindow: true` |
+| OP-07 | Refund window | Admin, Manager | Settings → Payments: set Refund window to 3 days and save; open a paid order picked up today | The setting saves and is audited; the order shows "Money can be returned until <day+3>, 23.59." and More has Return money |
+| OP-08 | Late refund | Manager, Staff with `orders.refund` | On a paid order completed before the window: as Staff, look for Return money and POST a refund; as Manager, record one with a reason | Staff: button hidden and 409 `REFUND_WINDOW_CLOSED`. Manager: Return money late, the dialog says it is recorded as a late return, and the audit entry has `outsideWindow: true` |
 
 ## 8. Manual and historical orders (MO)
 
