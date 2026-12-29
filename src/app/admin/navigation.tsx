@@ -196,6 +196,8 @@ export function AdminNavigation({ role, displayName, items, title, back }: { rol
       <span id="ui-header-back" className="ui-header-back-step" />
       {back && <AdminButtonLink kind="quiet" className="ui-button-icon ui-header-back" href={back.href} aria-label={back.label} title={back.label} icon={<ChevronLeft aria-hidden="true" />} />}
       {title && <h1 className="ui-header-title">{title}</h1>}
+      {/* Shown only while the phone menu covers the page. */}
+      <h1 className="ui-header-menu-title">Menu</h1>
       <AdminButton className="ui-header-search" icon={<Search aria-hidden="true" />} onClick={() => setPaletteOpen(true)}><span>Search</span><kbd aria-hidden="true">⌘K</kbd></AdminButton>
       {showTriage && <Link className={`ui-button ui-button-second ui-button-medium ui-button-icon ui-header-count${summaryStatus === "ready" && triageCount > 0 ? " is-attention" : ""}`} href="/admin/orders?view=TRIAGE" onClick={onVisit("/admin/orders?view=TRIAGE")} aria-label={triageLabel} title={triageLabel}>
         <AlertCircle aria-hidden="true" />

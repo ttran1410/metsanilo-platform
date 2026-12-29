@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { readFileSync } from "node:fs";
 import { act, createElement, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -150,13 +151,13 @@ describe("the open phone menu (#976)", () => {
   const openNotifications = () => click('[aria-label$="unread notifications"]');
   const hidePopover = vi.fn();
 
-  async function openMenuAt(at: string, { dashboard = true } = {}) {
+  async function openMenuAt(at: string, { dashboard = true, ...page }: { dashboard?: boolean; title?: string; back?: { href: string; label: string } } = {}) {
     address.value = at;
     hidePopover.mockClear();
     HTMLElement.prototype.hidePopover = hidePopover;
     vi.spyOn(globalThis, "fetch").mockImplementation(async (url) => new Response(JSON.stringify({ data: String(url).includes("navigation-summary") ? { triageCount: 3, unreadCount: 1 } : String(url).includes("notifications") ? [alert] : [] })));
     const all = [...items.map((entry) => entry.id === "dashboard" ? { ...entry, enabled: dashboard } : entry), { id: "notifications", label: "Notifications", enabled: true }, { id: "manual-orders", label: "New order", enabled: true }];
-    await act(async () => root.render(createElement(AdminNavigation, { items: all, role: "STAFF", displayName: "Mika Salonen" })));
+    await act(async () => root.render(createElement(AdminNavigation, { items: all, role: "STAFF", displayName: "Mika Salonen", ...page })));
     await pass(1);
     await act(async () => menuTab().click());
     expect(isOpen()).toBe(true);
@@ -225,5 +226,41 @@ describe("the open phone menu (#976)", () => {
     }
     await escape();
     expect(isOpen()).toBe(false);
+  });
+
+  it.each([
+    ["the title and arrow of the page behind it", { title: "Order MN-1", back: { href: "/admin/orders", label: "Back to orders" } }, [".ui-header-title", ".ui-header-back"]],
+    ["the logo on a page without a title", {}, [".ui-shell-header .admin-brand"]],
+  ])("says Menu in the header instead of %s, and only on a phone (#989)", async (_name, page, behind) => {
+    const { happyDOM } = window as unknown as { happyDOM: { setViewport(size: { width: number }): void } };
+    const width = window.innerWidth;
+    const style = document.createElement("style");
+    style.textContent = readFileSync("src/app/admin/ui/admin-menu.css", "utf8");
+    const shown = (selector: string) => {
+      // happy-dom keeps an element's old style when only a sibling changed; adding the sheet again clears that.
+      document.head.append(style);
+      return getComputedStyle(find(selector)!).display !== "none";
+    };
+    try {
+      happyDOM.setViewport({ width: 390 });
+      await openMenuAt("/admin/orders/o1", page);
+      expect(find(".ui-header-menu-title")?.textContent).toBe("Menu");
+      expect(shown(".ui-header-menu-title")).toBe(true);
+      expect(behind.map(shown)).toEqual(behind.map(() => false));
+
+      await act(async () => menuTab().click());
+      expect(shown(".ui-header-menu-title")).toBe(false);
+      expect(behind.map(shown)).toEqual(behind.map(() => true));
+
+      // The window can grow while the menu is open.
+      await act(async () => menuTab().click());
+      happyDOM.setViewport({ width: 1280 });
+      expect(shown(".ui-header-menu-title")).toBe(false);
+      // A computer never has the logo in the header.
+      expect(behind.map(shown)).toEqual(behind.map((selector) => !selector.includes("admin-brand")));
+    } finally {
+      style.remove();
+      happyDOM.setViewport({ width });
+    }
   });
 });

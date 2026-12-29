@@ -8,7 +8,8 @@
 .ui-shell-header { position: sticky; top: 0; z-index: 20; border-bottom: 1px solid var(--ui-line); background: var(--ui-panel); color: var(--ui-ink); font-family: var(--ui-font), sans-serif; }
 .ui-header-row { display: flex; height: calc(var(--ui-header-height) - 1px); align-items: center; justify-content: flex-end; gap: 8px; padding: 0 20px; }
 .ui-header-row > .admin-brand { display: none; }
-.ui-header-title:not(#_) { overflow: hidden; margin: 0 auto 0 0; color: var(--ui-ink); font-family: inherit; font-size: var(--ui-text-page); font-weight: 650; letter-spacing: -.01em; line-height: 1.45; text-overflow: ellipsis; white-space: nowrap; }
+.ui-header-menu-title { display: none; }
+:is(.ui-header-title, .ui-header-menu-title):not(#_) { overflow: hidden; margin: 0 auto 0 0; color: var(--ui-ink); font-family: inherit; font-size: var(--ui-text-page); font-weight: 650; letter-spacing: -.01em; line-height: 1.45; text-overflow: ellipsis; white-space: nowrap; }
 .ui-header-heading { display: inline-flex; align-items: center; gap: 10px; }
 .ui-header-back { margin: 0 -4px 0 -10px; }
 /* A page with steps puts its own arrow here. */
@@ -85,7 +86,7 @@
   .admin-app, .admin-app:has(.ui-menu[data-collapsed]) { --ui-menu-width: 0px; --ui-tabs-height: calc(62px + env(safe-area-inset-bottom)); }
   .ui-header-row { padding: 0 12px; }
   .ui-header-row > .admin-brand { display: inline-flex; margin-right: auto; }
-  .ui-header-title:not(#_) { font-size: 19px; }
+  :is(.ui-header-title, .ui-header-menu-title):not(#_) { font-size: 19px; }
   /* A page with its own title and button has no room for the logo and a second button. */
   .ui-header-row:has(> .ui-header-title) > .admin-brand, .ui-header-row:has(> .ui-header-actions:not(:empty)) > .ui-header-new { display: none; }
   .ui-header-row :is(.ui-header-search, .ui-header-new) { width: 44px; padding: 0; justify-content: center; }
@@ -103,6 +104,8 @@
   .ui-menu[data-phone-open] { display: flex; }
   /* Out of sight and out of the tab order while the menu covers it. */
   .ui-menu[data-phone-open] ~ .ui-shell-content { visibility: hidden; }
+  .ui-menu[data-phone-open] ~ .ui-shell-header .ui-header-menu-title { display: block; }
+  .ui-menu[data-phone-open] ~ .ui-shell-header .ui-header-row > :is(.admin-brand, .ui-header-title, .ui-header-back, .ui-header-back-step) { display: none; }
   .ui-menu-top, .ui-menu [data-module="dashboard"], .ui-menu [data-module="orders"], .ui-menu section:not(:has(li:not([data-module="dashboard"], [data-module="orders"]))) { display: none; }
   .ui-menu section h2:not(#_) { font-size: 13px; font-weight: 600; }
   .ui-menu-row { height: 48px; }
