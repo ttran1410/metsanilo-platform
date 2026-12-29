@@ -82,7 +82,7 @@ export function ReviewPreview({ review, sources, permissions: { canModerate, can
       {canModerate && review.status !== "REJECTED" && <AdminButton disabled={busy || unsaved} onClick={() => onDialog("reject")}>Reject</AdminButton>}
     </>}>
       {error && <AdminNote kind="blocking-error" title="Not saved." text={error} />}
-      <div className="ui-review-head"><ReviewStars rating={review.rating} /><small>{reviewDate(review.createdAt)}</small><ReviewStatus review={review} />{menu.length > 0 && <AdminRowActionMenu label={`More actions for ${name}`} items={menu} />}</div>
+      <div className="ui-review-head"><div><ReviewStars rating={review.rating} /><small>{reviewDate(review.createdAt)}</small><ReviewStatus review={review} /></div>{menu.length > 0 && <AdminRowActionMenu label={`More actions for ${name}`} items={menu} />}</div>
       <p className="ui-review-text">{review.displayText || review.originalText}</p>
       {review.displayText && review.displayText !== review.originalText && <p><small>The reviewer wrote</small><br />{review.originalText}</p>}
       {canModerate && !published && !review.publicationAcknowledgement && <AdminNote kind="blocking-warning" title="Cannot be published yet." text="There is no record that the reviewer agreed to publish it." />}

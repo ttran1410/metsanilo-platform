@@ -2,7 +2,10 @@
 .ui-review-stars { display: inline-flex; flex: none; gap: 1px; color: #b7770b; vertical-align: middle; }
 .ui-review-stars svg { width: 15px; height: 15px; stroke-width: 1.75; }
 .ui-review-head { display: flex; align-items: center; gap: 8px; }
-.ui-review-head > .row-action-menu { margin-left: auto; }
+/* The narrow preview on a small laptop has no room for one line. The facts wrap, and the button keeps its size. */
+.ui-review-head > div:first-child { display: flex; min-width: 0; flex: 1; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.ui-review-head small { white-space: nowrap; }
+.ui-review-head > .row-action-menu { flex: none; }
 .ui-list .ui-review-text:not(#_) { font-size: 17px; line-height: 1.45; }
 .ui-review-consent { display: inline-flex; align-items: center; gap: 6px; }
 .ui-review-consent svg { width: 15px; height: 15px; }
