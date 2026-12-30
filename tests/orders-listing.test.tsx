@@ -38,6 +38,9 @@ let orders: Order[];
 let refusals: Record<string, Response | Error>;
 let steps: Array<{ id: string; body: Record<string, unknown> }>;
 let requests: URL[];
+let handovers: Array<{ id: string; body: Record<string, unknown> }>;
+/** Answers for the next handovers, first to last; without one the handover succeeds. */
+let handoverAnswers: Array<Response | Error>;
 
 /** Small on purpose: it knows only search, so a view must ask for the right thing itself. */
 async function server(input: RequestInfo | URL, init?: RequestInit) {
@@ -51,6 +54,15 @@ async function server(input: RequestInfo | URL, init?: RequestInit) {
     if (refusal instanceof Error) throw refusal;
     if (refusal) return refusal;
     orders = orders.map((item) => item.id === step ? { ...item, status: body.status, version: item.version + 1 } : item);
+    return Response.json({ data: {} });
+  }
+  const handed = /orders\/([^/]+)\/handover$/.exec(url.pathname)?.[1];
+  if (handed) {
+    handovers.push({ id: handed, body: JSON.parse(String(init!.body)) });
+    const answer = handoverAnswers.shift();
+    if (answer instanceof Error) throw answer;
+    if (answer) return answer;
+    orders = orders.map((item) => item.id === handed ? { ...item, status: item.fulfillmentMethod === "PICKUP" ? "PICKED_UP" : "DELIVERED", version: item.version + 1 } : item);
     return Response.json({ data: {} });
   }
   if (url.pathname.endsWith("/counts")) { const from = url.searchParams.get("from"); const tomorrow = presetDates("TOMORROW").from; return Response.json({ data: { TODAY: 9, NEEDS_CONFIRMATION: 4, IN_PROGRESS: from === tomorrow ? 6 : 3, READY: 2, DELIVERY: 1, UNPAID: 7 } }); }
@@ -92,11 +104,15 @@ const lastList = () => Object.fromEntries(requests.filter(({ pathname }) => path
 
 beforeEach(() => {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+  // The test DOM has no popovers, which the tooltips use.
+  Object.assign(HTMLElement.prototype, { showPopover: () => {}, hidePopover: () => {} });
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   orders = [];
   refusals = {};
   steps = [];
   requests = [];
+  handovers = [];
+  handoverAnswers = [];
   vi.spyOn(globalThis, "fetch").mockImplementation(server as typeof fetch);
   for (const write of ["pushState", "replaceState"] as const) {
     const original = window.history[write].bind(window.history);
@@ -343,6 +359,122 @@ describe("one order", () => {
   });
 });
 
+describe("payment and handover of one order (#1113)", () => {
+  const cashier = { canRecordPayment: true, paymentMethods: ["CASH", "MOBILEPAY"] };
+  const plain = (scope: Element) => (shownText(scope) ?? "").replace(/\u00a0/g, " ");
+  const panel = () => container.querySelector<HTMLElement>("[role=dialog]");
+  const take = (what = "hand over") => [...panel()!.querySelectorAll("button")].find((item) => plain(item) === `Take 40 € and ${what}`);
+  async function pay(what?: string) {
+    expect(take(what)).toBeDefined();
+    await act(async () => take(what)!.click());
+    await settle();
+  }
+
+  it.each([["the preview", "open=a"], ["the row menu", ""], ["the selection", "selected"]])("takes the money in the same step from %s", async (_from, query) => {
+    orders = [order("a", "READY")];
+    await open(query, cashier);
+    if (query === "selected") await pick("a");
+    await press("Hand over", query === "selected" ? container.querySelector(".ui-list-selection")! : query ? preview()! : container.querySelector("tbody")!);
+    expect(dialog()).toBeNull();
+    expect(plain(panel()!)).toContain("To collect40 €");
+    await act(async () => panel()!.querySelector<HTMLInputElement>('input[value="CASH"]')!.click());
+    await pay();
+    expect(handovers).toEqual([{ id: "a", body: { expectedVersion: 1, idempotencyKey: expect.stringMatching(/^[0-9a-f-]{36}$/), payment: { amountCents: 4000, method: "CASH" } } }]);
+    expect(steps).toEqual([]);
+    expect(panel()).toBeNull();
+    expect(plain(container)).toContain("40 € recorded. Handed over.");
+  });
+
+  it("offers it when a delivery is marked delivered, and only asks when it is sent out", async () => {
+    orders = [order("a", "OUT_FOR_DELIVERY", { fulfillmentMethod: "DELIVERY" }), order("b", "READY", { fulfillmentMethod: "DELIVERY" })];
+    await open("open=a", cashier);
+    await press("Mark delivered", preview()!);
+    await pay("mark delivered");
+    expect(handovers[0]).toMatchObject({ id: "a", body: { payment: { amountCents: 4000 } } });
+    await open("view=ALL&open=b", cashier);
+    await press("Send out", preview()!);
+    expect(panel()).toBeNull();
+    expect(dialog()!.textContent).toContain("One order is not paid.");
+  });
+
+  it("still hands over without the money, after asking", async () => {
+    orders = [order("a", "READY")];
+    await open("open=a", cashier);
+    await press("Hand over", preview()!);
+    await press("Hand over, pay later", panel()!);
+    expect(handovers).toEqual([]);
+    await press("Hand over, pay later", panel()!);
+    expect(handovers).toEqual([{ id: "a", body: { expectedVersion: 1, idempotencyKey: expect.any(String) } }]);
+  });
+
+  it("warns about a later day, and only then", async () => {
+    orders = [order("a", "READY", { fulfillmentDate: subtractCalendarDays(shopToday(), -1) }), order("b", "READY")];
+    await open("view=ALL&open=a", cashier);
+    await press("Hand over", preview()!);
+    expect(panel()!.textContent).toContain("This order is for tomorrow.");
+    await open("view=ALL&open=b", cashier);
+    await press("Hand over", preview()!);
+    expect(panel()!.textContent).not.toContain("This order is for");
+  });
+
+  it("keeps the present question for paid orders, several orders, no turned-on method and nobody who may record payments", async () => {
+    orders = [order("a", "READY"), order("b", "READY"), order("paid", "READY", { paidCents: 4000, outstandingCents: 0, paymentStatus: "PAID" })];
+    for (const [id, props] of [["paid", cashier], ["a", { ...cashier, paymentMethods: [] }], ["a", {}]] as const) {
+      await open(`view=ALL&open=${id}`, { ...props, key: JSON.stringify([id, props]) });
+      await press("Hand over", preview()!);
+      expect(panel()).toBeNull();
+      expect(dialog()).not.toBeNull();
+    }
+    await open("view=ALL", cashier);
+    for (const id of ["a", "b"]) await pick(id);
+    await press("Hand over 2 orders");
+    expect(panel()).toBeNull();
+    expect(dialog()!.textContent).toContain("2 orders are not paid.");
+  });
+
+  it("tries again with the same key after a lost answer", async () => {
+    orders = [order("a", "READY")];
+    await open("open=a", cashier);
+    await press("Hand over", preview()!);
+    handoverAnswers = [new TypeError("Failed to fetch")];
+    await pay();
+    expect(plain(panel()!)).toContain("It is not known whether this was saved.");
+    await pay();
+    expect(handovers).toHaveLength(2);
+    expect(handovers[1]).toEqual(handovers[0]);
+    expect(panel()).toBeNull();
+  });
+
+  it("goes on with the newest version after somebody else changed the order, also when it left the list", async () => {
+    orders = [order("a", "READY")];
+    // The small server filters by the literal status, so the view is all orders here.
+    await open("view=ALL", cashier);
+    await press("Hand over", container.querySelector("tbody")!);
+    vi.mocked(fetch).mockImplementation(async (input, init) => String(input).endsWith("/api/admin/orders/a")
+      ? Response.json({ data: { order: order("a", "READY", { version: 2 }), notes: [], audit: [], paymentSummary: { paidCents: 0, refundedCents: 0, outstandingCents: 4000, status: "UNPAID" } } }) : server(input as string, init));
+    handoverAnswers = [Response.json({ code: "STALE_VERSION", message: "Order changed" }, { status: 409 })];
+    orders = [];
+    await pay();
+    await settle();
+    expect(plain(panel()!)).toContain("Someone else changed this order.");
+    await pay();
+    expect(handovers.map(({ body }) => body.expectedVersion)).toEqual([1, 2]);
+  });
+
+  it("goes on with the newest version of an order that was never in the list", async () => {
+    let version = 1;
+    vi.mocked(fetch).mockImplementation(async (input, init) => String(input).endsWith("/api/admin/orders/away")
+      ? Response.json({ data: { order: order("away", "READY", { version }), notes: [], audit: [], paymentSummary: { paidCents: 0, refundedCents: 0, outstandingCents: 4000, status: "UNPAID" } } }) : server(input as string, init));
+    await open("open=away", cashier);
+    await press("Hand over", preview()!);
+    handoverAnswers = [Response.json({ code: "STALE_VERSION", message: "Order changed" }, { status: 409 })];
+    version = 2;
+    await pay();
+    await pay();
+    expect(handovers.map(({ body }) => body.expectedVersion)).toEqual([1, 2]);
+  });
+});
+
 describe("several orders", () => {
   it("lists the orders first, then changes them and says so", async () => {
     orders = [order("a"), order("b"), order("c")];
@@ -456,6 +588,39 @@ describe("several orders", () => {
     await press("Archive");
     expect(container.querySelector(".ui-orders-result")!.textContent).toContain("Skipped 1. R-a: Not finished");
   });
+
+  it.each<[string, () => Response, string, boolean]>([
+    ["the connection is lost", () => { throw new TypeError("Failed to fetch"); }, "It is not known if the orders were", true],
+    ["the server fails", () => Response.json({ code: "INTERNAL_ERROR", message: "Unexpected" }, { status: 500 }), "It is not known if the orders were", true],
+    ["something else answers", () => new Response("<html>Not found</html>", { status: 404 }), "It is not known if the orders were", true],
+    ["the shop refuses", () => Response.json({ code: "FORBIDDEN", message: "Permission required" }, { status: 403 }), "Nothing was changed. Permission required", false],
+  ])("says what is known about a bulk archive or delete when %s (#1113)", async (_case, answer, says, reloads) => {
+    orders = [order("a")];
+    vi.mocked(fetch).mockImplementation(async (input, init) => String(input).includes("/batch-") ? answer() : server(input as string, init));
+    const lists = () => requests.filter(({ pathname }) => pathname === "/api/admin/orders").length;
+    for (const change of ["Archive", "Delete for good"]) {
+      await open("view=ALL", { canArchive: true, canDelete: true, key: change });
+      if (change === "Archive") await pick("a");
+      const before = lists();
+      await press(change);
+      if (change !== "Archive") await press(change, dialog()!);
+      const result = shownText(container.querySelector(".ui-orders-result")!)!;
+      expect(result).toContain(says);
+      if (reloads) expect(result).not.toContain("Nothing was changed");
+      expect(lists() - before).toBe(reloads ? 1 : 0);
+    }
+  });
+});
+
+it("does not say that nothing changed when the list cannot load after a bulk archive without an answer (#1113)", async () => {
+  orders = [order("a")];
+  await open("view=ALL", { canArchive: true });
+  await pick("a");
+  vi.mocked(fetch).mockRejectedValue(new TypeError("Failed to fetch"));
+  await press("Archive");
+  expect(text()).toContain("It is not known if the orders were archived.");
+  expect(text()).toContain("Orders did not load");
+  expect(text()).not.toMatch(/Nothing was (lost|changed)/);
 });
 
 describe("keyboard focus after a change (#1015)", () => {

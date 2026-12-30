@@ -340,7 +340,7 @@ function ListFailure({ many, failure, onRetry }: { many: string; failure: AdminQ
   const [copied, setCopied] = useState(false);
   const name = many[0].toUpperCase() + many.slice(1);
   return (
-    <AdminListState icon={<CircleAlert aria-hidden="true" />} tone="blocked" title={`${name} did not load`} text={failure.status === 0 ? "Nothing was lost or changed. Check your connection and try again." : "Nothing was lost or changed. Try again, or send the support ID if it keeps failing."}>
+    <AdminListState icon={<CircleAlert aria-hidden="true" />} tone="blocked" title={`${name} did not load`} text={failure.status === 0 ? "Loading a list changes nothing. Check your connection and try again." : "Loading a list changes nothing. Try again, or send the support ID if it keeps failing."}>
       {failure.correlationId && <AdminButton icon={<Copy aria-hidden="true" />} onClick={() => void navigator.clipboard.writeText(failure.correlationId!).then(() => setCopied(true), () => undefined)}>{copied ? "Copied" : "Copy support ID"}</AdminButton>}
       <AdminButton kind="main" onClick={onRetry}>Try again</AdminButton>
     </AdminListState>

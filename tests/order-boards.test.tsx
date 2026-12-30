@@ -266,10 +266,17 @@ describe("pickup desk", () => {
     await open("TERMINAL", {}, "&open=1");
     await press("Hand over, pay later");
     expect(posts).toEqual([]);
-    expect(text(alertDialog())).toContain("Customer 1 still owes 30 €.");
-    await press("Take payment first", alertDialog());
+    const question = () => container.querySelector("[role=dialog]")!;
+    expect(text(question())).toContain("Customer 1 still owes 30 €.");
+    // Taking the money is the main answer; leaving without it is the second (#1113).
+    expect(button("Take payment first", question())!.className).toContain("ui-button-main");
+    expect(button("Hand over, pay later", question())!.className).toContain("ui-button-second");
+    expect(document.activeElement).toBe(button("Take payment first", question()));
+    await press("Take payment first", question());
+    expect(question()).toBeNull();
+    expect(posts).toEqual([]);
     await press("Hand over, pay later");
-    await press("Hand over, pay later", alertDialog());
+    await press("Hand over, pay later", question());
     expect(posts[0].body).not.toHaveProperty("payment");
     expect(toast()).toContain("Handed over. 30 € is on Unpaid.");
   });
