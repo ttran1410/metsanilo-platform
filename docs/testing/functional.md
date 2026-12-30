@@ -64,13 +64,14 @@ Which refusal a day gives. This is easy to get wrong in a plan:
 
 ## 3. Sign-in, users and permissions
 
-**UI** `/admin/login`, `/admin/change-password`, `/admin/profile`, `/admin/users` · **API** `/api/auth/*`, `/users`, `/users/{id}`, `/users/{id}/access`, `/users/{id}/permissions`, `/users/{id}/password`, `/users/{id}/sessions`, `/profile` · **Permissions** `shop_users.*`, `shop_permissions.*` · **Rules** [access control](../product/access-control.md) · **Tests** `auth-*`, `role-permission-defaults`, `user-target-rules`, `users-api`, `users-screen`
+**UI** `/admin/login`, `/admin/change-password`, `/admin/profile`, `/admin/users` · **API** `/api/auth/*`, `/users`, `/users/{id}`, `/users/{id}/access`, `/users/{id}/permissions`, `/users/{id}/password`, `/users/{id}/sessions`, `/profile` · **Permissions** `shop_users.*`, `shop_permissions.*` · **Rules** [access control](../product/access-control.md) · **Tests** `auth-*`, `role-permission-defaults`, `user-target-rules`, `users-api`, `users-screen`, `sign-in-screen`, `session-lifecycle-controller`
 
 | Rule | Try | Expected | Case |
 |---|---|---|---|
 | Password | 7 and 8 characters; without upper, lower, digit or special | 8 with all four | AU-08 |
+| Wrong current password | Change with it; change after the session ended | `401` with `fieldErrors.currentPassword`; `401` without | AU-08 |
 | First sign-in | Temporary password | Only the password change works | AU-07, AU-09 |
-| Session | Idle 60 minutes; 8 hours in total; suspended user | Signed out, `401` | AU-10, AU-14 |
+| Session | Idle 60 minutes; 8 hours in total; suspended user | Signed out, `401`; the open page stays, covered, and says why | AU-10, AU-14 |
 | Suspended sign-in | Right password; wrong password | `401 ACCOUNT_SUSPENDED`; `401 INVALID_EMAIL_OR_PASSWORD` | AU-10 |
 | First password older than 24 hours | Right password; wrong password | `401 TEMPORARY_PASSWORD_EXPIRED`; `401 INVALID_EMAIL_OR_PASSWORD` | AU-15 |
 | Wrong password | A known and an unknown email, each with a strong password and with `abc` | The same `401 INVALID_EMAIL_OR_PASSWORD` | AU-02 |

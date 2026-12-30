@@ -326,7 +326,7 @@ export async function changeOwnPassword(
   });
   const currentPasswordHash = credential?.password;
   if (!currentPasswordHash || !verifyPassword(input.currentPassword, currentPasswordHash)) {
-    throw new DomainError("UNAUTHORIZED", "Current password is incorrect", 401);
+    throw new DomainError("UNAUTHORIZED", "Current password is incorrect", 401, { currentPassword: "Current password is incorrect" });
   }
 
   const nowIso = now.toISOString();

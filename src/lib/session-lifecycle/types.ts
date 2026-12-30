@@ -33,9 +33,7 @@ export type SessionSyncBusPort = {
   subscribe(handler: (event: SessionSyncEvent) => void): () => void;
   close(): void;
 };
-export type NavigationPort = {
-  redirectToLogin(input: { reason: SessionExpiryReason; nextUrl: string }): void;
-};
+export type NavigationPort = { toLogin(): void };
 
 export type SessionLifecycleState = {
   status: SessionStatus;
@@ -48,5 +46,6 @@ export type SessionLifecycleState = {
   isWarningOpen: boolean;
   expiryReason: SessionExpiryReason | null;
   announcement: string;
-  hasNavigated: boolean;
+  /** Nothing on the page works any more until somebody signs in. */
+  hasEnded: boolean;
 };

@@ -290,7 +290,7 @@ function AccountMenu({ displayName, role, phone, onOpenShortcutHelp }: { display
     {phone ? <>
       <Link href="/admin/profile" className="ui-account-button" aria-current={pathname === "/admin/profile" ? "page" : undefined} onClick={onVisit("/admin/profile")}>{person}</Link>
       <AdminIconButton label="More about your account" kind="quiet" icon={<Ellipsis aria-hidden="true" />} popoverTarget={id} />
-      <SignOutButton standalone />
+      <SignOutButton button="second" />
     </> : <button type="button" className="ui-account-button" popoverTarget={id} aria-label={`Account of ${displayName}`}>{person}<Ellipsis aria-hidden="true" /></button>}
     <div ref={panelRef} id={id} popover="auto" className="ui-menu-panel ui-account-panel">
       {!phone && <Link href="/admin/profile" onClick={(event) => onVisit("/admin/profile", closePanel)(event)}><User aria-hidden="true" />My profile</Link>}

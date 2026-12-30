@@ -1,200 +1,73 @@
 "use client";
 
-import { useRouter, useSearchParams } from "next/navigation";
-import { useMemo, useState, type FormEvent } from "react";
-import { Eye, EyeOff } from "lucide-react";
-import { getSafeAdminRedirect } from "@/lib/safe-redirect";
-import { readAdminResponse } from "@/app/admin/shared/admin-response";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useRouter } from "next/navigation";
+import { Check } from "lucide-react";
+import { adminLoginPath } from "@/lib/safe-redirect";
+import { PasswordField } from "../login/password-field";
+import { signInEmail } from "../login/sign-in-email";
+import { AdminRequestError, adminRequest } from "../shared/admin-response";
+import { AdminButton, AdminButtonLink } from "../ui/admin-controls";
+import { AdminNote } from "../ui/admin-messages";
+import { PASSWORD_RULES } from "./password-rules";
 
-export function ForcedPasswordForm() {
+type Problem = { title: string; text: string; signIn?: boolean };
+
+/** One form for the first own password and for a later change. Every device is signed out afterwards. */
+export function ChangePasswordForm({ first, email, next }: { /** The current password came from an admin. */ first: boolean; email: string; next: string }) {
   const router = useRouter();
-  const searchParams = useSearchParams();
-  const [currentPassword, setCurrentPassword] = useState("");
-  const [newPassword, setNewPassword] = useState("");
-  const [confirmNewPassword, setConfirmNewPassword] = useState("");
-  const [showCurrentPassword, setShowCurrentPassword] = useState(false);
-  const [showNewPassword, setShowNewPassword] = useState(false);
-  const [showConfirmNewPassword, setShowConfirmNewPassword] = useState(false);
-  const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
+  const currentRef = useRef<HTMLInputElement>(null);
+  const [current, setCurrent] = useState("");
+  const [password, setPassword] = useState("");
+  const [currentError, setCurrentError] = useState("");
+  const [problem, setProblem] = useState<Problem | null>(null);
+  const [saving, setSaving] = useState(false);
+  /** The last try had no usable answer, so the password may have changed. */
+  const unsure = useRef(false);
+  const ready = PASSWORD_RULES.every(({ isMet }) => isMet(password));
+  const currentName = first ? "first password" : "current password";
 
-  // Real-time password criteria validation
-  const criteria = useMemo(() => {
-    return {
-      length: newPassword.length >= 8,
-      uppercase: /[A-Z]/.test(newPassword),
-      lowercase: /[a-z]/.test(newPassword),
-      number: /\d/.test(newPassword),
-      special: /[^A-Za-z\d]/.test(newPassword),
-    };
-  }, [newPassword]);
+  useEffect(() => { currentRef.current?.focus(); }, []);
 
-  const allCriteriaMet = useMemo(() => {
-    return (
-      criteria.length &&
-      criteria.uppercase &&
-      criteria.lowercase &&
-      criteria.number &&
-      criteria.special
-    );
-  }, [criteria]);
-
-  async function submit(event: FormEvent<HTMLFormElement>) {
+  async function submit(event: FormEvent) {
     event.preventDefault();
-    setError("");
-
-    if (!currentPassword) {
-      return setError("Current password is required.");
-    }
-
-    if (!allCriteriaMet) {
-      return setError(
-        "New password does not meet security rules. Please make sure it includes 8+ characters, uppercase, lowercase, number, and special character."
-      );
-    }
-
-    if (newPassword !== confirmNewPassword) {
-      return setError("New password and confirm password do not match.");
-    }
-
-    setBusy(true);
-
+    if (saving || !ready) return;
+    setProblem(null);
+    setCurrentError(current ? "" : `Write your ${currentName}.`);
+    if (!current) { currentRef.current?.focus(); return; }
+    setSaving(true);
     try {
-      const response = await fetch("/api/auth/change-password", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          currentPassword,
-          newPassword,
-        }),
-      });
-
-      const body = await readAdminResponse(response);
-      setBusy(false);
-
-      if (response.ok) {
-        const nextParam = searchParams?.get("next");
-        const safeNext = getSafeAdminRedirect(nextParam, "/admin");
-        router.push(`/admin/login?changed=true&next=${encodeURIComponent(safeNext)}`);
-      } else {
-        setError(body.message ?? body.code ?? "Password change failed.");
+      await adminRequest("/api/auth/change-password", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ currentPassword: current, newPassword: password }) });
+      signInEmail.set(email);
+      router.push(`${adminLoginPath(next)}&changed=true`);
+      return;
+    } catch (error) {
+      if (!(error instanceof AdminRequestError) || error.status >= 500) {
+        unsure.current = true;
+        setProblem({ title: "It is not known if the new password was saved.", text: "The shop did not answer. Trying again is safe." });
       }
-    } catch {
-      setBusy(false);
-      setError("An unexpected network error occurred.");
+      else if (error.fieldErrors?.currentPassword) {
+        setCurrent("");
+        setCurrentError(`This is not your ${currentName}.`);
+        currentRef.current?.focus();
+      } else if (error.status === 401) setProblem({ title: "You have been signed out.", text: unsure.current ? `Sign in with the new password. If it does not work, use your ${currentName}.` : `Your password did not change. Sign in again with your ${currentName}.`, signIn: true });
+      else setProblem({ title: "Your password did not change.", text: error.message });
     }
+    setSaving(false);
   }
 
   return (
-    <form className="admin-login-form flex flex-col gap-4" onSubmit={submit} noValidate>
-      <label className="admin-login-field">
-        <span>Current password</span>
-        <div className="password-input-wrap">
-          <input
-            name="currentPassword"
-            type={showCurrentPassword ? "text" : "password"}
-            autoComplete="current-password"
-            value={currentPassword}
-            onChange={(e) => setCurrentPassword(e.target.value)}
-            required
-            aria-describedby={error ? "password-error" : undefined}
-          />
-          <button
-            type="button"
-            className="password-toggle-btn"
-            onClick={() => setShowCurrentPassword((prev) => !prev)}
-            aria-label={showCurrentPassword ? "Hide current password" : "Show current password"}
-            title={showCurrentPassword ? "Hide current password" : "Show current password"}
-          >
-            {showCurrentPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-          </button>
-        </div>
-      </label>
-
-      <label className="admin-login-field">
-        <span>New password</span>
-        <div className="password-input-wrap">
-          <input
-            name="newPassword"
-            type={showNewPassword ? "text" : "password"}
-            autoComplete="new-password"
-            minLength={8}
-            value={newPassword}
-            onChange={(e) => setNewPassword(e.target.value)}
-            required
-            aria-describedby={error ? "password-error" : undefined}
-          />
-          <button
-            type="button"
-            className="password-toggle-btn"
-            onClick={() => setShowNewPassword((prev) => !prev)}
-            aria-label={showNewPassword ? "Hide new password" : "Show new password"}
-            title={showNewPassword ? "Hide new password" : "Show new password"}
-          >
-            {showNewPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-          </button>
-        </div>
-      </label>
-
-      {/* REAL-TIME PASSWORD REQUIREMENTS CHECKLIST */}
-      <div className="p-3 bg-surface-muted/60 border border-line rounded-xl flex flex-col gap-1.5 text-xs">
-        <span className="font-bold text-ink uppercase tracking-wider text-[11px] muted">
-          🔒 Password Requirements
-        </span>
-        <ul className="flex flex-col gap-1 text-[11px]">
-          <li className={`flex items-center gap-1.5 font-medium ${criteria.length ? "text-emerald-700 font-bold" : "muted"}`}>
-            <span>{criteria.length ? "✓" : "•"}</span> At least 8 characters
-          </li>
-          <li className={`flex items-center gap-1.5 font-medium ${criteria.uppercase ? "text-emerald-700 font-bold" : "muted"}`}>
-            <span>{criteria.uppercase ? "✓" : "•"}</span> At least 1 uppercase letter (A-Z)
-          </li>
-          <li className={`flex items-center gap-1.5 font-medium ${criteria.lowercase ? "text-emerald-700 font-bold" : "muted"}`}>
-            <span>{criteria.lowercase ? "✓" : "•"}</span> At least 1 lowercase letter (a-z)
-          </li>
-          <li className={`flex items-center gap-1.5 font-medium ${criteria.number ? "text-emerald-700 font-bold" : "muted"}`}>
-            <span>{criteria.number ? "✓" : "•"}</span> At least 1 number (0-9)
-          </li>
-          <li className={`flex items-center gap-1.5 font-medium ${criteria.special ? "text-emerald-700 font-bold" : "muted"}`}>
-            <span>{criteria.special ? "✓" : "•"}</span> At least 1 special character (!@#$%^&amp;*...)
-          </li>
-        </ul>
-      </div>
-
-      <label className="admin-login-field">
-        <span>Confirm new password</span>
-        <div className="password-input-wrap">
-          <input
-            name="confirmNewPassword"
-            type={showConfirmNewPassword ? "text" : "password"}
-            autoComplete="new-password"
-            minLength={8}
-            value={confirmNewPassword}
-            onChange={(e) => setConfirmNewPassword(e.target.value)}
-            required
-            aria-describedby={error ? "password-error" : undefined}
-          />
-          <button
-            type="button"
-            className="password-toggle-btn"
-            onClick={() => setShowConfirmNewPassword((prev) => !prev)}
-            aria-label={showConfirmNewPassword ? "Hide confirm password" : "Show confirm password"}
-            title={showConfirmNewPassword ? "Hide confirm password" : "Show confirm password"}
-          >
-            {showConfirmNewPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-          </button>
-        </div>
-      </label>
-
-      {error && (
-        <p id="password-error" className="admin-login-error text-xs font-bold text-danger bg-rose-50 p-3 rounded-xl border border-rose-200" role="alert" tabIndex={-1}>
-          ⚠️ {error}
-        </p>
-      )}
-
-      <button className="admin-login-submit" type="submit" disabled={busy}>
-        {busy ? "Saving password…" : "Save password"}
-        <span aria-hidden="true">→</span>
-      </button>
+    <form className="ui-change-password" noValidate onSubmit={(event) => void submit(event)}>
+      {problem && <AdminNote kind="blocking-error" title={problem.title} text={problem.text} action={problem.signIn ? <AdminButtonLink size="small" href={adminLoginPath(next)}>Sign in again</AdminButtonLink> : undefined} />}
+      {/* Tells a password manager whose password this is. */}
+      <input type="email" name="email" autoComplete="username" value={email} readOnly hidden />
+      <PasswordField ref={currentRef} label={first ? "First password" : "Current password"} name="currentPassword" autoComplete="current-password" value={current} error={currentError} onChange={(event) => { setCurrent(event.target.value); setCurrentError(""); }} />
+      <PasswordField label="New password" name="newPassword" autoComplete="new-password" aria-describedby="password-rules" value={password} onChange={(event) => setPassword(event.target.value)} />
+      <ul id="password-rules" className="ui-password-rules" aria-live="polite">
+        {PASSWORD_RULES.map(({ text, isMet }) => <li key={text} data-met={isMet(password) || undefined}><i aria-hidden="true"><Check /></i><span>{text}{isMet(password) && <span className="sr-only">, done</span>}</span></li>)}
+      </ul>
+      {!first && <p>You sign in again after this, on every device.</p>}
+      <div className={first ? "contents" : "ui-profile-bar"}><AdminButton type="submit" kind="main" size={first ? "large" : "medium"} saving={saving} disabled={!ready}>{first ? "Save password" : "Change password"}</AdminButton></div>
     </form>
   );
 }

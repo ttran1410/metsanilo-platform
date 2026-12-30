@@ -974,6 +974,22 @@ describe("Better Auth baseline", () => {
     });
   });
 
+  it("tells a wrong current password apart from an ended session, and changes nothing (#962)", async () => {
+    const { email, password } = await provision("wrong-current");
+    const { cookie } = await signIn(email, password);
+    const change = (headers: Record<string, string>) => changePassword(new Request("http://localhost:3000/api/auth/change-password", {
+      method: "POST", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify({ currentPassword: `${password}x`, newPassword: "BrandNewSecure123!" }),
+    }));
+    const wrong = await change({ cookie });
+    expect(wrong.status).toBe(401);
+    expect((await wrong.json()).fieldErrors).toHaveProperty("currentPassword");
+    const signedOut = await change({});
+    expect(signedOut.status).toBe(401);
+    expect((await signedOut.json()).fieldErrors).toBeUndefined();
+    expect(await database.select().from(authSessions)).toHaveLength(1);
+    expect((await signIn(email, password)).response.status).toBe(200);
+  });
+
   it("allows only the approved Better Auth endpoints and blocks account/session mutations", async () => {
     const blockedPaths = [
       "http://localhost:3000/api/auth/better/change-password",

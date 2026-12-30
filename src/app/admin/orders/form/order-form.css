@@ -24,8 +24,6 @@ aside.ui-entry-card > .ui-button-main { height: 42px; font-size: 14px; }
 .ui-entry-check input:not(#_) { width: 16px; height: 16px; min-height: 0; flex: none; margin: 0; accent-color: var(--ui-action); }
 .ui-entry-question { display: grid; gap: 8px; }
 .ui-entry-question > div:last-child { display: flex; flex-wrap: wrap; gap: 8px; }
-.ui-note-good { background: var(--ui-good-soft); }
-.ui-note-good > svg { color: var(--ui-good); }
 
 /* Saved customers below the field */
 .ui-entry-search { position: relative; min-width: 0; }

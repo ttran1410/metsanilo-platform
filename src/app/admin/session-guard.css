@@ -1,0 +1,7 @@
+/* About to be signed out, and signed out (#962). */
+.ui-session { z-index: 9999; }
+/* Nobody is signed in any more, so what the page shows about customers must not stay readable. */
+.ui-session[data-ended] { background: rgb(22 32 27); }
+/* Without a -webkit- copy: the build then drops both. Safari before 18 keeps the solid colour. */
+@supports (backdrop-filter: blur(14px)) { .ui-session[data-ended] { background: rgb(22 32 27 / 52%); backdrop-filter: blur(14px); } }
+.ui-session-time { color: var(--ui-ink); font-weight: 650; font-variant-numeric: tabular-nums; }

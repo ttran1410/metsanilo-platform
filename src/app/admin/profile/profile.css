@@ -1,0 +1,53 @@
+/* My profile and changing the password from it (#962). */
+.ui-profile { display: grid; max-width: 1020px; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 16px; padding: 16px 20px; color: var(--ui-ink); font-family: var(--ui-font), sans-serif; font-size: var(--ui-text-body); line-height: 1.45; }
+.ui-profile-card { display: grid; justify-items: start; gap: 12px; padding: 14px 16px; border: 1px solid var(--ui-line); border-radius: var(--ui-radius-card); background: var(--ui-panel); }
+.ui-profile-card:focus { outline: none; }
+.ui-profile-card > :is(form, dl, header, ul, .ui-note, .ui-profile-loading) { width: 100%; }
+.ui-profile-wide { grid-column: 1 / -1; }
+.ui-profile h2:not(#_) { margin: 0; color: inherit; font-family: inherit; font-size: 14px; font-weight: 650; letter-spacing: 0; line-height: 1.45; }
+.ui-profile :where(section, header > div, .ui-note, .ui-change-password) > p:not(#_) { margin: 0; color: inherit; font-family: inherit; line-height: inherit; }
+.ui-profile .ui-profile-quiet:not(#_), .ui-profile .ui-field-hint:not(#_) { color: var(--ui-ink-quiet); }
+.ui-profile dl:not(#_) { margin: 0; }
+.ui-profile dl > div { display: flex; justify-content: space-between; gap: 12px; padding: 4px 0; }
+.ui-profile dt { color: var(--ui-ink-quiet); }
+.ui-profile dd:not(#_) { min-width: 0; margin: 0; overflow-wrap: anywhere; text-align: right; }
+
+.ui-profile-devices { gap: 10px; }
+.ui-profile-devices > header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
+.ui-profile-devices > ul:not(#_) { margin: 0; padding: 0; list-style: none; }
+.ui-profile-devices li { display: flex; min-height: 62px; align-items: center; gap: 14px; border-top: 1px solid var(--ui-line); }
+.ui-profile-devices li:last-child { margin-bottom: -10px; }
+.ui-profile-devices li > svg { width: 20px; height: 20px; flex: none; stroke-width: 1.75; }
+.ui-profile-devices li > span:nth-child(2) { display: grid; min-width: 0; flex: 1; }
+.ui-profile-devices strong:not(#_) { color: inherit; font-weight: 600; }
+.ui-profile-devices small { color: var(--ui-ink-quiet); font-size: inherit; }
+.ui-profile-failed:not(#_) { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.ui-profile-loading > i { display: block; height: 48px; border-radius: var(--ui-radius-control); background: #e6eae6; }
+
+.ui-profile-password { width: 420px; max-width: 100%; padding: 22px; }
+.ui-change-password { display: grid; gap: 16px; }
+.ui-profile-bar { display: grid; }
+
+@media (max-width: 899px) and (min-width: 640px) {
+  .ui-profile { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 639px) {
+  .ui-profile { grid-template-columns: minmax(0, 1fr); padding: 16px; font-size: 15px; }
+  .ui-profile-card { border-radius: 12px; }
+  .ui-profile .ui-control:not(#_) { height: 48px; border-radius: 10px; }
+  .ui-profile .ui-field-label { font-size: 14px; }
+  .ui-profile h2:not(#_) { font-size: 16px; }
+  .ui-profile dl > div { padding: 8px 0; }
+  .ui-profile dd:not(#_) { font-weight: 600; }
+  .ui-profile-devices li { min-height: 60px; gap: 12px; border: 0; }
+  .ui-profile-devices li:last-child { margin-bottom: 0; }
+  .ui-profile > .ui-button, .ui-profile-devices > .ui-button { width: 100%; height: 48px; border-radius: 10px; }
+  .ui-profile > .ui-button-second { border-color: var(--ui-line-button); }
+  .ui-profile:has(.ui-profile-password) { min-height: calc(100dvh - var(--ui-header-height) - var(--ui-tabs-height)); align-content: start; background: var(--ui-panel); }
+  .ui-profile-password { width: auto; padding: 0; border: 0; border-radius: 0; }
+  /* The bar with the main button takes the place of the tabs. */
+  .admin-app:has(.ui-profile-bar) { --ui-tabs-height: calc(69px + env(safe-area-inset-bottom)); }
+  .admin-app:has(.ui-profile-bar) .ui-tabs { display: none; }
+  .ui-profile-bar { position: fixed; inset: auto 0 0; z-index: 40; padding: 10px 16px max(10px, env(safe-area-inset-bottom)); border-top: 1px solid var(--ui-line); background: var(--ui-panel); }
+  .ui-profile-bar > .ui-button { height: 48px; border-radius: 10px; }
+}

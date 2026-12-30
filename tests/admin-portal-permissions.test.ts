@@ -101,5 +101,13 @@ describe("admin portal permission checks", () => {
       mocks.currentUser.mockResolvedValue({ id: "usr_staff", shopId: "shop-main", role: "STAFF", mustChangePassword: true });
       await expect(adminContext()).rejects.toThrow("NEXT_REDIRECT /admin/change-password?next=%2Fadmin%2Fprofile");
     });
+
+    it("lets a first password open the page that changes it, but nobody who is signed out (#962)", async () => {
+      mocks.currentUser.mockResolvedValue({ id: "usr_staff", shopId: "shop-main", role: "STAFF", mustChangePassword: true });
+      await expect(adminContext({ firstPassword: true })).resolves.toMatchObject({ actor: { id: "usr_staff" } });
+      requestScope.memos.clear();
+      expireSession();
+      await expect(adminContext({ firstPassword: true })).rejects.toThrow("NEXT_REDIRECT /admin/login?next=%2Fadmin");
+    });
   });
 });

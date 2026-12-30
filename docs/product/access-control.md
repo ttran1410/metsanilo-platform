@@ -12,9 +12,14 @@ code:
   - src/domain/audit-actions.ts
   - src/lib/better-auth.ts
   - src/lib/session-timing.ts
+  - src/lib/session-lifecycle
   - src/lib/csv-text-cell.ts
   - src/app/api/admin/module.ts
   - src/app/admin/portal-auth.ts
+  - src/app/admin/session-guard.tsx
+  - src/app/admin/login
+  - src/app/admin/change-password
+  - src/app/admin/profile
   - src/app/admin/users
   - src/app/admin/audit
   - src/proxy.ts
@@ -120,12 +125,21 @@ A list beside one person's panel. The address holds the view (All, Active, Suspe
 - The `users` table owns shop membership, role, and active flag; Better Auth tables own credentials and sessions.
 - A session is refused if the user is inactive, in another shop, or has an expired temporary password.
 - Absolute session lifetime 8 hours (no rolling refresh); idle timeout 60 minutes (`src/lib/session-timing.ts`).
-- `mustChangePassword` users are redirected to `/admin/change-password` and blocked from operational actions.
+- `mustChangePassword` users are redirected to `/admin/change-password` and blocked from operational actions. That page alone calls `adminContext({ firstPassword: true })`; somebody signed out is sent from it to sign in.
 - Sign-in returns to the requested admin page (path and query) whether the browser had no session cookie (the proxy builds `next`) or an expired one (`adminContext` reads the proxy's `x-admin-requested-path` header). `next` always passes `getSafeAdminRedirect` (`src/lib/safe-redirect.ts`): only same-origin `/admin` paths other than login and change-password; anything else returns to `/admin`. The forced password change keeps the same `next`.
-- Password rule: ≥ 8 chars with upper, lower, digit, and special character (`src/domain/passwords.ts`). Hashing is scrypt.
+- Password rule: ≥ 8 chars with upper, lower, digit, and special character (`src/domain/passwords.ts`). Hashing is scrypt. A wrong current password is `401` with `fieldErrors.currentPassword`; an ended session is `401` without it. Changing the password ends every session.
 - A wrong password gets the same `401 INVALID_EMAIL_OR_PASSWORD` for a known and an unknown email, also when it breaks the password rule (#1107). The rule applies only where a password is set.
 - A person ends their own sessions with `DELETE /api/auth/session`: `scope` `current`, `others`, or `single` with a `sessionId` (#962). A session of somebody else, or one that has ended, is `404 NOT_FOUND` and leaves no audit entry. It needs the same origin, and works before a first password is changed.
 - Role changes revoke the user's sessions. MFA, email verification, and self-service password recovery are not built.
+
+### Sign-in, password and profile screens (#962)
+
+- **Sign in** gives one message for a wrong email and a wrong password, and empties only the password. A suspended account, a first password that is too old, too many tries and no answer each have their own message that says what to do.
+- **Change password** has one field for the new password, with an eye button and a tick for each rule. With a first password it is a page without the menu; later it belongs to My profile. Afterwards the sign-in page opens with the email filled in. The email stays in the tab's memory and is never in the address.
+- When the answer to a password change was lost, the page says that trying again is safe. If the session has ended by then, it says to try the new password first.
+- **My profile** shows email and role as text. Under "Where you are signed in" a person signs out one other device, or all others when there are several. This device is ended with Sign out.
+- **Before the end** a question appears for the last five minutes. "Stay signed in" asks for more time; while the question is open, other activity does not. At the 8-hour limit nothing gives more time, so it only offers to finish the work, once.
+- **After the end** the page stays, blurred because it can show customers, under a message with the reason. It cannot be closed. "Sign in again" returns to the same page. Only the tab where somebody chose Sign out goes to the sign-in page at once; the others show the message when they are used again.
 
 ## Audit log (`/admin/audit`)
 

@@ -1,0 +1,27 @@
+/* Signing in and the first own password (#962). */
+.ui-auth { display: flex; min-height: 100dvh; flex-direction: column; align-items: center; justify-content: center; gap: 18px; padding: 24px; background: var(--ui-canvas); color: var(--ui-ink); font-family: var(--ui-font), sans-serif; font-size: 14px; line-height: 1.45; }
+:where(.ui-auth, .ui-auth-card, .ui-auth details, .ui-auth .ui-note) > p:not(#_) { margin: 0; color: inherit; font-family: inherit; line-height: inherit; }
+.ui-auth-brand:not(#_) { display: flex; align-items: center; gap: 10px; font-size: 19px; font-weight: 700; letter-spacing: -.015em; }
+.ui-auth-card { display: grid; width: 400px; max-width: 100%; gap: 16px; padding: 28px; border: 1px solid var(--ui-line); border-radius: var(--ui-radius-card); background: var(--ui-panel); }
+.ui-auth-card form { display: grid; gap: 16px; }
+.ui-auth h1:not(#_) { margin: 0; color: inherit; font-family: inherit; font-size: 22px; font-weight: 650; letter-spacing: -.02em; line-height: 1.35; }
+.ui-auth h1:focus { outline: none; }
+.ui-auth h1 + p:not(#_) { margin-top: -12px; color: var(--ui-ink-quiet); }
+.ui-auth .ui-control:not(#_) { height: 44px; font-size: 15px; }
+.ui-auth details > summary { width: fit-content; padding: 4px 0; font-weight: 600; cursor: pointer; }
+.ui-auth details > p:not(#_) { padding-top: 4px; color: var(--ui-ink-quiet); }
+.ui-auth > a { padding: 10px; color: var(--ui-ink-quiet); text-decoration: none; }
+.ui-auth > a:hover { color: var(--ui-action); text-decoration: underline; text-underline-offset: 3px; }
+.ui-auth :is(a, summary):focus-visible { border-radius: 4px; outline: 2px solid var(--ui-focus); outline-offset: 2px; }
+
+@media (max-width: 639px) {
+  .ui-auth { align-items: stretch; justify-content: flex-start; padding: 36px 20px 24px; background: var(--ui-panel); font-size: 15px; }
+  .ui-auth-card { width: auto; gap: 18px; padding: 10px 0 0; border: 0; border-radius: 0; }
+  .ui-auth-card form { gap: 18px; }
+  .ui-auth h1:not(#_) { font-size: 26px; }
+  .ui-auth h1 + p:not(#_) { margin-top: -8px; }
+  .ui-auth .ui-control:not(#_) { height: 48px; border-radius: 10px; font-size: 16px; }
+  .ui-auth .ui-button-large { height: 48px; border-radius: 10px; }
+  .ui-auth details > summary { display: flex; min-height: 44px; align-items: center; }
+  .ui-auth > a { display: none; }
+}

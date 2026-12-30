@@ -111,21 +111,21 @@ Dashboard, notifications, reports, audit ◄── all of the above
 | ID | Flow | Role | Steps | Expected |
 |---|---|---|---|---|
 | AU-01 | Sign in | Admin | Sign in | Lands on `/admin` |
-| AU-02 | Wrong password | — | Sign in with a known, then an unknown email, each with a strong wrong password and with `abc` | The same "Invalid email or password" all four times; stays on login |
+| AU-02 | Wrong password | — | Sign in with a known, then an unknown email, each with a strong wrong password and with `abc` | The same "Email or password is wrong." all four times; the email stays, the password is emptied |
 | AU-03 | Return to requested page | Admin | Open `/admin/users` signed out, then sign in | Redirect to login with `next`; lands on `/admin/users` |
 | AU-04 | Open redirect blocked | — | Sign in with `?next=//example.org` | Lands on `/admin` |
 | AU-05 | API without session | — | GET `/api/admin/users` | 401 `UNAUTHORIZED` |
 | AU-06 | Disabled auth endpoints | — | POST `/api/auth/better/sign-up/email` | 404 `ENDPOINT_DISABLED` |
-| AU-07 | Forced password change | New user | Sign in with the temporary password | Redirect to `/admin/change-password`; admin APIs return 403 `FORBIDDEN` with `detail.reason` `PASSWORD_CHANGE_REQUIRED` |
-| AU-08 | Password rules | New user | Weak password; mismatched confirmation; wrong current password | Rule message; mismatch message; 401 for wrong current password |
-| AU-09 | Password change success | New user | Change password | Login page with success banner; all sessions revoked; audit `user.password_changed` |
+| AU-07 | Forced password change | New user | Sign in with the temporary password | `/admin/change-password` without the menu; every other admin page leads back to it; admin APIs return 403 `FORBIDDEN` with `detail.reason` `PASSWORD_CHANGE_REQUIRED` |
+| AU-08 | Password rules | New user | Type a weak password, then a good one; save with a wrong current password | A tick for each rule that is met, and saving only with all four; the current password is asked again and the new one stays |
+| AU-09 | Password change success | New user | Change password | Sign-in page says "Password saved." with the email filled in, and the address does not hold the email; all sessions revoked; audit `user.password_changed` |
 | AU-10 | Suspended user | Staff (suspended) | Sign in with the right, then a wrong password | Right: says the account is suspended. Wrong: same message as for an unknown email |
 | AU-11 | Sign out | Admin | Sign out from navigation | Login page; `/admin` redirects to login |
-| AU-12 | Revoke other sessions | Admin, two browsers | Profile → revoke other sessions | Other browser signed out; audit `user.sessions_revoked` |
-| AU-13 | Profile name | Any role | Change display name | Saved; audit `user.profile_updated` |
-| AU-14 | Session expiry warning | Admin | Shorten idle time locally or wait | "Session Expiring Soon" dialog; "Stay signed in" extends the session |
+| AU-12 | Sign out all other devices | Admin, three browsers | My profile → Sign out all other devices | Both others signed out, this one stays; audit `user.sessions_revoked` |
+| AU-13 | Profile name | Any role | Change the name; change it again and open another page without saving | Saved, and the menu shows it at once; the page asks before the change is lost; audit `user.profile_updated` |
+| AU-14 | Session expiry warning | Admin | Shorten idle time locally or wait | "You will be signed out soon"; "Stay signed in" extends the session. After the end the page is covered and says why; "Sign in again" returns to it |
 | AU-15 | First password too old | New user | Sign in more than 24 hours after the first password was made, with the right, then a wrong password | Right: says the first password is too old and to ask an admin. Wrong: same message as for an unknown email |
-| AU-16 | Sign out one device | Any role, two browsers | DELETE `/api/auth/session` with `scope` `single` and the other session's ID; then again | Only the other browser is signed out, audit `user.session_revoked`; the second time 404 `NOT_FOUND` |
+| AU-16 | Sign out one device | Any role, two browsers | My profile → Sign out the other device; then DELETE `/api/auth/session` with `scope` `single` and the same session ID | Only the other browser is signed out, audit `user.session_revoked`; the second time 404 `NOT_FOUND` |
 
 ## 5. Users and permissions (US)
 

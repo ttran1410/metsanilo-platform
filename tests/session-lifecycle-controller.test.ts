@@ -31,20 +31,20 @@ function make() {
   let now = Date.parse("2026-09-14T12:00:00.000Z");
   const transport = new FakeTransport();
   const handlers = new Set<(event: SessionSyncEvent) => void>();
-  const redirects: unknown[] = [];
+  let toLogin = 0;
   const published: unknown[] = [];
   let timerStarts = 0;
+  let tick: () => void = () => undefined;
   let closeCalls = 0;
   const syncBus = { publish: (event: unknown) => published.push(event), subscribe: (handler: (event: SessionSyncEvent) => void) => { handlers.add(handler); return () => handlers.delete(handler); }, close: () => { closeCalls += 1; } };
   const controller = new SessionLifecycleController({
     clock: { now: () => now },
-    timer: { setInterval: () => { timerStarts += 1; return 1; }, clearInterval: () => undefined },
+    timer: { setInterval: (callback) => { timerStarts += 1; tick = callback; return 1; }, clearInterval: () => undefined },
     transport,
     syncBus,
-    navigation: { redirectToLogin: (input) => redirects.push(input) },
-    nextUrl: "/admin/dashboard",
+    navigation: { toLogin: () => { toLogin += 1; } },
   });
-  return { controller, transport, handlers, redirects, published, getTimerStarts: () => timerStarts, getCloseCalls: () => closeCalls, advance: (ms: number) => { now += ms; } };
+  return { controller, transport, handlers, published, tick: () => tick(), getToLogin: () => toLogin, getTimerStarts: () => timerStarts, getCloseCalls: () => closeCalls, advance: (ms: number) => { now += ms; } };
 }
 
 describe("SessionLifecycleController", () => {
@@ -161,21 +161,68 @@ describe("SessionLifecycleController", () => {
     expect(controller.getState().currentSessionId).toBe("s1");
   });
 
-  it("navigates only once for repeated remote revoke events", async () => {
-    const { controller, handlers, redirects } = make();
-    controller.start(); await new Promise((resolve) => setTimeout(resolve, 0));
-    const event = { type: "session-revoked", eventId: "e1", sessionId: "s1", reason: "revoked", sentAt: "2026-09-14T12:01:00.000Z" } as const;
-    for (const handler of handlers) { handler(event); handler(event); }
-    expect(redirects).toHaveLength(1);
-    expect(controller.getState().status).toBe("revoked");
+  it("stays on the page when the session ends elsewhere, and nothing revives it (#962)", async () => {
+    const { controller, transport, handlers, getToLogin } = make();
+    controller.start(); await flush();
+    const late = deferred<SessionStatusSnapshot>();
+    transport.statusSequence = [late.promise];
+    const request = controller.refreshStatus();
+    for (const handler of handlers) handler({ type: "session-revoked", eventId: "e1", sessionId: "s1", reason: "revoked", sentAt: "2026-09-14T12:01:00.000Z" });
+    late.resolve(snapshot());
+    await request;
+    for (const handler of handlers) handler({ type: "session-touched", eventId: "e2", sessionId: "s1", effectiveExpiresAt: "2026-09-14T13:00:00.000Z", sentAt: "2026-09-14T12:02:00.000Z" });
+    controller.handleActivity();
+    expect(controller.getState()).toMatchObject({ hasEnded: true, status: "revoked", expiryReason: "revoked", isWarningOpen: false });
+    expect(transport.touches).toBe(0);
+    expect(getToLogin()).toBe(0);
   });
 
-  it("uses the latest next URL when navigating", async () => {
-    const { controller, handlers, redirects } = make();
-    controller.start(); await new Promise((resolve) => setTimeout(resolve, 0));
-    controller.setNextUrl("/admin/orders?page=2");
-    for (const handler of handlers) handler({ type: "session-revoked", eventId: "e2", sessionId: "s1", reason: "revoked", sentAt: "2026-09-14T12:01:00.000Z" });
-    expect(redirects).toEqual([{ reason: "revoked", nextUrl: "/admin/orders?page=2" }]);
+  it("goes to the sign-in page only when somebody signs out, here or in another window (#962)", async () => {
+    const here = make();
+    here.controller.start(); await flush();
+    await here.controller.signOut(); await here.controller.signOut();
+    expect(here.getToLogin()).toBe(1);
+    expect(here.published).toEqual([expect.objectContaining({ type: "session-revoked", sessionId: "s1", reason: "signed_out" })]);
+
+    const other = make();
+    other.controller.start(); await flush();
+    for (const handler of other.handlers) handler({ type: "session-revoked", eventId: "e1", sessionId: "s1", reason: "signed_out", sentAt: "2026-09-14T12:01:00.000Z" });
+    expect(other.getToLogin()).toBe(1);
+    expect(other.published).toEqual([]);
+  });
+
+  it.each([
+    ["an hour without activity", "2026-09-14T12:04:00.000Z", "idle_timeout"],
+    ["the 8-hour limit", "2026-09-14T20:00:00.000Z", "absolute_timeout"],
+  ])("knows before the end that the reason is %s (#962)", async (_name, expires, reason) => {
+    const { controller, transport, advance, tick, getToLogin } = make();
+    transport.status = Promise.resolve(snapshot("s1", expires));
+    controller.start(); await flush();
+    advance(Date.parse(expires) - Date.parse("2026-09-14T12:00:00.000Z") - 60_000); tick();
+    expect(controller.getState()).toMatchObject({ isWarningOpen: true, remainingSeconds: 60, expiryReason: reason, hasEnded: false });
+    advance(60_000); tick();
+    expect(controller.getState()).toMatchObject({ isWarningOpen: false, status: "expired", expiryReason: reason, hasEnded: true });
+    expect(getToLogin()).toBe(0);
+  });
+
+  it.each([
+    ["the time ran out while the computer slept", 11 * 60_000, "expired", "idle_timeout"],
+    ["there was time left", 60_000, "revoked", "revoked"],
+  ])("tells a refused session apart when %s (#962)", async (_name, later, status, expiryReason) => {
+    const { controller, transport, advance } = make();
+    controller.start(); await flush();
+    advance(later);
+    transport.fetchStatus = async () => { throw Object.assign(new Error("Session expired"), { status: 401 }); };
+    await controller.refreshStatus();
+    expect(controller.getState()).toMatchObject({ hasEnded: true, status, expiryReason });
+  });
+
+  it("does not end the session because the shop did not answer", async () => {
+    const { controller, transport } = make();
+    controller.start(); await flush();
+    transport.fetchStatus = async () => { throw new TypeError("Failed to fetch"); };
+    await controller.refreshStatus();
+    expect(controller.getState()).toMatchObject({ hasEnded: false, status: "active" });
   });
 
   it("does not publish a touch event after an expired touch response", async () => {

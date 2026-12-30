@@ -13,14 +13,13 @@ type Options = {
   transport: SessionTransportPort;
   syncBus: SessionSyncBusPort;
   navigation: NavigationPort;
-  nextUrl: string;
 };
 
 export class SessionLifecycleController {
   private state: SessionLifecycleState = {
     status: "bootstrapping", currentSessionId: null, effectiveExpiresAt: null, remainingSeconds: null,
     clockOffsetMs: 0, lastTouchAttemptMs: null, isExtending: false, isWarningOpen: false,
-    expiryReason: null, announcement: "", hasNavigated: false,
+    expiryReason: null, announcement: "", hasEnded: false,
   };
   private listeners = new Set<(state: SessionLifecycleState) => void>();
   private timerHandle: unknown = null;
@@ -33,11 +32,9 @@ export class SessionLifecycleController {
   private pendingTouch: Promise<void> | null = null;
   private pendingStatus: Promise<void> | null = null;
   private bootstrapRefreshAttempted = false;
-  private nextUrl: string;
+  private absoluteExpiresAtMs = Infinity;
 
-  constructor(private readonly options: Options) { this.nextUrl = options.nextUrl; }
-
-  setNextUrl(nextUrl: string) { this.nextUrl = nextUrl; }
+  constructor(private readonly options: Options) {}
 
   start() {
     if (this.started || this.disposed) return;
@@ -82,8 +79,9 @@ export class SessionLifecycleController {
     return this.pendingStatus;
   }
 
+  /** While the warning asks, only its buttons answer: pressing the mouse on Sign out would renew the session and take the button away. */
   handleActivity() {
-    if (this.disposed || (this.state.status !== "active" && this.state.status !== "warning")) return;
+    if (this.disposed || this.state.status !== "active") return;
     const now = this.options.clock.now();
     if (this.state.lastTouchAttemptMs !== null && now - this.state.lastTouchAttemptMs < TOUCH_THROTTLE_MS) return;
     void this.touch(false);
@@ -116,7 +114,7 @@ export class SessionLifecycleController {
   }
 
   async signOut() {
-    if (this.disposed || this.state.hasNavigated) return;
+    if (this.disposed || this.state.hasEnded) return;
     this.requestSequence++;
     this.latestStatusSequence = this.requestSequence;
     this.latestTouchSequence = this.requestSequence;
@@ -125,6 +123,7 @@ export class SessionLifecycleController {
   }
 
   private commitSnapshot(snapshot: SessionStatusSnapshot) {
+    if (this.state.hasEnded) return;
     const serverNow = Date.parse(snapshot.serverNow);
     const expiresAt = Date.parse(snapshot.effectiveExpiresAt);
     if (!Number.isFinite(serverNow) || !Number.isFinite(expiresAt)) return;
@@ -139,8 +138,10 @@ export class SessionLifecycleController {
       return;
     }
     const remaining = Math.max(0, Math.floor((expiresAt - (this.options.clock.now() + serverNow - this.options.clock.now())) / 1000));
-    this.state = { ...this.state, currentSessionId: snapshot.currentSessionId, clockOffsetMs: serverNow - this.options.clock.now(), effectiveExpiresAt: snapshot.effectiveExpiresAt, remainingSeconds: remaining, expiryReason: snapshot.expiryReason, status: remaining <= 0 ? "expired" : remaining <= WARNING_SECONDS ? "warning" : "active", isWarningOpen: remaining > 0 && remaining <= WARNING_SECONDS };
-    if (remaining <= 0) this.transitionTerminal("expired", snapshot.expiryReason ?? "idle_timeout", true);
+    this.absoluteExpiresAtMs = Date.parse(snapshot.absoluteExpiresAt);
+    const expiryReason = snapshot.expiryReason ?? this.reasonFor(expiresAt);
+    this.state = { ...this.state, currentSessionId: snapshot.currentSessionId, clockOffsetMs: serverNow - this.options.clock.now(), effectiveExpiresAt: snapshot.effectiveExpiresAt, remainingSeconds: remaining, expiryReason, status: remaining <= 0 ? "expired" : remaining <= WARNING_SECONDS ? "warning" : "active", isWarningOpen: remaining > 0 && remaining <= WARNING_SECONDS };
+    if (remaining <= 0) this.transitionTerminal("expired", expiryReason, true);
     else this.ensureTimer();
     this.emit();
   }
@@ -150,9 +151,16 @@ export class SessionLifecycleController {
     this.timerHandle = this.options.timer.setInterval(() => this.tick(), 1000);
   }
 
+  /** The server names the reason only once the time is over. */
+  private reasonFor(expiresAtMs: number) { return expiresAtMs >= this.absoluteExpiresAtMs ? "absolute_timeout" as const : "idle_timeout" as const; }
+
+  private secondsLeft(effectiveExpiresAt: string) {
+    return Math.max(0, Math.floor((Date.parse(effectiveExpiresAt) - (this.options.clock.now() + this.state.clockOffsetMs)) / 1000));
+  }
+
   private tick() {
     if (this.disposed || !this.state.effectiveExpiresAt) return;
-    const remaining = Math.max(0, Math.floor((Date.parse(this.state.effectiveExpiresAt) - (this.options.clock.now() + this.state.clockOffsetMs)) / 1000));
+    const remaining = this.secondsLeft(this.state.effectiveExpiresAt);
     if (remaining <= 0) { this.transitionTerminal("expired", this.state.expiryReason ?? "idle_timeout", true); return; }
     const warning = remaining <= WARNING_SECONDS;
     const minute = Math.ceil(remaining / 60);
@@ -163,38 +171,43 @@ export class SessionLifecycleController {
   }
 
   private handleSyncEvent(event: SessionSyncEvent) {
-    if (this.disposed) return;
-    const now = this.options.clock.now();
+    if (this.disposed || this.state.hasEnded) return;
     if (this.state.currentSessionId === null || event.sessionId !== this.state.currentSessionId) return;
     if (event.type === "session-revoked") this.transitionTerminal("revoked", event.reason, false);
     else if (Date.parse(event.effectiveExpiresAt) > Date.parse(this.state.effectiveExpiresAt ?? "")) {
-      const remaining = Math.max(0, Math.floor((Date.parse(event.effectiveExpiresAt) - (now + this.state.clockOffsetMs)) / 1000));
+      const remaining = this.secondsLeft(event.effectiveExpiresAt);
+      const expiryReason = this.reasonFor(Date.parse(event.effectiveExpiresAt));
       if (remaining <= 0) {
-        this.transitionTerminal("expired", "idle_timeout", true);
+        this.transitionTerminal("expired", expiryReason, true);
         return;
       }
-      this.state = { ...this.state, effectiveExpiresAt: event.effectiveExpiresAt, remainingSeconds: remaining, expiryReason: null, status: remaining <= WARNING_SECONDS ? "warning" : "active", isWarningOpen: remaining > 0 && remaining <= WARNING_SECONDS };
+      this.state = { ...this.state, effectiveExpiresAt: event.effectiveExpiresAt, remainingSeconds: remaining, expiryReason, status: remaining <= WARNING_SECONDS ? "warning" : "active", isWarningOpen: remaining > 0 && remaining <= WARNING_SECONDS };
       this.ensureTimer();
       this.emit();
     }
   }
 
+  /** The page says why the session ended and offers to sign in again. Only somebody who chose to sign out leaves at once. */
   private transitionTerminal(status: "expired" | "revoked", reason: SessionExpiryReason, publish: boolean) {
-    if (this.state.hasNavigated || this.disposed) return;
+    if (this.state.hasEnded || this.disposed) return;
     if (this.timerHandle !== null) this.options.timer.clearInterval(this.timerHandle);
     this.timerHandle = null;
-    this.state = { ...this.state, status, expiryReason: reason, isWarningOpen: false, isExtending: false, hasNavigated: true };
+    this.state = { ...this.state, status, expiryReason: reason, isWarningOpen: false, isExtending: false, hasEnded: true };
     if (publish && this.state.currentSessionId) {
       const event: OutboundSessionSyncEvent = { type: "session-revoked", eventId: createEventId(), sessionId: this.state.currentSessionId, reason, sentAt: new Date().toISOString() };
       this.options.syncBus.publish(event);
     }
-    this.options.navigation.redirectToLogin({ reason, nextUrl: this.nextUrl });
+    if (reason === "signed_out") this.options.navigation.toLogin();
     this.emit();
   }
 
   private handleTransportError(error: unknown) {
     const status = typeof error === "object" && error !== null && "status" in error ? Number((error as { status?: unknown }).status) : 0;
-    if (status === 401 || status === 403) this.transitionTerminal("revoked", "revoked", true);
+    if (status !== 401 && status !== 403) return;
+    // A computer that slept through the end hears it from the server before its own clock says so.
+    const { effectiveExpiresAt, expiryReason } = this.state;
+    if (effectiveExpiresAt && this.secondsLeft(effectiveExpiresAt) === 0) this.transitionTerminal("expired", expiryReason ?? "idle_timeout", true);
+    else this.transitionTerminal("revoked", "revoked", true);
   }
 
   private emit() { if (!this.disposed) for (const listener of this.listeners) listener(this.state); }
