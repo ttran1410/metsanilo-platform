@@ -69,7 +69,7 @@ Two things look like bugs but are not:
 | `Origin` header | Must equal `BETTER_AUTH_URL` on sign-in. Send it on every request |
 | Success | `{ "data": …, "correlationId": "…" }` |
 | Failure | `{ "code", "message", "detail", "fieldErrors", "correlationId" }`. Check the status **and** the `code` |
-| Changing something | Read the record, then send its `version` as `expectedVersion`. An old one gives `409 STALE_VERSION` |
+| Changing something | Read the record, then send its `version` as `expectedVersion`, or for a review its `updatedAt` as `expectedUpdatedAt`. An old one gives `409 STALE_VERSION` |
 | Creating an order | Send a new UUID as `idempotencyKey`. The same key and data return the first receipt |
 | Order of checks | Session (`401`) → permission (`403`) → input (`422`) → record and rules (`404`, `409`) |
 

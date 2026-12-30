@@ -185,7 +185,7 @@ describe("money on an order that ended without a handover (#716, #718)", () => {
     await database.update(orders).set({ status: "READY", completedAt: null }).where(eq(orders.id, orderId));
     await transitionOrder(database, { actor: "manager@example.test", orderId, status: "CANCELLED", expectedVersion: (await currentOrder()).version, reason: "Customer called" });
     const reservedAfterCancel = (await database.query.availability.findFirst())!.reservedMl;
-    await expect(deleteManagerOrder(database, orderId, "manager@example.test")).rejects.toMatchObject({ code: "PAYMENT_EXISTS", message: expect.not.stringContaining("cancel the order instead") });
+    await expect(deleteManagerOrder(database, { orderId, publicReference: (await currentOrder()).publicReference, reason: "Test order", actor: "manager@example.test" })).rejects.toMatchObject({ code: "PAYMENT_EXISTS", message: expect.not.stringContaining("cancel the order instead") });
 
     await refundCents(1000);
     await expect(refundCents(1501)).rejects.toMatchObject({ code: "REFUND_EXCEEDS_PAID" });
@@ -196,7 +196,7 @@ describe("money on an order that ended without a handover (#716, #718)", () => {
     expect(await refundRows()).toHaveLength(2);
     expect(await refundAudit()).not.toHaveProperty("outsideWindow");
     await expect(refundCents(1)).rejects.toMatchObject({ code: "REFUND_EXCEEDS_PAID" });
-    await expect(deleteManagerOrder(database, orderId, "manager@example.test")).resolves.toMatchObject({ success: true });
+    await expect(deleteManagerOrder(database, { orderId, publicReference: (await currentOrder()).publicReference, reason: "Test order", actor: "manager@example.test" })).resolves.toMatchObject({ success: true });
   });
 
   it.each(CAPACITY_RELEASING_STATUSES)("refunds a %s order in full without the override, also with a pending fee, and takes no new payment on it", async (status) => {

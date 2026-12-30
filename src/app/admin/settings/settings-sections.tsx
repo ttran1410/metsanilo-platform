@@ -71,7 +71,7 @@ export function Places({ form, onAdd, onDelete }: { form: SettingsForm; onAdd: (
       const before = form.state.saved.places!.find(({ id }) => id === row.id)!;
       const isDefault = isDefaultPlace(form.state, row);
       return <Block key={row.id} title={before.nameEn} help={PLACE_KINDS[before.type]} aside={<>{before.isDefault && <AdminBadge icon={<MapPin aria-hidden="true" />}>Default</AdminBadge>}<InUse {...at} field="active">{canEdit && !before.isDefault && <AdminIconButton size="small" kind="quiet" label={`Delete ${before.nameEn}`} icon={<Trash2 aria-hidden="true" />} onClick={() => onDelete(before)} />}</InUse></>}>
-        <TextField {...at} field="nameFi" label="Finnish name" /><TextField {...at} field="nameEn" label="English name" />
+        <TextField {...at} field="nameFi" label="Name in Finnish" /><TextField {...at} field="nameEn" label="Name in English" />
         <TextField {...at} field="address" label="Address" />
         <AdminField label="Kind">{(control) => <AdminSelect {...control} value={row.type} disabled={!canEdit} onChange={(event) => change(at, { type: event.target.value as Place["type"] })}>{Object.entries(PLACE_KINDS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</AdminSelect>}</AdminField>
         <TextField {...at} field="instructionsFi" label="Finnish directions" optional /><TextField {...at} field="instructionsEn" label="English directions" optional />
@@ -103,7 +103,7 @@ export function OrderSources({ form, onAdd, onDelete }: { form: SettingsForm; on
       const before = form.state.saved.sources!.find(({ id }) => id === row.id)!;
       return <Block key={row.id} title={before.labelEn} aside={<InUse {...at} field="active">{canEdit && !isCoreSource(before) && <AdminIconButton size="small" kind="quiet" label={`Delete ${before.labelEn}`} icon={<Trash2 aria-hidden="true" />} onClick={() => onDelete(before)} />}</InUse>}>
         <div className="ui-settings-source">
-          <TextField {...at} field="labelFi" label="Finnish name" /><TextField {...at} field="labelEn" label="English name" />
+          <TextField {...at} field="labelFi" label="Name in Finnish" /><TextField {...at} field="labelEn" label="Name in English" />
           {isCoreSource(before)
             ? <AdminField label="Code" help="The web shop needs this code, so it cannot change.">{(control) => <input {...control} value={row.key} readOnly />}</AdminField>
             : <TextField {...at} field="key" label="Code" help="Orders keep this code. Capital letters, digits and _." />}

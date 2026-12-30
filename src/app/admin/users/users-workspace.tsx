@@ -5,17 +5,18 @@ import { FileQuestion, Plus } from "lucide-react";
 import type { RolePermissionReview } from "@/domain/admin-user-actions";
 import { permissionLabel } from "@/lib/permissions";
 import { AdminConfirmDialog } from "../presentation";
-import { AdminRequestError } from "../shared/admin-response";
+import { AdminRequestError, supportIdOf } from "../shared/admin-response";
 import { formatAdminQueryError } from "../shared/admin-query-result";
 import { useAdminListAddress, useAdminListData, useOpenRecord } from "../shared/use-admin-list";
+import { LeaveDialog } from "../shared/leave-dialog";
 import { useListDraft } from "../shared/use-list-draft";
 import { AdminButton, initials } from "../ui/admin-controls";
 import { AdminHeaderActions } from "../ui/admin-header-actions";
-import { AdminList, AdminListPreview, AdminListState } from "../ui/admin-list";
+import { AdminList, AdminListPreview, AdminListState, usePhone } from "../ui/admin-list";
 import { AdminNote, showAdminToast } from "../ui/admin-messages";
 import { AdminRowActionMenu } from "../ui/admin-row-action-menu";
 import { USERS_ADDRESS, usersRequestPath, type UserView } from "./url-state";
-import { firstName, lastSeen, rebaseAccess, roleName, ROLES, type AccessDraft, type Actor, type UserPermissions, type UserRow } from "./user-access";
+import { accessChanges, firstName, lastSeen, rebaseAccess, roleName, ROLES, type AccessDraft, type Actor, type UserPermissions, type UserRow } from "./user-access";
 import { AddUserDialog, FirstPasswordDialog, NameDialog, OldDifferencesDialog } from "./user-dialogs";
 import { stepsFor, SuspendedBadge, UserPanel, type UserStep } from "./user-panel";
 import { giveFirstPassword, loadUser, saveAccess, setActive, signOutEverywhere, userFailure, userOf, userPath, type FirstPassword, type UserDetail, type UserFailure } from "./user-requests";
@@ -28,6 +29,7 @@ const VIEW_LABELS: Record<UserView, string> = { all: "All", active: "Active", su
 export function UsersWorkspace({ actor, permissions }: { actor: Actor; permissions: UserPermissions }) {
   const [latest, change] = useAdminListAddress(USERS_ADDRESS);
   const { address, draft, onDraft, drop, question } = useListDraft<AccessDraft, typeof latest>(latest, change);
+  const phone = usePhone();
   const list = useAdminListData<UsersPage>(usersRequestPath(address), "users-list", "Users");
   const row = list.data?.items.find(({ id }) => id === address.open);
   // A link can name somebody on another page, and a change can move the open person out of the view.
@@ -69,14 +71,17 @@ export function UsersWorkspace({ actor, permissions }: { actor: Actor; permissio
     else setStep({ id, user: target });
   }
 
+  /** True when it was saved. */
   async function save(confirmed?: RolePermissionReview) {
-    if (!user || !draft) return;
+    if (!user || !draft) return false;
+    let saved = false;
     setBusy(true);
     setFailure(null);
     try {
       await saveAccess(draft, permissions.canAssign, confirmed);
       setReview(null);
       drop();
+      saved = true;
       finish(user.active ? `Saved. ${firstName(user)} signs in again to use it` : "Saved");
     } catch (error) {
       const code = error instanceof AdminRequestError ? error.code : undefined;
@@ -88,10 +93,11 @@ export function UsersWorkspace({ actor, permissions }: { actor: Actor; permissio
           onDraft(rebaseAccess(draft, now));
           reload();
         }
-        setFailure({ id: user.id, reason: now ? { title: "Not saved yet.", text: "Somebody else changed this person. Their changes are shown now, and yours are kept. Check them and save again." } : userFailure(error, "Not saved.") });
+        setFailure({ id: user.id, reason: now ? { title: "Not saved yet.", text: "Somebody else changed this person. Their changes are shown now, and yours are kept. Check them and save again.", supportId: supportIdOf(error) } : userFailure(error, "Not saved.") });
       }
     }
     setBusy(false);
+    return saved;
   }
 
   const counts = list.latest?.counts;
@@ -99,7 +105,7 @@ export function UsersWorkspace({ actor, permissions }: { actor: Actor; permissio
   const missing = detail.failure?.code === "NOT_FOUND";
   return (
     <main className="contents">
-      {permissions.canManage && <AdminHeaderActions><AdminButton kind="main" className="ui-header-new" icon={<Plus aria-hidden="true" />} onClick={() => setAdding(true)}><span>Add user</span></AdminButton></AdminHeaderActions>}
+      {permissions.canManage && <AdminHeaderActions><AdminButton kind="main" className="ui-header-new" icon={<Plus aria-hidden="true" />} onClick={() => setAdding(true)}>{phone ? <span>New<span> user</span></span> : <span>Add user</span>}</AdminButton></AdminHeaderActions>}
       <AdminList
         one="user"
         many="users"
@@ -139,7 +145,8 @@ export function UsersWorkspace({ actor, permissions }: { actor: Actor; permissio
           </AdminListPreview>)}
       />
 
-      {question && <AdminConfirmDialog open title="Leave without saving?" description={`The changes for ${draft?.base.displayName} are not saved.`} confirmLabel="Discard the changes" cancelLabel="Stay here" destructive onCancel={question.onStay} onConfirm={question.onDiscard} />}
+      {/* Not over the question about older differences, which a save can bring up. */}
+      {question && draft && !review && <LeaveDialog changes={accessChanges(draft)} saving={busy} onStay={question.onStay} onLeave={question.onDiscard} onSave={() => void save().then((saved) => { if (saved) question.onDiscard(); else question.onStay(); })} />}
       {adding && <AddUserDialog actor={actor} onClose={() => setAdding(false)} onCreated={(password) => { setAdding(false); setCreated(password); finish(); }} />}
       {created && <FirstPasswordDialog created={created} onClose={() => setCreated(null)} />}
       {step?.id === "name" && <NameDialog user={step.user} onClose={() => setStep(null)} onSaved={() => finish("Name saved")} />}

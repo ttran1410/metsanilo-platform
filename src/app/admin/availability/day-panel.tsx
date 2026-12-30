@@ -9,7 +9,7 @@ import { panelDay, parseLitres, litresText, reasonText, type BerryDay } from "./
 import type { ReactNode } from "react";
 
 type Color = Parameters<typeof AdminProductName>[0]["color"];
-export type DayPermissions = { canManage: boolean; canClose: boolean; canOverrideCutoff: boolean; canReadOrders: boolean };
+export type DayPermissions = { canManage: boolean; canClose: boolean; canOverrideCutoff: boolean; canReadOrders: boolean; canReadProducts: boolean };
 export type DayPanelProps = {
   berry: { id: string; name: string; color: Color };
   day: BerryDay;
@@ -122,7 +122,7 @@ export function DaySheet({ onClose, ...props }: DayPanelProps & { onClose: () =>
   const canSave = editable(props);
   const canClose = permissions.canClose && day.row !== null && !day.past;
   const closed = day.row !== null && (!day.row.acceptsOrders || day.row.manualSoldOut);
-  return <AdminDialog title={`${berry.name}, ${day.date === today ? "today" : panelDay(day.date)}`} description={day.reservedMl > 0 ? `${orderLitres(day.reservedMl)} already reserved` : "Nothing is reserved yet"} busy={saving} cancelLabel={null} onClose={onClose} onSubmit={() => { if (!canSave) return; if (changed) onSave(); else onClose(); }}
+  return <AdminDialog title={`${berry.name}, ${day.date === today ? "today" : panelDay(day.date)}`} description={day.reservedMl > 0 ? `${orderLitres(day.reservedMl)} already reserved` : "Nothing is reserved yet"} busy={saving} cancelLabel={null} unsaved={changed} onClose={onClose} onSubmit={() => { if (!canSave) return; if (changed) onSave(); else onClose(); }}
     actions={(canSave || canClose) && <div className="ui-avail-actions">
       {canClose && <AdminButton disabled={saving} onClick={onClosing}>{closed ? "Reopen the day" : "Close the day"}</AdminButton>}
       {canSave && <AdminButton type="submit" kind="main" saving={saving}>Save</AdminButton>}

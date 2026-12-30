@@ -3,6 +3,7 @@ import type { Permission } from "@/domain/access";
 export const DASHBOARD_CAPABILITY_PERMISSIONS = {
   canReadOrders: "orders.read",
   canReadAvailability: "availability.read",
+  canPlanCapacity: "availability.write",
   canReadPaymentsReport: "reports.payments.read",
   canTransitionOrders: "orders.transition",
   canUpdateOrders: "orders.update",

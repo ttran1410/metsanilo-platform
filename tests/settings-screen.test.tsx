@@ -18,6 +18,7 @@ vi.mock("next/navigation", async () => {
 
 import { SettingsWorkspace, type SettingsPermissions } from "@/app/admin/settings/settings-workspace";
 import { AdminToastRegion } from "@/app/admin/ui/admin-messages";
+import { CONTACT_CONFIRMATION_MONTHS, PROFILE_KEPT_MONTHS } from "@/domain/customer-data-periods";
 import { shownText } from "./shown-text";
 
 type Row = Record<string, unknown>;
@@ -144,7 +145,7 @@ describe("one save button", () => {
     await press("Payment methods");
     await type("English note to customers", "Coins only", "Cash");
     await press("Order sources");
-    await type("Finnish name", "Puhelin", "Phone");
+    await type("Name in Finnish", "Puhelin", "Phone");
     expect(text(".ui-settings-save")).toContain("3 changes not saved");
     expect(writes).toHaveLength(0);
     await press("Save changes");
@@ -172,12 +173,12 @@ describe("one save button", () => {
 
   it("saves twice in a row with the new version of the record", async () => {
     await open("channels");
-    await type("Finnish name", "Puhelin", "Phone");
+    await type("Name in Finnish", "Puhelin", "Phone");
     await press("Save changes");
-    await type("Finnish name", "Puhelu", "Phone");
+    await type("Name in Finnish", "Puhelu", "Phone");
     await press("Save changes");
     expect(lists.sources[1].labelFi).toBe("Puhelu");
-    expect(text(".ui-toast")).toBe("Phone: Finnish name saved");
+    expect(text(".ui-toast")).toBe("Phone: Name in Finnish saved");
   });
 });
 
@@ -186,7 +187,7 @@ describe("a value that is wrong", () => {
     await open();
     await type("Business ID", "12345-6");
     await press("Order sources");
-    await type("Finnish name", "Puhelin", "Phone");
+    await type("Name in Finnish", "Puhelin", "Phone");
     await press("Save changes");
 
     expect(writes).toHaveLength(0);
@@ -329,6 +330,32 @@ describe("no answer", () => {
     expect(text(".ui-settings-save")).toContain("All changes saved");
   });
 
+  it.each([[500, "INTERNAL_ERROR"], [409, "CONFLICT"]])("keeps the support ID of a failed save under Details (%s) (#1115)", async (status, code) => {
+    instead["PUT shop-settings"] = Response.json({ code, message: "Refused", correlationId: "settings-7f3a" }, { status });
+    await open();
+    await type("Hours", "9–18");
+    await press("Save changes");
+    expect(text(".ui-settings-banner details")).toContain("Support ID settings-7f3a");
+  });
+
+  it("keeps the support ID when a delete fails, and when the latest version does not load (#1115)", async () => {
+    const failed = (correlationId: string) => Response.json({ code: "INTERNAL_ERROR", message: "Failed", correlationId }, { status: 500 });
+    await open("channels");
+    instead["DELETE order-sources"] = failed("delete-7f3a");
+    await press("Delete Phone");
+    await press("Delete");
+    expect(text(".ui-settings-banner details")).toContain("Support ID delete-7f3a");
+
+    await press("Shop details");
+    await type("Hours", "9–18");
+    instead["PUT shop-settings"] = stale(["hours"]);
+    await press("Save changes");
+    instead["GET shop-settings"] = failed("latest-7f3a");
+    await press("Load the latest version");
+    expect(text(".ui-settings-banner")).toContain("The latest version did not load.");
+    expect(text(".ui-settings-banner details")).toContain("Support ID latest-7f3a");
+  });
+
   it("does not send the rest, and says what was saved", async () => {
     instead["PUT payment-methods"] = "offline";
     await open();
@@ -336,7 +363,7 @@ describe("no answer", () => {
     await press("Payment methods");
     await type("English note to customers", "Coins only", "Cash");
     await press("Order sources");
-    await type("Finnish name", "Puhelin", "Phone");
+    await type("Name in Finnish", "Puhelin", "Phone");
     await press("Save changes");
     expect(writes.map(({ path }) => path)).toEqual(["shop-settings"]);
     expect(text(".ui-settings-banner")).toContain("Saved 1 of 3 changes. It is not known if the rest was saved.");
@@ -347,7 +374,7 @@ describe("no answer", () => {
     await open();
     expect(text(".ui-settings-card")).toContain("These settings did not load");
     await press("Order sources");
-    expect(field("Finnish name", "Phone").value).toBe("Phone");
+    expect(field("Name in Finnish", "Phone").value).toBe("Phone");
     await press("Shop details");
     await press("Try again");
     expect(field("Hours").value).toBe("9–17");
@@ -477,17 +504,17 @@ describe("places and sources", () => {
 
   it("adds a place and a source without an error after it was saved (#732), and keeps other changes", async () => {
     await open("channels");
-    await type("Finnish name", "Puhelin", "Phone");
+    await type("Name in Finnish", "Puhelin", "Phone");
     await press("Add a source");
-    await type("Finnish name", "Insta");
-    await type("English name", "Instagram");
+    await type("Name in Finnish", "Insta");
+    await type("Name in English", "Instagram");
     await type("Code", "instagram");
     await press("Add source");
     expect(writes.at(-1)).toMatchObject({ method: "POST", path: "order-sources", body: { key: "INSTAGRAM", labelFi: "Insta", labelEn: "Instagram", sortOrder: 2 } });
     expect(document.querySelector("[role=dialog]")).toBeNull();
     expect(text(".ui-toast")).toBe("Instagram added");
     expect(document.querySelector('section[aria-label="Instagram"]')).not.toBeNull();
-    expect(field("Finnish name", "Phone").value).toBe("Puhelin");
+    expect(field("Name in Finnish", "Phone").value).toBe("Puhelin");
 
     await press("Pickup and delivery");
     await press("Add a place");
@@ -518,7 +545,7 @@ describe("places and sources", () => {
 describe("permissions", () => {
   it("only shows what a reader may read, without asking for the rest", async () => {
     await open("", nothing);
-    expect([...container.querySelectorAll(".ui-settings-nav a")].map((link) => link.textContent)).toEqual(["Shop details", "Payment methods", "Refunds and cutoff", "Customer levels", "Storefront"]);
+    expect([...container.querySelectorAll(".ui-settings-nav a")].map((link) => link.textContent)).toEqual(["Shop details", "Payment methods", "Refunds and cutoff", "Customer levels", "Customer data", "Storefront"]);
     expect(reads.sort()).toEqual(["payment-methods", "shop-settings"]);
     expect(text(".ui-settings-view-only")).toContain("Change settings");
     expect(field("Hours").disabled).toBe(true);
@@ -535,7 +562,7 @@ describe("permissions", () => {
     expect(control("Save changes")).toBeDefined();
     expect(document.querySelector(".ui-settings-view-only")).toBeNull();
     await press("Order sources");
-    expect(field("Finnish name", "Phone").disabled).toBe(true);
+    expect(field("Name in Finnish", "Phone").disabled).toBe(true);
     expect(control("Add a source")).toBeUndefined();
     expect(control("Delete Phone")).toBeUndefined();
     expect(text(".ui-settings-view-only")).toContain("Change order sources");
@@ -557,6 +584,17 @@ describe("permissions", () => {
 });
 
 describe("sections", () => {
+  it("says how long customer data is kept, as text only and with the numbers the code uses (#1120)", async () => {
+    await open("data", nothing);
+    expect(text(".ui-settings-nav [aria-current]")).toBe("Customer data");
+    const card = document.querySelector(".ui-settings-card")!;
+    expect(card.querySelector("input, select, textarea, button, a")).toBeNull();
+    expect(document.querySelector(".ui-settings-view-only")).toBeNull();
+    expect(card.textContent).toContain(`Can be erased ${PROFILE_KEPT_MONTHS} months after`);
+    expect(card.textContent).toContain(`for ${CONTACT_CONFIRMATION_MONTHS} months from that day`);
+    expect([PROFILE_KEPT_MONTHS, CONTACT_CONFIRMATION_MONTHS]).toEqual([24, 12]);
+  });
+
   it("keeps the address, older links too", async () => {
     await open("danger");
     expect(text(".ui-settings-nav [aria-current]")).toBe("Refunds and cutoff");

@@ -12,7 +12,7 @@ code:
   - src/app/api/admin/navigation-summary/route.ts
   - src/app/admin/reports
   - src/app/admin/dashboard
-last_verified: 2026-12-29
+last_verified: 2026-12-30
 ---
 
 # Reports and dashboard
@@ -52,7 +52,7 @@ The page opens with any one report permission and shows only the reports a perso
 - **Bars**: litres handed over, one bar per day up to 31 days, per week up to half a year and for a season, and per month from there. The period dialog can set another step (`groupBy` in the address). Days without orders show as 0 L, because the API leaves them out. A season that is still running ends today, and an order from outside its dates has its own bar. A phone shows one colour; every bar says its berries to a screen reader.
 - **Sales** also has a table by berry, in the products' colours and today's names, and below it orders and litres by handover and by source.
 - **Payments** also has a table by payment method, to compare with the cash drawer.
-- **Capacity**, **Payments** and **Customers** list their rows a hundred at a time; the CSV has them all.
+- **Capacity**, **Payments** and **Customers** list their rows in pages of 25, 50 or 100, with the page in the address; the CSV has them all. Another report, period or filter starts at the first page.
 - Sales, litres, orders and the reserved share say how they differ from the period before, when it had any and the report is not of a season.
 - **Export CSV** downloads the report as filtered, and is off when it is empty.
 - An empty report says so and leads to the season that runs now or started last, or clears the filters that hide everything. A season the shop does not have and a report that fails keep the tabs and filters.
@@ -93,6 +93,7 @@ Page and API both need `dashboard.read`. One request loads three parts at the sa
 - A new order whose day has passed or whose customer is not clear has no Confirm button, because somebody must look at it first.
 - The button is the step that solves it, or Open for a person who may not do that step: Confirm (`orders.transition`, one click with the order's version), Set fee and Add address (`orders.update`), Take payment (`orders.payment.write`), Choose (`customers.identity.resolve`).
 - `total` counts all; `items` has 50 at most, and then a link leads to the rest in Orders. Archived orders are left out.
+- **A finished day** (#1116): when nothing needs anybody, no order of today is in an open stage, at least one is handed over, and nothing is still to collect, the card is green and says "Everything is handled". It offers See tomorrow (`orders.read`) and Plan capacity (`availability.read` and `availability.write`). A person without payment access reads that the orders are handed over, not that they are paid. On every other day without rows, also one without orders, it says only "Nothing needs you now."
 
 **Money:**
 

@@ -52,7 +52,7 @@ export function ProductPage(props: PageProps) {
   useProductsChanged(reload);
 
   if (product) return <ProductEditor {...props} product={product} onProduct={setProduct} load={load} />;
-  if (!failure) return <main className="ui-settings"><AdminHeading>Product</AdminHeading><p role="status">Loading the product</p></main>;
+  if (!failure) return <main className="ui-settings"><AdminHeading>Product</AdminHeading><div className="ui-product-loading" role="status"><span className="sr-only">Loading the product</span><i /><div><i /><i /></div><i /></div></main>;
   const missing = failure instanceof AdminRequestError && failure.code === "NOT_FOUND";
   return <main><AdminHeading>Product</AdminHeading><AdminListState tone={missing ? undefined : "blocked"} icon={missing ? <FileQuestion aria-hidden="true" /> : <CircleAlert aria-hidden="true" />} title={missing ? "This product does not exist" : "The product did not load"} text={missing ? "It may have been deleted." : adminLoadErrorMessage(failure, "", "Check your connection and try again.")}>
     {!missing && <AdminButton kind="main" onClick={() => { setFailure(null); reload(); }}>Try again</AdminButton>}

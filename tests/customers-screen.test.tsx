@@ -28,6 +28,7 @@ import { shownText } from "./shown-text";
 
 const everything: CustomerPermissions = { canEdit: true, canWriteConsent: true, canResolveIdentity: true, canErase: true, canRetain: true, canCreateOrder: true, canReadOrders: true, canReadReviews: true };
 const nothing = Object.fromEntries(Object.keys(everything).map((name) => [name, false])) as CustomerPermissions;
+const LOADED = "2026-08-01T08:00:00.000Z";
 const levelRule = { periodMonths: 24, vipMinOrders: 5, vipMinVolumeMl: 50000, regularMinOrders: 3 };
 const products = [{ id: "blue", nameFi: "Mustikka", nameEn: "Bilberry", color: "blue" as const }];
 
@@ -203,6 +204,64 @@ describe("the preview", () => {
   });
 });
 
+describe("somebody else changed the profile first (#1118)", () => {
+  const changed = (...changedFields: string[]) => refusal("STALE_VERSION", "Changed", 409, { changedFields, updatedBy: "Maija Mäkinen", updatedAt: "2026-08-02T07:15:00.000Z" });
+
+  it("names the person and the fields in the form, and sends when the profile was read", async () => {
+    await openProfile();
+    await press("Edit");
+    instead["PATCH aino"] = changed("contact", "marketingConsent");
+    await press("Save");
+    expect(text("[role=dialog]")).toMatch(/Maija Mäkinen changed contact details, answer about offers \(.+\)\. Their changes are shown now, and yours are kept\./);
+    expect(writes[0].body).toMatchObject({ expectedVersion: 1, expectedUpdatedAt: LOADED });
+  });
+
+  it("names them too when the latest version does not load", async () => {
+    await openProfile();
+    await press("Edit");
+    instead["PATCH aino"] = changed("city");
+    instead["GET aino"] = "offline";
+    await press("Save");
+    expect(text("[role=dialog]")).toMatch(/Maija Mäkinen changed city \(.+\)\. The latest version did not load\. Try again\./);
+  });
+
+  it("names them at the note, and before joining", async () => {
+    await openList("?open=aino");
+    await press("Edit note");
+    await type("Note", "Calls first");
+    instead["PATCH aino"] = changed("city");
+    await press("Save note");
+    expect(text(".ui-customer-note")).toMatch(/Maija Mäkinen changed city \(.+\)\. Save again to keep your note\./);
+    expect(writes[0].body).toMatchObject({ expectedVersion: 1, expectedUpdatedAt: LOADED });
+  });
+});
+
+it("shows one main button for the customer and a quiet Cancel while a note is written (#1118)", async () => {
+  const mains = () => [...document.querySelectorAll(".ui-button-main")].map((item) => shownText(item));
+  await openList("?open=aino");
+  expect(mains()).toEqual(["New customer", "New order"]);
+  await press("Edit note");
+  expect(mains()).toEqual(["New customer", "Save note"]);
+  expect(control("Cancel")!.className).toContain("ui-button-quiet");
+  await openProfile();
+  await press("Edit note");
+  expect(mains()).toEqual(["Save note"]);
+  phone = true;
+  await act(async () => root.unmount());
+  root = createRoot(container);
+  await openProfile();
+  await press("Edit note");
+  expect(mains()).toEqual(["Save note"]);
+});
+
+it("keeps the shape of the page while the customer loads (#1118)", async () => {
+  vi.spyOn(globalThis, "fetch").mockImplementation(() => new Promise(() => {}));
+  await openProfile();
+  const loading = document.querySelector("main [role=status]")!;
+  expect(shownText(loading)).toBe("Loading the customer");
+  expect(loading.querySelectorAll("i")).toHaveLength(4);
+});
+
 describe("a note that is not saved (#807)", () => {
   const leave = async () => { await act(async () => container.querySelector<HTMLElement>('a[href="/admin/orders"]')!.click()); await settle(); };
 
@@ -248,7 +307,7 @@ describe("a note that is not saved (#807)", () => {
     elsewhere({ notes: "Allergic to nuts" });
     await press("Save note");
     expect(aino().notes).toBe("Allergic to nuts");
-    expect(text(".ui-customer-note")).toContain("It now says: “Allergic to nuts”");
+    expect(text(".ui-customer-note")).toContain("The note now says: “Allergic to nuts”");
     expect(field("Note").value).toBe("Calls first");
     await press("Save note");
     expect(aino().notes).toBe("Calls first");
@@ -263,7 +322,7 @@ describe("a note that is not saved (#807)", () => {
     await press("Confirm contact");
     await press("Save note");
     expect(aino().notes).toBe("Allergic to nuts");
-    expect(text(".ui-customer-note")).toContain("It now says: “Allergic to nuts”");
+    expect(text(".ui-customer-note")).toContain("The note now says: “Allergic to nuts”");
   });
 
   it("is gone with the personal data", async () => {
@@ -278,6 +337,19 @@ describe("a note that is not saved (#807)", () => {
     expect(document.querySelector("textarea")).toBeNull();
     await leave();
     expect(document.querySelector("[role=alertdialog]")).toBeNull();
+  });
+});
+
+describe("two profiles that did not load (#1118)", () => {
+  for (const small of [false, true]) it(`can be loaded again on a ${small ? "phone" : "computer"}`, async () => {
+    phone = small;
+    makeDuplicates();
+    instead["GET other"] = "offline";
+    await openList("?view=duplicates&open=aino");
+    expect(text(".ui-list-preview")).toContain("The profiles did not load.");
+    await press("Try again");
+    expect(text(".ui-list-preview")).toContain("A. Laine");
+    expect(text(".ui-list-preview")).not.toContain("did not load");
   });
 });
 
@@ -304,9 +376,10 @@ describe("joining two profiles", () => {
     await type("Why are they", " Same phone ");
     await tick("I checked the two names");
     await press("Join profiles");
-    expect(writes).toEqual([{ request: "PATCH aino", body: { action: "merge", duplicateId: "other", reason: "Same phone", confirmProfilePrecedence: false, primaryVersion: 1, duplicateVersion: 1 } }]);
+    expect(writes).toEqual([{ request: "PATCH aino", body: { action: "merge", duplicateId: "other", reason: "Same phone", confirmProfilePrecedence: false, primaryVersion: 1, primaryUpdatedAt: LOADED, duplicateVersion: 1, duplicateUpdatedAt: LOADED } }]);
     expect(text(".ui-toast")).toContain("Joined. Aino Laine now has 7 orders.");
     expect(text()).toContain("No duplicates left");
+    expect(document.querySelector(".ui-list-state .lucide-check-check")).not.toBeNull();
   });
 
   it("says 0 orders on both sides", async () => {
@@ -342,7 +415,7 @@ describe("joining two profiles", () => {
     instead["PATCH aino"] = refusal("STALE_VERSION");
     elsewhere({ name: "Aino Mäki" });
     await press("Join profiles");
-    expect(text("[role=dialog]")).toContain("One of the profiles changed after you opened this.");
+    expect(text("[role=dialog]")).toContain("Somebody else changed one of the profiles. Compare the profiles again.");
     await press("Compare again");
     expect(text(".ui-customer-join")).toContain("Aino Mäki");
     expect(field("I checked the two names").checked).toBe(false);
@@ -389,6 +462,8 @@ describe("joining two profiles", () => {
 describe("the form", () => {
   it("adds a customer who can be reached, and opens them", async () => {
     await openList();
+    // A phone hides the inner part, so it reads "New" (#1117).
+    expect(document.querySelector(".ui-header-new > span > span")?.textContent).toBe(" customer");
     await press("New customer");
     await press("Add customer");
     expect(text("[role=dialog]")).toContain("Write a name.");

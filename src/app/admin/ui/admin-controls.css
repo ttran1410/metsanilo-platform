@@ -185,6 +185,13 @@ select.ui-control:not(#_) {
 .ui-note-needs > svg { color: var(--ui-needs); }
 .ui-note-blocked { background: var(--ui-blocked-soft); }
 .ui-note-blocked > svg { color: var(--ui-blocked); }
+.ui-note-message { display: grid; min-width: 0; flex: 1; gap: 2px; }
+.ui-support { color: var(--ui-ink); font-size: 13px; }
+.ui-support > summary { width: fit-content; padding: 2px 0; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+.ui-support > summary:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: 2px; }
+.ui-support > div { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; }
+.ui-support code { overflow-wrap: anywhere; user-select: all; }
+@media (pointer: coarse) { .ui-support > summary { padding-block: 12px; } }
 .ui-note .ui-button-quiet:hover { background: rgb(0 0 0 / 7%); }
 .ui-connection { position: sticky; top: var(--ui-header-height); z-index: 14; }
 .ui-connection-bar { display: flex; align-items: center; gap: 10px; padding: 9px 20px; border-bottom: 1px solid #ebd9a8; background: var(--ui-needs-soft); color: var(--ui-ink); }
@@ -235,7 +242,10 @@ select.ui-control:not(#_) {
   .ui-dialog-actions .ui-button { height: 48px; flex: 1; }
   .ui-dialog-form .ui-dialog-actions { flex-direction: column-reverse; }
   .ui-dialog-form .ui-dialog-actions .ui-button { width: 100%; flex: none; }
-  .ui-dialog-cancel { display: none; }
+  .ui-dialog-cancel-plain { display: none; }
+}
+@media (min-width: 640px) {
+  .ui-dialog-cancel:not(:only-child) { margin-right: auto; }
 }
 @media (prefers-reduced-motion: reduce) {
   .ui-toast, .ui-dialog:not(#_) { animation: none; }

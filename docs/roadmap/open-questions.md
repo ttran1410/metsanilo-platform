@@ -7,7 +7,7 @@ code:
   - src/domain/customers.ts
   - src/lib/permissions.ts
   - src/db/schema.ts
-last_verified: 2026-12-28
+last_verified: 2026-12-30
 ---
 
 # Open questions
@@ -20,7 +20,7 @@ These questions are unanswered and block or shape future work. Each one lists wh
 
 **Q2. Should order hard-delete be limited to test or draft orders?**
 - Context: ADR-0016 says only test orders or unsubmitted drafts with no dependencies may be deleted.
-- Code today: `deleteManagerOrder` (single delete and `POST /api/admin/orders/batch-delete`, permission `orders.delete`, Admin-only by default) blocks only orders with net payments above zero. It deletes orders in any status together with their notes and payments, and releases capacity for active orders (`NEW`–`OUT_FOR_DELIVERY`). An `order.permanently_deleted` audit entry remains.
+- Code today: `deleteManagerOrder` (single delete and `POST /api/admin/orders/batch-delete`, permission `orders.delete`, Admin-only by default) blocks only orders with net payments above zero. It deletes orders in any status together with their notes and payments, and releases capacity for active orders (`NEW`–`OUT_FOR_DELIVERY`). It needs the order's number and a reason (#1120). An `order.permanently_deleted` audit entry with the reason remains.
 - Options:
   - (a) Add a test/draft flag and enforce the rule.
   - (b) Allow only closed or cancelled unpaid orders.

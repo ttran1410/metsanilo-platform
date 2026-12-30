@@ -34,13 +34,8 @@ export async function currentAuthContext(
   request: Request,
   now: Date = new Date()
 ): Promise<AuthContext> {
-  let betterSession: Awaited<ReturnType<typeof getBetterAuthSession>>;
-  try {
-    betterSession = await getBetterAuthSession(request);
-  } catch {
-    throw new DomainError("UNAUTHORIZED", "Authentication required", 401);
-  }
-
+  // It throws only when the session could not be read. That is a server error: a 401 would say that the session is gone (#1121).
+  const betterSession = await getBetterAuthSession(request);
   if (!betterSession?.user?.id || !betterSession?.session?.id) {
     throw new DomainError("UNAUTHORIZED", "Authentication required", 401);
   }

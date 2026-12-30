@@ -47,7 +47,7 @@ beforeEach(() => {
   vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
     const { pathname, searchParams } = new URL(String(input), "http://localhost");
     asked.push(String(input));
-    if (pathname.endsWith("/export")) return exportWorks ? new Response("csv", { headers: { "content-disposition": 'attachment; filename="audit.csv"' } }) : new Response(null, { status: 500 });
+    if (pathname.endsWith("/export")) return exportWorks ? new Response("csv", { headers: { "content-disposition": 'attachment; filename="audit.csv"' } }) : Response.json({ code: "INTERNAL_ERROR", message: "SQL", correlationId: "audit-7f3a" }, { status: 500 });
     const items = searchParams.get("limit") === "1" ? elsewhere : entries;
     return Response.json({ data: { items, total: items.length, actors: [{ value: "maria", label: "Maria Example" }] } });
   });
@@ -94,6 +94,8 @@ describe("what an entry says (#959)", () => {
     ["availability.closed", { reason: "Rain" }, "Open to Closed"],
     ["theme.published", { before: { themeKey: "nordic-ink" }, after: { themeKey: "gone-theme" } }, "Nordic ink to gone-theme"],
     ["product.updated", { changedFields: ["descriptionFi"] }, "Finnish description"],
+    ["product.updated", { changedFields: ["nameFi"] }, "Name in Finnish"],
+    ["order_source.updated", { changedFields: ["labelEn"] }, "Name in English"],
     ["season.updated", { before: { endDate: "2027-01-15", nameEn: "A" }, after: { endDate: "2027-01-31", nameEn: "B" } }, "Last day: 15 Jan 2027 to 31 Jan 2027, and 1 more"],
     ["order.note_added", {}, ""],
     ["order.refund_recorded", { amountCents: 500, reason: "Bad box", fullyRefunded: false }, "5 €, In part"],
@@ -209,6 +211,8 @@ describe("the export", () => {
     await show();
     await click(button("Export"));
     expect(container.textContent).toContain("The file was not downloaded.");
+    expect(container.querySelector("[role=alert] details")?.textContent).toContain("Support ID audit-7f3a");
+    expect(container.textContent).not.toContain("SQL");
     expect(HTMLAnchorElement.prototype.click).not.toHaveBeenCalled();
   });
 

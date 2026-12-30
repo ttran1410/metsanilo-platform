@@ -8,6 +8,7 @@ import { isCustomerLinkEligible } from "./customer-link-eligibility";
 import { DomainError } from "./errors";
 import { normalizeEmail, normalizeMobile } from "./order-input";
 import { loadOrderSeasons } from "./season-reporting";
+import { settingsConflict } from "./settings-conflict";
 
 const now = () => new Date().toISOString();
 type ReviewDatabase = Database | Parameters<Parameters<Database["transaction"]>[0]>[0];
@@ -371,7 +372,32 @@ export async function createManualReview(
   });
 }
 
-type ReviewModerationInput = {
+type ReviewRow = typeof reviews.$inferSelect;
+/** The `updatedAt` of the copy the person decided on. Any other one refuses the change (#1112). Every API route requires it. */
+type ReadReview = { expectedUpdatedAt?: string };
+
+const CONFLICT_FIELDS = [
+  "status", "rejectionReason", "featured", "displayText", "sellerReplyText", "rating", "isAnonymous", "reviewerName", "displayName",
+  "orderId", "customerId", "verifiedBuyer", "source", "acknowledgementSource", "publicationAcknowledgement",
+] as const satisfies ReadonlyArray<keyof ReviewRow>;
+/** The names of the fields a change gives another value. Audit entries are never deleted, so they never hold the words themselves (#742). */
+const changedReviewFields = (current: ReviewRow, changes: Partial<ReviewRow>) => CONFLICT_FIELDS.filter((field) => changes[field] !== undefined && changes[field] !== current[field]);
+
+/** Reads the review inside the transaction that changes it, and refuses when it is not the copy the person saw. */
+async function readReviewToChange(database: ReviewDatabase, id: string, expectedUpdatedAt?: string) {
+  const { SHOP_ID } = env();
+  const current = await database.query.reviews.findFirst({ where: and(eq(reviews.id, id), eq(reviews.shopId, SHOP_ID)) });
+  if (!current) throw new DomainError("NOT_FOUND", "Review not found", 404);
+  if (expectedUpdatedAt !== undefined && expectedUpdatedAt !== current.updatedAt) {
+    // An audit entry has the same time as the version it made, so the entries after that copy are the changes the person missed.
+    throw await settingsConflict(database, { shopId: SHOP_ID, entityType: "review", entityId: id, message: "This review changed elsewhere. Load the latest version and try again.", since: expectedUpdatedAt });
+  }
+  // Always later than the last change, so two changes in one millisecond still give two versions.
+  const timestamp = new Date(Math.max(Date.now(), (Date.parse(current.updatedAt) || 0) + 1)).toISOString();
+  return { current, timestamp };
+}
+
+type ReviewModerationInput = ReadReview & {
   id: string;
   status?: "APPROVED" | "REJECTED" | "HIDDEN" | "ARCHIVED";
   displayText?: string;
@@ -389,11 +415,7 @@ export async function moderateReview(database: Database, input: ReviewModeration
 
 async function applyReviewModeration(database: ReviewDatabase, input: ReviewModerationInput) {
   const { SHOP_ID } = env();
-  const current = await database.query.reviews.findFirst({
-    where: and(eq(reviews.id, input.id), eq(reviews.shopId, SHOP_ID)),
-  });
-
-  if (!current) throw new DomainError("NOT_FOUND", "Review not found", 404);
+  const { current, timestamp } = await readReviewToChange(database, input.id, input.expectedUpdatedAt);
 
   const targetStatus = input.status ?? current.status;
 
@@ -405,26 +427,26 @@ async function applyReviewModeration(database: ReviewDatabase, input: ReviewMode
     throw new DomainError("VALIDATION_ERROR", "Only approved reviews can be featured on homepage", 422);
   }
 
-  const timestamp = now();
   const verification = input.verifiedBuyer === undefined
     ? { verifiedBuyer: current.verifiedBuyer, verificationType: current.verificationType }
     : reviewVerification(current, { verified: input.verifiedBuyer, orderId: current.orderId, customerId: current.customerId });
   const rejectionReason = targetStatus === "REJECTED" ? input.rejectionReason ?? current.rejectionReason ?? "OTHER" : null;
   const isFeatured = targetStatus === "APPROVED" ? (input.featured !== undefined ? Boolean(input.featured) : current.featured) : false;
 
+  const changes = {
+    status: targetStatus,
+    displayText: input.displayText !== undefined ? input.displayText.trim() : current.displayText,
+    moderationReason: input.reason?.trim() || current.moderationReason,
+    rejectionReason,
+    ...verification,
+    moderatedBy: input.actor,
+    moderatedAt: timestamp,
+    featured: isFeatured,
+    updatedAt: timestamp,
+  };
   await database
     .update(reviews)
-    .set({
-      status: targetStatus,
-      displayText: input.displayText !== undefined ? input.displayText.trim() : current.displayText,
-      moderationReason: input.reason?.trim() || current.moderationReason,
-      rejectionReason,
-      ...verification,
-      moderatedBy: input.actor,
-      moderatedAt: timestamp,
-      featured: isFeatured,
-      updatedAt: timestamp,
-    })
+    .set(changes)
     .where(and(eq(reviews.id, input.id), eq(reviews.shopId, SHOP_ID)));
 
   await database.insert(auditEntries).values({
@@ -438,6 +460,7 @@ async function applyReviewModeration(database: ReviewDatabase, input: ReviewMode
       reason: input.reason ?? null,
       rejectionReason,
       featured: isFeatured,
+      changedFields: changedReviewFields(current, changes),
     }),
     createdAt: timestamp,
   });
@@ -450,21 +473,22 @@ async function applyReviewModeration(database: ReviewDatabase, input: ReviewMode
 export async function bulkModerateReviews(
   database: Database,
   input: {
-    ids: string[];
+    reviews: Array<ReadReview & { id: string }>;
     status: "APPROVED" | "REJECTED" | "HIDDEN" | "ARCHIVED";
     reason?: string;
     rejectionReason?: "SPAM" | "PROFANITY" | "UNRELATED" | "COMPETITOR" | "OTHER";
     actor: string;
   },
 ) {
-  const ids = [...new Set(input.ids)];
-  if (!ids.length || ids.length > 100) throw new DomainError("VALIDATION_ERROR", "Select between 1 and 100 reviews", 422);
+  const selected = [...new Map(input.reviews.map((review) => [review.id, review])).values()];
+  if (!selected.length || selected.length > 100) throw new DomainError("VALIDATION_ERROR", "Select between 1 and 100 reviews", 422);
 
   const updated = await database.transaction(async (transaction) => {
     const results = [];
-    for (const id of ids) {
+    for (const { id, expectedUpdatedAt } of selected) {
       results.push(await applyReviewModeration(transaction, {
         id,
+        expectedUpdatedAt,
         status: input.status,
         reason: input.reason,
         rejectionReason: input.rejectionReason,
@@ -479,7 +503,7 @@ export async function bulkModerateReviews(
 
 export async function replyToReview(
   database: Database,
-  input: {
+  input: ReadReview & {
     id: string;
     replyText: string;
     actor: string;
@@ -487,13 +511,7 @@ export async function replyToReview(
 ) {
   const { SHOP_ID } = env();
   return database.transaction(async (tx) => {
-    const current = await tx.query.reviews.findFirst({
-      where: and(eq(reviews.id, input.id), eq(reviews.shopId, SHOP_ID)),
-    });
-
-    if (!current) throw new DomainError("NOT_FOUND", "Review not found", 404);
-
-    const timestamp = now();
+    const { current, timestamp } = await readReviewToChange(tx, input.id, input.expectedUpdatedAt);
     const replyText = input.replyText.trim();
 
     await tx
@@ -513,7 +531,7 @@ export async function replyToReview(
       action: "review.seller_replied",
       entityType: "review",
       entityId: input.id,
-      detailsJson: JSON.stringify({ replied: Boolean(replyText) }),
+      detailsJson: JSON.stringify({ replied: Boolean(replyText), changedFields: changedReviewFields(current, { sellerReplyText: replyText || null }) }),
       createdAt: timestamp,
     });
 
@@ -523,7 +541,7 @@ export async function replyToReview(
 
 export async function confirmManualReview(
   database: Database,
-  input: {
+  input: ReadReview & {
     id: string;
     source: string;
     note?: string;
@@ -532,22 +550,18 @@ export async function confirmManualReview(
 ) {
   const { SHOP_ID } = env();
   return database.transaction(async (tx) => {
-    const current = await tx.query.reviews.findFirst({
-      where: and(eq(reviews.id, input.id), eq(reviews.shopId, SHOP_ID)),
-    });
-    if (!current) throw new DomainError("NOT_FOUND", "Review not found", 404);
-
-    const timestamp = now();
+    const { current, timestamp } = await readReviewToChange(tx, input.id, input.expectedUpdatedAt);
+    const changes = {
+      publicationAcknowledgement: true,
+      acknowledgementSource: input.source,
+      acknowledgedAt: timestamp,
+      status: current.status === "PENDING_CONFIRMATION" ? "PENDING" as const : current.status,
+      moderationReason: input.note?.trim() || current.moderationReason,
+      updatedAt: timestamp,
+    };
     await tx
       .update(reviews)
-      .set({
-        publicationAcknowledgement: true,
-        acknowledgementSource: input.source,
-        acknowledgedAt: timestamp,
-        status: current.status === "PENDING_CONFIRMATION" ? "PENDING" : current.status,
-        moderationReason: input.note?.trim() || current.moderationReason,
-        updatedAt: timestamp,
-      })
+      .set(changes)
       .where(and(eq(reviews.id, input.id), eq(reviews.shopId, SHOP_ID)));
 
     await tx.insert(auditEntries).values({
@@ -557,7 +571,7 @@ export async function confirmManualReview(
       action: "review.publication_confirmed",
       entityType: "review",
       entityId: input.id,
-      detailsJson: JSON.stringify({ source: input.source, note: input.note ?? null }),
+      detailsJson: JSON.stringify({ source: input.source, note: input.note ?? null, changedFields: changedReviewFields(current, changes) }),
       createdAt: timestamp,
     });
 
@@ -737,7 +751,7 @@ function reviewVerification(
 
 export async function linkReviewToCustomerOrOrder(
   database: Database,
-  input: {
+  input: ReadReview & {
     reviewId: string;
     orderId?: string;
     customerId?: string;
@@ -747,21 +761,18 @@ export async function linkReviewToCustomerOrOrder(
 ) {
   const { SHOP_ID } = env();
   return database.transaction(async (tx) => {
-    const review = await tx.query.reviews.findFirst({
-      where: and(eq(reviews.id, input.reviewId), eq(reviews.shopId, SHOP_ID)),
-    });
-    if (!review) throw new DomainError("NOT_FOUND", "Review not found", 404);
+    const { current: review, timestamp } = await readReviewToChange(tx, input.reviewId, input.expectedUpdatedAt);
 
     const { orderId: targetOrderId, customerId: targetCustomerId, fulfillmentDate } = await resolveReviewAssociation(tx, review, { orderTerm: input.orderId?.trim() || undefined, customerId: input.customerId });
     const { verifiedBuyer: verified, verificationType } = reviewVerification(review, {
       verified: input.verifiedBuyer ?? Boolean(targetOrderId || targetCustomerId), orderId: targetOrderId, customerId: targetCustomerId,
     });
-    const timestamp = now();
+    const changes = { orderId: targetOrderId, customerId: targetCustomerId, fulfillmentDate, verifiedBuyer: verified, verificationType, updatedAt: timestamp };
 
     // Linking changes only the review. Customer profile changes belong to the CRM workflows (#519).
     await tx
       .update(reviews)
-      .set({ orderId: targetOrderId, customerId: targetCustomerId, fulfillmentDate, verifiedBuyer: verified, verificationType, updatedAt: timestamp })
+      .set(changes)
       .where(and(eq(reviews.id, input.reviewId), eq(reviews.shopId, SHOP_ID)));
 
     await tx.insert(auditEntries).values({
@@ -771,7 +782,7 @@ export async function linkReviewToCustomerOrOrder(
       action: "review.identity_linked",
       entityType: "review",
       entityId: input.reviewId,
-      detailsJson: JSON.stringify({ orderId: targetOrderId, customerId: targetCustomerId, verifiedBuyer: verified, verificationType }),
+      detailsJson: JSON.stringify({ orderId: targetOrderId, customerId: targetCustomerId, verifiedBuyer: verified, verificationType, changedFields: changedReviewFields(review, changes) }),
       createdAt: timestamp,
     });
 
@@ -788,7 +799,7 @@ type ReviewPublicationIdentityInput = { isAnonymous: boolean; reviewerName?: str
  */
 export async function updateFullReview(
   database: Database,
-  input: {
+  input: ReadReview & {
     id: string;
     displayName?: string;
     rating?: number;
@@ -803,19 +814,15 @@ export async function updateFullReview(
 ) {
   const { SHOP_ID } = env();
   return database.transaction(async (tx) => {
-    const { publicationIdentity, actor, id, ...fields } = input;
+    const { publicationIdentity, actor, id, expectedUpdatedAt, ...fields } = input;
     if (publicationIdentity) {
-      const identityResult = await applyReviewPublicationIdentity(tx, { id, actor, ...publicationIdentity });
+      const identityResult = await applyReviewPublicationIdentity(tx, { id, actor, expectedUpdatedAt, ...publicationIdentity });
       if (Object.values(fields).every((value) => value === undefined)) return identityResult;
     }
 
-    const current = await tx.query.reviews.findFirst({
-      where: and(eq(reviews.id, id), eq(reviews.shopId, SHOP_ID)),
-    });
-    if (!current) throw new DomainError("NOT_FOUND", "Review not found", 404);
-
-    const timestamp = now();
-    const payload: Record<string, unknown> = { updatedAt: timestamp };
+    // The name was checked and changed above, so the copy the person saw is one version older by now.
+    const { current, timestamp } = await readReviewToChange(tx, id, publicationIdentity ? undefined : expectedUpdatedAt);
+    const payload: Partial<ReviewRow> = { updatedAt: timestamp };
 
     if (input.displayName && input.displayName.trim().length >= 2) {
       payload.displayName = input.displayName.trim();
@@ -837,9 +844,8 @@ export async function updateFullReview(
 
     await tx.update(reviews).set(payload).where(and(eq(reviews.id, id), eq(reviews.shopId, SHOP_ID)));
 
-    // Audit entries are never deleted, so they say that a name or text changed, never what it says (#742).
-    const { displayName = current.displayName, displayText = current.displayText, ...details } = payload;
-    const changedFields = [displayName !== current.displayName && "displayName", displayText !== current.displayText && "displayText"].filter(Boolean);
+    // Without the name and the text: `changedFields` says that they changed.
+    const details = Object.fromEntries(Object.entries(payload).filter(([field]) => field !== "displayName" && field !== "displayText"));
     await tx.insert(auditEntries).values({
       id: randomUUID(),
       shopId: SHOP_ID,
@@ -847,7 +853,7 @@ export async function updateFullReview(
       action: "review.updated",
       entityType: "review",
       entityId: id,
-      detailsJson: JSON.stringify({ ...details, changedFields }),
+      detailsJson: JSON.stringify({ ...details, changedFields: changedReviewFields(current, payload) }),
       createdAt: timestamp,
     });
 
@@ -859,20 +865,14 @@ export async function updateFullReview(
 
 export async function deleteReview(
   database: Database,
-  input: {
+  input: ReadReview & {
     id: string;
     actor: string;
   },
 ) {
   const { SHOP_ID } = env();
   return database.transaction(async (tx) => {
-    const current = await tx.query.reviews.findFirst({
-      where: and(eq(reviews.id, input.id), eq(reviews.shopId, SHOP_ID)),
-    });
-
-    if (!current) throw new DomainError("NOT_FOUND", "Review not found", 404);
-
-    const timestamp = now();
+    const { current, timestamp } = await readReviewToChange(tx, input.id, input.expectedUpdatedAt);
 
     await tx.delete(reviews).where(and(eq(reviews.id, input.id), eq(reviews.shopId, SHOP_ID)));
 
@@ -895,18 +895,17 @@ export async function deleteReview(
 
 export async function updateReviewPublicationIdentity(
   database: Database,
-  input: ReviewPublicationIdentityInput & { id: string; actor: string },
+  input: ReviewPublicationIdentityInput & ReadReview & { id: string; actor: string },
 ) {
   return database.transaction((tx) => applyReviewPublicationIdentity(tx, input));
 }
 
 async function applyReviewPublicationIdentity(
   database: ReviewDatabase,
-  input: ReviewPublicationIdentityInput & { id: string; actor: string },
+  input: ReviewPublicationIdentityInput & ReadReview & { id: string; actor: string },
 ) {
   const { SHOP_ID } = env();
-  const current = await database.query.reviews.findFirst({ where: and(eq(reviews.id, input.id), eq(reviews.shopId, SHOP_ID)) });
-  if (!current) throw new DomainError("NOT_FOUND", "Review not found", 404);
+  const { current, timestamp } = await readReviewToChange(database, input.id, input.expectedUpdatedAt);
 
   const reviewerName = input.reviewerName?.trim() || "";
   if (!input.isAnonymous && reviewerName.length < 2) {
@@ -916,12 +915,11 @@ async function applyReviewPublicationIdentity(
     throw new DomainError("VALIDATION_ERROR", "Consent source and note are required", 422);
   }
 
-  const timestamp = now();
   const currentReviewerName = current.reviewerName || current.displayName;
   const publicNameChanged = !input.isAnonymous && reviewerName !== currentReviewerName;
   const requiresRemoderation = (current.isAnonymous && !input.isAnonymous) || publicNameChanged;
   const nextStatus = requiresRemoderation ? "PENDING_CONFIRMATION" : current.status;
-  await database.update(reviews).set({
+  const changes = {
     isAnonymous: input.isAnonymous,
     reviewerName: reviewerName || current.reviewerName || current.displayName,
     displayName: input.isAnonymous ? current.displayName : reviewerName,
@@ -932,12 +930,13 @@ async function applyReviewPublicationIdentity(
     status: nextStatus,
     featured: nextStatus === "PENDING_CONFIRMATION" ? false : current.featured,
     updatedAt: timestamp,
-  }).where(and(eq(reviews.id, input.id), eq(reviews.shopId, SHOP_ID)));
+  };
+  await database.update(reviews).set(changes).where(and(eq(reviews.id, input.id), eq(reviews.shopId, SHOP_ID)));
 
   await database.insert(auditEntries).values({
     id: randomUUID(), shopId: SHOP_ID, actor: input.actor, action: "review.publication_identity_changed",
     entityType: "review", entityId: input.id,
-    detailsJson: JSON.stringify({ fromAnonymous: current.isAnonymous, toAnonymous: input.isAnonymous, status: nextStatus }),
+    detailsJson: JSON.stringify({ fromAnonymous: current.isAnonymous, toAnonymous: input.isAnonymous, status: nextStatus, changedFields: changedReviewFields(current, changes) }),
     createdAt: timestamp,
   });
   if (nextStatus !== current.status) await recalculateReviewRollup(database);

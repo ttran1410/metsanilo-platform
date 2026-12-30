@@ -37,14 +37,8 @@
   /* METSÄNILO Operations semantic aliases. High contrast modern SaaS standard tokens. */
   --ops-canvas: #f8fafc;
   --ops-surface: #ffffff;
-  --ops-surface-muted: #f1f5f9;
   --ops-ink: #0f172a;
-  --ops-ink-muted: #334155;
-  --ops-success: #15803d;
-  --ops-warning: #b45309;
   --ops-danger: #b91c1c;
-  --ops-info: #1d4ed8;
-  --ops-neutral: #475569;
   --ops-control-height: 2.75rem;
   --ops-control-height-mobile: 3rem;
   --ops-radius: .85rem;
@@ -532,91 +526,24 @@ input[type="date"], input[type="date"]::-webkit-calendar-picker-indicator { curs
 .admin-brand-mark i:nth-child(3) { top: .55rem; left: 1.2rem; transform: rotate(82deg) scale(.86); background: var(--berry); }
 .admin-app .card { border-color: #dce3db; border-radius: var(--ops-radius); background: var(--ops-surface); box-shadow: 0 8px 24px rgb(23 55 43 / 6%); }
 .ops-tabular { font-variant-numeric: tabular-nums; }
-.ops-status-success { background: #e8f3ec; color: var(--ops-success); }
-.ops-status-warning { background: #fff2df; color: var(--ops-warning); }
-.ops-status-danger { background: #f9e8ec; color: var(--ops-danger); }
-.ops-status-info { background: #e8efff; color: var(--ops-info); }
-.ops-status-neutral { background: #eceff1; color: var(--ops-neutral); }
-.admin-field-error { margin: .3rem 0 0; color: var(--ops-danger); font-size: .82rem; font-weight: 700; line-height: 1.4; }
-.admin-field-error::before { content: "⚠ "; }
-.admin-record-card { border: 1px solid var(--line); border-radius: var(--ops-radius); background: var(--ops-surface); padding: 1rem; }
-.admin-record-card.is-selected { border-color: var(--ops-success); background: #eff9f0; }
-.admin-filter-bar-shared { align-items: end; justify-content: space-between; border: 1px solid var(--line); border-radius: var(--ops-radius); background: var(--ops-surface); padding: .85rem; }
-.admin-filter-fields { display: flex; flex: 1; flex-wrap: wrap; gap: .65rem; }
-.admin-filter-fields > * { flex: 1 1 10rem; }
-.admin-filter-bar-shared > .btn { flex: 0 0 auto; }
-/* Sits after the list and its page buttons and sticks to the bottom while staff select, so it covers neither at the end of the page. */
-.admin-selection-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; min-height: 4rem; margin-top: 1rem; border: 1px solid var(--admin-border); border-radius: var(--admin-radius); background: var(--admin-surface); color: var(--admin-ink); padding: .7rem .9rem; }
-.admin-selection-toolbar strong { margin-right: auto; }
-.admin-selection-toolbar.is-active { position: sticky; bottom: 1rem; z-index: 15; border-color: var(--admin-primary); box-shadow: 0 12px 30px rgb(23 55 43 / 22%); }
-@media (max-width: 480px) { .admin-selection-toolbar strong { flex-basis: 100%; } }
-html:has(.admin-selection-toolbar.is-active) { scroll-padding-bottom: 8rem; }
 .admin-app .btn { min-height: 2.8rem; border-radius: .7rem; gap: .6rem; padding: .65rem 1rem; font-size: .8rem; }
 .admin-app .btn-secondary { background: #e4ece5; }
 .admin-app section > h2 { color: var(--forest); font-family: var(--sans); font-size: clamp(1.7rem, 2.7vw, 2.25rem); font-weight: 750; letter-spacing: -.025em; }
-.admin-page-header { display: flex; align-items: end; justify-content: space-between; gap: 1.5rem; border-bottom: 1px solid var(--line); padding: 1.6rem 0 1.35rem; }
-.admin-page-header h1 { margin: .3rem 0 0; color: var(--forest); font-family: var(--sans); font-size: clamp(2rem, 3.4vw, 3rem); font-weight: 750; letter-spacing: -.035em; line-height: 1.05; }
-.admin-page-lede { max-width: 40rem; margin: .55rem 0 0; color: var(--muted); line-height: 1.5; }
-.admin-page-meta { display: grid; justify-items: end; gap: .25rem; color: var(--forest); font-size: .85rem; font-weight: 750; text-align: right; }
-.admin-page-meta small { color: var(--muted); font-size: .72rem; font-weight: 500; }
-.admin-page-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .5rem; margin-top: .4rem; }
-.section-inline-heading h3 { margin: 0; color: var(--forest); font-family: var(--sans); font-size: 1.2rem; font-weight: 750; }
-.admin-notice { border: 1px solid var(--line); border-radius: .8rem; background: var(--paper); padding: .85rem 1rem; color: var(--ink); line-height: 1.5; }
-.admin-notice-error { border-color: var(--form-control-error-border); background: var(--error-surface); color: var(--error-surface-text); }
-.admin-notice-success { border-color: #b8d8c1; background: #eff9f0; color: var(--forest); }
-.admin-notice-warning { border-color: #f2c890; background: #fff6e8; color: var(--ops-warning); }
 .admin-app .card[role="status"] { border-color: #b8d8c1; background: #eff9f0; color: var(--forest); }
 .admin-app .card[role="alert"] { border-color: var(--form-control-error-border); background: var(--error-surface); color: var(--error-surface-text); }
-.admin-state-card { display: flex; min-height: 5rem; align-items: center; justify-content: center; gap: .65rem; border: 1px dashed #bdcabe; border-radius: 1rem; background: rgb(255 252 246 / 60%); padding: 1.25rem; color: var(--muted); text-align: center; }
-.admin-state-card strong { color: var(--forest); }
-.admin-state-card span { display: block; }
-.admin-state-spinner { width: 1rem; height: 1rem; border: 2px solid #c7d5ca; border-top-color: var(--forest); border-radius: 50%; animation: admin-spin .8s linear infinite; }
-@keyframes admin-spin { to { transform: rotate(360deg); } }
 .profile-muted { margin: .25rem 0 0; color: var(--muted); font-size: .85rem; line-height: 1.55; }
-.back-link { display: inline-flex; margin-bottom: 1rem; color: var(--moss); font-size: .8rem; font-weight: 750; text-decoration: none; }
-.back-link:hover { color: var(--forest); text-decoration: underline; text-underline-offset: .2rem; }
-.section-inline-heading { display: flex; align-items: start; justify-content: space-between; gap: 1rem; }
-.section-inline-heading h2 { margin: .25rem 0 0; font-family: var(--serif); font-size: 1.65rem; font-weight: 500; }
 .admin-customer-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .5rem; }
-.admin-dialog-backdrop { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; background: rgb(15 23 42 / 52%); padding: 1rem; }
 .admin-dialog { width: min(100%, 32rem); max-width: 32rem; max-height: calc(100dvh - 2rem); overflow-y: auto; overscroll-behavior: contain; padding: 1.5rem; }
 .admin-dialog :is(button, a, input, select, textarea):focus-visible { outline: 3px solid var(--admin-focus, var(--focus)); outline-offset: 3px; }
 .admin-dialog > header { display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem; }
 .admin-dialog > footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: .65rem; margin-top: 1rem; }
 .admin-dialog h2 { margin: .45rem 0 .65rem; color: var(--admin-ink, var(--ink)); font-size: 1.35rem; line-height: 1.2; }
 .admin-dialog > p:not(.eyebrow) { margin: 0; color: var(--admin-ink-muted, var(--muted)); line-height: 1.5; }
-.admin-dialog-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .75rem; margin-top: 1rem; padding-top: 1rem; border-top: 1px solid var(--admin-border, var(--line)); }
-.admin-dialog-actions .btn { flex: 0 0 auto; }
 .admin-dialog button:focus-visible { outline: 3px solid var(--admin-focus, var(--focus)); outline-offset: 3px; }
-.field-checkbox { display: flex; min-height: auto !important; align-items: flex-start; gap: .65rem; line-height: 1.4; }
-.field-checkbox input[type="checkbox"], .field-checkbox input[type="radio"] { margin-top: .05rem; }
-@media (max-width: 639px) {
-  .admin-dialog-backdrop { align-items: end; padding: .5rem; }
-}
-.admin-filter-bar { display: flex; flex-wrap: wrap; gap: .55rem; }
-.admin-filter-bar input { width: min(18rem, 40vw); }
-.admin-filter-bar select { min-width: 10rem; }
-.status-pill { border-radius:999px; font-size:.7rem; font-weight:800; letter-spacing:.05em; padding:.3rem .6rem; text-transform:uppercase; }
 .empty-state { text-align:center; color:var(--muted); padding:2rem; }
-@media (max-width:760px) {
-  .admin-filter-bar-shared { align-items: stretch; flex-direction: column; }
-  .admin-filter-fields { display: grid; grid-template-columns: 1fr; }
-  .admin-filter-bar-shared > .btn { width: 100%; }
-}
 
-/* Menu count and keyboard shortcuts */
+/* Operations-first workspaces */
 .admin-header-badge { display: inline-grid; min-width: 1.35rem; height: 1.35rem; place-items: center; border-radius: 999px; background: var(--ops-danger); color: white; padding-inline: .3rem; font-size: .65rem; font-variant-numeric: tabular-nums; }
-
-.admin-command-backdrop { position: fixed; inset: 0; z-index: 80; display: grid; place-items: start center; background: rgb(15 23 42 / 45%); padding: min(15vh, 8rem) 1rem 1rem; }
-.admin-shortcut-help { width: min(100%, 40rem); overflow: hidden; border: 1px solid #cbd5e1; border-radius: 1rem; background: white; color: var(--ops-ink); box-shadow: 0 28px 90px rgb(15 23 42 / 30%); }
-.admin-shortcut-help kbd { border: 1px solid #cbd5e1; border-radius: .3rem; background: #f8fafc; color: var(--ops-ink-muted); padding: .1rem .35rem; font-size: .68rem; }
-.admin-shortcut-help { padding: 1.25rem; }
-.admin-shortcut-help .section-inline-heading > button { width: 2.4rem; height: 2.4rem; border: 0; border-radius: 50%; background: var(--ops-surface-muted); font-size: 1.5rem; cursor: pointer; }
-.admin-shortcut-help dl { display: grid; gap: 0; margin: 1rem 0 0; }
-.admin-shortcut-help dl > div { display: grid; grid-template-columns: 8rem 1fr; gap: 1rem; border-top: 1px solid #e2e8f0; padding: .75rem 0; }
-.admin-shortcut-help dt, .admin-shortcut-help dd { margin: 0; }
-
-@keyframes admin-spin { to { transform: rotate(360deg); } }
 
 .row-action-menu { position: relative; }
 tbody tr:last-child .row-action-menu .absolute { transform-origin: bottom right; }
@@ -742,13 +669,6 @@ tbody tr:last-child .row-action-menu .absolute { transform-origin: bottom right;
 }
 
 @media (max-width: 760px) {
-  .admin-page-header { align-items: flex-start; flex-direction: column; gap: .75rem; }
-  .admin-app .admin-seasons .admin-page-header { align-items: flex-start; }
-  .admin-page-meta { justify-items: start; text-align: left; }
-  .admin-page-actions { width: 100%; justify-content: flex-start; }
-  .admin-page-actions > * { max-width: 100%; }
-  .admin-filter-bar { width: 100%; }
-  .admin-filter-bar input, .admin-filter-bar select { width: 100%; flex: 1 1 12rem; }
   .admin-customer-actions { justify-content: flex-start; width: 100%; }
   .footer-grid { grid-template-columns: 1fr 1fr; }
   .footer-grid > div:first-child { grid-column: 1 / -1; }
@@ -759,7 +679,6 @@ tbody tr:last-child .row-action-menu .absolute { transform-origin: bottom right;
   .admin-app { --form-control-min-height: var(--ops-control-height-mobile); --form-control-padding-block: .65rem; }
   .admin-app .shell { width: min(100% - 1.25rem, 76rem); }
   .admin-app .btn { min-height: 3rem; }
-  .admin-dialog-backdrop { align-items: end; padding: .5rem; }
   .admin-dialog { width: 100%; max-height: calc(100dvh - 1rem); border-radius: 1rem 1rem .75rem .75rem; padding: 1.15rem; }
   .admin-brand small { display: none; }
   .admin-brand strong { font-size: .78rem; }
@@ -840,11 +759,6 @@ tbody tr:last-child .row-action-menu .absolute { transform-origin: bottom right;
   html { scroll-behavior: auto; }
   .btn { transition: none; }
 }
-/* The tooltip is placed from the label, not its icon, so it stays on a narrow screen (#697). */
-@media (max-width: 640px) {
-  .admin-dialog-actions { flex-direction: column-reverse; }
-  .admin-dialog-actions .btn { width: 100%; justify-content: center; }
-}
 
 /* ─── Admin Portal SaaS High Legibility & Contrast System ──────────────────── */
 .admin-app {
@@ -901,13 +815,6 @@ tbody tr:last-child .row-action-menu .absolute { transform-origin: bottom right;
   border-color: #94a3b8;
   color: #0f172a;
 }
-
-/* Crisp High-Contrast Status Badges */
-.ops-status-success { border: 1px solid #a7f3d0; background: #ecfdf5; color: #065f46; font-weight: 800; }
-.ops-status-warning { border: 1px solid #fde68a; background: #fffbeb; color: #78350f; font-weight: 800; }
-.ops-status-danger { border: 1px solid #fecdd3; background: #fff1f2; color: #9f1239; font-weight: 800; }
-.ops-status-info { border: 1px solid #bfdbfe; background: #eff6ff; color: #1e40af; font-weight: 800; }
-.ops-status-neutral { border: 1px solid #cbd5e1; background: #f1f5f9; color: #334155; font-weight: 800; }
 
 /* Customer Address Grid 100% Full Width Styles */
 .customer-address-fieldset {
@@ -966,10 +873,6 @@ tbody tr:last-child .row-action-menu .absolute { transform-origin: bottom right;
 .admin-app .btn svg { width: 1rem; height: 1rem; stroke-width: 1.8; }
 .admin-app .btn-secondary { border: 1px solid var(--admin-border); background: var(--admin-surface); color: var(--admin-ink); }
 .admin-app .btn-secondary:hover { border-color: #aeb7b0; background: var(--admin-surface-muted); color: var(--admin-ink); }
-.admin-app .status-pill { letter-spacing: 0; text-transform: none; }
-.admin-app .admin-page-header { align-items: end; border-bottom-color: var(--admin-border); padding: 1.5rem 0 1rem; }
-.admin-app .admin-page-header h1 { color: var(--admin-ink); font-family: var(--sans); font-size: clamp(1.5rem, 2.5vw, 2rem); font-weight: 650; letter-spacing: -.025em; }
-.admin-app .admin-page-lede { color: var(--admin-ink-muted); font-size: .875rem; }
 .admin-brand strong { color: var(--admin-primary); font-family: var(--sans); font-size: .9rem; font-weight: 700; letter-spacing: -.01em; }
 .admin-brand small { color: var(--admin-ink-muted); font-size: .68rem; letter-spacing: 0; }
 .admin-brand-mark i { background: var(--admin-primary); }.admin-brand-mark i:nth-child(3) { background: var(--admin-accent); }

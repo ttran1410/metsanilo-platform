@@ -2,10 +2,10 @@
 
 import { useCallback, useEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { ChevronLeft, ChevronRight, CircleAlert, Clock, HandCoins, Info, MessageCircle, Monitor, Star, Store, Truck } from "lucide-react";
+import { ChevronLeft, ChevronRight, CircleAlert, Clock, HandCoins, Info, MessageCircle, Monitor, Shield, Star, Store, Truck } from "lucide-react";
 import { permissionLabel, type Permission } from "@/lib/permissions";
 import { AdminConfirmDialog } from "../presentation";
-import { AdminRequestError } from "../shared/admin-response";
+import { AdminRequestError, supportIdOf } from "../shared/admin-response";
 import { LeaveDialog } from "../shared/leave-dialog";
 import { useHeldBack } from "../shared/use-held-back";
 import { useLeavingPage } from "../shared/use-leaving-page";
@@ -18,6 +18,7 @@ import { ShopPhotos } from "../media/shop-photos";
 import { AddPlaceDialog, AddSourceDialog } from "./settings-dialogs";
 import { changesOf, countChanges, PARTS, rowKey, settingsProblem, takeIn, wrongFields, type Place, type SettingsPart, type SettingsState, type Source } from "./settings-model";
 import { deleteRecord, loadPart, problemOf, recordsToSave, saveRecord, type RecordChanges, type SaveProblem } from "./settings-requests";
+import { CustomerData } from "./customer-data";
 import { CustomerLevels } from "./customer-levels";
 import { Limits, OrderSources, PaymentMethods, Places, ShopDetails, StorefrontPages, TakingOrdersSwitch, type SettingsForm } from "./settings-sections";
 import { parseSettingsSection, settingsUrl, type SettingsSection } from "./url-state";
@@ -25,15 +26,16 @@ import "./settings.css";
 
 export type SettingsPermissions = { canManageSettings: boolean; canReadFulfillment: boolean; canManageFulfillment: boolean; canReadSources: boolean; canManageSources: boolean; canReadMedia: boolean; canManageMedia: boolean; canManageTheme: boolean; canReadCustomers: boolean };
 type Conflict = Pick<RecordChanges, "part" | "key"> & { fields: string[] };
-type Banner = { title: string; text: string; conflicts?: Conflict[] };
+type Banner = { title: string; text: string; conflicts?: Conflict[]; supportId?: string };
 
-const SECTIONS: Array<{ id: SettingsSection; label: string; about: string; Icon: typeof Store; part: SettingsPart; permission: Permission }> = [
+const SECTIONS: Array<{ id: SettingsSection; label: string; about: string; Icon: typeof Store; /** A section without one is text only. */ part?: SettingsPart; permission?: Permission }> = [
   { id: "identity", label: "Shop details", about: "Name, contact, hours", Icon: Store, part: "shop", permission: "settings.operational" },
   { id: "fulfillment", label: "Pickup and delivery", about: "Places and directions", Icon: Truck, part: "places", permission: "settings.fulfillment.manage" },
   { id: "payments", label: "Payment methods", about: "MobilePay, cash, card", Icon: HandCoins, part: "methods", permission: "settings.operational" },
   { id: "channels", label: "Order sources", about: "Phone, WhatsApp and more", Icon: MessageCircle, part: "sources", permission: "settings.sources.manage" },
   { id: "limits", label: "Refunds and cutoff", about: "Time limits", Icon: Clock, part: "shop", permission: "settings.operational" },
   { id: "levels", label: "Customer levels", about: "Who is a VIP or regular", Icon: Star, part: "shop", permission: "settings.operational" },
+  { id: "data", label: "Customer data", about: "How long it is kept", Icon: Shield },
   { id: "storefront", label: "Storefront", about: "Pages, photos, theme", Icon: Monitor, part: "shop", permission: "settings.operational" },
 ];
 const FORM = "settings-form";
@@ -45,7 +47,7 @@ export function SettingsWorkspace({ permissions }: { permissions: SettingsPermis
   const phone = usePhone();
   const reads = (part: SettingsPart) => part === "places" ? canReadFulfillment : part === "sources" ? canReadSources : true;
   const canEdit = (part: SettingsPart) => part === "places" ? canReadFulfillment && canManageFulfillment : part === "sources" ? canReadSources && canManageSources : canManageSettings;
-  const sections = SECTIONS.filter(({ part }) => reads(part));
+  const sections = SECTIONS.filter(({ part }) => !part || reads(part));
   const asked = parseSettingsSection(new URLSearchParams(useSearchParams()));
   const section = sections.find(({ id }) => id === asked) ?? (phone ? null : sections[0]);
 
@@ -149,9 +151,9 @@ export function SettingsWorkspace({ permissions }: { permissions: SettingsPermis
           apply((old) => takeIn(old, part, rows));
         }
         unsure.current = false;
-      } catch {
+      } catch (error) {
         void checkAdminConnection();
-        refuse({ title: "It is not known if this was saved.", text: "The shop does not answer. Trying again is safe." });
+        refuse({ title: "It is not known if this was saved.", text: "The shop does not answer. Trying again is safe.", supportId: supportIdOf(error) });
         return false;
       }
     }
@@ -168,6 +170,7 @@ export function SettingsWorkspace({ permissions }: { permissions: SettingsPermis
 
     const saved: string[] = [];
     const problems: Array<{ record: RecordChanges; problem: SaveProblem }> = [];
+    const supportIds: string[] = [];
     for (const record of recordsToSave(pending)) {
       try {
         const row = await saveRecord(record, now);
@@ -176,6 +179,8 @@ export function SettingsWorkspace({ permissions }: { permissions: SettingsPermis
       } catch (error) {
         const problem = problemOf(error, record, now);
         problems.push({ record, problem });
+        const supportId = supportIdOf(error);
+        if (supportId) supportIds.push(supportId);
         // The next request would have no answer either.
         if (problem.kind === "unknown") { unsure.current = true; void checkAdminConnection(); break; }
       }
@@ -191,7 +196,7 @@ export function SettingsWorkspace({ permissions }: { permissions: SettingsPermis
     const conflicts = problems.flatMap(({ record: { part, key }, problem }) => problem.kind === "conflict" ? [{ part, key, fields: problem.fields }] : []);
     const texts = problems.map(({ problem }) => problem.kind === "fields" ? fix(Object.keys(problem.errors)) : problem.kind === "unknown" ? "It is not known if the rest was saved. Trying again is safe." : problem.text);
     refuse(
-      { title: saved.length > 0 ? `Saved ${saved.length} of ${countChanges(pending.length)}.` : problems[0].problem.kind === "unknown" ? "It is not known if this was saved." : "Not saved.", text: saved.length === 0 && problems[0].problem.kind === "unknown" ? "The shop did not answer. Trying again is safe." : texts.join(" "), conflicts },
+      { title: saved.length > 0 ? `Saved ${saved.length} of ${countChanges(pending.length)}.` : problems[0].problem.kind === "unknown" ? "It is not known if this was saved." : "Not saved.", text: saved.length === 0 && problems[0].problem.kind === "unknown" ? "The shop did not answer. Trying again is safe." : texts.join(" "), conflicts, supportId: supportIds.join(", ") },
       fieldErrors, problems[0].record.changes[0].section,
     );
     return false;
@@ -211,9 +216,9 @@ export function SettingsWorkspace({ permissions }: { permissions: SettingsPermis
       setErrors({});
       form.current?.focus();
       showAdminToast("The latest version is loaded");
-    } catch {
+    } catch (error) {
       void checkAdminConnection();
-      refuse({ title: "The latest version did not load.", text: "Try again.", conflicts });
+      refuse({ title: "The latest version did not load.", text: "Try again.", conflicts, supportId: supportIdOf(error) });
     }
   }
 
@@ -230,7 +235,7 @@ export function SettingsWorkspace({ permissions }: { permissions: SettingsPermis
       await deleteRecord(part, id);
       showAdminToast(`${name} deleted`);
     } catch (error) {
-      refuse(error instanceof AdminRequestError && error.status < 500 ? { title: `${name} was not deleted.`, text: error.message } : { title: `It is not known if ${name} was deleted.`, text: "The list shows what is there now." });
+      refuse({ ...(error instanceof AdminRequestError && error.status < 500 ? { title: `${name} was not deleted.`, text: error.message } : { title: `It is not known if ${name} was deleted.`, text: "The list shows what is there now." }), supportId: supportIdOf(error) });
     }
     await load(part);
     setDeleting(null);
@@ -250,7 +255,7 @@ export function SettingsWorkspace({ permissions }: { permissions: SettingsPermis
   };
   const closeAdd = () => setAdding(null);
   const added = (part: "places" | "sources", name: string) => { closeAdd(); showAdminToast(`${name} added`); void load(part); };
-  const addUnknown = (part: "places" | "sources") => { closeAdd(); refuse({ title: "It is not known if it was added.", text: "Check the list before you add it again." }); void checkAdminConnection(); void load(part); };
+  const addUnknown = (part: "places" | "sources", error?: unknown) => { closeAdd(); refuse({ title: "It is not known if it was added.", text: "Check the list before you add it again.", supportId: supportIdOf(error) }); void checkAdminConnection(); void load(part); };
   const askDelete = (part: "places" | "sources", id: string, name: string) => setDeleting({ part, id, name });
 
   function content(id: SettingsSection): ReactNode {
@@ -261,6 +266,7 @@ export function SettingsWorkspace({ permissions }: { permissions: SettingsPermis
       case "channels": return <OrderSources form={settingsForm} onAdd={() => setAdding("sources")} onDelete={(source: Source) => askDelete("sources", source.id, source.labelEn)} />;
       case "limits": return <Limits form={settingsForm} />;
       case "levels": return <CustomerLevels form={settingsForm} canReadCustomers={canReadCustomers} />;
+      case "data": return <CustomerData />;
       case "storefront": return <StorefrontPages form={settingsForm} canReadMedia={canReadMedia} canManageTheme={canManageTheme} />;
     }
   }
@@ -285,7 +291,7 @@ export function SettingsWorkspace({ permissions }: { permissions: SettingsPermis
       <AdminButton id={SAVE} type="submit" form={FORM} kind="main" saving={saving} aria-disabled={!dirty}>Save changes</AdminButton>
     </div></AdminHeaderActions>}
     <main className="ui-settings">
-      {banner && <div ref={bannerRef} tabIndex={-1} className="ui-settings-banner"><AdminNote kind="blocking-error" title={banner.title} text={banner.conflicts?.length ? `${banner.text} Load the latest version to see it. Your other changes stay.` : banner.text}
+      {banner && <div ref={bannerRef} tabIndex={-1} className="ui-settings-banner"><AdminNote kind="blocking-error" supportId={banner.supportId} title={banner.title} text={banner.conflicts?.length ? `${banner.text} Load the latest version to see it. Your other changes stay.` : banner.text}
         action={banner.conflicts?.length ? <AdminButton size="small" onClick={() => void loadLatest(banner.conflicts!)}>Load the latest version</AdminButton> : undefined} /></div>}
       {(!phone || !section) && <nav className="ui-settings-nav" aria-label="Settings sections">
         {sections.map(({ id, label, about, Icon }) => <a key={id} href={settingsUrl(id)} aria-current={id === section?.id ? "true" : undefined} onClick={follow(id)}><Icon aria-hidden="true" /><span>{label}{phone && <small>{about}</small>}</span>{phone && <ChevronRight aria-hidden="true" />}</a>)}
@@ -293,8 +299,8 @@ export function SettingsWorkspace({ permissions }: { permissions: SettingsPermis
       <div className="ui-settings-body">
         <form ref={form} id={FORM} tabIndex={-1} noValidate aria-label={section?.label ?? "Settings"} onSubmit={(event) => { event.preventDefault(); if (dirty) void save(); }}>
           {section ? <div className="ui-settings-card">
-            {!canEdit(section.part) && <div className="ui-settings-view-only"><Info aria-hidden="true" /><p>You can read these settings. To change them you need the permission “{permissionLabel(section.permission)}”.</p></div>}
-            {partContent(section.part, () => content(section.id))}
+            {section.part && section.permission && !canEdit(section.part) && <div className="ui-settings-view-only"><Info aria-hidden="true" /><p>You can read these settings. To change them you need the permission “{permissionLabel(section.permission)}”.</p></div>}
+            {section.part ? partContent(section.part, () => content(section.id)) : content(section.id)}
           </div> : partContent("shop", () => <TakingOrdersSwitch form={settingsForm} />)}
           {phone && dirty && <div className="ui-settings-bar"><p role="status">{countChanges(changes.length)}</p>{discardButton}<AdminButton type="submit" kind="main" saving={saving}>Save</AdminButton></div>}
         </form>
@@ -303,8 +309,8 @@ export function SettingsWorkspace({ permissions }: { permissions: SettingsPermis
       </div>
     </main>
     {leaving && <LeaveDialog changes={changes} saving={saving} onStay={stay} onLeave={leave} onSave={() => void save().then((done) => { if (done) leave(); else stay(); })} />}
-    {adding === "places" && <AddPlaceDialog onClose={closeAdd} onAdded={(place) => added("places", place.nameEn)} onUnknown={() => addUnknown("places")} />}
-    {adding === "sources" && <AddSourceDialog sortOrder={Math.max(-1, ...state.saved.sources!.map(({ sortOrder }) => sortOrder)) + 1} onClose={closeAdd} onAdded={(source) => added("sources", source.labelEn)} onUnknown={() => addUnknown("sources")} />}
+    {adding === "places" && <AddPlaceDialog onClose={closeAdd} onAdded={(place) => added("places", place.nameEn)} onUnknown={(error?: unknown) => addUnknown("places", error)} />}
+    {adding === "sources" && <AddSourceDialog sortOrder={Math.max(-1, ...state.saved.sources!.map(({ sortOrder }) => sortOrder)) + 1} onClose={closeAdd} onAdded={(source) => added("sources", source.labelEn)} onUnknown={(error?: unknown) => addUnknown("sources", error)} />}
     {deleting && <AdminConfirmDialog open title={`Delete ${deleting.name}?`} description={deleting.part === "places" ? "Orders cannot use this place any more. A place that has orders cannot be deleted; turn it off instead." : "New orders cannot use this source any more. A source that has orders cannot be deleted; turn it off instead."} confirmLabel="Delete" destructive onCancel={() => setDeleting(null)} onConfirm={() => remove(deleting)} />}
   </>;
 }

@@ -9,7 +9,7 @@ code:
   - src/app/admin/availability
   - src/app/api/public
   - src/app/api/admin
-last_verified: 2026-12-29
+last_verified: 2026-12-30
 ---
 
 # End-to-end flows
@@ -68,7 +68,7 @@ Nine flows cover how the shop earns money and stays safe. Each step has a UI act
 | 9 | Staff with `orders.refund` | More → **Return money** 4 € | `/refund` | Partially refunded |
 | 10 | Manager | Refund 40.01 €, then 40 € | `/refund` | `409 REFUND_EXCEEDS_PAID`; then Refunded |
 
-**Variations:** [refund window](../product/orders.md#payments-and-refunds) of 1 day and an order from last month; customer not at home (More → **Delivery problem**); no-show while out for delivery.
+**Variations:** [refund window](../product/orders.md#payments-and-refunds) of 1 day and an order from last month; customer not at home (**Nobody home**); no-show while out for delivery.
 
 ## E2E-03 Last litres
 

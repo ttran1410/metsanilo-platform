@@ -49,6 +49,8 @@
 .ui-shop-photos li { display: flex; align-items: center; gap: 16px; }
 .ui-shop-photos li > :is(img, .ui-shop-photos-leaf) { width: 132px; height: 72px; flex: none; padding: 12px; border-radius: 8px; background: var(--ui-sunk); object-fit: contain; }
 .ui-shop-photos li > .ui-shop-photos-leaf:not(#_) { display: grid; place-content: center; padding: 0; }
+.ui-shop-photos li > .ui-shop-photos-leaf:not([role="img"]) { color: var(--ui-ink-quiet); font-size: 12px; text-align: center; }
+.ui-shop-photos li > .ui-shop-photos-leaf[data-loading] { background: #e6eae6; }
 .ui-shop-photos li > div { min-width: 0; flex: 1; }
 .ui-shop-photos li > span:last-child { display: flex; flex: none; align-items: center; gap: 8px; }
 .ui-shop-photos h3:not(#_) { margin: 0; color: inherit; font-family: inherit; font-size: inherit; font-weight: 650; letter-spacing: 0; line-height: 1.45; }

@@ -2,13 +2,13 @@
 
 import { useState, type MouseEvent } from "react";
 import { useSearchParams } from "next/navigation";
-import { CalendarPlus, CircleAlert, Plus } from "lucide-react";
+import { CalendarPlus, Plus } from "lucide-react";
 import { permissionLabel } from "@/lib/permissions";
 import { formatAdminQueryError } from "../shared/admin-query-result";
 import { useAdminListData } from "../shared/use-admin-list";
 import { AdminButton, AdminButtonLink } from "../ui/admin-controls";
 import { AdminHeaderActions } from "../ui/admin-header-actions";
-import { AdminListState, useCurrentInView, usePhone } from "../ui/admin-list";
+import { AdminListFailure, AdminListState, useCurrentInView, usePhone } from "../ui/admin-list";
 import { AdminNote, showAdminToast } from "../ui/admin-messages";
 import { SeasonFormDialog } from "./season-dialogs";
 import { seasonDates, sendSeasonCommand, targetProgress, type SeasonListItem, type SharedSeason } from "./season-model";
@@ -63,11 +63,11 @@ export function SeasonsWorkspace({ access, enforced, today }: { access: SeasonAc
   return <main className="ui-seasons">
     <AdminHeaderActions>
       {!phone && reviewLink}
-      {canManage && <AdminButton kind="main" className="ui-header-new" icon={<Plus aria-hidden="true" />} onClick={() => setCreating(true)}><span>New season</span></AdminButton>}
+      {canManage && <AdminButton kind="main" className="ui-header-new" icon={<Plus aria-hidden="true" />} onClick={() => setCreating(true)}><span>New<span> season</span></span></AdminButton>}
     </AdminHeaderActions>
     {!seasons ? list.failure
-      ? <AdminListState tone="blocked" icon={<CircleAlert aria-hidden="true" />} title="Seasons did not load" text={formatAdminQueryError(list.failure, "Seasons did not load")}><AdminButton kind="main" onClick={list.retry}>Try again</AdminButton></AdminListState>
-      : <p className="ui-seasons-loading" role="status">Loading the seasons</p>
+      ? <AdminListFailure many="seasons" failure={list.failure} onRetry={list.retry} />
+      : <div className="ui-seasons-loading" role="status"><span className="sr-only">Loading the seasons</span><div className="ui-seasons-list" /><div className="ui-season-side"><div className="ui-season-loading"><i /><i /><i /></div></div></div>
       : seasons.length === 0
         ? <AdminListState icon={<CalendarPlus aria-hidden="true" />} title="No seasons yet" text={canManage ? "Give the season a name and its days. Then add the berries you harvest in it." : "Nobody has made a season yet."}>{canManage && <AdminButton kind="main" onClick={() => setCreating(true)}>New season</AdminButton>}</AdminListState>
         : <>

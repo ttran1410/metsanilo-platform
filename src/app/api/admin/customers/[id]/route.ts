@@ -21,11 +21,15 @@ const updateSchema = customerProfileSchema.extend({
   facebookProfile: z.string().max(255).optional().nullable().or(z.literal("")),
   notes: z.string().max(2000).optional().nullable(),
   expectedVersion: z.number().int().positive().optional(),
+  // The `updatedAt` loaded with that version, here and for the two profiles of a merge: a conflict then names the person and the fields.
+  expectedUpdatedAt: z.string().optional(),
   expectedConsentVersion: z.number().int().positive().optional(),
   marketingConsent: z.boolean().optional(),
   confirmProfilePrecedence: z.boolean().optional(),
-    primaryVersion: z.number().int().positive().optional(),
-    duplicateVersion: z.number().int().positive().optional(),
+  primaryVersion: z.number().int().positive().optional(),
+  primaryUpdatedAt: z.string().optional(),
+  duplicateVersion: z.number().int().positive().optional(),
+  duplicateUpdatedAt: z.string().optional(),
   duplicateId: z.string().optional(),
   reason: z.string().trim().optional(),
 });
@@ -78,11 +82,11 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
         if (!input.duplicateId) {
           throw new DomainError("VALIDATION_ERROR", "duplicateId is required to merge customers", 422);
         }
-        return answer(executeAdminCustomerCommand(database, actionContext, { action: "merge", id, duplicateId: input.duplicateId, reason: input.reason!, confirmProfilePrecedence: input.confirmProfilePrecedence, primaryVersion: input.primaryVersion, duplicateVersion: input.duplicateVersion }));
+        return answer(executeAdminCustomerCommand(database, actionContext, { action: "merge", id, duplicateId: input.duplicateId, reason: input.reason!, confirmProfilePrecedence: input.confirmProfilePrecedence, primaryVersion: input.primaryVersion, primaryUpdatedAt: input.primaryUpdatedAt, duplicateVersion: input.duplicateVersion, duplicateUpdatedAt: input.duplicateUpdatedAt }));
       }
 
       if (input.action === "notes") {
-        return answer(executeAdminCustomerCommand(database, actionContext, { action: "notes", id, values: { notes: input.notes, expectedVersion: input.expectedVersion } }));
+        return answer(executeAdminCustomerCommand(database, actionContext, { action: "notes", id, values: { notes: input.notes, expectedVersion: input.expectedVersion, expectedUpdatedAt: input.expectedUpdatedAt } }));
       }
 
       return answer(executeAdminCustomerCommand(database, actionContext, { action: "update", id, values: input }));

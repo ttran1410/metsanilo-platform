@@ -85,7 +85,7 @@ export function ProductsWorkspace({ capabilities }: { capabilities: ProductWorks
 
   return (
     <main className="contents">
-      {canCreate && <AdminHeaderActions><AdminButton kind="main" className="ui-header-new" icon={<Plus aria-hidden="true" />} onClick={() => setDialog({ kind: "new" })}><span>New product</span></AdminButton></AdminHeaderActions>}
+      {canCreate && <AdminHeaderActions><AdminButton kind="main" className="ui-header-new" icon={<Plus aria-hidden="true" />} onClick={() => setDialog({ kind: "new" })}><span>New<span> product</span></span></AdminButton></AdminHeaderActions>}
       <AdminList
         one="product"
         many="products"

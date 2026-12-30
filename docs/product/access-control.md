@@ -17,6 +17,7 @@ code:
   - src/app/api/admin/module.ts
   - src/app/admin/portal-auth.ts
   - src/app/admin/session-guard.tsx
+  - src/app/admin/sign-out-button.tsx
   - src/app/admin/login
   - src/app/admin/change-password
   - src/app/admin/profile
@@ -101,7 +102,8 @@ A list beside one person's panel. The address holds the view (All, Active, Suspe
 
 - Last seen says "Now" under ten minutes, "Today", or the day. Without a time it says "Never" while the first password is unused, and otherwise "Not known".
 - The panel shows the role and every permission by group. A permission that differs from the role is named in blue, and "Same as Staff" removes the differences. One button saves role and permissions together. Chosen differences stay while another role is tried.
-- After `STALE_VERSION` the panel loads the other person's changes and keeps the chosen ones on top. Leaving with unsaved changes asks first.
+- After `STALE_VERSION` the panel loads the other person's changes and keeps the chosen ones on top. Leaving with unsaved changes asks first, and can save them.
+- The first password closes only with its close button or "I have saved it", because it cannot be shown again.
 - `PERMISSION_REVIEW_REQUIRED` opens the list of older differences. An admin can save anyway; others are told to ask one.
 - The panel and the row menu have New first password, Change the name, Sign out everywhere, and Suspend or Activate. A refused step explains itself in the panel.
 - Nobody sees another person's single sessions here; "Sign out everywhere" ends them all. "What was changed" opens the audit log for that person, with `audit.read`.
@@ -111,7 +113,7 @@ A list beside one person's panel. The address holds the view (All, Active, Suspe
 
 - Server authorization is authoritative; hiding a nav item or button is not authorization. `src/proxy.ts` only rejects obvious unauthenticated traffic.
 - Hide actions the user cannot use — do not render them disabled or explain them only in a tooltip.
-- Keep forms visible but read-only with one `AdminNote` naming the missing permission (`permissionLabel`).
+- Keep forms visible but read-only with one note naming the missing permission (`permissionLabel`).
 - When a step depends on someone else's permission, show a short explanation instead of the button (e.g. pending delivery fee).
 - Hide a section or toolbar that becomes empty.
 - Links to other admin pages show only when the user can open them (`adminModuleAccess`, `canOpenAdminHref` in `src/app/admin/portal-auth.ts`). Reports opens with any one report permission.
@@ -138,8 +140,11 @@ A list beside one person's panel. The address holds the view (All, Active, Suspe
 - **Change password** has one field for the new password, with an eye button and a tick for each rule. With a first password it is a page without the menu; later it belongs to My profile. Afterwards the sign-in page opens with the email filled in. The email stays in the tab's memory and is never in the address.
 - When the answer to a password change was lost, the page says that trying again is safe. If the session has ended by then, it says to try the new password first.
 - **My profile** shows email and role as text. Under "Where you are signed in" a person signs out one other device, or all others when there are several. This device is ended with Sign out.
+- **Sign out** in the account menu, the phone menu and My profile opens the sign-in page only after the server said yes, or when the session had already ended. After a lost connection or a server error the page stays and a dialog says that the person may still be signed in, with "Try again" (#1111).
 - **Before the end** a question appears for the last five minutes. "Stay signed in" asks for more time; while the question is open, other activity does not. At the 8-hour limit nothing gives more time, so it only offers to finish the work, once.
-- **After the end** the page stays, blurred because it can show customers, under a message with the reason. It cannot be closed. "Sign in again" returns to the same page. Only the tab where somebody chose Sign out goes to the sign-in page at once; the others show the message when they are used again.
+- **Sign out in that question** opens the sign-in page and tells the other tabs only after the server said yes, or when the session had already ended. After a lost connection or a server error the page stays and says "You may still be signed in", with "Try again". When the time runs out meanwhile, the message about the end takes its place (#1121).
+- A `401` means that there is no session. When the session could not be read, the answer is `500 INTERNAL_ERROR`, so an open page does not say that somebody was signed out (#1121).
+- **After the end** the page stays, blurred because it can show customers, under a message with the reason. It cannot be closed. "Sign in again" returns to the same page. When somebody chose Sign out in that question, every open tab goes to the sign-in page at once. After Sign out in a menu or My profile only that tab does; the others show the message when they are used again.
 
 ## Audit log (`/admin/audit`)
 

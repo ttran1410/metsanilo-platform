@@ -11,6 +11,7 @@ import { AdminButton, AdminField, AdminSegmented, AdminSelect } from "../../ui/a
 import { AdminNote } from "../../ui/admin-messages";
 import type { OrderFailure, OrderRequest } from "../actions/order-page-requests";
 import { orderDay, orderLitres, orderMoney, STEPS } from "../list/order-presentation";
+import { DeleteOrderDialog } from "./delete-order-dialog";
 import { DELIVERY_PROBLEMS } from "./order-activity";
 import { canChangeDeliveryFee, DELIVERY_FEE_LOCKED_REASON, ITEM_PRICE_LOCKED_REASON, mustKeepDeliveryFee, type OrderDetailCapabilities } from "./order-detail-capabilities";
 import type { OrderDetail } from "./order-detail-query";
@@ -276,8 +277,8 @@ function CustomerDialog({ detail, saving, failure, onSend, onClose }: DialogProp
     <AdminDialog title="Who is the customer?" description={[order.customerName, order.mobile, order.email].filter(Boolean).join(", ")} busy={saving} onClose={onClose} onSubmit={submit} actions={<AdminButton type="submit" kind="main" saving={saving}>Choose customer</AdminButton>}>
       <Failure failure={failure} />
       <Fact>The contact details match more than one profile, or a profile with another name. Choose the right one.</Fact>
-      <CustomerProfilePicker onSelect={setCustomer} />
-      {customer ? <p>Chosen: <strong>{customer.name}</strong>{customer.mobile && `, ${customer.mobile}`}</p> : checked && <p className="ui-field-error" role="alert">Find a profile and choose it.</p>}
+      <CustomerProfilePicker chosenId={customer?.id} onSelect={setCustomer} />
+      {customer ? <p role="status">Chosen: <strong>{customer.name}</strong>{customer.mobile && `, ${customer.mobile}`}</p> : checked && <p className="ui-field-error" role="alert">Find a profile and choose it.</p>}
       <AdminField label="Reason" error={checked ? reasonError : undefined}>{(control) => <input {...control} maxLength={500} value={reason} placeholder="For example: same phone number" onChange={(event) => setReason(event.target.value)} />}</AdminField>
     </AdminDialog>
   );
@@ -286,11 +287,7 @@ function CustomerDialog({ detail, saving, failure, onSend, onClose }: DialogProp
 function DeleteDialog({ detail, facts, saving, failure, onSend, onClose }: DialogProps) {
   const { order } = detail;
   if ((facts.heldCents ?? 0) > 0) return <AdminConfirmDialog open blocked title={`${order.publicReference} cannot be deleted`} description={`It holds a payment of ${orderMoney(facts.heldCents!)}, and payments must stay on record. ${facts.closed ? "Return the money first." : "Cancel the order and return the money first."}`} cancelLabel="Close" onCancel={onClose} onConfirm={() => {}} />;
-  return (
-    <AdminDialog title={`Delete ${order.publicReference} for good?`} description={`The order of ${order.customerName} cannot be brought back.${facts.closed ? "" : ` ${orderLitres(order.volumeMl)} go back on sale for ${orderDay(order.fulfillmentDate)}.`}`} busy={saving} cancelLabel="Keep order" onClose={onClose} onSubmit={() => onSend({ kind: "delete" }, `${order.publicReference} deleted`)} actions={<AdminButton type="submit" kind="danger" saving={saving}>Delete for good</AdminButton>}>
-      <Failure failure={failure} />
-    </AdminDialog>
-  );
+  return <DeleteOrderDialog publicReference={order.publicReference} description={`The order of ${order.customerName} cannot be brought back.${facts.closed ? "" : ` ${orderLitres(order.volumeMl)} go back on sale for ${orderDay(order.fulfillmentDate)}.`}`} saving={saving} failure={failure} onClose={onClose} onDelete={(payload) => onSend({ kind: "delete", payload }, `${order.publicReference} deleted`)} />;
 }
 
 export function deliveryAddress({ streetAddress, postalCode, city }: OrderDetail["order"]) {

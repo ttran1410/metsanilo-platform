@@ -384,8 +384,8 @@ describe("the list", () => {
 
 describe("a new product", () => {
   const fill = async () => {
-    await type("Finnish name", " Mansikka ");
-    await type("English name", "Strawberry");
+    await type("Name in Finnish", " Mansikka ");
+    await type("Name in English", "Strawberry");
     await type("Package in Finnish", "2,5 litraa");
     await type("Package in English", "2.5 litres");
     await type("Litres", "2,5");
@@ -394,14 +394,16 @@ describe("a new product", () => {
 
   it("names every wrong field and moves to the first one", async () => {
     await openList();
+    // A phone hides the inner part, so it reads "New" (#1117).
+    expect(document.querySelector(".ui-header-new > span > span")?.textContent).toBe(" product");
     await press("New product");
     await fill();
-    await type("English name", " ");
+    await type("Name in English", " ");
     await type("Price", "cheap");
     await press("Create product");
     expect(writes).toEqual([]);
     expect(text('[role="dialog"]')).toContain("Fix 2 fields.");
-    expect(document.activeElement).toBe(field("English name"));
+    expect(document.activeElement).toBe(field("Name in English"));
     expect(errorOf("Price")).toContain("Write a price");
   });
 
@@ -470,7 +472,7 @@ describe("one save button (#726)", () => {
     await press("Save changes");
     expect(writes[0].body.expected).toEqual({ nameEn: "Blueberry", nameFi: "Blueberry-fi" });
     expect(find("blue").product.nameEn).toBe("Wild blueberry");
-    expect(text(".ui-settings-banner")).toContain("Maija changed English name");
+    expect(text(".ui-settings-banner")).toContain("Maija changed Name in English");
 
     await press("Load the latest version");
     expect(field("Name", EN).value).toBe("Wild blueberry");
@@ -531,7 +533,7 @@ describe("one save button (#726)", () => {
     await type("Web name", "two words");
     await press("Save changes");
     expect(writes).toEqual([]);
-    expect(text(".ui-settings-banner")).toContain("Fix 2 fields: Finnish name, Web name.");
+    expect(text(".ui-settings-banner")).toContain("Fix 2 fields: Name in Finnish, Web name.");
     expect(document.activeElement).toBe(field("Name", FI));
     await type("Web name", "two-words");
     expect(errorOf("Web name")).not.toContain("Use 2 to 80");
@@ -705,11 +707,19 @@ describe("opening and leaving the page", () => {
     expect(field("Name", EN).value).toBe("Blueberry");
   });
 
+  it("keeps the shape of the page while the product loads (#1118)", async () => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(() => new Promise(() => {}));
+    await openProduct();
+    const loading = document.querySelector("main [role=status]")!;
+    expect(loading.textContent).toBe("Loading the product");
+    expect(loading.querySelectorAll("i")).toHaveLength(4);
+  });
+
   it("asks before a link loses changes, and can save on the way", async () => {
     await openProduct();
     await type("Name", "Bilberry", EN);
     await press("Orders");
-    expect(text('[role="dialog"]')).toContain("1 change will be lost: English name, Bilberry.");
+    expect(text('[role="dialog"]')).toContain("1 change will be lost: Name in English, Bilberry.");
     expect(router.replace).not.toHaveBeenCalled();
     await press("Save and leave");
     expect(find("blue").product.nameEn).toBe("Bilberry");
@@ -724,7 +734,7 @@ describe("opening and leaving the page", () => {
     elsewhere({ nameEn: "Wild blueberry" });
     await press("Save and leave");
     expect(router.replace).not.toHaveBeenCalled();
-    expect(text(".ui-settings-banner")).toContain("Maija changed English name");
+    expect(text(".ui-settings-banner")).toContain("Maija changed Name in English");
     // The question gives the focus back to the field first.
     expect(document.activeElement).toBe(document.querySelector(".ui-settings-banner"));
     expect(field("Name", EN).value).toBe("Bilberry");

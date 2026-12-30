@@ -4,14 +4,15 @@ import { useId, useRef, useState } from "react";
 import { X } from "lucide-react";
 import type { PaymentMethod } from "@/domain/payment-methods";
 import { permissionLabel } from "@/lib/permissions";
-import { AdminConfirmDialog, useAdminDialogFocus } from "../../presentation";
+import { AdminConfirmDialog, AdminDialog, useAdminDialogFocus } from "../../presentation";
 import { AdminRequestError } from "../../shared/admin-response";
 import { checkAdminConnection } from "../../ui/admin-connection-bar";
 import { AdminButton, AdminButtonLink, AdminIconButton, AdminSegmented } from "../../ui/admin-controls";
 import { AdminNote, showAdminToast } from "../../ui/admin-messages";
 import { handOverOrder, recordNobodyHome } from "../actions/order-admin-actions";
 import type { AdminOrder } from "../types/admin-order";
-import { orderAddress, orderDueCents, orderMoney, OrderPackages, OrderPayment, OrderStatusBadge, type ProductLabel } from "./order-presentation";
+import { orderAddress, orderDay, orderDueCents, orderMoney, OrderPackages, OrderPayment, OrderStatusBadge, type ProductLabel } from "./order-presentation";
+import { shopToday } from "./orders-url-state";
 
 const METHOD_LABELS: Record<PaymentMethod, string> = { MOBILEPAY: "MobilePay", CASH: "Cash", CARD: "Card", BANK_TRANSFER: "Bank transfer", OTHER: "Other" };
 /** What people pay with face to face. The other methods show only when all of these are turned off. */
@@ -21,6 +22,9 @@ function handoverMethods(enabled: PaymentMethod[]) {
   return usual.length ? usual : enabled;
 }
 
+/** The panel can take the money for this order, so one step does both. */
+export const canTakePaymentAtHandover = (order: AdminOrder, methods: PaymentMethod[], canRecordPayment: boolean) => canRecordPayment && methods.length > 0 && orderDueCents(order) > 0;
+
 type Props = {
   order: AdminOrder;
   products: ProductLabel[];
@@ -28,10 +32,10 @@ type Props = {
   methods: PaymentMethod[];
   canTransition: boolean;
   canRecordPayment: boolean;
-  /** Over the page, as on a phone, or beside the list. */
+  /** Over the page, as on a phone and in the Orders list, or beside the list. */
   modal: boolean;
   /** This order is being saved. Until it ends the panel stays, so the outcome is always seen. */
-  onSaving: (saving: boolean) => void;
+  onSaving?: (saving: boolean) => void;
   onClose: () => void;
   /** The order left the shop. */
   onDone: () => void;
@@ -45,7 +49,7 @@ export function HandoverPanel({ order, products, methods, canTransition, canReco
   // Without payment access the panel knows that the order is unpaid, not how much is owed.
   const unpaid = dueCents > 0 || order.handoverUnpaid === true;
   const choices = handoverMethods(methods);
-  const takesPayment = dueCents > 0 && canRecordPayment && choices.length > 0;
+  const takesPayment = canTakePaymentAtHandover(order, methods, canRecordPayment);
   const [chosen, setChosen] = useState<PaymentMethod | null>(null);
   const method = chosen && choices.includes(chosen) ? chosen : choices[0];
   // The same for every attempt on this order, so trying again after a lost answer records nothing twice.
@@ -56,7 +60,7 @@ export function HandoverPanel({ order, products, methods, canTransition, canReco
   function setBusy(what: typeof saving) {
     busy.current = what !== null;
     setSaving(what);
-    onSaving(what !== null);
+    onSaving?.(what !== null);
   }
   const [askingLater, setAskingLater] = useState(false);
   const [error, setError] = useState<{ title: string; text: string } | null>(null);
@@ -111,9 +115,18 @@ export function HandoverPanel({ order, products, methods, canTransition, canReco
     }
   }
 
-  const askLater = askingLater && <AdminConfirmDialog open title={delivery ? "Mark delivered without payment?" : "Hand over without payment?"} description={dueCents > 0 ? `${order.customerName} still owes ${orderMoney(dueCents)}.` : "The order is not paid."} cancelLabel={takesPayment ? "Take payment first" : "Back"} confirmLabel={`${actAlone}, pay later`} onCancel={() => setAskingLater(false)} onConfirm={() => handOver(false)}>
-    <AdminNote kind="blocking-warning" text={dueCents > 0 ? "The order stays on the Unpaid list until the money is recorded." : "It stays unpaid after the handover."} />
-  </AdminConfirmDialog>;
+  const laterQuestion = {
+    title: delivery ? "Mark delivered without payment?" : "Hand over without payment?",
+    description: dueCents > 0 ? `${order.customerName} still owes ${orderMoney(dueCents)}.` : "The order is not paid.",
+    children: <AdminNote kind="blocking-warning" text={dueCents > 0 ? "The order stays on the Unpaid list until the money is recorded." : "It stays unpaid after the handover."} />,
+  };
+  const backToPayment = () => setAskingLater(false);
+  // Going back for the money is the main answer, for Enter and the focus too.
+  const askLater = askingLater && (takesPayment ? <AdminDialog {...laterQuestion} busy={saving !== null} cancelLabel={null} onClose={backToPayment} onSubmit={backToPayment} actions={<>
+    <AdminButton saving={saving === "LATER"} onClick={() => void handOver(false)}>{actAlone}, pay later</AdminButton>
+    <AdminButton type="submit" kind="main" data-first-focus disabled={saving !== null}>Take payment first</AdminButton>
+  </>} />
+    : <AdminConfirmDialog open {...laterQuestion} cancelLabel="Back" confirmLabel={`${actAlone}, pay later`} onCancel={backToPayment} onConfirm={() => handOver(false)} />);
   // Two panels over each other would both take Escape.
   if (modal && askingLater) return askLater;
 
@@ -127,6 +140,7 @@ export function HandoverPanel({ order, products, methods, canTransition, canReco
       <p className="ui-handover-berries"><OrderPackages order={order} products={products} /></p>
       <p className="ui-handover-money"><span>{dueCents > 0 ? "To collect" : order.paymentStatus === undefined ? "Total" : "Payment"}</span><strong>{dueCents > 0 ? orderMoney(dueCents) : <OrderPayment order={order} />}</strong></p>
       {error && <AdminNote kind="blocking-error" title={error.title} text={error.text} />}
+      {canHandOver && order.fulfillmentDate > shopToday() && <AdminNote kind="blocking-warning" title={`This order is for ${orderDay(order.fulfillmentDate)}.`} text="Check that you have the right order." />}
       {canHandOver && takesPayment && <div className="ui-handover-method"><span aria-hidden="true">Paid with</span><AdminSegmented label="Paid with" value={method} options={choices.map((value) => ({ value, label: METHOD_LABELS[value] }))} onChange={setChosen} /></div>}
       {canHandOver && unpaid && !takesPayment && <AdminNote kind="blocking-warning" text={canRecordPayment ? "No payment method is turned on in Settings." : `You cannot record payments. Ask an admin for the permission “${permissionLabel("orders.payment.write")}”.`} />}
       {canTransition && !canHandOver && <AdminNote kind="blocking-warning" text={order.completedAt ? "This order has left the shop already." : "This order cannot be handed over now. Its state is shown above."} />}

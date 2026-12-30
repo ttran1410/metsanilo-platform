@@ -3,7 +3,7 @@ status: current
 area: engineering
 code:
   - src/app
-last_verified: 2026-12-29
+last_verified: 2026-12-30
 ---
 
 # Manual end-to-end test plan
@@ -126,12 +126,14 @@ Dashboard, notifications, reports, audit ◄── all of the above
 | AU-14 | Session expiry warning | Admin | Shorten idle time locally or wait | "You will be signed out soon"; "Stay signed in" extends the session. After the end the page is covered and says why; "Sign in again" returns to it |
 | AU-15 | First password too old | New user | Sign in more than 24 hours after the first password was made, with the right, then a wrong password | Right: says the first password is too old and to ask an admin. Wrong: same message as for an unknown email |
 | AU-16 | Sign out one device | Any role, two browsers | My profile → Sign out the other device; then DELETE `/api/auth/session` with `scope` `single` and the same session ID | Only the other browser is signed out, audit `user.session_revoked`; the second time 404 `NOT_FOUND` |
+| AU-17 | Sign out without a connection | Any role, computer and phone | Turn the network off; Sign out from the account menu, the phone menu and My profile on a phone; turn it on and choose "Try again" | The page stays and says "You may still be signed in"; after "Try again" the sign-in page opens |
+| AU-18 | Sign out from the session warning without a connection | Any role, two tabs | Wait for "You will be signed out soon", turn the network off and choose Sign out; turn it on and choose "Try again" | The page stays and says "You may still be signed in", and the other tab stays signed in; after "Try again" the sign-in page opens |
 
 ## 5. Users and permissions (US)
 
 | ID | Flow | Role | Steps | Expected |
 |---|---|---|---|---|
-| US-01 | Create user | Admin | Create a Staff user | No password to type; the server's one-time password is shown once, after creation; audit `user.created` without it |
+| US-01 | Create user | Admin | Create a Staff user | No password to type; the server's one-time password is shown once, after creation; a click outside and Escape do not close it; audit `user.created` without it |
 | US-02 | Duplicate email | Admin | Create a user with an existing email | 409; the form names who has it |
 | US-03 | Manager creates Admin | Manager | Create an Admin user | 403 |
 | US-04 | Self-protection | Admin | Change own role; suspend self; edit own permissions | 403 each |
@@ -165,7 +167,7 @@ Dashboard, notifications, reports, audit ◄── all of the above
 | OL-15 | Delivery exception | Staff | Record "customer unavailable" on a delivery order | Audit entry; status unchanged |
 | OL-16 | Bulk transition | Staff | Select CONFIRMED orders → PICKING | A dialog lists the orders, then all move. If one fails, a red note names it and the reason, the others move, and the failed one stays selected (#663, #945) |
 | OL-17 | Archive | Admin | Bulk archive one active and one closed order | Closed archived; active skipped |
-| OL-18 | Delete | Admin | Delete an unpaid order; try an order whose payments exceed its refunds | Unpaid deleted and capacity released; the other skipped with `PAYMENT_EXISTS`. A fully refunded order is deletable |
+| OL-18 | Delete | Admin | Delete an unpaid order, first without a reason and with a wrong number; try an order whose payments exceed its refunds | The fields name what is missing; then the unpaid one is deleted, its capacity released and the reason is in the audit log; the other cannot be deleted (`PAYMENT_EXISTS`). A fully refunded order is deletable |
 | OL-19 | Export | Admin | Export selected orders | CSV with headers; formula-like cells prefixed with `'`; City empty for orders without a city |
 | OL-20 | Views and counts | Staff | Click each orders view | Tab counts match the rows shown |
 | OL-21 | Packing, pickup desk, deliveries | Staff | Use the step buttons on Packing; take payment and hand over at the pickup desk; on Deliveries record **Nobody home**, then mark delivered | Status and payments update; Nobody home leaves the order on its way |
@@ -265,7 +267,7 @@ Run with `SHARED_SEASONS_ENFORCED` off and on. The [selling table](../testing/fu
 | SE-09 | Archive too early | Manager | Archive a season that is not completed | 409 `SEASON_NOT_COMPLETED` |
 | SE-10 | Next harvest, switch off | Manager | Start the next harvest during the current one | Sale dates stay; the current harvest keeps selling |
 | SE-11 | Archive the current harvest, switch off | Manager | Product → Harvest → **Archive harvest** | Sale dates move to the next harvest; a day frozen by staff stays frozen |
-| SE-12 | Review order seasons | Manager | Link an order to a season with a reason | Counts in that season's report; reserved litres unchanged; audit `order.season_link_changed` |
+| SE-12 | Review orders | Manager | Link an order to a season with a reason | Counts in that season's report; reserved litres unchanged; audit `order.season_link_changed` |
 | SE-13 | What a product still needs | Manager | Create a season, add a product, start the season without it, start the harvest, plan a day; open the product's bar after each step | It lists what is missing with its button; after starting, the message names it; On sale once the shop offers the day |
 | SE-14 | Start a season with its products | Manager | Season with an upcoming, a paused and an unplanned product → **Start season** | Upcoming ones ticked, the paused one not; a warning for the unplanned one; the ticked ones become active with the season |
 | SE-15 | Add several products | Manager | Season that overlaps another one → **Add a berry**, tick three, one of them with a harvest in the other season; save, then correct its dates and save again | The overlap is named before saving; nothing is added and the third shows one reason; after the correction all three are added together |
@@ -300,6 +302,7 @@ Run with `SHARED_SEASONS_ENFORCED` off and on. The [selling table](../testing/fu
 | RM-08 | Visibility toggle | Admin | Hide reviews | Storefront page 404; admin indicator reads hidden |
 | RM-09 | Content creator | Content creator | Moderate a review; open orders | Moderation works; orders and dashboard not available; `/admin` opens the first permitted module |
 | RM-10 | Edit verified review | Manager | Edit the display text of a `HISTORICAL_MATCH` review with the order field empty; then tick Verified Buyer on an unverified review with no order or customer | First save keeps `HISTORICAL_MATCH`; second is refused until an order reference is entered |
+| RM-11 | Two people | Manager | Open one pending review in two sessions; reject it in the first, publish it in the second | Not published; the second session names the first person and shows the rejection |
 
 ## 14. Settings (ST)
 
@@ -342,6 +345,14 @@ Problems found by runs that are not fixed yet. Remove a row when its fix is veri
 ## Run log
 
 Record each run with date, branch, and environment. Use the case IDs above.
+
+### 2026-12-30 · PR #1127 (`bugfix/1112-review-conflicts`) at `cdb67066` · local, throwaway database
+
+Targeted run of #1112 against `next dev`, with two Managers signed in side by side in separate browser sessions.
+
+| Case | Result | Notes |
+|---|---|---|
+| RM-11 | PASS | Publish after the other person's rejection is refused, names them and shows the rejection. The same for the published text, the reply, the details and a deletion; typed text stays, and saving the text and the details again works. A review the other person deleted is said to be gone. Not tried live: conflicts on the public name and the buyer link, and a phone |
 
 ### 2026-12-27 · PR #856 (`bugfix/744-listed-after-sale-dates`), merged to `main` as `2f4c3a8` · local, throwaway database
 

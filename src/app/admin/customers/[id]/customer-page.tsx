@@ -37,7 +37,7 @@ export function CustomerPage({ customerId, products, permissions }: { customerId
       <AdminButtonLink href="/admin/customers">Back to customers</AdminButtonLink>
     </AdminListState></main>
   );
-  if (!data) return <main className="ui-order-page"><AdminHeading>Customer</AdminHeading><p role="status">Loading the customer</p></main>;
+  if (!data) return <main className="ui-order-page"><AdminHeading>Customer</AdminHeading><div className="ui-order-columns ui-customer-loading" role="status"><span className="sr-only">Loading the customer</span><div><i /></div><div><i /><i /><i /></div></div></main>;
   return <CustomerView profile={data} products={products} permissions={permissions} reload={reload} />;
 }
 
@@ -55,6 +55,8 @@ export function CustomerView({ profile, products, permissions, reload }: { profi
   const close = () => setDialog(null);
   const edits = canEdit && !anonymized;
   const orders = canCreateOrder && !anonymized;
+  // One main button: while the note is written, that is to save it.
+  const orderKind = draft ? "second" : "main";
   const menu = [
     ...(customer.mobile ? [{ id: "sms", label: "Send a text message", onClick: () => { window.location.href = `sms:${customer.mobile}`; } }, { id: "copy", label: "Copy phone number", onClick: () => copyToClipboard(customer.mobile!) }] : []),
   ];
@@ -72,7 +74,7 @@ export function CustomerView({ profile, products, permissions, reload }: { profi
           ? <AdminButton kind="quiet" className="ui-button-icon" aria-label="Edit profile" title="Edit profile" icon={<Pencil aria-hidden="true" />} onClick={() => setDialog("edit")} />
           : <AdminButton icon={<Pencil aria-hidden="true" />} onClick={() => setDialog("edit")}>Edit</AdminButton>)}
         {phone && !anonymized && menu.length > 0 && <AdminRowActionMenu compact="header" label="More actions" items={menu} />}
-        {!phone && orders && <AdminButtonLink kind="main" className="ui-header-new" href={newOrderPath(customer.id)} icon={<Plus aria-hidden="true" />}><span>New order</span></AdminButtonLink>}
+        {!phone && orders && <AdminButtonLink kind={orderKind} className="ui-header-new" href={newOrderPath(customer.id)} icon={<Plus aria-hidden="true" />}><span>New order</span></AdminButtonLink>}
       </AdminHeaderActions>
 
       {phone && !anonymized && customer.mobile && <div className="ui-customer-reach">
@@ -83,7 +85,7 @@ export function CustomerView({ profile, products, permissions, reload }: { profi
       {!canEdit && !anonymized && <AdminNote kind="information" id="customers-view-only" title="You can look, but not change customers." text={`Ask an admin for the permission “${permissionLabel("customers.write")}”.`} />}
 
       {phone ? <>{buying}{note}{history}{contact}{personal}</> : <div className="ui-order-columns"><div>{history}</div><div>{contact}{note}{buying}{personal}</div></div>}
-      {phone && orders && <div className="ui-order-bar"><AdminButtonLink kind="main" href={newOrderPath(customer.id)} icon={<Plus aria-hidden="true" />}>New order</AdminButtonLink></div>}
+      {phone && orders && <div className="ui-order-bar"><AdminButtonLink kind={orderKind} href={newOrderPath(customer.id)} icon={<Plus aria-hidden="true" />}>New order</AdminButtonLink></div>}
     </main>
 
     {dialog === "edit" && <CustomerForm customer={customer} canWriteConsent={permissions.canWriteConsent} onClose={close} onSaved={() => { close(); showAdminToast("Profile saved"); window.dispatchEvent(new Event("metsanilo:customers-updated")); reload(); }} />}

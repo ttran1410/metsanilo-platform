@@ -49,6 +49,19 @@ export class AdminRequestError extends Error {
   }
 }
 
+/** The ID that support needs to find a failed request, when its answer had one. */
+export const supportIdOf = (error: unknown) => error instanceof AdminRequestError ? error.correlationId : undefined;
+
+/** Reads a file, such as an export. A refusal throws an `AdminRequestError`. */
+export async function fetchAdminFile(path: string): Promise<{ file: Blob; name?: string }> {
+  const response = await fetch(path, { cache: "no-store" });
+  if (!response.ok) {
+    const body = await readAdminResponse(response);
+    throw new AdminRequestError(body.message ?? "The export failed", response.status, body.code, body.correlationId);
+  }
+  return { file: await response.blob(), name: /filename="([^"]+)"/.exec(response.headers.get("content-disposition") ?? "")?.[1] };
+}
+
 /**
  * The message a screen shows when loading one record fails: `notFoundMessage` only for a 404 `NOT_FOUND`,
  * else the request error's message with its correlation ID. Any other error, such as a network failure,
