@@ -15,22 +15,78 @@ concurrency:
   group: verify-${{ github.ref }}
   cancel-in-progress: true
 
+# The jobs run side by side to stay under 3 minutes, usually under 2. More test
+# parts do not help: the build is the slowest job. Together they run what
+# `npm run verify:release -- origin/main` runs on one machine.
 jobs:
-  verify:
+  checks:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version-file: .nvmrc
-          cache: npm
-      - name: Install dependencies
-        run: npm ci
+      - name: Set up Node.js and packages
+        uses: ./.github/actions/setup
       # Compare against the remote-tracking ref. Creating a local `main` branch
       # fails on push runs, where `main` is the checked-out branch (#583).
-      - name: Run policy and release verification
-        run: npm run verify:release -- origin/main
+      - name: Check types, lint, policy and migrations
+        run: node scripts/verify-local.mjs checks origin/main
+
+  tests:
+    name: tests (${{ matrix.part }}/6)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4, 5, 6]
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+      - name: Set up Node.js and packages
+        uses: ./.github/actions/setup
+      - name: Run a sixth of the test files
+        env:
+          # Memory instead of the disk: every test creates its own database here.
+          TMPDIR: /dev/shm
+        run: npm run test -- --shard=${{ matrix.part }}/6
+
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+      - name: Set up Node.js and packages
+        uses: ./.github/actions/setup
+      - name: Restore the build cache of main
+        uses: actions/cache/restore@v4
+        with:
+          path: .next/cache
+          key: next-build-${{ runner.os }}-${{ hashFiles('package-lock.json') }}-${{ github.sha }}
+          restore-keys: next-build-${{ runner.os }}-${{ hashFiles('package-lock.json') }}-
+      - name: Build for production
+        run: node scripts/verify-local.mjs build
+      # Only main saves it. Pull requests can read it, and their own copies would push others out of the 10 GB.
+      - name: Save the build cache
+        if: github.ref == 'refs/heads/main'
+        uses: actions/cache/save@v4
+        with:
+          path: .next/cache
+          key: next-build-${{ runner.os }}-${{ hashFiles('package-lock.json') }}-${{ github.sha }}
+
+  # The one result to look at, or to require before a merge.
+  verify:
+    if: always()
+    needs: [checks, tests, build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Every job passed
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "$RESULTS"
+          for result in $RESULTS; do [ "$result" = success ] || exit 1; done

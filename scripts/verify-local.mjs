@@ -1,15 +1,16 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { migrationChangeSetProblem, migrationHashProblems, readJournalTags, readMigrationFileHashes, readPinnedHashes, readPinnedHashesAt } from "./migration-hashes.ts";
 
 const mode = process.argv[2] ?? "quick";
 const baseRef = process.argv[3] ?? "main";
-const validModes = new Set(["quick", "full", "release"]);
+// CI runs `checks`, `build` and the tests as separate jobs; together they are `release`.
+const validModes = new Set(["quick", "full", "release", "checks", "build"]);
 
 if (!validModes.has(mode)) {
-  console.error("Usage: node scripts/verify-local.mjs <quick|full|release> [base-ref]");
+  console.error("Usage: node scripts/verify-local.mjs <quick|full|release|checks|build> [base-ref]");
   process.exit(2);
 }
 
@@ -36,6 +37,22 @@ function run(command, args, options = {}) {
 
 function npm(script, options) {
   run("npm", ["run", script], options);
+}
+
+/** Runs scripts at the same time and prints each one's output when it ends, so the lines do not mix. */
+async function npmTogether(scripts) {
+  const codes = await Promise.all(scripts.map((script) => new Promise((resolve, reject) => {
+    const child = spawn("npm", ["run", script], { stdio: ["ignore", "pipe", "pipe"] });
+    let output = "";
+    child.stdout.on("data", (chunk) => { output += chunk; });
+    child.stderr.on("data", (chunk) => { output += chunk; });
+    child.on("error", reject);
+    child.on("close", (code) => {
+      console.info(`\n> npm run ${script}\n${output.trim()}\n${script} ${code === 0 ? "passed" : "FAILED"}`);
+      resolve(code);
+    });
+  })));
+  if (codes.some((code) => code !== 0)) process.exit(1);
 }
 
 function git(args) {
@@ -134,16 +151,19 @@ function buildWithLocalEnvironment() {
   }
 }
 
-npm("typecheck");
-npm("lint");
-npm("verify:policy");
-npm("test");
+if (mode !== "build") {
+  await npmTogether(["typecheck", "lint", "verify:policy"]);
+}
 
-if (mode === "full" || mode === "release") {
+if (mode === "quick" || mode === "full" || mode === "release") {
+  npm("test");
+}
+
+if (mode === "full" || mode === "release" || mode === "build") {
   buildWithLocalEnvironment();
 }
 
-if (mode === "release") {
+if (mode === "release" || mode === "checks") {
   const mergeBase = git(["merge-base", baseRef, "HEAD"]);
   const entries = changedEntries(mergeBase);
   validateMigrationPins(mergeBase);
