@@ -351,6 +351,18 @@ describe("somebody else changed the review meanwhile (#1112)", () => {
     expect(area()).toBeNull();
   });
 
+  it("shows the colleague's reply beside the one being written", async () => {
+    await show({ ...base, status: "APPROVED" });
+    await more("Reply to the reviewer");
+    await type(area(), "My reply");
+    colleague({ sellerReplyText: "Her reply", sellerRepliedAt: LATER });
+    changedFields = ["sellerReplyText"];
+    await click(button("Save"));
+    expect(text()).toContain("Maija changed the shop's reply (1 Aug, 14.00). Your text is kept.");
+    expect(container.querySelector("aside")!.textContent).toContain("Her reply");
+    expect(area().value).toBe("My reply");
+  });
+
   it("does not take a newer copy as read when another text loads while writing", async () => {
     await show({ ...base, status: "APPROVED" });
     await click(button("Edit the published text"));

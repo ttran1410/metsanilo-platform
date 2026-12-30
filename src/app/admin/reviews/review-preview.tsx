@@ -122,7 +122,7 @@ export function ReviewPreview({ review, sources, permissions: { canModerate, can
         <div><dt>Agreed to publish</dt><dd className="ui-review-consent">{review.publicationAcknowledgement ? <><Check aria-hidden="true" />Yes</> : "Not recorded"}</dd></div>
         {review.status === "REJECTED" && review.rejectionReason && <div><dt>Rejected because</dt><dd>{REJECTION_REASONS[review.rejectionReason]}</dd></div>}
       </dl>
-      {review.sellerReplyText && draft?.field !== "sellerReplyText" && <p><small>The shop replied{review.sellerRepliedAt && ` ${reviewDate(review.sellerRepliedAt)}`}</small><br />{review.sellerReplyText}</p>}
+      {review.sellerReplyText && <p><small>The shop replied{review.sellerRepliedAt && ` ${reviewDate(review.sellerRepliedAt)}`}</small><br />{review.sellerReplyText}</p>}
       {canModerate && (draft
         ? <form className="ui-review-form" onSubmit={(event) => { event.preventDefault(); if (!busy) onSaveDraft(draft); }}>
           <AdminField label={draft.field === "displayText" ? "Published text" : "The shop's reply"} hint={draft.field === "displayText" ? "The reviewer's own words stay on record." : "Everybody can read it under the review."}>{(control) => <textarea {...control} autoFocus rows={4} maxLength={2000} readOnly={busy} value={draft.text} onChange={(event) => onDraft({ ...draft, text: event.target.value })} />}</AdminField>
