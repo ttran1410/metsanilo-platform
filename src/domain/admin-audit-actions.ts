@@ -1,6 +1,6 @@
 import type { Database } from "@/db/client";
 import { hasUserPermission } from "./access";
-import { exportAuditEntries, getAuditMetrics, listAuditEntries, type AuditAccess, type AuditFilters } from "./audit";
+import { exportAuditEntries, listAuditEntries, type AuditAccess, type AuditFilters } from "./audit";
 import type { AuditListQuery } from "./audit-query";
 import { assertAdminActionContext, type AdminActionContext } from "./admin-action-context";
 
@@ -18,6 +18,5 @@ export async function exportAdminAuditEntries(database: Database, context: Admin
 
 export async function getAdminAuditData(database: Database, context: AdminActionContext, query: AdminAuditQuery) {
   assertAdminActionContext(context);
-  const [entries, metrics] = await Promise.all([listAuditEntries(database, await auditAccess(database, context), query), getAuditMetrics(database)]);
-  return { ...entries, metrics };
+  return listAuditEntries(database, await auditAccess(database, context), query);
 }

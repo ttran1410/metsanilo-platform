@@ -80,6 +80,20 @@ describe("customer and order data in the audit log", () => {
     for (const answer of [text, csv, json]) expect(answer).toContain("gamma reason");
   });
 
+  it("refuses the list and the export, in every view, to a person without the permission (#959)", async () => {
+    const reader = await signIn("MANAGER");
+    for (const view of ["all", "money", "permissions", "personal"]) expect((await list(request(`?view=${view}`, reader))).status, view).toBe(200);
+    await database.insert(userPermissions).values({ id: "no-audit", shopId: SHOP, userId: "auditor", permission: "audit.read", granted: false, updatedAt: now });
+    for (const view of ["all", "money", "permissions", "personal"]) {
+      for (const response of [await list(request(`?view=${view}`, reader)), await exportAudit(request(`/export?format=csv&view=${view}`, reader))]) {
+        expect(response.status, view).toBe(403);
+        const body = await response.json();
+        expect(body).toMatchObject({ code: "FORBIDDEN", correlationId: expect.any(String) });
+        expect(JSON.stringify(body)).not.toMatch(/reason|REF-1/);
+      }
+    }
+  });
+
   it("still says who did what to which record, and which permission shows the rest", async () => {
     const { item } = await read(await signIn("CONTENT_CREATOR", AUDITOR));
     expect(item("of-customer")).toMatchObject({ action: "customer.merged", entityId: "customer-1", targetInfo: { label: "Customer customer" }, detailsJson: "{}", diff: { summary: "Details are hidden. They need the permission “See customers and their history”." } });

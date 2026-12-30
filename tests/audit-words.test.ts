@@ -56,6 +56,9 @@ describe("before and after", () => {
     [{ from: "NEW", to: "CONFIRMED" }, [{ field: "value", oldVal: "NEW", newVal: "CONFIRMED" }]],
     [{ priceBefore: 1, priceAfter: 2, nameOld: "a", nameNew: "b" }, [{ field: "price", oldVal: 1, newVal: 2 }, { field: "name", oldVal: "a", newVal: "b" }]],
     [{ from: "UPCOMING", to: "ACTIVE", before: { status: "UPCOMING" }, after: { status: "ACTIVE" } }, [{ field: "status", oldVal: "UPCOMING", newVal: "ACTIVE" }]],
+    // How older product and package edits were stored.
+    [{ from: { nameEn: "Blueberry", active: true }, to: { nameEn: "Bilberry", active: true } }, [{ field: "nameEn", oldVal: "Blueberry", newVal: "Bilberry" }]],
+    [{ changedFields: { priceCents: [4000, 3500], volumeMl: [5000, 5000] } }, [{ field: "priceCents", oldVal: 4000, newVal: 3500 }]],
     [{ from: "NEW" }, undefined],
   ])("reads %j", (details, changes) => {
     expect(parseAuditDiff(JSON.stringify(details)).changes).toEqual(changes);
@@ -94,7 +97,9 @@ describe("entries", () => {
       entry("package", "package.updated", "package", "pack"),
       entry("gone", "order.permanently_deleted", "order", "order-gone", { publicReference: "R-D7EF5FC18" }),
       entry("gone-product", "product.deleted", "product", "red", { nameEn: "Lingonberry" }),
-      entry("method", "payment_method.disabled", "shop_payment_method", "method-1"),
+      entry("method", "payment_method.disabled", "shop_payment_method", "MOBILEPAY", { method: "MOBILEPAY", enabled: false, before: { enabled: true }, after: { enabled: false } }),
+      entry("method-kept", "payment_method.deleted", "shop_payment_method", "method-1", { method: "BANK_TRANSFER" }),
+      entry("method-unknown", "payment_method.deleted", "shop_payment_method", "method-2"),
       entry("person", "customer.updated", "customer", "aino", { changedFields: ["name"] }),
       entry("role", "user.role_updated", "user", "nobody-here", { fromRole: "STAFF", toRole: "MANAGER" }),
     ]);
@@ -108,19 +113,25 @@ describe("entries", () => {
       paid: { label: "R-04C09BC14", href: "/admin/orders/order-1" },
       gone: { label: "R-D7EF5FC18" },
       "gone-product": { label: "Lingonberry" },
-      method: { label: "Payment method" },
+      method: { label: "MobilePay" },
+      "method-kept": { label: "Bank transfer" },
+      "method-unknown": { label: "Payment method" },
       person: { label: "Aino Example", href: "/admin/customers/aino" },
       role: { label: "User nobody-h" },
     });
   });
 
-  it.each([["money", ["paid", "package", "method"]], ["permissions", ["role"]], ["personal", ["person", "gone"]], ["all", ["role", "person", "package", "method", "gone-product", "gone", "capacity", "paid"]]] as const)("shows and exports the view %s", async (view, ids) => {
+  it.each([["money", ["paid", "package", "method", "method-kept", "method-unknown"]], ["permissions", ["role"]], ["personal", ["person", "gone"]], ["all", ["role", "person", "package", "method", "method-kept", "method-unknown", "gone-product", "gone", "capacity", "paid"]]] as const)("shows and exports the view %s", async (view, ids) => {
     const { items, total } = await listAuditEntries(database, EVERYTHING, { view, limit: 100 });
     expect(items.map(({ id }) => id).toSorted()).toEqual([...ids].toSorted());
     expect(total).toBe(ids.length);
     const exported: string[] = [];
     for await (const batch of exportAuditEntries(database, EVERYTHING, { view })) exported.push(...batch.map(({ id }) => id));
     expect(exported.toSorted()).toEqual([...ids].toSorted());
+  });
+
+  it("finds an entry by its own ID, which is the support ID", async () => {
+    expect((await listAuditEntries(database, EVERYTHING, { search: "gone-product" })).items.map(({ id }) => id)).toEqual(["gone-product"]);
   });
 
   it("finds an order by its number, although its entries keep only the ID", async () => {

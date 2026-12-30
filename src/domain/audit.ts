@@ -7,6 +7,8 @@ import { env } from "@/lib/env";
 import { permissionLabel, type Permission } from "@/lib/permissions";
 import { AUDIT_VIEW_ACTIONS, auditActionTitle } from "./audit-actions";
 import type { AuditCategory, AuditDateRange, AuditSeverity, AuditView } from "./audit-query";
+import { PAYMENT_METHOD_NAMES } from "./payment-method-names";
+import type { PaymentMethod } from "./payment-methods";
 
 export type { AuditCategory, AuditDateRange, AuditSeverity } from "./audit-query";
 
@@ -151,12 +153,16 @@ function auditTarget(row: AuditRow, targets: Map<string, AuditTarget>, details: 
   const found = targets.get(targetKey(row.entityType, row.entityId));
   if (found) return found;
   const type = row.entityType.toLowerCase();
+  if (type === "shop_payment_method") {
+    const method = [row.entityId, details.method].find((value): value is PaymentMethod => typeof value === "string" && Object.hasOwn(PAYMENT_METHOD_NAMES, value));
+    return { label: method ? PAYMENT_METHOD_NAMES[method] : ENTITY_NAMES[type] };
+  }
   // A deleted record has its name only here.
   const values = (details.before ?? details.after ?? {}) as Record<string, unknown>;
   const kept = type === "order" ? details.publicReference ?? details.reference : details.nameEn ?? details.productName ?? values.nameEn ?? values.labelEn;
   if (typeof kept === "string" && kept) return { label: kept };
   const name = ENTITY_NAMES[type] ?? row.entityType.replaceAll("_", " ");
-  return { label: ["shop", "storefront_theme", "notification", "automation_run", "shop_payment_method"].includes(type) ? name : `${name} ${row.entityId.slice(0, 8)}` };
+  return { label: ["shop", "storefront_theme", "notification", "automation_run"].includes(type) ? name : `${name} ${row.entityId.slice(0, 8)}` };
 }
 
 /**
@@ -221,7 +227,7 @@ const AUDIT_CATEGORY_ENTITY_TYPES: Readonly<Record<Exclude<AuditCategory, "SYSTE
   ORDERS: ["order"],
   USERS: ["user", "permission", "role"],
   CUSTOMERS: ["customer"],
-  AVAILABILITY: ["product", "availability", "package"],
+  AVAILABILITY: ["product", "availability", "package", "season", "harvest_season"],
 };
 
 export function getAuditCategory(entityType: string): AuditCategory {
@@ -253,7 +259,7 @@ function searchCondition(shopId: string, search: string, access: AuditAccess): S
   const type = sql`lower(${auditEntries.entityType})`;
   const hiddenTypes = Object.keys(DETAIL_PERMISSIONS).filter((name) => missingDetailPermission(name, access));
   const details = hiddenTypes.length ? sql`case when ${inArray(type, hiddenTypes)} then '' else ${auditEntries.detailsJson} end` : sql`${auditEntries.detailsJson}`;
-  const text = sql`${auditEntries.actor} || ' ' || ${auditEntries.action} || ' ' || ${auditEntries.entityType} || ' ' || ${auditEntries.entityId} || ' ' || ${details}`;
+  const text = sql`${auditEntries.id} || ' ' || ${auditEntries.actor} || ' ' || ${auditEntries.action} || ' ' || ${auditEntries.entityType} || ' ' || ${auditEntries.entityId} || ' ' || ${details}`;
   const people = and(eq(users.shopId, shopId), matches(users.displayName));
   return or(
     matches(text),
@@ -275,6 +281,8 @@ const DATE_RANGE_MS: Record<Exclude<AuditDateRange, "all">, number> = {
   "7d": 7 * 24 * 60 * 60 * 1000,
   "30d": 30 * 24 * 60 * 60 * 1000,
 };
+
+const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 
 /** Pairs in one flat object: `priceBefore`/`priceAfter`, `priceOld`/`priceNew`, `fromMl`/`toMl`, and a plain `from`/`to`, whose field is "value". */
 function flatChanges(details: Record<string, unknown>): AuditChange[] {
@@ -300,22 +308,28 @@ export function parseAuditDiff(detailsJson: string): AuditDiff {
       rawPayload: parsed,
     };
 
-    if (parsed.before || parsed.after) {
-      result.before = parsed.before;
-      result.after = parsed.after;
-      const keys = new Set([...Object.keys(parsed.before ?? {}), ...Object.keys(parsed.after ?? {})]);
-      const changes: Array<{ field: string; oldVal: unknown; newVal: unknown }> = [];
+    // Older product edits call the two states `from` and `to`.
+    const wholeStates = isRecord(parsed.from) && isRecord(parsed.to);
+    const before = parsed.before ?? (wholeStates ? parsed.from : undefined);
+    const after = parsed.after ?? (wholeStates ? parsed.to : undefined);
+    if (before || after) {
+      result.before = before;
+      result.after = after;
+      const keys = new Set([...Object.keys(before ?? {}), ...Object.keys(after ?? {})]);
+      const changes: AuditChange[] = [];
 
       for (const key of keys) {
-        const oldV = parsed.before?.[key];
-        const newV = parsed.after?.[key];
+        const oldV = before?.[key];
+        const newV = after?.[key];
         if (JSON.stringify(oldV) !== JSON.stringify(newV)) {
           changes.push({ field: key, oldVal: oldV, newVal: newV });
         }
       }
       result.changes = changes;
     } else {
-      result.changes = flatChanges(parsed);
+      // Older package edits store `changedFields: { priceCents: [4000, 3500] }`.
+      const pairs = isRecord(parsed.changedFields) ? Object.entries(parsed.changedFields).flatMap(([field, pair]) => Array.isArray(pair) && pair.length === 2 && JSON.stringify(pair[0]) !== JSON.stringify(pair[1]) ? [{ field, oldVal: pair[0], newVal: pair[1] }] : []) : [];
+      result.changes = [...pairs, ...flatChanges(parsed)];
       if (!result.changes.length) delete result.changes;
     }
     if (Array.isArray(parsed.changedFields)) result.changedFields = parsed.changedFields.filter((field: unknown) => typeof field === "string");
@@ -327,31 +341,6 @@ export function parseAuditDiff(detailsJson: string): AuditDiff {
       rawPayload: { raw: detailsJson },
     };
   }
-}
-
-export async function getAuditMetrics(database: Database) {
-  const shopId = env().SHOP_ID;
-  const sevenDaysAgo = new Date(Date.now() - DATE_RANGE_MS["7d"]).toISOString();
-  const countWhere = (condition: SQL) => sql<number>`coalesce(sum(case when ${condition} then 1 else 0 end), 0)`.mapWith(Number);
-
-  const [row] = await database
-    .select({
-      total7Days: count(),
-      highRisk: countWhere(severityCondition("HIGH")),
-      sensitiveEdits: countWhere(severityCondition("MEDIUM")),
-      failedLogins: countWhere(sql`instr(lower(${auditEntries.action}), 'failed_login') > 0 or instr(lower(${auditEntries.action}), 'auth_fail') > 0`),
-    })
-    .from(auditEntries)
-    .where(and(eq(auditEntries.shopId, shopId), gte(auditEntries.createdAt, sevenDaysAgo)));
-
-  const { total7Days = 0, highRisk = 0, sensitiveEdits = 0, failedLogins = 0 } = row ?? {};
-  return {
-    highRisk,
-    sensitiveEdits,
-    opsActions: total7Days - highRisk - sensitiveEdits,
-    failedLogins,
-    total7Days,
-  };
 }
 
 export type AuditFilters = {
