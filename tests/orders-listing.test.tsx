@@ -748,7 +748,8 @@ describe("several orders", () => {
     expect(dialog()!.textContent).not.toContain("Customer c");
     await press("Confirm 2 orders", dialog()!);
     expect(steps).toEqual([]);
-    // One answer for all of them (#925).
+    // One answer for all of them (#925), with the same ways as for one order (#1263).
+    expect([...dialog()!.querySelectorAll('[role="radiogroup"] label')].map((label) => label.textContent?.trim())).toEqual(["Phone", "Text message", "WhatsApp", "Facebook"]);
     await contacted("Text message");
     await press("Confirm 2 orders", dialog()!);
     expect(steps.map(({ id, body }) => [id, body.contactChannel])).toEqual([["a", "SMS"], ["b", "SMS"]]);

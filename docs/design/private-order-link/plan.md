@@ -55,7 +55,7 @@ All three wait in Reviews, To decide. “Came through” tells staff which way i
 
 - **Staff contact the customer before they confirm** _Decided by the owner, 30 December._ Always, also when the website chat made the order. “Confirm” opens one small window with a ready message.
 
-- **The order remembers how, not the message** _Suggested to the owner, 30 December 2026._ Messages sent outside the system cannot be kept. So staff choose Phone, Text message or WhatsApp when they confirm, and only that is saved. When the Inbox (#1192) sends messages itself, it can fill this in.
+- **The order remembers how, not the message** _Suggested to the owner, 30 December 2026._ Messages sent outside the system cannot be kept. So staff choose Phone, Text message, WhatsApp or Facebook when they confirm, and only that is saved. When the Inbox (#1192) sends messages itself, it can fill this in.
 
 - **One switch in Settings** _The owner's rule for new shop pages._ “Customers can follow their order” starts off. Off means: no link on the reservation's last page or in messages, and old links show the shop's phone number. Nothing is deleted, so turning it on brings every link back.
 
@@ -76,7 +76,7 @@ What the page shows. It is worked out from the order each time, never stored, so
 | Place | What it shows | Why there |
 |---|---|---|
 | **Order page, “Customer's link” card** | One button that fits the moment: Write to the customer, or Ask for a review. More has Open the page, Copy the link and Turn off the link. Under Ask for a review stands “Add their answer”. After a review: the stars and its state. On a computer in the right column under Payment; on a phone after Payment. | The link belongs to one order. This is its permanent home. |
-| **“Confirm the order” window** | “How did you contact Päivi?” Phone, Text message or WhatsApp; Email or Facebook when the order has no phone number. For all but Phone, the ready message and a button that opens it. The same window opens everywhere an order is confirmed: the order page, the orders list and the dashboard. The day board has no new orders. For several orders at once it asks one time for all. “Create and confirm” does not ask: the source of the order already says it. | Staff cannot forget to tell the customer. |
+| **“Confirm the order” window** | “How did you contact Päivi?” Phone, Text message, WhatsApp or Facebook. For all but Phone, the ready message and a button that opens it. The same window opens everywhere an order is confirmed: the order page, the orders list and the dashboard. The day board has no new orders. For several orders at once it asks one time for all. “Create and confirm” does not ask: the source of the order already says it. | Staff cannot forget to tell the customer. |
 | **“Add their answer” window** | The window that exists today under Reviews, Add a review, already filled in: the order, short name, verified buyer. On top: “Did they agree to publish it?” with a ready question to copy. | The answer is in the chat, and the order is open. |
 | **Settings, Storefront** | “Customer's order page”, with one tick: Customers can follow their order. | The same place as the other pages of the shop. |
 | **Customer, Orders tab** | A Review column: “Ask for a review”, “Ask again”, or the stars. Same window as on the order. | The owner's idea. Good when talking with a regular customer about several orders. |

@@ -1788,7 +1788,7 @@ describe("order operations", () => {
 
   it("confirms only with how the customer was contacted, and keeps it through the next steps (#925)", async () => {
     await database.update(availability).set({ capacityMl: 1_000_000 });
-    for (const contactChannel of ["PHONE", "SMS", "WHATSAPP", "EMAIL", "FACEBOOK"] as const) {
+    for (const contactChannel of ["PHONE", "SMS", "WHATSAPP", "FACEBOOK"] as const) {
       const receipt = await submitOrder(database, pickupInput(`contact-${contactChannel}`));
       const order = (await database.query.orders.findFirst({ where: eq(orders.publicReference, receipt.publicReference) }))!;
       const move = (input: Omit<Parameters<typeof transitionOrder>[1], "actor" | "orderId">) => transitionOrder(database, { actor: "test-actor", orderId: order.id, ...input });
@@ -2507,7 +2507,7 @@ describe("payment visibility in order views (#455)", () => {
     expect(await edit(denied, {})).toMatchObject({ status: 403, body: { code: "FORBIDDEN", message: "Permission required: orders.update" } });
     for (const wrong of [{ quantity: 0 }, { quantity: 1.5 }, { expectedVersion: undefined }]) expect(await edit(admin, wrong)).toMatchObject({ status: 422, body: { code: "VALIDATION_ERROR" } });
     expect(await edit(admin, { expectedVersion: order.version + 1 })).toMatchObject({ status: 409, body: { code: "STALE_VERSION" } });
-    for (const wrong of [{ status: "PACKED" }, { status: undefined }, { expectedVersion: 0 }, { expectedVersion: "1" }, { reason: "x".repeat(501) }, { contactChannel: "OTHER" }, { contactChannel: null }]) expect(await move(wrong)).toMatchObject({ status: 422, body: { code: "VALIDATION_ERROR" } });
+    for (const wrong of [{ status: "PACKED" }, { status: undefined }, { expectedVersion: 0 }, { expectedVersion: "1" }, { reason: "x".repeat(501) }, { contactChannel: "OTHER" }, { contactChannel: "EMAIL" }, { contactChannel: null }]) expect(await move(wrong)).toMatchObject({ status: 422, body: { code: "VALIDATION_ERROR" } });
     expect(await move({ contactChannel: undefined })).toMatchObject({ status: 422, body: { code: "CONTACT_REQUIRED" } });
     expect(await state()).toEqual(before);
 

@@ -173,7 +173,7 @@ Pickup path: `NEW → CONFIRMED → PICKING → READY → PICKED_UP`. Delivery p
 - Release does not reopen a date: a past date, the same-day cutoff (unless the date has an `OPEN` override), `manualSoldOut`, and `acceptsOrders: false` still block new public orders.
 - A replayed or concurrent transition fails the version check, so capacity is never released twice.
 
-- Staff contact the customer before they confirm, and say how (#925): `CONFIRMED` needs `contactChannel`, one of `PHONE`, `SMS`, `WHATSAPP`, `EMAIL`, `FACEBOOK` (`CONTACT_CHANNELS`), else `422 CONTACT_REQUIRED` and the order stays New. It is stored with `contactedAt` and `contactedBy`, and in the audit entry. Any other step ignores it. Older orders can have no channel or `OTHER`, and until #1001 every confirmation without a channel was stored as `PHONE`, so an old `PHONE` does not prove a call. An order that staff create as confirmed is not asked about: its source is stored instead.
+- Staff contact the customer before they confirm, and say how (#925): `CONFIRMED` needs `contactChannel`, one of `PHONE`, `SMS`, `WHATSAPP`, `FACEBOOK` (`CONTACT_CHANNELS`), else `422 CONTACT_REQUIRED` and the order stays New. Every order offers all four. Email is not one of them (#1263): it is an optional field, and `EMAIL` gets `422 VALIDATION_ERROR`. It is stored with `contactedAt` and `contactedBy`, and in the audit entry. Any other step ignores it. Older orders can have no channel, `EMAIL` or `OTHER`, and until #1001 every confirmation without a channel was stored as `PHONE`, so an old `PHONE` does not prove a call. An order that staff create as confirmed is not asked about: its source is stored instead.
 - Transitions stamp `contactedAt`, `fulfillmentStartedAt`, `readyAt`, `dispatchedAt`, `completedAt`, `pickupConfirmedAt`.
 - A pickup is confirmed only by handing the order over. The separate stamp for a `CONFIRMED` order, `POST /orders/{id}/pickup-confirm`, is gone (#963); old orders keep it, with its `order.pickup_confirmed` entry.
 
@@ -267,11 +267,11 @@ A reviewed season link (`orders.reportingAssignmentId`) says which harvest seaso
 
 The order page, the orders list and the dashboard open the same window before Confirm (`detail/contact-customer.tsx`). The system sends nothing: staff write from their own phone or app.
 
-- Nothing is chosen beforehand, and without an answer nothing is confirmed. The choices are Phone, Text message and WhatsApp. An order without a phone number has Email and Facebook instead, those that it has.
-- Every choice except Phone shows a ready message in the order's language (`src/domain/order-message.ts`): berries, day, pickup place and time or delivery, and the price, or that the delivery fee comes later. Staff can change it, copy it, or open it in the chosen app. Facebook takes no text, so there staff copy it first. The text is not stored.
+- Nothing is chosen beforehand, and without an answer nothing is confirmed. The choices are Phone, Text message, WhatsApp and Facebook, the same for every order. Email is not one of them (#1263).
+- Every choice except Phone shows a ready message in the order's language (`src/domain/order-message.ts`): berries, day, pickup place and time or delivery, and the price, or that the delivery fee comes later. Staff can change it, copy it, or open it in the chosen app. Facebook takes no text, so there staff copy it first, and **Open Facebook** shows only when the order has a profile. The text is not stored.
 - The dashboard loads the order before it asks. When it is no longer new, or waits for somebody to choose the customer, no window opens and the list loads again.
 - Several orders get one question and no message.
-- After **Mark ready** and **Send out**, from the order page, the list or the boards, the success message offers **Write to** the customer, which opens a ready message for that step. Nothing opens by itself, and several orders at once do not offer it. After the planned day every message leaves out the day and the time.
+- After **Mark ready** and **Send out**, from the order page, the list or the boards, the success message offers **Write to** the customer, which opens a ready message for that step, by text message or WhatsApp, or by email or Facebook when the order has no phone number. Nothing opens by itself, and several orders at once do not offer it. After the planned day every message leaves out the day and the time.
 
 ## Message from the customer
 

@@ -159,7 +159,7 @@ describe("contacting the customer (#925)", () => {
   it("asks how, and confirms nothing without an answer", async () => {
     await open(makeDetail(pickup));
     await click("Confirm");
-    expect(ways()).toEqual(["Phone", "Text message", "WhatsApp"]);
+    expect(ways()).toEqual(["Phone", "Text message", "WhatsApp", "Facebook"]);
     expect(dialog()!.querySelector("input:checked")).toBeNull();
     await submit();
     expect(shown(dialog())).toContain("Choose how you contacted Aino.");
@@ -186,14 +186,26 @@ describe("contacting the customer (#925)", () => {
     expect(writes).toEqual([]);
   });
 
-  it("offers email and Facebook only when the order has no phone number", async () => {
-    await open(makeDetail({ ...pickup, mobile: null, email: "aino@example.com", facebookProfile: "@aino.k" }));
-    await click("Confirm");
-    expect(ways()).toEqual(["Email", "Facebook"]);
-    await contact("Email");
-    expect(opens("Open email")).toBe(`mailto:aino@example.com?body=${message}`);
-    await contact("Facebook");
-    expect(opens("Open Facebook")).toBe("https://facebook.com/aino.k");
+  it("offers the same four ways for every order, and never email (#1263)", async () => {
+    for (const [details, link] of [
+      [{ facebookProfile: "@aino.k" }, "https://facebook.com/aino.k"],
+      [{ facebookProfile: null }, null],
+      [{ mobile: null, email: "aino@example.com", facebookProfile: "@aino.k" }, "https://facebook.com/aino.k"],
+      [{ mobile: null, email: "aino@example.com", facebookProfile: null }, null],
+    ] as const) {
+      await open(makeDetail({ ...pickup, ...details }));
+      await click("Confirm");
+      expect(ways()).toEqual(["Phone", "Text message", "WhatsApp", "Facebook"]);
+      expect(dialog()!.querySelector("input:checked")).toBeNull();
+      await contact("Facebook");
+      expect(field("Message").value).toBe(message);
+      expect(control("Copy the message", dialog()!)).toBeDefined();
+      // Without a profile there is nothing to open, so staff copy the message.
+      expect(control("Open Facebook", dialog()!)?.getAttribute("href") ?? null).toBe(link);
+    }
+    writes.length = 0;
+    await submit();
+    expect(writes).toEqual([{ path: "/status", method: "POST", body: { status: "CONFIRMED", expectedVersion: 7, contactChannel: "FACEBOOK" } }]);
   });
 
   it("keeps the window and the answer when the server refuses", async () => {
@@ -248,6 +260,15 @@ describe("contacting the customer (#925)", () => {
     await click("Close");
     expect(dialog()).toBeNull();
     expect(writes).toHaveLength(1);
+  });
+
+  it("still offers email for that message when the order has no phone number (#1263)", async () => {
+    await open(makeDetail({ status: "PICKING", locale: "fi", mobile: null, email: "aino@example.com", facebookProfile: "@aino.k" }));
+    await click("Mark ready");
+    await click("Write to Aino");
+    expect(opens("Open email")).toMatch(/^mailto:aino@example\.com\?body=Hei Aino! Marjasi ovat valmiina:/);
+    expect(opens("Open Facebook")).toBe("https://facebook.com/aino.k");
+    expect(control("Open text message", dialog()!)).toBeUndefined();
   });
 });
 
@@ -740,6 +761,12 @@ describe("notes and activity (#936)", () => {
     expect(items[1]).toContain("Status: from New to Confirmed");
     expect(items[1]).toContain("How the customer was contacted: Text message");
     expect(items.at(-1)).toMatch(/Ordered in the web shop.*Customer, 18 Dec/);
+  });
+
+  it("still says email for an order that was confirmed by email before #1263", async () => {
+    await open(makeDetail({ contactChannel: "EMAIL" }, { audit: [entry("1", "order.status_changed", { from: "NEW", to: "CONFIRMED", contactChannel: "EMAIL" })] }));
+    await click("Activity 1");
+    expect(shown(document.querySelector(".ui-order-entries"))).toContain("How the customer was contacted: Email");
   });
 
   it("shows no amounts when the server left them out", async () => {
