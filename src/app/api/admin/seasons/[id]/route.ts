@@ -7,7 +7,7 @@ import {
   setAdminSharedSeasonStatus,
   updateAdminSharedSeason,
 } from "@/domain/admin-season-actions";
-import { expectedVersionFromQuery, parseWith, sharedSeasonCommandSchema } from "../schema";
+import { loadedFromQuery, parseWith, sharedSeasonCommandSchema } from "../schema";
 
 export const runtime = "nodejs";
 
@@ -47,9 +47,9 @@ export async function PATCH(request: Request, { params }: Params) {
 export async function DELETE(request: Request, { params }: Params) {
   return executeAdminRoute(request, {
     permission: "catalog.product.write",
-    parse: async (incoming) => ({ id: (await params).id, expectedVersion: expectedVersionFromQuery(incoming) }),
-    run: async ({ id, expectedVersion }, { database, context: { actor, shop } }) => {
-      await deleteAdminSharedSeason(database, { actor, shop: { id: shop.shopId } }, id, { expectedVersion });
+    parse: async (incoming) => ({ id: (await params).id, ...loadedFromQuery(incoming) }),
+    run: async ({ id, ...loaded }, { database, context: { actor, shop } }) => {
+      await deleteAdminSharedSeason(database, { actor, shop: { id: shop.shopId } }, id, loaded);
       return { deleted: true };
     },
   });
