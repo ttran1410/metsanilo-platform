@@ -9,27 +9,27 @@ import type { Place, Source } from "./settings-model";
 import { addRecord } from "./settings-requests";
 import { PLACE_KINDS } from "./settings-sections";
 
-type AddProps<Row> = { onClose: () => void; onAdded: (row: Row) => void; /** No answer came, so the list says whether it is there. */ onUnknown: () => void };
+type AddProps<Row> = { onClose: () => void; onAdded: (row: Row) => void; /** No answer came, so the list says whether it is there. */ onUnknown: (error: unknown) => void };
 
 function AddDialog<Row>({ part, title, description, button, values, onClose, onAdded, onUnknown, children }: AddProps<Row> & { part: "places" | "sources"; title: string; description?: string; button: string; values: unknown; children: (errors: Record<string, string>) => ReactNode }) {
   const [busy, setBusy] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
-  const [failure, setFailure] = useState("");
+  const [failure, setFailure] = useState<{ text: string; supportId?: string } | null>(null);
   async function submit() {
     setBusy(true);
     setErrors({});
-    setFailure("");
+    setFailure(null);
     try {
       onAdded(await addRecord<Row>(part, values));
     } catch (error) {
-      if (!(error instanceof AdminRequestError) || error.status >= 500 || !error.code) return onUnknown();
-      if (error.fieldErrors) setErrors(error.fieldErrors); else setFailure(error.message);
+      if (!(error instanceof AdminRequestError) || error.status >= 500 || !error.code) return onUnknown(error);
+      if (error.fieldErrors) setErrors(error.fieldErrors); else setFailure({ text: error.message, supportId: error.correlationId });
       setBusy(false);
     }
   }
   return <AdminDialog title={title} description={description} busy={busy} onClose={onClose} onSubmit={() => void submit()} actions={<AdminButton type="submit" kind="main" saving={busy}>{button}</AdminButton>}>
     {children(errors)}
-    {failure && <AdminNote kind="blocking-error" title="Not added." text={failure} />}
+    {failure && <AdminNote kind="blocking-error" title="Not added." {...failure} />}
   </AdminDialog>;
 }
 
