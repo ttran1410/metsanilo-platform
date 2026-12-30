@@ -23,6 +23,7 @@ code:
   - src/app/admin/navigation.tsx
   - src/app/admin/search-everything.tsx
   - src/app/admin/shared/menu-visit.tsx
+  - src/app/admin/shared/shop-location.ts
   - src/app/admin/shared/use-list-draft.ts
   - src/app/admin/ui/admin-menu.css
   - src/app/admin/ui/admin-font.ts
@@ -253,6 +254,10 @@ In `ui/admin-messages.tsx`, with stories under Admin / Messages. [rules.md](admi
 | `AdminConnectionBar` | In `AdminRouteFrame`, under the header, while the server cannot be reached. It appears when the browser goes offline or the menu's request, sent every 30 seconds, fails or is still unanswered when the next one is due. For a person who has none of the menu’s counts to read, the menu asks `/api/health` in place of that request. While the bar shows, it asks `/api/health` every 15 seconds. An error answer counts as connected |
 
 Admin screens show success as a toast.
+
+### Dates and times (#1157)
+
+`shared/shop-location.ts` holds the shop's time zone for every admin screen. `AdminRouteFrame` reads it from `shops.timezone` and sets it before anything inside renders. Screens take today from `shopToday()` and the zone from `shopTimezone()`; both work only inside the frame, in client components. Server pages use `adminTimezone()` in `portal-auth.ts`. Storybook and Vitest set Helsinki.
 
 Admin is English-only. `window.confirm` is not used anywhere in `src/`.
 

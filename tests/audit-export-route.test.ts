@@ -7,7 +7,7 @@ const { currentUser, hasUserPermission, exportAuditEntries } = vi.hoisted(() => 
   exportAuditEntries: vi.fn(),
 }));
 
-vi.mock("@/db/client", () => ({ db: vi.fn(() => ({})) }));
+vi.mock("@/db/client", () => ({ db: vi.fn(() => ({ select: () => ({ from: () => ({ where: async () => [{ timezone: "Europe/Helsinki" }] }) }) })) }));
 vi.mock("@/lib/env", () => ({ env: () => ({ SHOP_ID: "shop-test" }) }));
 vi.mock("@/domain/access", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/domain/access")>()),

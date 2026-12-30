@@ -7,7 +7,7 @@ import type { Dashboard } from "@/domain/dashboard";
 import { formatStorefrontDate, localTimeInTimezone } from "@/lib/format";
 import { moveOrders } from "../orders/actions/move-orders";
 import { clock, orderLitres, orderMoney, STEPS, type ProductLabel } from "../orders/list/order-presentation";
-import { SHOP_TIMEZONE, shopToday } from "../orders/list/orders-url-state";
+import { shopTimezone, shopToday } from "../shared/shop-location";
 import { AdminRequestError, adminRequest } from "../shared/admin-response";
 import { isAbortError } from "../shared/admin-query-result";
 import { checkAdminConnection } from "../ui/admin-connection-bar";
@@ -108,7 +108,7 @@ export function AdminDashboard({ initialData, products, capabilities }: { initia
   const title = formatStorefrontDate(data?.businessDate ?? shopToday(), "en", { weekday: "long", day: "numeric", month: "long" }).replace(",", "");
   const heading = <AdminHeading>{phone ? "Today" : <>
     {title}
-    {data && <span className="ui-dash-updated">Updated {clock(localTimeInTimezone(SHOP_TIMEZONE, new Date(data.asOf)))}<AdminIconButton kind="quiet" size="small" label="Refresh" icon={<RotateCw aria-hidden="true" />} aria-busy={refreshing || undefined} onClick={refresh} /></span>}
+    {data && <span className="ui-dash-updated">Updated {clock(localTimeInTimezone(shopTimezone(), new Date(data.asOf)))}<AdminIconButton kind="quiet" size="small" label="Refresh" icon={<RotateCw aria-hidden="true" />} aria-busy={refreshing || undefined} onClick={refresh} /></span>}
   </>}</AdminHeading>;
 
   if (!data) return <main className="ui-dash">{heading}{failed

@@ -30,7 +30,8 @@ import { canTakePaymentAtHandover, HandoverPanel } from "./handover-panel";
 import { loadDayOrders, OrderDayBoard } from "./order-day-board";
 import { isHandover, nextStep, ORDER_STATUS_OPTIONS, OrderBerries, orderDay, ordersLitres, orderMethod, OrderPayment, OrderStatusBadge, orderTotal, stepLabel, STEPS, type ProductLabel, type Step } from "./order-presentation";
 import { OrderPreview } from "./order-preview";
-import { dayOfTabs, ORDER_TABS, ORDERS_ADDRESS, defaultPreset, ordersQuery, parseWorkspaceMode, resolveOrders, shopToday, viewRules, type OrdersView } from "./orders-url-state";
+import { dayOfTabs, ORDER_TABS, ORDERS_ADDRESS, defaultPreset, ordersQuery, parseWorkspaceMode, resolveOrders, viewRules, type OrdersView } from "./orders-url-state";
+import { shopToday } from "../../shared/shop-location";
 import "./orders.css";
 
 type OrderPage = { items: AdminOrder[]; total: number; hasNextPage?: boolean };

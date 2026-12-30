@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { dayOfTabs, ORDERS_ADDRESS, ordersQuery, ordersTitle, parseWorkspaceMode, presetDates, resolveOrders, shopToday } from "@/app/admin/orders/list/orders-url-state";
+import { dayOfTabs, ORDERS_ADDRESS, ordersQuery, ordersTitle, parseWorkspaceMode, presetDates, resolveOrders } from "@/app/admin/orders/list/orders-url-state";
+import { shopToday } from "@/app/admin/shared/shop-location";
 import { parseAdminListAddress } from "@/app/admin/shared/use-admin-list";
 
 const resolve = (query: string, canReadPayments = true) => resolveOrders(parseAdminListAddress(new URLSearchParams(query), ORDERS_ADDRESS), canReadPayments);

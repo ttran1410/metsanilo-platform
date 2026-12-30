@@ -5,7 +5,7 @@ import { CircleCheck, Shield } from "lucide-react";
 import { isClosedOrderStatus } from "@/domain/order-transitions";
 import { dateKeyInTimezone } from "@/lib/format";
 import { orderDay } from "../../orders/list/order-presentation";
-import { SHOP_TIMEZONE, shopToday } from "../../orders/list/orders-url-state";
+import { shopTimezone, shopToday } from "../../shared/shop-location";
 import { AdminConfirmDialog, AdminDialog } from "../../presentation";
 import { DayInput } from "../../shared/day-input";
 import { AdminButton, AdminButtonLink, AdminField, AdminHelp, AdminSegmented } from "../../ui/admin-controls";
@@ -17,7 +17,7 @@ import { CHANNELS } from "./customer-activity";
 import { Fact } from "./customer-cards";
 
 const day = (date: string) => orderDay(date, { names: false });
-const shopDay = (at: string) => day(dateKeyInTimezone(SHOP_TIMEZONE, at));
+const shopDay = (at: string) => day(dateKeyInTimezone(shopTimezone(), at));
 
 /** Consent, how long the data may stay, and erasing it. */
 export function PersonalDataCard({ profile, permissions: { canErase, canRetain, canReadOrders }, onChanged }: { profile: CustomerProfile; permissions: CustomerPermissions; onChanged: () => void }) {
@@ -32,7 +32,7 @@ export function PersonalDataCard({ profile, permissions: { canErase, canRetain, 
   );
 
   // The same two rules as `anonymizeCustomer`, which has the last word (#819).
-  const hold = customer.retentionHoldUntil && customer.retentionHoldUntil > now ? customer.retentionHoldUntil.slice(0, 10) : null;
+  const hold = customer.retentionHoldUntil && customer.retentionHoldUntil > shopToday() ? customer.retentionHoldUntil.slice(0, 10) : null;
   const open = orders.filter(({ status }) => !isClosedOrderStatus(status)).sort((a, b) => a.fulfillmentDate.localeCompare(b.fulfillmentDate));
   const confirmed = customer.contactConfirmationExpiresAt && customer.contactConfirmationExpiresAt > now ? customer.contactConfirmationExpiresAt : null;
   const canRenew = confirmed && customer.contactConfirmationChannel && customer.contactConfirmationChannel !== "MIGRATION";

@@ -7,14 +7,14 @@ code:
   - scripts/migration-hashes.ts
   - drizzle/migration-hashes.json
   - tests
-last_verified: 2026-12-27
+last_verified: 2026-12-30
 ---
 
 # Testing
 
 This page covers the automated suite and what a change must run. To choose test cases, test by hand or write a plan, use the [test guide](../testing/README.md).
 
-Vitest runs every automated test in the Node environment with file-level parallelism off. Integration tests create and migrate their own disposable `file:` databases; no test may use a shared or remote database. `vitest.config.ts` points `TURSO_DATABASE_URL` at a path that cannot be opened, so a test that does not choose its own database fails instead of writing to `local.db` (#708).
+Vitest runs every automated test in the Node environment with file-level parallelism off. Integration tests create and migrate their own disposable `file:` databases; no test may use a shared or remote database. `vitest.config.ts` points `TURSO_DATABASE_URL` at a path that cannot be opened, so a test that does not choose its own database fails instead of writing to `local.db` (#708). `tests/shop-location-setup.ts` gives the admin screens Helsinki as the shop's time zone, because tests render them without the page frame.
 
 ## Commands
 

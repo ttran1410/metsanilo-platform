@@ -15,11 +15,11 @@ import { searchManagerOrders } from "./admin-search";
 import { includesText } from "./text-search";
 import { ADMIN_ORDER_STATUS_GROUPS, matchesAdminOrderStatusFilter } from "./admin-order-status-filter";
 import { paged, type AdminListQuery } from "@/lib/admin-list-query";
-import { getOrderTriageReasons, helsinkiDate, TRIAGE_CLOSED_STATUSES, TRIAGE_EXCEPTION_STATUSES, TRIAGE_NEW_MINUTES, TRIAGE_PAYMENT_STATUSES } from "./order-triage";
-import { todayInTimezone } from "@/lib/format";
+import { getOrderTriageReasons, TRIAGE_CLOSED_STATUSES, TRIAGE_EXCEPTION_STATUSES, TRIAGE_NEW_MINUTES, TRIAGE_PAYMENT_STATUSES } from "./order-triage";
 import { DEFAULT_ADMIN_ORDERS_SORT, type AdminOrdersSort } from "@/lib/admin-orders-query";
 import { orderScopeFilter } from "./season-reporting";
 import { loadAdminOrderSourceSortOrder, sortAdminOrders } from "./admin-order-sort";
+import { shopToday } from "./shop-time";
 import { withoutFields } from "./without-fields";
 
 export type AdminOrdersQueryFilters = { status?: string; fulfillmentMethod?: string; productId?: string; seasonId?: string; sharedSeasonId?: string; archived?: boolean; historicalEntry?: boolean; source?: string; from?: string; to?: string; triage?: boolean; identityReview?: boolean; unpaid?: boolean };
@@ -94,7 +94,7 @@ export async function countAdminTriageOrders(database: Database, context: AdminA
     or(
       and(eq(orders.status, "NEW"), sql`unixepoch(${orders.createdAt}, 'subsec') <= ${cutoff}`),
       and(notInArray(orders.status, [...TRIAGE_CLOSED_STATUSES]), or(
-        lt(orders.fulfillmentDate, helsinkiDate(now)),
+        lt(orders.fulfillmentDate, await shopToday(database, context.shop.id)),
         deliveryIncomplete,
         pendingOrderIdentityReview,
       )),
@@ -107,8 +107,7 @@ export async function countAdminTriageOrders(database: Database, context: AdminA
 
 export async function getAdminOrderQuickViewCounts(database: Database, context: AdminActionContext, { from, to }: Pick<AdminOrdersQueryFilters, "from" | "to"> = {}): Promise<AdminOrderQuickViewCounts> {
   assertAdminActionContext(context);
-  const shop = await database.query.shops.findFirst({ where: (table, { eq }) => eq(table.id, context.shop.id), columns: { timezone: true } });
-  const date = todayInTimezone(shop?.timezone ?? "Europe/Helsinki");
+  const date = await shopToday(database, context.shop.id);
   const active = eq(orders.archived, false);
   const days = and(from ? gte(orders.fulfillmentDate, from) : undefined, to ? lte(orders.fulfillmentDate, to) : undefined);
   const [today, confirmation, pickup, delivery, inProgress, ready, all, archived] = await Promise.all([
@@ -158,15 +157,15 @@ export async function getAdminOrderDetail(database: Database, context: AdminActi
 
 export async function getAdminOrderEditData(database: Database, context: AdminActionContext, orderId: string) {
   assertAdminActionContext(context);
-  const [detail, products, canReadPayments, shop] = await Promise.all([
+  const [detail, products, canReadPayments, today] = await Promise.all([
     getManagerOrder(database, orderId),
     listManagerProducts(database),
     canReadOrderPayments(database, context),
-    database.query.shops.findFirst({ where: (table, { eq }) => eq(table.id, context.shop.id), columns: { timezone: true } }),
+    shopToday(database, context.shop.id),
   ]);
   const moveScope = await getOrderMoveScope(database, detail.order);
   // The form takes "today" from the shop's timezone, not the browser clock (#688).
-  return { detail: visibleOrderDetail(detail, canReadPayments), products, moveScope, shopToday: todayInTimezone(shop?.timezone ?? "Europe/Helsinki") };
+  return { detail: visibleOrderDetail(detail, canReadPayments), products, moveScope, shopToday: today };
 }
 
 export async function getAdminOrderQueue(database: Database, context: AdminActionContext, filters: Parameters<typeof getOrderQueue>[1] = {}) {
@@ -204,9 +203,10 @@ export async function getAdminOrders(database: Database, context: AdminActionCon
     if (filters?.triage || filters?.unpaid || filters?.identityReview) {
       const withPayments = await listManagerOrdersWithPaymentSummary(database, orderScopeFilter(filters));
       const all = canReadPayments ? withPayments : withPayments.map(hidePayments);
+      const today = await shopToday(database, context.shop.id);
       const filtered = all.filter((order) => {
         if (filters?.identityReview && (!order.pendingIdentityReview || TRIAGE_CLOSED_STATUSES.some((status) => status === order.status))) return false;
-        if (filters?.triage && getOrderTriageReasons(order).length === 0) return false;
+        if (filters?.triage && getOrderTriageReasons(order, today).length === 0) return false;
         if (filters?.unpaid && !isOrderOwed(order)) return false;
         if (query.list?.q && !includesText(query.list.q, [order.publicReference, order.customerName, order.mobile, order.email], order.mobile)) return false;
         if (filters?.status && !matchesAdminOrderStatusFilter(order.status, filters.status)) return false;
@@ -221,7 +221,7 @@ export async function getAdminOrders(database: Database, context: AdminActionCon
       const sourceSortOrderByKey = sort.field === "fulfillment"
         ? await loadAdminOrderSourceSortOrder(database, context.shop.id)
         : undefined;
-      const sorted = sortAdminOrders(filtered, sort, Boolean(filters?.triage), sourceSortOrderByKey);
+      const sorted = sortAdminOrders(filtered, sort, filters?.triage ? today : null, sourceSortOrderByKey);
       const result = paged(sorted.slice(query.list.offset, query.list.offset + query.list.pageSize).map(visibleOrder), filtered.length, query.list);
       return result;
     }

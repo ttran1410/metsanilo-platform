@@ -7,6 +7,7 @@ code:
   - src/app/api
   - src/lib/permissions.ts
   - src/lib/env.ts
+  - src/domain/shop-time.ts
   - src/db/schema.ts
 last_verified: 2026-12-30
 ---
@@ -19,7 +20,7 @@ Metsänilo is a seasonal berry shop for one configured shop (`env().SHOP_ID`). C
 
 - Single shop: every read and write is scoped to `env().SHOP_ID`; there is no tenant switcher or platform console.
 - Money is integer cents (EUR). Volume and capacity are integer millilitres.
-- Business dates use the shop's configured timezone (`shops.timezone`), not the browser's.
+- Every date and time uses the shop's timezone (`shops.timezone`, read through `src/domain/shop-time.ts`), not the browser's or the server's (#1157).
 - Expected domain failures return a stable error code (`DomainError`, `src/domain/errors.ts`) with HTTP status, field errors, and a correlation ID.
 - Coupled changes and their audit entry commit in one transaction; an audit failure rolls back the change.
 

@@ -1,10 +1,10 @@
 import { and, asc, eq, gte, lte } from "drizzle-orm";
 import type { Database } from "@/db/client";
-import { availability, harvestSeasons, products, seasons, shops } from "@/db/schema";
+import { availability, harvestSeasons, products, seasons } from "@/db/schema";
 import { env } from "@/lib/env";
-import { todayInTimezone } from "@/lib/format";
 import { matchAssignmentsForDate, selectSaleRow } from "./availability-resolver";
 import { dayInsideHarvest } from "./season-reporting";
+import { shopToday } from "./shop-time";
 
 export type DailyStock = {
   date: string;
@@ -26,7 +26,7 @@ export type DailyStock = {
  */
 export async function loadDailyStock(database: Database, scope: ({ sharedSeasonId: string } | { from: string; to: string }) & { productId?: string }): Promise<DailyStock[]> {
   const { SHOP_ID, SHARED_SEASONS_ENFORCED } = env();
-  const [days, harvests, parents, [shop]] = await Promise.all([
+  const [days, harvests, parents, today] = await Promise.all([
     database.select({ row: availability, product: products }).from(availability)
       .innerJoin(products, and(eq(products.id, availability.productId), eq(products.shopId, availability.shopId)))
       .leftJoin(harvestSeasons, dayInsideHarvest)
@@ -38,9 +38,8 @@ export async function loadDailyStock(database: Database, scope: ({ sharedSeasonI
       .orderBy(asc(availability.businessDate), asc(products.nameEn), asc(products.id), asc(availability.id)),
     database.select().from(harvestSeasons).where(eq(harvestSeasons.shopId, SHOP_ID)),
     database.select({ id: seasons.id, status: seasons.status, archivedAt: seasons.archivedAt }).from(seasons).where(eq(seasons.shopId, SHOP_ID)),
-    database.select({ timezone: shops.timezone }).from(shops).where(eq(shops.id, SHOP_ID)),
+    shopToday(database, SHOP_ID),
   ]);
-  const today = todayInTimezone(shop?.timezone ?? env().SHOP_TIMEZONE);
   const parentById = new Map(parents.map((parent) => [parent.id, parent]));
   const groups = new Map<string, { product: typeof products.$inferSelect; rows: (typeof availability.$inferSelect)[] }>();
   for (const { row, product } of days) {

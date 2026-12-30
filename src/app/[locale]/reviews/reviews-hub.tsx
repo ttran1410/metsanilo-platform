@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { PenLine, Star } from "lucide-react";
-import { formatDecimal, formatStorefrontDate, type Locale } from "@/lib/format";
+import { dateKeyInTimezone, formatDecimal, formatStorefrontDate, type Locale } from "@/lib/format";
 import { ReviewModal } from "./review-modal";
 
 export type PublishedReview = {
@@ -22,10 +22,12 @@ export function ReviewsHub({
   locale,
   initialReviews = [],
   rollup,
+  timezone,
 }: {
   locale: Locale;
   initialReviews: PublishedReview[];
   rollup: { ratingAvg: number; reviewCount: number; starDistribution: Record<string, number> };
+  timezone: string;
 }) {
   const reviewsList = initialReviews;
   const [starFilter, setStarFilter] = useState<number | "all">("all");
@@ -241,7 +243,7 @@ export function ReviewsHub({
               </div>
 
               <span className="text-xs muted font-medium tabular-nums">
-                 {formatStorefrontDate(review.createdAt, locale)}
+                 {formatStorefrontDate(dateKeyInTimezone(timezone, review.createdAt), locale)}
               </span>
             </div>
 

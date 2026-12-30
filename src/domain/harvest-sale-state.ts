@@ -4,6 +4,7 @@ import { availability, harvestSeasons, packages, products, shops } from "@/db/sc
 import { env } from "@/lib/env";
 import { localTimeInTimezone, todayInTimezone } from "@/lib/format";
 import { effectiveAssignmentStatus, rowMask, salePause, selectSaleRow, type AssignmentWindow, type ParentSeason } from "./availability-resolver";
+import { DomainError } from "./errors";
 import { dayInsideHarvest } from "./season-reporting";
 
 /** What still stops customers from ordering a harvest, in the order staff should sort it out. */
@@ -22,13 +23,13 @@ export type HarvestSale = { state: "ON_SALE" | "ENDED" | "COMPLETED" | "ARCHIVED
  * season switch off only a pause is ever given as a status that stops sales. Four queries, whatever the number of harvests.
  */
 export async function loadHarvestSales(database: Database, entries: { harvest: AssignmentWindow; season: ParentSeason | null | undefined }[]) {
-  const { SHOP_ID, SHOP_TIMEZONE, SHARED_SEASONS_ENFORCED: enforced } = env();
+  const { SHOP_ID, SHARED_SEASONS_ENFORCED: enforced } = env();
   const harvestIds = entries.map(({ harvest }) => harvest.id);
   const productIds = [...new Set(entries.map(({ harvest }) => harvest.productId))];
   const shop = await database.query.shops.findFirst({ where: eq(shops.id, SHOP_ID) });
-  const timezone = shop?.timezone ?? SHOP_TIMEZONE;
-  const today = todayInTimezone(timezone);
-  const pastCutoff = Boolean(shop?.sameDayCutoffEnabled) && localTimeInTimezone(timezone) >= shop!.sameDayCutoffTime;
+  if (!shop) throw new DomainError("NOT_FOUND", "Shop not found", 404);
+  const today = todayInTimezone(shop.timezone);
+  const pastCutoff = shop.sameDayCutoffEnabled && localTimeInTimezone(shop.timezone) >= shop.sameDayCutoffTime;
   const [days, windows, productRows] = await Promise.all([
     database.select({ row: availability }).from(availability).innerJoin(harvestSeasons, dayInsideHarvest)
       .where(and(eq(availability.shopId, SHOP_ID), inArray(availability.seasonId, harvestIds), gte(availability.businessDate, today), gt(availability.capacityMl, 0))),

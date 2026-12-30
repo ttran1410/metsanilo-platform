@@ -1,7 +1,6 @@
 import { and, count, eq, inArray, sql } from "drizzle-orm";
 import type { Database } from "@/db/client";
 import { orders, reviews } from "@/db/schema";
-import { todayInTimezone } from "@/lib/format";
 import { canReadOrderPayments, countAdminTriageOrders } from "./admin-order-actions";
 import { inProductView } from "./admin-search";
 import { assertAdminActionContext, type AdminActionContext } from "./admin-action-context";
@@ -10,14 +9,14 @@ import { countUnreadNotifications } from "./notifications";
 import { orderOwedSql } from "./order-payment-summary";
 import { TRIAGE_CLOSED_STATUSES } from "./order-triage";
 import { listManagerProducts } from "./products";
+import { shopToday } from "./shop-time";
 
 /** Work waiting in Orders. Today's number leaves out finished orders, so it reaches zero when the day is done (#944). */
 async function countWaitingOrders(database: Database, context: AdminActionContext) {
-  const [shop, canReadPayments] = await Promise.all([
-    database.query.shops.findFirst({ where: (table, { eq }) => eq(table.id, context.shop.id), columns: { timezone: true } }),
+  const [today, canReadPayments] = await Promise.all([
+    shopToday(database, context.shop.id),
     canReadOrderPayments(database, context),
   ]);
-  const today = todayInTimezone(shop?.timezone ?? "Europe/Helsinki");
   const closed = sql.join(TRIAGE_CLOSED_STATUSES.map((status) => sql`${status}`), sql`, `);
   const [row] = await database.select({
     ordersTodayCount: sql<number>`count(case when ${orders.fulfillmentDate} = ${today} and ${orders.status} not in (${closed}) then 1 end)`.mapWith(Number),

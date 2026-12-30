@@ -2,9 +2,8 @@ import { z } from "zod";
 import { DomainError, fromZodError } from "@/domain/errors";
 import { ORDER_STATUSES } from "@/domain/order-transitions";
 import { getReport, getReportView, reportCsv, type ReportKey } from "@/domain/reports";
+import { shopToday } from "@/domain/shop-time";
 import { isSupportedCalendarDate } from "@/lib/calendar-date";
-import { env } from "@/lib/env";
-import { todayInTimezone } from "@/lib/format";
 import { failure, success } from "../../../response";
 import { executeAdmin } from "../../module";
 
@@ -33,14 +32,10 @@ const reportQuerySchema = z.object({
   format: optional(z.enum(["csv"])),
 });
 
-/** Missing dates default to today in the shop's business timezone; supplied values must be valid. A season replaces them. */
 function parseReportQuery(request: Request) {
   const parsed = reportQuerySchema.safeParse(Object.fromEntries(new URL(request.url).searchParams));
   if (!parsed.success) throw fromZodError(parsed.error, "Invalid report query");
-  const today = todayInTimezone(env().SHOP_TIMEZONE);
-  const { from = today, to = today, groupBy = "day", format, ...filters } = parsed.data;
-  if (from > to) throw new DomainError("VALIDATION_ERROR", "Report start date cannot be after end date", 422, { to: "Must be on or after the start date" });
-  return { filters: { from, to, groupBy, ...filters }, format };
+  return parsed.data;
 }
 
 export async function GET(request: Request, context: { params: Promise<{ report: string }> }) {
@@ -51,7 +46,12 @@ export async function GET(request: Request, context: { params: Promise<{ report:
     const result = await executeAdmin(request, {
       permission: permissions[report],
       parse: async () => parseReportQuery(request),
-      run: async ({ filters: reportFilters, format }, { database }) => {
+      run: async ({ from: askedFrom, to: askedTo, groupBy = "day", format, ...filters }, { database, context }) => {
+        // Missing dates are today by the shop's clock. A season replaces them.
+        const today = askedFrom && askedTo ? "" : await shopToday(database, context.shop.shopId);
+        const [start, end] = [askedFrom ?? today, askedTo ?? today];
+        if (start > end) throw new DomainError("VALIDATION_ERROR", "Report start date cannot be after end date", 422, { to: "Must be on or after the start date" });
+        const reportFilters = { from: start, to: end, groupBy, ...filters };
         if (format === "csv") {
           const data = await getReport(database, reportFilters);
           const { from, to, season } = data.meta;

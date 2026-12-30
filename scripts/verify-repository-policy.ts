@@ -175,6 +175,13 @@ export function collectPolicyIssues(rootDir = dirname(dirname(fileURLToPath(impo
     }
   }
 
+  // Every date and time follows `shops.timezone` (#1157). Stories have no shop, so they may name a zone.
+  for (const path of sourceFiles(rootDir, "src")) {
+    if (!path.endsWith(".stories.tsx") && /Europe\/Helsinki|SHOP_TIMEZONE/.test(read(rootDir, path))) {
+      issues.push({ level: "error", message: `${path} names a time zone; use src/domain/shop-time.ts, or src/app/admin/shared/shop-location.ts on an admin screen` });
+    }
+  }
+
   const documents = [
     ...rootDocuments.filter((path) => existsSync(join(rootDir, path))),
     ...nestedDirectories.map((directory) => `${directory}/AGENTS.md`).filter((path) => existsSync(join(rootDir, path))),

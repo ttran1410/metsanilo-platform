@@ -1,7 +1,6 @@
 import { db } from "@/db/client";
 import { listPaymentMethods } from "@/domain/payment-methods";
 import { listManagerProducts } from "@/domain/products";
-import { env } from "@/lib/env";
 import { PastOrder } from "../../orders/form/past-order-form";
 import { adminContext, hasAdminPermission } from "../../portal-auth";
 import { AdminRouteFrame } from "../../route-frame";
@@ -16,7 +15,6 @@ export default async function PastOrderPage() {
     <AdminRouteFrame permission="orders.create" title="Record a past order" back={{ href: "/admin/manual-orders", label: "Back to new order" }}>
       <PastOrder
         products={formProducts(await listManagerProducts(db(), undefined, actor.shopId), { onSaleOnly: false })}
-        timezone={env().SHOP_TIMEZONE}
         paymentMethods={(await listPaymentMethods(db())).filter(({ enabled }) => enabled).map(({ method }) => method)}
         canSearchCustomers={await hasAdminPermission("customers.read")}
         canReadOrders={await hasAdminPermission("orders.read")}

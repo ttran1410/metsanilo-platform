@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react";
 import type { AdminOrder } from "../orders/types/admin-order";
 import { OrdersListing } from "../orders/list/orders-listing";
-import { shopToday } from "../orders/list/orders-url-state";
+import { shopToday } from "../shared/shop-location";
 import { adminFont } from "./admin-font";
 import { AdminToastRegion } from "./admin-messages";
 

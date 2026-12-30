@@ -21,7 +21,6 @@ beforeEach(async () => {
   databaseUrl = `file:${join(directory, `test-${testNumber}.db`)}`;
   process.env.TURSO_DATABASE_URL = databaseUrl;
   process.env.SHOP_ID = "shop-main";
-  process.env.SHOP_TIMEZONE = "Europe/Helsinki";
   resetEnvForTests();
   const connection = createDatabaseConnection(databaseUrl);
   database = connection.database;
@@ -74,13 +73,10 @@ describe("getAvailabilityWorkspace date anchoring", () => {
     });
   });
 
-  it("returns an anchored empty payload when the shop is missing", async () => {
+  it("does not guess a time zone when the shop is missing (#1157)", async () => {
     process.env.SHOP_ID = "shop-other";
     resetEnvForTests();
-    const workspace = await getAvailabilityWorkspace(database);
-    expect([workspace.rows, workspace.products]).toEqual([[], []]);
-    expect(workspace.startDate).toBe(workspace.today);
-    expect(workspace.today).toBe(todayInTimezone("Europe/Helsinki"));
+    await expect(getAvailabilityWorkspace(database)).rejects.toMatchObject({ code: "NOT_FOUND", status: 404 });
   });
 });
 

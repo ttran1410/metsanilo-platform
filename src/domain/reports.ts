@@ -11,6 +11,7 @@ import { DomainError } from "./errors";
 import { orderRevenueCentsSql } from "./order-payment-summary";
 import { FULFILLED_STATUSES, type OrderStatus } from "./order-transitions";
 import { countsTowardsSeason } from "./season-reporting";
+import { shopTimezone } from "./shop-time";
 import { withoutFields } from "./without-fields";
 
 export type ReportKey = "sales" | "capacity" | "payments" | "customers";
@@ -64,8 +65,9 @@ export async function getReport(database: Database, filters: ReportFilters) {
     ...matches,
     season ? countsTowardsSeason(season.id) : and(gte(orders.fulfillmentDate, filters.from), lte(orders.fulfillmentDate, filters.to)),
   ));
+  const timezone = await shopTimezone(database, shopId);
   // Money counts on the shop day it was recorded, whatever day its order is for (ADR-0023).
-  const midnight = (date: string) => instantInTimezone(date, "00:00", env().SHOP_TIMEZONE).toISOString();
+  const midnight = (date: string) => instantInTimezone(date, "00:00", timezone).toISOString();
   const paymentRows = await database.select({ ...getTableColumns(orderPayments), orderReference: orders.publicReference }).from(orderPayments)
     .innerJoin(orders, eq(orders.id, orderPayments.orderId))
     .where(and(
@@ -115,7 +117,7 @@ export async function getReport(database: Database, filters: ReportFilters) {
   const repeatCustomers = linkedCustomerRows.filter((row) => row.orders > 1).length;
 
   return {
-    meta: { from: season?.startDate ?? filters.from, to: season?.endDate ?? filters.to, season: season ? { id: season.id, nameFi: season.nameFi, nameEn: season.nameEn } : null, groupBy: filters.groupBy ?? "day", currency: "EUR", timezone: "Europe/Helsinki" },
+    meta: { from: season?.startDate ?? filters.from, to: season?.endDate ?? filters.to, season: season ? { id: season.id, nameFi: season.nameFi, nameEn: season.nameEn } : null, groupBy: filters.groupBy ?? "day", currency: "EUR", timezone },
     sales: { fulfilledOrders: fulfilled.length, fulfilledLitresMl: fulfilled.reduce((sum, row) => sum + row.volumeMl, 0), fulfilledSalesCents: fulfilled.reduce((sum, row) => sum + row.revenueCents, 0), averageOrderValueCents: fulfilled.length ? Math.round(fulfilled.reduce((sum, row) => sum + row.revenueCents, 0) / fulfilled.length) : 0, deliveryFeeCents: fulfilled.reduce((sum, row) => sum + keptDeliveryFee(row), 0), timeline: [...grouped.values()].sort((a, b) => a.date.localeCompare(b.date)), productMix, methodMix, sourceMix },
     capacity: { rows: capacity, configuredMl: capacity.reduce((sum, row) => sum + row.configuredMl, 0), reservedMl: capacity.reduce((sum, row) => sum + row.reservedMl, 0), remainingMl: capacity.reduce((sum, row) => sum + row.remainingMl, 0), utilizationPercent: capacity.reduce((sum, row) => sum + row.configuredMl, 0) ? Math.round((capacity.reduce((sum, row) => sum + row.reservedMl, 0) / capacity.reduce((sum, row) => sum + row.configuredMl, 0)) * 100) : 0 },
     payments: {

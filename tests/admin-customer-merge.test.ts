@@ -720,7 +720,7 @@ describe("retention protection across a merge (#714)", () => {
     expect(await kept()).toMatchObject({ ...confirmation(early, "primary"), ...hold(late, "duplicate") });
     expect(await eligible()).toEqual([]);
     expect(await eligible("2098-06-01T00:00:00.000Z")).toEqual([]);
-    expect(await eligible("2099-01-01T00:00:00.001Z")).toEqual(["kept"]);
+    expect(await eligible("2099-01-02T00:00:00.000Z")).toEqual(["kept"]);
   });
 
   it("fills empty contact fields from the duplicate and never overwrites saved ones", async () => {

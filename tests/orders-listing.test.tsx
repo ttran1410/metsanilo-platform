@@ -20,7 +20,8 @@ vi.mock("@/app/admin/ui/admin-row-action-menu", async (importOriginal) => ({
 }));
 
 import { OrdersListing } from "@/app/admin/orders/list/orders-listing";
-import { presetDates, shopToday } from "@/app/admin/orders/list/orders-url-state";
+import { presetDates } from "@/app/admin/orders/list/orders-url-state";
+import { shopToday } from "@/app/admin/shared/shop-location";
 import { AdminToastRegion } from "@/app/admin/ui/admin-messages";
 import { subtractCalendarDays } from "@/lib/format";
 import { shownText } from "./shown-text";

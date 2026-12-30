@@ -6,7 +6,8 @@ import { addCalendarDays, isSupportedCalendarDate } from "@/lib/calendar-date";
 import { env } from "@/lib/env";
 import { DomainError } from "./errors";
 import { CLOSED_ORDER_STATUSES } from "./order-transitions";
-import { loadProductSales, productGaps, shopToday } from "./product-sales";
+import { loadProductSales, productGaps } from "./product-sales";
+import { shopToday } from "./shop-time";
 import { settingsConflict } from "./settings-conflict";
 
 const codePattern = /^[A-Z0-9][A-Z0-9_-]{1,39}$/;

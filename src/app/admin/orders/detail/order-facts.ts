@@ -2,7 +2,7 @@ import { getFulfillmentActions, isCapacityReleasingStatus, isClosedOrderStatus, 
 import { TRIAGE_NEW_MINUTES } from "@/domain/order-triage";
 import type { AdminOrder } from "../types/admin-order";
 import { nextStep, type Step } from "../list/order-presentation";
-import { shopToday } from "../list/orders-url-state";
+import { shopToday } from "../../shared/shop-location";
 import { canChangeDeliveryFee, canOpenOrderDetailModal, orderRefundWindow, type OrderDetailCapabilities } from "./order-detail-capabilities";
 import type { OrderDetail } from "./order-detail-query";
 

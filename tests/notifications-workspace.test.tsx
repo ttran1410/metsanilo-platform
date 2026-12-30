@@ -8,6 +8,7 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ push, back: vi.fn() }), 
 
 import { notificationTime, notificationType, type NotificationItem } from "@/app/admin/notifications/notification-text";
 import { NotificationsWorkspace } from "@/app/admin/notifications/notifications-workspace";
+import { setShopTimezone } from "@/app/admin/shared/shop-location";
 import { AdminToastRegion } from "@/app/admin/ui/admin-messages";
 
 const order = { publicReference: "R-3191D7C10", customerName: "Aino Laine", status: "NEW" as const, productNameEn: "Blueberry", productNameFi: "Mustikka", volumeMl: 5000 };
@@ -209,7 +210,7 @@ describe("Notifications (#961)", () => {
 
 describe("words for a notification", () => {
   it("gives the time today, else Yesterday, else the day, also across daylight-saving changes", () => {
-    const at = (time: string, now: string, timezone = "Europe/Helsinki") => notificationTime(time, timezone, new Date(now));
+    const at = (time: string, now: string) => notificationTime(time, new Date(now));
     expect(at("2026-12-28T09:20:00.000Z", "2026-12-28T12:00:00.000Z")).toBe("11.20");
     expect(at("2026-10-25T21:30:00.000Z", "2026-10-26T00:30:00.000Z")).toBe("Yesterday");
     expect(at("2026-03-29T10:00:00.000Z", "2026-03-30T10:00:00.000Z")).toBe("Yesterday");
@@ -219,8 +220,10 @@ describe("words for a notification", () => {
 
   it("uses the shop's timezone, not the browser's", () => {
     const now = new Date("2026-08-23T22:30:00.000Z");
-    expect(notificationTime("2026-08-23T10:00:00.000Z", "Europe/Helsinki", now)).toBe("Yesterday");
-    expect(notificationTime("2026-08-23T10:00:00.000Z", "America/Los_Angeles", now)).toBe("03.00");
+    expect(notificationTime("2026-08-23T10:00:00.000Z", now)).toBe("Yesterday");
+    setShopTimezone("America/Los_Angeles");
+    expect(notificationTime("2026-08-23T10:00:00.000Z", now)).toBe("03.00");
+    setShopTimezone("Europe/Helsinki");
   });
 
   it("writes a type it does not know as words", () => {

@@ -211,7 +211,7 @@ function planCapacity(input: { capacityMl: number; capacityOverrides?: Availabil
 export async function getStorefrontShop(database: Database) {
   return database.query.shops.findFirst({
     where: eq(shops.id, env().SHOP_ID),
-    columns: { contactPhone: true, contactEmail: true, logoUrl: true, storefrontTheme: true, reviewsVisible: true, howItWorksVisible: true, aboutUsVisible: true },
+    columns: { contactPhone: true, contactEmail: true, logoUrl: true, storefrontTheme: true, reviewsVisible: true, howItWorksVisible: true, aboutUsVisible: true, timezone: true },
   });
 }
 
@@ -323,7 +323,8 @@ export async function getAvailabilityWorkspace(database: Database, { startDate, 
 
   const { SHOP_ID, SHARED_SEASONS_ENFORCED } = env();
   const shop = await database.query.shops.findFirst({ where: eq(shops.id, SHOP_ID) });
-  const today = todayInTimezone(shop?.timezone ?? env().SHOP_TIMEZONE);
+  if (!shop) throw new DomainError("NOT_FOUND", "Shop not found", 404);
+  const today = todayInTimezone(shop.timezone);
   const start = startDate ?? today;
   if (!isSupportedCalendarDateRange(start, days)) throw invalid();
   const endDate = addDaysWithinSupportedRange(start, days - 1) ?? start;

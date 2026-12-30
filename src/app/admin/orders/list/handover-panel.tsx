@@ -12,7 +12,7 @@ import { AdminNote, showAdminToast } from "../../ui/admin-messages";
 import { handOverOrder, recordNobodyHome } from "../actions/order-admin-actions";
 import type { AdminOrder } from "../types/admin-order";
 import { orderAddress, orderDay, orderDueCents, orderMoney, OrderPackages, OrderPayment, OrderStatusBadge, type ProductLabel } from "./order-presentation";
-import { shopToday } from "./orders-url-state";
+import { shopToday } from "../../shared/shop-location";
 
 const METHOD_LABELS: Record<PaymentMethod, string> = { MOBILEPAY: "MobilePay", CASH: "Cash", CARD: "Card", BANK_TRANSFER: "Bank transfer", OTHER: "Other" };
 /** What people pay with face to face. The other methods show only when all of these are turned off. */

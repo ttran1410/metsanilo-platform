@@ -1,6 +1,7 @@
 import { userTargetActions } from "@/domain/user-target-rules";
 import { dateKeyInTimezone } from "@/lib/format";
 import { defaultPermissionsForRole, PERMISSION_GROUP, PERMISSIONS, type Permission, type PermissionGroup, type Role } from "@/lib/permissions";
+import { shopTimezone } from "../shared/shop-location";
 
 export type UserRow = {
   id: string;
@@ -100,7 +101,6 @@ export function rebaseAccess(draft: AccessDraft, latest: UserRow): AccessDraft {
   });
 }
 
-const SHOP_TIMEZONE = "Europe/Helsinki";
 /** The time is written every five minutes at most, so a person at work is never further behind than this. */
 const NOW_MS = 10 * 60_000;
 
@@ -109,13 +109,13 @@ export function lastSeen({ lastSeenAt, mustChangePassword }: Pick<UserRow, "last
   if (!lastSeenAt) return mustChangePassword ? "Never" : "Not known";
   const seen = new Date(lastSeenAt);
   if (now.getTime() - seen.getTime() < NOW_MS) return "Now";
-  const [day, today] = [seen, now].map((date) => dateKeyInTimezone(SHOP_TIMEZONE, date));
+  const [day, today] = [seen, now].map((date) => dateKeyInTimezone(shopTimezone(), date));
   if (day === today) return "Today";
-  return seen.toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: SHOP_TIMEZONE, ...(day.slice(0, 4) !== today.slice(0, 4) && { year: "numeric" }) });
+  return seen.toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: shopTimezone(), ...(day.slice(0, 4) !== today.slice(0, 4) && { year: "numeric" }) });
 }
 
 export const hasExpired = (at: string | null, now = new Date()) => at !== null && at <= now.toISOString();
 /** The moment the first password stops working, by the shop's clock: "30 Dec, 14.05". */
 export const firstPasswordEnds = ({ temporaryPasswordExpiresAt }: Pick<UserRow, "temporaryPasswordExpiresAt">) => temporaryPasswordExpiresAt
-  ? new Date(temporaryPasswordExpiresAt).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: SHOP_TIMEZONE }).replace(":", ".")
+  ? new Date(temporaryPasswordExpiresAt).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: shopTimezone() }).replace(":", ".")
   : "it is changed";

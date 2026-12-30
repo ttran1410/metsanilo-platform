@@ -89,7 +89,7 @@ async function show(element: ReactElement) {
   await settle();
 }
 const usePhoneScreen = () => vi.spyOn(window, "matchMedia").mockImplementation((query) => ({ matches: true, media: query, addEventListener() {}, removeEventListener() {} }) as unknown as MediaQueryList);
-const openNew = (props: object = everything) => show(createElement(NewOrder, { products, timezone: "Europe/Helsinki", ...props }));
+const openNew = (props: object = everything) => show(createElement(NewOrder, { products, ...props }));
 const openEdit = (change: object = {}, props: object = {}) => show(createElement(OrderEditForm, { initial: { ...order, ...change }, products, shopToday: "2026-08-11", canChangeItemPrice: true, ...props }));
 
 const clean = (text: string | null | undefined) => (text ?? "").replace(/\s/g, " ");
@@ -593,7 +593,7 @@ describe("a past order", () => {
   /** A 5 L pickup at 40 €, ready to record. */
   async function openPast(props: object = {}) {
     sent = [];
-    await show(createElement(PastOrder, { products, timezone: "Europe/Helsinki", paymentMethods: ["CASH", "MOBILEPAY"], canRecordPayment: true, canReadOrders: true, ...props }));
+    await show(createElement(PastOrder, { products, paymentMethods: ["CASH", "MOBILEPAY"], canRecordPayment: true, canReadOrders: true, ...props }));
     await writeCustomer();
     await type("Day", "2026-07-01");
     await type("Why is it recorded now?", "Paper record");
@@ -741,7 +741,7 @@ describe("leaving a form", () => {
   const forms: Array<[string, () => Promise<void>, string]> = [
     ["a new order", () => openNew(), "Cancel"],
     ["an edit", () => openEdit(), "Discard"],
-    ["a past order", () => show(createElement(PastOrder, { products, timezone: "Europe/Helsinki", paymentMethods: ["CASH"], canReadOrders: true })), "Cancel"],
+    ["a past order", () => show(createElement(PastOrder, { products, paymentMethods: ["CASH"], canReadOrders: true })), "Cancel"],
   ];
   /** Clicks a link, and says whether the page may follow it. */
   const follow = async (name: string) => {

@@ -1,15 +1,17 @@
 import { getAdminOrdersForExport } from "@/domain/admin-order-actions";
+import { shopTimezone } from "@/domain/shop-time";
 import { failure } from "../../../response";
 import { executeAdmin } from "../../module";
 import { adminQueryParam, parseAdminListQuery } from "@/lib/admin-list-query";
 import { parseAdminOrdersFilters, parseAdminOrdersSort } from "@/lib/admin-orders-query";
 import { csvTextCell } from "@/lib/csv-text-cell";
+import { dateKeyInTimezone, todayInTimezone } from "@/lib/format";
 
 export const runtime = "nodejs";
 
 export async function GET(request: Request) {
   try {
-    const ordersList = await executeAdmin(request, {
+    const { ordersList, timezone } = await executeAdmin(request, {
       permission: "orders.export",
       parse: async () => ({
         selectedIds: adminQueryParam(request, "ids")?.split(",").filter(Boolean) ?? [],
@@ -17,7 +19,10 @@ export async function GET(request: Request) {
         sort: parseAdminOrdersSort(request),
         filters: parseAdminOrdersFilters(request),
       }),
-      run: async (query, { database, context }) => getAdminOrdersForExport(database, { actor: context.actor, shop: { id: context.shop.shopId } }, query),
+      run: async (query, { database, context }) => ({
+        ordersList: await getAdminOrdersForExport(database, { actor: context.actor, shop: { id: context.shop.shopId } }, query),
+        timezone: await shopTimezone(database, context.shop.shopId),
+      }),
     });
 
     const headers = [
@@ -45,7 +50,7 @@ export async function GET(request: Request) {
     for (const o of ordersList) {
       const row = [
         csvTextCell(o.publicReference),
-        csvTextCell(o.createdAt.slice(0, 10)),
+        csvTextCell(dateKeyInTimezone(timezone, o.createdAt)),
         csvTextCell(o.customerName || ""),
         csvTextCell(o.mobile ?? ""),
         csvTextCell(o.email ?? ""),
@@ -70,7 +75,7 @@ export async function GET(request: Request) {
       status: 200,
       headers: {
         "Content-Type": "text/csv; charset=utf-8",
-        "Content-Disposition": `attachment; filename="metsanilo-orders-${new Date().toISOString().slice(0, 10)}.csv"`,
+        "Content-Disposition": `attachment; filename="metsanilo-orders-${todayInTimezone(timezone)}.csv"`,
       },
     });
   } catch (error) {
