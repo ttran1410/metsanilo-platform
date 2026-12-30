@@ -72,6 +72,9 @@ One rule reads a number for saving, searching and WhatsApp links, in the shop, t
 - A wrong number is refused with `422 VALIDATION_ERROR` and one of these codes in `fieldErrors.mobile`: `PHONE_TOO_SHORT`, `PHONE_TOO_LONG`, `PHONE_UNKNOWN_COUNTRY`, or `INVALID_PHONE` when it has anything but digits. The forms check the same rule first and say the same in Finnish and English (`src/app/phone-text.ts`).
 - A number that is saved already is not checked again when another detail of the order changes, so an order with an old wrong number can still be edited. Typing the number again corrects it.
 - The length is checked with the country's own limits where they are listed, else with those of any number. The rule does not check that a number is in use.
+- A Finnish mobile number (`040`–`048`, `050`) has 8–10 digits after its first zero, a landline 7–10, as in [Traficom's numbering plan](https://www.traficom.fi/sites/default/files/media/file/Suomen_numerointisuunnitelma.pdf). A few very old mobile numbers are shorter and are refused.
+- Service numbers, such as `0600`, `0700` and `0800`, are refused with the code `PHONE_SERVICE_NUMBER`.
+- A number that starts with `358` is always read with it as the country code. A number in Häme that starts so, such as `03 581 2345`, needs its first zero.
 - A search with at least three digits finds a part of a number too: `040 12` and `40 12` find `+3584012…`.
 
 New order, Past order, Edit order, the customer form and Settings have the same phone field (`src/app/phone-field.tsx`): a button with the flag and the country code, then the number.

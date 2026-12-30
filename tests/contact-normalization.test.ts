@@ -32,6 +32,11 @@ describe("customer contact normalization", () => {
     ["+358 (0)40 123 4567", "+358401234567"],
     ["00358 040 123 4567", "+358401234567"],
     ["(+358) 40 123 4567", "+358401234567"],
+    // The shortest mobile number, and landlines in Pori, Vaasa and Oulu.
+    ["040 123 456", "+35840123456"],
+    ["02 634 123", "+3582634123"],
+    ["06 123 4567", "+35861234567"],
+    ["08 123 4567", "+35881234567"],
     ["\u202a+358 40\u2011123\u20114567\u202c", "+358401234567"],
     ["0046 70 123 45 67", "+46701234567"],
     ["+46 (0)70 123 45 67", "+46701234567"],
@@ -47,6 +52,17 @@ describe("customer contact normalization", () => {
   it.each([
     ["040 555", "PHONE_TOO_SHORT"],
     ["+358 40 55", "PHONE_TOO_SHORT"],
+    // A mobile number has at least 8 digits after its zero, a landline 7.
+    ["040 123 45", "PHONE_TOO_SHORT"],
+    ["050 123 45", "PHONE_TOO_SHORT"],
+    ["+358 (0)40 123 45", "PHONE_TOO_SHORT"],
+    // Not a number in Häme (03) that starts with 358.
+    ["358 40 123 45", "PHONE_TOO_SHORT"],
+    ["358 40 555", "PHONE_TOO_SHORT"],
+    ["0600 123 456", "PHONE_SERVICE_NUMBER"],
+    ["0700 123 456", "PHONE_SERVICE_NUMBER"],
+    ["0800 123 456", "PHONE_SERVICE_NUMBER"],
+    ["+358 800 123 456", "PHONE_SERVICE_NUMBER"],
     ["040 123 4567 890", "PHONE_TOO_LONG"],
     // Not a Romanian or a Swedish number without a plus.
     ["40 123 4567 89", "PHONE_TOO_LONG"],
