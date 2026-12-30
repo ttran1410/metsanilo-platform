@@ -11,6 +11,7 @@ export const customerValidationCopy = {
     invalidPhone: "Anna kelvollinen puhelinnumero.",
     invalidEmail: "Anna kelvollinen sähköpostiosoite.",
     invalidPostalCode: "Anna viisinumeroinen postinumero.",
+    checkPostalCode: "Tarkista postinumero.",
   },
   en: {
     checkHighlighted: "Please check the highlighted fields.",
@@ -22,6 +23,7 @@ export const customerValidationCopy = {
     invalidPhone: "Enter a valid phone number.",
     invalidEmail: "Enter a valid email address.",
     invalidPostalCode: "Enter a five-digit postal code.",
+    checkPostalCode: "Check the postal code.",
   },
 } satisfies Record<Locale, Record<string, string>>;
 

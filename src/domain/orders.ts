@@ -7,7 +7,7 @@ import { FULFILLED_STATUSES, getLegalOrderTransitions, isCapacityReleasingStatus
 import { todayInTimezone } from "@/lib/format";
 import { DomainError } from "./errors";
 import { isWithinRefundWindow, refundWindowClosesAt, refundWindowDaysFor } from "./refund-window";
-import { normalizeEmail, normalizeMobile, orderInputSchema, type OrderInput } from "./order-input";
+import { normalizeEmail, normalizeMobile, normalizePostcode, orderInputSchema, type OrderInput } from "./order-input";
 import { assertPaymentMethodEnabled, type PaymentMethod } from "./payment-methods";
 import { assertPaymentRetryKey, findRecordedPayment, withBusyRetry } from "./payment-retry";
 import { isOrderNumber, requireDeletionReason, type OrderDeletion } from "./order-deletion";
@@ -16,6 +16,7 @@ import { resolveCustomerIdentity } from "./customer-identity";
 import { findDefaultLocation, pickupDetails } from "./pickup-details";
 import { orderScopeFilter } from "./season-reporting";
 import { summarizeOrderPayments, withPaymentStatus } from "./order-payment-summary";
+import { countryOf } from "./shop-location";
 
 type OrderTransaction = Parameters<Parameters<Database["transaction"]>[0]>[0];
 type OrderAvailabilityDatabase = Database | OrderTransaction;
@@ -428,14 +429,15 @@ export async function updateManagerOrder(database: Database, input: ManagerOrder
       };
     }
     if (fulfillmentMethod === current.fulfillmentMethod && fulfillmentMethod === "PICKUP" && locale !== current.locale) location = pickupPlaceIn(locale, current, row.shop);
-    const mobile = input.mobile === undefined ? current.mobile : normalizeMobile(input.mobile);
+    const mobile = input.mobile === undefined ? current.mobile : normalizeMobile(input.mobile, countryOf(row.shop));
     const email = input.email === undefined ? current.email : normalizeEmail(input.email);
     const customerName = input.customerName?.trim() || current.customerName;
     const next = {
       productId, seasonId: targetSeasonId, reportingAssignmentId, packageId, ...sold, quantity, itemSubtotalCents: finalItemSubtotal, deliveryFeeCents, finalTotalCents,
       fulfillmentDate, fulfillmentMethod, orderSource, facebookProfile, customerName, mobile, email, locale,
       streetAddress: input.streetAddress === undefined ? current.streetAddress : input.streetAddress?.trim() || null,
-      postalCode: input.postalCode === undefined ? current.postalCode : input.postalCode?.trim() || null,
+      // One that is saved already is not checked again: it can be from before the shop moved (#1172).
+      postalCode: input.postalCode === undefined || input.postalCode?.trim() === current.postalCode ? current.postalCode : normalizePostcode(input.postalCode, countryOf(row.shop)),
       city: input.city === undefined ? current.city : input.city?.trim() || null,
       ...location, updatedAt: now,
     };

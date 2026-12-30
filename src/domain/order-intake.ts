@@ -7,10 +7,11 @@ import { auditEntries, availability, orderCustomerIdentityReviews, notifications
 import { env } from "@/lib/env";
 import { localTimeInTimezone, todayInTimezone } from "@/lib/format";
 import { DomainError } from "./errors";
-import { EXTERNAL_IDEMPOTENCY_KEY_MIN_LENGTH, IDEMPOTENCY_KEY_MAX_LENGTH, normalizeEmail, normalizeMobile, PUBLIC_IDEMPOTENCY_KEY_MIN_LENGTH } from "./order-input";
+import { EXTERNAL_IDEMPOTENCY_KEY_MIN_LENGTH, IDEMPOTENCY_KEY_MAX_LENGTH, normalizeEmail, normalizeMobile, normalizePostcode, PUBLIC_IDEMPOTENCY_KEY_MIN_LENGTH } from "./order-input";
 import { requireSaleAssignment, requireUnpausedAssignment, resolveSeasonForAvailability } from "./availability-resolver";
 import { findDefaultLocation, pickupDetails } from "./pickup-details";
 import type { AdminActionActor } from "./admin-action-context";
+import { shopCountry } from "./shop-location";
 
 export const nowIso = () => new Date().toISOString();
 export const publicReference = () => `R-${randomBytes(5).toString("hex").toUpperCase()}`;
@@ -244,7 +245,7 @@ function normalizeCustomerFields(input: {
   email?: string;
   facebookProfile?: string;
 }) {
-  const normalizedMobile = normalizeMobile(input.mobile);
+  const normalizedMobile = normalizeMobile(input.mobile, "FI"); // It has its code: `intakeOrder` read it with the shop's country.
   const normalizedEmail = normalizeEmail(input.email);
   const fbProfile = input.facebookProfile?.trim() || null;
 
@@ -367,9 +368,12 @@ async function intakeOrder(
     });
   }
 
+  const country = await shopCountry(database, input.shopId);
   const normalizedInput = {
     ...input,
     idempotencyKey: key,
+    mobile: normalizeMobile(input.mobile, country) ?? undefined,
+    postalCode: input.postalCode?.trim(),
   };
   const fingerprint = idempotencyFingerprint(normalizedInput);
 
@@ -383,6 +387,8 @@ async function intakeOrder(
     }
     return { receipt: toReceipt(prior), order: prior };
   }
+  // After the replay: an order that was accepted stays accepted when the shop has moved since.
+  if (input.fulfillmentMethod === "DELIVERY") normalizePostcode(input.postalCode, country);
 
   return database.transaction(async (tx) => {
     const replay = await tx.query.orders.findFirst({

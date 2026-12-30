@@ -42,7 +42,7 @@ These are the only variables the running application reads.
 
 `SHOP_SLUG` is validated at runtime but only the seed uses its value.
 
-The time zone is not among them: the application reads `shops.timezone` from the database (#1157). `SHOP_TIMEZONE` only sets it when the seed creates a shop.
+The time zone is not among them: the application reads `shops.timezone` from the database (#1157). `SHOP_TIMEZONE` only sets it when the seed creates a shop; after that it is a [setting](../product/settings-and-themes.md#location-1157), like the country and the usual city.
 
 ## Seed and provisioning variables
 

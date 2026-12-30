@@ -20,7 +20,7 @@ vi.mock("@/db/client", () => ({ db: () => ({}) }));
 vi.mock("@/app/admin/portal-auth", () => ({
   adminContext: async () => ({ actor: mocks.actor ?? mocks.stop("REDIRECT /admin/login") }),
   adminNavigation: async () => mocks.items,
-  adminTimezone: async () => mocks.timezone,
+  adminLocation: async () => ({ country: "FI", usualCity: "Pori", timezone: mocks.timezone }),
   hasAdminPermission: async (permission: Permission) => mocks.granted.has(permission),
 }));
 vi.mock("@/app/admin/navigation", () => ({ AdminNavigation: ({ items, title }: { items: Array<{ label: string }>; title: ReactNode }) => <nav aria-label="Menu">{title}: {items.map(({ label }) => label).join(", ")}</nav> }));
@@ -35,7 +35,8 @@ import AdminNotFound from "@/app/admin/[...missing]/not-found";
 import EditOrderPage from "@/app/admin/orders/[id]/edit/page";
 import ManagerPage from "@/app/admin/page";
 import { AdminRouteFrame } from "@/app/admin/route-frame";
-import { setShopTimezone, shopTimezone } from "@/app/admin/shared/shop-location";
+import { setShopLocation, shopTimezone } from "@/app/admin/shared/shop-location";
+import { PORI } from "./shop-location-setup";
 
 let container: HTMLDivElement;
 let root: Root;
@@ -96,7 +97,7 @@ it("gives every screen the shop's time zone (#1157)", async () => {
   await draw(<AdminRouteFrame title="Orders"><Clock /></AdminRouteFrame>);
   expect(text()).toContain("America/Los_Angeles");
   mocks.timezone = "Europe/Helsinki";
-  setShopTimezone(mocks.timezone);
+  setShopLocation({ ...PORI, timezone: mocks.timezone });
 });
 
 describe("a page the person may not open (#1115)", () => {

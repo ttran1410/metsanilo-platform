@@ -13,7 +13,7 @@ const changed = vi.fn();
 /** As the form does it, for a customer that it fills in. */
 function fill(value: string) {
   kept = value;
-  root.render(<PhoneField aria-label="Phone" value={kept} onChange={(next) => { changed(next); fill(next); }} />);
+  root.render(<PhoneField home="FI" aria-label="Phone" value={kept} onChange={(next) => { changed(next); fill(next); }} />);
 }
 
 beforeEach(() => {

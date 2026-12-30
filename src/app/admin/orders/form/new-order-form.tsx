@@ -14,7 +14,7 @@ import { AgreedPriceDialog, PriceQuestion, useAgreedPrice } from "./agreed-price
 import { contactErrors, contactValues, deliveryErrors, deliveryValues, emptyDraft, findPackage, itemKey, packagesText, saveOrderForm, useOrderDraft, useOrderSources, type FormProduct, type OrderFieldErrors, type SaveFailure } from "./order-form-model";
 import { AddressFields, BerryFields, CustomerFields, DayFields, FormSection, isRefused, MethodChoice, MoneyRows, OrderFormPage, StockNote, summaryDay, SummaryRows, useOtherDay, type FormBanner } from "./order-form-parts";
 import { useOrderStock } from "./use-order-stock";
-import { shopToday } from "../../shared/shop-location";
+import { shopToday, usualCity } from "../../shared/shop-location";
 
 export type NewOrderPermissions = {
   canSearchCustomers?: boolean; canSaveProfile?: boolean; canChangePrice?: boolean;
@@ -38,7 +38,7 @@ export function NewOrder(props: { products: FormProduct[]; webShopPause?: { id: 
 /** What a saved customer fills in. */
 const customerDraft = (chosen: CustomerRow | null) => ({
   customerName: chosen?.name ?? "", mobile: chosen?.mobile ?? "", email: chosen?.email ?? "", facebookProfile: chosen?.facebookProfile ?? "", locale: chosen?.preferredLanguage ?? "fi" as const,
-  fulfillmentMethod: chosen?.preferredFulfillmentMethod ?? "PICKUP" as const, streetAddress: chosen?.streetAddress ?? "", postalCode: chosen?.postalCode ?? "", city: chosen?.city ?? "Pori", deliveryFee: "",
+  fulfillmentMethod: chosen?.preferredFulfillmentMethod ?? "PICKUP" as const, streetAddress: chosen?.streetAddress ?? "", postalCode: chosen?.postalCode ?? "", city: chosen?.city || usualCity(), deliveryFee: "",
 });
 
 const stepOf = (errors: OrderFieldErrors) => errors.customerName || errors.mobile || errors.email || errors.facebookProfile ? 0 : errors.fulfillmentDate ? 1 : 2;

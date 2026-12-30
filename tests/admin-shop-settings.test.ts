@@ -7,6 +7,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 import { GET as getShopSettings, PUT as putShopSettings } from "@/app/api/admin/shop-settings/route";
 import { createDatabaseConnection, resetDatabaseForTests, type Database } from "@/db/client";
 import { auditEntries, shops, users } from "@/db/schema";
+import { allTimeZones, countryTimeZones } from "@/domain/shop-location";
 import { resetEnvForTests } from "@/lib/env";
 import { provisionAuthenticatedTestUser } from "./auth-fixture";
 
@@ -145,6 +146,75 @@ describe("shop settings saves", () => {
     }
     expect((await save({ refundWindowDays: 0, expected: { refundWindowDays: 3 } })).status).toBe(200);
     expect(await stored()).toMatchObject({ refundWindowDays: 0 });
+  });
+});
+
+describe("where the shop is (#1157)", () => {
+  const FINLAND = { country: "FI", usualCity: "Pori", timezone: "Europe/Helsinki" };
+  const SWEDEN = { country: "SE", usualCity: "Umeå", timezone: "Europe/Stockholm" };
+
+  it("is Finland, Pori and Helsinki until somebody changes it, and moves with one audited save", async () => {
+    const loaded = await (await getShopSettings(new Request("http://localhost/api/admin/shop-settings", { headers: { cookie } }))).json();
+    expect(loaded.data).toMatchObject(FINLAND);
+
+    const response = await save({ ...SWEDEN, usualCity: " Umeå ", expected: FINLAND });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ data: SWEDEN });
+    expect(await stored()).toMatchObject(SWEDEN);
+    expect(await database.query.shops.findFirst({ where: eq(shops.id, "shop-other") })).toMatchObject(FINLAND);
+    const [entry] = await audits();
+    expect(entry.actor).toBe("admin");
+    expect(JSON.parse(entry.detailsJson)).toMatchObject({ before: FINLAND, after: SWEDEN });
+
+    expect((await save({ usualCity: "", expected: { usualCity: "Umeå" } })).status).toBe(200);
+    expect(await stored()).toMatchObject({ ...SWEDEN, usualCity: "" });
+  });
+
+  it("refuses a country or a time zone that does not exist, on its field, and a city of one letter", async () => {
+    for (const [field, values] of Object.entries({ country: ["XX", "fi", "", "constructor"], timezone: ["Europe/Pori", "", "+02:00"], usualCity: ["P"] })) for (const value of values) {
+      const response = await save({ [field]: value });
+      expect([field, value, response.status]).toEqual([field, value, 422]);
+      expect(Object.keys((await response.json()).fieldErrors)).toEqual([field]);
+    }
+    expect(await stored()).toMatchObject(FINLAND);
+  });
+
+  it("refuses a time zone of another country, whichever of the two is sent, and saves nothing (#1172)", async () => {
+    for (const values of [{ timezone: "Asia/Tokyo" }, { country: "SE" }, { country: "SE", timezone: "Europe/Oslo", usualCity: "Umeå" }]) {
+      const response = await save(values);
+      expect([values, response.status]).toEqual([values, 422]);
+      expect(Object.keys((await response.json()).fieldErrors)).toEqual(["timezone"]);
+    }
+    expect(await stored()).toMatchObject(FINLAND);
+    expect(await audits()).toEqual([]);
+    // One that was there before does not stop another setting.
+    await database.update(shops).set({ timezone: "Asia/Tokyo" }).where(eq(shops.id, "shop-main"));
+    expect((await save({ usualCity: "Ulvila", timezone: "Asia/Tokyo" })).status).toBe(200);
+  });
+
+  it("needs settings.operational, and names the field that somebody else changed", async () => {
+    const staff = await provisionAuthenticatedTestUser(database, { id: "staff", shopId: "shop-main", role: "STAFF", email: "staff@example.test", password: "Disposable-test-password-438!" });
+    expect((await save({ usualCity: "Ulvila" }, { cookie: staff.headers.get("cookie")! })).status).toBe(403);
+    expect((await save({ usualCity: "Rauma", expected: { usualCity: "Pori" } })).status).toBe(200);
+    const stale = await save({ usualCity: "Ulvila", expected: { usualCity: "Pori" } });
+    expect(stale.status).toBe(409);
+    expect(await stale.json()).toMatchObject({ detail: { changedFields: ["usualCity"] } });
+    expect((await stored()).usualCity).toBe("Rauma");
+  });
+
+  it("reads the shop's own number with the country it was typed beside, also in the save that moves the shop", async () => {
+    expect((await save({ ...SWEDEN, phone: "040 123 4567" })).status).toBe(200);
+    expect((await stored()).contactPhone).toBe("+358401234567");
+    expect((await save({ phone: "070 123 45 67" })).status).toBe(200);
+    expect((await stored()).contactPhone).toBe("+46701234567");
+  });
+
+  it("has a time zone for every country, all of which can be shown, and starts with the main one", () => {
+    const zones = Object.entries(allTimeZones());
+    expect(zones.filter(([, names]) => names.length === 0)).toEqual([]);
+    // It throws for a zone in which no date can be shown.
+    for (const [, names] of zones) for (const timeZone of names) new Intl.DateTimeFormat("en", { timeZone });
+    expect((["FI", "SE", "ES", "PT", "US", "AU", "XK"] as const).map((country) => countryTimeZones(country)[0])).toEqual(["Europe/Helsinki", "Europe/Stockholm", "Europe/Madrid", "Europe/Lisbon", "America/New_York", "Australia/Sydney", "Europe/Belgrade"]);
   });
 });
 

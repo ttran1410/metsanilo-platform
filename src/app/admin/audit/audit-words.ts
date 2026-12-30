@@ -1,7 +1,9 @@
 import type { AuditChange, AuditListItem } from "@/domain/audit";
+import { isPhoneCountry } from "@/domain/phone-number";
 import { isSupportedCalendarDate } from "@/lib/calendar-date";
 import { dateKeyInTimezone, formatStorefrontDate, localTimeInTimezone } from "@/lib/format";
 import { PERMISSION_LABELS, permissionLabel, type Permission } from "@/lib/permissions";
+import { countryName } from "../../phone-countries";
 import { methodName } from "../orders/detail/payment-method-names";
 import { clock, orderDay, orderLitres, orderMoment, orderMoney, ORDER_STATUS_OPTIONS } from "../orders/list/order-presentation";
 import { shopTimezone, shopToday } from "../shared/shop-location";
@@ -17,7 +19,7 @@ const FIELD_LABELS: Readonly<Record<string, string>> = {
   nameFi: "Name in Finnish", nameEn: "Name in English", descriptionFi: "Finnish description", descriptionEn: "English description", labelFi: "Name in Finnish", labelEn: "Name in English",
   productNameEn: "Berry", packageLabelEn: "Package", fulfillmentDate: "Day", fulfillmentMethod: "Handover", businessDate: "Day", rescheduledDate: "New day",
   themeKey: "Theme", contactChannel: "Contacted by", expiresAt: "Works until", readAt: "Read", mobile: "Phone", marketingConsentStatus: "Offers", role: "Role", targetRole: "Role",
-  fullyRefunded: "Paid back", availableFrom: "First day", availableThrough: "Last day", startDate: "First day", endDate: "Last day", active: "State", enabled: "State", isDefault: "Default", displayName: "Name", method: "Method", until: "Until",
+  fullyRefunded: "Paid back", availableFrom: "First day", availableThrough: "Last day", startDate: "First day", endDate: "Last day", active: "State", enabled: "State", isDefault: "Default", displayName: "Name", timezone: "Time zone", method: "Method", until: "Until",
 };
 const words = (name: string) => { const text = name.replace(/(Cents|Ml)$/, "").replace(/([a-z0-9])([A-Z])/g, "$1 $2").replaceAll(/[_.]/g, " ").toLowerCase().trim(); return text.charAt(0).toUpperCase() + text.slice(1); };
 
@@ -45,6 +47,7 @@ export function valueText(field: string, value: unknown, action = ""): string {
   const text = String(value);
   if (field === "permission" && Object.hasOwn(PERMISSION_LABELS, text)) return permissionLabel(text as Permission);
   if (field === "method") return methodName(text);
+  if (field === "country" && isPhoneCountry(text)) return countryName(text, "en");
   if (field === "themeKey" && Object.hasOwn(THEME_NAMES, text)) return THEME_NAMES[text as keyof typeof THEME_NAMES];
   if (field === "status" || field === "value") {
     if (action.includes("season") && Object.hasOwn(SEASON_STATUS_LABELS, text)) return SEASON_STATUS_LABELS[text as keyof typeof SEASON_STATUS_LABELS];

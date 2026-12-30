@@ -42,7 +42,7 @@ Admin paths below start with `/api/admin`. Every admin route also gets the [stan
 | `customerName` | 2 to 120 characters | 1 → `422` | — |
 | `mobile` | `040…`, `40…`, `+358…`, `+358 (0)40…`, `00358…`, `358…` | `12`, too many digits, an unknown country code, letters → `422` | OI-08, SF-14 |
 | Contact | Phone, or Facebook profile alone | Neither → `422` | — |
-| Delivery | Street of 2 or more characters; postal code of 5 digits or none | No street; `123` → `422` | SF-13 |
+| Delivery | Street of 2 or more characters; postal code of 5 digits or none. Outside Finland also `0155`, `SW1A 1AA` | No street; `123` → `422`. Outside Finland `01`, `0155!` → `422` | SF-13 |
 | `idempotencyKey` | 16 to 64 characters | 15, 65 → `422`; same key with other data → `409 IDEMPOTENCY_CONFLICT` | OI-01, OI-02, OI-11 |
 | Body | Up to 16 KB of JSON | 17 KB → `413 PAYLOAD_TOO_LARGE`; broken JSON → `422` | OI-09 |
 | Product | Active product and package | Unknown or archived → `404 NOT_AVAILABLE` | OI-10 |

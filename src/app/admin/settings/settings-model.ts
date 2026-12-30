@@ -1,5 +1,6 @@
 import type { CustomerLevelRule } from "@/domain/customer-levels";
 import type { PaymentMethod } from "@/domain/payment-methods";
+import { CALLING_CODES, readPhone, type PhoneCountry } from "@/domain/phone-number";
 import { CORE_ORDER_SOURCE_KEY } from "@/lib/order-sources";
 import { fulfillmentLocationUpdate } from "@/app/api/admin/fulfillment-locations/schema";
 import { orderSourceUpdate } from "@/app/api/admin/order-sources/schema";
@@ -9,6 +10,7 @@ import type { SettingsSection } from "./url-state";
 
 export type ShopSettings = {
   nameFi: string; nameEn: string; businessName: string; businessId: string; phone: string; email: string; hours: string;
+  country: PhoneCountry; /** Empty for none. */ usualCity: string; timezone: string;
   howItWorksVisible: boolean; aboutUsVisible: boolean; reviewsVisible: boolean; active: boolean;
   sameDayCutoffEnabled: boolean; sameDayCutoffTime: string; /** 0 is off. */ refundWindowDays: number;
   customerLevels: CustomerLevelRule;
@@ -33,7 +35,7 @@ export function rowKey(part: SettingsPart, row: SettingsRows[SettingsPart]) {
 /** The fields that can change, with the name a message gives them. */
 const FIELDS: { [Part in SettingsPart]: Partial<Record<keyof SettingsRows[Part], string>> } = {
   shop: {
-    nameFi: "Name in Finnish", nameEn: "Name in English", businessName: "Legal name", businessId: "Business ID", phone: "Phone", email: "Email", hours: "Opening hours", active: "Taking orders",
+    nameFi: "Name in Finnish", nameEn: "Name in English", businessName: "Legal name", businessId: "Business ID", phone: "Phone", email: "Email", hours: "Opening hours", country: "Country", usualCity: "Usual city", timezone: "Time zone", active: "Taking orders",
     sameDayCutoffEnabled: "Orders for today", sameDayCutoffTime: "Last time for today", refundWindowDays: "Refund window", customerLevels: "Customer levels", howItWorksVisible: "How it works page", reviewsVisible: "Reviews page", aboutUsVisible: "About us page",
   },
   methods: { enabled: "in use", instructionsFi: "Finnish note", instructionsEn: "English note" },
@@ -72,6 +74,9 @@ export function changesOf({ saved, draft }: SettingsState): Change[] {
   }));
 }
 
+/** With the code that the field showed beside it, so that a move of the shop does not make it a number of another country (#1172). A wrong one gets the code too, so it stays wrong. */
+export const phoneWithCode = (phone: string, { country }: Pick<ShopSettings, "country">) => readPhone(phone, country).saved ?? (/^\s*(\+|00|$)/.test(phone) ? phone : `+${CALLING_CODES[country]} ${phone}`);
+
 /**
  * Takes in what the server says now and keeps what is still being changed. `rows` is the whole part, or with `one` the
  * rows that changed. A draft value that is in `settled` (by row key) gives way: it was just saved, or somebody else's counts.
@@ -87,7 +92,8 @@ export function takeIn<Part extends SettingsPart>(state: SettingsState, part: Pa
     if (!before || !typed) return row;
     const own = settled[key] ?? {};
     const kept = Object.keys(FIELDS[part]).filter((field) => !same(typed[field], before[field]) && !(field in own && same(own[field], typed[field])));
-    return { ...row, ...Object.fromEntries(kept.map((field) => [field, typed[field]])) };
+    const moved = part === "shop" && before.country !== (row as Row).country;
+    return { ...row, ...Object.fromEntries(kept.map((field) => [field, moved && field === "phone" ? phoneWithCode(String(typed.phone), before as ShopSettings) : typed[field]])) };
   });
   return { saved: { ...state.saved, [part]: saved }, draft: { ...state.draft, [part]: draft } };
 }
@@ -111,12 +117,12 @@ export function settingsProblem(state: SettingsState, changes: Change[]): { text
   return null;
 }
 
-const SCHEMAS = { shop: shopSettingsFields, places: fulfillmentLocationUpdate, sources: orderSourceUpdate };
 /** What the server would refuse, by field. Checked first, because a save is several requests and must not stop halfway. */
-export function wrongFields(changes: Change[]): Record<string, string> {
+export function wrongFields({ saved }: SettingsState, changes: Change[]): Record<string, string> {
+  const schemas = { shop: shopSettingsFields(saved.shop?.[0].country ?? "FI"), places: fulfillmentLocationUpdate, sources: orderSourceUpdate };
   return Object.fromEntries(changes.flatMap(({ id, part, field, value }) => {
     if (part === "methods") return [];
-    const result = SCHEMAS[part].safeParse({ [field]: value });
+    const result = schemas[part].safeParse({ [field]: value });
     return result.success ? [] : [[id, result.error.issues[0].message]];
   }));
 }

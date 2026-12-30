@@ -4,6 +4,7 @@ area: orders
 code:
   - src/domain/order-input.ts
   - src/domain/phone-number.ts
+  - src/domain/postcode.ts
   - src/app/phone-field.tsx
   - src/domain/order-intake.ts
   - src/domain/pickup-details.ts
@@ -14,6 +15,8 @@ code:
   - src/domain/order-transitions.ts
   - src/domain/refund-window.ts
   - src/domain/shop-time.ts
+  - src/domain/shop-location.ts
+  - src/app/customer-address-fields.tsx
   - src/domain/operations.ts
   - src/domain/order-day-check.ts
   - src/domain/season-reconciliation.ts
@@ -67,7 +70,8 @@ Rules (`src/domain/order-intake.ts`):
 
 One rule reads a number for saving, searching and WhatsApp links, in the shop, the admin and the API. Numbers are saved in the international form, such as `+358401234567`.
 
-- A number without a country code is Finnish, with or without the first zero: `040 123 4567` and `40 123 4567` are the same. So are `+358 40…`, `+358 (0)40…`, `00358 40…` and `358 40…`.
+- A number without a country code belongs to the shop's country, which is a [setting](settings-and-themes.md#location-1157), with or without the first zero. In Finland `040 123 4567` and `40 123 4567` are the same, and so are `+358 40…`, `+358 (0)40…`, `00358 40…` and `358 40…`.
+- It is read with the shop's country where it comes in (orders, customers, reviews, settings). From there on it has its code, so another country in Settings never changes a saved number.
 - Another country needs `+` or `00` in front. Its first zero is left out, except where it is a part of the number, as in Italy.
 - Spaces, dashes, dots, slashes, brackets and the invisible marks of a pasted number do not matter.
 - A wrong number is refused with `422 VALIDATION_ERROR` and one of these codes in `fieldErrors.mobile`: `PHONE_TOO_SHORT`, `PHONE_TOO_LONG`, `PHONE_UNKNOWN_COUNTRY`, or `INVALID_PHONE` when it has anything but digits. The forms check the same rule first and say the same in Finnish and English (`src/app/phone-text.ts`).
@@ -75,12 +79,14 @@ One rule reads a number for saving, searching and WhatsApp links, in the shop, t
 - The length is checked with the country's own limits where they are listed, else with those of any number. The rule does not check that a number is in use.
 - A Finnish mobile number (`040`–`048`, `050`) has 8–10 digits after its first zero, a landline 7–10, as in [Traficom's numbering plan](https://www.traficom.fi/sites/default/files/media/file/Suomen_numerointisuunnitelma.pdf). A few very old mobile numbers are shorter and are refused.
 - Service numbers, such as `0600`, `0700` and `0800`, are refused with the code `PHONE_SERVICE_NUMBER`.
-- A number that starts with `358` is always read with it as the country code. A number in Häme that starts so, such as `03 581 2345`, needs its first zero.
+- A number that starts with the shop's own country code, such as `358`, is read with it as the code. A number in Häme that starts so, such as `03 581 2345`, needs its first zero.
+- Some countries write numbers without a first zero, so a whole number can start with the same digits as the code: `47 12 34 56` in Norway, `393 123 4567` in Italy. There it is read as a number without its code when what follows the code is too short to be one. The countries are listed in `CODE_OR_NUMBER` (#1172).
+- A form sends the number with its code, so it stays the same number when somebody changes the shop's country while the form is open (#1172).
 - A search with at least three digits finds a part of a number too: `040 12` and `40 12` find `+3584012…`.
 
 New order, Past order, Edit order, the customer form and Settings have the same phone field (`src/app/phone-field.tsx`): a button with the flag and the country code, then the number.
 
-- The button opens a list of countries with a search by name, in Finnish and English, or by code. Finland and its neighbours come first. Arrow keys and Enter choose, and Escape closes only the list.
+- The button opens a list of countries with a search by name, in Finnish and English, or by code. The shop's country, Finland and its neighbours come first. Arrow keys and Enter choose, and Escape closes only the list.
 - A number typed or pasted with a code, such as `+46…` or `0046…`, changes the country by itself. Leaving the field puts spaces in the number. A first zero that somebody typed stays visible, and is left out when saving.
 - In Edit order, the customer form and Settings, a number that nobody touched is not changed or checked when the rest is saved. A new order is checked as a whole.
 - In New order the field also takes a name, so on a phone it opens the keyboard with letters.
@@ -261,6 +267,32 @@ What the customer writes in the reservation form is saved in `orders.notes` (at 
 - An order without a message, or with only spaces, shows nothing extra.
 - A past order keeps the reason staff gave in the same field, so it never shows a message (`customerMessage` in `list/customer-message.tsx`).
 - The message is not in the CSV export, notifications or the audit log.
+
+## The city of a delivery (#1157)
+
+| Where | What happens |
+| --- | --- |
+| Staff, new delivery | The [usual city](settings-and-themes.md#location-1157) is filled in |
+| Staff, saved customer | The customer's own city, or the usual one when none is saved |
+| Staff, pickup | No city is saved (#741) |
+| Customer, home delivery | The usual city is filled in, with a short text that it can be changed |
+| No usual city | Nothing is filled in |
+
+Clicking the field selects the city, so typing replaces it. The city field in the shop has the usual city as its placeholder too: Chrome fills in a saved address only over an empty field or over a value that is also the placeholder, and would otherwise keep "Pori" with a street in another town.
+
+## The postcode of a delivery (`src/domain/postcode.ts`, #1172)
+
+One rule for the forms and the server, on every way in: the web shop, staff orders, past orders and edits.
+
+| Shop's country | Rule | Message |
+| --- | --- | --- |
+| Finland | Five digits | Staff: "Write five digits." Customers: "Anna viisinumeroinen postinumero." / "Enter a five-digit postal code." |
+| Another country | 3 to 10 letters and numbers, with spaces or hyphens between them, such as `0155` or `SW1A 1AA` | Staff: "Check the postcode." Customers: "Tarkista postinumero." / "Check the postal code." |
+
+- It may be left out, except when staff save the address to the customer's profile.
+- The server refuses another one with `422 VALIDATION_ERROR` and `fieldErrors.postalCode` `INVALID_POSTAL_CODE`.
+- A postcode that is saved already is not checked again, so an order from before the shop moved can still be edited.
+- The rule does not check that a postcode exists. The customer form takes any text, as before.
 
 ## Order forms
 
