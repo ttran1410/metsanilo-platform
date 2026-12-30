@@ -11,7 +11,7 @@ import { AdminNote, showAdminToast } from "../../ui/admin-messages";
 import { parseEuros } from "../detail/order-facts";
 import { orderDay, orderMoney } from "../list/order-presentation";
 import { AgreedPriceDialog, PriceQuestion, useAgreedPrice } from "./agreed-price";
-import { contactErrors, contactValues, deliveryErrors, deliveryValues, emptyDraft, findPackage, itemKey, packagesText, saveOrderForm, useOrderDraft, useOrderSources, type FormProduct, type OrderFieldErrors, type SaveFailure } from "./order-form-model";
+import { contactErrors, contactValues, deliveryErrors, deliveryValues, emptyDraft, findPackage, firstOrderable, itemKey, packagesText, saveOrderForm, useOrderDraft, useOrderSources, type FormProduct, type OrderFieldErrors, type SaveFailure, type SetDraft } from "./order-form-model";
 import { AddressFields, BerryFields, CustomerFields, DayFields, FormSection, isRefused, MethodChoice, MoneyRows, OrderFormPage, StockNote, summaryDay, SummaryRows, useOtherDay, type FormBanner } from "./order-form-parts";
 import { useOrderStock } from "./use-order-stock";
 import { shopToday, usualCity } from "../../shared/shop-location";
@@ -49,7 +49,7 @@ function NewOrderForm({ products, webShopPause, forCustomer, canSearchCustomers 
   const today = shopToday();
   /** One opened form makes one order, whatever is edited between attempts. */
   const [idempotencyKey] = useState(() => crypto.randomUUID());
-  const { draft, set, changed, errors, setErrors } = useOrderDraft({ ...emptyDraft(products, today), ...(forCustomer && customerDraft(forCustomer)) });
+  const { draft, set, startWith, changed, errors, setErrors } = useOrderDraft({ ...emptyDraft(products, today), ...(forCustomer && customerDraft(forCustomer)) });
   const [customer, setCustomer] = useState<CustomerRow | null>(forCustomer ?? null);
   const [saveProfile, setSaveProfile] = useState(true);
   const [from, setFrom] = useState(today);
@@ -61,6 +61,13 @@ function NewOrderForm({ products, webShopPause, forCustomer, canSearchCustomers 
   const running = useRef(false);
   const sources = useOrderSources();
   const { days, check, reload } = useOrderStock(draft, from);
+  /** Somebody decided something about the berries, their day or price, or went on with them, or the litres have come. From then on nothing changes the berry by itself. */
+  const [berryIsSet, setBerryIsSet] = useState(false);
+  const choose: SetDraft = (change) => { setBerryIsSet(true); set(change); };
+  if (!berryIsSet && days && "data" in days) {
+    setBerryIsSet(true);
+    startWith(firstOrderable(products, days.data, today) ?? {});
+  }
   /** An exception is for one berry on one day. */
   const [exceptionFor, setExceptionFor] = useState("");
   const place = `${draft.productId}/${draft.fulfillmentDate}`;
@@ -102,6 +109,7 @@ function NewOrderForm({ products, webShopPause, forCustomer, canSearchCustomers 
 
   async function create(status: NewStatus) {
     if (running.current || cannotSave) return;
+    setBerryIsSet(true);
     const wrong = { ...contactErrors(draft), ...deliveryErrors(draft, { whole: savesProfile }) };
     if (Object.keys(wrong).length > 0) return refuse(wrong);
     running.current = true;
@@ -123,19 +131,19 @@ function NewOrderForm({ products, webShopPause, forCustomer, canSearchCustomers 
     router.replace(`/admin/orders?${new URLSearchParams({ created: id, open: id })}`);
   }
 
-  const stockNote = <StockNote check={check} day={draft.fulfillmentDate} volumeMl={(pack?.volumeMl ?? 0) * draft.quantity} override={override} onOverride={canOverrideClosedDay ? (on) => setExceptionFor(on ? place : "") : undefined} onRetry={reload} />;
+  const stockNote = <StockNote check={check} day={draft.fulfillmentDate} volumeMl={(pack?.volumeMl ?? 0) * draft.quantity} override={override} onOverride={canOverrideClosedDay ? (on) => { setBerryIsSet(true); setExceptionFor(on ? place : ""); } : undefined} onRetry={reload} />;
   const question = <PriceQuestion price={price} canChangePrice={canChangePrice} onKeep={() => setPricing(true)} />;
   const pastDay = draft.fulfillmentDate !== "" && draft.fulfillmentDate < today && <AdminNote kind="blocking-warning" text="This day has passed. Did the customer already get the berries?" action={<AdminButtonLink size="small" href="/admin/manual-orders/past">Record a past order</AdminButtonLink>} />;
   const pastLink = <AdminButtonLink href="/admin/manual-orders/past" kind={phone ? "quiet" : "second"} icon={<History aria-hidden="true" />}>Record a past order</AdminButtonLink>;
   const method = <MethodChoice draft={draft} set={set} />;
-  const dayFields = <DayFields draft={draft} set={set} errors={errors} today={today} from={from} onFrom={setFrom} otherDay={otherDay} days={days} onRetry={reload} />;
+  const dayFields = <DayFields draft={draft} set={choose} errors={errors} today={today} from={from} onFrom={setFrom} otherDay={otherDay} days={days} onRetry={reload} />;
   const address = <AddressFields draft={draft} set={set} errors={errors} phone={phone} fee={{ help: "Leave empty if you agree the fee later. The order cannot leave before it is set." }} />;
-  const berries = <BerryFields draft={draft} set={set} phone={phone} products={products} days={days} />;
+  const berries = <BerryFields draft={draft} set={choose} phone={phone} products={products} days={days} />;
   const createButton = <AdminButton key="create" type="submit" kind="main" disabled={cannotSave || saving === "CONFIRMED"} saving={saving === "NEW"}>Create order</AdminButton>;
   const confirmButton = canConfirm && <AdminButton disabled={cannotSave || saving === "NEW"} saving={saving === "CONFIRMED"} onClick={() => void create("CONFIRMED")}>Create and confirm</AdminButton>;
 
   const row = { label: "Berries", value: `${packagesText(draft.quantity, pack?.volumeMl ?? 0)} ${berry}` };
-  const money = <MoneyRows rows={[{ label: "Berries", value: orderMoney(price.cents) }, ...(delivery ? [{ label: "Delivery", value: feeCents === null ? "Not set" : orderMoney(feeCents) }] : [])]} total={total} onChangePrice={canChangePrice ? () => setPricing(true) : undefined} />;
+  const money = <MoneyRows rows={[{ label: "Berries", value: orderMoney(price.cents) }, ...(delivery ? [{ label: "Delivery", value: feeCents === null ? "Not set" : orderMoney(feeCents) }] : [])]} total={total} onChangePrice={canChangePrice ? () => { setBerryIsSet(true); setPricing(true); } : undefined} />;
   const profile = canSaveProfile && customer && <label className="ui-entry-check"><input type="checkbox" checked={saveProfile} onChange={(event) => setSaveProfile(event.target.checked)} />Save to customer profile</label>;
   const customerFields = <CustomerFields draft={draft} set={set} errors={errors} phone={phone} title={phone ? "Who is it for?" : "Customer"} sources={sources} customer={customer} canSearch={canSearchCustomers} onCustomer={chooseCustomer}>{phone && pastLink}</CustomerFields>;
 
@@ -143,6 +151,7 @@ function NewOrderForm({ products, webShopPause, forCustomer, canSearchCustomers 
     const wrong = next === 1 ? contactErrors(draft) : {};
     if (Object.keys(wrong).length > 0) { setErrors(wrong); say("Check the customer.", "The order needs a name and a way to reach the customer."); return; }
     setBanner(null);
+    if (next === 2) setBerryIsSet(true);
     setStep(next);
   }
 

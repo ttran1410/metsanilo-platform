@@ -9,6 +9,7 @@ import { AdminRequestError, adminRequest } from "../../shared/admin-response";
 import { shopCountry, usualCity } from "../../shared/shop-location";
 import { parseEuros } from "../detail/order-facts";
 import { orderLitres } from "../list/order-presentation";
+import type { OrderDay } from "./use-order-stock";
 
 /** What the forms for a new, a changed and a past order share (#947). The field names are those of the API. */
 
@@ -33,18 +34,33 @@ export function emptyDraft(products: FormProduct[], fulfillmentDate: string): Or
   };
 }
 
+/** The first berry that can be ordered on `date`, with its default package or else one that fits (#1151). */
+export function firstOrderable(products: FormProduct[], days: OrderDay[], date: string): Pick<OrderDraft, "productId" | "packageId"> | undefined {
+  for (const { product, packages } of products) {
+    const day = days.find((row) => row.productId === product.id && row.date === date);
+    if (!day || day.refusal) continue;
+    const pack = packages.find(({ volumeMl }) => day.remainingMl === null || volumeMl <= day.remainingMl);
+    if (pack) return { productId: product.id, packageId: pack.id };
+  }
+}
+
 /** A changed field loses its error. */
 export function useOrderDraft(initial: OrderDraft) {
-  const [start] = useState(initial);
+  const [start, setStart] = useState(initial);
   const [draft, setDraft] = useState(start);
   const [errors, setErrors] = useState<OrderFieldErrors>({});
   const set: SetDraft = (change) => {
     setDraft((old) => ({ ...old, ...change }));
     setErrors((old) => Object.fromEntries(Object.entries(old).filter(([field]) => !(field in change))));
   };
+  /** Starts with other values. It keeps what somebody entered, and does not count as entered itself. */
+  const startWith = (change: Partial<OrderDraft>) => {
+    setStart((old) => ({ ...old, ...change }));
+    setDraft((old) => ({ ...old, ...change }));
+  };
   /** Somebody entered something. */
   const changed = (Object.keys(draft) as Array<keyof OrderDraft>).some((field) => draft[field] !== start[field]);
-  return { draft, set, changed, errors, setErrors };
+  return { draft, set, startWith, changed, errors, setErrors };
 }
 
 /** The active sources, and `current` also when it is no longer one of them. */

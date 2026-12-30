@@ -112,7 +112,7 @@ export function FormSection({ title, help, aside, children }: { title: string; h
 
 type Choice<Value extends string> = { value: Value; title: ReactNode; detail?: ReactNode; /** Says why the choice does not work now. */ bad?: string; disabled?: boolean };
 
-/** Large choices that are all in view. Arrow keys move between them. */
+/** Large choices that are all in view. Arrow keys move between them. Pressing the chosen one again is a choice too. */
 export function Choices<Value extends string>({ label, kind, value, options, onChange }: { label: string; kind: "berries" | "packages" | "days" | "words"; value: string; options: Array<Choice<Value>>; onChange: (value: Value) => void }) {
   const name = useId();
   return (
@@ -120,7 +120,7 @@ export function Choices<Value extends string>({ label, kind, value, options, onC
       {options.map(({ value: option, title, detail, bad, disabled }) => (
         <label className="ui-choice" key={option} title={bad}>
           <span>{title}</span>{detail && <small data-bad={bad ? true : undefined}>{detail}</small>}
-          <input type="radio" name={name} value={option} checked={option === value} disabled={disabled} onChange={() => onChange(option)} />
+          <input type="radio" name={name} value={option} checked={option === value} disabled={disabled} onChange={() => onChange(option)} onClick={() => { if (option === value) onChange(option); }} />
         </label>
       ))}
     </div>
@@ -238,7 +238,7 @@ export function BerryFields({ draft, set, phone, products, days, locked = false 
     return locked && productId !== draft.productId ? plannedLitres(day.remainingMl, " left") : dayLitres(day, " left");
   };
   return <>
-    <Choices label="Berries" kind="berries" value={draft.productId} options={products.map(({ product }) => ({ value: product.id, title: <AdminProductName color={product.color}>{product.nameEn}</AdminProductName>, detail: days === undefined ? !product.active && "Not on sale now" : left(product.id) ?? "…", disabled: locked && product.id !== draft.productId }))} onChange={(id) => { const next = products.find(({ product }) => product.id === id)!; choosePackage(next, next.packages.find(({ volumeMl }) => volumeMl === pack?.volumeMl) ?? next.packages[0]); }} />
+    <Choices label="Berries" kind="berries" value={draft.productId} options={products.map(({ product }) => ({ value: product.id, title: <AdminProductName color={product.color}>{product.nameEn}</AdminProductName>, detail: days === undefined ? !product.active && "Not on sale now" : left(product.id) ?? "…", disabled: locked && product.id !== draft.productId }))} onChange={(id) => { if (id === draft.productId) return set({}); const next = products.find(({ product }) => product.id === id)!; choosePackage(next, next.packages.find(({ volumeMl }) => volumeMl === pack?.volumeMl) ?? next.packages[0]); }} />
     {locked && phone && <p className="ui-entry-quiet">To change the berry, cancel this order and create a new one.</p>}
     <div className="ui-entry-packages">
       <Choices label="Package" kind="packages" value={draft.packageId} options={packages.map((item) => ({ value: item.id, title: item.labelEn, detail: `${orderMoney(item.priceCents)}${item.active ? "" : ", not on sale now"}` }))} onChange={(id) => choosePackage(chosen!, packages.find((item) => item.id === id))} />
