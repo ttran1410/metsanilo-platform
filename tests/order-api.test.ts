@@ -1952,6 +1952,21 @@ describe("order operations", () => {
     expect(await database.select().from(availability)).toEqual(availabilityBefore);
   });
 
+  it("refuses a part-paid order and archives it once it is refunded in full (#1169)", async () => {
+    const receipt = await submitOrder(database, pickupInput("part-paid-archive"));
+    const order = (await database.query.orders.findFirst({ where: eq(orders.publicReference, receipt.publicReference) }))!;
+    let expectedVersion = order.version;
+    for (const status of ["CONFIRMED", "PICKING", "READY", "PICKED_UP"] as const) {
+      await transitionOrder(database, { actor: "test-actor", orderId: order.id, status, expectedVersion: expectedVersion++ });
+    }
+    const pay = (amountCents: number) => recordPayment(database, { idempotencyKey: crypto.randomUUID(), actor: "test-actor", orderId: order.id, amountCents, method: "CASH" });
+    await pay(100);
+    await expect(archiveManagerOrder(database, order.id, "manager@example.com")).rejects.toMatchObject({ code: "PAYMENT_DUE" });
+    await pay(order.finalTotalCents! - 100);
+    await recordRefund(database, { idempotencyKey: crypto.randomUUID(), actor: "test-actor", orderId: order.id, amountCents: order.finalTotalCents!, method: "CASH", reason: "Soft berries" });
+    expect(await archiveManagerOrder(database, order.id, "manager@example.com")).toMatchObject({ archived: true });
+  });
+
   it("archives completed/closed orders and blocks archiving active in-flight orders", async () => {
     resetEnvForTests();
 

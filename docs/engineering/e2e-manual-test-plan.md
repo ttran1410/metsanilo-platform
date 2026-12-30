@@ -185,6 +185,7 @@ Dashboard, notifications, reports, audit ◄── all of the above
 | OP-06 | Refund too large | API | Refund more than paid | 409 `REFUND_EXCEEDS_PAID` |
 | OP-07 | Refund window | Admin, Manager | Settings → Refunds and cutoff: set Refund window to 3 days and save; open a paid order picked up today | The setting saves and is audited; the order shows "Money can be returned until <day+3>, 23.59." and More has Return money |
 | OP-08 | Late refund | Manager, Staff with `orders.refund` | On a paid order completed before the window: as Staff, look for Return money and POST a refund; as Manager, record one with a reason | Staff: button hidden and 409 `REFUND_WINDOW_CLOSED`. Manager: Return money late, the dialog says it is recorded as a late return, and the audit entry has `outsideWindow: true` |
+| OP-09 | Archive while owed | Admin | Hand over an order without payment; bulk archive it with a paid closed one; take the payment and archive again | The unpaid one is skipped (money is still owed) and stays in Unpaid; the paid one is archived; after payment it archives |
 
 ## 8. Manual and historical orders (MO)
 

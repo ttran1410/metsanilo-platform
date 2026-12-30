@@ -229,7 +229,7 @@ Allowed next statuses. Test every "—" as a refusal: `409 INVALID_TRANSITION`.
 | Agreed price after a change | 2 × 10 L for an agreed price, then 1; with and without `orders.pricing` | Both prices; saving waits for a choice; keeping needs a reason and the right | — |
 | Lost answer | New, past and edited order: cut the connection while saving, then try again, also with a changed name | One order; a changed one is refused and points to Orders; an edit loads the newest version | — |
 | Delivered without a fee (old record) | **Set delivery fee**, again; a fee that leaves the total below the money it holds; then pay | Saved, then `409 ORDER_LOCKED`; `409 PAYMENT_EXCEEDS_TOTAL`; paid | — |
-| Archive | Open and closed order | Only closed; an open one gives `400 INVALID_TRANSITION` | OL-17 |
+| Archive | Open and closed order; handed over and unpaid, then paid; cancelled and unpaid | Only closed; an open one gives `400 INVALID_TRANSITION`; one still owed gives `409 PAYMENT_DUE` (a batch skips it and goes on) until paid; the cancelled one archives | OL-17, OP-09 |
 | Bulk archive, and delete from the list, without an answer | Offline; a server failure; without the permission | "It is not known if the orders were archived", and the list loads again (a delete says it in its popup and keeps the typed text); the same; "Nothing was changed" | — |
 | Delete | Unpaid; paid; fully refunded | Deleted; `400 PAYMENT_EXISTS`; deleted | OL-18 |
 | Delete, reason and number | No reason; another order's number; both right, from the order page and the list | Error on the field, nothing deleted (API: `422`); deleted, with the reason in the audit log | OL-18 |
