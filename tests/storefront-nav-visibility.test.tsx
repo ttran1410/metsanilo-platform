@@ -14,6 +14,11 @@ import ReservePage from "@/app/[locale]/reserve/page";
 import ReviewsPage from "@/app/[locale]/reviews/page";
 import HowItWorksPage from "@/app/[locale]/how-it-works/page";
 import AboutPage from "@/app/[locale]/about/page";
+import EnglishCookiesPage from "@/app/en/cookies/page";
+import EnglishPrivacyNoticePage from "@/app/en/privacy/page";
+import FinnishCookiesPage from "@/app/fi/evasteet/page";
+import FinnishPrivacyNoticePage from "@/app/fi/tietosuoja/page";
+import { BROWSER_STORAGE } from "@/lib/browser-storage";
 
 const directory = mkdtempSync(join(tmpdir(), "metsanilo-nav-visibility-"));
 let database: Database;
@@ -93,6 +98,8 @@ describe.each([{ active: true }, { active: false }])("storefront pages follow pa
       expect(linkCount(html, "about"), label).toBe(visibility.aboutUsVisible ? 3 : 0);
       expect(html, label).toContain('href="tel:+358401234567"');
       expect(html, label).toContain('href="mailto:shop@example.test"');
+      // Always at the bottom, whatever is hidden (#1251).
+      expect(html.slice(html.indexOf("<footer")), label).toMatch(/href="\/en\/privacy".*href="\/en\/cookies"/);
     }
   });
 });
@@ -147,5 +154,33 @@ describe("a paused web shop (#917)", () => {
       process.env.SHOP_ID = "shop-main";
       resetEnvForTests();
     }
+  });
+});
+
+describe("the privacy notice and the Cookies page (#1251)", () => {
+  const set = (values: Partial<typeof shops.$inferInsert>) => database.update(shops).set(values).where(eq(shops.id, "shop-main"));
+  afterAll(() => set({ contactPhone: "+358401234567", businessName: "", businessId: "" }));
+
+  it.each([
+    ["fi", FinnishCookiesPage, "Kauppa ei tallenna laitteellesi evästeitä", "/en/cookies", "/fi/tietosuoja"],
+    ["en", EnglishCookiesPage, "The shop stores no cookies on your device", "/fi/evasteet", "/en/privacy"],
+  ] as const)("Cookies says what is stored in %s, from the list, and links to the other language and the notice", async (locale, Page, title, otherLanguage, notice) => {
+    await set({ contactPhone: "+358401234567", storefrontTheme: "midnight-spruce" });
+    const html = renderToStaticMarkup(await Page());
+    expect(html).toContain('data-theme="midnight-spruce"');
+    for (const part of [title, `href="${otherLanguage}"`, `href="${notice}"`, 'href="tel:+358401234567"', ...BROWSER_STORAGE.flatMap(({ key, purpose, time }) => [key, purpose[locale], time[locale].replaceAll("'", "&#x27;")])]) expect(html).toContain(part);
+    await set({ contactPhone: "", storefrontTheme: "forest-harvest" });
+    expect(renderToStaticMarkup(await Page())).not.toContain("tel:");
+  });
+
+  it.each([
+    ["fi", FinnishPrivacyNoticePage, "Rekisterinpitäjä on Marja Oy (Y-tunnus 1234567-1).", "Rekisterinpitäjä on METSÄNILO.", "/en/privacy", "/fi/evasteet"],
+    ["en", EnglishPrivacyNoticePage, "The data controller is Marja Oy (business ID 1234567-1).", "The data controller is METSÄNILO.", "/fi/tietosuoja", "/en/cookies"],
+  ] as const)("the notice names the company from Settings in %s and links to Cookies", async (_locale, Page, company, withoutCompany, otherLanguage, cookies) => {
+    await set({ businessName: "Marja Oy", businessId: "1234567-1" });
+    const html = renderToStaticMarkup(await Page());
+    for (const part of [company, `href="${otherLanguage}"`, `href="${cookies}"`]) expect(html).toContain(part);
+    await set({ businessName: "", businessId: "" });
+    expect(renderToStaticMarkup(await Page())).toContain(withoutCompany);
   });
 });

@@ -71,7 +71,7 @@ These questions are unanswered and block or shape future work. Each one lists wh
 
 **Q9. Which hosting region, subprocessors, and analytics are acceptable?**
 - Context: hosting is on Vercel and Turso. The region and subprocessor list are not recorded in tracked docs.
-- Code today: no analytics and no cookie banner.
+- Code today: no analytics and no cookie banner; the [Cookies page](../product/overview.md#storefront-srcapplocale-locales-fi-and-en) says that nothing is stored for customers.
 - Owner: shop owner (privacy).
 
 ## Identity and operations
