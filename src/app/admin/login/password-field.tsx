@@ -12,7 +12,7 @@ export function PasswordField({ label, error, wrong, ...input }: Omit<ComponentP
     <AdminField label={label} error={error}>
       {(control) => (
         <span className="ui-password">
-          <input {...control} {...input} aria-invalid={wrong || control["aria-invalid"]} type={shown ? "text" : "password"} autoCapitalize="none" autoCorrect="off" spellCheck={false} />
+          <input {...control} {...input} aria-invalid={wrong || control["aria-invalid"]} aria-describedby={[control["aria-describedby"], input["aria-describedby"]].filter(Boolean).join(" ") || undefined} type={shown ? "text" : "password"} autoCapitalize="none" autoCorrect="off" spellCheck={false} />
           <AdminIconButton kind="quiet" label={`${shown ? "Hide" : "Show"} ${label.toLowerCase()}`} icon={shown ? <EyeOff aria-hidden="true" /> : <Eye aria-hidden="true" />} onClick={() => setShown(!shown)} />
         </span>
       )}

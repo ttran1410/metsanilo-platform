@@ -70,6 +70,7 @@ Which refusal a day gives. This is easy to get wrong in a plan:
 |---|---|---|---|
 | Password | 7 and 8 characters; without upper, lower, digit or special | 8 with all four | AU-08 |
 | Wrong current password | Change with it; change after the session ended | `401` with `fieldErrors.currentPassword`; `401` without | AU-08 |
+| Same password again | The current password as the new one, also a first password | `422` with `fieldErrors.newPassword`; nothing changes | AU-08 |
 | First sign-in | Temporary password | Only the password change works | AU-07, AU-09 |
 | Session | Idle 60 minutes; 8 hours in total; suspended user | Signed out, `401`; the open page stays, covered, and says why | AU-10, AU-14 |
 | Suspended sign-in | Right password; wrong password | `401 ACCOUNT_SUSPENDED`; `401 INVALID_EMAIL_OR_PASSWORD` | AU-10 |
