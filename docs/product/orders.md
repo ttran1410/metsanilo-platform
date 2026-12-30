@@ -272,7 +272,7 @@ New order (`/admin/manual-orders`), Edit order (`/admin/orders/{id}/edit`) and R
 - Default sort `fulfillment DESC` (missing dates last), then `createdAt DESC`, Finnish customer name (case-insensitive, accent-distinct), source rank, `id ASC`. Sorting compares all matching rows before slicing. Sort state is not persisted.
 - Triage reasons (`src/domain/order-triage.ts`): `OVERDUE_NEW`, `OVERDUE_FULFILLMENT`, `ADDRESS_MISSING`, `PAYMENT_DUE`, `IDENTITY_REVIEW`, `DELIVERY_FEE_MISSING`, `EXCEPTION_REVIEW`, ranked by score.
 - Creating or changing an order (edit, status, handover, pickup confirmation, price, delivery fee, new and past order) answers the order only with `orders.read`. Without it the answer is `id`, `publicReference`, `status` and `version`; a handover adds the payment it recorded (#1052).
-- Search everything (⌘K, #961) asks the lists of customers, orders, reviews and products with the same `q`, only those the person may open, and shows five of each with a link to the rest. `/orders/command-search` (`orders.read`, at most ten minimal records) still answers, but no screen uses it.
+- Search everything (⌘K, #961) asks the lists of customers, orders, reviews and products with the same `q`, only those the person may open, and shows five of each with a link to the rest.
 - Order sources load from `GET /api/admin/order-sources` (`orders.read` or `settings.sources.read`); on failure screens fall back to `DEFAULT_ORDER_SOURCES` (`src/lib/order-sources.ts`).
 - CSV export needs `orders.export`; cells go through `csvTextCell` (`src/lib/csv-text-cell.ts`). The City column is empty when the order has no recorded city (every pickup order); the export never fills in a default. The last column, Berry, is the product's Finnish name.
 

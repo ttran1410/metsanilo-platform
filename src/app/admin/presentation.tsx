@@ -1,1 +1,1 @@
-export { AdminCard, AdminConfirmDialog, AdminDataTable, AdminDialog, AdminFeedback, AdminNotFoundState, AdminPermissionGate, AdminTimeline, formatAdminMoney, formatAdminReference, useAdminDialogFocus } from "./ui/primitives";
+export { AdminConfirmDialog, AdminDialog, useAdminDialogFocus } from "./ui/primitives";

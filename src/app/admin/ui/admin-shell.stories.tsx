@@ -29,7 +29,7 @@ function ShellStory({ limited = false }: { limited?: boolean }) {
   return <div className="admin-app"><AdminNavigation role={limited ? "STAFF" : "ADMIN"} displayName={limited ? "Mika Salonen" : "Shop Admin"} items={visibleItems} /><main className="ui-shell-content p-6"><h1>The page</h1></main></div>;
 }
 
-const meta = { title: "Admin / Shell", component: ShellStory, parameters: { layout: "fullscreen" }, argTypes: { limited: { control: "boolean" } } } satisfies Meta<typeof ShellStory>;
+const meta = { title: "Admin / Shell", component: ShellStory, parameters: { layout: "fullscreen", nextjs: { appDirectory: true, navigation: { pathname: "/admin/orders" } } }, argTypes: { limited: { control: "boolean" } } } satisfies Meta<typeof ShellStory>;
 export default meta;
 type Story = StoryObj<typeof meta>;
 export const FullNavigation: Story = { args: { limited: false } };

@@ -145,19 +145,6 @@ export async function searchManagerOrders(database: Database, query: AdminListQu
   return paged(items, total, query);
 }
 
-export async function searchOrderCommands(database: Database, shopId: string, query: string) {
-  return database.select({
-    id: orders.id,
-    publicReference: orders.publicReference,
-    customerName: orders.customerName,
-    mobile: orders.mobile,
-    status: orders.status,
-  }).from(orders).where(and(
-    eq(orders.shopId, shopId),
-    query ? matchesOrder(query) : undefined,
-  )).orderBy(desc(orders.createdAt), desc(orders.id)).limit(10);
-}
-
 export const PRODUCT_VIEWS = ["all", "selling", "needs_work", "archived"] as const;
 export type ProductView = typeof PRODUCT_VIEWS[number];
 export type ProductListFilters = { view?: ProductView; seasonId?: string };
