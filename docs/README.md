@@ -18,9 +18,9 @@ Code and tests are the source of truth. These docs explain what the code does, h
 | [architecture/](architecture/system.md) | Runtime structure, data flow, external services | current |
 | [engineering/](engineering/workflow.md) | How to work: workflow, standards, testing, migrations, release, operations | current |
 | [testing/](testing/README.md) | How to test: functional, integration and end-to-end, by hand and automated | current |
+| [design/pickers/](design/pickers/README.md) | The picker team: plan, pictures and prototype. Not built yet | future |
 | [design/](design/current.md) | The UI and design system as implemented | current |
 | [design/admin-redesign/](design/admin-redesign/README.md) | The admin design: rules in force, and a record of its screens and API changes | current or historical |
-| [design/pickers/](design/pickers/README.md) | The picker team: plan, pictures and prototype. Not built yet | future |
 | [decisions/](decisions/README.md) | Lasting choices and why (ADRs) | current or historical |
 | [roadmap/](roadmap/backlog.md) | Features not built, open questions, future plans | future |
 | [release-notes/](release-notes/) | Notes the owner must read before the next release; deleted once released | current |
