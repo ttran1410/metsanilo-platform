@@ -91,6 +91,20 @@ describe("Admin order status filters", () => {
     }
   });
 
+  it("lists every one of several statuses, also with a group among them, in each view (#1167)", async () => {
+    const owed = { fulfillmentMethod: "PICKUP" as const, fulfillmentDate: "2000-01-01" };
+    await database.insert(orders).values((["CONFIRMED", "PICKING", "READY", "PICKED_UP", "CANCELLED"] as const).map((status) => order(status, { ...owed, status })));
+    const context = { actor: { id: "admin", shopId: "shop-main", role: "ADMIN" as const }, shop: { id: "shop-main" } };
+    const listed = async (filters: { status: string; unpaid?: boolean; triage?: boolean }) => {
+      const page = await getAdminOrders(database, context, { list: parseAdminListQuery(new Request("http://localhost?page=1&pageSize=2")), filters });
+      return "items" in page ? { total: page.total, shown: page.items.length } : null;
+    };
+    expect(await listed({ status: "READY,CANCELLED" })).toEqual({ total: 2, shown: 2 });
+    expect(await listed({ status: "IN_PROGRESS,READY,PICKING" })).toEqual({ total: 3, shown: 2 });
+    expect(await listed({ status: "READY,PICKED_UP,CANCELLED", unpaid: true })).toEqual({ total: 2, shown: 2 });
+    expect(await listed({ status: "CONFIRMED,READY", triage: true })).toEqual({ total: 2, shown: 2 });
+  });
+
   it("applies both grouped aliases to triage and unpaid list paths", async () => {
     await database.insert(orders).values([
       order("queue-picked-up", { status: "PICKED_UP", fulfillmentMethod: "PICKUP", fulfillmentDate: "2099-01-01", createdAt: "2026-01-01T00:00:01.000Z" }),

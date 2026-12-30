@@ -1,13 +1,13 @@
 "use client";
 
-import { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from "react";
+import { createContext, useContext, useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from "react";
 import Link from "next/link";
 import { formatStorefrontDate } from "@/lib/format";
 import { ArrowDown, ArrowLeft, ArrowUp, CheckCheck, ChevronLeft, ChevronRight, CircleAlert, Filter, Inbox, Search, SearchX, SlidersHorizontal, X } from "lucide-react";
 import type { AdminQueryFailure } from "../shared/admin-query-result";
 import { DayInput } from "../shared/day-input";
 import { ADMIN_PAGE_SIZES } from "../shared/use-admin-list";
-import { AdminButton, AdminField, AdminIconButton, AdminSelect } from "./admin-controls";
+import { AdminButton, AdminField, AdminIconButton, AdminSelect, type FieldControl } from "./admin-controls";
 import { AdminCopySupportId } from "./admin-messages";
 import { useAdminDialogFocus } from "./primitives";
 import "./admin-list.css";
@@ -52,6 +52,8 @@ export type AdminListFilter<Name extends string = string> = {
   value: string;
   /** Leave out for a date field. */
   options?: Array<{ value: string; label: string }>;
+  /** Several choices at once, as checkboxes in groups (#1167). `value` holds the chosen ones with commas between. */
+  groups?: Array<{ label: string; options: Array<{ value: string; label: string }> }>;
   /** The choice that filters nothing, when the label alone does not say it, such as "Any day". */
   all?: string;
   /** What the view itself starts with, such as today. It is not a filter somebody chose, and clearing goes back to it. */
@@ -61,6 +63,7 @@ export type AdminListFilter<Name extends string = string> = {
   /** Shown under the field in the panel. */
   error?: string;
 };
+const chosenOptions = ({ value, groups = [] }: Pick<AdminListFilter, "value" | "groups">) => { const chosen = value.split(","); return groups.flatMap(({ options }) => options).filter((option) => chosen.includes(option.value)); };
 const isUsed = ({ value, initial = "" }: AdminListFilter) => value !== initial;
 
 const rowButtons = () => [...document.querySelectorAll<HTMLElement>(".ui-list-rows [data-row]")];
@@ -172,7 +175,7 @@ export function AdminList<Row, View extends string, Filter extends string>(props
         <div className="ui-list-rows" aria-busy={(!rows && !failure) || undefined} onFocus={(event) => { focusedPlace.current = placeOf(event.target); }} onBlur={() => { focusedPlace.current = -1; }}>
           {failure ? <AdminListFailure many={many} failure={failure} onRetry={onRetry} />
             : rows?.length === 0 && !gone ? search?.value || used.length > 0
-              ? <AdminListState icon={<SearchX aria-hidden="true" />} title={search?.value ? `No ${one} matches “${search.value}”` : `No ${one} matches`} text={impossible ?? elsewhere?.text ?? `You are looking at ${[views.find(({ id }) => id === view)?.label, ...used.map(({ label, value, all, options }) => options?.find((option) => option.value === value)?.label ?? (value ? `${label.toLowerCase()} ${options ? value : formatStorefrontDate(value, "en")}` : all?.toLowerCase()))].filter(Boolean).join(", ") || `all ${many}`} only.`}>{elsewhere?.action}<AdminButton kind={elsewhere ? "second" : "main"} onClick={clear}>Clear filters</AdminButton></AdminListState>
+              ? <AdminListState icon={<SearchX aria-hidden="true" />} title={search?.value ? `No ${one} matches “${search.value}”` : `No ${one} matches`} text={impossible ?? elsewhere?.text ?? `You are looking at ${[views.find(({ id }) => id === view)?.label, ...used.map(({ label, value, all, options, groups }) => groups ? chosenOptions({ value, groups }).map((option) => option.label.toLowerCase()).join(" or ") : options?.find((option) => option.value === value)?.label ?? (value ? `${label.toLowerCase()} ${options ? value : formatStorefrontDate(value, "en")}` : all?.toLowerCase()))].filter(Boolean).join(", ") || `all ${many}`} only.`}>{elsewhere?.action}<AdminButton kind={elsewhere ? "second" : "main"} onClick={clear}>Clear filters</AdminButton></AdminListState>
               : <AdminListState icon={empty.done ? <CheckCheck aria-hidden="true" /> : <Inbox aria-hidden="true" />} tone={empty.done ? "good" : undefined} title={empty.title} text={empty.text}>{empty.action}</AdminListState>
             : phone ? <PhoneRows {...props} /> : <Table {...props} openedByKeyRef={openedByKeyRef} />}
         </div>
@@ -202,7 +205,64 @@ function PageButton({ label, icon, off, onPage }: { label: string; icon: ReactNo
   return <AdminIconButton size="small" label={label} icon={icon} aria-disabled={off || undefined} onClick={() => { if (!off) onPage(); }} />;
 }
 
-function InlineFilter({ filter: { name, label, value, options, all }, onFilter }: { filter: AdminListFilter; onFilter: (name: string, value: string) => void }) {
+type FilterProps = { filter: AdminListFilter; onFilter: (name: string, value: string) => void };
+
+/** A group's own box ticks everything in it. */
+function CheckGroups({ filter, onFilter }: FilterProps) {
+  const { name, groups = [] } = filter;
+  const chosen = new Set(chosenOptions(filter).map(({ value }) => value));
+  const set = (values: string[], on: boolean) => onFilter(name, groups.flatMap(({ options }) => options).map(({ value }) => value).filter((value) => values.includes(value) ? on : chosen.has(value)).join(","));
+  return <div className="ui-list-checks">{groups.map(({ label, options }) => {
+    const values = options.map(({ value }) => value);
+    const ticked = values.filter((value) => chosen.has(value)).length;
+    return <div key={label} role="group" aria-label={label}>
+      <label className="ui-list-checks-group"><input type="checkbox" checked={ticked === values.length} ref={(input) => { if (input) input.indeterminate = ticked > 0 && ticked < values.length; }} onChange={() => set(values, ticked < values.length)} />{label}</label>
+      {options.map((option) => <label key={option.value}><input type="checkbox" checked={chosen.has(option.value)} onChange={(event) => set([option.value], event.target.checked)} />{option.label}</label>)}
+    </div>;
+  })}</div>;
+}
+
+const CHECKS_WIDTH = 224;
+/** The checkboxes under their button. They stay open while somebody chooses, and close when the focus or a click goes elsewhere. */
+function InlineChecks({ filter, onFilter }: FilterProps) {
+  const [open, setOpen] = useState(false);
+  /** Near the right edge of the window the panel opens to the left. */
+  const [toLeft, setToLeft] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  const button = useRef<HTMLButtonElement>(null);
+  const id = useId();
+  useEffect(() => {
+    if (!open) return;
+    const closeOutside = (event: PointerEvent) => { if (!box.current?.contains(event.target as Node)) setOpen(false); };
+    // On the document, because Safari does not focus a button or checkbox that is clicked, and before the open row, which then stays.
+    const closeOnEscape = (event: KeyboardEvent) => { if (event.key !== "Escape") return; event.preventDefault(); setOpen(false); button.current?.focus(); };
+    document.addEventListener("pointerdown", closeOutside);
+    document.addEventListener("keydown", closeOnEscape, true);
+    return () => { document.removeEventListener("pointerdown", closeOutside); document.removeEventListener("keydown", closeOnEscape, true); };
+  }, [open]);
+  const chosen = chosenOptions(filter);
+  return <div ref={box} className="ui-list-multi" onBlur={(event) => { if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) setOpen(false); }}>
+    <button ref={button} type="button" className="ui-list-filter" data-used={isUsed(filter) ? "" : undefined} aria-expanded={open} aria-controls={open ? id : undefined} onClick={(event) => { setToLeft(event.currentTarget.getBoundingClientRect().left + CHECKS_WIDTH > window.innerWidth - 8); setOpen(!open); }}>{filter.label}{chosen.length > 0 && `: ${chosen.length === 1 ? chosen[0].label : chosen.length}`}</button>
+    {open && <div id={id} className="ui-list-multi-panel" style={{ width: CHECKS_WIDTH, [toLeft ? "right" : "left"]: 0 }} role="group" aria-label={filter.label}>
+      <CheckGroups filter={filter} onFilter={onFilter} />
+      <div><AdminButton size="small" kind="quiet" onClick={() => onFilter(filter.name, "")}>Clear</AdminButton><AdminButton size="small" onClick={() => { setOpen(false); button.current?.focus(); }}>Close</AdminButton></div>
+    </div>}
+  </div>;
+}
+
+/** The same checkboxes in the filter panel, where they open in place. */
+function PanelChecks({ control, filter, onFilter }: FilterProps & { control: FieldControl }) {
+  const [open, setOpen] = useState(false);
+  const chosen = chosenOptions(filter).map(({ label }) => label);
+  return <div className="ui-list-multi-field">
+    <button {...control} type="button" aria-label={`${filter.label}: ${chosen.join(", ") || "All"}`} aria-expanded={open} onClick={() => setOpen(!open)}>{chosen.length > 2 ? `${chosen.length} chosen` : chosen.join(", ") || "All"}</button>
+    {open && <CheckGroups filter={filter} onFilter={onFilter} />}
+  </div>;
+}
+
+function InlineFilter({ filter, onFilter }: FilterProps) {
+  const { name, label, value, options, all } = filter;
+  if (filter.groups) return <InlineChecks filter={filter} onFilter={onFilter} />;
   if (!options) return <DayInput className="ui-list-filter ui-list-day" aria-label={label} value={value} onDay={(day) => onFilter(name, day)} />;
   return <select className="ui-list-filter" aria-label={label} data-used={value ? "" : undefined} value={value} onChange={(event) => onFilter(name, event.target.value)}>
     <option value="">{all ?? label}</option>
@@ -286,7 +346,7 @@ function FilterPanel({ filters, one, many, total, onFilter, onClear, onClose }: 
       <section ref={panel} className="ui-dialog" role="dialog" aria-modal="true" aria-labelledby="ui-list-filter-title">
         <div className="ui-dialog-body">
           <h2 id="ui-list-filter-title">Filter</h2>
-          {filters.map((filter) => <AdminField key={filter.name} label={filter.label} error={filter.error}>{(control) => !filter.options ? <DayInput {...control} value={filter.value} onDay={(day) => onFilter(filter.name, day)} /> : <AdminSelect {...control} value={filter.value} onChange={(event) => onFilter(filter.name, event.target.value)}><option value="">{filter.all ?? "All"}</option>{filter.options.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</AdminSelect>}</AdminField>)}
+          {filters.map((filter) => <AdminField key={filter.name} label={filter.label} error={filter.error}>{(control) => filter.groups ? <PanelChecks control={control} filter={filter} onFilter={onFilter} /> : !filter.options ? <DayInput {...control} value={filter.value} onDay={(day) => onFilter(filter.name, day)} /> : <AdminSelect {...control} value={filter.value} onChange={(event) => onFilter(filter.name, event.target.value)}><option value="">{filter.all ?? "All"}</option>{filter.options.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</AdminSelect>}</AdminField>)}
         </div>
         <div className="ui-dialog-actions"><AdminButton onClick={onClear}>Clear</AdminButton><AdminButton kind="main" onClick={onClose}>{total === null ? `Show ${many}` : `Show ${total} ${total === 1 ? one : many}`}</AdminButton></div>
       </section>

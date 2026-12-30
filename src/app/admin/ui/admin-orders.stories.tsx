@@ -37,12 +37,14 @@ const orders: AdminOrder[] = names.map((customerName, index) => {
 });
 
 /** Answers the screen's requests, because Storybook has no server. */
-function answerWith(items: AdminOrder[], { refuse = "" } = {}) {
+function answerWith(all: AdminOrder[], { refuse = "" } = {}) {
   return () => {
     const original = window.fetch;
     window.fetch = async (input, init) => {
       const url = String(input);
-      if (url.startsWith("/api/admin/orders/counts")) return Response.json({ data: { TODAY: items.length, NEEDS_CONFIRMATION: 3, IN_PROGRESS: 3, READY: 2, DELIVERY: 3, UNPAID: 6 } });
+      const archived = new URLSearchParams(url.split("?")[1]).get("archived");
+      const items = all.filter((order) => archived === "all" || order.archived === (archived === "true"));
+      if (url.startsWith("/api/admin/orders/counts")) return Response.json({ data: { TODAY: items.length, NEEDS_CONFIRMATION: 3, IN_PROGRESS: 3, READY: 2, UNPAID: 6, ALL: items.length } });
       if (url.startsWith("/api/admin/orders/filters")) return Response.json({ data: { seasons: [] } });
       if (url.endsWith("/status")) return url.includes(refuse || "none") ? Response.json({ code: "STALE_VERSION", message: "Order changed" }, { status: 409 }) : Response.json({ data: {} });
       if (url.startsWith("/api/admin/orders?")) return Response.json({ data: { items, total: items.length } });
@@ -68,6 +70,7 @@ export const WithPreview: Story = { parameters: address({ open: "story-0" }) };
 export const FeeMissing: Story = { parameters: address({ open: "story-1" }) };
 export const CustomerToChoose: Story = { parameters: address({ open: "story-2" }) };
 export const SomeRefused: Story = { beforeEach: answerWith(orders, { refuse: "story-0" }) };
+export const AllOrders: Story = { beforeEach: answerWith([...orders, ...orders.slice(4, 6).map((order): AdminOrder => ({ ...order, id: `${order.id}-old`, publicReference: `${order.publicReference}-A`, status: "PICKED_UP", archived: true }))]), parameters: address({ view: "ALL" }) };
 export const NothingToConfirm: Story = { beforeEach: answerWith([]), parameters: address({ view: "NEEDS_CONFIRMATION" }) };
 export const ViewOnly: Story = { args: { canExport: false, canTransition: false, canUpdate: false, canDelete: false, canArchive: false, canRecordPayment: false } };
 export const Packing: Story = { parameters: address({ mode: "KANBAN" }) };

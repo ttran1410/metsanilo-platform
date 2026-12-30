@@ -26,13 +26,14 @@ const STATUS: Record<OrderStatus, { label: string; Icon: LucideIcon; tone?: "new
   NO_SHOW: { label: "No-show", Icon: Ban },
   REFUNDED: { label: "Refunded", Icon: RotateCcw },
 };
-export const ORDER_STATUS_OPTIONS = [
-  ...(["NEW", "CONFIRMED", "PICKING", "READY", "OUT_FOR_DELIVERY"] as const).map((value) => ({ value: value as string, label: STATUS[value].label })),
-  { value: "IN_PROGRESS", label: "Confirmed or picking" },
-  { value: "READY_STAGE", label: "Ready or on its way" },
-  { value: "FULFILLED", label: "Handed over" },
-  ...(["PICKED_UP", "DELIVERED", "CUSTOMER_DECLINED", "CANCELLED", "CANCELLED_BY_CUSTOMER", "REJECTED", "NO_SHOW", "REFUNDED"] as const).map((value) => ({ value: value as string, label: STATUS[value].label })),
+const statusOptions = (...statuses: OrderStatus[]) => statuses.map((value) => ({ value: value as string, label: STATUS[value].label }));
+/** Every status, as the status filter groups them (#1167). */
+export const ORDER_STATUS_GROUPS = [
+  { label: "Open", options: statusOptions("NEW", "CONFIRMED", "PICKING", "READY", "OUT_FOR_DELIVERY") },
+  { label: "Handed over", options: statusOptions("PICKED_UP", "DELIVERED") },
+  { label: "Ended", options: statusOptions("CANCELLED", "CANCELLED_BY_CUSTOMER", "CUSTOMER_DECLINED", "REJECTED", "NO_SHOW", "REFUNDED") },
 ];
+export const ORDER_STATUS_OPTIONS = ORDER_STATUS_GROUPS.flatMap(({ options }) => options);
 
 export const orderStatusLabel = (status: OrderStatus) => STATUS[status].label;
 export function OrderStatusIcon({ status }: { status: OrderStatus }) {
