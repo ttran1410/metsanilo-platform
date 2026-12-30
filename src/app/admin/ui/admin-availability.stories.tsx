@@ -18,14 +18,14 @@ const berries = [
   { id: "raspberry", nameFi: "Vadelma", nameEn: "Raspberry", color: "pink" as const, litres: 120, reserved: [45, 25, 5, 0, 10, 20, 0] },
   { id: "cloudberry", nameFi: "Lakka", nameEn: "Cloudberry", color: "amber" as const, litres: 120, reserved: [30, 0, 0, 10, 0, 10, 0] },
 ];
-const data = (closed: string, startsLater = "") => (start: string) => ({
-  startDate: start, endDate: subtractCalendarDays(start, -6), today, sharedSeasonsEnforced: false,
-  products: berries.map(({ id, nameFi, nameEn }) => ({ id, nameFi, nameEn, active: true, availableFrom: id === startsLater ? day(12) : "2000-01-01", availableThrough: "2099-12-31", seasons: [] })),
+const data = (closed: string, startsLater = "", completed = "") => (start: string) => ({
+  startDate: start, endDate: subtractCalendarDays(start, -6), today, sharedSeasonsEnforced: completed !== "",
+  products: berries.map(({ id, nameFi, nameEn }) => ({ id, nameFi, nameEn, active: true, availableFrom: id === startsLater ? day(12) : "2000-01-01", availableThrough: "2099-12-31", seasons: completed ? [{ id: `${id}-harvest`, productId: id, startDate: day(-6), endDate: day(9), archivedAt: null, status: id === completed ? "COMPLETED" : "ACTIVE", effectiveStatus: id === completed ? "COMPLETED" : "ACTIVE" }] : [] })),
   // Six days before today and nine after it; later days have no plan yet.
   rows: berries.filter(({ id }) => id !== startsLater).flatMap(({ id, litres, reserved }) => Array.from({ length: 16 }, (_, index) => {
     const businessDate = day(index - 6);
     const manualSoldOut = closed === `${id}/${index - 6}`;
-    return { mask: null, availability: { id: `${id}-${businessDate}`, productId: id, businessDate, seasonId: null, capacityMl: litres * 1000, reservedMl: (reserved[index - 6] ?? 0) * 1000, acceptsOrders: !manualSoldOut, manualSoldOut, manualSoldOutReason: manualSoldOut ? "Unsafe weather" : null, cutoffOverride: null, version: 1 } };
+    return { mask: null, availability: { id: `${id}-${businessDate}`, productId: id, businessDate, seasonId: completed ? `${id}-harvest` : null, capacityMl: litres * 1000, reservedMl: (reserved[index - 6] ?? 0) * 1000, acceptsOrders: !manualSoldOut, manualSoldOut, manualSoldOutReason: manualSoldOut ? "Unsafe weather" : null, cutoffOverride: null, version: 1 } };
   })),
 }) as unknown as AvailabilityData;
 
@@ -38,7 +38,7 @@ function preview({ productId, dates, capacityMl }: PlanRequest) {
 }
 
 /** Answers the page's requests, because Storybook has no server. Every save is refused as a change by somebody else. */
-function answer({ closed = "raspberry/3", startsLater = "", fails = false, waits = false } = {}) {
+function answer({ closed = "raspberry/3", startsLater = "", completed = "", fails = false, waits = false } = {}) {
   return () => {
     const original = window.fetch;
     window.fetch = async (input, init) => {
@@ -48,7 +48,7 @@ function answer({ closed = "raspberry/3", startsLater = "", fails = false, waits
       if (fails) return Response.json({ code: "INTERNAL_ERROR", message: "Failed" }, { status: 500 });
       if (url.pathname.endsWith("/plan")) return Response.json({ data: preview(JSON.parse(String(init!.body))) });
       if (init?.method) return Response.json({ code: "STALE_VERSION", message: "Availability changed" }, { status: 409 });
-      return Response.json({ data: data(closed, startsLater)(url.searchParams.get("startDate") ?? getStartOfWeek(today)) });
+      return Response.json({ data: data(closed, startsLater, completed)(url.searchParams.get("startDate") ?? getStartOfWeek(today)) });
     };
     return () => { window.fetch = original; };
   };
@@ -70,6 +70,8 @@ export const ClosedDay: Story = { parameters: address({ productId: "raspberry", 
 export const Reopen: Story = { parameters: address({ productId: "raspberry", startDate: day(3), reopen: "1" }) };
 /** The day is before the berry's first day of sales. */
 export const BeforeSales: Story = { parameters: address({ productId: "raspberry" }), beforeEach: answer({ closed: "", startsLater: "raspberry" }) };
+/** The day has litres, but its harvest is completed, so nothing on it can be changed. */
+export const CompletedHarvest: Story = { parameters: address({ productId: "raspberry" }), beforeEach: answer({ completed: "raspberry" }) };
 export const Plan: Story = { parameters: address({ plan: "1" }) };
 /** Staff may close a day, and no more. */
 export const CloseOnly: Story = { args: { permissions: { canManage: false, canClose: true, canOverrideCutoff: false, canReadOrders: true, canReadProducts: true } } };

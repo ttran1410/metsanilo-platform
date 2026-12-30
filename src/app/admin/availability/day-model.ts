@@ -5,7 +5,7 @@ export type AvailabilityData = AvailabilityWorkspace;
 type Row = AvailabilityData["rows"][number]["availability"];
 type Product = AvailabilityData["products"][number];
 
-/** Why a day takes no litres. */
+/** Why the server refuses every change of a day. */
 export type DayBlock = { title: string; text: string; /** The first later day that takes litres. */ opensOn: string | null };
 
 /** One berry on one day. */
@@ -26,20 +26,28 @@ export type BerryDay = {
   otherReservedMl: number;
   /** Why a change does not affect sales. */
   note: string | null;
-  /** Why litres cannot be planned here. */
   block: DayBlock | null;
-  canPlan: boolean;
+  /** Whether the server takes a change of the day: its litres, closing it or its cutoff. */
+  canChange: boolean;
 };
 
 const covers = (date: string) => ({ startDate, endDate }: { startDate: string; endDate: string }) => startDate <= date && date <= endDate;
 
-/** The harvests that can be planned, as the server decides it. */
+/** The harvests whose days can be planned and changed, as `classifyPlanningAssignment` decides it. */
 const PLANNABLE: Product["seasons"][number]["effectiveStatus"][] = ["UPCOMING", "ACTIVE", "PAUSED"];
 
 /** The dates outside which the product takes no plan while shared seasons are not enforced; afterwards its harvests decide. */
 export const saleDates = (product: Product, { sharedSeasonsEnforced }: Pick<AvailabilityData, "sharedSeasonsEnforced">) => sharedSeasonsEnforced ? null : { startDate: product.availableFrom, endDate: product.availableThrough };
 
-function dayBlock(data: AvailabilityData, product: Product, date: string): DayBlock | null {
+/** Why the days of a harvest outside `PLANNABLE` cannot be changed. The harvest's own state comes before its season's. */
+function harvestBlock({ status, archivedAt, effectiveStatus }: Product["seasons"][number]) {
+  if (effectiveStatus === "NO_SEASON") return { title: "The harvest of this day is not in a season.", text: "Its days cannot be changed." };
+  if (effectiveStatus === "ARCHIVED") return { title: `The ${archivedAt ? "harvest" : "season"} of this day is archived.`, text: "Its days can no longer change." };
+  return { title: `The ${status === "COMPLETED" ? "harvest" : "season"} of this day is completed.`, text: "Reopen it in Seasons to change this day." };
+}
+
+/** The rules of `assertDayEditable` for a day with a row, and of a plan for a day without one. */
+function dayBlock(data: AvailabilityData, product: Product, date: string, row: Row | null): DayBlock | null {
   const harvests = product.seasons.filter(covers(date));
   if (harvests.length > 1) return { title: "More than one harvest covers this day.", text: "Correct the harvest dates first.", opensOn: null };
   const { today } = data;
@@ -49,14 +57,20 @@ function dayBlock(data: AvailabilityData, product: Product, date: string): DayBl
     const { startDate, endDate } = dates;
     // A berry added without dates has a passed day stored as its sale dates (`createProduct`), so its sales never ended.
     if (startDate === endDate && endDate < today && product.seasons.length === 0) return { title: "No sale dates cover this day.", text: "Add the berry to a season first.", opensOn: null };
-    const only = `Litres can be set only for ${shortRange(startDate, endDate)}`;
+    const range = shortRange(startDate, endDate);
+    const only = row ? `This day can be changed only within the sale dates, ${range}` : `Litres can be set only for ${range}`;
     // "Active" is a status that staff set, so a season can have it before its first day.
-    if (date < startDate) return { title: `Sales start on ${fullDay(startDate, today)}.`, text: `${only}, also when the season is already active.`, opensOn: startDate };
+    if (date < startDate) return { title: `Sales start on ${fullDay(startDate, today)}.`, text: row ? `${only}.` : `${only}, also when the season is already active.`, opensOn: startDate };
     return { title: `Sales ${endDate < today ? "ended" : "end"} on ${fullDay(endDate, today)}.`, text: `${only}.`, opensOn: null };
   }
-  if (harvests.some((harvest) => !harvest.archivedAt)) return null;
+  const [harvest] = harvests;
+  // An old row without a harvest keeps the product's own dates, so staff can still close or trim it.
+  if (harvest ? PLANNABLE.includes(harvest.effectiveStatus) : row && covers(date)({ startDate: product.availableFrom, endDate: product.availableThrough })) return null;
   const opensOn = product.seasons.filter(({ startDate, effectiveStatus }) => startDate > date && PLANNABLE.includes(effectiveStatus)).map(({ startDate }) => startDate).sort()[0] ?? null;
-  return { title: "No harvest covers this day.", text: opensOn ? `The next one starts on ${fullDay(opensOn, today)}.` : "Litres can be set only for days of a harvest.", opensOn };
+  const next = opensOn && `The next one starts on ${fullDay(opensOn, today)}.`;
+  if (!harvest) return { title: "No harvest covers this day.", text: next ?? "Litres can be set only for days of a harvest.", opensOn };
+  const { title, text } = harvestBlock(harvest);
+  return { title, text: next ? `${text} ${next}` : text, opensOn };
 }
 
 export function berryDay(data: AvailabilityData, product: Product, date: string): BerryDay {
@@ -70,9 +84,9 @@ export function berryDay(data: AvailabilityData, product: Product, date: string)
   const capacityMl = sum((candidate) => counts(candidate) ? candidate.capacityMl : candidate.reservedMl);
   const reservedMl = sum((candidate) => candidate.reservedMl);
   const state = row === null ? "unplanned" : sells && row.acceptsOrders && !row.manualSoldOut ? "open" : "closed";
-  const note = past || row === null || sells ? null : "No harvest covers this day, so customers cannot order from it. A change here does not open or close sales.";
-  const block = past || row ? null : dayBlock(data, product, date);
-  return { date, past, row, state, sells, capacityMl, reservedMl, leftMl: !past && state === "open" ? Math.max(0, capacityMl - reservedMl) : 0, otherReservedMl: reservedMl - (row?.reservedMl ?? 0), note, block, canPlan: !past && row === null && block === null };
+  const block = past ? null : dayBlock(data, product, date, row);
+  const note = past || block || row === null || sells ? null : "No harvest covers this day, so customers cannot order from it. A change here does not open or close sales.";
+  return { date, past, row, state, sells, capacityMl, reservedMl, leftMl: !past && state === "open" ? Math.max(0, capacityMl - reservedMl) : 0, otherReservedMl: reservedMl - (row?.reservedMl ?? 0), note, block, canChange: !past && block === null };
 }
 
 /* Words */

@@ -13,6 +13,7 @@ import { AVAILABILITY_PLAN_LIMITS, getAvailabilityWorkspace, planAvailability, p
 import { setSharedSeasonStatus } from "@/domain/shared-seasons";
 import { deleteHarvestSeason, updateHarvestSeason } from "@/domain/seasons";
 import { resetEnvForTests } from "@/lib/env";
+import { berryDay } from "@/app/admin/availability/day-model";
 import { availabilityPlanBatchCommandSchema } from "@/app/api/admin/availability/plan/schema";
 
 // Planning after the shared-seasons cutover (#482): every planned date writes the product's own harvest window.
@@ -236,6 +237,52 @@ describe("assignment-aware planning (#482)", () => {
     expect(Object.fromEntries(workspace.rows.map((row) => [row.availability.id, row.mask]))).toEqual({ "blue-05": null, "straw-05": null, "legacy-05": "HARVEST_COVERS" });
     expect(workspace.sharedSeasonsEnforced).toBe(true);
     expect(workspace.products.find((item) => item.id === "blue")?.seasons).toEqual([expect.objectContaining({ id: "blue-summer", effectiveStatus: "UPCOMING" })]);
+  });
+
+  // The page decides from the workspace which days it offers; the server decides at the save. A day the page offers must save (#1236).
+  it.each([["true"], ["false"]])("offers on the page exactly the days the server takes a change on (enforced: %s)", async (enforced) => {
+    process.env.SHARED_SEASONS_ENFORCED = enforced;
+    resetEnvForTests();
+    await database.insert(products).values(product("rows", "vadelma"));
+    type State = { status?: "UPCOMING" | "ACTIVE" | "PAUSED" | "COMPLETED"; archivedAt?: string };
+    const over: State = { status: "COMPLETED", archivedAt: now };
+    /** A day with its harvest and the season around it. A product has one harvest per season, so each has its own. */
+    const harvests: Array<{ name: string; date: string; harvest?: State; season?: State | null }> = [
+      { name: "active", date: "2099-07-01" }, { name: "upcoming", date: "2099-07-02", harvest: { status: "UPCOMING" } },
+      { name: "paused", date: "2099-07-03", harvest: { status: "PAUSED" } }, { name: "paused season", date: "2099-07-04", season: { status: "PAUSED" } },
+      { name: "completed", date: "2099-07-05", harvest: { status: "COMPLETED" } }, { name: "completed season", date: "2099-07-06", season: { status: "COMPLETED" } },
+      { name: "archived", date: "2099-07-07", harvest: over }, { name: "archived season", date: "2099-07-08", season: over },
+      { name: "without a season", date: "2099-07-09", season: null }, { name: "outside the sale dates", date: "2099-08-01" },
+    ];
+    await database.insert(seasons).values(harvests.flatMap(({ name, season }) => season === null ? [] : [{ id: name, shopId: "shop-main", nameFi: name, nameEn: name, startDate: "2099-06-01", endDate: "2099-08-31", status: "ACTIVE" as const, createdAt: now, updatedAt: now, ...season }]));
+    const cases = [...harvests, { name: "no harvest", date: "2099-07-10" }, { name: "no harvest, outside the sale dates", date: "2099-08-02" }];
+    const harvestId = (productId: string, name: string) => harvests.some((own) => own.name === name) ? `${productId}-${name}` : null;
+    for (const productId of ["none", "rows"]) await database.insert(harvestSeasons).values(harvests.map(({ name, date, harvest, season }) => window(harvestId(productId, name)!, productId, date, date, { sharedSeasonId: season === null ? null : name, ...harvest })));
+    await database.insert(availability).values(cases.map(({ name, date }) => ({ id: name, shopId: "shop-main", productId: "rows", seasonId: harvestId("rows", name), businessDate: date, capacityMl: 20000, updatedAt: now })));
+
+    const refusal = (answer: Promise<unknown>) => answer.then(() => null, (error: { code: string }) => error.code);
+    const changes = [
+      { operation: "CAPACITY", capacityMl: 12000 }, { operation: "SOLD_OUT", manualSoldOut: true, soldOutReason: "Rain" },
+      { operation: "SOLD_OUT", manualSoldOut: false }, { operation: "CUTOFF", cutoffOverride: "OPEN" },
+    ] as const;
+    const offered: string[] = [], taken: string[] = [];
+    const workspace = await getAvailabilityWorkspace(database, { startDate: "2099-07-01", days: 40 });
+    const pageDay = (productId: string, date: string) => berryDay(workspace, workspace.products.find(({ id }) => id === productId)!, date);
+    for (const { name, date } of cases) {
+      if (pageDay("none", date).block === null) offered.push(`plan: ${name}`);
+      if (await refusal(reviewed({ productId: "none", ...days(date, date) }).then((plan) => planAvailability(database, plan))) === null) taken.push(`plan: ${name}`);
+      if (pageDay("rows", date).block === null) offered.push(`change: ${name}`);
+      let version = 1;
+      const answers: Array<string | null> = [];
+      for (const change of changes) {
+        const code = await refusal(updateAvailability(database, { id: name, ...change, expectedVersion: version }));
+        if (code === null) version += 1;
+        answers.push(code);
+      }
+      if (answers.every((code) => code === null)) taken.push(`change: ${name}`);
+      else for (const code of answers) expect(code, name).toMatch(/^(PLANNING_BLOCKED|OUTSIDE_PRODUCT_WINDOW)$/);
+    }
+    expect(offered).toEqual(taken);
   });
 
   it.each([["true"], ["false"]])("saves a large plan with the same number of database calls as a small one, all or nothing (#798, enforced: %s)", async (enforced) => {

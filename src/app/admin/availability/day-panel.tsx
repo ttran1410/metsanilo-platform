@@ -15,6 +15,7 @@ export type DayPanelProps = {
   berry: { id: string; name: string; color: Color };
   day: BerryDay;
   today: string;
+  /** What the person may do with this day. */
   permissions: DayPermissions;
   /** What is typed as the capacity. */
   litres: string;
@@ -50,7 +51,7 @@ export function litresError(text: string, reservedMl: number) {
   return ml < reservedMl ? `At least ${orderLitres(reservedMl)}, because that is already reserved.` : null;
 }
 
-const editable = ({ day, permissions }: DayPanelProps) => permissions.canManage && !day.past && (day.row !== null || day.canPlan);
+const editable = ({ day, permissions }: DayPanelProps) => permissions.canManage && day.canChange;
 const ordersHref = ({ berry, day }: DayPanelProps) => `/admin/orders?${new URLSearchParams({ view: "ALL", preset: "CUSTOM", from: day.date, to: day.date, productId: berry.id })}`;
 
 /** − litres +. The amount can be typed too. */
@@ -149,7 +150,7 @@ export function DayPanel(props: DayPanelProps) {
       <DayNotes {...props} />
       {editable(props) && <LitresField {...props} label="Capacity" help={CAPACITY_HELP} />}
       <Figures {...props} />
-      {day.row && !day.past && (permissions.canClose || permissions.canOverrideCutoff || day.state === "closed") && <div className="ui-avail-checks"><DayChecks {...props} /></div>}
+      {day.row && !day.past && (permissions.canClose || permissions.canOverrideCutoff || (day.state === "closed" && (day.sells || day.row.manualSoldOutReason))) && <div className="ui-avail-checks"><DayChecks {...props} /></div>}
       {permissions.canReadOrders && <AdminButtonLink href={ordersHref(props)}>See the orders</AdminButtonLink>}
       {changed && <div className="ui-avail-save"><AdminButton type="submit" kind="main" saving={saving}>Save day</AdminButton><AdminButton kind="quiet" disabled={saving} onClick={onDiscard}>Discard</AdminButton></div>}
     </form>

@@ -648,6 +648,96 @@ describe("days with rows customers cannot order from", () => {
   });
 });
 
+describe("days with litres that the server never changes (#1236)", () => {
+  const later = { ...harvest, id: "h2", startDate: "2099-09-10", endDate: "2099-09-20", effectiveStatus: "UPCOMING" };
+  const completed = "The harvest of this day is completed. Reopen it in Seasons to change this day.";
+  const controls = ["5 litres more", "Close this day to customers", "Take orders after the daily cutoff", "Close the day", "Reopen the day", "Done"];
+  const shownControls = () => controls.filter((label) => control(label));
+
+  it.each([
+    ["a completed harvest", { effectiveStatus: "COMPLETED", status: "COMPLETED" }, completed],
+    ["a completed season", { effectiveStatus: "COMPLETED", status: "ACTIVE" }, "The season of this day is completed. Reopen it in Seasons to change this day."],
+    ["an archived harvest", { effectiveStatus: "ARCHIVED", archivedAt: "2099-08-01" }, "The harvest of this day is archived. Its days can no longer change."],
+    ["an archived season", { effectiveStatus: "ARCHIVED" }, "The season of this day is archived. Its days can no longer change."],
+    ["a harvest without a season", { effectiveStatus: "NO_SEASON" }, "The harvest of this day is not in a season. Its days cannot be changed."],
+  ])("only shows the numbers of a day in %s once shared seasons decide", async (_label, state, why) => {
+    enforced = true;
+    harvests = [{ ...harvest, ...state }];
+    rows = [row(TODAY, { seasonId: "h1", capacityMl: 90_000 })];
+    await open();
+    expect(panel()).toContain(why);
+    expect(panel()).toContain("Capacity90 L");
+    expect(shownControls()).toEqual([]);
+    expect(control("See the orders")).toBeDefined();
+    // The same day without litres takes none.
+    await choose("2099-08-13");
+    expect(panel()).toContain(why);
+    expect(shownControls()).toEqual([]);
+  });
+
+  it("opens the next harvest that takes litres", async () => {
+    enforced = true;
+    harvests = [{ ...harvest, effectiveStatus: "COMPLETED", status: "COMPLETED" }, later];
+    await open();
+    expect(panel()).toContain(`${completed} The next one starts on Thursday 10 September.`);
+    await press("Go to 10 September");
+    expect(shownControls()).toEqual(["5 litres more"]);
+  });
+
+  it.each(["UPCOMING", "PAUSED"])("still changes a day of a harvest that is %s", async (effectiveStatus) => {
+    enforced = true;
+    harvests = [{ ...harvest, effectiveStatus }];
+    rows = [row(TODAY, { seasonId: "h1" })];
+    await open();
+    expect(shownControls()).toEqual(["5 litres more", "Close this day to customers", "Take orders after the daily cutoff"]);
+  });
+
+  it.each([
+    ["before", ["2099-08-14", "2099-08-31"], "Sales start on Friday 14 August. This day can be changed only within the sale dates, 14 Aug – 31 Aug.", true],
+    ["after", ["2099-07-01", "2099-08-10"], "Sales ended on Monday 10 August. This day can be changed only within the sale dates, 1 Jul – 10 Aug.", false],
+  ])("only shows the numbers of a day %s the sale dates", async (_label, dates, why, opens) => {
+    saleDates = dates as [string, string];
+    await open();
+    expect(panel()).toContain(why);
+    expect(panel()).toContain("Capacity100 L");
+    expect(shownControls()).toEqual([]);
+    expect(control("Go to 14 August") !== undefined).toBe(opens);
+  });
+
+  it("only shows the numbers of an old day outside the berry's own dates once shared seasons decide", async () => {
+    enforced = true;
+    saleDates = ["2099-07-01", "2099-07-31"];
+    await open();
+    expect(panel()).toContain("No harvest covers this day. Litres can be set only for days of a harvest.");
+    expect(panel()).not.toContain("A change here");
+    // Nothing is left of the part with the close box, so its line goes too.
+    expect(container.querySelector(".ui-avail-checks")).toBeNull();
+    expect(shownControls()).toEqual([]);
+  });
+
+  it.each([["computer", false], ["phone", true]])("does not ask to reopen it on a %s, also not from a link", async (_label, small) => {
+    phone = small;
+    saleDates = ["2099-08-14", "2099-08-31"];
+    Object.assign(find("blue", TODAY)!, closed);
+    await open("reopen=1");
+    expect(dialog()).toBe("");
+    if (small) await act(async () => container.querySelector<HTMLButtonElement>(".ui-avail-berries button")!.click());
+    expect(small ? dialog() : panel()).toContain("Closed: Unsafe weather");
+    expect(shownControls()).toEqual([]);
+  });
+
+  it.each([["Go to 17 August", "2099-08-17"], ["Next week", "2099-08-17"]])("does not ask to reopen the closed day that “%s” opens", async (button, date) => {
+    saleDates = [date, "2099-08-31"];
+    Object.assign(find("blue", TODAY)!, closed);
+    rows.push(row(date, closed));
+    await open("reopen=1");
+    await press(button);
+    expect(panel()).toContain("Mon 17 August");
+    expect(control("Close this day to customers")).toBeDefined();
+    expect(dialog()).toBe("");
+  });
+});
+
 describe("without berries", () => {
   it("offers Products to a person who may open it, and no plan without anything to plan", async () => {
     await open("", everything, []);
