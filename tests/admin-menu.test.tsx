@@ -360,7 +360,11 @@ describe("header and shortcuts follow the design (#1117)", () => {
     const { happyDOM } = window as unknown as { happyDOM: { setViewport(size: { width: number }): void } };
     const before = window.innerWidth;
     const sheet = document.createElement("style");
-    sheet.textContent = readFileSync("src/app/admin/ui/admin-menu.css", "utf8");
+    // happy-dom matches `:has(> .a .b)` also without any `.b`, so the rule for a page's own main button is left out.
+    const css = readFileSync("src/app/admin/ui/admin-menu.css", "utf8");
+    const own = ",\n/* A page has one main button, and its own comes before New order. */\n.ui-header-row:has(> .ui-header-actions .ui-header-new.ui-button-main) > .ui-header-new {";
+    expect(css).toContain(own);
+    sheet.textContent = css.replace(own, " {");
     try {
       for (const width of widths) {
         happyDOM.setViewport({ width });
