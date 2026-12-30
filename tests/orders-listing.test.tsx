@@ -86,7 +86,7 @@ async function choose(label: string, value: string) {
   await act(async () => { select.value = value; select.dispatchEvent(new Event("change", { bubbles: true })); });
   await settle();
 }
-const dialog = () => container.querySelector<HTMLElement>("[role=alertdialog]");
+const dialog = () => container.querySelector<HTMLElement>("[role=alertdialog], [role=dialog]");
 const preview = () => container.querySelector<HTMLElement>(".ui-list-preview");
 const lastList = () => Object.fromEntries(requests.filter(({ pathname }) => pathname === "/api/admin/orders").at(-1)!.searchParams);
 
@@ -340,6 +340,39 @@ describe("one order", () => {
     await press("Delete for good");
     expect(dialog()!.textContent).toContain(kept ? "cannot be deleted" : "for good?");
     expect(button("Delete for good", dialog()!) === undefined).toBe(kept);
+  });
+
+  it("deletes from the list only with a reason and the order's number, and keeps both after a refusal (#1120)", async () => {
+    orders = [order("a", "CONFIRMED")];
+    await open("", { canDelete: true });
+    await press("Delete for good");
+    const sent: unknown[] = [];
+    let refuse = true;
+    vi.mocked(fetch).mockImplementation(async (input, init) => {
+      if (!String(input).endsWith("/batch-delete")) return server(input as RequestInfo, init);
+      sent.push(JSON.parse(String(init!.body)));
+      return refuse ? Response.json({ message: "Try again later." }, { status: 503 }) : Response.json({ data: { outcomes: [{ id: "a", status: "succeeded" }] } });
+    });
+    const [reason, number] = dialog()!.querySelectorAll("input");
+    const write = (input: HTMLInputElement, value: string) => act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, value);
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    const send = async () => { await act(async () => { dialog()!.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })); }); await settle(); };
+    await send();
+    await write(number, "R-b");
+    await write(reason, "Test order");
+    await send();
+    expect(sent).toEqual([]);
+    await write(number, "R-a");
+    await send();
+    expect(sent).toEqual([{ orders: [{ id: "a", publicReference: "R-a" }], reason: "Test order" }]);
+    expect(dialog()!.textContent).toContain("Try again later.");
+    expect(reason.value).toBe("Test order");
+    refuse = false;
+    await send();
+    expect(dialog()).toBeNull();
+    expect(text()).toContain("Deleted 1");
   });
 });
 

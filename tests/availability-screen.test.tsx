@@ -28,7 +28,7 @@ type PlanBody = { productId: string; dates: string[]; capacityMl: number; capaci
 // Wednesday. The week is Mon 10 to Sun 16 August.
 const TODAY = "2099-08-12";
 const products = [{ id: "blue", nameFi: "Mustikka", nameEn: "Blueberry", color: "blue" as const }, { id: "red", nameFi: "Puolukka", nameEn: "Lingonberry", color: "red" as const }];
-const everything = { canManage: true, canClose: true, canOverrideCutoff: true, canReadOrders: true };
+const everything = { canManage: true, canClose: true, canOverrideCutoff: true, canReadOrders: true, canReadProducts: true };
 const harvest = { id: "h1", productId: "blue", startDate: "2099-08-01", endDate: "2099-08-31", archivedAt: null };
 
 function row(date: string, values: Partial<Day> = {}, mask: Row["mask"] = null): Row {
@@ -91,11 +91,11 @@ async function server(input: RequestInfo | URL, init?: RequestInit) {
 
 const settle = (ms = 0) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
 let opened = 0;
-async function open(query = "", permissions = everything) {
+async function open(query = "", permissions = everything, berries = products) {
   window.history.replaceState(null, "", `/admin/availability${query && `?${query}`}`);
   await act(async () => root.render(createElement("div", null,
     createElement("span", { id: "ui-header-back" }), createElement("h1", { id: "ui-header-heading" }), createElement("div", { id: "ui-header-actions" }),
-    createElement(Availability, { key: ++opened, products, today: TODAY, permissions }), createElement(AdminToastRegion))));
+    createElement(Availability, { key: ++opened, products: berries, today: TODAY, permissions }), createElement(AdminToastRegion))));
   await settle();
 }
 const clean = (text: string | null | undefined) => (text ?? "").replace(/ | /g, " ");
@@ -408,8 +408,31 @@ describe("days with rows customers cannot order from", () => {
   });
 });
 
+describe("without berries", () => {
+  it("offers Products to a person who may open it, and no plan without anything to plan", async () => {
+    await open("", everything, []);
+    expect(text()).toContain("No berries yet");
+    expect(control("Open products")?.getAttribute("href")).toBe("/admin/products");
+    expect(control("Plan capacity")).toBeUndefined();
+    await open("", { ...everything, canReadProducts: false }, []);
+    expect(text()).toContain("No berries yet");
+    expect(text()).not.toContain("Add a product");
+    expect(control("Open products")).toBeUndefined();
+  });
+});
+
 describe("what a person may do", () => {
-  const nothing = { canManage: false, canClose: false, canOverrideCutoff: false, canReadOrders: false };
+  const nothing = { canManage: false, canClose: false, canOverrideCutoff: false, canReadOrders: false, canReadProducts: false };
+  it.each([["computer", false], ["phone", true]])("says on a %s that capacity can only be looked at, and which permission changes it", async (_name, small) => {
+    phone = small;
+    const notice = "You can look, but not change capacity. Ask an admin for the permission “Edit capacity and dates”.";
+    await open("", nothing);
+    expect(text()).toContain(notice);
+    await open("", { ...nothing, canClose: true });
+    expect(text()).toContain(notice);
+    await open("");
+    expect(text()).not.toContain("You can look");
+  });
   it("lets staff close a day but not plan litres", async () => {
     await open("plan=1", { ...nothing, canClose: true });
     expect(dialog()).toBe("");

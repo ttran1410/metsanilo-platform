@@ -1,4 +1,4 @@
-export const SETTINGS_SECTIONS = ["identity", "fulfillment", "payments", "channels", "limits", "levels", "storefront"] as const;
+export const SETTINGS_SECTIONS = ["identity", "fulfillment", "payments", "channels", "limits", "levels", "data", "storefront"] as const;
 export type SettingsSection = (typeof SETTINGS_SECTIONS)[number];
 
 /** Sections of older links. */
