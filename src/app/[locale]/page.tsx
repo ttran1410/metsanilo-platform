@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { ArrowDown, ArrowRight, ArrowUpRight, BadgeCheck, CalendarDays, CreditCard, Leaf, Mail, PackageOpen, Phone, Truck } from "lucide-react";
 import { db } from "@/db/client";
 import { getPublicCatalog } from "@/domain/availability";
+import { formatPhone } from "@/domain/phone-number";
 import { formatEuros, formatLitres, formatStorefrontDate, isLocale, type Locale } from "@/lib/format";
 import { copy } from "@/lib/i18n";
 import { addCalendarDays, suggestedFulfillmentDate } from "@/lib/calendar-date";
@@ -264,7 +265,7 @@ export default async function ShopPage({ params, searchParams }: { params: Promi
             <div id="contact" className="footer-contact-links">
               {data.shop.contactPhone && (
                 <a className="footer-contact-item" href={`tel:${data.shop.contactPhone}`}>
-                  <Phone aria-hidden="true" /> {data.shop.contactPhone}
+                  <Phone aria-hidden="true" /> {formatPhone(data.shop.contactPhone)}
                 </a>
               )}
               {data.shop.contactEmail && (

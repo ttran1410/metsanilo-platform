@@ -18,6 +18,8 @@ aside.ui-entry-card > .ui-button-main { height: 42px; font-size: 14px; }
 .ui-entry-heading:not(#_) > .ui-button + .ui-segmented { margin-left: 0; }
 .ui-entry-heading > .ui-segmented { width: 240px; }
 .ui-entry-thirds { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: start; gap: 12px; }
+/* The number needs more room with the country in front of it. */
+.ui-entry-thirds:has(.phone-box) { grid-template-columns: minmax(var(--phone-width), 1.3fr) repeat(2, minmax(0, 1fr)); }
 .ui-entry-more { justify-self: start; margin-left: -10px; }
 .ui-entry-quiet { color: var(--ui-ink-quiet); }
 .ui-entry-check:not(#_) { display: flex; min-height: 0; align-items: center; gap: 8px; color: var(--ui-ink); font-size: inherit; font-weight: 400; cursor: pointer; }
@@ -73,6 +75,7 @@ aside.ui-entry-card > .ui-button-main { height: 42px; font-size: 14px; }
 
 @media (max-width: 1099px) {
   .ui-entry-columns { grid-template-columns: minmax(0, 1fr) 280px; }
+  .ui-entry-thirds:has(.phone-box) { grid-template-columns: minmax(var(--phone-width), 1.2fr) minmax(0, 1fr); }
   .ui-choices-berries { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 899px) and (min-width: 640px) {
@@ -92,7 +95,7 @@ aside.ui-entry-card > .ui-button-main { height: 42px; font-size: 14px; }
   .ui-entry-steps i[data-done] { background: var(--ui-action); }
   .ui-entry-step { display: grid; gap: 16px; padding: 16px; }
   .ui-entry-section { gap: 16px; padding: 0; }
-  .ui-entry-thirds { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  .ui-entry-thirds, .ui-entry-thirds:has(.phone-box) { grid-template-columns: minmax(0, 1fr); gap: 16px; }
   .ui-entry-heading > .ui-segmented { width: 100%; }
   .ui-choices-berries, .ui-choices-packages { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
   .ui-choice:not(#_) { min-height: 56px; padding: 8px 12px; font-size: 15px; }

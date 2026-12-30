@@ -59,8 +59,8 @@ describe("shop settings saves", () => {
     const response = await save({ phone: "040 123 4567", expected: { phone: "" } });
 
     expect(response.status).toBe(200);
-    expect(await response.json()).toMatchObject({ data: { phone: "040 123 4567", howItWorksVisible: false } });
-    expect(await stored()).toMatchObject({ contactPhone: "040 123 4567", howItWorksVisible: false, active: true, sameDayCutoffTime: "15:00" });
+    expect(await response.json()).toMatchObject({ data: { phone: "+358401234567", howItWorksVisible: false } });
+    expect(await stored()).toMatchObject({ contactPhone: "+358401234567", howItWorksVisible: false, active: true, sameDayCutoffTime: "15:00" });
   });
 
   it("refuses a save of a field another session changed since it was loaded", async () => {
@@ -84,7 +84,7 @@ describe("shop settings saves", () => {
 
     expect(response.status).toBe(409);
     expect(await response.json()).toMatchObject({ code: "STALE_VERSION", detail: { changedFields: ["phone"], updatedBy: "Maija", updatedAt: phoneChange.createdAt } });
-    expect(await stored()).toMatchObject({ contactPhone: "040 111 1111", contactEmail: "" });
+    expect(await stored()).toMatchObject({ contactPhone: "+358401111111", contactEmail: "" });
   });
 
   it("names the wrong field and says how to write it", async () => {
@@ -93,6 +93,7 @@ describe("shop settings saves", () => {
       expect(response.status).toBe(422);
       return (await response.json()).fieldErrors;
     };
+    expect(await wrong({ phone: "040 12" })).toEqual({ phone: "The number is too short. Please check it." });
     expect(await wrong({ businessId: "12345-6" })).toEqual({ businessId: "Use seven digits, a dash and one digit: 1234567-1." });
     expect(await wrong({ businessId: "0112038-8" })).toEqual({ businessId: "The last digit does not match the others. Check the number." });
     expect(Object.keys(await wrong({ email: "shop", nameFi: " ", sameDayCutoffTime: "25:00" }))).toEqual(["email", "nameFi", "sameDayCutoffTime"]);

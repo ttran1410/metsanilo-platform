@@ -129,7 +129,7 @@ describe("a new order (#947, #937)", () => {
     expect(vi.mocked(fetch).mock.calls.some(([url]) => String(url).includes("/customers?q=040+123&"))).toBe(true);
     await act(async () => document.querySelector<HTMLElement>('[role="option"]')!.click());
     await settle();
-    expect([field("Name").value, field("Phone").value, field("Street address").value, choice("Handover", "Delivery").checked]).toEqual(["Aino Laine", "+358401234567", "Testikatu 4", true]);
+    expect([field("Name").value, field("Phone").value, field("Street address").value, choice("Handover", "Delivery").checked]).toEqual(["Aino Laine", "40 123 4567", "Testikatu 4", true]);
     await submit();
     expect(sent).toEqual([{ url: "/api/admin/orders/external", method: "POST", body: expect.objectContaining({ status: "NEW", customerId: "c1", expectedCustomerVersion: 4, profileSaveIntent: "SAVE", locale: "en", fulfillmentMethod: "DELIVERY", postalCode: "28100", productId: "blue", packageId: "blue-5", quantity: 1, fulfillmentDate: "2026-08-11" }) }]);
     // The fee is still open, not 0.

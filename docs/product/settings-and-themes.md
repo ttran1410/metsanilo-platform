@@ -13,7 +13,7 @@ code:
   - src/domain/admin-storefront-theme-actions.ts
   - src/lib/order-sources.ts
   - src/lib/business-id.ts
-  - src/app/api/admin/shop-settings/route.ts
+  - src/app/api/admin/shop-settings
   - src/app/api/admin/fulfillment-locations
   - src/app/api/admin/payment-methods
   - src/app/api/admin/order-sources
@@ -65,6 +65,7 @@ The page needs `settings.read`. It has sections, one at a time, and one save but
 | Customer levels | `customerLevels: { periodMonths: 12, 24, 36 or null, vipMinOrders, vipMinVolumeMl, regularMinOrders }`, sent and compared as one value. Every number is 1 or more, and a regular needs fewer orders than a VIP. How levels work: [customers](customers.md#customer-levels-srcdomaincustomer-levelsts-951). |
 
 - A save changes only the fields sent. The client sends loaded values in `expected`; the update applies only if every expected field is unchanged (missing text counts as `""`), else `409 STALE_VERSION` with a [conflict detail](#conflicts). There is deliberately no `shops.version`/`expectedVersion`, so edits to different fields from stale sessions both succeed ([ADR-0020](../decisions/0020-shop-settings-field-level-concurrency.md)).
+- `phone` is empty or a number that follows the [phone number rule](orders.md#phone-numbers-srcdomainphone-numberts-1157), and is saved in the international form. The shop shows it with spaces, such as `+358 40 123 4567`. A number saved before #1157 stays as it was typed until somebody changes it, but the shop shows it the same way.
 - `businessId` is empty or a Finnish business ID: seven digits, a dash and the right check digit. Refused input is `422 VALIDATION_ERROR` with the field in `fieldErrors`.
 - The change and its `shop.settings_updated` audit (actor, before/after of changed fields, valid correlation ID) commit together; a no-op writes no audit; an audit failure rolls back.
 - Info pages (How it works, About, Reviews) are fixed localized pages; settings only toggle visibility. There is no general CMS.

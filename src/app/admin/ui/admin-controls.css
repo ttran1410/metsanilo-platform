@@ -113,6 +113,15 @@ select.ui-control:not(#_) {
 .ui-control:not(#_):is(:disabled, [readonly]) { border-color: var(--ui-line); background-color: var(--ui-sunk); color: var(--ui-ink-quiet); opacity: 1; }
 .ui-control:not(#_):disabled { cursor: not-allowed; }
 
+/* The phone field (phone-field.tsx) */
+.admin-app {
+  --phone-width: 228px; --phone-pad: 11px; --phone-line: var(--ui-line-button); --phone-edge: var(--ui-line-control); --phone-soft: #f7f8f6; --phone-hover: var(--ui-selected); --phone-panel: var(--ui-panel); --phone-focus: var(--ui-focus);
+  --phone-radius: var(--ui-radius-control); --phone-quiet: var(--ui-ink-quiet); --phone-small: var(--ui-text-label); --phone-text: var(--ui-text-body);
+  --phone-row: 34px; --phone-list-height: 260px; --phone-list-width: 300px; --phone-flag: 20px;
+}
+.ui-control:not(#_):has(> [aria-invalid="true"]) { border-color: var(--ui-blocked); background-color: #fffaf9; }
+.ui-control:not(#_):has(> input:disabled) { border-color: var(--ui-line); background-color: var(--ui-sunk); color: var(--ui-ink-quiet); }
+
 /* One choice of a few */
 .ui-segmented { display: flex; gap: 2px; padding: 3px; border-radius: 9px; background: var(--ui-sunk); }
 .ui-segment:not(#_) {
@@ -220,6 +229,7 @@ select.ui-control:not(#_) {
   .ui-field-label { font-size: 13px; }
   .ui-control:not(#_), select.ui-control:not(#_) { height: 44px; font-size: 16px; }
   textarea.ui-control:not(#_) { height: auto; }
+  .admin-app { --phone-width: 262px; --phone-text: 16px; --phone-row: 46px; --phone-list-height: 300px; --phone-list-width: 100%; --phone-flag: 24px; }
   .ui-segment:not(#_) { height: 44px; font-size: 15px; }
   .ui-radio-cards > label:not(#_) { min-height: 44px; }
   /* 44 px to tap without moving the text beside it. */

@@ -76,5 +76,30 @@ export function phoneSearch(text: string, country: PhoneCountry = "FI") {
   return parts ? `+${CALLING_CODES[parts.country]}${parts.national}` : `+${international}`;
 }
 
+/** The country of a number that was typed with its code, or null. The rest of the number may still be missing. */
+export function phoneCountry(text: string, preferred: PhoneCountry = "FI") {
+  const international = afterPrefix(compact(text));
+  return (international && splitCode(international, preferred)?.country) || null;
+}
+
+/** How a number is written in each country. Others go in groups of three. */
+const GROUPS: Partial<Record<PhoneCountry, number[]>> = { FI: [2, 3, 5], AX: [2, 3, 5], SE: [2, 3, 2, 2], NO: [3, 2, 3], DK: [2, 2, 2, 2], EE: [4, 4], LT: [3, 5], LV: [2, 3, 3], GB: [4, 6], TH: [2, 3, 4] };
+
+export function spacedPhone(national: string, country: PhoneCountry) {
+  const parts: string[] = [];
+  let rest = national;
+  for (const size of GROUPS[country] ?? [3, 3, 3, 3, 3]) {
+    if (rest) parts.push(rest.slice(0, size));
+    rest = rest.slice(size);
+  }
+  return parts.join(" ") + rest;
+}
+
+/** A saved number as people read it, such as +358 40 123 4567. What is no number stays as it is. */
+export function formatPhone(phone: string) {
+  const reading = readPhone(phone);
+  return reading.saved ? `+${CALLING_CODES[reading.country]} ${spacedPhone(reading.national, reading.country)}` : phone;
+}
+
 /** The country code first and digits only, as WhatsApp links need it. */
 export const phoneDigits = (phone: string) => (readPhone(phone).saved ?? phone).replace(/\D/g, "");

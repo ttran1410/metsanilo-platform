@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { normalizeEmail, normalizeMobile } from "@/domain/order-input";
+import { formatPhone } from "@/domain/phone-number";
 
 describe("customer contact normalization", () => {
   it.each([
@@ -56,6 +57,16 @@ describe("customer contact normalization", () => {
     ["040 1234567 +358", "INVALID_PHONE"],
   ])("refuses %s and says why (#1157)", (input, problem) => {
     expect(() => normalizeMobile(input)).toThrow(expect.objectContaining({ code: "VALIDATION_ERROR", status: 422, fieldErrors: { mobile: problem } }));
+  });
+
+  it.each([
+    ["+358401234567", "+358 40 123 4567"],
+    ["040 9990000", "+358 40 999 0000"],
+    ["+46701234567", "+46 70 123 45 67"],
+    ["+390612345678", "+39 061 234 567 8"],
+    ["ask at the farm", "ask at the farm"],
+  ])("shows %s as %s", (saved, shown) => {
+    expect(formatPhone(saved)).toBe(shown);
   });
 
   it("trims and lowercases email without altering provider semantics", () => {

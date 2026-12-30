@@ -508,6 +508,15 @@ describe("the form", () => {
     expect(text("[role=dialog]")).toContain("We do not know this country code. Please check it.");
   });
 
+  it("asks before it closes when only the country of the number was changed (#1157)", async () => {
+    await openProfile();
+    await press("Edit");
+    await press("Country code: Finland, +358");
+    await act(async () => [...document.querySelectorAll<HTMLElement>('[role="option"]')].find((option) => option.textContent === "Sweden+46")!.click());
+    await press("Cancel");
+    expect(document.body.textContent).toContain("Leave without saving?");
+  });
+
   it("takes in what somebody else changed and keeps what was typed here", async () => {
     await openProfile();
     await press("Edit");

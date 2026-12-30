@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import Image from "next/image";
 import { ArrowRight, Check, Minus, Plus } from "lucide-react";
 import type { OrderReceipt } from "@/domain/orders";
-import { phoneDigits } from "@/domain/phone-number";
+import { formatPhone, phoneDigits } from "@/domain/phone-number";
 import { formatEuros, formatLitres, formatStorefrontDate, type Locale } from "@/lib/format";
 import { copy } from "@/lib/i18n";
 import { suggestedFulfillmentDate } from "@/lib/calendar-date";
@@ -260,7 +260,7 @@ export function OrderForm({
     );
   }
 
-  if (orderableProducts.length === 0) return <div className="card mt-6" role="status"><strong>{t.closed}</strong><p>{locale === "fi" ? "Verkkovaraukset ovat tällä hetkellä suljettu. Ota yhteyttä, niin kerromme saatavuudesta." : "Online reservations are currently closed. Contact us for availability."}</p>{contact.phone && <p><a href={`tel:${smsNumber}`}>{contact.phone}</a></p>}{contact.email && <p><a href={`mailto:${contact.email}`}>{contact.email}</a></p>}</div>;
+  if (orderableProducts.length === 0) return <div className="card mt-6" role="status"><strong>{t.closed}</strong><p>{locale === "fi" ? "Verkkovaraukset ovat tällä hetkellä suljettu. Ota yhteyttä, niin kerromme saatavuudesta." : "Online reservations are currently closed. Contact us for availability."}</p>{contact.phone && <p><a href={`tel:${smsNumber}`}>{formatPhone(contact.phone)}</a></p>}{contact.email && <p><a href={`mailto:${contact.email}`}>{contact.email}</a></p>}</div>;
 
   return (
     <>
