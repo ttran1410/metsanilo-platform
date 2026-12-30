@@ -55,7 +55,7 @@ const address = (query: Record<string, string>) => ({ nextjs: { appDirectory: tr
 const meta = {
   title: "Admin / Orders", component: OrdersListing,
   parameters: { layout: "fullscreen", ...address({}) },
-  args: { products, canExport: true, canTransition: true, canUpdate: true, canDelete: true, canArchive: true, canRecordPayment: true },
+  args: { products, canExport: true, canTransition: true, canUpdate: true, canDelete: true, canArchive: true, canRecordPayment: true, paymentMethods: ["MOBILEPAY", "CASH", "CARD"] },
   beforeEach: answerWith(orders),
   decorators: [(Story) => <><div className={`admin-app ${adminFont.variable}`}><header className="ui-header-row"><div id="ui-header-actions" className="ui-header-actions" /></header><div className="ui-shell-content" style={{ margin: 0 }}><Story /></div></div><AdminToastRegion className={adminFont.variable} /></>],
 } satisfies Meta<typeof OrdersListing>;

@@ -296,7 +296,7 @@ Admin pages treat missing permissions the same way (#455).
 ### Confirmation dialogs
 
 - On a computer the cancel button of every popup stands at the left edge.
-- Every confirmation uses `AdminConfirmDialog`. No `window.confirm`, no one-off modal markup. Bespoke dialogs/drawers that are not confirmations use `useAdminDialogFocus`.
+- Every confirmation uses `AdminConfirmDialog`; a question with two ways on, such as pay first or pay later, uses `AdminDialog`. No `window.confirm`, no one-off modal markup. Bespoke dialogs/drawers that are not confirmations use `useAdminDialogFocus`.
 - Anatomy: title (the decision in plain words) → description (immediate consequence) → optional minimal children (reason/impact field) → footer with Cancel (secondary) and a verb-specific confirm label.
 - Confirm label names the action: `Publish theme`, `Archive product`, `Revoke sessions`, `Confirm pickup`. Never `OK`; avoid the default `Confirm`.
 - Pass `destructive` for archive, anonymize, revoke, delete; the description must name the record and the consequence.

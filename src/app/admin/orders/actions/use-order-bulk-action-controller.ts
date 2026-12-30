@@ -3,10 +3,12 @@
 import { useCallback, type Dispatch, type SetStateAction } from "react";
 import type { OrderDeletion } from "@/domain/order-deletion";
 import type { AdminOrder } from "../types/admin-order";
-import { readAdminResponse } from "@/app/admin/shared/admin-response";
+import { AdminRequestError, readAdminResponse } from "@/app/admin/shared/admin-response";
+import { checkAdminConnection } from "@/app/admin/ui/admin-connection-bar";
 
 export type BatchAction = "archive" | "unarchive" | "delete";
 export type BatchOutcome = { id: string; reference?: string; status: "succeeded" | "already_done" | "skipped" | "failed" | "not_processed"; reason?: string };
+export type BatchFailure = { title: string; text: string };
 export type BulkActionNotice = { action: BatchAction; summary: string; tone: "success" | "warning" | "error"; outcomes: BatchOutcome[] };
 
 function parseOutcomes(data: unknown): BatchOutcome[] {
@@ -19,6 +21,14 @@ function parseOutcomes(data: unknown): BatchOutcome[] {
 /** What a batch did to an order that succeeded, such as "Archived". */
 function batchActionLabel(action: BatchAction) {
   return { archive: "Archived", unarchive: "Restored", delete: "Deleted" }[action];
+}
+
+/** Only a refusal from the shop itself says that nothing changed. Without a clear answer the orders may have changed, so the open screens load again. */
+function batchFailure(action: BatchAction, error: unknown): BatchFailure {
+  if (error instanceof AdminRequestError && error.status < 500 && error.code) return { title: "Nothing was changed.", text: error.message };
+  window.dispatchEvent(new Event("metsanilo:orders-refreshed"));
+  void checkAdminConnection();
+  return { title: `It is not known if ${{ archive: "the orders were archived", unarchive: "the orders were taken out of the archive", delete: "the order was deleted" }[action]}.`, text: "The shop did not answer clearly. Check the orders before you try again." };
 }
 
 export function createBatchNotice(action: BatchAction, outcomes: BatchOutcome[]): BulkActionNotice {
@@ -44,7 +54,7 @@ function completedIds(outcomes: BatchOutcome[]) {
     .map((outcome) => outcome.id));
 }
 
-export function useOrderBulkActionController({ selected, pendingDelete, onSelectedChange, onDeletePendingClear, onDeletingChange, onArchivingChange, onBatchResult, onError, refresh }: { selected: string[]; pendingDelete: { deletable: AdminOrder[]; skippedPaid: AdminOrder[] } | null; onSelectedChange: Dispatch<SetStateAction<string[]>>; onDeletePendingClear: () => void; onDeletingChange: (value: boolean) => void; onArchivingChange: (value: boolean) => void; onBatchResult: (result: BulkActionNotice) => void; onError: (message: string) => void; refresh: () => Promise<void> }) {
+export function useOrderBulkActionController({ selected, pendingDelete, onSelectedChange, onDeletePendingClear, onDeletingChange, onArchivingChange, onBatchResult, onError, refresh }: { selected: string[]; pendingDelete: { deletable: AdminOrder[]; skippedPaid: AdminOrder[] } | null; onSelectedChange: Dispatch<SetStateAction<string[]>>; onDeletePendingClear: () => void; onDeletingChange: (value: boolean) => void; onArchivingChange: (value: boolean) => void; onBatchResult: (result: BulkActionNotice) => void; onError: (failure: BatchFailure) => void; refresh: () => Promise<void> }) {
   const confirmDelete = useCallback(async ({ publicReference, reason }: OrderDeletion) => {
     // One order at a time: the typed number belongs to one order.
     const order = pendingDelete?.deletable[0];
@@ -53,7 +63,7 @@ export function useOrderBulkActionController({ selected, pendingDelete, onSelect
     try {
       const response = await fetch("/api/admin/orders/batch-delete", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ orders: [{ id: order.id, publicReference }], reason }) });
       const body = await readAdminResponse(response);
-      if (!response.ok) throw new Error(body.message ?? "Batch delete failed.");
+      if (!response.ok) throw new AdminRequestError(body.message ?? "Batch delete failed.", response.status, body.code, body.correlationId);
       const outcomes = parseOutcomes(body.data);
       const completed = completedIds(outcomes);
       onSelectedChange((currentSelected) => currentSelected.filter((id) => !completed.has(id)));
@@ -65,7 +75,7 @@ export function useOrderBulkActionController({ selected, pendingDelete, onSelect
         await refresh();
       }
     } catch (error) {
-      onError(error instanceof Error ? error.message : "Batch delete failed.");
+      onError(batchFailure("delete", error));
     } finally {
       onDeletingChange(false);
     }
@@ -77,7 +87,7 @@ export function useOrderBulkActionController({ selected, pendingDelete, onSelect
     try {
       const response = await fetch("/api/admin/orders/batch-archive", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ids: selected, action }) });
       const body = await readAdminResponse(response);
-      if (!response.ok) throw new Error(body.message ?? "Batch archive operation failed.");
+      if (!response.ok) throw new AdminRequestError(body.message ?? "Batch archive operation failed.", response.status, body.code, body.correlationId);
       const outcomes = parseOutcomes(body.data);
       const completed = completedIds(outcomes);
       onSelectedChange((currentSelected) => currentSelected.filter((id) => !completed.has(id)));
@@ -87,7 +97,7 @@ export function useOrderBulkActionController({ selected, pendingDelete, onSelect
         await refresh();
       }
     } catch (error) {
-      onError(error instanceof Error ? error.message : "Batch archive operation failed.");
+      onError(batchFailure(action, error));
     } finally {
       onArchivingChange(false);
     }

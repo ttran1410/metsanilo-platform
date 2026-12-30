@@ -347,7 +347,7 @@ export function AdminListState({ icon, tone, title, text, children }: { icon: Re
 export function AdminListFailure({ many, failure, onRetry }: { many: string; failure: AdminQueryFailure; onRetry: () => void }) {
   const name = many[0].toUpperCase() + many.slice(1);
   return (
-    <AdminListState icon={<CircleAlert aria-hidden="true" />} tone="blocked" title={`${name} did not load`} text={failure.status === 0 ? "Nothing was lost or changed. Check your connection and try again." : "Nothing was lost or changed. Try again, or send the support ID if it keeps failing."}>
+    <AdminListState icon={<CircleAlert aria-hidden="true" />} tone="blocked" title={`${name} did not load`} text={failure.status === 0 ? "Loading a list changes nothing. Check your connection and try again." : "Loading a list changes nothing. Try again, or send the support ID if it keeps failing."}>
       {failure.correlationId && <AdminCopySupportId id={failure.correlationId} />}
       <AdminButton kind="main" onClick={onRetry}>Try again</AdminButton>
     </AdminListState>

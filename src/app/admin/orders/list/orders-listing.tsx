@@ -19,12 +19,13 @@ import { AdminList, AdminListPreview, AdminListState, usePhone, type AdminListFi
 import { AdminNote, showAdminToast } from "../../ui/admin-messages";
 import { AdminRowActionMenu, type ActionMenuItem } from "../../ui/admin-row-action-menu";
 import { moveOrders } from "../actions/move-orders";
-import { useOrderBulkActionController, type BulkActionNotice } from "../actions/use-order-bulk-action-controller";
+import { useOrderBulkActionController, type BatchFailure, type BulkActionNotice } from "../actions/use-order-bulk-action-controller";
 import { DeleteOrderDialog } from "../detail/delete-order-dialog";
 import type { OrderDetail } from "../detail/order-detail-query";
 import { orderEditLabel } from "../detail/order-detail-capabilities";
 import type { AdminOrder } from "../types/admin-order";
 import { BatchPackingSlip } from "./batch-packing-slip";
+import { canTakePaymentAtHandover, HandoverPanel } from "./handover-panel";
 import { loadDayOrders, OrderDayBoard } from "./order-day-board";
 import { isHandover, nextStep, ORDER_STATUS_OPTIONS, OrderBerries, orderDay, ordersLitres, orderMethod, OrderPayment, OrderStatusBadge, orderTotal, stepLabel, STEPS, type ProductLabel, type Step } from "./order-presentation";
 import { OrderPreview } from "./order-preview";
@@ -83,6 +84,13 @@ export function OrdersListing({ createdOrder, products = [], paymentMethods = []
   const detailOrder = useMemo(() => detail.data && orderFromDetail(detail.data), [detail.data]);
   const open = useOpenRecord(row ?? detailOrder, address.open, detail.failure !== null);
 
+  /** The order whose payment and handover are one step. It is loaded by itself when it is not among the rows, so the panel never keeps an old version. */
+  const [handingId, setHandingId] = useState("");
+  const handingRow = rows?.find(({ id }) => id === handingId);
+  const handingDetail = useAdminListData<OrderDetail>(handingId && rows && !handingRow ? `/api/admin/orders/${encodeURIComponent(handingId)}` : null, "orders-handover", "The order");
+  const handingOrder = useMemo(() => handingDetail.data && orderFromDetail(handingDetail.data), [handingDetail.data]);
+  const handing = useOpenRecord(handingRow ?? handingOrder ?? (open?.id === handingId ? open : null), handingId, false);
+
   const nothingFound = list.data?.total === 0 && address.q.trim() !== "";
   const searchesAll = shown.view === "ALL" && shown.preset === "ALL" && shown.filters.archive === "ALL";
   const elsewhere = useAdminListData<OrderPage>(nothingFound && !searchesAll ? `/api/admin/orders?${new URLSearchParams({ q: address.q.trim(), page: "1", pageSize: "1" })}` : null, "orders-elsewhere", "Orders").data?.total ?? 0;
@@ -98,7 +106,7 @@ export function OrdersListing({ createdOrder, products = [], paymentMethods = []
   const [result, setResult] = useState<{ title: string; text: string; orderId?: string } | null>(null);
   const [deleting, setDeleting] = useState<{ deletable: AdminOrder[]; skippedPaid: AdminOrder[] } | null>(null);
   const [deletingNow, setDeletingNow] = useState(false);
-  const [deleteFailure, setDeleteFailure] = useState("");
+  const [deleteFailure, setDeleteFailure] = useState<BatchFailure | null>(null);
   const [archiving, setArchiving] = useState(false);
   const [slip, setSlip] = useState<{ orders: AdminOrder[]; date: string } | null>(null);
   const [printing, setPrinting] = useState(false);
@@ -110,11 +118,12 @@ export function OrdersListing({ createdOrder, products = [], paymentMethods = []
 
   const { reload: reloadList } = list;
   const { reload: reloadDetail } = detail;
+  const { reload: reloadHanding } = handingDetail;
   useEffect(() => {
-    const reload = () => { reloadList(); reloadDetail(); reloadCounts(); };
+    const reload = () => { reloadList(); reloadDetail(); reloadHanding(); reloadCounts(); };
     window.addEventListener("metsanilo:orders-refreshed", reload);
     return () => window.removeEventListener("metsanilo:orders-refreshed", reload);
-  }, [reloadCounts, reloadDetail, reloadList]);
+  }, [reloadCounts, reloadDetail, reloadHanding, reloadList]);
   useEffect(() => {
     let current = true;
     void getAdminOrderSources().then((loaded) => { if (current && loaded) setSources(loaded.filter(({ key }) => key !== "HISTORICAL")); });
@@ -133,7 +142,7 @@ export function OrdersListing({ createdOrder, products = [], paymentMethods = []
 
   const { confirmDelete, archive } = useOrderBulkActionController({
     selected: selected.map(({ id }) => id), pendingDelete: deleting, onSelectedChange: setSelectedIds, onDeletePendingClear: () => setDeleting(null), onDeletingChange: setDeletingNow, onArchivingChange: setArchiving,
-    onBatchResult: (outcome) => showBatchResult(outcome), onError: (message) => { if (deleting) setDeleteFailure(message); else setResult({ title: "Nothing was changed.", text: message }); }, refresh: async () => {},
+    onBatchResult: (outcome) => showBatchResult(outcome), onError: (failure) => { if (deleting) setDeleteFailure(failure); else setResult(failure); }, refresh: async () => {},
   });
   function showBatchResult({ summary, tone, outcomes }: BulkActionNotice) {
     if (tone === "success") { setResult(null); showAdminToast(summary); return; }
@@ -164,9 +173,15 @@ export function OrdersListing({ createdOrder, products = [], paymentMethods = []
     if (failures.length) { setSteppedVersion(""); setStepError(`${failures[0].reason[0].toUpperCase()}${failures[0].reason.slice(1)}.`); }
     else showAdminToast(`Order ${STEPS[step].past}`);
   }
+  /** Asks before the step. One unpaid order leaving the shop is offered with its payment instead (O7). */
+  function ask(step: Step, orders: AdminOrder[]) {
+    const leaves = step === "PICKED_UP" || step === "DELIVERED";
+    if (leaves && orders.length === 1 && canTakePaymentAtHandover(orders[0], paymentMethods, canRecordPayment)) { setStepError(""); setHandingId(orders[0].id); }
+    else setChecking({ step, orders });
+  }
   function takeStep(order: AdminOrder, step: Step) {
     // Berries that left the shop cannot be taken back, so that step asks first.
-    if (isHandover(step)) setChecking({ step, orders: [order] });
+    if (isHandover(step)) ask(step, [order]);
     else void stepOpenOrder(order, step);
   }
 
@@ -235,11 +250,11 @@ export function OrdersListing({ createdOrder, products = [], paymentMethods = []
   function rowMenu(order: AdminOrder): ActionMenuItem[] {
     const next = canTransition ? nextStep(order) : null;
     return [
-      ...(next && "step" in next ? [{ id: "step", label: STEPS[next.step].one, onClick: () => isHandover(next.step) ? setChecking({ step: next.step, orders: [order] }) : void runStep(next.step, [order]) }] : []),
+      ...(next && "step" in next ? [{ id: "step", label: STEPS[next.step].one, onClick: () => isHandover(next.step) ? ask(next.step, [order]) : void runStep(next.step, [order]) }] : []),
       { id: "open", label: "Open order", onClick: () => router.push(`/admin/orders/${order.id}`) },
       ...(canUpdate ? [{ id: "edit", label: orderEditLabel(order.status), onClick: () => router.push(`/admin/orders/${order.id}/edit`) }] : []),
       { id: "copy", label: "Copy order number", onClick: () => void navigator.clipboard.writeText(order.publicReference).then(() => showAdminToast(`${order.publicReference} copied`), () => undefined) },
-      ...(canDelete ? [{ id: "delete", label: "Delete for good", danger: true, onClick: () => { const holdsMoney = (order.paidCents ?? 0) - (order.refundedCents ?? 0) > 0; setDeleteFailure(""); setDeleting({ deletable: holdsMoney ? [] : [order], skippedPaid: holdsMoney ? [order] : [] }); } }] : []),
+      ...(canDelete ? [{ id: "delete", label: "Delete for good", danger: true, onClick: () => { const holdsMoney = (order.paidCents ?? 0) - (order.refundedCents ?? 0) > 0; setDeleteFailure(null); setDeleting({ deletable: holdsMoney ? [] : [order], skippedPaid: holdsMoney ? [order] : [] }); } }] : []),
     ];
   }
 
@@ -297,7 +312,7 @@ export function OrdersListing({ createdOrder, products = [], paymentMethods = []
           onChange: (ids) => { if (!progress) setSelectedIds([...ids]); },
           label: (order) => order.publicReference,
           actions: <>
-            {canTransition && (sharedStep ? <AdminButton size="small" aria-disabled={progress !== null || undefined} onClick={() => { if (!progress) setChecking({ step: sharedStep, orders: selected }); }}>{stepLabel(sharedStep, selected.length)}</AdminButton> : <span>{noSharedStep}</span>)}
+            {canTransition && (sharedStep ? <AdminButton size="small" aria-disabled={progress !== null || undefined} onClick={() => { if (!progress) ask(sharedStep, selected); }}>{stepLabel(sharedStep, selected.length)}</AdminButton> : <span>{noSharedStep}</span>)}
             <AdminButton size="small" icon={<Printer aria-hidden="true" />} onClick={printSelected}>{selected.length === 1 ? "Packing slip" : "Packing slips"}</AdminButton>
             {moreForSelected.length > 0 && <AdminRowActionMenu label="More for the selected orders" items={moreForSelected} />}
           </>,
@@ -319,8 +334,9 @@ export function OrdersListing({ createdOrder, products = [], paymentMethods = []
         {isHandover(checking.step) && check.later && <AdminNote kind="blocking-warning" title={check.later} text={checking.orders.length === 1 ? "Check that you have the right order." : "Check that you have the right orders."} />}
         {isHandover(checking.step) && check.unpaid > 0 && <AdminNote kind="blocking-warning" title={check.unpaid === 1 ? "One order is not paid." : `${check.unpaid} orders are not paid.`} text="You can still go on, and take the payment later." />}
       </AdminConfirmDialog>}
+      {handing && <HandoverPanel key={handing.id} modal order={handing} products={products} methods={paymentMethods} canTransition={canTransition} canRecordPayment={canRecordPayment} onClose={() => setHandingId("")} onDone={() => { setSelectedIds((ids) => ids.filter((id) => id !== handing.id)); setResult(null); setHandingId(""); }} />}
       {deleting && (deleting.deletable[0]
-        ? <DeleteOrderDialog publicReference={deleting.deletable[0].publicReference} description={`The order of ${deleting.deletable[0].customerName} cannot be brought back. Litres it still reserves go back on sale. Archive it instead to keep its history.`} saving={deletingNow} failure={deleteFailure ? { title: "Nothing was changed.", text: deleteFailure } : null} onClose={() => setDeleting(null)} onDelete={(deletion) => { setDeleteFailure(""); void confirmDelete(deletion); }} />
+        ? <DeleteOrderDialog publicReference={deleting.deletable[0].publicReference} description={`The order of ${deleting.deletable[0].customerName} cannot be brought back. Litres it still reserves go back on sale. Archive it instead to keep its history.`} saving={deletingNow} failure={deleteFailure} onClose={() => setDeleting(null)} onDelete={(deletion) => { setDeleteFailure(null); void confirmDelete(deletion); }} />
         : <AdminConfirmDialog open blocked title={`${deleting.skippedPaid[0].publicReference} cannot be deleted`} description="It has a payment, and payments must stay on record. Refund the payment first. An open order must be cancelled before it can be refunded." cancelLabel="Close" onCancel={() => setDeleting(null)} onConfirm={() => {}} />)}
       {slip && <BatchPackingSlip orders={slip.orders} date={slip.date} onClose={() => setSlip(null)} />}
     </main>
