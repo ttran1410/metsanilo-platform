@@ -1,0 +1,87 @@
+/* Sato: only what differs from the shared layout, taken from the prototype. A reference for sizes and colours, not code to ship.
+   Variables: c page, s surface, m muted, i ink, l line, b button, ob on-button, bt brand-text, a accent, oa on-accent, fo footer. The whole prototype is in ../source.tar.xz. */
+.shop.sato[data-theme="forest-harvest"] { --c: #f7f7f2; --s: #ffffff; --m: #eef2ec; --i: #17201b; --l: #d8d5cd; --b: #14532d; --ob: #ffffff; --bt: #14532d; --a: #343a75; --oa: #ffffff; --fo: #10281d; }
+.shop.sato[data-theme="nordic-ink"] { --c: #ffffff; --s: #ffffff; --m: #f1f1ef; --i: #111111; --l: #dcdcdc; --b: #111111; --ob: #ffffff; --bt: #111111; --a: #2d5948; --oa: #ffffff; --fo: #111111; }
+.shop.sato[data-theme="berry-season"] { --c: #fff8f4; --s: #fffdfb; --m: #f3e6e3; --i: #2b171e; --l: #e4d2d0; --b: #3f1e2c; --ob: #ffffff; --bt: #3f1e2c; --a: #8b3f5c; --oa: #ffffff; --fo: #321a25; }
+.shop.sato[data-theme="arctic-mist"] { --c: #f3f7f8; --s: #ffffff; --m: #e6eff1; --i: #172a30; --l: #cbdde1; --b: #24596a; --ob: #ffffff; --bt: #24596a; --a: #506770; --oa: #ffffff; --fo: #16343d; }
+.shop.sato[data-theme="midnight-spruce"] { --c: #101715; --s: #18221e; --m: #223029; --i: #f2f5f1; --l: #405148; --b: #1f4a39; --ob: #ffffff; --bt: #a6c6b2; --a: #7a5417; --oa: #ffffff; --fo: #0a100d; }
+
+.shop.sato { --r:12px; --ft:Avenir,"Avenir Next",system-ui,-apple-system,"Segoe UI",sans-serif; --fh:"Iowan Old Style",Baskerville,Georgia,"Times New Roman",serif; }
+.sato h1, .sato h2, .sato h3 { font-weight:500!important; letter-spacing:-.035em; }
+.sato .br { font:700 17px var(--ft); letter-spacing:.14em; text-transform:uppercase; display:flex; gap:10px; }
+.sato .mb { border:1px solid var(--l); background:var(--s); }
+.sato .hdw { padding-block:10px; }
+.sato .hero { background:var(--b); color:var(--ob); border-radius:0 0 28px 28px; }
+.sato .hero .tx { padding:34px 20px; }
+.sato .hero h1 { font-size:49px; letter-spacing:-.045em; line-height:1; }
+.sato .hero .ld { color:inherit; opacity:.88; }
+.sato .cta { border-radius:99px; }
+.sato .hero .cta { background:#fff; color:#14281e; }
+.sato .hero .im { position:relative; margin:0 10px; padding-bottom:10px; }
+.sato .hero .im img { height:330px; border-radius:18px; }
+.sato .prods>h2 { font-size:46px; line-height:1; }
+.sato .prod { display:block; background:var(--s); border:1px solid var(--l); border-radius:22px; padding:9px; position:relative; }
+.sato .prod>img, .sato .prod>.ph { width:100%; height:210px; border-radius:16px; }
+.sato .prod h3 { font-size:32px; margin:14px 0 4px; }
+.sato .nm, .sato .pk, .sato .sm, .sato .wy { padding-inline:12px!important; }
+.sato .bg { position:absolute; top:20px; right:20px; background:var(--b)!important; color:var(--ob)!important; border-radius:99px; font-size:14px; }
+.sato .off .bg { background:var(--a)!important; color:var(--oa)!important; }
+.sato .pk li+li { margin-top:10px; }
+.sato .pk button { border:1px solid var(--l); border-radius:14px; padding:12px 14px; min-height:76px; }
+.sato .pk .z { font:700 18px var(--ft); }
+.sato .pk .p { font:600 22px var(--fh); color:var(--bt); }
+.sato .sm { border:0; margin-top:6px; }
+.sato .four .g { display:none; }
+.sato .ft { background:var(--fo); color:#eef3ee; }
+.sato .ft a { color:inherit; }
+.sato .st h1, .sato .pt h1 { font-size:40px; color:var(--bt); }
+.sato .tidy h1 { font-size:40px; }
+.sato .tidy .cta { margin-top:18px; }
+.sato .tidy .im img { height:170px; }
+@container (max-width:759px) {
+  .sato .tidy .g2 { display:flex; flex-direction:column; }
+}
+@container (min-width:760px) {
+  .sato .hero .g2 { display:grid; grid-template-columns:1.03fr .97fr; }
+  .sato .hero .tx { padding:52px 56px; align-self:center; }
+  .sato .hero h1 { font-size:64px!important; }
+  .sato .hero .im { margin:22px 22px 22px 0; padding:0; }
+  .sato .hero .im img { height:480px; }
+  .sato .prods>h2 { font-size:64px; }
+  .sato .tidy .im img { height:360px; }
+  .sato .tidy .cta { width:auto; }
+  .sato .st h1, .sato .pt h1 { font-size:54px; }
+}
+.sato .topn .cta { border-radius:99px; }
+.shop.sato a.cta { border-radius:99px; }
+.sato .eb { font-size:17px; letter-spacing:.08em; }
+@container (max-width:759px) {
+  .sato .br { letter-spacing:.06em; gap:7px; }
+  .sato .br .mk { width:28px; }
+  .sato .hd { gap:6px; }
+  .sato .hd .rt { gap:8px; }
+  .sato .hd .br { font-size:16px; letter-spacing:.02em; gap:5px; }
+  .sato .br .mk { width:22px; }
+}
+.sato .eb { color:var(--bt); font-size:17px; }
+.sato .hero .eb { color:inherit; }
+.sato .prods>.eb { margin:14px 0 6px!important; }
+.sato .prods>h2 { margin-bottom:10px; }
+.sato .prod h3 { margin-top:4px; }
+.sato .pg h2 { color:var(--bt); }
+.sato .fh2 { font-size:32px; margin:38px 0 12px; }
+.sato .fq { border:1px solid var(--l)!important; border-radius:16px; background:var(--s); padding:4px 18px; margin-top:10px!important; }
+.sato .fq summary { text-decoration:none; font-weight:700; justify-content:space-between; min-height:58px; gap:12px; }
+.sato .gc h2 { color:inherit; font-size:34px; line-height:1.1; }
+.sato .gc .cta { background:#fff; color:#14281e; }
+.sato .rs h1 { font:800 29px/1.2 var(--ft)!important; letter-spacing:0; margin:6px 0 10px; }
+.sato .hb h2 { font-size:30px; line-height:1.1; margin:6px 0; }
+@container (min-width:760px) {
+  .sato .hd nav { gap:18px; }
+  .sato .hero:not(.tidy) .im img { height:100%; min-height:480px; }
+  .sato .hero:not(.tidy) .im { min-height:480px; }
+}
+.shop.sato .hd .br, .sato .hd .br { font-size:17px!important; letter-spacing:.02em; }
+@container (min-width:760px) {
+  .shop.sato .hd .br, .sato .hd .br { letter-spacing:.12em; }
+}

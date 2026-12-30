@@ -1,0 +1,77 @@
+---
+status: future
+area: design
+code:
+  - src/app/[locale]
+  - src/domain/storefront-themes.ts
+  - src/app/admin/theme
+last_verified: 2026-12-30
+---
+
+# Storefront looks (white label)
+
+The agreed design for the shop's pages, for phone and computer. It is the target; [../current.md](../current.md) describes what the code does today. Approved by the owner on 30 December 2026.
+
+A **look** is the layout, the fonts and the shapes. Every look has its own **themes**, which are its colours. The owner chooses both in Storefront in the admin. The reservation, the order of the pages, the text sizes and the error messages are the same in every look.
+
+| Folder | Holds |
+|---|---|
+| [classic/](classic/README.md) | The shop as it is before this work, kept unchanged as the way back |
+| [sato/](sato/README.md) | Today's design with the new reservation, 5 themes |
+| [lappu/](lappu/README.md) | Crate label, prices first, 3 themes |
+| [hiljaisuus/](hiljaisuus/README.md) | Quiet, the photo leads, 3 themes |
+| [tori/](tori/README.md) | Market poster, strong colour, 3 themes |
+| [admin/](admin/README.md) | Choosing a look and theme, publishing, going back, texts |
+| [rules.md](rules.md) | What holds in every look: older customers, the reservation, every state |
+| [source.tar.xz](source.tar.xz) | The clickable prototype (`proposal/index.html`) and the scripts that make it. Unpack outside the repository: `tar -xf source.tar.xz -C <folder>` |
+
+Each look's folder holds its pictures in `screens/`, its colours in `README.md` and its styles in `look.css`. The code follows the same split: one folder per look, so a look can be changed or removed without touching another.
+
+Never add screenshots of the real shop's reviews, customers or admin here. The repository is public.
+
+## How to go back
+
+Going back never needs a release. Three ways, from quick to slow:
+
+| Situation | What to do | Who | How long |
+|---|---|---|---|
+| A look or theme does not look good | Storefront → History → **Go back** | Owner | Seconds |
+| The new design as a whole does not work | Storefront → History → **The shop before the redesign** → Go back. It brings back the old pages and the old reservation | Owner | Seconds |
+| A release is broken | First go back to the shop before the redesign, then follow [Roll back](../../engineering/release.md) | Owner | Minutes |
+
+What makes this safe:
+
+- After every release the shop still shows `classic`. Customers see a new look only when the owner publishes it.
+- `classic` is always in History, however many versions came after it.
+- The order API, prices, days and capacity do not change with the look, so an order started in one look can be sent after a switch.
+- Database changes only add columns with a default. The release before still works with them.
+- An unknown look or theme falls back to `classic` and `forest-harvest`, never to an error.
+- `classic` is removed only when the owner says so in its own issue.
+
+Going back does not restore texts. Every text has its own "Use the original text".
+
+## Decided by the owner
+
+| Decision | Date |
+|---|---|
+| Today's design stays as one look, Sato, with the new reservation | 2026-12-30 |
+| On a computer Sato keeps today's hero; on a phone the hero is tidied | 2026-12-30 |
+| Each look has its own themes | 2026-12-30 |
+| This shop comes first; the brand fields are made ready for others | 2026-12-30 |
+| 10 l and 20 l lead. 5 l and 2 l are small links and cannot be multiplied | 2026-12-30 |
+| Most customers are older people: design for them first | 2026-12-30 |
+| The customer can change the berry or size at any step, also after opening a direct link | 2026-12-30 |
+| Each look is kept in its own folder, and there is always a way back | 2026-12-30 |
+| Every look shows the same heading and introduction, starting with today's words. The other words in the Lappu, Hiljaisuus and Tori pictures are examples | 2026-12-30 |
+| The old shop is kept until the 2027 season has ended, and removed only after the owner's yes | 2026-12-30 |
+| "How do I cancel?" says to call or send a message with the reservation number, name and phone number | 2026-12-30 |
+
+## Where the design gives way to the code
+
+| The pictures show | The code does |
+|---|---|
+| "We tell you the time when we confirm" | The pickup place, address, time and instructions come from Settings and stay on the reservation and the receipt |
+| Shop name and logo under Brand and texts | They stay in Settings → Shop details, their only home. The tab links there |
+| Example reviews, days, litres, phone and email | The shop's own data |
+| "How do I cancel?" with only the reservation number (in the prototype) | "Soita tai laita viesti. Kerro varausnumero, nimesi ja puhelinnumerosi." / "Call or send a message. Tell us your reservation number, name and phone number." |
+| A short privacy text | The full privacy notice, unchanged |

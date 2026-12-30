@@ -1,0 +1,20 @@
+/* Hiljaisuus: only what differs from the shared layout, taken from the prototype. A reference for sizes and colours, not code to ship.
+   Variables: c page, s surface, m muted, i ink, l line, b button, ob on-button, bt brand-text, a accent, oa on-accent, fo footer. The whole prototype is in ../source.tar.xz. */
+.shop.hilj[data-theme="muste"] { --c: #ffffff; --s: #ffffff; --m: #f1f1ef; --i: #111111; --l: #d6d6d3; --b: #111111; --ob: #ffffff; --bt: #111111; --a: #2d5948; --oa: #ffffff; }
+.shop.hilj[data-theme="sumu"] { --c: #f3f7f8; --s: #ffffff; --m: #e2edf0; --i: #172a30; --l: #c3d6db; --b: #24596a; --ob: #ffffff; --bt: #24596a; --a: #24596a; --oa: #ffffff; }
+.shop.hilj[data-theme="yo"] { --c: #101715; --s: #18221e; --m: #223029; --i: #f2f5f1; --l: #405148; --b: #a6c6b2; --ob: #101715; --bt: #a6c6b2; --a: #d7aa63; --oa: #101715; }
+
+.shop.hilj { --r:8px; --ft:"Instrument Sans",sans-serif; --fh:"Instrument Sans",sans-serif; }
+.hilj .hdw { border:0; }
+.hilj .hero { display:flex; flex-direction:column; }
+.hilj .hero .tx { padding-block:22px; }
+.hilj .hero h1 { font-weight:500; font-size:40px; letter-spacing:-.035em; }
+.hilj .im img { height:190px; }
+.hilj .lab { padding:12px 20px; border-bottom:1px solid var(--l); }
+.hilj .prod h3, .hilj .prods>h2, .hilj .how h2 { font-weight:500; letter-spacing:-.02em; }
+.hilj .how { background:none; border-top:1px solid var(--l); }
+@container (min-width:760px) {
+  .hilj .hero .tx { display:grid; grid-template-columns:3fr 2fr; gap:48px; align-items:end; padding-block:36px 30px; }
+  .hilj .im img { height:360px; }
+  .hilj .lab .fx { display:flex; gap:56px; max-width:1016px; margin:auto; }
+}
