@@ -63,6 +63,14 @@ A customer profile is the deduplicated record of a buyer, separate from the cont
 - The edit form names who changed what, takes that in and keeps what was typed, then asks to save again.
 - **Erase personal data** is replaced by what stands in the way: a hold, or open orders with a link to the first one. The dialog lists what is erased and what stays.
 
+### Find a customer
+
+**Who is the customer?** on the order page and **Choose a saved customer** in Record a past order share one search (`customer-profile-picker.tsx`, #1114).
+
+- It searches while somebody types, from 2 letters or numbers, by name, phone or email; `040…` finds `+35840…`. It shows ten at most, without erased customers, and says when there may be more.
+- It says when nothing matches. When the search failed it says so and offers **Try again**.
+- The dialog marks the chosen customer in the list and names them below it. The form shows **Belongs to** with **Remove**.
+
 **View only:** without `customers.write` the screens say which permission is missing, and offer no changes. Without `customers.identity.resolve` duplicates are shown but cannot be joined, and the menu has no shortcut to them.
 
 ## Customer levels (`src/domain/customer-levels.ts`, #951)

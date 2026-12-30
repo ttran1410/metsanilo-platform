@@ -23,6 +23,8 @@ export function orderFacts(detail: OrderDetail, capabilities: OrderDetailCapabil
   const heldCents = payments?.reduce((sum, { kind, amountCents }) => sum + (kind === "PAYMENT" ? amountCents : -amountCents), 0);
   const refundWindow = orderRefundWindow(order, detail.refundWindowDays ?? 0, capabilities.canOverrideRefundWindow, now);
   const refundable = canOpenOrderDetailModal("refund", capabilities, status) && heldCents !== 0;
+  /** The order ended and its money must go back. Unknown without payment access. */
+  const returnIsNext = endedWithoutHandover && refundable && refundWindow.canRefund && heldCents !== undefined && heldCents > 0;
   const outcomes = getFulfillmentActions(row).filter(({ requiresReason }) => requiresReason);
   const early = (step === "OUT_FOR_DELIVERY" || step === "PICKED_UP" || step === "DELIVERED") && order.fulfillmentDate > shopToday();
   const unpaid = (step === "PICKED_UP" || step === "DELIVERED") && (owedCents > 0 || detail.handoverUnpaid === true);
@@ -41,7 +43,7 @@ export function orderFacts(detail: OrderDetail, capabilities: OrderDetailCapabil
     handover: capabilities.canTransition && (early || unpaid),
     more: true,
   };
-  return { row, step, closed, endedWithoutHandover, feeMissing, feeBlocks: closed ? feeMissing : Boolean(next && "feeMissing" in next), owedCents, heldCents, refundWindow, refundable, outcomes, early, unpaid, waitingMinutes, can };
+  return { row, step, closed, endedWithoutHandover, feeMissing, feeBlocks: closed ? feeMissing : Boolean(next && "feeMissing" in next), owedCents, heldCents, refundWindow, refundable, returnIsNext, outcomes, early, unpaid, waitingMinutes, can };
 }
 export type OrderFacts = ReturnType<typeof orderFacts>;
 

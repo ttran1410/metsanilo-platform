@@ -37,12 +37,15 @@ export async function handOverOrder({ orderId, ...command }: OrderHandoverComman
   return body.data;
 }
 
+/** What both the Deliveries panel and the order page record. */
+export const NOBODY_HOME = { type: "CUSTOMER_UNAVAILABLE", nextAction: "Try again or call the customer" };
+
 /** Writes in the order's history that nobody was home. The order stays on its way. */
 export async function recordNobodyHome(orderId: string) {
   const response = await fetch(`/api/admin/orders/${orderId}/delivery-exception`, {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ type: "CUSTOMER_UNAVAILABLE", nextAction: "Try again or call the customer" }),
+    body: JSON.stringify(NOBODY_HOME),
   });
   const body = await readAdminResponse(response);
   if (!response.ok) throw new AdminRequestError(body.message ?? "It was not recorded.", response.status, body.code, body.correlationId);

@@ -215,7 +215,7 @@ In `src/app/admin/availability/`, styled by `availability.css`. [availability.md
 
 ### Customers (#951)
 
-In `src/app/admin/customers/`, styled by `customers.css`; the page of one customer reuses the cards of the order page (`order-page.css`). [customers.md](../product/customers.md#screens-admincustomers-951) says how it behaves. `LevelBadge` shows VIP and Regular with the rule in its tooltip. `useListDraft` (`src/app/admin/shared/use-list-draft.ts`) keeps unsaved text in a list preview and asks before it is lost; Reviews uses it too. Stories are under Admin / Customers.
+In `src/app/admin/customers/`, styled by `customers.css`; the page of one customer reuses the cards of the order page (`order-page.css`). [customers.md](../product/customers.md#screens-admincustomers-951) says how it behaves. `LevelBadge` shows VIP and Regular with the rule in its tooltip. `useListDraft` (`src/app/admin/shared/use-list-draft.ts`) keeps unsaved text in a list preview and asks before it is lost; Reviews uses it too. `CustomerProfilePicker` finds a saved customer inside a dialog or a form; the order page and Record a past order use it. Stories are under Admin / Customers.
 
 ### Products (#952)
 
