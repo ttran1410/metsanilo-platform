@@ -100,7 +100,7 @@ export async function findUnfinishedOrder(tx: SeasonTransaction, assignmentIds: 
 }
 
 /** A harvest as staff know it, by its season or else its own name: "Summer 2027 (Kesä 2027), 1 Jul 2027 – 31 Jul 2027". */
-export function harvestLabel(harvest: Pick<HarvestSeasonRow, "nameFi" | "nameEn" | "startDate" | "endDate" | "archivedAt">, season: { nameFi: string; nameEn: string } | null) {
+function harvestLabel(harvest: Pick<HarvestSeasonRow, "nameFi" | "nameEn" | "startDate" | "endDate" | "archivedAt">, season: { nameFi: string; nameEn: string } | null) {
   return `${bilingualName(season ?? harvest)}, ${formatDateRange(harvest, "en")}${harvest.archivedAt ? ", archived" : ""}`;
 }
 

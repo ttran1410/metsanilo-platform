@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { and, asc, count, desc, eq, gt, gte, inArray, isNotNull, isNull, lt, lte, ne, notInArray, or, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, gt, gte, inArray, isNotNull, isNull, lt, lte, ne, notInArray, or, sql, type SQL } from "drizzle-orm";
 import type { Database } from "@/db/client";
 import { auditEntries, availability, harvestSeasons, orders, products, seasons } from "@/db/schema";
 import { addCalendarYears } from "@/lib/calendar-date";
@@ -10,7 +10,7 @@ import { loadHarvestSales } from "./harvest-sale-state";
 import { CLOSED_ORDER_STATUSES } from "./order-transitions";
 import { shopToday } from "./shop-time";
 import { loadHarvestCapacity, loadHarvestOrders } from "./season-reporting";
-import { addDaysToDateStr, assertSeasonVersion, assertValidWindow, changedFields, changeHarvestSeason, dayBlocksRemoval, findUnfinishedOrder, harvestLabel, insertHarvestSeason, newPauseReason, type SeasonStatus, type SeasonTransaction } from "./seasons";
+import { addDaysToDateStr, assertSeasonVersion, assertValidWindow, changedFields, changeHarvestSeason, dayBlocksRemoval, findUnfinishedOrder, insertHarvestSeason, newPauseReason, type SeasonStatus, type SeasonTransaction } from "./seasons";
 
 export type SharedSeasonInput = {
   nameFi: string;
@@ -255,6 +255,11 @@ export async function assignProductsToSeason(database: Database, seasonId: strin
   });
 }
 
+/** The days one harvest holds, with the name staff know it by: its season's, or its own while it has none. */
+function heldDays(harvest: HarvestAssignmentRow, season: { nameEn: string } | null) {
+  return { startDate: harvest.startDate, endDate: harvest.endDate, seasonName: (season ?? harvest).nameEn };
+}
+
 /**
  * The active products a season does not have yet. Each comes with the harvests that already hold days inside the season's
  * dates, archived ones too, because a new harvest may not share a day with any of them (R4, #826).
@@ -276,7 +281,7 @@ export async function listSeasonProductOptions(database: Database, seasonId: str
   return productRows.filter((product) => !members.has(product.id)).map((product) => ({
     ...product,
     harvests: harvestRows.filter(({ harvest }) => harvest.productId === product.id)
-      .map(({ harvest, season: parent }) => ({ startDate: harvest.startDate, endDate: harvest.endDate, label: harvestLabel(harvest, parent) })),
+      .map(({ harvest, season: parent }) => heldDays(harvest, parent)),
   }));
 }
 
@@ -314,36 +319,47 @@ export async function listSharedSeasons(database: Database, options: { includeOr
 
 /** What stands in the way of completing, archiving (unfinished orders) or deleting (any order, or a day that blocks removal) each window. */
 async function loadAssignmentUsage(database: Database, assignmentIds: string[]) {
-  if (!assignmentIds.length) return { unfinished: new Set<string | null>(), sold: new Map<string | null, number>(), credited: new Map<string | null, number>(), planned: new Map<string | null, number>() };
+  type Orders = { rows: number; first: string | null; last: string | null };
+  if (!assignmentIds.length) return { unfinished: new Set<string | null>(), sold: new Map<string | null, Orders>(), credited: new Map<string | null, Orders>(), planned: new Map<string | null, number>() };
   const { SHOP_ID } = env();
   const isUnfinished = notInArray(orders.status, [...CLOSED_ORDER_STATUSES]);
   const today = await shopToday(database, SHOP_ID);
+  /** The first and last day of the orders that `holds` picks, of those still inside their harvest's dates: one outside already waits in Review orders. */
+  const days = (holds: SQL | undefined) => {
+    const day = sql`case when ${and(gte(orders.fulfillmentDate, harvestSeasons.startDate), lte(orders.fulfillmentDate, harvestSeasons.endDate), holds)} then ${orders.fulfillmentDate} end`;
+    return { rows: count(), first: sql<string | null>`min(${day})`, last: sql<string | null>`max(${day})` };
+  };
   const [unfinished, unfinishedReported, sold, credited, planned] = await Promise.all([
     database.selectDistinct({ id: orders.seasonId }).from(orders)
       .where(and(eq(orders.shopId, SHOP_ID), inArray(orders.seasonId, assignmentIds), isUnfinished)),
     database.selectDistinct({ id: orders.reportingAssignmentId }).from(orders)
       .where(and(eq(orders.shopId, SHOP_ID), inArray(orders.reportingAssignmentId, assignmentIds), isUnfinished)),
-    database.select({ id: orders.seasonId, rows: count() }).from(orders)
+    // One credited to another harvest needs this one's dates only until it is finished, because the server then refuses to leave it out.
+    database.select({ id: orders.seasonId, ...days(or(isNull(orders.reportingAssignmentId), eq(orders.reportingAssignmentId, orders.seasonId), isUnfinished)) }).from(orders)
+      .innerJoin(harvestSeasons, and(eq(harvestSeasons.id, orders.seasonId), eq(harvestSeasons.shopId, orders.shopId)))
       .where(and(eq(orders.shopId, SHOP_ID), inArray(orders.seasonId, assignmentIds))).groupBy(orders.seasonId),
     // An order sold from the harvest it is credited to counts once.
-    database.select({ id: orders.reportingAssignmentId, rows: count() }).from(orders)
+    database.select({ id: orders.reportingAssignmentId, ...days(undefined) }).from(orders)
+      .innerJoin(harvestSeasons, and(eq(harvestSeasons.id, orders.reportingAssignmentId), eq(harvestSeasons.shopId, orders.shopId)))
       .where(and(eq(orders.shopId, SHOP_ID), inArray(orders.reportingAssignmentId, assignmentIds), sql`${orders.seasonId} is not ${orders.reportingAssignmentId}`)).groupBy(orders.reportingAssignmentId),
     database.select({ id: availability.seasonId, rows: count() }).from(availability)
       .where(and(eq(availability.shopId, SHOP_ID), inArray(availability.seasonId, assignmentIds), dayBlocksRemoval(today))).groupBy(availability.seasonId),
   ]);
   return {
     unfinished: new Set([...unfinished, ...unfinishedReported].map((row) => row.id)),
-    sold: new Map(sold.map((row) => [row.id, row.rows])),
-    credited: new Map(credited.map((row) => [row.id, row.rows])),
+    sold: new Map(sold.map((row) => [row.id, row])),
+    credited: new Map(credited.map((row) => [row.id, row])),
     planned: new Map(planned.map((row) => [row.id, row.rows])),
   };
 }
 
-/** `hasSales`: orders were sold from it, so it cannot be deleted while they exist. Other `hasOrders` are reviewed links, which staff can remove. `orderCount` is null for callers who may not read orders. */
+/** `hasSales`: orders were sold from it, so it cannot be deleted while they exist. Other `hasOrders` are reviewed links, which staff can remove. `orderCount` is null for callers who may not read orders. `orderDays`: new dates that leave out a day between these send an order back to Review orders, or are refused (#1246). */
 function assignmentUsage(usage: Awaited<ReturnType<typeof loadAssignmentUsage>>, assignmentId: string, includeOrderMetrics: boolean) {
-  const sold = usage.sold.get(assignmentId) ?? 0;
-  const orderCount = sold + (usage.credited.get(assignmentId) ?? 0);
-  return { hasUnfinishedOrders: usage.unfinished.has(assignmentId), hasSales: sold > 0, hasOrders: orderCount > 0, orderCount: includeOrderMetrics ? orderCount : null, plannedDays: usage.planned.get(assignmentId) ?? 0 };
+  const groups = [usage.sold.get(assignmentId), usage.credited.get(assignmentId)];
+  const sold = groups[0]?.rows ?? 0;
+  const orderCount = sold + (groups[1]?.rows ?? 0);
+  const days = groups.flatMap((group) => group?.first && group.last ? [group.first, group.last] : []).sort();
+  return { hasUnfinishedOrders: usage.unfinished.has(assignmentId), hasSales: sold > 0, hasOrders: orderCount > 0, orderCount: includeOrderMetrics ? orderCount : null, plannedDays: usage.planned.get(assignmentId) ?? 0, orderDays: days.length ? { first: days[0], last: days.at(-1)! } : null };
 }
 
 /**
@@ -396,8 +412,8 @@ function seasonTotals(assignments: HarvestAssignmentRow[], capacityOf: Awaited<R
 
 /**
  * One season with its products' harvest windows, each with its effective status, sale state and, for callers who may act on
- * it (`includeUsage`), what blocks closing or deleting it. Order metrics are included only when the caller may read orders and
- * match the product season summary (`loadHarvestOrders`).
+ * it (`includeUsage`), what blocks closing or deleting it. `otherHarvests` hold days this one cannot use (R4).
+ * Order metrics are included only when the caller may read orders and match the product season summary (`loadHarvestOrders`).
  */
 export async function getSharedSeason(database: Database, seasonId: string, options: { includeOrderMetrics: boolean; includeUsage?: boolean }) {
   const { SHOP_ID } = env();
@@ -408,16 +424,22 @@ export async function getSharedSeason(database: Database, seasonId: string, opti
     .orderBy(asc(harvestSeasons.startDate), asc(harvestSeasons.id));
 
   const assignmentIds = assignments.map((row) => row.id);
-  const [pauseReasonOf, capacityOf, ordersOf, saleOf] = await Promise.all([
+  const productIds = assignments.map((row) => row.productId);
+  const [pauseReasonOf, capacityOf, ordersOf, saleOf, others] = await Promise.all([
     loadPauseReasons(database, [season, ...assignments]),
     loadHarvestCapacity(database, assignmentIds),
     options.includeOrderMetrics ? loadHarvestOrders(database, assignmentIds) : null,
     loadHarvestSales(database, assignments.map((harvest) => ({ harvest, season }))),
+    // All of them, not only those that touch the season: its dates can move, and its harvests with them.
+    assignments.length ? database.select({ harvest: harvestSeasons, season: seasons }).from(harvestSeasons)
+      .leftJoin(seasons, and(eq(seasons.id, harvestSeasons.sharedSeasonId), eq(seasons.shopId, harvestSeasons.shopId)))
+      .where(and(eq(harvestSeasons.shopId, SHOP_ID), inArray(harvestSeasons.productId, productIds), notInArray(harvestSeasons.id, assignmentIds)))
+      .orderBy(asc(harvestSeasons.startDate), asc(harvestSeasons.id)) : [],
   ]);
   const usage = options.includeUsage ? await loadAssignmentUsage(database, assignments.map((row) => row.id)) : null;
   const productRows = assignments.length
     ? await database.select({ id: products.id, nameFi: products.nameFi, nameEn: products.nameEn, color: products.color }).from(products)
-      .where(and(eq(products.shopId, SHOP_ID), inArray(products.id, assignments.map((row) => row.productId))))
+      .where(and(eq(products.shopId, SHOP_ID), inArray(products.id, productIds)))
     : [];
   const productById = new Map(productRows.map((row) => [row.id, row]));
   return {
@@ -430,6 +452,7 @@ export async function getSharedSeason(database: Database, seasonId: string, opti
       sale: saleOf(row.id),
       pauseReason: pauseReasonOf(row.id),
       usage: usage && assignmentUsage(usage, row.id, options.includeOrderMetrics),
+      otherHarvests: others.filter(({ harvest }) => harvest.productId === row.productId).map(({ harvest, season: parent }) => heldDays(harvest, parent)),
       plannedVolumeMl: capacityOf(row.id).plannedVolumeMl,
       lastPlannedDate: capacityOf(row.id).lastPlannedDate,
       reservedVolumeMl: capacityOf(row.id).reservedVolumeMl,

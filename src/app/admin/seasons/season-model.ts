@@ -6,8 +6,9 @@ import { shortRange } from "../availability/day-model";
 import { availabilityUrl } from "../availability/url-state";
 import { adminRequest, AdminRequestError } from "../shared/admin-response";
 import { conflictOf, conflictText } from "../shared/conflict-text";
+import { fitDays, rangeWithYear as seasonDates, type CalendarLimits, type DateRange } from "../ui/calendar-limits";
 
-export { bilingualName };
+export { bilingualName, seasonDates, type DateRange };
 
 export type SeasonStatus = "UPCOMING" | "ACTIVE" | "PAUSED" | "COMPLETED";
 
@@ -31,6 +32,9 @@ export type SeasonOption = Pick<SharedSeason, "id" | "nameFi" | "nameEn" | "star
 
 /** `pausedCount` follows the state each product behaves with; `progress` is null when the viewer may not read orders. */
 export type SeasonListItem = SharedSeason & { productCount: number; pausedCount: number; progress: { targetCount: number; targetVolumeMl: number; fulfilledTowardsTargetMl: number } | null };
+
+/** The days another harvest of the same berry holds, and the season it is in. */
+export type HeldDays = DateRange & { seasonName: string };
 
 export type SeasonAssignment = {
   id: string;
@@ -56,7 +60,9 @@ export type SeasonAssignment = {
   /** Season detail only; null when the viewer may not read orders. */
   orderMetrics?: OrderMetrics | null;
   /** Null when the viewer can neither change seasons nor read orders. */
-  usage: { hasUnfinishedOrders: boolean; hasSales: boolean; hasOrders: boolean; /** Null when the viewer may not read orders. */ orderCount: number | null; plannedDays: number } | null;
+  usage: { hasUnfinishedOrders: boolean; hasSales: boolean; hasOrders: boolean; /** Null when the viewer may not read orders. */ orderCount: number | null; plannedDays: number; /** The first and the last day with an order, which new dates may not leave out. */ orderDays: { first: string; last: string } | null } | null;
+  /** Season detail only. */
+  otherHarvests?: HeldDays[];
 };
 
 type OrderMetrics = { orderCount: number; orderedVolumeMl: number; fulfilledVolumeMl: number };
@@ -95,8 +101,6 @@ export const gapsAfterSeasonStart = (sale: HarvestSale) => gapsAfterHarvestStart
 /** A product as the season pages name it; its Finnish name shows on its own page. */
 export const productName = (assignment: SeasonAssignment) => assignment.product?.nameEn || assignment.product?.nameFi || "Unknown product";
 export const formatRange = (range: DateRange) => formatDateRange(range, "en");
-/** 1 Jun – 30 Sep 2027, or both years when they differ. */
-export const seasonDates = (range: DateRange) => range.startDate.slice(0, 4) === range.endDate.slice(0, 4) ? `${shortRange(range.startDate, range.endDate)} ${range.endDate.slice(0, 4)}` : formatRange(range);
 /** 10 Jul – 31 Aug: the season says the year. */
 export const harvestDates = (range: DateRange) => shortRange(range.startDate, range.endDate);
 
@@ -111,8 +115,6 @@ export function targetProgress(fulfilledMl: number, targetMl: number | null) {
 }
 
 export const nextYear = (date: string) => addCalendarYears(date, 1);
-
-export type DateRange = { startDate: string; endDate: string };
 
 /** The harvests new season dates would leave out. Archived ones cannot move, so the server refuses those dates itself. */
 export function leftOutHarvests(range: DateRange, harvests: SeasonAssignment[]) {
@@ -141,6 +143,25 @@ export function seasonMonths({ startDate, endDate }: DateRange) {
     place: (harvest: DateRange) => { const left = at(harvest.startDate, 0); return { left, width: at(harvest.endDate, 1) - left }; },
   };
 }
+
+/** The days one harvest of `berry` can have: inside its season, beside the berry's other harvests, and around its own orders (#1246). */
+export function harvestLimits({ season, berry, others, orderDays }: { season?: (DateRange & { nameEn: string }) | null; berry: string; others: HeldDays[]; orderDays?: { first: string; last: string } | null }): CalendarLimits {
+  return {
+    season: season ? { startDate: season.startDate, endDate: season.endDate, name: season.nameEn } : undefined,
+    taken: others.map(({ startDate, endDate, seasonName }) => ({ startDate, endDate, by: `${berry} is in ${seasonName}` })),
+    kept: orderDays ? { ...orderDays, of: "harvest" } : null,
+  };
+}
+
+/** The days of a season that its harvests' orders need. */
+export function seasonLimits(harvests: SeasonAssignment[]): CalendarLimits {
+  const days = harvests.flatMap(({ usage }) => usage?.orderDays ? [usage.orderDays.first, usage.orderDays.last] : []).sort();
+  return { kept: days.length > 0 ? { first: days[0], last: days[days.length - 1], of: "season" } : null };
+}
+
+export const NO_DAYS: DateRange = { startDate: "", endDate: "" };
+/** Values of a form with their days cut to what `limits` still allow. Empty days when none is free. */
+export const withFittingDays = <Values extends DateRange>(values: Values, limits: CalendarLimits): Values => ({ ...values, ...(fitDays(values, limits) ?? NO_DAYS) });
 
 /** A harvest moved by as many days as its season's first day, then cut to fit the season. */
 export function suggestHarvestDates(from: DateRange, to: DateRange, harvest: DateRange): DateRange {

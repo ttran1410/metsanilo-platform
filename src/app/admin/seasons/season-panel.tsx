@@ -15,9 +15,9 @@ import { AdminListState, usePhone } from "../ui/admin-list";
 import { AdminNote, showAdminToast } from "../ui/admin-messages";
 import { AdminRowActionMenu, type ActionMenuItem } from "../ui/admin-row-action-menu";
 import { AdminConfirmDialog } from "../ui/primitives";
-import { AddBerriesDialog, CloseHarvestDialog, DuplicateSeasonDialog, HarvestDialog, HowSeasonsWorkDialog, PauseDialog, SeasonFormDialog, startCopy, StartSeasonDialog } from "./season-dialogs";
+import { AddBerriesDialog, CloseHarvestDialog, DuplicateSeasonDialog, HarvestDialog, HowSeasonsWorkDialog, PauseDialog, saveSeason, SeasonFormDialog, seasonFormValues, startCopy, StartSeasonDialog } from "./season-dialogs";
 import {
-  asStaleSeasonForm, availabilityHref, gapReasons, gapsAfterHarvestStart, harvestDates, hasEnded, litres, loadedOf, loadedQuery, nameProducts, nextYear, ordersHref, productName, SALE_DATES_WARNING, seasonBlockers, seasonDates, seasonMonths, sendSeasonCommand, targetProgress, toFormFailure,
+  availabilityHref, gapReasons, gapsAfterHarvestStart, harvestDates, hasEnded, litres, loadedOf, loadedQuery, nameProducts, nextYear, ordersHref, productName, SALE_DATES_WARNING, seasonBlockers, seasonDates, seasonMonths, sendSeasonCommand, targetProgress, toFormFailure,
   type SeasonAction, type SeasonAssignment, type SeasonDetail, type SeasonTotals, type SharedSeason,
 } from "./season-model";
 import { Figures, harvestMenu, HarvestSteps, harvestState, PauseNote, seasonState, startHarvestLabel, StateBadge } from "./season-parts";
@@ -166,18 +166,16 @@ function LoadedSeason({ detail: { season, totals, assignments }, access: { canMa
     {phone && buttons.main && <div className="ui-season-bar">{button(buttons.main, "main")}</div>}
 
     {dialog?.kind === "help" && <HowSeasonsWorkDialog enforced={enforced} onClose={close} />}
-    {dialog?.kind === "edit" && <SeasonFormDialog title={`Edit ${name}`} harvests={dialog.harvests} harvestNote={enforced ? undefined : SALE_DATES_WARNING} initial={{ nameFi: dialog.season.nameFi, nameEn: dialog.season.nameEn, startDate: dialog.season.startDate, endDate: dialog.season.endDate, notes: dialog.season.notes ?? "" }} submitLabel="Save season" onClose={close} onLoadLatest={loadLatest} onSave={async (values, moves) => {
-      try { await sendSeasonCommand(path, "PATCH", { action: "update", ...loadedOf(dialog.season), ...values, ...(moves.length > 0 && { harvests: moves }) }); } catch (error) {
-        throw nameProducts(asStaleSeasonForm(error, dialog.harvests, moves.map(({ assignmentId }) => assignmentId)), dialog.harvests);
-      }
+    {dialog?.kind === "edit" && <SeasonFormDialog title={`Edit ${name}`} harvests={dialog.harvests} harvestNote={enforced ? undefined : SALE_DATES_WARNING} initial={seasonFormValues(dialog.season)} submitLabel="Save season" onClose={close} onLoadLatest={loadLatest} onSave={async (values, moves) => {
+      await saveSeason(dialog.season, dialog.harvests, values, moves);
       succeed(`${values.nameEn} saved${moves.length > 0 ? `, with new days for ${berries(moves.length)}` : ""}`);
     }} />}
-    {dialog?.kind === "duplicate" && <DuplicateSeasonDialog name={name} initial={{ nameFi: season.nameFi, nameEn: season.nameEn, startDate: nextYear(season.startDate), endDate: nextYear(season.endDate), notes: season.notes ?? "" }} onClose={close} onSave={async (values) => {
+    {dialog?.kind === "duplicate" && <DuplicateSeasonDialog name={name} initial={{ ...seasonFormValues(season), startDate: nextYear(season.startDate), endDate: nextYear(season.endDate) }} onClose={close} onSave={async (values) => {
       const made = await sendNamed<{ season: SharedSeason }>("", "POST", { action: "clone", sourceSeasonId: season.id, ...values });
       succeed(`${values.nameEn} created`);
       onOpen(made.season.id);
     }} />}
-    {dialog?.kind === "add" && <AddBerriesDialog season={season} enforced={enforced} onClose={close} onAdded={(names) => succeed(names.length === 1 ? `${names[0]} added` : `${berries(names.length)} added`)} />}
+    {dialog?.kind === "add" && <AddBerriesDialog season={season} enforced={enforced} onClose={close} onSeasonSaved={reload} onAdded={(names) => succeed(names.length === 1 ? `${names[0]} added` : `${berries(names.length)} added`)} />}
     {dialog?.kind === "start" && <StartSeasonDialog season={dialog.season} harvests={dialog.harvests} enforced={enforced} canPlanCapacity={canPlanCapacity} today={today} onClose={close} onLoadLatest={loadLatest} onSave={async (harvests, notReady) => {
       await sendNamed(path, "PATCH", { action: "status", status: "ACTIVE", ...loadedOf(dialog.season), ...(harvests.length > 0 && { harvests }) }, dialog.harvests);
       succeed(`${name} ${startCopy(dialog.season).past}${notReady.length > 0 ? `. Cannot be ordered yet: ${notReady.join(", ")}.` : ""}`);
@@ -193,8 +191,8 @@ function LoadedSeason({ detail: { season, totals, assignments }, access: { canMa
     }}>
       {blockers.length > 0 && <ul className="ui-season-blockers">{blockers.map(({ assignment, reason }) => <li key={assignment.id}><AdminProductName color={assignment.product?.color ?? null}>{productName(assignment)}: {reason}</AdminProductName></li>)}</ul>}
     </AdminConfirmDialog>}
-    {harvest && dialog?.kind === "harvest" && dialog.action === "edit" && <HarvestDialog title={`Edit ${harvestName}`} description={enforced ? undefined : SALE_DATES_WARNING} seasonRange={season} harvest={harvest} onClose={close} onLoadLatest={loadLatest} onSave={async (payload) => {
-      await sendSeasonCommand(memberPath(harvest), "PATCH", { action: "update", assignmentId: harvest.id, ...loadedOf(harvest), ...payload });
+    {harvest && dialog?.kind === "harvest" && dialog.action === "edit" && <HarvestDialog title={`Edit ${harvestName}`} berry={productName(harvest)} season={season} harvest={harvest} others={harvest.otherHarvests ?? []} enforced={enforced} onClose={close} onLoadLatest={loadLatest} onSeasonSaved={reload} onSave={async (payload) => {
+      await sendSeasonCommand(memberPath(harvest), "PATCH", { action: "update", assignmentId: harvest.id, ...payload });
       succeed(`${productName(harvest)} saved`);
     }} />}
     {harvest && dialog?.kind === "harvest" && dialog.action === "pause" && <PauseDialog title={`Pause ${harvestName}?`} submitLabel="Pause harvest" onClose={close} onLoadLatest={loadLatest} onSave={async (reason) => {

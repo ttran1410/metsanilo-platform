@@ -78,6 +78,56 @@ afterAll(() => {
   rmSync(directory, { recursive: true, force: true });
 });
 
+describe("the days a harvest form may offer (#1246)", () => {
+  const read = async (seasonId: string) => (await getSharedSeason(database, seasonId, { includeOrderMetrics: false, includeUsage: true })).assignments;
+  const orderDays = async (seasonId: string) => (await read(seasonId)).map(({ usage }) => usage!.orderDays);
+
+  it("gives the first and last day of the orders Review orders would ask about if the dates moved away", async () => {
+    const summer = await season("Summer", "2027-06-01", "2027-08-31");
+    const july = await assign(summer.id, "blueberry", "2027-07-01", "2027-07-31");
+    const spring = await season("Spring", "2027-05-01", "2027-05-31");
+    const may = await assign(spring.id, "blueberry", "2027-05-01", "2027-05-31");
+    expect(await orderDays(summer.id)).toEqual([null]);
+
+    // A cancelled order is reviewed like any other. One outside the dates already waits for its review.
+    await insertOrder("middle", "blueberry", july.id, "PICKED_UP", "2027-07-15");
+    await insertOrder("last", "blueberry", july.id, "CANCELLED", "2027-07-20");
+    await insertOrder("outside", "blueberry", july.id, "PICKED_UP", "2027-08-05");
+    expect(await orderDays(summer.id)).toEqual([{ first: "2027-07-15", last: "2027-07-20" }]);
+
+    // Credited to this harvest, and sold from another one or from none.
+    await insertOrder("credited", "blueberry", may.id, "PICKED_UP", "2027-07-02");
+    await insertOrder("history", "blueberry", null, "PICKED_UP", "2027-07-31");
+    for (const id of ["credited", "history"]) await database.update(orders).set({ reportingAssignmentId: july.id }).where(eq(orders.id, id));
+    expect(await orderDays(summer.id)).toEqual([{ first: "2027-07-02", last: "2027-07-31" }]);
+
+    // Credited to another harvest: finished, it needs this one no more; unfinished, the server refuses to leave it out.
+    await database.update(orders).set({ reportingAssignmentId: may.id }).where(eq(orders.id, "history"));
+    await database.update(orders).set({ reportingAssignmentId: may.id }).where(eq(orders.id, "last"));
+    expect(await orderDays(summer.id)).toEqual([{ first: "2027-07-02", last: "2027-07-15" }]);
+    await database.update(orders).set({ status: "CONFIRMED" }).where(eq(orders.id, "last"));
+    expect(await orderDays(summer.id)).toEqual([{ first: "2027-07-02", last: "2027-07-20" }]);
+    await expect(updateHarvestSeason(database, july.id, "blueberry", { endDate: "2027-07-19" }, ACTOR)).rejects.toMatchObject({ code: "PRODUCT_WINDOW_CONFLICT" });
+    expect((await listProductHarvests(database, "blueberry", { includeUsage: true, includeOrderMetrics: false })).find(({ id }) => id === july.id)!.usage!.orderDays).toEqual({ first: "2027-07-02", last: "2027-07-20" });
+  });
+
+  it("lists every other harvest of the berry, archived and unmapped ones too, but not its own or another berry's", async () => {
+    const summer = await season("Summer", "2027-06-01", "2027-08-31");
+    const autumn = await season("Autumn", "2027-09-01", "2027-10-31");
+    await assign(summer.id, "blueberry", "2027-07-01", "2027-07-31");
+    await assign(summer.id, "raspberry", "2027-07-01", "2027-07-31");
+    const late = await assign(autumn.id, "blueberry", "2027-09-01", "2027-09-30");
+    await archiveHarvestSeason(database, late.id, "blueberry", {}, ACTOR);
+    await createHarvestSeason(database, { productId: "blueberry", nameFi: "Vanha", nameEn: "Old", startDate: "2026-07-01", endDate: "2026-07-31" }, ACTOR);
+    await database.insert(harvestSeasons).values({ id: "foreign", shopId: "shop-other", productId: "foreign-berry", nameFi: "Muu", nameEn: "Foreign", startDate: "2027-08-01", endDate: "2027-08-05", createdAt: "2027-01-01", updatedAt: "2027-01-01" });
+
+    expect(Object.fromEntries((await read(summer.id)).map(({ productId, otherHarvests }) => [productId, otherHarvests]))).toEqual({
+      blueberry: [{ startDate: "2026-07-01", endDate: "2026-07-31", seasonName: "Old" }, { startDate: "2027-09-01", endDate: "2027-09-30", seasonName: "Autumn" }],
+      raspberry: [],
+    });
+  });
+});
+
 describe("harvest windows inside shared seasons", () => {
   it("allows adjacent windows and other berries but rejects a shared day, even with a legacy or archived window", async () => {
     const first = await season("2027-1", "2027-06-01", "2027-08-31");

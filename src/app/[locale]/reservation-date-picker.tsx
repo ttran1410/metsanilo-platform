@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import { addCalendarDays } from "@/lib/calendar-date";
+import { addCalendarDays, calendarMonthWeeks } from "@/lib/calendar-date";
 import { formatStorefrontDate, type Locale } from "@/lib/format";
 
 /** Above this many orderable dates the quick-select chips become a month calendar. */
@@ -19,16 +19,6 @@ function shiftMonth(month: string, delta: number) {
   const [year, monthIndex] = month.split("-").map(Number);
   const value = new Date(Date.UTC(year, monthIndex - 1 + delta, 1));
   return value.toISOString().slice(0, 7);
-}
-
-/** Monday-first weeks for a `YYYY-MM` month; `null` pads days outside the month. */
-export function calendarMonthWeeks(month: string): Array<Array<string | null>> {
-  const first = `${month}-01`;
-  const leading = (new Date(`${first}T00:00:00Z`).getUTCDay() + 6) % 7;
-  const cells: Array<string | null> = Array.from({ length: leading }, () => null);
-  for (let date = first; monthOf(date) === month; date = addCalendarDays(date, 1)) cells.push(date);
-  while (cells.length % 7 !== 0) cells.push(null);
-  return Array.from({ length: cells.length / 7 }, (_, week) => cells.slice(week * 7, week * 7 + 7));
 }
 
 export function ReservationDatePicker({

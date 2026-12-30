@@ -111,7 +111,7 @@ select.ui-control:not(#_), button.ui-control:not(#_)[aria-expanded] {
   background-position: right 9px center; background-repeat: no-repeat; background-size: 16px;
 }
 .ui-control:not(#_):hover { border-color: var(--ui-ink-quiet); }
-.ui-control:not(#_)[aria-invalid="true"] { border-color: var(--ui-blocked); background-color: #fffaf9; }
+.ui-control:not(#_):is([aria-invalid="true"], [data-invalid]) { border-color: var(--ui-blocked); background-color: #fffaf9; }
 .ui-control:not(#_):is(:disabled, [readonly]) { border-color: var(--ui-line); background-color: var(--ui-sunk); color: var(--ui-ink-quiet); opacity: 1; }
 .ui-control:not(#_):disabled { cursor: not-allowed; }
 

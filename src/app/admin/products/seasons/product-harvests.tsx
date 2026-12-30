@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Plus } from "lucide-react";
 import type { SaleGap } from "@/domain/harvest-sale-state";
-import { availabilityHref, gapReasons, gapsAfterHarvestStart, litres, loadedOf, loadedQuery, SALE_DATES_WARNING, seasonDates, targetProgress, toFormFailure } from "../../seasons/season-model";
+import { availabilityHref, gapReasons, gapsAfterHarvestStart, litres, loadedOf, loadedQuery, seasonDates, targetProgress, toFormFailure, type HeldDays } from "../../seasons/season-model";
 import { CloseHarvestDialog, HarvestDialog, PauseDialog } from "../../seasons/season-dialogs";
 import { Figures, harvestMenu, HarvestSteps, harvestState, PauseNote, startHarvestLabel, StateBadge } from "../../seasons/season-parts";
 import { seasonUrl } from "../../seasons/season-url";
@@ -47,7 +47,7 @@ function HarvestTotals({ productId, harvest }: { productId: string; harvest: Pro
 }
 
 /** One product's harvests across seasons. Season names, dates and status change only in Seasons. */
-export function ProductHarvests({ productId, canManage, canPlanCapacity, enforced, today, onChanged, onVisibility }: { productId: string; canManage: boolean; canPlanCapacity: boolean; enforced: boolean; today: string; onChanged: () => void; /** Shows the setting that decides who can order. */ onVisibility: () => void }) {
+export function ProductHarvests({ productId, berry, canManage, canPlanCapacity, enforced, today, onChanged, onVisibility }: { productId: string; /** Its name, for the days its harvests hold. */ berry: string; canManage: boolean; canPlanCapacity: boolean; enforced: boolean; today: string; onChanged: () => void; /** Shows the setting that decides who can order. */ onVisibility: () => void }) {
   const [harvests, setHarvests] = useState<ProductHarvest[] | null>(null);
   const [loadError, setLoadError] = useState("");
   const [request, setRequest] = useState(0);
@@ -72,14 +72,19 @@ export function ProductHarvests({ productId, canManage, canPlanCapacity, enforce
   /** Closes only the dialog this render shows, so a harvest that finishes starting leaves a form opened meanwhile. */
   const close = () => setDialog((current) => current === dialog ? null : current);
   const loadLatest = () => { setDialog(null); setFailure(null); reload(); };
+  /** The form in use stays open. */
+  const seasonSaved = () => { reload(); onChanged(); };
   function succeed(text: string) { setFailure(null); close(); showAdminToast(text); reload(); onChanged(); }
+
+  /** The days this berry's other harvests hold, for a harvest that is not `except`. */
+  const heldDays = (except?: string): HeldDays[] => (harvests ?? []).filter(({ id }) => id !== except).map((harvest) => ({ startDate: harvest.startDate, endDate: harvest.endDate, seasonName: harvestName(harvest) }));
 
   function send(harvest: ProductHarvest, method: "PATCH" | "DELETE", body?: object) {
     const path = `/api/admin/products/${encodeURIComponent(productId)}/seasons/${encodeURIComponent(harvest.id)}`;
     return adminRequest(body ? path : `${path}?${loadedQuery(harvest)}`, {
       method,
       headers: { "content-type": "application/json" },
-      body: body && JSON.stringify({ ...body, ...loadedOf(harvest) }),
+      body: body && JSON.stringify({ ...loadedOf(harvest), ...body }),
     }, "The harvest could not be saved");
   }
 
@@ -139,8 +144,8 @@ export function ProductHarvests({ productId, canManage, canPlanCapacity, enforce
       </li>;
     })}</ul>}
 
-    {dialog?.kind === "add" && <AddToSeasonDialog productId={productId} memberSeasonIds={(harvests ?? []).flatMap((harvest) => harvest.season ? [harvest.season.id] : [])} enforced={enforced} onClose={close} onAdded={(season) => succeed(`Added to ${season}`)} />}
-    {dialog?.kind === "edit" && <HarvestDialog title={`Edit ${chosenName}`} description={enforced ? undefined : SALE_DATES_WARNING} seasonRange={dialog.harvest.season ?? undefined} harvest={dialog.harvest} onClose={close} onLoadLatest={loadLatest} onSave={async (payload) => {
+    {dialog?.kind === "add" && <AddToSeasonDialog productId={productId} berry={berry} others={heldDays()} memberSeasonIds={(harvests ?? []).flatMap((harvest) => harvest.season ? [harvest.season.id] : [])} enforced={enforced} onClose={close} onSeasonSaved={seasonSaved} onAdded={(season) => succeed(`Added to ${season}`)} />}
+    {dialog?.kind === "edit" && <HarvestDialog title={`Edit ${chosenName}`} berry={berry} season={dialog.harvest.season} harvest={dialog.harvest} others={heldDays(dialog.harvest.id)} enforced={enforced} onClose={close} onLoadLatest={loadLatest} onSeasonSaved={seasonSaved} onSave={async (payload) => {
       await send(dialog.harvest, "PATCH", { action: "update", ...payload });
       succeed(`Harvest in ${harvestName(dialog.harvest)} saved`);
     }} />}

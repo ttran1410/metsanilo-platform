@@ -85,7 +85,7 @@ export function SeasonsWorkspace({ access, enforced, today }: { access: SeasonAc
             {phone && reviewLink}
           </div>
         </>}
-    {creating && <SeasonFormDialog title="New season" initial={{ nameFi: "", nameEn: "", startDate: "", endDate: "", notes: "" }} submitLabel="Create season" onClose={() => setCreating(false)} onSave={async (values) => {
+    {creating && <SeasonFormDialog title="New season" initial={{ nameFi: "", nameEn: "", startDate: "", endDate: "", notes: "" }} opensOn={today} submitLabel="Create season" onClose={() => setCreating(false)} onSave={async (values) => {
       const season = await sendSeasonCommand<SharedSeason>("", "POST", values);
       setCreating(false);
       showAdminToast(`${season.nameEn} created. Customers see nothing yet.`);
