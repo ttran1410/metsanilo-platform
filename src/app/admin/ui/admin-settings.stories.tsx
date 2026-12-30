@@ -38,7 +38,7 @@ const everything = { canManageSettings: true, canReadFulfillment: true, canManag
 const meta = {
   title: "Admin / Settings", component: SettingsWorkspace,
   parameters: { layout: "fullscreen", ...section() },
-  args: { permissions: everything, timeZones: { FI: ["Europe/Helsinki"], SE: ["Europe/Stockholm"], PT: ["Europe/Lisbon", "Atlantic/Azores", "Atlantic/Madeira"] } },
+  args: { permissions: everything, timeZones: { FI: ["Europe/Helsinki"], SE: ["Europe/Stockholm"], PT: ["Europe/Lisbon", "Atlantic/Azores", "Atlantic/Madeira"] }, towns: ["Pomarkku", "Pori", "Porvoo", "Rauma", "Ulvila", "Äänekoski", "Noormarkku"] },
   beforeEach: answer(),
   decorators: [(Story) => <><div className={`admin-app ${adminFont.variable}`}><header className="ui-shell-header" style={{ margin: 0 }}><div className="ui-header-row"><span id="ui-header-back" className="ui-header-back-step" /><h1 className="ui-header-title"><AdminHeadingSlot /></h1><div id="ui-header-actions" className="ui-header-actions" /></div></header><div className="ui-shell-content" style={{ margin: 0 }}><Story /></div></div><AdminToastRegion className={adminFont.variable} /></>],
 } satisfies Meta<typeof SettingsWorkspace>;

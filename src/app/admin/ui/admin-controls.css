@@ -121,6 +121,8 @@ select.ui-control:not(#_), button.ui-control:not(#_)[aria-expanded] {
   --phone-radius: var(--ui-radius-control); --phone-quiet: var(--ui-ink-quiet); --phone-small: var(--ui-text-label); --phone-text: var(--ui-text-body);
   --phone-row: 34px; --phone-list-height: 260px; --phone-list-width: 300px; --phone-flag: 20px;
 }
+/* An open list scrolls into view with its field, above the bar at the bottom of a phone. */
+.admin-app .phone-panel { scroll-margin: calc(var(--ui-header-height) + 90px) 0 calc(var(--ui-tabs-height) + 12px); }
 .ui-control:not(#_):has(> [aria-invalid="true"]) { border-color: var(--ui-blocked); background-color: #fffaf9; }
 .ui-control:not(#_):has(> input:disabled) { border-color: var(--ui-line); background-color: var(--ui-sunk); color: var(--ui-ink-quiet); }
 

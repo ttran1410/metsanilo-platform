@@ -1,4 +1,4 @@
-/* The shared phone field (#1157). The admin and the shop set the --phone-* values. The :not(#_) and the `div` win over the styles of plain fields. */
+/* The shared phone field (#1157), and its list for the country and the city in Settings (#1229). The admin and the shop set the --phone-* values. The :not(#_) and the `div` win over the styles of plain fields. */
 .phone-field { position: relative; min-width: 0; }
 div.phone-box:not(#_) { display: flex; align-items: stretch; overflow: hidden; padding: 0; }
 .phone-box > input:not(#_) {
