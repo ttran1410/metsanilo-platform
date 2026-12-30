@@ -207,6 +207,14 @@ function planCapacity(input: { capacityMl: number; capacityOverrides?: Availabil
   return (date: string) => overrides.get(date) ?? input.capacityMl;
 }
 
+/** What How it works, About us and Reviews show of the shop. Read also while the web shop is paused: `active` only stops web orders (#1158). */
+export async function getStorefrontShop(database: Database) {
+  return database.query.shops.findFirst({
+    where: eq(shops.id, env().SHOP_ID),
+    columns: { contactPhone: true, contactEmail: true, logoUrl: true, storefrontTheme: true, reviewsVisible: true, howItWorksVisible: true, aboutUsVisible: true },
+  });
+}
+
 export async function getPublicCatalog(database: Database) {
   const { SHOP_ID, SHARED_SEASONS_ENFORCED } = env();
   const shop = await database.query.shops.findFirst({
