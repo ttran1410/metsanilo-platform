@@ -102,7 +102,7 @@ function Figures(props: DayPanelProps) {
   const { day, litres } = props;
   const typed = editable(props) ? parseLitres(litres) : null;
   const ownReservedMl = day.row?.reservedMl ?? 0;
-  const leftMl = typed === null || day.state === "closed" ? day.leftMl : Math.max(0, typed - ownReservedMl);
+  const leftMl = typed === null || !day.sells || day.state === "closed" ? day.leftMl : Math.max(0, typed - ownReservedMl);
   return <dl className="ui-avail-figures">
     {!editable(props) && <div><dt>Capacity</dt><dd>{day.row || (day.past && day.capacityMl > 0) ? orderLitres(day.row?.capacityMl ?? day.capacityMl) : "No plan"}</dd></div>}
     <div><dt>Reserved</dt><dd>{orderLitres(ownReservedMl)}</dd></div>

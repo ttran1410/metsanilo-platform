@@ -9,6 +9,7 @@ import { formatStorefrontDate, todayInTimezone } from "@/lib/format";
 import { isSupportedCalendarDate, isSupportedCalendarDateRange } from "@/lib/calendar-date";
 import {
   classifyPlanningAssignment,
+  customerSaleRow,
   effectiveAssignmentStatus,
   matchAssignmentsForDate,
   planningBlockedError,
@@ -18,6 +19,7 @@ import {
   type EffectiveAssignmentStatus,
   type PlanDateBlock,
   rowMask,
+  salePause,
   storefrontSaleWindow,
 } from "./availability-resolver";
 import { AVAILABILITY_PLAN_LIMITS } from "./availability-plan-limits";
@@ -336,12 +338,18 @@ export async function getAvailabilityWorkspace(database: Database, { startDate, 
     database.select().from(availability).where(and(eq(availability.shopId, SHOP_ID), gte(availability.businessDate, start), lte(availability.businessDate, endDate))),
   ]);
   const seasonById = new Map(seasonRows.map((season) => [season.id, season]));
+  const productById = new Map(productRows.map((product) => [product.id, product]));
 
   return {
     startDate: start,
     endDate,
     today,
-    rows: availabilityRows.map((row) => ({ availability: row, mask: rowMask(row, harvestRows) })),
+    rows: availabilityRows.map((row) => ({
+      availability: row,
+      mask: rowMask(row, harvestRows),
+      /** Whether customers can order from the row while it is open and has litres (#1238). */
+      sells: customerSaleRow(productById.get(row.productId)!, [row], harvestRows, seasonById, row.businessDate, SHARED_SEASONS_ENFORCED) !== undefined,
+    })),
     products: productRows
       .filter((product) => product.active || availabilityRows.some((row) => row.productId === product.id))
       .map((product) => ({
@@ -353,7 +361,11 @@ export async function getAvailabilityWorkspace(database: Database, { startDate, 
         availableThrough: product.availableThrough,
         seasons: harvestRows
           .filter((harvest) => harvest.productId === product.id)
-          .map((harvest) => ({ ...harvest, effectiveStatus: effectiveAssignmentStatus(harvest, harvest.sharedSeasonId ? seasonById.get(harvest.sharedSeasonId) : undefined) })),
+          .map((harvest) => {
+            const season = harvest.sharedSeasonId ? seasonById.get(harvest.sharedSeasonId) : undefined;
+            /** `pause` also tells of one that `effectiveStatus` hides, such as in a harvest archived while paused (#1238). */
+            return { ...harvest, effectiveStatus: effectiveAssignmentStatus(harvest, season), pause: salePause(harvest, season) };
+          }),
       })),
     sharedSeasonsEnforced: SHARED_SEASONS_ENFORCED,
   };

@@ -115,6 +115,23 @@ export function selectSaleRow<Row extends { seasonId: string | null }>(
 }
 
 /**
+ * The daily row customers can order this berry from on this date: `selectSaleRow` for a berry that is switched on and,
+ * before the cutover, only inside its own sale dates. The capacity report, the dashboard and the availability page
+ * share it, so they agree on what is left to sell (#1238). The caller checks the row's litres, sold-out and closed state.
+ */
+export function customerSaleRow<Row extends { seasonId: string | null }>(
+  product: { id: string; active: boolean; availableFrom: string; availableThrough: string },
+  rows: Row[],
+  assignments: AssignmentWindow[],
+  parents: ReadonlyMap<string, ParentSeason>,
+  businessDate: string,
+  enforced: boolean,
+): Row | undefined {
+  const onSale = product.active && (enforced || (product.availableFrom <= businessDate && businessDate <= product.availableThrough));
+  return onSale ? selectSaleRow(rows, assignments, parents, { productId: product.id, businessDate }, enforced) : undefined;
+}
+
+/**
  * Why customers never buy from this daily row, whatever its litres: a harvest covers the date and has (or needs) its
  * own row, several harvests cover it, or the row's harvest does not. Null for the one row staff act on for the day
  * (#722), matched as checkout matches it; a pause or closed season does not change which row that is.
