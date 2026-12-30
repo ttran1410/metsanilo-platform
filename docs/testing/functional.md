@@ -226,6 +226,7 @@ Allowed next statuses. Test every "—" as a refusal: `409 INVALID_TRANSITION`.
 | Delivered without a fee (old record) | **Set delivery fee**, again; a fee that leaves the total below the money it holds; then pay | Saved, then `409 ORDER_LOCKED`; `409 PAYMENT_EXCEEDS_TOTAL`; paid | — |
 | Archive | Open and closed order | Only closed; an open one gives `400 INVALID_TRANSITION` | OL-17 |
 | Delete | Unpaid; paid; fully refunded | Deleted; `400 PAYMENT_EXISTS`; deleted | OL-18 |
+| Delete, reason and number | No reason; another order's number; both right, from the order page and the list | Error on the field, nothing deleted (API: `422`); deleted, with the reason in the audit log | OL-18 |
 | Packing slip | A day with an order in every status; a day with only closed orders; another day's order; two pickup places and a delivery; more orders than one sheet; print preview | Only open orders of the day, with the date; totals per berry and package; each order under its own pickup place, deliveries last; only the slip prints, on as many sheets as needed; "Nothing left to pack" without a print button | — |
 | Packing board | More than 100 orders today; a pickup and a delivery at each step; a missing fee; two people move one order; the keyboard; a phone | All of today's orders and litres; Send out asks first; Hand over opens the desk; **Set the fee**; the second person is told why; the focus goes to the next card; one step at a time | — |
 | Search in the orders list | "äijälä" for "Äijälä", "matti_v" in an email, "0401234567" for `+358401234567`; the same in Unpaid and in the CSV | Found in every view; `_` and `%` match only themselves | — |
@@ -299,7 +300,7 @@ The price form asks for an adjustment reason every time, also when staff set the
 
 ## 11. Settings, theme and media
 
-**UI** `/admin/settings` (Shop details, Pickup and delivery, Payment methods, Order sources, Refunds and cutoff, Storefront), `/admin/theme`, `/admin/media` · **API** `/shop-settings`, `/fulfillment-locations`, `/payment-methods`, `/order-sources`, `/storefront-theme` · **Permissions** `settings.*`, `theme.manage`, `media.*` · **Rules** [settings](../product/settings-and-themes.md) · **Tests** `admin-shop-settings`, `settings-*`, `photos-screen`, `storefront-theme*`
+**UI** `/admin/settings` (Shop details, Pickup and delivery, Payment methods, Order sources, Refunds and cutoff, Customer levels, Customer data, Storefront), `/admin/theme`, `/admin/media` · **API** `/shop-settings`, `/fulfillment-locations`, `/payment-methods`, `/order-sources`, `/storefront-theme` · **Permissions** `settings.*`, `theme.manage`, `media.*` · **Rules** [settings](../product/settings-and-themes.md) · **Tests** `admin-shop-settings`, `settings-*`, `photos-screen`, `storefront-theme*`
 
 | Rule | Try | Expected | Case |
 |---|---|---|---|

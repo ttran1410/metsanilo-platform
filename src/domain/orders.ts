@@ -10,6 +10,7 @@ import { isWithinRefundWindow, refundWindowClosesAt, refundWindowDaysFor } from 
 import { normalizeEmail, normalizeMobile, orderInputSchema, type OrderInput } from "./order-input";
 import { assertPaymentMethodEnabled, type PaymentMethod } from "./payment-methods";
 import { assertPaymentRetryKey, findRecordedPayment, withBusyRetry } from "./payment-retry";
+import { isOrderNumber, requireDeletionReason, type OrderDeletion } from "./order-deletion";
 import { CUTOVER_CLOSE_REASON, requireSaleAssignment, requireUnpausedForMoreLitres, resolveSeasonForAvailability } from "./availability-resolver";
 import { resolveCustomerIdentity } from "./customer-identity";
 import { findDefaultLocation, pickupDetails } from "./pickup-details";
@@ -749,13 +750,16 @@ export async function handOverOrder(database: Database, input: { orderId: string
   }));
 }
 
-export async function deleteManagerOrder(database: Database, orderId: string, actor: string) {
+export async function deleteManagerOrder(database: Database, { orderId, actor, ...deletion }: OrderDeletion & { orderId: string; actor: string }) {
   const { SHOP_ID } = env();
+  const reason = requireDeletionReason(deletion.reason);
   return database.transaction(async (tx) => {
     const current = await tx.query.orders.findFirst({
       where: and(eq(orders.id, orderId), eq(orders.shopId, SHOP_ID)),
     });
     if (!current) throw new DomainError("NOT_FOUND", "Order not found", 404);
+
+    if (!isOrderNumber(deletion.publicReference, current.publicReference)) throw new DomainError("VALIDATION_ERROR", "The order number does not match this order.", 422, { publicReference: "Write the number of this order." });
 
     const payments = await tx.select().from(orderPayments).where(and(eq(orderPayments.shopId, SHOP_ID), eq(orderPayments.orderId, orderId)));
     const paidCents = payments.reduce((sum, p) => sum + (p.kind === "PAYMENT" ? p.amountCents : -p.amountCents), 0);
@@ -806,7 +810,7 @@ export async function deleteManagerOrder(database: Database, orderId: string, ac
       action: "order.permanently_deleted",
       entityType: "order",
       entityId: orderId,
-      detailsJson: JSON.stringify({ publicReference: current.publicReference, totalCents: current.finalTotalCents ?? current.itemSubtotalCents }),
+      detailsJson: JSON.stringify({ publicReference: current.publicReference, totalCents: current.finalTotalCents ?? current.itemSubtotalCents, reason }),
       createdAt: nowIso(),
     });
 

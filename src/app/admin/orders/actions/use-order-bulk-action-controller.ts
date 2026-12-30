@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, type Dispatch, type SetStateAction } from "react";
+import type { OrderDeletion } from "@/domain/order-deletion";
 import type { AdminOrder } from "../types/admin-order";
 import { readAdminResponse } from "@/app/admin/shared/admin-response";
 
@@ -44,11 +45,13 @@ function completedIds(outcomes: BatchOutcome[]) {
 }
 
 export function useOrderBulkActionController({ selected, pendingDelete, onSelectedChange, onDeletePendingClear, onDeletingChange, onArchivingChange, onBatchResult, onError, refresh }: { selected: string[]; pendingDelete: { deletable: AdminOrder[]; skippedPaid: AdminOrder[] } | null; onSelectedChange: Dispatch<SetStateAction<string[]>>; onDeletePendingClear: () => void; onDeletingChange: (value: boolean) => void; onArchivingChange: (value: boolean) => void; onBatchResult: (result: BulkActionNotice) => void; onError: (message: string) => void; refresh: () => Promise<void> }) {
-  const confirmDelete = useCallback(async () => {
-    if (!pendingDelete || pendingDelete.deletable.length === 0) return;
+  const confirmDelete = useCallback(async ({ publicReference, reason }: OrderDeletion) => {
+    // One order at a time: the typed number belongs to one order.
+    const order = pendingDelete?.deletable[0];
+    if (!pendingDelete || !order) return;
     onDeletingChange(true);
     try {
-      const response = await fetch("/api/admin/orders/batch-delete", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ids: pendingDelete.deletable.map((order) => order.id) }) });
+      const response = await fetch("/api/admin/orders/batch-delete", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ orders: [{ id: order.id, publicReference }], reason }) });
       const body = await readAdminResponse(response);
       if (!response.ok) throw new Error(body.message ?? "Batch delete failed.");
       const outcomes = parseOutcomes(body.data);

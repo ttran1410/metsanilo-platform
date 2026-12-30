@@ -52,6 +52,7 @@ export const PaymentMethods: Story = { parameters: section("payments") };
 export const OrderSources: Story = { parameters: section("channels") };
 export const RefundsAndCutoff: Story = { parameters: section("limits") };
 export const CustomerLevels: Story = { parameters: section("levels") };
+export const CustomerData: Story = { parameters: section("data") };
 export const Storefront: Story = { parameters: section("storefront") };
 /** Change the hours and save. */
 export const Conflict: Story = { beforeEach: answer({ conflict: true }) };

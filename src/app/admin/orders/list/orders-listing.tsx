@@ -20,6 +20,7 @@ import { AdminNote, showAdminToast } from "../../ui/admin-messages";
 import { AdminRowActionMenu, type ActionMenuItem } from "../../ui/admin-row-action-menu";
 import { moveOrders } from "../actions/move-orders";
 import { useOrderBulkActionController, type BulkActionNotice } from "../actions/use-order-bulk-action-controller";
+import { DeleteOrderDialog } from "../detail/delete-order-dialog";
 import type { OrderDetail } from "../detail/order-detail-query";
 import { orderEditLabel } from "../detail/order-detail-capabilities";
 import type { AdminOrder } from "../types/admin-order";
@@ -96,6 +97,8 @@ export function OrdersListing({ createdOrder, products = [], paymentMethods = []
   const [stepError, setStepError] = useState("");
   const [result, setResult] = useState<{ title: string; text: string; orderId?: string } | null>(null);
   const [deleting, setDeleting] = useState<{ deletable: AdminOrder[]; skippedPaid: AdminOrder[] } | null>(null);
+  const [deletingNow, setDeletingNow] = useState(false);
+  const [deleteFailure, setDeleteFailure] = useState("");
   const [archiving, setArchiving] = useState(false);
   const [slip, setSlip] = useState<{ orders: AdminOrder[]; date: string } | null>(null);
   const [printing, setPrinting] = useState(false);
@@ -129,8 +132,8 @@ export function OrdersListing({ createdOrder, products = [], paymentMethods = []
   }, [createdId, createdOrder]);
 
   const { confirmDelete, archive } = useOrderBulkActionController({
-    selected: selected.map(({ id }) => id), pendingDelete: deleting, onSelectedChange: setSelectedIds, onDeletePendingClear: () => setDeleting(null), onDeletingChange: () => {}, onArchivingChange: setArchiving,
-    onBatchResult: (outcome) => showBatchResult(outcome), onError: (message) => { setDeleting(null); setResult({ title: "Nothing was changed.", text: message }); }, refresh: async () => {},
+    selected: selected.map(({ id }) => id), pendingDelete: deleting, onSelectedChange: setSelectedIds, onDeletePendingClear: () => setDeleting(null), onDeletingChange: setDeletingNow, onArchivingChange: setArchiving,
+    onBatchResult: (outcome) => showBatchResult(outcome), onError: (message) => { if (deleting) setDeleteFailure(message); else setResult({ title: "Nothing was changed.", text: message }); }, refresh: async () => {},
   });
   function showBatchResult({ summary, tone, outcomes }: BulkActionNotice) {
     if (tone === "success") { setResult(null); showAdminToast(summary); return; }
@@ -236,7 +239,7 @@ export function OrdersListing({ createdOrder, products = [], paymentMethods = []
       { id: "open", label: "Open order", onClick: () => router.push(`/admin/orders/${order.id}`) },
       ...(canUpdate ? [{ id: "edit", label: orderEditLabel(order.status), onClick: () => router.push(`/admin/orders/${order.id}/edit`) }] : []),
       { id: "copy", label: "Copy order number", onClick: () => void navigator.clipboard.writeText(order.publicReference).then(() => showAdminToast(`${order.publicReference} copied`), () => undefined) },
-      ...(canDelete ? [{ id: "delete", label: "Delete for good", danger: true, onClick: () => { const holdsMoney = (order.paidCents ?? 0) - (order.refundedCents ?? 0) > 0; setDeleting({ deletable: holdsMoney ? [] : [order], skippedPaid: holdsMoney ? [order] : [] }); } }] : []),
+      ...(canDelete ? [{ id: "delete", label: "Delete for good", danger: true, onClick: () => { const holdsMoney = (order.paidCents ?? 0) - (order.refundedCents ?? 0) > 0; setDeleteFailure(""); setDeleting({ deletable: holdsMoney ? [] : [order], skippedPaid: holdsMoney ? [order] : [] }); } }] : []),
     ];
   }
 
@@ -317,7 +320,7 @@ export function OrdersListing({ createdOrder, products = [], paymentMethods = []
         {isHandover(checking.step) && check.unpaid > 0 && <AdminNote kind="blocking-warning" title={check.unpaid === 1 ? "One order is not paid." : `${check.unpaid} orders are not paid.`} text="You can still go on, and take the payment later." />}
       </AdminConfirmDialog>}
       {deleting && (deleting.deletable[0]
-        ? <AdminConfirmDialog open title={`Delete ${deleting.deletable[0].publicReference} for good?`} description={`The order of ${deleting.deletable[0].customerName} cannot be brought back. Litres it still reserves go back on sale. Archive it instead to keep its history.`} confirmLabel="Delete for good" destructive onCancel={() => setDeleting(null)} onConfirm={confirmDelete} />
+        ? <DeleteOrderDialog publicReference={deleting.deletable[0].publicReference} description={`The order of ${deleting.deletable[0].customerName} cannot be brought back. Litres it still reserves go back on sale. Archive it instead to keep its history.`} saving={deletingNow} failure={deleteFailure ? { title: "Nothing was changed.", text: deleteFailure } : null} onClose={() => setDeleting(null)} onDelete={(deletion) => { setDeleteFailure(""); void confirmDelete(deletion); }} />
         : <AdminConfirmDialog open blocked title={`${deleting.skippedPaid[0].publicReference} cannot be deleted`} description="It has a payment, and payments must stay on record. Refund the payment first. An open order must be cancelled before it can be refunded." cancelLabel="Close" onCancel={() => setDeleting(null)} onConfirm={() => {}} />)}
       {slip && <BatchPackingSlip orders={slip.orders} date={slip.date} onClose={() => setSlip(null)} />}
     </main>
