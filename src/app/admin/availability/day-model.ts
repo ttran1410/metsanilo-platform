@@ -14,11 +14,11 @@ export type BerryDay = {
   past: boolean;
   /** The row a change goes to: the one customers buy from, never another row of the day (#722). */
   row: Row | null;
-  /** `unplanned`: no row to buy from yet. */
-  state: "open" | "closed" | "unplanned";
-  /** Whether customers can buy from `row` at all. An old row without a harvest does not sell once shared seasons are enforced (#854). */
+  /** `unplanned`: no row to buy from yet. `paused` and `upcoming`: planned, but customers cannot order before its harvest or season runs. */
+  state: "open" | "closed" | "paused" | "upcoming" | "unplanned";
+  /** Whether customers can order the day's litres while it is open, by the rule of the capacity report (#1238). */
   sells: boolean;
-  /** Counted as in the capacity report (#755): a row customers cannot buy from adds only what its orders hold. */
+  /** A row customers cannot buy from adds only what its orders hold (#755, #854), unless its harvest is only paused or not started. */
   capacityMl: number;
   reservedMl: number;
   leftMl: number;
@@ -73,19 +73,36 @@ function dayBlock(data: AvailabilityData, product: Product, date: string, row: R
   return { title, text: next ? `${text} ${next}` : text, opensOn };
 }
 
+/** Why customers cannot order a day that can be changed, and the state it then has. Null when they can. */
+function saleHold({ sharedSeasonsEnforced }: AvailabilityData, product: Product, date: string): { state: "closed" | "paused" | "upcoming"; text: string } | null {
+  const noEffect = "A change here does not open or close sales.";
+  if (!product.active) return { state: "closed", text: `This berry is archived, so customers cannot order it. ${noEffect}` };
+  const harvest = product.seasons.find(covers(date));
+  if (!harvest) return sharedSeasonsEnforced ? { state: "closed", text: `No harvest covers this day, so customers cannot order from it. ${noEffect}` } : null;
+  const { status, archivedAt, effectiveStatus } = harvest;
+  // Before the cutover a harvest without a season sells too, until it is paused itself.
+  if (effectiveStatus === "PAUSED" || (effectiveStatus === "NO_SEASON" && status === "PAUSED" && !archivedAt)) return { state: "paused", text: `The ${status === "PAUSED" ? "harvest" : "season"} of this day is paused, so customers cannot order. The litres do not sell until it is resumed.` };
+  if (effectiveStatus === "UPCOMING" && sharedSeasonsEnforced) return { state: "upcoming", text: `The ${status === "UPCOMING" ? "harvest" : "season"} of this day has not started, so customers cannot order. The litres do not sell until it starts.` };
+  return null;
+}
+
 export function berryDay(data: AvailabilityData, product: Product, date: string): BerryDay {
   const rows = data.rows.filter(({ availability }) => availability.productId === product.id && availability.businessDate === date);
-  const row = rows.find(({ mask }) => mask === null)?.availability ?? null;
+  const own = rows.find(({ mask }) => mask === null);
+  const row = own?.availability ?? null;
   const past = date < data.today;
-  const sells = row !== null && !(data.sharedSeasonsEnforced && row.seasonId === null);
+  const block = past ? null : dayBlock(data, product, date, row);
+  const hold = block ? null : saleHold(data, product, date);
+  const sells = own ? own.sells : !block && !hold;
+  /** What an open row is to customers. A level closed while it was paused leaves no hold, but still does not sell. */
+  const sale = sells ? "open" : hold?.state ?? "closed";
   // A past day keeps what was planned on it.
-  const counts = (candidate: Row) => past ? row === null || candidate === row : sells && candidate === row;
+  const counts = (candidate: Row) => past ? row === null || candidate === row : sale !== "closed" && candidate === row;
   const sum = (litres: (candidate: Row) => number) => rows.reduce((total, { availability }) => total + litres(availability), 0);
   const capacityMl = sum((candidate) => counts(candidate) ? candidate.capacityMl : candidate.reservedMl);
   const reservedMl = sum((candidate) => candidate.reservedMl);
-  const state = row === null ? "unplanned" : sells && row.acceptsOrders && !row.manualSoldOut ? "open" : "closed";
-  const block = past ? null : dayBlock(data, product, date, row);
-  const note = past || block || row === null || sells ? null : "No harvest covers this day, so customers cannot order from it. A change here does not open or close sales.";
+  const state = row === null ? "unplanned" : row.acceptsOrders && !row.manualSoldOut ? sale : "closed";
+  const note = past || block || sells ? null : hold?.text ?? "The harvest or season of this day was closed while it was paused, so customers cannot order from it. A change here does not open or close sales.";
   return { date, past, row, state, sells, capacityMl, reservedMl, leftMl: !past && state === "open" ? Math.max(0, capacityMl - reservedMl) : 0, otherReservedMl: reservedMl - (row?.reservedMl ?? 0), note, block, canChange: !past && block === null };
 }
 

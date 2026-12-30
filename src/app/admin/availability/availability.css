@@ -29,8 +29,10 @@
 .ui-avail-grid button small { min-height: 1.45em; color: var(--ui-ink-quiet); font-size: var(--ui-text-label); white-space: nowrap; }
 .ui-avail-grid :is([data-state="past"], [data-state="unplanned"]) strong:not(#_) { color: var(--ui-ink-quiet); }
 .ui-avail-grid [data-state="unplanned"] strong:not(#_) { font-size: 14px; font-weight: 500; line-height: 1.33; }
-.ui-avail-grid [data-state="closed"], .ui-avail-stripes { background: repeating-linear-gradient(135deg, var(--ui-sunk) 0 6px, #e4e8e4 6px 10px); }
-.ui-avail-grid [data-state="closed"]:hover { background: repeating-linear-gradient(135deg, #e8ebe7 0 6px, #dce1dc 6px 10px); }
+/* "Not started" takes two lines where a day is narrow. */
+.ui-avail-grid [data-state="upcoming"] strong:not(#_) { font-size: 14px; white-space: normal; }
+.ui-avail-grid :is([data-state="closed"], [data-state="paused"], [data-state="upcoming"]), .ui-avail-stripes { background: repeating-linear-gradient(135deg, var(--ui-sunk) 0 6px, #e4e8e4 6px 10px); }
+.ui-avail-grid :is([data-state="closed"], [data-state="paused"], [data-state="upcoming"]):hover { background: repeating-linear-gradient(135deg, #e8ebe7 0 6px, #dce1dc 6px 10px); }
 .ui-avail-grid > .ui-avail-total > span { display: block; padding: 10px; color: var(--ui-ink-quiet); font-size: var(--ui-text-label); font-weight: 400; }
 .ui-avail-total > [role="rowheader"]:not(#_) { padding-inline: 6px; font-weight: 600; }
 .ui-avail-total strong:not(#_) { color: var(--ui-ink); font-size: var(--ui-text-body); white-space: nowrap; }

@@ -242,7 +242,7 @@ export function Availability({ products, today, permissions }: { products: Produ
         {phone && !sheetOpen && note}
         {body ?? (phone ? <>
           <ul className="ui-avail-berries">{berries.map((item) => { const own = item.days[dates.indexOf(date)]; return <li key={item.id}><button type="button" onClick={() => { forget(); choose(item.id, date); setSheetOpen(true); }}>
-            <span className="ui-avail-line"><AdminProductName color={item.color}>{item.nameEn}</AdminProductName><strong data-closed={own.state === "closed" || undefined}>{phoneFigure(own)}</strong></span>
+            <span className="ui-avail-line"><AdminProductName color={item.color}>{item.nameEn}</AdminProductName><strong data-closed={own.state in NO_ORDERS || undefined}>{phoneFigure(own)}</strong></span>
             <Bar day={own} color={item.color} />
             <span className="ui-avail-quiet">{isEmpty(own) ? `No litres ${own.past ? "were" : "are"} planned` : `${orderLitres(own.reservedMl)} reserved of ${orderLitres(own.capacityMl)}`}</span>
             <ChevronRight aria-hidden="true" />
@@ -255,7 +255,7 @@ export function Availability({ products, today, permissions }: { products: Produ
               <span role="rowheader"><AdminProductName color={item.color}>{item.nameEn}</AdminProductName></span>
               {item.days.map((own) => { const chosen = item === berry && own.date === date; return <span role="gridcell" key={own.date} aria-selected={chosen}>
                 <button type="button" data-cell={`${item.id}/${own.date}`} data-state={own.past && !isEmpty(own) ? "past" : own.state} tabIndex={chosen ? 0 : -1} aria-label={`${item.nameEn}, ${shortDay(own.date, today)}: ${cellText(own)}`} onClick={() => { if (!chosen) guard(() => choose(item.id, own.date)); }}>
-                  <strong>{isEmpty(own) ? "No plan" : own.past ? orderLitres(own.reservedMl) : own.state === "closed" ? "Closed" : own.state === "unplanned" ? "No plan" : orderLitres(own.leftMl)}</strong>
+                  <strong>{isEmpty(own) ? "No plan" : own.past ? orderLitres(own.reservedMl) : stateWord(own) ?? orderLitres(own.leftMl)}</strong>
                   <Bar day={own} color={item.color} />
                   <small>{isEmpty(own) ? "" : own.past ? `of ${orderLitres(own.capacityMl)}` : `${orderLitres(own.reservedMl).replace(" L", "")} of ${orderLitres(own.capacityMl).replace(" L", "")}`}</small>
                 </button>
@@ -263,7 +263,7 @@ export function Availability({ products, today, permissions }: { products: Produ
             </div>)}
             <div role="row" className="ui-avail-total"><span role="rowheader">All berries</span>{dates.map((item, index) => { const all = berries.map(({ days }) => days[index]); return <span role="gridcell" key={item}>{item < today ? <><strong>{orderLitres(total(all, ({ reservedMl }) => reservedMl))}</strong> reserved</> : <><strong>{orderLitres(total(all, ({ leftMl }) => leftMl))}</strong> left</>}</span>; })}</div>
           </div></div>
-          <p className="ui-avail-legend"><span>Large number: litres you can still promise{dates[0] < today && ", on past days the litres reserved"}</span><span><span className="ui-avail-bar" aria-hidden="true"><i /></span>Reserved</span><span><i className="ui-avail-stripes" aria-hidden="true" />Closed to customers</span></p>
+          <p className="ui-avail-legend"><span>Large number: litres you can still promise{dates[0] < today && ", on past days the litres reserved"}</span><span><span className="ui-avail-bar" aria-hidden="true"><i /></span>Reserved</span><span><i className="ui-avail-stripes" aria-hidden="true" />Customers cannot order</span></p>
         </>)}
       </section>
       {!phone && (panel ? <DayPanel {...panel} /> : !loadFailure && !data ? <aside className="ui-avail-panel" aria-hidden="true" /> : null)}
@@ -296,13 +296,16 @@ function useFocusWhenShown(cell: string, loaded: boolean) {
 
 /** Nothing was planned for the day, and no order holds litres on it. */
 const isEmpty = (day: BerryDay) => day.state === "unplanned" && !day.capacityMl && !day.reservedMl;
-const phoneFigure = (day: BerryDay) => day.past ? "Past" : day.state === "closed" ? "Closed" : day.state === "unplanned" ? "No plan" : `${orderLitres(day.leftMl)} left`;
+/** Planned days that customers cannot order. */
+const NO_ORDERS = { closed: "Closed", paused: "Paused", upcoming: "Not started" };
+const stateWord = ({ state }: BerryDay) => state === "open" ? null : state === "unplanned" ? "No plan" : NO_ORDERS[state];
+const phoneFigure = (day: BerryDay) => day.past ? "Past" : stateWord(day) ?? `${orderLitres(day.leftMl)} left`;
 function cellText(day: BerryDay) {
   const reserved = `${orderLitres(day.reservedMl)} of ${orderLitres(day.capacityMl)} reserved`;
   if (isEmpty(day)) return "no plan";
   if (day.past) return reserved;
   if (day.state === "unplanned") return `no plan, ${orderLitres(day.reservedMl)} reserved`;
-  return `${day.state === "closed" ? "closed" : `${orderLitres(day.leftMl)} left`}, ${reserved}`;
+  return `${stateWord(day)?.toLowerCase() ?? `${orderLitres(day.leftMl)} left`}, ${reserved}`;
 }
 
 /** A plan starts with what is on screen: the chosen berry, the week from today on, and its litres when all days have the same. */
