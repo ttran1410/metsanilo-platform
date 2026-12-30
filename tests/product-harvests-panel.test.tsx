@@ -182,6 +182,7 @@ describe("product harvests panel (#485)", () => {
     await render();
     await click("Plan harvest");
     await click("Add a target or a note");
+    expect(document.activeElement).toBe(dialog().querySelector("input[name=target]"));
     await type(dialog().querySelector<HTMLInputElement>("input[name=target]")!, "40");
     await click("Later month. The season ends in September.");
     await click("Change the season’s days");

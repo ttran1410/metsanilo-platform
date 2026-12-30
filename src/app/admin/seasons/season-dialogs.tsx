@@ -89,8 +89,11 @@ function DaysButton({ name, values, open, controls, invalid, describedBy, disabl
 function NotesField({ value, error, onChange }: { value: string; error?: string; onChange: (notes: string) => void }) {
   const [open, setOpen] = useState(value !== "");
   if (!open) return <div><AdminButton kind="quiet" size="small" className="ui-season-link" onClick={() => setOpen(true)}>Add a note for staff</AdminButton></div>;
-  return <AdminField label="Note for staff" optional error={error}>{(control) => <textarea {...control} rows={2} maxLength={2000} autoFocus={!value} value={value} onChange={(event) => onChange(event.target.value)} />}</AdminField>;
+  return <NoteField value={value} error={error} autoFocus={!value} onChange={onChange} />;
 }
+
+const NoteField = ({ value, error, autoFocus, onChange }: { value: string; error?: string; autoFocus?: boolean; onChange: (notes: string) => void }) =>
+  <AdminField label="Note for staff" optional error={error}>{(control) => <textarea {...control} rows={2} maxLength={2000} autoFocus={autoFocus} value={value} onChange={(event) => onChange(event.target.value)} />}</AdminField>;
 
 export const Check = ({ checked, disabled, onChange, children }: { checked: boolean; disabled?: boolean; onChange: (checked: boolean) => void; children: ReactNode }) =>
   <label className="ui-season-check"><input type="checkbox" checked={checked} disabled={disabled} onChange={(event) => onChange(event.target.checked)} /><span>{children}</span></label>;
@@ -261,16 +264,16 @@ type HarvestChange = (change: Partial<HarvestValues>, names?: readonly string[])
 export const HarvestDaysField = ({ onChange, ...field }: { values: DateRange; limits: CalendarLimits; errors: Errors; firstFocus?: boolean; onChange: HarvestChange; onSeasonDays?: () => void }) =>
   <DaysField {...field} label="First and last harvest day" onChange={(days) => onChange(days, DAY_NAMES)} />;
 
-const TargetField = ({ value, error, onChange }: { value: string; error?: string; onChange: HarvestChange }) =>
-  <AdminField label="Target, litres" optional help={TARGET_HELP} error={error}>{(control) => <input {...control} name="target" inputMode="decimal" autoComplete="off" value={value} onChange={(event) => onChange({ target: event.target.value }, ["targetVolumeMl"])} />}</AdminField>;
+const TargetField = ({ value, error, autoFocus, onChange }: { value: string; error?: string; autoFocus?: boolean; onChange: HarvestChange }) =>
+  <AdminField label="Target, litres" optional help={TARGET_HELP} error={error}>{(control) => <input {...control} name="target" autoFocus={autoFocus} inputMode="decimal" autoComplete="off" value={value} onChange={(event) => onChange({ target: event.target.value }, ["targetVolumeMl"])} />}</AdminField>;
 
 /** What a new harvest seldom needs, behind a link. `berry` tells the links of several berries apart. */
 export function TargetAndNote({ values, errors, berry, onChange }: { values: HarvestValues; errors: Errors; berry?: string; onChange: HarvestChange }) {
   const [open, setOpen] = useState(false);
   if (!open) return <div><AdminButton kind="quiet" size="small" className="ui-season-link" aria-label={berry && `Add a target or a note for ${berry}`} onClick={() => setOpen(true)}>Add a target or a note</AdminButton></div>;
   return <div className="ui-season-more" role={berry ? "group" : undefined} aria-label={berry && `${berry}, target and note`}>
-    <TargetField value={values.target} error={errors.targetVolumeMl} onChange={onChange} />
-    <AdminField label="Note for staff" optional error={errors.notes}>{(control) => <textarea {...control} rows={2} maxLength={2000} value={values.notes} onChange={(event) => onChange({ notes: event.target.value })} />}</AdminField>
+    <TargetField value={values.target} error={errors.targetVolumeMl} autoFocus onChange={onChange} />
+    <NoteField value={values.notes} error={errors.notes} onChange={(notes) => onChange({ notes })} />
   </div>;
 }
 
