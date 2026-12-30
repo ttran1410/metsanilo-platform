@@ -231,7 +231,7 @@ export async function getAdminOrders(database: Database, context: AdminActionCon
   return canReadPayments ? all : all.map(hidePayments);
 }
 import type { OrderDeletion } from "./order-deletion";
-import { addDeliveryException, addOrderNote, archiveManagerOrder, assertDeliveryFeeChangeAllowed, assertOrderNotLocked, confirmPickup, deleteManagerOrder, handOverOrder, orderTotalCents, recordPayment, recordRefund, setDeliveryFee, transitionOrder, unarchiveManagerOrder, updateManagerOrder } from "./orders";
+import { addDeliveryException, addOrderNote, archiveManagerOrder, assertDeliveryFeeChangeAllowed, assertOrderNotLocked, deleteManagerOrder, handOverOrder, orderTotalCents, recordPayment, recordRefund, setDeliveryFee, transitionOrder, unarchiveManagerOrder, updateManagerOrder } from "./orders";
 import type { PaymentMethod } from "./payment-methods";
 
 type OrderActionContext = AdminActionContext;
@@ -299,9 +299,6 @@ export async function setAdminDeliveryFee(database: Database, context: OrderActi
 
 export type AdminDeliveryExceptionInput = { orderId: string; type: string; nextAction: string; note?: string; rescheduledDate?: string };
 export async function addAdminDeliveryException(database: Database, context: OrderActionContext, input: AdminDeliveryExceptionInput) { return addDeliveryException(database, { ...input, actor: prepare(context) }); }
-
-export type AdminPickupConfirmationInput = { orderId: string; expectedVersion: number };
-export async function confirmAdminOrderPickup(database: Database, context: OrderActionContext, input: AdminPickupConfirmationInput) { return confirmPickup(database, { ...input, actor: prepare(context) }); }
 
 export type AdminOrderUpdateInput = Omit<Parameters<typeof updateManagerOrder>[1], "actor" | "canOverrideDeliveryFee" | "canChangeItemPrice" | "canWriteCustomers">;
 export async function updateAdminOrder(database: Database, context: OrderActionContext, input: AdminOrderUpdateInput) {

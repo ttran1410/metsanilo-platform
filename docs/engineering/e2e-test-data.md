@@ -78,7 +78,7 @@ Role defaults are in `defaultPermissionsForRole` (`src/lib/permissions.ts`); [ac
 
 - Admin creates each user with `POST /api/admin/users`; the answer carries the temporary password once, as `data.temporaryPassword`. The first sign-in must change it (AU-07): sign in, call `POST /api/auth/change-password`, sign in again.
 - Changing a user's permissions, role or status signs them out. Sign in again before the next step.
-- `PUT /api/admin/users/{id}/access` saves the role and all permissions together, as the Users screen does. One permission alone: `PUT /api/admin/users/{id}/permissions` with `{ "permission": "orders.refund", "granted": true }`.
+- `PUT /api/admin/users/{id}/access` saves the role and all permissions together, as the Users screen does. For one permission more or less, read `data.user.role` and `data.permissions` with `GET /api/admin/users/{id}`; send them as read in `expected`, and with that one changed as `role` and `permissions`.
 - A change made for one case stays. Note it in the run log or reset it with `PATCH /api/admin/users/{id}` `{ "action": "reset_permissions" }`.
 
 ## Standard data set

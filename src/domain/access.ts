@@ -106,7 +106,6 @@ import {
   revokeSingleSession as revokeCanonicalSingleSession,
   revokeUserSessions as revokeCanonicalUserSessions,
   toggleUserActive as toggleCanonicalUserActive,
-  updateUserPermission as updateCanonicalUserPermission,
   updateUserProfile as updateCanonicalUserProfile,
   updateUserRole as updateCanonicalUserRole,
 } from "./admin-user-actions";
@@ -118,15 +117,6 @@ export async function createUser(
 ) {
   const actor = await requirePermission(database, request, "shop_users.manage");
   return createCanonicalUser(database, { actor, shop: { id: env().SHOP_ID } }, input);
-}
-
-export async function setUserPermission(
-  database: Database,
-  request: Request,
-  input: { userId: string; permission: Permission; granted: boolean }
-) {
-  const actor = await requirePermission(database, request, "shop_permissions.assign");
-  return updateCanonicalUserPermission(database, { actor, shop: { id: env().SHOP_ID } }, input);
 }
 
 export async function updateUserProfile(

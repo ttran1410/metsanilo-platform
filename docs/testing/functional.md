@@ -64,7 +64,7 @@ Which refusal a day gives. This is easy to get wrong in a plan:
 
 ## 3. Sign-in, users and permissions
 
-**UI** `/admin/login`, `/admin/change-password`, `/admin/profile`, `/admin/users` · **API** `/api/auth/*`, `/users`, `/users/{id}`, `/users/{id}/access`, `/users/{id}/permissions`, `/users/{id}/password`, `/users/{id}/sessions`, `/profile` · **Permissions** `shop_users.*`, `shop_permissions.*` · **Rules** [access control](../product/access-control.md) · **Tests** `auth-*`, `role-permission-defaults`, `user-target-rules`, `users-api`, `users-screen`, `sign-in-screen`, `session-lifecycle-controller`
+**UI** `/admin/login`, `/admin/change-password`, `/admin/profile`, `/admin/users` · **API** `/api/auth/*`, `/users`, `/users/{id}`, `/users/{id}/access`, `/users/{id}/password`, `/profile` · **Permissions** `shop_users.*`, `shop_permissions.*` · **Rules** [access control](../product/access-control.md) · **Tests** `auth-*`, `role-permission-defaults`, `user-target-rules`, `users-api`, `users-screen`, `sign-in-screen`, `session-lifecycle-controller`
 
 | Rule | Try | Expected | Case |
 |---|---|---|---|
