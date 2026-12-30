@@ -154,9 +154,10 @@ export function OrderEditForm({ initial, products, hasRecordedPayment = false, c
   function body() {
     const only = <Value,>(field: keyof OrderDraft, value: Value) => changed(field) ? { [field]: value } : {};
     const text = (value: string) => value.trim() || null;
+    // The phone is read only when it changed: reading a wrong number that was saved before the rule throws (#1157).
     return {
       expectedVersion: initial.version,
-      ...only("customerName", draft.customerName.trim()), ...only("mobile", normalizeMobile(draft.mobile)), ...only("email", normalizeEmail(draft.email)),
+      ...only("customerName", draft.customerName.trim()), ...(changed("mobile") && { mobile: normalizeMobile(draft.mobile) }), ...only("email", normalizeEmail(draft.email)),
       ...only("facebookProfile", text(draft.facebookProfile)), ...only("orderSource", draft.orderSource), ...only("locale", draft.locale),
       ...only("productId", draft.productId), ...only("packageId", draft.packageId), ...only("quantity", draft.quantity), ...only("fulfillmentDate", draft.fulfillmentDate), ...only("fulfillmentMethod", draft.fulfillmentMethod),
       ...(delivery && { ...only("streetAddress", text(draft.streetAddress)), ...only("postalCode", text(draft.postalCode)), ...only("city", text(draft.city)) }),

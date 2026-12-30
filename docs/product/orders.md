@@ -69,6 +69,7 @@ One rule reads a number for saving, searching and WhatsApp links, in the shop, t
 - Another country needs `+` or `00` in front. Its first zero is left out, except where it is a part of the number, as in Italy.
 - Spaces, dashes, dots, slashes, brackets and the invisible marks of a pasted number do not matter.
 - A wrong number is refused with `422 VALIDATION_ERROR` and one of these codes in `fieldErrors.mobile`: `PHONE_TOO_SHORT`, `PHONE_TOO_LONG`, `PHONE_UNKNOWN_COUNTRY`, or `INVALID_PHONE` when it has anything but digits. The forms check the same rule first and say the same in Finnish and English (`src/app/phone-text.ts`).
+- A number that is saved already is not checked again when another detail of the order changes, so an order with an old wrong number can still be edited. Typing the number again corrects it.
 - The length is checked with the country's own limits where they are listed, else with those of any number. The rule does not check that a number is in use.
 - A search with at least three digits finds a part of a number too: `040 12` and `40 12` find `+3584012…`.
 
