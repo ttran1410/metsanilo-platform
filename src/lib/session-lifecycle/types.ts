@@ -1,6 +1,8 @@
 import type { SessionSyncEvent } from "@/lib/session-sync";
 
 export type SessionExpiryReason = "idle_timeout" | "absolute_timeout" | "revoked" | "signed_out";
+/** Why it is not certain that somebody is signed out: nothing came back, or the shop said no. */
+export type SignOutFailure = "no_answer" | "refused";
 export type SessionStatus = "bootstrapping" | "active" | "warning" | "expired" | "revoked";
 
 export type SessionStatusSnapshot = {
@@ -44,6 +46,8 @@ export type SessionLifecycleState = {
   lastTouchAttemptMs: number | null;
   isExtending: boolean;
   isWarningOpen: boolean;
+  isSigningOut: boolean;
+  signOutFailure: SignOutFailure | null;
   expiryReason: SessionExpiryReason | null;
   announcement: string;
   /** Nothing on the page works any more until somebody signs in. */

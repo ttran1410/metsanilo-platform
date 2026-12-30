@@ -330,6 +330,32 @@ describe("no answer", () => {
     expect(text(".ui-settings-save")).toContain("All changes saved");
   });
 
+  it.each([[500, "INTERNAL_ERROR"], [409, "CONFLICT"]])("keeps the support ID of a failed save under Details (%s) (#1115)", async (status, code) => {
+    instead["PUT shop-settings"] = Response.json({ code, message: "Refused", correlationId: "settings-7f3a" }, { status });
+    await open();
+    await type("Hours", "9–18");
+    await press("Save changes");
+    expect(text(".ui-settings-banner details")).toContain("Support ID settings-7f3a");
+  });
+
+  it("keeps the support ID when a delete fails, and when the latest version does not load (#1115)", async () => {
+    const failed = (correlationId: string) => Response.json({ code: "INTERNAL_ERROR", message: "Failed", correlationId }, { status: 500 });
+    await open("channels");
+    instead["DELETE order-sources"] = failed("delete-7f3a");
+    await press("Delete Phone");
+    await press("Delete");
+    expect(text(".ui-settings-banner details")).toContain("Support ID delete-7f3a");
+
+    await press("Shop details");
+    await type("Hours", "9–18");
+    instead["PUT shop-settings"] = stale(["hours"]);
+    await press("Save changes");
+    instead["GET shop-settings"] = failed("latest-7f3a");
+    await press("Load the latest version");
+    expect(text(".ui-settings-banner")).toContain("The latest version did not load.");
+    expect(text(".ui-settings-banner details")).toContain("Support ID latest-7f3a");
+  });
+
   it("does not send the rest, and says what was saved", async () => {
     instead["PUT payment-methods"] = "offline";
     await open();

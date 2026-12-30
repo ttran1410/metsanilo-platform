@@ -10,6 +10,7 @@ import { AdminConnectionBar } from "./ui/admin-connection-bar";
 import { AdminButtonLink } from "./ui/admin-controls";
 import { AdminListState } from "./ui/admin-list";
 import { adminNavigationHref } from "./shared/admin-links";
+import { roleName } from "./users/user-access";
 
 /** `title` is the page's heading in the header row, for redesigned pages; the others still have their heading in the page. */
 export async function AdminRouteFrame({ children, permission, title, heading = title, back }: { children: ReactNode; permission?: Permission; title?: string; /** When the heading follows what the page shows. */ heading?: ReactNode; /** The list this page belongs to. */ back?: AdminBack }) {
@@ -22,7 +23,7 @@ export async function AdminRouteFrame({ children, permission, title, heading = t
       <DatePickerBootstrap />
       <SessionGuard />
       <AdminNavigation role={actor.role} displayName={actor.displayName} items={items} title={allowed ? heading : title} back={back} />
-      <div className="ui-shell-content"><AdminConnectionBar />{allowed ? children : <main><AdminListState icon={<Lock aria-hidden="true" />} title={`You cannot open ${title ?? "this page"}`} text={`Your role is ${actor.role[0]}${actor.role.slice(1).toLowerCase()}. Ask an admin if you need this page.`}>{open && <AdminButtonLink kind="main" href={adminNavigationHref(open)}>Go to {open.label.toLowerCase()}</AdminButtonLink>}</AdminListState></main>}</div>
+      <div className="ui-shell-content"><AdminConnectionBar />{allowed ? children : <main><AdminListState icon={<Lock aria-hidden="true" />} title={`You cannot open ${title ?? "this page"}`} text={`Your role is ${roleName(actor.role)}. Ask an admin if you need this page.`}>{open && <AdminButtonLink kind="main" href={adminNavigationHref(open)}>Go to {open.label.toLowerCase()}</AdminButtonLink>}</AdminListState></main>}</div>
     </div>
   );
 }

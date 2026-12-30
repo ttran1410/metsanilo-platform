@@ -107,13 +107,14 @@ describe("Search everything (#961)", () => {
 
   it("says which list failed, keeps the others and asks again", async () => {
     let broken = true;
-    answer = (list) => list === "orders" && broken ? Response.json({ message: "No" }, { status: 500 }) : Response.json({ data: { items: found[list], total: 1 } });
+    answer = (list) => list === "orders" && broken ? Response.json({ message: "No", correlationId: "search-7f3a" }, { status: 500 }) : Response.json({ data: { items: found[list], total: 1 } });
     await open();
     await type("aino");
     expect(container.querySelector(".ui-search-failed")?.textContent).toContain("Orders did not load.");
+    expect(container.querySelector(".ui-search-failed details")?.textContent).toContain("Support ID search-7f3a");
     expect(links()).toContain("/admin/customers/c1");
     broken = false;
-    await act(async () => container.querySelector<HTMLButtonElement>(".ui-search-failed button")!.click());
+    await act(async () => container.querySelector<HTMLButtonElement>(".ui-search-failed > button")!.click());
     await pass(300);
     expect(container.querySelector(".ui-search-failed")).toBeNull();
     expect(links()).toContain("/admin/orders/o1");

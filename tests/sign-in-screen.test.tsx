@@ -21,7 +21,7 @@ import { normalizeUserAgent } from "@/lib/auth-integration";
 const NOW = "2026-12-29T12:00:00.000Z";
 const OLD = "OldSecret1!";
 const NEW = "NewSecret2?";
-type Answer = Response | "nothing";
+type Answer = Response | "nothing" | Promise<Response>;
 type Sent = { method: string; path: string; body: Record<string, unknown> | undefined };
 
 let container: HTMLDivElement;
@@ -45,7 +45,7 @@ beforeEach(() => {
   vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
     const request = { method: init?.method ?? "GET", path: String(input), body: init?.body ? JSON.parse(String(init.body)) : undefined };
     sent.push(request);
-    const response = answer(request);
+    const response = await answer(request);
     if (response === "nothing") throw new TypeError("Failed to fetch");
     return response;
   });
@@ -328,6 +328,62 @@ describe("the end of a sign-in (#962)", () => {
     await click(button("Sign out"));
     expect(changes().map(({ method, body }) => [method, body])).toEqual([["DELETE", { scope: "current" }]]);
     expect(router.push.mock.calls).toEqual([["/admin/login"]]);
+  });
+
+  it("says that signing out runs, sends it once, and leaves only after the answer (#1121)", async () => {
+    let confirm!: (response: Response) => void;
+    answer = ({ method }) => method === "DELETE" ? new Promise((resolve) => { confirm = resolve; }) : session(4, 300);
+    await open();
+    await click(button("Sign out"));
+    expect(button("Signing out…")!.getAttribute("aria-disabled")).toBe("true");
+    await click(button("Signing out…"));
+    await click(button("Stay signed in"));
+    await escape();
+    expect(changes().map(({ method }) => method)).toEqual(["DELETE"]);
+    expect(router.push).not.toHaveBeenCalled();
+    await act(async () => confirm(json(200, { data: {} })));
+    await settle();
+    expect(router.push.mock.calls).toEqual([["/admin/login"]]);
+    expect(ask()).toBeNull();
+  });
+
+  it.each<[string, () => Answer, string]>([
+    ["no connection", () => "nothing", "it is not known if you were signed out"],
+    ["a server error", () => json(500, { code: "INTERNAL_ERROR" }), "The shop could not sign you out."],
+  ])("stays after %s, says so, and can try again (#1121)", async (_name, failing, reason) => {
+    let signOut = failing;
+    answer = ({ method }) => method === "DELETE" ? signOut() : session(4, 300);
+    await open();
+    await click(button("Sign out"));
+    expect(router.push).not.toHaveBeenCalled();
+    expect(text("[role=alertdialog]")).toContain("You may still be signed in");
+    expect(text("[role=alertdialog]")).toContain(reason);
+    expect(document.activeElement).toBe(button("Try again"));
+    await click(button("Not now"));
+    expect(text("[role=alertdialog]")).toContain("You will be signed out soon");
+    await click(button("Sign out"));
+    signOut = () => json(200, { data: {} });
+    await click(button("Try again"));
+    expect(router.push.mock.calls).toEqual([["/admin/login"]]);
+  });
+
+  it("keeps saying that signing out runs when another window gives more time (#1121)", async () => {
+    answer = ({ method }) => method === "DELETE" ? new Promise(() => {}) : session(4, 300);
+    await open();
+    await click(button("Sign out"));
+    answer = () => session(60, 300);
+    await act(async () => { window.dispatchEvent(new Event("focus")); });
+    await settle();
+    expect(button("Signing out…")).toBeDefined();
+  });
+
+  it("covers the page when the time runs out after a failed sign-out (#1121)", async () => {
+    answer = ({ method }) => method === "DELETE" ? "nothing" : session(1, 300);
+    await open();
+    await click(button("Sign out"));
+    await settle(60_000);
+    expect(text("[role=alertdialog]")).toContain("You have been signed out");
+    expect(router.push).not.toHaveBeenCalled();
   });
 
   it("does not offer to stay at the 8-hour limit, and asks only once", async () => {

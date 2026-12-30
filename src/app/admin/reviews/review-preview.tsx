@@ -32,14 +32,17 @@ export type Review = {
   sellerReplyText: string | null;
   sellerRepliedAt: string | null;
   createdAt: string;
+  /** Tells one version of the review from another. */
+  updatedAt: string;
   /** The season its order counts towards. */
   season?: { id: string; nameFi: string; nameEn: string } | null;
   /** What was bought; `null` without a linked order, or for people who may not read orders. */
   order?: ReviewOrder | null;
 };
 export type ReviewPermissions = { canModerate: boolean; canFeature: boolean; /** Linking searches orders and customers, so it needs `orders.read` and `customers.read` as well as `reviews.moderate` (#604 B8). */ canLinkIdentity?: boolean };
-/** Text being written, and what it was when the form opened. */
-export type ReviewDraft = { field: "displayText" | "sellerReplyText"; text: string; saved: string };
+/** Text being written, what it was when the form opened, and the version of the review it was read from. */
+export type ReviewDraft = { field: "displayText" | "sellerReplyText"; text: string; saved: string; updatedAt: string };
+export const draftedText = (review: Review, field: ReviewDraft["field"]) => field === "displayText" ? review.displayText || review.originalText : review.sellerReplyText ?? "";
 export type ReviewDialog = "edit" | "identity" | "link" | "approve" | "reject" | "delete";
 
 export const reviewerName = (review: Review) => review.reviewerName || review.displayName;
@@ -68,7 +71,7 @@ function maskContact(contact: string) {
   return compact.length > 7 ? `${compact.slice(0, 4)} ••• ${compact.slice(-4)}` : compact;
 }
 
-export function ReviewPreview({ review, sources, permissions: { canModerate, canFeature, canLinkIdentity }, busy, error, draft, onDraft, onUpdate, onDialog, onClose }: {
+export function ReviewPreview({ review, sources, permissions: { canModerate, canFeature, canLinkIdentity }, busy, error, draft, onDraft, onUpdate, onSaveDraft, onDialog, onClose }: {
   review: Review;
   sources: ReviewSource[];
   permissions: ReviewPermissions;
@@ -78,10 +81,13 @@ export function ReviewPreview({ review, sources, permissions: { canModerate, can
   draft: ReviewDraft | null;
   onDraft: (draft: ReviewDraft | null) => void;
   onUpdate: (patch: Record<string, unknown>, done: string) => Promise<boolean>;
+  onSaveDraft: (draft: ReviewDraft) => void;
   onDialog: (dialog: ReviewDialog) => void;
   onClose: () => void;
 }) {
-  const write = (field: ReviewDraft["field"], text: string) => onDraft({ field, text, saved: text });
+  const write = (field: ReviewDraft["field"]) => { const text = draftedText(review, field); onDraft({ field, text, saved: text, updatedAt: review.updatedAt }); };
+  // While text is being written, its Save is the one main button.
+  const main = draft ? "second" : "main";
   const unsaved = draft !== null && draft.text !== draft.saved;
   const name = reviewerName(review);
   const published = review.status === "APPROVED";
@@ -90,15 +96,15 @@ export function ReviewPreview({ review, sources, permissions: { canModerate, can
     { id: "identity", label: review.isAnonymous ? "Show the name" : "Make anonymous", onClick: () => onDialog("identity") },
     ...(canLinkIdentity ? [{ id: "link", label: "Link to a buyer", onClick: () => onDialog("link") }] : []),
     // One form at a time: opening the reply would drop the text being written.
-    ...(draft ? [] : [{ id: "reply", label: review.sellerReplyText ? "Edit the shop's reply" : "Reply to the reviewer", onClick: () => write("sellerReplyText", review.sellerReplyText ?? "") }]),
+    ...(draft ? [] : [{ id: "reply", label: review.sellerReplyText ? "Edit the shop's reply" : "Reply to the reviewer", onClick: () => write("sellerReplyText") }]),
     { id: "delete", label: "Delete for good", danger: true, onClick: () => onDialog("delete") },
   ] : [];
   const feature = () => void onUpdate(review.featured ? { featured: false } : { featured: true }, review.featured ? "Review no longer featured" : "Review featured on the home page");
 
   return (
     <AdminListPreview id={review.id} title={name} onClose={onClose} actions={(canModerate || (published && canFeature)) && <>
-      {canModerate && !published && <AdminButton kind="main" disabled={busy || unsaved || !review.publicationAcknowledgement} onClick={() => onDialog("approve")}>Publish</AdminButton>}
-      {canFeature && published && <AdminButton kind="main" saving={busy} onClick={feature}>{review.featured ? "Stop featuring" : "Feature"}</AdminButton>}
+      {canModerate && !published && <AdminButton kind={main} disabled={busy || unsaved || !review.publicationAcknowledgement} onClick={() => onDialog("approve")}>Publish</AdminButton>}
+      {canFeature && published && <AdminButton kind={main} saving={busy} onClick={feature}>{review.featured ? "Stop featuring" : "Feature"}</AdminButton>}
       {canModerate && review.status !== "REJECTED" && <AdminButton className="ui-review-reject" disabled={busy || unsaved} onClick={() => onDialog("reject")}>Reject</AdminButton>}
     </>}>
       {error && <AdminNote kind="blocking-error" title="Not saved." text={error} />}
@@ -116,13 +122,13 @@ export function ReviewPreview({ review, sources, permissions: { canModerate, can
         <div><dt>Agreed to publish</dt><dd className="ui-review-consent">{review.publicationAcknowledgement ? <><Check aria-hidden="true" />Yes</> : "Not recorded"}</dd></div>
         {review.status === "REJECTED" && review.rejectionReason && <div><dt>Rejected because</dt><dd>{REJECTION_REASONS[review.rejectionReason]}</dd></div>}
       </dl>
-      {review.sellerReplyText && draft?.field !== "sellerReplyText" && <p><small>The shop replied{review.sellerRepliedAt && ` ${reviewDate(review.sellerRepliedAt)}`}</small><br />{review.sellerReplyText}</p>}
+      {review.sellerReplyText && <p><small>The shop replied{review.sellerRepliedAt && ` ${reviewDate(review.sellerRepliedAt)}`}</small><br />{review.sellerReplyText}</p>}
       {canModerate && (draft
-        ? <form className="ui-review-form" onSubmit={async (event) => { event.preventDefault(); if (await onUpdate({ [draft.field]: draft.text }, draft.field === "displayText" ? "Published text saved" : "Reply saved")) onDraft(null); }}>
-          <AdminField label={draft.field === "displayText" ? "Published text" : "The shop's reply"} hint={draft.field === "displayText" ? "The reviewer's own words stay on record." : "Everybody can read it under the review."}>{(control) => <textarea {...control} autoFocus rows={4} maxLength={2000} value={draft.text} onChange={(event) => onDraft({ ...draft, text: event.target.value })} />}</AdminField>
-          <div><AdminButton onClick={() => onDraft(null)} disabled={busy}>Cancel</AdminButton><AdminButton type="submit" kind="main" saving={busy}>Save</AdminButton></div>
+        ? <form className="ui-review-form" onSubmit={(event) => { event.preventDefault(); if (!busy) onSaveDraft(draft); }}>
+          <AdminField label={draft.field === "displayText" ? "Published text" : "The shop's reply"} hint={draft.field === "displayText" ? "The reviewer's own words stay on record." : "Everybody can read it under the review."}>{(control) => <textarea {...control} autoFocus rows={4} maxLength={2000} readOnly={busy} value={draft.text} onChange={(event) => onDraft({ ...draft, text: event.target.value })} />}</AdminField>
+          <div><AdminButton kind="quiet" onClick={() => onDraft(null)} disabled={busy}>Cancel</AdminButton><AdminButton type="submit" kind="main" saving={busy}>Save</AdminButton></div>
         </form>
-        : <AdminButton icon={<Pencil aria-hidden="true" />} onClick={() => write("displayText", review.displayText || review.originalText)}>Edit the published text</AdminButton>)}
+        : <AdminButton icon={<Pencil aria-hidden="true" />} onClick={() => write("displayText")}>Edit the published text</AdminButton>)}
       {unsaved && <AdminNote kind="blocking-warning" title={`${published ? "Reject is" : review.status === "REJECTED" ? "Publish is" : "Publish and Reject are"} off.`} text="Save or cancel your text first." />}
     </AdminListPreview>
   );

@@ -1,7 +1,7 @@
 import type { SessionSyncEvent } from "@/lib/session-sync";
 import type {
   ClockPort, NavigationPort, OutboundSessionSyncEvent, SessionExpiryReason, SessionLifecycleState,
-  SessionStatusSnapshot, SessionSyncBusPort, SessionTransportPort, TimerPort,
+  SessionStatusSnapshot, SessionSyncBusPort, SessionTransportPort, SignOutFailure, TimerPort,
 } from "./types";
 
 const WARNING_SECONDS = 300;
@@ -19,7 +19,7 @@ export class SessionLifecycleController {
   private state: SessionLifecycleState = {
     status: "bootstrapping", currentSessionId: null, effectiveExpiresAt: null, remainingSeconds: null,
     clockOffsetMs: 0, lastTouchAttemptMs: null, isExtending: false, isWarningOpen: false,
-    expiryReason: null, announcement: "", hasEnded: false,
+    isSigningOut: false, signOutFailure: null, expiryReason: null, announcement: "", hasEnded: false,
   };
   private listeners = new Set<(state: SessionLifecycleState) => void>();
   private timerHandle: unknown = null;
@@ -90,7 +90,7 @@ export class SessionLifecycleController {
   extendSession() { return this.touch(true); }
 
   private touch(explicit: boolean) {
-    if (this.disposed || (this.state.status !== "active" && this.state.status !== "warning")) return Promise.resolve();
+    if (this.disposed || this.state.isSigningOut || (this.state.status !== "active" && this.state.status !== "warning")) return Promise.resolve();
     if (this.pendingTouch) return this.pendingTouch;
     if (!explicit && this.state.lastTouchAttemptMs !== null && this.options.clock.now() - this.state.lastTouchAttemptMs < TOUCH_THROTTLE_MS) return Promise.resolve();
     const sequence = ++this.requestSequence;
@@ -113,13 +113,30 @@ export class SessionLifecycleController {
     return this.pendingTouch;
   }
 
+  /** Only the server knows that the session is gone, so nobody is told before it says so. */
   async signOut() {
+    if (this.disposed || this.state.hasEnded || this.state.isSigningOut) return;
+    this.state = { ...this.state, isSigningOut: true };
+    this.emit();
+    let signOutFailure: SignOutFailure | null = null;
+    try {
+      await this.options.transport.signOut();
+    } catch (error) {
+      const status = statusOf(error);
+      // 401: the session had already ended.
+      if (status !== 401) signOutFailure = status ? "refused" : "no_answer";
+    }
+    // The time can run out meanwhile. Then the page has already said so.
     if (this.disposed || this.state.hasEnded) return;
-    this.requestSequence++;
-    this.latestStatusSequence = this.requestSequence;
-    this.latestTouchSequence = this.requestSequence;
-    this.transitionTerminal("revoked", "signed_out", true);
-    await this.options.transport.signOut().catch(() => undefined);
+    if (signOutFailure === null) { this.transitionTerminal("revoked", "signed_out", true); return; }
+    this.state = { ...this.state, isSigningOut: false, signOutFailure };
+    this.emit();
+  }
+
+  dismissSignOutFailure() {
+    if (this.disposed || this.state.isSigningOut) return;
+    this.state = { ...this.state, signOutFailure: null };
+    this.emit();
   }
 
   private commitSnapshot(snapshot: SessionStatusSnapshot) {
@@ -192,7 +209,7 @@ export class SessionLifecycleController {
     if (this.state.hasEnded || this.disposed) return;
     if (this.timerHandle !== null) this.options.timer.clearInterval(this.timerHandle);
     this.timerHandle = null;
-    this.state = { ...this.state, status, expiryReason: reason, isWarningOpen: false, isExtending: false, hasEnded: true };
+    this.state = { ...this.state, status, expiryReason: reason, isWarningOpen: false, isExtending: false, isSigningOut: false, signOutFailure: null, hasEnded: true };
     if (publish && this.state.currentSessionId) {
       const event: OutboundSessionSyncEvent = { type: "session-revoked", eventId: createEventId(), sessionId: this.state.currentSessionId, reason, sentAt: new Date().toISOString() };
       this.options.syncBus.publish(event);
@@ -202,8 +219,10 @@ export class SessionLifecycleController {
   }
 
   private handleTransportError(error: unknown) {
-    const status = typeof error === "object" && error !== null && "status" in error ? Number((error as { status?: unknown }).status) : 0;
+    const status = statusOf(error);
     if (status !== 401 && status !== 403) return;
+    // The person asked for this end, and the sign-out's own answer says whether it came.
+    if (this.state.isSigningOut) return;
     // A computer that slept through the end hears it from the server before its own clock says so.
     const { effectiveExpiresAt, expiryReason } = this.state;
     if (effectiveExpiresAt && this.secondsLeft(effectiveExpiresAt) === 0) this.transitionTerminal("expired", expiryReason ?? "idle_timeout", true);
@@ -211,6 +230,11 @@ export class SessionLifecycleController {
   }
 
   private emit() { if (!this.disposed) for (const listener of this.listeners) listener(this.state); }
+}
+
+/** 0 when nothing came back from the server. */
+function statusOf(error: unknown) {
+  return typeof error === "object" && error !== null && "status" in error ? Number((error as { status?: unknown }).status) : 0;
 }
 
 function createEventId() {

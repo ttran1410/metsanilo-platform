@@ -26,6 +26,7 @@ function NotesExample() {
     <AdminNote kind="warning" id="story-warning" text="English visitors see the Finnish text." />
     <AdminNote kind="blocking-warning" title="Set the delivery fee first." text="Then the order can leave." action={<AdminButton size="small">Set delivery fee</AdminButton>} />
     <AdminNote kind="blocking-error" title="Not saved." text="Only 5 L left on 30 December. Choose another day or fewer litres." />
+    <AdminNote kind="blocking-error" title="It is not known if this was saved." text="The shop did not answer. Trying again is safe." supportId="story-7f3a" />
     {failed && <AdminNote kind="partial-failure" title="3 confirmed, 1 not." text="R-A65D88C11 was changed by someone else." action={<AdminButtonLink size="small" href="/admin/orders">Open order</AdminButtonLink>} onClose={() => setFailed(false)} />}
   </Sheet>;
 }

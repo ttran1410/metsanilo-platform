@@ -15,6 +15,7 @@ import { adminNavigationHref, type AdminNavigationItem } from "./shared/admin-li
 import { fetchAdminQuery, isAbortError } from "./shared/admin-query-result";
 import { AdminButton, AdminIconButton, AdminProductName, initials } from "./ui/admin-controls";
 import { usePhone } from "./ui/admin-list";
+import { AdminSupportDetails } from "./ui/admin-messages";
 import { useAdminDialogFocus } from "./ui/primitives";
 import "./search-everything.css";
 
@@ -25,7 +26,7 @@ const MIN_LENGTH = 2;
 
 type Row = { id: string; href: string; content: ReactNode };
 type Source = { id: string; label: string; many: string; path: (q: string) => string; /** The module's own list with the same search. */ list: (q: string) => string; rows: (items: unknown[], labels: ProductLabel[]) => Row[] };
-type Answer = { rows: unknown[]; total: number } | "failed";
+type Answer = { rows: unknown[]; total: number } | { failed: true; supportId?: string };
 type ProductItem = { product: typeof products.$inferSelect };
 
 const source = <Item,>({ row, ...rest }: Omit<Source, "rows"> & { row: (item: Item, labels: ProductLabel[]) => Row }): Source => ({ ...rest, rows: (items, labels) => (items as Item[]).map((item) => row(item, labels)) });
@@ -75,10 +76,10 @@ function useAnswers(sources: Source[], q: string) {
       void Promise.all(sources.map(async ({ id, label, path }): Promise<[string, Answer]> => {
         try {
           const result = await fetchAdminQuery({ path: path(q), scope: "search-everything", fallbackMessage: `${label} did not load`, signal: request.signal, readData: readPage });
-          return [id, result.ok ? { rows: result.data.items, total: result.data.total } : "failed"];
+          return [id, result.ok ? { rows: result.data.items, total: result.data.total } : { failed: true, supportId: result.correlationId }];
         } catch (error) {
           if (isAbortError(error)) throw error;
-          return [id, "failed"];
+          return [id, { failed: true }];
         }
       })).then((answers) => { if (!request.signal.aborted) setAnswered({ q, answers: Object.fromEntries(answers) }); }, () => undefined);
     }, 250);
@@ -117,8 +118,8 @@ export function SearchEverything({ items, onClose }: { items: AdminNavigationIte
   const waiting = searches && answeredQ !== q;
   const shown = searches ? sources.flatMap((entry) => { const answer = answers[entry.id]; return answer ? [{ ...entry, answer }] : []; }) : [];
   const pages = items.filter(({ id, label, enabled }) => enabled && id !== "storefront" && label.toLowerCase().includes(q.toLowerCase()));
-  const found = shown.reduce((sum, { answer }) => sum + (answer === "failed" ? 0 : answer.total), 0) + pages.length;
-  const failed = shown.filter(({ answer }) => answer === "failed").map(({ label }) => label);
+  const found = shown.reduce((sum, { answer }) => sum + ("failed" in answer ? 0 : answer.total), 0) + pages.length;
+  const failed = shown.filter(({ answer }) => "failed" in answer).map(({ label }) => label);
   const linkTo = (href: string) => ({ href, onClick: (event: Parameters<ReturnType<typeof onVisit>>[0]) => { onClose(); onVisit(href)(event); } });
 
   function onKeyDown(event: KeyboardEvent) {
@@ -145,8 +146,8 @@ export function SearchEverything({ items, onClose }: { items: AdminNavigationIte
         </div>
         <p className="sr-only" role="status">{waiting ? "Searching" : q ? `${failed.length ? `${failed.join(", ")} did not load. ` : ""}${found} ${found === 1 ? "result" : "results"}` : ""}</p>
         <div className="ui-search-results" aria-busy={waiting || undefined}>
-          {shown.map(({ id, label, many, list, rows, answer }) => answer === "failed"
-            ? <section key={id} aria-label={label}><h2>{label}</h2><p className="ui-search-failed">{label} did not load.<AdminButton size="small" onClick={retry}>Try again</AdminButton></p></section>
+          {shown.map(({ id, label, many, list, rows, answer }) => "failed" in answer
+            ? <section key={id} aria-label={label}><h2>{label}</h2><div className="ui-search-failed"><div><p>{label} did not load.</p>{answer.supportId && <AdminSupportDetails id={answer.supportId} />}</div><AdminButton size="small" onClick={retry}>Try again</AdminButton></div></section>
             : answer.rows.length > 0 && <section key={id} aria-label={label}>
               <h2>{label}</h2>
               <ul>{rows(answer.rows, labels).map((row) => <li key={row.id}><Link {...linkTo(row.href)}>{row.content}</Link></li>)}</ul>

@@ -2,8 +2,8 @@
 
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import Link from "next/link";
-import { CircleAlert, CircleCheck, Info, TriangleAlert, X } from "lucide-react";
-import { AdminIconButton } from "./admin-controls";
+import { CircleAlert, CircleCheck, Copy, Info, TriangleAlert, X } from "lucide-react";
+import { AdminButton, AdminIconButton } from "./admin-controls";
 
 /** Messages of the admin redesign (#942). Which situation gets which message: docs/design/admin-redesign/rules.md#messages. */
 
@@ -63,6 +63,17 @@ function ToastMessage({ toast: { text, next } }: { toast: Toast }) {
   );
 }
 
+/** Copies the ID that support needs to find a failure. */
+export function AdminCopySupportId({ id, ...button }: { id: string; kind?: "second" | "quiet"; size?: "small" | "medium" }) {
+  const [copied, setCopied] = useState(false);
+  return <AdminButton {...button} icon={<Copy aria-hidden="true" />} onClick={() => void navigator.clipboard.writeText(id).then(() => setCopied(true), () => undefined)}>{copied ? "Copied" : "Copy support ID"}</AdminButton>;
+}
+
+/** The support ID of a failed request, out of the way until somebody asks for it. */
+export function AdminSupportDetails({ id }: { id: string }) {
+  return <details className="ui-support"><summary>Details</summary><div><span>Support ID <code>{id}</code></span><AdminCopySupportId key={id} id={id} kind="quiet" size="small" /></div></details>;
+}
+
 const CLOSED_NOTES_KEY = "metsanilo-admin-closed-notes";
 type ClosedNotes = Record<string, { text: string; day?: string }>;
 const noteListeners = new Set<() => void>();
@@ -96,7 +107,7 @@ function closeNote(id: string, text: string, untilTomorrow: boolean) {
   noteListeners.forEach((listener) => listener());
 }
 
-type NoteContent = { /** The point in a few words, in bold. */ title?: string; text: string; /** The button or link that solves it. */ action?: ReactNode };
+type NoteContent = { /** The point in a few words, in bold. */ title?: string; text: string; /** The button or link that solves it. */ action?: ReactNode; /** The ID of the failed request, when its answer had one. */ supportId?: string };
 type NoteProps = NoteContent & (
   /** `id` names the note in this browser's memory of closed notes; include the record's ID when the note is about one record. */
   | { kind: "information" | "warning"; id: string }
@@ -119,14 +130,15 @@ function RememberedNote({ id, ...note }: NoteContent & { kind: "information" | "
   return closed ? null : <NoteBox {...note} onClose={() => closeNote(id, content, note.kind === "warning")} />;
 }
 
-function NoteBox({ kind, title, text, action, onClose }: NoteContent & { kind: NoteProps["kind"]; onClose?: () => void }) {
+function NoteBox({ kind, title, text, action, supportId, onClose }: NoteContent & { kind: NoteProps["kind"]; onClose?: () => void }) {
   const isError = kind === "blocking-error" || kind === "partial-failure";
   const tone = isError ? "blocked" : kind === "information" ? "new" : "needs";
   const Icon = isError ? CircleAlert : kind === "information" ? Info : TriangleAlert;
+  const message = <p>{title && <><strong>{title}</strong>{" "}</>}{text}</p>;
   return (
     <div className={`ui-note ui-note-${tone}`} role={isError ? "alert" : "status"}>
       <Icon aria-hidden="true" />
-      <p>{title && <><strong>{title}</strong>{" "}</>}{text}</p>
+      {supportId ? <div className="ui-note-message">{message}<AdminSupportDetails id={supportId} /></div> : message}
       {action}
       {onClose && <AdminIconButton label="Close message" kind="quiet" size="small" icon={<X aria-hidden="true" />} onClick={onClose} />}
     </div>

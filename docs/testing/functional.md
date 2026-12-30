@@ -77,6 +77,8 @@ Which refusal a day gives. This is easy to get wrong in a plan:
 | Wrong password | A known and an unknown email, each with a strong password and with `abc` | The same `401 INVALID_EMAIL_OR_PASSWORD` | AU-02 |
 | Sign out one device | Own other session; somebody else's; one that has ended | Only that one ends; `404 NOT_FOUND`; `404 NOT_FOUND` | AU-16 |
 | Sign out | Session active or already ended; no connection, `500` | The sign-in page opens; the page stays, says "You may still be signed in" and offers "Try again" | AU-11, AU-17 |
+| Sign out from the session warning | No connection, `500`; session already ended | The page stays, says "You may still be signed in" and offers "Try again"; the sign-in page opens | AU-18 |
+| Session cannot be read | The database does not answer | `500 INTERNAL_ERROR`, never `401` | — |
 | Return address | `?next=//example.org` | `/admin` | AU-04 |
 | Who may change whom | Manager → Manager, Manager → Admin, Admin → self | `403` | US-03 to US-05 |
 | Permission change | Grant, revoke, reset | The user is signed out, then has the new rights | US-06 to US-08 |
@@ -289,7 +291,7 @@ The price form asks for an adjustment reason every time, also when staff set the
 
 ## 10. Reviews
 
-**UI** `/{locale}/reviews`, `/admin/reviews` · **API** `/api/public/reviews`, `/reviews`, `/reviews/visibility` · **Permissions** `reviews.*` · **Rules** [reviews](../product/reviews.md) · **Tests** `reviews`, `reviews-api`, `review-detail-permissions`, `reviews-screen`, `admin-list`
+**UI** `/{locale}/reviews`, `/admin/reviews` · **API** `/api/public/reviews`, `/reviews`, `/reviews/visibility` · **Permissions** `reviews.*` · **Rules** [reviews](../product/reviews.md) · **Tests** `reviews`, `reviews-api`, `review-conflicts`, `review-detail-permissions`, `reviews-screen`, `admin-list`
 
 | Rule | Try | Expected | Case |
 |---|---|---|---|
@@ -303,6 +305,7 @@ The price form asks for an adjustment reason every time, also when staff set the
 | Decide | Publish or reject the first, a middle and the last review; the only one; on a phone | The next opens, else the one before; "All reviews are decided"; back to the list | — |
 | Reject | Without a reason; with one, then edit the text | Asks for it; the reason stays | — |
 | Link to a buyer | A customer after the first 150; "Ä", "&", "+", "040…"; fast typing; an API error | Found; only the last search shows; says it could not search | — |
+| Two people on one review | Open it in two sessions; reject it, or change its text, rating, name or buyer in the first; then publish, save, link or delete in the second | Nothing is overwritten: `409 STALE_VERSION`, who changed what, and the latest version; typed text stays | RM-11 |
 | Show or hide reviews | Turn off, then open the audit log | One entry with the person, before and after | — |
 
 ## 11. Settings, theme and media
