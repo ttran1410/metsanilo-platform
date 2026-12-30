@@ -1971,6 +1971,13 @@ describe("order operations", () => {
     await transitionOrder(database, { actor: "test-actor", orderId: activeOrder.id, status: "READY", expectedVersion: currentVer++ });
     await transitionOrder(database, { actor: "test-actor", orderId: activeOrder.id, status: "PICKED_UP", expectedVersion: currentVer++ });
 
+    // Handed over, but the customer still owes money: it must stay in Unpaid (#1169)
+    const unpaidOrder = (await database.query.orders.findFirst({ where: eq(orders.id, activeOrder.id) }))!;
+    await expect(archiveManagerOrder(database, activeOrder.id, "manager@example.com")).rejects.toMatchObject({ code: "PAYMENT_DUE", status: 409 });
+    expect(await database.query.orders.findFirst({ where: eq(orders.id, activeOrder.id) })).toEqual(unpaidOrder);
+    expect((await database.select().from(auditEntries)).filter((entry) => entry.entityId === activeOrder.id && entry.action === "order.archived")).toHaveLength(0);
+    await recordPayment(database, { idempotencyKey: crypto.randomUUID(), actor: "test-actor", orderId: activeOrder.id, amountCents: unpaidOrder.finalTotalCents!, method: "CASH" });
+
     // Archiving completed order succeeds
     const archiveResult = await archiveManagerOrder(database, activeOrder.id, "manager@example.com");
     expect(archiveResult.archived).toBe(true);
@@ -1997,6 +2004,14 @@ describe("order operations", () => {
     const restoredRecord = (await database.query.orders.findFirst({ where: eq(orders.id, activeOrder.id) }))!;
     expect(restoredRecord.archived).toBe(false);
     expect(restoredRecord.archivedBy).toBeNull();
+  });
+
+  it("archives an unpaid order that ended without a handover: nothing is owed (#1169)", async () => {
+    const receipt = await submitOrder(database, pickupInput("cancelled-unpaid-archive"));
+    const order = (await database.query.orders.findFirst({ where: eq(orders.publicReference, receipt.publicReference) }))!;
+    await transitionOrder(database, { actor: "test-actor", orderId: order.id, status: "CONFIRMED", expectedVersion: order.version });
+    await transitionOrder(database, { actor: "test-actor", orderId: order.id, status: "CANCELLED", expectedVersion: order.version + 1, reason: "Test" });
+    expect(await archiveManagerOrder(database, order.id, "manager@example.com")).toMatchObject({ archived: true });
   });
 
   it("requires a positive expectedVersion on the canonical status route", async () => {
