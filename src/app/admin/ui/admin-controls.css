@@ -235,7 +235,10 @@ select.ui-control:not(#_) {
   .ui-dialog-actions .ui-button { height: 48px; flex: 1; }
   .ui-dialog-form .ui-dialog-actions { flex-direction: column-reverse; }
   .ui-dialog-form .ui-dialog-actions .ui-button { width: 100%; flex: none; }
-  .ui-dialog-cancel { display: none; }
+  .ui-dialog-cancel-plain { display: none; }
+}
+@media (min-width: 640px) {
+  .ui-dialog-cancel:not(:only-child) { margin-right: auto; }
 }
 @media (prefers-reduced-motion: reduce) {
   .ui-toast, .ui-dialog:not(#_) { animation: none; }

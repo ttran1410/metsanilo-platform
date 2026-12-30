@@ -56,22 +56,23 @@ export function AdminTooltip({ text, id, namesControl = false, children }: { tex
       tooltip.style.left = `${Math.max(8, Math.min(left, document.documentElement.clientWidth - box.width - 8))}px`;
       tooltip.style.top = `${target.top >= box.height ? target.top - box.height : target.bottom}px`;
     };
-    const closeOnEscape = (event: KeyboardEvent) => { if (event.key === "Escape") setOpen(false); };
+    // Before a dialog around it, which then stays. A text that only repeats a name is no layer of its own.
+    const closeOnEscape = (event: KeyboardEvent) => { if (event.key !== "Escape") return; if (!namesControl) event.preventDefault(); setOpen(false); };
     const closeOutside = (event: PointerEvent) => { if (!anchor.contains(event.target as Node)) setOpen(false); };
     tooltip.showPopover();
     place();
-    document.addEventListener("keydown", closeOnEscape);
+    document.addEventListener("keydown", closeOnEscape, true);
     document.addEventListener("pointerdown", closeOutside);
     window.addEventListener("scroll", place, true);
     window.addEventListener("resize", place);
     return () => {
       tooltip.hidePopover();
-      document.removeEventListener("keydown", closeOnEscape);
+      document.removeEventListener("keydown", closeOnEscape, true);
       document.removeEventListener("pointerdown", closeOutside);
       window.removeEventListener("scroll", place, true);
       window.removeEventListener("resize", place);
     };
-  }, [open]);
+  }, [open, namesControl]);
   return (
     <span
       ref={anchorRef}

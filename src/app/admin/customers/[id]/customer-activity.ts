@@ -4,9 +4,9 @@ type Values = Record<string, unknown>;
 const text = (value: unknown) => typeof value === "string" && value.trim() ? value.trim() : null;
 const list = (value: unknown) => Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : [];
 
-const FIELDS: Record<string, string> = { contact: "contact details", name: "name", notes: "note", streetAddress: "street address", postalCode: "postal code", city: "city", preferredFulfillmentMethod: "usual handover", preferredLanguage: "language", mobile: "phone", email: "email", facebookProfile: "Facebook profile" };
+export const CUSTOMER_FIELD_NAMES: Record<string, string> = { contact: "contact details", name: "name", notes: "note", streetAddress: "street address", postalCode: "postal code", city: "city", preferredFulfillmentMethod: "usual handover", preferredLanguage: "language", mobile: "phone", email: "email", facebookProfile: "Facebook profile", marketingConsent: "answer about offers" };
 export const CHANNELS: Record<string, string> = { PHONE: "Phone", WHATSAPP: "WhatsApp", SMS: "Text message", OTHER: "Another way", MIGRATION: "Moved from the old system" };
-const names = (fields: string[]) => fields.map((field) => FIELDS[field] ?? field).join(", ").replace(/, ([^,]*)$/, " and $1");
+const names = (fields: string[]) => fields.map((field) => CUSTOMER_FIELD_NAMES[field] ?? field).join(", ").replace(/, ([^,]*)$/, " and $1");
 
 export function describeCustomerActivity({ action, detailsJson }: { action: string; detailsJson: string }): { title: string; lines: string[] } {
   let details: Values = {};

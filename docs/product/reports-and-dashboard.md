@@ -12,7 +12,7 @@ code:
   - src/app/api/admin/navigation-summary/route.ts
   - src/app/admin/reports
   - src/app/admin/dashboard
-last_verified: 2026-12-29
+last_verified: 2026-12-30
 ---
 
 # Reports and dashboard
@@ -93,6 +93,7 @@ Page and API both need `dashboard.read`. One request loads three parts at the sa
 - A new order whose day has passed or whose customer is not clear has no Confirm button, because somebody must look at it first.
 - The button is the step that solves it, or Open for a person who may not do that step: Confirm (`orders.transition`, one click with the order's version), Set fee and Add address (`orders.update`), Take payment (`orders.payment.write`), Choose (`customers.identity.resolve`).
 - `total` counts all; `items` has 50 at most, and then a link leads to the rest in Orders. Archived orders are left out.
+- **A finished day** (#1116): when nothing needs anybody, no order of today is in an open stage, at least one is handed over, and nothing is still to collect, the card is green and says "Everything is handled". It offers See tomorrow (`orders.read`) and Plan capacity (`availability.read` and `availability.write`). A person without payment access reads that the orders are handed over, not that they are paid. On every other day without rows, also one without orders, it says only "Nothing needs you now."
 
 **Money:**
 

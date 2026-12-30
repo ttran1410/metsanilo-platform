@@ -18,6 +18,7 @@ vi.mock("next/navigation", async () => {
 
 import { SettingsWorkspace, type SettingsPermissions } from "@/app/admin/settings/settings-workspace";
 import { AdminToastRegion } from "@/app/admin/ui/admin-messages";
+import { CONTACT_CONFIRMATION_MONTHS, PROFILE_KEPT_MONTHS } from "@/domain/customer-data-periods";
 import { shownText } from "./shown-text";
 
 type Row = Record<string, unknown>;
@@ -518,7 +519,7 @@ describe("places and sources", () => {
 describe("permissions", () => {
   it("only shows what a reader may read, without asking for the rest", async () => {
     await open("", nothing);
-    expect([...container.querySelectorAll(".ui-settings-nav a")].map((link) => link.textContent)).toEqual(["Shop details", "Payment methods", "Refunds and cutoff", "Customer levels", "Storefront"]);
+    expect([...container.querySelectorAll(".ui-settings-nav a")].map((link) => link.textContent)).toEqual(["Shop details", "Payment methods", "Refunds and cutoff", "Customer levels", "Customer data", "Storefront"]);
     expect(reads.sort()).toEqual(["payment-methods", "shop-settings"]);
     expect(text(".ui-settings-view-only")).toContain("Change settings");
     expect(field("Hours").disabled).toBe(true);
@@ -557,6 +558,17 @@ describe("permissions", () => {
 });
 
 describe("sections", () => {
+  it("says how long customer data is kept, as text only and with the numbers the code uses (#1120)", async () => {
+    await open("data", nothing);
+    expect(text(".ui-settings-nav [aria-current]")).toBe("Customer data");
+    const card = document.querySelector(".ui-settings-card")!;
+    expect(card.querySelector("input, select, textarea, button, a")).toBeNull();
+    expect(document.querySelector(".ui-settings-view-only")).toBeNull();
+    expect(card.textContent).toContain(`Can be erased ${PROFILE_KEPT_MONTHS} months after`);
+    expect(card.textContent).toContain(`for ${CONTACT_CONFIRMATION_MONTHS} months from that day`);
+    expect([PROFILE_KEPT_MONTHS, CONTACT_CONFIRMATION_MONTHS]).toEqual([24, 12]);
+  });
+
   it("keeps the address, older links too", async () => {
     await open("danger");
     expect(text(".ui-settings-nav [aria-current]")).toBe("Refunds and cutoff");

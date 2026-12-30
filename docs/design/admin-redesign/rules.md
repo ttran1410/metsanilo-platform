@@ -5,7 +5,7 @@ code:
   - src/app/globals.css
   - src/app/admin/ui
   - src/app/admin/navigation.tsx
-last_verified: 2026-12-29
+last_verified: 2026-12-30
 ---
 
 # Admin redesign: design rules
@@ -122,8 +122,8 @@ Seasons is not such a list: its few rows stand beside the open season, without s
 
 ## Deleting
 
-- Offer to archive, or to erase personal data, before deleting. Deleting for good needs its own permission and a server check that nothing uses the record.
-- The dialog shows what will be lost, and asks for a reason and the record's number. The deletion stays in the audit log.
+- Offer to archive, or to erase personal data, before deleting. Deleting an order or a product for good and erasing a customer each need their own permission (`orders.delete`, `catalog.product.delete`, `customers.anonymize`), and the server checks that nothing stops it. Deleting a review needs `reviews.moderate`, like the rest of the work on reviews.
+- The dialog shows what will be lost. For an order it also asks for a reason and the order's number, and the server checks both. The deletion stays in the audit log, an order's with its reason, so the dialog asks people not to write customer details there.
 - Orders and customers can never be deleted for good in bulk.
 
 ## Left menu

@@ -30,11 +30,11 @@ import "./customers.css";
 /** The counts cover the whole shop, not the search. */
 type CustomerPage = { items: CustomerRow[]; total: number; summary: { totalCustomers: number; vipCount: number; regularCount: number; duplicateCount: number; consentCount: number }; levelRule: CustomerLevelRule };
 
-const EMPTY: Record<CustomerView, { title: string; text: string }> = {
+const EMPTY: Record<CustomerView, { title: string; text: string; done?: boolean }> = {
   all: { title: "No customers yet", text: "A customer comes here with the first order, or when you add one." },
   vip: { title: "No VIP customers now", text: "A customer becomes a VIP by the rule in Settings, under Customer levels." },
   regulars: { title: "No regular customers now", text: "A customer becomes a regular by the rule in Settings, under Customer levels." },
-  duplicates: { title: "No duplicates left", text: "New ones appear here when two profiles share a phone number, email or Facebook name." },
+  duplicates: { title: "No duplicates left", text: "New ones appear here when two profiles share a phone number, email or Facebook name.", done: true },
   consent: { title: "Nobody agreed to offers yet", text: "Customers can agree when they order, or you can write it on their profile." },
 };
 

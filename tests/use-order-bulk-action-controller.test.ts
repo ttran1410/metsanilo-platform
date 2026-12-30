@@ -97,30 +97,30 @@ describe("order bulk action controller partial results", () => {
   });
 
   it("preserves unpaid selections when batch deletion partially succeeds", async () => {
-    const selected = ["order-1", "order-2", "paid-order"];
+    const selected = ["order-1", "paid-order"];
     const state = selectionState(selected);
     vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ data: { outcomes: [
         { id: "order-1", status: "succeeded" },
-        { id: "order-2", status: "failed", reason: "Not found" },
       ] } }))));
     const options = controllerOptions({
       selected,
       onSelectedChange: state.onSelectedChange,
       pendingDelete: {
-        deletable: [{ id: "order-1" } as AdminOrder, { id: "order-2" } as AdminOrder],
+        deletable: [{ id: "order-1" } as AdminOrder],
         skippedPaid: [{ id: "paid-order" } as AdminOrder],
       },
     });
     const controller = useOrderBulkActionController(options);
 
-    await controller.confirmDelete();
+    await controller.confirmDelete({ publicReference: "R-1", reason: "Test order" });
 
-    expect(state.current()).toEqual(["order-2", "paid-order"]);
+    expect(state.current()).toEqual(["paid-order"]);
+    expect(JSON.parse(String(vi.mocked(fetch).mock.calls[0][1]!.body))).toEqual({ orders: [{ id: "order-1", publicReference: "R-1" }], reason: "Test order" });
     expect(options.onDeletePendingClear).toHaveBeenCalledTimes(1);
     expect(options.onBatchResult).toHaveBeenCalledWith(expect.objectContaining({
       action: "delete",
-      summary: "Deleted 1 · Skipped 1 · Failed 1",
-      tone: "error",
+      summary: "Deleted 1 · Skipped 1",
+      tone: "warning",
     }));
     expect(options.refresh).toHaveBeenCalledTimes(1);
   });
@@ -158,7 +158,7 @@ describe("order bulk action controller partial results", () => {
     });
     const controller = useOrderBulkActionController(options);
 
-    const operation = controller.confirmDelete();
+    const operation = controller.confirmDelete({ publicReference: "R-1", reason: "Test order" });
     state.add("order-new");
     response.resolve(successfulBatchResponse("order-1"));
     await operation;

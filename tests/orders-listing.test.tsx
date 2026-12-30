@@ -92,13 +92,17 @@ async function press(label: string, scope?: ParentNode) {
   await act(async () => found!.click());
   await settle();
 }
+const write = (input: HTMLInputElement, value: string) => act(async () => {
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, value);
+  input.dispatchEvent(new Event("input", { bubbles: true }));
+});
 const pick = (id: string) => act(async () => container.querySelector<HTMLInputElement>(`input[aria-label="Select R-${id}"]`)!.click());
 async function choose(label: string, value: string) {
   const select = container.querySelector<HTMLSelectElement>(`select[aria-label="${label}"]`)!;
   await act(async () => { select.value = value; select.dispatchEvent(new Event("change", { bubbles: true })); });
   await settle();
 }
-const dialog = () => container.querySelector<HTMLElement>("[role=alertdialog]");
+const dialog = () => container.querySelector<HTMLElement>("[role=alertdialog], [role=dialog]");
 const preview = () => container.querySelector<HTMLElement>(".ui-list-preview");
 const lastList = () => Object.fromEntries(requests.filter(({ pathname }) => pathname === "/api/admin/orders").at(-1)!.searchParams);
 
@@ -357,6 +361,35 @@ describe("one order", () => {
     expect(dialog()!.textContent).toContain(kept ? "cannot be deleted" : "for good?");
     expect(button("Delete for good", dialog()!) === undefined).toBe(kept);
   });
+
+  it("deletes from the list only with a reason and the order's number, and keeps both after a refusal (#1120)", async () => {
+    orders = [order("a", "CONFIRMED")];
+    await open("", { canDelete: true });
+    await press("Delete for good");
+    const sent: unknown[] = [];
+    let refuse = true;
+    vi.mocked(fetch).mockImplementation(async (input, init) => {
+      if (!String(input).endsWith("/batch-delete")) return server(input as RequestInfo, init);
+      sent.push(JSON.parse(String(init!.body)));
+      return refuse ? Response.json({ code: "RATE_LIMITED", message: "Try again later." }, { status: 429 }) : Response.json({ data: { outcomes: [{ id: "a", status: "succeeded" }] } });
+    });
+    const [reason, number] = dialog()!.querySelectorAll("input");
+    const send = async () => { await act(async () => { dialog()!.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })); }); await settle(); };
+    await send();
+    await write(number, "R-b");
+    await write(reason, "Test order");
+    await send();
+    expect(sent).toEqual([]);
+    await write(number, "R-a");
+    await send();
+    expect(sent).toEqual([{ orders: [{ id: "a", publicReference: "R-a" }], reason: "Test order" }]);
+    expect(dialog()!.textContent).toContain("Try again later.");
+    expect(reason.value).toBe("Test order");
+    refuse = false;
+    await send();
+    expect(dialog()).toBeNull();
+    expect(text()).toContain("Deleted 1");
+  });
 });
 
 describe("payment and handover of one order (#1113)", () => {
@@ -375,7 +408,7 @@ describe("payment and handover of one order (#1113)", () => {
     await open(query, cashier);
     if (query === "selected") await pick("a");
     await press("Hand over", query === "selected" ? container.querySelector(".ui-list-selection")! : query ? preview()! : container.querySelector("tbody")!);
-    expect(dialog()).toBeNull();
+    expect(container.querySelector("[role=alertdialog]")).toBeNull();
     expect(plain(panel()!)).toContain("To collect40 €");
     await act(async () => panel()!.querySelector<HTMLInputElement>('input[value="CASH"]')!.click());
     await pay();
@@ -590,9 +623,9 @@ describe("several orders", () => {
   });
 
   it.each<[string, () => Response, string, boolean]>([
-    ["the connection is lost", () => { throw new TypeError("Failed to fetch"); }, "It is not known if the orders were", true],
-    ["the server fails", () => Response.json({ code: "INTERNAL_ERROR", message: "Unexpected" }, { status: 500 }), "It is not known if the orders were", true],
-    ["something else answers", () => new Response("<html>Not found</html>", { status: 404 }), "It is not known if the orders were", true],
+    ["the connection is lost", () => { throw new TypeError("Failed to fetch"); }, "It is not known if the order", true],
+    ["the server fails", () => Response.json({ code: "INTERNAL_ERROR", message: "Unexpected" }, { status: 500 }), "It is not known if the order", true],
+    ["something else answers", () => new Response("<html>Not found</html>", { status: 404 }), "It is not known if the order", true],
     ["the shop refuses", () => Response.json({ code: "FORBIDDEN", message: "Permission required" }, { status: 403 }), "Nothing was changed. Permission required", false],
   ])("says what is known about a bulk archive or delete when %s (#1113)", async (_case, answer, says, reloads) => {
     orders = [order("a")];
@@ -603,8 +636,16 @@ describe("several orders", () => {
       if (change === "Archive") await pick("a");
       const before = lists();
       await press(change);
-      if (change !== "Archive") await press(change, dialog()!);
-      const result = shownText(container.querySelector(".ui-orders-result")!)!;
+      if (change !== "Archive") {
+        const [reason, number] = dialog()!.querySelectorAll("input");
+        await write(reason, "Test order");
+        await write(number, "R-a");
+        await act(async () => { dialog()!.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })); });
+        await settle();
+        // The popup keeps what was typed and says it there.
+        expect(reason.value).toBe("Test order");
+      }
+      const result = shownText(change === "Archive" ? container.querySelector(".ui-orders-result")! : dialog()!)!;
       expect(result).toContain(says);
       if (reloads) expect(result).not.toContain("Nothing was changed");
       expect(lists() - before).toBe(reloads ? 1 : 0);

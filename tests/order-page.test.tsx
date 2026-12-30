@@ -419,6 +419,22 @@ describe("cancelling", () => {
     expect(shown(dialog())).toContain("cannot be deleted");
     expect(control("Delete for good", dialog()!)).toBeUndefined();
   });
+
+  it("deletes for good only with a reason and the order's number (#1120)", async () => {
+    await open(makeDetail());
+    await choose("Delete for good");
+    expect(shown(dialog())).toContain("Do not write names, phone numbers or other customer details.");
+    await submit();
+    await type("Reason", "Test order");
+    await type("Order number", "R-1002");
+    await submit();
+    expect(writes).toEqual([]);
+    expect(field("Order number").getAttribute("aria-invalid")).toBe("true");
+    expect(field("Reason").getAttribute("aria-invalid")).toBeNull();
+    await type("Order number", "r-1001 ");
+    await submit();
+    expect(writes).toEqual([{ path: "", method: "DELETE", body: { publicReference: "r-1001", reason: "Test order" } }]);
+  });
 });
 
 describe("changing the price", () => {

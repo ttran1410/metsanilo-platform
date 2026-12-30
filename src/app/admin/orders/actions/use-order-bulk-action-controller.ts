@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, type Dispatch, type SetStateAction } from "react";
+import type { OrderDeletion } from "@/domain/order-deletion";
 import type { AdminOrder } from "../types/admin-order";
 import { AdminRequestError, readAdminResponse } from "@/app/admin/shared/admin-response";
 import { checkAdminConnection } from "@/app/admin/ui/admin-connection-bar";
@@ -27,7 +28,7 @@ function batchFailure(action: BatchAction, error: unknown): BatchFailure {
   if (error instanceof AdminRequestError && error.status < 500 && error.code) return { title: "Nothing was changed.", text: error.message };
   window.dispatchEvent(new Event("metsanilo:orders-refreshed"));
   void checkAdminConnection();
-  return { title: `It is not known if the orders were ${{ archive: "archived", unarchive: "taken out of the archive", delete: "deleted" }[action]}.`, text: "The shop did not answer clearly. Check the orders before you try again." };
+  return { title: `It is not known if ${{ archive: "the orders were archived", unarchive: "the orders were taken out of the archive", delete: "the order was deleted" }[action]}.`, text: "The shop did not answer clearly. Check the orders before you try again." };
 }
 
 export function createBatchNotice(action: BatchAction, outcomes: BatchOutcome[]): BulkActionNotice {
@@ -54,11 +55,13 @@ function completedIds(outcomes: BatchOutcome[]) {
 }
 
 export function useOrderBulkActionController({ selected, pendingDelete, onSelectedChange, onDeletePendingClear, onDeletingChange, onArchivingChange, onBatchResult, onError, refresh }: { selected: string[]; pendingDelete: { deletable: AdminOrder[]; skippedPaid: AdminOrder[] } | null; onSelectedChange: Dispatch<SetStateAction<string[]>>; onDeletePendingClear: () => void; onDeletingChange: (value: boolean) => void; onArchivingChange: (value: boolean) => void; onBatchResult: (result: BulkActionNotice) => void; onError: (failure: BatchFailure) => void; refresh: () => Promise<void> }) {
-  const confirmDelete = useCallback(async () => {
-    if (!pendingDelete || pendingDelete.deletable.length === 0) return;
+  const confirmDelete = useCallback(async ({ publicReference, reason }: OrderDeletion) => {
+    // One order at a time: the typed number belongs to one order.
+    const order = pendingDelete?.deletable[0];
+    if (!pendingDelete || !order) return;
     onDeletingChange(true);
     try {
-      const response = await fetch("/api/admin/orders/batch-delete", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ids: pendingDelete.deletable.map((order) => order.id) }) });
+      const response = await fetch("/api/admin/orders/batch-delete", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ orders: [{ id: order.id, publicReference }], reason }) });
       const body = await readAdminResponse(response);
       if (!response.ok) throw new AdminRequestError(body.message ?? "Batch delete failed.", response.status, body.code, body.correlationId);
       const outcomes = parseOutcomes(body.data);

@@ -216,7 +216,7 @@ describe("order season review (#486)", () => {
     applyAnswer = { status: 409, body: { code: "STALE_VERSION", message: "Changed" } };
     await click("Select all on this page");
     await saveWith("Delivery list");
-    expect(dialog()!.textContent).toContain("Someone else changed this");
+    expect(dialog()!.textContent).toContain("Somebody else changed this");
     await click("Load latest version");
     expect(dialog()).toBeNull();
     expect(boxes().map((box) => box.checked)).toEqual([false, false]);

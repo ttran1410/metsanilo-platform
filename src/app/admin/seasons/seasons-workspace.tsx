@@ -67,7 +67,7 @@ export function SeasonsWorkspace({ access, enforced, today }: { access: SeasonAc
     </AdminHeaderActions>
     {!seasons ? list.failure
       ? <AdminListState tone="blocked" icon={<CircleAlert aria-hidden="true" />} title="Seasons did not load" text={formatAdminQueryError(list.failure, "Seasons did not load")}><AdminButton kind="main" onClick={list.retry}>Try again</AdminButton></AdminListState>
-      : <p className="ui-seasons-loading" role="status">Loading the seasons</p>
+      : <div className="ui-seasons-loading" role="status"><span className="sr-only">Loading the seasons</span><div className="ui-seasons-list" /><div className="ui-season-side"><div className="ui-season-loading"><i /><i /><i /></div></div></div>
       : seasons.length === 0
         ? <AdminListState icon={<CalendarPlus aria-hidden="true" />} title="No seasons yet" text={canManage ? "Give the season a name and its days. Then add the berries you harvest in it." : "Nobody has made a season yet."}>{canManage && <AdminButton kind="main" onClick={() => setCreating(true)}>New season</AdminButton>}</AdminListState>
         : <>

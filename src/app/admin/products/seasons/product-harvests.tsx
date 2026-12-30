@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Plus } from "lucide-react";
 import type { SaleGap } from "@/domain/harvest-sale-state";
-import { availabilityHref, gapReasons, gapsAfterHarvestStart, litres, SALE_DATES_WARNING, seasonDates, targetProgress, toFormFailure } from "../../seasons/season-model";
+import { availabilityHref, gapReasons, gapsAfterHarvestStart, litres, loadedOf, loadedQuery, SALE_DATES_WARNING, seasonDates, targetProgress, toFormFailure } from "../../seasons/season-model";
 import { CloseHarvestDialog, HarvestDialog, PauseDialog } from "../../seasons/season-dialogs";
 import { Figures, harvestMenu, HarvestSteps, harvestState, PauseNote, startHarvestLabel, StateBadge } from "../../seasons/season-parts";
 import { seasonUrl } from "../../seasons/season-url";
@@ -76,10 +76,10 @@ export function ProductHarvests({ productId, canManage, canPlanCapacity, enforce
 
   function send(harvest: ProductHarvest, method: "PATCH" | "DELETE", body?: object) {
     const path = `/api/admin/products/${encodeURIComponent(productId)}/seasons/${encodeURIComponent(harvest.id)}`;
-    return adminRequest(body ? path : `${path}?expectedVersion=${harvest.version}`, {
+    return adminRequest(body ? path : `${path}?${loadedQuery(harvest)}`, {
       method,
       headers: { "content-type": "application/json" },
-      body: body && JSON.stringify({ ...body, expectedVersion: harvest.version }),
+      body: body && JSON.stringify({ ...body, ...loadedOf(harvest) }),
     }, "The harvest could not be saved");
   }
 
@@ -88,8 +88,8 @@ export function ProductHarvests({ productId, canManage, canPlanCapacity, enforce
     if (busy) return;
     setBusy(true);
     try { await command(); } catch (error) {
-      const refused = toFormFailure(error);
-      setFailure({ title: "Nothing was saved.", text: refused.stale ? "Someone else changed this harvest. The latest version is shown now." : refused.message });
+      const refused = toFormFailure(error, "this harvest");
+      setFailure({ title: "Nothing was saved.", text: refused.stale ? `${refused.changed} The latest version is shown now.` : refused.message });
       close();
       reload();
       return;
