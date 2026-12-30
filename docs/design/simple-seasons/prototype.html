@@ -1,0 +1,421 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Simple seasons: prototype</title>
+<style>
+:root{--action:#17372b;--action-h:#24503f;--blocked:#b42318;--blocked-s:#fcebe9;--canvas:#f5f6f4;--focus:#005fcc;--good:#18794e;--good-s:#e8f4ed;--quiet:#56615b;--ink:#16201b;--line-b:#c6cdc8;--line-c:#89938d;--line:#e2e6e2;--needs:#855600;--needs-s:#fcf2dc;--new:#175cd3;--new-s:#e9f0fd;--panel:#fff;--sel:#e6eee9;--sel-l:#a9c4b5;--sunk:#f0f2ef}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{display:flex;flex-direction:column;background:#dfe3df;color:var(--ink);font:13.5px/1.45 Inter,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;font-variant-numeric:tabular-nums}
+button,input,select{font:inherit;color:inherit}
+h1,h2,h3,p,ul,ol,dl,dd{margin:0;padding:0;list-style:none}
+h2,h3{font-size:15px;font-weight:650}
+svg{width:16px;height:16px;flex:none;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
+:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+/* The prototype's own bar. It is not part of the admin. */
+#bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;padding:8px 14px;background:#292d34;color:#fff}
+#bar b{font-weight:650}
+#bar div{display:flex;flex-wrap:wrap;gap:4px}
+#bar button{min-height:34px;padding:0 12px;border:1px solid #6b7280;border-radius:17px;background:none;color:#fff;cursor:pointer}
+#bar button[aria-pressed=true]{border-color:#fff;background:#fff;color:#16201b;font-weight:600}
+#tip{padding:8px 14px;background:#3a3f48;color:#f3f4f6}
+#stage{flex:1;min-height:0;display:flex;justify-content:center}
+.app{position:relative;display:flex;width:100%;height:100%;overflow:hidden;background:var(--canvas)}
+.phone .app{width:390px;height:min(100%,844px);margin:auto;border:8px solid #16201b;border-radius:34px;font-size:15px}
+/* Shell */
+.menu{width:208px;flex:none;padding:14px 10px;border-right:1px solid var(--line);background:var(--panel);overflow:auto}
+.logo{display:flex;align-items:center;gap:8px;padding:0 10px 12px;font-size:16px;font-weight:700}
+.menu small{display:block;padding:10px 10px 4px;color:var(--quiet);font-size:12px}
+.menu button,.menu span.i{display:flex;width:100%;min-height:32px;align-items:center;gap:10px;padding:0 10px;border:0;border-radius:8px;background:none;text-align:left}
+.menu button{cursor:pointer}.menu button:hover{background:var(--sunk)}
+.menu button[aria-current]{background:var(--sel);font-weight:650}
+.menu span.i{color:var(--quiet)}
+.col{display:flex;min-width:0;flex:1;flex-direction:column}
+.top{display:flex;height:56px;flex:none;align-items:center;justify-content:space-between;gap:12px;padding:0 20px;border-bottom:1px solid var(--line);background:var(--panel)}
+.top h1{font-size:17px;font-weight:650}
+.body{display:flex;min-height:0;flex:1;overflow:auto}
+.tabs{display:none}
+/* Buttons */
+.b{display:inline-flex;min-height:36px;align-items:center;justify-content:center;gap:8px;padding:0 13px;border:1px solid var(--line-b);border-radius:8px;background:var(--panel);font-weight:600;cursor:pointer;white-space:nowrap}
+.b:hover{background:var(--sunk)}
+.b.main{border-color:var(--action);background:var(--action);color:#fff}.b.main:hover{background:var(--action-h)}
+.b.q{border-color:transparent;background:none;color:var(--action)}.b.q:hover{background:var(--sel)}
+.b.s{min-height:30px;padding:0 10px}
+.link{padding:0;border:0;background:none;color:var(--action);font-weight:600;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+/* Seasons */
+.list{width:280px;flex:none;border-right:1px solid var(--line);background:var(--panel);overflow:auto}
+.list button{display:flex;width:100%;align-items:center;justify-content:space-between;gap:8px;padding:12px 16px;border:0;border-bottom:1px solid var(--line);background:none;text-align:left;cursor:pointer}
+.list button[aria-current]{background:#eff5f1}
+.list small{display:block;color:var(--quiet);font-size:12px}
+.bdg{display:inline-flex;align-items:center;gap:5px;padding:2px 7px;border-radius:6px;background:var(--sunk);color:var(--quiet);font-size:12.5px;font-weight:600;white-space:nowrap}
+.bdg svg{width:14px;height:14px}
+.bdg.good{background:var(--good-s);color:var(--good)}.bdg.new{background:var(--new-s);color:var(--new)}.bdg.needs{background:var(--needs-s);color:var(--needs)}
+.side{display:flex;min-width:0;flex:1;flex-direction:column;gap:14px;padding:16px 20px 24px;overflow:auto}
+.head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 16px}
+.head>div{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.head h2{font-size:17px}
+.qt{color:var(--quiet)}
+.card{border:1px solid var(--line);border-radius:10px;background:var(--panel)}
+.months{display:grid;margin-left:180px;margin-right:104px}
+.months span{overflow:hidden;padding:9px 10px;border-left:1px solid var(--line);color:var(--quiet);font-size:12px;font-weight:600}
+.row{display:grid;grid-template-columns:180px minmax(0,1fr) 104px;border-top:1px solid var(--line)}
+.berry{display:flex;min-height:72px;flex-direction:column;align-items:flex-start;justify-content:center;gap:4px;padding:6px 10px 6px 16px}
+.nm{display:inline-flex;align-items:center;gap:8px;font-weight:600}
+.nm i{width:10px;height:10px;flex:none;border-radius:3px;background:var(--c)}
+.lane{position:relative;margin:0}
+.har{position:absolute;top:12px;height:48px;padding:0;overflow:hidden;border:1px solid var(--c);border-radius:8px;background:repeating-linear-gradient(135deg,#fff 0 5px,color-mix(in srgb,var(--c) 9%,#fff) 5px 7px);text-align:left;cursor:pointer}
+.har i{position:absolute;top:0;bottom:0;background:color-mix(in srgb,var(--c) 26%,#fff)}
+.har span{position:relative;display:inline-block;margin:4px 0 0 6px;padding:0 5px;border-radius:4px;background:#ffffffd9;font-size:12.5px;line-height:1.4;white-space:nowrap}
+.act{display:grid;place-items:center}
+.key{display:flex;flex-wrap:wrap;gap:6px 18px;padding:10px 16px;border-top:1px solid var(--line);color:var(--quiet);font-size:12px}
+.key i{display:inline-block;width:18px;height:12px;margin-right:6px;border:1px solid var(--line-c);border-radius:3px;vertical-align:-2px}
+.key .k1{background:#c9cfea}.key .k2{background:repeating-linear-gradient(135deg,#fff 0 3px,#dfe3df 3px 5px)}
+.empty{display:grid;justify-items:center;gap:8px;padding:48px 20px;text-align:center}
+.note{display:flex;align-items:flex-start;gap:10px;padding:10px 12px;border-radius:8px;background:var(--new-s)}
+.note svg{margin-top:2px;color:var(--new)}
+.note.needs{background:var(--needs-s)}.note.needs svg{color:var(--needs)}
+.note.good{background:var(--good-s)}.note.good svg{color:var(--good)}
+/* Product page */
+.prod{display:grid;width:100%;max-width:760px;gap:14px;align-content:start;padding:16px 20px}
+.prod .card{padding:14px 16px;display:grid;gap:12px}
+.pl{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.hrow{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-top:12px;border-top:1px solid var(--line)}
+.plist button{display:flex;width:100%;min-height:48px;align-items:center;justify-content:space-between;gap:10px;padding:0 16px;border:0;border-top:1px solid var(--line);background:none;cursor:pointer;text-align:left}
+.plist button:first-child{border:0}.plist button:hover{background:var(--sunk)}
+/* Dialog */
+.shade{position:absolute;inset:0;z-index:5;display:grid;grid-template-rows:minmax(0,1fr);place-items:center;padding:16px;background:rgb(22 32 27/45%)}
+.dlg{display:flex;width:100%;max-width:640px;max-height:100%;flex-direction:column;border-radius:14px;background:var(--panel);box-shadow:0 10px 28px rgb(0 0 0/16%)}
+.dlg.w{max-width:760px}
+.dlg>header{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:16px 20px 10px}
+.dlg>header h2{font-size:17px}
+.dlg>.in{display:grid;gap:14px;min-height:0;overflow:auto;padding:4px 20px 16px}
+.dlg>footer{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:8px;padding:12px 20px;border-top:1px solid var(--line)}
+.dlg>footer .l{margin-right:auto}
+.steps{display:flex;gap:8px;padding:0 20px 12px}
+.steps li{flex:1;padding-top:6px;border-top:3px solid var(--line);color:var(--quiet);font-size:12.5px;font-weight:600}
+.steps li[aria-current]{border-color:var(--action);color:var(--ink)}.steps li.done{border-color:var(--sel-l)}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.f{display:grid;gap:5px;align-content:start}.f>span{font-size:12.5px;font-weight:600}
+.f input,.f select,.lit input,.lit select{width:100%;height:36px;padding:0 10px;border:1px solid var(--line-c);border-radius:8px;background:#fff}
+.er{color:var(--blocked);font-size:12.5px}
+.ch{display:flex;min-height:44px;align-items:center;gap:10px;padding:6px 12px;border:1px solid var(--line-b);border-radius:8px;cursor:pointer}
+.ch:has(:checked){border-color:var(--action);background:var(--sel)}
+input[type=checkbox],input[type=radio]{width:18px;height:18px;flex:none;margin:0;accent-color:var(--action)}
+.ch small{display:block;color:var(--quiet)}
+/* A berry in the setup */
+.br{border:1px solid var(--line);border-radius:10px}
+.br.on{border-color:var(--sel-l)}
+.br>.r{display:grid;grid-template-columns:minmax(0,1fr) 172px 96px 130px;align-items:center;gap:10px;padding:8px 12px}
+.br label.p{display:flex;min-height:36px;align-items:center;gap:10px;cursor:pointer}
+.day{justify-content:space-between;font-weight:500;padding:0 10px;border-color:var(--line-c)}
+.day[aria-expanded=true]{border-color:var(--action);background:var(--sel)}
+.br .cal{margin:0 12px 12px}
+.br .sm{grid-column:1/-1;margin-top:-4px;color:var(--quiet);font-size:12.5px}
+.heads{display:grid;grid-template-columns:minmax(0,1fr) 172px 96px 130px;gap:10px;padding:0 13px;font-size:12.5px;font-weight:600}
+.lit{position:relative}
+/* Calendar */
+.cal{display:grid;gap:10px;padding:12px;border:1px solid var(--line);border-radius:10px;background:#fbfcfb}
+.cal .sum{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 12px}
+.cal .sum strong{font-weight:650}
+.ms{display:grid;grid-template-columns:1fr 1fr;gap:20px}
+.m1 .ms{grid-template-columns:1fr}
+.mh{display:flex;height:34px;align-items:center;justify-content:space-between;font-weight:650}
+.mh button{display:grid;width:34px;height:34px;place-items:center;border:0;border-radius:8px;background:none;cursor:pointer}
+.mh button:hover{background:var(--sel)}
+.mh button[aria-disabled=true]{color:#c3cac5;cursor:not-allowed}.mh button[aria-disabled=true]:hover{background:none}
+.g{display:grid;grid-template-columns:repeat(7,1fr);row-gap:2px}
+.g>span{padding-bottom:2px;color:var(--quiet);font-size:12px;text-align:center}
+.d{position:relative;height:34px;padding:0;border:0;border-radius:8px;background:none;cursor:pointer;font-weight:500}
+.d:hover{background:var(--sel)}
+.d.in{border-radius:0;background:var(--sel)}
+.d.a,.d.z{background:var(--action);color:#fff;font-weight:650}
+.d.a{border-radius:8px 0 0 8px}.d.z{border-radius:0 8px 8px 0}.d.a.z{border-radius:8px}
+.d[aria-disabled=true]{cursor:not-allowed}
+.d.out{background:#eceeec;border-radius:0;color:#8a938e;text-decoration:line-through;text-decoration-color:#b9c1bc}
+.d.tk{border-radius:0;background:repeating-linear-gradient(135deg,#f3e7ea 0 4px,#e8d2d8 4px 6px);color:#6d3040}
+.d.sold::after{position:absolute;bottom:4px;left:calc(50% - 2.5px);width:5px;height:5px;border-radius:50%;background:var(--good);content:""}
+.d.a.sold::after,.d.z.sold::after{background:#fff}
+.d.ps{border-radius:0;background:#eceeec;color:#8a938e}
+.d.sold[aria-disabled=true]{background:var(--good-s);color:var(--good);text-decoration:none}
+.d:focus-visible{z-index:1}
+.lg{display:flex;flex-wrap:wrap;gap:4px 16px;color:var(--quiet);font-size:12.5px}
+.lg i{display:inline-block;width:16px;height:12px;margin-right:6px;border-radius:3px;vertical-align:-1px}
+.why{display:flex;min-height:40px;align-items:center;gap:8px;padding:6px 10px;border-radius:8px;background:var(--sunk)}
+.why.hit{background:var(--needs-s);color:#5f3e00}
+.why button{margin-left:auto}
+.rv{display:grid;gap:0}
+.rv li{display:grid;grid-template-columns:minmax(0,1.1fr) 1.2fr 1fr auto;align-items:center;gap:10px;min-height:48px;border-top:1px solid var(--line)}
+.rv li:first-child{border:0}
+#toast{position:absolute;z-index:9;right:0;bottom:20px;left:0;display:flex;justify-content:center;pointer-events:none}
+#toast div{display:flex;max-width:92%;align-items:center;gap:12px;padding:10px 10px 10px 16px;border-radius:10px;background:#16201b;color:#fff;pointer-events:auto}
+#toast button{border:0;background:none;color:#fff;cursor:pointer}
+/* Phone */
+.phone .menu{display:none}
+.phone .tabs{display:grid;flex:none;grid-template-columns:repeat(5,1fr);padding:8px 0 10px;border-top:1px solid var(--line);background:var(--panel)}
+.phone .tabs button{display:grid;justify-items:center;gap:2px;border:0;background:none;color:var(--quiet);font-size:12px;font-weight:600}
+.phone .tabs button[aria-current]{color:var(--ink)}
+.phone .top{padding:0 16px}.phone .body{flex-direction:column}
+.phone .b{min-height:44px}
+.phone .list{display:flex;width:auto;gap:8px;padding:10px 16px;border:0;border-bottom:1px solid var(--line);overflow-x:auto;overflow-y:hidden}
+.phone .list button{width:auto;min-height:44px;flex:none;border:1px solid var(--line-b);border-radius:22px;padding:0 14px}
+.phone .list button[aria-current]{border-color:var(--sel-l);background:var(--sel)}
+.phone .list small,.phone .list .bdg{display:none}
+.phone .side{overflow:visible;padding:14px 16px}
+.phone .months{display:none}
+.phone .tl{border:0;background:none;display:grid;gap:12px}
+.phone .row{grid-template-columns:1fr auto;border:1px solid var(--line);border-radius:12px;background:var(--panel);padding-bottom:12px}
+.phone .berry{min-height:0;padding:12px 0 4px 16px}
+.phone .act{grid-row:1;grid-column:2;align-self:start;padding:10px 12px 0 0}
+.phone .lane{grid-row:2;grid-column:1/-1;height:14px;margin:6px 16px 0;border-radius:7px;background:#e6eae6}
+.phone .har{top:0;height:14px;border-radius:7px;pointer-events:none}
+.phone .har i{background:var(--c)}
+.phone .key{border:0;padding:0}
+.phone .shade{place-items:end stretch;padding:24px 0 0}
+.phone .dlg{max-width:none;border-radius:16px 16px 0 0}
+.phone .dlg>header,.phone .dlg>.in,.phone .dlg>footer,.phone .steps{padding-left:16px;padding-right:16px}
+.phone .dlg>footer .b.main{flex:1}
+.phone .two{grid-template-columns:1fr}.phone .two.keep{grid-template-columns:1fr 1fr}
+.phone .f input,.phone .f select,.phone .lit input,.phone .lit select{height:44px;font-size:16px}
+.phone .heads{display:none}
+.phone .br>.r{grid-template-columns:1fr 1fr}
+.phone .br .p,.phone .br .day{grid-column:1/-1}.phone .br label.p{min-height:44px}
+.phone .d{height:44px}.phone .mh,.phone .mh button{height:44px}.phone .mh button{width:44px}
+.phone .rv li{grid-template-columns:1fr auto;padding:8px 0;gap:2px 10px}
+.phone .rv li .bdg{grid-row:1;grid-column:2}
+.phone .prod{padding:14px 16px}
+.phone .hrow{flex-wrap:wrap}
+.lb{display:none}.phone .lb{display:block;font-size:12.5px;font-weight:600;margin-bottom:4px}
+.phone .why{flex-wrap:wrap}
+@media(prefers-reduced-motion:no-preference){.why.hit{animation:hit .25s}@keyframes hit{from{transform:translateX(-4px)}}}
+</style>
+</head>
+<body>
+<div id="bar"><b>Prototype</b><div id="scenes" role="group" aria-label="Case"></div><div id="views" role="group" aria-label="Screen" style="margin-left:auto"></div></div>
+<p id="tip"></p>
+<div id="stage"><div class="app" id="app"></div></div>
+<script>
+"use strict";
+/* ---------- small helpers ---------- */
+const $=(s,r=document)=>r.querySelector(s), esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const I={plus:'<path d="M12 5v14M5 12h14"/>',x:'<path d="M18 6 6 18M6 6l12 12"/>',l:'<path d="m15 18-6-6 6-6"/>',r:'<path d="m9 18 6-6-6-6"/>',cal:'<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>',ok:'<circle cx="12" cy="12" r="9"/><path d="m8.5 12 2.5 2.5 4.5-5"/>',warn:'<path d="m12 3 10 18H2L12 3ZM12 10v4M12 17.5v.1"/>',clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',flag:'<path d="M5 22V4M5 4h13l-3 4.5L18 13H5"/>',info:'<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8v.1"/>',grid:'<rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/>',bag:'<path d="M5 7h14l1 14H4L5 7ZM9 7a3 3 0 0 1 6 0"/>',users:'<circle cx="9" cy="8" r="4"/><path d="M2 21a7 7 0 0 1 14 0M17 4a4 4 0 0 1 0 8M22 21a7 7 0 0 0-4-6"/>',box:'<path d="m12 2 9 5v10l-9 5-9-5V7l9-5ZM3 7l9 5 9-5M12 12v10"/>',shop:'<path d="M3 9 5 3h14l2 6M4 9v12h16V9M3 9h18"/>',menu:'<path d="M4 6h16M4 12h16M4 18h16"/>',down:'<path d="m6 9 6 6 6-6"/>'};
+const ic=n=>`<svg viewBox="0 0 24 24" aria-hidden="true">${I[n]}</svg>`;
+const D=s=>new Date(s+"T00:00:00Z"), iso=d=>d.toISOString().slice(0,10), add=(s,n)=>{const d=D(s);d.setUTCDate(d.getUTCDate()+n);return iso(d)}, diff=(a,b)=>Math.round((D(b)-D(a))/864e5);
+const MON=["January","February","March","April","May","June","July","August","September","October","November","December"];
+const day=(s,y)=>`${D(s).getUTCDate()} ${MON[D(s).getUTCMonth()].slice(0,3)}${y?" "+s.slice(0,4):""}`, long=s=>`${D(s).getUTCDate()} ${MON[D(s).getUTCMonth()]}`;
+const rng=(a,b,y)=>`${day(a)} – ${day(b,y)}`, nextY=s=>(+s.slice(0,4)+1)+s.slice(4);
+/** Selling days inside one harvest: "1–20 Jul and 10–30 Aug". */
+const short=(a,b)=>a.slice(0,7)===b.slice(0,7)?(a===b?day(a):`${D(a).getUTCDate()}–${day(b)}`):rng(a,b);
+const onSale=h=>"On sale "+h.sell.map(x=>short(x[0],x[1])).join(", ").replace(/, ([^,]*)$/," and $1");
+const parts=h=>h.sell.length>1;
+const WK={all:["Every day",d=>true],wd:["Mon–Fri",d=>d>0&&d<6],sat:["Mon–Sat",d=>d>0],we:["Sat–Sun",d=>d===0||d===6]};
+const countDays=(a,b,w)=>{let n=0;for(let d=a;d<=b;d=add(d,1))if(WK[w][1](D(d).getUTCDay()))n++;return n};
+const num=n=>String(n).replace(/\B(?=(\d{3})+$)/g," ");
+const litres=v=>{const n=Number(String(v).replace(",","."));return v!==""&&n>0?n:0};
+const P={blue:["Wild blueberry","#4451A3"],ling:["Lingonberry","#A3233F"],chan:["Chanterelle","#C9820F"],rasp:["Raspberry","#D9568A"]};
+const nm=p=>`<span class="nm" style="--c:${P[p][1]}"><i></i>${P[p][0]}</span>`;
+const clone=o=>JSON.parse(JSON.stringify(o));
+
+/* ---------- made-up data ---------- */
+const s26={id:"s26",fi:"Kesä 2026",en:"Summer 2026",s:"2026-07-01",e:"2026-10-16",st:"done",h:[
+ {p:"blue",s:"2026-07-01",e:"2026-09-01",on:1,sell:[["2026-07-01","2026-09-01",40,"all"]],sold:[["2026-07-01","2026-09-01"]]},
+ {p:"chan",s:"2026-07-01",e:"2026-08-31",on:1,sell:[],sold:[]},
+ {p:"ling",s:"2026-08-17",e:"2026-10-16",on:1,sell:[["2026-08-17","2026-10-16",20,"all"]],sold:[["2026-08-17","2026-10-10"]]}]};
+const s27=(st,h)=>({id:"s27",fi:"Kesä 2027",en:"Summer 2027",s:"2027-07-01",e:"2027-10-16",st,h});
+const SC={
+ fresh:{n:"1. New season",t:"Press “New season”. Go through the three steps. In the calendar, try to pick a day outside the season.",go:()=>({today:"2027-05-20",page:"seasons",sel:"s26",seasons:[clone(s26)]})},
+ berry:{n:"2. From a berry",t:"You are on Raspberry’s page. Press “Plan harvest”. The season is already chosen, and days outside it are grey.",go:()=>({today:"2027-05-20",page:"product",prod:"rasp",sel:"s27",seasons:[s27("up",[{p:"blue",s:"2027-07-01",e:"2027-09-01",on:0,sell:[],sold:[]},{p:"ling",s:"2027-08-17",e:"2027-10-16",on:0,sell:[],sold:[]}]),clone(s26)]})},
+ none:{n:"3. No season yet",t:"There is no season to join. Press “Plan harvest”: it offers to copy last summer, and keeps your berry.",go:()=>({today:"2027-05-20",page:"product",prod:"rasp",sel:"s26",seasons:[clone(s26)]})},
+ again:{n:"4. Sell again",t:"It is 2 August. Blueberry sold 1–20 July and is finished. Press “Sell again” and pick only the new days. The same harvest gets longer; there is no second one.",go:()=>({today:"2027-08-02",page:"seasons",sel:"s27",seasons:[s27("on",[{p:"blue",s:"2027-07-01",e:"2027-07-20",on:1,sell:[["2027-07-01","2027-07-20",60,"all"]],sold:[["2027-07-01","2027-07-20"]]},{p:"chan",s:"2027-07-01",e:"2027-08-31",on:1,sell:[["2027-07-01","2027-08-31",10,"all"]],sold:[["2027-07-01","2027-08-05"]]},{p:"ling",s:"2027-08-17",e:"2027-10-16",on:1,sell:[["2027-08-17","2027-10-16",20,"all"]],sold:[]}]),clone(s26)]})},
+ two:{n:"5. Two seasons share days",t:"Autumn starts before Summer ends. Press “Add a berry” and open Lingonberry’s days: the days Summer already uses are striped.",go:()=>({today:"2027-05-20",page:"seasons",sel:"a27",seasons:[{id:"a27",fi:"Syksy 2027",en:"Autumn 2027",s:"2027-10-01",e:"2027-11-30",st:"up",h:[]},s27("up",[{p:"blue",s:"2027-07-01",e:"2027-09-01",on:0,sell:[],sold:[]},{p:"ling",s:"2027-08-17",e:"2027-10-16",on:0,sell:[],sold:[]}]),clone(s26)]})}
+};
+let S,scene="fresh",phone=false,toastT;
+const season=id=>S.seasons.find(x=>x.id===id), dlg=()=>S.d[S.d.length-1];
+
+/* ---------- calendar: one part for every form ---------- */
+/* o: min,max,minWhy,maxWhy,seasonLink, taken:[[a,b,text]], sold:[[a,b]], past */
+const inR=(d,l)=>(l||[]).find(r=>d>=r[0]&&d<=r[1]);
+function whyNot(c,d){const o=c.o;
+ if(o.min&&d<o.min)return{k:"out",t:`${long(d)} is before the season. ${o.name} starts on ${long(o.min)}.`,season:1};
+ if(o.max&&d>o.max)return{k:"out",t:`${long(d)} is after the season. ${o.name} ends on ${long(o.max)}.`,season:1};
+ const t=inR(d,o.taken);if(t)return{k:"tk",t:`${long(d)} is taken. ${t[2]}.`};
+ if(o.past&&d<o.past)return inR(d,o.sold)?{k:"sold",t:`${long(d)} was already sold. It stays in the harvest.`}:{k:"ps",t:`${long(d)} has passed.`};
+ if(o.keep&&d>o.keep[0]&&d<o.keep[1])return{k:"sold",t:`${long(d)} has orders before and after it, so it stays in the harvest.`};
+ const st=o.from||(c.half&&c.s);if(st){const b=(o.taken||[]).find(r=>r[0]>st&&d>r[1]);if(b)return{k:"ps",t:`A harvest cannot jump over ${rng(b[0],b[1])}. ${b[2]}.`}}
+ return null}
+function pick(c,d){const w=whyNot(c,d);if(w){c.why=w;c.f=d;return}
+ c.why=null;c.f=d;const k=c.o.keep;
+ if(k){if(d<=k[0])c.s=d;else c.e=d;return}
+ if(c.half&&d>=c.s){c.e=d;c.half=false}else{c.s=d;c.e=d;c.half=true}}
+const mk=(s,e,o)=>({s,e,o,half:false,why:null,f:s||o.min||S.today,m:(s||o.min||S.today).slice(0,7)});
+const mAdd=(m,n)=>{const d=D(m+"-01");d.setUTCMonth(d.getUTCMonth()+n);return iso(d).slice(0,7)};
+function cal(c,id){const o=c.o,n=phone?1:2;let first=c.m;if(n===2&&o.max&&first>=o.max.slice(0,7)&&(!o.min||mAdd(first,-1)>=o.min.slice(0,7)))first=mAdd(first,-1);
+ const last=mAdd(first,n-1),noP=(o.min&&first<=o.min.slice(0,7)),noN=(o.max&&last>=o.max.slice(0,7));
+ const M=i=>{const m=mAdd(first,i),a=m+"-01",pad=(D(a).getUTCDay()+6)%7,len=diff(a,mAdd(m,1)+"-01");let h="";
+  for(let j=0;j<pad;j++)h+="<span></span>";
+  for(let j=0;j<len;j++){const d=add(a,j),w=whyNot(c,d),so=inR(d,o.sold),sel=c.s&&d>=c.s&&d<=c.e;
+   const cl=["d",w&&w.k,so&&"sold",sel&&!w&&"in",d===c.s&&"a",d===c.e&&"z",sel&&w&&w.k==="sold"&&"in"].filter(Boolean).join(" ");
+   h+=`<button type="button" class="${cl}" data-day="${d}" data-c="${id}" data-f="${id}-${d}" tabindex="${d===c.f?0:-1}" ${w?`aria-disabled="true" title="${esc(w.t)}"`:""} ${sel?'aria-pressed="true"':""} aria-label="${long(d)}${w?", "+esc(w.t):""}">${j+1}</button>`}
+  return`<div><div class="mh">${i===0?`<button type="button" aria-label="Earlier month" data-a="mprev" data-c="${id}" data-f="${id}-prev" ${noP?`aria-disabled="true" title="The season starts in ${MON[+o.min.slice(5,7)-1]}"`:""}>${ic("l")}</button>`:"<span style='width:34px'></span>"}<span>${MON[+m.slice(5)-1]} ${m.slice(0,4)}</span>${i===n-1?`<button type="button" aria-label="Later month" data-a="mnext" data-c="${id}" data-f="${id}-next" ${noN?`aria-disabled="true" title="The season ends in ${MON[+o.max.slice(5,7)-1]}"`:""}>${ic("r")}</button>`:"<span style='width:34px'></span>"}</div><div class="g">${["Mo","Tu","We","Th","Fr","Sa","Su"].map(x=>`<span>${x}</span>`).join("")}${h}</div></div>`};
+ const months=Array.from({length:n},(_,i)=>M(i)).join("");
+ const lg=[o.min&&`<span><i style="background:#eceeec;border:1px solid #c6cdc8"></i>Outside the season</span>`,(o.taken||[]).length&&`<span><i style="background:repeating-linear-gradient(135deg,#f3e7ea 0 3px,#d8aeb9 3px 5px)"></i>Used by another season</span>`,(o.sold||[]).length&&`<span><i style="background:var(--good-s);border:1px solid var(--good)"></i>Already sold</span>`].filter(Boolean).join("");
+ const base=c.half?"Now choose the last day. Press the same day again for one day.":o.keep?`Days with orders (${rng(o.keep[0],o.keep[1])}) always stay. Pick a day before or after them.`:o.min?`You can choose days from ${o.past&&o.past>o.min?`today, ${long(o.past)},`:long(o.min)} to ${long(o.max)}.`:"Choose the first day, then the last day.";
+ return`<div class="cal ${phone?"m1":""}"><div class="sum"><strong>${c.s?`${rng(c.s,c.e,1)}`:"No days chosen"}</strong>${o.min&&!o.keep&&!o.past&&!(c.s===o.min&&c.e===o.max)&&!(o.taken||[]).length?`<button type="button" class="link" data-a="whole" data-c="${id}" data-f="${id}-whole">Use the whole season</button>`:""}</div>
+ <div class="ms">${months}</div>${lg?`<div class="lg">${lg}</div>`:""}
+ <div class="why ${c.why?"hit":""}" role="status">${ic(c.why?"info":"cal")}<span>${c.why?c.why.t:base}</span>${c.why&&c.why.season&&o.link?`<button type="button" class="link" data-a="toSeason" data-f="${id}-ts">Change the season’s days</button>`:""}</div></div>`}
+const takenFor=(p,not)=>S.seasons.filter(x=>x.id!==not).flatMap(x=>x.h.filter(h=>h.p===p).map(h=>[h.s,h.e,`${P[p][0]} is in ${x.en} on ${rng(h.s,h.e)}`]));
+function hOpt(se,p,link=true){const t=takenFor(p,se.id).filter(r=>r[1]>=se.s&&r[0]<=se.e);return{min:se.s,max:se.e,name:se.en||"The season",taken:t,link}}
+/** The whole season, or its longest free part when another season uses some days. */
+function free(o){let best=null,a=null;for(let d=o.min;d<=o.max;d=add(d,1)){if(inR(d,o.taken)){a=null;continue}if(!a)a=d;if(!best||diff(a,d)>diff(best[0],best[1]))best=[a,d]}return best}
+
+/* ---------- state words ---------- */
+const sBad={up:["new","clock","Upcoming"],on:["good","ok","Active"],done:["","flag","Completed"]};
+const bdg=a=>`<span class="bdg ${a[0]}">${ic(a[1])}${a[2]}</span>`;
+function hBad(se,h){if(se.st==="done")return["","flag","Completed"];if(h.e<S.today)return["","flag","Ended"];
+ const next=h.sell.some(x=>x[1]>=S.today);if(!next)return["needs","warn","No litres planned"];
+ if(se.st==="up"||!h.on)return["new","clock","Ready, not started"];return["good","ok","On sale"]}
+
+/** Sold before, nothing left to sell from today, and the season is running and not over. */
+const canAgain=(se,h)=>se.st==="on"&&!!h.on&&h.sold.length>0&&!h.sell.some(x=>x[1]>=S.today)&&se.e>=S.today;
+
+/* ---------- pages ---------- */
+function shell(){const p=S.page==="product"?"products":S.page;
+ const title=S.page==="seasons"?"Seasons":S.page==="products"?"Products":P[S.prod][0];
+ const it=(k,i,l)=>`<button data-a="page" data-v="${k}" data-f="m-${k}" ${p===k?'aria-current="page"':""}>${ic(i)}${l}</button>`,gx=(i,l)=>`<span class="i">${ic(i)}${l}</span>`;
+ return`<nav class="menu" aria-label="Admin"><div class="logo"><svg viewBox="0 0 24 24" style="color:#17372b;width:22px;height:22px"><path fill="#17372b" d="M3 13C6 5 13 4 16 5c-2 5-7 8-13 8Z"/><path fill="#7b2942" stroke="none" d="M12 16c3-3 7-3 10-1-3 3-7 3-10 1Z"/></svg>Metsänilo</div><small>Daily work</small>${gx("grid","Dashboard")}${gx("bag","Orders")}${gx("cal","Availability")}${gx("users","Customers")}<small>Catalog</small>${it("products","box","Products")}${it("seasons","cal","Seasons")}</nav>
+ <div class="col"><header class="top"><h1>${title}</h1>${S.page==="seasons"?`<button class="b main" data-a="new" data-f="new">${ic("plus")}${phone?"New":"New season"}</button>`:S.page==="product"?`<span class="qt">${phone?"":"Today is "+long(S.today)}</span>`:""}</header>
+ <main class="body">${S.page==="seasons"?seasonsPage():S.page==="products"?productsPage():productPage()}</main>
+ <nav class="tabs" aria-label="Admin">${[["grid","Today"],["bag","Orders"],["box","Packing"],["shop","Pickup"]].map(x=>`<button tabindex="-1">${ic(x[0])}${x[1]}</button>`).join("")}<button data-a="page" data-v="${p==="seasons"?"products":"seasons"}" aria-current="page">${ic("menu")}Menu</button></nav></div>`}
+function seasonsPage(){const se=season(S.sel);
+ return`<div class="list">${S.seasons.map(x=>`<button data-a="sel" data-v="${x.id}" data-f="s-${x.id}" ${x.id===S.sel?'aria-current="true"':""}><span><strong>${esc(x.en)}</strong><small>${rng(x.s,x.e,1)}</small></span>${bdg(sBad[x.st])}</button>`).join("")}</div>
+ <section class="side"><div class="head"><div><h2>${esc(se.en)}</h2>${bdg(sBad[se.st])}<span class="qt">${rng(se.s,se.e,1)}</span></div><div>${se.st==="done"?`<button class="b" data-a="copy" data-v="${se.id}" data-f="copy">Copy to next year</button>`:`<button class="b" data-a="editSeason" data-f="es">Edit days</button><button class="b" data-a="addB" data-f="ab">${ic("plus")}Add a berry</button>${se.st==="up"&&se.h.length?`<button class="b main" data-a="start" data-f="st">Start selling</button>`:""}`}</div></div>
+ ${se.h.length?timeline(se):`<div class="card empty">${ic("cal")}<h2>Which berries do you sell in this season?</h2><p class="qt">Add each berry with its days.</p><button class="b main" data-a="addB" data-f="ab2">${ic("plus")}Add a berry</button></div>`}
+ ${se.st==="done"?`<p class="note">${ic("info")}<span>This season is completed. To plan the next one, copy it: the berries and their days come along, one year later.</span></p>`:""}</section>`}
+function timeline(se){const a=se.s.slice(0,7)+"-01",ms=[];for(let m=se.s.slice(0,7);m<=se.e.slice(0,7);m=mAdd(m,1))ms.push(m);const total=diff(a,mAdd(ms[ms.length-1],1)+"-01"),pc=n=>(n/total*100).toFixed(2);
+ return`<div class="card tl"><div class="months" style="grid-template-columns:repeat(${ms.length},1fr)">${ms.map(m=>`<span>${MON[+m.slice(5)-1]}</span>`).join("")}</div>${se.h.map(h=>{const b=hBad(se,h),len=diff(h.s,h.e)+1,again=canAgain(se,h);
+  const lbl=parts(h)?`<b>Harvest ${rng(h.s,h.e)}</b><br>${onSale(h)}`:rng(h.s,h.e),say=parts(h)?`harvest ${rng(h.s,h.e)}, ${onSale(h)}`:rng(h.s,h.e);
+  return`<div class="row" style="--c:${P[h.p][1]}"><div class="berry"><strong>${nm(h.p)}</strong>${phone?`<span>${lbl}</span>`:""}${bdg(b)}</div><div class="lane"><button class="har" ${se.st==="done"?"disabled":""} data-a="edit" data-v="${h.p}" data-f="h-${h.p}" style="left:${pc(diff(a,h.s))}%;width:${pc(len)}%" title="${say}" aria-label="${P[h.p][0]}, ${say}. Edit days">${h.sell.map(x=>`<i style="left:${(diff(h.s,x[0])/len*100).toFixed(2)}%;width:${((diff(x[0],x[1])+1)/len*100).toFixed(2)}%"></i>`).join("")}${phone?"":`<span>${lbl}</span>`}</button></div><div class="act">${se.st==="done"?"":again?`<button class="b s" data-a="again" data-v="${h.p}" data-f="g-${h.p}">Sell again</button>`:`<button class="b s" data-a="edit" data-v="${h.p}" data-f="e-${h.p}">Edit days</button>`}</div></div>`}).join("")}<div class="key"><span><i class="k1"></i>Days with litres: customers can order</span><span><i class="k2"></i>In the harvest, no litres: closed</span></div></div>`}
+function productsPage(){return`<div class="prod"><div class="card plist" style="padding:0;gap:0">${Object.keys(P).map(p=>`<button data-a="prod" data-v="${p}" data-f="p-${p}">${nm(p)}${ic("r")}</button>`).join("")}</div></div>`}
+function productPage(){const p=S.prod,rows=S.seasons.flatMap(se=>se.h.filter(h=>h.p===p).map(h=>({se,h})));
+ return`<div class="prod"><button class="link" style="justify-self:start" data-a="page" data-v="products" data-f="back">All products</button><section class="card"><div class="pl"><h2>Harvest</h2><button class="b" data-a="plan" data-f="plan">${ic("plus")}Plan harvest</button></div><p class="qt">The days customers can order this berry. Each season has one harvest of it.</p>${rows.length?rows.map(({se,h})=>`<div class="hrow"><div><strong>${esc(se.en)}</strong><p class="qt">${parts(h)?`Harvest ${rng(h.s,h.e,1)}<br>${onSale(h)}`:rng(h.s,h.e,1)}</p></div>${bdg(hBad(se,h))}</div>`).join(""):`<p class="note needs">${ic("warn")}<span>No harvest yet, so customers cannot order it.</span></p>`}</section></div>`}
+
+/* ---------- dialogs ---------- */
+const frame=(t,sub,inn,foot,w,steps="")=>`<div class="shade"><div class="dlg ${w?"w":""}" role="dialog" aria-modal="true" aria-labelledby="dt"><header><div><h2 id="dt" tabindex="-1">${t}</h2>${sub?`<p class="qt">${sub}</p>`:""}</div><button class="b q s" aria-label="Close" data-a="close" data-f="x">${ic("x")}</button></header>${steps}<div class="in">${inn}</div><footer>${foot}</footer></div></div>`;
+const wkSel=(v,at)=>`<select ${at} aria-label="On which days of the week">${Object.keys(WK).map(k=>`<option value="${k}" ${k===v?"selected":""}>${WK[k][0]}</option>`).join("")}</select>`;
+const sumL=(b)=>{const l=litres(b.l);if(!l)return"";const n=countDays(b.c.s,b.c.e,b.w);return`${n} days, ${num(l*n)} L in all`};
+function berryRow(b,i,id){const open=b.open;
+ return`<div class="br ${b.on?"on":""}"><div class="r"><label class="p"><input type="checkbox" data-a="tick" data-v="${i}" data-f="${id}t${i}" ${b.on?"checked":""}>${nm(b.p)}</label>${b.on?`<button type="button" class="b day" aria-expanded="${!!open}" data-a="open" data-v="${i}" data-f="${id}o${i}" aria-label="${P[b.p][0]} days, ${rng(b.c.s,b.c.e)}">${rng(b.c.s,b.c.e)}${ic("cal")}</button><div class="lit"><span class="lb">Litres per day</span><input inputmode="decimal" placeholder="Litres" aria-label="${P[b.p][0]}, litres per day" data-i="l" data-v="${i}" data-f="${id}l${i}" value="${esc(b.l)}"></div><div class="lit"><span class="lb">On</span>${wkSel(b.w,`data-i="w" data-v="${i}" data-f="${id}w${i}"`)}</div>
+ <p class="sm" data-sum="${i}">${rowNote(b)}</p>`:""}</div>${b.on&&open?cal(b.c,"b"+i):""}</div>`}
+const rowNote=b=>[b.moved?"Its days were changed to fit the season.":"",sumL(b)||"No litres yet: you can add them later, and it is not on sale until then."].filter(Boolean).join(" ");
+const V={
+ wizard(d){const st=`<ol class="steps">${["Name and days","Berries","Check"].map((x,i)=>`<li ${i+1===d.step?'aria-current="step"':""} class="${i+1<d.step?"done":""}">${i+1}. ${x}</li>`).join("")}</ol>`;
+  const L=S.seasons.find(x=>x.st==="done");
+  if(d.step===1)return frame("New season","",`${L?`<div class="two" role="radiogroup" aria-label="Start from"><label class="ch"><input type="radio" name="from" data-a="from" data-v="copy" data-f="fc" ${d.from==="copy"?"checked":""}><span>Copy ${esc(L.en)}<small>Same berries and days, one year later</small></span></label><label class="ch"><input type="radio" name="from" data-a="from" data-v="empty" data-f="fe" ${d.from==="empty"?"checked":""}><span>Start empty<small>Choose everything yourself</small></span></label></div>`:""}
+   <div class="two"><label class="f"><span>Name in Finnish</span><input data-i="fi" data-f="fi" value="${esc(d.fi)}" placeholder="Kesä 2027">${d.err.fi?`<em class="er">Write the name in Finnish.</em>`:""}</label><label class="f"><span>Name in English</span><input data-i="en" data-f="en" value="${esc(d.en)}" placeholder="Summer 2027">${d.err.en?`<em class="er">Write the name in English.</em>`:""}</label></div>
+   <div class="f"><span>First and last day of the season</span>${cal(d.c,"season")}${d.err.c?`<em class="er">Choose the first and the last day.</em>`:""}</div>`,`<button class="b q" data-a="close" data-f="cn">Cancel</button><button class="b main" data-a="next" data-f="nx">Next: berries</button>`,1,st);
+  if(d.step===2)return frame("Which berries do you sell?",`${esc(d.en)}, ${rng(d.c.s,d.c.e,1)}`,`<div class="heads" aria-hidden="true"><span>Berry</span><span>Days</span><span>Litres / day</span><span>On</span></div>${d.b.map((b,i)=>berryRow(b,i,"w")).join("")}${d.err.b?`<em class="er">Choose at least one berry, or go back.</em>`:""}`,`<button class="b q l" data-a="prev" data-f="pv">Back</button><button class="b main" data-a="next" data-f="nx">Next: check</button>`,1,st);
+  const on=d.b.filter(b=>b.on),ready=on.filter(b=>litres(b.l));
+  return frame("Check and start",`${esc(d.en)} / ${esc(d.fi)}, ${rng(d.c.s,d.c.e,1)}`,`<ul class="rv">${on.map(b=>`<li><strong>${nm(b.p)}</strong><span>${rng(b.c.s,b.c.e)}</span><span class="qt">${litres(b.l)?`${b.l} L, ${WK[b.w][0].replace("Every","every")}`:"No litres"}</span>${litres(b.l)?bdg(["good","ok","Will be on sale"]):bdg(["needs","warn","Not on sale yet"])}</li>`).join("")}</ul>
+   ${ready.length?`<p class="note good">${ic("ok")}<span><strong>Start selling:</strong> customers can reserve ${ready.map(b=>P[b.p][0].toLowerCase()).join(", ").replace(/, ([^,]*)$/," and $1")} at once, for the days above.</span></p>`:`<p class="note needs">${ic("warn")}<span>No berry has litres, so there is nothing to sell yet. Save it for later, or go back and add litres.</span></p>`}`,`<button class="b q l" data-a="prev" data-f="pv">Back</button><button class="b ${ready.length?"":"main"}" data-a="save" data-f="sv">Save for later</button>${ready.length?`<button class="b main" data-a="sell" data-f="sl">Start selling</button>`:""}`,1,st)},
+ addB(d){const se=season(d.id);return frame("Add a berry",`${esc(se.en)}, ${rng(se.s,se.e,1)}`,d.b.length?`<div class="heads" aria-hidden="true"><span>Berry</span><span>Days</span><span>Litres / day</span><span>On</span></div>${d.b.map((b,i)=>b.full?`<div class="br"><div class="r"><span class="nm">${nm(b.p)}</span></div><p class="sm" style="padding:0 12px 8px">${b.full}</p></div>`:berryRow(b,i,"a")).join("")}${d.err.b?`<em class="er">Choose at least one berry.</em>`:""}`:`<p>Every berry is already in this season. To sell one of them on more days, press “Edit days” beside it.</p>`,`<button class="b q" data-a="close" data-f="cn">${d.b.length?"Cancel":"Close"}</button>${d.b.length?`<button class="b main" data-a="addSave" data-f="as">Add to ${esc(se.en)}</button>`:""}`,1)},
+ plan(d){const op=S.seasons.filter(x=>x.st!=="done"&&!x.h.some(h=>h.p===S.prod)),L=S.seasons.find(x=>x.st==="done"),n=P[S.prod][0].toLowerCase();
+  if(!op.length){const has=S.seasons.find(x=>x.st!=="done"&&x.h.some(h=>h.p===S.prod));
+   return has?frame(`Plan a ${n} harvest`,"",`<p>${P[S.prod][0]} is already in ${esc(has.en)}. A season has one harvest of each berry. To sell it on more days, change its days.</p>`,`<button class="b q" data-a="close" data-f="cn">Close</button><button class="b main" data-a="goEdit" data-v="${has.id}" data-f="ge">Edit its days</button>`)
+   :frame(`Plan a ${n} harvest`,"",`<p>A harvest belongs to a season, and there is no season to plan for yet.</p><p class="note">${ic("info")}<span>Copy ${esc(L.en)} to next year. Its berries come along, and ${n} is added for you.</span></p>`,`<button class="b q" data-a="close" data-f="cn">Cancel</button><button class="b" data-a="planNew" data-v="empty" data-f="pe">Start an empty season</button><button class="b main" data-a="planNew" data-v="copy" data-f="pc">Copy ${esc(L.en)}</button>`)}
+  const b=d.b;return frame(`Plan a ${n} harvest`,"",`${op.length>1?`<label class="f"><span>Season</span><select data-i="season" data-f="ss">${op.map(x=>`<option value="${x.id}" ${x.id===d.id?"selected":""}>${esc(x.en)}, ${rng(x.s,x.e,1)}</option>`).join("")}</select></label>`:`<p>In <strong>${esc(season(d.id).en)}</strong>, ${rng(season(d.id).s,season(d.id).e,1)}</p>`}<div class="f"><span>First and last day</span>${cal(b.c,"b0")}</div>${litF(b)}`,`<button class="b q" data-a="close" data-f="cn">Cancel</button><button class="b main" data-a="planSave" data-f="ps">Save harvest</button>`,!phone)},
+ edit(d){const h=season(d.id).h.find(x=>x.p===d.p),n=P[d.p][0].toLowerCase();return frame(`Edit ${n} days`,`Now ${rng(h.s,h.e,1)}`,`${cal(d.c,"e")}<p class="qt">Litres for each day are in Availability.</p>`,`<button class="b q" data-a="close" data-f="cn">Cancel</button><button class="b main" data-a="editSave" data-f="ev">Save days</button>`,!phone)},
+ again(d){const h=season(d.id).h.find(x=>x.p===d.p),b=d.b,n=P[d.p][0],e=b.c.s?(b.c.e>h.e?b.c.e:h.e):null,g=b.c.s&&diff(h.e,b.c.s)>1;
+  return frame(`Sell ${n.toLowerCase()} again`,`Sold ${rng(h.s,h.e)}. Those days and their orders stay as they are.`,`<div class="f"><span>New days to sell on</span>${cal(b.c,"b0")}${d.err.c?`<em class="er">Choose the new days first.</em>`:""}</div>${litF(b,1)}${d.err.l?`<em class="er">Write how many litres you can sell each day.</em>`:""}${b.c.s?`<p class="note good">${ic("ok")}<span>It stays one harvest, now <strong>${rng(h.s,e)}</strong>.${g?` ${rng(add(h.e,1),add(b.c.s,-1))} ${diff(h.e,b.c.s)===2?"stays":"stay"} closed, because there are no litres.`:""}</span></p>`:""}`,`<button class="b q" data-a="close" data-f="cn">Cancel</button><button class="b main" data-a="againSave" data-f="gs">Sell on these days</button>`,!phone)},
+ season(d){const se=season(d.id),mv=moves(se,d.c);return frame(`Edit ${esc(se.en)}`,`Now ${rng(se.s,se.e,1)}`,`${cal(d.c,"e")}${mv.length?`<div class="note needs">${ic("warn")}<div>These harvests get new days, so they fit the season:<ul>${mv.map(m=>`<li><strong>${P[m.h.p][0]}</strong>: ${rng(m.h.s,m.h.e)} becomes ${rng(m.s,m.e)}</li>`).join("")}</ul></div></div>`:""}`,`<button class="b q" data-a="close" data-f="cn">${S.d.length>1?"Back":"Cancel"}</button><button class="b main" data-a="seasonSave" data-f="zz">Save season</button>`,!phone)},
+ start(d){const se=season(d.id),r=se.h.filter(h=>h.sell.length),no=se.h.filter(h=>!h.sell.length);return frame(`Start selling ${esc(se.en)}?`,"",`<ul class="rv">${se.h.map(h=>`<li><strong>${nm(h.p)}</strong><span>${rng(h.s,h.e)}</span><span></span>${h.sell.length?bdg(["good","ok","Will be on sale"]):bdg(["needs","warn","No litres planned"])}</li>`).join("")}</ul>${no.length?`<p class="note needs">${ic("warn")}<span>${no.length===se.h.length?"No berry has litres yet. You can start, but customers cannot order until you add litres.":"Berries without litres are not on sale until you add them."}</span></p>`:""}`,`<button class="b q" data-a="close" data-f="cn">Not yet</button><button class="b main" data-a="startSave" data-f="sx">Start selling</button>`)},
+ leave(){return frame("Leave without saving?","",`<p>What you entered here will be lost.</p>`,`<button class="b q" data-a="stay" data-f="sy">Keep editing</button><button class="b main" data-a="drop" data-f="dr">Leave</button>`)}
+};
+const litF=(b,must)=>`<div class="two keep"><label class="f"><span>Litres per day${must?"":' <span class="qt" style="font-weight:400">(optional)</span>'}</span><input inputmode="decimal" data-i="l" data-v="0" data-f="l0" value="${esc(b.l)}"></label><label class="f"><span>On</span>${wkSel(b.w,'data-i="w" data-v="0" data-f="w0"')}</label></div><p class="qt" data-sum="0">${sumL(b)||(must?"":"You can add litres later. It is not on sale until then.")}</p>`;
+/** Harvests that would fall outside new season days, with the days they get. */
+function fit(h,s,e){if(h.e<s||h.s>e)return[s,e];return[h.s<s?s:h.s,h.e>e?e:h.e]}
+const moves=(se,c)=>se.h.map(h=>{const[s,e]=fit(h,c.s,c.e);return{h,s,e}}).filter(m=>m.s!==m.h.s||m.e!==m.h.e);
+const span=l=>l.length?[l.map(x=>x[0]).sort()[0],l.map(x=>x[1]).sort().pop()]:null;
+
+/* ---------- actions ---------- */
+const row=(p,o,s,e,on)=>({p,on,c:mk(s,e,o),l:"",w:"all",open:false});
+function openWizard(from,plus){const L=S.seasons.find(x=>x.st==="done"),d={k:"wizard",step:1,from:L?from:"empty",plus,err:{},b:null};setFrom(d,d.from);S.d=[d]}
+function setFrom(d,v){const L=S.seasons.find(x=>x.st==="done");d.from=v;d.b=null;d.err={};if(v==="copy"&&L){const up=t=>t.replace(/\d{4}/,y=>+y+1);d.fi=up(L.fi);d.en=up(L.en);d.c=mk(nextY(L.s),nextY(L.e),{});d.src=L}else{d.fi="";d.en="";d.c=mk("","",{});d.c.m="2027-07";d.c.f="2027-07-01";d.src=null}}
+function buildB(d){const se={id:"new",en:d.en,s:d.c.s,e:d.c.e};const old=d.b;d.b=Object.keys(P).map(p=>{const o=hOpt(se,p),was=old&&old.find(b=>b.p===p),src=d.src&&d.src.h.find(h=>h.p===p);let a=was?[was.c.s,was.c.e]:src?[nextY(src.s),nextY(src.e)]:null,moved=false;const fr=free(o)||[se.s,se.e];
+  if(!a||(was&&was.all))a=fr;else{const f=fit({s:a[0],e:a[1]},se.s,se.e);moved=f[0]!==a[0]||f[1]!==a[1];a=f;for(let x=a[0];x<=a[1];x=add(x,1))if(inR(x,o.taken)){a=fr;moved=true;break}}
+  const b=row(p,o,a[0],a[1],was?was.on:!!src||d.plus===p);if(was){b.l=was.l;b.w=was.w}b.moved=moved;b.all=a[0]===fr[0]&&a[1]===fr[1]&&!src;return b})}
+function save(d,st){const id="n"+Date.now();S.seasons.unshift({id,fi:d.fi,en:d.en,s:d.c.s,e:d.c.e,st,h:d.b.filter(b=>b.on).map(b=>toH(b,st==="on"))});S.sel=id;S.page="seasons";S.d=[];return id}
+const toH=(b,on)=>({p:b.p,s:b.c.s,e:b.c.e,on:on?1:0,sell:litres(b.l)?[[b.c.s,b.c.e,litres(b.l),b.w]]:[],sold:[]});
+function toast(t){clearTimeout(toastT);S.toast=t;toastT=setTimeout(()=>{S.toast="";render()},10000)}
+const calOf=id=>{const d=dlg();return id==="season"||id==="e"?d.c:(Array.isArray(d.b)?d.b[+id.slice(1)]:d.b).c};
+const bOf=i=>{const d=dlg();return Array.isArray(d.b)?d.b[+i]:d.b};
+const A={
+ page(v){S.page=v},sel(v){S.sel=v},prod(v){S.prod=v;S.page="product"},
+ new(){openWizard("copy")},copy(){openWizard("copy")},
+ from(v){setFrom(dlg(),v)},
+ next(){const d=dlg();d.err={};if(d.step===1){if(d.fi.trim().length<2)d.err.fi=1;if(d.en.trim().length<2)d.err.en=1;if(!d.c.s)d.err.c=1;if(Object.keys(d.err).length)return;d.c.half=false;buildB(d)}else{if(!d.b.some(b=>b.on)){d.err.b=1;return}d.b.forEach(b=>{b.open=false;b.c.half=false})}d.step++;focusT=1},
+ prev(){const d=dlg();d.step--;focusT=1},
+ save(){const d=dlg(),n=d.en;save(d,"up");toast(`${n} is saved. Nothing is on sale yet.`)},
+ sell(){const d=dlg(),n=d.en;save(d,"on");toast(`${n} is on sale`)},
+ tick(v){const b=bOf(v);b.on=!b.on;b.open=false;dlg().err={}},
+ open(v){const l=dlg().b,b=l[+v],o=!b.open;l.forEach(x=>x.open=false);b.open=o;b.c.why=null},
+ addB(){const se=season(S.sel);S.d=[{k:"addB",id:se.id,err:{},b:Object.keys(P).filter(p=>!se.h.some(h=>h.p===p)).map(p=>{const o=hOpt(se,p),f=free(o);return f?row(p,o,f[0],f[1],false):{p,full:`${o.taken[0][2]}, so no day is free.`}})}]},
+ addSave(){const d=dlg(),l=d.b.filter(b=>b.on);if(!l.length){d.err.b=1;return}const se=season(d.id);l.forEach(b=>se.h.push(toH(b,se.st==="on")));S.d=[];toast(`${l.map(b=>P[b.p][0]).join(", ")} added to ${se.en}`)},
+ plan(){const se=S.seasons.find(x=>x.st!=="done"&&!x.h.some(h=>h.p===S.prod));const d={k:"plan",err:{},id:se&&se.id};if(se){const o=hOpt(se,S.prod),f=free(o)||[se.s,se.e];d.b=row(S.prod,o,f[0],f[1],true)}S.d=[d]},
+ planNew(v){openWizard(v,S.prod)},
+ planSave(){const d=dlg(),se=season(d.id);d.b.c.half=false;se.h.push(toH(d.b,se.st==="on"));S.d=[];toast(`${P[S.prod][0]} is planned in ${se.en}`)},
+ goEdit(v){S.page="seasons";S.sel=v;S.d=[];A.edit(S.prod)},
+ edit(p){const se=season(S.sel),h=se.h.find(x=>x.p===p),o=hOpt(se,p);o.sold=h.sold;o.keep=span(h.sold);S.d=[{k:"edit",id:se.id,p,err:{},c:mk(h.s,h.e,o)}]},
+ editSave(){const d=dlg(),h=season(d.id).h.find(x=>x.p===d.p);h.s=d.c.s;h.e=d.c.e;h.sell=h.sell.filter(x=>x[1]>=h.s&&x[0]<=h.e).map(x=>[x[0]<h.s?h.s:x[0],x[1]>h.e?h.e:x[1],x[2],x[3]]);S.d=[];toast(`${P[d.p][0]} is now ${rng(h.s,h.e)}`)},
+ again(p){const se=season(S.sel),h=se.h.find(x=>x.p===p),o=hOpt(se,p);o.sold=h.sold;o.past=S.today;o.from=h.e;const b=row(p,o,"","",true);b.c.m=S.today.slice(0,7);b.c.f=S.today;S.d=[{k:"again",id:se.id,p,err:{},b}]},
+ againSave(){const d=dlg(),h=season(d.id).h.find(x=>x.p===d.p),b=d.b;d.err={};if(!b.c.s)d.err.c=1;if(!litres(b.l))d.err.l=1;if(Object.keys(d.err).length)return;h.sell.push([b.c.s,b.c.e,litres(b.l),b.w]);if(b.c.e>h.e)h.e=b.c.e;S.d=[];toast(`${P[d.p][0]} is on sale again, ${rng(b.c.s,b.c.e)}`)},
+ editSeason(){const se=season(S.sel);S.d=[seasonD(se)]},
+ toSeason(){const d=dlg();if(d.k==="wizard"){d.step=1;focusT=1;return}S.d.push(seasonD(season(d.id)));focusT=1},
+ seasonSave(){const d=dlg(),se=season(d.id);d.c.half=false;moves(se,d.c).forEach(m=>{m.h.s=m.s;m.h.e=m.e;m.h.sell=m.h.sell.filter(x=>x[1]>=m.s&&x[0]<=m.e).map(x=>[x[0]<m.s?m.s:x[0],x[1]>m.e?m.e:x[1],x[2],x[3]])});se.s=d.c.s;se.e=d.c.e;S.d.pop();
+  const back=dlg();if(back)(Array.isArray(back.b)?back.b.map(b=>b.c).filter(Boolean):[back.c||back.b.c]).forEach(c=>{c.o.min=se.s;c.o.max=se.e;c.why=null;if(c.s){const f=fit({s:c.s,e:c.e},se.s,se.e);c.s=f[0];c.e=f[1]}});focusT=1;toast(`${se.en} is now ${rng(se.s,se.e)}`)},
+ start(){S.d=[{k:"start",id:S.sel}]},
+ startSave(){const se=season(dlg().id);se.st="on";se.h.forEach(h=>h.on=1);S.d=[];toast(`${se.en} has started`)},
+ whole(v,t){const c=calOf(t.dataset.c);c.s=c.o.min;c.e=c.o.max;c.half=false;c.why=null;c.m=c.s.slice(0,7);c.f=c.s},
+ mprev(v,t){const c=calOf(t.dataset.c);if(t.getAttribute("aria-disabled")){c.why={t:t.title+".",season:1};return}c.m=mAdd(shown(c),-1)},
+ mnext(v,t){const c=calOf(t.dataset.c);if(t.getAttribute("aria-disabled")){c.why={t:t.title+".",season:1};return}c.m=mAdd(shown(c),1)},
+ close(){const d=dlg();if(S.d.length>1){S.d.pop();focusT=1;return}if(["wizard","addB","plan","again","edit","season"].includes(d.k)&&d.dirty){S.d.push({k:"leave"});focusT=1}else S.d=[]},
+ stay(){S.d.pop()},drop(){S.d=[]},noToast(){S.toast=""}
+};
+const shown=c=>{const o=c.o;let f=c.m;if(!phone&&o.max&&f>=o.max.slice(0,7)&&(!o.min||mAdd(f,-1)>=o.min.slice(0,7)))f=mAdd(f,-1);return f};
+const seasonD=se=>({k:"season",id:se.id,err:{},c:mk(se.s,se.e,{sold:se.h.flatMap(h=>h.sold),keep:span(se.h.flatMap(h=>h.sold))})});
+
+/* ---------- drawing and events ---------- */
+let focusT=0,lastDepth=0,opener=null;
+function render(){const app=$("#app"),a=document.activeElement,key=a&&a.dataset?a.dataset.f:null,scr=$(".dlg>.in"),top=scr?scr.scrollTop:0,pos=a&&a.selectionStart;
+ document.body.className=phone?"phone":"";
+ $("#scenes").innerHTML=Object.keys(SC).map(k=>`<button data-scene="${k}" data-f="sc-${k}" aria-pressed="${k===scene}">${SC[k].n}</button>`).join("");
+ $("#views").innerHTML=[["0","Computer"],["1","Phone"]].map(v=>`<button data-view="${v[0]}" data-f="vw-${v[0]}" aria-pressed="${(v[0]==="1")===phone}">${v[1]}</button>`).join("");
+ $("#tip").textContent="Try this: "+SC[scene].t;
+ const d=dlg();app.innerHTML=`<div style="display:contents" ${d?"inert":""}>${shell()}</div>${d?V[d.k](d):""}<div id="toast" role="status">${S.toast?`<div>${ic("ok")}<span>${esc(S.toast)}</span><button aria-label="Close message" data-a="noToast">${ic("x")}</button></div>`:""}</div>`;
+ const n=$(".dlg>.in");if(n&&!focusT)n.scrollTop=top;
+ const depth=S.d.length;let el=null;
+ if(depth&&(focusT||depth>lastDepth)){el=$("#dt")}else if(!depth&&lastDepth)el=opener&&$(`[data-f="${opener}"]`);else if(key)el=$(`[data-f="${key}"]`);
+ if(el){el.focus({preventScroll:!!(depth&&!focusT)});if(pos!=null&&el.setSelectionRange)try{el.setSelectionRange(pos,pos)}catch{}}
+ focusT=0;lastDepth=depth}
+function run(t){const a=t.dataset.a;if(!S.d.length)opener=t.dataset.f;const d=dlg();if(d&&["from","tick","whole"].includes(a))d.dirty=1;A[a](t.dataset.v,t);render()}
+document.addEventListener("click",e=>{const t=e.target.closest("[data-a],[data-day],[data-scene],[data-view]");if(!t)return;
+ if(t.dataset.scene){load(t.dataset.scene);return}
+ if(t.dataset.view){phone=t.dataset.view==="1";render();return}
+ if(t.dataset.day){const c=calOf(t.dataset.c);pick(c,t.dataset.day);const d=dlg();if(!c.why){d.dirty=1;d.err={};const b=t.dataset.c[0]==="b"&&bOf(t.dataset.c.slice(1));if(b){b.moved=false;b.all=false}}render();return}
+ run(t)});
+document.addEventListener("input",e=>{const t=e.target,k=t.dataset.i;if(!k)return;const d=dlg();d.dirty=1;
+ if(k==="fi"||k==="en"){d[k]=t.value;return}
+ if(k==="season"){const se=season(t.value),o=hOpt(se,S.prod),f=free(o)||[se.s,se.e];d.id=se.id;Object.assign(d.b,{c:mk(f[0],f[1],o)});render();return}
+ const b=bOf(t.dataset.v);b[k]=t.value;const s=$(`[data-sum="${t.dataset.v}"]`);if(s)s.textContent=Array.isArray(d.b)?rowNote(b):sumL(b)||"You can add litres later. It is not on sale until then."});
+document.addEventListener("keydown",e=>{
+ if(e.key==="Escape"&&dlg()){A.close();render();return}
+ if(e.key==="Tab"&&dlg()){const f=[...document.querySelectorAll(".dlg button:not([tabindex='-1']),.dlg input,.dlg select")],i=f.indexOf(document.activeElement);if(e.shiftKey&&i<=0){e.preventDefault();f[f.length-1].focus()}else if(!e.shiftKey&&i===f.length-1){e.preventDefault();f[0].focus()}return}
+ const t=e.target.closest&&e.target.closest("[data-day]"),step={ArrowLeft:-1,ArrowRight:1,ArrowUp:-7,ArrowDown:7}[e.key];if(!t||!step)return;e.preventDefault();
+ const c=calOf(t.dataset.c),n=add(t.dataset.day,step),o=c.o;if((o.min&&n.slice(0,7)<o.min.slice(0,7))||(o.max&&n.slice(0,7)>o.max.slice(0,7)))return;
+ const f=shown(c),l=mAdd(f,phone?0:1);c.f=n;if(n.slice(0,7)<f)c.m=n.slice(0,7);else if(n.slice(0,7)>l)c.m=mAdd(n.slice(0,7),phone?0:-1);t.dataset.f=`${t.dataset.c}-${n}`;render()});
+function load(k){scene=k;clearTimeout(toastT);S=Object.assign({d:[],toast:""},SC[k].go());lastDepth=0;opener=null;render()}
+phone=innerWidth<700;load("fresh");
+</script>
+</body>
+</html>
