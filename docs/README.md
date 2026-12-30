@@ -21,6 +21,7 @@ Code and tests are the source of truth. These docs explain what the code does, h
 | [design/pickers/](design/pickers/README.md) | The picker team: plan, pictures and prototype. Not built yet | future |
 | [design/](design/current.md) | The UI and design system as implemented | current |
 | [design/admin-redesign/](design/admin-redesign/README.md) | The admin design: rules in force, and a record of its screens and API changes | current or historical |
+| [design/storefront/](design/storefront/README.md) | The agreed new storefront: one folder per look, rules, how to go back | future |
 | [design/inbox-chat-waiting-list/](design/inbox-chat-waiting-list/README.md) | The approved plan, prototype and pictures of the waiting list, website chat and inbox | future |
 | [design/private-order-link/](design/private-order-link/README.md) | One private link per order, from the reservation to the review: plan, pictures and prototype. Not built yet | future |
 | [decisions/](decisions/README.md) | Lasting choices and why (ADRs) | current or historical |
@@ -44,6 +45,7 @@ Code and tests are the source of truth. These docs explain what the code does, h
 | Which users and data do I need for a test? | [engineering/e2e-test-data.md](engineering/e2e-test-data.md) |
 | How do I run and record an end-to-end test? | [engineering/e2e-manual-test-plan.md](engineering/e2e-manual-test-plan.md), [engineering/e2e-test-data.md](engineering/e2e-test-data.md) |
 | How should an admin screen look and behave? | [design/admin-redesign/README.md](design/admin-redesign/README.md) |
+| How should a redesigned shop page look, and how do we go back? | [design/storefront/README.md](design/storefront/README.md) |
 | Is feature X planned? | [roadmap/backlog.md](roadmap/backlog.md) |
 | Which docs describe file X? | `grep -rl "src/path/to/file.ts" docs` |
 

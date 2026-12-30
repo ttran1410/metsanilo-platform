@@ -1,0 +1,77 @@
+/* Suora: only what this look has of its own, taken from the prototype. What several looks share is in ../shared.css.
+   A reference for sizes and colours, not code to ship. Variables: c page, s surface, m muted, i ink, l line, b button, ob on-button, bt brand-text, a accent, oa on-accent, fo footer. */
+.shop.suora[data-theme="kivi"] { --c: #f1f0ed; --s: #ffffff; --m: #f6f5f3; --i: #1a1a18; --l: #dad8d2; --b: #1f211f; --ob: #ffffff; --bt: #1f211f; --a: #1f211f; --oa: #ffffff; --fo: #f1f0ed; }
+
+.suora :is(.ksum,.sum,.ktic,.msg,.toc,.nt) { background:var(--s); }
+.suora .nt.bad { background:#fdecea; }
+.suora .topn .nt { background:none; }
+.suora .pick:disabled { background:none; border:1.5px dashed color-mix(in srgb,var(--i) 30%,var(--c)); }
+.shop.suora { --r:12px; --ft:"Open Sans",system-ui,sans-serif; --fh:var(--ft); }
+.suora .hdw { border:0; }
+.suora h1, .suora h2, .suora h3 { font-weight:700; letter-spacing:-.02em; }
+.suora .mb { background:var(--s); }
+.suh { padding-top:12px; }
+.sui { display:none!important; }
+.suc h1 { font-size:34px; text-wrap:balance; }
+.suc>p { margin:10px 0 0; }
+.suc h2 { font-size:24px; margin:24px 0 12px; }
+.sut { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px; }
+.sut.four { grid-template-columns:repeat(2,minmax(0,1fr)); }
+.sut button { border:0; background:var(--s); border-radius:16px; padding:6px 6px 10px; box-shadow:0 0 0 1.5px var(--l); }
+.sut .kp { height:92px; border-radius:12px; font-size:44px; }
+.sut b { display:block; margin-top:8px; font-size:18px; }
+.sut [aria-pressed=true] { box-shadow:0 0 0 3.5px var(--b); }
+.sut button { display:flex; flex-direction:column; text-align:center; }
+.sut .kp { width:100%; }
+.suk { position:absolute; right:6px; top:6px; width:32px; height:32px; border-radius:50%; background:var(--b); color:var(--ob); display:grid; place-items:center; box-shadow:0 0 0 2px #fff; }
+.suk .ic { width:20px; height:20px; stroke-width:3.4; }
+.suora .suq summary { justify-content:space-between; gap:16px; color:var(--i); text-decoration:none; list-style:none; }
+.sup { background:var(--s); border-radius:18px; padding:16px 16px 10px; margin-top:14px; }
+.sus { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-top:12px; }
+.sus button { border:0; border-radius:14px; background:var(--b); color:var(--ob); min-height:88px; padding:10px 14px; text-align:start; display:grid; align-content:center; gap:2px; }
+.sus span { font-size:20px; font-weight:600; }
+.sus b { font-size:27px; line-height:1.2; }
+.suora .sm { border:0; margin-top:6px; }
+.suora .kw { font-weight:600; margin:8px 0; }
+.suora .ke i { background:var(--b); color:var(--ob); border-radius:14px; }
+.suora .kq>div { border-left:0; }
+.suora .suq summary { min-height:64px; }
+.suora .kcall, .suora .swi { background:var(--s); }
+.suora .ft { border-top:1px solid var(--l); }
+@container (min-width:960px) {
+  .suh { display:grid; grid-template-columns:minmax(0,1fr) 520px; gap:44px; align-items:stretch; padding-top:16px; }
+  .sui { display:grid!important; height:auto; min-height:640px; border-radius:28px; }
+  .suc { padding-block:16px; }
+  .suc h1 { font-size:44px; line-height:1.12; }
+  .suc h2 { margin-top:30px; }
+  .sut .kp { height:104px; }
+  .sut.four { grid-template-columns:repeat(4,minmax(0,1fr)); }
+  .suora .kq { grid-template-columns:repeat(3,minmax(0,1fr)); }
+}
+@container (max-width:959px) {
+  .sut button { padding-inline:4px; }
+  .sut b { font-size:17px; letter-spacing:-.035em; }
+}
+.sus b { margin-bottom:2px; }
+.suora .pkc { background:var(--s); }
+@container (min-width:960px) {
+  .suh~section .kf { grid-template-columns:repeat(4,minmax(0,1fr)); gap:28px; padding-top:36px!important; }
+  .suh~section .kld { margin:26px 0 0!important; }
+}
+.suh~section .kld { margin:22px 0 0!important; }
+.sud .kav { display:block; margin-top:4px; }
+.sus { grid-template-columns:1fr!important; }
+.sus button { grid-template-columns:1fr auto!important; display:grid!important; padding:18px 20px!important; text-align:start; }
+.sus b { grid-area:1/2; text-align:end; font-size:30px; }
+.sus span { grid-area:1/1; align-self:center; font-size:24px; }
+.sus small { grid-row:2; }
+.sus small+small { text-align:end; }
+@container (max-width:375px) {
+  .sut { grid-template-columns:1fr!important; }
+  .sut button { display:grid!important; grid-template-columns:84px minmax(0,1fr); gap:14px; align-items:center; text-align:start!important; }
+  .sut .kp { height:56px!important; }
+  .sut b { font-size:19px!important; padding:0!important; }
+}
+.sup .mpb { position:static; margin:12px 0 0; background:var(--m); color:var(--i); box-shadow:none; }
+.sus .bv { color:var(--ob); margin-bottom:4px; }
+.sus .bv { grid-area:3/1/4/3; margin:6px 0 0; }

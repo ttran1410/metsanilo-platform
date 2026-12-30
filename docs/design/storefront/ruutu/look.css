@@ -1,0 +1,115 @@
+/* Ruutu: only what this look has of its own, taken from the prototype. What several looks share is in ../shared.css.
+   A reference for sizes and colours, not code to ship. Variables: c page, s surface, m muted, i ink, l line, b button, ob on-button, bt brand-text, a accent, oa on-accent, fo footer. */
+.shop.ruutu[data-theme="puolukka"] { --c: #f8f5f3; --s: #ffffff; --m: #f6eaec; --i: #261518; --l: #e6dbd9; --b: #8f1d35; --ob: #ffffff; --bt: #8f1d35; --a: #8f1d35; --oa: #ffffff; --fo: #3b0f1a; }
+
+.shop.ruutu { --r:14px; --ft:"Nunito Sans",system-ui,sans-serif; --fh:var(--ft); }
+.ruutu h1, .ruutu h2, .ruutu h3 { font-weight:800; letter-spacing:-.015em; }
+.ruutu .hdw { border:0; }
+.ruutu .mb { background:var(--s); }
+.ruh { display:grid; grid-template-columns:1fr 1fr; gap:10px; padding:8px 12px 0!important; }
+.ru { background:var(--s); border-radius:22px; padding:18px; }
+.ruh .r2, .rh, .ru.rp { grid-column:1/-1; }
+.rh { background:var(--b); color:var(--ob); padding:26px 22px; }
+.rh h1 { font-size:37px; text-wrap:balance; }
+.rh p { margin:12px 0 22px; }
+.rh .cta { background:#fff; color:var(--b); }
+.ru.rp { padding:0; overflow:hidden; }
+.ru.rp img { display:block; width:100%; height:210px; object-fit:cover; }
+.ruh .ru>span { color:var(--i2); display:block; line-height:1.3; }
+.ruh .ru>b { display:block; font-size:36px; font-weight:800; line-height:1.2; letter-spacing:-.02em; color:var(--bt); }
+.ruh .ru>b.sml { font-size:29px; }
+.ruh .ru:not(.rh) p { line-height:1.35; }
+.ruh .r2:not(.rh):nth-of-type(3) { background:var(--m); }
+.rul { display:grid; gap:26px; }
+.rup { display:grid; gap:10px; }
+.rn { padding:10px; }
+.rn .kp { height:210px; border-radius:15px; }
+.rn>.rnd { padding:14px 8px 4px; }
+.rn h3 { font-size:29px; margin:0; }
+.rn p { color:var(--i2); }
+.rn .kw { color:var(--i); font-weight:600; margin-top:8px; }
+.ruutu .sm { border:0; margin-top:8px; }
+.rus { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+.rus button { border:0; background:var(--s); border-radius:22px; padding:18px 14px 14px; display:grid; text-align:start; }
+.rus .z { font-size:38px; font-weight:800; line-height:1.1; letter-spacing:-.02em; }
+.rus small { display:block; font-size:17px; color:var(--i2); line-height:1.3; }
+.rus .p { font-size:26px; font-weight:700; margin-top:10px; }
+.rus .go { margin-top:14px; background:var(--b); color:var(--ob); border-radius:13px; text-align:center; padding:13px 8px; font-size:20px; font-weight:700; }
+.ruutu .ke { gap:10px; }
+.ruutu .ke li, .ruutu .kq>div { background:var(--s); border-radius:22px; padding:20px 18px; }
+.ruutu .kq { gap:10px; }
+.ruutu .ke i { background:var(--m); border-radius:13px; font-weight:800; }
+.ruutu .kcall { background:var(--m); border-radius:22px; }
+.ruutu .ft { background:var(--fo); color:#fff; }
+.ruutu .ft a { color:#fff; }
+.ruutu :is(.ksum,.sum,.ktic,.swi,.msg,.toc,.nt,.pkc) { background:var(--s); }
+.ruutu .qs .pkc { background:var(--m); }
+.ruutu .topn .nt { background:none; }
+.ruutu .nt.bad { background:#fdecea; }
+.ruutu .pick:disabled { background:none; border:1.5px dashed color-mix(in srgb,var(--i) 30%,var(--c)); }
+.ruutu .qs, .ruutu .sp form { background:var(--s); border-radius:24px; padding:20px 18px; }
+.ruutu .qs { margin-top:14px; }
+.ruutu .qs .pkc { border-radius:16px; }
+.ruutu .sp form { margin-top:16px; padding-top:6px; }
+@container (min-width:960px) {
+  .ruh { grid-template-columns:repeat(4,minmax(0,1fr)); gap:16px; padding:16px 32px 0!important; }
+  .ru { padding:24px; border-radius:26px; }
+  .ruh .r2 { grid-column:auto; }
+  .rh { grid-column:span 2!important; padding:44px 40px; align-content:center; display:grid; justify-items:start; }
+  .rh h1 { font-size:48px; line-height:1.1; }
+  .ru.rp { grid-column:span 2!important; }
+  .ru.rp img { height:460px; }
+  .ruh .ru>b { font-size:42px; }
+  .ruh .ru>b.sml { font-size:27px; line-height:1.45; }
+  .rul { gap:16px; }
+  .rup { grid-template-columns:minmax(0,1fr) 440px; gap:16px; }
+  .rup.off { grid-template-columns:1fr; }
+  .rn { display:grid; grid-template-columns:270px minmax(0,1fr); gap:16px; }
+  .rn .kp { height:250px; border-radius:18px; }
+  .rn>.rnd { align-self:center; padding-right:18px; }
+  .rn h3 { font-size:34px; }
+  .rus { gap:16px; }
+  .rus button { padding:24px 20px 20px; border-radius:26px; align-content:space-between; }
+  .rus .z { font-size:46px; }
+  .ruutu .kq, .ruutu .ke { gap:16px; }
+  .ruutu .kcall { border-radius:26px; }
+  .ruutu .sp form { margin-top:0; }
+  .ruutu .qs, .ruutu .sp form { padding:28px 30px; }
+  .ruutu .sp form { padding-top:14px; }
+  .ru.rp { padding:0; }
+}
+.rus { grid-template-columns:1fr!important; }
+.rus button { grid-template-columns:1fr auto; padding:20px!important; }
+.rus .p { margin:0!important; font-size:34px!important; text-align:end; grid-area:1/2; }
+.rus .z { grid-area:1/1; }
+.rus .p+small { grid-area:2/2; text-align:end; }
+.rus .z+small { grid-area:2/1; }
+.rus .go { grid-column:1/-1; }
+@container (min-width:960px) {
+  .rup { grid-template-columns:minmax(0,1fr) 340px!important; }
+  .rup.off { grid-template-columns:1fr!important; }
+  .rus button { padding:30px 26px 24px!important; }
+  .rus .p { font-size:42px!important; }
+}
+@container (max-width:350px) {
+  .ruh>* { grid-column:1/-1!important; }
+}
+.ruh .ru>b { white-space:nowrap; }
+@container (min-width:960px) {
+  .ruh .ru>b { font-size:36px!important; }
+  .ruh .ru>b.sml { font-size:25px!important; line-height:1.7!important; }
+}
+@container (min-width:960px) and (max-width:1100px) {
+  .ruh .ru>b { font-size:30px!important; }
+  .ruh .ru>b.sml { font-size:21px!important; }
+  .ruh .ru { padding:20px 18px; }
+}
+.rus .bv { margin-bottom:6px; }
+@container (min-width:960px) {
+  .rn .xph { grid-column:1/-1; order:3; grid-template-columns:1fr 1fr; margin:0; padding:0 20px 20px; }
+  .rn .xph { padding:0; }
+  .rn .xph img { height:300px; }
+}
+.rus .bv { grid-area:3/1/4/3; justify-self:start; margin:6px 0 0; border-radius:8px; }
+.rus .go { grid-row:4; }
+.rup:has(.xph) .rus { align-self:start; }

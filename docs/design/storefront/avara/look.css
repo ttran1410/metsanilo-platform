@@ -1,0 +1,112 @@
+/* Avara: only what this look has of its own, taken from the prototype. What several looks share is in ../shared.css.
+   A reference for sizes and colours, not code to ship. Variables: c page, s surface, m muted, i ink, l line, b button, ob on-button, bt brand-text, a accent, oa on-accent, fo footer. */
+.shop.avara[data-theme="mustikka"] { --c: #f3f4f8; --s: #ffffff; --m: #e9ebf5; --i: #171a2e; --l: #dadde9; --b: #2b3674; --ob: #ffffff; --bt: #2b3674; --a: #2b3674; --oa: #ffffff; --fo: #171d42; }
+.shop.avara[data-theme="havu"] { --c: #f3f4f1; --s: #ffffff; --m: #eaeee9; --i: #1b221e; --l: #dcdfd9; --b: #1f4d3a; --ob: #ffffff; --bt: #1f4d3a; --a: #1f4d3a; --oa: #ffffff; --fo: #17362a; }
+
+.shop.avara { --r:99px; --ft:Figtree,system-ui,sans-serif; --fh:var(--ft); }
+.avara .hdw { background:var(--s); border:0; }
+.avara h1, .avara h2, .avara h3 { font-weight:700; letter-spacing:-.015em; }
+.avara .mb { border-radius:99px; }
+.avh>img { display:block; width:100%; height:300px; object-fit:cover; object-position:50% 75%; }
+.avh>.w { padding-inline:12px; }
+.avc { position:relative; margin-top:-44px; background:var(--s); border-radius:26px; padding:26px 22px 22px; box-shadow:0 8px 30px #0000001a; }
+.avc h1 { font-size:36px; text-wrap:balance; }
+.avc p { margin:12px 0 20px; }
+.avc .kn { margin:14px 0 0; }
+.avl { display:grid; gap:22px; }
+.avp { background:var(--s); border-radius:26px; overflow:hidden; }
+.avp .kp { border-radius:0; height:230px; }
+.avd { padding:20px 20px 16px; }
+.avd h3 { font-size:30px; margin:0 0 2px; }
+.avd>p { color:var(--i2); }
+.avd .kw { color:var(--i); font-weight:600; margin-top:8px; }
+.avt { display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-top:18px; }
+.avt button { border:0; background:var(--m); border-radius:20px; padding:16px 12px 12px; display:grid; gap:2px; text-align:center; }
+.avt .z { font-size:30px; font-weight:700; line-height:1.15; }
+.avt .p { font-size:22px; }
+.avt .go { margin-top:12px; background:var(--b); color:var(--ob); border-radius:99px; padding:12px 8px; font-size:20px; font-weight:700; }
+.avara .sm { border:0; margin-top:8px; }
+.avara .khw .ke, .avara .kq>div { background:var(--s); border-radius:26px; padding:24px 22px; }
+.avara .ke i { background:var(--b); color:var(--ob); }
+.avara .kq { gap:14px; }
+.avara .kcall { background:var(--b); color:var(--ob); border-radius:26px; }
+.avara .kcall .cta { background:#fff!important; color:var(--b)!important; }
+.avara .kcall a:not(.cta) { color:inherit; }
+.avara .ft { background:var(--fo); color:#fff; }
+.avara .ft a { color:#fff; }
+.avara :is(.ksum,.sum,.ktic,.swi,.msg,.toc,.nt) { background:var(--s); }
+.avara .nt.bad { background:#fdecea; }
+.avara .topn .nt { background:none; }
+.avara .pick { border-radius:20px; border-width:2px; }
+.avara .pick[aria-pressed=true] { background:var(--m); color:var(--i); border:3px solid var(--b); }
+.avara .fl :is(input,textarea) { border-radius:18px; }
+.avara .pick:disabled { background:none; border:1.5px dashed color-mix(in srgb,var(--i) 30%,var(--c)); }
+.avara .rate label { border-radius:18px; }
+@container (min-width:960px) {
+  .avh { position:relative; }
+  .avh>img { height:640px; object-position:50% 38%; }
+  .avh>.w { position:absolute; inset:0; display:flex; align-items:center; padding-inline:32px; }
+  .avc { margin:0; width:500px; padding:44px 42px; border-radius:32px; }
+  .avc h1 { font-size:46px; line-height:1.1; }
+  .avc p { margin:18px 0 28px; }
+  .avc .kn { margin-top:18px; }
+  .avl { gap:28px; }
+  .avp { display:grid; grid-template-columns:1.1fr 1fr; border-radius:32px; }
+  .avp .kp { height:auto; min-height:380px; }
+  .avd { padding:44px 48px 32px; align-self:center; }
+  .avd h3 { font-size:42px; }
+  .avt { gap:16px; margin-top:26px; }
+  .avara .khw .ke { padding:36px 40px; border-radius:32px; }
+  .avara .kcall { border-radius:32px; }
+}
+.avt small { color:var(--i2); }
+.avt .p { font-weight:700; font-size:25px; margin-top:6px; }
+.avara .pkc { background:var(--s); }
+.avara .pkc { border-radius:20px; }
+@container (min-width:960px) {
+  .avh~section .kf { grid-template-columns:repeat(4,minmax(0,1fr)); gap:28px; padding-top:36px!important; }
+}
+.avara .qs, .avara .sp form { background:var(--s); border-radius:24px; padding:20px 18px; }
+.avara .qs { margin-top:14px; }
+.avara .qs .pkc { background:var(--m); }
+.avara .qs .pkc { border-radius:16px; }
+.avara .sp form { margin-top:16px; padding-top:6px; }
+:is(.avara,.suora,.ruutu) .mst li { background:var(--s); }
+:is(.avara,.suora,.ruutu) .mrs { background:var(--s); }
+:is(.avara,.suora,.ruutu) .mrl article { background:var(--s); }
+:is(.avara,.suora,.ruutu) .mvl li { background:var(--s); }
+@container (min-width:960px) {
+  .avara .sp form { margin-top:0; }
+  .avara .qs, .avara .sp form { padding:28px 30px; }
+  .avara .sp form { padding-top:14px; }
+}
+.avara .swi .pick[aria-pressed=true] { background:var(--m); color:var(--i); }
+.avt { grid-template-columns:1fr!important; }
+.avt button { grid-template-columns:auto 1fr!important; justify-items:start; text-align:start!important; padding:18px 20px!important; column-gap:16px!important; }
+.avt .p, .avt .p+small { justify-self:end; }
+.avt .z { grid-area:1/1; }
+.avt .z+small { grid-area:2/1; }
+.avt .p { grid-area:1/2; }
+.avt .p+small { grid-area:2/2; }
+.avt .go { grid-area:3/1/4/3; justify-self:stretch; text-align:center; margin-top:14px!important; }
+@container (max-width:350px) {
+  .avt .p+small { grid-area:3/1/4/3; justify-self:start; }
+  .avt .z+small { grid-area:2/1/3/3; }
+  .avt .go { grid-area:4/1/5/3; }
+}
+.avt .bv { grid-column:1/-1; }
+.avt .bv { justify-self:center; margin-bottom:4px; border-radius:99px; }
+.avara .pf { border-radius:18px; }
+@container (min-width:960px) {
+  .avp .xph { grid-column:1/-1; order:3; grid-template-columns:1fr 1fr; margin:0; padding:0 20px 20px; }
+  .avp .xph img { height:300px; }
+}
+@container (max-width:959px) {
+  .avp .xph { padding:0 12px; margin-top:12px; }
+}
+.avt .bv { grid-area:3/1/4/3; justify-self:start; margin:6px 0 0; border-radius:8px; }
+.shop .avt .go { grid-row:4; }
+@container (max-width:350px) {
+  .avt .bv { grid-row:4; }
+  .shop .avt .go { grid-row:5; }
+}

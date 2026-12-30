@@ -12,7 +12,7 @@ last_verified: 2026-12-30
 
 # Target redesign: storefront and shared structure
 
-This page covers the storefront, and the token and CSS structure both surfaces share. **The admin's look and behaviour are in [../design/admin-redesign/](../design/admin-redesign/README.md)**, never here.
+This page covers the storefront, and the token and CSS structure both surfaces share. **The admin's look and behaviour are in [../design/admin-redesign/](../design/admin-redesign/README.md)**, never here. **The storefront's looks, themes and reservation are in [../design/storefront/](../design/storefront/README.md)**; where this page says something else about them, that folder wins.
 
 Not implemented. The current system is described in [../design/current.md](../design/current.md).
 
