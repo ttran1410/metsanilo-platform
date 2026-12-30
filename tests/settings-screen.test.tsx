@@ -3,7 +3,7 @@ import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const replace = vi.hoisted(() => vi.fn());
+const { replace, refresh } = vi.hoisted(() => ({ replace: vi.fn(), refresh: vi.fn() }));
 // Like Next, useSearchParams follows pushState, replaceState and Back.
 vi.mock("next/navigation", async () => {
   const { useSyncExternalStore } = await import("react");
@@ -13,7 +13,7 @@ vi.mock("next/navigation", async () => {
     window.history[name] = (...args) => { original(...args); listeners.forEach((notify) => notify()); };
   }
   const subscribe = (notify: () => void) => { listeners.add(notify); window.addEventListener("popstate", notify); return () => { listeners.delete(notify); window.removeEventListener("popstate", notify); }; };
-  return { useRouter: () => ({ push: vi.fn(), replace, refresh: vi.fn() }), useSearchParams: () => new URLSearchParams(useSyncExternalStore(subscribe, () => window.location.search)), usePathname: () => "/admin/settings" };
+  return { useRouter: () => ({ push: vi.fn(), replace, refresh }), useSearchParams: () => new URLSearchParams(useSyncExternalStore(subscribe, () => window.location.search)), usePathname: () => "/admin/settings" };
 });
 
 import { SettingsWorkspace, type SettingsPermissions } from "@/app/admin/settings/settings-workspace";
@@ -81,7 +81,7 @@ async function open(section = "", permissions = everything) {
   window.history.replaceState(null, "", `/admin/settings${section && `?section=${section}`}`);
   await act(async () => root.render(createElement("div", null,
     createElement("a", { href: "/admin/orders" }, "Orders"), createElement("span", { id: "ui-header-back" }), createElement("h1", { id: "ui-header-heading" }), createElement("div", { id: "ui-header-actions" }),
-    createElement(SettingsWorkspace, { permissions }), createElement(AdminToastRegion))));
+    createElement(SettingsWorkspace, { permissions, timeZones: { FI: ["Europe/Helsinki"], SE: ["Europe/Stockholm"], PT: ["Europe/Lisbon", "Atlantic/Azores"] } }), createElement(AdminToastRegion))));
   await settle();
 }
 const text = (selector?: string) => { const element = selector ? document.querySelector(selector) : container; return element ? shownText(element)!.replace(/ /g, " ") : ""; };
@@ -115,7 +115,8 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   phone = false; clock = 0; writes = []; reads = []; instead = {};
   replace.mockReset();
-  shop = { nameFi: "Metsänilo", nameEn: "Metsanilo", businessName: "", businessId: "", phone: "", email: "", hours: "9–17", howItWorksVisible: true, aboutUsVisible: true, reviewsVisible: true, active: true, sameDayCutoffEnabled: false, sameDayCutoffTime: "15:00", refundWindowDays: 0, customerLevels: { periodMonths: 24, vipMinOrders: 5, vipMinVolumeMl: 50_000, regularMinOrders: 3 } };
+  refresh.mockReset();
+  shop = { nameFi: "Metsänilo", nameEn: "Metsanilo", businessName: "", businessId: "", phone: "", email: "", hours: "9–17", country: "FI", usualCity: "Pori", timezone: "Europe/Helsinki", howItWorksVisible: true, aboutUsVisible: true, reviewsVisible: true, active: true, sameDayCutoffEnabled: false, sameDayCutoffTime: "15:00", refundWindowDays: 0, customerLevels: { periodMonths: 24, vipMinOrders: 5, vipMinVolumeMl: 50_000, regularMinOrders: 3 } };
   lists = {
     methods: ["CASH", "BANK_TRANSFER", "MOBILEPAY", "CARD", "OTHER"].map((method) => ({ method, enabled: method === "CASH", instructionsFi: null, instructionsEn: null, updatedAt: "default" })),
     places: [["market", "Market", "PICKUP", true], ["station", "Station", "PICKUP", false], ["farm", "Farm", "DELIVERY_ORIGIN", true]].map(([id, nameEn, kind, isDefault]) => ({ id, type: kind, nameFi: "Paikka", nameEn, address: "Tie 1, Pori", instructionsFi: "", instructionsEn: "", active: true, isDefault, updatedAt: "loaded" })),
@@ -246,7 +247,7 @@ describe("somebody else changed it", () => {
     expect(field("Phone").value).toBe("040 123 4567");
     expect(document.querySelector(".ui-settings-banner")).toBeNull();
     await press("Save changes");
-    expect(shop).toMatchObject({ hours: "10–16", phone: "040 123 4567" });
+    expect(shop).toMatchObject({ hours: "10–16", phone: "+358401234567" });
   });
 
   it("does not say who when the server does not know, and gives way for the whole record", async () => {
@@ -258,6 +259,115 @@ describe("somebody else changed it", () => {
     await press("Load the latest version");
     expect(field("Address", "Market").value).toBe("Tie 9, Pori");
     expect(text(".ui-settings-save")).toContain("All changes saved");
+  });
+});
+
+describe("where the shop is (#1157)", () => {
+  const note = () => text('section[aria-label="Location"] .ui-note');
+  const hint = (label: string) => text(`#${CSS.escape(field(label, "Location").getAttribute("aria-describedby")!.split(" ").at(-1)!)}`);
+  const options = (label: string) => [...field(label, "Location").querySelectorAll("option")].map((item) => item.textContent);
+
+  it("moves to a time zone of the new country without a city, says what follows, and hands it to the open page", async () => {
+    await open();
+    expect([field("Country").value, field("Usual city").value, field("Time zone").value, hint("Country"), note()]).toEqual(["FI", "Pori", "Europe/Helsinki", "Phone numbers start with +358.", ""]);
+    expect(hint("Time zone")).toMatch(/^The time there now: \w{3} \d+ \w{3,4}, \d\d\.\d\d$/);
+    await type("Country", "SE");
+    expect([field("Usual city").value, field("Time zone").value, hint("Country")]).toEqual(["", "Europe/Stockholm", "Phone numbers start with +46."]);
+    expect(note()).toBe("What counts as today, the last time for orders and all times follow Stockholm. The days of orders you already have do not change. Saved phone numbers do not change. Postcodes no longer need five digits. Prices stay in euros, and the business ID stays Finnish.");
+    await press("Save changes");
+    expect(writes).toEqual([{ method: "PUT", path: "shop-settings", body: { country: "SE", usualCity: "", timezone: "Europe/Stockholm", expected: { country: "FI", usualCity: "Pori", timezone: "Europe/Helsinki" } } }]);
+    expect(refresh).toHaveBeenCalledTimes(1);
+    expect(note()).toBe("");
+  });
+
+  it("is as before when the saved country is chosen again", async () => {
+    await open();
+    await type("Country", "PT");
+    expect(options("Time zone").map((name) => name!.replace(/ \(UTC[+-]?\d*\)$/, ""))).toEqual(["Lisbon", "Azores"]);
+    await type("Country", "FI");
+    expect([field("Usual city").value, field("Time zone").value, note()]).toEqual(["Pori", "Europe/Helsinki", ""]);
+    expect(text(".ui-settings-save")).toContain("All changes saved");
+  });
+
+  it("only speaks of the time when only the time zone moves", async () => {
+    Object.assign(shop, { country: "PT", timezone: "Europe/Lisbon" });
+    await open();
+    await type("Time zone", "Atlantic/Azores");
+    expect(note()).toBe("What counts as today, the last time for orders and all times follow Azores. The days of orders you already have do not change.");
+  });
+
+  it("keeps a saved time zone that is not in the list of its country", async () => {
+    shop.timezone = "Asia/Tokyo";
+    await open();
+    expect(field("Time zone").value).toBe("Asia/Tokyo");
+    expect(options("Time zone")).toEqual(["Tokyo (UTC+9)", expect.stringMatching(/^Helsinki \(UTC\+[23]\)$/)]);
+  });
+
+  it("says that postcodes need five digits after a move to Finland, and nothing of them between two other countries (#1172)", async () => {
+    Object.assign(shop, { country: "NO", usualCity: "Oslo", timezone: "Europe/Oslo" });
+    await open();
+    await type("Country", "FI");
+    expect(note()).toContain("Saved phone numbers do not change. Postcodes need five digits. Prices stay in euros");
+    await type("Country", "SE");
+    expect(note()).toContain("Saved phone numbers do not change. Prices stay in euros");
+  });
+
+  it("shows the time zone that it would save, also after somebody else moved the shop (#1172)", async () => {
+    await open();
+    await type("Country", "PT");
+    await type("Time zone", "Atlantic/Azores");
+    Object.assign(shop, { country: "SE", usualCity: "Umeå", timezone: "Europe/Stockholm" });
+    instead["PUT shop-settings"] = stale(["country"]);
+    await press("Save changes");
+    await press("Load the latest version");
+    expect([field("Country").value, field("Time zone").value]).toEqual(["SE", "Atlantic/Azores"]);
+    expect(options("Time zone")[0]).toMatch(/^Azores /);
+  });
+
+  it.each([["the answer was lost", "lost"], ["somebody else moved the shop", "moved"]])("keeps the country of the shop's number when %s (#1172)", async (_, how) => {
+    await open();
+    await type("Phone", "040 123 4567");
+    if (how === "lost") { await type("Country", "SE"); instead["PUT shop-settings"] = "lost"; }
+    else { await type("Hours", "10–18"); Object.assign(shop, { country: "SE", usualCity: "", timezone: "Europe/Stockholm", hours: "9–15" }); instead["PUT shop-settings"] = stale(["hours"]); }
+    await press("Save changes");
+    if (how === "moved") await press("Load the latest version");
+    await press("Save changes");
+    expect(shop).toMatchObject({ country: "SE", phone: "+358401234567" });
+    expect(text(".ui-settings-save")).toContain("All changes saved");
+  });
+
+  it("does not make a number that is too short into one of another country (#1172)", async () => {
+    await open();
+    await type("Hours", "10–18");
+    Object.assign(shop, { country: "SE", usualCity: "", timezone: "Europe/Stockholm", hours: "9–15" });
+    instead["PUT shop-settings"] = stale(["hours"]);
+    await press("Save changes");
+    await type("Phone", "040 123 45");
+    await press("Load the latest version");
+    writes = [];
+    await press("Save changes");
+    expect(writes).toEqual([]);
+    expect(field("Phone").getAttribute("aria-invalid")).toBe("true");
+  });
+
+  it("does not load the page again for another setting", async () => {
+    await open();
+    await type("Hours", "10–18");
+    await press("Save changes");
+    expect(refresh).not.toHaveBeenCalled();
+  });
+
+  it("checks the shop's number with the saved country, like the server", async () => {
+    Object.assign(shop, { country: "SE", timezone: "Europe/Stockholm" });
+    await open();
+    // Ten digits are a whole number in Finland only, and 070 is a service number there.
+    await type("Phone", "040 123 4567 8");
+    await press("Save changes");
+    expect(writes).toEqual([]);
+    expect(field("Phone").getAttribute("aria-invalid")).toBe("true");
+    await type("Phone", "070 123 45 67");
+    await press("Save changes");
+    expect(writes).toHaveLength(1);
   });
 });
 

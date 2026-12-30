@@ -1,11 +1,14 @@
 "use client";
 
 import { useRef, useState, type ComponentProps } from "react";
+import { normalizeMobile } from "@/domain/order-input";
 import { readPhone, type PhoneProblem } from "@/domain/phone-number";
+import { hasFiveDigitPostcodes } from "@/domain/postcode";
 import { PhoneField } from "../../phone-field";
 import { phoneProblemText } from "../../phone-text";
 import { AdminDialog } from "../presentation";
 import { AdminRequestError } from "../shared/admin-response";
+import { shopCountry } from "../shared/shop-location";
 import { AdminButton, AdminButtonLink, AdminField, AdminSelect } from "../ui/admin-controls";
 import { AdminNote } from "../ui/admin-messages";
 import { createCustomer, customerFailure, loadCustomer, saveCustomer, type CustomerFailure } from "./customer-requests";
@@ -24,7 +27,7 @@ const orNull = (text: string) => text.trim() || null;
 
 /** A number that was not changed here is not checked, so an old wrong one does not stop other changes. */
 function wrong(draft: Draft, saved?: CustomerRow): Errors {
-  const phoneProblem = draft.mobile === draftOf(saved).mobile ? undefined : readPhone(draft.mobile).problem;
+  const phoneProblem = draft.mobile === draftOf(saved).mobile ? undefined : readPhone(draft.mobile, shopCountry()).problem;
   return {
     ...(draft.name.trim().length < 2 && { name: "Write a name." }),
     ...(draft.email.trim() && !/^\S+@\S+\.\S+$/.test(draft.email.trim()) && { email: "Write a whole address, such as name@example.com." }),
@@ -59,7 +62,7 @@ export function CustomerForm({ customer, canWriteConsent, onClose, onSaved }: { 
     setSaving(true);
     setFailure(null);
     const values = {
-      name: draft.name.trim(), ...((!base || draft.mobile !== draftOf(base).mobile) && { mobile: orNull(draft.mobile) }), email: orNull(draft.email), facebookProfile: orNull(draft.facebookProfile),
+      name: draft.name.trim(), ...((!base || draft.mobile !== draftOf(base).mobile) && { mobile: normalizeMobile(draft.mobile, shopCountry()) }), email: orNull(draft.email), facebookProfile: orNull(draft.facebookProfile),
       streetAddress: orNull(draft.streetAddress), postalCode: orNull(draft.postalCode), city: orNull(draft.city),
       preferredFulfillmentMethod: draft.method || null, preferredLanguage: draft.language || null, notes: orNull(draft.notes),
       ...(canWriteConsent && draft.consent !== (base?.marketingConsent ?? false) && { marketingConsent: draft.consent }),
@@ -94,11 +97,11 @@ export function CustomerForm({ customer, canWriteConsent, onClose, onSaved }: { 
       {failure && <AdminNote kind="blocking-error" title={failure.title} text={failure.text} action={failure.existingId ? <AdminButtonLink size="small" href={`/admin/customers/${failure.existingId}`}>Open profile</AdminButtonLink> : undefined} />}
       <div ref={fields} className="ui-customer-form">
         {text("name", "Name", { maxLength: 120 }, { optional: false })}
-        <AdminField label="Phone" help="One way to reach the customer is enough: a phone number, an email or a Facebook profile." error={errors.mobile}>{(control) => <PhoneField {...control} autoComplete="off" maxLength={40} value={draft.mobile} onChange={(mobile) => set({ mobile })} />}</AdminField>
+        <AdminField label="Phone" help="One way to reach the customer is enough: a phone number, an email or a Facebook profile." error={errors.mobile}>{(control) => <PhoneField {...control} home={shopCountry()} autoComplete="off" maxLength={40} value={draft.mobile} onChange={(mobile) => set({ mobile })} />}</AdminField>
         {text("email", "Email", { type: "email" })}
         {text("facebookProfile", "Facebook profile", { maxLength: 255 })}
         {text("streetAddress", "Street address", { maxLength: 200 })}
-        <div className="ui-customer-form-pair">{text("postalCode", "Postal code", { maxLength: 20, inputMode: "numeric" })}{text("city", "City", { maxLength: 120 })}</div>
+        <div className="ui-customer-form-pair">{text("postalCode", "Postal code", { maxLength: 20, inputMode: hasFiveDigitPostcodes(shopCountry()) ? "numeric" : undefined })}{text("city", "City", { maxLength: 120 })}</div>
         <AdminField label="Usual handover" optional>{(control) => <AdminSelect {...control} value={draft.method} onChange={(event) => set({ method: event.target.value as Draft["method"] })}><option value="">Not chosen</option><option value="PICKUP">Pickup</option><option value="DELIVERY">Delivery</option></AdminSelect>}</AdminField>
         <AdminField label="Language" optional>{(control) => <AdminSelect {...control} value={draft.language} onChange={(event) => set({ language: event.target.value as Draft["language"] })}><option value="">Not chosen</option><option value="fi">Finnish</option><option value="en">English</option></AdminSelect>}</AdminField>
         <AdminField label="Note" optional>{(control) => <textarea {...control} rows={3} maxLength={2000} value={draft.notes} onChange={(event) => set({ notes: event.target.value })} />}</AdminField>

@@ -1,4 +1,5 @@
-import { readPhone, type PhoneProblem } from "@/domain/phone-number";
+import { readPhone, type PhoneCountry, type PhoneProblem } from "@/domain/phone-number";
+import { hasFiveDigitPostcodes, isPostcode } from "@/domain/postcode";
 import type { Locale } from "@/lib/format";
 import { phoneProblemText } from "../phone-text";
 import { customerValidationCopy } from "./customer-form-validation";
@@ -40,17 +41,19 @@ const messages = {
   },
 } satisfies Record<Locale, Record<string, string>>;
 
+const postcodeError = (locale: Locale, country: PhoneCountry) => customerValidationCopy[locale][hasFiveDigitPostcodes(country) ? "invalidPostalCode" : "checkPostalCode"];
+
 function validEmail(value: string) {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
 }
 
-export function validateReservationFields(values: ReservationValidationValues, locale: Locale) {
+export function validateReservationFields(values: ReservationValidationValues, locale: Locale, country: PhoneCountry) {
   const t = { ...customerValidationCopy[locale], ...messages[locale] };
   const errors: Partial<Record<ReservationField, string>> = {};
   const customerName = values.customerName.trim();
   const mobile = values.mobile.trim();
   // The server reads numbers with the same rule, so the form accepts exactly what the API stores.
-  const phoneProblem = readPhone(mobile).problem;
+  const phoneProblem = readPhone(mobile, country).problem;
   const email = values.email.trim();
   const streetAddress = values.streetAddress.trim();
   const postalCode = values.postalCode.trim();
@@ -68,14 +71,14 @@ export function validateReservationFields(values: ReservationValidationValues, l
   if (values.fulfillmentMethod === "DELIVERY") {
     if (!streetAddress) errors.streetAddress = t.required;
     else if (streetAddress.length < 2) errors.streetAddress = t.tooShort;
-    if (postalCode && !/^\d{5}$/.test(postalCode)) errors.postalCode = t.invalidPostalCode;
+    if (postalCode && !isPostcode(postalCode, country)) errors.postalCode = postcodeError(locale, country);
     if (city && city.length < 2) errors.city = t.tooShort;
   }
 
   return errors;
 }
 
-export function localizeServerFieldErrors(errors: Record<string, string> | undefined, locale: Locale) {
+export function localizeServerFieldErrors(errors: Record<string, string> | undefined, locale: Locale, country: PhoneCountry) {
   const t = { ...customerValidationCopy[locale], ...messages[locale] };
   const localized: Partial<Record<ReservationField, string>> = {};
 
@@ -98,7 +101,7 @@ export function localizeServerFieldErrors(errors: Record<string, string> | undef
     else if (key === "fulfillmentDate") localized[key] = t.selectDate;
     else if (key === "mobile") localized[key] = phoneProblemText[locale][code as PhoneProblem] ?? t.invalidPhone;
     else if (key === "email") localized[key] = t.invalidEmail;
-    else if (key === "postalCode") localized[key] = t.invalidPostalCode;
+    else if (key === "postalCode") localized[key] = postcodeError(locale, country);
     else if (code === "REQUIRED") localized[key] = t.required;
     else if (key === "customerName" || key === "streetAddress" || key === "city") localized[key] = t.tooShort;
   }

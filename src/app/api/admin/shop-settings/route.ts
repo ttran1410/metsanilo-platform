@@ -1,8 +1,11 @@
 import { z } from "zod";
+import { db } from "@/db/client";
 import { shops } from "@/db/schema";
 import { fromZodError } from "@/domain/errors";
 import { levelRuleColumns, levelRuleOf } from "@/domain/customer-levels";
 import { getAdminSettings, updateAdminSettings } from "@/domain/admin-settings-actions";
+import { countryOf, shopCountry } from "@/domain/shop-location";
+import { env } from "@/lib/env";
 import { executeAdminRoute, parseJson } from "@/app/api/admin/module";
 import { incomingCorrelationId } from "@/lib/correlation-id";
 import { shopSettingsFields } from "./schema";
@@ -10,16 +13,15 @@ import { shopSettingsFields } from "./schema";
 export const runtime = "nodejs";
 
 // Last values the client loaded; compared exactly, so they are not trimmed or format-checked.
-const expectedFields = z.object({ phone: z.string(), email: z.string(), hours: z.string(), nameFi: z.string(), nameEn: z.string(), businessName: z.string(), businessId: z.string(), howItWorksVisible: z.boolean(), aboutUsVisible: z.boolean(), reviewsVisible: z.boolean(), active: z.boolean(), sameDayCutoffEnabled: z.boolean(), sameDayCutoffTime: z.string(), refundWindowDays: z.number(), customerLevels: z.object({ periodMonths: z.number().nullable(), vipMinOrders: z.number(), vipMinVolumeMl: z.number(), regularMinOrders: z.number() }) }).partial();
-const command = shopSettingsFields.extend({ expected: expectedFields.optional() });
-type SettingsFields = z.infer<typeof shopSettingsFields>;
+const expectedFields = z.object({ country: z.string(), usualCity: z.string(), timezone: z.string(), phone: z.string(), email: z.string(), hours: z.string(), nameFi: z.string(), nameEn: z.string(), businessName: z.string(), businessId: z.string(), howItWorksVisible: z.boolean(), aboutUsVisible: z.boolean(), reviewsVisible: z.boolean(), active: z.boolean(), sameDayCutoffEnabled: z.boolean(), sameDayCutoffTime: z.string(), refundWindowDays: z.number(), customerLevels: z.object({ periodMonths: z.number().nullable(), vipMinOrders: z.number(), vipMinVolumeMl: z.number(), regularMinOrders: z.number() }) }).partial();
+type SettingsFields = z.infer<ReturnType<typeof shopSettingsFields>>;
 
 function toShopColumns(input: SettingsFields) {
-  return { contactPhone: input.phone, contactEmail: input.email, contactHours: input.hours, nameFi: input.nameFi, nameEn: input.nameEn, businessName: input.businessName, businessId: input.businessId, howItWorksVisible: input.howItWorksVisible, aboutUsVisible: input.aboutUsVisible, reviewsVisible: input.reviewsVisible, active: input.active, sameDayCutoffEnabled: input.sameDayCutoffEnabled, sameDayCutoffTime: input.sameDayCutoffTime, refundWindowDays: input.refundWindowDays, ...(input.customerLevels && levelRuleColumns(input.customerLevels)) };
+  return { country: input.country, usualCity: input.usualCity, timezone: input.timezone, contactPhone: input.phone, contactEmail: input.email, contactHours: input.hours, nameFi: input.nameFi, nameEn: input.nameEn, businessName: input.businessName, businessId: input.businessId, howItWorksVisible: input.howItWorksVisible, aboutUsVisible: input.aboutUsVisible, reviewsVisible: input.reviewsVisible, active: input.active, sameDayCutoffEnabled: input.sameDayCutoffEnabled, sameDayCutoffTime: input.sameDayCutoffTime, refundWindowDays: input.refundWindowDays, ...(input.customerLevels && levelRuleColumns(input.customerLevels)) };
 }
 
 function response(shop: typeof shops.$inferSelect, updatedBy?: string) {
-  return { phone: shop.contactPhone ?? "", email: shop.contactEmail ?? "", hours: shop.contactHours ?? "", nameFi: shop.nameFi ?? "", nameEn: shop.nameEn ?? "", businessName: shop.businessName ?? "", businessId: shop.businessId ?? "", howItWorksVisible: shop.howItWorksVisible ?? true, aboutUsVisible: shop.aboutUsVisible ?? true, reviewsVisible: shop.reviewsVisible ?? true, active: shop.active ?? true, sameDayCutoffEnabled: shop.sameDayCutoffEnabled ?? false, sameDayCutoffTime: shop.sameDayCutoffTime ?? "15:00", refundWindowDays: shop.refundWindowDays ?? 0, customerLevels: levelRuleOf(shop), ...(updatedBy ? { updatedBy } : {}) };
+  return { country: countryOf(shop), usualCity: shop.usualCity, timezone: shop.timezone, phone: shop.contactPhone ?? "", email: shop.contactEmail ?? "", hours: shop.contactHours ?? "", nameFi: shop.nameFi ?? "", nameEn: shop.nameEn ?? "", businessName: shop.businessName ?? "", businessId: shop.businessId ?? "", howItWorksVisible: shop.howItWorksVisible ?? true, aboutUsVisible: shop.aboutUsVisible ?? true, reviewsVisible: shop.reviewsVisible ?? true, active: shop.active ?? true, sameDayCutoffEnabled: shop.sameDayCutoffEnabled ?? false, sameDayCutoffTime: shop.sameDayCutoffTime ?? "15:00", refundWindowDays: shop.refundWindowDays ?? 0, customerLevels: levelRuleOf(shop), ...(updatedBy ? { updatedBy } : {}) };
 }
 
 export async function GET(request: Request) {
@@ -34,7 +36,8 @@ export async function PUT(request: Request) {
   return executeAdminRoute(request, {
     permission: "settings.operational",
     parse: async (incoming) => {
-      const parsed = command.safeParse(await parseJson<unknown>(incoming));
+      const fields = shopSettingsFields(await shopCountry(db(), env().SHOP_ID));
+      const parsed = fields.extend({ expected: expectedFields.optional() }).safeParse(await parseJson<unknown>(incoming));
       if (!parsed.success) throw fromZodError(parsed.error, "Invalid settings input");
       return parsed.data;
     },

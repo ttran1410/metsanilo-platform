@@ -41,6 +41,8 @@
 .ui-settings-wide p:not(#_), p.ui-settings-wide:not(#_) { margin: 0; color: inherit; font-family: inherit; line-height: 1.45; }
 .ui-settings-wide > .ui-field-hint:not(#_) { margin-top: 6px; color: var(--ui-ink-quiet); }
 .ui-settings-wide > .ui-note { margin-top: 10px; }
+.ui-settings-wide.ui-note { align-items: flex-start; }
+.ui-settings-now { white-space: nowrap; }
 .ui-settings-amount { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-right: 6px; }
 .ui-settings-amount > input:not(#_) { width: 76px; }
 .ui-settings-amount > .ui-field-error { flex-basis: 100%; }
@@ -52,8 +54,8 @@
 .ui-settings-loading i { height: 62px; border-radius: var(--ui-radius-control); background: #e6eae6; }
 .ui-settings-card > .ui-list-state { margin-inline: auto; border: 0; }
 
-/* The phone number needs the whole line on a tablet, and so do the fields beside it. */
-@media (min-width: 640px) and (max-width: 1279px) { .ui-settings-fields:has(.phone-box) > .ui-field { grid-column: 1 / -1; } }
+/* The phone number and the time there need the whole line on a tablet, and so do the fields beside them. */
+@media (min-width: 640px) and (max-width: 1279px) { .ui-settings-fields:has(.phone-box, .ui-settings-now) > .ui-field { grid-column: 1 / -1; } }
 @media (max-width: 1099px) and (min-width: 640px) {
   .ui-settings-card > section { grid-template-columns: minmax(0, 1fr); gap: 12px; }
   .ui-settings-source { grid-template-columns: repeat(2, minmax(0, 1fr)); }

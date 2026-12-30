@@ -5,10 +5,12 @@ import { auditEntries, shops } from "@/db/schema";
 import { DomainError } from "./errors";
 import { assertAdminActionContext, type AdminActionContext } from "./admin-action-context";
 import { assertLevelRule, levelRuleOf } from "./customer-levels";
+import { isPhoneCountry } from "./phone-number";
 import { isRefundWindowDays } from "./refund-window";
 import { settingsConflict } from "./settings-conflict";
+import { countryOf, countryTimeZones } from "./shop-location";
 
-type AdminSettingsField = "contactPhone" | "contactEmail" | "contactHours" | "nameFi" | "nameEn" | "businessName" | "businessId" | "howItWorksVisible" | "aboutUsVisible" | "reviewsVisible" | "active" | "sameDayCutoffEnabled" | "sameDayCutoffTime" | "refundWindowDays" | "customerLevelPeriodMonths" | "vipMinOrders" | "vipMinVolumeMl" | "regularMinOrders";
+type AdminSettingsField = "country" | "usualCity" | "timezone" | "contactPhone" | "contactEmail" | "contactHours" | "nameFi" | "nameEn" | "businessName" | "businessId" | "howItWorksVisible" | "aboutUsVisible" | "reviewsVisible" | "active" | "sameDayCutoffEnabled" | "sameDayCutoffTime" | "refundWindowDays" | "customerLevelPeriodMonths" | "vipMinOrders" | "vipMinVolumeMl" | "regularMinOrders";
 export type AdminSettingsUpdate = Partial<Pick<typeof shops.$inferInsert, AdminSettingsField>>;
 
 /** The names the settings API uses where they differ from the columns. */
@@ -28,6 +30,7 @@ export async function getAdminSettings(database: Database, context: AdminActionC
 export async function updateAdminSettings(database: Database, context: AdminActionContext, input: AdminSettingsUpdate, options: { expected?: AdminSettingsUpdate; correlationId?: string } = {}) {
   assertAdminActionContext(context);
   if (input.refundWindowDays !== undefined && !isRefundWindowDays(input.refundWindowDays)) throw new DomainError("VALIDATION_ERROR", "Refund window must be off, 1, 3 or 7 days", 422);
+  if (input.country !== undefined && !isPhoneCountry(input.country)) throw new DomainError("VALIDATION_ERROR", "Unknown country", 422, { country: "Choose a country from the list." });
   const changes = Object.fromEntries(definedFields(input));
   if (Object.keys(changes).length === 0) return getAdminSettings(database, context);
   const preconditions: SQL[] = definedFields(options.expected ?? {}).map(([field, value]) =>
@@ -43,6 +46,8 @@ export async function updateAdminSettings(database: Database, context: AdminActi
     // The four numbers are one rule, also when only some of them are sent.
     assertLevelRule(levelRuleOf(shop));
     const changed = (Object.keys(changes) as AdminSettingsField[]).filter((field) => before[field] !== shop[field]);
+    // The two are one rule as well. Every admin page needs a zone in which it can show a date.
+    if ((changed.includes("country") || changed.includes("timezone")) && !countryTimeZones(countryOf(shop)).includes(shop.timezone)) throw new DomainError("VALIDATION_ERROR", "The time zone is not one of the country's", 422, { timezone: "Choose a time zone of the chosen country." });
     if (changed.length > 0) {
       await tx.insert(auditEntries).values({
         id: randomUUID(),

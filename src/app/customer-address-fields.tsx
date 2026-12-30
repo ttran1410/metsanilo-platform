@@ -1,5 +1,7 @@
 "use client";
 
+import type { PhoneCountry } from "@/domain/phone-number";
+import { hasFiveDigitPostcodes, POSTCODE_MAX_LENGTH } from "@/domain/postcode";
 import type { Locale } from "@/lib/format";
 import { CustomerFieldError } from "./[locale]/customer-form-validation";
 
@@ -8,6 +10,10 @@ export type CustomerAddressFieldsProps = {
   streetAddress?: string;
   postalCode?: string;
   city?: string;
+  /** The shop's, for the kind of postcode. */
+  country: PhoneCountry;
+  /** Filled in at the start; empty for none. */
+  usualCity?: string;
   onStreetAddressChange?: (value: string) => void;
   onPostalCodeChange?: (value: string) => void;
   onCityChange?: (value: string) => void;
@@ -24,6 +30,8 @@ export function CustomerAddressFields({
   streetAddress,
   postalCode,
   city,
+  country,
+  usualCity = "",
   onStreetAddressChange,
   onPostalCodeChange,
   onCityChange,
@@ -46,6 +54,7 @@ export function CustomerAddressFields({
         <span>{streetLabel}</span>
         <input
           name="streetAddress"
+          autoComplete="street-address"
           value={streetAddress}
           onChange={(e) => onStreetAddressChange?.(e.target.value)}
           required={isDelivery}
@@ -64,13 +73,11 @@ export function CustomerAddressFields({
         <span>{postalLabel}</span>
         <input
           name="postalCode"
-          inputMode="numeric"
-          pattern="[0-9]{5}"
-          maxLength={5}
+          autoComplete="postal-code"
+          {...(hasFiveDigitPostcodes(country) ? { inputMode: "numeric", pattern: "[0-9]{5}", maxLength: 5, placeholder: "28100" } : { maxLength: POSTCODE_MAX_LENGTH })}
           value={postalCode}
           onChange={(e) => onPostalCodeChange?.(e.target.value)}
           disabled={disabled}
-          placeholder="28100"
           aria-invalid={Boolean(fieldErrors?.postalCode)}
           aria-describedby={fieldErrors?.postalCode ? "postalCode-error" : undefined}
         />
@@ -82,15 +89,21 @@ export function CustomerAddressFields({
         <span>{cityLabel}</span>
         <input
           name="city"
+          autoComplete="address-level2"
+          defaultValue={usualCity}
+          // The same text again, or Chrome keeps the usual city when it fills in a saved address from elsewhere (#1157).
+          placeholder={usualCity}
           value={city}
+          // Selected, so that typing replaces the usual city.
+          onFocus={(e) => e.target.select()}
           onChange={(e) => onCityChange?.(e.target.value)}
           minLength={2}
           maxLength={100}
           disabled={disabled}
-          placeholder="Pori"
           aria-invalid={Boolean(fieldErrors?.city)}
           aria-describedby={fieldErrors?.city ? "city-error" : undefined}
         />
+        {usualCity && <small>{locale === "en" ? "Change it if the address is elsewhere." : "Vaihda, jos osoite on muualla."}</small>}
         {fieldErrors?.city && <CustomerFieldError field="city" error={fieldErrors.city} />}
       </label>
     </div>

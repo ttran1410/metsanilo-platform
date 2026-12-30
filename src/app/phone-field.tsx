@@ -5,19 +5,15 @@ import Image from "next/image";
 import { ChevronDown } from "lucide-react";
 import { CALLING_CODES, phoneCountry, readPhone, spacedPhone, type PhoneCountry } from "@/domain/phone-number";
 import type { Locale } from "@/lib/format";
+import { COUNTRIES, countryName, NEARBY } from "./phone-countries";
 import "./phone-field.css";
 
 /** The phone field of the admin and the shop (#1157): the country with its flag, then the number. Each sets its own sizes and colours. */
 
-const NEARBY: PhoneCountry[] = ["FI", "SE", "NO", "DK", "EE", "LV", "LT"];
-const COUNTRIES = Object.keys(CALLING_CODES) as PhoneCountry[];
 const WORDS = {
   fi: { country: "Maatunnus", find: "Hae maata", nearby: "Lähellä", all: "Kaikki maat", none: "Maata ei löytynyt." },
   en: { country: "Country code", find: "Find a country", nearby: "Nearby", all: "All countries", none: "No country found." },
 } satisfies Record<Locale, Record<string, string>>;
-
-const names: Partial<Record<Locale, Intl.DisplayNames>> = {};
-const countryName = (country: PhoneCountry, locale: Locale) => (names[locale] ??= new Intl.DisplayNames([locale === "fi" ? "fi" : "en-GB"], { type: "region" })).of(country) ?? country;
 
 function Flag({ country }: { country: PhoneCountry }) {
   return <Image className="phone-flag" src={`/flags/${country}.svg`} alt="" width={24} height={16} unoptimized />;
@@ -47,12 +43,12 @@ type PhoneFieldProps = Omit<InputHTMLAttributes<HTMLInputElement>, "value" | "on
   value: string;
   onChange: (value: string) => void;
   /** The country of a number without a code. */
-  home?: PhoneCountry;
+  home: PhoneCountry;
   locale?: Locale;
 };
 
 /** `value` is what `readPhone` reads. It changes only when the number becomes another one, so a saved number stays as it was, also when somebody types it again. */
-export function PhoneField({ value, onChange, home = "FI", locale = "en", className = "", onBlur, ...input }: PhoneFieldProps) {
+export function PhoneField({ value, onChange, home, locale = "en", className = "", onBlur, ...input }: PhoneFieldProps) {
   const [kept, setKept] = useState(() => typedOf(value, home));
   const [open, setOpen] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);

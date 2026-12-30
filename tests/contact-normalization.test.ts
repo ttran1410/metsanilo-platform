@@ -19,11 +19,11 @@ describe("customer contact normalization", () => {
   ])("normalizes Finnish mobile %s", (input, expected) => {
 
 
-    expect(normalizeMobile(input)).toBe(expected);
+    expect(normalizeMobile(input, "FI")).toBe(expected);
   });
 
   it("normalizes an international E.164 number", () => {
-    expect(normalizeMobile("+46 (70) 123-4567")).toBe("+46701234567");
+    expect(normalizeMobile("+46 (70) 123-4567", "FI")).toBe("+46701234567");
   });
 
   it.each([
@@ -45,8 +45,8 @@ describe("customer contact normalization", () => {
     ["+225 01 23 45 67 89", "+2250123456789"],
     ["+383 43 201 234", "+38343201234"],
   ])("reads %s as a person means it (#1157)", (input, expected) => {
-    expect(normalizeMobile(input)).toBe(expected);
-    expect(normalizeMobile(expected)).toBe(expected);
+    expect(normalizeMobile(input, "FI")).toBe(expected);
+    expect(normalizeMobile(expected, "FI")).toBe(expected);
   });
 
   it.each([
@@ -72,7 +72,42 @@ describe("customer contact normalization", () => {
     ["040 123 456O", "INVALID_PHONE"],
     ["040 1234567 +358", "INVALID_PHONE"],
   ])("refuses %s and says why (#1157)", (input, problem) => {
-    expect(() => normalizeMobile(input)).toThrow(expect.objectContaining({ code: "VALIDATION_ERROR", status: 422, fieldErrors: { mobile: problem } }));
+    expect(() => normalizeMobile(input, "FI")).toThrow(expect.objectContaining({ code: "VALIDATION_ERROR", status: 422, fieldErrors: { mobile: problem } }));
+  });
+
+  it.each([
+    // Whole numbers that start with the digits of their own country code, then the same ones with it.
+    ["NO", "47 12 34 56", "+4747123456"],
+    ["NO", "47 47 12 34 56", "+4747123456"],
+    ["DK", "45 12 34 56", "+4545123456"],
+    ["KZ", "701 123 4567", "+77011234567"],
+    ["KZ", "7 701 123 4567", "+77011234567"],
+    ["IT", "393 123 4567", "+393931234567"],
+    ["IT", "39 393 123 4567", "+393931234567"],
+    ["IN", "91234 56789", "+919123456789"],
+    ["IN", "91 91234 56789", "+919123456789"],
+    ["BR", "55 99123 4567", "+5555991234567"],
+    ["SG", "6512 3456", "+6565123456"],
+    ["PL", "48 123 45 67", "+48481234567"],
+    ["PA", "507 1234", "+5075071234"],
+    ["TN", "21 612 345", "+21621612345"],
+    ["KW", "9651 2345", "+96596512345"],
+    ["FO", "29 81 23", "+298298123"],
+    // Landlines in Italy keep their zero and can be shorter than a mobile number.
+    ["FI", "+39 0165 4235", "+3901654235"],
+    ["IT", "0165 4235", "+3901654235"],
+    ["IT", "39 06 1234 5678", "+390612345678"],
+    ["IT", "390 854 1775", "+393908541775"],
+    ["HU", "06 36 395 956", "+3636395956"],
+    ["HU", "+36 30 123 4567", "+36301234567"],
+    ["BF", "04 29 71 99", "+22604297199"],
+  ] as const)("reads a number of a shop in %s, %s, as %s (#1172)", (country, input, expected) => {
+    expect(normalizeMobile(input, country)).toBe(expected);
+    expect(normalizeMobile(expected, country)).toBe(expected);
+  });
+
+  it("says what is wrong after the code where a number without it starts with a zero (#1172)", () => {
+    for (const [country, input] of [["FI", "358 40 555"], ["SE", "46 70 123"]] as const) expect(() => normalizeMobile(input, country)).toThrow(expect.objectContaining({ fieldErrors: { mobile: "PHONE_TOO_SHORT" } }));
   });
 
   it.each([

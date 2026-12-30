@@ -54,7 +54,8 @@ export type CustomerIdentityInput = {
 };
 
 function normalizedIdentity(input: Pick<CustomerIdentityInput, "mobile" | "email" | "facebookProfile">): NormalizedIdentity {
-  const mobile = normalizeMobile(input.mobile);
+  // Whoever takes the number in has read it with the shop's country, so here it has its code already.
+  const mobile = normalizeMobile(input.mobile, "FI");
   const email = normalizeEmail(input.email);
   const facebookProfile = input.facebookProfile?.trim() || null;
   if (!mobile && !email && !facebookProfile) {

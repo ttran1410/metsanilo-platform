@@ -5,7 +5,7 @@ import { migrate } from "drizzle-orm/libsql/migrator";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { reviewDate } from "@/app/admin/reviews/review-preview";
 import { orderMoment } from "@/app/admin/orders/list/order-presentation";
-import { setShopTimezone } from "@/app/admin/shared/shop-location";
+import { setShopLocation } from "@/app/admin/shared/shop-location";
 import { lastSeen } from "@/app/admin/users/user-access";
 import { GET as exportAudit } from "@/app/api/admin/audit/export/route";
 import { GET as exportOrders } from "@/app/api/admin/orders/export/route";
@@ -18,6 +18,7 @@ import { getDashboard } from "@/domain/dashboard";
 import { getReport } from "@/domain/reports";
 import { resetEnvForTests } from "@/lib/env";
 import { provisionAuthenticatedTestUser } from "./auth-fixture";
+import { PORI } from "./shop-location-setup";
 
 /*
  * Every date follows `shops.timezone` (#1157). At both moments below it is already 11 July in Helsinki and in UTC, so a rule
@@ -64,7 +65,7 @@ beforeEach(async () => {
 });
 afterEach(() => {
   vi.useRealTimers();
-  setShopTimezone("Europe/Helsinki");
+  setShopLocation(PORI);
   delete process.env.SHOP_TIMEZONE;
   closeDatabase();
   resetDatabaseForTests();
@@ -142,7 +143,7 @@ describe("how long a customer's data is kept", () => {
 
 describe("the admin's screens show the shop's clock", () => {
   it("gives times and days in the shop's zone", () => {
-    setShopTimezone(LOS_ANGELES);
+    setShopLocation({ ...PORI, timezone: LOS_ANGELES });
     at(AFTER_MIDNIGHT);
     expect(orderMoment(AFTER_MIDNIGHT)).toBe("00.00");
     expect(orderMoment(BEFORE_MIDNIGHT)).toBe("10 Jul, 23.59");
@@ -151,7 +152,7 @@ describe("the admin's screens show the shop's clock", () => {
   });
 
   it("leaves out the year by the shop's year", () => {
-    setShopTimezone(LOS_ANGELES);
+    setShopLocation({ ...PORI, timezone: LOS_ANGELES });
     at("2027-01-01T07:00:00.000Z"); // still 31 December 2026 in Los Angeles
     expect(reviewDate("2026-12-31T12:00:00.000Z")).toBe("31 Dec");
   });

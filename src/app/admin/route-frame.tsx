@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { Lock } from "lucide-react";
 import type { Permission } from "@/domain/access";
 import { AdminNavigation, type AdminBack } from "./navigation";
-import { adminContext, adminNavigation, adminTimezone, hasAdminPermission } from "./portal-auth";
+import { adminContext, adminLocation, adminNavigation, hasAdminPermission } from "./portal-auth";
 import { DatePickerBootstrap } from "./date-picker-bootstrap";
 import { SessionGuard } from "./session-guard";
 import { adminFont } from "./ui/admin-font";
@@ -27,5 +27,5 @@ export async function AdminRouteFrame({ children, permission, title, heading = t
       <div className="ui-shell-content"><AdminConnectionBar />{allowed ? children : <main><AdminListState icon={<Lock aria-hidden="true" />} title={`You cannot open ${title ?? "this page"}`} text={`Your role is ${roleName(actor.role)}. Ask an admin if you need this page.`}>{open && <AdminButtonLink kind="main" href={adminNavigationHref(open)}>Go to {open.label.toLowerCase()}</AdminButtonLink>}</AdminListState></main>}</div>
     </div>
   );
-  return <ShopLocation timezone={await adminTimezone()}>{page}</ShopLocation>;
+  return <ShopLocation location={await adminLocation()}>{page}</ShopLocation>;
 }

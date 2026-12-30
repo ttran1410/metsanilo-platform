@@ -15,17 +15,24 @@ export const CALLING_CODES = {
 } as const;
 export type PhoneCountry = keyof typeof CALLING_CODES;
 const COUNTRIES = Object.keys(CALLING_CODES) as PhoneCountry[];
+export const isPhoneCountry = (code: string): code is PhoneCountry => Object.hasOwn(CALLING_CODES, code);
 
 /** Codes where a first zero is a part of the number, or never written. Everywhere else it is left out after the country code. */
-const KEEPS_ZERO = new Set(["1", "30", "34", "39", "45", "47", "48", "225", "229", "241", "242", "351", "352", "354", "356", "371", "372", "378", "420"]);
+const KEEPS_ZERO = new Set(["1", "30", "34", "39", "45", "47", "48", "225", "226", "229", "241", "242", "351", "352", "354", "356", "371", "372", "378", "420", "992"]);
 /** Fewest and most digits after the country code, where they are known better than the limits of any phone number (7 to 15 with the code). */
 const LENGTHS: Record<string, [number, number]> = {
   "358": [7, 10], "46": [7, 9], "47": [8, 8], "45": [8, 8], "372": [7, 8], "371": [8, 8], "370": [8, 8], "1": [10, 10], "7": [10, 10], "31": [9, 9], "33": [9, 9], "34": [9, 9], "36": [8, 9], "44": [9, 10], "48": [9, 9], "49": [7, 11], "66": [8, 9], "375": [9, 9], "380": [9, 9], "993": [8, 8],
+  "39": [9, 11], "55": [10, 11], "65": [8, 8], "91": [10, 10], "216": [8, 8], "220": [7, 7], "222": [8, 8], "230": [7, 8], "238": [7, 7], "244": [9, 9], "250": [9, 9], "252": [7, 9], "266": [8, 8], "267": [7, 8], "298": [6, 6], "299": [6, 6],
+  "376": [6, 9], "377": [8, 9], "501": [7, 7], "502": [8, 8], "503": [8, 8], "506": [8, 8], "507": [7, 8], "679": [7, 7], "680": [7, 7], "853": [8, 8], "960": [7, 7], "965": [8, 8], "968": [8, 8], "976": [8, 8], "992": [9, 9], "998": [9, 9],
 };
+/** Codes where numbers are written without a first zero and can start with the same digits as the code, such as 47 12 34 56 in Norway. Each has its lengths above. */
+const CODE_OR_NUMBER = new Set(["7", "39", "45", "47", "48", "55", "65", "91", "216", "220", "222", "230", "238", "244", "250", "252", "266", "267", "298", "299", "376", "377", "501", "502", "503", "506", "507", "679", "680", "853", "960", "965", "968", "976", "992", "998"]);
 
 /** Finnish numbers that start like this belong to mobiles, which are longer than the shortest landlines (Traficom's numbering plan). */
 const FINNISH_MOBILE = /^(4[0-8]|50)/;
 const FINNISH_MOBILE_FEWEST = 8;
+/** Italian landlines keep their zero and are shorter than mobiles. */
+const ITALIAN_LANDLINE_FEWEST = 6;
 /** 0600, 0700, 0800 and their neighbours: service numbers, never a customer's own. */
 const FINNISH_SERVICE = /^[678]0/;
 
@@ -37,7 +44,7 @@ export type PhoneReading = { country: PhoneCountry; /** Without the country code
 const compact = (text: string) => text.replace(/[\s().\/\p{Pd}\p{Cf}]/gu, "");
 /** The digits from the country code on, or null for a number without `+` or `00`. */
 const afterPrefix = (number: string) => number.startsWith("+") ? number.slice(1) : number.startsWith("00") ? number.slice(2) : null;
-const withoutZero = (national: string, country: PhoneCountry) => KEEPS_ZERO.has(CALLING_CODES[country]) ? national : national.replace(/^0+/, "");
+const withoutZero = (national: string, country: PhoneCountry) => KEEPS_ZERO.has(CALLING_CODES[country]) ? national : national.replace(country === "HU" ? /^(06|0+)/ : /^0+/, ""); // Hungary writes 06 first.
 
 function splitCode(digits: string, preferred: PhoneCountry) {
   const country = [preferred, ...COUNTRIES].find((item) => digits.startsWith(CALLING_CODES[item]));
@@ -49,7 +56,7 @@ function checked(country: PhoneCountry, national: string): PhoneReading {
   const [shortest, most] = LENGTHS[code] ?? [7 - code.length, 15 - code.length];
   const finnish = code === CALLING_CODES.FI;
   if (finnish && FINNISH_SERVICE.test(national)) return { problem: "PHONE_SERVICE_NUMBER" };
-  const fewest = finnish && FINNISH_MOBILE.test(national) ? FINNISH_MOBILE_FEWEST : shortest;
+  const fewest = finnish && FINNISH_MOBILE.test(national) ? FINNISH_MOBILE_FEWEST : code === CALLING_CODES.IT && national.startsWith("0") ? ITALIAN_LANDLINE_FEWEST : shortest;
   if (national.length < fewest) return { problem: "PHONE_TOO_SHORT" };
   if (national.length > most) return { problem: "PHONE_TOO_LONG" };
   return { country, national, saved: `+${code}${national}` };
@@ -69,8 +76,12 @@ export function readPhone(text: string, country: PhoneCountry = "FI"): PhoneRead
   if (international !== null) return readWithCode(international, country);
   // 358 40 … without a plus. Another country needs its plus: 40 123 4567 89 is a Finnish number with too many digits, not a Romanian one.
   // What is wrong after the code is said, never saved as a number in Häme (03) that happens to start with 358.
-  if (number.startsWith(CALLING_CODES[country])) return readWithCode(number, country);
-  return checked(country, withoutZero(number, country));
+  const national = checked(country, withoutZero(number, country));
+  if (!number.startsWith(CALLING_CODES[country])) return national;
+  const withCode = readWithCode(number, country);
+  if (national.problem || !CODE_OR_NUMBER.has(CALLING_CODES[country])) return withCode;
+  // 390 854 1775 is an Italian mobile, and more likely than the landline 0854 1775 after a code without its plus.
+  return withCode.problem || withCode.national.startsWith("0") ? national : withCode;
 }
 
 /** What to look for in the saved numbers, also for a part of a number: `040 12` looks for `+3584012`. Null when the text is not one, or shorter than three digits. */

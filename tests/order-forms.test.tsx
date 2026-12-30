@@ -11,7 +11,9 @@ import { OrderEditQueryLoader } from "@/app/admin/orders/[id]/edit/query-loader"
 import { NewOrder } from "@/app/admin/orders/form/new-order-form";
 import type { FormProduct } from "@/app/admin/orders/form/order-form-model";
 import { PastOrder } from "@/app/admin/orders/form/past-order-form";
+import { setShopLocation } from "@/app/admin/shared/shop-location";
 import { AdminToastRegion } from "@/app/admin/ui/admin-messages";
+import { PORI } from "./shop-location-setup";
 import { shownText } from "./shown-text";
 
 const berry = (id: string, nameEn: string, small: number, large: number): FormProduct => ({
@@ -79,6 +81,7 @@ beforeEach(() => {
 });
 afterEach(async () => {
   await act(async () => root.unmount());
+  setShopLocation(PORI);
   vi.useRealTimers();
   vi.restoreAllMocks();
 });
@@ -156,6 +159,92 @@ describe("a new order (#947, #937)", () => {
     expect([field("Name").value, field("Street address").value, choice("Handover", "Delivery").checked]).toEqual(["Aino Laine", "Testikatu 4", true]);
     await submit();
     expect(sent[0].body).toMatchObject({ customerId: "c1", expectedCustomerVersion: 4, locale: "en", fulfillmentMethod: "DELIVERY" });
+  });
+
+  describe("the city (#1157)", () => {
+    it("is the usual one for a new delivery, and is not saved for a pickup", async () => {
+      setShopLocation({ ...PORI, usualCity: "Ulvila" });
+      await openNew();
+      await writeCustomer();
+      await choose("Handover", "Delivery");
+      expect(field("City").value).toBe("Ulvila");
+      await type("Street address", "Testikatu 4");
+      await submit();
+      expect(sent[0].body).toMatchObject({ fulfillmentMethod: "DELIVERY", city: "Ulvila" });
+      await choose("Handover", "Pickup");
+      await submit();
+      expect(sent[1].body).not.toHaveProperty("city");
+    });
+
+    it("is selected in its field, so that typing replaces it", async () => {
+      await openNew();
+      await choose("Handover", "Delivery");
+      await act(async () => field("City").focus());
+      expect([field("City").selectionStart, field("City").selectionEnd]).toEqual([0, 4]);
+    });
+
+    it.each([["Rauma", "Rauma"], [null, "Ulvila"], ["", "Ulvila"]])("of a customer with %j is %s", async (city, shownCity) => {
+      setShopLocation({ ...PORI, usualCity: "Ulvila" });
+      await openNew({ ...everything, forCustomer: { ...aino, city } });
+      expect(field("City").value).toBe(shownCity);
+    });
+
+    it("is empty without a usual one", async () => {
+      setShopLocation({ ...PORI, usualCity: "" });
+      await openNew();
+      await choose("Handover", "Delivery");
+      expect(field("City").value).toBe("");
+    });
+  });
+
+  it("reads the number with the shop's country (#1157)", async () => {
+    setShopLocation({ country: "SE", usualCity: "", timezone: "Europe/Stockholm" });
+    await openNew();
+    expect(control("Country code: Sweden, +46")).toBeDefined();
+    await type("Phone", "070 123 45 67");
+    await type("Name", "Aino Laine");
+    await submit();
+    expect(sent[0].body).toMatchObject({ mobile: "+46701234567" });
+  });
+
+  describe("the postcode (#1172)", () => {
+    it.each([["FI", "2810", "28100", "Write five digits.", "numeric"], ["NO", "01", "0155", "Check the postcode.", ""], ["GB", "SW1A 1A!", "SW1A 1AA", "Check the postcode.", ""]] as const)("follows the rule of a shop in %s", async (country, bad, good, message, keyboard) => {
+      setShopLocation({ ...PORI, country });
+      await openNew();
+      await type("Phone", "+358 40 123 4567");
+      await type("Name", "Aino Laine");
+      await choose("Handover", "Delivery");
+      await type("Street address", "Testikatu 4");
+      expect(field("Postcode").inputMode).toBe(keyboard);
+      await type("Postcode", bad);
+      await submit();
+      expect([errorOf("Postcode"), sent]).toEqual([message, []]);
+      await type("Postcode", good);
+      onSave = refusal("VALIDATION_ERROR", "Invalid postcode", { postalCode: "INVALID_POSTAL_CODE" });
+      await submit();
+      expect(sent[0].body).toMatchObject({ postalCode: good });
+      expect(errorOf("Postcode")).toBe(message);
+    });
+
+    it("is not checked in an older order that keeps it", async () => {
+      await openEdit({ ...DELIVERY, postalCode: "SW1A 1AA" });
+      await type("City", "Ulvila");
+      await submit();
+      expect(sent[0].body).toMatchObject({ city: "Ulvila" });
+      expect(sent[0].body).not.toHaveProperty("postalCode");
+      await openEdit({ ...DELIVERY, postalCode: "SW1A 1AA" });
+      await type("Postcode", "2810");
+      await submit();
+      expect([errorOf("Postcode"), sent.length]).toEqual(["Write five digits.", 1]);
+    });
+  });
+
+  it("reads a changed number of an order with the shop's country (#1172)", async () => {
+    setShopLocation({ country: "SE", usualCity: "", timezone: "Europe/Stockholm" });
+    await openEdit({ mobile: null });
+    await type("Phone", "070 123 45 67");
+    await submit();
+    expect(sent[0].body).toMatchObject({ mobile: "+46701234567" });
   });
 
   it("does not search or save customers without those rights", async () => {

@@ -12,6 +12,7 @@ code:
   - src/app/admin/ui/admin-controls.tsx
   - src/app/admin/ui/admin-controls.css
   - src/app/phone-field.tsx
+  - src/app/phone-countries.ts
   - src/app/phone-field.css
   - src/app/admin/ui/admin-messages.tsx
   - src/app/admin/ui/admin-connection-bar.tsx
@@ -140,7 +141,7 @@ In `ui/admin-controls.tsx`, with a story for every state under Admin / Controls.
 | `AdminIconButton` | Icon only; `label` is its name on hover, on focus and to screen readers |
 | `AdminField` | Label, optional mark, help, hint and error around one control. Spread its props on an `input`, `textarea` or `AdminSelect` |
 | `AdminSelect` | Native select |
-| `PhoneField` (`src/app/phone-field.tsx`) | Every phone number (#1157): the country with its flag, then the number. Spread the props of `AdminField` on it. `value` is what `readPhone` reads, and changes only when somebody types or chooses. Its sizes and colours are the `--phone-*` values in `admin-controls.css`; the flags in `public/flags` come from country-flag-icons 1.6.22 (MIT) |
+| `PhoneField` (`src/app/phone-field.tsx`) | Every phone number (#1157): the country with its flag, then the number. Spread the props of `AdminField` on it. `home` is the country of a number without a code: `shopCountry()` in the admin. `value` is what `readPhone` reads, and changes only when somebody types or chooses. Its sizes and colours are the `--phone-*` values in `admin-controls.css`; the flags in `public/flags` come from country-flag-icons 1.6.22 (MIT) |
 | `AdminSegmented` | One choice of two to four; radio buttons underneath, so arrow keys work |
 | `AdminRadioCards` | One choice of a few, each on its own line, with an error when nothing is chosen; `text` explains a choice on a second line. The reasons to reject a review and to close a day, and the roles of a new user |
 | `AdminBadge` | A state with an icon and a word; `vip` is for customer levels |
@@ -255,9 +256,9 @@ In `ui/admin-messages.tsx`, with stories under Admin / Messages. [rules.md](admi
 
 Admin screens show success as a toast.
 
-### Dates and times (#1157)
+### Dates, times and the shop's place (#1157)
 
-`shared/shop-location.ts` holds the shop's time zone for every admin screen. `AdminRouteFrame` reads it from `shops.timezone` and sets it before anything inside renders. Screens take today from `shopToday()` and the zone from `shopTimezone()`; both work only inside the frame, in client components. Server pages use `adminTimezone()` in `portal-auth.ts`. Storybook and Vitest set Helsinki.
+`shared/shop-location.ts` holds the shop's country, usual city and time zone for every admin screen. `AdminRouteFrame` reads them from `shops` and sets them before anything inside renders. Screens take today from `shopToday()`, the zone from `shopTimezone()`, the country of a phone number from `shopCountry()` and the city of a new delivery from `usualCity()`. All of them work only inside the frame, in client components. Server pages use `adminLocation()` in `portal-auth.ts`. Storybook and Vitest set Finland, Pori and Helsinki.
 
 Admin is English-only. `window.confirm` is not used anywhere in `src/`.
 

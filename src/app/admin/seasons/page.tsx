@@ -1,6 +1,6 @@
 import { env } from "@/lib/env";
 import { todayInTimezone } from "@/lib/format";
-import { adminContext, adminModuleAccess, adminTimezone, hasAdminPermission } from "../portal-auth";
+import { adminContext, adminLocation, adminModuleAccess, hasAdminPermission } from "../portal-auth";
 import { AdminRouteFrame } from "../route-frame";
 import { SeasonsWorkspace } from "./seasons-workspace";
 
@@ -15,5 +15,5 @@ export default async function SeasonsPage() {
     canLinkOrders: await hasAdminPermission("orders.season_link"),
     moduleAccess: await adminModuleAccess(),
   };
-  return <AdminRouteFrame permission="catalog.product.read" title="Seasons"><SeasonsWorkspace access={access} enforced={SHARED_SEASONS_ENFORCED} today={todayInTimezone(await adminTimezone())} /></AdminRouteFrame>;
+  return <AdminRouteFrame permission="catalog.product.read" title="Seasons"><SeasonsWorkspace access={access} enforced={SHARED_SEASONS_ENFORCED} today={todayInTimezone((await adminLocation()).timezone)} /></AdminRouteFrame>;
 }
