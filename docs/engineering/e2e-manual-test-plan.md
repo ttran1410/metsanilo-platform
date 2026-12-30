@@ -111,7 +111,7 @@ Dashboard, notifications, reports, audit ◄── all of the above
 | ID | Flow | Role | Steps | Expected |
 |---|---|---|---|---|
 | AU-01 | Sign in | Admin | Sign in | Lands on `/admin` |
-| AU-02 | Wrong password | — | Sign in with a wrong password | Error shown; stays on login |
+| AU-02 | Wrong password | — | Sign in with a known, then an unknown email, each with a strong wrong password and with `abc` | The same "Invalid email or password" all four times; stays on login |
 | AU-03 | Return to requested page | Admin | Open `/admin/users` signed out, then sign in | Redirect to login with `next`; lands on `/admin/users` |
 | AU-04 | Open redirect blocked | — | Sign in with `?next=//example.org` | Lands on `/admin` |
 | AU-05 | API without session | — | GET `/api/admin/users` | 401 `UNAUTHORIZED` |
