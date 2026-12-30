@@ -822,6 +822,7 @@ describe("sections", () => {
     expect(card.querySelector("input, select, textarea, button, a")).toBeNull();
     expect(document.querySelector(".ui-settings-view-only")).toBeNull();
     expect(card.textContent).toContain(`Can be erased ${PROFILE_KEPT_MONTHS} months after`);
+    expect(card.textContent).toContain(`the ${PROFILE_KEPT_MONTHS} months count from the day the profile was added`);
     expect(card.textContent).toContain(`for ${CONTACT_CONFIRMATION_MONTHS} months from that day`);
     expect([PROFILE_KEPT_MONTHS, CONTACT_CONFIRMATION_MONTHS]).toEqual([24, 12]);
   });

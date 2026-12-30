@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { CircleCheck, Shield } from "lucide-react";
+import { CONTACT_CONFIRMATION_MONTHS, PROFILE_KEPT_MONTHS } from "@/domain/customer-data-periods";
 import { isClosedOrderStatus } from "@/domain/order-transitions";
 import { dateKeyInTimezone } from "@/lib/format";
 import { orderDay } from "../../orders/list/order-presentation";
@@ -19,9 +20,11 @@ import { Fact } from "./customer-cards";
 const day = (date: string) => orderDay(date, { names: false });
 const shopDay = (at: string) => day(dateKeyInTimezone(shopTimezone(), at));
 
+const KEPT_BECAUSE = { ORDER: `${PROFILE_KEPT_MONTHS} months after the last order`, ADDED: `${PROFILE_KEPT_MONTHS} months after the profile was added`, CONTACT: `${CONTACT_CONFIRMATION_MONTHS} months after the confirmed contact`, HOLD: "The hold ends" };
+
 /** Consent, how long the data may stay, and erasing it. */
 export function PersonalDataCard({ profile, permissions: { canErase, canRetain, canReadOrders }, onChanged }: { profile: CustomerProfile; permissions: CustomerPermissions; onChanged: () => void }) {
-  const { customer, anonymized, orders, erasableReviewCount } = profile;
+  const { customer, anonymized, orders, erasableReviewCount, dataEnd } = profile;
   const [dialog, setDialog] = useState<"confirm" | "hold" | "release" | "erase" | null>(null);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<CustomerFailure | null>(null);
@@ -61,6 +64,7 @@ export function PersonalDataCard({ profile, permissions: { canErase, canRetain, 
       {!dialog && note}
       <dl className="ui-order-money ui-customer-facts">
         <Fact label="Offers">{customer.marketingConsent ? <>Agreed{customer.marketingConsentAt && <small>{shopDay(customer.marketingConsentAt)}{customer.marketingConsentSource === "ORDER_FORM" && ", in the web shop"}</small>}</> : customer.marketingConsentStatus === "REVOKED" ? "Said no" : "Not agreed"}</Fact>
+        {canRetain && dataEnd && <Fact label="Kept until">{day(dataEnd.on)}<small>{KEPT_BECAUSE[dataEnd.because]}</small></Fact>}
         {canRetain && <Fact label="Contact confirmed">{confirmed ? <>Until {shopDay(confirmed)}{customer.contactConfirmationChannel && <small>{CHANNELS[customer.contactConfirmationChannel] ?? customer.contactConfirmationChannel}{customer.contactConfirmedAt && `, ${shopDay(customer.contactConfirmedAt)}`}</small>}</> : "No"}</Fact>}
         {(canRetain || hold) && <Fact label="Hold">{hold ? <>Until {day(hold)}{customer.retentionHoldReason && <small>{customer.retentionHoldReason}</small>}</> : "None"}</Fact>}
       </dl>
@@ -69,7 +73,7 @@ export function PersonalDataCard({ profile, permissions: { canErase, canRetain, 
           ? <AdminButton size="small" saving={busy && !dialog} onClick={() => void run(() => renewContact(customer.id), "Contact confirmed for 12 more months")}>Renew for 12 months</AdminButton>
           : <AdminButton size="small" onClick={() => show("confirm")}>Confirm contact</AdminButton>}
         {hold ? <AdminButton size="small" onClick={() => show("release")}>Release the hold</AdminButton> : <AdminButton size="small" onClick={() => show("hold")}>Set a hold</AdminButton>}
-        <AdminHelp about="confirming and holds" text="Data of customers who have not bought for two years can be erased. A confirmed contact keeps it for 12 months. A hold keeps it until a day you choose, for example during a dispute." />
+        <AdminHelp about="confirming and holds" text={`Personal data can be erased ${PROFILE_KEPT_MONTHS} months after the last order, or after the profile was added when there is none. A confirmed contact keeps it for ${CONTACT_CONFIRMATION_MONTHS} months. A hold keeps it until a day you choose, for example during a dispute.`} />
       </div>}
       {canErase && <>
         <p>If the customer asks, you can erase who they are. Orders and litres stay in your reports.</p>

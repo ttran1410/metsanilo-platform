@@ -7,7 +7,8 @@ const Text = ({ children }: { children: string }) => <p className="ui-settings-w
 export function CustomerData() {
   return <>
     <Block title="Customer profiles" help="Name, phone, email, address and notes.">
-      <Text>{`Can be erased ${PROFILE_KEPT_MONTHS} months after the customer’s last order ended, when no order is open.`}</Text>
+      <Text>{`Can be erased ${PROFILE_KEPT_MONTHS} months after the day of the customer’s last order, also when it was cancelled. Not while an order is open.`}</Text>
+      <Text>{`Without any order, the ${PROFILE_KEPT_MONTHS} months count from the day the profile was added.`}</Text>
       <Text>Nothing is erased by itself. Somebody has to start it.</Text>
     </Block>
     <Block title="Kept longer" help="Set on the customer’s page.">

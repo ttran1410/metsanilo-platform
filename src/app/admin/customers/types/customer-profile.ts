@@ -1,3 +1,4 @@
+import type { CustomerDataEnd } from "@/domain/customer-data-periods";
 import type { DuplicateReason } from "@/domain/customer-duplicates";
 import type { CustomerLevelRule } from "@/domain/customer-levels";
 import type { OrderStatus } from "@/domain/order-transitions";
@@ -15,6 +16,8 @@ export type CustomerProfile = {
   levelRule: CustomerLevelRule;
   /** Reviews that lose their name when the customer is erased. */
   erasableReviewCount: number;
+  /** Only with `customers.retention.manage`. Null for an erased customer, and while an order is open. */
+  dataEnd?: CustomerDataEnd | null;
   orders: OrderItem[];
   /** Only with `reviews.read`. */
   reviews?: ReviewItem[];

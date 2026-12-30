@@ -142,7 +142,7 @@ With `customers.read`, Phone, Name, Email and Facebook name in New order and Rec
 - One transaction reassigns orders and reviews, moves identity keys to the primary, and deletes the duplicate. Review content, moderation, replies, verification, and order links are preserved.
 - Primary keeps its defaults and consent; conflicting saved values need explicit confirmation. Notes: primary text, then the duplicate's under a `Merged Note` separator.
 - Empty phone, email, and Facebook fields of the primary are filled from the duplicate; saved values are never overwritten.
-- A merge never shortens a protection against anonymization (#714). The later active retention hold and the later unexpired contact confirmation are kept, each with its own metadata; the two can come from different profiles.
+- A merge never shortens a protection against anonymization (#714). The later active retention hold and the later unexpired contact confirmation are kept, each with its own metadata; the two can come from different profiles. So is the later day a profile was added, from which the data of a customer without an order is kept (#1224).
 - A confirmation moves only with the contact it verified: the phone number for `WHATSAPP`, `SMS`, and `PHONE`, every contact of the duplicate for other channels. Otherwise the merge is refused (`CONFLICT_REVIEW`), and staff merge in the other direction, which keeps the confirmed profile.
 - Audit `customer.merged` records reason, actor, IDs, precedence, fields under review, retained consent, filled contact fields, which profile each kept protection came from, and moved claim count. It holds no contact values, notes, or hold reasons.
 - `KEEP_SEPARATE` saves the pair (see [Possible duplicates](#possible-duplicates-srcdomaincustomer-duplicatests-951)) and records its reason in `customer.identity_kept_separate`.
@@ -158,7 +158,18 @@ Settings → Customer data tells staff these periods as text (#1120).
 
 - Contact confirmation sets `contactConfirmationExpiresAt` to confirmation + 12 months. Renewal needs a previously verified channel (not `MIGRATION`).
 - Confirmation notes and hold reasons are stored only on the profile. Their audit entries hold the channel and expiry, or the hold's end, never the free text (#771). Entries written before that keep it.
-- Retention eligible (`findRetentionEligibleCustomers`): all orders closed, last activity (fulfillment date for fulfilled orders, else last update) ≥ 2 years ago by the shop's date, contact confirmation expired or absent, no active retention hold, not anonymized yet. Oldest activity first, then customer ID (#731).
+- **When the data ends** (`customerDataEnd` in `src/domain/customer-data-periods.ts`, #1224) is worked out each time and never stored. It is the latest of these days, and the data is kept through it, by the shop's date:
+
+  | `because` | The last day |
+  | --- | --- |
+  | `ORDER` | 24 months after the day of the last order, however it ended. A cancelled or missed order counts by its planned day, and a refunded one by the day it was handed over, so archiving or refunding it later changes nothing |
+  | `ADDED` | 24 months after the profile was added, when there is no order |
+  | `CONTACT` | The day the contact confirmation ends |
+  | `HOLD` | The day staff chose |
+
+  A shorter month ends on its last day: 24 months after 29 February is 28 February. While an order is open there is no end.
+- The profile answers `dataEnd: { on, because, from }`, or `null` without an end, only with `customers.retention.manage`. Personal data on the customer's page shows it as **Kept until**, with the reason.
+- Retention eligible (`findRetentionEligibleCustomers`): the end is over, and the customer is not anonymized yet. The earliest end first, then customer ID (#731).
 - `scripts/customer-retention.ts` runs `--dry-run` or `--apply` (with `--batch-limit`, default 100) manually; nothing schedules it. Both modes select the same customers, and each `--apply` continues with the next ones. A remote database needs production mode (#792).
 - A retention hold lasts through the day staff chose, by the shop's date, also when the shop's time zone changes. Only the day of `retentionHoldUntil` counts, not the time saved with it (#1157).
 - Anonymization is refused with `409` while a retention hold is active (`CUSTOMER_RETENTION_HOLD_ACTIVE`) or any order is open (`CUSTOMER_HAS_OPEN_ORDERS`), checked in the same transaction (#819). There is no override: release the hold, and complete or cancel the orders. The profile shows the reason in place of the button. A manual request does not wait for the 24 months or for a contact confirmation to expire.

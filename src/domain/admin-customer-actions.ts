@@ -29,12 +29,12 @@ export async function getAdminCustomerLevelCounts(database: Database, context: A
   return countCustomerLevels(database, rule);
 }
 
-/** The profile's review list needs `reviews.read`; its rating and review count stay in the metrics, as in the customer list (#604 C1). */
-export async function getAdminCustomerProfile(database: Database, context: AdminActionContext, id: string, options: { canReadReviews: boolean }) {
+/** The profile's review list needs `reviews.read`; its rating and review count stay in the metrics, as in the customer list (#604 C1). When the data ends is for people who may keep it longer (#1224). */
+export async function getAdminCustomerProfile(database: Database, context: AdminActionContext, id: string, options: { canReadReviews: boolean; canManageRetention: boolean }) {
   assertAdminActionContext(context);
   const profile = await getCustomerProfile(database, id);
   if (!profile) return null;
-  return { ...profile, customer: withoutFields(profile.customer, UNSHOWN_FIELDS), reviews: options.canReadReviews ? profile.reviews : undefined };
+  return { ...profile, customer: withoutFields(profile.customer, UNSHOWN_FIELDS), reviews: options.canReadReviews ? profile.reviews : undefined, dataEnd: options.canManageRetention ? profile.dataEnd : undefined };
 }
 
 export async function getAdminRetentionEligibleCustomers(database: Database, context: AdminActionContext) {

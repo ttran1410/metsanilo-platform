@@ -302,6 +302,7 @@ The price form asks for an adjustment reason every time, also when staff set the
 | Edit after merge | Change the email, then order with the duplicate's old phone | Leads to the merged profile; no new profile | CI-14 |
 | Hold | Reason of 2 and 3 characters | `422`; saved | CU-03, CU-04 |
 | Totals | One 20 L order in each cancelled, declined, rejected and no-show status; a 10 L pickup next to a customer-cancelled 20 L delivery; as many pickups as deliveries | Ended orders add no litres or spend but stay in the history; the list and the profile show the same figures | — |
+| Until when the data is kept | Handed over; cancelled, then archived and restored; no order; a confirmed contact; a hold; an open order; two joined profiles without an order; 29 February; the last day and the day after; Staff | 24 months after the order's day; the same, not moved; 24 months after the profile was added; 12 months after the contact; the day of the hold; no end; counted from the later profile; 28 February; kept, then found by the retention script; not shown (#1224) | — |
 | Anonymize | Once; again through the API | Personal data gone, also from reviews, and a toast says so; no change, and the profile no longer offers it | CU-05 |
 | Anonymize too early | Active hold; one order in each open status; hold that ended | `409 CUSTOMER_RETENTION_HOLD_ACTIVE`; `409 CUSTOMER_HAS_OPEN_ORDERS`; works | CU-08 |
 

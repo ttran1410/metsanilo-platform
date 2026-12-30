@@ -125,19 +125,18 @@ describe("today changes at midnight in the shop", () => {
 });
 
 describe("how long a customer's data is kept", () => {
-  it("counts from the shop's day an order ended, until the shop's day today", async () => {
+  it("ends after the shop's day, counted from an order's planned day or the shop's day the profile was added (#1224)", async () => {
     await openShop(LOS_ANGELES);
-    const stamp = "2024-07-01T00:00:00.000Z";
-    await database.insert(customers).values(["ended-tenth", "ended-eleventh", "handed-over-later"].map((id) => ({ id, shopId: "shop-main", name: id, createdAt: stamp, updatedAt: stamp })));
+    const added = (id: string, createdAt: string) => ({ id, shopId: "shop-main", name: id, createdAt, updatedAt: createdAt });
+    await database.insert(customers).values([added("ordered-ninth", "2024-07-01T00:00:00.000Z"), added("ordered-tenth", "2024-07-01T00:00:00.000Z"), added("added-tenth", "2024-07-11T06:59:59.000Z"), added("added-eleventh", "2024-07-11T07:00:00.000Z")]);
     await database.insert(orders).values([
-      order("a", { customerId: "ended-tenth", status: "CANCELLED", updatedAt: "2024-07-11T06:59:59.000Z" }),
-      order("b", { customerId: "ended-eleventh", status: "CANCELLED", updatedAt: "2024-07-11T07:00:00.000Z" }),
-      order("c", { customerId: "handed-over-later", status: "CANCELLED", updatedAt: "2024-07-01T12:00:00.000Z" }),
-      order("d", { customerId: "handed-over-later", status: "PICKED_UP", fulfillmentDate: "2024-07-12", updatedAt: "2024-07-12T12:00:00.000Z" }),
+      order("a", { customerId: "ordered-ninth", status: "PICKED_UP", fulfillmentDate: "2024-07-09" }),
+      order("b", { customerId: "ordered-tenth", status: "PICKED_UP", fulfillmentDate: "2024-07-01" }),
+      order("c", { customerId: "ordered-tenth", status: "CANCELLED", fulfillmentDate: "2024-07-10" }),
     ]);
-    const due = (now: string) => findRetentionEligibleCustomers(database, new Date(now));
-    expect(await due(BEFORE_MIDNIGHT)).toEqual([{ customerId: "ended-tenth", lastOrderDate: "2024-07-10" }]);
-    expect(await due(AFTER_MIDNIGHT)).toEqual([{ customerId: "ended-tenth", lastOrderDate: "2024-07-10" }, { customerId: "ended-eleventh", lastOrderDate: "2024-07-11" }]);
+    const due = async (now: string) => (await findRetentionEligibleCustomers(database, new Date(now))).map(({ customerId, dataEnd }) => [customerId, dataEnd.on, dataEnd.because]);
+    expect(await due(BEFORE_MIDNIGHT)).toEqual([["ordered-ninth", "2026-07-09", "ORDER"]]);
+    expect(await due(AFTER_MIDNIGHT)).toEqual([["ordered-ninth", "2026-07-09", "ORDER"], ["added-tenth", "2026-07-10", "ADDED"], ["ordered-tenth", "2026-07-10", "ORDER"]]);
   });
 });
 

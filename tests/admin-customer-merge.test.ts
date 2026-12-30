@@ -723,6 +723,14 @@ describe("retention protection across a merge (#714)", () => {
     expect(await eligible("2099-01-02T00:00:00.000Z")).toEqual(["kept"]);
   });
 
+  it.each([["2024-01-10", "2026-06-01"], ["2026-06-01", "2024-01-10"]])("keeps people without an order for 24 months from the later day they were added: primary %s, duplicate %s (#1224)", async (primary, duplicate) => {
+    await insertPair({ createdAt: `${primary}T09:00:00.000Z` }, { createdAt: `${duplicate}T09:00:00.000Z` });
+    expect((await mergePair()).status).toBe(200);
+    const eligible = async (now: string) => (await findRetentionEligibleCustomers(database, new Date(now))).map((row) => row.customerId);
+    expect(await eligible("2028-06-01T12:00:00.000Z")).toEqual([]);
+    expect(await eligible("2028-06-02T12:00:00.000Z")).toEqual(["kept"]);
+  });
+
   it("fills empty contact fields from the duplicate and never overwrites saved ones", async () => {
     await insertPair({ mobile: null, email: "kept@example.test" }, { email: "removed@example.test", facebookProfile: "https://facebook.com/12345", ...confirmation(late, "duplicate") });
 

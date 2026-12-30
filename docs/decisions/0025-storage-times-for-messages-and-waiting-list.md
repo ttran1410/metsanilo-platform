@@ -15,7 +15,7 @@ Accepted on 2026-12-30 by the repository owner. Not built yet: [#1192](https://g
 
 ## Context
 
-The website chat and the waiting list store names, phone numbers and text of people who may never place an order. [ADR-0018](0018-customer-retention-and-contact-confirmation.md) covers customers, but its rule selects only customers with an order. [ADR-0006](0006-manual-time-based-automation.md) says that nothing runs on a schedule.
+The website chat and the waiting list store names, phone numbers and text of people who may never place an order. [ADR-0018](0018-customer-retention-and-contact-confirmation.md) covers customers, and since #1224 also those without an order, but not messages. [ADR-0006](0006-manual-time-based-automation.md) says that nothing runs on a schedule.
 
 ## Decision
 
@@ -40,4 +40,4 @@ The website chat and the waiting list store names, phone numbers and text of peo
 
 ## Code evidence
 
-None yet. Today's rule: `findRetentionEligibleCustomers` in `src/domain/customers.ts`.
+None yet. Today's rule: `customerDataEnd` in `src/domain/customer-data-periods.ts`, used by `findRetentionEligibleCustomers` in `src/domain/customers.ts`.

@@ -606,6 +606,29 @@ describe("orders by season", () => {
   });
 });
 
+describe("until when the data is kept (#1224)", () => {
+  it.each([
+    [{ on: "2028-08-02", because: "ORDER", from: "2026-08-02" }, "2 Aug 2028", "24 months after the last order"],
+    [{ on: "2028-05-10", because: "ADDED", from: "2026-05-10" }, "10 May 2028", "24 months after the profile was added"],
+    [{ on: "2029-02-01", because: "CONTACT", from: "2028-02-01" }, "1 Feb 2029", "12 months after the confirmed contact"],
+    [{ on: "2029-06-30", because: "HOLD", from: null }, "30 Jun 2029", "The hold ends"],
+  ] as const)("says the day and why: %j", async (dataEnd, day, why) => {
+    more.aino = { dataEnd };
+    await openProfile();
+    const fact = [...document.querySelectorAll("dt")].find((term) => term.textContent === "Kept until")?.nextElementSibling;
+    expect([clean(fact!.firstChild!.textContent), fact!.querySelector("small")!.textContent]).toEqual([day, why]);
+  });
+
+  it("says nothing while an order is open, or to people who may not keep data longer", async () => {
+    more.aino = { dataEnd: null };
+    await openProfile();
+    expect(text()).not.toContain("Kept until");
+    more.aino = {};
+    await openProfile("aino", { ...everything, canRetain: false });
+    expect(text()).not.toContain("Kept until");
+  });
+});
+
 describe("erasing personal data (#818, #819, #908)", () => {
   it("says what stands in the way in place of the button", async () => {
     aino().retentionHoldUntil = "2099-01-01T23:59:59.000Z";
