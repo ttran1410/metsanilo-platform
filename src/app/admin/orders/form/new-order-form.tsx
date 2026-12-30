@@ -11,10 +11,10 @@ import { AdminNote, showAdminToast } from "../../ui/admin-messages";
 import { parseEuros } from "../detail/order-facts";
 import { orderDay, orderMoney } from "../list/order-presentation";
 import { AgreedPriceDialog, PriceQuestion, useAgreedPrice } from "./agreed-price";
-import { contactErrors, contactValues, deliveryErrors, deliveryValues, emptyDraft, findPackage, firstOrderable, itemKey, packagesText, saveOrderForm, useOrderDraft, useOrderSources, type FormProduct, type OrderFieldErrors, type SaveFailure, type SetDraft } from "./order-form-model";
+import { contactErrors, contactValues, customerValues, deliveryErrors, deliveryValues, emptyDraft, findPackage, firstOrderable, itemKey, packagesText, saveOrderForm, useOrderDraft, useOrderSources, useSavedCustomer, type FormProduct, type OrderFieldErrors, type SaveFailure, type SetDraft } from "./order-form-model";
 import { AddressFields, BerryFields, CustomerFields, DayFields, FormSection, isRefused, MethodChoice, MoneyRows, OrderFormPage, StockNote, summaryDay, SummaryRows, useOtherDay, type FormBanner } from "./order-form-parts";
 import { useOrderStock } from "./use-order-stock";
-import { shopToday, usualCity } from "../../shared/shop-location";
+import { shopToday } from "../../shared/shop-location";
 
 export type NewOrderPermissions = {
   canSearchCustomers?: boolean; canSaveProfile?: boolean; canChangePrice?: boolean;
@@ -35,12 +35,6 @@ export function NewOrder(props: { products: FormProduct[]; webShopPause?: { id: 
   return <NewOrderForm key={round} {...props} forCustomer={round === 0 ? props.forCustomer : undefined} onAgain={() => setRound(round + 1)} />;
 }
 
-/** What a saved customer fills in. */
-const customerDraft = (chosen: CustomerRow | null) => ({
-  customerName: chosen?.name ?? "", mobile: chosen?.mobile ?? "", email: chosen?.email ?? "", facebookProfile: chosen?.facebookProfile ?? "", locale: chosen?.preferredLanguage ?? "fi" as const,
-  fulfillmentMethod: chosen?.preferredFulfillmentMethod ?? "PICKUP" as const, streetAddress: chosen?.streetAddress ?? "", postalCode: chosen?.postalCode ?? "", city: chosen?.city || usualCity(), deliveryFee: "",
-});
-
 const stepOf = (errors: OrderFieldErrors) => errors.customerName || errors.mobile || errors.email || errors.facebookProfile ? 0 : errors.fulfillmentDate ? 1 : 2;
 
 function NewOrderForm({ products, webShopPause, forCustomer, canSearchCustomers = false, canSaveProfile = false, canChangePrice = false, canOverrideClosedDay = false, canConfirm = false, canReadOrders = false, canReadProducts = false, onAgain }: { products: FormProduct[]; webShopPause?: { id: string } | null; forCustomer?: CustomerRow; onAgain: () => void } & NewOrderPermissions) {
@@ -49,8 +43,8 @@ function NewOrderForm({ products, webShopPause, forCustomer, canSearchCustomers 
   const today = shopToday();
   /** One opened form makes one order, whatever is edited between attempts. */
   const [idempotencyKey] = useState(() => crypto.randomUUID());
-  const { draft, set, startWith, changed, errors, setErrors } = useOrderDraft({ ...emptyDraft(products, today), ...(forCustomer && customerDraft(forCustomer)) });
-  const [customer, setCustomer] = useState<CustomerRow | null>(forCustomer ?? null);
+  const { draft, set, startWith, changed, errors, setErrors } = useOrderDraft({ ...emptyDraft(products, today), ...customerValues(forCustomer ?? null) });
+  const { customer, choose: chooseCustomer } = useSavedCustomer(draft, set, { start: forCustomer });
   const [saveProfile, setSaveProfile] = useState(true);
   const [from, setFrom] = useState(today);
   const otherDay = useOtherDay();
@@ -81,12 +75,6 @@ function NewOrderForm({ products, webShopPause, forCustomer, canSearchCustomers 
   const berry = products.find(({ product }) => product.id === draft.productId)?.product.nameEn.toLowerCase();
   const savesProfile = canSaveProfile && customer !== null && saveProfile;
   const cannotSave = isRefused(check, override) || price.undecided || !draft.fulfillmentDate;
-
-  function chooseCustomer(chosen: CustomerRow | null) {
-    setCustomer(chosen);
-    setSaveProfile(true);
-    set(customerDraft(chosen));
-  }
 
   const say = (title: string, text: string, action?: FormBanner["action"]) => setBanner((old) => ({ title, text, action, attempt: (old?.attempt ?? 0) + 1 }));
   function refuse(wrong: OrderFieldErrors) {
@@ -145,7 +133,7 @@ function NewOrderForm({ products, webShopPause, forCustomer, canSearchCustomers 
   const row = { label: "Berries", value: `${packagesText(draft.quantity, pack?.volumeMl ?? 0)} ${berry}` };
   const money = <MoneyRows rows={[{ label: "Berries", value: orderMoney(price.cents) }, ...(delivery ? [{ label: "Delivery", value: feeCents === null ? "Not set" : orderMoney(feeCents) }] : [])]} total={total} onChangePrice={canChangePrice ? () => { setBerryIsSet(true); setPricing(true); } : undefined} />;
   const profile = canSaveProfile && customer && <label className="ui-entry-check"><input type="checkbox" checked={saveProfile} onChange={(event) => setSaveProfile(event.target.checked)} />Save to customer profile</label>;
-  const customerFields = <CustomerFields draft={draft} set={set} errors={errors} phone={phone} title={phone ? "Who is it for?" : "Customer"} sources={sources} customer={customer} canSearch={canSearchCustomers} onCustomer={chooseCustomer}>{phone && pastLink}</CustomerFields>;
+  const customerFields = <CustomerFields draft={draft} set={set} errors={errors} phone={phone} title={phone ? "Who is it for?" : "Customer"} sources={sources} customer={customer} canSearch={canSearchCustomers} onCustomer={(chosen, searched) => { setSaveProfile(true); chooseCustomer(chosen, searched); }}>{phone && pastLink}</CustomerFields>;
 
   function goTo(next: number) {
     const wrong = next === 1 ? contactErrors(draft) : {};

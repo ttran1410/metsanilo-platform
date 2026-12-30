@@ -195,7 +195,7 @@ Dashboard, notifications, reports, audit ◄── all of the above
 | ID | Flow | Role | Steps | Expected |
 |---|---|---|---|---|
 | MO-01 | Manual order | Staff | Create a pickup order from New order for a day after today | NEW order; capacity reserved; the orders list opens with a message that names the order and its date and links to it; reload does not repeat it |
-| MO-02 | Profile picker | Admin | Type a phone number or a name on New order and choose the customer | Contact details and saved defaults filled in |
+| MO-02 | Saved customers while typing | Admin | Type part of a phone number, name, email or Facebook name on New order and choose the customer; the same on Record a past order | Contact details and saved defaults filled in, what was written before stays; a past order fills only empty fields and the one searched from |
 | MO-03 | Save to profile | Admin | Delivery order for a saved customer with **Save to customer profile** | Profile address and preference updated; version bumped |
 | MO-04 | Pickup and delivery | Admin | Choose Delivery, then Pickup | Address and fee show, then go |
 | MO-05 | Historical order | Staff | Record a completed historical order with its handover day and time | `H-` reference; no capacity change; the refund window counts from the handover |

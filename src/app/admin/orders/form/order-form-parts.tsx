@@ -3,11 +3,12 @@
 import { useEffect, useId, useRef, useState, type FocusEvent, type FormEvent, type InputHTMLAttributes, type ReactNode } from "react";
 import { CalendarDays, ChevronLeft, CircleAlert, CircleCheck, Info, Minus, Pencil, Plus, Store, Truck } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { isCustomerLinkEligible } from "@/domain/customer-link-eligibility";
+import { isEnoughToSearch, markMatches, matchCustomer, type CustomerSearchField } from "@/domain/customer-search";
 import { formatPhone } from "@/domain/phone-number";
 import { hasFiveDigitPostcodes, POSTCODE_MAX_LENGTH } from "@/domain/postcode";
 import { formatStorefrontDate, subtractCalendarDays } from "@/lib/format";
 import { PhoneField } from "../../../phone-field";
+import { countOrders, LevelBadge } from "../../customers/customer-presentation";
 import type { CustomerRow } from "../../customers/types/customer-row";
 import { adminRequest } from "../../shared/admin-response";
 import { DayInput } from "../../shared/day-input";
@@ -18,7 +19,7 @@ import { AdminBadge, AdminButton, AdminButtonLink, AdminField, AdminHelp, AdminI
 import { AdminHeaderActions, AdminHeaderBack } from "../../ui/admin-header-actions";
 import { AdminNote } from "../../ui/admin-messages";
 import { AdminConfirmDialog } from "../../ui/primitives";
-import { orderLitres, orderMoney } from "../list/order-presentation";
+import { orderDay, orderLitres, orderMoney } from "../list/order-presentation";
 import { canOrderSeveral, findPackage, type FormProduct, type OrderDraft, type OrderFieldErrors, type SetDraft } from "./order-form-model";
 import type { Answer, DayCheck, OrderDay } from "./use-order-stock";
 import "./order-form.css";
@@ -129,90 +130,131 @@ export function Choices<Value extends string>({ label, kind, value, options, onC
 
 /* Who */
 
-/** A field that also finds a saved customer. Typing shows the matches; the arrow keys and Enter choose one. */
-function CustomerSearchField({ label, help, error, isPhone = false, value, canSearch, onType, onPick }: { label: string; help?: string; error?: string; isPhone?: boolean; value: string; canSearch: boolean; onType: (value: string) => void; onPick: (customer: CustomerRow) => void }) {
+const SEARCHES = { customerName: "name", mobile: "mobile", email: "email", facebookProfile: "facebookProfile" } as const satisfies Partial<Record<keyof OrderDraft, CustomerSearchField>>;
+type SearchingField = keyof typeof SEARCHES;
+const SHOWN = 5;
+
+const Marked = ({ query, text, phone }: { query: string; text: string; phone?: string }) => markMatches(query, text, shopCountry(), phone).map(({ text: part, found }, index) => found ? <mark key={index}>{part}</mark> : part);
+const lastOrder = ({ metrics }: CustomerRow) => metrics?.lastFulfillmentDate && `Last order ${orderDay(metrics.lastFulfillmentDate)}`;
+
+/** Who it is, and why the customer is in the list when the name and number do not show it. */
+function FoundCustomer({ customer, query, matched }: { customer: CustomerRow; query: string; matched: Set<CustomerSearchField> }) {
+  const { name, mobile, email, facebookProfile, city, metrics } = customer;
+  const last = lastOrder(customer);
+  return <>
+    <span><strong><Marked query={query} text={name} /></strong> <LevelBadge level={metrics?.level} /> {metrics && <em>{countOrders(metrics.totalOrders)}</em>}</span>{" "}
+    <small>{mobile ? <Marked query={query} text={formatPhone(mobile)} phone={mobile} /> : "No phone saved"}{city && `, ${city}`}{last && `. ${last}`}</small>{" "}
+    {matched.has("email") && email && <small>Email: <Marked query={query} text={email} /></small>}{" "}
+    {matched.has("facebookProfile") && facebookProfile && <small>Facebook: <Marked query={query} text={facebookProfile} /></small>}
+  </>;
+}
+
+/** A contact field that also finds saved customers (#1174). Typing shows them, the arrow keys and Enter choose one, and Tab goes on. */
+function CustomerSuggestField({ field, label, help, optional, error, value, chosen, canSearch, onType, onPick, ...rest }: {
+  field: SearchingField; label: string; help?: string; optional?: boolean; error?: string; value: string; /** Never offered again. */ chosen?: CustomerRow | null; canSearch: boolean; onType: (value: string) => void; onPick: (customer: CustomerRow) => void;
+} & Pick<InputHTMLAttributes<HTMLInputElement>, "type" | "placeholder">) {
   const listId = useId();
+  const boxRef = useRef<HTMLDivElement>(null);
   /** What somebody typed here. Empty when the list must stay closed. */
   const [typed, setTyped] = useState("");
-  const [found, setFound] = useState<{ term: string; customers: CustomerRow[] | null } | null>(null);
+  /** `customers` is null when that search failed. */
+  const [found, setFound] = useState<{ term: string; customers: CustomerRow[] | null; total: number } | null>(null);
+  const [tries, setTries] = useState(0);
   const [active, setActive] = useState(-1);
   const term = typed.trim();
-  const asks = canSearch && term.length >= 3;
+  const asks = canSearch && isEnoughToSearch(term);
   useEffect(() => {
     if (!asks) return;
     const controller = new AbortController();
     const timer = window.setTimeout(() => {
-      void adminRequest<{ items: CustomerRow[] }>(`/api/admin/customers?${new URLSearchParams({ q: term, limit: "5" })}`, { signal: controller.signal })
-        .then(({ items }) => items.filter(isCustomerLinkEligible), () => null)
-        .then((customers) => { if (!controller.signal.aborted) { setFound({ term, customers }); setActive(-1); } });
+      // One more than it shows, because the chosen customer can be among them.
+      void adminRequest<{ items: CustomerRow[]; total: number }>(`/api/admin/customers?${new URLSearchParams({ q: term, field: SEARCHES[field], limit: String(SHOWN + 1) })}`, { signal: controller.signal })
+        .then(({ items, total }) => ({ term, customers: items, total }), () => ({ term, customers: null, total: 0 }))
+        .then((answer) => { if (!controller.signal.aborted) { setFound(answer); setActive(-1); } });
     }, 250);
     return () => { window.clearTimeout(timer); controller.abort(); };
-  }, [asks, term]);
-  const answer = asks && found?.term === term ? found : null;
-  const matches = answer?.customers ?? [];
-  const pick = (customer: CustomerRow) => { setTyped(""); onPick(customer); };
-  const change = (text: string) => { onType(text); setTyped(text); };
+  }, [asks, term, field, tries]);
+  const answered = asks && found?.term === term;
+  const failed = answered && found.customers === null;
+  // Until the answer comes, the customers from before stay while they still match, so the list does not blink.
+  const others = (asks && found?.customers || []).filter(({ id }) => id !== chosen?.id);
+  const matchOf = (customer: CustomerRow) => matchCustomer(term, customer, shopCountry(), SEARCHES[field]);
+  const matches = others.flatMap((customer) => { const match = matchOf(customer); return match ? [{ customer, matched: match.fields }] : []; }).slice(0, SHOWN);
+  const more = answered && found.customers ? found.total - (chosen && matchOf(chosen) ? 1 : 0) - matches.length : 0;
+
+  const close = () => { setTyped(""); setActive(-1); };
+  /** On a phone the fields below move up when the list closes, so it waits until the press that left this field is over. */
+  const closing = useRef<number | undefined>(undefined);
+  const closeAfterPress = () => { closing.current = window.setTimeout(close, 200); };
+  const pick = (customer: CustomerRow) => { close(); onPick(customer); };
+  const change = (text: string) => { window.clearTimeout(closing.current); onType(text); setTyped(text); setActive(-1); };
+  const inputInside = () => boxRef.current?.querySelector<HTMLInputElement>('input:not([type="hidden"])');
   const input: InputHTMLAttributes<HTMLInputElement> & { value: string } = {
-    autoComplete: "off", value,
-    ...(canSearch && { role: "combobox", "aria-expanded": matches.length > 0, "aria-controls": listId, "aria-autocomplete": "list", "aria-activedescendant": active >= 0 && matches[active] ? `${listId}-${active}` : undefined }),
-    onBlur: () => setTyped(""),
+    autoComplete: "off", value, ...rest,
+    ...(canSearch && { role: "combobox", "aria-expanded": matches.length > 0, "aria-controls": listId, "aria-autocomplete": "list", "aria-activedescendant": matches[active] ? `${listId}-${active}` : undefined }),
     onKeyDown: (event) => {
       if (matches.length === 0) return;
       if (event.key === "ArrowDown" || event.key === "ArrowUp") { event.preventDefault(); setActive((active + (event.key === "ArrowDown" ? 1 : matches.length - (active < 0 ? 0 : 1))) % matches.length); }
-      else if (event.key === "Enter" && matches[active]) { event.preventDefault(); pick(matches[active]); }
-      else if (event.key === "Escape") { event.stopPropagation(); setTyped(""); }
+      // With nobody marked, Enter only closes the list: an order must not be saved by somebody who meant to choose.
+      else if (event.key === "Enter") { event.preventDefault(); if (matches[active]) pick(matches[active].customer); else close(); }
+      else if (event.key === "Escape") { event.stopPropagation(); close(); }
     },
   };
   return (
-    <div className="ui-entry-search">
-      <AdminField label={label} help={help} error={error}>{(control) => isPhone
+    <div ref={boxRef} className="ui-entry-search" onBlur={({ relatedTarget }) => { if (!(relatedTarget instanceof Element && (relatedTarget === inputInside() || relatedTarget.closest(".ui-entry-search-failed")))) closeAfterPress(); }}>
+      <AdminField label={label} help={help} optional={optional} error={error}>{(control) => field === "mobile"
         // A name can be typed here too when it searches, so a phone then shows letters.
         ? <PhoneField {...control} {...input} home={shopCountry()} inputMode={canSearch ? "text" : "tel"} onChange={change} />
         : <input {...control} {...input} onChange={(event) => change(event.target.value)} />}</AdminField>
-      <ul id={listId} role="listbox" aria-label="Saved customers" hidden={matches.length === 0}>
-        {matches.map((customer, index) => (
-          // The field keeps the focus, so a click must not take it.
-          <li key={customer.id} id={`${listId}-${index}`} role="option" aria-selected={index === active} onMouseDown={(event) => event.preventDefault()} onClick={() => pick(customer)}>
-            <strong>{customer.name}</strong><small>{[customer.mobile ? formatPhone(customer.mobile) : customer.email ?? customer.facebookProfile, customer.city].filter(Boolean).join(", ")}</small>
-          </li>
-        ))}
-      </ul>
-      <p role="status" className="ui-field-hint">{answer && (answer.customers === null ? "Saved customers could not be searched." : matches.length === 0 && "No saved customer matches.")}</p>
+      {/* The field keeps the focus, so a press must not take it. */}
+      <div className="ui-entry-found" hidden={matches.length === 0} onMouseDown={(event) => event.preventDefault()}>
+        <ul id={listId} role="listbox" aria-label="Saved customers">
+          {matches.map(({ customer, matched }, index) => <li key={customer.id} id={`${listId}-${index}`} role="option" aria-selected={index === active} onClick={() => pick(customer)}><FoundCustomer customer={customer} query={term} matched={matched} /></li>)}
+        </ul>
+        {more > 0 && <p>{more} more. Write more to narrow the search.</p>}
+      </div>
+      {/* Safari gives a pressed button no focus, so leaving the field would close this before the new search. */}
+      <div className={failed ? "ui-entry-search-failed" : undefined} onMouseDown={(event) => event.preventDefault()}>
+        <p role="status" className={matches.length > 0 ? "sr-only" : "ui-field-hint"}>{failed ? "Saved customers could not be searched. You can write the customer yourself." : answered && (matches.length > 0 ? `${matches.length + more} saved ${matches.length + more === 1 ? "customer matches" : "customers match"}.` : !chosen && "No saved customer matches.")}</p>
+        {failed && <AdminButton kind="quiet" size="small" onClick={() => { setFound(null); setTries(tries + 1); inputInside()?.focus(); }}>Try again</AdminButton>}
+      </div>
     </div>
   );
 }
 
-const orderCount = (customer: CustomerRow) => customer.metrics && `${customer.metrics.totalOrders} ${customer.metrics.totalOrders === 1 ? "order" : "orders"}`;
-
-export function CustomerFields({ draft, set, errors, phone, title, sources, customer, canSearch = false, withLanguage = true, onCustomer, children }: FieldsProps & {
+export function CustomerFields({ draft, set, errors, phone, title, sources, customer, canSearch = false, withLanguage = true, linkOnly = false, onCustomer, children }: FieldsProps & {
   title: string; sources: Array<{ key: string; labelEn: string }>; customer?: CustomerRow | null; canSearch?: boolean; withLanguage?: boolean;
-  /** A saved customer was chosen, or taken off again. */
-  onCustomer?: (customer: CustomerRow | null) => void;
+  /** The profile stays as it is, and only empty fields are filled in. */
+  linkOnly?: boolean;
+  /** A saved customer was chosen from the search in `searched`, or taken off again. */
+  onCustomer?: (customer: CustomerRow | null, searched?: SearchingField) => void;
   children?: ReactNode;
 }) {
   const [asked, setAsked] = useState(false);
   const isFacebook = draft.orderSource === "FACEBOOK";
   const showsMore = asked || isFacebook || Boolean(draft.email || draft.facebookProfile || errors.email || errors.facebookProfile);
-  const search = { canSearch, onPick: (chosen: CustomerRow) => onCustomer?.(chosen) };
-  const known = customer && <>Known customer{orderCount(customer) && `, ${orderCount(customer)}`}</>;
+  const search = (field: SearchingField) => ({ field, value: draft[field], error: errors[field], chosen: customer, canSearch, onType: (text: string) => set({ [field]: text }), onPick: (chosen: CustomerRow) => onCustomer?.(chosen, field) });
+  const orders = customer?.metrics && countOrders(customer.metrics.totalOrders);
+  const known = customer && [linkOnly ? `Linked to ${customer.name}` : "Known customer", orders].filter(Boolean).join(", ");
   return (
     <FormSection title={title} aside={!phone && customer && <>
       <AdminBadge tone="good" icon={<CircleCheck aria-hidden="true" />}>{known}</AdminBadge>
       {onCustomer && <AdminButton kind="quiet" size="small" onClick={() => onCustomer(null)}>Not this customer</AdminButton>}
     </>}>
       <div className="ui-entry-thirds">
-        <CustomerSearchField label="Phone" isPhone help={canSearch ? "Type a phone number or a name. A saved customer fills in the rest." : undefined} value={draft.mobile} error={errors.mobile} onType={(mobile) => set({ mobile })} {...search} />
-        <CustomerSearchField label="Name" value={draft.customerName} error={errors.customerName} onType={(customerName) => set({ customerName })} {...search} />
-        {phone && customer && <div className="ui-note ui-note-good"><CircleCheck aria-hidden="true" /><p><strong>{customer.name}</strong><br />{[orderCount(customer), customer.notes].filter(Boolean).join(". ")}</p>{onCustomer && <AdminButton kind="quiet" size="small" onClick={() => onCustomer(null)}>Not this customer</AdminButton>}</div>}
+        <CustomerSuggestField label="Phone" help={canSearch ? "Type a phone number or a name. A saved customer fills in the rest." : undefined} {...search("mobile")} />
+        <CustomerSuggestField label="Name" {...search("customerName")} />
+        {phone && customer && <div className="ui-note ui-note-good"><CircleCheck aria-hidden="true" /><p><strong>{customer.name}</strong><br />{[orders, lastOrder(customer), customer.notes].filter(Boolean).join(". ")}</p>{onCustomer && <AdminButton kind="quiet" size="small" onClick={() => onCustomer(null)}>Not this customer</AdminButton>}</div>}
         {phone
           ? <div className="ui-field"><span className="ui-field-label">Came in by</span><Choices label="Came in by" kind="words" value={draft.orderSource} options={sources.map(({ key, labelEn }) => ({ value: key, title: labelEn }))} onChange={(orderSource) => set({ orderSource, facebookProfile: draft.facebookProfile })} /></div>
           : <AdminField label="Came in by">{(control) => <AdminSelect {...control} value={draft.orderSource} onChange={(event) => set({ orderSource: event.target.value, facebookProfile: draft.facebookProfile })}>{sources.map(({ key, labelEn }) => <option key={key} value={key}>{labelEn}</option>)}</AdminSelect>}</AdminField>}
       </div>
       {showsMore ? <div className="ui-entry-thirds">
-        <AdminField label="Email" optional error={errors.email}>{(control) => <input {...control} type="email" autoComplete="off" value={draft.email} placeholder="name@example.com" onChange={(event) => set({ email: event.target.value })} />}</AdminField>
-        <AdminField label="Facebook name" optional={!isFacebook} error={errors.facebookProfile}>{(control) => <input {...control} autoComplete="off" value={draft.facebookProfile} onChange={(event) => set({ facebookProfile: event.target.value })} />}</AdminField>
+        <CustomerSuggestField label="Email" optional type="email" placeholder="name@example.com" {...search("email")} />
+        <CustomerSuggestField label="Facebook name" optional={!isFacebook} {...search("facebookProfile")} />
         {withLanguage && <AdminField label="Order language">{(control) => <AdminSelect {...control} value={draft.locale} onChange={(event) => set({ locale: event.target.value === "en" ? "en" : "fi" })}><option value="fi">Finnish</option><option value="en">English</option></AdminSelect>}</AdminField>}
       </div> : <AdminButton kind="quiet" size="small" className="ui-entry-more" icon={<Plus aria-hidden="true" />} onClick={() => setAsked(true)}>{withLanguage ? "Email, Facebook, language" : "Email, Facebook"}</AdminButton>}
+      {linkOnly && customer && <p className="ui-entry-quiet">Only empty fields were filled in. What you wrote from your record stays, and the profile does not change.</p>}
       {children}
     </FormSection>
   );

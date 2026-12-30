@@ -1,9 +1,11 @@
 import { useEffect, useState } from "react";
 import type { products } from "@/db/schema";
+import { nameFits } from "@/domain/customer-search";
 import { normalizeEmail, normalizeMobile } from "@/domain/order-input";
 import { readPhone, type PhoneProblem } from "@/domain/phone-number";
 import { hasFiveDigitPostcodes, isPostcode } from "@/domain/postcode";
 import { phoneProblemText } from "../../../phone-text";
+import type { CustomerRow } from "../../customers/types/customer-row";
 import { FALLBACK_ORDER_SOURCES, getAdminOrderSources } from "../../shared/reference-data-cache";
 import { AdminRequestError, adminRequest } from "../../shared/admin-response";
 import { shopCountry, usualCity } from "../../shared/shop-location";
@@ -61,6 +63,65 @@ export function useOrderDraft(initial: OrderDraft) {
   /** Somebody entered something. */
   const changed = (Object.keys(draft) as Array<keyof OrderDraft>).some((field) => draft[field] !== start[field]);
   return { draft, set, startWith, changed, errors, setErrors };
+}
+
+/* A saved customer */
+
+/** What a saved customer fills in, or an empty form without one. */
+export const customerValues = (customer: CustomerRow | null) => ({
+  customerName: customer?.name ?? "", mobile: customer?.mobile ?? "", email: customer?.email ?? "", facebookProfile: customer?.facebookProfile ?? "", locale: customer?.preferredLanguage ?? "fi" as const,
+  fulfillmentMethod: customer?.preferredFulfillmentMethod ?? "PICKUP" as const, streetAddress: customer?.streetAddress ?? "", postalCode: customer?.postalCode ?? "", city: customer?.city || usualCity(),
+});
+type CustomerValues = ReturnType<typeof customerValues>;
+type CustomerValue = keyof CustomerValues;
+const CONTACTS = ["mobile", "email", "facebookProfile"] as const;
+const ADDRESS = ["streetAddress", "postalCode", "city"] as const;
+const isOneOf = <Field extends CustomerValue>(fields: readonly Field[], field: CustomerValue): field is Field => (fields as readonly CustomerValue[]).includes(field);
+
+const savedMobile = (text: string) => readPhone(text, shopCountry()).saved;
+const isSame = (field: CustomerValue, one: string, other: string) => field === "mobile" ? savedMobile(one) !== undefined && savedMobile(one) === savedMobile(other) : field === "email" ? normalizeEmail(one) === normalizeEmail(other) : one.trim() === other.trim();
+/** A whole contact detail, not only the start of one that somebody searched with. */
+const isWhole = (field: typeof CONTACTS[number], text: string) => field === "mobile" ? savedMobile(text) !== undefined : field === "email" ? EMAIL.test(text.trim()) : text.trim().length > 2;
+
+/**
+ * What choosing `customer` changes in the form (#1174). What somebody wrote stays; only the text they searched with, in
+ * `searched`, gives way. An address stays or changes as a whole. A number or email that is not the customer's stays
+ * alone, because the server takes contact details of two people for a mistake. `onlyEmpty` is for a past order.
+ */
+function fillFrom(customer: CustomerRow, draft: OrderDraft, searched: CustomerValue | undefined, onlyEmpty: boolean): Partial<CustomerValues> {
+  const [saved, empty] = [customerValues(customer), customerValues(null)];
+  const isWritten = (field: CustomerValue) => draft[field].trim() !== empty[field];
+  const stays = (field: CustomerValue) => {
+    if (isOneOf(ADDRESS, field)) return ADDRESS.some(isWritten);
+    if (!isWritten(field)) return false;
+    if (isSame(field, draft[field], saved[field])) return true;
+    if (field === searched) return false;
+    if (isOneOf(CONTACTS, field)) return onlyEmpty || !saved[field] || isWhole(field, draft[field]);
+    if (field === "customerName") return onlyEmpty || !nameFits(draft.customerName, saved.customerName);
+    return true;
+  };
+  const isAnotherPersons = (["mobile", "email"] as const).some((field) => stays(field) && saved[field] !== "" && !isSame(field, draft[field], saved[field]));
+  const isLeftOut = (field: CustomerValue) => isAnotherPersons && isOneOf(CONTACTS, field);
+  const fields = (Object.keys(saved) as CustomerValue[]).filter((field) => !stays(field) && (!isLeftOut(field) || field === searched) && !(onlyEmpty && (field === "locale" || field === "fulfillmentMethod")));
+  return Object.fromEntries(fields.map((field) => [field, isLeftOut(field) ? "" : saved[field]]));
+}
+
+/** The customer of the order. `choose` fills in the form. `choose(null)` puts back what was there before, where nobody changed it since. */
+export function useSavedCustomer(draft: OrderDraft, set: SetDraft, { start = null, onlyEmpty = false }: { /** The form was opened for this customer, and starts with their `customerValues`. */ start?: CustomerRow | null; onlyEmpty?: boolean } = {}) {
+  const [customer, setCustomer] = useState(start);
+  const [filled, setFilled] = useState<Partial<CustomerValues>>(() => start ? customerValues(start) : {});
+  const [before, setBefore] = useState<CustomerValues>(() => customerValues(null));
+  function choose(chosen: CustomerRow | null, searched?: CustomerValue) {
+    const restored: Partial<OrderDraft> = Object.fromEntries((Object.keys(filled) as CustomerValue[]).filter((field) => draft[field] === filled[field]).map((field) => [field, before[field]]));
+    const written = { ...draft, ...restored };
+    const values = chosen ? fillFrom(chosen, written, searched, onlyEmpty) : {};
+    setCustomer(chosen);
+    setFilled(values);
+    // The text somebody searched with was no detail of the order.
+    setBefore({ ...written, ...(searched && { [searched]: customerValues(null)[searched] }) });
+    set({ ...restored, ...values });
+  }
+  return { customer, choose };
 }
 
 /** The active sources, and `current` also when it is no longer one of them. */
