@@ -211,6 +211,17 @@ Issue: [#950](https://github.com/ttran1410/metsanilo-platform/issues/950)
 | [Phone: Too few litres for one day](screens/PhPlanBad.webp) |  |
 | [Phone: Plan applied](screens/PhPlanOk.webp) |  |
 
+Changed in [#1166](https://github.com/ttran1410/metsanilo-platform/issues/1166): − and + save each press at once, 5 L at a time. These pictures replace the litres field above.
+
+| Screen | Shows |
+|---|---|
+| [Change one day by 5 L: Saving](screens/Step1.webp) | The pressed button turns. More presses still count. |
+| [Change one day by 5 L: Saved](screens/Step2.webp) | A check on the button for a moment, and "Saved" as long as the message at the bottom. |
+| [Change one day by 5 L: The day changed meanwhile](screens/Step3.webp) | The press is not saved, and the newest numbers show. |
+| [Phone: Change one day by 5 L: Saving](screens/PhStep1.webp) | The day stays open, and Done works at once. |
+| [Phone: Change one day by 5 L: Saved](screens/PhStep2.webp) | The panel covers the message at the bottom, so "Saved" stands under the litres. |
+| [Phone: Change one day by 5 L: The day changed meanwhile](screens/PhStep3.webp) |  |
+
 ## New customer list, duplicates and erasing
 
 Issue: [#951](https://github.com/ttran1410/metsanilo-platform/issues/951)

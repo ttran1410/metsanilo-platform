@@ -118,7 +118,7 @@ Seasons is not such a list: its few rows stand beside the open season, without s
 - Create and edit use the same form. Rare fields open from a link.
 - One save button per screen, always in the same place, with "1 change not saved" beside it.
 - Leaving with unsaved changes asks first. After a version conflict, say who changed what and offer to load the latest version.
-- Only personal choices (menu, rows per page, filters) save by themselves. Products, prices, capacity, orders, payments, customers, permissions, settings and publishing always need a click on save or confirm.
+- Only personal choices (menu, rows per page, filters) save by themselves. Products, prices, capacity, orders, payments, customers, permissions, settings and publishing always need a click on save or confirm. One exception, by the owner: − and + on one day's capacity save each press at once (#1166). The pressed button shows the loading circle and then a check, and "Saving…" and "Saved" stand under the litres. A typed amount still needs Save, also after − or +.
 
 ## Deleting
 

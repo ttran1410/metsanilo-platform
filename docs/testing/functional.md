@@ -168,6 +168,7 @@ Does a planned day sell?
 |---|---|---|---|
 | Capacity | Equal to reserved; 1 ml less | Saved; `409 BELOW_RESERVED` | AV-01, AV-03 |
 | Plan with own litres on a day | 2 L a day, 3 L reserved on one of them; then `capacityOverrides` with 3 L there | `409 BELOW_RESERVED`; all days saved, that one with 3 L | — |
+| Change by 5 L | One press, several quick ones, one at the reserved litres, one while somebody else changes the day; on a day without a plan | Saved at once, all counted without a conflict; stops and says why; not saved, the newest numbers show; only typed until Save | AV-12 |
 | Close a day | Without and with a reason; then reopen, also with no litres left | `422`; closed; open again; refused until the capacity is raised | AV-04 |
 | Day without litres | Type litres on it; the same outside the harvest or sale dates, and on a past day | Planned (#932); no litres to type, and the reason | AV-10 |
 | Somebody else changed the day | Save litres, or close the day, from an old page | Nothing saved, the typed litres go, the newest numbers show | AV-02 |

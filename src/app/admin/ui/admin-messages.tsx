@@ -8,7 +8,7 @@ import { AdminButton, AdminIconButton } from "./admin-controls";
 
 /** Messages of the admin redesign (#942). Which situation gets which message: docs/design/admin-redesign/rules.md#messages. */
 
-const TOAST_MS = 10_000;
+export const TOAST_MS = 10_000;
 type Toast = { id: number; text: string; /** A page to open, or a step such as undoing it. */ next?: { label: string; href: string } | { label: string; onClick: () => void } };
 
 let toast: Toast | null = null;
