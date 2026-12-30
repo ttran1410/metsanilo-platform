@@ -18,7 +18,7 @@ last_verified: 2026-12-30
 
 ## Storefront
 
-- **Contact form with an admin message queue.** Blockers: consent, spam control, routing, retention.
+- **Contact form with an admin message queue.** Planned as the website chat and inbox: [design](../design/inbox-chat-waiting-list/README.md), [#1192](https://github.com/ttran1410/metsanilo-platform/issues/1192).
 - **"Become a Picker" page and application workflow.** Designed and approved: [design/pickers](../design/pickers/README.md), #1182. Before the page is turned on: the privacy notice, and the answers in [Rules to check](../design/pickers/plan.md#rules-to-check-before-you-invite-people).
 - **Fixed-page CMS (fi/en drafts, preview, publish, revision restore).** Today, content is edited in Settings. Placeholder permissions: `cms.read`, `cms.edit`, `cms.publish`, `cms.preview`.
 - **Customer accounts, online payment, promotions, markets.** Blockers: payment provider, consumer terms (Q6).
@@ -62,7 +62,7 @@ last_verified: 2026-12-30
 
 ## Channels and integrations
 
-- **Facebook and WhatsApp connectors, a shared inbox, broadcasts.** Blockers: provider contracts, consent, opt-out, webhook reliability.
+- **Facebook and WhatsApp connectors, a shared inbox, broadcasts.** The shared inbox is planned in [#1192](https://github.com/ttran1410/metsanilo-platform/issues/1192); the connectors come after it. Blockers: provider contracts, consent, opt-out, webhook reliability.
 - **Operational email notifications.** No mail provider exists; `src/lib/email.ts` only validates addresses. Blockers: recipients and escalation (Q12).
 - **Automatic customer messages** (confirmations, reminders). Today, customer contact is manual.
 
@@ -71,7 +71,7 @@ last_verified: 2026-12-30
 - **MFA (enrollment, challenge, recovery).** Source: ADR-0003.
 - **User invitations and password recovery.** Today, admins set temporary passwords. Blockers: identity policy (Q10).
 - **Admin UI in Finnish and Vietnamese.** Admin is English only.
-- **Rate limiting on public endpoints** (order, review submission).
+- **Rate limiting on public endpoints** (order, review submission). [#1194](https://github.com/ttran1410/metsanilo-platform/issues/1194) makes the shared limit for the waiting list and the chat; these two routes can then use it.
 - **Customer consent read view.** Placeholder permission: `customers.consent.read`.
 - **Package read permission.** Placeholder permission: `catalog.package.read`.
 
