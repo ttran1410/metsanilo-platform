@@ -128,7 +128,7 @@ These have a place in the design, but are built and drawn in their own work. Lea
 
 | What | Where it goes | Plan |
 |---|---|---|
-| The order's own page, and its link on the sent page | A page of its own; on the sent page a block under the reservation number | [../private-order-link/](../private-order-link/README.md), [#1214](https://github.com/ttran1410/metsanilo-platform/issues/1214) |
+| The order's own page, and its link on the sent page | A page of its own; on the sent page a block right under the reservation, before what happens next | [../private-order-link/](../private-order-link/README.md), [#1214](https://github.com/ttran1410/metsanilo-platform/issues/1214) |
 | "Tell me if this day frees up" | On a full day, on step 2 | [../inbox-chat-waiting-list/](../inbox-chat-waiting-list/README.md), [#1196](https://github.com/ttran1410/metsanilo-platform/issues/1196) |
 | Chat with the shop | A button in the top menu on a computer, in the bottom bar on a phone | [../inbox-chat-waiting-list/](../inbox-chat-waiting-list/README.md), [#1200](https://github.com/ttran1410/metsanilo-platform/issues/1200) |
 | Become a picker | A link at the bottom of every page | [../pickers/](../pickers/README.md), [#1186](https://github.com/ttran1410/metsanilo-platform/issues/1186) |
