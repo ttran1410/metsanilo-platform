@@ -66,7 +66,8 @@ type PlanTarget = {
 async function resolvePlanTargets(
   database: AvailabilityDatabase,
   input: { productId: string; seasonId?: string; sharedSeasonId?: string },
-  product: { availableFrom: string; availableThrough: string },
+  /** Only planning before the cutover needs it. */
+  product: { availableFrom: string; availableThrough: string } | undefined,
   dates: string[],
 ): Promise<PlanTarget[]> {
   const { SHOP_ID, SHARED_SEASONS_ENFORCED } = env();
@@ -76,7 +77,7 @@ async function resolvePlanTargets(
       const season = await database.query.harvestSeasons.findFirst({ where: and(eq(harvestSeasons.id, input.seasonId), eq(harvestSeasons.productId, input.productId), eq(harvestSeasons.shopId, SHOP_ID)) });
       if (!season) throw new DomainError("NOT_FOUND", "Harvest season not found for product", 404);
     }
-    if (dates.some((date) => date < product.availableFrom || date > product.availableThrough)) {
+    if (!product || dates.some((date) => date < product.availableFrom || date > product.availableThrough)) {
       throw new DomainError("OUTSIDE_PRODUCT_WINDOW", "A planning date is outside the product window", 409);
     }
     const windows = await database.select().from(harvestSeasons).where(and(eq(harvestSeasons.shopId, SHOP_ID), eq(harvestSeasons.productId, input.productId)));
@@ -503,17 +504,16 @@ export async function updateAvailability(
 }
 
 /** Reserved legacy rows (no harvest) by date: those litres stay owed even when a harvest gets its own row that day (#703). */
-async function findLegacyReservations(database: AvailabilityDatabase, productId: string, dates: string[]) {
-  const sorted = [...dates].sort();
-  const rows = await database.select({ businessDate: availability.businessDate, capacityMl: availability.capacityMl, reservedMl: availability.reservedMl }).from(availability).where(and(
+export async function listLegacyReservations(database: AvailabilityDatabase, { productId, startDate, endDate }: { /** Every product when left out. */ productId?: string; startDate: string; endDate: string }) {
+  const rows = await database.select({ productId: availability.productId, date: availability.businessDate, capacityMl: availability.capacityMl, reservedMl: availability.reservedMl }).from(availability).where(and(
     eq(availability.shopId, env().SHOP_ID),
-    eq(availability.productId, productId),
+    productId ? eq(availability.productId, productId) : undefined,
     isNull(availability.seasonId),
     gt(availability.reservedMl, 0),
-    gte(availability.businessDate, sorted[0]),
-    lte(availability.businessDate, sorted[sorted.length - 1]),
-  ));
-  return new Map(rows.map(({ businessDate, capacityMl, reservedMl }) => [businessDate, { capacityMl, reservedMl, remainingMl: Math.max(0, capacityMl - reservedMl) }]));
+    gte(availability.businessDate, startDate),
+    lte(availability.businessDate, endDate),
+  )).orderBy(asc(availability.businessDate));
+  return rows.map((row) => ({ ...row, remainingMl: Math.max(0, row.capacityMl - row.reservedMl) }));
 }
 
 /** Read-only. `blocker` is the refusal the save would give for the same day and versions; the save checks again (#758). */
@@ -566,7 +566,9 @@ export async function previewAvailabilityPlan(
   const today = todayInTimezone(shop.timezone);
   if (dates.some((date) => date < today)) throw new DomainError("HISTORICAL_DATE", "Historical availability cannot be edited", 409);
   const targets = await resolvePlanTargets(database, input, product, dates);
-  const legacyReservations = await findLegacyReservations(database, input.productId, dates);
+  // `dates` are in order.
+  const legacyReservations = new Map((await listLegacyReservations(database, { productId: input.productId, startDate: dates[0], endDate: dates[dates.length - 1] }))
+    .map(({ date, capacityMl, reservedMl, remainingMl }) => [date, { capacityMl, reservedMl, remainingMl }]));
   const rowOf = await loadPlanRows(database, input.productId, dates);
   const entries = [];
   const assignments = new Map<string, PlanAssignment>();
@@ -627,32 +629,33 @@ export type AvailabilityPlanInput = {
 type AvailabilityTransaction = Parameters<Parameters<Database["transaction"]>[0]>[0];
 
 type PreparedAvailabilityPlan = {
-  input: AvailabilityPlanInput;
+  input: Omit<AvailabilityPlanInput, "expectedRows">;
   dates: string[];
   capacityOn: (date: string) => number;
-  expectedRows: Map<string, AvailabilityPlanExpectation>;
+  /** Null when nobody reviewed the days, because the transaction that writes them made their harvest. */
+  expectedRows: Map<string, AvailabilityPlanExpectation> | null;
   soldOutReason: string | null;
 };
 
-function prepareAvailabilityPlan(input: AvailabilityPlanInput): PreparedAvailabilityPlan {
+export function prepareAvailabilityPlan({ expectedRows: reviewed, ...input }: Omit<AvailabilityPlanInput, "expectedRows"> & { expectedRows: AvailabilityPlanExpectation[] | null }): PreparedAvailabilityPlan {
   if (input.manualSoldOut && (!input.soldOutReason || input.soldOutReason.trim().length < 2)) {
     throw new DomainError("VALIDATION_ERROR", "Sold-out reason is required", 422);
   }
-  if (input.expectedRows.length > AVAILABILITY_PLAN_LIMITS.maxDatesPerPlan) {
+  if (reviewed && reviewed.length > AVAILABILITY_PLAN_LIMITS.maxDatesPerPlan) {
     throw new DomainError("VALIDATION_ERROR", `A plan can include at most ${AVAILABILITY_PLAN_LIMITS.maxDatesPerPlan} reviewed rows`, 422);
   }
   const dates = planDates(input);
   const capacityOn = planCapacity(input, dates);
-  const expectedRows = new Map(input.expectedRows.map((entry) => [entry.date, entry]));
-  if (
+  const expectedRows = reviewed && new Map(reviewed.map((entry) => [entry.date, entry]));
+  if (expectedRows && (
     expectedRows.size !== dates.length ||
-    input.expectedRows.length !== dates.length ||
+    reviewed.length !== dates.length ||
     dates.some((date) => !expectedRows.has(date)) ||
-    input.expectedRows.some((entry) =>
+    reviewed.some((entry) =>
       (entry.availabilityId === null) !== (entry.version === null) ||
       (entry.availabilityId !== null && (!entry.availabilityId || !Number.isSafeInteger(entry.version) || entry.version! < 1))
     )
-  ) {
+  )) {
     throw new DomainError("VALIDATION_ERROR", "A reviewed row identity and version is required for every planned date", 422);
   }
   return {
@@ -664,13 +667,10 @@ function prepareAvailabilityPlan(input: AvailabilityPlanInput): PreparedAvailabi
   };
 }
 
-async function planAvailabilityInTransaction(tx: AvailabilityTransaction, prepared: PreparedAvailabilityPlan) {
+/** Writes one plan with every planning rule and its audit entry, and returns the IDs of its days. */
+export async function writeAvailabilityPlan(tx: AvailabilityTransaction, prepared: PreparedAvailabilityPlan, { product, today }: { product?: { availableFrom: string; availableThrough: string }; today: string }) {
   const { SHOP_ID } = env();
   const { input, dates, capacityOn, expectedRows, soldOutReason } = prepared;
-  const product = await tx.query.products.findFirst({ where: and(eq(products.id, input.productId), eq(products.shopId, SHOP_ID)) });
-  const shop = await tx.query.shops.findFirst({ where: eq(shops.id, SHOP_ID) });
-  if (!product || !shop) throw new DomainError("NOT_FOUND", "Product not found", 404);
-  const today = todayInTimezone(shop.timezone);
   if (dates.some((date) => date < today)) throw new DomainError("HISTORICAL_DATE", "Historical availability cannot be edited", 409);
   const targets = await resolvePlanTargets(tx, input, product, dates);
   const rowOf = await loadPlanRows(tx, input.productId, dates);
@@ -683,12 +683,12 @@ async function planAvailabilityInTransaction(tx: AvailabilityTransaction, prepar
   for (const target of targets) {
     const businessDate = target.date;
     const current = rowOf(target);
-    const expected = expectedRows.get(businessDate)!;
-    if ((current?.id ?? null) !== expected.availabilityId || (current?.version ?? null) !== expected.version) {
+    const expected = expectedRows?.get(businessDate);
+    if (expected && ((current?.id ?? null) !== expected.availabilityId || (current?.version ?? null) !== expected.version)) {
       throw new DomainError("STALE_VERSION", `Availability changed for ${formatStorefrontDate(businessDate, "en")}`, 409);
     }
     // The reviewed window and season must be unchanged too: a move, date change, pause or archive since preview fails the whole batch.
-    if (env().SHARED_SEASONS_ENFORCED && (
+    if (expected && env().SHARED_SEASONS_ENFORCED && (
       (expected.assignmentId ?? null) !== (target.assignment?.id ?? null)
       || (expected.assignmentVersion ?? null) !== (target.assignment?.version ?? null)
       || (expected.seasonVersion ?? null) !== (target.assignment?.seasonVersion ?? null)
@@ -732,8 +732,17 @@ async function planAvailabilityInTransaction(tx: AvailabilityTransaction, prepar
     acceptsOrders: input.manualSoldOut !== true, manualSoldOut: input.manualSoldOut ?? false, manualSoldOutReason: soldOutReason, version: 1, updatedAt: now,
   }));
   if (created.length) await tx.insert(availability).values(created);
-  const touched = new Set([...existing, ...created].map((row) => row.id));
   await tx.insert(auditEntries).values({ id: randomUUID(), shopId: SHOP_ID, actor: input.actor ?? "system", action: "availability.planned", entityType: "product", entityId: input.productId, detailsJson: JSON.stringify({ frequency: input.frequency, dates, capacityMl: input.capacityMl, capacityOverrides: input.capacityOverrides, manualSoldOut: input.manualSoldOut }), createdAt: now });
+  return new Set([...existing, ...created].map((row) => row.id));
+}
+
+async function planAvailabilityInTransaction(tx: AvailabilityTransaction, prepared: PreparedAvailabilityPlan) {
+  const { SHOP_ID } = env();
+  const { input } = prepared;
+  const product = await tx.query.products.findFirst({ where: and(eq(products.id, input.productId), eq(products.shopId, SHOP_ID)) });
+  const shop = await tx.query.shops.findFirst({ where: eq(shops.id, SHOP_ID) });
+  if (!product || !shop) throw new DomainError("NOT_FOUND", "Product not found", 404);
+  const touched = await writeAvailabilityPlan(tx, prepared, { product, today: todayInTimezone(shop.timezone) });
   const rows = await tx.select().from(availability).where(and(eq(availability.shopId, SHOP_ID), eq(availability.productId, input.productId), input.seasonId ? eq(availability.seasonId, input.seasonId) : undefined));
   return rows.filter((row) => touched.has(row.id));
 }

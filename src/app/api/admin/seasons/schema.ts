@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { AVAILABILITY_PLAN_LIMITS } from "@/domain/availability-plan-limits";
 import { DomainError, fromZodError } from "@/domain/errors";
 
 /** Request schemas shared by /api/admin/seasons and the product season adapters. */
@@ -72,6 +73,8 @@ const assignProductSchema = z.object({
   notes: notesSchema.optional(),
   nameFi: nameSchema.optional(),
   nameEn: nameSchema.optional(),
+  /** The same litres on each of `dates`, planned together with the harvest (#1247). Also needs `availability.write`. */
+  litres: z.strictObject({ capacityMl: z.number().int().positive(), dates: z.array(seasonDateSchema).min(1).max(AVAILABILITY_PLAN_LIMITS.maxDatesPerPlan) }).optional(),
 });
 
 /** Products that join a season together, each at most once. */

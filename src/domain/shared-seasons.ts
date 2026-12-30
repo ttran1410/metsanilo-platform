@@ -4,10 +4,12 @@ import type { Database } from "@/db/client";
 import { auditEntries, availability, harvestSeasons, orders, products, seasons } from "@/db/schema";
 import { addCalendarYears } from "@/lib/calendar-date";
 import { env } from "@/lib/env";
+import { listLegacyReservations } from "./availability";
 import { effectiveAssignmentStatus } from "./availability-resolver";
 import { DomainError } from "./errors";
 import { loadHarvestSales } from "./harvest-sale-state";
 import { CLOSED_ORDER_STATUSES } from "./order-transitions";
+import { assertHarvestLitres, insertSeasonHarvests, type SeasonProductInput } from "./harvest-litres";
 import { shopToday } from "./shop-time";
 import { loadHarvestCapacity, loadHarvestOrders } from "./season-reporting";
 import { addDaysToDateStr, assertSeasonVersion, assertValidWindow, changedFields, changeHarvestSeason, dayBlocksRemoval, findUnfinishedOrder, insertHarvestSeason, newPauseReason, type SeasonStatus, type SeasonTransaction } from "./seasons";
@@ -232,26 +234,13 @@ export async function deleteSharedSeason(database: Database, seasonId: string, i
   return true;
 }
 
-export type SeasonProductInput = { productId: string; startDate: string; endDate: string; status?: SeasonStatus; targetVolumeMl?: number | null; notes?: string | null; nameFi?: string; nameEn?: string };
-
-/**
- * Adds products to a season, each with its own harvest window, target and status: all of them or none. Names default to
- * the season's. A refusal names its product in `detail.productId`.
- */
+/** Adds products to a season, each with its own harvest window, target, status and litres: all of them or none. */
 export async function assignProductsToSeason(database: Database, seasonId: string, items: SeasonProductInput[], actor: string) {
+  assertHarvestLitres(items);
   return database.transaction(async (tx) => {
     const season = await tx.query.seasons.findFirst({ where: and(eq(seasons.id, seasonId), eq(seasons.shopId, env().SHOP_ID)) });
     if (!season) throw new DomainError("NOT_FOUND", "Season not found", 404);
-    const added = [];
-    for (const item of items) {
-      try {
-        added.push(await insertHarvestSeason(tx, { ...item, sharedSeasonId: seasonId, nameFi: item.nameFi ?? season.nameFi, nameEn: item.nameEn ?? season.nameEn }, actor));
-      } catch (error) {
-        if (!(error instanceof DomainError)) throw error;
-        throw new DomainError(error.code, error.message, error.status, error.fieldErrors, { ...(error.detail as object | undefined), productId: item.productId });
-      }
-    }
-    return added;
+    return insertSeasonHarvests(tx, season, items, actor);
   });
 }
 
@@ -262,19 +251,22 @@ function heldDays(harvest: HarvestAssignmentRow, season: { nameEn: string } | nu
 
 /**
  * The active products a season does not have yet. Each comes with the harvests that already hold days inside the season's
- * dates, archived ones too, because a new harvest may not share a day with any of them (R4, #826).
+ * dates, archived ones too, because a new harvest may not share a day with any of them (R4, #826). With `includeLitres`
+ * it also comes with the days, from today on, where orders without a harvest already hold litres (#703).
  */
-export async function listSeasonProductOptions(database: Database, seasonId: string) {
+export async function listSeasonProductOptions(database: Database, seasonId: string, { includeLitres }: { includeLitres: boolean }) {
   const { SHOP_ID } = env();
   const season = await database.query.seasons.findFirst({ where: and(eq(seasons.id, seasonId), eq(seasons.shopId, SHOP_ID)) });
   if (!season) throw new DomainError("NOT_FOUND", "Season not found", 404);
-  const [productRows, harvestRows] = await Promise.all([
+  const today = includeLitres ? await shopToday(database, SHOP_ID) : null;
+  const [productRows, harvestRows, legacyRows] = await Promise.all([
     database.select({ id: products.id, nameFi: products.nameFi, nameEn: products.nameEn, color: products.color }).from(products)
       .where(and(eq(products.shopId, SHOP_ID), eq(products.active, true))).orderBy(asc(products.sortOrder), asc(products.nameFi)),
     database.select({ harvest: harvestSeasons, season: seasons }).from(harvestSeasons)
       .leftJoin(seasons, and(eq(seasons.id, harvestSeasons.sharedSeasonId), eq(seasons.shopId, harvestSeasons.shopId)))
       .where(and(eq(harvestSeasons.shopId, SHOP_ID), lte(harvestSeasons.startDate, season.endDate), gte(harvestSeasons.endDate, season.startDate)))
       .orderBy(asc(harvestSeasons.startDate), asc(harvestSeasons.id)),
+    today === null ? [] : listLegacyReservations(database, { startDate: today > season.startDate ? today : season.startDate, endDate: season.endDate }),
   ]);
   // A member's harvest lies inside the season, so the date filter keeps it.
   const members = new Set(harvestRows.filter(({ harvest }) => harvest.sharedSeasonId === seasonId).map(({ harvest }) => harvest.productId));
@@ -282,6 +274,7 @@ export async function listSeasonProductOptions(database: Database, seasonId: str
     ...product,
     harvests: harvestRows.filter(({ harvest }) => harvest.productId === product.id)
       .map(({ harvest, season: parent }) => heldDays(harvest, parent)),
+    legacyReservations: legacyRows.filter(({ productId }) => productId === product.id).map(({ date, reservedMl, remainingMl }) => ({ date, reservedMl, remainingMl })),
   }));
 }
 

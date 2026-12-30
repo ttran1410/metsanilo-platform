@@ -106,9 +106,9 @@ export function deleteAdminSharedSeason(database: Database, context: AdminSeason
 
 // Season member routes (/api/admin/seasons/{id}/products/{productId}).
 
-export function listAdminSeasonProductOptions(database: Database, context: AdminSeasonContext, seasonId: string) {
+export function listAdminSeasonProductOptions(database: Database, context: AdminSeasonContext, seasonId: string, options: Parameters<typeof listSeasonProductOptions>[2]) {
   assertAdminActionContext(context);
-  return listSeasonProductOptions(database, seasonId);
+  return listSeasonProductOptions(database, seasonId, options);
 }
 
 export async function assignAdminProductsToSeason(database: Database, context: AdminSeasonContext, seasonId: string, items: Parameters<typeof assignProductsToSeason>[2]) {

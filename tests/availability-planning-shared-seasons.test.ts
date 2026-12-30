@@ -1,16 +1,16 @@
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { migrate } from "drizzle-orm/libsql/migrator";
 import { createClient } from "@libsql/client";
 import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/libsql";
 import { createDatabaseConnection, type Database } from "@/db/client";
 import * as schema from "@/db/schema";
-import { availability, harvestSeasons, products, seasons, shops } from "@/db/schema";
-import { AVAILABILITY_PLAN_LIMITS, getAvailabilityWorkspace, planAvailability, planAvailabilityBatch, previewAvailabilityPlan, updateAvailability, type AvailabilityPlanInput } from "@/domain/availability";
-import { setSharedSeasonStatus } from "@/domain/shared-seasons";
+import { auditEntries, availability, harvestSeasons, packages, products, seasons, shops } from "@/db/schema";
+import { AVAILABILITY_PLAN_LIMITS, getAvailabilityWorkspace, getPublicCatalog, planAvailability, planAvailabilityBatch, previewAvailabilityPlan, updateAvailability, type AvailabilityPlanInput } from "@/domain/availability";
+import { assignProductsToSeason, listSeasonProductOptions, setSharedSeasonStatus } from "@/domain/shared-seasons";
 import { deleteHarvestSeason, updateHarvestSeason } from "@/domain/seasons";
 import { resetEnvForTests } from "@/lib/env";
 import { berryDay } from "@/app/admin/availability/day-model";
@@ -351,5 +351,81 @@ describe("assignment-aware planning (#482)", () => {
     await expect(previewAvailabilityPlan(database, { productId: "straw", sharedSeasonId: "summer", ...days("2099-07-05", "2099-07-05") })).rejects.toMatchObject({ code: "VALIDATION_ERROR" });
     const legacy = await previewAvailabilityPlan(database, { productId: "straw", ...days("2099-07-05", "2099-07-05") });
     expect(legacy.entries[0]).toMatchObject({ assignmentId: null, block: null, canApply: true });
+  });
+});
+
+describe("a harvest saved with its litres (#1247)", () => {
+  const add = (items: Parameters<typeof assignProductsToSeason>[2], seasonId = "summer") => assignProductsToSeason(database, seasonId, items, "staff-1");
+  const berry = (productId: string, litres?: { capacityMl: number; dates: string[] }, values: Partial<Parameters<typeof add>[0][number]> = {}) => ({ productId, startDate: "2099-07-01", endDate: "2099-07-31", ...(litres && { litres }), ...values });
+  const nothingSaved = async () => {
+    expect(await database.select().from(harvestSeasons).where(eq(harvestSeasons.productId, "none"))).toEqual([]);
+    expect(await database.select().from(availability)).toEqual([]);
+    expect(await database.select().from(auditEntries)).toEqual([]);
+  };
+  afterEach(() => { vi.useRealTimers(); });
+
+  it("saves the harvest and exactly the given days, with both audit entries from the staff member", async () => {
+    // A Friday and the Monday after it.
+    const [harvest] = await add([berry("none", { capacityMl: 25_000, dates: ["2099-07-06", "2099-07-03", "2099-07-03"] })]);
+    const rows = await database.select().from(availability);
+    expect(rows.map(({ productId, seasonId, businessDate, capacityMl, reservedMl, acceptsOrders }) => ({ productId, seasonId, businessDate, capacityMl, reservedMl, acceptsOrders }))).toEqual(["2099-07-03", "2099-07-06"].map((businessDate) => ({ productId: "none", seasonId: harvest.id, businessDate, capacityMl: 25_000, reservedMl: 0, acceptsOrders: true })));
+    expect((await database.select().from(auditEntries)).map(({ actor, action, entityId, detailsJson }) => [actor, action, entityId, JSON.parse(detailsJson!).dates])).toEqual([
+      ["staff-1", "harvest_season.created", harvest.id, undefined], ["staff-1", "availability.planned", "none", ["2099-07-03", "2099-07-06"]],
+    ]);
+  });
+
+  it("lets customers order exactly those days once it runs", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2099-07-10T09:00:00Z") });
+    await database.insert(packages).values({ id: "small", shopId: "shop-main", productId: "none", labelFi: "1 l", labelEn: "1 l", volumeMl: 1000, priceCents: 1000 });
+    // The harvest began last week: it can still join, and only days from today on have litres.
+    await add([berry("none", { capacityMl: 25_000, dates: ["2099-07-10", "2099-07-13"] }, { status: "ACTIVE" })]);
+    const sold = (await getPublicCatalog(database))!.rows.filter(({ product }) => product.id === "none").map(({ availability: day }) => day?.businessDate);
+    expect(sold).toEqual(["2099-07-10", "2099-07-13"]);
+  });
+
+  it("saves nothing at all when one part is refused, and names the product", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2099-07-10T09:00:00Z") });
+    const good = { capacityMl: 25_000, dates: ["2099-07-20"] };
+    // The second product already has a harvest in the season, so the first is taken back with its litres.
+    await expect(add([berry("none", good), berry("straw", good)])).rejects.toMatchObject({ code: "SEASON_ASSIGNMENT_EXISTS", detail: { productId: "straw" } });
+    await nothingSaved();
+    await expect(add([berry("none", { ...good, dates: ["2099-07-09", "2099-07-10"] })])).rejects.toMatchObject({ code: "HISTORICAL_DATE", detail: { productId: "none" } });
+    await expect(add([berry("none", { ...good, dates: ["2099-08-01"] })])).rejects.toMatchObject({ code: "VALIDATION_ERROR", detail: { productId: "none" } });
+    await database.insert(shops).values({ id: "shop-other", slug: "other", nameFi: "Muu", nameEn: "Other", timezone: "Europe/Helsinki", pickupNameFi: "N", pickupNameEn: "P", pickupAddress: "T", pickupInstructionsFi: "", pickupInstructionsEn: "" });
+    await database.insert(products).values({ ...product("foreign", "vieras"), shopId: "shop-other" });
+    await expect(add([berry("foreign", good)])).rejects.toMatchObject({ code: "NOT_FOUND" });
+    await database.update(seasons).set({ status: "COMPLETED" }).where(eq(seasons.id, "summer"));
+    await expect(add([berry("none", good)])).rejects.toMatchObject({ code: "PLANNING_BLOCKED", detail: { productId: "none" } });
+    await nothingSaved();
+  });
+
+  it("refuses more than one save can take, and any litres while seasons do not control sales", async () => {
+    const dates = (count: number) => Array.from({ length: count }, (_, day) => new Date(Date.UTC(2099, 5, 1 + day)).toISOString().slice(0, 10));
+    const many = (count: number, days: number) => Array.from({ length: count }, (_, index) => berry(`berry-${index}`, { capacityMl: 1000, dates: dates(days) }));
+    for (const items of [many(AVAILABILITY_PLAN_LIMITS.maxPlans + 1, 1), many(11, 91), many(1, AVAILABILITY_PLAN_LIMITS.maxDatesPerPlan + 1)]) await expect(add(items)).rejects.toMatchObject({ code: "VALIDATION_ERROR", status: 422 });
+    process.env.SHARED_SEASONS_ENFORCED = "false";
+    resetEnvForTests();
+    await expect(add([berry("none", { capacityMl: 1000, dates: ["2099-07-01"] })])).rejects.toMatchObject({ code: "VALIDATION_ERROR", status: 422 });
+    await nothingSaved();
+  });
+
+  it("keeps the largest save to twelve database calls per product (#842)", async () => {
+    const ids = Array.from({ length: AVAILABILITY_PLAN_LIMITS.maxPlans }, (_, index) => `berry-${index}`);
+    await database.insert(products).values(ids.map((id) => product(id, id)));
+    let calls = 0;
+    const counted = drizzle(createClient({ url: process.env.TURSO_DATABASE_URL! }), { schema, logger: { logQuery: () => { calls += 1; } } });
+    const dates = Array.from({ length: AVAILABILITY_PLAN_LIMITS.maxBatchRows / ids.length }, (_, day) => new Date(Date.UTC(2099, 5, 1 + day)).toISOString().slice(0, 10));
+    await assignProductsToSeason(counted, "summer", ids.map((id) => berry(id, { capacityMl: 1000, dates }, { startDate: "2099-06-01", endDate: "2099-08-31" })), "staff-1");
+    expect(await database.select().from(availability)).toHaveLength(AVAILABILITY_PLAN_LIMITS.maxBatchRows);
+    expect(calls).toBeLessThanOrEqual(ids.length * 12 + 2);
+  });
+
+  it("tells who plans litres on which days orders without a harvest already hold some (#703)", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2099-07-10T09:00:00Z") });
+    const day = (businessDate: string, reservedMl: number, seasonId: string | null = null) => ({ id: businessDate, shopId: "shop-main", productId: "none", seasonId, businessDate, capacityMl: 10_000, reservedMl, updatedAt: now });
+    await database.insert(availability).values([day("2099-07-09", 2000), day("2099-07-10", 4000), day("2099-07-11", 0), day("2099-08-31", 10_000), day("2099-09-01", 2000)]);
+    const read = async (includeLitres: boolean) => (await listSeasonProductOptions(database, "summer", { includeLitres })).find(({ id }) => id === "none")!.legacyReservations;
+    expect(await read(true)).toEqual([{ date: "2099-07-10", reservedMl: 4000, remainingMl: 6000 }, { date: "2099-08-31", reservedMl: 10_000, remainingMl: 0 }]);
+    expect(await read(false)).toEqual([]);
   });
 });
