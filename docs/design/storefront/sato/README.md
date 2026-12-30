@@ -21,7 +21,7 @@ Look key `sato`: today's design, with the new reservation and larger text. Examp
 - On a phone the hero is tidied: heading, one line with the next pickup, one button, the photo. No chips, seal or text on the photo.
 - Three rounded product cards, a promise strip under the hero, reviews in cards, a dark footer.
 - How it works, Reviews and About keep the layout and the words they have today.
-- Only the theme Forest Harvest. The other four of today stay in [classic](../classic/README.md).
+- Only the theme Forest harvest. The other four of today stay in [classic](../classic/README.md).
 
 | Part | Value |
 |---|---|
@@ -34,7 +34,7 @@ Exact sizes: [look.css](look.css), and [shared.css](../shared.css) for what seve
 
 | Theme | Key | page | surface | muted | ink | line | button | on-button | brand-text | accent | on-accent | footer | Pictures |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| Forest Harvest | `forest-harvest` | `#f7f7f2` | `#ffffff` | `#eef2ec` | `#17201b` | `#d8d5cd` | `#14532d` | `#ffffff` | `#14532d` | `#343a75` | `#ffffff` | `#10281d` | All below |
+| Forest harvest | `forest-harvest` | `#f7f7f2` | `#ffffff` | `#eef2ec` | `#17201b` | `#d8d5cd` | `#14532d` | `#ffffff` | `#14532d` | `#343a75` | `#ffffff` | `#10281d` | All below |
 
 ## Screens
 
@@ -43,6 +43,7 @@ Exact sizes: [look.css](look.css), and [shared.css](../shared.css) for what seve
 | Screen | Phone | Computer |
 |---|---|---|
 | Home and buckets | [phone](screens/home-phone.webp) | [computer](screens/home-laptop.webp) |
+| More photos of a berry | [phone](screens/photos-phone.webp) | [computer](screens/photos-laptop.webp) |
 | Other sizes set by the staff | [phone](screens/many-sizes-phone.webp) | [computer](screens/many-sizes-laptop.webp) |
 | Menu on the phone | [phone](screens/menu-phone.webp) | – |
 | Choose a day | [phone](screens/day-phone.webp) | [computer](screens/day-laptop.webp) |
@@ -56,7 +57,8 @@ Exact sizes: [look.css](look.css), and [shared.css](../shared.css) for what seve
 | Name and phone | [phone](screens/details-phone.webp) | [computer](screens/details-laptop.webp) |
 | Something is missing | [phone](screens/details-missing-phone.webp) | [computer](screens/details-missing-laptop.webp) |
 | Home delivery | [phone](screens/delivery-phone.webp) | [computer](screens/delivery-laptop.webp) |
-| Reservation sent | [phone](screens/sent-phone.webp) | [computer](screens/sent-laptop.webp) |
+| Reservation sent, pickup | [phone](screens/sent-phone.webp) | [computer](screens/sent-laptop.webp) |
+| Reservation sent, home delivery | [phone](screens/sent-delivery-phone.webp) | [computer](screens/sent-delivery-laptop.webp) |
 
 **When something is wrong**
 
@@ -68,7 +70,10 @@ Exact sizes: [look.css](look.css), and [shared.css](../shared.css) for what seve
 | Day too full for the new berry | [phone](screens/no-fit-phone.webp) | [computer](screens/no-fit-laptop.webp) |
 | Old product link | [phone](screens/old-link-phone.webp) | [computer](screens/old-link-laptop.webp) |
 | The day filled up meanwhile | [phone](screens/day-taken-phone.webp) | [computer](screens/day-taken-laptop.webp) |
+| The day was closed meanwhile | [phone](screens/day-closed-phone.webp) | [computer](screens/day-closed-laptop.webp) |
+| Too late for today | [phone](screens/too-late-today-phone.webp) | [computer](screens/too-late-today-laptop.webp) |
 | No answer after sending | [phone](screens/no-answer-phone.webp) | [computer](screens/no-answer-laptop.webp) |
+| The reservation may already be with us | [phone](screens/maybe-received-phone.webp) | [computer](screens/maybe-received-laptop.webp) |
 | Page not found | [phone](screens/not-found-phone.webp) | [computer](screens/not-found-laptop.webp) |
 
 **Other pages**
@@ -83,6 +88,8 @@ Exact sizes: [look.css](look.css), and [shared.css](../shared.css) for what seve
 | Review sent | [phone](screens/review-sent-phone.webp) | [computer](screens/review-sent-laptop.webp) |
 | About us | [phone](screens/about-phone.webp) | [computer](screens/about-laptop.webp) |
 | Privacy notice | [phone](screens/privacy-phone.webp) | [computer](screens/privacy-laptop.webp) |
+| Cookies | [phone](screens/cookies-phone.webp) | [computer](screens/cookies-laptop.webp) |
+| Trying the look before publishing: only the owner sees the bar | [phone](screens/trying-phone.webp) | [computer](screens/trying-laptop.webp) |
 
 **In English**
 
@@ -91,3 +98,7 @@ Exact sizes: [look.css](look.css), and [shared.css](../shared.css) for what seve
 | Home and buckets | [phone](screens/english-home-phone.webp) | [computer](screens/english-home-laptop.webp) |
 | Three buckets | [phone](screens/english-three-buckets-phone.webp) | [computer](screens/english-three-buckets-laptop.webp) |
 | Name and phone | [phone](screens/english-details-phone.webp) | [computer](screens/english-details-laptop.webp) |
+
+**On a tablet (768 px)**
+
+The phone layout, wider. [Home](screens/home-tablet.webp), [Choose a day](screens/day-tablet.webp), [Name and phone](screens/details-tablet.webp), [Sent](screens/sent-tablet.webp).

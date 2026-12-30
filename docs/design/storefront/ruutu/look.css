@@ -24,7 +24,7 @@
 .rup { display:grid; gap:10px; }
 .rn { padding:10px; }
 .rn .kp { height:210px; border-radius:15px; }
-.rn>div:last-child { padding:14px 8px 4px; }
+.rn>.rnd { padding:14px 8px 4px; }
 .rn h3 { font-size:29px; margin:0; }
 .rn p { color:var(--i2); }
 .rn .kw { color:var(--i); font-weight:600; margin-top:8px; }
@@ -66,7 +66,7 @@
   .rup.off { grid-template-columns:1fr; }
   .rn { display:grid; grid-template-columns:270px minmax(0,1fr); gap:16px; }
   .rn .kp { height:250px; border-radius:18px; }
-  .rn>div:last-child { align-self:center; padding-right:18px; }
+  .rn>.rnd { align-self:center; padding-right:18px; }
   .rn h3 { font-size:34px; }
   .rus { gap:16px; }
   .rus button { padding:24px 20px 20px; border-radius:26px; align-content:space-between; }
@@ -104,3 +104,12 @@
   .ruh .ru>b.sml { font-size:21px!important; }
   .ruh .ru { padding:20px 18px; }
 }
+.rus .bv { margin-bottom:6px; }
+@container (min-width:960px) {
+  .rn .xph { grid-column:1/-1; order:3; grid-template-columns:1fr 1fr; margin:0; padding:0 20px 20px; }
+  .rn .xph { padding:0; }
+  .rn .xph img { height:300px; }
+}
+.rus .bv { grid-area:3/1/4/3; justify-self:start; margin:6px 0 0; border-radius:8px; }
+.rus .go { grid-row:4; }
+.rup:has(.xph) .rus { align-self:start; }

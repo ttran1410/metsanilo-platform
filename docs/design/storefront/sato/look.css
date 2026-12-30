@@ -236,3 +236,12 @@
 @container (min-width:960px) and (max-width:1100px) {
   .sato .hero .cp { bottom:92px!important; }
 }
+.pim { position:relative; }
+.pim>img { display:block; width:100%; height:210px; object-fit:cover; border-radius:16px; }
+.prod.off .pim>img { filter:grayscale(.7); }
+.sato .mpb { border-radius:99px; }
+.sato .bv { display:table; margin:4px 0 2px; }
+@container (min-width:960px) {
+  .pim>img { height:190px; }
+  .sato .pim>img { height:210px; }
+}

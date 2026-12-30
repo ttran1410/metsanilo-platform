@@ -72,3 +72,6 @@
   .sut .kp { height:56px!important; }
   .sut b { font-size:19px!important; padding:0!important; }
 }
+.sup .mpb { position:static; margin:12px 0 0; background:var(--m); color:var(--i); box-shadow:none; }
+.sus .bv { color:var(--ob); margin-bottom:4px; }
+.sus .bv { grid-area:3/1/4/3; margin:6px 0 0; }

@@ -5,6 +5,7 @@ code:
   - src/app/[locale]/reserve/page.tsx
   - src/app/[locale]/order-form.tsx
   - src/domain/order-intake.ts
+  - src/app/[locale]/reviews
 last_verified: 2026-12-30
 ---
 
@@ -28,9 +29,10 @@ A look may move, group or enlarge these, never leave one out.
 | Page | Always there |
 |---|---|
 | Home | Heading and introduction; the next pickup day, its place and the litres left; no prepayment; where the berries come from, how fresh they are and how they are packed; how reserving works; the review average, the number of reviews and some reviews; how to contact the shop |
-| Each berry | Photo, name, description, its state, and every size with its price and price per litre |
-| Reservation | The step; the chosen berry, size and price, and a way to change them; the total; each day with the litres left or why it cannot be chosen; the pickup place, address, time and instructions, or that the delivery price is agreed separately; that nothing is paid now; the privacy notice; the phone number |
-| Sent | Reservation number, what was reserved, the day and place, the price, what happens next, and call, text and WhatsApp |
+| Each berry | One large photo and a button to the others, name, description, its state, every size with its price and price per litre, and the best-price mark on the largest size when there is more than one |
+| Reservation | The step; the chosen berry, size and price, and a way to change them; the total; each day with the litres left or why it cannot be chosen; the pickup place, address, time and instructions, or that the delivery price is agreed separately; that nothing is paid now, and how to pay; the links Privacy notice and Cookies; the phone number |
+| Sent | Reservation number, what was reserved, the day and the place or the delivery address, the price, how to pay, what happens next, and "Kysyttävää? Soita tai laita viesti." / "Questions? Call or send a message." with call, text and WhatsApp |
+| Bottom of every page | Shop name, slogan and season, phone, email, and always Privacy notice and Cookies. The links to the other pages follow the page ticks in Settings |
 
 ## Bucket sizes
 
@@ -50,13 +52,36 @@ A look may move, group or enlarge these, never leave one out.
 |---|---|---|
 | 1 | Berry and size | On the home page, or on `/reserve` when no valid product came in the link |
 | 2 | Day, number of buckets, pickup or delivery | Up to 7 days as buttons, more as a calendar: see [Choosing a day](#choosing-a-day) |
-| 3 | Name and phone; address for a delivery | Email and message behind one link. The consent for offers is never ticked beforehand |
+| 3 | Name and phone; address for a delivery | Email and message are always visible and marked "(valinnainen)" / "(optional)", each with a help text. The consent for offers is never ticked beforehand. See [Contact details](#contact-details) |
 | – | Sent | Reservation number, what happens next, how to contact the shop. The heading gets the focus |
 
 - `/reserve?product=&package=` opens step 2 with that choice. Old links keep working.
 - **Changing the berry or size** opens the list in place, on step 2 and 3. Name, phone, address, method, the day and the number of 10 l buckets stay. If the day is too full for the new choice, only the day is asked again.
 - One reservation holds one kind of berry. "Reserve something else too" starts a new one.
 - Prices, days and litres come from the server. The same reservation is never made twice (idempotency key).
+
+## Contact details
+
+- The phone field has the country with its flag and code in front, starting with the shop's country. Under it stands why the number is asked. A number that is too short is told at the field.
+- For a delivery, the city starts as the shop's usual city, with "Vaihda, jos osoite on muualla." / "Change it if the address is elsewhere." under it. Without a usual city the field is empty and has no such line.
+- The reservation number is `R-` and ten characters (`R-5B20C4E1D7`). It stays on one line, also at 320 px, and can be selected and copied.
+
+## Photos of a berry
+
+- One large photo. "Lisää kuvia (2)" / "More photos (2)" opens the others in place under it, and "Piilota kuvat" / "Hide photos" closes them. With one photo there is no button.
+- Nothing moves by itself: no slideshow, no swiping needed.
+- Picture: `photos` in each look's folder.
+
+## How to pay
+
+The words come from Payment methods in Settings, never from the code: "Maksutapa: käteinen, tilisiirto tai MobilePay." / "How to pay: cash, bank transfer or MobilePay." The names stand after a colon, so they need no Finnish endings. The same sentence is on How to reserve, under the send button and on the sent page. Nothing is paid beforehand.
+
+## Reviews
+
+- No star is chosen beforehand.
+- The name field shows "Esimerkiksi Aino E." / "For example Aino E.". Ticking "Julkaise ilman nimeä" / "Publish without a name" closes it and shows "Anonyymi asiakas" / "Anonymous customer".
+- The permission to publish is a sentence above the send button, not a box to tick.
+- The form does not offer to join the customer register.
 
 ## Choosing a day
 
@@ -78,7 +103,11 @@ The same in every look. The limit of 7 is today's rule (`QUICK_SELECT_DATE_LIMIT
 |---|---|
 | Something is missing | The message at the field, and the focus on the first one |
 | The day filled up meanwhile | Which day, that everything typed is kept, and the days that are free now |
+| The day was closed meanwhile (`DATE_CLOSED`) | Which day cannot be reserved any more, that everything typed is kept, and the free days. The day itself says "Suljettu" / "Closed". Picture: `day-closed` |
+| Too late for today (`SAME_DAY_CUTOFF`) | That today's reservations have closed, and the other days. Picture: `too-late-today` |
 | No answer after sending | That it is safe to send again |
+| The reservation may already be with us (`IDEMPOTENCY_CONFLICT`) | To call or send a message before sending a new one. Call and message buttons instead of the send button. Picture: `maybe-received` |
+| The owner tries a look before publishing | A dark bar at the top: which look, that customers do not see it yet, that reservations are real, and "Lopeta kokeilu" / "Stop trying". Only a signed-in person with the right to change the look sees it. Picture: `trying` |
 | The link's product is gone | A sentence, and the list of berries |
 | Full, coming, ask us | A word on the product, and the day the harvest starts when it is known |
 | Shop paused | A message at the top with call and text buttons; the other pages still work |
@@ -86,6 +115,23 @@ The same in every look. The limit of 7 is today's rule (`QUICK_SELECT_DATE_LIMIT
 | No reviews yet | An invitation to write the first one |
 
 A day is offered only when at least the smallest package on sale fits. "Next pickup" names the first day that fits a 10 l bucket.
+
+## Cookies and privacy
+
+- Cookies is a page of its own (`cookies`). It says that the shop stores no cookies on the customer's device. There is no cookie banner, because nothing needs a consent.
+- A sentence about counting visits without cookies stands there and in the privacy notice only while the counting is on ([#1148](https://github.com/ttran1410/metsanilo-platform/issues/1148)).
+- Both pages exist in every look and cannot be turned off in Settings.
+
+## Later, with their own plans
+
+These have a place in the design, but are built and drawn in their own work. Leave no empty space for them.
+
+| What | Where it goes | Plan |
+|---|---|---|
+| The order's own page, and its link on the sent page | A page of its own; on the sent page a block under the reservation number | [../private-order-link/](../private-order-link/README.md), [#1214](https://github.com/ttran1410/metsanilo-platform/issues/1214) |
+| "Tell me if this day frees up" | On a full day, on step 2 | [../inbox-chat-waiting-list/](../inbox-chat-waiting-list/README.md), [#1196](https://github.com/ttran1410/metsanilo-platform/issues/1196) |
+| Chat with the shop | A button in the top menu on a computer, in the bottom bar on a phone | [../inbox-chat-waiting-list/](../inbox-chat-waiting-list/README.md), [#1200](https://github.com/ttran1410/metsanilo-platform/issues/1200) |
+| Become a picker | A link at the bottom of every page | [../pickers/](../pickers/README.md), [#1186](https://github.com/ttran1410/metsanilo-platform/issues/1186) |
 
 ## Area, season and slogan
 
@@ -103,6 +149,6 @@ The same in every look. No look and no page has its own year, area or slogan.
 - Load only the styles and fonts of the look on show, and serve the fonts from the shop itself, never from another company.
 - Add the look to the contrast test with every theme, in the same PR.
 - Check at 390 × 844, 768 × 1024 and 1280 × 800, in fi and en, with the keyboard and at 200% text.
-- Check in both languages at 320, 360, 390, 820, 960, 1024 and 1180 px that no text runs over a box, a button or other text, and that no price, day or button text breaks in two. English and Finnish break in different places. Below 960 px every look uses its phone layout.
+- Check in both languages at 320, 360, 390, 768, 960, 1024 and 1180 px that no text runs over a box, a button or other text, and that no price, day or button text breaks in two. English and Finnish break in different places. Below 960 px every look uses its phone layout.
 - Check one berry with many sizes, one without a 10 l bucket, and 1, 5 and 12 buckets.
 - Check the days with 7, with 8 and with days in two months.

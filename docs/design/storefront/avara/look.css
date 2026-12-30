@@ -94,3 +94,19 @@
   .avt .z+small { grid-area:2/1/3/3; }
   .avt .go { grid-area:4/1/5/3; }
 }
+.avt .bv { grid-column:1/-1; }
+.avt .bv { justify-self:center; margin-bottom:4px; border-radius:99px; }
+.avara .pf { border-radius:18px; }
+@container (min-width:960px) {
+  .avp .xph { grid-column:1/-1; order:3; grid-template-columns:1fr 1fr; margin:0; padding:0 20px 20px; }
+  .avp .xph img { height:300px; }
+}
+@container (max-width:959px) {
+  .avp .xph { padding:0 12px; margin-top:12px; }
+}
+.avt .bv { grid-area:3/1/4/3; justify-self:start; margin:6px 0 0; border-radius:8px; }
+.shop .avt .go { grid-row:4; }
+@container (max-width:350px) {
+  .avt .bv { grid-row:4; }
+  .shop .avt .go { grid-row:5; }
+}

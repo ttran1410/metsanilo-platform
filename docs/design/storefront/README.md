@@ -17,7 +17,7 @@ A **look** is the layout, the fonts and the shapes. Every look has one or two **
 | Folder | Holds |
 |---|---|
 | [classic/](classic/README.md) | The shop as it is before this work, kept unchanged as the way back |
-| [sato/](sato/README.md) | Today's design with the new reservation. Theme: Forest Harvest |
+| [sato/](sato/README.md) | Today's design with the new reservation. Theme: Forest harvest |
 | [kirkas/](kirkas/README.md) | Clean and modern, white page, big photos. Theme: Metsä (green) |
 | [avara/](avara/README.md) | Roomy, a wide photo, one large panel for each berry. Themes: Mustikka (blue), Havu (dark green) |
 | [suora/](suora/README.md) | Direct, berry and size chosen right on the front page. Theme: Kivi (light grey and black) |
@@ -25,9 +25,9 @@ A **look** is the layout, the fonts and the shapes. Every look has one or two **
 | [admin/](admin/README.md) | Choosing a look and theme, publishing, going back, texts |
 | [rules.md](rules.md) | What holds in every look: older customers, what must be shown, sizes, the reservation, every state |
 | [shared.css](shared.css) | The styles several looks share |
-| [source.tar.xz](source.tar.xz) | The clickable prototype (`proposal/index.html`), and the scripts that make it, check it and take the pictures. Unpack outside the repository: `tar -xf source.tar.xz -C <folder>` |
+| [source.tar.xz](source.tar.xz) | The clickable prototype (`proposal/index.html`, one page with everything in it), the admin pages inside it (`admin/`), and the scripts that check it and take the pictures. `README.txt` tells how. Unpack outside the repository: `tar -xf source.tar.xz -C <folder>` |
 
-Each look's folder holds its pictures in `screens/` (Finnish, and three pages in English), its colours in `README.md` and its styles in `look.css`. The code follows the same split: one folder per look, so a look can be changed or removed without touching another.
+Each look's folder holds its pictures in `screens/` (Finnish for phone and computer, four pages on a tablet, and three pages in English), its colours in `README.md` and its styles in `look.css`. The code follows the same split: one folder per look, so a look can be changed or removed without touching another.
 
 Never add screenshots of the real shop's reviews, customers or admin here. The repository is public.
 
@@ -71,14 +71,19 @@ Going back does not restore texts. Every text has its own "Use the original text
 | Each look is kept in its own folder, and there is always a way back | 2026-12-30 |
 | Every look shows the same heading and introduction, starting with today's words. | 2026-12-30 |
 | The old shop is kept until the 2027 season has ended, and removed only after the owner's yes | 2026-12-30 |
+| A berry has one large photo and a button to the others; nothing moves by itself. The best-price mark stays | 2026-12-30 |
+| "Questions? Call or send a message" is on the sent page, and Cookies stands beside Privacy at the bottom of every page | 2026-12-30 |
+| The chat, when it comes, opens from the top menu on a computer and from the bottom bar on a phone | 2026-12-30 |
+| Email and message are always visible in the reservation, and optional | 2026-12-30 |
 | "How do I cancel?" says to call or send a message with the reservation number, name and phone number | 2026-12-30 |
 
 ## Where the design gives way to the code
 
 | The pictures show | The code does |
 |---|---|
-| "We tell you the time when we confirm" | The pickup place, address, time and instructions come from Settings and stay on the reservation and the receipt |
+| "Porin tori", its address, the time and the instructions | They come from Settings and stay on the reservation and the receipt |
+| Cash, bank transfer or MobilePay | The payment methods that are on in Settings |
 | Shop name and logo under Brand and texts | They stay in Settings → Shop details, their only home. The tab links there |
 | Example reviews, days, litres, phone and email | The shop's own data |
-| "How do I cancel?" with only the reservation number (in the prototype) | "Soita tai laita viesti. Kerro varausnumero, nimesi ja puhelinnumerosi." / "Call or send a message. Tell us your reservation number, name and phone number." |
-| A short privacy text | The full privacy notice, unchanged |
+| All links at the bottom of the page | Only the pages that are on in Settings; Privacy notice and Cookies always |
+| The privacy notice and the Cookies page | One text for every look, kept outside the looks. Its facts must match what the shop does on the day it is released ([#730](https://github.com/ttran1410/metsanilo-platform/issues/730)) |
