@@ -531,6 +531,22 @@ describe("changing an order", () => {
     expect(sent[0].body).toEqual({ expectedVersion: 3, customerName: "Aino Korhonen" });
   });
 
+  it("saves another detail of an order whose saved number is wrong, and corrects the number when it is typed again (#1157)", async () => {
+    await openEdit({ mobile: "+35840555" });
+    await type("Name", "Aino Virta");
+    await submit();
+    expect(sent.at(-1)?.body).toEqual({ expectedVersion: 3, customerName: "Aino Virta" });
+
+    await openEdit({ mobile: "+35840555" });
+    await type("Phone", "040 55");
+    await submit();
+    expect(errorOf("Phone")).toMatch(/too short/);
+    expect(sent).toHaveLength(1);
+    await type("Phone", "40 555 1234");
+    await submit();
+    expect(sent.at(-1)?.body).toEqual({ expectedVersion: 3, mobile: "+358405551234" });
+  });
+
   it("saves to the profile only when asked", async () => {
     await openEdit({}, { canReadCustomers: true, canSaveProfile: true });
     expect(box("Save to customer profile")!.checked).toBe(false);
