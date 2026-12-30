@@ -91,7 +91,7 @@ export function PackagesSection({ product: { product, packages }, needs, canEdit
   }
   return <Card id="packages" title="Packages" needs={needs} aside={canEdit && <AdminButton size="small" icon={<Plus aria-hidden="true" />} onClick={() => setDialog({ kind: "add" })}>Add package</AdminButton>}>
     {failure && <div className="ui-product-note"><AdminNote kind="partial-failure" title={failure.title} text={failure.text} onClose={() => setFailure(null)} /></div>}
-    {rows.length === 0 ? <p className="ui-product-empty">No packages yet. Customers cannot order without one.</p> : <table className="ui-product-packages">
+    {rows.length === 0 ? <p className="ui-product-empty">No packages yet. Customers cannot order without one.</p> : <div className="ui-product-table"><table className="ui-product-packages">
       <thead><tr><th scope="col">Package</th><th scope="col">Volume</th><th scope="col">Price</th><th scope="col">Offered first</th>{canEdit && <th scope="col"><span className="sr-only">Actions</span></th>}</tr></thead>
       <tbody>{rows.map((item, index) => {
         const { id, labelEn, labelFi, volumeMl, priceCents, active, isDefault } = item;
@@ -109,7 +109,7 @@ export function PackagesSection({ product: { product, packages }, needs, canEdit
           {canEdit && <td><span><AdminIconButton kind="quiet" size="small" label={`Edit ${labelEn}`} icon={<Pencil aria-hidden="true" />} onClick={() => setDialog({ kind: "edit", item })} />{menu.length > 0 && <AdminRowActionMenu compact="row" label={`More actions for ${labelEn}`} items={menu} />}</span></td>}
         </tr>;
       })}</tbody>
-    </table>}
+    </table></div>}
     {dialog?.kind === "add" && <PackageDialog productId={product.id} onClose={() => setDialog(null)} />}
     {dialog?.kind === "edit" && <PackageDialog productId={product.id} item={dialog.item} onClose={() => setDialog(null)} />}
     {dialog?.kind === "delete" && <AdminConfirmDialog open title={`Delete ${dialog.item.labelEn}?`} description="This cannot be undone. A package that has orders cannot be deleted; edit it and take it out of use instead." confirmLabel="Delete package" cancelLabel="Keep it" destructive onCancel={() => setDialog(null)} onConfirm={async () => { await run(() => deletePackage(dialog.item.id), `${dialog.item.labelEn} deleted`, `${dialog.item.labelEn} was not deleted.`); setDialog(null); }} />}

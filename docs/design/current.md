@@ -214,7 +214,7 @@ In `src/app/admin/customers/`, styled by `customers.css`; the page of one custom
 
 ### Products (#952)
 
-In `src/app/admin/products/`, styled by `products.css`; the page of one product reuses the section menu, save area and messages of Settings (`settings.css`). [catalog-and-media.md](../product/catalog-and-media.md#screens-adminproducts-952) says how it behaves. `ProductMark` shows the product's colour on a tinted square. `LeaveDialog` (`src/app/admin/shared/leave-dialog.tsx`) asks before unsaved changes are lost; Settings and Users use it too. Its harvest panel uses the parts of [Seasons](#seasons-954). Stories are under Admin / Catalog.
+In `src/app/admin/products/`, styled by `products.css`; the page of one product reuses the section menu, save area and messages of Settings (`settings.css`). Between 640 and 767 px, and up to 911 px with the menu open, that section menu stands above the cards, so they get the whole width (#1231). In a card under 480 px the table of packages leaves out the volume, as on a phone; what still does not fit scrolls inside `.ui-product-table`. [catalog-and-media.md](../product/catalog-and-media.md#screens-adminproducts-952) says how it behaves. `ProductMark` shows the product's colour on a tinted square. `LeaveDialog` (`src/app/admin/shared/leave-dialog.tsx`) asks before unsaved changes are lost; Settings and Users use it too. Its harvest panel uses the parts of [Seasons](#seasons-954). Stories are under Admin / Catalog.
 
 ### Reviews (#955)
 

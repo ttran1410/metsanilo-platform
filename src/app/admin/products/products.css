@@ -61,6 +61,8 @@
 .ui-product-colors i svg { width: 14px; height: 14px; stroke-width: 3; }
 .ui-product-colors small { display: block; color: var(--ui-ink-quiet); font-size: 11.5px; font-weight: 400; overflow-wrap: anywhere; }
 
+/* Not the card: that also holds the dialogs. Positioned, so the hidden heading of the actions scrolls with the table. */
+.ui-product-table { position: relative; container: ui-packages / inline-size; overflow-x: auto; }
 .ui-product-packages:not(#_) { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
 .ui-product-packages :is(th, td):not(#_) { height: 46px; padding: 4px 10px; border: 0; border-top: 1px solid var(--ui-line); background: none; color: inherit; font-size: 13px; font-weight: 400; letter-spacing: 0; text-align: left; text-transform: none; }
 .ui-product-packages thead th:not(#_) { height: 34px; background: #fafbfa; color: var(--ui-ink-quiet); font-size: var(--ui-text-label); font-weight: 600; }
@@ -70,6 +72,14 @@
 .ui-product-packages small { display: block; color: var(--ui-ink-quiet); font-size: var(--ui-text-label); }
 .ui-product-packages strong:not(#_) { color: inherit; font-weight: 600; }
 .ui-product-packages td > span:has(.ui-button) { display: inline-flex; align-items: center; gap: 2px; }
+/* In a narrow card the volume goes, as on a phone (#1231). */
+@media (min-width: 640px) {
+  @container ui-packages (max-width: 479px) {
+    .ui-product-packages :is(th, td):not(#_) { padding-inline: 6px; }
+    .ui-product-packages tr > :nth-child(2):not(#_) { display: none; }
+    .ui-product-packages tr > :nth-child(4):not(#_) { width: auto; padding-left: 6px; }
+  }
+}
 
 .ui-product-card > .ui-product-dates { padding-top: 14px; border-top: 1px solid var(--ui-line); }
 .ui-product-dates p:not(#_) { margin: 0 0 10px; }
@@ -96,6 +106,13 @@
   .ui-product-page { flex-wrap: wrap; }
   .ui-product-page > .ui-product-sell { position: static; width: 100%; }
   .ui-product-page > .ui-product-sell ul:not(#_) { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 24px; }
+}
+/* Beside the open menu, or in a window narrower than a tablet, the sections stand above the cards (#1231). */
+@media (min-width: 640px) and (max-width: 767px) {
+  .ui-product-page > .ui-settings-nav { position: static; display: flex; width: 100%; flex-wrap: wrap; }
+}
+@media (min-width: 768px) and (max-width: 911px) {
+  .admin-app:has(.ui-menu:not([data-collapsed])) .ui-product-page > .ui-settings-nav { position: static; display: flex; width: 100%; flex-wrap: wrap; }
 }
 @media (max-width: 639px) {
   .ui-product-loading { grid-template-columns: minmax(0, 1fr); gap: 14px; padding: 0 16px; }
