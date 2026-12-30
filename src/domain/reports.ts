@@ -102,12 +102,11 @@ export async function getReport(database: Database, filters: ReportFilters) {
   // Date then product, so the table pages and the chart window are stable across requests.
   const capacity = await loadDailyStock(database, { ...(season ? { sharedSeasonId: season.id } : { from: filters.from, to: filters.to }), productId: filters.productId });
 
-  const customerGroups = new Map<string, { key: string; orders: number; litres: number; salesCents: number; firstFulfilledDate: string }>();
+  const customerGroups = new Map<string, { key: string; orders: number; litres: number; salesCents: number }>();
   for (const row of fulfilled) {
     const key = row.customerId ?? "unlinked";
-    const entry = customerGroups.get(key) ?? { key, orders: 0, litres: 0, salesCents: 0, firstFulfilledDate: row.fulfillmentDate };
+    const entry = customerGroups.get(key) ?? { key, orders: 0, litres: 0, salesCents: 0 };
     entry.orders += 1; entry.litres += row.volumeMl; entry.salesCents += row.revenueCents;
-    if (row.fulfillmentDate < entry.firstFulfilledDate) entry.firstFulfilledDate = row.fulfillmentDate;
     customerGroups.set(key, entry);
   }
   const customerRows = [...customerGroups.values()];

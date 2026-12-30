@@ -11,7 +11,7 @@ import { hasUserPermission, listUserPermissions } from "./access";
 import { getManagerOrder, getOrderMoveScope, getOrderQueue, listManagerOrdersWithPaymentSummary } from "./orders";
 import { listPaymentMethods } from "./payment-methods";
 import { listManagerProducts } from "./products";
-import { searchManagerOrders, searchOrderCommands } from "./admin-search";
+import { searchManagerOrders } from "./admin-search";
 import { includesText } from "./text-search";
 import { ADMIN_ORDER_STATUS_GROUPS, matchesAdminOrderStatusFilter } from "./admin-order-status-filter";
 import { paged, type AdminListQuery } from "@/lib/admin-list-query";
@@ -187,11 +187,6 @@ export async function getAdminOrdersForExport(database: Database, context: Admin
   const listed = await getAdminOrders(database, context, { list: { q: query.q, page: 1, pageSize: Math.max(1, all.length), offset: 0 }, sort: query.sort, filters: query.filters });
   const byId = new Map(all.map((order) => [order.id, order]));
   return ("items" in listed ? listed.items : listed).flatMap(({ id }) => byId.get(id) ?? []);
-}
-
-export async function getAdminOrderCommands(database: Database, context: AdminActionContext, query: string) {
-  assertAdminActionContext(context);
-  return searchOrderCommands(database, context.shop.id, query);
 }
 
 /** Without payment access the list leaves out payment fields, ignores the unpaid filter and payment sort, and triage skips the unpaid reason (#455). `handoverUnpaid` is as in `getAdminOrderDetail`. */

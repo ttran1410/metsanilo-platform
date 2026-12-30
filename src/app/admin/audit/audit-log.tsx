@@ -62,7 +62,7 @@ export function AuditLog({ canExport, moduleAccess }: { canExport: boolean; modu
   const close = () => change({ open: "" });
 
   return (
-    <main className="contents">
+    <main className="contents ui-audit">
       {canExport && <AdminHeaderActions><AdminButton className="ui-header-new" icon={<Download aria-hidden="true" />} disabled={!total} aria-busy={exporting || undefined} onClick={() => void download()}><span>Export</span></AdminButton></AdminHeaderActions>}
       <AdminList
         one="event"

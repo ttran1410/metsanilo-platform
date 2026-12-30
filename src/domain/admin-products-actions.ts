@@ -1,7 +1,4 @@
-import { and, eq } from "drizzle-orm";
 import type { Database } from "@/db/client";
-import { availability } from "@/db/schema";
-import { gte } from "drizzle-orm";
 import { env } from "@/lib/env";
 import { assertAdminActionContext, type AdminActionContext } from "./admin-action-context";
 import type { AdminListQuery } from "@/lib/admin-list-query";
@@ -27,14 +24,6 @@ export async function getAdminProductDetail(database: Database, context: AdminAc
   const [impact, stock] = await Promise.all([getProductUsage(database, productId, context.shop.id), loadDailyStock(database, { from, to, productId })]);
   const total = (litres: "reservedMl" | "remainingMl") => stock.reduce((sum, day) => sum + day[litres], 0);
   return { ...found, impact, week: { from, to, reservedMl: total("reservedMl"), leftMl: total("remainingMl") } };
-}
-
-export async function getAdminProductDetailWithAvailability(database: Database, context: AdminActionContext, productId: string) {
-  const detail = await getAdminProductDetail(database, context, productId);
-  if (!detail) return null;
-  const from = env().SHARED_SEASONS_ENFORCED ? await shopToday(database, context.shop.id) : detail.product.availableFrom;
-  const rows = await database.select().from(availability).where(and(eq(availability.productId, productId), eq(availability.shopId, context.shop.id), gte(availability.businessDate, from)));
-  return { ...detail, availabilityRows: rows };
 }
 
 export function listAdminProducts(database: Database, context: AdminActionContext) {

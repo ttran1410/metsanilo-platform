@@ -174,6 +174,11 @@ export function auditActionTitle(action: string, details?: Record<string, unknow
   const name = action.toLowerCase();
   const status = String(details?.to);
   if ((name === "order.status_changed" || name === "order.status_transition") && Object.hasOwn(ORDER_STEP_TITLES, status)) return ORDER_STEP_TITLES[status as OrderStatus];
+  // Every moderation is stored under the review's status, also one that left the status as it was (#963).
+  const changed = details?.changedFields;
+  if (/^review\.(pending|approved|rejected|hidden|archived)$/.test(name) && Array.isArray(changed) && changed.length > 0 && !changed.includes("status")) {
+    return !changed.includes("featured") ? AUDIT_ACTION_TITLES["review.updated"] : details?.featured ? "Featured the review" : "Stopped featuring the review";
+  }
   return Object.hasOwn(AUDIT_ACTION_TITLES, name) ? AUDIT_ACTION_TITLES[name] : action;
 }
 

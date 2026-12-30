@@ -9,7 +9,10 @@ export const runtime = "nodejs";
 export default async function EditOrderPage({ params }: { params: Promise<{ id: string }> }) {
   await adminContext();
   const { id } = await params;
-  if (!(await hasAdminPermission("orders.update"))) return <AdminRouteFrame permission="orders.update" title="Edit order">{null}</AdminRouteFrame>;
+  // The form shows the whole order, so changing one also needs the right to read it.
+  for (const permission of ["orders.read", "orders.update"] as const) {
+    if (!(await hasAdminPermission(permission))) return <AdminRouteFrame permission={permission} title="Edit order">{null}</AdminRouteFrame>;
+  }
   return (
     <AdminRouteFrame permission="orders.update" title="Edit order" heading={<AdminHeadingSlot />} back={{ href: `/admin/orders/${id}`, label: "Back to the order" }}>
       <OrderEditQueryLoader

@@ -21,26 +21,20 @@ Look key `sato`: today's design, with the new reservation and larger text. Examp
 - On a phone the hero is tidied: heading, one line with the next pickup, one button, the photo. No chips, seal or text on the photo.
 - Three rounded product cards, a promise strip under the hero, reviews in cards, a dark footer.
 - How it works, Reviews and About keep the layout and the words they have today.
+- Only the theme Forest Harvest. The other four of today stay in [classic](../classic/README.md).
 
 | Part | Value |
 |---|---|
-| Headings | Iowan Old Style, Baskerville, Georgia (as today) |
-| Text | Avenir, system fonts (as today) |
+| Font | Headings: Iowan Old Style, Baskerville, Georgia. Text: Avenir, system fonts. Both as today |
 | Corners | 12 px, main buttons fully round |
 
-Exact sizes and rules: [look.css](look.css).
+Exact sizes: [look.css](look.css), and [shared.css](../shared.css) for what several looks share.
 
-## Themes
-
-The first one is the default.
+## Theme
 
 | Theme | Key | page | surface | muted | ink | line | button | on-button | brand-text | accent | on-accent | footer | Pictures |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| Forest Harvest | `forest-harvest` | `#f7f7f2` | `#ffffff` | `#eef2ec` | `#17201b` | `#d8d5cd` | `#14532d` | `#ffffff` | `#14532d` | `#343a75` | `#ffffff` | `#10281d` | [computer](screens/theme-forest-harvest-laptop.webp), [phone](screens/theme-forest-harvest-phone.webp) |
-| Nordic Ink | `nordic-ink` | `#ffffff` | `#ffffff` | `#f1f1ef` | `#111111` | `#dcdcdc` | `#111111` | `#ffffff` | `#111111` | `#2d5948` | `#ffffff` | `#111111` | [computer](screens/theme-nordic-ink-laptop.webp), [phone](screens/theme-nordic-ink-phone.webp) |
-| Berry Season | `berry-season` | `#fff8f4` | `#fffdfb` | `#f3e6e3` | `#2b171e` | `#e4d2d0` | `#3f1e2c` | `#ffffff` | `#3f1e2c` | `#8b3f5c` | `#ffffff` | `#321a25` | [computer](screens/theme-berry-season-laptop.webp), [phone](screens/theme-berry-season-phone.webp) |
-| Arctic Mist | `arctic-mist` | `#f3f7f8` | `#ffffff` | `#e6eff1` | `#172a30` | `#cbdde1` | `#24596a` | `#ffffff` | `#24596a` | `#506770` | `#ffffff` | `#16343d` | [computer](screens/theme-arctic-mist-laptop.webp), [phone](screens/theme-arctic-mist-phone.webp) |
-| Midnight Spruce | `midnight-spruce` | `#101715` | `#18221e` | `#223029` | `#f2f5f1` | `#405148` | `#1f4a39` | `#ffffff` | `#a6c6b2` | `#7a5417` | `#ffffff` | `#0a100d` | [computer](screens/theme-midnight-spruce-laptop.webp), [phone](screens/theme-midnight-spruce-phone.webp) |
+| Forest Harvest | `forest-harvest` | `#f7f7f2` | `#ffffff` | `#eef2ec` | `#17201b` | `#d8d5cd` | `#14532d` | `#ffffff` | `#14532d` | `#343a75` | `#ffffff` | `#10281d` | All below |
 
 ## Screens
 
@@ -49,8 +43,12 @@ The first one is the default.
 | Screen | Phone | Computer |
 |---|---|---|
 | Home and buckets | [phone](screens/home-phone.webp) | [computer](screens/home-laptop.webp) |
+| Other sizes set by the staff | [phone](screens/many-sizes-phone.webp) | [computer](screens/many-sizes-laptop.webp) |
 | Menu on the phone | [phone](screens/menu-phone.webp) | – |
 | Choose a day | [phone](screens/day-phone.webp) | [computer](screens/day-laptop.webp) |
+| Three buckets | [phone](screens/three-buckets-phone.webp) | [computer](screens/three-buckets-laptop.webp) |
+| More than five buckets | [phone](screens/many-buckets-phone.webp) | [computer](screens/many-buckets-laptop.webp) |
+| A size under 10 l, only one | [phone](screens/small-size-phone.webp) | [computer](screens/small-size-laptop.webp) |
 | More than seven days | [phone](screens/calendar-phone.webp) | [computer](screens/calendar-laptop.webp) |
 | Change the berry | [phone](screens/change-berry-phone.webp) | [computer](screens/change-berry-laptop.webp) |
 | Opened directly, no berry yet | [phone](screens/direct-link-phone.webp) | [computer](screens/direct-link-laptop.webp) |
@@ -84,3 +82,11 @@ The first one is the default.
 | Review sent | [phone](screens/review-sent-phone.webp) | [computer](screens/review-sent-laptop.webp) |
 | About us | [phone](screens/about-phone.webp) | [computer](screens/about-laptop.webp) |
 | Privacy notice | [phone](screens/privacy-phone.webp) | [computer](screens/privacy-laptop.webp) |
+
+**In English**
+
+| Screen | Phone | Computer |
+|---|---|---|
+| Home and buckets | [phone](screens/english-home-phone.webp) | [computer](screens/english-home-laptop.webp) |
+| Three buckets | [phone](screens/english-three-buckets-phone.webp) | [computer](screens/english-three-buckets-laptop.webp) |
+| Name and phone | [phone](screens/english-details-phone.webp) | [computer](screens/english-details-laptop.webp) |

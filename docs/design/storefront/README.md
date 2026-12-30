@@ -12,20 +12,22 @@ last_verified: 2026-12-30
 
 The agreed design for the shop's pages, for phone and computer. It is the target; [../current.md](../current.md) describes what the code does today. Approved by the owner on 30 December 2026.
 
-A **look** is the layout, the fonts and the shapes. Every look has its own **themes**, which are its colours. The owner chooses both in Storefront in the admin. The reservation, the order of the pages, the text sizes and the error messages are the same in every look.
+A **look** is the layout, the fonts and the shapes. Every look has one or two **themes**, which are its colours: only those that suit it. The owner chooses both in Storefront in the admin. The reservation, the order of the pages, the text sizes and the error messages are the same in every look.
 
 | Folder | Holds |
 |---|---|
 | [classic/](classic/README.md) | The shop as it is before this work, kept unchanged as the way back |
-| [sato/](sato/README.md) | Today's design with the new reservation, 5 themes |
-| [lappu/](lappu/README.md) | Crate label, prices first, 3 themes |
-| [hiljaisuus/](hiljaisuus/README.md) | Quiet, the photo leads, 3 themes |
-| [tori/](tori/README.md) | Market poster, strong colour, 3 themes |
+| [sato/](sato/README.md) | Today's design with the new reservation. Theme: Forest Harvest |
+| [kirkas/](kirkas/README.md) | Clean and modern, white page, big photos. Theme: Metsä (green) |
+| [avara/](avara/README.md) | Roomy, a wide photo, one large panel for each berry. Themes: Mustikka (blue), Havu (dark green) |
+| [suora/](suora/README.md) | Direct, berry and size chosen right on the front page. Theme: Kivi (light grey and black) |
+| [ruutu/](ruutu/README.md) | Tiles, every important fact has its own box. Theme: Puolukka (lingonberry red) |
 | [admin/](admin/README.md) | Choosing a look and theme, publishing, going back, texts |
-| [rules.md](rules.md) | What holds in every look: older customers, the reservation, every state |
-| [source.tar.xz](source.tar.xz) | The clickable prototype (`proposal/index.html`) and the scripts that make it. Unpack outside the repository: `tar -xf source.tar.xz -C <folder>` |
+| [rules.md](rules.md) | What holds in every look: older customers, what must be shown, sizes, the reservation, every state |
+| [shared.css](shared.css) | The styles several looks share |
+| [source.tar.xz](source.tar.xz) | The clickable prototype (`proposal/index.html`), and the scripts that make it, check it and take the pictures. Unpack outside the repository: `tar -xf source.tar.xz -C <folder>` |
 
-Each look's folder holds its pictures in `screens/`, its colours in `README.md` and its styles in `look.css`. The code follows the same split: one folder per look, so a look can be changed or removed without touching another.
+Each look's folder holds its pictures in `screens/` (Finnish, and three pages in English), its colours in `README.md` and its styles in `look.css`. The code follows the same split: one folder per look, so a look can be changed or removed without touching another.
 
 Never add screenshots of the real shop's reviews, customers or admin here. The repository is public.
 
@@ -56,13 +58,16 @@ Going back does not restore texts. Every text has its own "Use the original text
 |---|---|
 | Today's design stays as one look, Sato, with the new reservation | 2026-12-30 |
 | On a computer Sato keeps today's hero; on a phone the hero is tidied | 2026-12-30 |
-| Each look has its own themes | 2026-12-30 |
+| Five looks: Sato, Kirkas, Avara, Suora and Ruutu. The first ideas Lappu, Hiljaisuus and Tori are dropped: they looked old, not modern | 2026-12-30 |
+| Each look has one or two themes of its own, only those that suit it | 2026-12-30 |
+| A design never leaves out information the customer needs | 2026-12-30 |
 | This shop comes first; the brand fields are made ready for others | 2026-12-30 |
-| 10 l and 20 l lead. 5 l and 2 l are small links and cannot be multiplied | 2026-12-30 |
+| 10 l is the largest bucket and leads. A customer can take as many 10 l buckets as there are berries for on that day | 2026-12-30 |
+| Sizes under 10 l are what the staff set for each berry. They are small links, one per reservation | 2026-12-30 |
 | Most customers are older people: design for them first | 2026-12-30 |
 | The customer can change the berry or size at any step, also after opening a direct link | 2026-12-30 |
 | Each look is kept in its own folder, and there is always a way back | 2026-12-30 |
-| Every look shows the same heading and introduction, starting with today's words. The other words in the Lappu, Hiljaisuus and Tori pictures are examples | 2026-12-30 |
+| Every look shows the same heading and introduction, starting with today's words. | 2026-12-30 |
 | The old shop is kept until the 2027 season has ended, and removed only after the owner's yes | 2026-12-30 |
 | "How do I cancel?" says to call or send a message with the reservation number, name and phone number | 2026-12-30 |
 

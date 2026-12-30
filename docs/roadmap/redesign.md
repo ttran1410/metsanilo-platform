@@ -7,7 +7,7 @@ code:
   - src/app/admin/navigation.tsx
   - src/domain/storefront-themes.ts
   - src/app/[locale]/page.tsx
-last_verified: 2026-12-28
+last_verified: 2026-12-30
 ---
 
 # Target redesign: storefront and shared structure
@@ -109,7 +109,7 @@ Replaced by the agreed design in [../design/admin-redesign/](../design/admin-red
 | 3 | Shared foundation (type, spacing, focus, icons, buttons, fields, feedback, status, overlays, tables) | Foundation Storybook gallery passes all states, no brand coupling |
 | 4 | Split CSS into foundation / storefront theme / Admin theme / module layers; remove `--ops-*` duplicates | Changing storefront theme cannot restyle Admin |
 | 5 | Storefront mobile path (nav, home, reserve, result, footer, FI/EN) | Valid reservation at 390px in both locales, no overflow |
-| 6 | Admin: see the issues in [screens.md](../design/admin-redesign/screens.md) | The last admin issue is closed |
+| 6 | Admin: built (#939), see [admin-redesign](../design/admin-redesign/README.md) | Done on 30 December 2026 |
 | 7 | Hardening | No uncontrolled raw tokens, broken stories or console errors |
 
 Migrate per consumer, never by a global token find-and-replace. Every story must cover rest/hover/pressed/focus/disabled/loading, empty/error/success/warning/conflict/permission, long Finnish strings, dialog focus restore, mobile card transformation and 200% zoom. Add a theme contract test proving a storefront theme changes appearance only.

@@ -21,6 +21,29 @@ A look changes how things look, never these rules.
 - Buttons have words: "Valikko", not only an icon. Nothing is shown only by colour.
 - One question at a time, short Finnish sentences, no time limit. What was typed is never lost.
 
+## What every look must show
+
+A look may move, group or enlarge these, never leave one out.
+
+| Page | Always there |
+|---|---|
+| Home | Heading and introduction; the next pickup day, its place and the litres left; no prepayment; where the berries come from, how fresh they are and how they are packed; how reserving works; the review average, the number of reviews and some reviews; how to contact the shop |
+| Each berry | Photo, name, description, its state, and every size with its price and price per litre |
+| Reservation | The step; the chosen berry, size and price, and a way to change them; the total; each day with the litres left or why it cannot be chosen; the pickup place, address, time and instructions, or that the delivery price is agreed separately; that nothing is paid now; the privacy notice; the phone number |
+| Sent | Reservation number, what was reserved, the day and place, the price, what happens next, and call, text and WhatsApp |
+
+## Bucket sizes
+
+| Size | How it is shown | How many |
+|---|---|---|
+| 10 l | The main button | Any number while that day has enough berries. Buttons 1 to 5, then "Enemmän" / "More" to type a number |
+| Under 10 l (1 to 9 l) | Small links under the main button, those the staff set for that berry | One per reservation |
+| The berry has no 10 l bucket | Its largest size is the main button | One per reservation |
+
+- Never write sizes into the code or the texts: they come from the berry's packages.
+- The page says how many buckets one day can take. Days with too few litres stay visible with the reason. The server decides, and refuses what no longer fits.
+- The server already allows a quantity other than 1 only for the 10 l package, and at most 100. It needs no change.
+
 ## The reservation
 
 | Step | Asks | Notes |
@@ -30,9 +53,8 @@ A look changes how things look, never these rules.
 | 3 | Name and phone; address for a delivery | Email and message behind one link. The consent for offers is never ticked beforehand |
 | – | Sent | Reservation number, what happens next, how to contact the shop. The heading gets the focus |
 
-- 20 l is two 10 l buckets: one 10 l package with quantity 2. The server allows a quantity other than 1 only for the 10 l package.
 - `/reserve?product=&package=` opens step 2 with that choice. Old links keep working.
-- **Changing the berry or size** opens the list in place, on step 2 and 3. Name, phone, address, method and the day stay. If the day is too full for the new choice, only the day is asked again.
+- **Changing the berry or size** opens the list in place, on step 2 and 3. Name, phone, address, method, the day and the number of 10 l buckets stay. If the day is too full for the new choice, only the day is asked again.
 - One reservation holds one kind of berry. "Reserve something else too" starts a new one.
 - Prices, days and litres come from the server. The same reservation is never made twice (idempotency key).
 
@@ -57,3 +79,5 @@ A day is offered only when at least the smallest package on sale fits. "Next pic
 - Load only the styles and fonts of the look on show, and serve the fonts from the shop itself, never from another company.
 - Add the look to the contrast test with every theme, in the same PR.
 - Check at 390 × 844, 768 × 1024 and 1280 × 800, in fi and en, with the keyboard and at 200% text.
+- Check in both languages at 320, 360, 390, 820, 960, 1024 and 1180 px that no text runs over a box, a button or other text, and that no price, day or button text breaks in two. English and Finnish break in different places. Below 960 px every look uses its phone layout.
+- Check one berry with many sizes, one without a 10 l bucket, and 1, 5 and 12 buckets.

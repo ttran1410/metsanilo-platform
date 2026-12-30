@@ -101,7 +101,7 @@ async function server(input: RequestInfo | URL, init?: RequestInit): Promise<Res
   const [, id] = path.split("/");
   if (!id) return Response.json({ data: { items: shop, total: shop.length, viewCounts: { all: shop.length, selling: 1, needsWork: 2, archived: 0 } } });
   if (!find(id)) return refusal("NOT_FOUND", {}, 404);
-  return Response.json({ data: { ...find(id), impact, week: { from: "2026-07-01", to: "2026-07-07", reservedMl: 105_000, leftMl: 735_000 }, availabilityRows: [] } satisfies ProductDetail });
+  return Response.json({ data: { ...find(id), impact, week: { from: "2026-07-01", to: "2026-07-07", reservedMl: 105_000, leftMl: 735_000 } } satisfies ProductDetail });
 }
 
 const settle = () => act(async () => { await vi.advanceTimersByTimeAsync(5); });

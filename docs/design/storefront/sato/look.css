@@ -1,24 +1,76 @@
-/* Sato: only what differs from the shared layout, taken from the prototype. A reference for sizes and colours, not code to ship.
-   Variables: c page, s surface, m muted, i ink, l line, b button, ob on-button, bt brand-text, a accent, oa on-accent, fo footer. The whole prototype is in ../source.tar.xz. */
+/* Sato: only what this look has of its own, taken from the prototype. What several looks share is in ../shared.css.
+   A reference for sizes and colours, not code to ship. Variables: c page, s surface, m muted, i ink, l line, b button, ob on-button, bt brand-text, a accent, oa on-accent, fo footer. */
 .shop.sato[data-theme="forest-harvest"] { --c: #f7f7f2; --s: #ffffff; --m: #eef2ec; --i: #17201b; --l: #d8d5cd; --b: #14532d; --ob: #ffffff; --bt: #14532d; --a: #343a75; --oa: #ffffff; --fo: #10281d; }
-.shop.sato[data-theme="nordic-ink"] { --c: #ffffff; --s: #ffffff; --m: #f1f1ef; --i: #111111; --l: #dcdcdc; --b: #111111; --ob: #ffffff; --bt: #111111; --a: #2d5948; --oa: #ffffff; --fo: #111111; }
-.shop.sato[data-theme="berry-season"] { --c: #fff8f4; --s: #fffdfb; --m: #f3e6e3; --i: #2b171e; --l: #e4d2d0; --b: #3f1e2c; --ob: #ffffff; --bt: #3f1e2c; --a: #8b3f5c; --oa: #ffffff; --fo: #321a25; }
-.shop.sato[data-theme="arctic-mist"] { --c: #f3f7f8; --s: #ffffff; --m: #e6eff1; --i: #172a30; --l: #cbdde1; --b: #24596a; --ob: #ffffff; --bt: #24596a; --a: #506770; --oa: #ffffff; --fo: #16343d; }
-.shop.sato[data-theme="midnight-spruce"] { --c: #101715; --s: #18221e; --m: #223029; --i: #f2f5f1; --l: #405148; --b: #1f4a39; --ob: #ffffff; --bt: #a6c6b2; --a: #7a5417; --oa: #ffffff; --fo: #0a100d; }
 
+.hero h1 { font-size:38px; line-height:1.04; letter-spacing:-.01em; }
+.hero .ld { color:var(--i2); margin-top:12px; }
+.hero img { display:block; width:100%; object-fit:cover; }
+.prods { padding-block:22px 12px; }
+.prods>h2 { font-size:27px; margin-bottom:16px; }
+.prod { margin-bottom:28px; display:grid; grid-template-columns:104px minmax(0,1fr); gap:0 14px; align-items:center; }
+.prod>img { width:104px; height:84px; object-fit:cover; border-radius:var(--r); display:block; }
+.prod .bd { display:contents; }
+.prod .pk { grid-column:1/-1; }
+.prod .d { line-height:1.3; }
+.prod h3 { font-size:25px; margin:0 0 2px; }
+.prod .d { color:var(--i2); }
+.pk { margin-top:10px!important; }
+.pk button { width:100%; min-height:60px; background:none; border:0; border-top:1px solid var(--l); display:flex; align-items:center; gap:10px; text-align:start; padding:8px 0; }
+.pk .z { font:600 20px var(--fh); }
+.pk .u { color:var(--i2); font-size:15px; display:block; font-family:var(--ft); font-weight:400; }
+.pk .dots { flex:1; }
+.pk .p { font:700 21px var(--ft); }
+.pk .g { color:var(--bt); font-weight:700; }
+.hint { color:var(--i2); margin-bottom:16px!important; }
+.pk .z { font-size:23px!important; }
+.ref { font:700 30px var(--ft); letter-spacing:.02em; }
+.done ol { display:grid; gap:14px; margin-top:8px; }
+.done li { padding-left:16px; border-left:3px solid var(--bt); }
+.done li b { display:block; }
+@container (min-width:960px) {
+  .hero h1 { font-size:62px!important; }
+  .plist { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:36px; }
+  .prods { padding-block:44px 20px; }
+  .prods>h2 { font-size:34px; }
+  .prod { display:block; }
+  .prod>img { width:100%; height:190px; }
+  .prod .bd { display:block; }
+  .prod h3 { margin-top:14px; }
+  .done { max-width:700px!important; }
+}
+.prod .bg { display:inline-block; font-size:15px; font-weight:700; padding:1px 9px; background:var(--m); border-radius:var(--r); margin-bottom:3px; }
+.prod.off .bg { background:var(--i); color:var(--c); }
+.wy { grid-column:1/-1; padding:10px 0 4px; margin-top:10px; border-top:1px solid var(--l); }
+.prod.off>img { filter:grayscale(.7); }
+.ph { width:104px; height:84px; background:var(--m); color:var(--bt); display:grid; place-items:center; font:600 40px var(--fh); border-radius:var(--r); }
 .shop.sato { --r:12px; --ft:Avenir,"Avenir Next",system-ui,-apple-system,"Segoe UI",sans-serif; --fh:"Iowan Old Style",Baskerville,Georgia,"Times New Roman",serif; }
 .sato h1, .sato h2, .sato h3 { font-weight:500!important; letter-spacing:-.035em; }
 .sato .br { font:700 17px var(--ft); letter-spacing:.14em; text-transform:uppercase; display:flex; gap:10px; }
+.mk { width:34px; fill:var(--bt); }
 .sato .mb { border:1px solid var(--l); background:var(--s); }
 .sato .hdw { padding-block:10px; }
 .sato .hero { background:var(--b); color:var(--ob); border-radius:0 0 28px 28px; }
 .sato .hero .tx { padding:34px 20px; }
 .sato .hero h1 { font-size:49px; letter-spacing:-.045em; line-height:1; }
 .sato .hero .ld { color:inherit; opacity:.88; }
-.sato .cta { border-radius:99px; }
+.eb { font-size:13px; font-weight:800; letter-spacing:.14em; text-transform:uppercase; margin-bottom:16px!important; }
+.chips { display:flex; flex-wrap:wrap; gap:9px; margin-top:20px; }
+.chips span { border:1px solid #ffffff5c; border-radius:11px; padding:9px 12px; font-size:14px; }
+.chips .on { background:#ffffff1f; }
+.chips i { color:#ffcc66; font-style:normal; }
+.ac { display:grid; gap:8px; margin-top:22px; }
+.sato .cta, .gh { border-radius:99px; }
 .sato .hero .cta { background:#fff; color:#14281e; }
+.gh { min-height:54px; background:none; border:0; color:inherit; font-weight:700; }
 .sato .hero .im { position:relative; margin:0 10px; padding-bottom:10px; }
 .sato .hero .im img { height:330px; border-radius:18px; }
+.seal { position:absolute; top:18px; right:18px; width:112px; height:112px; border-radius:50%; background:var(--a); color:var(--oa); display:grid; place-content:center; text-align:center; transform:rotate(6deg); font:18px var(--fh); }
+.seal span { font:9px var(--ft); letter-spacing:.14em; text-transform:uppercase; }
+.cp { position:absolute; left:20px; bottom:62px; color:#ffffffd9; font-size:11px; font-weight:700; letter-spacing:.08em; text-transform:uppercase; }
+.bnd { position:absolute; inset:auto 0 10px; background:#1c211ee8; color:#fff; border-radius:0 0 18px 18px; padding:12px 16px; display:flex; flex-wrap:wrap; gap:2px 20px; justify-content:space-between; font-size:12px; }
+.prom { border-bottom:1px solid var(--l); }
+.prom p { font:17px var(--fh); padding:16px 0; }
+.prom p+p { border-top:1px solid var(--l); }
 .sato .prods>h2 { font-size:46px; line-height:1; }
 .sato .prod { display:block; background:var(--s); border:1px solid var(--l); border-radius:22px; padding:9px; position:relative; }
 .sato .prod>img, .sato .prod>.ph { width:100%; height:210px; border-radius:16px; }
@@ -35,18 +87,27 @@
 .sato .ft { background:var(--fo); color:#eef3ee; }
 .sato .ft a { color:inherit; }
 .sato .st h1, .sato .pt h1 { font-size:40px; color:var(--bt); }
+.tidy .tx { padding-block:26px 20px!important; }
 .sato .tidy h1 { font-size:40px; }
+.nx { margin-top:12px!important; }
 .sato .tidy .cta { margin-top:18px; }
 .sato .tidy .im img { height:170px; }
-@container (max-width:759px) {
+@container (max-width:959px) {
   .sato .tidy .g2 { display:flex; flex-direction:column; }
 }
-@container (min-width:760px) {
+@container (min-width:960px) {
+  .plist.four { grid-template-columns:repeat(4,minmax(0,1fr)); gap:24px; }
+  .prod>.ph { width:100%; height:190px; }
   .sato .hero .g2 { display:grid; grid-template-columns:1.03fr .97fr; }
   .sato .hero .tx { padding:52px 56px; align-self:center; }
   .sato .hero h1 { font-size:64px!important; }
   .sato .hero .im { margin:22px 22px 22px 0; padding:0; }
   .sato .hero .im img { height:480px; }
+  .bnd { bottom:0; }
+  .cp { bottom:52px; }
+  .ac { display:flex; gap:26px; }
+  .prom .w { display:grid; grid-template-columns:repeat(3,1fr); }
+  .prom p { border:0!important; border-inline-start:1px solid var(--l)!important; padding:34px 24px; }
   .sato .prods>h2 { font-size:64px; }
   .sato .tidy .im img { height:360px; }
   .sato .tidy .cta { width:auto; }
@@ -54,34 +115,124 @@
 }
 .sato .topn .cta { border-radius:99px; }
 .shop.sato a.cta { border-radius:99px; }
+.pk .p { font-size:23px; }
+.pk button { min-height:68px; }
+.chips span { font-size:17px; }
 .sato .eb { font-size:17px; letter-spacing:.08em; }
-@container (max-width:759px) {
+.bnd { font-size:17px; }
+.cp { font-size:17px; left:0; right:0; bottom:60px; padding:8px 16px; background:#1c211ecc; color:#fff; letter-spacing:0; text-transform:none; }
+.seal { width:140px; height:140px; font-size:23px; }
+.seal span { font-size:17px; letter-spacing:0; text-transform:none; }
+@container (max-width:959px) {
   .sato .br { letter-spacing:.06em; gap:7px; }
   .sato .br .mk { width:28px; }
+}
+@container (min-width:960px) {
+  .bnd { bottom:0; }
+  .cp { bottom:50px; }
+}
+.four .pk .g { display:none; }
+@container (max-width:959px) {
   .sato .hd { gap:6px; }
   .sato .hd .rt { gap:8px; }
   .sato .hd .br { font-size:16px; letter-spacing:.02em; gap:5px; }
   .sato .br .mk { width:22px; }
 }
+.four .pk button { gap:4px; }
+.pkd>div { grid-template-columns:minmax(0,1fr)!important; }
+@container (min-width:960px) {
+  .pkd>div { grid-template-columns:minmax(0,1fr) auto!important; }
+}
 .sato .eb { color:var(--bt); font-size:17px; }
 .sato .hero .eb { color:inherit; }
-.sato .prods>.eb { margin:14px 0 6px!important; }
+.sato .prods>.eb, .qts>.eb { margin:14px 0 6px!important; }
 .sato .prods>h2 { margin-bottom:10px; }
+.cn { color:var(--i2); max-width:560px; margin-bottom:24px!important; }
+.kk { margin:14px 0 0!important; }
 .sato .prod h3 { margin-top:4px; }
+.fs { background:var(--m); border-radius:12px; padding:12px 14px; margin:12px 12px 8px!important; font-size:17px; text-align:center; }
+.cd { background:var(--s); border:1px solid var(--l); border-radius:20px; padding:20px; box-shadow:0 6px 18px #17201b0d; }
+.qts { padding-block:20px 44px; }
+.qts h2 { font-size:32px; line-height:1.1; }
+.g3, .g4 { display:grid; gap:16px; }
+.qts .cd p { margin:8px 0 14px; font-size:20px; }
+.cf { display:flex; flex-wrap:wrap; gap:6px 14px; align-items:center; border-top:1px solid var(--l); padding-top:12px; }
+.vb { background:var(--m); color:var(--bt); border-radius:99px; padding:3px 12px; font-weight:700; font-size:17px; }
+.qts .cta { margin-top:20px; }
+.ih { text-align:center; padding-block:30px 22px; }
+.ih h1 { font-size:44px; line-height:1.02; color:var(--bt); margin-top:10px; }
+.ih>p:last-child:not(.eb) { color:var(--i2); margin-top:14px; max-width:640px; margin-inline:auto; }
+.tb { background:var(--m); border:1px solid var(--l); border-radius:20px; padding:16px 20px; margin-bottom:20px; }
+.tb b { color:var(--bt); font-size:21px; }
+.sc { text-align:center; }
+.no { display:grid; place-items:center; width:64px; height:64px; border-radius:50%; background:var(--b); color:var(--ob); font-weight:800; font-size:26px; margin:4px auto 12px; }
 .sato .pg h2 { color:var(--bt); }
 .sato .fh2 { font-size:32px; margin:38px 0 12px; }
 .sato .fq { border:1px solid var(--l)!important; border-radius:16px; background:var(--s); padding:4px 18px; margin-top:10px!important; }
 .sato .fq summary { text-decoration:none; font-weight:700; justify-content:space-between; min-height:58px; gap:12px; }
+.gc { background:var(--b); color:var(--ob); border-radius:22px; text-align:center; padding:38px 20px; margin:34px 0 24px; }
 .sato .gc h2 { color:inherit; font-size:34px; line-height:1.1; }
+.gc p { margin:10px 0 18px; }
 .sato .gc .cta { background:#fff; color:#14281e; }
+.rs { display:grid; gap:22px; }
 .sato .rs h1 { font:800 29px/1.2 var(--ft)!important; letter-spacing:0; margin:6px 0 10px; }
+.av b { font-size:34px; color:var(--bt); }
+.rw { margin-bottom:14px; }
+.rw .cf { border:0; padding:0 0 6px; }
+.rw small { color:var(--i2); font-size:17px; }
+.rw p { font-size:20px; }
+.sy { padding:24px 20px; }
+.qo { font:italic 600 27px/1.3 var(--fh); color:var(--bt); margin-bottom:18px!important; }
+.sy .g3 { margin-top:22px; }
+.vc { background:var(--m); border:1px solid var(--l); border-radius:16px; padding:18px; }
+.hb { background:var(--m); border:1px solid var(--l); border-radius:20px; padding:22px 20px; margin-top:24px; }
 .sato .hb h2 { font-size:30px; line-height:1.1; margin:6px 0; }
-@container (min-width:760px) {
+.hb .tk { margin:16px 0 0; }
+.hb .cta.sec { background:var(--s)!important; }
+.sf strong { font-size:21px; letter-spacing:.12em; text-transform:uppercase; }
+.sf p { font-family:var(--fh); }
+.fp { display:flex; flex-wrap:wrap; gap:10px; }
+.fp a { border:1px solid #ffffff55; border-radius:99px; padding:0 18px; text-decoration:none!important; }
+.sf .fl2 { flex-basis:100%; border-top:1px solid #ffffff33; margin-top:12px; padding-top:8px; }
+@container (min-width:960px) {
+  .g3 { grid-template-columns:repeat(3,minmax(0,1fr)); }
+  .g4 { grid-template-columns:repeat(4,minmax(0,1fr)); }
+  .ih { padding-block:56px 34px; }
+  .ih h1 { font-size:78px; }
+  .qts h2 { font-size:38px; }
+  .rs { grid-template-columns:5fr 7fr; padding:30px; }
+  .rs>div+div { border-left:1px solid var(--l); padding-left:30px; }
+  .sy { padding:44px; }
+  .qo { font-size:33px; }
+  .gc h2 { font-size:44px!important; }
   .sato .hd nav { gap:18px; }
+}
+.ih p, .gc p, .sc p, .fs { margin-inline:auto!important; }
+.ih .eb, .gc p { max-width:none!important; }
+.fs { margin-inline:12px!important; }
+.sy>p { max-width:none!important; }
+@container (min-width:960px) {
   .sato .hero:not(.tidy) .im img { height:100%; min-height:480px; }
   .sato .hero:not(.tidy) .im { min-height:480px; }
 }
 .shop.sato .hd .br, .sato .hd .br { font-size:17px!important; letter-spacing:.02em; }
-@container (min-width:760px) {
+@container (min-width:960px) {
   .shop.sato .hd .br, .sato .hd .br { letter-spacing:.12em; }
+}
+.sato .kf .ic { stroke-width:2.6; fill:none; }
+.sato .pk .p { white-space:nowrap; }
+.sato .stars { color:#8a5a00!important; }
+@container (min-width:960px) {
+  .sato .qb, .sato .qt, .sato .qn small { max-width:620px; }
+}
+@container (min-width:600px) and (max-width:959px) {
+  .shop .done { max-width:700px; margin-inline:auto; }
+}
+.sato .pk button { display:grid!important; grid-template-columns:minmax(0,1fr) auto; gap:2px 12px; }
+.sato .pk .dots { display:none; }
+.sato .pk .z { grid-row:1/3; align-self:center; }
+.sato .pk :is(.p,.g) { justify-self:end; }
+.sato .prod>.ph { padding-top:44px; }
+@container (min-width:960px) and (max-width:1100px) {
+  .sato .hero .cp { bottom:92px!important; }
 }

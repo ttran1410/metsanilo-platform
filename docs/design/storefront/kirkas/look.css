@@ -1,0 +1,55 @@
+/* Kirkas: only what this look has of its own, taken from the prototype. What several looks share is in ../shared.css.
+   A reference for sizes and colours, not code to ship. Variables: c page, s surface, m muted, i ink, l line, b button, ob on-button, bt brand-text, a accent, oa on-accent, fo footer. */
+.shop.kirkas[data-theme="metsa"] { --c: #ffffff; --s: #ffffff; --m: #f1f5f1; --i: #17211b; --l: #d9e1da; --b: #17553a; --ob: #ffffff; --bt: #17553a; --a: #17553a; --oa: #ffffff; --fo: #f1f5f1; }
+
+.kh { padding-top:16px; }
+.ki img { display:block; width:100%; height:230px; object-fit:cover; object-position:50% 80%; border-radius:20px; }
+.kt { padding-top:22px; }
+.kt h1 { font-size:36px; text-wrap:balance; }
+.kt p { line-height:1.5; margin:12px 0 20px; }
+.kt .kn { margin:14px 0 0; }
+.kg { display:grid; gap:40px; }
+.kc h3 { font-size:27px; margin:16px 0 2px; }
+.kc>p { color:var(--i2); }
+.kc .kw { color:var(--i); font-weight:600; margin-top:8px; }
+.kk2 { display:grid; gap:10px; margin-top:14px; }
+.kk2 button { width:100%; min-height:72px; border:0; border-radius:16px; background:var(--m); padding:10px 10px 10px 18px; display:grid; grid-template-columns:62px minmax(0,1fr) auto; gap:10px; align-items:center; text-align:start; }
+.kk2 .z { font-size:22px; font-weight:650; }
+.kk2 .p { font-size:22px; }
+.kk2 .go { background:var(--b); color:var(--ob); border-radius:11px; padding:11px 22px; font-size:19px; font-weight:650; }
+.kk2 button:hover { background:color-mix(in srgb,var(--m) 88%,var(--b)); }
+.mod .kc .sm { border:0; margin-top:6px; }
+@container (min-width:960px) {
+  .kh { display:grid; grid-template-columns:minmax(0,1fr) 590px; gap:56px; align-items:center; padding-top:32px; }
+  .ki { order:2; }
+  .ki img { height:500px; border-radius:24px; }
+  .kt { padding:0; }
+  .kt h1 { font-size:52px; line-height:1.1; }
+  .kt p { font-size:20px; margin:20px 0 30px; }
+  .kt .kn { margin-top:20px; }
+  .kg { grid-template-columns:repeat(3,minmax(0,1fr)); gap:36px; }
+  .kg.four { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .kh { grid-template-columns:minmax(0,1fr) 540px; gap:48px; }
+  .kt h1 { font-size:50px; }
+}
+.mod :is(.kk2,.avt,.sus) small { display:block; font-size:17px; font-weight:400; line-height:1.3; }
+.kk2 button { grid-template-columns:104px minmax(0,1fr) auto; }
+.kk2 .go { padding-inline:18px; }
+@container (min-width:960px) {
+  .kh~section .kf { grid-template-columns:repeat(4,minmax(0,1fr)); gap:28px; padding-top:36px!important; }
+  .kk2 button { grid-template-columns:96px minmax(0,1fr) auto; }
+}
+.kirkas .suq { background:var(--m); }
+.kk2 .go { padding:14px 26px; }
+.kk2 button { min-height:82px; }
+.kk2 button { grid-template-columns:minmax(0,1fr) auto auto; gap:14px; }
+.kk2 .go { padding:14px 18px; }
+.kk2 .p, .kk2 .p small { white-space:nowrap; }
+@container (min-width:960px) and (max-width:1100px) {
+  .kk2 button { grid-template-columns:minmax(0,1fr) auto; }
+  .kk2 .go { grid-column:1/-1; text-align:center; }
+}
+@container (max-width:350px) {
+  .kk2 button { grid-template-columns:minmax(0,1fr) auto; }
+  .kk2 .go { grid-column:1/-1; text-align:center; }
+}

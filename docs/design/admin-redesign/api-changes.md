@@ -1,16 +1,16 @@
 ---
-status: future
+status: historical
 area: design
 code:
   - src/app/api/admin
   - src/domain
   - src/db/schema.ts
-last_verified: 2026-12-29
+last_verified: 2026-12-30
 ---
 
 # Admin redesign: API and data changes
 
-What the code must return, accept or store before the redesigned screens can work. Found by comparing every screen in [screens.md](screens.md) with the code at `ee4689b5`, by reading; nothing was run. Everything not listed here is already supported. Each row has an ID that the GitHub issues use.
+What the code had to return, accept or store for the redesigned screens; every row is built, unless it says otherwise. Found by comparing every screen in [screens.md](screens.md) with the code at `ee4689b5`, by reading; nothing was run. Everything not listed here is already supported. Each row has an ID that the GitHub issues use.
 
 ## Rules for every change
 

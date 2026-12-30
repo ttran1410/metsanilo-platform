@@ -25,10 +25,12 @@ vi.mock("@/app/admin/navigation", () => ({ AdminNavigation: ({ items, title }: {
 vi.mock("@/app/admin/session-guard", () => ({ SessionGuard: () => null }));
 vi.mock("@/app/admin/date-picker-bootstrap", () => ({ DatePickerBootstrap: () => null }));
 vi.mock("@/app/admin/dashboard/dashboard-workspace", () => ({ AdminDashboard: () => null }));
+vi.mock("@/app/admin/orders/[id]/edit/query-loader", () => ({ OrderEditQueryLoader: () => "edit form" }));
 
 import UnknownAdminPage from "@/app/admin/[...missing]/page";
 import AdminError from "@/app/admin/error";
 import AdminNotFound from "@/app/admin/[...missing]/not-found";
+import EditOrderPage from "@/app/admin/orders/[id]/edit/page";
 import ManagerPage from "@/app/admin/page";
 import { AdminRouteFrame } from "@/app/admin/route-frame";
 
@@ -91,6 +93,13 @@ describe("a page the person may not open (#1115)", () => {
     await draw(<AdminRouteFrame permission="shop_users.read" title="Users">secret</AdminRouteFrame>);
     expect(text()).toContain(`You cannot open UsersYour role is ${name}. Ask an admin`);
     expect(text()).not.toContain("secret");
+  });
+
+  it.each<[string, Permission[], boolean]>([["only change orders", ["orders.update"], false], ["only read orders", ["orders.read"], false], ["do both", ["orders.read", "orders.update"], true]])("needs both rights for the edit form: a person who may %s", async (_name, granted, opens) => {
+    granted.forEach((permission) => mocks.granted.add(permission));
+    await draw(EditOrderPage({ params: Promise.resolve({ id: "order-1" }) }));
+    expect(text().includes("You cannot open Edit order")).toBe(!opens);
+    expect(text().includes("edit form")).toBe(opens);
   });
 
   it("shows the same for the dashboard when nothing else can be opened", async () => {

@@ -6,8 +6,8 @@ import { migrate } from "drizzle-orm/libsql/migrator";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createDatabaseConnection, type Database } from "@/db/client";
 import { auditEntries, availability, customers, orders, packages, products, shops } from "@/db/schema";
-import { exportAuditEntries, formatAuditActionTitle, listAuditEntries, parseAuditDiff } from "@/domain/audit";
-import { AUDIT_ACTION_TITLES, AUDIT_VIEW_ACTIONS } from "@/domain/audit-actions";
+import { exportAuditEntries, listAuditEntries, parseAuditDiff } from "@/domain/audit";
+import { AUDIT_ACTION_TITLES, AUDIT_VIEW_ACTIONS, auditActionTitle } from "@/domain/audit-actions";
 import { resetEnvForTests } from "@/lib/env";
 
 // #959: an audit log people can read.
@@ -27,21 +27,30 @@ describe("titles", () => {
   });
 
   it("does not call a payment method a payment (#811)", () => {
-    expect(["payment_method.enabled", "payment_method.disabled", "payment_method.deleted", "order.payment_recorded", "order.refund_recorded"].map((action) => formatAuditActionTitle(action))).toEqual([
-      { title: "Turned on a payment method", icon: "Settings" },
-      { title: "Turned off a payment method", icon: "Settings" },
-      { title: "Deleted a payment method", icon: "Settings" },
-      { title: "Took a payment", icon: "CreditCard" },
-      { title: "Refunded", icon: "ReceiptRefund" },
+    expect(["payment_method.enabled", "payment_method.disabled", "payment_method.deleted", "order.payment_recorded", "order.refund_recorded"].map((action) => auditActionTitle(action))).toEqual([
+      "Turned on a payment method",
+      "Turned off a payment method",
+      "Deleted a payment method",
+      "Took a payment",
+      "Refunded",
     ]);
   });
 
   it("names the step of an order, and shows the code of an action it does not know", () => {
-    expect(formatAuditActionTitle("order.status_changed", { from: "READY", to: "PICKED_UP" }).title).toBe("Handed over");
-    expect(formatAuditActionTitle("order.status_changed", { to: "constructor" }).title).toBe("Moved the order");
-    expect(formatAuditActionTitle("order.status_changed").title).toBe("Moved the order");
-    expect(formatAuditActionTitle("price.payment_role").title).toBe("price.payment_role");
-    expect(formatAuditActionTitle("constructor").title).toBe("constructor");
+    expect(auditActionTitle("order.status_changed", { from: "READY", to: "PICKED_UP" })).toBe("Handed over");
+    expect(auditActionTitle("order.status_changed", { to: "constructor" })).toBe("Moved the order");
+    expect(auditActionTitle("order.status_changed")).toBe("Moved the order");
+    expect(auditActionTitle("price.payment_role")).toBe("price.payment_role");
+    expect(auditActionTitle("constructor")).toBe("constructor");
+  });
+
+  it("does not say published when a review was only featured or its text changed (#963)", () => {
+    const title = (changedFields: string[], featured: boolean) => auditActionTitle("review.approved", { changedFields, featured });
+    expect(title(["featured"], true)).toBe("Featured the review");
+    expect(title(["featured"], false)).toBe("Stopped featuring the review");
+    expect(title(["displayText"], true)).toBe("Edited the review");
+    expect(title(["status", "featured"], true)).toBe("Published the review");
+    expect(auditActionTitle("review.approved")).toBe("Published the review");
   });
 
   it("has only known actions in the views", () => {

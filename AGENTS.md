@@ -19,7 +19,7 @@ Code and tests are the truth. When a doc disagrees with code, follow the code an
 | Production release | [docs/engineering/release.md](docs/engineering/release.md) |
 | Environment variables | [docs/engineering/environment.md](docs/engineering/environment.md) |
 | UI and design system | [docs/design/current.md](docs/design/current.md) |
-| Admin redesign (target): rules, screens, API changes. Read before building any redesigned admin screen | [docs/design/admin-redesign/](docs/design/admin-redesign/README.md) |
+| Admin design: rules and pictures. Read before building or changing any admin screen | [docs/design/admin-redesign/](docs/design/admin-redesign/README.md) |
 | Storefront looks (target): one folder per look, rules, way back. Read before building any redesigned shop page | [docs/design/storefront/](docs/design/storefront/README.md) |
 | Decisions already made | [docs/decisions/](docs/decisions/README.md) |
 | Not built yet; unresolved questions | [docs/roadmap/backlog.md](docs/roadmap/backlog.md), [open questions](docs/roadmap/open-questions.md) |

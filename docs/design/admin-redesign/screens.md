@@ -1,14 +1,14 @@
 ---
-status: future
+status: historical
 area: design
 code:
   - src/app/admin
-last_verified: 2026-12-29
+last_verified: 2026-12-30
 ---
 
 # Admin redesign: screens
 
-Every screen of the design, grouped by the GitHub issue that builds it. Names and amounts are examples. Layout and wording come from the picture, behaviour from [rules.md](rules.md) and [api-changes.md](api-changes.md).
+The pictures the admin was built from, grouped by the GitHub issue that built them. The code may have moved on since; [../../product/](../../product/overview.md) says how each screen behaves today. Names and amounts are examples. Layout and wording come from the picture, behaviour from [rules.md](rules.md) and [api-changes.md](api-changes.md).
 
 ## Shared colours, buttons, fields, badges and tooltips
 

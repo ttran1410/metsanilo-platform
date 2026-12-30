@@ -34,14 +34,12 @@ export async function GET(request: Request) {
     permission: "notifications.read",
     parse: async (incoming) => {
       const url = new URL(incoming.url);
-      const view = url.searchParams.get("view");
       const pageSize = pageSizeSchema.safeParse(url.searchParams.get("pageSize") ?? undefined);
       if (!pageSize.success) throw fromZodError(pageSize.error, "Invalid notification page size");
       return {
         ...filtersFromUrl(url),
         page: Number(url.searchParams.get("page") || 1),
-        pageSize: view === "recent" ? 6 : pageSize.data ?? 20,
-        recent: view === "recent",
+        pageSize: pageSize.data ?? 20,
       };
     },
     run: async (input, { database, context }) => {
