@@ -95,6 +95,13 @@
 .ui-season-add fieldset > label:not(.ui-season-check) > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .ui-season-add fieldset > .ui-field-error { grid-column: 1 / -1; }
 
+/* Review orders */
+.ui-link-help:not(#_) { color: var(--ui-ink-quiet); }
+.ui-link-why { display: block; margin-top: 2px; line-height: 1.35; overflow-wrap: anywhere; }
+.ui-link-choice:not(#_) { display: block; min-height: 0; }
+.ui-link-choice select:not(#_) { width: 100%; text-overflow: ellipsis; }
+@media not (pointer: coarse) { .ui-link-choice select:not(#_) { height: 30px; min-height: 0; padding-block: 0; font-size: 13px; } }
+
 /* A product's harvests */
 .ui-harvests { display: grid; gap: 12px; padding: 0 16px 16px; }
 .ui-harvests-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }

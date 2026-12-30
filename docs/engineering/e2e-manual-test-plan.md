@@ -265,7 +265,7 @@ Run with `SHARED_SEASONS_ENFORCED` off and on. The [selling table](../testing/fu
 | SE-09 | Archive too early | Manager | Archive a season that is not completed | 409 `SEASON_NOT_COMPLETED` |
 | SE-10 | Next harvest, switch off | Manager | Start the next harvest during the current one | Sale dates stay; the current harvest keeps selling |
 | SE-11 | Archive the current harvest, switch off | Manager | Product → Harvest → **Archive harvest** | Sale dates move to the next harvest; a day frozen by staff stays frozen |
-| SE-12 | Review order seasons | Manager | Link an order to a season with a reason | Counts in that season's report; reserved litres unchanged; audit `order.season_link_changed` |
+| SE-12 | Review orders | Manager | Link an order to a season with a reason | Counts in that season's report; reserved litres unchanged; audit `order.season_link_changed` |
 | SE-13 | What a product still needs | Manager | Create a season, add a product, start the season without it, start the harvest, plan a day; open the product's bar after each step | It lists what is missing with its button; after starting, the message names it; On sale once the shop offers the day |
 | SE-14 | Start a season with its products | Manager | Season with an upcoming, a paused and an unplanned product → **Start season** | Upcoming ones ticked, the paused one not; a warning for the unplanned one; the ticked ones become active with the season |
 | SE-15 | Add several products | Manager | Season that overlaps another one → **Add a berry**, tick three, one of them with a harvest in the other season; save, then correct its dates and save again | The overlap is named before saving; nothing is added and the third shows one reason; after the correction all three are added together |

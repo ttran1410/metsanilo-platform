@@ -4,6 +4,7 @@ import type { SaleGap } from "@/domain/harvest-sale-state";
 import type { ProductColor } from "../products/product-presentation";
 import { ProductHarvests } from "../products/seasons/product-harvests";
 import type { ProductHarvest } from "../products/seasons/season-query";
+import { ReconciliationView } from "../seasons/reconciliation/reconciliation-view";
 import type { SeasonAssignment, SeasonDetail, SeasonListItem, SeasonStatus, SharedSeason } from "../seasons/season-model";
 import type { SeasonAccess } from "../seasons/season-panel";
 import { SeasonsWorkspace } from "../seasons/seasons-workspace";
@@ -44,17 +45,29 @@ const harvests = ([
   { ...running[2], id: "h-winter", startDate: "2026-12-20", endDate: "2027-02-15", season: winter, nameFi: "", nameEn: "", targetVolumeMl: null },
 ] satisfies Array<ProductHarvest & { product: unknown }>) as ProductHarvest[];
 
+const early = { assignmentId: "h1", version: 1, startDate: "2026-07-01", endDate: "2026-08-20", season: { id: "s1", nameFi: "Kesä 2026", nameEn: "Summer 2026" }, archived: false };
+const late = { ...early, assignmentId: "h2", startDate: "2026-08-10", endDate: "2026-10-15", season: { id: "s2", nameFi: "Loppukesä 2026", nameEn: "Late summer 2026" } };
+const toReview = (id: string, more = {}) => ({ id, version: 1, publicReference: id, productId: "blueberry", productNameEn: "Blueberry", productNameFi: "Mustikka", fulfillmentDate: "2026-08-14", volumeMl: 5000, status: "PICKED_UP", historicalEntry: true, reason: null, finishFirst: false, originalAssignmentId: null, linkedAssignmentId: null, current: null, options: [early], ...more });
+const reviews: Record<string, object[]> = {
+  SUGGESTED: [toReview("H-1001"), toReview("H-1002")],
+  AMBIGUOUS: [toReview("H-1003", { options: [early, late] })],
+  CONFLICT: [toReview("R-1004", { historicalEntry: false, status: "CANCELLED", reason: "OUTSIDE_HARVEST_DATES", originalAssignmentId: "h2", current: late, options: [late] })],
+  MISSING: [toReview("H-1005", { reason: "NO_HARVEST", options: [] })],
+};
+const reviewPage = (group: string) => ({ group, counts: { LINKED: 0, ...Object.fromEntries(Object.entries(reviews).map(([name, rows]) => [name, rows.length])) }, page: 1, pageSize: 25, total: reviews[group]?.length ?? 0, totalVolumeMl: 5000 * (reviews[group]?.length ?? 0), products: [{ id: "blueberry", nameFi: "Mustikka", nameEn: "Blueberry" }], orders: reviews[group] ?? [] });
+
 /** Answers the page's requests, because Storybook has no server. */
 function answer({ open = detailOf(summer, berries(["SEASON_NOT_STARTED", "HARVEST_NOT_STARTED"])), seasons = [listed(summer, 4), listed(winter, 4), listed(old, 3)], fails = false, refuses }: { open?: SeasonDetail; seasons?: SeasonListItem[]; fails?: boolean; refuses?: object } = {}) {
   return () => {
     const original = window.fetch;
     window.fetch = async (input, init) => {
-      const { pathname } = new URL(String(input), window.location.origin);
+      const { pathname, searchParams } = new URL(String(input), window.location.origin);
       if (!pathname.startsWith("/api/admin/")) return original(input, init);
       if (fails) return Response.json({ code: "INTERNAL_ERROR", message: "Failed" }, { status: 500 });
       if (init?.method && init.method !== "GET") return refuses ? Response.json(refuses, { status: 409 }) : Response.json({ data: { ...open.season, season: open.season } });
       if (pathname.includes("/products/") && pathname.endsWith("/seasons")) return Response.json({ data: harvests });
       if (pathname.includes("/products/")) return Response.json({ data: { availabilityDays: 40, plannedVolumeMl: 420_000, reservedVolumeMl: 60_000, remainingVolumeMl: 360_000, orderCount: 6, orderedVolumeMl: 60_000, fulfilledVolumeMl: 0 } });
+      if (pathname.endsWith("/preview")) return Response.json({ data: reviewPage(searchParams.get("group")!) });
       if (pathname.endsWith("/count")) return Response.json({ data: { waiting: 38 } });
       if (pathname.endsWith("/product-options")) return Response.json({ data: options });
       if (pathname.endsWith("/api/admin/seasons")) return Response.json({ data: seasons });
@@ -66,7 +79,7 @@ function answer({ open = detailOf(summer, berries(["SEASON_NOT_STARTED", "HARVES
 const at = (query: Record<string, string> = {}) => ({ nextjs: { appDirectory: true, navigation: { pathname: "/admin/seasons", query } } });
 const all: SeasonAccess = { canManage: true, canPlanCapacity: true, canLinkOrders: true, moduleAccess: {} };
 const readOnly: SeasonAccess = { canManage: false, canPlanCapacity: false, canLinkOrders: false, moduleAccess: { orders: false, availability: false } };
-const Frame = ({ children }: { children: ReactNode }) => <><div className={`admin-app ${adminFont.variable}`}><header className="ui-shell-header" style={{ margin: 0 }}><div className="ui-header-row"><h1 className="ui-header-title">Seasons</h1><div id="ui-header-actions" className="ui-header-actions" /></div></header><div className="ui-shell-content" style={{ margin: 0 }}>{children}</div></div><AdminToastRegion className={adminFont.variable} /></>;
+const Frame = ({ title = "Seasons", children }: { title?: string; children: ReactNode }) => <><div className={`admin-app ${adminFont.variable}`}><header className="ui-shell-header" style={{ margin: 0 }}><div className="ui-header-row"><h1 className="ui-header-title">{title}</h1><div id="ui-header-actions" className="ui-header-actions" /></div></header><div className="ui-shell-content" style={{ margin: 0 }}>{children}</div></div><AdminToastRegion className={adminFont.variable} /></>;
 const page = (access = all, enforced = true) => <Frame><SeasonsWorkspace access={access} enforced={enforced} today={TODAY} /></Frame>;
 
 const meta = { title: "Admin / Seasons", parameters: { layout: "fullscreen", ...at({ open: "s27" }) }, beforeEach: answer() } satisfies Meta;
@@ -91,3 +104,7 @@ export const DidNotLoad: Story = { render: () => page(), beforeEach: answer({ fa
 export const AddRefused: Story = { render: () => page(), beforeEach: answer({ open: detailOf(summer, []), refuses: { code: "SEASON_WINDOW_CONFLICT", message: "Harvest dates overlap another harvest window of this product", detail: { productId: "raspberry" }, fieldErrors: { startDate: "Overlaps Early summer" } } }) };
 /** The Harvest section of a product's page. */
 export const OnProduct: Story = { render: () => <Frame><main style={{ padding: 20 }}><section className="ui-product-card"><header><h2>Harvest</h2></header><ProductHarvests productId="blueberry" canManage canPlanCapacity enforced today={TODAY} onChanged={() => {}} onVisibility={() => {}} /></section></main></Frame> };
+/** Saving is refused. */
+export const ReviewOrders: Story = { render: () => <Frame title="Review orders"><ReconciliationView canReadOrders /></Frame>, parameters: at(), beforeEach: answer({ refuses: { code: "STALE_VERSION", message: "Changed" } }) };
+export const ReviewSeveralMatches: Story = { ...ReviewOrders, parameters: at({ group: "AMBIGUOUS" }) };
+export const ReviewDateConflict: Story = { ...ReviewOrders, parameters: at({ group: "CONFLICT", open: "R-1004" }) };
