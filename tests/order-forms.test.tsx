@@ -288,6 +288,138 @@ describe("a new order (#947, #937)", () => {
     expect([...document.querySelectorAll('[aria-label="Day"] label')].map((label) => clean(shownText(label)))).toEqual(["Today100 L", "Wed 12Full", "Thu 13Not planned", "Fri 14Closed", "Sat 15Not on sale", "Sun 16Not on sale", "Mon 17Not on sale"]);
   });
 
+  describe("the berry it starts on (#1151)", () => {
+    const today = (productId: string, remainingMl: number | null, refusal: object | null = null) => ({ productId, date: "2026-08-11", remainingMl, refusal });
+    const unplanned = today("blue", null, { code: "NO_AVAILABILITY", message: "Date is not orderable." });
+    const answerDays = (...data: object[]) => { onGet = (path) => path.includes("/external/days") ? Response.json({ data }) : undefined; };
+    const started = () => [...document.querySelectorAll<HTMLInputElement>('[aria-label="Berries"] input:checked, [aria-label="Package"] input:checked')].map(({ value }) => value);
+
+    it.each([
+      ["the first one that can be ordered today", [unplanned, today("rasp", 50_000)], ["rasp", "rasp-5"]],
+      ["the first one of the shop when several can", [today("rasp", 50_000), today("blue", 50_000)], ["blue", "blue-5"]],
+      ["a day without a limit counts too", [unplanned, today("rasp", null)], ["rasp", "rasp-5"]],
+      ["the first one when none can", [unplanned, today("rasp", 0, closed)], ["blue", "blue-5"]],
+      ["a berry that opens only tomorrow does not count", [unplanned, { ...today("rasp", 50_000), date: "2026-08-12" }], ["blue", "blue-5"]],
+    ])("%s", async (_name, days, expected) => {
+      answerDays(...days);
+      await openNew();
+      expect(started()).toEqual(expected);
+      // Nobody entered anything yet, so leaving does not ask.
+      const closing = new Event("beforeunload", { cancelable: true });
+      window.dispatchEvent(closing);
+      expect(closing.defaultPrevented).toBe(false);
+    });
+
+    it("starts with a package that fits what is left", async () => {
+      const large = { ...products[1], packages: [...products[1].packages].reverse() };
+      answerDays(unplanned, today("rasp", 5000));
+      await openNew({ ...everything, products: [products[0], large] });
+      expect(started()).toEqual(["rasp", "rasp-5"]);
+    });
+
+    it("is never changed once somebody chose, also back to the first berry, and keeps the customer", async () => {
+      const waiting: Array<() => void> = [];
+      const slowly = () => { vi.mocked(fetch).mockImplementation((input) => new Promise((done) => { if (String(input).includes("/external/days")) waiting.push(() => done(Response.json({ data: [unplanned, today("rasp", 50_000)] }))); })); };
+      const arrive = async () => { await act(async () => waiting.splice(0).forEach((answer) => answer())); await settle(); };
+      slowly();
+      await openNew();
+      await choose("Berries", "Raspberry");
+      await choose("Berries", "Blueberry");
+      await arrive();
+      expect(started()).toEqual(["blue", "blue-5"]);
+
+      await openNew();
+      await choose("Package", "10 litres");
+      await arrive();
+      expect(started()).toEqual(["blue", "blue-10"]);
+
+      await openNew();
+      await choose("Day", "Fri 14");
+      await arrive();
+      expect(started()).toEqual(["blue", "blue-5"]);
+
+      // Pressing the berry that is already chosen is a choice too.
+      await openNew();
+      await choose("Berries", "Blueberry");
+      await arrive();
+      expect(started()).toEqual(["blue", "blue-5"]);
+
+      await openNew();
+      await type("Name", "Aino Laine");
+      await arrive();
+      expect(started()).toEqual(["rasp", "rasp-5"]);
+      expect(field("Name").value).toBe("Aino Laine");
+    });
+
+    describe("when the litres come late", () => {
+      /** The first request for litres fails; they come when somebody comes back to the page. */
+      const comeLate = async () => { answerDays(unplanned, today("rasp", 50_000)); await act(async () => { window.dispatchEvent(new Event("focus")); }); await settle(); };
+      beforeEach(() => { onGet = (path) => path.includes("/external/days") ? Response.json({}, { status: 500 }) : undefined; });
+
+      it("changes the berry while nobody decided anything", async () => {
+        await openNew();
+        await comeLate();
+        expect(started()).toEqual(["rasp", "rasp-5"]);
+      });
+
+      it("keeps the berry whose price is being changed", async () => {
+        await openNew();
+        await click("Change price");
+        await comeLate();
+        expect(started()).toEqual(["blue", "blue-5"]);
+      });
+
+      it("keeps the berry of an exception", async () => {
+        onCheck = () => ({ ...free, refusal: closed });
+        await openNew();
+        await act(async () => box("Take this order anyway")!.click());
+        await comeLate();
+        expect(started()).toEqual(["blue", "blue-5"]);
+        expect(box("Take this order anyway")!.checked).toBe(true);
+      });
+
+      it("sends the same berry again after a failed save", async () => {
+        await openNew();
+        await writeCustomer();
+        onSave = () => { throw new TypeError("Failed to fetch"); };
+        await submit();
+        await comeLate();
+        await submit();
+        expect(sent.map(({ body }) => body.productId)).toEqual(["blue", "blue"]);
+      });
+
+      it("keeps the berry of a finished step on a phone", async () => {
+        usePhoneScreen();
+        await openNew();
+        await writeCustomer();
+        await submit();
+        await submit();
+        expect(shown()).toContain("Check the order");
+        await comeLate();
+        await submit();
+        expect(sent[0].body.productId).toBe("blue");
+      });
+    });
+
+    it("stays when the litres are loaded again", async () => {
+      answerDays(today("blue", 50_000), today("rasp", 50_000));
+      await openNew();
+      answerDays(unplanned, today("rasp", 50_000));
+      await act(async () => { window.dispatchEvent(new Event("focus")); });
+      await settle();
+      expect(started()).toEqual(["blue", "blue-5"]);
+    });
+
+    it("is the same on a phone", async () => {
+      usePhoneScreen();
+      answerDays(unplanned, today("rasp", 50_000));
+      await openNew();
+      await writeCustomer();
+      await submit();
+      expect(started()).toEqual(["rasp", "rasp-5"]);
+    });
+  });
+
   it("asks about exactly the chosen berries, and never shows an older answer", async () => {
     onCheck = null;
     await openNew();
