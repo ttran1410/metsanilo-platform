@@ -239,6 +239,16 @@ A reviewed season link (`orders.reportingAssignmentId`) says which harvest seaso
 - Activity lists every entry with the person, day and time, and each old and new value in words (`detail/order-activity.ts`, #936). Without payment access it shows no amounts.
 - When somebody else changed the order, the page loads the newest version and says so. The edit form keeps what was typed, lists those changes and offers **Load newest version**, which loses them; until that version has loaded they stay (#936).
 
+## Message from the customer
+
+What the customer writes in the reservation form is saved in `orders.notes` (at most 1000 characters) and shown to everybody with `orders.read`, always as **Message from the customer** and as plain text (#1156). Staff notes are separate, in `order_notes`.
+
+- The order page shows all of it in its own card above the berries, on a phone after the customer. The preview of the Orders list shows all of it too, and the list marks the order: an icon with that name, on a phone with the word "Message".
+- The cards of Packing, the pickup desk and Deliveries show two lines, then **Show all**. The packing slip prints all of it under the customer's name.
+- An order without a message, or with only spaces, shows nothing extra.
+- A past order keeps the reason staff gave in the same field, so it never shows a message (`customerMessage` in `list/customer-message.tsx`).
+- The message is not in the CSV export, notifications or the audit log.
+
 ## Order forms
 
 New order (`/admin/manual-orders`), Edit order (`/admin/orders/{id}/edit`) and Record a past order (`/admin/manual-orders/past`) share the parts in `src/app/admin/orders/form` (#947). On a computer everything stands beside a summary with the total and the button, which stay in view. A phone asks in three steps.

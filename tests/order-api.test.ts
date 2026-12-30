@@ -2329,6 +2329,16 @@ describe("payment visibility in order views (#455)", () => {
     return (await response.json()).data;
   }
 
+  it("gives the customer's message to orders.read in the list and the detail, and copies it nowhere else (#1156)", async () => {
+    const cookies = await signInViewers();
+    const message = "I will come at 17.30";
+    const receipt = await submitOrder(database, { ...pickupInput("customer-message"), notes: ` ${message} ` });
+    const { id } = (await database.query.orders.findFirst({ where: eq(orders.publicReference, receipt.publicReference) }))!;
+    expect((await getJson(`/api/admin/orders/${id}`, cookies.none, id)).order.notes).toBe(message);
+    expect((await getJson("/api/admin/orders?page=1&pageSize=25", cookies.none)).items).toEqual([expect.objectContaining({ id, notes: message })]);
+    expect(JSON.stringify([await database.select().from(notifications), await database.select().from(auditEntries)])).not.toContain(message);
+  });
+
   it("returns payment data only with payment access and keeps notes and the activity log for orders.read", async () => {
     const cookies = await signInViewers();
     const { due } = await seedOrders();

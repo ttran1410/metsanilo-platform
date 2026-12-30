@@ -24,11 +24,13 @@ const products = [
 ];
 const names = ["Aino Laine", "Mikko Koski", "Sari Niemi", "Jari Salo", "Helena Ranta", "Olli Virta", "Päivi Mäki", "Timo Lahti"];
 const statuses = ["NEW", "NEW", "NEW", "CONFIRMED", "CONFIRMED", "PICKING", "READY", "OUT_FOR_DELIVERY"] as const;
+/** Short, long with line breaks, and one word that does not fit. */
+const messages: Record<number, string> = { 0: "I will come at 17.30.", 3: "Hello!\nWe come from Rauma and may be late, so please keep the berries in the shade.\nMy brother can also fetch them: he has a red car.\nThank you!", 5: "Small bags, please.", 6: "Is there room for a trailer in the yard? We come with one and need to turn around before we leave again.", 7: `Ring the bell at the back door. ${"x".repeat(160)}` };
 const orders: AdminOrder[] = names.map((customerName, index) => {
   const delivery = index % 3 === 1 || index === 7;
   const feeMissing = index === 1;
   return {
-    ...baseOrder, id: `story-${index}`, publicReference: `R-${1001 + index}`, customerName, status: statuses[index], volumeMl: 5000, productId: index % 2 ? "story-lingonberry" : "story-product", productNameEn: index % 2 ? "Lingonberry" : "Blueberry",
+    ...baseOrder, id: `story-${index}`, publicReference: `R-${1001 + index}`, customerName, notes: messages[index] ?? null, status: statuses[index], volumeMl: 5000, productId: index % 2 ? "story-lingonberry" : "story-product", productNameEn: index % 2 ? "Lingonberry" : "Blueberry",
     fulfillmentMethod: delivery ? "DELIVERY" : "PICKUP", ...(delivery && { streetAddress: "Testikatu 1", postalCode: "28100" }), deliveryFeeCents: feeMissing ? null : delivery ? 800 : 0, finalTotalCents: feeMissing ? null : 4800 + (delivery ? 800 : 0),
     paidCents: index === 4 ? 5600 : 0, outstandingCents: feeMissing ? null : index === 4 ? 0 : 4800 + (delivery ? 800 : 0), paymentStatus: feeMissing ? "PENDING_FEE" : index === 4 ? "PAID" : "UNPAID", pendingIdentityReview: index === 2,
   };

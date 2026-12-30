@@ -586,6 +586,38 @@ describe("choosing the customer (#1114)", () => {
   });
 });
 
+describe("the customer's message (#1156)", () => {
+  const TITLE = "Message from the customer";
+  const texts = () => [...document.querySelectorAll("h2")].map((heading) => heading.textContent);
+
+  it("stands whole above the berries, as plain text and apart from the staff notes", async () => {
+    const message = "I will come at 17.30.\n<b>Call</b> first.";
+    await open(makeDetail({ notes: ` ${message}\n` }));
+    expect(section(TITLE).querySelector("p")!.textContent).toBe(message);
+    expect(section(TITLE).querySelector("b")).toBeNull();
+    expect(texts().indexOf(TITLE)).toBeLessThan(texts().indexOf("Berries"));
+    expect(shown(document.querySelector('[aria-label="Notes and activity"]'))).toContain("No notes yet.");
+  });
+
+  it("comes after the customer and before the berries on a phone", async () => {
+    usePhoneScreen();
+    await open(makeDetail({ notes: "I will come at 17.30." }));
+    const page = shown(document.querySelector("main"));
+    expect(page.indexOf("Aino Korhonen")).toBeLessThan(page.indexOf(TITLE));
+    expect(page.indexOf(TITLE)).toBeLessThan(page.indexOf("Berries"));
+  });
+
+  it.each([
+    ["no message", { notes: null }],
+    ["only spaces", { notes: " \n " }],
+    ["a past order, where staff wrote the reason", { notes: "Sold at the market", historicalEntry: true }],
+  ])("has no card with %s", async (_, order) => {
+    await open(makeDetail(order));
+    expect(shown()).not.toContain(TITLE);
+    expect(shown()).not.toContain("Sold at the market");
+  });
+});
+
 describe("notes and activity (#936)", () => {
   const at = "2026-12-18T10:00:00.000Z";
   const entry = (id: string, action: string, details: object, actorName: string | null = "Shop Admin") => ({ id, action, actor: actorName ? "admin@example.com" : "public", actorName, createdAt: at, detailsJson: JSON.stringify(details) });

@@ -179,6 +179,8 @@ When the focused row leaves the list, as after a decision, or the selection bar 
 
 Packing, pickup desk, deliveries and the packing slip, in `src/app/admin/orders/list/` and styled by `order-boards.css`, which also holds the slip's print styles. [orders.md](../product/orders.md#packing-pickup-desk-and-deliveries) says how they behave. Stories: Packing, PickupDesk and Deliveries in `ui/admin-orders.stories.tsx`.
 
+The customer's message (#1156) is in `customer-message.tsx`: `CustomerMessageMark` in a row of the list, `CustomerMessageLines` on a card, and `customerMessage()` for the whole text. Its icon is `message-square-text`; `message-square` sends a text message. Stories: MessageFromCustomer in `ui/admin-order-page.stories.tsx`, and the boards.
+
 When the focused card leaves its packing column, the focus moves to the step of the card now in its place, or to the title of the empty column.
 
 ### Order forms (#947)
