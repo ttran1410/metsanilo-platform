@@ -64,6 +64,7 @@ Going back does not restore texts. Every text has its own "Use the original text
 | This shop comes first; the brand fields are made ready for others | 2026-12-30 |
 | 10 l is the largest bucket and leads. A customer can take as many 10 l buckets as there are berries for on that day | 2026-12-30 |
 | Sizes under 10 l are what the staff set for each berry. They are small links, one per reservation | 2026-12-30 |
+| Up to 7 days are buttons, more are a month calendar, as today. Full days count too, there are arrows between months, and a crossed-out day tells why | 2026-12-30 |
 | Most customers are older people: design for them first | 2026-12-30 |
 | The customer can change the berry or size at any step, also after opening a direct link | 2026-12-30 |
 | Each look is kept in its own folder, and there is always a way back | 2026-12-30 |

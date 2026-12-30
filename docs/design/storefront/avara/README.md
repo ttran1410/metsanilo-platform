@@ -51,6 +51,7 @@ The first one is the default.
 | More than five buckets | [phone](screens/many-buckets-phone.webp) | [computer](screens/many-buckets-laptop.webp) |
 | A size under 10 l, only one | [phone](screens/small-size-phone.webp) | [computer](screens/small-size-laptop.webp) |
 | More than seven days | [phone](screens/calendar-phone.webp) | [computer](screens/calendar-laptop.webp) |
+| Why a day is crossed out | [phone](screens/calendar-why-phone.webp) | [computer](screens/calendar-why-laptop.webp) |
 | Change the berry | [phone](screens/change-berry-phone.webp) | [computer](screens/change-berry-laptop.webp) |
 | Opened directly, no berry yet | [phone](screens/direct-link-phone.webp) | [computer](screens/direct-link-laptop.webp) |
 | Name and phone | [phone](screens/details-phone.webp) | [computer](screens/details-laptop.webp) |

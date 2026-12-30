@@ -49,7 +49,7 @@ A look may move, group or enlarge these, never leave one out.
 | Step | Asks | Notes |
 |---|---|---|
 | 1 | Berry and size | On the home page, or on `/reserve` when no valid product came in the link |
-| 2 | Day, number of buckets, pickup or delivery | Up to 7 days as buttons, more as a calendar. Days that do not fit stay visible with the reason |
+| 2 | Day, number of buckets, pickup or delivery | Up to 7 days as buttons, more as a calendar: see [Choosing a day](#choosing-a-day) |
 | 3 | Name and phone; address for a delivery | Email and message behind one link. The consent for offers is never ticked beforehand |
 | – | Sent | Reservation number, what happens next, how to contact the shop. The heading gets the focus |
 
@@ -57,6 +57,20 @@ A look may move, group or enlarge these, never leave one out.
 - **Changing the berry or size** opens the list in place, on step 2 and 3. Name, phone, address, method, the day and the number of 10 l buckets stay. If the day is too full for the new choice, only the day is asked again.
 - One reservation holds one kind of berry. "Reserve something else too" starts a new one.
 - Prices, days and litres come from the server. The same reservation is never made twice (idempotency key).
+
+## Choosing a day
+
+The same in every look. The limit of 7 is today's rule (`QUICK_SELECT_DATE_LIMIT` in `reservation-date-picker.tsx`).
+
+| Days for the berry | How they are shown |
+|---|---|
+| 1 to 7 | One button per day, with the litres left, or why it cannot be chosen |
+| 8 or more | A month calendar from Monday. Days that cannot be chosen are crossed out |
+
+- **Count every day the berry is on sale from today on, also full days and days with too few litres.** Today's shop counts only the days that fit the order. Changing the number of buckets must never turn the calendar into buttons, or back.
+- **Months.** The calendar opens on the month of the chosen day. When the days are in more than one month, there are arrows for the previous and the next month beside the month's name, at least 48 px, labelled in fi and en. They stop at the first and the last month with days.
+- **Why a day is crossed out.** Pressing it shows the reason under the calendar and leaves the chosen day as it was: "täynnä" / "full", "vain 8 l jäljellä" / "only 8 l left", or for any other day "tälle päivälle ei voi varata" / "this day cannot be reserved". Before anything is pressed, a sentence there says that this is possible. It can be reached with the keyboard, and a screen reader hears the reason too. Picture: `calendar-why` in each look's folder.
+- Under the calendar stands the chosen day with its weekday, date and litres left.
 
 ## Every state
 
@@ -81,3 +95,4 @@ A day is offered only when at least the smallest package on sale fits. "Next pic
 - Check at 390 × 844, 768 × 1024 and 1280 × 800, in fi and en, with the keyboard and at 200% text.
 - Check in both languages at 320, 360, 390, 820, 960, 1024 and 1180 px that no text runs over a box, a button or other text, and that no price, day or button text breaks in two. English and Finnish break in different places. Below 960 px every look uses its phone layout.
 - Check one berry with many sizes, one without a 10 l bucket, and 1, 5 and 12 buckets.
+- Check the days with 7, with 8 and with days in two months.
