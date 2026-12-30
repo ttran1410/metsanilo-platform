@@ -98,6 +98,7 @@ New order, Past order, Edit order, the customer form and Settings have the same 
 - Same key + same payload fingerprint returns the original receipt with no new order or capacity effect.
 - Same key + different payload returns `409 IDEMPOTENCY_CONFLICT`.
 - After a refusal the storefront form keeps the customer's details, moves to the message and says what to do in Finnish or English: choose another date (`SAME_DAY_CUTOFF`, `SOLD_OUT`, `CAPACITY_CHANGED`), another date or berry (`DATE_CLOSED`, also after a pause), or contact the shop because it may already have the reservation (`IDEMPOTENCY_CONFLICT`). It never shows the server's own message (#729).
+- After a sent reservation the storefront moves to the heading of the confirmation, with the reservation code right under it, and puts the focus there (#918).
 - A concurrent insert race is resolved by re-reading the winner.
 - Keys are stored on the order forever; there is no expiry or cleanup.
 

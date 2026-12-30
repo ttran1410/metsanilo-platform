@@ -74,7 +74,7 @@ Dashboard, notifications, reports, audit ◄── all of the above
 | SF-13 | Delivery address rules | Choose Delivery; empty street; postal `123` | Street required; postal code must be 5 digits. In a shop outside Finland `0155` and `SW1A 1AA` are fine and `01` is not (#1172) |
 | SF-14 | Phone formats | Try `040 123 4567`, `40 123 4567`, `+358401234567`, `+358 (0)40 123 4567`, `00358401234567`, `358401234567`; then `040 555`, `040 123 45` and `0600 123 456` | The first six are saved as `+358401234567`; the next two say that the number is too short, the last one that it is a service number |
 | SF-14b | City of a delivery | Choose Delivery; click City and type; reload and let the browser fill in a saved address in another town (Chrome and Safari) | The usual city is filled in and typing replaces it; the city of the saved address replaces it too |
-| SF-15 | Pickup reservation | Submit a valid pickup order | Receipt with `R-` reference, "pending confirmation", pickup details; capacity reserved |
+| SF-15 | Pickup reservation | Submit a valid pickup order | The page moves to the receipt heading, which has focus, at 390, 768 and 1280 px (#918). Receipt with `R-` reference, "pending confirmation", pickup details; capacity reserved |
 | SF-16 | Delivery reservation | Submit a valid delivery order | Receipt shows address and pending delivery fee; admin total is empty until a fee is set |
 | SF-17 | Marketing opt-in | Submit with the opt-in ticked | Customer consent granted with source `ORDER_FORM` |
 | SF-18 | Double submit | Double-click submit | Exactly one order |
