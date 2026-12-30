@@ -9,7 +9,7 @@ code:
   - src/lib/release.ts
   - src/app/api/health/route.ts
   - vercel.json
-last_verified: 2026-12-19
+last_verified: 2026-12-30
 ---
 
 # Release to production
@@ -42,6 +42,7 @@ Do these once; repeat only if the check fails.
 2. **Confirm Git auto-deploy is off.** `vercel.json` sets `git.deploymentEnabled: false`. In the Vercel dashboard, Project → Settings → Git should show no production deployments from pushes.
 3. **Remove tokens you do not need.** `.env.production.local` should not hold a `VERCEL_TOKEN`. If it does, delete the line and revoke the token in Vercel → Account Settings → Tokens unless the GitHub reminder workflow uses it (that one belongs in GitHub secrets only).
 4. **Turn on branch protection for `main`** so step 1 can trust CI: require the `verify` check, require a pull request, and enable "Automatically delete head branches" (Settings → General).
+5. **Attach the domain to the project.** In the Vercel dashboard, Project → Settings → Domains must list `metsanilo.vercel.app` for Production. Without it, `vercel promote` leaves the domain on the old deployment.
 
 ## Release steps
 
@@ -139,13 +140,12 @@ A `401` here is Vercel Deployment Protection on the generated URL, not a failure
 
 ```bash
 vercel promote "$DEPLOY_URL" --yes
-vercel alias set "$DEPLOY_URL" metsanilo.vercel.app
 LIVE=$(curl -fsS https://metsanilo.vercel.app/api/health)
 echo "$LIVE"
 echo "$LIVE" | grep -q "\"commit\":\"$RELEASE_SHA\"" && echo "ALIAS OK" || echo "STOP: alias serves another commit"
 ```
 
-The explicit `vercel alias set` is required because promotion alone may leave the canonical domain on a different deployment. The health response must contain `"status":"ok"`, `"environment":"production"`, and the release commit. `vercel promote` also clears the state left by an earlier `vercel rollback`, which otherwise keeps every new production deployment off the domain.
+Promotion moves the domain by itself, because `metsanilo.vercel.app` is attached to the project ([one-time setup](#one-time-setup-owner), step 5). The health response must contain `"status":"ok"`, `"environment":"production"`, and the release commit. `vercel promote` also clears the state left by an earlier `vercel rollback`, which otherwise keeps every new production deployment off the domain.
 
 ### 8. Smoke test
 
@@ -195,7 +195,7 @@ A rollback pins the domain: later production deployments are not aliased until a
 |---|---|---|
 | Health commit is `1fa1dbe…` after every release | `RELEASE_COMMIT_SHA` still set in Vercel Production | One-time setup step 1 |
 | Health commit is `local` | Deployed without `--env RELEASE_COMMIT_SHA` | Redeploy with step 6 as written |
-| Alias serves the old commit after promote | Promoted a different URL, or promoted in another Vercel scope | `vercel inspect https://metsanilo.vercel.app` shows the live deployment; check `.vercel/project.json` names project `metsanilo`; promote `$DEPLOY_URL` again |
+| Alias serves the old commit after promote | Promoted a different URL, promoted in another Vercel scope, or the domain is not attached to the project | `vercel inspect https://metsanilo.vercel.app` shows the live deployment; check `.vercel/project.json` names project `metsanilo`; check one-time setup step 5; promote `$DEPLOY_URL` again |
 | New deployments never reach the domain | An earlier `vercel rollback` | `vercel promote "$DEPLOY_URL" --yes` |
 | `TURSO_AUTH_TOKEN is required` or `redacted placeholder` | Sensitive variable pulled empty | Step 3 `export TURSO_AUTH_TOKEN=…` |
 | `Remote database operations require production mode` | Ran `db:migrate` instead of `db:migrate:production` | Use the `:production` scripts only |
