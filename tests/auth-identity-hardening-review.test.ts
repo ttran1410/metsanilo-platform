@@ -55,7 +55,7 @@ describe("Identity & Access Review Hardening Tests", () => {
     const demoted = await updateUserProfileAndRole(database, context, { userId: user.id, role: "STAFF" });
     expect(await hasUserPermission(database, demoted, "shop_users.manage")).toBe(false);
     expect(await hasUserPermission(database, demoted, "orders.delete")).toBe(true);
-    await database.insert(userPermissions).values({ id: "legacy-alias-deny", shopId: SHOP_ID, userId: user.id, permission: "catalog.product.delete_unreferenced", granted: false, updatedAt: user.createdAt });
+    await database.insert(userPermissions).values({ id: "legacy-alias-deny", shopId: SHOP_ID, userId: user.id, permission: "catalog.product.delete_unreferenced", granted: false, updatedAt: new Date().toISOString() });
     expect(await hasUserPermission(database, demoted, "catalog.product.delete")).toBe(false);
     await setTestPermission(database, { userId: user.id, permission: "catalog.product.delete", granted: true });
     expect(await hasUserPermission(database, demoted, "catalog.product.delete")).toBe(true);

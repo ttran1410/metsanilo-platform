@@ -19,7 +19,7 @@ const berry = (id: string, nameEn: string, small: number, large: number): FormPr
   packages: [{ id: `${id}-5`, labelEn: "5 litres", volumeMl: 5000, priceCents: small, active: true }, { id: `${id}-10`, labelEn: "10 litres", volumeMl: 10_000, priceCents: large, active: true }],
 });
 const products = [berry("blue", "Blueberry", 4000, 7500), berry("rasp", "Raspberry", 5500, 10_500)];
-const aino = { id: "c1", name: "Aino Laine", mobile: "+358401234567", email: null, facebookProfile: null, version: 4, matchStatus: "UNIQUE", preferredLanguage: "en", preferredFulfillmentMethod: "DELIVERY", streetAddress: "Testikatu 4", postalCode: "28100", city: "Pori", metrics: { totalOrders: 6 } };
+const aino = { id: "c1", name: "Aino Laine", mobile: "+358401234567", email: null, facebookProfile: null, version: 4, preferredLanguage: "en", preferredFulfillmentMethod: "DELIVERY", streetAddress: "Testikatu 4", postalCode: "28100", city: "Pori", metrics: { totalOrders: 6 } };
 const everything = { canSearchCustomers: true, canSaveProfile: true, canChangePrice: true, canOverrideClosedDay: true, canConfirm: true, canReadOrders: true };
 /** 5 L of blueberries for pickup on 14 August, at the normal 40 €. */
 const order = {

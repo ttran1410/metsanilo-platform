@@ -101,7 +101,7 @@ Only these. All of them only add.
 | U1 | The add-user request carries the first password | Built in #965: the server makes it with `randomPassword()` and returns `{ user, temporaryPassword, temporaryPasswordExpiresAt }` | S |
 | U2 | No last seen; counts cover only the current page | Built for #958: `lastSeenAt: string \| null` (M3), `counts: { all: number; active: number; suspended: number }` | M |
 | U3 | One request per permission; each signs the person out, and a failure leaves half | Built for #958: `PUT users/[id]/access` with `{ role: Role; permissions: Permission[]; expected: { role: Role; permissions: string[] }; permissionReview? }`, one transaction, keeps `PERMISSION_REVIEW_REQUIRED`. Permission `shop_permissions.assign`, and `shop_users.manage` when the role changes; another role or set than `expected` is `409 STALE_VERSION` | M |
-| L1 | Filters by severity and category only | Built for #959: `view: "all" \| "money" \| "permissions" \| "personal"` for list and export, as fixed sets of actions | M |
+| L1 | Filters by severity and category only | Built for #959: `view: "all" \| "money" \| "permissions" \| "personal"` for list and export, as fixed sets of actions. The severity filter went in #963 | M |
 | L2 | Titles come from parts of the action name, so some are wrong (#811) | Built for #959: one exact table of action → words; unknown actions show the code | M |
 | L3 | Before and after are read from two name patterns only | Built for #959: read the other stored shapes too (`from/to`, `fromMl/toMl`, `fromCents/toCents`, `changedFields`); names and links for availability and packages; people as `{ value: string; label: string }`; search by order number | M |
 | S1 | Settings errors do not name the field; the business ID is free text | Built in #960: field errors as elsewhere; the business ID's form and check digit are checked | S |
@@ -109,6 +109,23 @@ Only these. All of them only add.
 | S3 | Payment methods, sources and places save without a version check | Built in #960: `expectedUpdatedAt?: string` per record | M |
 | X1 | An expired first password gives the same error as a wrong one | Built for #962: code `TEMPORARY_PASSWORD_EXPIRED`, only after the password was right, so it reveals nothing new | S |
 | X2 | A person can sign out this device or all others | Built for #962 on `DELETE /api/auth/session`: `{ scope: "single"; sessionId: string }`, own sessions only | S |
+
+## Removed after the last old screen (#963)
+
+Only the old screens read these, so the answers no longer have them. What is stored stays.
+
+| Answer | Gone |
+|---|---|
+| Orders | `deliveryOriginSnapshotJson` |
+| Reviews | `acknowledgedAt`, `featuredUntil`, `verificationType` |
+| Customers | `matchStatus`, `contactConfirmedBy`, `metrics.reliabilityRatePercent` |
+| Users | `createdAt` |
+| Notifications | `orderId`, `severity`, and the severity filter |
+| Reports | `cancelledOrders`, `paymentCount`, `generatedAt`, `formulaVersion`; `deliveryCents` stays in the sales CSV |
+| Audit log | `actor`, `actorDisplayName`, `actorEmail`, `category`, `correlationId`, `detailsJson`, `severity`, and the severity filter; the export keeps the fields |
+| Payment methods | `merchantDetailsJson`, also in the request |
+| Theme versions | `publishedBy` |
+| Availability plan | `seasonNameFi`, `seasonNameEn` of each harvest |
 
 ## Where the design gives way to the code
 

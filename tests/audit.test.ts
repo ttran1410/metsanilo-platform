@@ -11,6 +11,7 @@ import {
   getAuditCategory,
   getAuditSeverity,
   listAuditEntries,
+  type FormattedAuditItem,
   parseAuditDiff,
 } from "@/domain/audit";
 
@@ -90,14 +91,15 @@ describe("Security & Audit Engine", () => {
     expect(getAuditSeverity(action)).toBe(severity);
   });
 
-  it("counts emitted role and permission changes as high risk in the list filter", async () => {
+  it("marks emitted role and permission changes as high risk in the exported file", async () => {
     const now = new Date().toISOString();
     await database.insert(auditEntries).values(["user.role_updated", "user.permission_granted", "user.profile_updated"].map((action, index) => ({
       id: `aud_role_${index}`, shopId: "shop-main", actor: "usr_admin", action, entityType: "user", entityId: "usr_staff", detailsJson: "{}", createdAt: now,
     })));
 
-    const high = await listAuditEntries(database, EVERYTHING, { severity: "HIGH" });
-    expect(high.items.map((item) => item.action).sort()).toEqual(["user.permission_granted", "user.role_updated"]);
+    const high: string[] = [];
+    for await (const batch of exportAuditEntries(database, EVERYTHING)) high.push(...batch.filter(({ severity }) => severity === "HIGH").map(({ action }) => action));
+    expect(high.sort()).toEqual(["user.permission_granted", "user.role_updated"]);
   });
 
   it("filters, counts, and paginates in the database with a stable order and shop scope", async () => {
@@ -127,10 +129,10 @@ describe("Security & Audit Engine", () => {
     expect(firstPage.totalPages).toBe(3);
     expect([...firstPage.items, ...secondPage.items].map((item) => item.id)).toEqual(["aud_under", "aud_pct", "aud_c", "aud_b"]);
 
-    const high = await listAuditEntries(database, EVERYTHING, { severity: "HIGH", dateRange: "7d" });
-    expect(high.items.map((item) => item.id)).toEqual(["aud_cust"]);
-    expect(high.items[0]?.targetInfo.label).toBe("Aino Asiakas");
-    expect((await listAuditEntries(database, EVERYTHING, { severity: "STANDARD", category: "SYSTEM" })).items.map((item) => item.id)).toEqual(["aud_theme"]);
+    const recent = await listAuditEntries(database, EVERYTHING, { category: "CUSTOMERS", dateRange: "7d" });
+    expect(recent.items.map((item) => item.id)).toEqual(["aud_cust"]);
+    expect(recent.items[0]?.targetInfo.label).toBe("Aino Asiakas");
+    expect((await listAuditEntries(database, EVERYTHING, { category: "SYSTEM" })).items.map((item) => item.id)).toEqual(["aud_theme"]);
     expect((await listAuditEntries(database, EVERYTHING, { dateRange: "all", category: "USERS" })).items.map((item) => item.id)).toEqual(["aud_old"]);
     expect((await listAuditEntries(database, EVERYTHING, { dateRange: "7d", category: "USERS" })).total).toBe(0);
 
@@ -156,11 +158,12 @@ describe("Security & Audit Engine", () => {
       createdAt: new Date(Date.now() - index * 1000).toISOString(),
     })));
 
-    const { items } = await listAuditEntries(database, EVERYTHING, { limit: 10 });
+    // The exported file has the name and the email apart; the list has only `actorInfo` (#963).
+    const items: FormattedAuditItem[] = (await exportAuditEntries(database, EVERYTHING).next()).value!;
     // One person is one choice, and choosing them finds the entries that name them by email too.
     expect((await listAuditEntries(database, EVERYTHING)).actors.filter(({ label }) => label === "Juho Metsä")).toEqual([{ value: "usr_admin", label: "Juho Metsä" }]);
-    expect((await listAuditEntries(database, EVERYTHING, { actor: "usr_admin" })).items.map(({ actor }) => actor)).toEqual(["usr_admin", "Admin@Metsanilo.fi"]);
-    expect((await listAuditEntries(database, EVERYTHING, { search: "juho" })).items.map(({ actor }) => actor)).toEqual(["usr_admin", "Admin@Metsanilo.fi"]);
+    expect((await listAuditEntries(database, EVERYTHING, { actor: "usr_admin" })).items.map(({ id }) => id)).toEqual(["aud_actor_0", "aud_actor_1"]);
+    expect((await listAuditEntries(database, EVERYTHING, { search: "juho" })).items.map(({ id }) => id)).toEqual(["aud_actor_0", "aud_actor_1"]);
     expect((await listAuditEntries(database, EVERYTHING, { search: "Other Shop" })).total).toBe(0);
     const byActor = new Map(items.map((item) => [item.actor, item]));
     for (const actor of ["usr_admin", "Admin@Metsanilo.fi"]) {
@@ -273,7 +276,8 @@ describe("Security & Audit Engine", () => {
 
     const result = await listAuditEntries(database, EVERYTHING, { page: 1, limit: 10 });
     expect(result.items).toHaveLength(2);
-    expect(result.items[0]?.actorDisplayName).toBe("Juho Metsä");
-    expect(result.items[0]?.severity).toBe("HIGH");
+    expect(result.items[0]?.actorInfo.name).toBe("Juho Metsä");
+    const [exported] = (await exportAuditEntries(database, EVERYTHING).next()).value!;
+    expect(exported).toMatchObject({ actorDisplayName: "Juho Metsä", severity: "HIGH" });
   });
 });

@@ -264,16 +264,14 @@ describe("notification inbox domain", () => {
     expect(item).toMatchObject({ relatedOrderState: "UNKNOWN", deepLink: null });
   });
 
-  it("filters retained history by state, category, severity, and search", async () => {
+  it("filters retained history by state, category, and search", async () => {
     await markNotificationReadState(database, "read-newer", true, "staff@example.fi");
     const read = await listNotifications(database, { state: "READ" });
     const review = await listNotifications(database, { state: "ALL", category: "READY_REVIEW" });
-    const high = await listNotifications(database, { state: "ALL", severity: "HIGH" });
     const search = await listNotifications(database, { state: "ALL", query: "feedback" });
 
     expect(read.items.map((item) => item.id)).toEqual(["read-newer"]);
     expect(review.items.map((item) => item.id)).toEqual(["unread-review"]);
-    expect(high.items.map((item) => item.id)).toEqual(["unread-overdue", "unread-review"]);
     expect(search.items.map((item) => item.id)).toEqual(["unread-review"]);
   });
 
@@ -382,7 +380,6 @@ describe("notification inbox domain", () => {
       { params: { q: `${query}x` }, field: "query" },
       { params: { category: `${category}x` }, field: "category" },
       { params: { state: "ARCHIVED" }, field: "state" },
-      { params: { severity: "LOW" }, field: "severity" },
     ];
     for (const testCase of overLimitGetCases) {
       const url = new URL("http://localhost/api/admin/notifications");
@@ -401,7 +398,6 @@ describe("notification inbox domain", () => {
       { filters: { state: "UNREAD", query: `${query}x` }, field: "filters.query" },
       { filters: { state: "UNREAD", category: `${category}x` }, field: "filters.category" },
       { filters: { state: "ARCHIVED" }, field: "filters.state" },
-      { filters: { state: "UNREAD", severity: "LOW" }, field: "filters.severity" },
     ];
     for (const testCase of overLimitPostFilters) {
       const response = await postNotificationAction(new Request("http://localhost/api/admin/notifications", {

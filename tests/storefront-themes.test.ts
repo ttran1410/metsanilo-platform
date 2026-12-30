@@ -94,7 +94,7 @@ describe("controlled storefront theme lifecycle", () => {
     const [live, before, ...rest] = (await getStorefrontThemeState(database)).versions;
     expect(rest).toEqual([]);
     expect(live).toMatchObject({ themeKey: "nordic-ink", status: "PUBLISHED" });
-    expect(before).toMatchObject({ themeKey: "arctic-mist", status: "SUPERSEDED", publishedAt: null, publishedBy: null });
+    expect(before).toMatchObject({ themeKey: "arctic-mist", status: "SUPERSEDED", publishedAt: null, publishedByName: null });
 
     await rollbackStorefrontTheme(database, before.id, "admin@example.fi");
     const next = await saveStorefrontThemeDraft(database, "berry-season", "admin@example.fi");

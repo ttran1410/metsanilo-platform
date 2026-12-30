@@ -159,7 +159,7 @@ export function ReviewsHub({
                     style={{ width: `${pct}%` }}
                   />
                 </div>
-                <span className="w-12 text-right font-mono font-semibold muted ops-tabular">
+                <span className="w-12 text-right font-mono font-semibold muted tabular-nums">
                   {pct}% ({count})
                 </span>
               </div>
@@ -240,7 +240,7 @@ export function ReviewsHub({
                 )}
               </div>
 
-              <span className="text-xs muted font-medium ops-tabular">
+              <span className="text-xs muted font-medium tabular-nums">
                  {formatStorefrontDate(review.createdAt, locale)}
               </span>
             </div>
@@ -261,7 +261,7 @@ export function ReviewsHub({
 
         {sorted.length > visibleCount && (
           <div className="pt-4 text-center space-y-2">
-            <p className="text-xs font-semibold muted ops-tabular">
+            <p className="text-xs font-semibold muted tabular-nums">
               {copy.showingCount(visibleCount, sorted.length)}
             </p>
             <button

@@ -21,6 +21,6 @@ describe("the address of Notifications (#961)", () => {
     expect(markAllFilters(at("state=all"))).toEqual({ state: "UNREAD" });
     const filters = markAllFilters(at("state=all&q=%20aino%20&category=NEW_ORDER"));
     expect(filters).toEqual({ state: "UNREAD", query: "aino", category: "NEW_ORDER" });
-    expect(parseNotificationFilters(filters)).toEqual({ ...filters, severity: undefined });
+    expect(parseNotificationFilters(filters)).toEqual(filters);
   });
 });

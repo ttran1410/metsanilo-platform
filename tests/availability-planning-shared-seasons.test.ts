@@ -77,7 +77,7 @@ describe("assignment-aware planning (#482)", () => {
     expect(blue.entries.map((entry) => [entry.date, entry.assignmentId, entry.block, entry.canApply])).toEqual([
       ["2099-07-04", "blue-summer", "OUTSIDE_WINDOW", false], ["2099-07-05", "blue-summer", null, true], ["2099-07-06", "blue-summer", null, true],
     ]);
-    expect(blue.assignments).toEqual([expect.objectContaining({ id: "blue-summer", startDate: "2099-07-05", endDate: "2099-07-20", effectiveStatus: "UPCOMING", seasonNameFi: "Kesä" })]);
+    expect(blue.assignments).toEqual([expect.objectContaining({ id: "blue-summer", startDate: "2099-07-05", endDate: "2099-07-20", effectiveStatus: "UPCOMING" })]);
     // The blocked day is not counted as new (#822).
     expect(blue.summary).toEqual({ creates: 2, overwrites: 0, blocked: 1 });
     expect(await rowsOf("blue")).toEqual([]);

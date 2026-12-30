@@ -4,6 +4,7 @@ import type { Database } from "@/db/client";
 import { auditEntries, shops, storefrontThemeVersions, users } from "@/db/schema";
 import { DomainError } from "./errors";
 import { env } from "@/lib/env";
+import { withoutFields } from "./without-fields";
 
 export const STOREFRONT_THEME_KEYS = [
   "forest-harvest",
@@ -39,7 +40,7 @@ export async function getStorefrontThemeState(database: Database) {
     publishedTheme: resolveStorefrontTheme(shop.storefrontTheme),
     draft: versions.find((item) => item.status === "DRAFT") ?? null,
     versions: versions.filter((item) => item.status !== "DRAFT" && item.status !== "DISCARDED").slice(0, 12)
-      .map((item) => ({ ...item, publishedByName: nameOf(item.publishedBy) })),
+      .map((item) => ({ ...withoutFields(item, ["publishedBy"]), publishedByName: nameOf(item.publishedBy) })),
   };
 }
 

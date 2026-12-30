@@ -106,20 +106,20 @@ export function AdminNavigation({ role, displayName, items, title, back }: { rol
     <AdminMenu items={items} counts={menuCounts} role={role} displayName={displayName} onOpenShortcutHelp={() => setHelpOpen(true)} />
     <header className="ui-shell-header">
     <div className="ui-header-row">
-      <Link className="admin-brand" href="/admin" onClick={onVisit("/admin")} aria-label="Metsänilo operations home"><span className="admin-brand-mark" aria-hidden="true"><i /><i /><i /></span><strong>Metsänilo</strong></Link>
+      <Link className="admin-brand" href="/admin" onClick={onVisit()} aria-label="Metsänilo operations home"><span className="admin-brand-mark" aria-hidden="true"><i /><i /><i /></span><strong>Metsänilo</strong></Link>
       <span id="ui-header-back" className="ui-header-back-step" />
       {back && <AdminButtonLink kind="quiet" className={`ui-button-icon ui-header-back${back.phoneOnly ? " ui-header-back-phone" : ""}`} href={back.href} aria-label={back.label} title={back.label} icon={<ChevronLeft aria-hidden="true" />} />}
       {title && <h1 className="ui-header-title">{title}</h1>}
       {/* Shown only while the phone menu covers the page. */}
       <h1 className="ui-header-menu-title">Menu</h1>
       <AdminButton className="ui-header-search" icon={<Search aria-hidden="true" />} onClick={() => setSearchOpen(true)}><span>Search</span><kbd aria-hidden="true">⌘K</kbd></AdminButton>
-      {showTriage && <Link className={`ui-button ui-button-second ui-button-medium ui-button-icon ui-header-count ui-header-triage${summaryStatus === "ready" && triageCount > 0 ? " is-attention" : ""}`} href="/admin/orders?view=TRIAGE" onClick={onVisit("/admin/orders?view=TRIAGE")} aria-label={triageLabel} title={triageLabel}>
+      {showTriage && <Link className={`ui-button ui-button-second ui-button-medium ui-button-icon ui-header-count ui-header-triage${summaryStatus === "ready" && triageCount > 0 ? " is-attention" : ""}`} href="/admin/orders?view=TRIAGE" onClick={onVisit()} aria-label={triageLabel} title={triageLabel}>
         <AlertCircle aria-hidden="true" />
         <span className="sr-only" role="status" aria-atomic="true">{triageLabel}</span>
         {(summaryStatus !== "ready" || triageCount > 0) && <span className="admin-header-badge" aria-hidden="true">{summaryStatus === "loading" ? "…" : summaryStatus === "error" ? "!" : formatAlertCount(triageCount)}</span>}
       </Link>}
-      {canReadNotifications && <Link className="ui-button ui-button-quiet ui-button-medium ui-button-icon ui-header-count ui-header-bell" href="/admin/notifications" onClick={onVisit("/admin/notifications")} aria-label={`${unreadCount} unread notifications`} title="Notifications"><Bell aria-hidden="true" />{unreadCount > 0 && <span className="ui-header-dot" aria-hidden="true" />}</Link>}
-      {canCreateOrders && <AdminButtonLink className="ui-header-new" kind="main" href="/admin/manual-orders" onClick={onVisit("/admin/manual-orders")} icon={<Plus aria-hidden="true" />}><span>New<span> order</span></span></AdminButtonLink>}
+      {canReadNotifications && <Link className="ui-button ui-button-quiet ui-button-medium ui-button-icon ui-header-count ui-header-bell" href="/admin/notifications" onClick={onVisit()} aria-label={`${unreadCount} unread notifications`} title="Notifications"><Bell aria-hidden="true" />{unreadCount > 0 && <span className="ui-header-dot" aria-hidden="true" />}</Link>}
+      {canCreateOrders && <AdminButtonLink className="ui-header-new" kind="main" href="/admin/manual-orders" onClick={onVisit()} icon={<Plus aria-hidden="true" />}><span>New<span> order</span></span></AdminButtonLink>}
       <div id="ui-header-actions" className="ui-header-actions" />
     </div>
     </header>

@@ -28,23 +28,10 @@ export function bilingualName({ nameFi, nameEn }: { nameFi: string; nameEn: stri
   return nameFi === nameEn ? nameEn : `${nameEn} (${nameFi})`;
 }
 
-export function formatDateTime(value: string | Date, options?: Intl.DateTimeFormatOptions) {
-  const date = typeof value === "string" ? new Date(value) : value;
-  return new Intl.DateTimeFormat(undefined, options ?? { dateStyle: "short", timeStyle: "short" }).format(date);
-}
-
 /** Formats an instant as a calendar date in the given timezone, independent of the viewer's clock. */
 export function formatDateInTimezone(value: string | Date, timezone: string, intlLocaleTag = "en-GB") {
   const date = typeof value === "string" ? new Date(value) : value;
   return new Intl.DateTimeFormat(intlLocaleTag, { timeZone: timezone, day: "2-digit", month: "2-digit", year: "numeric" }).format(date);
-}
-
-/** Formats an instant as Finnish-style "24.9. 23:59" in the given timezone. */
-export function formatDayMonthTimeInTimezone(value: string | Date, timezone: string) {
-  const date = typeof value === "string" ? new Date(value) : value;
-  const parts = new Intl.DateTimeFormat("fi-FI", { timeZone: timezone, day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(date);
-  const part = (type: Intl.DateTimeFormatPartTypes) => parts.find((item) => item.type === type)?.value ?? "";
-  return `${part("day")}.${part("month")}. ${part("hour")}:${part("minute")}`;
 }
 
 export function formatLitres(ml: number, locale: Locale) {

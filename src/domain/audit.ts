@@ -6,11 +6,15 @@ import { normalizeEmail } from "@/lib/email";
 import { env } from "@/lib/env";
 import { permissionLabel, type Permission } from "@/lib/permissions";
 import { AUDIT_VIEW_ACTIONS, auditActionTitle } from "./audit-actions";
-import type { AuditCategory, AuditDateRange, AuditSeverity, AuditView } from "./audit-query";
+import type { AuditCategory, AuditDateRange, AuditView } from "./audit-query";
 import { PAYMENT_METHOD_NAMES } from "./payment-method-names";
 import type { PaymentMethod } from "./payment-methods";
+import { withoutFields } from "./without-fields";
 
-export type { AuditCategory, AuditDateRange, AuditSeverity } from "./audit-query";
+export type { AuditCategory, AuditDateRange } from "./audit-query";
+
+/** How much a change matters, for the exported file. */
+export type AuditSeverity = "HIGH" | "MEDIUM" | "STANDARD";
 
 /** Whose data the reader may see: `customers.read` and `orders.read` (#1051). */
 export type AuditAccess = { customers: boolean; orders: boolean };
@@ -60,6 +64,10 @@ export interface FormattedAuditItem {
   diff: AuditDiff;
   correlationId?: string;
 }
+
+/** Only in the exported file: the log has the person in `actorInfo` and the details in `diff` (#963). */
+const EXPORT_ONLY_FIELDS = ["actor", "actorDisplayName", "actorEmail", "category", "correlationId", "detailsJson", "severity"] as const;
+export type AuditListItem = Omit<FormattedAuditItem, (typeof EXPORT_ONLY_FIELDS)[number]>;
 
 export function formatAuditActor(
   actor: string,
@@ -232,13 +240,6 @@ export function getAuditCategory(entityType: string): AuditCategory {
   return (match?.[0] as AuditCategory | undefined) ?? "SYSTEM";
 }
 
-function severityCondition(severity: AuditSeverity): SQL {
-  const action = sql`lower(${auditEntries.action})`;
-  const classified = Object.keys(AUDIT_ACTION_SEVERITY);
-  if (severity === "STANDARD") return notInArray(action, classified);
-  return inArray(action, classified.filter((name) => AUDIT_ACTION_SEVERITY[name] === severity));
-}
-
 function categoryCondition(category: AuditCategory): SQL {
   const type = sql`lower(${auditEntries.entityType})`;
   if (category === "SYSTEM") return notInArray(type, Object.values(AUDIT_CATEGORY_ENTITY_TYPES).flat());
@@ -342,7 +343,6 @@ export function parseAuditDiff(detailsJson: string): AuditDiff {
 export type AuditFilters = {
   search?: string;
   view?: AuditView;
-  severity?: AuditSeverity | "ALL";
   category?: AuditCategory | "ALL";
   actor?: string;
   dateRange?: AuditDateRange;
@@ -354,7 +354,6 @@ function auditFilterWhere(shopId: string, access: AuditAccess, filters?: AuditFi
     conditions.push(gte(auditEntries.createdAt, new Date(Date.now() - DATE_RANGE_MS[filters.dateRange]).toISOString()));
   }
   if (filters?.view && filters.view !== "all") conditions.push(inArray(sql`lower(${auditEntries.action})`, [...AUDIT_VIEW_ACTIONS[filters.view]]));
-  if (filters?.severity && filters.severity !== "ALL") conditions.push(severityCondition(filters.severity));
   if (filters?.category && filters.category !== "ALL") conditions.push(categoryCondition(filters.category));
   if (filters?.actor && filters.actor !== "ALL") conditions.push(actorCondition(shopId, filters.actor));
   if (filters?.search) conditions.push(searchCondition(shopId, filters.search, access));
@@ -416,7 +415,7 @@ export async function listAuditEntries(database: Database, access: AuditAccess, 
   const findActorUser = await loadActors(database, shopId, actorRows.map(({ actor }) => actor));
 
   return {
-    items: await formatAuditRows(database, shopId, access, rows),
+    items: (await formatAuditRows(database, shopId, access, rows)).map((item): AuditListItem => withoutFields(item, EXPORT_ONLY_FIELDS)),
     total,
     page,
     limit,

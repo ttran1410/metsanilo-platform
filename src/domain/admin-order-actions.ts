@@ -20,6 +20,7 @@ import { todayInTimezone } from "@/lib/format";
 import { DEFAULT_ADMIN_ORDERS_SORT, type AdminOrdersSort } from "@/lib/admin-orders-query";
 import { orderScopeFilter } from "./season-reporting";
 import { loadAdminOrderSourceSortOrder, sortAdminOrders } from "./admin-order-sort";
+import { withoutFields } from "./without-fields";
 
 export type AdminOrdersQueryFilters = { status?: string; fulfillmentMethod?: string; productId?: string; seasonId?: string; sharedSeasonId?: string; archived?: boolean; historicalEntry?: boolean; source?: string; from?: string; to?: string; triage?: boolean; identityReview?: boolean; unpaid?: boolean };
 
@@ -55,21 +56,21 @@ function withoutPaymentAmounts<T extends { action: string; detailsJson: string }
   }
 }
 
+/** Where a delivery left from: kept with the order, but no screen shows it (#963). */
+const visibleOrder = <T extends { deliveryOriginSnapshotJson: unknown }>(order: T) => withoutFields(order, ["deliveryOriginSnapshotJson"]);
+
 type ManagerOrderDetail = Awaited<ReturnType<typeof getManagerOrder>>;
 /** Payment sections are left out, not emptied, so clients can tell "not allowed" from "none recorded". */
-export type AdminOrderDetail = Omit<ManagerOrderDetail, "payments" | "paymentSummary"> & Partial<Pick<ManagerOrderDetail, "payments" | "paymentSummary">>;
+export type AdminOrderDetail = Omit<ManagerOrderDetail, "order" | "payments" | "paymentSummary"> & { order: ReturnType<typeof visibleOrder<ManagerOrderDetail["order"]>> } & Partial<Pick<ManagerOrderDetail, "payments" | "paymentSummary">>;
 
 function visibleOrderDetail(detail: ManagerOrderDetail, canReadPayments: boolean): AdminOrderDetail {
-  if (canReadPayments) return detail;
-  return { order: detail.order, notes: detail.notes, identityReview: detail.identityReview, refundWindowDays: detail.refundWindowDays, audit: detail.audit.map(withoutPaymentAmounts) };
+  const order = visibleOrder(detail.order);
+  if (canReadPayments) return { ...detail, order };
+  return { order, notes: detail.notes, identityReview: detail.identityReview, refundWindowDays: detail.refundWindowDays, audit: detail.audit.map(withoutPaymentAmounts) };
 }
 
-const PAYMENT_ROW_FIELDS: readonly string[] = ["paidCents", "refundedCents", "outstandingCents", "paymentStatus"];
-type PaymentRowField = "paidCents" | "refundedCents" | "outstandingCents" | "paymentStatus";
-
-function withoutPaymentStatus<T extends Record<PaymentRowField, unknown>>(order: T): Omit<T, PaymentRowField> {
-  return Object.fromEntries(Object.entries(order).filter(([key]) => !PAYMENT_ROW_FIELDS.includes(key))) as Omit<T, PaymentRowField>;
-}
+const PAYMENT_ROW_FIELDS = ["paidCents", "refundedCents", "outstandingCents", "paymentStatus"] as const;
+type PaymentRowField = (typeof PAYMENT_ROW_FIELDS)[number];
 
 /** An unpaid order that can leave the shop now, or is on its way: what somebody without payment access is warned about (#924). */
 function leavesUnpaid(order: { status: string; fulfillmentMethod: string; paymentStatus: string }) {
@@ -195,7 +196,7 @@ export async function getAdminOrders(database: Database, context: AdminActionCon
   const canReadPayments = await canReadOrderPayments(database, context);
   const warns = !canReadPayments && await hasUserPermission(database, context.actor, "orders.transition");
   const hidePayments = <T extends Record<PaymentRowField, unknown> & Parameters<typeof leavesUnpaid>[0]>(order: T): Omit<T, PaymentRowField> & { handoverUnpaid?: true } =>
-    ({ ...withoutPaymentStatus(order), ...(warns && leavesUnpaid(order) && { handoverUnpaid: true as const }) });
+    ({ ...withoutFields(order, PAYMENT_ROW_FIELDS), ...(warns && leavesUnpaid(order) && { handoverUnpaid: true as const }) });
   if (query?.list) {
     const requestedSort = query.sort ?? DEFAULT_ADMIN_ORDERS_SORT;
     const sort = !canReadPayments && requestedSort.field === "payment" ? DEFAULT_ADMIN_ORDERS_SORT : requestedSort;
@@ -221,13 +222,14 @@ export async function getAdminOrders(database: Database, context: AdminActionCon
         ? await loadAdminOrderSourceSortOrder(database, context.shop.id)
         : undefined;
       const sorted = sortAdminOrders(filtered, sort, Boolean(filters?.triage), sourceSortOrderByKey);
-      const result = paged(sorted.slice(query.list.offset, query.list.offset + query.list.pageSize), filtered.length, query.list);
+      const result = paged(sorted.slice(query.list.offset, query.list.offset + query.list.pageSize).map(visibleOrder), filtered.length, query.list);
       return result;
     }
     const result = await searchManagerOrders(database, query.list, filters, sort);
-    return canReadPayments ? result : { ...result, items: result.items.map(hidePayments) };
+    const items = result.items.map(visibleOrder);
+    return { ...result, items: canReadPayments ? items : items.map(hidePayments) };
   }
-  const all = await listManagerOrdersWithPaymentSummary(database);
+  const all = (await listManagerOrdersWithPaymentSummary(database)).map(visibleOrder);
   return canReadPayments ? all : all.map(hidePayments);
 }
 import type { OrderDeletion } from "./order-deletion";
@@ -253,7 +255,7 @@ function prepare(context: OrderActionContext) {
 /** What a change answers: the order only with `orders.read`, else its number and what the next change needs (#1052). */
 export async function visibleChangedOrder(database: Database, context: OrderActionContext, order: typeof orders.$inferSelect) {
   assertAdminActionContext(context);
-  if (await hasUserPermission(database, context.actor, "orders.read")) return order;
+  if (await hasUserPermission(database, context.actor, "orders.read")) return visibleOrder(order);
   return { id: order.id, publicReference: order.publicReference, status: order.status, version: order.version };
 }
 

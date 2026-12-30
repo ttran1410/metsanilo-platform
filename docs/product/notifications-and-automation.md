@@ -21,11 +21,11 @@ Notifications are in-app alerts for staff (there is no email, SMS, or push). The
 
 ## Notification events (`notifications`)
 
-| Category | Created by | Severity | Event key |
-| --- | --- | --- | --- |
-| `NEW_ORDER` | Public order intake | standard | `order:{id}:new:v1` |
-| `NEW_ORDER_OVERDUE` | Automation: order `NEW` ≥ 15 minutes | high | `order:{id}:new-overdue:v1` |
-| `READY_REVIEW` | Automation: today's order still `PICKING` at/after 19:00 shop time | high | `order:{id}:ready-review:v1` |
+| Category | Created by | Event key |
+| --- | --- | --- |
+| `NEW_ORDER` | Public order intake | `order:{id}:new:v1` |
+| `NEW_ORDER_OVERDUE` | Automation: order `NEW` ≥ 15 minutes | `order:{id}:new-overdue:v1` |
+| `READY_REVIEW` | Automation: today's order still `PICKING` at/after 19:00 shop time | `order:{id}:ready-review:v1` |
 
 - Event keys are unique per shop; re-creating the same event is a no-op.
 - Events are kept independently of linked orders.
@@ -54,7 +54,7 @@ Notifications are in-app alerts for staff (there is no email, SMS, or push). The
 
 - Search matches the title and body and, with `orders.read`, the order's number, customer and phone, for both list and filtered bulk actions. It follows the same rules as the [order list](orders.md#order-list).
 - With `orders.read` each item has `order` (number, customer, status, berry, litres); it is `null` without the permission or when the order is gone. `allCount` counts every notification of the shop, whatever is searched or filtered. `pageSize` is 25, 50 or 100 (20 when absent); another number → `422`.
-- Shared normalization: category and search trimmed; empty or `ALL` = no filter; state/severity case-normalized; category > 80 or search > 120 chars → `422` (no truncation). The search input enforces 120.
+- Shared normalization: category and search trimmed; empty or `ALL` = no filter; state case-normalized; category > 80 or search > 120 chars → `422` (no truncation). The search input enforces 120.
 - A page past the last match is clamped to the last valid page (page 1 if none) and returned; the page shows that page number.
 
 ## Automation runner (`runAutomation`, `src/domain/operations.ts`)

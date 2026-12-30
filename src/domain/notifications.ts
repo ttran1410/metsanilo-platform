@@ -1,27 +1,20 @@
 import { randomUUID } from "node:crypto";
-import { and, count, desc, eq, exists, inArray, isNull, not, notInArray, or, type SQL } from "drizzle-orm";
+import { and, count, desc, eq, exists, inArray, isNull, not, or, type SQL } from "drizzle-orm";
 import type { Database } from "@/db/client";
 import { auditEntries, notificationReads, notifications, orders } from "@/db/schema";
 import { DomainError } from "./errors";
 import { env } from "@/lib/env";
 import { matchesText } from "./text-search";
-import { parseNotificationFilters, type NotificationFilters, type NotificationSeverity } from "./notification-filters";
+import { parseNotificationFilters, type NotificationFilters } from "./notification-filters";
+import { withoutFields } from "./without-fields";
 
-export type { NotificationFilters, NotificationSeverity, NotificationStateFilter } from "./notification-filters";
+export type { NotificationFilters, NotificationStateFilter } from "./notification-filters";
 
 type NotificationDatabase = Database | Parameters<Parameters<Database["transaction"]>[0]>[0];
 
 export type RelatedOrderState = "AVAILABLE" | "UNAVAILABLE" | "UNKNOWN" | null;
 
-const HIGH_CATEGORIES = ["NEW_ORDER_OVERDUE", "READY_REVIEW"];
-const STANDARD_CATEGORIES = ["NEW_ORDER"];
 const NOTIFICATION_READ_INSERT_BATCH_SIZE = 100;
-
-export function getNotificationSeverity(category: string): NotificationSeverity {
-  if (HIGH_CATEGORIES.includes(category)) return "HIGH";
-  if (STANDARD_CATEGORIES.includes(category)) return "STANDARD";
-  return "INFO";
-}
 
 export function getNotificationDeepLink(
   notification: { category: string; orderId: string | null },
@@ -57,8 +50,7 @@ async function withNotificationLinks<T extends { category: string; orderId: stri
           ? "AVAILABLE"
           : "UNAVAILABLE";
     return {
-      ...row,
-      severity: getNotificationSeverity(row.category),
+      ...withoutFields(row, ["orderId"]),
       relatedOrderState,
       /** What the notification is about; null also when the person may not read orders. */
       order,
@@ -93,9 +85,6 @@ function notificationConditions(
   if (filters.state === "UNREAD") conditions.push(not(exists(personalRead)));
   if (filters.state === "READ") conditions.push(exists(personalRead));
   if (filters.category && filters.category !== "ALL") conditions.push(eq(notifications.category, filters.category));
-  if (filters.severity === "HIGH") conditions.push(inArray(notifications.category, HIGH_CATEGORIES));
-  if (filters.severity === "STANDARD") conditions.push(inArray(notifications.category, STANDARD_CATEGORIES));
-  if (filters.severity === "INFO") conditions.push(notInArray(notifications.category, [...HIGH_CATEGORIES, ...STANDARD_CATEGORIES]));
   const query = filters.query?.trim();
   if (query) {
     const aboutOrder = options.canReadOrders

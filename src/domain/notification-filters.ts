@@ -3,15 +3,12 @@ import { fromZodError } from "./errors";
 import { NOTIFICATION_FILTER_LIMITS } from "./notification-filter-limits";
 
 export const notificationStateValues = ["ALL", "UNREAD", "READ"] as const;
-export const notificationSeverityValues = ["HIGH", "STANDARD", "INFO"] as const;
 
 export type NotificationStateFilter = (typeof notificationStateValues)[number];
-export type NotificationSeverity = (typeof notificationSeverityValues)[number];
 
 export type NotificationFilters = {
   state?: NotificationStateFilter;
   category?: string;
-  severity?: NotificationSeverity;
   query?: string;
 };
 
@@ -31,7 +28,6 @@ const notificationFilterTextSchema = (maxLength: number) => z.preprocess(
 export const notificationFiltersSchema = z.object({
   state: z.preprocess(normalizeNotificationEnumText, z.enum(notificationStateValues).optional()),
   category: notificationFilterTextSchema(NOTIFICATION_FILTER_LIMITS.maxCategoryLength),
-  severity: z.preprocess(normalizeNotificationEnumText, z.enum(notificationSeverityValues).optional()),
   query: notificationFilterTextSchema(NOTIFICATION_FILTER_LIMITS.maxQueryLength),
 }).transform((filters) => ({
   ...filters,

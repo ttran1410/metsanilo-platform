@@ -33,7 +33,7 @@ export async function assertPaymentMethodEnabled(database: { query: Database["qu
   if (row && !row.enabled) throw new DomainError("PAYMENT_METHOD_DISABLED", "Payment method is disabled", 409);
 }
 
-type PaymentMethodDetails = { instructionsFi?: string | null; instructionsEn?: string | null; merchantDetailsJson?: string | null };
+type PaymentMethodDetails = { instructionsFi?: string | null; instructionsEn?: string | null };
 
 /**
  * Saves the method and audits the fields that changed in the same transaction; a no-op writes nothing.
@@ -50,7 +50,6 @@ export async function setPaymentMethod(database: Database, method: PaymentMethod
       enabled,
       instructionsFi: details.instructionsFi === undefined ? before.instructionsFi : details.instructionsFi,
       instructionsEn: details.instructionsEn === undefined ? before.instructionsEn : details.instructionsEn,
-      merchantDetailsJson: details.merchantDetailsJson === undefined ? before.merchantDetailsJson : details.merchantDetailsJson,
     };
     const changed = (Object.keys(after) as (keyof typeof after)[]).filter((field) => before[field] !== after[field]);
     if (!changed.length) return before;

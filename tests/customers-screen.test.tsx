@@ -35,8 +35,8 @@ const products = [{ id: "blue", nameFi: "Mustikka", nameEn: "Bilberry", color: "
 const order = (id: string, values: Partial<OrderItem> = {}): OrderItem => ({ id, publicReference: `MN-${id}`, productId: "blue", productNameFi: "Mustikka", productNameEn: "Bilberry", packageLabelFi: "1 l", packageLabelEn: "1 l", status: "PICKED_UP", fulfillmentDate: "2026-08-02", fulfillmentMethod: "PICKUP", volumeMl: 1000, finalTotalCents: 2500, itemSubtotalCents: 2500, createdAt: "2026-08-01T08:00:00.000Z", ...values });
 function person(id: string, name: string, values: Partial<CustomerRow> = {}, totalOrders = 1): CustomerRow {
   return {
-    id, name, mobile: "+358401234567", email: null, matchStatus: "MATCHED", marketingConsent: false, marketingConsentStatus: "UNKNOWN", notes: null, facebookProfile: null, version: 1, consentVersion: 1, updatedAt: "2026-08-01T08:00:00.000Z",
-    metrics: { totalOrders, completedOrders: totalOrders, noShowCount: 0, reliabilityRatePercent: 100, lifetimeLitres: 1000, totalSpendCents: 2500, lastFulfillmentDate: "2026-08-02", level: null, preferredMethod: "PICKUP", reviewCount: 0, averageRating: null, primaryAddress: null }, ...values,
+    id, name, mobile: "+358401234567", email: null, marketingConsent: false, marketingConsentStatus: "UNKNOWN", notes: null, facebookProfile: null, version: 1, consentVersion: 1, updatedAt: "2026-08-01T08:00:00.000Z",
+    metrics: { totalOrders, completedOrders: totalOrders, noShowCount: 0, lifetimeLitres: 1000, totalSpendCents: 2500, lastFulfillmentDate: "2026-08-02", level: null, preferredMethod: "PICKUP", reviewCount: 0, averageRating: null, primaryAddress: null }, ...values,
   };
 }
 
