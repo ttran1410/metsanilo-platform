@@ -23,6 +23,7 @@
 .ui-header-search { width: 190px; justify-content: flex-start; color: var(--ui-ink-quiet); font-weight: 400; }
 .ui-header-search kbd { margin-left: auto; font: inherit; }
 .ui-header-count { position: relative; }
+.ui-header-dot { position: absolute; top: 7px; right: 7px; width: 8px; height: 8px; border: 1px solid var(--ui-panel); border-radius: 50%; background: var(--ui-new); }
 .ui-header-count.is-attention { border-color: var(--ui-blocked); color: var(--ui-blocked); }
 .ui-header-count .admin-header-badge { position: absolute; top: -6px; right: -6px; }
 
@@ -93,7 +94,7 @@
   .ui-header-row:has(> .ui-header-title) > .admin-brand, .ui-header-row:has(> .ui-header-actions:not(:empty)) > .ui-header-new { display: none; }
   .ui-header-row :is(.ui-header-search, .ui-header-new) { width: 44px; padding: 0; justify-content: center; }
   :is(.ui-header-search, .ui-header-new) > span, .ui-header-search kbd { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-  .ui-header-row:has(> .ui-header-back) > :is(.ui-header-search, .ui-header-count, .ui-tooltip-anchor) { display: none; }
+  .ui-header-row:has(> .ui-header-back) > :is(.ui-header-search, .ui-header-count) { display: none; }
   .ui-header-row > :is(.ui-header-back, .ui-header-back-step) { margin: 0 -6px 0 -8px; }
   .ui-header-row:has(> .ui-header-back) .ui-header-actions { gap: 0; }
   .ui-header-row:has(> .ui-header-back) .ui-header-actions .ui-button { border-color: transparent; }
@@ -109,7 +110,7 @@
   .ui-menu[data-phone-open] ~ .ui-shell-header .ui-header-menu-title { display: block; }
   .ui-menu[data-phone-open] ~ .ui-shell-header .ui-header-row > :is(.admin-brand, .ui-header-title, .ui-header-back, .ui-header-back-step, .ui-header-new, .ui-header-triage, .ui-header-actions) { display: none; }
   /* The header of one record hides these. */
-  .ui-menu[data-phone-open] ~ .ui-shell-header .ui-header-row > :is(.ui-header-search, .ui-tooltip-anchor) { display: inline-flex; }
+  .ui-menu[data-phone-open] ~ .ui-shell-header .ui-header-row > :is(.ui-header-search, .ui-header-bell) { display: inline-flex; }
   .ui-menu-top, .ui-menu [data-module="dashboard"], .ui-menu [data-module="orders"], .ui-menu section:not(:has(li:not([data-module="dashboard"], [data-module="orders"]))) { display: none; }
   .ui-menu section h2:not(#_) { font-size: 13px; font-weight: 600; }
   .ui-menu-row { height: 48px; }

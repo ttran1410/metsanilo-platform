@@ -33,19 +33,29 @@ Notifications are in-app alerts for staff (there is no email, SMS, or push). The
 
 ## Read state
 
-- Read state is stored per shop + notification + user in `notification_reads`. Inbox, unread counts, navigation alerts, and bulk actions all use the current user's rows.
+- Read state is stored per shop + notification + user in `notification_reads`. The page, unread counts, the bell and bulk actions all use the current user's rows.
 - There is no shared read state. Migration 0045 created no read rows, so every notification started unread for every user; migrations 0048 and 0049 removed the legacy shared `notifications.read_at` index and column without copying its values into anyone's personal read state.
 - Single read/unread (`POST /notifications/{id}/read|unread`): reads the event and the user's row, changes only that row, writes the audit — one transaction. Already in the requested state → no-op, keeps `readAt`, no audit. A concurrent change that breaks the precondition → `409 CONFLICT`, no audit.
 - Bulk mark-read inserts rows only for the user's matching unread events with one summary audit; zero matches → no-op without audit.
-- For users with `orders.read`, a notification whose order no longer exists stays in All history as historical, but is excluded from Unread/Read views, unread counts, Recent unread, and bulk actions, with no read-state or order action. Without `orders.read`, order availability is unknown and not exposed.
+- For users with `orders.read`, a notification whose order no longer exists stays in All history as historical, but is excluded from Unread/Read views, unread counts and bulk actions, with no read-state or order action. Without `orders.read`, order availability is unknown and not exposed.
 
-## Inbox filters (`/admin/notifications`, `notifications.read`)
+## The page (`/admin/notifications`, `notifications.read`)
+
+- The bell in the header opens it; a blue dot on the bell means that something is unread (#961).
+- Two views with counts, Unread and All, then search (order or customer) and the type. It is the shared list, so all of it stays in the address; `state` and `category` keep the names older links use.
+- A row says what happened, the order's number, customer and berry, and when: the time today, Yesterday, or the day, in the shop's timezone. On a phone the number is left out.
+- It loads again every 30 seconds, like the bell, and when the tab is looked at again.
+- A click reads it and opens its order. The order opens also when marking it as read fails. The button says **Open and confirm** when the order is still new and the person has `orders.transition`, else **Open**.
+- Without a page the person may open, the row shows the message and **Mark as read**. A notification whose order is gone stays under All, without a button.
+- **Mark all as read** asks first, with the number, and says that the orders still wait. With a search or a type it covers only those that match, and says so.
+- Marking one as unread again is only in the API; the page does not offer it.
+
+## Search and filters
 
 - Search matches the title and body and, with `orders.read`, the order's number, customer and phone, for both list and filtered bulk actions. It follows the same rules as the [order list](orders.md#order-list).
 - With `orders.read` each item has `order` (number, customer, status, berry, litres); it is `null` without the permission or when the order is gone. `allCount` counts every notification of the shop, whatever is searched or filtered. `pageSize` is 25, 50 or 100 (20 when absent); another number → `422`.
 - Shared normalization: category and search trimmed; empty or `ALL` = no filter; state/severity case-normalized; category > 80 or search > 120 chars → `422` (no truncation). The search input enforces 120.
-- A page past the last match is clamped to the last valid page (page 1 if none) and returned; the workspace adopts it for URL, refresh, and selection.
-- The UI applies optimistic count deltas only for real transitions, reconciles from the response, reverts only the failed item, then refreshes the current filters/page after pending actions settle; a newer mutation invalidates an in-flight refresh.
+- A page past the last match is clamped to the last valid page (page 1 if none) and returned; the page shows that page number.
 
 ## Automation runner (`runAutomation`, `src/domain/operations.ts`)
 

@@ -1,37 +1,26 @@
 import { describe, expect, it } from "vitest";
-import { parseNotificationsUrlState, serializeNotificationsUrlState } from "@/app/admin/notifications/url-state";
+import { markAllFilters, NOTIFICATIONS_ADDRESS, notificationsRequestPath } from "@/app/admin/notifications/url-state";
+import { parseAdminListAddress } from "@/app/admin/shared/use-admin-list";
+import { parseNotificationFilters } from "@/domain/notification-filters";
 
-describe("Notifications URL state", () => {
-  it("parses state, category, severity, query and page", () => {
-    expect(parseNotificationsUrlState(new URLSearchParams("state=READ&category=ORDER&severity=HIGH&q=refund&page=3"))).toEqual({
-      state: "READ", category: "ORDER", severity: "HIGH", query: "refund", page: 3,
-    });
+const at = (search: string) => parseAdminListAddress(new URLSearchParams(search), NOTIFICATIONS_ADDRESS);
+
+describe("the address of Notifications (#961)", () => {
+  it("starts with the unread ones and still reads the older links", () => {
+    expect(at("")).toMatchObject({ view: "unread", q: "", page: 1, pageSize: 25, filters: { category: "" } });
+    expect(at("state=ALL&category=NEW_ORDER&q=aino&page=3")).toMatchObject({ view: "all", q: "aino", page: 3, filters: { category: "NEW_ORDER" } });
+    expect(at("state=ARCHIVED&category=no%20such%3Cthing&page=0")).toMatchObject({ view: "unread", page: 1, filters: { category: "" } });
   });
 
-  it("falls back to the server default UNREAD and page one for invalid values", () => {
-    expect(parseNotificationsUrlState(new URLSearchParams("state=ARCHIVED&severity=LOW&page=0"))).toEqual({
-      state: "UNREAD", category: undefined, severity: undefined, query: undefined, page: 1,
-    });
+  it("asks the server for exactly what it says", () => {
+    expect(notificationsRequestPath(at(""))).toBe("/api/admin/notifications?state=UNREAD&page=1&pageSize=25");
+    expect(notificationsRequestPath(at("state=all&q=%20040%20123%20&category=NEW_ORDER&page=2&pageSize=50"))).toBe("/api/admin/notifications?state=ALL&q=040+123&category=NEW_ORDER&page=2&pageSize=50");
   });
 
-  it("normalizes filter text and enum casing without truncating over-limit values", () => {
-    const query = "q".repeat(121);
-    const category = "C".repeat(81);
-    expect(parseNotificationsUrlState(new URLSearchParams({
-      state: "read",
-      category: " ALL ",
-      severity: "high",
-      q: `  ${query}  `,
-    }))).toEqual({
-      state: "READ", category: undefined, severity: "HIGH", query, page: 1,
-    });
-    expect(parseNotificationsUrlState(new URLSearchParams(`category=${category}`))).toMatchObject({
-      category,
-    });
-  });
-
-  it("serializes canonical defaults and filters", () => {
-    expect(serializeNotificationsUrlState({ state: "UNREAD", category: "ALL", severity: undefined, query: "", page: 1 }).toString()).toBe("state=UNREAD");
-    expect(serializeNotificationsUrlState({ state: "READ", category: "ORDER", severity: "INFO", query: "refund", page: 2 }).toString()).toBe("state=READ&category=ORDER&severity=INFO&q=refund&page=2");
+  it("marks only what the search and the type leave, in words the server accepts", () => {
+    expect(markAllFilters(at("state=all"))).toEqual({ state: "UNREAD" });
+    const filters = markAllFilters(at("state=all&q=%20aino%20&category=NEW_ORDER"));
+    expect(filters).toEqual({ state: "UNREAD", query: "aino", category: "NEW_ORDER" });
+    expect(parseNotificationFilters(filters)).toEqual({ ...filters, severity: undefined });
   });
 });

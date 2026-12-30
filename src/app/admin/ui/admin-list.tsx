@@ -76,7 +76,7 @@ type AdminListProps<Row, View extends string, Filter extends string> = {
   many: string;
   views: Array<{ id: View; label: string; count?: number }>;
   view: View;
-  search: { label: string; value: string };
+  search: { label: string; value: string; /** 160 unless the server takes less. */ maxLength?: number };
   filters?: Array<AdminListFilter<Filter>>;
   /** Null while the first answer for this address is on its way. */
   rows: Row[] | null;
@@ -105,6 +105,8 @@ type AdminListProps<Row, View extends string, Filter extends string> = {
   /** The record in the preview, and the `AdminListPreview` that shows it. */
   openId: string;
   preview?: ReactNode;
+  /** A row opens another page at once, so it has no preview. Its columns explain themselves: only screen readers hear their names. */
+  leadsAway?: boolean;
   /** Leave out when the person may not change rows. Phones never show it. */
   selection?: { ids: ReadonlySet<string>; onChange: (ids: Set<string>) => void; label: (row: Row) => string; actions: ReactNode };
   onChange: (update: { view?: View; q?: string; filters?: Record<Filter, string>; sort?: string; page?: number; pageSize?: number; open?: string }) => void;
@@ -193,7 +195,7 @@ function InlineFilter({ filter: { name, label, value, options, all }, onFilter }
 }
 
 /** Waits until typing stops. A change of the address from outside, such as Back or "Clear filters", replaces what is typed. */
-function ListSearch({ label, value, onSearch }: { label: string; value: string; onSearch: (value: string) => void }) {
+function ListSearch({ label, value, maxLength = 160, onSearch }: { label: string; value: string; maxLength?: number; onSearch: (value: string) => void }) {
   const [typed, setTyped] = useState(value);
   const sent = useRef(value);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -210,12 +212,12 @@ function ListSearch({ label, value, onSearch }: { label: string; value: string; 
     sent.current = next;
     onSearch(next);
   };
-  return <label className="ui-list-search"><span><Search aria-hidden="true" /></span><input type="search" aria-label={label} placeholder={label} maxLength={160} value={typed}
+  return <label className="ui-list-search"><span><Search aria-hidden="true" /></span><input type="search" aria-label={label} placeholder={label} maxLength={maxLength} value={typed}
     onChange={(event) => { const next = event.target.value; setTyped(next); clearTimeout(timer.current); timer.current = setTimeout(() => send(next.trim()), 300); }}
     onKeyDown={(event) => { if (event.key === "Enter") send(typed.trim()); }} /></label>;
 }
 
-function Table<Row, View extends string, Filter extends string>({ many, rows, columns, rowId, openId, sort, selection, onChange }: AdminListProps<Row, View, Filter>) {
+function Table<Row, View extends string, Filter extends string>({ many, rows, columns, rowId, openId, leadsAway, sort, selection, onChange }: AdminListProps<Row, View, Filter>) {
   const ids = rows?.map(rowId) ?? [];
   const selected = ids.filter((id) => selection?.ids.has(id)).length;
   const select = (changed: string[], on: boolean) => {
@@ -224,7 +226,7 @@ function Table<Row, View extends string, Filter extends string>({ many, rows, co
     selection?.onChange(next);
   };
   return (
-    <table className="ui-list-table">
+    <table className="ui-list-table" data-bare={leadsAway || undefined}>
       <caption className="sr-only">{many}</caption>
       <thead><tr>
         {selection && <th scope="col" className="ui-list-check"><input type="checkbox" aria-label={`Select all ${many} on this page`} disabled={!ids.length} checked={ids.length > 0 && selected === ids.length} ref={(input) => { if (input) input.indeterminate = selected > 0 && selected < ids.length; }} onChange={(event) => select(ids, event.target.checked)} /></th>}
@@ -232,7 +234,7 @@ function Table<Row, View extends string, Filter extends string>({ many, rows, co
           const direction = field && sort === field ? "ascending" : field && sort === `-${field}` ? "descending" : undefined;
           return <th key={id} scope="col" data-align={align} data-wide={wide} style={{ width }} aria-sort={direction}>{field
             ? <button type="button" onClick={() => onChange({ sort: direction === "ascending" ? `-${field}` : field })}>{label}{direction === "ascending" ? <ArrowUp aria-hidden="true" /> : direction && <ArrowDown aria-hidden="true" />}</button>
-            : label}</th>;
+            : leadsAway ? <span className="sr-only">{label}</span> : label}</th>;
         })}
       </tr></thead>
       <tbody>
@@ -240,7 +242,7 @@ function Table<Row, View extends string, Filter extends string>({ many, rows, co
           const id = rowId(row);
           return <tr key={id} data-open={id === openId ? "" : undefined} onClick={(event) => { if (!(event.target as Element).closest("a, button, input, label")) onChange({ open: id }); }}>
             {selection && <td className="ui-list-check"><input type="checkbox" aria-label={`Select ${selection.label(row)}`} checked={selection.ids.has(id)} onChange={(event) => select([id], event.target.checked)} /></td>}
-            {columns.map(({ id: column, wide, align, cell }, index) => <td key={column} data-align={align} data-wide={wide}>{index === 0 ? <button type="button" className="ui-list-open" data-row={id} aria-expanded={id === openId} onClick={() => onChange({ open: id })}>{cell(row)}</button> : cell(row)}</td>)}
+            {columns.map(({ id: column, wide, align, cell }, index) => <td key={column} data-align={align} data-wide={wide}>{index === 0 ? <button type="button" className="ui-list-open" data-row={id} aria-expanded={leadsAway ? undefined : id === openId} onClick={() => onChange({ open: id })}>{cell(row)}</button> : cell(row)}</td>)}
           </tr>;
         }) : Array.from({ length: 12 }, (_, row) => <tr key={row} aria-hidden="true">{selection && <td />}{columns.map(({ id, wide }, column) => <td key={id} data-wide={wide}><i className="ui-list-shape" style={{ width: `${55 + (row * 10 + column * 15) % 35}%` }} /></td>)}</tr>)}
       </tbody>

@@ -38,6 +38,7 @@
 .ui-list-rows { container-type: inline-size; display: flex; min-height: 0; flex: 1; flex-direction: column; overflow: auto; overscroll-behavior: contain; }
 .ui-list-table { width: 100%; border-collapse: separate; border-spacing: 0; table-layout: fixed; }
 .ui-list-table th:not(#_) { position: sticky; top: 0; z-index: 1; height: 34px; padding: 0 10px; border: 0; border-bottom: 1px solid var(--ui-line); background: #fafbfa; color: var(--ui-ink-quiet); font-size: var(--ui-text-label); font-weight: 600; letter-spacing: 0; text-align: left; text-transform: none; white-space: nowrap; }
+.ui-list-table[data-bare] th:not(#_) { height: 0; padding: 0; line-height: 0; }
 .ui-list-table th button { display: inline-flex; height: 28px; align-items: center; gap: 4px; margin: 0 -6px; padding: 0 6px; border: 0; border-radius: 4px; background: none; color: inherit; font: inherit; cursor: pointer; }
 .ui-list-table th button:hover, .ui-list-table th[aria-sort] button { color: var(--ui-ink); }
 .ui-list-table th svg { width: 13px; height: 13px; }

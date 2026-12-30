@@ -14,6 +14,8 @@ code:
   - src/app/admin/ui/admin-connection-bar.tsx
   - src/app/admin/layout.tsx
   - src/app/admin/menu.tsx
+  - src/app/admin/navigation.tsx
+  - src/app/admin/search-everything.tsx
   - src/app/admin/shared/menu-visit.tsx
   - src/app/admin/shared/use-list-draft.ts
   - src/app/admin/ui/admin-menu.css
@@ -159,7 +161,8 @@ In `ui/admin-controls.tsx`, with a story for every state under Admin / Controls.
 - Open or collapsed, and which shortcuts stay open, are kept in the browser. Under 1024 px the menu starts collapsed; under 640 px it becomes five tabs and a full-screen menu. Deliveries has no entry and marks Pickup desk.
 - The shortcut you are on is highlighted instead of its module. The collapsed menu hides the shortcuts, so there the module's icon is highlighted.
 - A page that reads its address only when it opens goes inside `AdminMenuVisit`, so a shortcut to another view of the same page works. A page that follows its address, as those on `AdminList` and Availability do, does not need it; no page uses it now.
-- A link in the menu, the header, search or notifications gets `onVisit(href)`; code that opens a page from there calls `visitFromMenu(href)`. That signal starts such a page again and closes the phone menu, also when the link leads to the page you are on.
+- The bell opens Notifications and has a blue dot while something is unread. **Search everything** (`search-everything.tsx`, ⌘K) shows results in groups by module, then pages by name; it covers the screen on a phone. Enter opens the first result, the arrow keys move between them (#961).
+- A link in the menu, the header or search gets `onVisit(href)`; code that opens a page from there calls `visitFromMenu(href)`. That signal starts such a page again and closes the phone menu, also when the link leads to the page you are on.
 - While the phone menu is open, the header has only "Menu", search and notifications: the title, back arrow, logo and buttons of the page behind it are hidden (#989). The name at the bottom opens My profile and Sign out has its own button; the account menu, under the three dots, holds the rest.
 - A bar fixed to the bottom of a page must sit above the phone tabs: add `--ui-tabs-height`, which is 0 on wider screens.
 
@@ -169,7 +172,7 @@ In `ui/admin-controls.tsx`, with a story for every state under Admin / Controls.
 
 | Part | Use |
 |---|---|
-| `AdminList` | Tabs with counts, search, filters, rows, selection bar and page buttons, with the loading, empty, no match and failed states. It fills the window, so only the rows and the preview scroll. Under 640 px it shows `phoneRow` instead of the columns, one filter button, and no selection. The row of views scrolls the selected one into sight. Filters with `more` open from a More button. `phoneHref` opens the full page from a phone row, `phoneGroup` puts a heading such as the day above the first row of each group, and `elsewhere` offers matches outside the view |
+| `AdminList` | Tabs with counts, search, filters, rows, selection bar and page buttons, with the loading, empty, no match and failed states. It fills the window, so only the rows and the preview scroll. Under 640 px it shows `phoneRow` instead of the columns, one filter button, and no selection. With `leadsAway` a row opens another page at once: no preview, and only screen readers hear the column names. The row of views scrolls the selected one into sight. Filters with `more` open from a More button. `phoneHref` opens the full page from a phone row, `phoneGroup` puts a heading such as the day above the first row of each group, and `elsewhere` offers matches outside the view |
 | `AdminListPreview` | One row's facts, with its actions fixed at the bottom. It covers the page on a phone. Escape closes it and returns the focus to the row, or to the row now in its place |
 | `AdminListState` | A whole area with nothing to show: icon, reason and next step. Also the page without access |
 | `useAdminListAddress` | View, search, filters, sort, page, rows per page and open row, kept only in the address. Defaults stay out of it. Opening the preview adds a step, so Back closes it |
