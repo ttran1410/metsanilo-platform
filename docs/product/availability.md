@@ -17,7 +17,7 @@ code:
   - src/app/admin/products/seasons
   - src/app/api/admin/availability
   - src/app/admin/availability
-last_verified: 2026-12-29
+last_verified: 2026-12-30
 ---
 
 # Availability and capacity
@@ -76,6 +76,8 @@ A grid of berries and the seven days of a week, from Monday. The large number is
 
 - **Address:** `startDate` is the chosen day (today when missing or not a real date), `productId` the berry, `plan=1` opens the plan and `reopen=1` asks to reopen the day. Links made for the earlier Week, Month and Table views still open the right week; their other parameters are ignored.
 - **Capacity:** staff type the litres or change them by 10 L. The page never goes below what is reserved. A day without a row takes litres too: the page then plans that one berry and day (#932). It says why when a day takes none: it is over, no harvest or sale dates cover it, or two harvests do.
+- **View only:** without `availability.write` a note on top says that the person can look, but not change capacity, and names the permission (#1116). Staff see it too, because they may close days only.
+- **No berries:** the page says so and links to Products for people with `catalog.product.read`; Plan capacity is hidden until there is a berry.
 - **Closing:** asks for a reason and says that existing orders stay. The day then says Closed with its reason, and the message offers to reopen it. Reopening says how many litres go on sale, and needs some left.
 - **Someone else changed the day** (`STALE_VERSION`): nothing is saved, the typed litres go, and the newest numbers load (#806). Without an answer from the server the page says that it is not known whether the change was saved. Typed litres are asked about before another day, week or page opens.
 - **Rights:** without `availability.write` there are no litres to change and no plan; closing needs `availability.sold_out`, and taking orders after the cutoff `availability.cutoff.override`. "See the orders" needs `orders.read`.

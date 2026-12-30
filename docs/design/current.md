@@ -206,7 +206,7 @@ New order, Edit order and Record a past order, in `src/app/admin/orders/form/` a
 
 ### Dashboard (#949)
 
-In `src/app/admin/dashboard/`, styled by `dashboard.css`. [reports-and-dashboard.md](../product/reports-and-dashboard.md#dashboard-getdashboard-get-apiadmindashboard) says what each card counts. Stories are under Admin / Dashboard. From 1100 × 640 px everything fits the window, and a long list scrolls in its card; smaller windows scroll the page. Under 640 px, "Needs you now" shows four rows until "Show all", and the week is left out.
+In `src/app/admin/dashboard/`, styled by `dashboard.css`. [reports-and-dashboard.md](../product/reports-and-dashboard.md#dashboard-getdashboard-get-apiadmindashboard) says what each card counts. Stories are under Admin / Dashboard. From 1100 × 640 px everything fits the window, and a long list scrolls in its card; smaller windows scroll the page. Under 640 px, "Needs you now" shows four rows until "Show all", and the week is left out. A finished day turns "Needs you now" green, with `AdminListState` in it (#1116).
 
 ### Availability (#950)
 

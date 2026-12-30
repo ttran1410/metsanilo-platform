@@ -9,7 +9,7 @@ import { panelDay, parseLitres, litresText, reasonText, type BerryDay } from "./
 import type { ReactNode } from "react";
 
 type Color = Parameters<typeof AdminProductName>[0]["color"];
-export type DayPermissions = { canManage: boolean; canClose: boolean; canOverrideCutoff: boolean; canReadOrders: boolean };
+export type DayPermissions = { canManage: boolean; canClose: boolean; canOverrideCutoff: boolean; canReadOrders: boolean; canReadProducts: boolean };
 export type DayPanelProps = {
   berry: { id: string; name: string; color: Color };
   day: BerryDay;
