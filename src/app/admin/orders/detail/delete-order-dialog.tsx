@@ -12,7 +12,7 @@ export function DeleteOrderDialog({ publicReference, description, saving, failur
   const [reason, setReason] = useState("");
   const [checked, setChecked] = useState(false);
   const numberError = isOrderNumber(number, publicReference) ? undefined : `Write the number of this order: ${publicReference}.`;
-  const reasonError = reason.trim().length < DELETION_REASON_LENGTH.min ? "Write a short reason. It is kept in the audit log." : undefined;
+  const reasonError = reason.trim().length < DELETION_REASON_LENGTH.min ? "Write a short reason." : undefined;
   function submit() {
     setChecked(true);
     if (!numberError && !reasonError) onDelete({ publicReference: number.trim(), reason: reason.trim() });
