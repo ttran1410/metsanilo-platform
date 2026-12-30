@@ -200,12 +200,12 @@ describe("notification inbox domain", () => {
       password: "Notification-test-123!",
       role: "ADMIN",
     });
-    const recentResponse = await getNotifications(new Request("http://localhost/api/admin/notifications?state=UNREAD&view=recent", {
+    const listResponse = await getNotifications(new Request("http://localhost/api/admin/notifications?state=UNREAD", {
       headers: { cookie: orderReader.headers.get("cookie")! },
     }));
-    const recent = await recentResponse.json();
-    expect(recentResponse.status).toBe(200);
-    expect(recent.data.map((item: { id: string }) => item.id)).not.toContain("dangling-order-notification");
+    const list = await listResponse.json();
+    expect(listResponse.status).toBe(200);
+    expect(list.data.items.map((item: { id: string }) => item.id)).not.toContain("dangling-order-notification");
 
     const withoutOrderAccess = await listNotifications(database, { state: "ALL" });
     expect(withoutOrderAccess.items.find((item) => item.id === "valid-order-notification")).toMatchObject({

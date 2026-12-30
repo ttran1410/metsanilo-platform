@@ -69,7 +69,7 @@ export function OrderBerries({ order, products }: { order: AdminOrder; products:
 
 export const ordersLitres = (orders: AdminOrder[]) => orderLitres(orders.reduce((sum, { volumeMl }) => sum + volumeMl, 0));
 export const orderCount = (orders: AdminOrder[]) => `${orders.length} ${orders.length === 1 ? "order" : "orders"}`;
-export const berryColor = (order: AdminOrder, products: ProductLabel[]) => products.find(({ id }) => id === order.productId)?.color ?? null;
+export const berryColor = (order: AdminOrder, products: ProductLabel[]) => products.find(({ id }) => id === order.productId)?.color ?? order.productColor ?? null;
 /** What to pack: "2 × 5 L", because two small packages are not one large. */
 export const orderPackages = (order: AdminOrder) => `${order.quantity} × ${orderLitres(order.volumeMl / order.quantity)}`;
 /** "1 × 5 L blueberry" behind the berry's colour. */

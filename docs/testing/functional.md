@@ -321,8 +321,10 @@ The price form asks for an adjustment reason every time, also when staff set the
 |---|---|---|---|
 | Needs attention | A New order at 14 and 15 minutes; the dashboard | In the Orders view from 15 minutes; on the dashboard at once, yellow from 15 minutes | OPS-01 |
 | Automation | Before and after 10:00 with a Confirmed order for today | Unchanged; Picking | OPS-03 |
-| Automation | Before and after 19:00 with a Picking order for today | Nothing; a "Ready review" notification | — |
+| Automation | Before and after 19:00 with a Picking order for today | Nothing; a "Still being picked at 19.00" notification | — |
 | Read state | Two users | Each has their own | OPS-04 |
+| Notifications | Open a new order from its row; **Mark all as read** with a search; a deleted order; without `orders.read` | The order opens and the row is read; the question says how many and only those are marked; no link and "The order was deleted"; no order details, only **Mark as read** | OPS-04 |
+| Search everything | ⌘K, then "äijälä", "040…", an order number, a berry and a word from a review; as a role without customers; "packing"; no connection | Found in its group, also archived orders; no Customers group and no request for it; the page opens; each group says it did not load | OPS-10 |
 | Report dates | Last day before first day, in the API and in the period dialog | `422`; the dialog says so and stays | OPS-05 |
 | Report rights | Staff on sales, on capacity | `403`; `200` | OPS-06 |
 | Season report | Order linked to another season | Counts in the linked season | — |

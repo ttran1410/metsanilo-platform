@@ -341,7 +341,6 @@ describe("admin list, shown with Reviews (#943)", () => {
     });
 
     describe("on the way to another admin page (#1012)", () => {
-      const alert = { id: "n1", title: "New order", body: "MN-1", createdAt: "2026-12-28T08:00:00.000Z", orderId: "o1", deepLink: "/admin/orders/o1", relatedOrderState: "AVAILABLE", readAt: null };
       const find = (selector: string) => document.querySelector<HTMLElement>(selector)!;
       let shell: Root;
       let shellBox: HTMLDivElement;
@@ -360,14 +359,14 @@ describe("admin list, shown with Reviews (#943)", () => {
       const leaveBy: Array<[string, () => Promise<unknown>, string]> = [
         ["the menu", () => follow('.ui-menu a[href="/admin/orders"]'), "/admin/orders"],
         ["a button in the header", () => follow(".ui-header-new"), "/admin/manual-orders"],
-        ["a search result", async () => { await openSearch(); await follow('.admin-command-results a[href="/admin/orders"]'); }, "/admin/orders"],
-        ["Enter in the search", async () => { await openSearch(); await act(async () => { find(".admin-command-palette input").dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })); }); await settle(); }, "/admin/orders"],
-        ["a notification", async () => { await click(find('[aria-label$="unread notifications"]')); await follow(".admin-alerts-list a"); }, "/admin/orders/o1"],
+        ["a search result", async () => { await openSearch(); await follow('.ui-search-results a[href="/admin/orders"]'); }, "/admin/orders"],
+        ["Enter in the search", async () => { await openSearch(); await act(async () => { find(".ui-search input").dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })); }); await settle(); }, "/admin/orders"],
+        ["the bell", () => follow(".ui-header-bell"), "/admin/notifications"],
       ];
 
       beforeEach(async () => {
         const others = vi.mocked(fetch).getMockImplementation()!;
-        vi.mocked(fetch).mockImplementation(async (input, init) => String(input).includes("navigation-summary") ? answer({ triageCount: 0, unreadCount: 1 }) : String(input).includes("/notifications") ? answer([alert]) : others(input, init));
+        vi.mocked(fetch).mockImplementation(async (input, init) => String(input).includes("navigation-summary") ? answer({ triageCount: 0, unreadCount: 1 }) : others(input, init));
         shellBox = document.createElement("div");
         document.body.append(shellBox);
         shell = createRoot(shellBox);
@@ -383,7 +382,7 @@ describe("admin list, shown with Reviews (#943)", () => {
         expect(question()?.textContent).toContain("The text you wrote is not saved.");
         // Nothing covers the question, and it has the focus.
         expect(question()!.contains(document.activeElement)).toBe(true);
-        expect(find(".admin-command-backdrop")).toBeNull();
+        expect(find(".ui-search")).toBeNull();
         expect(push).not.toHaveBeenCalled();
         await click(button("Keep writing"));
         expect(question()).toBeNull();

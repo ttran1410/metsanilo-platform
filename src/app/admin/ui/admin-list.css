@@ -43,12 +43,12 @@
 .ui-list-table th svg { width: 13px; height: 13px; }
 .ui-list-table td:not(#_) { overflow: hidden; height: 44px; padding: 4px 10px; border: 0; border-bottom: 1px solid #edf0ed; background: none; color: inherit; font-size: 13px; text-overflow: ellipsis; vertical-align: middle; }
 .ui-list-table [data-align="right"]:not(#_) { font-variant-numeric: tabular-nums; text-align: right; }
-.ui-list-table tbody tr:not([aria-hidden]) { cursor: pointer; }
+.ui-list-table tbody tr:not([aria-hidden], [data-plain]) { cursor: pointer; }
 .ui-list-table tbody tr:not([aria-hidden]):hover { background: #f8faf8; }
 .ui-list-table tbody tr[data-open]:not(#_) { background: #eff5f1; }
 .ui-list-check:not(#_) { width: 42px; text-align: center; }
 .ui-list-check input:not(#_) { display: block; width: 16px; height: 16px; min-height: 0; margin: 0 auto; accent-color: var(--ui-action); }
-.ui-list-open { display: block; width: calc(100% + 12px); margin: 0 -6px; padding: 2px 6px; border: 0; border-radius: 4px; background: none; color: inherit; font: inherit; line-height: 1.3; text-align: left; cursor: pointer; }
+.ui-list-open { display: block; text-decoration: none; width: calc(100% + 12px); margin: 0 -6px; padding: 2px 6px; border: 0; border-radius: 4px; background: none; color: inherit; font: inherit; line-height: 1.3; text-align: left; cursor: pointer; }
 .ui-list-open > * { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ui-list-line { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ui-list small { color: var(--ui-ink-quiet); font-size: var(--ui-text-label); font-variant-numeric: tabular-nums; }

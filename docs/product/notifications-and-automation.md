@@ -33,19 +33,26 @@ Notifications are in-app alerts for staff (there is no email, SMS, or push). The
 
 ## Read state
 
-- Read state is stored per shop + notification + user in `notification_reads`. Inbox, unread counts, navigation alerts, and bulk actions all use the current user's rows.
+- Read state is stored per shop + notification + user in `notification_reads`. The page, the unread count on the bell and bulk actions all use the current user's rows.
 - There is no shared read state. Migration 0045 created no read rows, so every notification started unread for every user; migrations 0048 and 0049 removed the legacy shared `notifications.read_at` index and column without copying its values into anyone's personal read state.
 - Single read/unread (`POST /notifications/{id}/read|unread`): reads the event and the user's row, changes only that row, writes the audit — one transaction. Already in the requested state → no-op, keeps `readAt`, no audit. A concurrent change that breaks the precondition → `409 CONFLICT`, no audit.
 - Bulk mark-read inserts rows only for the user's matching unread events with one summary audit; zero matches → no-op without audit. The audit says whether a search was used (`searched`), not what was searched, which can be a customer's name (#742).
-- For users with `orders.read`, a notification whose order no longer exists stays in All history as historical, but is excluded from Unread/Read views, unread counts, Recent unread, and bulk actions, with no read-state or order action. Without `orders.read`, order availability is unknown and not exposed.
+- For users with `orders.read`, a notification whose order no longer exists stays in All history as historical, but is excluded from Unread/Read views, unread counts, and bulk actions, with no read-state or order action. Without `orders.read`, order availability is unknown and not exposed.
 
-## Inbox filters (`/admin/notifications`, `notifications.read`)
+## Notifications page (`/admin/notifications`, `notifications.read`)
+
+- The bell in the header leads here. It has a dot while something is unread, and its name says how many (#961).
+- Two views: **Unread** and **All**. A row says what happened, and the order's number, customer, berry and litres. An order that was deleted says so.
+- Opening a row or its button leads to the order and marks the notification read. The button says **Open and confirm** when the order is new and the person has `orders.transition`. A row that leads nowhere, such as every order row without `orders.read`, has **Mark as read** instead.
+- **Mark all as read** marks what the current search and type show. It asks first and says how many; the orders do not change.
+- When marking fails, the page says so and the dot stays. The page has no way back to unread; only the API has it.
+
+### Search and filters
 
 - Search matches the title and body and, with `orders.read`, the order's number, customer and phone, for both list and filtered bulk actions. It follows the same rules as the [order list](orders.md#order-list).
 - With `orders.read` each item has `order` (number, customer, status, berry, litres); it is `null` without the permission or when the order is gone. `allCount` counts every notification of the shop, whatever is searched or filtered. `pageSize` is 25, 50 or 100 (20 when absent); another number → `422`.
-- Shared normalization: category and search trimmed; empty or `ALL` = no filter; state/severity case-normalized; category > 80 or search > 120 chars → `422` (no truncation). The search input enforces 120.
-- A page past the last match is clamped to the last valid page (page 1 if none) and returned; the workspace adopts it for URL, refresh, and selection.
-- The UI applies optimistic count deltas only for real transitions, reconciles from the response, reverts only the failed item, then refreshes the current filters/page after pending actions settle; a newer mutation invalidates an in-flight refresh.
+- Shared normalization: category and search trimmed; empty or `ALL` = no filter; state/severity case-normalized; category > 80 or search > 160 chars → `422` (no truncation), the same limit as the search field of every list.
+- A page past the last match is clamped to the last valid page (page 1 if none) and returned.
 
 ## Automation runner (`runAutomation`, `src/domain/operations.ts`)
 

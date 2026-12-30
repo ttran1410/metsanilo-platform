@@ -59,17 +59,31 @@ describe("header badges follow the permission of each count (#604 B5)", () => {
   });
 });
 
-it("shows the number on the bell in white, like the one on orders needing attention (#977)", async () => {
+it("shows the number of orders needing attention in white (#977)", async () => {
   // The real stylesheet: a general rule for bold text in the admin made the number near-black.
   const style = document.createElement("style");
   style.textContent = readFileSync("src/app/globals.css", "utf8").replace('@import "tailwindcss";', "");
   document.head.append(style);
   container.className = "admin-app";
-  vi.mocked(fetch).mockResolvedValue(new Response(JSON.stringify({ data: { triageCount: 3, unreadCount: 7 } })));
-  await renderNavigation([item("orders", true), item("notifications", true)]);
+  vi.mocked(fetch).mockResolvedValue(new Response(JSON.stringify({ data: { triageCount: 3, unreadCount: 0 } })));
+  await renderNavigation([item("orders", true)]);
   const numbers = [...container.querySelectorAll(".admin-header-badge")].map((badge) => [badge.textContent, getComputedStyle(badge).color]);
   style.remove();
-  expect(numbers).toEqual([["3", "white"], ["7", "white"]]);
+  expect(numbers).toEqual([["3", "white"]]);
+});
+
+it("has a dot on the bell while something is unread, and says how many to screen readers (#961)", async () => {
+  const bell = () => container.querySelector('a[href="/admin/notifications"].ui-header-bell')!;
+  let unreadCount = 7;
+  vi.mocked(fetch).mockImplementation(async () => new Response(JSON.stringify({ data: { triageCount: 0, unreadCount } })));
+  await renderNavigation([item("notifications", true)]);
+  expect(bell().getAttribute("aria-label")).toBe("Notifications, 7 unread");
+  expect(bell().querySelector("i")).not.toBeNull();
+  // The page of notifications says so after it marked some as read.
+  unreadCount = 0;
+  await act(async () => { window.dispatchEvent(new Event("metsanilo:notifications-updated")); await vi.advanceTimersByTimeAsync(1); });
+  expect(bell().getAttribute("aria-label")).toBe("Notifications");
+  expect(bell().querySelector("i")).toBeNull();
 });
 
 describe("connection bar (#942)", () => {

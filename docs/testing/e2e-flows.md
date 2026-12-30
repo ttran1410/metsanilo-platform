@@ -38,7 +38,7 @@ Nine flows cover how the shop earns money and stays safe. Each step has a UI act
 |---|---|---|---|---|
 | 1 | Customer | `/en/reserve`: choose product, 5 L, day, Pickup; name and phone; **Send reservation request** | `POST /api/public/orders` | `201`; `R-` reference; Pending confirmation |
 | 2 | Staff | Harvest availability, that day | `GET /availability` | Reserved +5 L |
-| 3 | Staff | Bell, then **Open inbox** | `GET /notifications` | "New order" |
+| 3 | Staff | The bell | `GET /notifications` | "New order" |
 | 4 | Staff | Orders → To confirm → order → **Confirm** | `POST /orders/{id}/status` `CONFIRMED` | Confirmed |
 | 5 | Staff | **Start Picking**, **Mark Ready** | `PICKING`, `READY` | Ready |
 | 6 | Staff | **Take payment** → Cash → **Record …€** | `POST /orders/{id}/payment` | Paid, balance 0 |

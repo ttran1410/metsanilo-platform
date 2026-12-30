@@ -92,7 +92,9 @@ type AdminListProps<Row, View extends string, Filter extends string> = {
   /** Puts a heading above the first row of each group on a phone, such as its day. The rows must come in that order. */
   phoneGroup?: (row: Row) => string;
   /** The page a tap opens on a phone, for a module whose page does more than the preview. */
-  phoneHref?: (row: Row) => string;
+  phoneHref?: (row: Row) => string | null;
+  /** For rows that open another page instead of a preview. A row without a page only shows its facts. */
+  rowLink?: { href: (row: Row) => string | null; onOpen: (row: Row) => void };
   /** The field the rows are sorted by, with "-" in front for the last first. */
   sort?: string;
   /** Why the view has no rows when nothing is searched or filtered. */
@@ -215,7 +217,7 @@ function ListSearch({ label, value, onSearch }: { label: string; value: string; 
     onKeyDown={(event) => { if (event.key === "Enter") send(typed.trim()); }} /></label>;
 }
 
-function Table<Row, View extends string, Filter extends string>({ many, rows, columns, rowId, openId, sort, selection, onChange }: AdminListProps<Row, View, Filter>) {
+function Table<Row, View extends string, Filter extends string>({ many, rows, columns, rowId, rowLink, openId, sort, selection, onChange }: AdminListProps<Row, View, Filter>) {
   const ids = rows?.map(rowId) ?? [];
   const selected = ids.filter((id) => selection?.ids.has(id)).length;
   const select = (changed: string[], on: boolean) => {
@@ -238,9 +240,15 @@ function Table<Row, View extends string, Filter extends string>({ many, rows, co
       <tbody>
         {rows ? rows.map((row) => {
           const id = rowId(row);
-          return <tr key={id} data-open={id === openId ? "" : undefined} onClick={(event) => { if (!(event.target as Element).closest("a, button, input, label")) onChange({ open: id }); }}>
+          const href = rowLink?.href(row);
+          const first = (content: ReactNode) => !rowLink ? <button type="button" className="ui-list-open" data-row={id} aria-expanded={id === openId} onClick={() => onChange({ open: id })}>{content}</button>
+            : href ? <Link className="ui-list-open" data-row={id} href={href} onClick={() => rowLink.onOpen(row)}>{content}</Link> : content;
+          return <tr key={id} data-open={id === openId ? "" : undefined} data-plain={rowLink && !href ? "" : undefined} onClick={(event) => {
+            if ((event.target as Element).closest("a, button, input, label")) return;
+            if (rowLink) event.currentTarget.querySelector<HTMLElement>("a[data-row]")?.click(); else onChange({ open: id });
+          }}>
             {selection && <td className="ui-list-check"><input type="checkbox" aria-label={`Select ${selection.label(row)}`} checked={selection.ids.has(id)} onChange={(event) => select([id], event.target.checked)} /></td>}
-            {columns.map(({ id: column, wide, align, cell }, index) => <td key={column} data-align={align} data-wide={wide}>{index === 0 ? <button type="button" className="ui-list-open" data-row={id} aria-expanded={id === openId} onClick={() => onChange({ open: id })}>{cell(row)}</button> : cell(row)}</td>)}
+            {columns.map(({ id: column, wide, align, cell }, index) => <td key={column} data-align={align} data-wide={wide}>{index === 0 ? first(cell(row)) : cell(row)}</td>)}
           </tr>;
         }) : Array.from({ length: 12 }, (_, row) => <tr key={row} aria-hidden="true">{selection && <td />}{columns.map(({ id, wide }, column) => <td key={id} data-wide={wide}><i className="ui-list-shape" style={{ width: `${55 + (row * 10 + column * 15) % 35}%` }} /></td>)}</tr>)}
       </tbody>
@@ -248,10 +256,10 @@ function Table<Row, View extends string, Filter extends string>({ many, rows, co
   );
 }
 
-function PhoneRows<Row, View extends string, Filter extends string>({ rows, rowId, phoneRow, phoneGroup, phoneHref, onChange }: AdminListProps<Row, View, Filter>) {
+function PhoneRows<Row, View extends string, Filter extends string>({ rows, rowId, rowLink, phoneRow, phoneGroup, phoneHref = rowLink?.href, onChange }: AdminListProps<Row, View, Filter>) {
   if (!rows) return <div aria-hidden="true">{Array.from({ length: 7 }, (_, row) => <div key={row} className="ui-list-phone-row"><i className="ui-list-shape" style={{ width: `${48 + row * 11 % 24}%` }} /><i className="ui-list-shape" style={{ width: `${34 + row * 11 % 24}%` }} /></div>)}</div>;
   return <ul>{rows.map((row, index) => <li key={rowId(row)}>{phoneGroup && (index === 0 || phoneGroup(rows[index - 1]) !== phoneGroup(row)) && <h2 className="ui-list-phone-group">{phoneGroup(row)}</h2>}{phoneHref
-    ? <Link className="ui-list-phone-row" href={phoneHref(row)}>{phoneRow(row)}</Link>
+    ? phoneHref(row) ? <Link className="ui-list-phone-row" href={phoneHref(row)!} onClick={() => rowLink?.onOpen(row)}>{phoneRow(row)}</Link> : <div className="ui-list-phone-row">{phoneRow(row)}</div>
     : <button type="button" className="ui-list-phone-row" data-row={rowId(row)} onClick={() => onChange({ open: rowId(row) })}>{phoneRow(row)}</button>}</li>)}</ul>;
 }
 

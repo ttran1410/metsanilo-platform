@@ -1,0 +1,25 @@
+/* Notifications (#961): two lines and one step per row, without column names. */
+.ui-notifications .ui-list-table th:not(#_) { height: 0; overflow: hidden; padding-block: 0; border: 0; font-size: 0; line-height: 0; }
+.ui-notifications .ui-list-table td:not(#_) { height: 57px; }
+.ui-notification:not(#_) { display: flex; align-items: center; gap: 12px; }
+.ui-notification > span:nth-child(2) { display: grid; min-width: 0; flex: 1; justify-items: start; }
+.ui-notification :is(strong, small) { overflow: hidden; max-width: 100%; text-overflow: ellipsis; white-space: nowrap; }
+.ui-list .ui-notification strong:not(#_) { font-weight: 400; }
+.ui-list .ui-notification[data-unread] strong:not(#_) { font-weight: 650; }
+.ui-list .ui-notification small:not(#_) { font-size: 12.5px; }
+.ui-notification-icon { display: flex; flex: none; align-items: center; gap: 12px; color: var(--ui-ink-quiet); }
+.ui-notification-icon[data-tone="new"] { color: var(--ui-new); }
+.ui-notification-icon[data-tone="needs"] { color: var(--ui-needs); }
+.ui-notification-icon svg { width: 18px; height: 18px; stroke-width: 1.75; }
+/* The dot keeps its place on read rows, so the icons stay in line. */
+.ui-notifications .ui-list-table .ui-notification-icon::before { width: 8px; height: 8px; border-radius: 50%; content: ""; }
+.ui-notifications .ui-list-table [data-unread] .ui-notification-icon::before { background: var(--ui-new); }
+
+/* The menu leads back on a computer; a phone has the arrow. */
+@media (min-width: 640px) { .admin-app:has(.ui-notifications) .ui-header-back { display: none; } }
+@media (max-width: 639px) {
+  .ui-list-phone-row > .ui-notification:not(#_) { display: flex; }
+  .ui-notification > time { flex: none; align-self: flex-start; color: var(--ui-ink-quiet); font-size: 14px; font-variant-numeric: tabular-nums; }
+  .ui-list .ui-notification small:not(#_) { font-size: 14px; }
+  .ui-notification .ui-button { height: 44px; margin-top: 6px; }
+}

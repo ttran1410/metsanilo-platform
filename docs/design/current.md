@@ -14,6 +14,8 @@ code:
   - src/app/admin/ui/admin-connection-bar.tsx
   - src/app/admin/layout.tsx
   - src/app/admin/menu.tsx
+  - src/app/admin/navigation.tsx
+  - src/app/admin/search-everything.tsx
   - src/app/admin/shared/menu-visit.tsx
   - src/app/admin/shared/use-list-draft.ts
   - src/app/admin/ui/admin-menu.css
@@ -161,15 +163,17 @@ In `ui/admin-controls.tsx`, with a story for every state under Admin / Controls.
 - A page that reads its address only when it opens goes inside `AdminMenuVisit`, so a shortcut to another view of the same page works. A page that follows its address, as those on `AdminList` and Availability do, does not need it; no page uses it now.
 - A link in the menu, the header, search or notifications gets `onVisit(href)`; code that opens a page from there calls `visitFromMenu(href)`. That signal starts such a page again and closes the phone menu, also when the link leads to the page you are on.
 - While the phone menu is open, the header has only "Menu", search and notifications: the title, back arrow, logo and buttons of the page behind it are hidden (#989). The name at the bottom opens My profile and Sign out has its own button; the account menu, under the three dots, holds the rest.
+- `SearchEverything` in `search-everything.tsx` (#961) opens from Search and with ⌘K or Ctrl K, and fills a phone. It asks the lists of customers, orders, products and reviews with `q`, only those the person may read, shows five rows of each and leads to the whole list; it also finds pages and shortcuts by name. A list that fails says so in its own group. Arrow keys move, Enter opens the first result once the answer is there.
+- The bell is a link to Notifications with a dot, not a number, while something is unread. A page that marks some as read sends `metsanilo:notifications-updated`, and the header counts again.
 - A bar fixed to the bottom of a page must sit above the phone tabs: add `--ui-tabs-height`, which is 0 on wider screens.
 
 ### List (#943)
 
-`AdminList` in `ui/admin-list.tsx`, styled by `ui/admin-list.css`, with a story for every state under Admin / List. [rules.md](admin-redesign/rules.md#lists) says how a list behaves. Orders, Customers, Products, Reviews, Users and the audit log use it; the other modules move to it in their own issue of #939.
+`AdminList` in `ui/admin-list.tsx`, styled by `ui/admin-list.css`, with a story for every state under Admin / List. [rules.md](admin-redesign/rules.md#lists) says how a list behaves. Orders, Customers, Products, Reviews, Users, Notifications and the audit log use it; the other modules move to it in their own issue of #939.
 
 | Part | Use |
 |---|---|
-| `AdminList` | Tabs with counts, search, filters, rows, selection bar and page buttons, with the loading, empty, no match and failed states. It fills the window, so only the rows and the preview scroll. Under 640 px it shows `phoneRow` instead of the columns, one filter button, and no selection. The row of views scrolls the selected one into sight. Filters with `more` open from a More button. `phoneHref` opens the full page from a phone row, `phoneGroup` puts a heading such as the day above the first row of each group, and `elsewhere` offers matches outside the view |
+| `AdminList` | Tabs with counts, search, filters, rows, selection bar and page buttons, with the loading, empty, no match and failed states. It fills the window, so only the rows and the preview scroll. Under 640 px it shows `phoneRow` instead of the columns, one filter button, and no selection. The row of views scrolls the selected one into sight. Filters with `more` open from a More button. `phoneHref` opens the full page from a phone row, `rowLink` makes every row a link to another page instead of a preview, `phoneGroup` puts a heading such as the day above the first row of each group, and `elsewhere` offers matches outside the view |
 | `AdminListPreview` | One row's facts, with its actions fixed at the bottom. It covers the page on a phone. Escape closes it and returns the focus to the row, or to the row now in its place |
 | `AdminListState` | A whole area with nothing to show: icon, reason and next step. Also the page without access |
 | `useAdminListAddress` | View, search, filters, sort, page, rows per page and open row, kept only in the address. Defaults stay out of it. Opening the preview adds a step, so Back closes it |

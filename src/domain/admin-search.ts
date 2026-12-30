@@ -133,29 +133,17 @@ export async function searchManagerOrders(database: Database, query: AdminListQu
     }
   }
   const ids = rows.map((row) => row.id);
-  const [payments, identityReviews] = ids.length ? await Promise.all([
+  const [payments, identityReviews, berries] = ids.length ? await Promise.all([
     database.select().from(orderPayments).where(and(eq(orderPayments.shopId, shopId), inArray(orderPayments.orderId, ids))),
     database.select({ orderId: orderCustomerIdentityReviews.orderId }).from(orderCustomerIdentityReviews).where(and(
       eq(orderCustomerIdentityReviews.shopId, shopId), inArray(orderCustomerIdentityReviews.orderId, ids),
       eq(orderCustomerIdentityReviews.status, "PENDING"),
     )),
-  ]) : [[], []];
+    database.select({ id: products.id, color: products.color }).from(products).where(and(eq(products.shopId, shopId), inArray(products.id, rows.map((row) => row.productId)))),
+  ]) : [[], [], []];
   const pendingIdentity = new Set(identityReviews.map((review) => review.orderId));
-  const items = withPaymentStatus(rows, payments).map((order) => ({ ...order, pendingIdentityReview: pendingIdentity.has(order.id) }));
+  const items = withPaymentStatus(rows, payments).map((order) => ({ ...order, pendingIdentityReview: pendingIdentity.has(order.id), productColor: berries.find(({ id }) => id === order.productId)?.color ?? null }));
   return paged(items, total, query);
-}
-
-export async function searchOrderCommands(database: Database, shopId: string, query: string) {
-  return database.select({
-    id: orders.id,
-    publicReference: orders.publicReference,
-    customerName: orders.customerName,
-    mobile: orders.mobile,
-    status: orders.status,
-  }).from(orders).where(and(
-    eq(orders.shopId, shopId),
-    query ? matchesOrder(query) : undefined,
-  )).orderBy(desc(orders.createdAt), desc(orders.id)).limit(10);
 }
 
 export const PRODUCT_VIEWS = ["all", "selling", "needs_work", "archived"] as const;

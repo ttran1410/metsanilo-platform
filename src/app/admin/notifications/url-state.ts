@@ -1,33 +1,20 @@
-import type { NotificationSeverity, NotificationStateFilter } from "@/domain/notifications";
-import { normalizeNotificationEnumText, normalizeNotificationFilterText } from "@/domain/notification-filters";
+import type { AdminListAddress } from "../shared/use-admin-list";
 
-export type NotificationsUrlState = {
-  state: NotificationStateFilter;
-  category?: string;
-  severity?: NotificationSeverity;
-  query?: string;
-  page: number;
-};
+const views = ["UNREAD", "ALL"] as const;
+/** What the shop is told about, with the words for it. Older rows can hold other categories, which keep their own title. */
+export const NOTIFICATION_TYPES = [
+  { value: "NEW_ORDER", label: "New order" },
+  { value: "NEW_ORDER_OVERDUE", label: "Order waiting over 15 minutes" },
+  { value: "READY_REVIEW", label: "Still being picked at 19.00" },
+];
 
-export function parseNotificationsUrlState(params: URLSearchParams): NotificationsUrlState {
-  const state = normalizeNotificationEnumText(params.get("state") ?? undefined);
-  const severity = normalizeNotificationEnumText(params.get("severity") ?? undefined);
-  const category = normalizeNotificationFilterText(params.get("category") ?? undefined);
-  return {
-    state: state === "READ" || state === "ALL" ? state : "UNREAD",
-    category: category === "ALL" ? undefined : category,
-    severity: severity === "HIGH" || severity === "STANDARD" || severity === "INFO" ? severity : undefined,
-    query: normalizeNotificationFilterText(params.get("q") ?? undefined),
-    page: Math.max(1, Number(params.get("page") ?? "1") || 1),
-  };
-}
+/** What the address of Notifications may say. */
+export const NOTIFICATIONS_ADDRESS = { views, viewKey: "state", filters: { category: NOTIFICATION_TYPES.map(({ value }) => value) as readonly string[] } };
+type NotificationsAddress = AdminListAddress<(typeof views)[number], "category">;
 
-export function serializeNotificationsUrlState(state: NotificationsUrlState) {
-  const params = new URLSearchParams();
-  params.set("state", state.state);
-  if (state.category && state.category !== "ALL") params.set("category", state.category);
-  if (state.severity) params.set("severity", state.severity);
-  if (state.query) params.set("q", state.query);
-  if (state.page > 1) params.set("page", String(state.page));
-  return params;
+/** The rows that are shown, and the ones that "Mark all as read" changes. */
+export const notificationFilters = ({ view, q, filters }: NotificationsAddress) => ({ state: view, ...(filters.category && { category: filters.category }), ...(q.trim() && { query: q.trim() }) });
+export function notificationsRequestPath(address: NotificationsAddress) {
+  const { query, ...rest } = notificationFilters(address);
+  return `/api/admin/notifications?${new URLSearchParams({ ...rest, ...(query && { q: query }), page: String(address.page), pageSize: String(address.pageSize) })}`;
 }
