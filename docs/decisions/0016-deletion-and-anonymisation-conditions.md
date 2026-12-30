@@ -31,7 +31,7 @@ Permanent deletion destroys audit, finance, and capacity history. The UI-redesig
 
 - Products and packages: deletion of a product is blocked by any day, order, harvest, image or review (`PRODUCT_IN_USE`), and of a package by any order (`PACKAGE_IN_USE`). This matches the intended rule.
 - Customers: there is no hard delete. `anonymizeCustomer` is gated by `customers.anonymize`. That closes the gap recorded in the private decision.
-- Orders: `deleteManagerOrder` (single delete and `batch-delete`, permission `orders.delete`, Admin-only by default) blocks only when net payments are above zero (`PAYMENT_EXISTS`). It deletes notes and payments and writes an `order.permanently_deleted` audit entry. Since #1120 it needs the order's number and a reason, and the entry keeps the reason. It releases the reservation for active orders (`NEW`–`OUT_FOR_DELIVERY`). There is no test or draft classification, so it does not enforce the intended rule.
+- Orders: `deleteManagerOrder` (single delete and `batch-delete`, permission `orders.delete`, Admin-only by default) blocks only when net payments are above zero (`PAYMENT_EXISTS`). It deletes notes and payments, unlinks reviews (#738) and writes an `order.permanently_deleted` audit entry. Since #1120 it needs the order's number and a reason, and the entry keeps the reason. It releases the reservation for active orders (`NEW`–`OUT_FOR_DELIVERY`). There is no test or draft classification, so it does not enforce the intended rule.
 
 ## Code evidence
 

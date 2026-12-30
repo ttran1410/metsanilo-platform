@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { and, asc, desc, eq, gte, inArray, isNull, lte, sql, type SQL } from "drizzle-orm";
 import type { Database } from "@/db/client";
-import { auditEntries, availability, customers, harvestSeasons, orderNotes, orderCustomerIdentityReviews, orderPayments, orders, packages, products, shops, users } from "@/db/schema";
+import { auditEntries, availability, customers, harvestSeasons, orderNotes, orderCustomerIdentityReviews, orderPayments, orders, packages, products, reviews, shops, users } from "@/db/schema";
 import { env } from "@/lib/env";
 import { FULFILLED_STATUSES, getLegalOrderTransitions, isCapacityReleasingStatus, isClosedOrderStatus, isDeliveryFeeCorrectionOpen, isMissingFeeOpen, isOrderOwed, releasesCapacity } from "./order-transitions";
 import { todayInTimezone } from "@/lib/format";
@@ -148,12 +148,12 @@ export async function listManagerOrders(database: Database, filter?: SQL) {
 export async function listManagerOrdersWithPaymentSummary(database: Database, filter?: SQL) {
   const rows = await listManagerOrders(database, filter);
   const shopId = env().SHOP_ID;
-  const [payments, reviews] = await Promise.all([
+  const [payments, identityReviews] = await Promise.all([
     database.select().from(orderPayments).where(eq(orderPayments.shopId, shopId)),
     database.select({ orderId: orderCustomerIdentityReviews.orderId }).from(orderCustomerIdentityReviews)
       .where(and(eq(orderCustomerIdentityReviews.shopId, shopId), eq(orderCustomerIdentityReviews.status, "PENDING"))),
   ]);
-  const pendingIdentity = new Set(reviews.map((review) => review.orderId));
+  const pendingIdentity = new Set(identityReviews.map((review) => review.orderId));
   return withPaymentStatus(rows, payments).map((order) => ({ ...order, pendingIdentityReview: pendingIdentity.has(order.id) }));
 }
 
@@ -778,6 +778,12 @@ export async function deleteManagerOrder(database: Database, { orderId, actor, .
         .run();
     }
 
+    // The review stays, without its order and that order's day (#738). It takes over the customer it knew only through
+    // the order, so erasing the customer still finds it (#818).
+    const now = nowIso();
+    const unlinked = await tx.update(reviews)
+      .set({ orderId: null, fulfillmentDate: null, customerId: sql`coalesce(${reviews.customerId}, ${current.customerId})`, updatedAt: now })
+      .where(and(eq(reviews.shopId, SHOP_ID), eq(reviews.orderId, orderId))).run();
     await tx.delete(orderNotes).where(and(eq(orderNotes.shopId, SHOP_ID), eq(orderNotes.orderId, orderId))).run();
     await tx.delete(orderPayments).where(and(eq(orderPayments.shopId, SHOP_ID), eq(orderPayments.orderId, orderId))).run();
     await tx.delete(orders).where(and(eq(orders.id, orderId), eq(orders.shopId, SHOP_ID))).run();
@@ -789,8 +795,8 @@ export async function deleteManagerOrder(database: Database, { orderId, actor, .
       action: "order.permanently_deleted",
       entityType: "order",
       entityId: orderId,
-      detailsJson: JSON.stringify({ publicReference: current.publicReference, totalCents: current.finalTotalCents ?? current.itemSubtotalCents, reason }),
-      createdAt: nowIso(),
+      detailsJson: JSON.stringify({ publicReference: current.publicReference, totalCents: current.finalTotalCents ?? current.itemSubtotalCents, reason, ...(unlinked.rowsAffected > 0 && { unlinkedReviews: unlinked.rowsAffected }) }),
+      createdAt: now,
     });
 
     return { success: true, id: orderId, publicReference: current.publicReference };
