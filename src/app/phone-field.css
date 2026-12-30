@@ -1,0 +1,36 @@
+/* The shared phone field (#1157). The admin and the shop set the --phone-* values. The :not(#_) and the `div` win over the styles of plain fields. */
+.phone-field { position: relative; min-width: 0; }
+div.phone-box:not(#_) { display: flex; align-items: stretch; overflow: hidden; padding: 0; }
+.phone-box > input:not(#_) {
+  width: 100%; min-width: 0; height: auto; min-height: 0; flex: 1; margin: 0; padding: 0 var(--phone-pad); border: 0; border-radius: 0;
+  background: none; box-shadow: none; outline: 0; color: inherit; font: inherit; font-variant-numeric: tabular-nums; opacity: 1;
+}
+div.phone-box:not(#_):has(> input:focus-visible) { outline: 2px solid var(--phone-focus); outline-offset: 2px; }
+.phone-country:not(#_) {
+  display: flex; min-height: 0; flex: none; align-items: center; gap: 7px; padding: 0 8px 0 var(--phone-pad); border: 0; border-right: 1px solid var(--phone-line); border-radius: 0;
+  background: var(--phone-soft); color: inherit; font: inherit; font-variant-numeric: tabular-nums; white-space: nowrap; cursor: pointer;
+}
+.phone-country:not(#_):hover { background: var(--phone-hover); }
+.phone-country:not(#_):disabled { background: none; cursor: not-allowed; }
+.phone-country:not(#_):focus-visible { outline: 2px solid var(--phone-focus); outline-offset: -3px; border-radius: var(--phone-radius); }
+.phone-country > svg { width: 15px; height: 15px; flex: none; stroke-width: 2; opacity: .7; }
+.phone-flag { width: var(--phone-flag); height: calc(var(--phone-flag) * 2 / 3); max-width: none; flex: none; border-radius: 2px; box-shadow: 0 0 0 1px rgb(0 0 0 / 16%); }
+
+.phone-panel {
+  position: absolute; top: calc(100% + 6px); left: 0; z-index: 10; width: var(--phone-list-width); padding: 6px;
+  border: 1px solid var(--phone-line); border-radius: var(--phone-radius); background: var(--phone-panel); box-shadow: 0 10px 28px rgb(0 0 0 / 16%); font-size: var(--phone-text); font-weight: 400;
+}
+.phone-panel > input:not(#_) {
+  display: block; width: 100%; height: var(--phone-row); min-height: 0; margin: 0 0 6px; padding: 0 10px; border: 1px solid var(--phone-edge); border-radius: calc(var(--phone-radius) - 2px);
+  background: var(--phone-panel); box-shadow: none; color: inherit; font: inherit;
+}
+.phone-panel > input:not(#_):focus-visible { outline: 2px solid var(--phone-focus); outline-offset: 1px; }
+.phone-list { max-height: var(--phone-list-height); overflow-y: auto; overscroll-behavior: contain; }
+div.phone-panel p:not(#_) { margin: 0; padding: 8px 8px 4px; color: var(--phone-quiet); font-family: inherit; font-size: var(--phone-small); font-weight: 600; }
+div.phone-panel > p:empty:not(#_) { padding: 0; }
+.phone-list [role="option"] { display: flex; min-height: var(--phone-row); align-items: center; gap: 10px; padding: 4px 8px; border-radius: 6px; cursor: pointer; }
+.phone-list [role="option"] > span { min-width: 0; flex: 1; overflow-wrap: anywhere; line-height: 1.25; }
+.phone-list [role="option"] > small:not(#_) { color: var(--phone-quiet); font-size: inherit; font-variant-numeric: tabular-nums; }
+.phone-list [role="option"]:is(:hover, [data-active]) { background: var(--phone-hover); }
+.phone-list [aria-selected="true"] { font-weight: 700; }
+@media (forced-colors: active) { .phone-list [data-active] { outline: 2px solid; outline-offset: -2px; } }

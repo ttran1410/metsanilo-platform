@@ -4,6 +4,7 @@ import type { InputHTMLAttributes, ReactNode } from "react";
 import { ExternalLink, Image as ImageIcon, MapPin, Palette, Plus, Trash2 } from "lucide-react";
 import { REFUND_WINDOW_DAYS } from "@/domain/refund-window";
 import { permissionLabel } from "@/lib/permissions";
+import { PhoneField } from "../../phone-field";
 import { methodName } from "../orders/detail/payment-method-names";
 import { AdminBadge, AdminButton, AdminButtonLink, AdminField, AdminIconButton, AdminSelect } from "../ui/admin-controls";
 import { fieldId, isCoreSource, isDefaultPlace, rowKey, setDefaultPlace, type Place, type SettingsPart, type SettingsRows, type SettingsState, type Source } from "./settings-model";
@@ -49,7 +50,7 @@ export function ShopDetails({ form }: { form: SettingsForm }) {
   const at = { form, part: "shop" as const, row };
   const name = <Block key="name" title="Name" help="Shown in the shop and on messages."><TextField {...at} field="nameFi" label="Finnish" /><TextField {...at} field="nameEn" label="English" /></Block>;
   const business = <Block key="business" title="Business" help="The company behind the shop."><TextField {...at} field="businessName" label="Legal name" placeholder="Metsänilo Tmi" /><TextField {...at} field="businessId" label="Business ID" help="Y-tunnus: seven digits, a dash and a check digit." placeholder="1234567-1" /></Block>;
-  const contact = <Block key="contact" title="Contact" help="How customers reach you."><TextField {...at} field="phone" label="Phone" type="tel" /><TextField {...at} field="email" label="Email" type="email" /><TextField {...at} field="hours" label="Hours" /></Block>;
+  const contact = <Block key="contact" title="Contact" help="How customers reach you."><AdminField label="Phone" error={form.errors[fieldId("shop", "shop", "phone")]}>{(control) => <PhoneField {...control} autoComplete="off" maxLength={40} value={row.phone} disabled={!form.canEdit("shop")} onChange={(phone) => change(at, { phone })} />}</AdminField><TextField {...at} field="email" label="Email" type="email" /><TextField {...at} field="hours" label="Hours" /></Block>;
   // A phone has the switch on the list of sections.
   return <>{form.phone ? [contact, name, business] : [name, business, contact]}{!form.phone && <Block title="Taking orders" help={PAUSE_HELP}><Check {...at} field="active">The web shop takes orders</Check></Block>}</>;
 }

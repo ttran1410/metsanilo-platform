@@ -2,6 +2,7 @@
 
 import { useRef, useState, type ComponentProps } from "react";
 import { readPhone, type PhoneProblem } from "@/domain/phone-number";
+import { PhoneField } from "../../phone-field";
 import { phoneProblemText } from "../../phone-text";
 import { AdminDialog } from "../presentation";
 import { AdminRequestError } from "../shared/admin-response";
@@ -86,14 +87,14 @@ export function CustomerForm({ customer, canWriteConsent, onClose, onSaved }: { 
     setSaving(false);
   }
 
-  const text = (field: TextField, label: string, input: ComponentProps<"input"> = {}, { optional = true, help }: { optional?: boolean; help?: string } = {}) =>
-    <AdminField label={label} optional={optional} help={help} error={errors[field]}>{(control) => <input autoComplete="off" {...input} {...control} value={draft[field]} onChange={(event) => set({ [field]: event.target.value })} />}</AdminField>;
+  const text = (field: TextField, label: string, input: ComponentProps<"input"> = {}, { optional = true }: { optional?: boolean } = {}) =>
+    <AdminField label={label} optional={optional} error={errors[field]}>{(control) => <input autoComplete="off" {...input} {...control} value={draft[field]} onChange={(event) => set({ [field]: event.target.value })} />}</AdminField>;
   return (
     <AdminDialog title={customer ? "Edit profile" : "New customer"} description={customer ? "Orders keep the details they were made with." : undefined} busy={saving} onClose={onClose} onSubmit={() => void submit()} actions={<AdminButton type="submit" kind="main" saving={saving}>{customer ? "Save" : "Add customer"}</AdminButton>}>
       {failure && <AdminNote kind="blocking-error" title={failure.title} text={failure.text} action={failure.existingId ? <AdminButtonLink size="small" href={`/admin/customers/${failure.existingId}`}>Open profile</AdminButtonLink> : undefined} />}
       <div ref={fields} className="ui-customer-form">
         {text("name", "Name", { maxLength: 120 }, { optional: false })}
-        {text("mobile", "Phone", { type: "tel", maxLength: 40 }, { optional: false, help: "One way to reach the customer is enough: a phone number, an email or a Facebook profile." })}
+        <AdminField label="Phone" help="One way to reach the customer is enough: a phone number, an email or a Facebook profile." error={errors.mobile}>{(control) => <PhoneField {...control} autoComplete="off" maxLength={40} value={draft.mobile} onChange={(mobile) => set({ mobile })} />}</AdminField>
         {text("email", "Email", { type: "email" })}
         {text("facebookProfile", "Facebook profile", { maxLength: 255 })}
         {text("streetAddress", "Street address", { maxLength: 200 })}

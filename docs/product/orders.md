@@ -4,6 +4,7 @@ area: orders
 code:
   - src/domain/order-input.ts
   - src/domain/phone-number.ts
+  - src/app/phone-field.tsx
   - src/domain/order-intake.ts
   - src/domain/pickup-details.ts
   - src/domain/orders.ts
@@ -72,6 +73,13 @@ One rule reads a number for saving, searching and WhatsApp links, in the shop, t
 - A number that is saved already is not checked again when another detail of the order changes, so an order with an old wrong number can still be edited. Typing the number again corrects it.
 - The length is checked with the country's own limits where they are listed, else with those of any number. The rule does not check that a number is in use.
 - A search with at least three digits finds a part of a number too: `040 12` and `40 12` find `+3584012…`.
+
+New order, Past order, Edit order, the customer form and Settings have the same phone field (`src/app/phone-field.tsx`): a button with the flag and the country code, then the number.
+
+- The button opens a list of countries with a search by name, in Finnish and English, or by code. Finland and its neighbours come first. Arrow keys and Enter choose, and Escape closes only the list.
+- A number typed or pasted with a code, such as `+46…` or `0046…`, changes the country by itself. Leaving the field puts spaces in the number. A first zero that somebody typed stays visible, and is left out when saving.
+- In Edit order, the customer form and Settings, a number that nobody touched is not changed or checked when the rest is saved. A new order is checked as a whole.
+- In New order the field also takes a name, so on a phone it opens the keyboard with letters.
 
 ## Idempotency
 

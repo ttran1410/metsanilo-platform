@@ -234,7 +234,7 @@ describe("somebody else changed it", () => {
   it("names the fields, the person and the time, then shows their value and keeps the other changes", async () => {
     await open();
     await type("Hours", "9–18");
-    await type("Phone", "040 1");
+    await type("Phone", "040 123 4567");
     shop.hours = "10–16";
     instead["PUT shop-settings"] = stale(["hours"]);
     await press("Save changes");
@@ -243,10 +243,10 @@ describe("somebody else changed it", () => {
     expect(field("Hours").value).toBe("9–18");
     await press("Load the latest version");
     expect(field("Hours").value).toBe("10–16");
-    expect(field("Phone").value).toBe("040 1");
+    expect(field("Phone").value).toBe("040 123 4567");
     expect(document.querySelector(".ui-settings-banner")).toBeNull();
     await press("Save changes");
-    expect(shop).toMatchObject({ hours: "10–16", phone: "040 1" });
+    expect(shop).toMatchObject({ hours: "10–16", phone: "040 123 4567" });
   });
 
   it("does not say who when the server does not know, and gives way for the whole record", async () => {

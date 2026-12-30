@@ -1,6 +1,8 @@
 import { z } from "zod";
 import { LEVEL_PERIOD_MONTHS } from "@/domain/customer-levels";
+import { readPhone } from "@/domain/phone-number";
 import { isRefundWindowDays } from "@/domain/refund-window";
+import { phoneProblemText } from "@/app/phone-text";
 import { businessIdProblem } from "@/lib/business-id";
 
 const text = (max: number) => z.string().trim().max(max, `Use at most ${max} letters.`);
@@ -15,7 +17,12 @@ export const customerLevelsSchema = z.object({
 }).refine((rule) => rule.regularMinOrders < rule.vipMinOrders, { path: ["regularMinOrders"], message: "Use fewer orders than for a VIP." });
 
 export const shopSettingsFields = z.object({
-  phone: text(40).optional(),
+  // Saved in the international form, like the numbers of customers (#1157).
+  phone: text(40).transform((value, context) => {
+    const { saved, problem } = value ? readPhone(value) : { saved: value };
+    if (problem) context.addIssue({ code: "custom", message: phoneProblemText.en[problem] });
+    return saved ?? value;
+  }).optional(),
   email: z.string().trim().email("Write a whole address, such as shop@example.com.").or(z.literal("")).optional(),
   hours: text(120).optional(),
   nameFi: shopName.optional(),

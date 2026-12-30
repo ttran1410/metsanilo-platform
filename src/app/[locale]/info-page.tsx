@@ -1,7 +1,7 @@
 import Link from "next/link";
 import Image from "next/image";
 import { ChevronDown, Mail, MessageSquare, Phone, ShieldCheck } from "lucide-react";
-import { phoneDigits } from "@/domain/phone-number";
+import { formatPhone, phoneDigits } from "@/domain/phone-number";
 import { formatDecimal, isLocale, type Locale } from "@/lib/format";
 import { LocaleDocument } from "./locale-document";
 import { ReviewForm } from "./review-form";
@@ -237,7 +237,7 @@ export function InfoPage({
             <div className="footer-contact-links">
               {contactPhone && (
                 <a className="footer-contact-item" href={`tel:${contactPhone}`}>
-                  <Phone aria-hidden="true" /> {contactPhone}
+                  <Phone aria-hidden="true" /> {formatPhone(contactPhone)}
                 </a>
               )}
               {contactEmail && (

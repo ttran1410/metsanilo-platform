@@ -1,10 +1,12 @@
 "use client";
 
-import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent, type InputHTMLAttributes, type ReactNode } from "react";
 import { CalendarDays, ChevronLeft, CircleAlert, CircleCheck, Info, Minus, Pencil, Plus, Store, Truck } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { isCustomerLinkEligible } from "@/domain/customer-link-eligibility";
+import { formatPhone } from "@/domain/phone-number";
 import { formatStorefrontDate, subtractCalendarDays } from "@/lib/format";
+import { PhoneField } from "../../../phone-field";
 import type { CustomerRow } from "../../customers/types/customer-row";
 import { adminRequest } from "../../shared/admin-response";
 import { DayInput } from "../../shared/day-input";
@@ -126,7 +128,7 @@ export function Choices<Value extends string>({ label, kind, value, options, onC
 /* Who */
 
 /** A field that also finds a saved customer. Typing shows the matches; the arrow keys and Enter choose one. */
-function CustomerSearchField({ label, help, error, type, value, canSearch, onType, onPick }: { label: string; help?: string; error?: string; type?: string; value: string; canSearch: boolean; onType: (value: string) => void; onPick: (customer: CustomerRow) => void }) {
+function CustomerSearchField({ label, help, error, isPhone = false, value, canSearch, onType, onPick }: { label: string; help?: string; error?: string; isPhone?: boolean; value: string; canSearch: boolean; onType: (value: string) => void; onPick: (customer: CustomerRow) => void }) {
   const listId = useId();
   /** What somebody typed here. Empty when the list must stay closed. */
   const [typed, setTyped] = useState("");
@@ -147,23 +149,29 @@ function CustomerSearchField({ label, help, error, type, value, canSearch, onTyp
   const answer = asks && found?.term === term ? found : null;
   const matches = answer?.customers ?? [];
   const pick = (customer: CustomerRow) => { setTyped(""); onPick(customer); };
+  const change = (text: string) => { onType(text); setTyped(text); };
+  const input: InputHTMLAttributes<HTMLInputElement> & { value: string } = {
+    autoComplete: "off", value,
+    ...(canSearch && { role: "combobox", "aria-expanded": matches.length > 0, "aria-controls": listId, "aria-autocomplete": "list", "aria-activedescendant": active >= 0 && matches[active] ? `${listId}-${active}` : undefined }),
+    onBlur: () => setTyped(""),
+    onKeyDown: (event) => {
+      if (matches.length === 0) return;
+      if (event.key === "ArrowDown" || event.key === "ArrowUp") { event.preventDefault(); setActive((active + (event.key === "ArrowDown" ? 1 : matches.length - (active < 0 ? 0 : 1))) % matches.length); }
+      else if (event.key === "Enter" && matches[active]) { event.preventDefault(); pick(matches[active]); }
+      else if (event.key === "Escape") { event.stopPropagation(); setTyped(""); }
+    },
+  };
   return (
     <div className="ui-entry-search">
-      <AdminField label={label} help={help} error={error}>{(control) => <input {...control} type={type} autoComplete="off" value={value}
-        {...(canSearch && { role: "combobox", "aria-expanded": matches.length > 0, "aria-controls": listId, "aria-autocomplete": "list" as const, "aria-activedescendant": active >= 0 && matches[active] ? `${listId}-${active}` : undefined })}
-        onChange={(event) => { onType(event.target.value); setTyped(event.target.value); }}
-        onBlur={() => setTyped("")}
-        onKeyDown={(event) => {
-          if (matches.length === 0) return;
-          if (event.key === "ArrowDown" || event.key === "ArrowUp") { event.preventDefault(); setActive((active + (event.key === "ArrowDown" ? 1 : matches.length - (active < 0 ? 0 : 1))) % matches.length); }
-          else if (event.key === "Enter" && matches[active]) { event.preventDefault(); pick(matches[active]); }
-          else if (event.key === "Escape") { event.stopPropagation(); setTyped(""); }
-        }} />}</AdminField>
+      <AdminField label={label} help={help} error={error}>{(control) => isPhone
+        // A name can be typed here too when it searches, so a phone then shows letters.
+        ? <PhoneField {...control} {...input} inputMode={canSearch ? "text" : "tel"} onChange={change} />
+        : <input {...control} {...input} onChange={(event) => change(event.target.value)} />}</AdminField>
       <ul id={listId} role="listbox" aria-label="Saved customers" hidden={matches.length === 0}>
         {matches.map((customer, index) => (
           // The field keeps the focus, so a click must not take it.
           <li key={customer.id} id={`${listId}-${index}`} role="option" aria-selected={index === active} onMouseDown={(event) => event.preventDefault()} onClick={() => pick(customer)}>
-            <strong>{customer.name}</strong><small>{[customer.mobile ?? customer.email ?? customer.facebookProfile, customer.city].filter(Boolean).join(", ")}</small>
+            <strong>{customer.name}</strong><small>{[customer.mobile ? formatPhone(customer.mobile) : customer.email ?? customer.facebookProfile, customer.city].filter(Boolean).join(", ")}</small>
           </li>
         ))}
       </ul>
@@ -191,7 +199,7 @@ export function CustomerFields({ draft, set, errors, phone, title, sources, cust
       {onCustomer && <AdminButton kind="quiet" size="small" onClick={() => onCustomer(null)}>Not this customer</AdminButton>}
     </>}>
       <div className="ui-entry-thirds">
-        <CustomerSearchField label="Phone" type="tel" help={canSearch ? "Type a phone number or a name. A saved customer fills in the rest." : undefined} value={draft.mobile} error={errors.mobile} onType={(mobile) => set({ mobile })} {...search} />
+        <CustomerSearchField label="Phone" isPhone help={canSearch ? "Type a phone number or a name. A saved customer fills in the rest." : undefined} value={draft.mobile} error={errors.mobile} onType={(mobile) => set({ mobile })} {...search} />
         <CustomerSearchField label="Name" value={draft.customerName} error={errors.customerName} onType={(customerName) => set({ customerName })} {...search} />
         {phone && customer && <div className="ui-note ui-note-good"><CircleCheck aria-hidden="true" /><p><strong>{customer.name}</strong><br />{[orderCount(customer), customer.notes].filter(Boolean).join(". ")}</p>{onCustomer && <AdminButton kind="quiet" size="small" onClick={() => onCustomer(null)}>Not this customer</AdminButton>}</div>}
         {phone

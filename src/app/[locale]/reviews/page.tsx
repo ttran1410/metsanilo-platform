@@ -3,6 +3,7 @@ import Link from "next/link";
 import { ArrowRight, Mail, Phone } from "lucide-react";
 import { db } from "@/db/client";
 import { getStorefrontShop } from "@/domain/availability";
+import { formatPhone } from "@/domain/phone-number";
 import { getReviewRollup, listPublishedReviews } from "@/domain/reviews";
 import { isLocale, type Locale } from "@/lib/format";
 import { LocaleDocument } from "../locale-document";
@@ -87,7 +88,7 @@ export default async function ReviewsPage({ params }: { params: Promise<{ locale
             <div className="footer-contact-links">
               {shop.contactPhone && (
                 <a className="footer-contact-item" href={`tel:${shop.contactPhone}`}>
-                  <Phone aria-hidden="true" /> {shop.contactPhone}
+                  <Phone aria-hidden="true" /> {formatPhone(shop.contactPhone)}
                 </a>
               )}
               {shop.contactEmail && (
