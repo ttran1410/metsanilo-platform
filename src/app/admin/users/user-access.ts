@@ -71,6 +71,16 @@ export function draftAccess(base: UserRow, change: Partial<Pick<AccessDraft, "ro
   return { ...next, base, text: textOf(next.role, permissionsOf(next)), saved: textOf(base.role, base.permissions) };
 }
 
+/** What leaving would lose, for the question about it. */
+export function accessChanges({ base, role, added, removed }: AccessDraft) {
+  const { granted, revoked } = base.customOverrides;
+  const same = (one: Permission[], other: Permission[]) => one.length === other.length && one.every((permission) => other.includes(permission));
+  return [
+    ...(role !== base.role ? [{ label: "Role", value: roleName(role) }] : []),
+    ...(!same(added, granted) || !same(removed, revoked) ? [{ label: "Permissions", value: null }] : []),
+  ];
+}
+
 export function setPermission(draft: AccessDraft, permission: Permission, on: boolean): AccessDraft {
   const added = draft.added.filter((other) => other !== permission);
   const removed = draft.removed.filter((other) => other !== permission);

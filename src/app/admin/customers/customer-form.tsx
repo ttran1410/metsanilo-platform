@@ -70,7 +70,7 @@ export function CustomerForm({ customer, canWriteConsent, onClose, onSaved }: { 
         const [before, now] = [draftOf(base), draftOf(latest.customer)];
         setDraft((old) => Object.fromEntries(Object.entries(old).map(([field, value]) => [field, value === before[field as keyof Draft] ? now[field as keyof Draft] : value])) as Draft);
         setBase(latest.customer);
-        setFailure({ title: "Not saved yet.", text: "Somebody else changed this profile. Their changes are shown now, and yours are kept. Check them and save again." });
+        setFailure({ title: "Not saved yet.", text: `${refused.changed ?? "Somebody else changed this profile."} Their changes are shown now, and yours are kept. Check them and save again.` });
       } else {
         const existingId = error instanceof AdminRequestError ? (error.detail as { customerId?: unknown } | undefined)?.customerId : undefined;
         if (refused.text === "Invalid phone number") setErrors({ mobile: "Write a phone number, such as 040 123 4567." });

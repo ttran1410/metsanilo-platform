@@ -76,6 +76,7 @@ Which refusal a day gives. This is easy to get wrong in a plan:
 | First password older than 24 hours | Right password; wrong password | `401 TEMPORARY_PASSWORD_EXPIRED`; `401 INVALID_EMAIL_OR_PASSWORD` | AU-15 |
 | Wrong password | A known and an unknown email, each with a strong password and with `abc` | The same `401 INVALID_EMAIL_OR_PASSWORD` | AU-02 |
 | Sign out one device | Own other session; somebody else's; one that has ended | Only that one ends; `404 NOT_FOUND`; `404 NOT_FOUND` | AU-16 |
+| Sign out | Session active or already ended; no connection, `500` | The sign-in page opens; the page stays, says "You may still be signed in" and offers "Try again" | AU-11, AU-17 |
 | Return address | `?next=//example.org` | `/admin` | AU-04 |
 | Who may change whom | Manager → Manager, Manager → Admin, Admin → self | `403` | US-03 to US-05 |
 | Permission change | Grant, revoke, reset | The user is signed out, then has the new rights | US-06 to US-08 |
@@ -135,7 +136,7 @@ Run every case with `SHARED_SEASONS_ENFORCED` off and on. Restart the app to cha
 | Default status | Add without a status | `UPCOMING` | SE-05 |
 | Pause | Harvest, season, both | New orders refused; open orders continue | SE-06 |
 | Pause reason | None, 1, 2, 500 and 501 characters | `422 VALIDATION_ERROR` on `reason` below 2 or above 500; otherwise saved and shown until resumed | SE-06 |
-| Start a season with products | All, some and none ticked; one paused; one changed by someone else meanwhile | Season and ticked products active together; a stale one gives `409 STALE_VERSION` and nothing changes | SE-14 |
+| Start a season with products | All, some and none ticked; one paused; one changed by someone else meanwhile | Season and ticked products active together; a stale one gives `409 STALE_VERSION` with the fields, the person and the time, and nothing changes | SE-14 |
 | Sale state | Set up a season step by step; then a full day, a pause, an inactive product, no active package, a closed shop | One state per product, every missing step listed; "On sale" only when the shop offers a day | SE-13 |
 | Review orders filters | Product, first and last day, each alone and together, in every group; last day before the first, also after a reload; a date half deleted, then left; unknown product; reload, Back and next page; save the last order of the last page; on a computer and a phone | Counts, orders and litres follow the filters; the wrong order shows under Last day and in place of the rows, and every product can still be chosen; a half-deleted date changes nothing; the selection clears; no filter is lost on reload | — |
 | Seasons list | A paused product in an active season; a paused season; last day yesterday, today and tomorrow, for an upcoming, paused, completed and archived season; 0, some and more than 99 orders to review; without `orders.season_link`; opening another one, a reload and Back; an archived one, an unknown one and an old `/admin/seasons/ID` link in the address; targets on all, some and no products; more fulfilled than the target; without `orders.read` | Paused count by effective state; the season of today opens first; "Ended" with the last day and **Complete season** as main button only when it is past and not completed; the number on **Review orders** equals its groups without Linked, or is absent; archived seasons only when asked for or open; progress equals the season page, or is absent | — |
@@ -168,6 +169,7 @@ Does a planned day sell?
 | Day without litres | Type litres on it; the same outside the harvest or sale dates, and on a past day | Planned (#932); no litres to type, and the reason | AV-10 |
 | Somebody else changed the day | Save litres, or close the day, from an old page | Nothing saved, the typed litres go, the newest numbers show | AV-02 |
 | Staff | Close a day; change capacity | Works; `403` | AV-05 |
+| View only | Open the page without `availability.write`; without any product, with and without `catalog.product.read` | A note names the permission; a link to Products only for who may open it | — |
 | Past day | Yesterday, today | `409 HISTORICAL_DATE`; saved | AV-07 |
 | Cutoff | Override `OPEN`, then clear | Today sells only while `OPEN` | AV-06 |
 | Plan | Preview, then apply | Days created | AV-08 |
@@ -226,6 +228,7 @@ Allowed next statuses. Test every "—" as a refusal: `409 INVALID_TRANSITION`.
 | Delivered without a fee (old record) | **Set delivery fee**, again; a fee that leaves the total below the money it holds; then pay | Saved, then `409 ORDER_LOCKED`; `409 PAYMENT_EXCEEDS_TOTAL`; paid | — |
 | Archive | Open and closed order | Only closed; an open one gives `400 INVALID_TRANSITION` | OL-17 |
 | Delete | Unpaid; paid; fully refunded | Deleted; `400 PAYMENT_EXISTS`; deleted | OL-18 |
+| Delete, reason and number | No reason; another order's number; both right, from the order page and the list | Error on the field, nothing deleted (API: `422`); deleted, with the reason in the audit log | OL-18 |
 | Packing slip | A day with an order in every status; a day with only closed orders; another day's order; two pickup places and a delivery; more orders than one sheet; print preview | Only open orders of the day, with the date; totals per berry and package; each order under its own pickup place, deliveries last; only the slip prints, on as many sheets as needed; "Nothing left to pack" without a print button | — |
 | Packing board | More than 100 orders today; a pickup and a delivery at each step; a missing fee; two people move one order; the keyboard; a phone | All of today's orders and litres; Send out asks first; Hand over opens the desk; **Set the fee**; the second person is told why; the focus goes to the next card; one step at a time | — |
 | Search in the orders list | "äijälä" for "Äijälä", "matti_v" in an email, "0401234567" for `+358401234567`; the same in Unpaid and in the CSV | Found in every view; `_` and `%` match only themselves | — |
@@ -258,7 +261,7 @@ The price form asks for an adjustment reason every time, also when staff set the
 
 ## 9. Customers
 
-**UI** `/admin/customers` · **API** `/customers`, `/customers/{id}`, `/customers/{id}/identity`, `/contact-confirmation`, `/retention-hold` · **Permissions** `customers.*` · **Rules** [customers](../product/customers.md) · **Tests** `customers-screen`, `admin-customer-merge`, `customer-*`, `order-intake`
+**UI** `/admin/customers` · **API** `/customers`, `/customers/{id}`, `/customers/{id}/identity`, `/contact-confirmation`, `/retention-hold` · **Permissions** `customers.*` · **Rules** [customers](../product/customers.md) · **Tests** `customers-screen`, `record-conflicts`, `admin-customer-merge`, `customer-*`, `order-intake`
 
 | Rule | Try | Expected | Case |
 |---|---|---|---|
@@ -270,7 +273,8 @@ The price form asks for an adjustment reason every time, also when staff set the
 | Possible duplicates | `040…` and `+358…`; an email in capitals; two forms of a Facebook address; "Keep both" from either side; then merge or erase one | Found with the reason; the kept pair is gone from the list, a third profile stays; a merge or erasing forgets the decision | — |
 | Levels | 2, 3, 4 and 5 orders; 49,999 and 50 L; the first day of the period and the day before; each status; all time | Regular from 3, VIP from 5 or 50 L; only handed-over orders count; the count for an unsaved rule matches | — |
 | Join on the screen | Different names; different language; swap the two; a profile changed meanwhile | Each needs its tick, also again after a swap; nothing joined until both are compared again | — |
-| Unsaved note | Reload, another customer, a colleague's note, erase | Kept; asks first; shows their note before replacing it; gone (#807) | — |
+| Unsaved note | Reload, another customer, a colleague's note, erase | Kept; asks first; names them and shows their note before replacing it; gone (#807, #1118) | — |
+| Two people | Both edit one profile; both save | The second person reads who changed which fields, and what they typed stays (#1118) | — |
 | Level rule in Settings | Fewer VIP orders; regular not below VIP | New counts before saving; names the wrong number and asks for no count | — |
 | Merge by phone | Identity route, both profiles without a phone | `409 CONFLICT_REVIEW`; both profiles unchanged | — |
 | Edit after merge | Change the email, then order with the duplicate's old phone | Leads to the merged profile; no new profile | CI-14 |
@@ -299,7 +303,7 @@ The price form asks for an adjustment reason every time, also when staff set the
 
 ## 11. Settings, theme and media
 
-**UI** `/admin/settings` (Shop details, Pickup and delivery, Payment methods, Order sources, Refunds and cutoff, Storefront), `/admin/theme`, `/admin/media` · **API** `/shop-settings`, `/fulfillment-locations`, `/payment-methods`, `/order-sources`, `/storefront-theme` · **Permissions** `settings.*`, `theme.manage`, `media.*` · **Rules** [settings](../product/settings-and-themes.md) · **Tests** `admin-shop-settings`, `settings-*`, `photos-screen`, `storefront-theme*`
+**UI** `/admin/settings` (Shop details, Pickup and delivery, Payment methods, Order sources, Refunds and cutoff, Customer levels, Customer data, Storefront), `/admin/theme`, `/admin/media` · **API** `/shop-settings`, `/fulfillment-locations`, `/payment-methods`, `/order-sources`, `/storefront-theme` · **Permissions** `settings.*`, `theme.manage`, `media.*` · **Rules** [settings](../product/settings-and-themes.md) · **Tests** `admin-shop-settings`, `settings-*`, `photos-screen`, `storefront-theme*`
 
 | Rule | Try | Expected | Case |
 |---|---|---|---|
@@ -324,11 +328,13 @@ The price form asks for an adjustment reason every time, also when staff set the
 | Rule | Try | Expected | Case |
 |---|---|---|---|
 | Needs attention | A New order at 14 and 15 minutes; the dashboard | In the Orders view from 15 minutes; on the dashboard at once, yellow from 15 minutes | OPS-01 |
+| Finished day | Hand over and pay every order of today; then leave one unpaid; a day without orders | "Everything is handled" with See tomorrow and Plan capacity, each with its permission; the unpaid order; "Nothing needs you now." | — |
 | Automation | Before and after 10:00 with a Confirmed order for today | Unchanged; Picking | OPS-03 |
 | Automation | Before and after 19:00 with a Picking order for today | Nothing; a "Ready review" notification | — |
 | Notifications | Open one; "Mark all as read" with and without a search; an order that is gone; a role without orders | Opens the order and reads it; the dialog says how many and that the orders still wait; no button; the message with "Mark as read" | — |
 | Search everything (⌘K) | "äijälä", `040…`, a berry; each role; Enter and the arrow keys | Groups for the modules the role may open; the lists find the same | — |
 | Read state | Two users | Each has their own | OPS-04 |
+| Popups with a form | Change a value, then Escape, a click outside, the close button and Cancel; the same unchanged, and after a save | Asks first, starts on staying and keeps the text; closes at once | — |
 | Report dates | Last day before first day, in the API and in the period dialog | `422`; the dialog says so and stays | OPS-05 |
 | Report rights | Staff on sales, on capacity | `403`; `200` | OPS-06 |
 | Season report | Order linked to another season | Counts in the linked season | — |

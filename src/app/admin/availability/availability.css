@@ -113,7 +113,7 @@
   .ui-avail-chips button { min-width: 64px; height: 52px; flex: none; padding: 0 10px; border: 1px solid var(--ui-line-button); border-radius: 10px; background: var(--ui-panel); color: var(--ui-ink); font: inherit; font-size: 14px; white-space: nowrap; }
   .ui-avail-chips button[aria-pressed="true"] { border-color: var(--ui-action); background: #f4f8f5; box-shadow: inset 0 0 0 1px var(--ui-action); font-weight: 650; }
   :is(.ui-avail-chips, .ui-avail-berries) button:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: -2px; }
-  .ui-avail-failure { padding: 12px 16px 0; }
+  .ui-avail > section > .ui-note { margin: 12px 16px 0; }
   .ui-avail-berries button { position: relative; display: grid; width: 100%; min-height: 92px; align-content: center; gap: 8px; padding: 10px 46px 10px 16px; border: 0; border-bottom: 1px solid var(--ui-line); background: none; color: inherit; font: inherit; text-align: left; }
   .ui-avail-berries button > svg { position: absolute; top: 50%; right: 16px; width: 18px; height: 18px; margin-top: -9px; color: var(--ui-ink-quiet); }
   .ui-avail-line { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; font-weight: 600; }

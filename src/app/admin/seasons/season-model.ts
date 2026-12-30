@@ -5,6 +5,7 @@ import { bilingualName, formatDateRange, formatLitres } from "@/lib/format";
 import { shortRange } from "../availability/day-model";
 import { availabilityUrl } from "../availability/url-state";
 import { adminRequest, AdminRequestError } from "../shared/admin-response";
+import { conflictOf, conflictText } from "../shared/conflict-text";
 
 export { bilingualName };
 
@@ -19,6 +20,7 @@ export type SharedSeason = {
   status: SeasonStatus;
   notes: string | null;
   version: number;
+  updatedAt?: string;
   archivedAt: string | null;
   /** Why it is paused now; not in the season list. */
   pauseReason?: string | null;
@@ -43,6 +45,7 @@ export type SeasonAssignment = {
   targetVolumeMl: number | null;
   notes: string | null;
   version: number;
+  updatedAt?: string;
   archivedAt: string | null;
   /** Why the harvest itself is paused now. */
   pauseReason?: string | null;
@@ -175,7 +178,7 @@ export function nameProducts(error: unknown, assignments: SeasonAssignment[]) {
   const { productIds, productId } = error.detail as { productIds?: string[]; productId?: string };
   const ids = productIds ?? (productId ? [productId] : []);
   const names = assignments.filter((assignment) => ids.includes(assignment.productId)).map(productName);
-  return names.length ? new AdminRequestError(`${names.join(", ")}: ${error.message}`, error.status, error.code, error.correlationId, error.fieldErrors, { productNames: names.join(", ") }) : error;
+  return names.length ? new AdminRequestError(`${names.join(", ")}: ${error.message}`, error.status, error.code, error.correlationId, error.fieldErrors, { ...error.detail, productNames: names.join(", ") }) : error;
 }
 
 /** A refused season edit about a harvest the form did not show means the form is out of date: report it as stale, so staff can load the latest version. */
@@ -207,16 +210,27 @@ export function ordersHref(assignment: SeasonAssignment, seasonId: string) {
   return `/admin/orders?${new URLSearchParams({ view: "ALL", sharedSeasonId: seasonId, productId: assignment.productId, archive: "ALL" })}`;
 }
 
-export type FormFailure = { message: string; stale: boolean; fields: Record<string, string> };
+export type FormFailure = { message: string; stale: boolean; /** Who changed what, when it is stale. */ changed: string; fields: Record<string, string> };
 
-export function toFormFailure(error: unknown): FormFailure {
-  if (!(error instanceof AdminRequestError)) return { message: "The server did not answer. Check your connection and whether the change was saved, then try again.", stale: false, fields: {} };
+/** What the API calls each field, in the words of the forms. */
+const FIELD_NAMES: Record<string, string> = { nameFi: "name in Finnish", nameEn: "name in English", startDate: "first day", endDate: "last day", notes: "note", targetVolumeMl: "target", status: "state", archivedAt: "state", sharedSeasonId: "season" };
+
+/** `what` is what somebody else changed, when the server does not name the fields. */
+export function toFormFailure(error: unknown, what = "this"): FormFailure {
+  if (!(error instanceof AdminRequestError)) return { message: "The server did not answer. Check your connection and whether the change was saved, then try again.", stale: false, changed: "", fields: {} };
   // A record that is gone was removed, or removed and added again, since the page loaded (#761).
   const stale = error.code === "STALE_VERSION" || error.code === "NOT_FOUND";
   const named = (error.detail as { productNames?: string } | null | undefined)?.productNames;
-  const message = stale ? `${named ? `${named}: ` : ""}Someone else changed this since you opened it. Load the latest version before you save.` : error.message;
-  return { message: error.correlationId && error.status >= 500 ? `${message} (Reference: ${error.correlationId})` : message, stale, fields: error.fieldErrors ?? {} };
+  const changed = stale ? conflictText(conflictOf(error) ?? { changedFields: [], updatedBy: null, updatedAt: null }, FIELD_NAMES, what) : "";
+  const message = stale ? `${named ? `${named}: ` : ""}${changed} Load the latest version before you save.` : error.message;
+  return { message: error.correlationId && error.status >= 500 ? `${message} (Reference: ${error.correlationId})` : message, stale, changed, fields: error.fieldErrors ?? {} };
 }
+
+/** Which version of a record a command is for, and its `updatedAt`, so a refusal can name who changed it since. */
+export type Loaded = { expectedVersion: number; expectedUpdatedAt?: string };
+export const loadedOf = ({ version, updatedAt }: { version: number; updatedAt?: string }): Loaded => ({ expectedVersion: version, expectedUpdatedAt: updatedAt });
+/** The same for a DELETE, which has no body. */
+export const loadedQuery = ({ version, updatedAt }: { version: number; updatedAt?: string }) => new URLSearchParams({ expectedVersion: String(version), ...(updatedAt && { expectedUpdatedAt: updatedAt }) }).toString();
 
 const base = "/api/admin/seasons";
 

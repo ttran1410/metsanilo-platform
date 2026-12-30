@@ -123,8 +123,8 @@ Import from `src/app/admin/presentation.tsx` (it re-exports `ui/primitives.tsx`)
 | `AdminPermissionGate` | `ui/primitives.tsx` | Render children only when `allowed` |
 | `AdminDataTable` | `ui/primitives.tsx` | Table wrapper with screen-reader caption |
 | `AdminConfirmDialog` | `ui/primitives.tsx` | The only confirmation dialog (see rules); `blocked` hides the confirm button while the children explain what must happen first |
-| `AdminDialog` | `ui/primitives.tsx` | A form or a choice about the page behind it (#946): title, body, main button at the bottom, close button. `busy` keeps it open during a request. A panel from the bottom on a phone |
-| `useAdminDialogFocus` | `ui/primitives.tsx` | Focus trap/Escape/restore for bespoke dialogs and drawers. The focus starts on the control with `data-first-focus`, or else on the first one |
+| `AdminDialog` | `ui/primitives.tsx` | A form or a choice about the page behind it (#946): title, body, main button at the bottom, close button. `busy` keeps it open during a request. With a main button it asks before Escape, a click outside, the close button or Cancel drops changed values; the popup does nothing for that (#1110). A cancel button of the popup's own takes `close` from `actions`; `unsaved` is for values that are not in the fields shown now; `mustRead` is for what is shown once. A panel from the bottom on a phone |
+| `useAdminDialogFocus` | `ui/primitives.tsx` | Focus trap/Escape/restore for bespoke dialogs and drawers. The focus starts on the control with `data-first-focus`, or else on the first one. Only the dialog opened last takes Escape and Tab |
 | `AdminTimeline` | `ui/primitives.tsx` | Activity list with `fi-FI` timestamps |
 | `AdminFeedback` | `ui/primitives.tsx` | Status/alert live message |
 | `AdminNotFoundState` | `ui/primitives.tsx` | Missing record page |
@@ -197,7 +197,7 @@ New order, Edit order and Record a past order, in `src/app/admin/orders/form/` a
 
 ### Dashboard (#949)
 
-In `src/app/admin/dashboard/`, styled by `dashboard.css`. [reports-and-dashboard.md](../product/reports-and-dashboard.md#dashboard-getdashboard-get-apiadmindashboard) says what each card counts. Stories are under Admin / Dashboard. From 1100 × 640 px everything fits the window, and a long list scrolls in its card; smaller windows scroll the page. Under 640 px, "Needs you now" shows four rows until "Show all", and the week is left out.
+In `src/app/admin/dashboard/`, styled by `dashboard.css`. [reports-and-dashboard.md](../product/reports-and-dashboard.md#dashboard-getdashboard-get-apiadmindashboard) says what each card counts. Stories are under Admin / Dashboard. From 1100 × 640 px everything fits the window, and a long list scrolls in its card; smaller windows scroll the page. Under 640 px, "Needs you now" shows four rows until "Show all", and the week is left out. A finished day turns "Needs you now" green, with `AdminListState` in it (#1116).
 
 ### Availability (#950)
 
@@ -209,7 +209,7 @@ In `src/app/admin/customers/`, styled by `customers.css`; the page of one custom
 
 ### Products (#952)
 
-In `src/app/admin/products/`, styled by `products.css`; the page of one product reuses the section menu, save area and messages of Settings (`settings.css`). [catalog-and-media.md](../product/catalog-and-media.md#screens-adminproducts-952) says how it behaves. `ProductMark` shows the product's colour on a tinted square. `LeaveDialog` (`src/app/admin/shared/leave-dialog.tsx`) asks before unsaved changes are lost; Settings uses it too. Its harvest panel uses the parts of [Seasons](#seasons-954). Stories are under Admin / Catalog.
+In `src/app/admin/products/`, styled by `products.css`; the page of one product reuses the section menu, save area and messages of Settings (`settings.css`). [catalog-and-media.md](../product/catalog-and-media.md#screens-adminproducts-952) says how it behaves. `ProductMark` shows the product's colour on a tinted square. `LeaveDialog` (`src/app/admin/shared/leave-dialog.tsx`) asks before unsaved changes are lost; Settings and Users use it too. Its harvest panel uses the parts of [Seasons](#seasons-954). Stories are under Admin / Catalog.
 
 ### Reviews (#955)
 
@@ -217,7 +217,7 @@ In `src/app/admin/reviews/`, styled by `reviews.css`. [reviews.md](../product/re
 
 ### Users (#958)
 
-In `src/app/admin/users/`, styled by `users.css`. [access-control.md](../product/access-control.md#users-screen-adminusers-958) says how it behaves. `user-access.ts` has the role texts, the permission groups and the unsaved choice, and `user-dialogs.tsx` every form. The dialog with the first password is the one success that stays open. Stories are under Admin / Users.
+In `src/app/admin/users/`, styled by `users.css`. [access-control.md](../product/access-control.md#users-screen-adminusers-958) says how it behaves. `user-access.ts` has the role texts, the permission groups and the unsaved choice, and `user-dialogs.tsx` every form. The dialog with the first password is the one success that stays open, and only its buttons close it. Stories are under Admin / Users.
 
 ### Sign-in, password and My profile (#962)
 
@@ -237,7 +237,7 @@ In `src/app/admin/media/`, styled by `photos.css`. [catalog-and-media.md](../pro
 
 ### Settings (#960)
 
-In `src/app/admin/settings/`, styled by `settings.css`. [settings-and-themes.md](../product/settings-and-themes.md#settings-workspace-adminsettings) says how it behaves. Stories are under Admin / Settings. The section menu stands beside one card of blocks: what it is on the left, its fields on the right. The save button and the count of changes are in the header. The logo is a card of its own outside the form, because its dialog holds a form.
+In `src/app/admin/settings/`, styled by `settings.css`. [settings-and-themes.md](../product/settings-and-themes.md#settings-workspace-adminsettings) says how it behaves. Stories are under Admin / Settings. The section menu stands beside one card of blocks: what it is on the left, its fields on the right. The save button and the count of changes are in the header. The logo is a card of its own outside the form, because its dialog holds a form. Customer data is text only, in the same blocks (#1120).
 
 ### Messages (#942)
 
@@ -279,6 +279,7 @@ Admin pages treat missing permissions the same way (#455).
 
 ### Confirmation dialogs
 
+- On a computer the cancel button of every popup stands at the left edge.
 - Every confirmation uses `AdminConfirmDialog`. No `window.confirm`, no one-off modal markup. Bespoke dialogs/drawers that are not confirmations use `useAdminDialogFocus`.
 - Anatomy: title (the decision in plain words) → description (immediate consequence) → optional minimal children (reason/impact field) → footer with Cancel (secondary) and a verb-specific confirm label.
 - Confirm label names the action: `Publish theme`, `Archive product`, `Revoke sessions`, `Confirm pickup`. Never `OK`; avoid the default `Confirm`.

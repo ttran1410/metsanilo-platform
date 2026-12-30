@@ -2,13 +2,14 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
-import { ArrowRight, CalendarX2, ChevronRight, CircleDot, Clock3 } from "lucide-react";
+import { ArrowRight, CalendarX2, ChevronRight, CircleCheck, CircleDot, Clock3 } from "lucide-react";
 import type { Dashboard } from "@/domain/dashboard";
 import { TRIAGE_NEW_MINUTES } from "@/domain/order-triage";
 import type { OrderStatus } from "@/domain/order-transitions";
 import { waitingFor } from "../orders/detail/order-facts";
 import { orderDay, orderLitres, orderMoney, orderStatusLabel, type ProductLabel } from "../orders/list/order-presentation";
 import { AdminButton, AdminButtonLink, AdminProductName } from "../ui/admin-controls";
+import { AdminListState } from "../ui/admin-list";
 import type { DashboardCapabilities } from "./dashboard-capabilities";
 
 export type NeedsActionItem = NonNullable<Dashboard["needsAction"]>["items"][number];
@@ -57,12 +58,16 @@ type Props = {
   confirming: Record<string, number>;
   onConfirm: (item: NeedsActionItem) => void;
   automation?: ReactNode;
+  /** Set when every order of today is handed over and nothing is owed. `paid` is false for a person who may not see payments. */
+  finished?: { orders: number; paid: boolean };
 };
 
-export function NeedsYouNow({ needsAction: { total, items }, products, capabilities, phone, confirming, onConfirm, automation }: Props) {
+export function NeedsYouNow({ needsAction: { total, items }, products, capabilities, phone, confirming, onConfirm, automation, finished }: Props) {
   const [showAll, setShowAll] = useState(false);
   const shown = phone && !showAll ? items.slice(0, PHONE_ROWS) : items;
   const { canReadOrders } = capabilities;
+  const canPlan = capabilities.canReadAvailability && capabilities.canPlanCapacity;
+  const done = total === 0 ? finished : undefined;
 
   // The browser drops the focus when its row leaves. It goes to the step now in that place, or to the title after the last one.
   const area = useRef<HTMLElement>(null);
@@ -86,14 +91,21 @@ export function NeedsYouNow({ needsAction: { total, items }, products, capabilit
   const rest = total > items.length && canReadOrders && (!phone || showAll) && <Link className="ui-dash-rest" href="/admin/orders?view=TRIAGE">Show the rest in Orders<ChevronRight aria-hidden="true" /></Link>;
 
   return (
-    <section ref={area} className="ui-dash-needs" aria-labelledby="ui-dash-needs-title"
+    <section ref={area} className="ui-dash-needs" data-done={done ? "" : undefined} aria-labelledby="ui-dash-needs-title"
       onFocus={(event) => { focusedPlace.current = steps().indexOf(event.target as HTMLElement); }} onBlur={() => { focusedPlace.current = -1; }}>
       <header>
         <h2 id="ui-dash-needs-title" tabIndex={-1}>Needs you now <span>{total}</span></h2>
         {automation}
         {canReadOrders && !phone && <AdminButtonLink kind="quiet" size="small" href="/admin/orders?view=TODAY">All of today<ArrowRight aria-hidden="true" /></AdminButtonLink>}
       </header>
-      {items.length === 0 ? <p className="ui-dash-empty">Nothing needs you now.</p>
+      {done ? <AdminListState icon={<CircleCheck aria-hidden="true" />} tone="good" title="Everything is handled"
+        text={`${done.orders === 1 ? "The only order of today is" : `All ${done.orders} orders of today are`} handed over${done.paid ? " and paid" : ""}.`}>
+        {(canReadOrders || canPlan) && <>
+          {canReadOrders && <AdminButtonLink href="/admin/orders?view=ALL&preset=TOMORROW">See tomorrow</AdminButtonLink>}
+          {canPlan && <AdminButtonLink href="/admin/availability?plan=1">Plan capacity</AdminButtonLink>}
+        </>}
+      </AdminListState>
+        : items.length === 0 ? <p className="ui-dash-empty">Nothing needs you now.</p>
         : phone ? <>
           <ul className="ui-dash-rows">{shown.map((item) => {
             const name = <><strong>{item.customerName ?? item.publicReference}</strong><span data-fresh={why(item).fresh}>{why(item).text}</span></>;

@@ -28,7 +28,7 @@ type PlanBody = { productId: string; dates: string[]; capacityMl: number; capaci
 // Wednesday. The week is Mon 10 to Sun 16 August.
 const TODAY = "2099-08-12";
 const products = [{ id: "blue", nameFi: "Mustikka", nameEn: "Blueberry", color: "blue" as const }, { id: "red", nameFi: "Puolukka", nameEn: "Lingonberry", color: "red" as const }];
-const everything = { canManage: true, canClose: true, canOverrideCutoff: true, canReadOrders: true };
+const everything = { canManage: true, canClose: true, canOverrideCutoff: true, canReadOrders: true, canReadProducts: true };
 const harvest = { id: "h1", productId: "blue", startDate: "2099-08-01", endDate: "2099-08-31", archivedAt: null };
 
 function row(date: string, values: Partial<Day> = {}, mask: Row["mask"] = null): Row {
@@ -91,11 +91,11 @@ async function server(input: RequestInfo | URL, init?: RequestInit) {
 
 const settle = (ms = 0) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
 let opened = 0;
-async function open(query = "", permissions = everything) {
+async function open(query = "", permissions = everything, berries = products) {
   window.history.replaceState(null, "", `/admin/availability${query && `?${query}`}`);
   await act(async () => root.render(createElement("div", null,
     createElement("span", { id: "ui-header-back" }), createElement("h1", { id: "ui-header-heading" }), createElement("div", { id: "ui-header-actions" }),
-    createElement(Availability, { key: ++opened, products, today: TODAY, permissions }), createElement(AdminToastRegion))));
+    createElement(Availability, { key: ++opened, products: berries, today: TODAY, permissions }), createElement(AdminToastRegion))));
   await settle();
 }
 const clean = (text: string | null | undefined) => (text ?? "").replace(/ | /g, " ");
@@ -408,8 +408,31 @@ describe("days with rows customers cannot order from", () => {
   });
 });
 
+describe("without berries", () => {
+  it("offers Products to a person who may open it, and no plan without anything to plan", async () => {
+    await open("", everything, []);
+    expect(text()).toContain("No berries yet");
+    expect(control("Open products")?.getAttribute("href")).toBe("/admin/products");
+    expect(control("Plan capacity")).toBeUndefined();
+    await open("", { ...everything, canReadProducts: false }, []);
+    expect(text()).toContain("No berries yet");
+    expect(text()).not.toContain("Add a product");
+    expect(control("Open products")).toBeUndefined();
+  });
+});
+
 describe("what a person may do", () => {
-  const nothing = { canManage: false, canClose: false, canOverrideCutoff: false, canReadOrders: false };
+  const nothing = { canManage: false, canClose: false, canOverrideCutoff: false, canReadOrders: false, canReadProducts: false };
+  it.each([["computer", false], ["phone", true]])("says on a %s that capacity can only be looked at, and which permission changes it", async (_name, small) => {
+    phone = small;
+    const notice = "You can look, but not change capacity. Ask an admin for the permission “Edit capacity and dates”.";
+    await open("", nothing);
+    expect(text()).toContain(notice);
+    await open("", { ...nothing, canClose: true });
+    expect(text()).toContain(notice);
+    await open("");
+    expect(text()).not.toContain("You can look");
+  });
   it("lets staff close a day but not plan litres", async () => {
     await open("plan=1", { ...nothing, canClose: true });
     expect(dialog()).toBe("");
@@ -441,6 +464,26 @@ describe("planning many days", () => {
     expect(address()).toEqual({});
     expect(text()).toContain("Plan applied to 5 days");
     expect(cellText("2099-08-16")).toContain("60 L left");
+  });
+
+  it("asks at every step before the plan is lost, and closes at once when nothing was changed (#1110)", async () => {
+    await open("plan=1");
+    await press("Close");
+    expect(address()).toEqual({});
+    await open("plan=1");
+    await type("Litres a day", "60");
+    await press("See what changes");
+    await press("Close");
+    await press("Stay here");
+    expect(dialog()).toContain("Check the plan");
+    await press("Change the plan");
+    await press("Cancel");
+    await press("Stay here");
+    expect(address()).toEqual({ plan: "1" });
+    await press("Cancel");
+    await press("Leave and lose it");
+    expect(address()).toEqual({});
+    expect(saves()).toEqual([]);
   });
 
   it("keeps the reserved litres on a day that has more than the plan", async () => {
@@ -521,6 +564,29 @@ describe("on a phone", () => {
     await press("Close the day");
     expect(saves()[1].body).toMatchObject({ manualSoldOut: true, soldOutReason: "Unsafe weather" });
     expect(text(".ui-avail-berries")).toContain("BlueberryClosed");
+  });
+
+  it("asks before typed litres or another reason are lost (#1110)", async () => {
+    await open();
+    const day = () => act(async () => container.querySelector<HTMLButtonElement>(".ui-avail-berries button")!.click());
+    await day();
+    await press("10 litres more");
+    await press("Close");
+    await press("Stay here");
+    expect(dialog()).toContain("Blueberry, today");
+    await press("Close");
+    await press("Leave and lose it");
+    expect(dialog()).toBe("");
+    await day();
+    await press("Close the day");
+    const reason = container.querySelector<HTMLSelectElement>("[role=dialog] select")!;
+    await act(async () => { reason.selectedIndex = 1; reason.dispatchEvent(new Event("change", { bubbles: true })); });
+    await press("Keep open");
+    await press("Leave and lose it");
+    expect(dialog()).toContain("Blueberry, today30 L already reserved");
+    await press("Close");
+    expect(dialog()).toBe("");
+    expect(saves()).toEqual([]);
   });
 
   it("checks a plan while it is written, and gives the way out in the note", async () => {

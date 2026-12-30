@@ -17,7 +17,7 @@ import { AdminRowActionMenu, type ActionMenuItem } from "../ui/admin-row-action-
 import { AdminConfirmDialog } from "../ui/primitives";
 import { AddBerriesDialog, CloseHarvestDialog, DuplicateSeasonDialog, HarvestDialog, HowSeasonsWorkDialog, PauseDialog, SeasonFormDialog, startCopy, StartSeasonDialog } from "./season-dialogs";
 import {
-  asStaleSeasonForm, availabilityHref, gapReasons, gapsAfterHarvestStart, harvestDates, hasEnded, litres, nameProducts, nextYear, ordersHref, productName, SALE_DATES_WARNING, seasonBlockers, seasonDates, seasonMonths, sendSeasonCommand, targetProgress, toFormFailure,
+  asStaleSeasonForm, availabilityHref, gapReasons, gapsAfterHarvestStart, harvestDates, hasEnded, litres, loadedOf, loadedQuery, nameProducts, nextYear, ordersHref, productName, SALE_DATES_WARNING, seasonBlockers, seasonDates, seasonMonths, sendSeasonCommand, targetProgress, toFormFailure,
   type SeasonAction, type SeasonAssignment, type SeasonDetail, type SeasonTotals, type SharedSeason,
 } from "./season-model";
 import { Figures, harvestMenu, HarvestSteps, harvestState, PauseNote, seasonState, startHarvestLabel, StateBadge } from "./season-parts";
@@ -50,7 +50,7 @@ const berries = (count: number) => `${count} ${count === 1 ? "berry" : "berries"
 export function SeasonPanel({ seasonId, access, enforced, today, onChanged, onOpen }: { seasonId: string; access: SeasonAccess; enforced: boolean; today: string; /** The list shows the season's name and state too. */ onChanged: () => void; /** Another season, or none after deleting this one. */ onOpen: (id: string) => void }) {
   const detail = useAdminListData<SeasonDetail>(`/api/admin/seasons/${encodeURIComponent(seasonId)}`, "season-detail", "The season");
   if (detail.data) return <LoadedSeason detail={detail.data} access={access} enforced={enforced} today={today} reload={() => { detail.reload(); onChanged(); }} onOpen={onOpen} />;
-  if (!detail.failure) return <section className="ui-season-panel"><p role="status">Loading the season</p></section>;
+  if (!detail.failure) return <section className="ui-season-panel"><div className="ui-season-loading" role="status"><span className="sr-only">Loading the season</span><i /><i /><i /></div></section>;
   const missing = detail.failure.code === "NOT_FOUND";
   return <section className="ui-season-panel"><AdminListState tone={missing ? undefined : "blocked"} icon={missing ? <FileQuestion aria-hidden="true" /> : <CircleAlert aria-hidden="true" />} title={missing ? "This season does not exist" : "The season did not load"} text={missing ? "It may have been deleted." : formatAdminQueryError(detail.failure, "The season did not load")}>
     {missing ? <AdminButton onClick={() => onOpen("")}>Other seasons</AdminButton> : <AdminButton kind="main" onClick={detail.retry}>Try again</AdminButton>}
@@ -77,8 +77,8 @@ function LoadedSeason({ detail: { season, totals, assignments }, access: { canMa
     if (busy) return;
     setBusy(true);
     try { await command(); } catch (error) {
-      const refused = toFormFailure(error);
-      setFailure({ title: "Nothing was saved.", text: refused.stale ? "Someone else changed this season. The latest version is shown now." : refused.message });
+      const refused = toFormFailure(error, "this season");
+      setFailure({ title: "Nothing was saved.", text: refused.stale ? `${refused.changed} The latest version is shown now.` : refused.message });
       close();
       reload();
       return;
@@ -97,7 +97,7 @@ function LoadedSeason({ detail: { season, totals, assignments }, access: { canMa
   const startHarvest = (assignment: SeasonAssignment) => {
     const left = gapsAfterHarvestStart(assignment.sale);
     return run(
-      () => sendSeasonCommand(memberPath(assignment), "PATCH", { action: "update", status: "ACTIVE", assignmentId: assignment.id, expectedVersion: assignment.version }),
+      () => sendSeasonCommand(memberPath(assignment), "PATCH", { action: "update", status: "ACTIVE", assignmentId: assignment.id, ...loadedOf(assignment) }),
       () => succeed(`${productName(assignment)} ${assignment.status === "PAUSED" ? "resumed" : "started"}${left.length > 0 ? `. It cannot be ordered yet: ${gapReasons(left)}.` : ""}`),
     );
   };
@@ -167,7 +167,7 @@ function LoadedSeason({ detail: { season, totals, assignments }, access: { canMa
 
     {dialog?.kind === "help" && <HowSeasonsWorkDialog enforced={enforced} onClose={close} />}
     {dialog?.kind === "edit" && <SeasonFormDialog title={`Edit ${name}`} harvests={dialog.harvests} harvestNote={enforced ? undefined : SALE_DATES_WARNING} initial={{ nameFi: dialog.season.nameFi, nameEn: dialog.season.nameEn, startDate: dialog.season.startDate, endDate: dialog.season.endDate, notes: dialog.season.notes ?? "" }} submitLabel="Save season" onClose={close} onLoadLatest={loadLatest} onSave={async (values, moves) => {
-      try { await sendSeasonCommand(path, "PATCH", { action: "update", expectedVersion: dialog.season.version, ...values, ...(moves.length > 0 && { harvests: moves }) }); } catch (error) {
+      try { await sendSeasonCommand(path, "PATCH", { action: "update", ...loadedOf(dialog.season), ...values, ...(moves.length > 0 && { harvests: moves }) }); } catch (error) {
         throw nameProducts(asStaleSeasonForm(error, dialog.harvests, moves.map(({ assignmentId }) => assignmentId)), dialog.harvests);
       }
       succeed(`${values.nameEn} saved${moves.length > 0 ? `, with new days for ${berries(moves.length)}` : ""}`);
@@ -179,33 +179,33 @@ function LoadedSeason({ detail: { season, totals, assignments }, access: { canMa
     }} />}
     {dialog?.kind === "add" && <AddBerriesDialog season={season} enforced={enforced} onClose={close} onAdded={(names) => succeed(names.length === 1 ? `${names[0]} added` : `${berries(names.length)} added`)} />}
     {dialog?.kind === "start" && <StartSeasonDialog season={dialog.season} harvests={dialog.harvests} enforced={enforced} canPlanCapacity={canPlanCapacity} today={today} onClose={close} onLoadLatest={loadLatest} onSave={async (harvests, notReady) => {
-      await sendNamed(path, "PATCH", { action: "status", status: "ACTIVE", expectedVersion: dialog.season.version, ...(harvests.length > 0 && { harvests }) }, dialog.harvests);
+      await sendNamed(path, "PATCH", { action: "status", status: "ACTIVE", ...loadedOf(dialog.season), ...(harvests.length > 0 && { harvests }) }, dialog.harvests);
       succeed(`${name} ${startCopy(dialog.season).past}${notReady.length > 0 ? `. Cannot be ordered yet: ${notReady.join(", ")}.` : ""}`);
     }} />}
     {dialog?.kind === "pause" && <PauseDialog title={`Pause ${name}?`} submitLabel="Pause season" onClose={close} onLoadLatest={loadLatest} onSave={async (reason) => {
-      await sendSeasonCommand(path, "PATCH", { action: "status", status: "PAUSED", reason, expectedVersion: dialog.season.version });
+      await sendSeasonCommand(path, "PATCH", { action: "status", status: "PAUSED", reason, ...loadedOf(dialog.season) });
       succeed(`${name} paused`);
     }}>{assignments.some((assignment) => !assignment.archivedAt) && <p className="ui-field-hint">Every berry in it pauses too. A berry you paused on its own stays paused when you resume the season.</p>}</PauseDialog>}
     {closeAction && <AdminConfirmDialog open title={blockers.length > 0 ? `${name} cannot be ${copy[closeAction].past} yet` : `${copy[closeAction].verb} ${name}?`} description={blockers.length > 0 ? `Sort out ${blockers.length === 1 ? "this berry" : "these berries"} first.` : copy[closeAction].text} confirmLabel={copy[closeAction].label} cancelLabel={blockers.length > 0 ? "Close" : "Not now"} destructive={closeAction !== "COMPLETED"} blocked={blockers.length > 0} onCancel={close} onConfirm={() => {
-      const expectedVersion = season.version;
-      if (closeAction === "DELETE") return run(() => sendSeasonCommand(`${path}?expectedVersion=${expectedVersion}`, "DELETE"), () => { showAdminToast(`${name} deleted`); onOpen(""); });
-      return run(() => sendSeasonCommand(path, "PATCH", closeAction === "ARCHIVE" ? { action: "archive", expectedVersion } : { action: "status", status: closeAction, expectedVersion }), () => succeed(`${name} ${copy[closeAction].past}`));
+      const loaded = loadedOf(season);
+      if (closeAction === "DELETE") return run(() => sendSeasonCommand(`${path}?${loadedQuery(season)}`, "DELETE"), () => { showAdminToast(`${name} deleted`); onOpen(""); });
+      return run(() => sendSeasonCommand(path, "PATCH", closeAction === "ARCHIVE" ? { action: "archive", ...loaded } : { action: "status", status: closeAction, ...loaded }), () => succeed(`${name} ${copy[closeAction].past}`));
     }}>
       {blockers.length > 0 && <ul className="ui-season-blockers">{blockers.map(({ assignment, reason }) => <li key={assignment.id}><AdminProductName color={assignment.product?.color ?? null}>{productName(assignment)}: {reason}</AdminProductName></li>)}</ul>}
     </AdminConfirmDialog>}
     {harvest && dialog?.kind === "harvest" && dialog.action === "edit" && <HarvestDialog title={`Edit ${harvestName}`} description={enforced ? undefined : SALE_DATES_WARNING} seasonRange={season} harvest={harvest} onClose={close} onLoadLatest={loadLatest} onSave={async (payload) => {
-      await sendSeasonCommand(memberPath(harvest), "PATCH", { action: "update", assignmentId: harvest.id, expectedVersion: harvest.version, ...payload });
+      await sendSeasonCommand(memberPath(harvest), "PATCH", { action: "update", assignmentId: harvest.id, ...loadedOf(harvest), ...payload });
       succeed(`${productName(harvest)} saved`);
     }} />}
     {harvest && dialog?.kind === "harvest" && dialog.action === "pause" && <PauseDialog title={`Pause ${harvestName}?`} submitLabel="Pause harvest" onClose={close} onLoadLatest={loadLatest} onSave={async (reason) => {
-      await sendSeasonCommand(memberPath(harvest), "PATCH", { action: "update", status: "PAUSED", reason, assignmentId: harvest.id, expectedVersion: harvest.version });
+      await sendSeasonCommand(memberPath(harvest), "PATCH", { action: "update", status: "PAUSED", reason, assignmentId: harvest.id, ...loadedOf(harvest) });
       succeed(`${productName(harvest)} paused`);
     }} />}
     {harvest && dialog?.kind === "harvest" && (dialog.action === "archive" || dialog.action === "remove") && <CloseHarvestDialog action={dialog.action} harvest={harvest} name={harvestName} enforced={enforced} onCancel={close}
       removal={{ title: `Remove ${productName(harvest).toLowerCase()} from ${name}?`, text: "Its harvest days, target, note and unused litres here are deleted for good. The product itself stays.", label: "Remove from season" }}
       onConfirm={() => dialog.action === "archive"
-        ? run(() => sendSeasonCommand(memberPath(harvest), "PATCH", { action: "archive", assignmentId: harvest.id, expectedVersion: harvest.version }), () => succeed(`${productName(harvest)} archived`))
-        : run(() => sendSeasonCommand(`${memberPath(harvest)}?assignmentId=${encodeURIComponent(harvest.id)}&expectedVersion=${harvest.version}`, "DELETE"), () => succeed(`${productName(harvest)} removed`))} />}
+        ? run(() => sendSeasonCommand(memberPath(harvest), "PATCH", { action: "archive", assignmentId: harvest.id, ...loadedOf(harvest) }), () => succeed(`${productName(harvest)} archived`))
+        : run(() => sendSeasonCommand(`${memberPath(harvest)}?assignmentId=${encodeURIComponent(harvest.id)}&${loadedQuery(harvest)}`, "DELETE"), () => succeed(`${productName(harvest)} removed`))} />}
   </section>;
 }
 

@@ -705,6 +705,14 @@ describe("opening and leaving the page", () => {
     expect(field("Name", EN).value).toBe("Blueberry");
   });
 
+  it("keeps the shape of the page while the product loads (#1118)", async () => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(() => new Promise(() => {}));
+    await openProduct();
+    const loading = document.querySelector("main [role=status]")!;
+    expect(loading.textContent).toBe("Loading the product");
+    expect(loading.querySelectorAll("i")).toHaveLength(4);
+  });
+
   it("asks before a link loses changes, and can save on the way", async () => {
     await openProduct();
     await type("Name", "Bilberry", EN);

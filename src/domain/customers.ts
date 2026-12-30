@@ -8,7 +8,9 @@ import type { Database } from "@/db/client";
 import { auditEntries, customerIdentityKeys, customers, harvestSeasons, orderCustomerIdentityReviews, orders, reviews, seasons, shops, users } from "@/db/schema";
 import { env } from "@/lib/env";
 import { todayInTimezone } from "@/lib/format";
+import { CONTACT_CONFIRMATION_MONTHS, PROFILE_KEPT_MONTHS } from "./customer-data-periods";
 import { DomainError } from "./errors";
+import { settingsConflict } from "./settings-conflict";
 import { normalizeEmail, normalizeMobile } from "./order-input";
 import { CLOSED_ORDER_STATUSES, FULFILLED_STATUSES, isCapacityReleasingStatus } from "./order-transitions";
 import { orderRevenueCentsSql } from "./order-payment-summary";
@@ -27,7 +29,7 @@ export async function confirmCustomerContact(
 ) {
   const confirmedAt = now.toISOString();
   const expires = new Date(now);
-  expires.setUTCFullYear(expires.getUTCFullYear() + 1);
+  expires.setUTCMonth(expires.getUTCMonth() + CONTACT_CONFIRMATION_MONTHS);
   return database.transaction(async (tx) => {
     const updated = await tx.update(customers).set({
       contactConfirmedAt: confirmedAt,
@@ -57,7 +59,7 @@ export async function renewCustomerContact(database: Database, customerId: strin
 
 export async function findRetentionEligibleCustomers(database: Database, now = new Date()) {
   const cutoff = new Date(now);
-  cutoff.setUTCFullYear(cutoff.getUTCFullYear() - 2);
+  cutoff.setUTCMonth(cutoff.getUTCMonth() - PROFILE_KEPT_MONTHS);
   return database.all<{ customerId: string; lastOrderDate: string }>(sql`
     SELECT c.id as customerId,
       MAX(CASE WHEN o.status IN ('PICKED_UP', 'DELIVERED') THEN o.fulfillment_date ELSE substr(o.updated_at, 1, 10) END) as lastOrderDate
@@ -520,7 +522,8 @@ export async function updateCustomer(
   customerId: string,
   input: Partial<CustomerProfileFields> & {
     name?: string; mobile?: string | null; email?: string | null; facebookProfile?: string | null; notes?: string | null;
-    expectedVersion?: number; expectedConsentVersion?: number; marketingConsent?: boolean;
+    /** `expectedUpdatedAt` is the `updatedAt` loaded with that version; a conflict then names who changed what since. */
+    expectedVersion?: number; expectedUpdatedAt?: string; expectedConsentVersion?: number; marketingConsent?: boolean;
   },
   actor = "ADMIN",
 ) {
@@ -531,7 +534,7 @@ export async function updateCustomer(
     });
     if (!isCustomerLinkEligible(existing)) throw new DomainError("NOT_FOUND", "Customer not found", 404);
     if (existing.version !== input.expectedVersion) {
-      throw new DomainError("STALE_VERSION", "Customer profile changed. Reload and try again.", 409);
+      throw await settingsConflict(tx, { shopId: SHOP_ID, entityType: "customer", entityId: customerId, message: "Customer profile changed. Reload and try again.", since: input.expectedUpdatedAt });
     }
     if (input.marketingConsent !== undefined && existing.consentVersion !== input.expectedConsentVersion) {
       throw new DomainError("STALE_CONSENT", "Customer consent changed. Reload and try again.", 409);
@@ -626,7 +629,7 @@ export async function mergeCustomers(
   duplicateId: string,
   actor: string,
   reason: string,
-  options: { requireMatchingMobile?: boolean; confirmProfilePrecedence?: boolean; primaryVersion?: number; duplicateVersion?: number } = {},
+  options: { requireMatchingMobile?: boolean; confirmProfilePrecedence?: boolean; primaryVersion?: number; primaryUpdatedAt?: string; duplicateVersion?: number; duplicateUpdatedAt?: string } = {},
 ) {
   if (primaryId === duplicateId) {
     throw new DomainError("VALIDATION_ERROR", "A customer cannot be merged into itself", 422);
@@ -664,7 +667,8 @@ export async function mergeCustomers(
       });
     }
     if (options.primaryVersion !== primary.version || options.duplicateVersion !== duplicate.version) {
-      throw new DomainError("STALE_VERSION", "Reload both customer profiles before merging.", 409);
+      const [changed, since] = options.primaryVersion !== primary.version ? [primary, options.primaryUpdatedAt] : [duplicate, options.duplicateUpdatedAt];
+      throw await settingsConflict(tx, { shopId: SHOP_ID, entityType: "customer", entityId: changed.id, message: "Reload both customer profiles before merging.", since });
     }
     if (competingFields.length && !options.confirmProfilePrecedence) {
       throw new DomainError("CUSTOMER_MERGE_REVIEW_REQUIRED", "Review the saved defaults and consent before keeping the primary profile values.", 409);

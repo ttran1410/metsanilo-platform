@@ -44,7 +44,7 @@ export function AddUserDialog({ actor, onClose, onCreated }: { actor: Actor; onC
   }
 
   return <AdminDialog title="Add a user" busy={saving} onClose={onClose} onSubmit={() => void submit()} actions={<AdminButton type="submit" kind="main" saving={saving}>Create account</AdminButton>}>
-    {failure && <AdminNote kind="blocking-error" title={failure.title} text={failure.text} />}
+    {failure && <AdminNote kind="blocking-error" {...failure} />}
     <div ref={fields} className="ui-user-form">
       <AdminField label="Name" error={nameError}>{(control) => <input {...control} autoComplete="off" maxLength={120} value={draft.name} onChange={(event) => set({ name: event.target.value })} />}</AdminField>
       <AdminField label="Email" error={emailError}>{(control) => <input {...control} type="email" autoComplete="off" value={draft.email} onChange={(event) => set({ email: event.target.value })} />}</AdminField>
@@ -60,7 +60,7 @@ export function FirstPasswordDialog({ created, onClose }: { created: FirstPasswo
   const [copied, setCopied] = useState(false);
   const name = firstName(created);
   const copy = () => navigator.clipboard.writeText(created.password).then(() => setCopied(true), () => field.current?.select());
-  return <AdminDialog title={`${created.displayName} can sign in`} description={roleName(created.role)} cancelLabel={null} onClose={onClose} onSubmit={onClose} actions={<AdminButton type="submit" kind="main">I have saved it</AdminButton>}>
+  return <AdminDialog title={`${created.displayName} can sign in`} description={roleName(created.role)} cancelLabel={null} mustRead onClose={onClose} onSubmit={onClose} actions={<AdminButton type="submit" kind="main">I have saved it</AdminButton>}>
     <div className="ui-user-password">
       <AdminField label="First password">{(control) => <input {...control} ref={field} readOnly value={created.password} onFocus={(event) => event.target.select()} />}</AdminField>
       <AdminButton data-first-focus icon={<Copy aria-hidden="true" />} onClick={() => void copy()}>{copied ? "Copied" : "Copy"}</AdminButton>
@@ -85,7 +85,7 @@ export function NameDialog({ user, onClose, onSaved }: { user: UserRow; onClose:
     try { await saveName(user.id, name.trim()); onSaved(); } catch (error) { setFailure(userFailure(error, "Not saved.")); setSaving(false); }
   }
   return <AdminDialog title="Change the name" description="The email stays the same. It is what the person signs in with." busy={saving} onClose={onClose} onSubmit={() => void submit()} actions={<AdminButton type="submit" kind="main" saving={saving}>Save</AdminButton>}>
-    {failure && <AdminNote kind="blocking-error" title={failure.title} text={failure.text} />}
+    {failure && <AdminNote kind="blocking-error" {...failure} />}
     <div ref={fields}><AdminField label="Name" error={tried && wrong ? NAME_WRONG : undefined}>{(control) => <input {...control} autoComplete="off" maxLength={120} value={name} onChange={(event) => setName(event.target.value)} />}</AdminField></div>
   </AdminDialog>;
 }

@@ -1,3 +1,4 @@
+import type { OrderDeletion } from "@/domain/order-deletion";
 import { AdminRequestError, adminRequest } from "@/app/admin/shared/admin-response";
 
 /** One change from the order page. Payments, refunds and handovers carry a key, so a repeated request is saved once (#791, #948). */
@@ -11,10 +12,10 @@ export type OrderRequest =
   | { kind: "delivery-fee"; payload: { expectedVersion: number; deliveryFeeCents: number } }
   | { kind: "delivery-exception"; payload: { type: string; nextAction: string; note?: string; rescheduledDate?: string } }
   | { kind: "customer-identity"; payload: { customerId: string; expectedVersion: number; reason: string } }
-  | { kind: "delete" };
+  | { kind: "delete"; payload: OrderDeletion };
 
 export function sendOrderRequest(orderId: string, request: OrderRequest) {
-  if (request.kind === "delete") return adminRequest(`/api/admin/orders/${orderId}`, { method: "DELETE" });
+  if (request.kind === "delete") return adminRequest(`/api/admin/orders/${orderId}`, { method: "DELETE", headers: { "content-type": "application/json" }, body: JSON.stringify(request.payload) });
   return adminRequest(`/api/admin/orders/${orderId}/${request.kind}`, {
     method: request.kind === "pricing" || request.kind === "delivery-fee" ? "PUT" : "POST",
     headers: { "content-type": "application/json" },

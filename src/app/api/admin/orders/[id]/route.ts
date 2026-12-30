@@ -2,6 +2,7 @@ import { deleteAdminOrder, getAdminOrderDetail, getAdminOrderEditData, updateAdm
 import { DomainError, fromZodError } from "@/domain/errors";
 import { z } from "zod";
 import { executeAdminRoute, parseJson } from "../../module";
+import { deletionReasonSchema, orderNumberSchema } from "../batch-utils";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -61,10 +62,16 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
   });
 }
 
+const deleteSchema = z.object({ publicReference: orderNumberSchema, reason: deletionReasonSchema }).strict();
+
 export async function DELETE(request: Request, { params }: { params: Promise<{ id: string }> }) {
   return executeAdminRoute(request, {
     permission: "orders.delete",
-    parse: async () => (await params).id,
-    run: async (orderId, { database, context: { actor, shop } }) => deleteAdminOrder(database, { actor, shop: { id: shop.shopId } }, orderId),
+    parse: async (incoming) => {
+      const parsed = deleteSchema.safeParse(await parseJson<unknown>(incoming));
+      if (!parsed.success) throw fromZodError(parsed.error, "Give the order's number and a reason.");
+      return { ...parsed.data, orderId: (await params).id };
+    },
+    run: async (input, { database, context: { actor, shop } }) => deleteAdminOrder(database, { actor, shop: { id: shop.shopId } }, input),
   });
 }
