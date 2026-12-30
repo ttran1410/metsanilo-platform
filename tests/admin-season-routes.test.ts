@@ -115,6 +115,15 @@ describe("products a season can still take (#826)", () => {
     expect((await optionsOf(autumn.id)).body.data[0].harvests).toEqual(held);
   });
 
+  it("shows the litres orders without a harvest hold only to staff who plan litres (#1247)", async () => {
+    const summer = await newSeason("Kesä 2027", "Summer 2027", "2027-06-01", "2027-08-31");
+    await database.insert(availability).values({ id: "legacy", shopId: SHOP, productId: "blueberry", seasonId: null, businessDate: "2027-07-10", capacityMl: 5000, reservedMl: 2000, updatedAt: "2027-01-01" });
+    const held = async (cookie: string) => (await optionsOf(summer.id, cookie)).body.data.find(({ id }: { id: string }) => id === "blueberry").legacyReservations;
+    expect(await held(adminCookie)).toEqual([{ date: "2027-07-10", reservedMl: 2000, remainingMl: 3000 }]);
+    await setPermissions("viewer-user", { "catalog.product.write": true, "availability.write": false });
+    expect(await held(viewerCookie)).toEqual([]);
+  });
+
   it("is only for staff who may add products, in their own shop", async () => {
     const summer = (await createSummer()).body.data;
     expect(await optionsOf(summer.id, viewerCookie)).toMatchObject({ status: 403, body: { code: "FORBIDDEN" } });
@@ -430,6 +439,36 @@ describe("adding several products to a season", () => {
     await assign(summer.id, "blueberry");
     expect(await assignAll(summer.id, [july("raspberry"), july("blueberry")])).toMatchObject({ status: 409, body: { code: "SEASON_ASSIGNMENT_EXISTS", detail: { productId: "blueberry" } } });
     expect((await saved()).map(({ productId }) => productId)).toEqual(["blueberry"]);
+  });
+
+  it("saves litres with the harvest only for staff who plan litres, once, and only well-formed (#1247)", async () => {
+    process.env.SHARED_SEASONS_ENFORCED = "true";
+    resetEnvForTests();
+    const summer = (await createSummer()).body.data;
+    const send = (item: object, cookie = adminCookie) => assignMember(call(cookie, `${base}/${summer.id}/products`, "POST", { items: [{ productId: "blueberry", startDate: "2027-07-01", endDate: "2027-07-31", ...item }] }), params({ id: summer.id })).then(json);
+    const litres = { capacityMl: 25_000, dates: ["2027-07-02", "2027-07-05"] };
+    await setPermissions("viewer-user", { "catalog.product.write": true, "availability.write": false });
+    expect(await send({ litres }, viewerCookie)).toMatchObject({ status: 403, body: { code: "FORBIDDEN" } });
+    // The permission comes first: an unknown product or season is not given away.
+    expect(await json(await assignMember(call(viewerCookie, `${base}/unknown/products`, "POST", { items: [{ productId: "unknown", startDate: "2027-07-01", endDate: "2027-07-31", litres }] }), params({ id: "unknown" })))).toMatchObject({ status: 403 });
+    await setPermissions("viewer-user", { "catalog.product.write": false, "availability.write": true });
+    expect(await send({ litres }, viewerCookie)).toMatchObject({ status: 403 });
+    for (const wrong of [{ ...litres, capacityMl: 0 }, { ...litres, capacityMl: 1.5 }, { ...litres, dates: [] }, { ...litres, dates: ["2027-02-30"] }, { capacityMl: 1000 }, { ...litres, reservedMl: 1 }]) {
+      expect(await send({ litres: wrong })).toMatchObject({ status: 422, body: { code: "VALIDATION_ERROR" } });
+    }
+    expect(await database.select().from(harvestSeasons)).toEqual([]);
+    expect(await database.select().from(availability)).toEqual([]);
+
+    // A repeated request finds the harvest of the first.
+    const answers = [await send({ litres }), await send({ litres })];
+    expect(answers.map(({ status, body }) => [status, body.code])).toEqual([[201, undefined], [409, "SEASON_ASSIGNMENT_EXISTS"]]);
+    expect(await database.select().from(harvestSeasons)).toHaveLength(1);
+    expect((await database.select().from(availability)).map(({ businessDate, capacityMl }) => [businessDate, capacityMl])).toEqual([["2027-07-02", 25_000], ["2027-07-05", 25_000]]);
+    expect((await database.select().from(auditEntries).where(eq(auditEntries.action, "availability.planned"))).map(({ actor }) => actor)).toEqual(["admin-user"]);
+
+    // Without litres the harvest needs no second permission.
+    await setPermissions("viewer-user", { "catalog.product.write": true, "availability.write": false });
+    expect(await send({ productId: "raspberry" }, viewerCookie)).toMatchObject({ status: 201 });
   });
 
   it("refuses an empty list, a product named twice and a single product without a list", async () => {

@@ -14,6 +14,7 @@ import { AdminButton, AdminButtonLink, AdminField, AdminProductName, AdminSelect
 import { AdminNote } from "../ui/admin-messages";
 import { noFreeDay, overlaps, wholeSeason, type CalendarLimits } from "../ui/calendar-limits";
 import { AdminConfirmDialog, AdminDialog } from "../ui/primitives";
+import { LitresDaysOptions, litresPayload, litresPlan, litresSummary, NO_LITRES, SoldTwiceNote, tooManyLitres, wrongLitres, type LitresValues } from "./harvest-litres";
 import {
   asStaleSeasonForm, availabilityHref, formatRange, gapReasons, gapsAfterSeasonStart, harvestLimits, leftOutHarvests, loadedOf, nameProducts, NO_DAYS, productName, removalBlockers, SALE_DATES_WARNING, SEASON_STATUS_LABELS, seasonDates, seasonLimits, sendSeasonCommand, suggestHarvestDates, toFormFailure, withFittingDays,
   type DateRange, type FormFailure, type HeldDays, type Loaded, type SeasonAssignment, type SeasonDetail, type SeasonStatus, type SharedSeason,
@@ -88,8 +89,11 @@ function DaysButton({ name, values, open, controls, invalid, describedBy, disabl
 function NotesField({ value, error, onChange }: { value: string; error?: string; onChange: (notes: string) => void }) {
   const [open, setOpen] = useState(value !== "");
   if (!open) return <div><AdminButton kind="quiet" size="small" className="ui-season-link" onClick={() => setOpen(true)}>Add a note for staff</AdminButton></div>;
-  return <AdminField label="Note for staff" optional error={error}>{(control) => <textarea {...control} rows={2} maxLength={2000} autoFocus={!value} value={value} onChange={(event) => onChange(event.target.value)} />}</AdminField>;
+  return <NoteField value={value} error={error} autoFocus={!value} onChange={onChange} />;
 }
+
+const NoteField = ({ value, error, autoFocus, onChange }: { value: string; error?: string; autoFocus?: boolean; onChange: (notes: string) => void }) =>
+  <AdminField label="Note for staff" optional error={error}>{(control) => <textarea {...control} rows={2} maxLength={2000} autoFocus={autoFocus} value={value} onChange={(event) => onChange(event.target.value)} />}</AdminField>;
 
 export const Check = ({ checked, disabled, onChange, children }: { checked: boolean; disabled?: boolean; onChange: (checked: boolean) => void; children: ReactNode }) =>
   <label className="ui-season-check"><input type="checkbox" checked={checked} disabled={disabled} onChange={(event) => onChange(event.target.checked)} /><span>{children}</span></label>;
@@ -176,11 +180,11 @@ export function ChangeSeasonDaysDialog({ seasonId, enforced, onSaved, onClose }:
 type DuplicateSeasonValues = SeasonSaved & { copyProducts: boolean; copyTargets: boolean };
 
 /** Duplicating a season: its new names and dates, and what to copy (#788). */
-export function DuplicateSeasonDialog({ name, onSave, ...dialog }: Pick<DialogProps, "onClose"> & { name: string; initial: SeasonFormValues; onSave: (values: DuplicateSeasonValues) => Promise<void> }) {
+export function DuplicateSeasonDialog({ name, completed, onSave, ...dialog }: Pick<DialogProps, "onClose"> & { name: string; /** Its button said Copy to next year. */ completed: boolean; initial: SeasonFormValues; onSave: (values: DuplicateSeasonValues) => Promise<void> }) {
   const [copyProducts, setCopyProducts] = useState(true);
   const [targets, setTargets] = useState(true);
   const copyTargets = copyProducts && targets;
-  return <SeasonFormDialog {...dialog} title={`Duplicate ${name}`} description="The copy starts as upcoming. Orders and litres are not copied, and nothing changes in what sells now." submitLabel="Duplicate season" onSave={(values) => onSave({ ...values, copyProducts, copyTargets })}>
+  return <SeasonFormDialog {...dialog} title={completed ? `Copy ${name} to next year` : `Duplicate ${name}`} description="The copy starts as upcoming. Orders and litres are not copied, and nothing changes in what sells now." submitLabel={completed ? "Copy season" : "Duplicate season"} onSave={(values) => onSave({ ...values, copyProducts, copyTargets })}>
     <div>
       <Check checked={copyProducts} onChange={setCopyProducts}>Copy the berries, with their days moved along</Check>
       <Check checked={copyTargets} disabled={!copyProducts} onChange={setTargets}>Copy their targets</Check>
@@ -247,7 +251,7 @@ const ReasonField = ({ value, error, onChange }: { value: string; error?: string
 
 type HarvestValues = DateRange & { status: SeasonStatus; target: string; notes: string };
 /** Starts with the free days it gets, or with none. */
-export const newHarvest = (free: DateRange | null): HarvestValues => ({ ...(free ?? NO_DAYS), status: "UPCOMING", target: "", notes: "" });
+export const newHarvest = (free: DateRange | null): HarvestValues & LitresValues => ({ ...(free ?? NO_DAYS), status: "UPCOMING", target: "", notes: "", ...NO_LITRES });
 export const harvestValues = (harvest: Omit<SeasonAssignment, "product">): HarvestValues => ({ startDate: harvest.startDate, endDate: harvest.endDate, status: harvest.status, target: harvest.targetVolumeMl === null ? "" : litresText(harvest.targetVolumeMl), notes: harvest.notes ?? "" });
 export const harvestPayload = ({ startDate, endDate, status, target, notes }: HarvestValues) => ({ startDate, endDate, status, targetVolumeMl: target.trim() ? parseLitres(target) : null, notes: notes.trim() || null });
 const wrongTarget = (target: string): Errors => target.trim() && !parseLitres(target) ? { targetVolumeMl: "Write the litres, such as 900." } : {};
@@ -255,12 +259,22 @@ export const wrongHarvest = (values: HarvestValues, limits: CalendarLimits): Err
 
 const TARGET_HELP = "What you hope to sell. It limits nothing: the litres you plan for each day do.";
 
-/** The days and the target of one harvest. */
-export function HarvestFields({ values, limits, errors, firstFocus, onChange, onSeasonDays }: { values: HarvestValues; limits: CalendarLimits; errors: Errors; firstFocus?: boolean; onChange: (change: Partial<HarvestValues>, names: readonly string[]) => void; onSeasonDays?: () => void }) {
-  return <>
-    <DaysField label="First and last harvest day" values={values} limits={limits} firstFocus={firstFocus} errors={errors} onChange={(days) => onChange(days, DAY_NAMES)} onSeasonDays={onSeasonDays} />
-    <AdminField label="Target, litres" optional help={TARGET_HELP} error={errors.targetVolumeMl}>{(control) => <input {...control} name="target" inputMode="decimal" autoComplete="off" value={values.target} onChange={(event) => onChange({ target: event.target.value }, ["targetVolumeMl"])} />}</AdminField>
-  </>;
+type HarvestChange = (change: Partial<HarvestValues>, names?: readonly string[]) => void;
+
+export const HarvestDaysField = ({ onChange, ...field }: { values: DateRange; limits: CalendarLimits; errors: Errors; firstFocus?: boolean; onChange: HarvestChange; onSeasonDays?: () => void }) =>
+  <DaysField {...field} label="First and last harvest day" onChange={(days) => onChange(days, DAY_NAMES)} />;
+
+const TargetField = ({ value, error, autoFocus, onChange }: { value: string; error?: string; autoFocus?: boolean; onChange: HarvestChange }) =>
+  <AdminField label="Target, litres" optional help={TARGET_HELP} error={error}>{(control) => <input {...control} name="target" autoFocus={autoFocus} inputMode="decimal" autoComplete="off" value={value} onChange={(event) => onChange({ target: event.target.value }, ["targetVolumeMl"])} />}</AdminField>;
+
+/** What a new harvest seldom needs, behind a link. `berry` tells the links of several berries apart. */
+export function TargetAndNote({ values, errors, berry, onChange }: { values: HarvestValues; errors: Errors; berry?: string; onChange: HarvestChange }) {
+  const [open, setOpen] = useState(false);
+  if (!open) return <div><AdminButton kind="quiet" size="small" className="ui-season-link" aria-label={berry && `Add a target or a note for ${berry}`} onClick={() => setOpen(true)}>Add a target or a note</AdminButton></div>;
+  return <div className="ui-season-more" role={berry ? "group" : undefined} aria-label={berry && `${berry}, target and note`}>
+    <TargetField value={values.target} error={errors.targetVolumeMl} autoFocus onChange={onChange} />
+    <NoteField value={values.notes} error={errors.notes} onChange={(notes) => onChange({ notes })} />
+  </div>;
 }
 
 /** Changes one harvest. `onSave` gets the version it is about, which the season's form can have moved on. */
@@ -290,7 +304,8 @@ export function HarvestDialog({ harvest, berry, season: opened, others, enforced
   }
   return <>
     <FormDialog {...dialog} description={enforced ? undefined : SALE_DATES_WARNING} form={form} submitLabel="Save harvest">
-      <HarvestFields values={values} limits={limits} errors={form.errors} firstFocus onChange={set} onSeasonDays={() => setChanging(true)} />
+      <HarvestDaysField values={values} limits={limits} errors={form.errors} firstFocus onChange={set} onSeasonDays={() => setChanging(true)} />
+      <TargetField value={values.target} error={form.errors.targetVolumeMl} onChange={set} />
       <AdminField label="State" error={form.errors.status}>{(control) => <AdminSelect {...control} value={values.status} onChange={(event) => set({ status: event.target.value as SeasonStatus })}>{(["UPCOMING", "ACTIVE", "PAUSED", "COMPLETED"] as const).map((status) => <option key={status} value={status}>{SEASON_STATUS_LABELS[status]}</option>)}</AdminSelect>}</AdminField>
       {pausing && <ReasonField value={reason} error={form.errors.reason} onChange={(value) => { setReason(value); form.typed("reason"); }} />}
       <NotesField value={values.notes} error={form.errors.notes} onChange={(notes) => set({ notes })} />
@@ -316,32 +331,47 @@ type ProductOption = Awaited<ReturnType<typeof listSeasonProductOptions>>[number
 
 const optionName = (product: ProductOption) => product.nameEn || product.nameFi;
 
-/** The one thing to fix before this berry can join: days taken since they were chosen, else why the server refused it. */
-function problemOf(values: HarvestValues, { taken = [] }: CalendarLimits, failure: FormFailure | undefined) {
+type NewHarvest = ReturnType<typeof newHarvest>;
+/** What to fix before a berry can join, and at which of its fields. */
+type BerryProblem = { field: "days" | "litres" | "target"; text: string };
+
+/** Days taken since they were chosen, else why the server refused the berry. */
+function refusedDays(values: NewHarvest, { taken = [] }: CalendarLimits, failure: FormFailure | undefined): BerryProblem | undefined {
   const holder = values.endDate && taken.find((harvest) => overlaps(harvest, values));
-  if (holder) return `These days are taken. ${holder.by} on ${shortRange(holder.startDate, holder.endDate)}.`;
-  return failure && (Object.values(failure.fields).join(". ") || failure.message);
+  if (holder) return { field: "days", text: `These days are taken. ${holder.by} on ${shortRange(holder.startDate, holder.endDate)}.` };
+  return failure && { field: "days", text: Object.values(failure.fields).join(". ") || failure.message };
 }
 
-/** Adds several berries at once, each with its own days: all of them or none. After a refusal every choice stays, with the reason at the berry it is about. */
-export function AddBerriesDialog({ season: opened, enforced, onAdded, onSeasonSaved, onClose }: { season: SharedSeason; enforced: boolean; onAdded: (names: string[]) => void; onSeasonSaved: () => void; onClose: () => void }) {
+/** Adds several berries at once, each with its own days and litres: all of them or none. After a refusal every choice stays, with the reason at the berry it is about. */
+export function AddBerriesDialog({ season: opened, enforced, canPlanLitres, today, onAdded, onSeasonSaved, onClose }: { season: SharedSeason; enforced: boolean; canPlanLitres: boolean; today: string; onAdded: (names: string[]) => void; onSeasonSaved: () => void; onClose: () => void }) {
   const [season, setSeason] = useState<SeasonChange["season"]>(opened);
   const options = useAdminListData<ProductOption[]>(`/api/admin/seasons/${encodeURIComponent(opened.id)}/product-options`, "season-product-options", "The products");
-  const [selected, setSelected] = useState<Record<string, HarvestValues>>({});
+  const [selected, setSelected] = useState<Record<string, NewHarvest>>({});
   const [openId, setOpenId] = useState("");
   const [changing, setChanging] = useState(false);
-  const [startNow, setStartNow] = useState(false);
+  /** Follows the litres until staff choose. */
+  const [startNow, setStartNow] = useState<boolean | null>(null);
   const [failure, setFailure] = useState<FormFailure & { /** The one product the server refused. */ productId?: string } | null>(null);
   const [tried, setTried] = useState(false);
   const [busy, setBusy] = useState(false);
   const products = options.data;
   const chosen = products?.filter(({ id }) => selected[id]) ?? [];
   const limitsOf = (product: ProductOption, parent = season) => harvestLimits({ season: parent, berry: optionName(product), others: product.harvests });
-  const missing = (product: ProductOption) => Object.values(wrongHarvest(selected[product.id], limitsOf(product))).find(Boolean);
-  const problem = (product: ProductOption) => problemOf(selected[product.id], limitsOf(product), failure?.productId === product.id ? failure : undefined) ?? (tried ? missing(product) : undefined);
+  const planOf = ({ id }: ProductOption) => canPlanLitres && selected[id] ? litresPlan(selected[id], today) : null;
+  const plans = chosen.map(planOf);
+  const tooMany = tooManyLitres(plans);
+  const starts = opened.status === "ACTIVE" && (startNow ?? plans.some((plan) => plan !== null));
+  function missing(product: ProductOption): BerryProblem | undefined {
+    const values = selected[product.id];
+    const { startDate, endDate, targetVolumeMl } = wrongHarvest(values, limitsOf(product));
+    const days = startDate ?? endDate;
+    const litres = canPlanLitres ? wrongLitres(values, today).litres : undefined;
+    return days ? { field: "days", text: days } : litres ? { field: "litres", text: litres } : targetVolumeMl ? { field: "target", text: targetVolumeMl } : undefined;
+  }
+  const problem = (product: ProductOption) => refusedDays(selected[product.id], limitsOf(product), failure?.productId === product.id ? failure : undefined) ?? (tried ? missing(product) : undefined);
 
   /** Undefined values take the berry out again. A refusal was about the old values, so it goes with them. */
-  function change(id: string, values: HarvestValues | undefined) {
+  function change(id: string, values: NewHarvest | undefined) {
     setSelected((current) => values ? { ...current, [id]: values } : Object.fromEntries(Object.entries(current).filter(([other]) => other !== id)));
     if (failure?.productId === id) setFailure(null);
   }
@@ -362,10 +392,10 @@ export function AddBerriesDialog({ season: opened, enforced, onAdded, onSeasonSa
   async function submit() {
     setTried(true);
     setFailure(null);
-    if (!chosen.length || chosen.some((product) => problemOf(selected[product.id], limitsOf(product), undefined) || missing(product))) return showFirst();
+    if (!chosen.length || tooMany || chosen.some((product) => refusedDays(selected[product.id], limitsOf(product), undefined) || missing(product))) return showFirst();
     setBusy(true);
     try {
-      await sendSeasonCommand(`/${encodeURIComponent(opened.id)}/products`, "POST", { items: chosen.map(({ id }) => ({ productId: id, ...harvestPayload({ ...selected[id], status: startNow ? "ACTIVE" : "UPCOMING" }) })) });
+      await sendSeasonCommand(`/${encodeURIComponent(opened.id)}/products`, "POST", { items: chosen.map((product) => ({ productId: product.id, ...harvestPayload({ ...selected[product.id], status: starts ? "ACTIVE" : "UPCOMING" }), ...litresPayload(planOf(product)) })) });
       onAdded(chosen.map(optionName));
     } catch (error) {
       const productId = error instanceof AdminRequestError ? (error.detail as { productId?: string } | null | undefined)?.productId : undefined;
@@ -382,33 +412,36 @@ export function AddBerriesDialog({ season: opened, enforced, onAdded, onSeasonSa
     {failure && <AdminNote kind="blocking-error" title="Nothing was added." text={failure.productId ? "See the reason below, then try again." : failure.message} />}
     {options.failure && <AdminNote kind="blocking-error" title="The products did not load." text={formatAdminQueryError(options.failure, "The products did not load")} action={<AdminButton size="small" onClick={options.retry}>Try again</AdminButton>} />}
     {!products && !options.failure && <p role="status">Loading the products</p>}
-    {empty && <p>Every product in use is already in this season.</p>}
-    {products && products.length > 0 && <div className="ui-season-add">
-      <div className="ui-season-add-head" aria-hidden="true"><span>Berry</span><span>Days</span><span>Target L</span></div>
-      {products.map((product) => <BerryRow key={product.id} product={product} values={selected[product.id]} limits={limitsOf(product)} problem={selected[product.id] && problem(product)} disabled={busy} open={openId === product.id} onToggle={() => setOpenId(openId === product.id ? "" : product.id)} onChange={(values) => change(product.id, values)} onSeasonDays={() => setChanging(true)} />)}
+    {empty && <p>Every berry is already in this season. To sell one of them on more days, choose Edit days in the menu beside it.</p>}
+    {products && products.length > 0 && <div className="ui-season-add" data-litres={canPlanLitres || undefined}>
+      <div className="ui-season-add-head" aria-hidden="true"><span>Berry</span><span>Days</span>{canPlanLitres && <><span>Litres / day</span><span>On</span></>}</div>
+      {products.map((product) => <BerryRow key={product.id} product={product} values={selected[product.id]} limits={limitsOf(product)} plan={planOf(product)} canPlanLitres={canPlanLitres} problem={selected[product.id] && problem(product)} disabled={busy} open={openId === product.id} onToggle={() => setOpenId(openId === product.id ? "" : product.id)} onChange={(values) => change(product.id, values)} onSeasonDays={() => setChanging(true)} />)}
     </div>}
-    {products && products.length > 0 && opened.status === "ACTIVE" && <Check checked={startNow} disabled={busy} onChange={setStartNow}>Start {chosen.length === 1 ? "it" : "them"} at once</Check>}
+    {tooMany && <AdminNote kind="blocking-error" title="Too many litres for one save." text={tooMany} />}
+    {products && products.length > 0 && opened.status === "ACTIVE" && <Check checked={starts} disabled={busy} onChange={setStartNow}>Start {chosen.length === 1 ? "it" : "them"} at once</Check>}
     {!enforced && !empty && <p className="ui-field-hint">{SALE_DATES_WARNING}</p>}
   </AdminDialog>
   {changing && <ChangeSeasonDaysDialog seasonId={opened.id} enforced={enforced} onClose={() => setChanging(false)} onSaved={seasonSaved} />}</>;
 }
 
-function BerryRow({ product, values, limits, problem, disabled, open, onToggle, onChange, onSeasonDays }: { product: ProductOption; values: HarvestValues | undefined; limits: CalendarLimits; problem: string | undefined; disabled: boolean; open: boolean; onToggle: () => void; onChange: (values: HarvestValues | undefined) => void; onSeasonDays: () => void }) {
+function BerryRow({ product, values, limits, plan, canPlanLitres, problem, disabled, open, onToggle, onChange, onSeasonDays }: { product: ProductOption; values: NewHarvest | undefined; limits: CalendarLimits; plan: ReturnType<typeof litresPlan>; canPlanLitres: boolean; problem: BerryProblem | undefined; disabled: boolean; open: boolean; onToggle: () => void; onChange: (values: NewHarvest | undefined) => void; onSeasonDays: () => void }) {
   const name = optionName(product);
   const id = `season-add-${product.id}`;
   const free = wholeSeason(limits);
-  const badTarget = values && problem ? problem === wrongTarget(values.target).targetVolumeMl : false;
-  const wrong = (is: boolean) => is ? `${id}-problem` : undefined;
+  const at = (field: BerryProblem["field"]) => problem?.field === field;
   return <fieldset data-chosen={values ? true : undefined}>
     <legend className="sr-only">{name}</legend>
     <Check checked={Boolean(values)} disabled={disabled || (!free && !values)} onChange={(checked) => onChange(checked && free ? newHarvest(free) : undefined)}><AdminProductName color={product.color}>{name}</AdminProductName></Check>
-    {values && <>
-      <div className="ui-season-days"><span aria-hidden="true">Days</span><DaysButton name={name} values={values} open={open} controls={`${id}-days`} disabled={disabled} invalid={Boolean(problem) && !badTarget} describedBy={wrong(Boolean(problem) && !badTarget)} onToggle={onToggle} /></div>
-      <label><span>Target, litres</span><input className="ui-control" disabled={disabled} aria-invalid={badTarget || undefined} aria-describedby={wrong(badTarget)} inputMode="decimal" autoComplete="off" value={values.target} onChange={(event) => onChange({ ...values, target: event.target.value })} /></label>
+    {values && <div className="ui-season-days"><span aria-hidden="true">Days</span><DaysButton name={name} values={values} open={open} controls={`${id}-days`} disabled={disabled} invalid={at("days")} describedBy={at("days") ? `${id}-problem` : undefined} onToggle={onToggle} /></div>}
+    {values && canPlanLitres && <>
+      <label><span>Litres per day</span><input className="ui-control" disabled={disabled} aria-invalid={at("litres") || undefined} aria-describedby={`${id}-${at("litres") ? "problem" : "litres"}`} inputMode="decimal" autoComplete="off" value={values.litres} onChange={(event) => onChange({ ...values, litres: event.target.value })} /></label>
+      <label><span>On</span><AdminSelect disabled={disabled} value={values.on} onChange={(event) => onChange({ ...values, on: event.target.value as LitresValues["on"] })}><LitresDaysOptions /></AdminSelect></label>
     </>}
-    {problem && <p id={`${id}-problem`} className="ui-field-error" role="alert"><TriangleAlert aria-hidden="true" />{problem}</p>}
+    {problem && problem.field !== "target" && <p id={`${id}-problem`} className="ui-field-error" role="alert"><TriangleAlert aria-hidden="true" />{problem.text}</p>}
     {!values && !free && <p className="ui-field-hint">{noFreeDay(limits)}</p>}
     {values && open && <div id={`${id}-days`}><AdminCalendar label={`${name} days`} value={values} limits={limits} onChange={(days) => onChange({ ...values, ...days })} onSeasonDays={onSeasonDays} /></div>}
+    {values && canPlanLitres && !at("litres") && <p id={`${id}-litres`} className="ui-field-hint" role="status">{litresSummary(plan)}</p>}
+    {values && <div className="ui-season-wide"><SoldTwiceNote berry={name} plan={plan} reservations={product.legacyReservations} /><TargetAndNote berry={name} values={values} errors={at("target") ? { targetVolumeMl: problem!.text } : {}} onChange={(change) => onChange({ ...values, ...change })} /></div>}
   </fieldset>;
 }
 

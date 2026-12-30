@@ -12,7 +12,7 @@ import { adminRequest } from "../../shared/admin-response";
 import { AdminButton, AdminButtonLink } from "../../ui/admin-controls";
 import { AdminNote, showAdminToast } from "../../ui/admin-messages";
 import { AdminRowActionMenu } from "../../ui/admin-row-action-menu";
-import { AddToSeasonDialog } from "./add-to-season-dialog";
+import { PlanHarvestDialog } from "./plan-harvest-dialog";
 import { loadSeasonList, loadSeasonSummary, type ProductHarvest, type SeasonSummary } from "./season-query";
 import "../../seasons/seasons.css";
 
@@ -117,7 +117,7 @@ export function ProductHarvests({ productId, berry, canManage, canPlanCapacity, 
   const chosen = dialog && dialog.kind !== "add" ? dialog.harvest : null;
   const chosenName = chosen ? `the harvest in ${harvestName(chosen)}` : "";
   return <div className="ui-harvests">
-    <div className="ui-harvests-head"><p>You change the season itself in <Link href="/admin/seasons">Seasons</Link>.</p>{canManage && harvests && <AdminButton size="small" icon={<Plus aria-hidden="true" />} onClick={() => setDialog({ kind: "add" })}>Add to a season</AdminButton>}</div>
+    <div className="ui-harvests-head"><p>The days customers can order this berry. Each season has one harvest of it.</p>{canManage && harvests && <AdminButton size="small" icon={<Plus aria-hidden="true" />} onClick={() => setDialog({ kind: "add" })}>Plan harvest</AdminButton>}</div>
     {failure && <AdminNote kind="partial-failure" title={failure.title} text={failure.text} onClose={() => setFailure(null)} />}
     {loadError && <AdminNote kind="blocking-error" title={harvests ? "The list may be out of date." : "The harvests did not load."} text={loadError} action={<AdminButton size="small" onClick={() => { setLoadError(""); reload(); }}>Try again</AdminButton>} />}
     {!harvests && !loadError && <p role="status">Loading the harvests</p>}
@@ -144,7 +144,7 @@ export function ProductHarvests({ productId, berry, canManage, canPlanCapacity, 
       </li>;
     })}</ul>}
 
-    {dialog?.kind === "add" && <AddToSeasonDialog productId={productId} berry={berry} others={heldDays()} memberSeasonIds={(harvests ?? []).flatMap((harvest) => harvest.season ? [harvest.season.id] : [])} enforced={enforced} onClose={close} onSeasonSaved={seasonSaved} onAdded={(season) => succeed(`Added to ${season}`)} />}
+    {dialog?.kind === "add" && harvests && <PlanHarvestDialog productId={productId} berry={berry} harvests={harvests} others={heldDays()} enforced={enforced} canPlanLitres={canPlanCapacity && enforced} today={today} onClose={close} onSeasonSaved={seasonSaved} onEdit={(harvest) => setDialog({ kind: "edit", harvest })} onAdded={(season) => succeed(`${berry} is planned in ${season}`)} />}
     {dialog?.kind === "edit" && <HarvestDialog title={`Edit ${chosenName}`} berry={berry} season={dialog.harvest.season} harvest={dialog.harvest} others={heldDays(dialog.harvest.id)} enforced={enforced} onClose={close} onLoadLatest={loadLatest} onSeasonSaved={seasonSaved} onSave={async (payload) => {
       await send(dialog.harvest, "PATCH", { action: "update", ...payload });
       succeed(`Harvest in ${harvestName(dialog.harvest)} saved`);

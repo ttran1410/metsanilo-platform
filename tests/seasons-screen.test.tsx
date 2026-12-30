@@ -108,7 +108,7 @@ async function offered(name: string) {
 const seasonActions = () => buttons(document.querySelector("[aria-label='Season actions']"));
 function field(label: string, scope: ParentNode = dialog()!) {
   const found = [...scope.querySelectorAll("label")].find((item) => shownText(item)!.startsWith(label));
-  const input = found?.htmlFor ? document.getElementById(found.htmlFor) : found?.querySelector("input");
+  const input = found?.htmlFor ? document.getElementById(found.htmlFor) : found?.querySelector<HTMLElement>("input, select");
   expect(input, label).toBeTruthy();
   return input as HTMLInputElement;
 }
@@ -350,8 +350,8 @@ describe("what a season offers (#827)", () => {
     ["active", {}, ["Pause", "Add a berry"], ["Edit dates", "Duplicate season", "Complete season", "—", "Delete season"]],
     ["paused", { status: "PAUSED" }, ["Edit dates", "Add a berry", "Resume season"], ["Duplicate season", "Complete season", "—", "Delete season"]],
     ["ended", { endDate: "2027-04-30" }, ["Edit dates", "Add a berry", "Complete season"], ["Pause", "Duplicate season", "—", "Delete season"]],
-    ["completed", { status: "COMPLETED" }, ["Edit dates", "Duplicate season"], ["Add a berry", "Reopen season", "—", "Archive season", "Delete season"]],
-    ["archived", { status: "COMPLETED", archivedAt: "2027-09-01" }, ["Duplicate season"], null],
+    ["completed", { status: "COMPLETED" }, ["Edit dates", "Copy to next year"], ["Reopen season", "—", "Archive season", "Delete season"]],
+    ["archived", { status: "COMPLETED", archivedAt: "2027-09-01" }, ["Copy to next year"], null],
   ] as const)("an %s season: its next step as a button, the rest in a menu with the destructive ones apart", async (_, season, direct, more) => {
     await openSeason([berry("blue")], { season });
     expect(seasonActions()).toEqual([...direct, ...(more ? ["More actions for Summer 2027"] : [])]);
@@ -361,8 +361,8 @@ describe("what a season offers (#827)", () => {
   it("leaves out what cannot work: deleting a season, or removing a berry, that has sales", async () => {
     await openSeason([berry("blue", { usage: { ...idle, hasSales: true, hasOrders: true } }), berry("rasp")]);
     expect(await offered("Summer 2027")).not.toContain("Delete season");
-    expect(await offered("blue")).toEqual(["Edit harvest", "Pause harvest", "—", "Archive harvest"]);
-    expect(await offered("rasp")).toEqual(["Edit harvest", "Pause harvest", "—", "Archive harvest", "Remove from season"]);
+    expect(await offered("blue")).toEqual(["Edit days", "Pause harvest", "—", "Archive harvest"]);
+    expect(await offered("rasp")).toEqual(["Edit days", "Pause harvest", "—", "Archive harvest", "Remove from season"]);
   });
 
   it("freezes an archived season except for archiving its harvests", async () => {
@@ -536,15 +536,15 @@ describe("pausing (#779)", () => {
   it("asks for a reason in the harvest form only when its state changes to paused", async () => {
     await openSeason([berry("blue"), paused("rasp")]);
     const asks = () => [...dialog()!.querySelectorAll("label")].some((label) => label.textContent === "Reason");
-    await pick("rasp", "Edit harvest");
+    await pick("rasp", "Edit days");
     expect(asks()).toBe(false);
     await press("Cancel");
-    await pick("blue", "Edit harvest");
+    await pick("blue", "Edit days");
     expect(asks()).toBe(false);
     await type(field("State"), "PAUSED");
     await type(field("Reason"), "Heavy rain");
     await submit();
-    await pick("blue", "Edit harvest");
+    await pick("blue", "Edit days");
     await type(field("State"), "COMPLETED");
     await submit();
     expect(writes().map(({ body }) => [body?.status, body?.reason])).toEqual([["PAUSED", "Heavy rain"], ["COMPLETED", undefined]]);
@@ -649,7 +649,7 @@ describe("saving next to other people", () => {
   it("does not overwrite someone else's change: the form offers the latest, and a one-click action shows it", async () => {
     await openSeason([paused("blue")]);
     instead = refuse("STALE_VERSION");
-    await pick("blue", "Edit harvest");
+    await pick("blue", "Edit days");
     await submit();
     expect(dialogText()).toContain("Somebody else changed this.");
     await press("Load the latest version");
@@ -663,7 +663,7 @@ describe("saving next to other people", () => {
   it("asks for the latest version when the harvest was removed or replaced meanwhile (#761)", async () => {
     await openSeason([berry("blue")]);
     instead = refuse("NOT_FOUND", {}, 404);
-    await pick("blue", "Edit harvest");
+    await pick("blue", "Edit days");
     await submit();
     expect(buttons(dialog())).toContain("Load the latest version");
   });
@@ -673,7 +673,7 @@ describe("saving next to other people", () => {
     let finish = () => {};
     instead = (request) => request.method === "GET" ? undefined : request.body?.targetVolumeMl === undefined ? new Promise((resolve) => { finish = () => resolve({ body: { data: {} } }); }) : { status: 409, body: { code: "STALE_VERSION", message: "Changed" } };
     await pick("blue", "Resume harvest");
-    await pick("blue", "Edit harvest");
+    await pick("blue", "Edit days");
     await type(field("Target"), "12");
     shown = { ...shown, assignments: [paused("blue", { version: 3 })] };
     await act(async () => finish());
@@ -705,7 +705,7 @@ describe("saving next to other people", () => {
 describe("dates of a season and its harvests", () => {
   it("offers a harvest only days it can have, for the same reasons the server has (#1246)", async () => {
     await openSeason([berry("blue", { usage: { ...idle, hasOrders: true, orderDays: { first: "2027-07-01", last: "2027-07-20" } }, otherHarvests: [{ startDate: "2027-08-20", endDate: "2027-09-10", seasonName: "Autumn" }] })]);
-    await pick("blue", "Edit harvest");
+    await pick("blue", "Edit days");
     expect(document.activeElement).toBe(dayStop(HARVEST_DAYS));
     for (const [day, why] of [
       ["2027-07-05", "5 July has orders before and after it, so it stays in the harvest."],
@@ -729,7 +729,7 @@ describe("dates of a season and its harvests", () => {
 
   it("changes the season's days from a harvest and goes on with everything typed (#1246)", async () => {
     await openSeason([berry("blue"), berry("rasp")]);
-    await pick("blue", "Edit harvest");
+    await pick("blue", "Edit days");
     await type(field("Target"), "12");
     await press("Add a note for staff");
     await type(dialog()!.querySelector("textarea")!, "North field");
@@ -759,7 +759,7 @@ describe("dates of a season and its harvests", () => {
     for (const [before, after] of [[[], { startDate: "2027-09-10", endDate: "2027-09-20" }], [["2027-08-01", "2027-08-20"], { startDate: "2027-08-15", endDate: "2027-08-20" }]] as const) {
       sent = [];
       await openSeason([berry("blue")]);
-      await pick("blue", "Edit harvest");
+      await pick("blue", "Edit days");
       await pressDays(HARVEST_DAYS, ...before);
       await act(async () => { for (let turn = 0; turn < 3; turn += 1) dialog()!.querySelector<HTMLElement>('[aria-label^="Later month"]')!.click(); });
       await act(async () => dialog()!.querySelector<HTMLElement>('[aria-label^="Later month"]')!.click());
@@ -775,7 +775,7 @@ describe("dates of a season and its harvests", () => {
 
   it("asks before it drops days that are not saved, and keeps the focus in the calendar (#1246)", async () => {
     await openSeason([berry("blue")]);
-    await pick("blue", "Edit harvest");
+    await pick("blue", "Edit days");
     await press("Use the whole season");
     expect((document.activeElement as HTMLElement).dataset.day).toBe("2027-06-01");
     await press("Cancel");
@@ -784,7 +784,7 @@ describe("dates of a season and its harvests", () => {
 
   it("does not hide somebody else's change of the harvest behind a change of the season", async () => {
     await openSeason([berry("blue")]);
-    await pick("blue", "Edit harvest");
+    await pick("blue", "Edit days");
     await press("Earlier month");
     await press("Earlier month. The season starts in June.");
     shown = { ...shown, assignments: [berry("blue", { version: 7 })] };
@@ -798,7 +798,7 @@ describe("dates of a season and its harvests", () => {
   it("keeps the typed values and marks the date when harvest dates conflict, until that date changes", async () => {
     await openSeason([berry("blue")]);
     instead = refuse("SEASON_WINDOW_CONFLICT", { fieldErrors: { startDate: "Overlaps July" } });
-    await pick("blue", "Edit harvest");
+    await pick("blue", "Edit days");
     await type(field("Target"), "0,5");
     await submit();
     expect(writes()[0].body).toMatchObject({ targetVolumeMl: 500, startDate: "2027-07-01", expectedVersion: 2 });
@@ -868,7 +868,7 @@ describe("dates of a season and its harvests", () => {
 
 describe("adding berries (#826)", () => {
   const winter = { startDate: "2027-05-20", endDate: "2027-06-10", seasonName: "Spring 2027" };
-  const option = (id: string, harvests: object[] = []) => ({ id, nameFi: `${id}-fi`, nameEn: id, color: null, harvests });
+  const option = (id: string, harvests: object[] = []) => ({ id, nameFi: `${id}-fi`, nameEn: id, color: null, harvests, legacyReservations: [] as object[] });
   const row = (index: number) => dialog()!.querySelectorAll<HTMLElement>("fieldset")[index];
   const inRow = (index: number, label: string) => field(label, row(index));
   const daysOf = (index: number) => row(index).querySelector<HTMLElement>("button[aria-expanded]")!;
@@ -920,6 +920,7 @@ describe("adding berries (#826)", () => {
     await openAdd(option("rasp"), option("straw"));
     await tick("rasp");
     await tick("straw");
+    await press("Add a target or a note for straw");
     await type(inRow(1, "Target"), "40");
     await act(async () => daysOf(0).click());
     await press("Later month");
@@ -941,6 +942,7 @@ describe("adding berries (#826)", () => {
   it("marks only the target when that is wrong, and starts the harvest at once when asked", async () => {
     await openAdd(option("rasp"));
     await tick("rasp");
+    await press("Add a target or a note for rasp");
     await type(inRow(0, "Target"), "many");
     await submit();
     expect(errorOf(inRow(0, "Target"))).toBe("Write the litres, such as 900.");
@@ -950,6 +952,100 @@ describe("adding berries (#826)", () => {
     await submit();
     expect(writes()[0].body).toMatchObject({ items: [{ productId: "rasp", status: "ACTIVE", targetVolumeMl: 40_000 }] });
     expect(toast()).toBe("rasp added");
+  });
+
+  it("gives each berry its litres on its weekdays, leaves out days that passed, and starts them at once (#1247)", async () => {
+    options = [option("rasp"), option("straw"), option("cloud")];
+    // A Thursday, so Friday is the first day left for Mon–Fri after it.
+    await openSeason([berry("blue")], { today: "2027-08-26" });
+    await press("Add a berry");
+    for (const name of ["rasp", "straw", "cloud"]) await tick(name);
+    expect(field("Start them at once").checked).toBe(false);
+    expect(row(0).textContent).toContain("You can add litres later. It is not on sale until then.");
+    await type(inRow(0, "Litres per day"), "25");
+    await type(inRow(0, "On"), "MON_FRI");
+    expect(shownText(row(0))).toContain("4 days, 100 L in all. 62 days have passed and get no litres.");
+    await type(inRow(1, "Litres per day"), "7,5");
+    await type(inRow(1, "On"), "SAT_SUN");
+    expect(shownText(row(1))).toContain("2 days, 15 L in all.");
+    expect(field("Start them at once").checked).toBe(true);
+    await submit();
+    expect(writes()[0].body).toMatchObject({ items: [
+      { productId: "rasp", status: "ACTIVE", litres: { capacityMl: 25_000, dates: ["2027-08-26", "2027-08-27", "2027-08-30", "2027-08-31"] } },
+      { productId: "straw", status: "ACTIVE", litres: { capacityMl: 7500, dates: ["2027-08-28", "2027-08-29"] } },
+      { productId: "cloud", status: "ACTIVE" },
+    ] });
+    expect((writes()[0].body!.items as object[])[2]).not.toHaveProperty("litres");
+  });
+
+  it("explains wrong litres, and more than one save takes, before it saves (#1247)", async () => {
+    await openAdd(...Array.from({ length: 11 }, (_, index) => option(`berry-${index}`)));
+    await tick("berry-0");
+    await type(inRow(0, "Litres per day"), "0");
+    await submit();
+    expect(errorOf(inRow(0, "Litres per day"))).toBe("Write the litres, such as 25.");
+    expect(document.activeElement).toBe(inRow(0, "Litres per day"));
+    await type(inRow(0, "Litres per day"), "10");
+    for (let index = 1; index < 11; index += 1) { await act(async () => row(index).querySelector<HTMLInputElement>("input")!.click()); await type(inRow(index, "Litres per day"), "10"); }
+    // 11 berries on 92 days.
+    expect(dialogText()).toContain("These berries have 1012 days with litres together, and one save takes 1000.");
+    await submit();
+    expect(writes()).toEqual([]);
+    await type(inRow(10, "Litres per day"), "");
+    expect(dialogText()).not.toContain("one save takes");
+  });
+
+  it("names the days where orders without a harvest already hold litres (#1247)", async () => {
+    await openAdd({ ...option("rasp"), legacyReservations: [{ date: "2027-07-03", reservedMl: 4000, remainingMl: 6000 }, { date: "2027-07-05", reservedMl: 1000, remainingMl: 30_000 }] });
+    await tick("rasp");
+    expect(dialogText()).not.toContain("twice");
+    await type(inRow(0, "Litres per day"), "25");
+    expect(dialogText()).toContain("1 day of rasp may sell the same berries twice.");
+    expect(dialogText()).toContain("Plan at most 6 L on 3 July.");
+    // 3 July is a Saturday.
+    await type(inRow(0, "On"), "MON_FRI");
+    expect(dialogText()).not.toContain("twice");
+  });
+
+  it.each([["who may not plan litres", { access: { canPlanCapacity: false } }], ["before seasons control sales", { enforced: false }]])("shows no litres to staff %s (#1247)", async (_, page) => {
+    options = [option("rasp")];
+    await openSeason([berry("blue")], page);
+    await press("Add a berry");
+    await tick("rasp");
+    expect(dialogText()).not.toContain("Litres per day");
+    expect(dialogText()).not.toContain("add litres later");
+    await submit();
+    expect(writes()[0].body).toEqual({ items: [{ productId: "rasp", startDate: "2027-06-01", endDate: "2027-08-31", status: "UPCOMING", targetVolumeMl: null, notes: null }] });
+  });
+
+  it("says how to sell more when every berry is in the season (#1247)", async () => {
+    await openAdd();
+    expect(dialogText()).toContain("Every berry is already in this season. To sell one of them on more days, choose Edit days in the menu beside it.");
+  });
+});
+
+describe("the way to a season from a berry (#1247)", () => {
+  it("opens an empty season's form once", async () => {
+    await open({ query: "?form=new" });
+    expect(dialogText()).toContain("New season");
+    expect(window.location.search).toBe("");
+    await press("Cancel");
+    expect(dialog()).toBeNull();
+  });
+
+  it("opens the copy of a completed season, which says that its berries come along", async () => {
+    await openSeason([berry("blue")], { season: { status: "COMPLETED" }, query: "?open=s1&form=copy" });
+    expect(dialogText()).toContain("Copy Summer 2027 to next year");
+    expect(window.location.search).toBe("?open=s1");
+    await press("Cancel");
+    expect(text()).toContain("To plan the next one, copy it: the berries and their days come along, one year later.");
+    await openSeason([], { season: { status: "COMPLETED" } });
+    expect(buttons(document).filter((name) => name.startsWith("Add"))).toEqual([]);
+  });
+
+  it("opens no form for staff who may not change seasons", async () => {
+    await open({ query: "?form=new", access: { canManage: false } });
+    expect(dialog()).toBeNull();
   });
 });
 

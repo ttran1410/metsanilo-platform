@@ -15,7 +15,7 @@ code:
   - src/app/api/public/orders/route.ts
   - src/app/api/admin/users/route.ts
   - src/app/api/auth/better/[...all]/route.ts
-last_verified: 2026-12-30
+last_verified: 2026-12-31
 ---
 
 # End-to-end test data
@@ -171,8 +171,9 @@ All were run on 27 December 2026. IDs come from the earlier responses.
 // POST /api/admin/seasons
 { "nameFi": "Satokausi 2027", "nameEn": "Season 2027", "startDate": "2027-06-01", "endDate": "2027-09-30" }
 
-// POST /api/admin/seasons/{seasonId}/products   → the response "id" is the harvest ID
-{ "productId": "…", "startDate": "2027-07-01", "endDate": "2027-08-31", "status": "ACTIVE", "targetVolumeMl": 500000 }
+// POST /api/admin/seasons/{seasonId}/products   → in the response list, each "id" is a harvest ID
+// With the season switch on, an item may also have "litres": { "capacityMl": 200000, "dates": ["2027-07-01"] }
+{ "items": [{ "productId": "…", "startDate": "2027-07-01", "endDate": "2027-08-31", "status": "ACTIVE", "targetVolumeMl": 500000 }] }
 
 // POST /api/admin/availability/plan   first with "preview": true
 { "productId": "…", "seasonId": "<harvest ID>", "frequency": "DAY",

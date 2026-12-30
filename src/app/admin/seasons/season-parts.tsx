@@ -68,7 +68,7 @@ export function harvestMenu(harvest: Omit<SeasonAssignment, "product">, { editab
   const open = !harvest.archivedAt;
   return [
     ...(editable && open ? [
-      { id: "edit", label: "Edit harvest", onClick: on.edit },
+      { id: "edit", label: "Edit days", onClick: on.edit },
       ...(harvest.status === "ACTIVE" ? [{ id: "pause", label: "Pause harvest", onClick: on.pause }] : harvest.status !== "COMPLETED" ? [{ id: "start", label: startHarvestLabel(harvest), onClick: on.start }] : []),
     ] : []),
     ...(open ? [{ id: "archive", label: "Archive harvest", danger: true, onClick: on.archive }] : []),
