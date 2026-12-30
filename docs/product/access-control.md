@@ -17,6 +17,7 @@ code:
   - src/app/api/admin/module.ts
   - src/app/admin/portal-auth.ts
   - src/app/admin/session-guard.tsx
+  - src/app/admin/sign-out-button.tsx
   - src/app/admin/login
   - src/app/admin/change-password
   - src/app/admin/profile
@@ -138,6 +139,7 @@ A list beside one person's panel. The address holds the view (All, Active, Suspe
 - **Change password** has one field for the new password, with an eye button and a tick for each rule. With a first password it is a page without the menu; later it belongs to My profile. Afterwards the sign-in page opens with the email filled in. The email stays in the tab's memory and is never in the address.
 - When the answer to a password change was lost, the page says that trying again is safe. If the session has ended by then, it says to try the new password first.
 - **My profile** shows email and role as text. Under "Where you are signed in" a person signs out one other device, or all others when there are several. This device is ended with Sign out.
+- **Sign out** in the account menu, the phone menu and My profile opens the sign-in page only after the server said yes, or when the session had already ended. After a lost connection or a server error the page stays and a dialog says that the person may still be signed in, with "Try again" (#1111).
 - **Before the end** a question appears for the last five minutes. "Stay signed in" asks for more time; while the question is open, other activity does not. At the 8-hour limit nothing gives more time, so it only offers to finish the work, once.
 - **After the end** the page stays, blurred because it can show customers, under a message with the reason. It cannot be closed. "Sign in again" returns to the same page. Only the tab where somebody chose Sign out goes to the sign-in page at once; the others show the message when they are used again.
 
