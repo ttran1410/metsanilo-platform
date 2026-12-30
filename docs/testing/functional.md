@@ -72,6 +72,8 @@ Which refusal a day gives. This is easy to get wrong in a plan:
 | First sign-in | Temporary password | Only the password change works | AU-07, AU-09 |
 | Session | Idle 60 minutes; 8 hours in total; suspended user | Signed out, `401` | AU-10, AU-14 |
 | Suspended sign-in | Right password; wrong password | `401 ACCOUNT_SUSPENDED`; `401 INVALID_EMAIL_OR_PASSWORD` | AU-10 |
+| First password older than 24 hours | Right password; wrong password | `401 TEMPORARY_PASSWORD_EXPIRED`; `401 INVALID_EMAIL_OR_PASSWORD` | AU-15 |
+| Sign out one device | Own other session; somebody else's; one that has ended | Only that one ends; `404 NOT_FOUND`; `404 NOT_FOUND` | AU-16 |
 | Return address | `?next=//example.org` | `/admin` | AU-04 |
 | Who may change whom | Manager → Manager, Manager → Admin, Admin → self | `403` | US-03 to US-05 |
 | Permission change | Grant, revoke, reset | The user is signed out, then has the new rights | US-06 to US-08 |

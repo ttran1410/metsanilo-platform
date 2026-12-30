@@ -87,6 +87,7 @@ Staff sign in with email and password (Better Auth). Each staff user belongs to 
 - User creation, role changes, and permission grants/revocations are audited (`user.created`, `user.role_updated`, `user.permission_granted`, `user.permission_revoked`).
 - Users directory: server pagination; URL owns `q`, `role`, `page`, `pageSize` (the API's default is 20, the screen asks for 25; legacy `limit` → `pageSize`); filter or size change resets the page. The API clamps the page to the filtered range and orders equal display names by user ID. `counts` (`all`, `active`, `suspended`) covers the whole shop, whatever is filtered.
 - A suspended person who signs in with the right password gets `401 ACCOUNT_SUSPENDED` and is told to ask an admin. With a wrong password the answer is the same as for an unknown email, so nobody can test who works here.
+- A first or reset password that is older than 24 hours gets `401 TEMPORARY_PASSWORD_EXPIRED`, also only when it is the right one (#962). A state of the temporary password that makes no sense is refused without a reason.
 - `lastSeenAt` on each user is when the person last used the admin. Signing in writes it (`src/lib/better-auth.ts`), then the activity call of an open admin page at most every five minutes (`LAST_SEEN_THROTTLE_MS`), and it stays after sign-out. It is null until their first sign-in or activity after migration 0059.
 
 ## Users screen (`/admin/users`, #958)
@@ -122,6 +123,7 @@ A list beside one person's panel. The address holds the view (All, Active, Suspe
 - `mustChangePassword` users are redirected to `/admin/change-password` and blocked from operational actions.
 - Sign-in returns to the requested admin page (path and query) whether the browser had no session cookie (the proxy builds `next`) or an expired one (`adminContext` reads the proxy's `x-admin-requested-path` header). `next` always passes `getSafeAdminRedirect` (`src/lib/safe-redirect.ts`): only same-origin `/admin` paths other than login and change-password; anything else returns to `/admin`. The forced password change keeps the same `next`.
 - Password rule: ≥ 8 chars with upper, lower, digit, and special character (`src/domain/passwords.ts`). Hashing is scrypt.
+- A person ends their own sessions with `DELETE /api/auth/session`: `scope` `current`, `others`, or `single` with a `sessionId` (#962). A session of somebody else, or one that has ended, is `404 NOT_FOUND` and leaves no audit entry. It needs the same origin, and works before a first password is changed.
 - Role changes revoke the user's sessions. MFA, email verification, and self-service password recovery are not built.
 
 ## Audit log (`/admin/audit`)

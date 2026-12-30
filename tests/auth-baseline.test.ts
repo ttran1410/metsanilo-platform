@@ -236,6 +236,72 @@ describe("Better Auth baseline", () => {
     expect(remaining[0]?.token).toBeDefined();
   });
 
+  describe("signing out one other device (#962)", () => {
+    const remove = (cookie: string, body: unknown, origin: string | null = "http://localhost:3000") => deleteSession(new Request("http://localhost:3000/api/auth/session", {
+      method: "DELETE",
+      headers: { ...(cookie && { cookie }), ...(origin && { origin }), "content-type": "application/json" },
+      body: JSON.stringify(body),
+    }));
+    const sessionsOf = async (userId: string) => (await database.select().from(authSessions).where(eq(authSessions.userId, userId))).map(({ id }) => id);
+
+    it("ends only that one, and the audit log says so", async () => {
+      const credentials = await provision("one-device", "shop-main", true, "STAFF");
+      await signIn(credentials.email, credentials.password);
+      const [phone] = await sessionsOf("one-device");
+      const computer = await signIn(credentials.email, credentials.password);
+      await signIn(credentials.email, credentials.password);
+      const before = await sessionsOf("one-device");
+
+      const response = await remove(computer.cookie, { scope: "single", sessionId: phone });
+      expect(response.status).toBe(200);
+      expect((await response.json()).data).toEqual({ revoked: true, scope: "single", affectedCount: 1 });
+      expect(response.headers.get("set-cookie")).toBeNull();
+      expect((await sessionsOf("one-device")).sort()).toEqual(before.filter((id) => id !== phone).sort());
+      const audits = await database.select().from(auditEntries).where(eq(auditEntries.entityId, "one-device"));
+      expect(audits.map(({ action, actor, detailsJson }) => [action, actor, JSON.parse(detailsJson).sessionId])).toEqual([["user.session_revoked", "one-device", phone]]);
+    });
+
+    it("never touches another person's session, also for an admin, and does not say that it exists", async () => {
+      const admin = await provision("device-admin");
+      const other = await provision("device-other", "shop-main", true, "STAFF");
+      const signedIn = await signIn(admin.email, admin.password);
+      await signIn(other.email, other.password);
+      const [theirs] = await sessionsOf("device-other");
+      const answers = await Promise.all([theirs, "no-such-session"].map(async (sessionId) => {
+        const response = await remove(signedIn.cookie, { scope: "single", sessionId });
+        const { code, message } = await response.json();
+        return { status: response.status, code, message };
+      }));
+      expect(answers[0]).toMatchObject({ status: 404, code: "NOT_FOUND" });
+      expect(answers[1]).toEqual(answers[0]);
+      expect(await sessionsOf("device-other")).toEqual([theirs]);
+      expect(await database.select().from(auditEntries).where(eq(auditEntries.action, "user.session_revoked"))).toHaveLength(0);
+    });
+
+    it("signs this device out when its own session is named", async () => {
+      const credentials = await provision("own-device");
+      const signedIn = await signIn(credentials.email, credentials.password);
+      const [own] = await sessionsOf("own-device");
+      const response = await remove(signedIn.cookie, { scope: "single", sessionId: own });
+      expect((await response.json()).data).toEqual({ revoked: true, scope: "current" });
+      expect(response.headers.get("set-cookie")).toContain("better-auth.session_token=;");
+      expect(await sessionsOf("own-device")).toEqual([]);
+    });
+
+    it("refuses a missing session ID, another site and a signed-out person", async () => {
+      const credentials = await provision("device-refused");
+      const { cookie } = await signIn(credentials.email, credentials.password);
+      const [own] = await sessionsOf("device-refused");
+      const refusals = [
+        await remove(cookie, { scope: "single" }), await remove(cookie, { scope: "single", sessionId: "" }), await remove(cookie, { scope: "all" }),
+        await remove(cookie, { scope: "single", sessionId: own }, "https://evil.example"), await remove(cookie, { scope: "single", sessionId: own }, null),
+        await remove("", { scope: "single", sessionId: own }),
+      ];
+      expect(refusals.map(({ status }) => status)).toEqual([422, 422, 422, 403, 403, 401]);
+      expect(await sessionsOf("device-refused")).toEqual([own]);
+    });
+  });
+
   it("keeps concurrent touches monotonic and never revives a concurrently revoked session", async () => {
     const credentials = await provision("phase4-concurrency");
     const signedIn = await signIn(credentials.email, credentials.password);
@@ -384,6 +450,14 @@ describe("Better Auth baseline", () => {
     const resultExpired = await signIn(credentials.email, credentials.password, expiredAuth);
     expect(resultExpired.response.status).toBe(401);
     expect(resultExpired.cookie).toBe("");
+    expect(await resultExpired.response.json()).toEqual({ code: "TEMPORARY_PASSWORD_EXPIRED", message: "Your first password is too old. Ask an admin for a new one." });
+    // Only the right password says so; with a wrong one nobody can test who works here (#962).
+    const wrong = await signIn(credentials.email, "WrongPassword123!", expiredAuth);
+    const unknown = await signIn("nobody@example.test", "WrongPassword123!", expiredAuth);
+    expect(wrong.response.status).toBe(unknown.response.status);
+    const wrongBody = await wrong.response.json();
+    expect(wrongBody).toEqual(await unknown.response.json());
+    expect(wrongBody.code).toBe("INVALID_EMAIL_OR_PASSWORD");
     expect(await database.select().from(authSessions)).toHaveLength(0);
 
     // Before expiry: restricted session creation must succeed

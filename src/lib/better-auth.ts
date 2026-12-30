@@ -97,7 +97,7 @@ export function createBetterAuthInstance(options?: CreateBetterAuthOptions) {
                 } catch {
                   // Fail closed regardless of audit insert outcome
                 }
-                return false;
+                throw new APIError("UNAUTHORIZED", { code: "TEMPORARY_PASSWORD_EXPIRED", message: "Your first password is too old. Ask an admin for a new one." });
               }
             } catch (error) {
               if (error instanceof APIError) throw error;
