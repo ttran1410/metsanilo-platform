@@ -8,6 +8,7 @@ import {
   Package, PackageOpen, PanelLeftClose, PanelLeftOpen, ScrollText, Settings, ShoppingBag, Store, User, UserCog, Users, type LucideIcon,
 } from "lucide-react";
 import type { Role } from "@/domain/access";
+import { readStored, writeStored } from "@/lib/browser-storage";
 import { SignOutButton } from "./sign-out-button";
 import { adminNavigationHref, type AdminNavigationItem, type AdminShortcut } from "./shared/admin-links";
 import { subscribeToVisits, visitFromMenu } from "./shared/menu-visit";
@@ -43,14 +44,15 @@ export function formatAlertCount(count: number) {
 // Kept in this browser. The copy in memory keeps the menu working when the browser stores nothing.
 const RAIL_KEY = "metsanilo-admin-rail";
 const OPENED_KEY = "metsanilo-admin-menu-opened";
-const memory = new Map<string, string>();
+type SettingKey = typeof RAIL_KEY | typeof OPENED_KEY;
+const memory = new Map<SettingKey, string>();
 const settingListeners = new Set<() => void>();
-function readSetting(key: string) {
-  try { return memory.get(key) ?? window.localStorage.getItem(key) ?? ""; } catch { return ""; }
+function readSetting(key: SettingKey) {
+  try { return memory.get(key) ?? readStored(key) ?? ""; } catch { return ""; }
 }
-function saveSetting(key: string, value: string) {
+function saveSetting(key: SettingKey, value: string) {
   memory.set(key, value);
-  try { window.localStorage.setItem(key, value); } catch { /* Kept until the page is loaded again. */ }
+  try { writeStored(key, value); } catch { /* Kept until the page is loaded again. */ }
   settingListeners.forEach((listener) => listener());
 }
 const PHONE = "(max-width: 639px)";

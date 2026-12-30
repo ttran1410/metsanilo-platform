@@ -3,6 +3,7 @@
 import type { InputHTMLAttributes, ReactNode } from "react";
 import { ExternalLink, Image as ImageIcon, MapPin, Palette, Plus, Trash2 } from "lucide-react";
 import { REFUND_WINDOW_DAYS } from "@/domain/refund-window";
+import { BROWSER_STORAGE } from "@/lib/browser-storage";
 import { permissionLabel } from "@/lib/permissions";
 import { PhoneField } from "../../phone-field";
 import { methodName } from "../orders/detail/payment-method-names";
@@ -142,5 +143,10 @@ export function StorefrontPages({ form, canReadMedia, canManageTheme }: { form: 
         {canManageTheme && <AdminButtonLink href="/admin/theme" icon={<Palette aria-hidden="true" />}>Theme</AdminButtonLink>}
       </div>
     </Block>}
+    <Block title="Stored in browsers" help="Customers read this on the Cookies page.">
+      <p className="ui-settings-wide">Customers: nothing. No cookies and no other storage.</p>
+      <div className="ui-settings-wide"><p>Staff who sign in:</p><ul className="ui-settings-stored">{BROWSER_STORAGE.map(({ key, kind, purpose, time }) => <li key={key}><b>{purpose.en}</b><small>{kind === "cookie" ? "Cookie" : "Browser storage"} {key}. {time.en}.</small></li>)}</ul></div>
+      <div className="ui-settings-line"><AdminButtonLink href="/en/cookies" target="_blank" icon={<ExternalLink aria-hidden="true" />}>Open the Cookies page</AdminButtonLink></div>
+    </Block>
   </>;
 }

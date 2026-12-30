@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import Link from "next/link";
 import { CircleAlert, CircleCheck, Copy, Info, TriangleAlert, X } from "lucide-react";
+import { readStored, writeStored } from "@/lib/browser-storage";
 import { shopToday } from "../shared/shop-location";
 import { AdminButton, AdminIconButton } from "./admin-controls";
 
@@ -91,7 +92,7 @@ function hashText(text: string) {
 }
 
 function readClosedNotes(): ClosedNotes {
-  try { return JSON.parse(window.localStorage.getItem(CLOSED_NOTES_KEY) ?? "{}") as ClosedNotes ?? {}; } catch { return {}; }
+  try { return JSON.parse(readStored(CLOSED_NOTES_KEY) ?? "{}") as ClosedNotes ?? {}; } catch { return {}; }
 }
 
 function isNoteClosed(id: string, text: string) {
@@ -103,7 +104,7 @@ function closeNote(id: string, text: string, untilTomorrow: boolean) {
   // Warnings closed on an earlier day are open again, so their entries can go.
   const kept = Object.entries(readClosedNotes()).filter(([, note]) => note && (note.day === undefined || note.day === shopToday()));
   const closed: ClosedNotes = { ...Object.fromEntries(kept), [id]: { text: hashText(text), ...(untilTomorrow && { day: shopToday() }) } };
-  try { window.localStorage.setItem(CLOSED_NOTES_KEY, JSON.stringify(closed)); } catch { /* Without storage the note stays open. */ }
+  try { writeStored(CLOSED_NOTES_KEY, JSON.stringify(closed)); } catch { /* Without storage the note stays open. */ }
   noteListeners.forEach((listener) => listener());
 }
 

@@ -66,7 +66,7 @@ The admin follows the rules in [admin-redesign/](admin-redesign/README.md). The 
 | Root | Where set | Notes |
 |---|---|---|
 | `:root` | `globals.css` top | Legacy palette, semantic colours, form tokens, fonts, plus both `--ops-*` and `--admin-*` sets |
-| `.storefront[data-theme="<key>"]` | `src/app/[locale]/page.tsx`, `reserve/page.tsx`, `reviews/page.tsx`, `info-page.tsx` (published theme via `resolveStorefrontTheme`); `not-found.tsx`, `privacy-notice.tsx` hard-code `forest-harvest` | Sets `--store-*` and overrides the legacy palette per theme |
+| `.storefront[data-theme="<key>"]` | `src/app/[locale]/page.tsx`, `reserve/page.tsx`, `reviews/page.tsx`, `info-page.tsx`, `src/app/legal-page.tsx` (published theme via `resolveStorefrontTheme`); `not-found.tsx` hard-codes `forest-harvest` | Sets `--store-*` and overrides the legacy palette per theme |
 | `.admin-app[data-theme="operations"]` | `src/app/admin/route-frame.tsx` (`AdminRouteFrame`) | `data-theme="operations"` has no CSS selector of its own; styling hangs off `.admin-app` |
 | `.ui-theme-preview.storefront[data-theme]`, `.ui-theme-swatch.storefront[data-theme]` | `src/app/admin/theme/storefront-theme.tsx` | Preview and colour samples of a storefront theme in Admin, with the real theme variables |
 
@@ -274,7 +274,7 @@ Admin is English-only. `window.confirm` is not used anywhere in `src/`.
 |---|---|
 | Pages | `src/app/[locale]/page.tsx` (home, includes `.harvest-band`), `reserve/`, `reviews/`, `about/`, `how-it-works/`, `info-page.tsx`, `not-found.tsx` |
 | Reservation form | `src/app/[locale]/order-form.tsx`, `order-form-validation.ts`, `customer-form-validation.tsx`, `reservation-date-picker.tsx`, `src/app/customer-address-fields.tsx` |
-| Other | `product-gallery.tsx`, `mobile-nav.tsx`, `paused-notice.tsx` (home, reserve and a refused form while the web shop is paused), `review-form.tsx`, `locale-document.tsx`, `src/app/privacy-notice.tsx` |
+| Other | `product-gallery.tsx`, `mobile-nav.tsx`, `paused-notice.tsx` (home, reserve and a refused form while the web shop is paused), `review-form.tsx`, `locale-document.tsx`; `src/app/privacy-notice.tsx` and `src/app/cookies-page.tsx`, both in `src/app/legal-page.tsx` |
 | Copy and formatting | `src/lib/i18n.ts` (fi/en strings), `src/lib/format.ts` |
 
 ## Storybook

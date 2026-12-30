@@ -284,6 +284,9 @@ export default async function ReservePage({
               <a href={locale === "fi" ? "/fi/tietosuoja" : "/en/privacy"}>
                 {locale === "fi" ? "Tietosuojaseloste" : "Privacy notice"}
               </a>
+              <a href={locale === "fi" ? "/fi/evasteet" : "/en/cookies"}>
+                {locale === "fi" ? "Evästeet" : "Cookies"}
+              </a>
             </nav>
             <span className="footer-copy-note">
               © {data.today.slice(0, 4)} METSÄNILO

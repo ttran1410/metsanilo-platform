@@ -18,7 +18,7 @@ Admin paths below start with `/api/admin`. Every admin route also gets the [stan
 
 ## 1. Storefront
 
-**UI** `/fi`, `/en`, `/{locale}/reserve`, `/{locale}/reviews`, `/{locale}/about`, `/{locale}/how-it-works`, `/fi/tietosuoja`, `/en/privacy` · **Rules** [overview](../product/overview.md), [availability](../product/availability.md) · **Tests** `reservation-date-picker`, `reserve-selection`, `order-form-validation`, `order-form-packages`, `storefront-*`
+**UI** `/fi`, `/en`, `/{locale}/reserve`, `/{locale}/reviews`, `/{locale}/about`, `/{locale}/how-it-works`, `/fi/tietosuoja`, `/en/privacy`, `/fi/evasteet`, `/en/cookies` · **Rules** [overview](../product/overview.md), [availability](../product/availability.md) · **Tests** `reservation-date-picker`, `reserve-selection`, `order-form-validation`, `order-form-packages`, `storefront-*`
 
 | Rule | Try | Expected | Case |
 |---|---|---|---|

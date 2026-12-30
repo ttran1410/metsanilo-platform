@@ -1,158 +1,181 @@
 import Link from "next/link";
+import { formatPhone } from "@/domain/phone-number";
+import { CONTACT_CONFIRMATION_MONTHS, PROFILE_KEPT_MONTHS } from "@/domain/customer-data-periods";
+import type { StorefrontThemeKey } from "@/domain/storefront-themes";
 import type { Locale } from "@/lib/format";
+import { LegalPage, LegalSection, legalLink } from "./legal-page";
 
-const content = {
-  fi: {
-    title: "Tietosuojaseloste",
-    updated: "Päivitetty 13.8.2026",
-    back: "Takaisin varaamaan",
-    switchLabel: "English",
-    switchHref: "/en/privacy",
-    sections: [
-      {
-        heading: "Rekisterinpitäjä ja yhteystiedot",
-        paragraphs: ["Rekisterinpitäjä on METSÄNILO.", "Tietosuojaa koskevat pyynnöt: tranthanhtuan1410@gmail.com"],
+const PRIVACY_EMAIL = "tranthanhtuan1410@gmail.com";
+
+type Part = {
+  /** The day the words of this part last changed. The page shows the newest one. */
+  updated: string;
+  text: Record<Locale, { heading: string; /** What we handle, why and how long, for a part about one use of data. */ facts?: { what: string; why: string; time: string }; paragraphs?: string[] }>;
+};
+
+/**
+ * One part for each subject, so a new feature adds its own part and leaves the others alone (#1251). Every sentence
+ * must be true for the shop as it is today: a feature that is not live has no part yet (#730).
+ */
+const parts: Part[] = [
+  {
+    updated: "2026-12-31",
+    text: {
+      fi: {
+        heading: "Varaukset",
+        facts: {
+          what: "Nimi, puhelinnumero tai Facebook-profiili ja varaus: marja, määrä, koko, päivä, kieli sekä nouto tai toimitus. Toimitukseen tarvitsemme osoitteen. Sähköposti ja viesti, jos annat ne. Lisäksi varauksen vaiheet, maksut, aiemmat varauksesi, milloin ja miten otimme sinuun yhteyttä, henkilökunnan muistiinpanot ja asiakasryhmä, esimerkiksi kanta-asiakas. Verkkolomakkeella tarvitsemme nimen ja puhelinnumeron, jotta voimme ottaa varauksen vastaan.",
+          why: "Otamme varauksen vastaan, vahvistamme sen ja luovutamme marjat. Peruste on varaus, jonka pyydät meiltä. Tallennamme myös, kuka muutti varausta ja milloin. Sen peruste on oikeutettu etumme pitää varaukset luotettavina. Kirjanpidon peruste on laki.",
+          time: `Nimen, yhteystiedot, osoitteen, viestin ja muistiinpanot ${PROFILE_KEPT_MONTHS} kuukautta viimeisen päättyneen varauksesi jälkeen. Pidempään vain, jos olemme olleet sinuun yhteydessä viimeisten ${CONTACT_CONFIRMATION_MONTHS} kuukauden aikana, laki vaatii sitä tai asia on vielä kesken. Myynnin tiedot, kuten päivän, marjat ja summan, niin kauan kuin kirjanpitolaki vaatii. Tieto siitä, kuka henkilökunnasta muutti varausta ja milloin, säilyy toistaiseksi.`,
+        },
       },
-      {
-        heading: "Käsiteltävät tiedot",
+      en: {
+        heading: "Reservations",
+        facts: {
+          what: "Your name, phone number or Facebook profile, and the reservation: berry, amount, size, day, language, and pickup or delivery. For a delivery we need the address. Email and message, if you give them. Also the steps of the reservation, payments, your earlier reservations, when and how we contacted you, notes by staff and your customer group, such as regular customer. On the web form we need your name and phone number to take the reservation.",
+          why: "We receive the reservation, confirm it and hand over the berries. The basis is the reservation you ask us for. We also store who changed a reservation and when. The basis for that is our legitimate interest in keeping reservations reliable. The basis for accounting is the law.",
+          time: `Your name, contact details, address, message and the notes for ${PROFILE_KEPT_MONTHS} months after your last finished reservation. Longer only if we have been in contact with you in the last ${CONTACT_CONFIRMATION_MONTHS} months, the law requires it or a matter is still open. Facts of the sale, such as the day, the berries and the sum, for as long as accounting law requires. The record of which staff member changed a reservation, and when, stays until further notice.`,
+        },
+      },
+    },
+  },
+  {
+    updated: "2026-12-31",
+    text: {
+      fi: {
+        heading: "Tarjoukset",
+        facts: {
+          what: "Nimi, puhelinnumero ja tieto siitä, milloin ja miten annoit luvan.",
+          why: "Lähetämme kausitarjouksia tekstiviestillä tai WhatsAppilla vain, jos annoit siihen luvan. Peruste on suostumuksesi. Voit perua luvan milloin vain: soita tai lähetä viesti. Se ei vaikuta varaukseesi.",
+          time: "Lähetämme tarjouksia, kunnes perut luvan. Tieto luvasta ja sen perumisesta säilyy asiakastiedoissasi niin kauan kuin säilytämme niitä.",
+        },
+      },
+      en: {
+        heading: "Offers",
+        facts: {
+          what: "Your name, phone number, and when and how you gave permission.",
+          why: "We send seasonal offers by text message or WhatsApp only if you gave permission. The basis is your consent. You can cancel it at any time: call or send a message. It does not change your reservation.",
+          time: "We send offers until you cancel. The record of the permission and its cancellation stays in your customer details for as long as we keep them.",
+        },
+      },
+    },
+  },
+  {
+    updated: "2026-12-31",
+    text: {
+      fi: {
+        heading: "Arvostelut",
+        facts: {
+          what: "Tähdet ja teksti, myös silloin kun lähetit arvostelun meille viestinä. Nimi tai nimimerkki sekä puhelinnumero tai tilausnumero, jos annat ne. Puhelinnumeroa ja tilausnumeroa emme julkaise.",
+          why: "Julkaisemme arvostelun tällä sivustolla, kun henkilökunta on tarkistanut sen. Puhelinnumerosta tai tilausnumerosta näemme, oletko ostanut meiltä. Jos olet, yhdistämme arvostelun varaukseesi tai asiakastietoihisi. Uudeksi asiakkaaksi rekisteriimme lisäämme sinut vain, jos annat siihen luvan. Peruste on suostumuksesi.",
+          time: "Toistaiseksi. Voit milloin vain pyytää, että piilotamme nimesi tai poistamme koko arvostelun. Kun poistamme asiakastietosi, poistamme nimesi ja yhteystietosi myös arvosteluista, jotka on yhdistetty sinuun.",
+        },
+      },
+      en: {
+        heading: "Reviews",
+        facts: {
+          what: "The stars and the text, also when you sent us the review in a message. A name or nickname, and a phone number or order number, if you give them. We do not publish the phone number or the order number.",
+          why: "We publish the review on this site after staff have checked it. The phone number or order number shows us whether you bought from us. If you did, we link the review to your reservation or customer details. We add you to our register as a new customer only if you give permission. The basis is your consent.",
+          time: "Until further notice. You can ask us at any time to hide your name or delete the whole review. When we delete your customer details, we also remove your name and contact details from the reviews that are linked to you.",
+        },
+      },
+    },
+  },
+  {
+    updated: "2026-12-31",
+    text: {
+      fi: {
+        heading: "Kun avaat sivun",
+        facts: {
+          what: "Laitteesi IP-osoite ja tekniset tiedot, jotka selain lähettää.",
+          why: "Palvelin tarvitsee ne, jotta se voi lähettää sivun sinulle ja suojata palvelua. Peruste on oikeutettu etumme pitää sivusto toiminnassa ja turvallisena.",
+          time: "Emme tallenna asiakkaan IP-osoitetta omiin tietoihimme. Sivuston ylläpitäjä Vercel säilyttää sitä lokeissaan omien säilytysaikojensa mukaan.",
+        },
+      },
+      en: {
+        heading: "When you open a page",
+        facts: {
+          what: "The IP address of your device and technical details that the browser sends.",
+          why: "The server needs them to send you the page and to protect the service. The basis is our legitimate interest in keeping the site working and safe.",
+          time: "We do not store a customer’s IP address in our own data. Vercel, which hosts the site, keeps it in its logs for its own set times.",
+        },
+      },
+    },
+  },
+  {
+    updated: "2026-12-31",
+    text: {
+      fi: {
+        heading: "Kuka näkee tiedot",
         paragraphs: [
-          "Käsittelemme varauspyynnössä annettuja yhteys- ja tilaustietoja: nimi, matkapuhelinnumero, valinnainen sähköpostiosoite ja lisätiedot, tuote, pakkaus, päivä sekä nouto- tai toimitustapa. Toimituksessa käsittelemme myös katuosoitteen, postinumeron ja kaupungin.",
-          "Lisäksi käsittelemme varauksen julkista tunnusta, tilaa, aikaleimoja, kapasiteettimuutoksia sekä rajattuja teknisiä ja auditointitietoja palvelun turvallisuuden ja toimintavarmuuden vuoksi.",
+          "Meillä tiedot näkee vain METSÄNILOn henkilökunta. Emme myy tietojasi.",
+          "Vercel ylläpitää sivustoa ja Turso tietokantaa. Ne käsittelevät tietoja meidän puolestamme.",
+          "Jos olemme yhteydessä WhatsAppilla tai Facebookissa, myös ne käsittelevät viestejä omien ehtojensa mukaan. Google käsittelee sähköpostin, jonka lähetät meille, ja toimitusosoitteen, kun avaamme sen kartalla.",
+          "Palvelin ja tietokanta ovat EU:ssa. Jos palveluntarjoaja käsittelee tietoja Euroopan talousalueen ulkopuolella, siirto tehdään Euroopan komission hyväksymällä tavalla, esimerkiksi vakiosopimuslausekkeilla.",
         ],
       },
-      {
-        heading: "Tarkoitukset ja oikeusperusteet",
+      en: {
+        heading: "Who sees the data",
         paragraphs: [
-          "Käsittelemme tietoja varauspyynnön vastaanottamiseen, saatavuuden varaamiseen, yhteydenottoon sekä noudon tai toimituksen sopimiseen. Käsittely on tarpeen asiakkaan pyynnöstä ennen mahdollisen sopimuksen tekemistä.",
-          "Väärinkäytösten estäminen, kapasiteetin johdonmukaisuus, tapahtumahistoria ja palvelun suojaaminen perustuvat METSÄNILOn oikeutettuun etuun ylläpitää turvallista ja luotettavaa varauspalvelua.",
+          "On our side, only METSÄNILO staff see the data. We do not sell your data.",
+          "Vercel hosts the site and Turso hosts the database. They process data on our behalf.",
+          "If we are in contact by WhatsApp or Facebook, they also process the messages under their own terms. Google processes the email you send us, and the delivery address when we open it on a map.",
+          "The server and the database are in the EU. If a provider processes data outside the European Economic Area, the transfer uses a way approved by the European Commission, such as Standard Contractual Clauses.",
         ],
       },
-      {
-        heading: "Vastaanottajat ja palveluntarjoajat",
-        paragraphs: [
-          "Tietoja käyttävät vain valtuutetut METSÄNILOn Manager-käyttäjät. Vercel käsittelee tietoja sovelluksen hosting-palvelun tarjoajana ja Turso/libSQL tietokantapalvelun tarjoajana. Palveluntarjoajat käsittelevät tietoja METSÄNILOn lukuun sopimusten ja soveltuvien tietosuojavelvoitteiden mukaisesti.",
-          "Sovelluksen ensisijainen laskenta ja tietokanta sijaitsevat EU-alueella. Jos palveluntarjoaja tai sen alihankkija käsittelee tietoja Euroopan talousalueen ulkopuolella, siirrossa käytetään soveltuvaa hyväksyttyä siirtoperustetta, kuten Euroopan komission riittävyyspäätöstä tai vakiosopimuslausekkeita.",
-        ],
-      },
-      {
-        heading: "Säilytysaika",
-        paragraphs: [
-          "Varausten yhteys- ja osoitetietoja säilytetään enintään 24 kuukautta varauksen täyttämisestä tai peruuttamisesta. Tietoja voidaan säilyttää pidempään vain, jos laki, viranomaisvelvoite tai oikeusvaateen laatiminen, esittäminen tai puolustaminen sitä edellyttää. Tämän jälkeen henkilötiedot poistetaan tai anonymisoidaan.",
-        ],
-      },
-      {
+    },
+  },
+  {
+    updated: "2026-12-31",
+    text: {
+      fi: {
         heading: "Oikeutesi",
         paragraphs: [
-          "Sinulla on soveltuvan lain mukaisesti oikeus saada pääsy tietoihisi, oikaista virheellisiä tietoja, pyytää tietojen poistamista tai käsittelyn rajoittamista sekä vastustaa oikeutettuun etuun perustuvaa käsittelyä. Voit käyttää oikeuksiasi ottamalla yhteyttä yllä olevaan osoitteeseen.",
-          "Voit tehdä valituksen tietosuojavaltuutetun toimistolle, jos katsot henkilötietojesi käsittelyn rikkovan tietosuojasääntelyä.",
+          "Voit pyytää tietosi itsellesi tai siirrettäväksi. Voit myös pyytää, että korjaamme tai poistamme ne tai rajoitamme niiden käyttöä, ja vastustaa käyttöä, jonka peruste on oikeutettu etumme. Joskus laki vaatii meitä säilyttämään tiedon. Silloin kerromme siitä.",
+          "Emme tee sinua koskevia päätöksiä automaattisesti.",
+          "Jos mielestäsi käsittelemme tietojasi väärin, voit valittaa tietosuojavaltuutetun toimistolle: tietosuoja.fi.",
         ],
       },
-      {
-        heading: "Pilotissa pois käytöstä",
-        paragraphs: [
-          "Versiossa 0.0.1 tietoja ei käytetä markkinointiin tai automaattiseen päätöksentekoon. Palvelu ei käsittele verkkomaksuja eikä kutsu Google Address Validation- tai Routes-palveluita. Toimituksesta sovitaan aina erikseen.",
-        ],
-      },
-    ],
-  },
-  en: {
-    title: "Privacy notice",
-    updated: "Updated 13 August 2026",
-    back: "Back to reservations",
-    switchLabel: "Suomeksi",
-    switchHref: "/fi/tietosuoja",
-    sections: [
-      {
-        heading: "Controller and contact details",
-        paragraphs: ["The data controller is METSÄNILO.", "Privacy requests: tranthanhtuan1410@gmail.com"],
-      },
-      {
-        heading: "Data we process",
-        paragraphs: [
-          "We process the contact and reservation data submitted in a reservation request: name, mobile number, optional email and notes, product, package, date, and pickup or delivery method. For delivery, we also process the street address, postal code, and city.",
-          "We also process the public reservation reference, status, timestamps, capacity changes, and limited technical and audit data to keep the service secure and reliable.",
-        ],
-      },
-      {
-        heading: "Purposes and legal bases",
-        paragraphs: [
-          "We process data to receive the reservation request, reserve availability, contact the customer, and arrange pickup or delivery. This processing is necessary to take steps at the customer’s request before entering into a possible contract.",
-          "Abuse prevention, consistent capacity records, event history, and service security are based on METSÄNILO’s legitimate interest in operating a secure and reliable reservation service.",
-        ],
-      },
-      {
-        heading: "Recipients and service providers",
-        paragraphs: [
-          "Data is available only to authorized METSÄNILO Manager users. Vercel processes data as the application hosting provider, and Turso/libSQL as the database provider. These providers process data for METSÄNILO under contracts and applicable data-protection obligations.",
-          "The application’s primary compute and database are located in the EU. If a provider or its subprocessor processes data outside the European Economic Area, an applicable approved transfer mechanism is used, such as a European Commission adequacy decision or Standard Contractual Clauses.",
-        ],
-      },
-      {
-        heading: "Retention",
-        paragraphs: [
-          "Reservation contact and address data is retained for no more than 24 months after fulfilment or cancellation. Data may be retained longer only when required by law, an authority obligation, or the establishment, exercise, or defence of legal claims. Personal data is then deleted or anonymized.",
-        ],
-      },
-      {
+      en: {
         heading: "Your rights",
         paragraphs: [
-          "Subject to applicable law, you may access your data, correct inaccurate data, request deletion or restriction, and object to processing based on legitimate interests. Contact the address above to exercise these rights.",
-          "You may lodge a complaint with the Office of the Data Protection Ombudsman if you believe the processing of your personal data infringes data-protection law.",
+          "You can ask for your data, for yourself or to move it elsewhere. You can also ask us to correct it, delete it or limit its use, and object to a use that is based on our legitimate interest. Sometimes the law requires us to keep something. Then we will tell you.",
+          "We make no automated decisions about you.",
+          "If you think we handle your data wrongly, you can complain to the Office of the Data Protection Ombudsman: tietosuoja.fi.",
         ],
       },
-      {
-        heading: "Disabled in this pilot",
-        paragraphs: [
-          "Version 0.0.1 does not use reservation data for marketing or automated decision-making. It does not process online payments and does not call Google Address Validation or Routes. Delivery is always agreed separately.",
-        ],
-      },
-    ],
+    },
   },
-} satisfies Record<Locale, {
-  title: string;
-  updated: string;
-  back: string;
-  switchLabel: string;
-  switchHref: string;
-  sections: Array<{ heading: string; paragraphs: string[] }>;
-}>;
+];
 
-export function PrivacyNotice({ locale }: { locale: Locale }) {
-  const notice = content[locale];
+const labels = {
+  fi: { title: "Tietosuojaseloste", who: "Kuka tietoja käsittelee", what: "Mitä", why: "Miksi", time: "Kuinka kauan", cookies: "Evästeet" },
+  en: { title: "Privacy notice", who: "Who handles your data", what: "What", why: "Why", time: "How long", cookies: "Cookies" },
+} satisfies Record<Locale, Record<string, string>>;
+
+export function PrivacyNotice({ locale, theme, phone, businessName, businessId }: { locale: Locale; theme: StorefrontThemeKey; phone?: string; businessName?: string | null; businessId?: string | null }) {
+  const fi = locale === "fi";
+  const t = labels[locale];
+  const cookies = { href: fi ? "/fi/evasteet" : "/en/cookies", label: t.cookies };
+  const company = `${businessName || "METSÄNILO"}${businessId ? ` (${fi ? "Y-tunnus" : "business ID"} ${businessId})` : ""}`;
   return (
-    <main className="storefront min-h-screen py-10 md:py-16" data-theme="forest-harvest">
-      <article className="shell max-w-3xl bg-white border border-[#d8d5cd] rounded-2xl p-6 md:p-12 shadow-sm space-y-8">
-        <div className="flex flex-wrap items-start justify-between gap-4 pb-6 border-b border-[#eef2ec]">
-          <div>
-            <span className="text-xs font-bold uppercase tracking-[.2em] text-[#1e6b34]">METSÄNILO</span>
-            <h1 className="mt-2 text-3xl md:text-4xl font-serif font-semibold text-[#17201b] tracking-tight">{notice.title}</h1>
-            <p className="mt-1 text-xs text-[#5f6c63] font-medium">{notice.updated}</p>
-          </div>
-          <Link className="btn btn-secondary rounded-full text-xs font-bold px-4 py-2" href={notice.switchHref} hrefLang={locale === "fi" ? "en" : "fi"}>
-            {notice.switchLabel} <span aria-hidden="true">↗</span>
-          </Link>
-        </div>
-
-        <div className="space-y-8 text-sm md:text-base text-[#17201b] leading-relaxed">
-          {notice.sections.map((section) => (
-            <section key={section.heading} className="space-y-2">
-              <h2 className="text-lg md:text-xl font-serif font-bold text-[#14532d]">{section.heading}</h2>
-              {section.paragraphs.map((paragraph) => (
-                <p className="text-[#3b4740] leading-relaxed" key={paragraph}>{paragraph}</p>
-              ))}
-            </section>
-          ))}
-        </div>
-
-        <div className="pt-6 border-t border-[#eef2ec] flex items-center justify-between">
-          <Link className="btn btn-light border border-[#d8d5cd] rounded-full text-sm font-bold px-6 py-2.5" href={`/${locale}`}>
-            ← {locale === "fi" ? "Etusivulle" : "To home"}
-          </Link>
-          <Link className="btn btn-accent rounded-full text-sm font-bold px-6 py-2.5" href={`/${locale}/reserve`}>
-            {notice.back} →
-          </Link>
-        </div>
-      </article>
-    </main>
+    <LegalPage locale={locale} theme={theme} title={t.title} updated={parts.map(({ updated }) => updated).sort().at(-1)!} switchHref={fi ? "/en/privacy" : "/fi/tietosuoja"} other={cookies}>
+      <LegalSection heading={t.who}>
+        <p>{fi ? `Rekisterinpitäjä on ${company}.` : `The data controller is ${company}.`}</p>
+        <p>{fi ? "Kysy tiedoistasi tai pyydä ne itsellesi:" : "Ask about your data or request it:"} <a className={legalLink} href={`mailto:${PRIVACY_EMAIL}`}>{PRIVACY_EMAIL}</a>{phone && <> {fi ? "tai" : "or"} <a className={`${legalLink} whitespace-nowrap`} href={`tel:${phone}`}>{formatPhone(phone)}</a></>}</p>
+      </LegalSection>
+      {parts.map(({ text }) => {
+        const { heading, facts, paragraphs } = text[locale];
+        return (
+          <LegalSection key={heading} heading={heading}>
+            {facts && <dl className="space-y-3">{(["what", "why", "time"] as const).map((fact) => <div key={fact}><dt className="font-bold">{t[fact]}</dt><dd>{facts[fact]}</dd></div>)}</dl>}
+            {paragraphs?.map((paragraph) => <p key={paragraph}>{paragraph}</p>)}
+          </LegalSection>
+        );
+      })}
+      <LegalSection heading={t.cookies}>
+        <p>{fi ? "Kauppa ei tallenna laitteellesi evästeitä. Lue lisää:" : "The shop stores no cookies on your device. Read more:"} <Link className={legalLink} href={cookies.href}>{cookies.label}</Link></p>
+      </LegalSection>
+    </LegalPage>
   );
 }

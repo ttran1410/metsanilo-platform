@@ -256,6 +256,7 @@ export function InfoPage({
               {reviewsVisible && <Link href={`/${locale}/reviews`}>{nav.reviews}</Link>}
               {aboutUsVisible && <Link href={`/${locale}/about`}>{nav.about}</Link>}
               <Link href={locale === "fi" ? "/fi/tietosuoja" : "/en/privacy"}>{locale === "fi" ? "Tietosuojaseloste" : "Privacy notice"}</Link>
+              <Link href={locale === "fi" ? "/fi/evasteet" : "/en/cookies"}>{locale === "fi" ? "Evästeet" : "Cookies"}</Link>
             </nav>
             <span className="footer-copy-note">© {new Date().getFullYear()} METSÄNILO</span>
           </div>

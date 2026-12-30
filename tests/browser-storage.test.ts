@@ -1,0 +1,67 @@
+import { mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { migrate } from "drizzle-orm/libsql/migrator";
+import { expect, it } from "vitest";
+import { POST } from "@/app/api/auth/better/[...all]/route";
+import { createDatabaseConnection, resetDatabaseForTests } from "@/db/client";
+import { shops } from "@/db/schema";
+import { resetBetterAuthForTests } from "@/lib/better-auth";
+import { BROWSER_STORAGE } from "@/lib/browser-storage";
+import { resetEnvForTests } from "@/lib/env";
+import { provisionAuthenticatedTestUser } from "./auth-fixture";
+
+it("a sign-in sets only the cookies on the list", async () => {
+  const directory = mkdtempSync(join(tmpdir(), "metsanilo-browser-storage-"));
+  process.env.TURSO_DATABASE_URL = `file:${join(directory, "test.db")}`;
+  process.env.SHOP_ID = "shop-main";
+  process.env.BETTER_AUTH_URL = "http://localhost:3000/api/auth/better";
+  process.env.BETTER_AUTH_SECRET = "test-only-better-auth-secret-at-least-32-characters";
+  resetEnvForTests(); resetDatabaseForTests(); resetBetterAuthForTests();
+  const { database, close } = createDatabaseConnection(process.env.TURSO_DATABASE_URL);
+  try {
+    await migrate(database, { migrationsFolder: join(process.cwd(), "drizzle") });
+    await database.insert(shops).values({ id: "shop-main", slug: "main", nameFi: "Testi", nameEn: "Test", timezone: "Europe/Helsinki", active: true, pickupNameFi: "Nouto", pickupNameEn: "Pickup", pickupAddress: "Test", pickupInstructionsFi: "Test", pickupInstructionsEn: "Test", pickupTime: "20:00" });
+    const credentials = { email: "admin@example.test", password: "Valid!pass123" };
+    await provisionAuthenticatedTestUser(database, { shopId: "shop-main", ...credentials, role: "ADMIN" });
+    // As the sign-in form sends it.
+    const response = await POST(new Request("http://localhost:3000/api/auth/better/sign-in/email", {
+      method: "POST", headers: { "content-type": "application/json", origin: "http://localhost:3000" }, body: JSON.stringify({ ...credentials, rememberMe: false }),
+    }));
+    expect(response.status).toBe(200);
+    const names = response.headers.getSetCookie().map((cookie) => cookie.split("=")[0].replace(/^__Secure-/, ""));
+    expect(names.toSorted()).toEqual(BROWSER_STORAGE.filter(({ kind }) => kind === "cookie").map(({ key }) => key).toSorted());
+  } finally {
+    resetDatabaseForTests(); resetBetterAuthForTests(); close();
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+const files = (readdirSync("src", { recursive: true }) as string[]).filter((file) => /\.(tsx?|css)$/.test(file) && !file.includes(".stories.")).map((file) => ({ file: file.replaceAll("\\", "/"), code: readFileSync(join("src", file), "utf8") }));
+const filesWith = (pattern: RegExp) => files.filter(({ code }) => pattern.test(code)).map(({ file }) => file);
+
+it("only the list's own file uses browser storage, so every key is on the list", () => {
+  expect(filesWith(/\b(?:localStorage|sessionStorage|indexedDB|cookieStore)\b|document\.cookie|\bcaches\.(?:open|match)|serviceWorker/)).toEqual(["lib/browser-storage.ts"]);
+});
+
+it("no code sets a cookie itself; the sign-in cookies come from Better Auth", () => {
+  expect(filesWith(/\bcookies(?:\(\))?\)?\.set\(|\bcookies\b[^;]*\bfrom\s*["']next\/headers["']/)).toEqual([]);
+  // Copies the headers of Better Auth.
+  expect(filesWith(/set-cookie/i)).toEqual(["lib/better-auth-wrapper.ts"]);
+});
+
+it("no page loads a script, frame, picture or style from another company", () => {
+  expect(filesWith(/<(?:script|iframe|embed|object)\b|next\/script|createElement\(["'](?:script|iframe)["']\)|\bsrc=\{?["'`]https?:|@import\s+(?:url\()?["']?https?:|url\(["']?https?:|sendBeacon/i)).toEqual([]);
+  // Links that a person opens, the shop's own addresses and SVG names. Before a new one is added here, check that no page loads it.
+  const addresses = files.flatMap(({ code }) => [...code.matchAll(/https?:\/\/([\w.-]+|\$\{\w+\})/g)].map(([, host]) => host));
+  expect([...new Set(addresses)].toSorted()).toEqual(["${profile}", "${typed}", "admin", "facebook.com", "internal", "localhost", "metsanilo.vercel.app", "wa.me", "www.google.com", "www.w3.org"]);
+});
+
+it("a new package is checked for what it stores and loads before it is added here", () => {
+  const { dependencies } = JSON.parse(readFileSync("package.json", "utf8")) as { dependencies: Record<string, string> };
+  expect(Object.keys(dependencies).toSorted()).toEqual(["@better-auth/drizzle-adapter", "@libsql/client", "@vercel/blob", "better-auth", "drizzle-orm", "lucide-react", "next", "react", "react-dom", "zod"]);
+});
+
+it("nothing is stored for customers, as the Cookies page, the privacy notice and Settings say", () => {
+  expect(BROWSER_STORAGE.filter(({ who }) => who !== "staff")).toEqual([]);
+});

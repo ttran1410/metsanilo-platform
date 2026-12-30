@@ -53,6 +53,8 @@
 .ui-settings-wide > .ui-note { margin-top: 10px; }
 .ui-settings-wide.ui-note { align-items: flex-start; }
 .ui-settings-now { white-space: nowrap; }
+.ui-settings-stored:not(#_) { display: grid; gap: 8px; margin: 6px 0 0; padding: 0; list-style: none; }
+.ui-settings-stored small { display: block; color: var(--ui-ink-quiet); overflow-wrap: anywhere; }
 :is(.ui-settings-country, .ui-settings-town) { --phone-list-width: 100%; }
 .ui-settings-country > button { display: flex; width: 100%; align-items: center; gap: 9px; }
 .ui-settings-town strong { font-weight: 700; }

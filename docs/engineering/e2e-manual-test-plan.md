@@ -62,7 +62,7 @@ Dashboard, notifications, reports, audit ◄── all of the above
 | SF-01 | Root redirect | Open `/` | Redirects to `/fi` |
 | SF-02 | Unknown locale | Open `/de` | 404 |
 | SF-03 | Locale switch | On `/fi/reserve` choose English | `/en/reserve` with English copy; same on home, reviews, info pages |
-| SF-04 | Privacy pages | Open `/en/privacy` and `/fi/tietosuoja`; follow the link from the reserve form | Both render; reserve form links to the page for its locale |
+| SF-04 | Privacy notice and Cookies | Open `/en/privacy`, `/fi/tietosuoja`, `/en/cookies` and `/fi/evasteet`; follow the links at the bottom of every page and from the reserve form; look at the browser's cookies and storage after a sent order | All render in the published theme and link to each other and to the other language; the reserve form links to the notice of its locale; the browser has no cookies or storage from the shop (#1251) |
 | SF-05 | Info page visibility | Turn off About / How it works in Settings; open both pages | 404; header, mobile menu and footer on every storefront page drop the hidden links |
 | SF-06 | Home package deep link | Click an orderable package card on home | Reserve opens with that product and package selected |
 | SF-07 | Sold-out deep link | `/en/reserve?product=<id>` where no date fits | Sold-out notice |

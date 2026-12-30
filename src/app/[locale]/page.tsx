@@ -292,6 +292,7 @@ export default async function ShopPage({ params, searchParams }: { params: Promi
               {data.shop.reviewsVisible && <Link href={`/${locale}/reviews`}>{locale === "fi" ? "Arvostelut" : "Reviews"}</Link>}
               {data.shop.aboutUsVisible && <Link href={`/${locale}/about`}>{locale === "fi" ? "Meistä" : "About us"}</Link>}
               <Link href={locale === "fi" ? "/fi/tietosuoja" : "/en/privacy"}>{locale === "fi" ? "Tietosuojaseloste" : "Privacy notice"}</Link>
+              <Link href={locale === "fi" ? "/fi/evasteet" : "/en/cookies"}>{locale === "fi" ? "Evästeet" : "Cookies"}</Link>
             </nav>
             <span className="footer-copy-note">© {seasonYear} METSÄNILO</span>
           </div>

@@ -1,4 +1,5 @@
 import type { AppRouterInstance } from "next/dist/shared/lib/app-router-context.shared-runtime";
+import { writeStored } from "@/lib/browser-storage";
 import { isSessionSyncEvent, type SessionSyncEvent } from "@/lib/session-sync";
 import type { ClockPort, NavigationPort, SessionStatusSnapshot, SessionSyncBusPort, SessionTransportPort, TimerPort } from "./types";
 
@@ -46,7 +47,7 @@ export const createBrowserSyncBusPort = (): SessionSyncBusPort => {
     window.addEventListener("storage", onStorage);
   };
   return {
-    publish(event) { ensureInitialized(); try { channel?.postMessage(event); } catch { /* BroadcastChannel unavailable */ } try { localStorage.setItem("metsanilo_auth_sync", JSON.stringify(event)); } catch { /* storage unavailable */ } },
+    publish(event) { ensureInitialized(); try { channel?.postMessage(event); } catch { /* BroadcastChannel unavailable */ } try { writeStored("metsanilo_auth_sync", JSON.stringify(event)); } catch { /* storage unavailable */ } },
     subscribe(handler) { ensureInitialized(); handlers.add(handler); return () => handlers.delete(handler); },
     close() { handlers.clear(); seen.clear(); channel?.removeEventListener("message", onMessage); channel?.close(); window.removeEventListener("storage", onStorage); initialized = false; channel = null; },
   };
