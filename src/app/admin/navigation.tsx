@@ -4,15 +4,19 @@ import type { Role } from "@/domain/access";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { AlertCircle, Bell, ChevronLeft, Plus, Search, X } from "lucide-react";
-import { useAdminDialogFocus } from "./presentation";
+import { AlertCircle, Bell, ChevronLeft, Plus, Search } from "lucide-react";
 import { AdminMenu, formatAlertCount, onVisit, type MenuCounts } from "./menu";
 import { AdminButton, AdminButtonLink } from "./ui/admin-controls";
 import { checkAdminConnection } from "./ui/admin-connection-bar";
+import { AdminDialog } from "./ui/primitives";
 import type { AdminNavigationItem } from "./shared/admin-links";
 import { SearchEverything } from "./search-everything";
 
-export function AdminNavigation({ role, displayName, items, title, back }: { role: Role; displayName: string; items: AdminNavigationItem[]; title?: ReactNode; back?: { href: string; label: string } }) {
+const SHORTCUTS = [["⌘/Ctrl K", "Search everything"], ["Enter", "Open the focused row"], ["Esc", "Close the active panel"], ["?", "Show this list"]];
+/** The way back in the header. With `phoneOnly` a computer leaves it out, because its menu leads there. */
+export type AdminBack = { href: string; label: string; phoneOnly?: boolean };
+
+export function AdminNavigation({ role, displayName, items, title, back }: { role: Role; displayName: string; items: AdminNavigationItem[]; title?: ReactNode; back?: AdminBack }) {
   const pathname = usePathname();
   const [searchOpen, setSearchOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
@@ -21,7 +25,6 @@ export function AdminNavigation({ role, displayName, items, title, back }: { rol
   const [unreadCount, setUnreadCount] = useState(0);
   const [menuCounts, setMenuCounts] = useState<MenuCounts>({});
   const summaryRequestRef = useRef<AbortController | null>(null);
-  const helpDialogRef = useAdminDialogFocus(helpOpen, () => setHelpOpen(false));
   const canReadNotifications = items.some((item) => item.id === "notifications" && item.enabled);
   const canReadOrders = items.some((item) => item.id === "orders" && item.enabled);
   // The dashboard lists these orders itself.
@@ -68,7 +71,7 @@ export function AdminNavigation({ role, displayName, items, title, back }: { rol
     const listener = (event: KeyboardEvent) => {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") { event.preventDefault(); setSearchOpen(true); }
       if (event.key === "?" && !isTyping(event.target)) { event.preventDefault(); setHelpOpen(true); }
-      if (event.key === "Escape") { setSearchOpen(false); setHelpOpen(false); }
+      if (event.key === "Escape") setSearchOpen(false);
     };
     window.addEventListener("keydown", listener);
     return () => window.removeEventListener("keydown", listener);
@@ -105,7 +108,7 @@ export function AdminNavigation({ role, displayName, items, title, back }: { rol
     <div className="ui-header-row">
       <Link className="admin-brand" href="/admin" onClick={onVisit("/admin")} aria-label="Metsänilo operations home"><span className="admin-brand-mark" aria-hidden="true"><i /><i /><i /></span><strong>Metsänilo</strong></Link>
       <span id="ui-header-back" className="ui-header-back-step" />
-      {back && <AdminButtonLink kind="quiet" className="ui-button-icon ui-header-back" href={back.href} aria-label={back.label} title={back.label} icon={<ChevronLeft aria-hidden="true" />} />}
+      {back && <AdminButtonLink kind="quiet" className={`ui-button-icon ui-header-back${back.phoneOnly ? " ui-header-back-phone" : ""}`} href={back.href} aria-label={back.label} title={back.label} icon={<ChevronLeft aria-hidden="true" />} />}
       {title && <h1 className="ui-header-title">{title}</h1>}
       {/* Shown only while the phone menu covers the page. */}
       <h1 className="ui-header-menu-title">Menu</h1>
@@ -116,12 +119,12 @@ export function AdminNavigation({ role, displayName, items, title, back }: { rol
         {(summaryStatus !== "ready" || triageCount > 0) && <span className="admin-header-badge" aria-hidden="true">{summaryStatus === "loading" ? "…" : summaryStatus === "error" ? "!" : formatAlertCount(triageCount)}</span>}
       </Link>}
       {canReadNotifications && <Link className="ui-button ui-button-quiet ui-button-medium ui-button-icon ui-header-count ui-header-bell" href="/admin/notifications" onClick={onVisit("/admin/notifications")} aria-label={`${unreadCount} unread notifications`} title="Notifications"><Bell aria-hidden="true" />{unreadCount > 0 && <span className="ui-header-dot" aria-hidden="true" />}</Link>}
-      {canCreateOrders && <AdminButtonLink className="ui-header-new" kind="main" href="/admin/manual-orders" onClick={onVisit("/admin/manual-orders")} icon={<Plus aria-hidden="true" />}><span>New order</span></AdminButtonLink>}
+      {canCreateOrders && <AdminButtonLink className="ui-header-new" kind="main" href="/admin/manual-orders" onClick={onVisit("/admin/manual-orders")} icon={<Plus aria-hidden="true" />}><span>New<span> order</span></span></AdminButtonLink>}
       <div id="ui-header-actions" className="ui-header-actions" />
     </div>
     </header>
     {searchOpen && <SearchEverything items={items} onClose={() => setSearchOpen(false)} />}
-    {helpOpen && <div className="admin-command-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setHelpOpen(false); }}><section ref={helpDialogRef} className="admin-shortcut-help" role="dialog" aria-modal="true" aria-labelledby="shortcut-help-title"><div className="section-inline-heading"><div><p className="eyebrow">Operations</p><h2 id="shortcut-help-title">Keyboard shortcuts</h2></div><button type="button" onClick={() => setHelpOpen(false)} aria-label="Close shortcuts"><X aria-hidden="true" /></button></div><dl><div><dt><kbd>⌘/Ctrl K</kbd></dt><dd>Search everything</dd></div><div><dt><kbd>Enter</kbd></dt><dd>Open the focused row</dd></div><div><dt><kbd>Esc</kbd></dt><dd>Close the active panel</dd></div><div><dt><kbd>?</kbd></dt><dd>Show this shortcut list</dd></div></dl></section></div>}
+    {helpOpen && <AdminDialog title="Keyboard shortcuts" onClose={() => setHelpOpen(false)} onSubmit={() => setHelpOpen(false)}><dl className="ui-shortcuts">{SHORTCUTS.map(([keys, what]) => <div key={keys}><dt><kbd>{keys}</kbd></dt><dd>{what}</dd></div>)}</dl></AdminDialog>}
   </>;
 }
 

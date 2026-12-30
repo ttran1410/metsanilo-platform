@@ -20,7 +20,7 @@ const GAPS: Array<{ gap: ProductGap; label: string; short: string; text: string 
   { gap: "PACKAGE", label: "Package missing", short: "No package", text: "Customers cannot order it without a package." },
   { gap: "HARVEST", label: "Harvest missing", short: "No harvest", text: "Customers cannot order it before it has a harvest that has started." },
   { gap: "CAPACITY", label: "Litres missing", short: "No litres", text: "Customers cannot order it before litres are planned." },
-  { gap: "NAME_EN", label: "English name missing", short: "No English", text: "English visitors see no name." },
+  { gap: "NAME_EN", label: "Name in English missing", short: "No English", text: "English visitors see no name." },
   { gap: "DESCRIPTION_EN", label: "English text missing", short: "No English", text: "English visitors see no description." },
   { gap: "DESCRIPTION_FI", label: "Finnish text missing", short: "No Finnish", text: "Finnish visitors see no description." },
   { gap: "PHOTO", label: "Photo missing", short: "No photo", text: "Customers see no photo." },

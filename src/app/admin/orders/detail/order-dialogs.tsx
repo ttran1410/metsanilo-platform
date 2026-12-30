@@ -277,8 +277,8 @@ function CustomerDialog({ detail, saving, failure, onSend, onClose }: DialogProp
     <AdminDialog title="Who is the customer?" description={[order.customerName, order.mobile, order.email].filter(Boolean).join(", ")} busy={saving} onClose={onClose} onSubmit={submit} actions={<AdminButton type="submit" kind="main" saving={saving}>Choose customer</AdminButton>}>
       <Failure failure={failure} />
       <Fact>The contact details match more than one profile, or a profile with another name. Choose the right one.</Fact>
-      <CustomerProfilePicker onSelect={setCustomer} />
-      {customer ? <p>Chosen: <strong>{customer.name}</strong>{customer.mobile && `, ${customer.mobile}`}</p> : checked && <p className="ui-field-error" role="alert">Find a profile and choose it.</p>}
+      <CustomerProfilePicker chosenId={customer?.id} onSelect={setCustomer} />
+      {customer ? <p role="status">Chosen: <strong>{customer.name}</strong>{customer.mobile && `, ${customer.mobile}`}</p> : checked && <p className="ui-field-error" role="alert">Find a profile and choose it.</p>}
       <AdminField label="Reason" error={checked ? reasonError : undefined}>{(control) => <input {...control} maxLength={500} value={reason} placeholder="For example: same phone number" onChange={(event) => setReason(event.target.value)} />}</AdminField>
     </AdminDialog>
   );
