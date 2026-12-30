@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { renderToStaticMarkup } from "react-dom/server";
-import { eq } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import { migrate } from "drizzle-orm/libsql/migrator";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createDatabaseConnection, resetDatabaseForTests, type Database } from "@/db/client";
@@ -127,15 +127,31 @@ it("takes no new order while the web shop is paused, but returns a receipt alrea
   await database.update(shops).set({ active: false });
   expect((await customerOrders()).status).toBe(201);
   expect(await customerOrders("sent-during-the-pause")).toEqual({ status: 409, code: "SHOP_PAUSED" });
+  // Also when staff hid the berry too: the customer has to know that no other berry can be reserved either.
+  await show(true, false);
+  expect(await customerOrders("sent-during-the-pause")).toEqual({ status: 409, code: "SHOP_PAUSED" });
   expect(await database.select().from(orders)).toHaveLength(1);
   expect(await reservedMl()).toBe(5000);
 });
 
 describe("the front page while the web shop is paused (#917)", () => {
   const texts = {
-    fi: { title: "Marjat ja hinnat", lead: "Tästä näet marjat ja hinnat. Verkossa ei voi juuri nyt varata.", badge: "Varaukset tauolla", explore: "Katso valikoima", size: "3 litraa", price: /15,00\s€/, unit: /5,00\s€\/l/, offers: /Nouto:|Seuraava nouto|jäljellä|Paras hinta|pakkausta|>Saatavilla|Kysy meiltä|href="#contact"|\/reserve\?/i },
-    en: { title: "Berries and prices", lead: "Here are our berries and prices. You cannot reserve online right now.", badge: "Reservations paused", explore: "Explore harvest", size: "3 litres", price: /€15\.00/, unit: /€5\.00\/L/, offers: /Pickup:|Next pickup|remaining|Best value|more packages|>Available|Ask us|href="#contact"|\/reserve\?/i },
+    fi: { title: "Marjat ja hinnat", lead: "Tästä näet marjat ja hinnat. Verkossa ei voi juuri nyt varata.", badge: "Varaukset tauolla", explore: "Katso valikoima", size: "3 litraa", price: /15,00\s€/, unit: /5,00\s€\/l/, offers: /Nouto:|Seuraava nouto|jäljellä|Paras hinta|pakkausta|>Saatavilla|Kysy meiltä|Sato alkaa|päättynyt|href="#contact"|\/reserve\?/i },
+    en: { title: "Berries and prices", lead: "Here are our berries and prices. You cannot reserve online right now.", badge: "Reservations paused", explore: "Explore harvest", size: "3 litres", price: /€15\.00/, unit: /€5\.00\/L/, offers: /Pickup:|Next pickup|remaining|Best value|more packages|>Available|Ask us|Season starts|availability ended|href="#contact"|\/reserve\?/i },
   };
+
+  const outOfSeason = ["upcoming", "ended"];
+  beforeAll(async () => {
+    await database.insert(products).values(outOfSeason.map((id) => ({
+      id, shopId: "shop-main", code: id, slug: id, nameFi: id, nameEn: id, active: true,
+      availableFrom: id === "upcoming" ? "2099-01-01" : "2020-01-01", availableThrough: id === "upcoming" ? "2099-12-31" : "2020-12-31",
+    })));
+    await database.insert(packages).values(outOfSeason.map((id) => ({ id: `${id}-1l`, shopId: "shop-main", productId: id, labelFi: "1 litra", labelEn: "1 litre", volumeMl: 1000, priceCents: 500, active: true })));
+  });
+  afterAll(async () => {
+    await database.delete(packages).where(inArray(packages.productId, outOfSeason));
+    await database.delete(products).where(inArray(products.id, outOfSeason));
+  });
 
   it.each([["fi", true], ["en", true], ["fi", false], ["en", false]] as const)("keeps berries and prices but offers nothing to reserve (%s, on the reservation page: %s)", async (locale, onReservePage) => {
     const t = texts[locale];
@@ -149,7 +165,8 @@ describe("the front page while the web shop is paused (#917)", () => {
     for (const text of [t.title, t.lead, t.explore, t.size]) expect(paused).toContain(text);
     expect(paused).toMatch(t.price);
     expect(paused).toMatch(t.unit);
-    expect(paused.split(t.badge)).toHaveLength(2);
+    // One mark for each berry, also for one whose season has not started or is over.
+    expect(paused.split(t.badge)).toHaveLength(4);
     expect(paused).not.toMatch(t.offers);
   });
 });

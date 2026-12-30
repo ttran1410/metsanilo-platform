@@ -142,6 +142,12 @@ export const closedByStaff = (reason: string | null) => new DomainError("DATE_CL
  * `current` is undefined only for an override on a day without a plan.
  */
 export async function resolveSale(reader: SaleReader, input: SaleRequest) {
+  if (!input.forStaff) {
+    // Before the product: during a pause no berry can be reserved, also when this one was hidden too (#917).
+    const shop = await reader.query.shops.findFirst({ where: eq(shops.id, input.shopId), columns: { active: true } });
+    if (shop && !shop.active) throw new DomainError("SHOP_PAUSED", "The web shop is paused", 409);
+  }
+
   const catalog = await reader
     .select({ product: products, package: packages, shop: shops })
     .from(products)
@@ -168,7 +174,6 @@ export async function resolveSale(reader: SaleReader, input: SaleRequest) {
 
   const row = catalog[0];
   if (!row) throw new DomainError("NOT_AVAILABLE", "Product is unavailable", 404);
-  if (!input.forStaff && !row.shop.active) throw new DomainError("SHOP_PAUSED", "The web shop is paused", 409);
 
   if (row.package.volumeMl !== 10000 && input.quantity !== 1) {
     throw new DomainError("INVALID_QUANTITY", "Only the 10 litre package supports a selectable quantity", 422);

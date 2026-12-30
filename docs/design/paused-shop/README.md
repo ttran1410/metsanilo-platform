@@ -52,7 +52,7 @@ The same message takes the place of the form. The menu, the reviews and the cont
 | After sending | Varaustasi ei lähetetty. Soita tai laita viesti, niin autamme. Kirjoittamasi tiedot ovat yhä tällä sivulla. | Your reservation was not sent. Call or send a message and we will help. What you typed is still on this page. |
 | Buttons | Soita (number), Lähetä viesti | Call (number), Send a message |
 
-Without a phone number the message offers email instead, and without either it has no button.
+Without a phone number the message offers email instead, and without either it has no button. The email texts were added when this was built: "Lähetä sähköpostia, niin autamme." / "Send us an email and we will help.", with the button "Lähetä sähköpostia" / "Send an email".
 
 ## A shop that does not exist
 
