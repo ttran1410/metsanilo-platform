@@ -820,6 +820,7 @@ export async function revokeSingleSession(
       .where(and(eq(authSessions.id, input.sessionId), eq(authSessions.userId, input.targetUserId)))
       .run();
     affectedCount = result.rowsAffected;
+    if (affectedCount === 0) throw new DomainError("NOT_FOUND", "This session has ended already", 404);
 
     await tx.insert(auditEntries).values({
       id: randomUUID(),

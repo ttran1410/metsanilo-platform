@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { db } from "@/db/client";
-import { currentAuthContext, getUserSessions, revokeCurrentSession, revokeOtherUserSessions } from "@/domain/access";
+import { currentAuthContext, getUserSessions, revokeCurrentSession, revokeOtherUserSessions, revokeSingleSession } from "@/domain/access";
 import { DomainError } from "@/domain/errors";
 import { touchBetterAuthSession } from "@/lib/auth-integration";
 import { failure, success } from "../../response";
@@ -24,9 +24,11 @@ function assertSameOrigin(request: Request) {
   }
 }
 
-const deleteSchema = z.object({
-  scope: z.enum(["current", "others"]),
-});
+const deleteSchema = z.discriminatedUnion("scope", [
+  z.object({ scope: z.literal("current") }),
+  z.object({ scope: z.literal("others") }),
+  z.object({ scope: z.literal("single"), sessionId: z.string().min(1).max(128) }),
+]);
 
 export async function GET(request: Request) {
   try {
@@ -117,11 +119,19 @@ export async function DELETE(request: Request) {
 
     const authContext = await currentAuthContext(db(), request);
 
-    if (parsed.data.scope === "current") {
+    if (parsed.data.scope === "current" || (parsed.data.scope === "single" && parsed.data.sessionId === authContext.sessionId)) {
       await revokeCurrentSession(db(), request);
       const response = success({ revoked: true, scope: "current" }, request);
       response.cookies.delete("better-auth.session_token");
       response.cookies.delete("__Secure-better-auth.session_token");
+      response.headers.set("Cache-Control", "no-store");
+      return response;
+    }
+
+    if (parsed.data.scope === "single") {
+      // Looks only among this person's own sessions, so another person's is as unknown as one that ended.
+      const { affectedCount } = await revokeSingleSession(db(), request, authContext.actor.id, parsed.data.sessionId);
+      const response = success({ revoked: true, scope: "single", affectedCount }, request);
       response.headers.set("Cache-Control", "no-store");
       return response;
     }

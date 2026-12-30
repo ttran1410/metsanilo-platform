@@ -106,8 +106,8 @@ Only these. All of them only add.
 | S1 | Settings errors do not name the field; the business ID is free text | Built in #960: field errors as elsewhere; the business ID's form and check digit are checked | S |
 | S2 | A conflict says only that something changed | Built in #960, as `detail` because the answer has no `fields`: `{ changedFields: string[]; updatedBy: string \| null; updatedAt: string \| null }` | M |
 | S3 | Payment methods, sources and places save without a version check | Built in #960: `expectedUpdatedAt?: string` per record | M |
-| X1 | An expired first password gives the same error as a wrong one | Code `TEMPORARY_PASSWORD_EXPIRED`, only after the password was right, so it reveals nothing new | S |
-| X2 | A person can sign out this device or all others | `{ scope: "single"; sessionId: string }`, own sessions only | S |
+| X1 | An expired first password gives the same error as a wrong one | Built for #962: code `TEMPORARY_PASSWORD_EXPIRED`, only after the password was right, so it reveals nothing new | S |
+| X2 | A person can sign out this device or all others | Built for #962 on `DELETE /api/auth/session`: `{ scope: "single"; sessionId: string }`, own sessions only | S |
 
 ## Where the design gives way to the code
 

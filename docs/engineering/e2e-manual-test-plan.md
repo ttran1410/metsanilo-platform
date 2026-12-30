@@ -124,6 +124,8 @@ Dashboard, notifications, reports, audit ◄── all of the above
 | AU-12 | Revoke other sessions | Admin, two browsers | Profile → revoke other sessions | Other browser signed out; audit `user.sessions_revoked` |
 | AU-13 | Profile name | Any role | Change display name | Saved; audit `user.profile_updated` |
 | AU-14 | Session expiry warning | Admin | Shorten idle time locally or wait | "Session Expiring Soon" dialog; "Stay signed in" extends the session |
+| AU-15 | First password too old | New user | Sign in more than 24 hours after the first password was made, with the right, then a wrong password | Right: says the first password is too old and to ask an admin. Wrong: same message as for an unknown email |
+| AU-16 | Sign out one device | Any role, two browsers | DELETE `/api/auth/session` with `scope` `single` and the other session's ID; then again | Only the other browser is signed out, audit `user.session_revoked`; the second time 404 `NOT_FOUND` |
 
 ## 5. Users and permissions (US)
 
