@@ -595,23 +595,6 @@ export async function recordRefund(database: Database, input: { orderId: string;
   }));
 }
 
-export async function confirmPickup(database: Database, input: { orderId: string; expectedVersion: number; actor: string }) {
-  const { SHOP_ID } = env();
-  return database.transaction(async (tx) => {
-    const order = await tx.query.orders.findFirst({ where: and(eq(orders.id, input.orderId), eq(orders.shopId, SHOP_ID)) });
-    if (!order) throw new DomainError("NOT_FOUND", "Order not found", 404);
-    if (order.fulfillmentMethod !== "PICKUP") throw new DomainError("INVALID_ORDER", "Only pickup orders can be confirmed as picked up", 409);
-    if (order.status !== "CONFIRMED") throw new DomainError("INVALID_TRANSITION", "Order must be confirmed before pickup", 409);
-    if (order.pickupConfirmedAt) throw new DomainError("INVALID_TRANSITION", "Pickup is already confirmed", 409);
-    if (order.version !== input.expectedVersion) throw new DomainError("STALE_VERSION", "Order changed", 409);
-    const confirmedAt = nowIso();
-    const changed = await tx.update(orders).set({ pickupConfirmedAt: confirmedAt, pickupConfirmedBy: input.actor, version: sql`${orders.version} + 1`, updatedAt: confirmedAt }).where(and(eq(orders.id, order.id), eq(orders.version, input.expectedVersion))).run();
-    if (changed.rowsAffected !== 1) throw new DomainError("STALE_VERSION", "Order changed", 409);
-    await tx.insert(auditEntries).values({ id: randomUUID(), shopId: SHOP_ID, actor: input.actor, action: "order.pickup_confirmed", entityType: "order", entityId: order.id, detailsJson: JSON.stringify({ confirmedAt }), createdAt: confirmedAt });
-    return { ...order, pickupConfirmedAt: confirmedAt, pickupConfirmedBy: input.actor, version: order.version + 1, updatedAt: confirmedAt };
-  });
-}
-
 type TransitionInput = {
   orderId: string;
   status: "CONFIRMED" | "PICKING" | "READY" | "OUT_FOR_DELIVERY" | "PICKED_UP" | "DELIVERED" | "CUSTOMER_DECLINED" | "CANCELLED" | "CANCELLED_BY_CUSTOMER" | "REJECTED" | "NO_SHOW" | "REFUNDED";

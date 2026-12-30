@@ -73,7 +73,7 @@ Staff sign in with email and password (Better Auth). Each staff user belongs to 
 
 ## Saving a role and permissions together
 
-`PUT /api/admin/users/[id]/access` (#958) takes the role, every permission the person should have, and `expected`: the role and permissions the page was loaded with.
+`PUT /api/admin/users/[id]/access` (#958) is the only way to change single permissions (#963). It takes the role, every permission the person should have, and `expected`: the role and permissions the page was loaded with.
 
 - Everything is saved in one transaction or not at all. Only differences from the new role are stored, and the person is signed out once. Saving what is already stored changes nothing and signs nobody out.
 - `409 STALE_VERSION` when the stored role or permissions are not the expected ones.
@@ -106,7 +106,7 @@ A list beside one person's panel. The address holds the view (All, Active, Suspe
 - The first password closes only with its close button or "I have saved it", because it cannot be shown again.
 - `PERMISSION_REVIEW_REQUIRED` opens the list of older differences. An admin can save anyway; others are told to ask one.
 - The panel and the row menu have New first password, Change the name, Sign out everywhere, and Suspend or Activate. A refused step explains itself in the panel.
-- Nobody sees another person's single sessions here; "Sign out everywhere" ends them all. "What was changed" opens the audit log for that person, with `audit.read`.
+- Nobody sees another person's single sessions, here or in the API (#963); "Sign out everywhere" ends them all (`PATCH /api/admin/users/{id}` with `revoke_sessions`). "What was changed" opens the audit log for that person, with `audit.read`.
 - Without `shop_users.manage`, `shop_permissions.assign` or `shop_users.password_reset` the screen is read-only and says so.
 
 ## Admin UI permission display rule

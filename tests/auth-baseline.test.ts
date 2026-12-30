@@ -15,7 +15,7 @@ import { resetEnvForTests } from "@/lib/env";
 import { POST as changePassword } from "@/app/api/auth/change-password/route";
 import { GET as betterAuthGet, POST as betterAuthPost } from "@/app/api/auth/better/[...all]/route";
 import { POST as touchSession, DELETE as deleteSession } from "@/app/api/auth/session/route";
-import { GET as adminSessionList, DELETE as adminSessionRevoke } from "@/app/api/admin/users/[id]/sessions/route";
+import { PATCH as patchUser } from "@/app/api/admin/users/[id]/route";
 
 const directory = mkdtempSync(join(tmpdir(), "metsanilo-auth-test-"));
 let database: Database;
@@ -164,79 +164,49 @@ describe("Better Auth baseline", () => {
     expect(await response.json()).toMatchObject({ code: "VALIDATION_ERROR", correlationId: expect.any(String) });
   });
 
-  it("returns 404 for an admin session target outside the active shop", async () => {
-    const actor = await provision("phase4-foreign-404-actor");
-    await provision("phase4-foreign-404-target", "shop-other", true, "STAFF");
-    const signedIn = await signIn(actor.email, actor.password);
-    const response = await adminSessionRevoke(new Request("http://localhost:3000/api/admin/users/phase4-foreign-404-target/sessions", {
-      method: "DELETE",
-      headers: { cookie: signedIn.cookie, origin: "http://localhost:3000", "content-type": "application/json" },
-      body: JSON.stringify({ scope: "all" }),
-    }), { params: Promise.resolve({ id: "phase4-foreign-404-target" }) });
-    expect(response.status).toBe(404);
-    expect(await response.json()).toMatchObject({ code: "NOT_FOUND" });
-  });
+  describe("signing somebody else out everywhere", () => {
+    const signOutEverywhere = (id: string, cookie: string) => patchUser(new Request(`http://localhost:3000/api/admin/users/${id}`, {
+      method: "PATCH",
+      headers: { cookie, "content-type": "application/json" },
+      body: JSON.stringify({ action: "revoke_sessions" }),
+    }), { params: Promise.resolve({ id }) });
+    const sessionsOf = (userId: string) => database.select().from(authSessions).where(eq(authSessions.userId, userId));
 
+    it("ends all their sessions and records an audit event", async () => {
+      const actor = await provision("everywhere-actor");
+      const target = await provision("everywhere-target", "shop-main", true, "STAFF");
+      const { cookie } = await signIn(actor.email, actor.password);
+      await signIn(target.email, target.password);
+      await signIn(target.email, target.password);
+      expect(await sessionsOf("everywhere-target")).toHaveLength(2);
 
-  it("allows an ADMIN to list and revoke one target session", async () => {
-    const actor = await provision("phase4-admin-actor");
-    const target = await provision("phase4-admin-target", "shop-main", true, "STAFF");
-    const actorSignIn = await signIn(actor.email, actor.password);
-    const targetSignIn = await signIn(target.email, target.password);
-    const targetSession = (await database.select().from(authSessions).where(eq(authSessions.userId, "phase4-admin-target")))[0];
-
-    const listed = await adminSessionList(new Request("http://localhost:3000/api/admin/users/phase4-admin-target/sessions", { headers: { cookie: actorSignIn.cookie } }), {
-      params: Promise.resolve({ id: "phase4-admin-target" }),
+      expect((await signOutEverywhere("everywhere-target", cookie)).status).toBe(200);
+      expect(await sessionsOf("everywhere-target")).toHaveLength(0);
+      expect(await sessionsOf("everywhere-actor")).toHaveLength(1);
+      const audits = await database.select().from(auditEntries).where(eq(auditEntries.entityId, "everywhere-target"));
+      expect(audits.map(({ action, actor: by }) => [action, by])).toEqual([["user.sessions_revoked", "everywhere-actor"]]);
     });
-    expect(listed.status).toBe(200);
-    expect((await listed.json()).data).toEqual(expect.arrayContaining([expect.objectContaining({ id: targetSession!.id })]));
 
-    const revoked = await adminSessionRevoke(new Request("http://localhost:3000/api/admin/users/phase4-admin-target/sessions", {
-      method: "DELETE",
-      headers: { cookie: actorSignIn.cookie, origin: "http://localhost:3000", "content-type": "application/json" },
-      body: JSON.stringify({ scope: "single", sessionId: targetSession!.id, reason: "Test revoke" }),
-    }), { params: Promise.resolve({ id: "phase4-admin-target" }) });
-    expect(revoked.status).toBe(200);
-    expect(await database.select().from(authSessions).where(eq(authSessions.userId, "phase4-admin-target"))).toHaveLength(0);
-    expect((await revoked.json()).data).toMatchObject({ affectedCount: 1, sessionId: targetSession!.id });
-    expect(targetSignIn.cookie).toContain("better-auth.session_token=");
-  });
+    it("ends none when the audit entry cannot be written", async () => {
+      const actor = await provision("rollback-actor");
+      const target = await provision("rollback-target", "shop-main", true, "STAFF");
+      const { cookie } = await signIn(actor.email, actor.password);
+      await signIn(target.email, target.password);
+      await database.run(sql.raw("CREATE TRIGGER fail_audit BEFORE INSERT ON audit_entries BEGIN SELECT RAISE(ABORT, 'forced audit failure'); END"));
+      expect((await signOutEverywhere("rollback-target", cookie)).status).toBe(500);
+      expect(await sessionsOf("rollback-target")).toHaveLength(1);
+    });
 
-  it("revokes all target sessions atomically and records an audit event", async () => {
-    const actor = await provision("phase4-all-actor");
-    const target = await provision("phase4-all-target", "shop-main", true, "STAFF");
-    const actorSignIn = await signIn(actor.email, actor.password);
-    await signIn(target.email, target.password);
-    await signIn(target.email, target.password);
-    expect(await database.select().from(authSessions).where(eq(authSessions.userId, "phase4-all-target"))).toHaveLength(2);
-
-    const response = await adminSessionRevoke(new Request("http://localhost:3000/api/admin/users/phase4-all-target/sessions", {
-      method: "DELETE",
-      headers: { cookie: actorSignIn.cookie, origin: "http://localhost:3000", "content-type": "application/json" },
-      body: JSON.stringify({ scope: "all", reason: "Test all revoke" }),
-    }), { params: Promise.resolve({ id: "phase4-all-target" }) });
-    expect(response.status).toBe(200);
-    expect(await database.select().from(authSessions).where(eq(authSessions.userId, "phase4-all-target"))).toHaveLength(0);
-    const audits = await database.select().from(auditEntries).where(eq(auditEntries.entityId, "phase4-all-target"));
-    expect(audits.map((entry) => entry.action)).toContain("user.sessions_revoked");
-  });
-
-  it("rolls back session revocation when the audit insert fails", async () => {
-    const actor = await provision("phase4-rollback-actor");
-    const target = await provision("phase4-rollback-target", "shop-main", true, "STAFF");
-    const actorSignIn = await signIn(actor.email, actor.password);
-    await signIn(target.email, target.password);
-    const beforeSessions = await database.select().from(authSessions).where(eq(authSessions.userId, "phase4-rollback-target"));
-    await database.run(sql.raw("CREATE TRIGGER fail_phase4_audit BEFORE INSERT ON audit_entries BEGIN SELECT RAISE(ABORT, 'forced audit failure'); END"));
-
-    await expect(adminSessionRevoke(new Request("http://localhost:3000/api/admin/users/phase4-rollback-target/sessions", {
-      method: "DELETE",
-      headers: { cookie: actorSignIn.cookie, origin: "http://localhost:3000", "content-type": "application/json" },
-      body: JSON.stringify({ scope: "all", reason: "rollback test" }),
-    }), { params: Promise.resolve({ id: "phase4-rollback-target" }) })).resolves.toMatchObject({ status: 500 });
-
-    const afterSessions = await database.select().from(authSessions).where(eq(authSessions.userId, "phase4-rollback-target"));
-    expect(afterSessions).toHaveLength(beforeSessions.length);
+    it("refuses a manager for another manager and hides people of another shop", async () => {
+      const manager = await provision("rank-manager", "shop-main", true, "MANAGER");
+      const peer = await provision("rank-peer", "shop-main", true, "MANAGER");
+      await provision("rank-foreign", "shop-other", true, "STAFF");
+      const { cookie } = await signIn(manager.email, manager.password);
+      await signIn(peer.email, peer.password);
+      expect((await signOutEverywhere("rank-peer", cookie)).status).toBe(403);
+      expect(await sessionsOf("rank-peer")).toHaveLength(1);
+      expect((await signOutEverywhere("rank-foreign", cookie)).status).toBe(404);
+    });
   });
 
   it("revokes only other Better Auth sessions and keeps the current session", async () => {
@@ -342,23 +312,6 @@ describe("Better Auth baseline", () => {
     ]);
     expect(await database.select().from(authSessions).where(eq(authSessions.id, session.id))).toHaveLength(0);
     expect(signedIn.cookie).toContain("better-auth.session_token=");
-  });
-
-  it("enforces the proposed MANAGER hierarchy and foreign-shop isolation", async () => {
-    const manager = await provision("phase4-manager", "shop-main", true, "MANAGER");
-    await provision("phase4-peer-manager", "shop-main", true, "MANAGER");
-    await provision("phase4-foreign-target", "shop-other", true, "STAFF");
-    const managerSignIn = await signIn(manager.email, manager.password);
-
-    const peer = await adminSessionList(new Request("http://localhost:3000/api/admin/users/phase4-peer-manager/sessions", { headers: { cookie: managerSignIn.cookie } }), {
-      params: Promise.resolve({ id: "phase4-peer-manager" }),
-    });
-    expect(peer.status).toBe(403);
-
-    const foreign = await adminSessionList(new Request("http://localhost:3000/api/admin/users/phase4-foreign-target/sessions", { headers: { cookie: managerSignIn.cookie } }), {
-      params: Promise.resolve({ id: "phase4-foreign-target" }),
-    });
-    expect(foreign.status).toBe(404);
   });
 
   it("rejects an incorrect password without issuing a session", async () => {
@@ -649,10 +602,6 @@ describe("Better Auth baseline", () => {
       expect(data.permissions).toContain("orders.delete");
       expect(data.customOverrides.revoked.toSorted()).toEqual(id === "policy-admin" ? [] : ["catalog.product.delete", "orders.read"]);
     }
-    const { PUT } = await import("@/app/api/admin/users/[id]/permissions/route");
-    expect((await PUT(new Request("http://localhost:3000/api/admin/users/policy-admin/permissions", {
-      method: "PUT", headers: { "content-type": "application/json", cookie: otherAdminSession.cookie }, body: JSON.stringify({ permission: "orders.read", granted: false }),
-    }), { params: Promise.resolve({ id: "policy-admin" }) })).status).toBe(403);
     expect((await PATCH(new Request("http://localhost:3000/api/admin/users/policy-admin", {
       method: "PATCH", headers: { "content-type": "application/json", cookie: otherAdminSession.cookie }, body: JSON.stringify({ action: "reset_permissions" }),
     }), { params: Promise.resolve({ id: "policy-admin" }) })).status).toBe(403);

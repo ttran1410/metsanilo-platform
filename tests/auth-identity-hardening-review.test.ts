@@ -6,8 +6,9 @@ import { and, eq, sql } from "drizzle-orm";
 import { migrate } from "drizzle-orm/libsql/migrator";
 import { createDatabase, type Database } from "@/db/client";
 import { auditEntries, authUsers, shops, userPermissions, users } from "@/db/schema";
-import { createUser, executeAdminUserCommand, updateUserPermission, updateUserProfileAndRole } from "@/domain/admin-user-actions";
+import { createUser, executeAdminUserCommand, updateUserProfileAndRole } from "@/domain/admin-user-actions";
 import { hasUserPermission } from "@/domain/access";
+import { setTestPermission } from "./auth-fixture";
 
 const SHOP_ID = "shop-main";
 const migrationsFolder = join(process.cwd(), "drizzle");
@@ -47,16 +48,16 @@ describe("Identity & Access Review Hardening Tests", () => {
     const context = { actor: { id: "admin", role: "ADMIN" as const, shopId: SHOP_ID, displayName: "Admin" }, shop: { id: SHOP_ID } };
     const { user } = await createUser(database, context, { email: "demote@example.test", displayName: "Manager", role: "MANAGER" });
     expect(await database.select().from(userPermissions)).toHaveLength(0);
-    await updateUserPermission(database, context, { userId: user.id, permission: "orders.read", granted: false });
-    await updateUserPermission(database, context, { userId: user.id, permission: "orders.read", granted: true });
+    await setTestPermission(database, { userId: user.id, permission: "orders.read", granted: false });
+    await setTestPermission(database, { userId: user.id, permission: "orders.read", granted: true });
     expect(await database.select().from(userPermissions)).toHaveLength(0);
-    await updateUserPermission(database, context, { userId: user.id, permission: "orders.delete", granted: true });
+    await setTestPermission(database, { userId: user.id, permission: "orders.delete", granted: true });
     const demoted = await updateUserProfileAndRole(database, context, { userId: user.id, role: "STAFF" });
     expect(await hasUserPermission(database, demoted, "shop_users.manage")).toBe(false);
     expect(await hasUserPermission(database, demoted, "orders.delete")).toBe(true);
     await database.insert(userPermissions).values({ id: "legacy-alias-deny", shopId: SHOP_ID, userId: user.id, permission: "catalog.product.delete_unreferenced", granted: false, updatedAt: user.createdAt });
     expect(await hasUserPermission(database, demoted, "catalog.product.delete")).toBe(false);
-    await updateUserPermission(database, context, { userId: user.id, permission: "catalog.product.delete", granted: true });
+    await setTestPermission(database, { userId: user.id, permission: "catalog.product.delete", granted: true });
     expect(await hasUserPermission(database, demoted, "catalog.product.delete")).toBe(true);
     await executeAdminUserCommand(database, context, { action: "reset_permissions", userId: user.id });
     expect(await database.select().from(userPermissions)).toHaveLength(0);
@@ -180,42 +181,6 @@ describe("Identity & Access Review Hardening Tests", () => {
     }
   });
 
-  it("updateUserPermission performs Idempotent No-Op when requested permission already matches effective/explicit grant", async () => {
-    const adminContext = {
-      actor: { id: "admin-1", role: "ADMIN" as const, shopId: SHOP_ID, displayName: "Admin" },
-      shop: { id: SHOP_ID },
-    };
-
-    const { user } = await createUser(database, adminContext, {
-      email: `noop-perm-${Date.now()}@example.com`,
-      displayName: "Staff NoOp",
-      role: "STAFF",
-    });
-
-    // Count audits before no-op
-    const auditsBefore = await database
-      .select()
-      .from(auditEntries)
-      .where(and(eq(auditEntries.shopId, SHOP_ID), eq(auditEntries.entityId, user.id)));
-
-    // orders.read is a default granted permission for STAFF
-    const result = await updateUserPermission(database, adminContext, {
-      userId: user.id,
-      permission: "orders.read",
-      granted: true,
-    });
-
-    expect(result).toEqual({ userId: user.id, permission: "orders.read", granted: true });
-
-    // Audits count should not increase
-    const auditsAfter = await database
-      .select()
-      .from(auditEntries)
-      .where(and(eq(auditEntries.shopId, SHOP_ID), eq(auditEntries.entityId, user.id)));
-
-    expect(auditsAfter.length).toBe(auditsBefore.length);
-  });
-
   it("updateUserProfileAndRole does NOT reset custom permissions when updating role", async () => {
     const adminContext = {
       actor: { id: "admin-1", role: "ADMIN" as const, shopId: SHOP_ID, displayName: "Admin" },
@@ -229,7 +194,7 @@ describe("Identity & Access Review Hardening Tests", () => {
     });
 
     // Grant custom permission not in STAFF defaults
-    await updateUserPermission(database, adminContext, {
+    await setTestPermission(database, {
       userId: user.id,
       permission: "catalog.product.delete",
       granted: true,

@@ -10,8 +10,7 @@ import { POST as postRefund } from "@/app/api/admin/orders/[id]/refund/route";
 import { createDatabaseConnection, resetDatabaseForTests, type Database } from "@/db/client";
 import { auditEntries, orderPayments, orders, packages, products, shopPaymentMethods, shops } from "@/db/schema";
 import { resetEnvForTests } from "@/lib/env";
-import { setUserPermission } from "@/domain/access";
-import { authenticatedTestRequest, provisionAuthenticatedTestUser } from "./auth-fixture";
+import { authenticatedTestRequest, provisionAuthenticatedTestUser, setTestPermission } from "./auth-fixture";
 
 const directory = mkdtempSync(join(tmpdir(), "metsanilo-payment-retry-test-"));
 const KEY = "11111111-1111-4111-8111-111111111111";
@@ -207,11 +206,10 @@ describe("handover with or without its payment (#948)", () => {
   });
 
   it("needs orders.transition, and orders.payment.write only for a payment", async () => {
-    const admin = await provisionAuthenticatedTestUser(database, { shopId: "shop-main", email: "admin@example.test", password: "Handover-948!", role: "ADMIN" });
     const without = async (permission: "orders.transition" | "orders.payment.write") => {
       const id = `without-${permission}`; const email = `${id}@example.test`;
       await provisionAuthenticatedTestUser(database, { shopId: "shop-main", email, password: "Handover-948!", role: "STAFF", id });
-      await setUserPermission(database, admin, { userId: id, permission, granted: false });
+      await setTestPermission(database, { userId: id, permission, granted: false });
       return (await authenticatedTestRequest(database, email, "Handover-948!")).headers.get("cookie")!;
     };
     expect((await send("handover", "open", handover, "")).status).toBe(401);

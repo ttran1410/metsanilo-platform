@@ -6,7 +6,6 @@ import { migrate } from "drizzle-orm/libsql/migrator";
 import { PATCH as edit } from "@/app/api/admin/orders/[id]/route";
 import { PUT as setFee } from "@/app/api/admin/orders/[id]/delivery-fee/route";
 import { POST as handOver } from "@/app/api/admin/orders/[id]/handover/route";
-import { POST as confirmPickup } from "@/app/api/admin/orders/[id]/pickup-confirm/route";
 import { PUT as setPrice } from "@/app/api/admin/orders/[id]/pricing/route";
 import { POST as setStatus } from "@/app/api/admin/orders/[id]/status/route";
 import { POST as createOrder } from "@/app/api/admin/orders/external/route";
@@ -73,7 +72,6 @@ const sale = { productId: "blue", packageId: "package", quantity: 1, fulfillment
 const CHANGES: Array<[string, Route, string, unknown, string]> = [
   ["edit", edit, "pickup", { expectedVersion: 1 }, "CONFIRMED"],
   ["status", setStatus, "pickup", { expectedVersion: 1, status: "PICKING" }, "PICKING"],
-  ["pickup confirmation", confirmPickup, "pickup", { expectedVersion: 1 }, "CONFIRMED"],
   ["price", setPrice, "pickup", { expectedVersion: 1, itemSubtotalCents: 900, reason: "Agreed" }, "CONFIRMED"],
   ["delivery fee", setFee, "delivery", { expectedVersion: 1, deliveryFeeCents: 500 }, "CONFIRMED"],
 ];

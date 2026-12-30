@@ -37,7 +37,6 @@ import { POST as confirmContact } from "@/app/api/admin/customers/[id]/contact-c
 import { GET as getUserMember } from "@/app/api/admin/users/[id]/route";
 import { PATCH as updateUser } from "@/app/api/admin/users/[id]/route";
 import { POST as resetPassword } from "@/app/api/admin/users/[id]/password/route";
-import { PUT as updatePermission } from "@/app/api/admin/users/[id]/permissions/route";
 import { GET as getProductMember } from "@/app/api/admin/products/[id]/route";
 import { DELETE as deleteProduct } from "@/app/api/admin/products/[id]/route";
 import { PATCH as reorderProducts } from "@/app/api/admin/products/route";
@@ -59,7 +58,6 @@ import { POST as resolveCustomerIdentity } from "@/app/api/admin/customers/[id]/
 import { POST as holdCustomer } from "@/app/api/admin/customers/[id]/retention-hold/route";
 import { POST as deliveryException } from "@/app/api/admin/orders/[id]/delivery-exception/route";
 import { PUT as deliveryFee } from "@/app/api/admin/orders/[id]/delivery-fee/route";
-import { POST as pickupConfirm } from "@/app/api/admin/orders/[id]/pickup-confirm/route";
 import { GET as getOrderQueue } from "@/app/api/admin/orders/queue/route";
 import { POST as createHistoricalOrder } from "@/app/api/admin/orders/historical/route";
 import { POST as createExternalOrder } from "@/app/api/admin/orders/external/route";
@@ -186,7 +184,6 @@ describe("admin request module contract", () => {
       getUserMember(new Request("http://localhost/api/admin/users/user-1"), { params: userParams }),
       updateUser(new Request("http://localhost/api/admin/users/user-1", { method: "PATCH", body: JSON.stringify({ action: "update", displayName: "Test User" }) }), { params: userParams }),
       resetPassword(new Request("http://localhost/api/admin/users/user-1/password", { method: "POST" }), { params: userParams }),
-      updatePermission(new Request("http://localhost/api/admin/users/user-1/permissions", { method: "PUT", body: JSON.stringify({ permission: "orders.read", granted: true }) }), { params: userParams }),
     ]);
     for (const response of responses) {
       expect(response.status).toBe(401);
@@ -247,7 +244,6 @@ describe("admin request module contract", () => {
     const responses = await Promise.all([
       deliveryException(new Request("http://localhost/api/admin/orders/order-1/delivery-exception", { method: "POST", body: "{}" }), { params }),
       deliveryFee(new Request("http://localhost/api/admin/orders/order-1/delivery-fee", { method: "PUT", body: "{}" }), { params }),
-      pickupConfirm(new Request("http://localhost/api/admin/orders/order-1/pickup-confirm", { method: "POST", body: "{}" }), { params }),
     ]);
     for (const response of responses) {
       expect(response.status).toBe(401);
@@ -346,12 +342,6 @@ describe("admin request module contract", () => {
 
   it("authenticates User member commands before parsing malformed input", async () => {
     const response = await updateUser(new Request("http://localhost/api/admin/users/user-1", { method: "PATCH", body: "{" }), { params: Promise.resolve({ id: "user-1" }) });
-    expect(response.status).toBe(401);
-    expect(await response.json()).toMatchObject({ code: "UNAUTHORIZED", correlationId: expect.any(String) });
-  });
-
-  it("authenticates User permission commands before parsing malformed input", async () => {
-    const response = await updatePermission(new Request("http://localhost/api/admin/users/user-1/permissions", { method: "PUT", body: "{" }), { params: Promise.resolve({ id: "user-1" }) });
     expect(response.status).toBe(401);
     expect(await response.json()).toMatchObject({ code: "UNAUTHORIZED", correlationId: expect.any(String) });
   });
