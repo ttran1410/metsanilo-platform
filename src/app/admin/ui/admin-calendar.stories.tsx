@@ -10,7 +10,7 @@ const LINGONBERRY = { startDate: "2027-08-17", endDate: "2027-09-10", by: "Lingo
 
 function Try({ start = NONE, limits = {}, wrong }: { start?: DateRange; limits?: CalendarLimits; wrong?: string }) {
   const [value, setValue] = useState(start);
-  return <><AdminCalendar label="First and last day" value={value} limits={limits} opensOn={limits.season?.startDate ?? "2027-06-01"} errorId={wrong && "wrong"} onChange={setValue} onSeasonDays={limits.season && (() => {})} />{wrong && <p id="wrong" className="ui-field-error">{wrong}</p>}</>;
+  return <><AdminCalendar label="First and last day" value={value} limits={limits} opensOn="2027-06-01" errorId={wrong && "wrong"} onChange={setValue} onSeasonDays={limits.season && (() => {})} />{wrong && <p id="wrong" className="ui-field-error">{wrong}</p>}</>;
 }
 const frame = (children: ReactNode) => <div className={`admin-app ${adminFont.variable}`} style={{ maxWidth: 560, padding: 16, background: "#fff" }}>{children}</div>;
 

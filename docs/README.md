@@ -18,7 +18,7 @@ Code and tests are the source of truth. These docs explain what the code does, h
 | [architecture/](architecture/system.md) | Runtime structure, data flow, external services | current |
 | [engineering/](engineering/workflow.md) | How to work: workflow, standards, testing, migrations, release, operations | current |
 | [testing/](testing/README.md) | How to test: functional, integration and end-to-end, by hand and automated | current |
-| [design/simple-seasons/](design/simple-seasons/README.md) | A simpler way for staff to plan seasons and harvests: rules, pictures and prototype. Not built yet | future |
+| [design/simple-seasons/](design/simple-seasons/README.md) | A simpler way for staff to plan seasons and harvests: rules, pictures and prototype. Only the days calendar is built | future |
 | [design/pickers/](design/pickers/README.md) | The picker team: plan, pictures and prototype. Not built yet | future |
 | [design/](design/current.md) | The UI and design system as implemented | current |
 | [design/admin-redesign/](design/admin-redesign/README.md) | The admin design: rules in force, and a record of its screens and API changes | current or historical |

@@ -31,10 +31,10 @@ function dayAfterKey(key: string, day: string) {
  * Chooses a first and a last day (#1246). Days that cannot be chosen are grey or striped, and pressing one says why.
  * After the first press `endDate` is empty until the last day is pressed.
  */
-export function AdminCalendar({ label, value, limits, opensOn, errorId, firstFocus = false, onChange, onSeasonDays }: {
+export function AdminCalendar({ label, value, limits, opensOn = "2000-01-01", errorId, firstFocus = false, onChange, onSeasonDays }: {
   label: string; value: DateRange; limits: CalendarLimits;
-  /** The day to start from while none is chosen. */
-  opensOn: string;
+  /** The day to start from when none is chosen and there is no season to start with. */
+  opensOn?: string;
   /** The message that says what is wrong with the chosen days. */
   errorId?: string;
   /** A dialog that opens with it starts on its days. */
@@ -47,10 +47,11 @@ export function AdminCalendar({ label, value, limits, opensOn, errorId, firstFoc
   const phone = usePhone();
   const root = useRef<HTMLDivElement>(null);
   const why = useRef<HTMLDivElement>(null);
-  const [day, setDay] = useState(value.startDate || opensOn);
+  const [day, setDay] = useState(value.startDate || season?.startDate || opensOn);
   const [month, setMonth] = useState(monthOf(day));
   /** The day or the end of the season somebody asked for last. Why it is refused follows the limits, so it goes when they grow. */
   const [asked, setAsked] = useState<{ day: string } | { end: "start" | "end" } | null>(null);
+  /** The focus goes to that day once it is on the page: after a key, or a button that removes itself. */
   const moved = useRef(false);
 
   const firstMonth = season ? monthOf(season.startDate) : "1000-01";
@@ -65,8 +66,8 @@ export function AdminCalendar({ label, value, limits, opensOn, errorId, firstFoc
   useEffect(() => {
     if (!moved.current) return;
     moved.current = false;
-    root.current?.querySelector<HTMLElement>(`[data-day="${day}"]`)?.focus();
-  }, [day]);
+    root.current?.querySelector<HTMLElement>('[data-day][tabindex="0"]')?.focus();
+  });
   // On a phone the reason can be below the edge of the dialog.
   useEffect(() => { if (asked) why.current?.scrollIntoView({ block: "nearest" }); }, [asked]);
 
@@ -132,7 +133,7 @@ export function AdminCalendar({ label, value, limits, opensOn, errorId, firstFoc
     <input type="hidden" disabled value={`${value.startDate} ${value.endDate}`} />
     <div className="ui-calendar-head">
       <strong aria-live="polite">{value.endDate ? rangeWithYear(value) : value.startDate ? `From ${formatStorefrontDate(value.startDate, "en")}` : "No days chosen"}</strong>
-      {whole && (whole.startDate !== value.startDate || whole.endDate !== value.endDate) && <AdminButton kind="quiet" size="small" onClick={() => { setAsked(null); setDay(whole.startDate); setMonth(monthOf(whole.startDate)); onChange(whole); }}>Use the whole season</AdminButton>}
+      {whole && (whole.startDate !== value.startDate || whole.endDate !== value.endDate) && <AdminButton kind="quiet" size="small" onClick={() => { moved.current = true; setAsked(null); setDay(whole.startDate); setMonth(monthOf(whole.startDate)); onChange(whole); }}>Use the whole season</AdminButton>}
     </div>
     <div className="ui-calendar-months" data-count={count}>{months.map((one, index) => <div key={one}>
       <div className="ui-calendar-month">{index === 0 && arrow("start")}<span aria-live={index === 0 ? "polite" : undefined}>{monthName(one)}</span>{index === count - 1 && arrow("end")}</div>

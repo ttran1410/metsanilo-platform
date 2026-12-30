@@ -1,6 +1,6 @@
 import { addCalendarDays } from "@/lib/calendar-date";
-import { formatDateRange, formatStorefrontDate } from "@/lib/format";
-import { shortRange } from "../availability/day-model";
+import { formatDateRange } from "@/lib/format";
+import { dayAndMonth, shortRange } from "../availability/day-model";
 
 /** Which days a first and a last day can be, and why not (#1246). Dates are the shop's calendar days, so no clock or time zone is read here. */
 
@@ -21,21 +21,21 @@ export type DayProblem = { kind: "outside" | "taken" | "kept" | "beyond"; text: 
 export const rangeWithYear = (range: DateRange) => range.startDate.slice(0, 4) === range.endDate.slice(0, 4) ? `${shortRange(range.startDate, range.endDate)} ${range.endDate.slice(0, 4)}` : formatDateRange(range, "en");
 
 /** 20 October, with the year where another date beside it is in a different one. */
-const longDay = (date: string, beside = date) => formatStorefrontDate(date, "en", { day: "numeric", month: "long", ...(date.slice(0, 4) !== beside.slice(0, 4) && { year: "numeric" }) });
+const dayBeside = (date: string, beside: string) => date.slice(0, 4) === beside.slice(0, 4) ? dayAndMonth(date) : `${dayAndMonth(date)} ${date.slice(0, 4)}`;
 
-const share = (one: DateRange, other: DateRange) => one.startDate <= other.endDate && other.startDate <= one.endDate;
+export const overlaps = (one: DateRange, other: DateRange) => one.startDate <= other.endDate && other.startDate <= one.endDate;
 
 /** Why `day` cannot be chosen now, or null. `value` without a last day still waits for one. */
 export function dayProblem(day: string, value: DateRange, { season, taken = [], kept }: CalendarLimits): DayProblem | null {
-  if (season && day < season.startDate) return { kind: "outside", text: `${longDay(day, season.startDate)} is before the season. ${season.name} starts on ${longDay(season.startDate, day)}.` };
-  if (season && day > season.endDate) return { kind: "outside", text: `${longDay(day, season.endDate)} is after the season. ${season.name} ends on ${longDay(season.endDate, day)}.` };
+  if (season && day < season.startDate) return { kind: "outside", text: `${dayBeside(day, season.startDate)} is before the season. ${season.name} starts on ${dayBeside(season.startDate, day)}.` };
+  if (season && day > season.endDate) return { kind: "outside", text: `${dayBeside(day, season.endDate)} is after the season. ${season.name} ends on ${dayBeside(season.endDate, day)}.` };
   const holder = taken.find((range) => range.startDate <= day && day <= range.endDate);
-  if (holder) return { kind: "taken", text: `${longDay(day)} is taken. ${holder.by} on ${shortRange(holder.startDate, holder.endDate)}.` };
-  if (kept && kept.first < day && day < kept.last) return { kind: "kept", text: `${longDay(day)} has orders before and after it, so it stays in the ${kept.of}.` };
+  if (holder) return { kind: "taken", text: `${dayAndMonth(day)} is taken. ${holder.by} on ${shortRange(holder.startDate, holder.endDate)}.` };
+  if (kept && kept.first < day && day < kept.last) return { kind: "kept", text: `${dayAndMonth(day)} has orders before and after it, so it stays in the ${kept.of}.` };
   // The chosen days reach from here to the orders, or from the first day to here.
   const reach = kept ? { startDate: day < kept.first ? day : kept.first, endDate: day > kept.last ? day : kept.last }
     : value.startDate && !value.endDate && day > value.startDate ? { startDate: value.startDate, endDate: day } : null;
-  const jumped = reach && taken.find((range) => share(range, reach));
+  const jumped = reach && taken.find((range) => overlaps(range, reach));
   return jumped ? { kind: "beyond", text: `A harvest cannot jump over ${shortRange(jumped.startDate, jumped.endDate)}. ${jumped.by} then.` } : null;
 }
 
@@ -51,7 +51,7 @@ function freeParts({ season, taken = [] }: CalendarLimits): DateRange[] {
   if (!season) return [];
   const parts: DateRange[] = [];
   let next = season.startDate;
-  for (const range of [...taken].filter((one) => share(one, season)).sort((one, other) => one.startDate.localeCompare(other.startDate))) {
+  for (const range of [...taken].filter((one) => overlaps(one, season)).sort((one, other) => one.startDate.localeCompare(other.startDate))) {
     if (next < range.startDate) parts.push({ startDate: next, endDate: addCalendarDays(range.startDate, -1) });
     if (next <= range.endDate) next = addCalendarDays(range.endDate, 1);
   }
@@ -75,7 +75,7 @@ export function wholeSeason(limits: CalendarLimits): DateRange | null {
 export function noFreeDay(limits: CalendarLimits): string | null {
   const { season, taken = [] } = limits;
   if (!season || freeParts(limits).length > 0) return null;
-  return `${taken.filter((range) => share(range, season)).map((range) => `${range.by} on ${shortRange(range.startDate, range.endDate)}`).join(", and ")}, so no day is free.`;
+  return `${taken.filter((range) => overlaps(range, season)).map((range) => `${range.by} on ${shortRange(range.startDate, range.endDate)}`).join(", and ")}, so no day is free.`;
 }
 
 /** `value` cut to the days that can be chosen, or the whole free part when none of its days can. Null when no day is free. */
@@ -86,7 +86,7 @@ export function fitDays(value: DateRange, limits: CalendarLimits): DateRange | n
   if (!value.startDate) return free;
   const parts = kept && free ? [free] : freeParts(limits);
   if (!value.endDate) return parts.some((part) => part.startDate <= value.startDate && value.startDate <= part.endDate) ? value : free;
-  const cut = longest(parts.filter((part) => share(part, value)).map((part) => ({
+  const cut = longest(parts.filter((part) => overlaps(part, value)).map((part) => ({
     startDate: part.startDate > value.startDate ? part.startDate : value.startDate,
     endDate: part.endDate < value.endDate ? part.endDate : value.endDate,
   })));
@@ -100,7 +100,7 @@ export function calendarHint(value: DateRange, limits: CalendarLimits) {
   const { season, kept } = limits;
   const full = noFreeDay(limits);
   if (full) return full;
-  if (kept) return kept.first === kept.last ? `${longDay(kept.first)} has orders and always stays. Choose a day before or after it.` : `Days with orders (${shortRange(kept.first, kept.last)}) always stay. Choose a day before or after them.`;
+  if (kept) return kept.first === kept.last ? `${dayAndMonth(kept.first)} has orders and always stays. Choose a day before or after it.` : `Days with orders (${shortRange(kept.first, kept.last)}) always stay. Choose a day before or after them.`;
   if (value.startDate && !value.endDate) return "Now choose the last day. Press the same day again for one day.";
-  return season ? `You can choose days from ${longDay(season.startDate, season.endDate)} to ${longDay(season.endDate, season.startDate)}.` : "Choose the first day, then the last day.";
+  return season ? `You can choose days from ${dayBeside(season.startDate, season.endDate)} to ${dayBeside(season.endDate, season.startDate)}.` : "Choose the first day, then the last day.";
 }

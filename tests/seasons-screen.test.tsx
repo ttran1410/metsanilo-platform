@@ -755,6 +755,33 @@ describe("dates of a season and its harvests", () => {
     expect(writes()[1].body).toMatchObject({ assignmentId: "a-blue", startDate: "2027-08-10", endDate: "2027-10-10", targetVolumeMl: 12_000, notes: "North field", expectedVersion: 3 });
   });
 
+  it("takes over the days staff gave this harvest in the season's form, unless they had chosen others before (#1246)", async () => {
+    for (const [before, after] of [[[], { startDate: "2027-09-10", endDate: "2027-09-20" }], [["2027-08-01", "2027-08-20"], { startDate: "2027-08-15", endDate: "2027-08-20" }]] as const) {
+      sent = [];
+      await openSeason([berry("blue")]);
+      await pick("blue", "Edit harvest");
+      await pressDays(HARVEST_DAYS, ...before);
+      await act(async () => { for (let turn = 0; turn < 3; turn += 1) dialog()!.querySelector<HTMLElement>('[aria-label^="Later month"]')!.click(); });
+      await act(async () => dialog()!.querySelector<HTMLElement>('[aria-label^="Later month"]')!.click());
+      await press("Change the season’s days");
+      await pressDays(SEASON_DAYS, "2027-08-15", "2027-10-31");
+      await press("blue, days 14 Sept – 14 Oct");
+      await pressDays("blue days", "2027-09-10", "2027-09-20");
+      await submitTop();
+      await submit();
+      expect(writes().map(({ body }) => body)).toMatchObject([{ harvests: [{ startDate: "2027-09-10", endDate: "2027-09-20" }] }, { ...after, expectedVersion: 3 }]);
+    }
+  });
+
+  it("asks before it drops days that are not saved, and keeps the focus in the calendar (#1246)", async () => {
+    await openSeason([berry("blue")]);
+    await pick("blue", "Edit harvest");
+    await press("Use the whole season");
+    expect((document.activeElement as HTMLElement).dataset.day).toBe("2027-06-01");
+    await press("Cancel");
+    expect(text()).toContain("Leave without saving?");
+  });
+
   it("does not hide somebody else's change of the harvest behind a change of the season", async () => {
     await openSeason([berry("blue")]);
     await pick("blue", "Edit harvest");

@@ -259,10 +259,10 @@ Run with `SHARED_SEASONS_ENFORCED` off and on. The [selling table](../testing/fu
 
 | ID | Flow | Role | Steps | Expected |
 |---|---|---|---|---|
-| SE-01 | Season dates | Manager | Last day before the first day | 422 |
-| SE-02 | Harvest outside its season | Manager | Add a harvest that starts before the season | 409 `SEASON_OUTSIDE_PARENT` |
+| SE-01 | Season dates | API | Last day before the first day | 422 |
+| SE-02 | Harvest outside its season | Manager, API | Press a day before the season in the calendar; send such a harvest to the API | The day cannot be chosen and says why; API 409 `SEASON_OUTSIDE_PARENT` |
 | SE-03 | Same product twice | Manager | Add a product that is already in the season | 409 `SEASON_ASSIGNMENT_EXISTS` |
-| SE-04 | Harvests that touch | Manager | A second harvest of the product, in another season, starts on the last day of the first; then one day later | 409 `SEASON_WINDOW_CONFLICT`; saved |
+| SE-04 | Harvests that touch | Manager, API | A second harvest of the product, in another season, starts on the last day of the first; then one day later | The calendar refuses the first and the API gives 409 `SEASON_WINDOW_CONFLICT`; the later day saves |
 | SE-05 | Default status | API | Add a harvest without a status | `UPCOMING` |
 | SE-06 | Pause | Manager | Pause a harvest, then its season, with an open order; leave the reason empty once | 422 without a reason; both reasons shown until resumed; new public and phone orders, and more litres on the open order, 409 `DATE_CLOSED`; the edit form shows the pause; the open order can be lowered and finished |
 | SE-07 | Complete with an open order | Manager | Complete the harvest, then the season | 409 `SEASON_HAS_UNFINISHED_ORDERS` |
@@ -273,7 +273,7 @@ Run with `SHARED_SEASONS_ENFORCED` off and on. The [selling table](../testing/fu
 | SE-12 | Review orders | Manager | Link an order to a season with a reason | Counts in that season's report; reserved litres unchanged; audit `order.season_link_changed` |
 | SE-13 | What a product still needs | Manager | Create a season, add a product, start the season without it, start the harvest, plan a day; open the product's bar after each step | It lists what is missing with its button; after starting, the message names it; On sale once the shop offers the day |
 | SE-14 | Start a season with its products | Manager | Season with an upcoming, a paused and an unplanned product → **Start season** | Upcoming ones ticked, the paused one not; a warning for the unplanned one; the ticked ones become active with the season |
-| SE-15 | Add several products | Manager | Season that overlaps another one → **Add a berry**, tick three, one of them with a harvest in the other season; save, then correct its dates and save again | The overlap is named before saving; nothing is added and the third shows one reason; after the correction all three are added together |
+| SE-15 | Add several products | Manager | Season that overlaps another one → **Add a berry**, tick three, one of them with a harvest in the other season; open its days; save | It starts with the longest free part and the taken days cannot be chosen; all three are added together |
 
 ## 12. Availability (AV)
 

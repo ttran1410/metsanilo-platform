@@ -11,6 +11,8 @@ code:
   - src/app/admin/ui/admin-row-action-menu.tsx
   - src/app/admin/ui/admin-controls.tsx
   - src/app/admin/ui/admin-controls.css
+  - src/app/admin/ui/admin-calendar.tsx
+  - src/app/admin/ui/calendar-limits.ts
   - src/app/phone-field.tsx
   - src/app/phone-countries.ts
   - src/app/country-list.tsx
@@ -142,6 +144,7 @@ In `ui/admin-controls.tsx`, with a story for every state under Admin / Controls.
 | `AdminIconButton` | Icon only; `label` is its name on hover, on focus and to screen readers |
 | `AdminField` | Label, optional mark, help, hint and error around one control. Spread its props on an `input`, `textarea` or `AdminSelect` |
 | `AdminSelect` | Native select |
+| `AdminCalendar` (`ui/admin-calendar.tsx`) | A first and a last day, within the `limits` of `ui/calendar-limits.ts`. Refused days are struck through or striped, and pressing one says why ([rules](../product/availability.md#season-and-harvest-days-calendar-1246)). Stories are under Admin / Calendar |
 | `PhoneField` (`src/app/phone-field.tsx`) | Every phone number (#1157): the country with its flag, then the number. Spread the props of `AdminField` on it. `home` is the country of a number without a code: `shopCountry()` in the admin. `value` is what `readPhone` reads, and changes only when somebody types or chooses. Its sizes and colours are the `--phone-*` values in `admin-controls.css`; the flags in `public/flags` come from country-flag-icons 1.6.22 (MIT) |
 | `CountryList`, `Flag` (`src/app/country-list.tsx`) | The list of countries of `PhoneField` and of the shop's country in Settings: flag, name, code and a search. It opens with the chosen country marked. An open list scrolls fully into view (`.admin-app .phone-panel` in `admin-controls.css`) |
 | `AdminSegmented` | One choice of two to four; radio buttons underneath, so arrow keys work |
@@ -236,7 +239,7 @@ In `src/app/admin/audit/`, styled by `audit.css`. [access-control.md](../product
 
 ### Seasons (#954)
 
-In `src/app/admin/seasons/`, styled by `seasons.css`. [availability.md](../product/availability.md#screens-adminseasons-954) says how it behaves. From 640 px only the rows of the list scroll, as in `AdminList`; under 900 px it shows about three (#1070). `season-panel.tsx` draws the timeline in the products' colours, `season-parts.tsx` has the states, steps and figures, and `season-dialogs.tsx` every form; the product page uses the last two as well. `useDialogForm` keeps what was typed after a refusal and moves the focus to the first wrong field. Review orders (`reconciliation/`) is an `AdminList` that saves through `FormDialog`; [orders.md](../product/orders.md#season-links-srcdomainseason-reconciliationts-486) says how it behaves. Stories are under Admin / Seasons.
+In `src/app/admin/seasons/`, styled by `seasons.css`. [availability.md](../product/availability.md#screens-adminseasons-954) says how it behaves. From 640 px only the rows of the list scroll, as in `AdminList`; under 900 px it shows about three (#1070). `season-panel.tsx` draws the timeline in the products' colours, `season-parts.tsx` has the states, steps and figures, and `season-dialogs.tsx` every form; the product page uses the last two as well. Their days are chosen with `AdminCalendar`; in a list of berries a button opens it under the row. `useDialogForm` keeps what was typed after a refusal and moves the focus to the first wrong field. Review orders (`reconciliation/`) is an `AdminList` that saves through `FormDialog`; [orders.md](../product/orders.md#season-links-srcdomainseason-reconciliationts-486) says how it behaves. Stories are under Admin / Seasons.
 
 ### Photos (#953)
 
@@ -276,7 +279,7 @@ Admin is English-only. `window.confirm` is not used anywhere in `src/`.
 
 ## Storybook
 
-Admin stories live in `src/app/admin/ui/*.stories.tsx` (audit, auth, availability, catalog, controls, customers, list, messages, order forms, order page, orders, profile, reviews, settings, shell, users) and `src/app/admin/dashboard/dashboard.stories.tsx`. Most cover loading, empty, error, filtered, read-only/permission-limited, success and conflict states. There are no storefront stories. Run `npm run storybook` or `npm run build-storybook`.
+Admin stories live in `src/app/admin/ui/*.stories.tsx` (audit, auth, availability, calendar, catalog, controls, customers, list, messages, order forms, order page, orders, profile, reviews, settings, shell, users) and `src/app/admin/dashboard/dashboard.stories.tsx`. Most cover loading, empty, error, filtered, read-only/permission-limited, success and conflict states. There are no storefront stories. Run `npm run storybook` or `npm run build-storybook`.
 
 ## Rules to enforce in review
 
