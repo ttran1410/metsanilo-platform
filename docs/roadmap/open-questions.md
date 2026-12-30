@@ -94,6 +94,7 @@ These questions are unanswered and block or shape future work. Each one lists wh
 
 **Q13. How are staff paid, and how are costs attributed?**
 - Context: default picker rates. Should cost belong to the picking date or to an accounting allocation date?
+- Partly answered on 2026-12-30: the shop pays no wages to pickers and buys their berries by the litre, with a usual price for each berry and quality level ([design/pickers](../design/pickers/plan.md#quality-and-prices)). Still open: how the cost is attributed in reports.
 - Blocks: picker earnings, profit reports.
 - Owner: shop owner.
 
