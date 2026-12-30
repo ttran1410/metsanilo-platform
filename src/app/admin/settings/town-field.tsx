@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import type { FieldControl } from "../ui/admin-controls";
+import "../../phone-field.css";
 
 const SHOWN = 6;
 /** Without capitals and dots, so that "aane" finds Äänekoski on a keyboard without ä. */
@@ -20,7 +21,7 @@ export function TownField({ towns, value, disabled, maxLength, onChange, ...cont
   const listId = useId();
   const found = townsLike(towns, value);
   const done = found.length === 1 && found[0] === value;
-  const shown = open && towns.length > 0 && Boolean(value.trim()) && !done;
+  const shown = open && Boolean(value.trim()) && !done;
   const count = found.length;
 
   // In braces: Chrome returns a promise here, and React would take it for a clean-up.

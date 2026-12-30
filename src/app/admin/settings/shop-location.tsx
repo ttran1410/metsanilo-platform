@@ -13,7 +13,6 @@ import { TownField } from "./town-field";
 
 export type TimeZones = Partial<Record<PhoneCountry, string[]>>;
 
-const NO_TOWNS: string[] = [];
 const zoneCity = (zone: string) => zone.split("/").at(-1)!.replaceAll("_", " ");
 /** Such as UTC+2, or null for a zone that this browser is too old to know: no date could be shown in it. */
 function zoneOffset(zone: string) {
@@ -52,7 +51,7 @@ export function ShopLocation({ form, timeZones, towns }: { form: SettingsForm; t
   const newCountry = row.country !== saved.country;
   return <Block title="Location" help="For phone numbers, addresses, dates and times.">
     <AdminField label="Country" hint={`Phone numbers start with +${CALLING_CODES[row.country]}.`} error={form.errors[fieldId("shop", "shop", "country")]}>{(control) => <CountryField {...control} value={row.country} home={saved.country} disabled={disabled} onChange={move} />}</AdminField>
-    <AdminField label="Usual city" help="Leave it empty if there is no usual city." hint="Filled in on new deliveries, for staff and customers." error={form.errors[fieldId("shop", "shop", "usualCity")]}>{(control) => <TownField {...control} towns={row.country === "FI" ? towns : NO_TOWNS} value={row.usualCity} disabled={disabled} maxLength={100} onChange={(usualCity) => change(at, { usualCity })} />}</AdminField>
+    <AdminField label="Usual city" help="Leave it empty if there is no usual city." hint="Filled in on new deliveries, for staff and customers." error={form.errors[fieldId("shop", "shop", "usualCity")]}>{(control) => <TownField {...control} towns={row.country === "FI" ? towns : []} value={row.usualCity} disabled={disabled} maxLength={100} onChange={(usualCity) => change(at, { usualCity })} />}</AdminField>
     <AdminField label="Time zone" hint={<TimeThere zone={row.timezone} />} error={form.errors[fieldId("shop", "shop", "timezone")]}>{(control) => <AdminSelect {...control} value={row.timezone} disabled={disabled} onChange={(event) => change(at, { timezone: event.target.value })}>
       {zones.map((zone) => <option key={zone} value={zone}>{zoneCity(zone)} ({zoneOffset(zone)})</option>)}
     </AdminSelect>}</AdminField>

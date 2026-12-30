@@ -316,11 +316,12 @@ The price form asks for an adjustment reason every time, also when staff set the
 
 ## 11. Settings, theme and media
 
-**UI** `/admin/settings` (Shop details, Pickup and delivery, Payment methods, Order sources, Refunds and cutoff, Customer levels, Customer data, Storefront), `/admin/theme`, `/admin/media` · **API** `/shop-settings`, `/fulfillment-locations`, `/payment-methods`, `/order-sources`, `/storefront-theme` · **Permissions** `settings.*`, `theme.manage`, `media.*` · **Rules** [settings](../product/settings-and-themes.md) · **Tests** `admin-shop-settings`, `settings-*`, `photos-screen`, `storefront-theme*`
+**UI** `/admin/settings` (Shop details, Pickup and delivery, Payment methods, Order sources, Refunds and cutoff, Customer levels, Customer data, Storefront), `/admin/theme`, `/admin/media` · **API** `/shop-settings`, `/fulfillment-locations`, `/payment-methods`, `/order-sources`, `/storefront-theme` · **Permissions** `settings.*`, `theme.manage`, `media.*` · **Rules** [settings](../product/settings-and-themes.md) · **Tests** `admin-shop-settings`, `settings-*`, `finnish-towns`, `photos-screen`, `storefront-theme*`
 
 | Rule | Try | Expected | Case |
 |---|---|---|---|
 | Cutoff time | `00:00`, `23:59`, `25:00` | Saved, saved, `422` | ST-01 |
+| Usual city | `po`, `aane`, a name in no list; `po` with another country | Up to six towns; Äänekoski; saved as typed; no suggestions | ST-12 |
 | Old value | Send an `expected` value, or an `expectedUpdatedAt`, that changed | `409 STALE_VERSION` with the fields, the person and the time | ST-09 |
 | Business ID | `1234567-1`, `1234567-8`, `12345-6`, empty | `422` with a field error for a wrong form or check digit; empty is saved | ST-01 |
 | One save button | Change fields in two sections; make one wrong | Nothing is sent while a field is wrong; then both are saved | ST-10 |

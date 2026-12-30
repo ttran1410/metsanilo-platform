@@ -295,6 +295,39 @@ describe("finding the country and the city (#1229)", () => {
     expect(text(".ui-settings-save")).toContain("All changes saved");
   });
 
+  it("keeps a city and a time zone that are not saved yet when the chosen country is chosen again", async () => {
+    await open();
+    await type("Usual city", "Rauma");
+    await act(async () => field("Country").click());
+    await key("Enter", document.activeElement as HTMLElement);
+    expect([country(), field("Usual city").value]).toEqual(["Finland", "Rauma"]);
+    await choose("FI");
+    expect(field("Usual city").value).toBe("Rauma");
+
+    await choose("PT");
+    await type("Usual city", "Horta");
+    await type("Time zone", "Atlantic/Azores");
+    await act(async () => field("Country").click());
+    const find = document.activeElement as HTMLElement;
+    expect(document.getElementById(find.getAttribute("aria-activedescendant")!)!.textContent).toBe("Portugal+351");
+    await key("Enter", find);
+    expect([country(), field("Usual city").value, field("Time zone").value]).toEqual(["Portugal", "Horta", "Atlantic/Azores"]);
+  });
+
+  it("keeps the focus while the mouse is pressed, so that the click still finds the list", async () => {
+    await open();
+    const pressed = async (at: HTMLElement) => {
+      const event = new MouseEvent("mousedown", { bubbles: true, cancelable: true });
+      await act(async () => { at.dispatchEvent(event); });
+      return event.defaultPrevented;
+    };
+    await type("Usual city", "por");
+    expect(await pressed(within('[role="option"]')[0])).toBe(true);
+    expect(await pressed(field("Country"))).toBe(false);
+    await act(async () => field("Country").click());
+    expect(await pressed(field("Country"))).toBe(true);
+  });
+
   it("suggests the towns that start with the text, and fills in the one that is chosen", async () => {
     await open();
     await type("Usual city", "po");
@@ -746,7 +779,7 @@ describe("permissions", () => {
     expect([...container.querySelectorAll(".ui-settings-nav a")].map((link) => link.textContent)).toEqual(["Shop details", "Payment methods", "Refunds and cutoff", "Customer levels", "Customer data", "Storefront"]);
     expect(reads.sort()).toEqual(["payment-methods", "shop-settings"]);
     expect(text(".ui-settings-view-only")).toContain("Change settings");
-    expect(field("Hours").disabled).toBe(true);
+    expect(["Hours", "Country", "Usual city", "Time zone"].map((label) => field(label).disabled)).toEqual([true, true, true, true]);
     expect(control("Save changes")).toBeUndefined();
     // An address of a section that is not theirs opens the first one.
     await open("channels", nothing);

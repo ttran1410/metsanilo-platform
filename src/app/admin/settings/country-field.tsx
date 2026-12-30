@@ -22,7 +22,7 @@ export function CountryField({ value, home, disabled, onChange, ...control }: Fi
         onMouseDown={(event) => { if (open) event.preventDefault(); }} onClick={() => setOpen(!open)}>
         <Flag country={value} />{countryName(value, "en")}
       </button>
-      {open && <CountryList id={listId} label="Country" home={home} locale="en" chosen={value} onChoose={(country) => { close(); onChange(country); }} onEscape={close} onLeave={() => setOpen(false)} />}
+      {open && <CountryList id={listId} label="Country" home={home} locale="en" chosen={value} onChoose={(country) => { close(); if (country !== value) onChange(country); }} onEscape={close} onLeave={() => setOpen(false)} />}
     </div>
   );
 }

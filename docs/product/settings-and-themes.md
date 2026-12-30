@@ -7,6 +7,9 @@ code:
   - src/domain/settings-conflict.ts
   - src/domain/shop-location.ts
   - src/app/phone-countries.ts
+  - src/app/country-list.tsx
+  - src/domain/finnish-towns
+  - scripts/finnish-towns.ts
   - src/domain/pickup-details.ts
   - src/domain/payment-methods.ts
   - src/domain/admin-payment-method-actions.ts
@@ -90,6 +93,20 @@ Where the shop is decides what its phone numbers, addresses, dates and times sta
 - The list of time zones comes from the server (`allTimeZones`), because not every browser knows the zones of a country. A zone that the browser is too old to show is left out.
 - After the save, the open page takes over the new values. Another open admin page has the old ones until it is loaded again.
 - `phone` is read with the country that was saved before, also in the save that changes the country, because the field showed that country's code. The page sends it with that code, also after a lost answer or a conflict.
+
+#### Finding the country and the city (#1229)
+
+| Field | Rule |
+| --- | --- |
+| Country | A button with the flag and the name. It opens the same [list of countries](orders.md#phone-numbers-srcdomainphone-numberts-1157) as the phone field, with a search. The saved country, Finland and its neighbours come first. The chosen country is marked, so Enter alone changes nothing. Choosing it again keeps a city and a time zone that are not saved yet |
+| Usual city | A text field. Any text is accepted and saved as typed |
+| Suggestions | Only while the country in the form is Finland. Up to six towns that start with the text, municipalities first, so that `po` shows Pori and not only villages. Capitals and accents do not matter: `aane` finds Äänekoski |
+| No match | "Not in the list of towns. You can still use it." |
+| Keys | Arrow keys mark a town and Enter chooses it. With none marked, Enter saves the form. Escape closes the list and keeps the text |
+
+An open list scrolls fully into view.
+
+The towns are the postal towns of Posti's postal code file, downloaded 2026-12-30 (`src/domain/finnish-towns/towns.json`). Posti's terms ask that the terms and the download date go with the data, so keep the PDF beside the list. To update the list, run `npx tsx scripts/finnish-towns.ts <PCF file> <download date>`; the header of the script says where to get the file and the terms.
 
 ## Conflicts
 
