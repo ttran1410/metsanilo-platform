@@ -17,7 +17,7 @@ const FIELD_LABELS: Readonly<Record<string, string>> = {
   nameFi: "Finnish name", nameEn: "English name", descriptionFi: "Finnish description", descriptionEn: "English description", labelFi: "Finnish label", labelEn: "English label",
   productNameEn: "Berry", packageLabelEn: "Package", fulfillmentDate: "Day", fulfillmentMethod: "Handover", businessDate: "Day", rescheduledDate: "New day",
   themeKey: "Theme", contactChannel: "Contacted by", expiresAt: "Works until", readAt: "Read", mobile: "Phone", marketingConsentStatus: "Offers", role: "Role", targetRole: "Role",
-  fullyRefunded: "Paid back", availableFrom: "First day", availableThrough: "Last day", startDate: "First day", endDate: "Last day", active: "On", isDefault: "Default", displayName: "Name", method: "Method", until: "Until",
+  fullyRefunded: "Paid back", availableFrom: "First day", availableThrough: "Last day", startDate: "First day", endDate: "Last day", active: "State", enabled: "State", isDefault: "Default", displayName: "Name", method: "Method", until: "Until",
 };
 const words = (name: string) => { const text = name.replace(/(Cents|Ml)$/, "").replace(/([a-z0-9])([A-Z])/g, "$1 $2").replaceAll(/[_.]/g, " ").toLowerCase().trim(); return text.charAt(0).toUpperCase() + text.slice(1); };
 
@@ -37,6 +37,7 @@ const CODES: Readonly<Record<string, string>> = {
 export function valueText(field: string, value: unknown, action = ""): string {
   if (value === null || value === undefined || value === "") return "None";
   if (field === "fullyRefunded" && typeof value === "boolean") return value ? "In full" : "In part";
+  if ((field === "active" || field === "enabled") && typeof value === "boolean") return value ? "On" : "Off";
   if (typeof value === "boolean") return value ? "Yes" : "No";
   if (typeof value === "number") return /cents$/i.test(field) ? orderMoney(value) : /ml$/i.test(field) ? orderLitres(value) : String(value);
   if (Array.isArray(value)) return value.map((item) => valueText(field, item, action)).join(", ") || "None";
@@ -54,6 +55,9 @@ export function valueText(field: string, value: unknown, action = ""): string {
   if (/^\d{4}-\d{2}-\d{2}T[\d:.]+Z$/.test(text)) return orderMoment(text, { dated: true });
   return /^[A-Z]+(_[A-Z]+)*$/.test(text) && text.length > 3 && field !== "code" ? words(text) : text;
 }
+
+/** What the line of the list says for these actions. The panel has the rest, such as the number of packages. */
+const LINE_FIELDS: Readonly<Record<string, readonly string[]>> = { "order.created": ["volumeMl", "source"], "capacity.reserved": ["volumeMl"] };
 
 /** Said elsewhere in the entry, or of no use to a reader. All of it is still under "Everything stored". */
 const NOT_FACTS = new Set(["before", "after", "changedFields", "summary", "message", "reason", "moderationReason", "correlationId", "traceId", "requestId", "version", "createdAt", "updatedAt", "publicReference", "reference", "mechanism", "affectedCount", "selfService", "scope", "deltaMl", "active", "enabled", "acceptsOrders", "profilePrecedence", "impact", "capacityChanged", "sizeBytes"]);
@@ -80,7 +84,7 @@ export function auditWords({ action, diff }: Pick<FormattedAuditItem, "action" |
   const said = typeof stored.summary === "string" && !changes.length ? stored.summary : null;
   const [first, ...others] = changes;
   const step = first && `${first.before} to ${first.after}`;
-  const line = first ? others.length ? `${first.label}: ${step}, and ${others.length} more` : step : said ?? ((name === "order.created" ? ["volumeMl", "source"].flatMap((field) => stored[field] ? { text: valueText(field, stored[field], name) } : []) : facts.slice(0, 2)).map(({ text }) => text).join(", ") || reason || "");
+  const line = first ? others.length ? `${first.label}: ${step}, and ${others.length} more` : step : said ?? ((Object.hasOwn(LINE_FIELDS, name) ? LINE_FIELDS[name].flatMap((field) => stored[field] ? { text: valueText(field, stored[field], name) } : []) : facts.slice(0, 2)).map(({ text }) => text).join(", ") || reason || "");
   return { changes, facts: said ? [{ label: "Note", text: said }, ...facts] : facts, reason, line };
 }
 

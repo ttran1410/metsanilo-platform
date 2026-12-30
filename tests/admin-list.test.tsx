@@ -195,6 +195,39 @@ describe("admin list, shown with Reviews (#943)", () => {
     expect((document.activeElement as HTMLElement).dataset.row).toBe("r2");
   });
 
+  /** A click with a mouse has a count, and Enter, Space and screen readers send none. */
+  const press = async (id: string, detail: number) => {
+    const row = container.querySelector<HTMLButtonElement>(`[data-row=${id}]`)!;
+    row.focus();
+    await act(async () => row.dispatchEvent(new MouseEvent("click", { bubbles: true, detail })));
+    await settle();
+  };
+  const focused = () => document.activeElement as HTMLElement;
+
+  it("moves the focus into the preview when a row is opened with the keyboard (#959)", async () => {
+    await show();
+    await press("r2", 0);
+    expect(preview()!.contains(focused())).toBe(true);
+    expect(focused().textContent).toBe("Mikko");
+    await act(async () => { focused().dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })); });
+    await settle();
+    expect(focused().dataset.row).toBe("r2");
+    // Back in the list while the preview stays: another row, then the same row again.
+    await press("r2", 0);
+    await press("r1", 0);
+    expect(focused().textContent).toBe("Aino");
+    await press("r1", 0);
+    expect(focused().textContent).toBe("Aino");
+    expect(preview()!.contains(focused())).toBe(true);
+  });
+
+  it("leaves the focus on the row when it is opened with a mouse", async () => {
+    await show();
+    await press("r2", 1);
+    expect(preview()).not.toBeNull();
+    expect(focused().dataset.row).toBe("r2");
+  });
+
   it("loads a linked review that is on another page, and says when it is gone", async () => {
     window.history.replaceState(null, "", "/admin/reviews?open=r9");
     const list = { items: [review("r1", "Aino")], total: 1, summary };
