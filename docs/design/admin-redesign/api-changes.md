@@ -104,7 +104,7 @@ Only these. All of them only add.
 | L2 | Titles come from parts of the action name, so some are wrong (#811) | Built for #959: one exact table of action → words; unknown actions show the code | M |
 | L3 | Before and after are read from two name patterns only | Built for #959: read the other stored shapes too (`from/to`, `fromMl/toMl`, `fromCents/toCents`, `changedFields`); names and links for availability and packages; people as `{ value: string; label: string }`; search by order number | M |
 | S1 | Settings errors do not name the field; the business ID is free text | Built in #960: field errors as elsewhere; the business ID's form and check digit are checked | S |
-| S2 | A conflict says only that something changed | Built in #960, as `detail` because the answer has no `fields`: `{ changedFields: string[]; updatedBy: string \| null; updatedAt: string \| null }` | M |
+| S2 | A conflict says only that something changed | Built in #960, as `detail` because the answer has no `fields`: `{ changedFields: string[]; updatedBy: string \| null; updatedAt: string \| null }`. Seasons, harvests and customers answer the same way since #1118 | M |
 | S3 | Payment methods, sources and places save without a version check | Built in #960: `expectedUpdatedAt?: string` per record | M |
 | X1 | An expired first password gives the same error as a wrong one | Built for #962: code `TEMPORARY_PASSWORD_EXPIRED`, only after the password was right, so it reveals nothing new | S |
 | X2 | A person can sign out this device or all others | Built for #962 on `DELETE /api/auth/session`: `{ scope: "single"; sessionId: string }`, own sessions only | S |

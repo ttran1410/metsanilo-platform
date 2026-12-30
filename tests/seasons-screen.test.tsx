@@ -487,7 +487,7 @@ describe("starting a season with its berries (#821)", () => {
     instead = refuse("STALE_VERSION", { detail: { productId: "blue" } });
     await press("Start season");
     await submit();
-    expect(dialogText()).toContain("blue: Someone else changed this");
+    expect(dialogText()).toContain("blue: Somebody else changed this.");
     const before = reads("/api/admin/seasons/s1");
     await press("Load the latest version");
     expect(dialog()).toBeNull();
@@ -598,17 +598,47 @@ describe("closing a season or a harvest", () => {
 });
 
 describe("saving next to other people", () => {
+  const LOADED = "2027-01-02T08:00:00.000Z";
+  const changed = (...changedFields: string[]) => ({ detail: { changedFields, updatedBy: "Maija Mäkinen", updatedAt: "2027-01-03T08:15:00.000Z" } });
+
+  it("names who changed which fields of a season, and sends when it was read (#1118)", async () => {
+    await openSeason([berry("blue", { updatedAt: LOADED })], { season: { updatedAt: LOADED } });
+    instead = refuse("STALE_VERSION", changed("endDate", "status"));
+    await pick("Summer 2027", "Edit dates");
+    await submit();
+    expect(dialogText()).toMatch(/Maija Mäkinen changed last day, state \(.+\)\. Load the latest version before you save\./);
+    await press("Load the latest version");
+    await pick("Summer 2027", "Complete season");
+    await press("Complete season");
+    expect(text()).toMatch(/Nothing was saved\. Maija Mäkinen changed last day, state \(.+\)\. The latest version is shown now\./);
+    expect(writes().map(({ body }) => body)).toMatchObject([{ action: "update", expectedVersion: 4, expectedUpdatedAt: LOADED }, { action: "status", expectedVersion: 4, expectedUpdatedAt: LOADED }]);
+  });
+
+  it("names who changed a harvest, also one that changes with its season (#1118)", async () => {
+    await openSeason([upcoming("blue")].map((harvest) => ({ ...harvest, updatedAt: LOADED })), { season: { status: "UPCOMING" } });
+    instead = refuse("STALE_VERSION", { detail: { ...changed("targetVolumeMl").detail, productId: "blue" } });
+    await press("Start season");
+    await submit();
+    expect(dialogText()).toMatch(/blue: Maija Mäkinen changed target \(.+\)\./);
+    expect(writes()[0].body).toMatchObject({ harvests: [{ assignmentId: "a-blue", expectedUpdatedAt: LOADED }] });
+    await press("Load the latest version");
+    await pick("blue", "Remove from season");
+    await press("Remove from season");
+    expect(new URL(writes()[1].path, "http://localhost").searchParams.get("expectedUpdatedAt")).toBe(LOADED);
+    expect(text()).toContain("Maija Mäkinen changed target");
+  });
+
   it("does not overwrite someone else's change: the form offers the latest, and a one-click action shows it", async () => {
     await openSeason([paused("blue")]);
     instead = refuse("STALE_VERSION");
     await pick("blue", "Edit harvest");
     await submit();
-    expect(dialogText()).toContain("Someone else changed this");
+    expect(dialogText()).toContain("Somebody else changed this.");
     await press("Load the latest version");
     expect(dialog()).toBeNull();
     const before = reads("/api/admin/seasons/s1");
     await pick("blue", "Resume harvest");
-    expect(text()).toContain("Nothing was saved. Someone else changed this season. The latest version is shown now.");
+    expect(text()).toContain("Nothing was saved. Somebody else changed this season. The latest version is shown now.");
     expect(reads("/api/admin/seasons/s1")).toBe(before + 1);
   });
 
@@ -634,7 +664,7 @@ describe("saving next to other people", () => {
     expect(field("Target").value).toBe("12");
     await submit();
     expect(writes().map(({ body }) => body)).toMatchObject([{ status: "ACTIVE", expectedVersion: 2 }, { status: "PAUSED", targetVolumeMl: 12_000, expectedVersion: 2 }]);
-    expect(dialogText()).toContain("Someone else changed this");
+    expect(dialogText()).toContain("Somebody else changed this.");
   });
 
   it("saves once and stays open while a save is running", async () => {
@@ -828,4 +858,15 @@ describe("dates, links and progress", () => {
     expect([targetProgress(2900, 10_000), targetProgress(9999, 10_000), targetProgress(10_000, 10_000), targetProgress(500, 0), targetProgress(500, null)]).toEqual(["29% of 10 L", "99% of 10 L", "100% of 10 L", "Target 0 L", "No target"]);
     expect([nextYear("2028-02-29"), nextYear("2027-12-31")]).toEqual(["2029-02-28", "2028-12-31"]);
   });
+});
+
+it("keeps the shape of the page while seasons load (#1118)", async () => {
+  instead = () => new Promise(() => {});
+  await open();
+  const loading = () => { const found = document.querySelector(".ui-seasons [role=status]")!; return [shownText(found), found.querySelectorAll("i").length]; };
+  expect(loading()).toEqual(["Loading the seasons", 3]);
+  instead = (request) => request.path === "/api/admin/seasons" ? undefined : new Promise(() => {});
+  list = [listed("s1")];
+  await open();
+  expect(loading()).toEqual(["Loading the season", 3]);
 });

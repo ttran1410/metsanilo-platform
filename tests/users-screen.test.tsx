@@ -174,10 +174,11 @@ describe("role and permissions of one person (#958)", () => {
   it("keeps my change on top of somebody else's after a conflict", async () => {
     await show();
     await click(box("orders.create"));
-    refuse = (attempt) => attempt === 1 ? { status: 409, body: { code: "STALE_VERSION", message: "Changed" } } : null;
+    refuse = (attempt) => attempt === 1 ? { status: 409, body: { code: "STALE_VERSION", message: "Changed", correlationId: "stale-7f3a" } } : null;
     users = [person("pekka", "Pekka Example", "STAFF", [{ permission: "reviews.moderate", granted: true }]), maria];
     await click(button("Save permissions"));
     expect(text("aside [role=alert]")).toContain("Somebody else changed this person.");
+    expect(text("aside [role=alert] details")).toContain("Support ID stale-7f3a");
     expect([box("orders.create").checked, box("reviews.moderate").checked, box("orders.refund").checked, box("customers.write").checked]).toEqual([false, true, false, true]);
     await click(button("Save permissions"));
     expect(sent[1].body).toMatchObject({ expected: { role: "STAFF", permissions: users[0].permissions } });
@@ -227,7 +228,7 @@ describe("role and permissions of one person (#958)", () => {
     await show();
     await click(box("orders.create"));
     await click(container.querySelector('[data-row="maria"]'));
-    expect(text("[aria-modal=true]")).toContain("The changes for Pekka Example are not saved.");
+    expect(text("[aria-modal=true]")).toBe("Leave without saving?1 change will be lost: Permissions.Leave and lose itStay hereSave and leave");
     await click(button("Stay here"));
     expect(text("aside h2")).toBe("Pekka Example");
     expect(box("orders.create").checked).toBe(false);
@@ -235,9 +236,40 @@ describe("role and permissions of one person (#958)", () => {
     await act(async () => { box("orders.create").dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })); });
     await click(button("Stay here"));
     await click(container.querySelector('[data-row="maria"]'));
-    await click(button("Discard the changes"));
+    await click(button("Leave and lose it"));
     expect(text("aside h2")).toBe("Maria Example");
     expect(button("Save permissions")!.disabled).toBe(true);
+    expect(sent).toEqual([]);
+  });
+
+  it("saves and leaves from the question, and stays when the save is refused (#1110)", async () => {
+    await show();
+    await choose("CONTENT_CREATOR");
+    refuse = (attempt) => attempt === 1 ? { status: 403, body: { code: "FORBIDDEN", message: "Not allowed" } } : null;
+    await click(container.querySelector('[data-row="maria"]'));
+    expect(text("[aria-modal=true] p")).toBe("1 change will be lost: Role, Content creator.");
+    await submit();
+    expect(dialog()).toBeNull();
+    expect(text("aside h2")).toBe("Pekka Example");
+    expect(text("aside [role=alert]")).toContain("Not saved.");
+    expect(role()!.value).toBe("CONTENT_CREATOR");
+
+    await click(container.querySelector('[data-row="maria"]'));
+    await submit();
+    expect(sent).toHaveLength(2);
+    expect(text("aside h2")).toBe("Maria Example");
+    expect(dialog()).toBeNull();
+  });
+
+  it("asks about older differences alone when saving from the question brings them up (#1110)", async () => {
+    await show();
+    await choose("CONTENT_CREATOR");
+    refuse = () => ({ status: 409, body: { code: "PERMISSION_REVIEW_REQUIRED", message: "Review", detail: { fromRole: "STAFF", rows: [] } } });
+    await click(container.querySelector('[data-row="maria"]'));
+    await submit();
+    expect([...container.querySelectorAll("[aria-modal=true] h2")].map((title) => title.textContent)).toEqual(["Check older differences first"]);
+    expect(dialog().contains(document.activeElement)).toBe(true);
+    expect(text("aside h2")).toBe("Pekka Example");
   });
 });
 
@@ -294,6 +326,9 @@ describe("starting and leaving", () => {
     await submit();
     expect(sent).toEqual([{ method: "POST", path: "", body: { displayName: "Kaisa Example", email: "kaisa@example.test", role: "STAFF" } }]);
     expect(text("[aria-modal=true] h2")).toBe("Kaisa Example can sign in");
+    // Only its buttons close it, because the password cannot be shown again (#1110).
+    await act(async () => { document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })); });
+    await act(async () => { dialog().parentElement!.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true })); });
     expect(field("First password").value).toBe("FromTheServer-9");
     await click(button("I have saved it"));
     expect(container.innerHTML).not.toContain("FromTheServer-9");

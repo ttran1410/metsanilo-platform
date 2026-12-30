@@ -47,20 +47,20 @@ A customer profile is the deduplicated record of a buyer, separate from the cont
 
 - Views: All, VIP, Regulars, Possible duplicates, Agreed to offers. Filters: last order (30, 90 or 365 days, or over a year ago) and berry. Name, volume and spent can be sorted. The address holds all of it, as in every shared list.
 - A row opens a preview with contact, totals, the note and the three latest orders, and leads to a new order for this customer (`/admin/manual-orders?customer=ID`, which needs `customers.read` to fill the form). On a phone a row opens the profile.
-- In Possible duplicates the preview is "Same person?" with the reason, **Compare** and **Keep both**. On a phone the comparison is in the preview itself.
+- In Possible duplicates the preview is "Same person?" with the reason, **Compare** and **Keep both**, or **Try again** when the two profiles did not load. On a phone the comparison is in the preview itself.
 - Old links still work: `?customer=ID` leads to `/admin/customers/ID`, `filter=conflicts` to `?view=duplicates`, and other `filter=` values to the view of that name.
 
 **Join two profiles**
 
 - Both profiles are read again when it opens. The table marks what is added and what is not kept, and the two can be swapped.
 - A reason is always needed. Different names need a tick, and so do a different address, handover method, language or answer about offers (`confirmProfilePrecedence`).
-- When one of the profiles changed, nothing is joined and **Compare again** reads both. When the merge would lose a confirmed contact, the message says to keep the other one.
+- When one of the profiles changed, nothing is joined, the message names who changed what, and **Compare again** reads both. When the merge would lose a confirmed contact, the message says to keep the other one.
 
 **Profile** (`/admin/customers/ID`)
 
 - Orders by season, reviews and activity, with cards for contact, note, totals and personal data. A profile with a possible duplicate says so at the top.
-- A note that is not saved survives a reload of the same customer (#807). Leaving, or opening another customer, asks first. If somebody else changed the note meanwhile, their note is shown before it can be replaced. Erasing the customer drops it.
-- The edit form takes in what somebody else changed and keeps what was typed, then asks to save again.
+- A note that is not saved survives a reload of the same customer (#807). Leaving, or opening another customer, asks first. If somebody else changed the profile meanwhile, the message names who changed what, and shows their note before it can be replaced. While a note is written, **Save note** is the only main button. Erasing the customer drops it.
+- The edit form names who changed what, takes that in and keeps what was typed, then asks to save again.
 - **Erase personal data** is replaced by what stands in the way: a hold, or open orders with a link to the first one. The dialog lists what is erased and what stays.
 
 **View only:** without `customers.write` the screens say which permission is missing, and offer no changes. Without `customers.identity.resolve` duplicates are shown but cannot be joined, and the menu has no shortcut to them.
@@ -104,6 +104,7 @@ A customer profile is the deduplicated record of a buyer, separate from the cont
 
 - Automatic enrichment of an existing profile during staff order entry also needs `customers.write`.
 - Every profile or note edit needs the current `version`; consent changes need the current `consentVersion` (`STALE_CONSENT` on mismatch).
+- A profile, note or merge refused as `STALE_VERSION` has the same `detail` as a settings conflict ([settings](settings-and-themes.md#conflicts)): the names of the changed fields, the person and the time, never a value. The client sends the `updatedAt` it loaded as `expectedUpdatedAt`, and for a merge `primaryUpdatedAt` and `duplicateUpdatedAt`; without it nobody is named. `contact` stands for phone, email and Facebook profile (#1118).
 - PATCH keeps omitted fields, treats blank address strings as no change, and uses `null` to clear.
 - Address components are filled together only when the saved address is empty. Explicit replacement through order intake needs a complete address; direct profile creation allows a partial one.
 - The order's chosen fulfillment method controls pricing and capacity, not the saved preference.

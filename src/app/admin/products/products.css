@@ -84,12 +84,22 @@
 .ui-product-sell li > svg { width: 16px; height: 16px; flex: none; color: var(--ui-needs); stroke-width: 1.75; }
 .ui-product-sell li[data-done] > svg { color: var(--ui-good); }
 
+/* The sections, the cards and what selling needs, before their facts. */
+.ui-product-loading { display: grid; flex: 1 1 100%; grid-template-columns: 190px minmax(0, 1fr) 264px; align-items: start; gap: 20px; }
+.ui-product-loading i { height: 196px; border-radius: var(--ui-radius-card); background: #e6eae6; }
+.ui-product-loading > div { display: grid; gap: 14px; }
+.ui-product-loading > div > i { height: 300px; }
+
 @media (min-width: 640px) and (max-width: 1099px) {
+  .ui-product-loading { grid-template-columns: 190px minmax(0, 1fr); }
+  .ui-product-loading > i:last-child { grid-column: 1 / -1; }
   .ui-product-page { flex-wrap: wrap; }
   .ui-product-page > .ui-product-sell { position: static; width: 100%; }
   .ui-product-page > .ui-product-sell ul:not(#_) { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 24px; }
 }
 @media (max-width: 639px) {
+  .ui-product-loading { grid-template-columns: minmax(0, 1fr); gap: 14px; padding: 0 16px; }
+  .ui-product-loading > i:first-of-type { height: 44px; }
   .ui-product-pair, .ui-product-languages { grid-template-columns: minmax(0, 1fr); gap: 16px; }
   .ui-product-tabs { position: sticky; top: var(--ui-header-height); z-index: 5; background: var(--ui-panel); }
   .ui-product-tabs svg { width: 16px; height: 16px; color: var(--ui-needs); }

@@ -13,8 +13,8 @@ import { AdminButton, AdminButtonLink, AdminField, AdminProductName, AdminSelect
 import { AdminNote } from "../ui/admin-messages";
 import { AdminConfirmDialog, AdminDialog } from "../ui/primitives";
 import {
-  availabilityHref, dayOrderError, formatRange, gapReasons, gapsAfterSeasonStart, leftOutHarvests, productName, removalBlockers, SALE_DATES_WARNING, SEASON_STATUS_LABELS, seasonDates, sendSeasonCommand, suggestHarvestDates, toFormFailure,
-  type DateRange, type FormFailure, type SeasonAssignment, type SeasonStatus, type SharedSeason,
+  availabilityHref, dayOrderError, formatRange, gapReasons, gapsAfterSeasonStart, leftOutHarvests, loadedOf, productName, removalBlockers, SALE_DATES_WARNING, SEASON_STATUS_LABELS, seasonDates, sendSeasonCommand, suggestHarvestDates, toFormFailure,
+  type DateRange, type FormFailure, type Loaded, type SeasonAssignment, type SeasonStatus, type SharedSeason,
 } from "./season-model";
 
 /** Every form about a season or a harvest. A refused save keeps what was typed. */
@@ -87,7 +87,7 @@ export const Check = ({ checked, disabled, onChange, children }: { checked: bool
 /* Seasons */
 
 type SeasonFormValues = { nameFi: string; nameEn: string; startDate: string; endDate: string; notes: string };
-type SeasonHarvestMove = DateRange & { assignmentId: string; expectedVersion: number };
+type SeasonHarvestMove = DateRange & Loaded & { assignmentId: string };
 
 /**
  * Names, dates and notes of a season; used to create, duplicate and edit one. When editing, `harvests` that the new
@@ -104,7 +104,7 @@ export function SeasonFormDialog({ initial, submitLabel, harvests = [], harvestN
     ...wrongDays(SEASON_DAYS, values),
     ...Object.assign({}, ...moves.map(({ harvest, dates }) => wrongDays(HARVEST_DAYS, dates, names(harvest.id)))),
   });
-  const form = useDialogForm(wrong, () => onSave({ ...values, nameFi: values.nameFi.trim(), nameEn: values.nameEn.trim(), notes: values.notes.trim() || null }, moves.map(({ harvest, dates }) => ({ assignmentId: harvest.id, expectedVersion: harvest.version, ...dates }))));
+  const form = useDialogForm(wrong, () => onSave({ ...values, nameFi: values.nameFi.trim(), nameEn: values.nameEn.trim(), notes: values.notes.trim() || null }, moves.map(({ harvest, dates }) => ({ assignmentId: harvest.id, ...loadedOf(harvest), ...dates }))));
   const set = (change: Partial<SeasonFormValues>) => { setValues((current) => ({ ...current, ...change })); form.typed(...Object.keys(change)); };
   return <FormDialog {...dialog} form={form} submitLabel={submitLabel}>
     <div className="ui-season-pair">
@@ -139,7 +139,7 @@ export function DuplicateSeasonDialog({ name, onSave, ...dialog }: Pick<DialogPr
   </SeasonFormDialog>;
 }
 
-export type HarvestStart = { assignmentId: string; expectedVersion: number };
+export type HarvestStart = Loaded & { assignmentId: string };
 const from = (harvest: SeasonAssignment) => formatStorefrontDate(harvest.startDate, "en", { day: "numeric", month: "long" });
 
 /** Starting a season has three names, by where it starts from; the button, the dialog and the message all use the same one (#827). */
@@ -159,7 +159,7 @@ export function StartSeasonDialog({ season, harvests, enforced, canPlanCapacity,
   const starts = running.filter((harvest) => harvest.status !== "ACTIVE" && chosen.includes(harvest.id));
   const sells = (harvest: SeasonAssignment) => harvest.status === "ACTIVE" || chosen.includes(harvest.id);
   const notReady = running.filter((harvest) => sells(harvest) && gapsAfterSeasonStart(harvest.sale).length > 0);
-  const form = useDialogForm(() => ({}), () => onSave(starts.map((harvest) => ({ assignmentId: harvest.id, expectedVersion: harvest.version })), notReady.map(productName)));
+  const form = useDialogForm(() => ({}), () => onSave(starts.map((harvest) => ({ assignmentId: harvest.id, ...loadedOf(harvest) })), notReady.map(productName)));
   const { verb, not } = startCopy(season);
   const reasons = notReady.map((harvest) => `${productName(harvest)}: ${gapReasons(gapsAfterSeasonStart(harvest.sale))}.`);
   const [reason] = notReady.map((harvest) => gapReasons(gapsAfterSeasonStart(harvest.sale)));
