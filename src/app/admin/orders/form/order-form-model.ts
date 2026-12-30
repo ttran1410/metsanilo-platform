@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import type { products } from "@/db/schema";
 import { normalizeEmail, normalizeMobile } from "@/domain/order-input";
+import { readPhone, type PhoneProblem } from "@/domain/phone-number";
+import { phoneProblemText } from "../../../phone-text";
 import { FALLBACK_ORDER_SOURCES, getAdminOrderSources } from "../../shared/reference-data-cache";
 import { AdminRequestError, adminRequest } from "../../shared/admin-response";
 import { parseEuros } from "../detail/order-facts";
@@ -61,13 +63,13 @@ export const findPackage = (products: FormProduct[], { productId, packageId }: P
 export const itemKey = ({ productId, packageId, quantity }: Pick<OrderDraft, "productId" | "packageId" | "quantity">) => `${productId}/${packageId}/${quantity}`;
 export const packagesText = (quantity: number, volumeMl: number) => `${quantity} × ${orderLitres(volumeMl)}`;
 
-const validMobile = (mobile: string) => { try { normalizeMobile(mobile); return true; } catch { return false; } };
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export function contactErrors({ customerName, mobile, email, facebookProfile, orderSource }: OrderDraft): OrderFieldErrors {
+  const phoneProblem = readPhone(mobile).problem;
   return {
     ...(customerName.trim().length < 2 && { customerName: "Write the customer's name." }),
-    ...(mobile.trim() ? !validMobile(mobile) && { mobile: FIELD_ERRORS.mobile } : !email.trim() && !facebookProfile.trim() && { mobile: "Write a phone number, an email or a Facebook name." }),
+    ...(mobile.trim() ? phoneProblem && { mobile: phoneProblemText.en[phoneProblem] } : !email.trim() && !facebookProfile.trim() && { mobile: "Write a phone number, an email or a Facebook name." }),
     ...(email.trim() && !EMAIL.test(email.trim()) && { email: FIELD_ERRORS.email }),
     ...(orderSource === "FACEBOOK" && !facebookProfile.trim() && { facebookProfile: "Write the customer's Facebook name." }),
   };
@@ -84,7 +86,7 @@ export function deliveryErrors({ fulfillmentMethod, streetAddress, postalCode, c
 }
 
 /** The contact details as the server stores them. */
-export const contactValues = ({ customerName, mobile, email, facebookProfile }: OrderDraft) => ({ customerName: customerName.trim(), mobile: mobile.trim() ? normalizeMobile(mobile) : undefined, email: normalizeEmail(email) ?? undefined, facebookProfile: facebookProfile.trim() || undefined });
+export const contactValues = ({ customerName, mobile, email, facebookProfile }: OrderDraft) => ({ customerName: customerName.trim(), mobile: normalizeMobile(mobile) ?? undefined, email: normalizeEmail(email) ?? undefined, facebookProfile: facebookProfile.trim() || undefined });
 export const deliveryValues = ({ fulfillmentMethod, streetAddress, postalCode, city, deliveryFee }: OrderDraft) => fulfillmentMethod === "PICKUP" ? { deliveryFeeCents: 0 } : { streetAddress: streetAddress.trim() || undefined, postalCode: postalCode.trim() || undefined, city: city.trim() || undefined, deliveryFeeCents: parseEuros(deliveryFee) ?? undefined };
 
 const FIELD_ERRORS = {
@@ -110,6 +112,7 @@ export async function saveOrderForm<Saved>(path: string, method: "POST" | "PATCH
     if (error instanceof AdminRequestError && error.status < 500) {
       const { code, message, fieldErrors = {} } = error;
       const fields: OrderFieldErrors = Object.fromEntries(Object.entries(FIELD_ERRORS).filter(([field]) => field in fieldErrors));
+      if (fieldErrors.mobile in phoneProblemText.en) fields.mobile = phoneProblemText.en[fieldErrors.mobile as PhoneProblem];
       if ("deliveryFeeCents" in fieldErrors) fields.deliveryFee = "Enter the fee, or 0 if it was free.";
       return { failure: { title: "Not saved.", text: message, code, unknown: false, fields } };
     }

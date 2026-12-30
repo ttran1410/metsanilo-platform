@@ -120,6 +120,7 @@ describe("Orders search (#721)", () => {
   it.each([
     ["äijälä", ["hit"]], ["ÄIJÄLÄ", ["hit"]], ["ÖSTMAN", ["hit"]], ["matti_v", ["hit"]], ["50%", ["percent"]], ["a\\b", ["percent"]],
     ["0401234567", ["hit"]], ["040 123 4567", ["hit"]], ["+358401234567", ["hit"]], ["358401234567", ["hit"]], ["00358401234567", ["hit"]], ["0401", ["hit"]],
+    ["40 123 4567", ["hit"]], ["+358 (0)40 123 4567", ["hit"]], ["+358 (0)40", ["hit"]], ["123.4567", ["hit"]], ["041 123", []],
     ["R-HIT", ["hit"]], ["nobody", []],
   ])("finds the same orders for %s in every view", async (q, ids) => {
     await database.insert(shops).values({ id: "shop-other", slug: "other", nameFi: "Other", nameEn: "Other", timezone: "Europe/Helsinki", active: true, pickupNameFi: "Nouto", pickupNameEn: "Pickup", pickupAddress: "Address", pickupInstructionsFi: "Ohje", pickupInstructionsEn: "Instruction", pickupTime: "20:00" });

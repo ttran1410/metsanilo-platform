@@ -58,10 +58,7 @@ export async function createHistoricalOrder(database: Database, input: {
   if (paymentCents !== undefined && (!Number.isSafeInteger(paymentCents) || paymentCents <= 0)) throw new DomainError("VALIDATION_ERROR", "Payment amount must be positive cents", 422, { paymentAmountCents: "INVALID_AMOUNT" });
   const paymentMethod = input.paymentMethod ?? "OTHER";
   const normalizedEmail = normalizeEmail(input.email);
-  let normalizedMobile: string | null = null;
-  if (input.mobile && input.mobile.trim()) {
-    try { normalizedMobile = normalizeMobile(input.mobile); } catch { throw new DomainError("VALIDATION_ERROR", "Invalid phone", 422, { mobile: "INVALID_PHONE" }); }
-  }
+  const normalizedMobile = normalizeMobile(input.mobile);
   const fbProfile = input.facebookProfile?.trim() || null;
   // Hashed, so the order keeps no second copy of the customer's details.
   const idempotencyFingerprint = createHash("sha256").update(JSON.stringify([

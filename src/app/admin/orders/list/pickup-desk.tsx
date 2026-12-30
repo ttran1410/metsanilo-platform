@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { ChevronRight, CircleCheck, Hand, PackageCheck, Search, SearchX, Truck } from "lucide-react";
 import type { PaymentMethod } from "@/domain/payment-methods";
+import { phoneSearch } from "@/domain/phone-number";
 import { AdminBadge, AdminButton } from "../../ui/admin-controls";
 import { AdminListState } from "../../ui/admin-list";
 import type { AdminOrder } from "../types/admin-order";
@@ -28,8 +29,8 @@ export function useFocusAfterHandover(openId: string | undefined, focus: () => v
 function matches(order: AdminOrder, search: string) {
   const text = search.trim().toLowerCase();
   if (`${order.customerName} ${order.publicReference}`.toLowerCase().includes(text)) return true;
-  const digits = /^[\d\s()+-]+$/.test(text) ? text.replace(/\D/g, "").replace(/^0+/, "") : "";
-  return digits !== "" && (order.mobile ?? "").replace(/\D/g, "").includes(digits);
+  // The last digits of a number can start with a zero too.
+  return [phoneSearch(text), text.replace(/\s/g, "")].some((number) => number && /^\+?\d+$/.test(number) && order.mobile?.includes(number));
 }
 
 export function PickupDesk({ orders, products, phone, canTransition, methods, canRecordPayment, openId, onOpen, onSaving }: BoardProps & HandoverProps) {

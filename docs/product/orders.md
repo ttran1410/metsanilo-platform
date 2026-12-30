@@ -3,6 +3,7 @@ status: current
 area: orders
 code:
   - src/domain/order-input.ts
+  - src/domain/phone-number.ts
   - src/domain/order-intake.ts
   - src/domain/pickup-details.ts
   - src/domain/orders.ts
@@ -49,7 +50,7 @@ An order reserves one package × quantity of one product for a fulfillment date,
 | Historical | `POST /api/admin/orders/historical` | `orders.create` | `PICKED_UP` or `DELIVERED` | none |
 
 Rules (`src/domain/order-intake.ts`):
-- Input is normalized and validated before persistence (`src/domain/order-input.ts`). Mobile numbers in `+358…`, `0…`, `358…`, and `00358…` form normalize to `+358…`; the storefront reservation form validates with the same `normalizeMobile`, so it accepts exactly the formats the server accepts.
+- Input is normalized and validated before persistence (`src/domain/order-input.ts`). A phone number follows the [phone number rule](#phone-numbers-srcdomainphone-numberts-1157).
 - Product and package must be active, else `NOT_AVAILABLE`. A customer's order also needs `showOnReserve`: a product hidden from the reservation page is refused with `NOT_AVAILABLE`, while staff can still enter orders for it (#745). `shops.active = false` pauses the web shop: a customer's order is refused with `NOT_AVAILABLE`, while staff can still enter external orders, within every other limit (#928).
 - Quantity is 1–100; only the 10 L package (10000 ml) allows quantity > 1 (`INVALID_QUANTITY`).
 - Date must be orderable: availability row resolved per [availability.md](availability.md), not closed (`DATE_CLOSED`), not full (`SOLD_OUT`), enough remaining capacity (`CAPACITY_CHANGED`), and today's same-day cutoff unless the row has `cutoffOverride = OPEN` (`SAME_DAY_CUTOFF`).
@@ -59,6 +60,17 @@ Rules (`src/domain/order-intake.ts`):
 - Capacity is reserved with a conditional update; a failed conditional update is a conflict, not a blind retry.
 - Each public order creates one `NEW_ORDER` notification (event key `order:{id}:new:v1`) and an audit entry.
 - Public receipts omit identity match and review information.
+
+### Phone numbers (`src/domain/phone-number.ts`, #1157)
+
+One rule reads a number for saving, searching and WhatsApp links, in the shop, the admin and the API. Numbers are saved in the international form, such as `+358401234567`.
+
+- A number without a country code is Finnish, with or without the first zero: `040 123 4567` and `40 123 4567` are the same. So are `+358 40…`, `+358 (0)40…`, `00358 40…` and `358 40…`.
+- Another country needs `+` or `00` in front. Its first zero is left out, except where it is a part of the number, as in Italy.
+- Spaces, dashes, dots, slashes, brackets and the invisible marks of a pasted number do not matter.
+- A wrong number is refused with `422 VALIDATION_ERROR` and one of these codes in `fieldErrors.mobile`: `PHONE_TOO_SHORT`, `PHONE_TOO_LONG`, `PHONE_UNKNOWN_COUNTRY`, or `INVALID_PHONE` when it has anything but digits. The forms check the same rule first and say the same in Finnish and English (`src/app/phone-text.ts`).
+- The length is checked with the country's own limits where they are listed, else with those of any number. The rule does not check that a number is in use.
+- A search with at least three digits finds a part of a number too: `040 12` and `40 12` find `+3584012…`.
 
 ## Idempotency
 

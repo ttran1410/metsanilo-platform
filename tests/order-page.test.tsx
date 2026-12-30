@@ -554,7 +554,7 @@ describe("choosing the customer (#1114)", () => {
     await type("Find a customer", "040 1");
     await type("Find a customer", "040 123");
     await wait();
-    expect(asked).toEqual(["+35840123"]);
+    expect(asked).toEqual(["040 123"]);
     expect(control("Search customers")).toBeUndefined();
     expect(shown(dialog())).toContain("+358401234567, aino@example.com, Pori");
     expect(shown(dialog())).not.toContain("Anonymized");

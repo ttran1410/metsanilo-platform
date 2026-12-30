@@ -244,6 +244,30 @@ describe("public order transaction and API", () => {
     expect(await database.select().from(orders)).toHaveLength(0);
   });
 
+  it("says what is wrong with a phone number, for a new order and for an edit (#1157)", async () => {
+    const { POST } = await import("@/app/api/public/orders/route");
+    const refused = await POST(new Request("http://localhost/api/public/orders", {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ ...pickupInput("short-phone"), mobile: "040 555" }),
+    }));
+    expect(refused.status).toBe(422);
+    expect(await refused.json()).toMatchObject({ code: "VALIDATION_ERROR", fieldErrors: { mobile: "PHONE_TOO_SHORT" } });
+    expect(await database.select().from(orders)).toHaveLength(0);
+
+    await submitOrder(database, pickupInput("right-phone"));
+    const [order] = await database.select().from(orders);
+    await provisionAuthenticatedTestUser(database, { shopId: "shop-main", email: "phone-admin@example.com", password: "Admin!pass123", role: "ADMIN" });
+    const cookie = (await authenticatedTestRequest(database, "phone-admin@example.com", "Admin!pass123")).headers.get("cookie")!;
+    const { PATCH } = await import("@/app/api/admin/orders/[id]/route");
+    const edit = await PATCH(new Request(`http://localhost/api/admin/orders/${order.id}`, {
+      method: "PATCH", headers: { "content-type": "application/json", cookie },
+      body: JSON.stringify({ expectedVersion: order.version, mobile: "12" }),
+    }), { params: Promise.resolve({ id: order.id }) });
+    expect(edit.status).toBe(422);
+    expect(await edit.json()).toMatchObject({ code: "VALIDATION_ERROR", fieldErrors: { mobile: "PHONE_TOO_SHORT" } });
+    expect(await database.select().from(orders)).toEqual([order]);
+  });
+
   it.each([
     [15, 422],
     [16, 201],

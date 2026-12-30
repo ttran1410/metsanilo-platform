@@ -10,7 +10,7 @@ const send = <Answer = unknown>(path: string, method: string, body?: unknown) =>
 export const loadCustomer = (id: string) => adminRequest<CustomerProfile>(customerPath(id), { cache: "no-store" });
 
 export type CustomerValues = {
-  name: string; mobile: string | null; email: string | null; facebookProfile: string | null;
+  name: string; /** Left out unless it changed. */ mobile?: string | null; email: string | null; facebookProfile: string | null;
   streetAddress: string | null; postalCode: string | null; city: string | null;
   preferredFulfillmentMethod: "PICKUP" | "DELIVERY" | null; preferredLanguage: "fi" | "en" | null;
   notes: string | null; /** Left out unless it changed: it needs its own permission. */ marketingConsent?: boolean;

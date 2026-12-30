@@ -156,7 +156,7 @@ export function OrderEditForm({ initial, products, hasRecordedPayment = false, c
     const text = (value: string) => value.trim() || null;
     return {
       expectedVersion: initial.version,
-      ...only("customerName", draft.customerName.trim()), ...only("mobile", draft.mobile.trim() ? normalizeMobile(draft.mobile) : null), ...only("email", normalizeEmail(draft.email)),
+      ...only("customerName", draft.customerName.trim()), ...only("mobile", normalizeMobile(draft.mobile)), ...only("email", normalizeEmail(draft.email)),
       ...only("facebookProfile", text(draft.facebookProfile)), ...only("orderSource", draft.orderSource), ...only("locale", draft.locale),
       ...only("productId", draft.productId), ...only("packageId", draft.packageId), ...only("quantity", draft.quantity), ...only("fulfillmentDate", draft.fulfillmentDate), ...only("fulfillmentMethod", draft.fulfillmentMethod),
       ...(delivery && { ...only("streetAddress", text(draft.streetAddress)), ...only("postalCode", text(draft.postalCode)), ...only("city", text(draft.city)) }),

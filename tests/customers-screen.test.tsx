@@ -54,7 +54,7 @@ const profileOf = (customer: CustomerRow): CustomerProfile => ({
   timelineBySeason: [{ sharedSeasonId: "s1", nameFi: "Kesä", nameEn: "Summer", startDate: "2026-06-01", endDate: "2026-08-31", archivedAt: null, orderCount: 1, fulfilledMl: 1000, orders: [order("1")] }],
   identityConflicts: customer.duplicate?.pairedWith.map((id) => ({ id, name: people.find((other) => other.id === id)!.name, reasons: customer.duplicate!.reasons })) ?? [], ...more[customer.id],
 });
-const refusal = (code: string, message = "Refused", status = 409, detail?: unknown) => Response.json({ code, message, detail }, { status });
+const refusal = (code: string, message = "Refused", status = 409, detail?: unknown, fieldErrors?: object) => Response.json({ code, message, detail, fieldErrors }, { status });
 
 async function server(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
   const url = new URL(String(input), "http://localhost");
@@ -486,6 +486,26 @@ describe("the form", () => {
     await press("Add customer");
     expect(text("[role=dialog]")).toContain("A customer with these contact details is already here.");
     expect(control("Open profile")!.getAttribute("href")).toBe("/admin/customers/aino");
+  });
+
+  it("says what is wrong with a phone number, and leaves one alone that was not changed (#1157)", async () => {
+    aino().mobile = "+35840555";
+    await openProfile();
+    await press("Edit");
+    await type("City", "Pori");
+    await press("Save");
+    expect(writes[0].body).toMatchObject({ city: "Pori" });
+    expect(writes[0].body).not.toHaveProperty("mobile");
+
+    await press("Edit");
+    await type("Phone", "040 555");
+    await press("Save");
+    expect(text("[role=dialog]")).toContain("The number is too short. Please check it.");
+    expect(writes).toHaveLength(1);
+    await type("Phone", "040 555 1234");
+    instead["PATCH aino"] = refusal("VALIDATION_ERROR", "Invalid phone number", 422, undefined, { mobile: "PHONE_UNKNOWN_COUNTRY" });
+    await press("Save");
+    expect(text("[role=dialog]")).toContain("We do not know this country code. Please check it.");
   });
 
   it("takes in what somebody else changed and keeps what was typed here", async () => {

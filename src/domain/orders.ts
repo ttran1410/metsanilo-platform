@@ -428,14 +428,7 @@ export async function updateManagerOrder(database: Database, input: ManagerOrder
       };
     }
     if (fulfillmentMethod === current.fulfillmentMethod && fulfillmentMethod === "PICKUP" && locale !== current.locale) location = pickupPlaceIn(locale, current, row.shop);
-    let mobile = current.mobile;
-    if (input.mobile !== undefined) {
-      if (input.mobile === null || !input.mobile.trim()) {
-        mobile = null;
-      } else {
-        try { mobile = normalizeMobile(input.mobile); } catch { throw new DomainError("VALIDATION_ERROR", "Invalid phone", 422, { mobile: "INVALID_PHONE" }); }
-      }
-    }
+    const mobile = input.mobile === undefined ? current.mobile : normalizeMobile(input.mobile);
     const email = input.email === undefined ? current.email : normalizeEmail(input.email);
     const customerName = input.customerName?.trim() || current.customerName;
     const next = {

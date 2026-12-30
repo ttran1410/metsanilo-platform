@@ -404,7 +404,7 @@ describe("pickup desk", () => {
       return [...container.querySelectorAll(".ui-desk-list li strong:first-child")].map((name) => name.textContent).filter((name) => /^[OT]/.test(name!));
     };
     expect(await find("2222")).toEqual(["Timo"]);
-    expect(await find("040 111")).toEqual(["Timo"]);
+    for (const typed of ["040 111", "40 111", "+358 (0)40 111", "00358 40 111", "22", "22 22"]) expect(await find(typed), typed).toEqual(["Timo"]);
     expect(await find("ol")).toEqual(["Olli"]);
     expect(await find("r-1")).toEqual(["Olli"]);
     expect(await find("nobody")).toEqual([]);

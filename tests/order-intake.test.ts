@@ -133,6 +133,40 @@ beforeEach(async () => {
   ]);
 });
 
+describe("one customer, however the number is typed (#1157)", () => {
+  it("matches the saved profile and saves the same number on every order", async () => {
+    const typed = ["040 123 4567", "40 123 4567", "+358 40 123 4567", "+358 (0)40 123 4567", "00358401234567", "358401234567"];
+    await database.update(availability).set({ capacityMl: 100_000 });
+    for (const [index, mobile] of typed.entries()) await submitOrder(database, { ...defaultPickupInput(`typed-phone-number-${index}`), email: undefined, mobile });
+    expect((await database.select({ mobile: orders.mobile }).from(orders)).map(({ mobile }) => mobile)).toEqual(typed.map(() => "+358401234567"));
+    expect((await database.select({ mobile: customers.mobile }).from(customers))).toEqual([{ mobile: "+358401234567" }]);
+  });
+
+  it("refuses a number that is too short from every way in, and saves nothing", async () => {
+    const refusal = expect.objectContaining({ code: "VALIDATION_ERROR", status: 422, fieldErrors: { mobile: "PHONE_TOO_SHORT" } });
+    await submitOrder(database, defaultPickupInput("whole-phone-number-1"));
+    const [order] = await database.select().from(orders);
+    const [customer] = await database.select().from(customers);
+    await expect(submitOrder(database, { ...defaultPickupInput("short-phone-number-1"), mobile: "040 555" })).rejects.toEqual(refusal);
+    await expect(updateManagerOrder(database, { orderId: order.id, expectedVersion: order.version, actor: "admin-1", mobile: "040 555" })).rejects.toEqual(refusal);
+    await expect(updateCustomer(database, customer.id, { expectedVersion: customer.version, mobile: "040 555" })).rejects.toEqual(refusal);
+    expect(await database.select().from(orders)).toEqual([order]);
+    expect(await database.select().from(customers)).toEqual([customer]);
+  });
+});
+
+describe("a wrong number that was saved before the rule (#1157)", () => {
+  it("does not stop a staff order for that customer with the right one, or a change of another detail", async () => {
+    await submitOrder(database, defaultPickupInput("customer-of-old-number"));
+    await database.update(customers).set({ mobile: "+35840555" });
+    const [customer] = await database.select().from(customers);
+    const order = await createExternalOrder(database, { ...defaultPickupInput("order-with-right-number"), email: undefined, mobile: "040 555 1234", customerId: customer.id, source: "PHONE", status: "NEW", actor: defaultActor, allowCustomerProfileWrite: true });
+    expect(order.mobile).toBe("+358405551234");
+    const changed = await updateCustomer(database, customer.id, { expectedVersion: customer.version, city: "Pori" });
+    expect(changed).toMatchObject({ city: "Pori", mobile: "+35840555" });
+  });
+});
+
 describe("order intake transaction core & policies", () => {
   it("rejects mismatched shopId or actor/shop mismatch with FORBIDDEN without performing writes", async () => {
     await expect(
