@@ -1,6 +1,7 @@
 import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { inArray } from "drizzle-orm";
 import { migrate } from "drizzle-orm/libsql/migrator";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createDatabaseConnection, type Database } from "@/db/client";
@@ -136,6 +137,23 @@ describe("entries", () => {
 
   it("finds an order by its number, although its entries keep only the ID", async () => {
     expect((await listAuditEntries(database, EVERYTHING, { search: "r-04c09" })).items.map(({ id }) => id)).toEqual(["paid"]);
+  });
+
+  it("names every entry of a deleted order by its number, with no link, and not by another shop's entry", async () => {
+    await database.insert(shops).values({ id: "shop-other", slug: "other", nameFi: "Toinen", nameEn: "Other", timezone: "Europe/Helsinki", pickupNameFi: "Nouto", pickupNameEn: "Pickup", pickupAddress: "Tie 2", pickupInstructionsFi: "Ohje", pickupInstructionsEn: "Info" });
+    const added = [
+      entry("gone-moved", "order.status_changed", "order", "order-gone", { from: "NEW", to: "CANCELLED" }),
+      entry("lost-moved", "order.status_changed", "order", "order-lost", { from: "NEW", to: "CANCELLED" }),
+      { ...entry("lost-elsewhere", "order.created", "order", "order-lost", { reference: "R-OTHER" }), shopId: "shop-other" },
+    ];
+    await database.insert(auditEntries).values(added);
+    for (const access of [EVERYTHING, { customers: false, orders: false }]) {
+      const { items } = await listAuditEntries(database, access, { limit: 100 });
+      const target = (id: string) => items.find((item) => item.id === id)?.targetInfo;
+      expect(target("gone-moved")).toEqual({ label: "R-D7EF5FC18" });
+      expect(target("lost-moved")).toEqual({ label: "Order order-lo" });
+    }
+    await database.delete(auditEntries).where(inArray(auditEntries.id, added.map(({ id }) => id)));
   });
 
   it("finds a customer by name only for a reader of customers", async () => {

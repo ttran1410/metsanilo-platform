@@ -130,6 +130,16 @@ async function loadTargets(database: Database, shopId: string, access: AuditAcce
     load("review", (ids) => database.select({ id: reviews.id }).from(reviews).where(and(eq(reviews.shopId, shopId), inArray(reviews.id, ids)))),
   ]);
   const targets = new Map<string, AuditTarget>();
+  // Most entries of a deleted order keep only its ID. The ones that created or deleted it keep its number.
+  const existing = new Set(ofOrders.map(({ id }) => id));
+  const deleted = idsOf("order").filter((id) => !existing.has(id));
+  const kept = deleted.length ? await database.select({ id: auditEntries.entityId, detailsJson: auditEntries.detailsJson }).from(auditEntries)
+    .where(and(eq(auditEntries.shopId, shopId), inArray(auditEntries.entityId, deleted), inArray(auditEntries.action, ["order.created", "order.permanently_deleted", "order.deleted"]))) : [];
+  for (const { id, detailsJson } of kept) {
+    const details = parseDetails(detailsJson);
+    const number = details.publicReference ?? details.reference;
+    if (typeof number === "string" && number) targets.set(targetKey("order", id), { label: number });
+  }
   const add = (type: string, id: string, label: string, href: string) => targets.set(targetKey(type, id), { label, href });
   for (const row of ofOrders) add("order", row.id, row.reference, `/admin/orders/${row.id}`);
   for (const row of ofCustomers) add("customer", row.id, row.name, `/admin/customers/${row.id}`);
