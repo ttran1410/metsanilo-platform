@@ -15,7 +15,7 @@ code:
   - src/app/api/public/orders/route.ts
   - src/app/api/admin/users/route.ts
   - src/app/api/auth/better/[...all]/route.ts
-last_verified: 2026-12-27
+last_verified: 2026-12-30
 ---
 
 # End-to-end test data
@@ -259,7 +259,7 @@ Prefer deleting the throwaway database. On a shared database, the product remove
 
 | Record | What the product allows |
 |---|---|
-| Orders | Delete unpaid ones, or ones fully refunded, with `orders.delete`; archive closed ones |
+| Orders | Delete unpaid ones, or ones fully refunded, with `orders.delete`; archive closed ones with nothing owed |
 | Products, packages | Delete a product only when no order or availability row references it (delete its unused seasons first); delete a package when no order uses it and it is not the default; otherwise archive |
 | Reviews | Reject, hide, archive, or delete |
 | Order sources | Delete ones no order uses; the core source (WEBSITE) and used sources can only be deactivated |

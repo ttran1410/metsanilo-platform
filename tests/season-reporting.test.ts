@@ -214,7 +214,7 @@ describe("orders CSV export", () => {
   }
 
   it.each([
-    "archived=false", "archived=true", "q=no-show", "status=FULFILLED&sort=ref&direction=asc", "productId=rasp", "sharedSeasonId=early&sort=status&direction=asc", "sharedSeasonId=UNASSIGNED",
+    "archived=false", "archived=true", "q=no-show", "status=FULFILLED&sort=ref&direction=asc", "status=PICKED_UP,NO_SHOW", "productId=rasp", "sharedSeasonId=early&sort=status&direction=asc", "sharedSeasonId=UNASSIGNED",
     "historicalEntry=true", "from=2027-08-01&to=2027-08-31", "fulfillmentMethod=DELIVERY", "source=PHONE", "unpaid=true&productId=rasp", "triage=true", "identityReview=true",
   ])("holds the orders the list shows, in its order, for %s", async (query) => {
     await database.insert(orders).values(order("phone-delivery", { fulfillmentMethod: "DELIVERY", orderSource: "PHONE" }));

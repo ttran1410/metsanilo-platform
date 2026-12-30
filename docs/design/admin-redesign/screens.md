@@ -84,6 +84,18 @@ Issue: [#945](https://github.com/ttran1410/metsanilo-platform/issues/945)
 | [Phone: New order: confirm it](screens/PhToConfirm.webp) |  |
 | [Phone: Order confirmed](screens/PhConfirmed.webp) |  |
 
+## All orders, and several statuses at once
+
+Issues: [#1167](https://github.com/ttran1410/metsanilo-platform/issues/1167), [#1168](https://github.com/ttran1410/metsanilo-platform/issues/1168)
+
+| Screen | Shows |
+|---|---|
+| [All orders](screens/OrdersAll.webp) | The last tab, in place of Delivery. The line says how many archived orders are hidden. |
+| [All orders: archived ones too](screens/OrdersArchived.webp) | Each archived order says so. |
+| [Choose several statuses](screens/OrdersStatus.webp) | A group's own box ticks all of it. |
+| [Phone: All orders](screens/PhOrdersAll.webp) | The same line and marks. |
+| [Phone: several statuses](screens/PhOrdersStatus.webp) | The checkboxes open inside the filter panel. |
+
 ## New order page
 
 Issue: [#946](https://github.com/ttran1410/metsanilo-platform/issues/946)
@@ -423,6 +435,27 @@ Issue: [#962](https://github.com/ttran1410/metsanilo-platform/issues/962)
 | [Phone: Sign out the other device](screens/PhDevice.webp) |  |
 | [Phone: Other device signed out](screens/PhDeviceOk.webp) |  |
 | [Phone: Change password](screens/PhPass.webp) |  |
+
+## Country, usual city, time zone and postcodes
+
+Issue: [#1172](https://github.com/ttran1410/metsanilo-platform/issues/1172). Clickable: [shop-location.tar.xz](shop-location.tar.xz).
+
+| Screen | Shows |
+|---|---|
+| [Settings: Location](screens/LocSettings.webp) | A part of Shop details, under Contact. The time there now stands below the time zone. |
+| [Settings: another country](screens/LocCountry.webp) | Selects a time zone of that country and empties the usual city. The note says what changes and what does not. |
+| [Settings: a colleague changed it too](screens/LocConflict.webp) | The same message as for every other setting. |
+| [Settings: may only read](screens/LocView.webp) | The same line as in every other section. |
+| [New order: delivery](screens/LocOrder.webp) | The usual city is filled in. Clicking the field selects it, so typing replaces it. |
+| [New order: a shop in Norway](screens/LocAbroad.webp) | A number without a country code is read as Norwegian, and a postcode of four digits is accepted. |
+| [Shop: home delivery](screens/LocShop.webp) | The usual city is filled in, with a line that says when to change it. The page is the new reservation form (#1141). |
+| [Phone: Settings: Location](screens/PhLocSettings.webp) |  |
+| [Phone: Settings: another country](screens/PhLocCountry.webp) |  |
+| [Phone: Settings: a colleague changed it too](screens/PhLocConflict.webp) |  |
+| [Phone: Settings: may only read](screens/PhLocView.webp) |  |
+| [Phone: New order: delivery](screens/PhLocOrder.webp) |  |
+| [Phone: New order: a shop in Norway](screens/PhLocAbroad.webp) |  |
+| [Phone: Shop: home delivery](screens/PhLocShop.webp) |  |
 
 ## Remove the old design and check everything
 

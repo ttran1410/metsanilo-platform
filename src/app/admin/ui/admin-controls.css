@@ -102,8 +102,10 @@
   border: 1px solid var(--ui-line-control); border-radius: var(--ui-radius-control); background-color: var(--ui-panel); color: var(--ui-ink);
   box-shadow: none; font-size: var(--ui-text-body); font-weight: 400; line-height: 1.45;
 }
+button.ui-control:not(#_)[aria-expanded] { overflow: hidden; text-align: left; text-overflow: ellipsis; white-space: nowrap; }
 textarea.ui-control:not(#_) { height: auto; min-height: 76px; padding-block: 8px; }
-select.ui-control:not(#_) {
+/* A button with choices under it looks like a select. */
+select.ui-control:not(#_), button.ui-control:not(#_)[aria-expanded] {
   appearance: none; padding-right: 32px; cursor: pointer;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2356615b' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
   background-position: right 9px center; background-repeat: no-repeat; background-size: 16px;

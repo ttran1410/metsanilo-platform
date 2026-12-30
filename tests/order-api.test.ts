@@ -1952,6 +1952,21 @@ describe("order operations", () => {
     expect(await database.select().from(availability)).toEqual(availabilityBefore);
   });
 
+  it("refuses a part-paid order and archives it once it is refunded in full (#1169)", async () => {
+    const receipt = await submitOrder(database, pickupInput("part-paid-archive"));
+    const order = (await database.query.orders.findFirst({ where: eq(orders.publicReference, receipt.publicReference) }))!;
+    let expectedVersion = order.version;
+    for (const status of ["CONFIRMED", "PICKING", "READY", "PICKED_UP"] as const) {
+      await transitionOrder(database, { actor: "test-actor", orderId: order.id, status, expectedVersion: expectedVersion++ });
+    }
+    const pay = (amountCents: number) => recordPayment(database, { idempotencyKey: crypto.randomUUID(), actor: "test-actor", orderId: order.id, amountCents, method: "CASH" });
+    await pay(100);
+    await expect(archiveManagerOrder(database, order.id, "manager@example.com")).rejects.toMatchObject({ code: "PAYMENT_DUE" });
+    await pay(order.finalTotalCents! - 100);
+    await recordRefund(database, { idempotencyKey: crypto.randomUUID(), actor: "test-actor", orderId: order.id, amountCents: order.finalTotalCents!, method: "CASH", reason: "Soft berries" });
+    expect(await archiveManagerOrder(database, order.id, "manager@example.com")).toMatchObject({ archived: true });
+  });
+
   it("archives completed/closed orders and blocks archiving active in-flight orders", async () => {
     resetEnvForTests();
 
@@ -1970,6 +1985,13 @@ describe("order operations", () => {
     await transitionOrder(database, { actor: "test-actor", orderId: activeOrder.id, status: "PICKING", expectedVersion: currentVer++ });
     await transitionOrder(database, { actor: "test-actor", orderId: activeOrder.id, status: "READY", expectedVersion: currentVer++ });
     await transitionOrder(database, { actor: "test-actor", orderId: activeOrder.id, status: "PICKED_UP", expectedVersion: currentVer++ });
+
+    // Handed over, but the customer still owes money: it must stay in Unpaid (#1169)
+    const unpaidOrder = (await database.query.orders.findFirst({ where: eq(orders.id, activeOrder.id) }))!;
+    await expect(archiveManagerOrder(database, activeOrder.id, "manager@example.com")).rejects.toMatchObject({ code: "PAYMENT_DUE", status: 409 });
+    expect(await database.query.orders.findFirst({ where: eq(orders.id, activeOrder.id) })).toEqual(unpaidOrder);
+    expect((await database.select().from(auditEntries)).filter((entry) => entry.entityId === activeOrder.id && entry.action === "order.archived")).toHaveLength(0);
+    await recordPayment(database, { idempotencyKey: crypto.randomUUID(), actor: "test-actor", orderId: activeOrder.id, amountCents: unpaidOrder.finalTotalCents!, method: "CASH" });
 
     // Archiving completed order succeeds
     const archiveResult = await archiveManagerOrder(database, activeOrder.id, "manager@example.com");
@@ -1997,6 +2019,14 @@ describe("order operations", () => {
     const restoredRecord = (await database.query.orders.findFirst({ where: eq(orders.id, activeOrder.id) }))!;
     expect(restoredRecord.archived).toBe(false);
     expect(restoredRecord.archivedBy).toBeNull();
+  });
+
+  it("archives an unpaid order that ended without a handover: nothing is owed (#1169)", async () => {
+    const receipt = await submitOrder(database, pickupInput("cancelled-unpaid-archive"));
+    const order = (await database.query.orders.findFirst({ where: eq(orders.publicReference, receipt.publicReference) }))!;
+    await transitionOrder(database, { actor: "test-actor", orderId: order.id, status: "CONFIRMED", expectedVersion: order.version });
+    await transitionOrder(database, { actor: "test-actor", orderId: order.id, status: "CANCELLED", expectedVersion: order.version + 1, reason: "Test" });
+    expect(await archiveManagerOrder(database, order.id, "manager@example.com")).toMatchObject({ archived: true });
   });
 
   it("requires a positive expectedVersion on the canonical status route", async () => {

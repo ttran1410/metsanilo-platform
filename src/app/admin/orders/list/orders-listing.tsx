@@ -2,8 +2,8 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Download, FileQuestion, Printer, UserSearch } from "lucide-react";
-import { UNASSIGNED_SEASON } from "@/domain/admin-order-status-filter";
+import { Archive, Download, FileQuestion, Printer, UserSearch } from "lucide-react";
+import { getAdminOrderStatusFilterValues, UNASSIGNED_SEASON } from "@/domain/admin-order-status-filter";
 import type { OrderStatus } from "@/domain/order-transitions";
 import type { PaymentMethod } from "@/domain/payment-methods";
 import { formatStorefrontDate } from "@/lib/format";
@@ -28,25 +28,23 @@ import { BatchPackingSlip } from "./batch-packing-slip";
 import { CustomerMessageMark } from "./customer-message";
 import { canTakePaymentAtHandover, HandoverPanel } from "./handover-panel";
 import { loadDayOrders, OrderDayBoard } from "./order-day-board";
-import { isHandover, nextStep, ORDER_STATUS_OPTIONS, OrderBerries, orderDay, ordersLitres, orderMethod, OrderPayment, OrderStatusBadge, orderTotal, stepLabel, STEPS, type ProductLabel, type Step } from "./order-presentation";
+import { isHandover, nextStep, ORDER_STATUS_GROUPS, OrderBerries, orderDay, ordersLitres, orderMethod, OrderPayment, OrderStatusBadge, orderTotal, stepLabel, STEPS, type ProductLabel, type Step } from "./order-presentation";
 import { OrderPreview } from "./order-preview";
 import { dayOfTabs, ORDER_TABS, ORDERS_ADDRESS, defaultPreset, ordersQuery, parseWorkspaceMode, resolveOrders, viewRules, type OrdersView } from "./orders-url-state";
 import { shopToday } from "../../shared/shop-location";
 import "./orders.css";
 
 type OrderPage = { items: AdminOrder[]; total: number; hasNextPage?: boolean };
-type Counts = Partial<Record<OrdersView | "DELIVERY", number>>;
+type Counts = Partial<Record<OrdersView, number>>;
 type FilterName = "day" | "from" | "to" | "productId" | "method" | "attention" | "status" | "source" | "sharedSeasonId" | "entry" | "archive";
 
-const TAB_LABELS: Partial<Record<OrdersView, string>> = { TODAY: "Today", NEEDS_CONFIRMATION: "To confirm", IN_PROGRESS: "In progress", READY: "Ready", DELIVERY_TODAY: "Delivery", UNPAID: "Unpaid" };
-const COUNT_KEYS: Partial<Record<OrdersView, keyof Counts>> = { DELIVERY_TODAY: "DELIVERY" };
+const TAB_LABELS: Partial<Record<OrdersView, string>> = { TODAY: "Today", NEEDS_CONFIRMATION: "To confirm", IN_PROGRESS: "In progress", READY: "Ready", UNPAID: "Unpaid", ALL: "All orders" };
 const DAY_OPTIONS = [["TODAY", "Today"], ["TOMORROW", "Tomorrow"], ["YESTERDAY", "Yesterday"], ["THIS_WEEK", "This week"], ["LAST_WEEK", "Last week"], ["LAST_7_DAYS", "Last 7 days"], ["CUSTOM", "Choose dates"]].map(([value, label]) => ({ value, label }));
 const EMPTY: Partial<Record<OrdersView, { title: string; text: string }>> = {
   TODAY: { title: "No orders for today", text: "Orders to hand over today come here." },
   NEEDS_CONFIRMATION: { title: "Every order is confirmed", text: "New orders come here first, whatever their day." },
   IN_PROGRESS: { title: "Nothing in progress", text: "Confirmed orders and orders being picked come here." },
   READY: { title: "Nothing waits for handover", text: "Orders come here when they are picked." },
-  DELIVERY_TODAY: { title: "No deliveries", text: "Orders to deliver on this day come here." },
   UNPAID: { title: "Everything is paid", text: "Orders with money to collect come here." },
 };
 
@@ -94,6 +92,10 @@ export function OrdersListing({ createdOrder, products = [], paymentMethods = []
   const handing = useOpenRecord(handingRow ?? handingOrder ?? (open?.id === handingId ? open : null), handingId, false);
 
   const nothingFound = list.data?.total === 0 && address.q.trim() !== "";
+  /** How many archived orders the same search and filters would add. Sorted by status, because then the server reads one row and not all of them. */
+  const hidesArchived = mode === "TABLE" && shown.view === "ALL" && !shown.filters.archive;
+  const { data: archivedPage, reload: reloadArchived } = useAdminListData<OrderPage>(hidesArchived ? `/api/admin/orders?${ordersQuery({ ...shown, filters: { ...shown.filters, archive: "ARCHIVED_ONLY" }, sort: "status" })}&page=1&pageSize=1` : null, "orders-archived", "Archived orders");
+  const hidden = archivedPage?.total ?? 0;
   const searchesAll = shown.view === "ALL" && shown.preset === "ALL" && shown.filters.archive === "ALL";
   const elsewhere = useAdminListData<OrderPage>(nothingFound && !searchesAll ? `/api/admin/orders?${new URLSearchParams({ q: address.q.trim(), page: "1", pageSize: "1" })}` : null, "orders-elsewhere", "Orders").data?.total ?? 0;
 
@@ -122,10 +124,10 @@ export function OrdersListing({ createdOrder, products = [], paymentMethods = []
   const { reload: reloadDetail } = detail;
   const { reload: reloadHanding } = handingDetail;
   useEffect(() => {
-    const reload = () => { reloadList(); reloadDetail(); reloadHanding(); reloadCounts(); };
+    const reload = () => { reloadList(); reloadDetail(); reloadHanding(); reloadArchived(); reloadCounts(); };
     window.addEventListener("metsanilo:orders-refreshed", reload);
     return () => window.removeEventListener("metsanilo:orders-refreshed", reload);
-  }, [reloadCounts, reloadDetail, reloadHanding, reloadList]);
+  }, [reloadArchived, reloadCounts, reloadDetail, reloadHanding, reloadList]);
   useEffect(() => {
     let current = true;
     void getAdminOrderSources().then((loaded) => { if (current && loaded) setSources(loaded.filter(({ key }) => key !== "HISTORICAL")); });
@@ -199,9 +201,8 @@ export function OrdersListing({ createdOrder, products = [], paymentMethods = []
       if (attention !== view) preset = "ALL";
       view = attention as OrdersView;
     } else if (view === "TRIAGE" || view === "IDENTITY_REVIEW") view = "ALL";
-    // Today and all orders are one list with another day.
+    // Today is always today: another day belongs to all orders.
     if (view === "TODAY" && preset !== "TODAY") view = "ALL";
-    else if (view === "ALL" && preset === "TODAY") view = "TODAY";
     const today = shopToday();
     const days = preset === "CUSTOM" ? { from: plain.from || shown.days.from || today, to: plain.to || shown.days.to || today } : { from: "", to: "" };
     change({ ...rest, view, filters: { ...plain, ...days, preset: preset === defaultPreset(view) ? "" : preset } });
@@ -214,13 +215,15 @@ export function OrdersListing({ createdOrder, products = [], paymentMethods = []
     { name: "day", label: "Day", all: "Any day", value: shown.preset === "ALL" ? "" : shown.preset, initial: rules.today ? "TODAY" : "", options: DAY_OPTIONS },
     ...(shown.preset === "CUSTOM" ? [{ name: "from" as const, label: "From", value: used.from, initial: used.from }, { name: "to" as const, label: "To", value: used.to, initial: used.to }] : []),
     { name: "productId", label: "Berry", value: used.productId, options: withChosen(products.map(({ id, nameEn }) => ({ value: id, label: nameEn })), used.productId, "Chosen berry") },
-    ...(rules.method ? [] : [{ name: "method" as const, label: "Pickup or delivery", value: used.method, options: [{ value: "PICKUP", label: "Pickup" }, { value: "DELIVERY", label: "Delivery" }] }]),
+    { name: "method", label: "Pickup or delivery", value: used.method, options: [{ value: "PICKUP", label: "Pickup" }, { value: "DELIVERY", label: "Delivery" }] },
+    // Older links name a group, such as FULFILLED: its statuses are ticked.
+    ...(rules.status ? [] : [{ name: "status" as const, label: "Status", value: used.status && getAdminOrderStatusFilterValues(used.status).join(","), groups: ORDER_STATUS_GROUPS }]),
+    ...(shown.view === "ALL" ? [{ name: "archive" as const, label: "Archived orders", all: phone ? "Hidden" : "Archived: hidden", value: used.archive, options: [{ value: "ALL", label: phone ? "Shown too" : "Archived: shown too" }, { value: "ARCHIVED_ONLY", label: "Only archived" }] }] : []),
     inMore({ name: "attention", label: "Needs a person", value: shown.view === "TRIAGE" || shown.view === "IDENTITY_REVIEW" ? shown.view : "", options: [{ value: "TRIAGE", label: "Needs attention" }, { value: "IDENTITY_REVIEW", label: "Customer to choose" }] }),
-    ...(rules.status ? [] : [inMore({ name: "status", label: "Status", value: used.status, options: withChosen(ORDER_STATUS_OPTIONS, used.status, used.status) })]),
     inMore({ name: "source", label: "Came through", value: used.source, options: withChosen(sources.map(({ key, labelEn }) => ({ value: key, label: labelEn })), used.source, used.source) }),
     inMore({ name: "sharedSeasonId", label: "Season", value: used.sharedSeasonId, options: withChosen([{ value: UNASSIGNED_SEASON, label: "No season" }, ...seasons.map((season) => ({ value: season.id, label: seasonOptionLabel(season) }))], used.sharedSeasonId, "Chosen season") }),
     inMore({ name: "entry", label: "Entered as", value: used.entry, options: [{ value: "LIVE_ONLY", label: "Live orders" }, { value: "HISTORICAL_ONLY", label: "Past orders added later" }] }),
-    inMore({ name: "archive", label: "Archived orders", all: "Hidden", value: used.archive, options: [{ value: "ARCHIVED_ONLY", label: "Only archived" }, { value: "ALL", label: "Shown too" }] }),
+    ...(shown.view === "ALL" ? [] : [inMore({ name: "archive", label: "Archived orders", all: "Hidden", value: used.archive, options: [{ value: "ALL", label: "Shown too" }, { value: "ARCHIVED_ONLY", label: "Only archived" }] })]),
   ];
 
   async function printDay() {
@@ -243,7 +246,7 @@ export function OrdersListing({ createdOrder, products = [], paymentMethods = []
   // When none of them can move, choosing others does not help: say what they wait for.
   const waits = steps.flatMap((next) => next && "blocked" in next ? [next.blocked] : []);
   const noSharedStep = waits.length > 0 && waits.length === steps.length ? [...new Set(waits)].join(" ") : "Select orders with the same next step to move them together.";
-  const archivedOnly = used.archive === "ARCHIVED_ONLY";
+  const archivedOnly = selected.length > 0 && selected.every(({ archived }) => archived);
   const moreForSelected: ActionMenuItem[] = [
     ...(canArchive ? [{ id: "archive", label: archivedOnly ? "Take out of archive" : "Archive", disabled: archiving, onClick: () => void archive(archivedOnly ? "unarchive" : "archive") }] : []),
     ...(canExport ? [{ id: "export", label: "Export as CSV", onClick: () => { window.open(`/api/admin/orders/export?ids=${encodeURIComponent(selected.map(({ id }) => id).join(","))}`, "_blank"); } }] : []),
@@ -261,6 +264,12 @@ export function OrdersListing({ createdOrder, products = [], paymentMethods = []
   }
 
   const dayInRows = !shown.oneDay;
+  const printLabel = shown.oneDay ? "Print packing slip" : "Print today's slips";
+  const total = list.data?.total ?? 0;
+  const narrowed = address.q.trim() !== "" || filters.some(({ name, value, initial = "" }) => name !== "archive" && value !== initial);
+  const archivedOrders = `${hidden} archived ${hidden === 1 ? "order" : "orders"}`;
+  // When the search finds nothing, the empty list offers them itself.
+  const archivedNote = hidden > 0 && list.data && !(nothingFound && elsewhere > 0) && <p className="ui-orders-hidden" role="status"><Archive aria-hidden="true" /><span>{archivedOrders} {narrowed ? `${total > 0 ? "also " : ""}${hidden === 1 ? "matches" : "match"}` : `${hidden === 1 ? "is" : "are"} hidden`}.</span><button type="button" onClick={() => change({ filters: { ...shown.filters, archive: "ALL" } })}>Show {hidden === 1 ? "it" : "them"}</button></p>;
   const check = checking && describe(checking.orders);
   const missing = detail.failure?.code === "NOT_FOUND";
   const empty = EMPTY[shown.view] ?? { title: shown.view === "TRIAGE" ? "Nothing needs attention" : "No orders", text: shown.view === "TRIAGE" ? "Orders with a problem come here." : "Orders from the shop and from staff come here." };
@@ -269,7 +278,7 @@ export function OrdersListing({ createdOrder, products = [], paymentMethods = []
       {mode === "KANBAN" && <AdminHeaderActions>{phone ? <AdminIconButton label="Print all slips" icon={<Printer aria-hidden="true" />} aria-disabled={printing || undefined} onClick={() => void printDay()} />
         : <span className="ui-orders-tools"><AdminButton icon={<Printer aria-hidden="true" />} aria-disabled={printing || undefined} onClick={() => void printDay()}>Print all slips</AdminButton></span>}</AdminHeaderActions>}
       {!phone && mode === "TABLE" && <AdminHeaderActions><span className="ui-orders-tools">
-        <AdminIconButton label="Print packing slip" icon={<Printer aria-hidden="true" />} aria-disabled={printing || undefined} onClick={() => void printDay()} />
+        <AdminIconButton label={printLabel} icon={<Printer aria-hidden="true" />} aria-disabled={printing || undefined} onClick={() => void printDay()} />
         {canExport && <a className="ui-button ui-button-second ui-button-medium ui-button-icon" href={`/api/admin/orders/export?${query}`} aria-label="Export these orders as CSV" title="Export these orders as CSV" download><Download aria-hidden="true" /></a>}
       </span></AdminHeaderActions>}
       {result && <div className="ui-orders-result"><AdminNote kind="partial-failure" title={result.title} text={result.text} action={result.orderId && <AdminButtonLink size="small" href={`/admin/orders/${result.orderId}`}>Open the order</AdminButtonLink>} onClose={() => setResult(null)} /></div>}
@@ -278,13 +287,13 @@ export function OrdersListing({ createdOrder, products = [], paymentMethods = []
       : <AdminList
         one="order"
         many="orders"
-        views={ORDER_TABS.filter((id) => id !== "UNPAID" || canReadPayments).map((id) => ({ id, label: TAB_LABELS[id]!, count: counts?.[COUNT_KEYS[id] ?? id] }))}
-        view={shown.view}
+        views={ORDER_TABS.filter((id) => id !== "UNPAID" || canReadPayments).map((id) => ({ id, label: TAB_LABELS[id]!, count: counts?.[id] }))}
+        view={shown.view === "TRIAGE" || shown.view === "IDENTITY_REVIEW" ? "ALL" : shown.view}
         search={{ label: phone ? "Name, phone or number" : "Reference, name or phone", value: address.q }}
         filters={filters}
         sort={shown.sort}
         rows={rows}
-        total={list.data?.total ?? 0}
+        total={total}
         page={address.page}
         pageSize={address.pageSize}
         failure={list.failure}
@@ -293,7 +302,7 @@ export function OrdersListing({ createdOrder, products = [], paymentMethods = []
         rowId={({ id }) => id}
         columns={[
           { id: "order", label: "Order", width: "132px", sort: "ref", cell: (order) => <strong>{order.publicReference}</strong> },
-          { id: "customer", label: "Customer", width: "20%", sort: "customer", cell: (order) => <span className="ui-order-customer"><span className="ui-list-line">{order.customerName}</span>{order.status === "NEW" && order.pendingIdentityReview && <span className="ui-order-check" title="Choose who the customer is"><UserSearch aria-hidden="true" /><span className="sr-only">, choose who the customer is</span></span>}<CustomerMessageMark order={order} /></span> },
+          { id: "customer", label: "Customer", width: "20%", sort: "customer", cell: (order) => <span className="ui-order-customer"><span className="ui-list-line">{order.customerName}</span>{order.status === "NEW" && order.pendingIdentityReview && <span className="ui-order-check" title="Choose who the customer is"><UserSearch aria-hidden="true" /><span className="sr-only">, choose who the customer is</span></span>}<CustomerMessageMark order={order} />{order.archived && <ArchivedMark />}</span> },
           { id: "berries", label: "Berries", width: "19%", cell: (order) => <span className="ui-list-line"><OrderBerries order={order} products={products} /></span> },
           { id: "handover", label: "Handover", width: dayInRows ? "150px" : "12%", wide: true, sort: "fulfillment", cell: (order) => <span className="ui-list-line">{orderMethod(order)}{dayInRows && `, ${orderDay(order.fulfillmentDate)}`}</span> },
           { id: "status", label: "Status", width: "122px", sort: "stage", cell: (order) => <OrderStatusBadge status={order.status} /> },
@@ -302,13 +311,16 @@ export function OrdersListing({ createdOrder, products = [], paymentMethods = []
         ]}
         phoneHref={({ id }) => `/admin/orders/${id}`}
         phoneRow={(order) => <>
-          <span className="ui-order-phone-line"><span className="ui-order-customer"><strong>{order.customerName}</strong><CustomerMessageMark order={order} phone /></span><OrderStatusBadge status={order.status} /></span>
+          <span className="ui-order-phone-line"><span className="ui-order-customer"><strong>{order.customerName}</strong><CustomerMessageMark order={order} phone />{order.archived && <ArchivedMark />}</span><OrderStatusBadge status={order.status} /></span>
           <span className="ui-order-phone-line"><span><OrderBerries order={order} products={products} />, {orderMethod(order).toLowerCase()}{dayInRows && ` ${orderDay(order.fulfillmentDate)}`}</span><span><OrderPayment order={order} /></span></span>
         </>}
         empty={{ ...empty, action: shown.view !== "ALL" && <AdminButton onClick={() => setList({ view: "ALL" })}>See all orders</AdminButton> }}
         impossible={shown.days.from && shown.days.to && shown.days.from > shown.days.to ? "From is after To. Choose an earlier From or a later To." : undefined}
-        elsewhere={nothingFound && elsewhere > 0 ? { text: `${elsewhere === 1 ? "1 order matches" : `${elsewhere} orders match`} on another day or in another view.`, action: <AdminButton kind="main" onClick={() => change({ view: "ALL", filters: { ...noFilters(), archive: "ALL" }, sort: "" })}>{elsewhere === 1 ? "Show it" : `Show all ${elsewhere}`}</AdminButton> } : undefined}
-        notice={!canTransition && !canUpdate && <AdminNote kind="information" id="orders-view-only" title="You can look, but not change orders." text={`Ask an admin for the permission “${permissionLabel("orders.transition")}”.`} />}
+        elsewhere={nothingFound && elsewhere > 0 ? { text: elsewhere === hidden ? `${archivedOrders} ${hidden === 1 ? "matches" : "match"}.` : `${elsewhere === 1 ? "1 order matches" : `${elsewhere} orders match`} on another day or in another view.`, action: <AdminButton kind="main" onClick={() => change({ view: "ALL", filters: { ...noFilters(), archive: "ALL" }, sort: "" })}>{elsewhere === 1 ? "Show it" : `Show all ${elsewhere}`}</AdminButton> } : undefined}
+        notice={<>
+          {!canTransition && !canUpdate && <AdminNote kind="information" id="orders-view-only" title="You can look, but not change orders." text={`Ask an admin for the permission “${permissionLabel("orders.transition")}”.`} />}
+          {archivedNote}
+        </>}
         selection={canTransition || canArchive || canExport ? {
           ids: new Set(selected.map(({ id }) => id)),
           onChange: (ids) => { if (!progress) setSelectedIds([...ids]); },
@@ -344,6 +356,8 @@ export function OrdersListing({ createdOrder, products = [], paymentMethods = []
     </main>
   );
 }
+
+const ArchivedMark = () => <span className="ui-order-archived"><Archive aria-hidden="true" />Archived</span>;
 
 const noFilters = () => ({ preset: "", from: "", to: "", productId: "", method: "", status: "", source: "", sharedSeasonId: "", entry: "", archive: "" });
 

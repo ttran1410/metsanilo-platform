@@ -3,7 +3,7 @@ import { and, asc, desc, eq, gte, inArray, isNull, lte, sql, type SQL } from "dr
 import type { Database } from "@/db/client";
 import { auditEntries, availability, customers, harvestSeasons, orderNotes, orderCustomerIdentityReviews, orderPayments, orders, packages, products, shops, users } from "@/db/schema";
 import { env } from "@/lib/env";
-import { FULFILLED_STATUSES, getLegalOrderTransitions, isCapacityReleasingStatus, isClosedOrderStatus, isDeliveryFeeCorrectionOpen, isMissingFeeOpen, releasesCapacity } from "./order-transitions";
+import { FULFILLED_STATUSES, getLegalOrderTransitions, isCapacityReleasingStatus, isClosedOrderStatus, isDeliveryFeeCorrectionOpen, isMissingFeeOpen, isOrderOwed, releasesCapacity } from "./order-transitions";
 import { todayInTimezone } from "@/lib/format";
 import { DomainError } from "./errors";
 import { isWithinRefundWindow, refundWindowClosesAt, refundWindowDaysFor } from "./refund-window";
@@ -813,6 +813,11 @@ export async function archiveManagerOrder(database: Database, orderId: string, a
         `Order ${current.publicReference} is currently active in status ${current.status}. Complete or cancel the order before archiving.`,
         400
       );
+    }
+    // Unpaid leaves archived orders out, so the money would be forgotten (#1169).
+    const payments = await tx.select().from(orderPayments).where(and(eq(orderPayments.orderId, orderId), eq(orderPayments.shopId, SHOP_ID)));
+    if (isOrderOwed({ status: current.status, paymentStatus: summarizeOrderPayments(current.finalTotalCents, payments).status })) {
+      throw new DomainError("PAYMENT_DUE", `Order ${current.publicReference} still has money owed. Take the payment before archiving.`, 409);
     }
 
     const now = nowIso();

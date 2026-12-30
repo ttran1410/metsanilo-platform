@@ -166,12 +166,13 @@ Dashboard, notifications, reports, audit ◄── all of the above
 | OL-14 | Notes | Staff | Add an order note | Note listed; audit `order.note_added` |
 | OL-15 | Delivery exception | Staff | Record "customer unavailable" on a delivery order | Audit entry; status unchanged |
 | OL-16 | Bulk transition | Staff | Select CONFIRMED orders → PICKING | A dialog lists the orders, then all move. If one fails, a red note names it and the reason, the others move, and the failed one stays selected (#663, #945) |
-| OL-17 | Archive | Admin | Bulk archive one active and one closed order | Closed archived; active skipped |
+| OL-17 | Archive | Admin | Bulk archive one active and one closed, paid order. Open All orders, then **Show it** (**Show them** for several) | Closed archived; active skipped. The line counts it, and its row says "Archived" |
 | OL-18 | Delete | Admin | Delete an unpaid order, first without a reason and with a wrong number; try an order whose payments exceed its refunds | The fields name what is missing; then the unpaid one is deleted, its capacity released and the reason is in the audit log; the other cannot be deleted (`PAYMENT_EXISTS`). A fully refunded order is deletable |
 | OL-19 | Export | Admin | Export selected orders | CSV with headers; formula-like cells prefixed with `'`; City empty for orders without a city |
 | OL-20 | Views and counts | Staff | Click each orders view | Tab counts match the rows shown |
 | OL-21 | Packing, pickup desk, deliveries | Staff | Use the step buttons on Packing; take payment and hand over at the pickup desk; on Deliveries record **Nobody home**, then mark delivered | Status and payments update; Nobody home leaves the order on its way |
 | OL-22 | Staff restrictions | Staff | Look for archive, delete, export, refund; set a pending delivery fee; change a set fee after dispatch | Archive, delete, export, refund and the later fee change hidden or 403; setting a pending fee works (`orders.update`, see [delivery fee changes](../product/orders.md#delivery-fee-changes-assertdeliveryfeechangeallowed)) |
+| OL-23 | Several statuses and Delivery | Staff | In All orders, tick Cancelled and No-show, then the Handed over group box; set Pickup or delivery to Delivery | Only orders with the ticked statuses show; the group box ticks Picked up and Delivered; only deliveries remain |
 
 ## 7. Payments and refunds (OP)
 
@@ -185,6 +186,7 @@ Dashboard, notifications, reports, audit ◄── all of the above
 | OP-06 | Refund too large | API | Refund more than paid | 409 `REFUND_EXCEEDS_PAID` |
 | OP-07 | Refund window | Admin, Manager | Settings → Refunds and cutoff: set Refund window to 3 days and save; open a paid order picked up today | The setting saves and is audited; the order shows "Money can be returned until <day+3>, 23.59." and More has Return money |
 | OP-08 | Late refund | Manager, Staff with `orders.refund` | On a paid order completed before the window: as Staff, look for Return money and POST a refund; as Manager, record one with a reason | Staff: button hidden and 409 `REFUND_WINDOW_CLOSED`. Manager: Return money late, the dialog says it is recorded as a late return, and the audit entry has `outsideWindow: true` |
+| OP-09 | Archive while owed | Admin | Hand over an order without payment; bulk archive it with a paid closed one; take the payment and archive again | The unpaid one is skipped (money is still owed) and stays in Unpaid; the paid one is archived; after payment it archives |
 
 ## 8. Manual and historical orders (MO)
 

@@ -1,9 +1,11 @@
+import { ADMIN_ORDER_STATUS_GROUPS } from "@/domain/admin-order-status-filter";
+import { ORDER_STATUSES } from "@/domain/order-transitions";
 import { parseAdminListAddress, type AdminListAddress } from "../../shared/use-admin-list";
 import { shopToday } from "../../shared/shop-location";
 import { subtractCalendarDays } from "@/lib/format";
 
 /** The first six are the tabs. The others open from a link or from the filters. */
-const views = ["TODAY", "NEEDS_CONFIRMATION", "IN_PROGRESS", "READY", "DELIVERY_TODAY", "UNPAID", "ALL", "TRIAGE", "IDENTITY_REVIEW", "PICKUP_TODAY", "ARCHIVED"] as const;
+const views = ["TODAY", "NEEDS_CONFIRMATION", "IN_PROGRESS", "READY", "UNPAID", "ALL", "TRIAGE", "IDENTITY_REVIEW", "PICKUP_TODAY", "DELIVERY_TODAY", "ARCHIVED"] as const;
 export type OrdersView = (typeof views)[number];
 export const ORDER_TABS = views.slice(0, 6) as readonly OrdersView[];
 export type WorkspaceMode = "TABLE" | "KANBAN" | "TERMINAL" | "DELIVERIES";
@@ -11,6 +13,9 @@ export type DatePreset = "TODAY" | "TOMORROW" | "YESTERDAY" | "THIS_WEEK" | "LAS
 
 const id = /^[\w-]{1,80}$/;
 const day = /^\d{4}-\d{2}-\d{2}$/;
+/** One or more statuses or groups, with commas between. `resolveOrders` leaves out the unknown ones. */
+const status = /^[A-Z_,]{1,400}$/;
+const knownStatuses = new Set<string>([...ORDER_STATUSES, ...Object.keys(ADMIN_ORDER_STATUS_GROUPS)]);
 export type OrdersFilter = "preset" | "from" | "to" | "productId" | "method" | "status" | "source" | "sharedSeasonId" | "entry" | "archive";
 type OrdersAddress = AdminListAddress<OrdersView, OrdersFilter>;
 
@@ -19,18 +24,17 @@ export const ORDERS_ADDRESS = {
   views,
   filters: {
     preset: ["TODAY", "TOMORROW", "YESTERDAY", "THIS_WEEK", "LAST_WEEK", "LAST_7_DAYS", "ALL", "CUSTOM"],
-    from: day, to: day, productId: id, method: ["PICKUP", "DELIVERY"], status: /^[A-Z_]{1,40}$/, source: id, sharedSeasonId: id,
+    from: day, to: day, productId: id, method: ["PICKUP", "DELIVERY"], status, source: id, sharedSeasonId: id,
     entry: ["LIVE_ONLY", "HISTORICAL_ONLY"], archive: ["ARCHIVED_ONLY", "ALL"],
   } satisfies Record<OrdersFilter, readonly string[] | RegExp>,
 };
 
-/** What each view asks the server for. Its own status or handover cannot be changed by a filter. */
-const VIEW: Partial<Record<OrdersView, { today?: boolean; status?: string; method?: string; flag?: "unpaid" | "triage" | "identityReview" }>> = {
+/** What each view asks the server for. Its own status cannot be changed by a filter. */
+const VIEW: Partial<Record<OrdersView, { today?: boolean; status?: string; flag?: "unpaid" | "triage" | "identityReview" }>> = {
   TODAY: { today: true },
   NEEDS_CONFIRMATION: { status: "NEW" },
   IN_PROGRESS: { today: true, status: "IN_PROGRESS" },
   READY: { today: true, status: "READY_STAGE" },
-  DELIVERY_TODAY: { today: true, method: "DELIVERY" },
   UNPAID: { flag: "unpaid" },
   TRIAGE: { flag: "triage" },
   IDENTITY_REVIEW: { flag: "identityReview" },
@@ -57,9 +61,11 @@ const SORTS = ["fulfillment", "ref", "customer", "source", "payment", "status", 
 /** The address with older views turned into a view and its filters, the days it covers, and the sort in use. */
 export function resolveOrders(address: OrdersAddress, canReadPayments: boolean) {
   let { view } = address;
-  const filters = { ...address.filters };
+  const filters = { ...address.filters, status: address.filters.status.split(",").filter((value) => knownStatuses.has(value)).join(",") };
   if (view === "UNPAID" && !canReadPayments) view = "TODAY";
   if (view === "PICKUP_TODAY") { view = "TODAY"; filters.method = "PICKUP"; }
+  // Delivery was a tab until #1168. Like in Today, another day belongs to all orders.
+  if (view === "DELIVERY_TODAY") { view = (filters.preset || (filters.from || filters.to ? "CUSTOM" : "TODAY")) === "TODAY" ? "TODAY" : "ALL"; filters.method = "DELIVERY"; }
   if (view === "ARCHIVED") { view = "ALL"; filters.archive ||= "ARCHIVED_ONLY"; }
   // Links with dates but no preset name exact days.
   const preset = (filters.preset || (filters.from || filters.to ? "CUSTOM" : defaultPreset(view))) as DatePreset;
@@ -72,22 +78,22 @@ export function resolveOrders(address: OrdersAddress, canReadPayments: boolean) 
 }
 export type ResolvedOrders = ReturnType<typeof resolveOrders>;
 
-/** What a click on In progress, Ready or Delivery opens: the day somebody chose, or today (#1019). The list of all orders is any day; To confirm and Unpaid only start there. */
+/** What a click on In progress or Ready opens: the day somebody chose, or today (#1019). All orders, To confirm and Unpaid cover every day without anybody choosing it (#1168). */
 export function dayOfTabs({ view, preset, filters: { preset: chosen, from, to }, days }: Pick<ResolvedOrders, "view" | "preset" | "filters" | "days">) {
-  if (!chosen && !from && !to && view !== "ALL") return { filters: { preset: "", from: "", to: "" }, days: presetDates("TODAY") };
+  if ((!chosen || (view === "ALL" && chosen === "ALL")) && !from && !to) return { filters: { preset: "", from: "", to: "" }, days: presetDates("TODAY") };
   return { filters: { preset: preset === "TODAY" ? "" : preset, from, to }, days };
 }
 
 /** Search, filters and sort without the page; the CSV export uses the same query. */
 export function ordersQuery({ view, q, filters, days, sort }: Pick<ResolvedOrders, "view" | "q" | "filters" | "days" | "sort">) {
-  const { flag, status, method } = viewRules(view);
+  const { flag, status } = viewRules(view);
   const values: Record<string, string> = {
     q: q.trim(),
     sort: sort.replace(/^-/, ""),
     direction: sort.startsWith("-") ? "desc" : "asc",
     ...(flag && { [flag]: "true" }),
     status: status ?? filters.status,
-    fulfillmentMethod: method ?? filters.method,
+    fulfillmentMethod: filters.method,
     source: filters.source,
     productId: filters.productId,
     sharedSeasonId: filters.sharedSeasonId,
