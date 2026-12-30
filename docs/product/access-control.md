@@ -139,7 +139,9 @@ A list beside one person's panel. The address holds the view (All, Active, Suspe
 - When the answer to a password change was lost, the page says that trying again is safe. If the session has ended by then, it says to try the new password first.
 - **My profile** shows email and role as text. Under "Where you are signed in" a person signs out one other device, or all others when there are several. This device is ended with Sign out.
 - **Before the end** a question appears for the last five minutes. "Stay signed in" asks for more time; while the question is open, other activity does not. At the 8-hour limit nothing gives more time, so it only offers to finish the work, once.
-- **After the end** the page stays, blurred because it can show customers, under a message with the reason. It cannot be closed. "Sign in again" returns to the same page. Only the tab where somebody chose Sign out goes to the sign-in page at once; the others show the message when they are used again.
+- **Sign out in that question** opens the sign-in page and tells the other tabs only after the server said yes, or when the session had already ended. After a lost connection or a server error the page stays and says "You may still be signed in", with "Try again". When the time runs out meanwhile, the message about the end takes its place (#1121).
+- A `401` means that there is no session. When the session could not be read, the answer is `500 INTERNAL_ERROR`, so an open page does not say that somebody was signed out (#1121).
+- **After the end** the page stays, blurred because it can show customers, under a message with the reason. It cannot be closed. "Sign in again" returns to the same page. When somebody chose Sign out in that question, every open tab goes to the sign-in page at once. After Sign out in a menu or My profile only that tab does; the others show the message when they are used again.
 
 ## Audit log (`/admin/audit`)
 

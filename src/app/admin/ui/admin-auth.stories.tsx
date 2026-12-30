@@ -3,7 +3,7 @@ import { ChangePasswordForm } from "../change-password/form";
 import { AuthFrame } from "../login/auth-frame";
 import { LoginForm } from "../login/form";
 import { signInEmail } from "../login/sign-in-email";
-import { SessionEndsSoon, SignedOut } from "../session-guard";
+import { MayBeSignedIn, SessionEndsSoon, SignedOut } from "../session-guard";
 import { adminFont } from "./admin-font";
 
 /** Every sign-in and password change gets this answer, because Storybook has no server. */
@@ -41,3 +41,4 @@ export const SignedOutByTime: Story = { render: () => behind(<SignedOut reason="
 export const SignedOutElsewhere: Story = { render: () => behind(<SignedOut reason="revoked" onSignIn={nothing} />) };
 export const EndsSoon: Story = { render: () => behind(<SessionEndsSoon secondsLeft={272} atLimit={false} onStay={nothing} onClose={nothing} onSignOut={nothing} />) };
 export const EndsSoonAtLimit: Story = { render: () => behind(<SessionEndsSoon secondsLeft={272} atLimit onStay={nothing} onClose={nothing} onSignOut={nothing} />) };
+export const SignOutFailed: Story = { render: () => behind(<MayBeSignedIn failure="no_answer" onClose={nothing} onRetry={nothing} />) };

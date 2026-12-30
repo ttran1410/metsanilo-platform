@@ -15,7 +15,7 @@ async function readSnapshot(response: Response): Promise<SessionStatusSnapshot> 
 export const createBrowserTransportPort = (): SessionTransportPort => ({
   async fetchStatus() { return readSnapshot(await fetch("/api/auth/session", { cache: "no-store", headers: { "x-admin-request-scope": "session-status" } })); },
   async touch() { return readSnapshot(await fetch("/api/auth/session", { method: "POST", cache: "no-store", headers: { "content-type": "application/json" } })); },
-  async signOut() { const response = await fetch("/api/auth/session", { method: "DELETE", headers: { "content-type": "application/json" }, body: JSON.stringify({ scope: "current" }) }); if (!response.ok) throw new Error(`Sign-out failed with status ${response.status}`); },
+  async signOut() { const response = await fetch("/api/auth/session", { method: "DELETE", headers: { "content-type": "application/json" }, body: JSON.stringify({ scope: "current" }) }); if (!response.ok) throw Object.assign(new Error("Sign-out failed"), { status: response.status }); },
 });
 
 export const createBrowserNavigationPort = (router: AppRouterInstance): NavigationPort => ({ toLogin: () => router.push("/admin/login") });
