@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { DomainError } from "./errors";
+import { readPhone } from "./phone-number";
 
 /** Longest idempotency key any order channel accepts. */
 export const IDEMPOTENCY_KEY_MAX_LENGTH = 64;
@@ -44,23 +46,13 @@ export const orderInputSchema = z
 
 export type OrderInput = z.infer<typeof orderInputSchema>;
 
-export function normalizeMobile(value: string) {
-  const raw = value.trim().replace(/[^\d+]/g, "");
-  const normalized = raw.startsWith("00")
-    ? `+${raw.slice(2)}`
-    : raw.startsWith("0")
-    ? `+358${raw.slice(1)}`
-    : raw.startsWith("358")
-    ? `+${raw}`
-    : raw.startsWith("+")
-    ? raw
-    : `+${raw}`;
-  if (!/^\+[1-9]\d{6,14}$/.test(normalized)) {
-    throw new Error("INVALID_PHONE");
-  }
-  return normalized;
+/** The number as it is saved, null when none was given, or a refusal whose field code says what is wrong with it. */
+export function normalizeMobile(value: string | null | undefined) {
+  if (!value?.trim()) return null;
+  const reading = readPhone(value);
+  if (reading.problem) throw new DomainError("VALIDATION_ERROR", "Invalid phone number", 422, { mobile: reading.problem });
+  return reading.saved;
 }
-
 
 export function normalizeEmail(value: string | null | undefined) {
   const normalized = value?.trim().toLowerCase() ?? "";

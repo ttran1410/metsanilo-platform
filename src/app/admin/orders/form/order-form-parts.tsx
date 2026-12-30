@@ -10,7 +10,6 @@ import { adminRequest } from "../../shared/admin-response";
 import { DayInput } from "../../shared/day-input";
 import { useHeldBack } from "../../shared/use-held-back";
 import { useLeavingPage } from "../../shared/use-leaving-page";
-import { customerSearchTerm } from "../../shared/customer-search-term";
 import { AdminBadge, AdminButton, AdminButtonLink, AdminField, AdminHelp, AdminIconButton, AdminProductName, AdminSegmented, AdminSelect } from "../../ui/admin-controls";
 import { AdminHeaderActions, AdminHeaderBack } from "../../ui/admin-header-actions";
 import { AdminNote } from "../../ui/admin-messages";
@@ -133,7 +132,7 @@ function CustomerSearchField({ label, help, error, type, value, canSearch, onTyp
   const [typed, setTyped] = useState("");
   const [found, setFound] = useState<{ term: string; customers: CustomerRow[] | null } | null>(null);
   const [active, setActive] = useState(-1);
-  const term = customerSearchTerm(typed);
+  const term = typed.trim();
   const asks = canSearch && term.length >= 3;
   useEffect(() => {
     if (!asks) return;

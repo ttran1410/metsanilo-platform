@@ -92,7 +92,8 @@ afterAll(() => {
 describe("Customer Facebook Profile CRM & Order Sync", () => {
   it("applies all retention eligibility exclusions and terminal-date rules", async () => {
     const now = new Date("2026-08-27T12:00:00Z");
-    const makeCustomer = async (name: string) => createCustomer(database, { name, mobile: `+35840${String(testNumber).padStart(2, "0")}${name.length}${Math.random().toString().slice(2, 8)}` });
+    let made = 0;
+    const makeCustomer = async (name: string) => createCustomer(database, { name, mobile: `+35840${String(made += 1).padStart(7, "0")}` });
     const addOrder = async (customer: { id: string; mobile: string | null }, status: "PICKED_UP" | "DELIVERED" | "CANCELLED", date: string) => {
       await createHistoricalOrder(database, { idempotencyKey: crypto.randomUUID(), productId: "product-berries", packageId: "package-5l", quantity: 1, fulfillmentDate: date, fulfillmentMethod: "PICKUP", customerName: "Retention test", mobile: customer.mobile ?? undefined, completedStatus: status === "CANCELLED" ? "PICKED_UP" : status, completedAt: `${date}T12:00:00Z`, source: "OTHER", reason: "Retention test" });
       if (status === "CANCELLED") await database.update(orders).set({ status: "CANCELLED", updatedAt: `${date}T12:00:00Z` }).where(eq(orders.customerId, customer.id));

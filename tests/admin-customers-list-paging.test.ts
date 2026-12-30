@@ -71,4 +71,10 @@ describe("listCustomers paging", () => {
     // Chip counts describe the shop, not the filtered result.
     expect(conflicts.summary.totalCustomers).toBe(5);
   });
+
+  it.each(["040 123", "40 123", "+358 40 123", "+358 (0)40 123", "00358 40 123", "358 40 123", "123.4567"])("finds a saved customer by the number typed as %s (#1157)", async (search) => {
+    await createCustomer(database, { name: "Aino", mobile: "+358401234567" });
+    await createCustomer(database, { name: "Matti", mobile: "+358445550101" });
+    expect((await listCustomers(database, { search })).items.map(({ name }) => name)).toEqual(["Aino"]);
+  });
 });

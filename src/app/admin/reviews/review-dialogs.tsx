@@ -6,7 +6,6 @@ import { isCustomerLinkEligible } from "@/domain/customer-link-eligibility";
 import type { CustomerRow } from "../customers/types/customer-row";
 import { orderLitres } from "../orders/list/order-presentation";
 import { adminRequest } from "../shared/admin-response";
-import { customerSearchTerm } from "../shared/customer-search-term";
 import { AdminButton, AdminField, AdminRadioCards, AdminSelect } from "../ui/admin-controls";
 import { AdminNote } from "../ui/admin-messages";
 import { AdminDialog } from "../ui/primitives";
@@ -181,7 +180,7 @@ export function LinkBuyerDialog({ review: opened, onRefused, onClose, onLinked }
   const [tries, setTries] = useState(0);
   const [saving, setSaving] = useState("");
   const [failure, setFailure] = useState("");
-  const term = customerSearchTerm(typed);
+  const term = typed.trim();
   const asks = term.length >= 2;
   useEffect(() => {
     if (!asks) return;

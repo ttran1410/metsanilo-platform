@@ -4,6 +4,7 @@ import { and, eq, inArray, isNotNull, or, sql } from "drizzle-orm";
 import type { Database } from "@/db/client";
 import { auditEntries, customerIdentityKeys, customers } from "@/db/schema";
 import { normalizeEmail, normalizeMobile } from "./order-input";
+import { readPhone } from "./phone-number";
 import { DomainError } from "./errors";
 
 export type CustomerProfileFields = Pick<
@@ -53,14 +54,7 @@ export type CustomerIdentityInput = {
 };
 
 function normalizedIdentity(input: Pick<CustomerIdentityInput, "mobile" | "email" | "facebookProfile">): NormalizedIdentity {
-  let mobile: string | null = null;
-  if (input.mobile?.trim()) {
-    try {
-      mobile = normalizeMobile(input.mobile);
-    } catch {
-      throw new DomainError("VALIDATION_ERROR", "Invalid phone number", 422, { mobile: "INVALID_PHONE" });
-    }
-  }
+  const mobile = normalizeMobile(input.mobile);
   const email = normalizeEmail(input.email);
   const facebookProfile = input.facebookProfile?.trim() || null;
   if (!mobile && !email && !facebookProfile) {
@@ -71,12 +65,7 @@ function normalizedIdentity(input: Pick<CustomerIdentityInput, "mobile" | "email
 
 /** A stored mobile in canonical form; null when it is absent, blank, or not a phone number. */
 export function canonicalMobile(mobile: string | null) {
-  if (!mobile?.trim()) return null;
-  try {
-    return normalizeMobile(mobile);
-  } catch {
-    return null;
-  }
+  return (mobile && readPhone(mobile).saved) || null;
 }
 
 /** The account named in a facebook.com address: its numeric ID or its username. Null for another page or no address. */
@@ -411,8 +400,8 @@ export async function resolveCustomerIdentity(
       };
   const canGrant = consentChangeIntent === "GRANT" && !customer.marketingConsent;
   const canRevoke = consentChangeIntent === "REVOKE" && customer.marketingConsent;
-  const identityCandidate = { ...customer, mobile: nextMobile, email: nextEmail, facebookProfile: nextFacebookProfile };
-  const normalizedNextIdentity = normalizedIdentity(identityCandidate);
+  // What is saved already is not checked again: an old wrong number must not stop an order that did not write it.
+  const normalizedNextIdentity = { mobile: canonicalMobile(nextMobile) ?? nextMobile, email: normalizeEmail(nextEmail), facebookProfile: nextFacebookProfile?.trim() || null };
   const identityConflicts = await ensureIdentityClaims(database, input.shopId, customer.id, normalizedNextIdentity);
   if (identityConflicts.length > 0) {
     return { kind: "CONFLICT", candidateIds: [...new Set([customer.id, ...identityConflicts])] };

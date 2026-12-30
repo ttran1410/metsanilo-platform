@@ -1,6 +1,7 @@
 import Link from "next/link";
 import Image from "next/image";
 import { ChevronDown, Mail, MessageSquare, Phone, ShieldCheck } from "lucide-react";
+import { phoneDigits } from "@/domain/phone-number";
 import { formatDecimal, isLocale, type Locale } from "@/lib/format";
 import { LocaleDocument } from "./locale-document";
 import { ReviewForm } from "./review-form";
@@ -53,7 +54,7 @@ export function InfoPage({
   const t = content[locale][kind];
   const nav = navCopy[locale];
   const other = locale === "fi" ? "en" : "fi";
-  const whatsappNumber = contactPhone?.replace(/\D/g, "").replace(/^0/, "358");
+  const whatsappNumber = contactPhone && phoneDigits(contactPhone);
   const navLink = (href: string, label: string, active: boolean) => <Link className={active ? "nav-link-active" : ""} href={href}>{label}</Link>;
 
   return (

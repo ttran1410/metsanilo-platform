@@ -212,7 +212,7 @@ describe("linking a review to a buyer (#808)", () => {
     ]);
     await search("040 555 0101");
     await settle(300);
-    expect(asked().at(-1)!.searchParams.get("q")).toBe("+358405550101");
+    expect(asked().at(-1)!.searchParams.get("q")).toBe("040 555 0101");
     expect(text()).toContain("No order matches.");
   });
 

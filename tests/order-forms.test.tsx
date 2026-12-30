@@ -126,7 +126,7 @@ describe("a new order (#947, #937)", () => {
     await openNew();
     expect(document.querySelector("form h2")!.textContent).toBe("Customer");
     await type("Phone", "040 123");
-    expect(vi.mocked(fetch).mock.calls.some(([url]) => String(url).includes("/customers?q=%2B35840123&"))).toBe(true);
+    expect(vi.mocked(fetch).mock.calls.some(([url]) => String(url).includes("/customers?q=040+123&"))).toBe(true);
     await act(async () => document.querySelector<HTMLElement>('[role="option"]')!.click());
     await settle();
     expect([field("Name").value, field("Phone").value, field("Street address").value, choice("Handover", "Delivery").checked]).toEqual(["Aino Laine", "+358401234567", "Testikatu 4", true]);
@@ -320,7 +320,7 @@ describe("a new order (#947, #937)", () => {
     await type("Name", "Aino");
     await submit();
     expect(shown()).toContain("Fix 1 field.");
-    expect(errorOf("Phone")).toMatch(/040 123 4567/);
+    expect(errorOf("Phone")).toMatch(/too short/);
     expect(sent).toEqual([]);
   });
 
@@ -856,5 +856,13 @@ describe("leaving a form", () => {
     await submit();
     expect(shown()).toContain("Step 1 of 3");
     expect(document.activeElement).toBe(field("Phone"));
+  });
+
+  it("says what is wrong with a number that only the server refused (#1157)", async () => {
+    await openNew();
+    await writeCustomer();
+    onSave = refusal("VALIDATION_ERROR", "Invalid phone number", { mobile: "PHONE_TOO_LONG" });
+    await submit();
+    expect(errorOf("Phone")).toMatch(/too long/);
   });
 });

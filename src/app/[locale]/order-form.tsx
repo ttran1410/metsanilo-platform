@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import Image from "next/image";
 import { ArrowRight, Check, Minus, Plus } from "lucide-react";
 import type { OrderReceipt } from "@/domain/orders";
+import { phoneDigits } from "@/domain/phone-number";
 import { formatEuros, formatLitres, formatStorefrontDate, type Locale } from "@/lib/format";
 import { copy } from "@/lib/i18n";
 import { suggestedFulfillmentDate } from "@/lib/calendar-date";
@@ -68,7 +69,7 @@ export function OrderForm({
 }) {
   const t = copy[locale];
   const smsNumber = contact.phone.replace(/[^+\d]/g, "");
-  const whatsappNumber = contact.phone.replace(/\D/g, "").replace(/^0/, "358");
+  const whatsappNumber = phoneDigits(contact.phone);
   const isPackageOrderable = (item: PublicProduct, volumeMl: number) => item.dates.some((day) => day.acceptsOrders && !day.soldOut && day.remainingMl >= volumeMl);
   const orderableProducts = products.filter((item) => item.packages.some((pkg) => isPackageOrderable(item, pkg.volumeMl)));
   const resolvedInitialProductId = initialProductId && orderableProducts.some((item) => item.id === initialProductId) ? initialProductId : (orderableProducts[0]?.id ?? "");

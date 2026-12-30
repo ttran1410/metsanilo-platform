@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { localizeServerFieldErrors, validateReservationFields } from "@/app/[locale]/order-form-validation";
 import { normalizeMobile } from "@/domain/order-input";
+import { phoneProblemText } from "@/app/phone-text";
 
 const validPickup = {
   productId: "product-berries",
@@ -46,7 +47,7 @@ describe("reservation form validation", () => {
       city: "P",
     }, "fi");
 
-    expect(errors.mobile).toBe("Anna kelvollinen puhelinnumero.");
+    expect(errors.mobile).toBe("Kirjoita tähän vain numeroita.");
     expect(errors.email).toBe("Anna kelvollinen sähköpostiosoite.");
     expect(errors.streetAddress).toBe("Täytä tämä pakollinen kenttä.");
     expect(errors.postalCode).toBe("Anna viisinumeroinen postinumero.");
@@ -61,13 +62,21 @@ describe("reservation form validation", () => {
     },
   );
 
-  it.each(["not-a-number", "040", "+0401234567"])("rejects the phone %s like the server does", (mobile) => {
-    expect(validateReservationFields({ ...validPickup, mobile }, "en").mobile).toBe("Enter a valid phone number.");
-    expect(() => normalizeMobile(mobile)).toThrow("INVALID_PHONE");
+  it.each([
+    ["not-a-number", "INVALID_PHONE", "Write only numbers here."],
+    ["040", "PHONE_TOO_SHORT", "The number is too short. Please check it."],
+    ["040 555", "PHONE_TOO_SHORT", "The number is too short. Please check it."],
+    ["040 123 4567 890", "PHONE_TOO_LONG", "The number is too long. Please check it."],
+    ["+0401234567", "PHONE_UNKNOWN_COUNTRY", "We do not know this country code. Please check it."],
+  ] as const)("rejects the phone %s like the server does, with the same words", (mobile, code, message) => {
+    expect(validateReservationFields({ ...validPickup, mobile }, "en").mobile).toBe(message);
+    expect(() => normalizeMobile(mobile)).toThrow(expect.objectContaining({ fieldErrors: { mobile: code } }));
+    expect(localizeServerFieldErrors({ mobile: code }, "en")).toEqual({ mobile: message });
+    expect(validateReservationFields({ ...validPickup, mobile }, "fi").mobile).toBe(phoneProblemText.fi[code]);
   });
 
   it("turns API error codes into localized field messages", () => {
-    expect(localizeServerFieldErrors({ mobile: "INVALID_PHONE", streetAddress: "REQUIRED" }, "en")).toEqual({
+    expect(localizeServerFieldErrors({ mobile: "TOO_BIG", streetAddress: "REQUIRED" }, "en")).toEqual({
       mobile: "Enter a valid phone number.",
       streetAddress: "This field is required.",
     });

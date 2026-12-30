@@ -40,7 +40,7 @@ Admin paths below start with `/api/admin`. Every admin route also gets the [stan
 |---|---|---|---|
 | `quantity` | 1; 2 to 100 for a 10 L package | 0, 101, 1.5 → `422 VALIDATION_ERROR`; 2 × 5 L → `422 INVALID_QUANTITY` | OI-07 |
 | `customerName` | 2 to 120 characters | 1 → `422` | — |
-| `mobile` | `040…`, `+358…`, `00358…`, `358…` | `12` → `422` | OI-08, SF-14 |
+| `mobile` | `040…`, `40…`, `+358…`, `+358 (0)40…`, `00358…`, `358…` | `12`, too many digits, an unknown country code, letters → `422` | OI-08, SF-14 |
 | Contact | Phone, or Facebook profile alone | Neither → `422` | — |
 | Delivery | Street of 2 or more characters; postal code of 5 digits or none | No street; `123` → `422` | SF-13 |
 | `idempotencyKey` | 16 to 64 characters | 15, 65 → `422`; same key with other data → `409 IDEMPOTENCY_CONFLICT` | OI-01, OI-02, OI-11 |

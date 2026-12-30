@@ -6,7 +6,8 @@ import { env } from "@/lib/env";
 import { lookupCustomerIdentity, resolveCustomerIdentity, stableFacebookId } from "./customer-identity";
 import { isCustomerLinkEligible } from "./customer-link-eligibility";
 import { DomainError } from "./errors";
-import { normalizeEmail, normalizeMobile } from "./order-input";
+import { normalizeEmail } from "./order-input";
+import { readPhone } from "./phone-number";
 import { loadOrderSeasons } from "./season-reporting";
 import { settingsConflict } from "./settings-conflict";
 
@@ -598,11 +599,8 @@ function reviewContactIdentity(term: string) {
     return email && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) ? { mobile: null, email, facebookProfile: null } : null;
   }
   if (/^[+\d\s().-]+$/.test(term)) {
-    try {
-      return { mobile: normalizeMobile(term), email: null, facebookProfile: null };
-    } catch {
-      return null;
-    }
+    const mobile = readPhone(term).saved;
+    return mobile ? { mobile, email: null, facebookProfile: null } : null;
   }
   return stableFacebookId(term) ? { mobile: null, email: null, facebookProfile: term } : null;
 }

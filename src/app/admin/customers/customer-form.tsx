@@ -1,6 +1,8 @@
 "use client";
 
 import { useRef, useState, type ComponentProps } from "react";
+import { readPhone, type PhoneProblem } from "@/domain/phone-number";
+import { phoneProblemText } from "../../phone-text";
 import { AdminDialog } from "../presentation";
 import { AdminRequestError } from "../shared/admin-response";
 import { AdminButton, AdminButtonLink, AdminField, AdminSelect } from "../ui/admin-controls";
@@ -19,11 +21,13 @@ const draftOf = (customer?: CustomerRow): Draft => ({
 });
 const orNull = (text: string) => text.trim() || null;
 
-function wrong(draft: Draft): Errors {
+/** A number that was not changed here is not checked, so an old wrong one does not stop other changes. */
+function wrong(draft: Draft, saved?: CustomerRow): Errors {
+  const phoneProblem = draft.mobile === draftOf(saved).mobile ? undefined : readPhone(draft.mobile).problem;
   return {
     ...(draft.name.trim().length < 2 && { name: "Write a name." }),
     ...(draft.email.trim() && !/^\S+@\S+\.\S+$/.test(draft.email.trim()) && { email: "Write a whole address, such as name@example.com." }),
-    ...(!draft.mobile.trim() && !draft.email.trim() && !draft.facebookProfile.trim() && { mobile: "Write a phone number, an email or a Facebook profile." }),
+    ...(draft.mobile.trim() ? phoneProblem && { mobile: phoneProblemText.en[phoneProblem] } : !draft.email.trim() && !draft.facebookProfile.trim() && { mobile: "Write a phone number, an email or a Facebook profile." }),
   };
 }
 
@@ -41,11 +45,11 @@ export function CustomerForm({ customer, canWriteConsent, onClose, onSaved }: { 
     const next = { ...draft, ...values };
     setDraft(next);
     // A corrected field loses its message at once.
-    if (Object.keys(errors).length > 0) setErrors(wrong(next));
+    if (Object.keys(errors).length > 0) setErrors(wrong(next, base));
   }
 
   async function submit() {
-    const found = wrong(draft);
+    const found = wrong(draft, base);
     setErrors(found);
     if (Object.keys(found).length > 0) {
       setTimeout(() => fields.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus());
@@ -54,7 +58,7 @@ export function CustomerForm({ customer, canWriteConsent, onClose, onSaved }: { 
     setSaving(true);
     setFailure(null);
     const values = {
-      name: draft.name.trim(), mobile: orNull(draft.mobile), email: orNull(draft.email), facebookProfile: orNull(draft.facebookProfile),
+      name: draft.name.trim(), ...((!base || draft.mobile !== draftOf(base).mobile) && { mobile: orNull(draft.mobile) }), email: orNull(draft.email), facebookProfile: orNull(draft.facebookProfile),
       streetAddress: orNull(draft.streetAddress), postalCode: orNull(draft.postalCode), city: orNull(draft.city),
       preferredFulfillmentMethod: draft.method || null, preferredLanguage: draft.language || null, notes: orNull(draft.notes),
       ...(canWriteConsent && draft.consent !== (base?.marketingConsent ?? false) && { marketingConsent: draft.consent }),
@@ -72,8 +76,10 @@ export function CustomerForm({ customer, canWriteConsent, onClose, onSaved }: { 
         setBase(latest.customer);
         setFailure({ title: "Not saved yet.", text: `${refused.changed ?? "Somebody else changed this profile."} Their changes are shown now, and yours are kept. Check them and save again.` });
       } else {
-        const existingId = error instanceof AdminRequestError ? (error.detail as { customerId?: unknown } | undefined)?.customerId : undefined;
-        if (refused.text === "Invalid phone number") setErrors({ mobile: "Write a phone number, such as 040 123 4567." });
+        const { detail, fieldErrors } = error instanceof AdminRequestError ? error : {};
+        const existingId = (detail as { customerId?: unknown } | undefined)?.customerId;
+        const phoneProblem = phoneProblemText.en[fieldErrors?.mobile as PhoneProblem];
+        if (phoneProblem) setErrors({ mobile: phoneProblem });
         else setFailure({ ...refused, ...(refused.code === "CUSTOMER_ALREADY_EXISTS" && { text: "A customer with these contact details is already here." }), ...(refused.code === "CUSTOMER_IDENTITY_AMBIGUOUS" && { text: "The phone, email or Facebook profile belongs to another customer." }), ...(typeof existingId === "string" && { existingId }) });
       }
     }

@@ -2,11 +2,12 @@
 
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { ArrowRightLeft } from "lucide-react";
+import { phoneDigits } from "@/domain/phone-number";
 import { AdminDialog } from "../presentation";
 import { orderMoney } from "../orders/list/order-presentation";
 import { AdminButton, AdminField } from "../ui/admin-controls";
 import { AdminNote, showAdminToast } from "../ui/admin-messages";
-import { addressText, countOrders, languageText, methodText, phoneDigits } from "./customer-presentation";
+import { addressText, countOrders, languageText, methodText } from "./customer-presentation";
 import { customerFailure, joinCustomers, keepBothCustomers, loadCustomer, type CustomerFailure } from "./customer-requests";
 import type { CustomerProfile } from "./types/customer-profile";
 import type { CustomerRow } from "./types/customer-row";

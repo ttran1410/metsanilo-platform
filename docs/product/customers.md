@@ -4,6 +4,7 @@ area: customers
 code:
   - src/domain/customers.ts
   - src/domain/customer-identity.ts
+  - src/domain/phone-number.ts
   - src/domain/customer-link-eligibility.ts
   - src/domain/customer-duplicates.ts
   - src/domain/customer-levels.ts
@@ -91,7 +92,7 @@ A customer profile is the deduplicated record of a buyer, separate from the cont
 
 ## Identity matching (`src/domain/customer-identity.ts`)
 
-- Phone and email are normalized. A numeric Facebook account ID in a `facebook.com` profile URL is a strong identifier.
+- Phone and email are normalized; a phone follows the [phone number rule](orders.md#phone-numbers-srcdomainphone-numberts-1157). A number that is saved already is not checked again when something else changes. A numeric Facebook account ID in a `facebook.com` profile URL is a strong identifier.
 - Strong identifiers are stored as hashed keys in `customer_identity_keys`, unique per shop + type, so concurrent writes resolve to one customer.
 - Names, Facebook display names, and usernames are only suggestions. An exact weak Facebook match with no strong identifier requires review.
 - Editing a contact removes only the key of the value it replaced. Keys taken over in a merge stay until the profile is anonymized, so a merged duplicate's old phone or email still leads to the merged profile (#715): as a match, or as a conflict for review when the profile has another value saved.

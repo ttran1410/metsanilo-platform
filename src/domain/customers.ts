@@ -15,7 +15,7 @@ import { normalizeEmail, normalizeMobile } from "./order-input";
 import { CLOSED_ORDER_STATUSES, FULFILLED_STATUSES, isCapacityReleasingStatus } from "./order-transitions";
 import { orderRevenueCentsSql } from "./order-payment-summary";
 import { reportingHarvestId } from "./season-reporting";
-import { phoneSearch } from "./text-search";
+import { phoneSearch } from "./phone-number";
 
 export type ContactConfirmationChannel = "WHATSAPP" | "SMS" | "PHONE" | "OTHER" | "MIGRATION";
 
@@ -538,19 +538,7 @@ export async function updateCustomer(
     }
 
     const now = new Date().toISOString();
-    let normalizedMobile = existing.mobile;
-    if (input.mobile !== undefined) {
-      if (input.mobile && input.mobile.trim()) {
-        try {
-          normalizedMobile = normalizeMobile(input.mobile);
-        } catch {
-          throw new DomainError("VALIDATION_ERROR", "Invalid phone number", 422);
-        }
-      } else {
-        normalizedMobile = null;
-      }
-    }
-
+    const normalizedMobile = input.mobile === undefined ? existing.mobile : normalizeMobile(input.mobile);
     const email = input.email !== undefined ? (input.email ? normalizeEmail(input.email) : null) : existing.email;
     const facebookProfile = input.facebookProfile !== undefined ? (input.facebookProfile ? input.facebookProfile.trim() : null) : existing.facebookProfile;
 

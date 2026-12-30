@@ -244,15 +244,7 @@ function normalizeCustomerFields(input: {
   email?: string;
   facebookProfile?: string;
 }) {
-  let normalizedMobile: string | null = null;
-  if (input.mobile && input.mobile.trim()) {
-    try {
-      normalizedMobile = normalizeMobile(input.mobile);
-    } catch {
-      throw new DomainError("VALIDATION_ERROR", "Invalid mobile phone number", 422, { mobile: "INVALID_PHONE" });
-    }
-  }
-
+  const normalizedMobile = normalizeMobile(input.mobile);
   const normalizedEmail = normalizeEmail(input.email);
   const fbProfile = input.facebookProfile?.trim() || null;
 

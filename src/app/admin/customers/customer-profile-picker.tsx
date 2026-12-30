@@ -4,7 +4,6 @@ import { useEffect, useState } from "react";
 import { Check } from "lucide-react";
 import { isCustomerLinkEligible } from "@/domain/customer-link-eligibility";
 import { adminRequest } from "../shared/admin-response";
-import { customerSearchTerm } from "../shared/customer-search-term";
 import { AdminButton, AdminField } from "../ui/admin-controls";
 import { AdminNote } from "../ui/admin-messages";
 import type { CustomerRow } from "./types/customer-row";
@@ -21,7 +20,7 @@ export function CustomerProfilePicker({ chosenId, autoFocus, onSelect }: { chose
   const [typed, setTyped] = useState("");
   const [found, setFound] = useState<Found | null>(null);
   const [tries, setTries] = useState(0);
-  const term = customerSearchTerm(typed);
+  const term = typed.trim();
   const asks = term.length >= 2;
   useEffect(() => {
     if (!asks) return;

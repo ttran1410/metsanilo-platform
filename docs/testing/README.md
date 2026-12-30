@@ -6,7 +6,7 @@ code:
   - tests
   - src/app/api/admin/module.ts
   - .agents/skills/playwright-cli
-last_verified: 2026-12-27
+last_verified: 2026-12-30
 ---
 
 # Test guide
@@ -138,7 +138,7 @@ For stable browser steps:
 | Technique | Use it for | Example |
 |---|---|---|
 | Limits | Numbers, lengths, dates | Quantity 0, 1, 100, 101 |
-| Groups | Formats and types | Phone `040…`, `+358…`, `00358…`, `358…`, and `12` |
+| Groups | Formats and types | Phone `040…`, `40…`, `+358…`, `+358 (0)40…`, `00358…`, `358…`, and `12` |
 | State table | Statuses | Every status × every next status |
 | Decision table | Rules with several inputs | Harvest status × season status × switch |
 | Role matrix | Permissions | Each route × each user |
