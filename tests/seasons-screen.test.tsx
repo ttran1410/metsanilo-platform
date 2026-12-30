@@ -151,9 +151,11 @@ describe("the list of seasons", () => {
   const current = () => rows().filter((item) => item.getAttribute("aria-current") === "true").map((item) => item.querySelector("strong")!.textContent);
 
   it("shows a failed load as a failure, never as no seasons, and recovers", async () => {
-    instead = () => ({ status: 500, body: { message: "Database busy" } });
+    instead = () => ({ status: 500, body: { correlationId: "seasons-7f3a" } });
     await open({ access: { canManage: false } });
     expect(text()).toContain("Seasons did not load");
+    expect(text()).not.toMatch(/HTTP|500/);
+    expect(text()).toContain("Copy support ID");
     expect(text()).not.toContain("No seasons yet");
     instead = () => undefined;
     await press("Try again");

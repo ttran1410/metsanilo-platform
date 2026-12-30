@@ -276,10 +276,12 @@ describe("failures", () => {
 
   it("says that the file was not downloaded, and only for this report", async () => {
     await open();
-    answers = [() => Response.json({ code: "INTERNAL_ERROR" }, { status: 500 })];
+    answers = [() => Response.json({ code: "INTERNAL_ERROR", message: "SQL", correlationId: "report-7f3a" }, { status: 500 })];
     await press("Export CSV");
     expect(downloads).toEqual([]);
     expect(container.textContent).toContain("The file was not downloaded.");
+    expect(container.querySelector("[role=alert] details")?.textContent).toContain("Support ID report-7f3a");
+    expect(container.textContent).not.toContain("SQL");
     await tab("Payments");
     expect(container.textContent).not.toContain("The file was not downloaded.");
   });

@@ -193,6 +193,14 @@ describe("role and permissions of one person (#958)", () => {
     expect(box("orders.create").checked).toBe(false);
   });
 
+  it.each([[500, "INTERNAL_ERROR"], [409, "LAST_ADMIN"]])("keeps the support ID of a failed save under Details (%s) (#1115)", async (status, code) => {
+    await show();
+    await click(box("orders.create"));
+    refuse = () => ({ status, body: { code, message: "Refused.", correlationId: "users-7f3a" } });
+    await click(button("Save permissions"));
+    expect(container.querySelector("aside [role=alert] details")?.textContent).toContain("Support ID users-7f3a");
+  });
+
   it("asks an admin about older differences, again when they changed meanwhile", async () => {
     const review = (updatedAt: string) => ({ fromRole: "STAFF", rows: [{ id: "old", permission: "orders.refund", granted: true, updatedAt }] });
     await show();

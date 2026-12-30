@@ -47,7 +47,7 @@ beforeEach(() => {
   vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
     const { pathname, searchParams } = new URL(String(input), "http://localhost");
     asked.push(String(input));
-    if (pathname.endsWith("/export")) return exportWorks ? new Response("csv", { headers: { "content-disposition": 'attachment; filename="audit.csv"' } }) : new Response(null, { status: 500 });
+    if (pathname.endsWith("/export")) return exportWorks ? new Response("csv", { headers: { "content-disposition": 'attachment; filename="audit.csv"' } }) : Response.json({ code: "INTERNAL_ERROR", message: "SQL", correlationId: "audit-7f3a" }, { status: 500 });
     const items = searchParams.get("limit") === "1" ? elsewhere : entries;
     return Response.json({ data: { items, total: items.length, actors: [{ value: "maria", label: "Maria Example" }] } });
   });
@@ -209,6 +209,8 @@ describe("the export", () => {
     await show();
     await click(button("Export"));
     expect(container.textContent).toContain("The file was not downloaded.");
+    expect(container.querySelector("[role=alert] details")?.textContent).toContain("Support ID audit-7f3a");
+    expect(container.textContent).not.toContain("SQL");
     expect(HTMLAnchorElement.prototype.click).not.toHaveBeenCalled();
   });
 

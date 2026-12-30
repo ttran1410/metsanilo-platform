@@ -1,5 +1,4 @@
 import { isValidElement, type ReactElement, type ReactNode } from "react";
-import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const { granted, navigation, redirect } = vi.hoisted(() => ({
@@ -23,8 +22,9 @@ import { AdminDashboard } from "@/app/admin/dashboard/dashboard-workspace";
 import type { DashboardCapabilities } from "@/app/admin/dashboard/dashboard-capabilities";
 
 async function renderPageContent() {
-  const frame = (await ManagerPage()) as ReactElement<{ children: ReactElement }>;
-  return frame.props.children;
+  const frame = (await ManagerPage()) as ReactElement<{ children: ReactElement; permission?: string }>;
+  // Without the permission the frame shows its own "You cannot open" (tests/admin-page-states.test.tsx).
+  return frame.props.permission && !granted.has(frame.props.permission) ? null : frame.props.children;
 }
 
 describe("dashboard page permission", () => {
@@ -45,7 +45,7 @@ describe("dashboard page permission", () => {
     const content = await renderPageContent();
 
     expect(isValidElement(content) && content.type === AdminDashboard).toBe(allowed);
-    if (!allowed) expect(renderToStaticMarkup(content)).toContain("You do not have access to the dashboard.");
+    if (!allowed) expect(content).toBeNull();
   });
 
   it("passes each permission as its own capability", async () => {
@@ -79,6 +79,6 @@ describe("dashboard page permission", () => {
     const content = await renderPageContent();
 
     expect(redirect).not.toHaveBeenCalled();
-    expect(renderToStaticMarkup(content)).toContain("You do not have access to the dashboard.");
+    expect(content).toBeNull();
   });
 });

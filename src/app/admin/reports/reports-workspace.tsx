@@ -3,17 +3,18 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { CalendarDays, CalendarX2, ChevronDown, CircleAlert, Copy, Download, Inbox, Lock } from "lucide-react";
+import { CalendarDays, CalendarX2, ChevronDown, CircleAlert, Download, Inbox, Lock } from "lucide-react";
 import { formatDateInTimezone, formatLitres, formatStorefrontDate } from "@/lib/format";
 import { methodName } from "../orders/detail/payment-method-names";
 import { orderLitres, orderMoney } from "../orders/list/order-presentation";
 import { canOpenAdminHref, type AdminModuleAccess } from "../shared/admin-links";
 import { fetchAdminQuery, isAbortError, type AdminQueryFailure } from "../shared/admin-query-result";
+import { fetchAdminFile, supportIdOf } from "../shared/admin-response";
 import { getAdminQuery } from "../shared/query-cache";
 import { AdminButton, AdminProductName, AdminSegmented } from "../ui/admin-controls";
 import { AdminHeaderActions } from "../ui/admin-header-actions";
 import { AdminListState, useCurrentInView, usePhone } from "../ui/admin-list";
-import { AdminNote, showAdminToast } from "../ui/admin-messages";
+import { AdminCopySupportId, AdminNote, showAdminToast } from "../ui/admin-messages";
 import { HANDOVERS, PeriodDialog, withChosen } from "./period-dialog";
 import { fillTimeline, groupingOf, lastDays, latestSeason, periodName, reportOrdersHref, type ReportData, type ReportOptions } from "./report-model";
 import { Card, Figures, Legend, LitresChart, ReportTable } from "./report-parts";
@@ -51,7 +52,7 @@ export function ReportsWorkspace({ permissions, moduleAccess = {} }: { permissio
   const [attempt, setAttempt] = useState(0);
   const [choosing, setChoosing] = useState(false);
   const [exporting, setExporting] = useState(false);
-  const [exportFailed, setExportFailed] = useState("");
+  const [exportFailed, setExportFailed] = useState<{ address: string; supportId?: string } | null>(null);
 
   const backwards = !sharedSeasonId && from > to;
   const params = new URLSearchParams(sharedSeasonId ? { sharedSeasonId, groupBy } : { from, to, groupBy });
@@ -91,18 +92,17 @@ export function ReportsWorkspace({ permissions, moduleAccess = {} }: { permissio
   async function exportCsv() {
     if (exporting || !data || !held) return;
     setExporting(true);
-    setExportFailed("");
+    setExportFailed(null);
     try {
-      const response = await fetch(`${address}&format=csv`, { cache: "no-store" });
-      if (!response.ok) throw new Error("The export failed");
+      const { file } = await fetchAdminFile(`${address}&format=csv`);
       const link = document.createElement("a");
-      link.href = URL.createObjectURL(await response.blob());
+      link.href = URL.createObjectURL(file);
       link.download = `metsanilo-${report}-${data.meta.season ? "season-" : ""}${data.meta.from}-${data.meta.to}.csv`;
       link.click();
       setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
       showAdminToast(`${TABS.find(({ value }) => value === report)!.label} ${sharedSeasonId ? seasonName : periodName(from, to, "long")} downloaded, ${held.text}`);
-    } catch {
-      setExportFailed(address);
+    } catch (error) {
+      setExportFailed({ address, supportId: supportIdOf(error) });
     } finally {
       setExporting(false);
     }
@@ -135,7 +135,7 @@ export function ReportsWorkspace({ permissions, moduleAccess = {} }: { permissio
           </div>}
       </div>
       {optionsFailed && <AdminNote kind="blocking-error" title="The filters did not load." text="You cannot choose a season, berry or source now. Reload the page to try again." />}
-      {exportFailed === address && <AdminNote kind="partial-failure" title="The file was not downloaded." text="Check your connection and try again." onClose={() => setExportFailed("")} />}
+      {exportFailed?.address === address && <AdminNote kind="partial-failure" supportId={exportFailed.supportId} title="The file was not downloaded." text="Check your connection and try again." onClose={() => setExportFailed(null)} />}
       {body()}
       {choosing && <PeriodDialog state={state} options={options} bars={report === "sales"} filters={phone ? { orders: byOrders } : undefined} onClose={() => setChoosing(false)} onApply={(patch) => { setChoosing(false); updateReportUrl(patch); }} />}
     </main>
@@ -161,10 +161,8 @@ function Loading() {
 }
 
 function ReportFailure({ failure, onRetry }: { failure: AdminQueryFailure; onRetry: () => void }) {
-  const [copied, setCopied] = useState(false);
-  const { correlationId } = failure;
   return <AdminListState icon={<CircleAlert aria-hidden="true" />} tone="blocked" title="The report did not load" text={failure.status === 0 ? "Your numbers are safe. Check your connection and try again." : "Your numbers are safe. Try again, or send the support ID if it keeps happening."}>
-    {correlationId && <AdminButton icon={<Copy aria-hidden="true" />} onClick={() => void navigator.clipboard.writeText(correlationId).then(() => setCopied(true), () => undefined)}>{copied ? "Copied" : "Copy support ID"}</AdminButton>}
+    {failure.correlationId && <AdminCopySupportId id={failure.correlationId} />}
     <AdminButton kind="main" onClick={onRetry}>Try again</AdminButton>
   </AdminListState>;
 }
