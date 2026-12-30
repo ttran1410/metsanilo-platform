@@ -63,7 +63,7 @@ The code already reserves `pickers.read`, `pickers.manage`, `picking.read` and `
 - Changing the day, time or place and asking people again happen in one transaction. Fewer places than people who said yes is refused.
 - A purchase without `qualityPassed: true` is refused on the server, not only in the dialog.
 - A trip that has started takes no more answers from the private page.
-- `notifications.read` opens every notification today, whatever it is about. The list, the count and “mark all as read” must leave out `NEW_PICKER` for anybody without `pickers.read`. The text has no personal data, because notifications are never deleted.
+- `notifications.read` opens every notification today, whatever it is about. The list, the count, opening one and marking it as read must leave out `NEW_PICKER` for anybody without `pickers.read`. The text has no personal data, because notifications are never deleted.
 - `getProductUsage` counts trips and purchases, so `deleteProduct` refuses. The usual price of a berry is deleted with it.
 - The phone goes through `readPhone` and the shared `PhoneField`, in the shop and in the admin.
 - The list for Excel uses `csvTextCell` and has a header row. Each download is in the audit log.
