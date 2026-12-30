@@ -2,7 +2,7 @@ import { db } from "@/db/client";
 import { listProductLabels } from "@/domain/products";
 import { env } from "@/lib/env";
 import { todayInTimezone } from "@/lib/format";
-import { adminContext, hasAdminPermission } from "../../portal-auth";
+import { adminContext, adminTimezone, hasAdminPermission } from "../../portal-auth";
 import { AdminRouteFrame } from "../../route-frame";
 import { AdminHeadingSlot } from "../../ui/admin-header-actions";
 import { getProductWorkspaceCapabilities } from "../product-workspace-capabilities";
@@ -14,10 +14,10 @@ export default async function ProductDetailPage({ params }: { params: Promise<{ 
   const { actor } = await adminContext();
   if (!(await hasAdminPermission("catalog.product.read"))) return <AdminRouteFrame permission="catalog.product.read" title="Products">{null}</AdminRouteFrame>;
   const { id } = await params;
-  const { SHARED_SEASONS_ENFORCED, SHOP_TIMEZONE } = env();
+  const { SHARED_SEASONS_ENFORCED } = env();
   return (
     <AdminRouteFrame permission="catalog.product.read" title="Product" heading={<AdminHeadingSlot />} back={{ href: "/admin/products", label: "Back to products" }}>
-      <ProductPage key={id} productId={id} products={await listProductLabels(db(), actor.shopId)} capabilities={await getProductWorkspaceCapabilities(hasAdminPermission)} enforced={SHARED_SEASONS_ENFORCED} today={todayInTimezone(SHOP_TIMEZONE)} />
+      <ProductPage key={id} productId={id} products={await listProductLabels(db(), actor.shopId)} capabilities={await getProductWorkspaceCapabilities(hasAdminPermission)} enforced={SHARED_SEASONS_ENFORCED} today={todayInTimezone(await adminTimezone())} />
     </AdminRouteFrame>
   );
 }

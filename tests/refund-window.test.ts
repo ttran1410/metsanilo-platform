@@ -15,40 +15,47 @@ import { resetEnvForTests } from "@/lib/env";
 import { defaultPermissionsForRole } from "@/lib/permissions";
 import { authenticatedTestRequest, provisionAuthenticatedTestUser } from "./auth-fixture";
 
+const HELSINKI = "Europe/Helsinki";
+
 describe("refund window rule (#654)", () => {
   // Picked up 21.9.2026 14:00 Helsinki (EEST, UTC+3).
   const completedAt = "2026-09-21T11:00:00.000Z";
 
   it("is open until the end of day N in Helsinki for each window length", () => {
     for (const [days, closesAt] of [[1, "2026-09-22T21:00:00.000Z"], [3, "2026-09-24T21:00:00.000Z"], [7, "2026-09-28T21:00:00.000Z"]] as const) {
-      expect(refundWindowClosesAt(completedAt, days)?.toISOString()).toBe(closesAt);
-      expect(isWithinRefundWindow(completedAt, days, new Date(Date.parse(closesAt) - 1000))).toBe(true); // 23:59:59 on the last day
-      expect(isWithinRefundWindow(completedAt, days, new Date(closesAt))).toBe(false); // 00:00:00 the day after
+      expect(refundWindowClosesAt(completedAt, days, HELSINKI)?.toISOString()).toBe(closesAt);
+      expect(isWithinRefundWindow(completedAt, days, HELSINKI, new Date(Date.parse(closesAt) - 1000))).toBe(true); // 23:59:59 on the last day
+      expect(isWithinRefundWindow(completedAt, days, HELSINKI, new Date(closesAt))).toBe(false); // 00:00:00 the day after
     }
   });
 
   it("counts day 0 as the Helsinki calendar day of completion, not the UTC day", () => {
     // 21.9. 22:30 UTC is already 22.9. 01:30 in Helsinki.
-    expect(refundWindowClosesAt("2026-09-21T22:30:00.000Z", 1)?.toISOString()).toBe("2026-09-23T21:00:00.000Z");
+    expect(refundWindowClosesAt("2026-09-21T22:30:00.000Z", 1, HELSINKI)?.toISOString()).toBe("2026-09-23T21:00:00.000Z");
   });
 
   it("follows the Helsinki DST changes on the last day", () => {
     // Summer time ends 25.10.2026: a window ending 26.10. closes at 00:00 EET (UTC+2).
-    expect(refundWindowClosesAt("2026-10-23T09:00:00.000Z", 3)?.toISOString()).toBe("2026-10-26T22:00:00.000Z");
-    expect(isWithinRefundWindow("2026-10-23T09:00:00.000Z", 3, new Date("2026-10-26T21:59:59.000Z"))).toBe(true);
-    expect(isWithinRefundWindow("2026-10-23T09:00:00.000Z", 3, new Date("2026-10-26T22:00:00.000Z"))).toBe(false);
+    expect(refundWindowClosesAt("2026-10-23T09:00:00.000Z", 3, HELSINKI)?.toISOString()).toBe("2026-10-26T22:00:00.000Z");
+    expect(isWithinRefundWindow("2026-10-23T09:00:00.000Z", 3, HELSINKI, new Date("2026-10-26T21:59:59.000Z"))).toBe(true);
+    expect(isWithinRefundWindow("2026-10-23T09:00:00.000Z", 3, HELSINKI, new Date("2026-10-26T22:00:00.000Z"))).toBe(false);
     // Summer time starts 29.3.2026: a window ending 30.3. closes at 00:00 EEST (UTC+3).
-    expect(refundWindowClosesAt("2026-03-27T10:00:00.000Z", 3)?.toISOString()).toBe("2026-03-30T21:00:00.000Z");
-    expect(isWithinRefundWindow("2026-03-27T10:00:00.000Z", 3, new Date("2026-03-30T20:59:59.000Z"))).toBe(true);
-    expect(isWithinRefundWindow("2026-03-27T10:00:00.000Z", 3, new Date("2026-03-30T21:00:00.000Z"))).toBe(false);
+    expect(refundWindowClosesAt("2026-03-27T10:00:00.000Z", 3, HELSINKI)?.toISOString()).toBe("2026-03-30T21:00:00.000Z");
+    expect(isWithinRefundWindow("2026-03-27T10:00:00.000Z", 3, HELSINKI, new Date("2026-03-30T20:59:59.000Z"))).toBe(true);
+    expect(isWithinRefundWindow("2026-03-27T10:00:00.000Z", 3, HELSINKI, new Date("2026-03-30T21:00:00.000Z"))).toBe(false);
+  });
+
+  it("never ends before the last day does, where the clocks change at midnight (#1157)", () => {
+    // In the Azores 28.3.2027 starts at 01:00, which is 01:00 UTC.
+    expect(refundWindowClosesAt("2027-03-26T12:00:00.000Z", 1, "Atlantic/Azores")?.toISOString()).toBe("2027-03-28T01:00:00.000Z");
   });
 
   it("has no limit when off and treats a missing completion time as outside the window", () => {
-    expect(refundWindowClosesAt(completedAt, 0)).toBeNull();
-    expect(isWithinRefundWindow(completedAt, 0, new Date("2030-01-01T00:00:00.000Z"))).toBe(true);
-    expect(isWithinRefundWindow(null, 0, new Date())).toBe(true);
-    expect(isWithinRefundWindow(null, 3, new Date())).toBe(false);
-    expect(isWithinRefundWindow("not a date", 3, new Date())).toBe(false);
+    expect(refundWindowClosesAt(completedAt, 0, HELSINKI)).toBeNull();
+    expect(isWithinRefundWindow(completedAt, 0, HELSINKI, new Date("2030-01-01T00:00:00.000Z"))).toBe(true);
+    expect(isWithinRefundWindow(null, 0, HELSINKI, new Date())).toBe(true);
+    expect(isWithinRefundWindow(null, 3, HELSINKI, new Date())).toBe(false);
+    expect(isWithinRefundWindow("not a date", 3, HELSINKI, new Date())).toBe(false);
   });
 
   it("grants orders.refund.override to Admin and Manager by default, not Staff", () => {
@@ -138,6 +145,17 @@ describe("recordRefund refund window (#654)", () => {
     await refund(true);
     expect(await refundRows()).toHaveLength(1);
     expect(await refundAudit()).toMatchObject({ reason: "Soft berries", outsideWindow: true, windowClosedAt: CLOSED });
+  });
+
+  it("ends at midnight in the shop's own time zone (#1157)", async () => {
+    await setWindow(3);
+    await database.update(shops).set({ timezone: "America/Los_Angeles" }).where(eq(shops.id, "shop-main"));
+    // Midnight after 24.9. in Los Angeles, ten hours after midnight in Helsinki.
+    at("2026-09-25T06:59:59.000Z");
+    await refund();
+    at("2026-09-25T07:00:00.000Z");
+    await expect(refund()).rejects.toMatchObject({ code: "REFUND_WINDOW_CLOSED" });
+    expect(await refundRows()).toHaveLength(1);
   });
 
   it("has no limit when the window is off, the default", async () => {

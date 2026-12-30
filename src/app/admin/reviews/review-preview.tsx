@@ -2,13 +2,15 @@
 
 import { Ban, Check, CircleCheck, Clock, EyeOff, Pencil, Star } from "lucide-react";
 import Link from "next/link";
-import { orderLitres } from "../orders/list/order-presentation";
+import { orderDay, orderLitres } from "../orders/list/order-presentation";
 import { bilingualName } from "../seasons/season-model";
 import { AdminBadge, AdminButton, AdminField } from "../ui/admin-controls";
 import { AdminListPreview } from "../ui/admin-list";
 import { AdminNote } from "../ui/admin-messages";
 import { AdminRowActionMenu, type ActionMenuItem } from "../ui/admin-row-action-menu";
 import { REJECTION_REASONS, sourceName, type RejectionReason, type ReviewSource } from "./review-requests";
+import { dateKeyInTimezone } from "@/lib/format";
+import { shopTimezone, shopToday } from "../shared/shop-location";
 
 export type ReviewOrder = { id: string; publicReference: string; fulfillmentDate: string; productNameEn: string; volumeMl: number };
 export type Review = {
@@ -48,8 +50,9 @@ export type ReviewDialog = "edit" | "identity" | "link" | "approve" | "reject" |
 export const reviewerName = (review: Review) => review.reviewerName || review.displayName;
 
 export function reviewDate(value: string) {
-  const date = new Date(value);
-  return date.toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "Europe/Helsinki", ...(date.getFullYear() !== new Date().getFullYear() && { year: "numeric" }) });
+  const timeZone = shopTimezone();
+  const sameYear = dateKeyInTimezone(timeZone, value).slice(0, 4) === shopToday().slice(0, 4);
+  return new Date(value).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone, ...(!sameYear && { year: "numeric" }) });
 }
 
 export function ReviewStars({ rating }: { rating: number }) {
@@ -113,7 +116,7 @@ export function ReviewPreview({ review, sources, permissions: { canModerate, can
       {review.displayText && review.displayText !== review.originalText && <p><small>The reviewer wrote</small><br />{review.originalText}</p>}
       {canModerate && !published && !review.publicationAcknowledgement && <AdminNote kind="blocking-warning" title="Cannot be published yet." text="There is no record that the reviewer agreed to publish it." />}
       <dl>
-        {review.order && <div><dt>Bought</dt><dd><Link className="ui-review-order" href={`/admin/orders/${review.order.id}`}>{review.order.productNameEn} {orderLitres(review.order.volumeMl)}, {reviewDate(review.order.fulfillmentDate)}</Link></dd></div>}
+        {review.order && <div><dt>Bought</dt><dd><Link className="ui-review-order" href={`/admin/orders/${review.order.id}`}>{review.order.productNameEn} {orderLitres(review.order.volumeMl)}, {orderDay(review.order.fulfillmentDate, { names: false })}</Link></dd></div>}
         <div><dt>Shown as</dt><dd>{review.isAnonymous ? "Anonymous" : name}</dd></div>
         {!(review.order && review.verifiedBuyer) && <div><dt>Buyer</dt><dd>{review.verifiedBuyer ? "Verified buyer" : "Not matched"}</dd></div>}
         {review.season && <div><dt>Season</dt><dd>{bilingualName(review.season)}</dd></div>}

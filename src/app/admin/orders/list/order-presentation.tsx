@@ -5,7 +5,7 @@ import { dateKeyInTimezone, formatLitres, formatStorefrontDate, localTimeInTimez
 import { AdminBadge, AdminProductName } from "../../ui/admin-controls";
 import { NOTHING_OWED_LABEL } from "../detail/order-detail-capabilities";
 import type { AdminOrder } from "../types/admin-order";
-import { SHOP_TIMEZONE, shopToday } from "./orders-url-state";
+import { shopTimezone, shopToday } from "../../shared/shop-location";
 
 /** How the orders list and the order page say what an order is and what it needs. */
 
@@ -92,8 +92,8 @@ export const paperDay = (date: string) => formatStorefrontDate(date, "en", { wee
 
 /** 09.12 today, else 28 Dec, 09.12. `dated` always gives the day. */
 export function orderMoment(at: string, { dated = false } = {}) {
-  const day = dateKeyInTimezone(SHOP_TIMEZONE, at);
-  const time = clock(localTimeInTimezone(SHOP_TIMEZONE, new Date(at)));
+  const day = dateKeyInTimezone(shopTimezone(), at);
+  const time = clock(localTimeInTimezone(shopTimezone(), new Date(at)));
   return !dated && day === shopToday() ? time : `${orderDay(day, { names: false })}, ${time}`;
 }
 export const clock = (time: string) => time.replace(":", ".");

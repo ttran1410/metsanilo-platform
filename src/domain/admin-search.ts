@@ -117,7 +117,7 @@ export async function searchManagerOrders(database: Database, query: AdminListQu
     const sourceSortOrderByKey = sort.field === "fulfillment"
       ? await loadAdminOrderSourceSortOrder(database, shopId)
       : undefined;
-    rows = sortAdminOrders(allMatchingRows, sort, false, sourceSortOrderByKey).slice(query.offset, query.offset + query.pageSize);
+    rows = sortAdminOrders(allMatchingRows, sort, null, sourceSortOrderByKey).slice(query.offset, query.offset + query.pageSize);
   } else {
     const orderRows = database.select().from(orders).where(filter);
     const stableTieBreak = [desc(orders.createdAt), asc(orders.id)];

@@ -90,11 +90,13 @@ function zoneOffsetMs(instant: number, timezone: string) {
 
 /**
  * The instant a clock in `timezone` shows `time` (HH:MM) on `dateKey` (YYYY-MM-DD). In Helsinki, a time in the hour a DST
- * change skips becomes an hour later on the clock, and in the hour a change repeats it is the second one; both stay on the same day.
+ * change skips becomes an hour later on the clock, and in the hour a change repeats it is the second one. The result is always
+ * on `dateKey`, also where the skipped hour starts at midnight, as in the Azores: the day then starts at 01:00.
  */
 export function instantInTimezone(dateKey: string, time: string, timezone: string) {
   const wallClock = Date.parse(`${dateKey}T${time}:00Z`);
   // Two passes settle the offset when the guess lands on the other side of a DST change.
   const guess = wallClock - zoneOffsetMs(wallClock, timezone);
-  return new Date(wallClock - zoneOffsetMs(guess, timezone));
+  const instant = new Date(wallClock - zoneOffsetMs(guess, timezone));
+  return dateKeyInTimezone(timezone, instant) < dateKey ? new Date(guess) : instant;
 }

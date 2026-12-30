@@ -10,7 +10,7 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ push, replace: vi.fn(), 
 import { OrderDetailView } from "@/app/admin/orders/[id]/order-detail-view";
 import type { OrderDetailCapabilities } from "@/app/admin/orders/detail/order-detail-capabilities";
 import type { OrderDetail } from "@/app/admin/orders/detail/order-detail-query";
-import { shopToday } from "@/app/admin/orders/list/orders-url-state";
+import { shopToday } from "@/app/admin/shared/shop-location";
 import { AdminToastRegion } from "@/app/admin/ui/admin-messages";
 import { subtractCalendarDays } from "@/lib/format";
 import { shownText } from "./shown-text";

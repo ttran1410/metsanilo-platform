@@ -5,7 +5,7 @@ import { OrderEditForm, type Order } from "../orders/[id]/edit/order-edit-view";
 import { NewOrder } from "../orders/form/new-order-form";
 import type { FormProduct } from "../orders/form/order-form-model";
 import { PastOrder } from "../orders/form/past-order-form";
-import { shopToday } from "../orders/list/orders-url-state";
+import { shopToday } from "../shared/shop-location";
 import { adminFont } from "./admin-font";
 import { AdminHeadingSlot } from "./admin-header-actions";
 import { AdminToastRegion } from "./admin-messages";
@@ -51,9 +51,9 @@ const order: Order = {
   id: "story-order", publicReference: "R-1001", status: "CONFIRMED", version: 1, customerId: "story-customer", locale: "fi", productId: "blueberry", packageId: "blueberry-5", quantity: 1, volumeMl: 5000,
   fulfillmentDate: today, fulfillmentMethod: "PICKUP", orderSource: "PHONE", facebookProfile: null, customerName: "Aino Laine", mobile: "+358401234567", email: null, streetAddress: null, postalCode: null, city: null, itemSubtotalCents: 4000, deliveryFeeCents: 0,
 };
-const newOrder = (props: Partial<typeof permissions> & { webShopPause?: { id: string } } = {}) => <Frame title="New order"><NewOrder products={products} timezone="Europe/Helsinki" {...permissions} {...props} /></Frame>;
+const newOrder = (props: Partial<typeof permissions> & { webShopPause?: { id: string } } = {}) => <Frame title="New order"><NewOrder products={products} {...permissions} {...props} /></Frame>;
 const edit = (change: Partial<Order> = {}, props = {}) => <Frame><OrderEditForm initial={{ ...order, ...change }} products={products} shopToday={today} moveScope={{ kind: "WINDOW", nameFi: "Talvi", startDate: day(-20), endDate: day(20) }} canChangeItemPrice canOverrideDeliveryFee canReadCustomers canSaveProfile onLoadLatest={async () => { throw new Error("Storybook has no server"); }} {...props} /></Frame>;
-const past = (props = {}) => <Frame title="Record a past order"><PastOrder products={products} timezone="Europe/Helsinki" paymentMethods={["CASH", "MOBILEPAY", "CARD", "BANK_TRANSFER"]} canSearchCustomers canReadOrders canRecordPayment {...props} /></Frame>;
+const past = (props = {}) => <Frame title="Record a past order"><PastOrder products={products} paymentMethods={["CASH", "MOBILEPAY", "CARD", "BANK_TRANSFER"]} canSearchCustomers canReadOrders canRecordPayment {...props} /></Frame>;
 
 const meta = {
   title: "Admin / Order forms",
@@ -68,7 +68,7 @@ export const NewOrderWebShopPaused: Story = { render: () => newOrder({ webShopPa
 export const NewOrderStaffOnly: Story = { render: () => newOrder({ canSearchCustomers: false, canSaveProfile: false, canChangePrice: false, canOverrideClosedDay: false, canConfirm: false, canReadOrders: false }) };
 export const NewOrderLitresTaken: Story = { beforeEach: () => fakeServer(refused("CAPACITY_CHANGED", "Capacity changed")), render: () => newOrder() };
 export const NewOrderConnectionLost: Story = { beforeEach: () => fakeServer(() => { throw new TypeError("Failed to fetch"); }), render: () => newOrder() };
-export const NothingToSell: Story = { render: () => <Frame title="New order"><NewOrder products={[]} timezone="Europe/Helsinki" {...permissions} canReadProducts /></Frame> };
+export const NothingToSell: Story = { render: () => <Frame title="New order"><NewOrder products={[]} {...permissions} canReadProducts /></Frame> };
 export const EditOrder: Story = { render: () => edit() };
 export const EditSpecialPrice: Story = { render: () => edit({ packageId: "blueberry-10", quantity: 2, volumeMl: 20_000, itemSubtotalCents: 13_000 }) };
 export const EditPaidDelivery: Story = { render: () => edit({ fulfillmentMethod: "DELIVERY", deliveryFeeCents: 800, streetAddress: "Testikatu 4", postalCode: "28100", city: "Pori" }, { hasRecordedPayment: true, canOverrideDeliveryFee: false }) };

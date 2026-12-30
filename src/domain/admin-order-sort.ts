@@ -81,16 +81,17 @@ function compareSelectedField(
     : compareCreatedAtAndId(a, b);
 }
 
+/** With `urgentToday`, the shop's date, the most urgent orders come first. */
 export function sortAdminOrders<T extends AdminOrderSortRecord>(
   orders: T[],
   sort: AdminOrdersSort,
-  urgencyFirst = false,
+  urgentToday: string | null = null,
   sourceSortOrderByKey: ReadonlyMap<string, number> = new Map(),
 ) {
   const now = new Date();
   return [...orders].sort((a, b) => {
-    if (urgencyFirst) {
-      const urgencyComparison = orderTriageScore(b, now) - orderTriageScore(a, now);
+    if (urgentToday) {
+      const urgencyComparison = orderTriageScore(b, urgentToday, now) - orderTriageScore(a, urgentToday, now);
       if (urgencyComparison !== 0) return urgencyComparison;
     }
     return compareSelectedField(a, b, sort, sourceSortOrderByKey);

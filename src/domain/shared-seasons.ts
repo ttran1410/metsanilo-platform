@@ -8,7 +8,7 @@ import { effectiveAssignmentStatus } from "./availability-resolver";
 import { DomainError } from "./errors";
 import { loadHarvestSales } from "./harvest-sale-state";
 import { CLOSED_ORDER_STATUSES } from "./order-transitions";
-import { shopToday } from "./product-sales";
+import { shopToday } from "./shop-time";
 import { loadHarvestCapacity, loadHarvestOrders } from "./season-reporting";
 import { addDaysToDateStr, assertSeasonVersion, assertValidWindow, changedFields, changeHarvestSeason, dayBlocksRemoval, findUnfinishedOrder, harvestLabel, insertHarvestSeason, newPauseReason, type SeasonStatus, type SeasonTransaction } from "./seasons";
 

@@ -15,8 +15,9 @@ import { methodName, methodOptions } from "../detail/payment-method-names";
 import { clock, orderMoney } from "../list/order-presentation";
 import { contactErrors, contactValues, deliveryErrors, deliveryValues, emptyDraft, findPackage, packagesText, saveOrderForm, useOrderDraft, useOrderSources, type FormProduct, type OrderFieldErrors } from "./order-form-model";
 import { AddressFields, BerryFields, Choices, CustomerFields, FormSection, MethodChoice, MoneyRows, OrderFormPage, SummaryRows, type FormBanner } from "./order-form-parts";
+import { shopTimezone } from "../../shared/shop-location";
 
-type PastOrderProps = { products: FormProduct[]; timezone: string; /** The ones that are turned on (#926). */ paymentMethods: string[]; canSearchCustomers?: boolean; canReadOrders?: boolean; /** A payment on a past order needs `orders.payment.write` as well (#754). */ canRecordPayment?: boolean };
+type PastOrderProps = { products: FormProduct[]; /** The ones that are turned on (#926). */ paymentMethods: string[]; canSearchCustomers?: boolean; canReadOrders?: boolean; /** A payment on a past order needs `orders.payment.write` as well (#754). */ canRecordPayment?: boolean };
 
 /** Starts again with an empty form after an order that this person cannot open. */
 export function PastOrder(props: PastOrderProps) {
@@ -26,9 +27,10 @@ export function PastOrder(props: PastOrderProps) {
 
 const stepOf = (errors: OrderFieldErrors) => errors.customerName || errors.mobile || errors.email || errors.facebookProfile ? 0 : errors.paymentAmountCents || errors.reason ? (errors.fulfillmentDate || errors.completedAt || errors.deliveryFee || errors.postalCode ? 1 : 2) : 1;
 
-function PastOrderForm({ products, timezone, paymentMethods, canSearchCustomers = false, canReadOrders = false, canRecordPayment = false, onAgain }: PastOrderProps & { onAgain: () => void }) {
+function PastOrderForm({ products, paymentMethods, canSearchCustomers = false, canReadOrders = false, canRecordPayment = false, onAgain }: PastOrderProps & { onAgain: () => void }) {
   const router = useRouter();
   const phone = usePhone();
+  const timezone = shopTimezone();
   const today = todayInTimezone(timezone);
   /** One opened form records one past order, whatever is edited between attempts (#766). */
   const [idempotencyKey] = useState(() => crypto.randomUUID());

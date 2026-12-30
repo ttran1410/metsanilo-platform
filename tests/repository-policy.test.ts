@@ -147,6 +147,18 @@ describe("repository instruction policy", () => {
     }
   });
 
+  it("rejects a time zone written in the application code (#1157)", () => {
+    const directory = validRepository();
+    try {
+      mkdirSync(join(directory, "src/app/admin"), { recursive: true });
+      writeFileSync(join(directory, "src/app/admin/clock.ts"), 'export const zone = "Europe/Helsinki";\n');
+      writeFileSync(join(directory, "src/app/admin/clock.stories.tsx"), 'export const zone = "Europe/Helsinki";\n');
+      expect(errors(directory)).toEqual(["src/app/admin/clock.ts names a time zone; use src/domain/shop-time.ts, or src/app/admin/shared/shop-location.ts on an admin screen"]);
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+    }
+  });
+
   it("parses code lists with comments", () => {
     const frontmatter = parseFrontmatter("---\nstatus: current # note\ncode:\n  - a.ts   # why\n  - b.ts\nlast_verified: 2026-12-19\n---\n");
     expect(frontmatter?.fields.get("status")).toBe("current");

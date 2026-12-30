@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { exportAdminAuditEntries } from "@/domain/admin-audit-actions";
 import type { FormattedAuditItem } from "@/domain/audit";
+import { shopToday } from "@/domain/shop-time";
 import { executeAdmin } from "@/app/api/admin/module";
 import { failure } from "@/app/api/response";
 import { csvTextCell } from "@/lib/csv-text-cell";
@@ -64,6 +65,7 @@ export async function GET(request: Request) {
       run: async ({ format, ...filters }, { database, context: { actor, shop } }) => {
         // Exports stream every matching entry in batches. The first batch is read before the
         // response starts, so a failing query still returns the standard JSON error.
+        const today = await shopToday(database, shop.shopId);
         const entries = await exportAdminAuditEntries(database, { actor, shop: { id: shop.shopId } }, filters);
         const first = await entries.next();
         async function* batches() {
@@ -72,12 +74,11 @@ export async function GET(request: Request) {
           yield* entries;
         }
 
-        const todayStr = new Date().toISOString().slice(0, 10);
         const json = format === "json";
         return new NextResponse(textStream(json ? jsonChunks(batches()) : csvChunks(batches())), {
           headers: {
             "content-type": json ? "application/json" : "text/csv; charset=utf-8",
-            "content-disposition": `attachment; filename="security-audit-export-${todayStr}.${format}"`,
+            "content-disposition": `attachment; filename="security-audit-export-${today}.${format}"`,
           },
         });
       },

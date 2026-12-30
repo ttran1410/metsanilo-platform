@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const mocks = vi.hoisted(() => ({ currentUser: vi.fn(), listUserPermissions: vi.fn(), redirect: vi.fn(), requestHeaders: new Headers() }));
+const mocks = vi.hoisted(() => ({ currentUser: vi.fn(), listUserPermissions: vi.fn(), redirect: vi.fn(), shopRows: vi.fn(), requestHeaders: new Headers() }));
 
 // Model React's request-scoped `cache`: one memo per simulated request, cleared between tests.
 const requestScope = vi.hoisted(() => ({ memos: new Map<unknown, Promise<unknown>>() }));
@@ -13,10 +13,10 @@ vi.mock("react", async (importOriginal) => ({
 }));
 vi.mock("next/headers", () => ({ headers: async () => mocks.requestHeaders }));
 vi.mock("next/navigation", () => ({ redirect: mocks.redirect }));
-vi.mock("@/db/client", () => ({ db: () => ({}) }));
+vi.mock("@/db/client", () => ({ db: () => ({ select: () => ({ from: () => ({ where: mocks.shopRows }) }) }) }));
 vi.mock("@/domain/access", () => ({ currentUser: mocks.currentUser, listUserPermissions: mocks.listUserPermissions }));
 
-import { adminContext, adminNavigation, hasAdminPermission } from "@/app/admin/portal-auth";
+import { adminContext, adminNavigation, adminTimezone, hasAdminPermission } from "@/app/admin/portal-auth";
 import { firstPermittedAdminHref } from "@/app/admin/shared/admin-links";
 import { defaultPermissionsForRole } from "@/lib/permissions";
 import { DomainError } from "@/domain/errors";
@@ -43,6 +43,12 @@ describe("admin portal permission checks", () => {
     expect(navigation.filter((item) => item.enabled).map((item) => item.id)).toEqual(["dashboard", "orders"]);
     expect(mocks.currentUser).toHaveBeenCalledTimes(1);
     expect(mocks.listUserPermissions).toHaveBeenCalledTimes(1);
+  });
+
+  it("reads the shop's time zone from its row, once per request (#1157)", async () => {
+    mocks.shopRows.mockReset().mockResolvedValue([{ timezone: "America/Los_Angeles" }]);
+    expect(await Promise.all([adminTimezone(), adminTimezone()])).toEqual(["America/Los_Angeles", "America/Los_Angeles"]);
+    expect(mocks.shopRows).toHaveBeenCalledTimes(1);
   });
 
   it.each([

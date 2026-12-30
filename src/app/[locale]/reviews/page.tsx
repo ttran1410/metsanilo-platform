@@ -74,7 +74,7 @@ export default async function ReviewsPage({ params }: { params: Promise<{ locale
 
       {/* Main Social Proof Hub */}
       <div className="shell py-8">
-          <ReviewsHub locale={locale} initialReviews={publishedRows} rollup={rollup} />
+          <ReviewsHub locale={locale} initialReviews={publishedRows} rollup={rollup} timezone={shop.timezone} />
       </div>
 
       {/* Footer */}

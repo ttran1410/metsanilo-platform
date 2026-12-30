@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react";
 import { addCalendarDays } from "@/lib/calendar-date";
-import { shopToday } from "../orders/list/orders-url-state";
+import { shopToday } from "../shared/shop-location";
 import type { ReportData, ReportOptions } from "../reports/report-model";
 import { ReportsWorkspace } from "../reports/reports-workspace";
 import { invalidateAdminQuery } from "../shared/query-cache";

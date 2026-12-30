@@ -5,7 +5,7 @@ import type { AdminListQuery } from "@/lib/admin-list-query";
 import { createPackage as createPackageDomain, createProduct as createProductDomain, deletePackage as deletePackageDomain, deleteProduct as deleteProductDomain, getProductUsage, listManagerProducts, moveProduct as moveProductDomain, reorderPackages as reorderPackagesDomain, setDefaultPackage as setDefaultPackageDomain, setProductActive, updatePackage as updatePackageDomain, updateProduct as updateProductDomain, reorderProducts as reorderProductsDomain, type ProductUpdate } from "./products";
 import { searchManagerProducts, type ProductListFilters } from "./admin-search";
 import { loadDailyStock } from "./daily-stock";
-import { shopToday } from "./product-sales";
+import { shopToday } from "./shop-time";
 import { addCalendarDays } from "@/lib/calendar-date";
 type PackageInput = Parameters<typeof createPackageDomain>[2];
 

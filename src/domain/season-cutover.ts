@@ -1,13 +1,13 @@
 import { randomUUID } from "node:crypto";
 import { and, asc, count, eq, gte, inArray, isNotNull, isNull, notInArray, or, sql, sum } from "drizzle-orm";
 import type { Database } from "@/db/client";
-import { auditEntries, availability, harvestSeasons, orders, products, seasons, shops } from "@/db/schema";
+import { auditEntries, availability, harvestSeasons, orders, products, seasons } from "@/db/schema";
 import { env } from "@/lib/env";
-import { todayInTimezone } from "@/lib/format";
 import { CUTOVER_CLOSE_REASON, effectiveAssignmentStatus } from "./availability-resolver";
 import { DomainError } from "./errors";
 import { CAPACITY_RELEASING_STATUSES, CLOSED_ORDER_STATUSES } from "./order-transitions";
 import { getMappingInvariants } from "./season-mapping";
+import { shopToday } from "./shop-time";
 
 /** One batch is one transaction of three calls; Turso ends an interactive transaction after 5 seconds. */
 const CLOSE_BATCH_SIZE = 100;
@@ -26,13 +26,6 @@ export type CutoverIssue = {
   date?: string;
   detail?: Record<string, string | number>;
 };
-
-async function shopToday(reader: Reader) {
-  const { SHOP_ID } = env();
-  const [shop] = await reader.select({ timezone: shops.timezone }).from(shops).where(eq(shops.id, SHOP_ID));
-  if (!shop) throw new DomainError("NOT_FOUND", "Shop not found", 404);
-  return todayInTimezone(shop.timezone);
-}
 
 /**
  * A legacy day (no harvest season) counts as closed only when it is sold out without the product-window marker:
@@ -62,7 +55,7 @@ export function findIncompatibleClient(health: unknown, expectedCommit: string):
  */
 export async function checkSeasonCutover(database: Database) {
   const { SHOP_ID } = env();
-  const today = await shopToday(database);
+  const today = await shopToday(database, env().SHOP_ID);
   const productQuery = database.select({ id: products.id, nameFi: products.nameFi }).from(products).where(eq(products.shopId, SHOP_ID));
   const harvestQuery = database.select({ harvest: harvestSeasons, parent: seasons }).from(harvestSeasons)
     .leftJoin(seasons, and(eq(seasons.id, harvestSeasons.sharedSeasonId), eq(seasons.shopId, harvestSeasons.shopId)))
@@ -206,7 +199,7 @@ export async function checkSeasonCutover(database: Database) {
 export async function previewLegacyDays(database: Database) {
   const rows = await database.select({ id: availability.id, product: products.nameFi, date: availability.businessDate, capacityMl: availability.capacityMl, reservedMl: availability.reservedMl })
     .from(availability).innerJoin(products, and(eq(products.id, availability.productId), eq(products.shopId, availability.shopId)))
-    .where(openLegacyDays(await shopToday(database))).orderBy(asc(availability.businessDate), asc(availability.id));
+    .where(openLegacyDays(await shopToday(database, env().SHOP_ID))).orderBy(asc(availability.businessDate), asc(availability.id));
   return rows;
 }
 
@@ -216,7 +209,7 @@ export async function previewLegacyDays(database: Database) {
  */
 export async function closeLegacyDays(database: Database, actor: string) {
   const { SHOP_ID } = env();
-  const today = await shopToday(database);
+  const today = await shopToday(database, env().SHOP_ID);
   let closed = 0;
   for (;;) {
     const batch = await database.transaction(async (tx) => {

@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react";
 import { OrderDetailView } from "../orders/[id]/order-detail-view";
 import type { OrderDetail, OrderDetailOrder } from "../orders/detail/order-detail-query";
 import { OrderEditLoading, OrderLoadFailed, OrderPageLoading } from "../orders/detail/order-load-states";
-import { shopToday } from "../orders/list/orders-url-state";
+import { shopToday } from "../shared/shop-location";
 import { adminFont } from "./admin-font";
 import { AdminHeadingSlot } from "./admin-header-actions";
 import { AdminToastRegion } from "./admin-messages";

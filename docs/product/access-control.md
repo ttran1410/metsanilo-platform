@@ -150,7 +150,7 @@ A list beside one person's panel. The address holds the view (All, Active, Suspe
 
 The screen (#959) is a list beside one event. The address holds the view (Everything, Money, Permissions, Personal data), `q`, the period (`dateRange`, last 7 days when absent), the person (`actor`), the area (`category`), the page and the open event (`open`).
 
-- A row says when, who, what, which record and the first change, such as "40 € to 35 €". Times are the shop's, whatever the device's time zone is, and an open event shows them to the second (#935).
+- A row says when, who, what, which record and the first change, such as "40 € to 35 €". Times are the shop's, whatever the device's time zone is, and an open event shows them to the second (#935). The date in the name of an exported file is the shop's too.
 - An event opened by a link shows even when the page, view or period leaves it out. "Copy support ID" copies the event's own ID, and the search finds it.
 - Field names, amounts, litres, dates and statuses are written in words (`audit-words.ts`). "Everything stored" shows the entry as it was saved.
 - When details are hidden from the reader, the row says "Hidden" and the event names the missing permission.

@@ -1,5 +1,6 @@
 import { parseAdminListAddress, type AdminListAddress } from "../../shared/use-admin-list";
-import { subtractCalendarDays, todayInTimezone } from "@/lib/format";
+import { shopToday } from "../../shared/shop-location";
+import { subtractCalendarDays } from "@/lib/format";
 
 /** The first six are the tabs. The others open from a link or from the filters. */
 const views = ["TODAY", "NEEDS_CONFIRMATION", "IN_PROGRESS", "READY", "DELIVERY_TODAY", "UNPAID", "ALL", "TRIAGE", "IDENTITY_REVIEW", "PICKUP_TODAY", "ARCHIVED"] as const;
@@ -36,9 +37,6 @@ const VIEW: Partial<Record<OrdersView, { today?: boolean; status?: string; metho
 };
 export const viewRules = (view: OrdersView) => VIEW[view] ?? {};
 export const defaultPreset = (view: OrdersView): DatePreset => viewRules(view).today ? "TODAY" : "ALL";
-
-export const SHOP_TIMEZONE = "Europe/Helsinki";
-export const shopToday = () => todayInTimezone(SHOP_TIMEZONE);
 
 export function presetDates(preset: DatePreset, today = shopToday()): { from: string; to: string } {
   const back = (days: number) => subtractCalendarDays(today, days);

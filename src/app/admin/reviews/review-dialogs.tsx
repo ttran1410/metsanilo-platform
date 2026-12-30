@@ -4,12 +4,12 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Search } from "lucide-react";
 import { isCustomerLinkEligible } from "@/domain/customer-link-eligibility";
 import type { CustomerRow } from "../customers/types/customer-row";
-import { orderLitres } from "../orders/list/order-presentation";
+import { orderDay, orderLitres } from "../orders/list/order-presentation";
 import { adminRequest } from "../shared/admin-response";
 import { AdminButton, AdminField, AdminRadioCards, AdminSelect } from "../ui/admin-controls";
 import { AdminNote } from "../ui/admin-messages";
 import { AdminDialog } from "../ui/primitives";
-import { reviewDate, reviewerName, type Review, type ReviewOrder } from "./review-preview";
+import { reviewerName, type Review, type ReviewOrder } from "./review-preview";
 import { REJECTION_REASONS, loadReview, readCopy, sendReview, sourceName, type RejectionReason, type ReviewSource } from "./review-requests";
 
 /** Shows exactly what visitors will see. */
@@ -220,7 +220,7 @@ export function LinkBuyerDialog({ review: opened, onRefused, onClose, onLinked }
     <div className="ui-review-found" aria-busy={(asks && !answer) || undefined}>
       <p role="status">{!asks ? "Write at least 2 letters." : answer ? "" : "Searching…"}</p>
       {answer && <>
-        {group("Orders", "order", answer.orders, (order) => ({ name: order.publicReference, facts: [order.customerName, `${order.productNameEn} ${orderLitres(order.volumeMl)}`, reviewDate(order.fulfillmentDate)], target: { orderId: order.id } }))}
+        {group("Orders", "order", answer.orders, (order) => ({ name: order.publicReference, facts: [order.customerName, `${order.productNameEn} ${orderLitres(order.volumeMl)}`, orderDay(order.fulfillmentDate, { names: false })], target: { orderId: order.id } }))}
         {group("Customers", "customer", answer.customers, (customer) => ({ name: customer.name, facts: [customer.mobile ?? customer.email ?? customer.facebookProfile, customer.city], target: { customerId: customer.id } }))}
       </>}
     </div>

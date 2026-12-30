@@ -1,7 +1,7 @@
 import type { getReport, getReportView, listReportProductOptions, listReportSourceOptions } from "@/domain/reports";
 import { addCalendarDays } from "@/lib/calendar-date";
 import { subtractCalendarDays } from "@/lib/format";
-import { shopToday } from "../orders/list/orders-url-state";
+import { shopToday } from "../shared/shop-location";
 import type { SeasonOption } from "../seasons/season-model";
 import type { ReportGrouping, ReportsUrlState } from "./url-state";
 

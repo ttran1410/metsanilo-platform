@@ -1,5 +1,6 @@
 import type { listNotifications } from "@/domain/notifications";
 import { dateKeyInTimezone, formatStorefrontDate, localTimeInTimezone, subtractCalendarDays } from "@/lib/format";
+import { shopTimezone } from "../shared/shop-location";
 
 type Loaded = Awaited<ReturnType<typeof listNotifications>>;
 export type NotificationItem = Pick<Loaded["items"][number], "id" | "category" | "title" | "body" | "relatedOrderState" | "order" | "deepLink"> & { readAt: string | null; createdAt: string };
@@ -16,7 +17,8 @@ export const isPast = ({ relatedOrderState }: Pick<NotificationItem, "relatedOrd
 export const isUnread = (item: Pick<NotificationItem, "readAt" | "relatedOrderState">) => !item.readAt && !isPast(item);
 
 /** 11.20 today, else Yesterday, else 28 Dec, as clocks in the shop's timezone say. */
-export function notificationTime(at: string, timezone: string, now = new Date()) {
+export function notificationTime(at: string, now = new Date()) {
+  const timezone = shopTimezone();
   const day = dateKeyInTimezone(timezone, at);
   const today = dateKeyInTimezone(timezone, now);
   if (day === today) return localTimeInTimezone(timezone, new Date(at)).replace(":", ".");

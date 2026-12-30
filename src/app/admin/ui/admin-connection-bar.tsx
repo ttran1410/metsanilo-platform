@@ -2,6 +2,8 @@
 
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { TriangleAlert } from "lucide-react";
+import { localTimeInTimezone } from "@/lib/format";
+import { shopTimezone } from "../shared/shop-location";
 import { AdminButton } from "./admin-controls";
 
 const RETRY_MS = 15_000;
@@ -54,7 +56,7 @@ export function AdminConnectionBar() {
     <div className="ui-connection" role="status">
       {lost && <div className="ui-connection-bar">
         <TriangleAlert aria-hidden="true" />
-        <p><strong>No connection since {new Date(since).toLocaleTimeString("fi-FI", { hour: "2-digit", minute: "2-digit" })}.</strong> What you see may be out of date. You can save changes again when you are back online.</p>
+        <p><strong>No connection since {localTimeInTimezone(shopTimezone(), new Date(since)).replace(":", ".")}.</strong> What you see may be out of date. You can save changes again when you are back online.</p>
         <AdminButton size="small" onClick={() => { if (!trying) void tryNow(); }}>{trying ? "Trying…" : "Try now"}</AdminButton>
       </div>}
     </div>

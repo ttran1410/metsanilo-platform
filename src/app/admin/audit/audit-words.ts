@@ -4,7 +4,7 @@ import { dateKeyInTimezone, formatStorefrontDate, localTimeInTimezone } from "@/
 import { PERMISSION_LABELS, permissionLabel, type Permission } from "@/lib/permissions";
 import { methodName } from "../orders/detail/payment-method-names";
 import { clock, orderDay, orderLitres, orderMoment, orderMoney, ORDER_STATUS_OPTIONS } from "../orders/list/order-presentation";
-import { SHOP_TIMEZONE, shopToday } from "../orders/list/orders-url-state";
+import { shopTimezone, shopToday } from "../shared/shop-location";
 import { SEASON_STATUS_LABELS } from "../seasons/season-model";
 import { THEME_NAMES } from "../theme/theme-requests";
 
@@ -90,14 +90,14 @@ export function auditWords({ action, diff }: Pick<AuditListItem, "action" | "dif
 
 /** "28 Dec, 11.31.08" by the shop's clock (#935). */
 export function exactMoment(at: string) {
-  const time = new Intl.DateTimeFormat("en-GB", { timeZone: SHOP_TIMEZONE, hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" }).format(new Date(at));
-  return `${orderDay(dateKeyInTimezone(SHOP_TIMEZONE, at), { names: false })}, ${clock(clock(time))}`;
+  const time = new Intl.DateTimeFormat("en-GB", { timeZone: shopTimezone(), hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" }).format(new Date(at));
+  return `${orderDay(dateKeyInTimezone(shopTimezone(), at), { names: false })}, ${clock(clock(time))}`;
 }
 
 /** The clock alone, for a list that names the day above the rows. */
-export const auditTime = (at: string) => clock(localTimeInTimezone(SHOP_TIMEZONE, new Date(at)));
+export const auditTime = (at: string) => clock(localTimeInTimezone(shopTimezone(), new Date(at)));
 /** "Today" or "28 Dec", by the shop's day. */
 export function auditDay(at: string) {
-  const day = dateKeyInTimezone(SHOP_TIMEZONE, at);
+  const day = dateKeyInTimezone(shopTimezone(), at);
   return day === shopToday() ? "Today" : orderDay(day, { names: false });
 }

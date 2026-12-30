@@ -2,7 +2,6 @@ import { db } from "@/db/client";
 import { getCustomerProfile } from "@/domain/customers";
 import { findWebShopPause } from "@/domain/order-day-check";
 import { listManagerProducts } from "@/domain/products";
-import { env } from "@/lib/env";
 import { NewOrder } from "../orders/form/new-order-form";
 import { adminContext, hasAdminPermission } from "../portal-auth";
 import { AdminRouteFrame } from "../route-frame";
@@ -21,7 +20,6 @@ export default async function NewOrderPage({ searchParams }: { searchParams: Pro
     <AdminRouteFrame permission="orders.create" title="New order" back={canReadOrders ? { href: "/admin/orders", label: "Back to orders" } : { href: "/admin", label: "Back" }}>
       <NewOrder
         products={formProducts(await listManagerProducts(db(), undefined, actor.shopId), { onSaleOnly: true })}
-        timezone={env().SHOP_TIMEZONE}
         webShopPause={await findWebShopPause(db(), actor.shopId)}
         forCustomer={profile && !profile.anonymized ? { ...profile.customer, metrics: { ...profile.metrics, preferredMethod: profile.metrics.preferredMethod === "DELIVERY" ? "DELIVERY" : "PICKUP" } } : undefined}
         canSearchCustomers={canSearchCustomers}

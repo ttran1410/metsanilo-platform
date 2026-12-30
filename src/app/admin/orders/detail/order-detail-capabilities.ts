@@ -1,6 +1,7 @@
 import type { Permission } from "@/domain/access";
 import { isClosedOrderStatus, isDeliveryFeeCorrectionOpen, isOrderOwed } from "@/domain/order-transitions";
 import { isWithinRefundWindow, refundWindowClosesAt, refundWindowDaysFor } from "@/domain/refund-window";
+import { shopTimezone } from "../../shared/shop-location";
 
 export type OrderDetailCapabilities = Readonly<{
   canUpdate: boolean;
@@ -50,8 +51,8 @@ export async function resolveOrderDetailCapabilities(
 export function orderRefundWindow(order: { status: string; completedAt?: string | null }, shopWindowDays: number, canOverrideRefundWindow: boolean, now = new Date()) {
   const { completedAt } = order;
   const refundWindowDays = refundWindowDaysFor(order.status, shopWindowDays);
-  const open = isWithinRefundWindow(completedAt, refundWindowDays, now);
-  return { limited: refundWindowDays > 0, closesAt: refundWindowClosesAt(completedAt, refundWindowDays), open, canRefund: open || canOverrideRefundWindow };
+  const open = isWithinRefundWindow(completedAt, refundWindowDays, shopTimezone(), now);
+  return { limited: refundWindowDays > 0, closesAt: refundWindowClosesAt(completedAt, refundWindowDays, shopTimezone()), open, canRefund: open || canOverrideRefundWindow };
 }
 
 /**

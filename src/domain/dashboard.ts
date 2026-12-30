@@ -2,12 +2,12 @@ import { and, asc, eq, inArray, isNull, lt, notInArray, or, sql } from "drizzle-
 import type { Database } from "@/db/client";
 import { orders } from "@/db/schema";
 import { env } from "@/lib/env";
-import { todayInTimezone } from "@/lib/format";
 import { loadDailyStock } from "./daily-stock";
 import { pendingOrderIdentityReview } from "./order-customer-identity-review";
 import { orderRefundedCentsSql, orderRevenueCentsSql } from "./order-payment-summary";
 import { FULFILLED_STATUSES, isCapacityReleasingStatus } from "./order-transitions";
-import { helsinkiDate, needsActionRank, needsActionReason, TRIAGE_CLOSED_STATUSES, TRIAGE_EXCEPTION_STATUSES, TRIAGE_PAYMENT_STATUSES } from "./order-triage";
+import { needsActionRank, needsActionReason, TRIAGE_CLOSED_STATUSES, TRIAGE_EXCEPTION_STATUSES, TRIAGE_PAYMENT_STATUSES } from "./order-triage";
+import { shopToday } from "./shop-time";
 
 type DashboardAccess = {
   /** `orders.read`: without it customer names are null (#604 B9). */
@@ -22,10 +22,9 @@ const DAYS_AHEAD = 7;
 
 /** The dashboard's figures. A part that fails is null, so it does not hide the others (#949). */
 export async function getDashboard(database: Database, access: DashboardAccess) {
-  const shop = await database.query.shops.findFirst({ where: (table, { eq }) => eq(table.id, env().SHOP_ID) });
-  const businessDate = todayInTimezone(shop?.timezone ?? env().SHOP_TIMEZONE);
+  const businessDate = await shopToday(database, env().SHOP_ID);
   const [needsAction, today, stock] = await Promise.all([
-    part("needsAction", loadNeedsAction(database, access)),
+    part("needsAction", loadNeedsAction(database, access, businessDate)),
     part("today", loadToday(database, businessDate)),
     part("stock", loadStock(database, businessDate)),
   ]);
@@ -62,7 +61,7 @@ const outstandingCents = (order: typeof orders.$inferSelect, paidCents: number) 
   order.status === "REFUNDED" ? 0 : Math.max(0, (order.finalTotalCents ?? order.itemSubtotalCents) - paidCents);
 
 /** Open work on every day, one row per order. The SQL finds at least every order `needsActionReason` names. */
-async function loadNeedsAction(database: Database, { canReadOrders, canReadPayments }: DashboardAccess) {
+async function loadNeedsAction(database: Database, { canReadOrders, canReadPayments }: DashboardAccess, businessDate: string) {
   const now = new Date();
   const deliveryIncomplete = and(eq(orders.fulfillmentMethod, "DELIVERY"), or(
     isNull(orders.streetAddress), eq(orders.streetAddress, ""),
@@ -73,13 +72,13 @@ async function loadNeedsAction(database: Database, { canReadOrders, canReadPayme
   const rows = await database.select({ order: orders, paidCents: paidCentsSql, pendingIdentityReview: pendingOrderIdentityReview.mapWith(Boolean) }).from(orders)
     .where(and(eq(orders.shopId, env().SHOP_ID), eq(orders.archived, false), or(
       eq(orders.status, "NEW"),
-      and(notInArray(orders.status, [...TRIAGE_CLOSED_STATUSES]), or(lt(orders.fulfillmentDate, helsinkiDate(now)), deliveryIncomplete, pendingOrderIdentityReview)),
+      and(notInArray(orders.status, [...TRIAGE_CLOSED_STATUSES]), or(lt(orders.fulfillmentDate, businessDate), deliveryIncomplete, pendingOrderIdentityReview)),
       inArray(orders.status, TRIAGE_EXCEPTION_STATUSES),
       canReadPayments ? and(inArray(orders.status, TRIAGE_PAYMENT_STATUSES), sql`${orders.finalTotalCents} > ${paidCentsSql}`) : undefined,
     ))).orderBy(asc(orders.createdAt), asc(orders.id));
   const items = rows.flatMap(({ order, paidCents, pendingIdentityReview }) => {
     const owedCents = canReadPayments && order.finalTotalCents !== null ? outstandingCents(order, paidCents) : 0;
-    const reason = needsActionReason({ ...order, pendingIdentityReview, paymentStatus: owedCents > 0 ? "UNPAID" : null }, now);
+    const reason = needsActionReason({ ...order, pendingIdentityReview, paymentStatus: owedCents > 0 ? "UNPAID" : null }, businessDate, now);
     if (!reason) return [];
     return [{
       orderId: order.id,

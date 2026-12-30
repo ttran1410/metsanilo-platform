@@ -120,7 +120,7 @@ export function Limits({ form }: { form: SettingsForm }) {
   const row = form.state.draft.shop![0];
   const at = { form, part: "shop" as const, row };
   return <>
-    <Block title="Orders for today" help="Later days stay open. Finnish time.">
+    <Block title="Orders for today" help="Later days stay open. By the shop's clock.">
       <Check {...at} field="sameDayCutoffEnabled">Stop taking orders for today at a set time</Check>
       {row.sameDayCutoffEnabled && <TextField {...at} field="sameDayCutoffTime" label="Last time" type="time" />}
     </Block>

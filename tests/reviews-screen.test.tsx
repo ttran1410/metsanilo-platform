@@ -13,6 +13,7 @@ vi.mock("next/navigation", () => ({
 import { AddReviewDialog, EditReviewDialog, LinkBuyerDialog, PublicNameDialog } from "@/app/admin/reviews/review-dialogs";
 import type { Review } from "@/app/admin/reviews/review-preview";
 import { ReviewsWorkspace } from "@/app/admin/reviews/reviews-workspace";
+import { setShopTimezone } from "@/app/admin/shared/shop-location";
 import { AdminToastRegion } from "@/app/admin/ui/admin-messages";
 
 const base: Review = {
@@ -56,6 +57,7 @@ beforeEach(() => {
 afterEach(async () => {
   await act(async () => root.unmount());
   container.remove();
+  setShopTimezone("Europe/Helsinki");
   vi.useRealTimers();
   vi.restoreAllMocks();
 });
@@ -89,6 +91,13 @@ describe("the preview of a review (#955)", () => {
     await show({ ...base, orderId: order.id, order, verifiedBuyer: true });
     expect(facts()).toContain("BoughtBlueberry 5 L, 14 Dec");
     expect(container.querySelector("aside dl a")?.getAttribute("href")).toBe("/admin/orders/order-1");
+  });
+
+  it("keeps the order's own day in a time zone behind UTC (#1157)", async () => {
+    setShopTimezone("America/Los_Angeles");
+    await show({ ...base, createdAt: "2026-12-14T03:00:00.000Z", orderId: order.id, order, verifiedBuyer: true });
+    expect(facts()).toContain("BoughtBlueberry 5 L, 14 Dec");
+    expect(text()).toContain("13 Dec");
   });
 
   it("names no purchase for people who may not read orders", async () => {

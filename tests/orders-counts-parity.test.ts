@@ -215,7 +215,7 @@ describe("Orders quick-count parity", () => {
       { id: "refund-2", shopId: "shop-main", orderId: "refunded-partial", amountCents: 400, kind: "REFUND", method: "CASH", recordedAt: new Date().toISOString(), actor: "admin" },
     ]);
     const baseline = await listManagerOrdersWithPaymentSummary(database);
-    const expectedTriage = baseline.filter((item) => getOrderTriageReasons(item).length > 0).length;
+    const expectedTriage = baseline.filter((item) => getOrderTriageReasons(item, todayInTimezone("Europe/Helsinki")).length > 0).length;
     const expectedUnpaid = baseline.filter((item) => !item.archived && item.paymentStatus === "UNPAID").length;
     const actual = await getAdminOrderQuickViewCounts(database, { actor: { id: "admin", shopId: "shop-main", role: "ADMIN" }, shop: { id: "shop-main" } });
     expect(actual.TRIAGE).toBe(expectedTriage);

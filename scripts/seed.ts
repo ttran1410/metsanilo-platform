@@ -87,7 +87,6 @@ await database
       slug: shopSlug,
       nameFi: required("SHOP_NAME_FI"),
       nameEn: required("SHOP_NAME_EN"),
-      timezone: process.env.SHOP_TIMEZONE?.trim() || "Europe/Helsinki",
       pickupNameFi: required("PICKUP_NAME_FI"),
       pickupNameEn: required("PICKUP_NAME_EN"),
       pickupAddress: required("PICKUP_ADDRESS"),

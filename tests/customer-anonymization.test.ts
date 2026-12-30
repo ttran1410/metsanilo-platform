@@ -93,11 +93,22 @@ describe("anonymization waits for holds and open orders (#819)", () => {
     expect((await customer()).name).toBe("Anonymized customer");
   });
 
-  it("treats a hold as over from the moment it ends, as the retention script does", async () => {
-    await setCustomerRetentionHold(database, "c1", actor, "2026-06-01T12:00:00.000Z", "Dispute");
+  it.each([
+    ["Europe/Helsinki", "2026-06-01T21:00:00.000Z"],
+    ["America/Los_Angeles", "2026-06-02T07:00:00.000Z"],
+    ["Pacific/Kiritimati", "2026-06-01T10:00:00.000Z"],
+  ])("keeps a hold through the chosen day by the clock in %s, as the retention script does (#1157)", async (timezone, midnight) => {
+    await database.update(shops).set({ timezone });
+    await database.delete(orders);
+    await insertOrder("old", "c1", "PICKED_UP", "2020-01-01");
+    await setCustomerRetentionHold(database, "c1", actor, "2026-06-01T23:59:59.000Z", "Dispute");
+    const eligible = async (now: Date) => (await findRetentionEligibleCustomers(database, now)).some(({ customerId }) => customerId === "c1");
 
-    await expect(anonymizeCustomer(database, "c1", actor, new Date("2026-06-01T11:59:59.999Z"))).rejects.toMatchObject({ code: "CUSTOMER_RETENTION_HOLD_ACTIVE", status: 409 });
-    expect(await anonymizeCustomer(database, "c1", actor, new Date("2026-06-01T12:00:00.000Z"))).toEqual({ anonymized: true });
+    const lastSecond = new Date(Date.parse(midnight) - 1000);
+    expect(await eligible(lastSecond)).toBe(false);
+    await expect(anonymizeCustomer(database, "c1", actor, lastSecond)).rejects.toMatchObject({ code: "CUSTOMER_RETENTION_HOLD_ACTIVE", status: 409 });
+    expect(await eligible(new Date(midnight))).toBe(true);
+    expect(await anonymizeCustomer(database, "c1", actor, new Date(midnight))).toEqual({ anonymized: true });
   });
 
   it.each(ORDER_STATUSES)("allows it only when a %s order is closed", async (status) => {
