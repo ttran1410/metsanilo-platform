@@ -65,8 +65,33 @@ Open the [prototype](README.md), choose the moment, and put the built page besid
 | | I can’t come, sent | Staff see a yellow note and decide. The litres stay reserved | [computer](screens/staff-cannot-come-computer.webp), [phone](screens/staff-cannot-come-phone.webp) | #1221 |
 | | English | Every page above, after pressing English |  | #1218 |
 
+## The shop's review form, and finding the order
+
+Choose **The shop's review form** at the top of the prototype. Rules: [open-form.md](open-form.md).
+
+| ✓ | Case in the prototype | What we agreed | Picture | Step |
+|---|---|---|---|---|
+| | The form | Phone number or email first. Order number and Facebook username under the field | [computer](screens/shop-open-form-computer.webp), [phone](screens/shop-open-form-phone.webp), [English](screens/shop-open-form-en-phone.webp) | #1143 |
+| | Wrong phone number | The message is at the field, says that it can be left empty, and what was typed stays | [computer](screens/shop-open-form-wrong-computer.webp), [phone](screens/shop-open-form-wrong-phone.webp), [English](screens/shop-open-form-en-wrong-phone.webp) | #1143 |
+| | Only a name | A name is not enough | [phone](screens/shop-open-form-name-phone.webp), [English](screens/shop-open-form-en-name-phone.webp) | #1143 |
+| | After sending | The same words every time. Never if an order was found | [phone](screens/shop-open-form-thanks-phone.webp) | #1143 |
+| | Phone number, email or Facebook username | The newest finished order without a review is found. The preview says what found it | [computer](screens/staff-match-found-computer.webp), [phone](screens/staff-match-found-phone.webp) | #1216 |
+| | Order number | That order, also when it is older than 3 months |  | #1216 |
+| | Several orders | The newest is chosen, and staff can choose another | [computer](screens/staff-match-several-computer.webp), [phone](screens/staff-match-several-phone.webp) | #1216 |
+| | Older than 3 months | No badge by itself. One press connects the order | [computer](screens/staff-match-older-computer.webp), [phone](screens/staff-match-older-phone.webp) | #1216 |
+| | Username of two customers | Nothing is chosen. Staff choose from the list | [computer](screens/staff-match-two-computer.webp), [phone](screens/staff-match-two-phone.webp), list: [computer](screens/staff-match-two-choose-computer.webp), [phone](screens/staff-match-two-choose-phone.webp) | #1216 |
+| | The order already has a review | The review arrives without the badge, and says why | [computer](screens/staff-match-taken-computer.webp), [phone](screens/staff-match-taken-phone.webp) | #1216 |
+| | Order not handed over yet | No badge, and says why | [computer](screens/staff-match-not-yet-computer.webp), [phone](screens/staff-match-not-yet-phone.webp) | #1216 |
+| | Nothing found, or left empty | Not matched. It can still be published | [computer](screens/staff-match-none-computer.webp), [phone](screens/staff-match-none-phone.webp) | #1216 |
+| | The private link comes later | The review from the link has the order. The other one says so | [computer](screens/staff-match-link-later-computer.webp), [phone](screens/staff-match-link-later-phone.webp) | #1216 |
+| | Publish | Shows what visitors will see, with or without verified buyer | [computer](screens/staff-match-publish-computer.webp), [phone](screens/staff-match-publish-phone.webp) | #1216 |
+| | Staff add a review | The order is found by name and chosen. The name is filled in | [computer](screens/staff-match-add-search-computer.webp), [phone](screens/staff-match-add-search-phone.webp), chosen: [computer](screens/staff-match-add-chosen-computer.webp), [phone](screens/staff-match-add-chosen-phone.webp) | #1216 |
+| | Staff add one, no order | A saved customer can be chosen | [computer](screens/staff-match-add-customer-computer.webp), [phone](screens/staff-match-add-customer-phone.webp) | #1216 |
+
 ## Also try, because the prototype cannot show it
 
+- Two waiting reviews with the same phone number. The first one that is published gets the order.
+- The last day of the 3 months, and the day after.
 - Two people press Confirm at the same moment. One gets "Order changed".
 - Confirm several orders at once in the orders list.
 - Send the same review twice, and on two phones at the same time. Only one is saved.

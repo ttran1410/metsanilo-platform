@@ -20,7 +20,7 @@ From the reservation to the review. The technical part is in [technical.md](tech
 
 | Way | Who writes it | Verified buyer? | Today |
 |---|---|---|---|
-| **1. Open form in the shop** | Anybody. They may give an order number, phone or email. | Yes, when it matches an order or a customer who has ordered. No, when it matches nothing or is left empty. A name alone never counts. | Works. Step 1 makes it stricter. |
+| **1. Open form in the shop** | Anybody. They may give a phone number, email, Facebook username or order number. | Yes, when it finds a finished order without a review, for a contact within 3 months. Otherwise staff can connect one, or publish it without the badge. A person's name alone never counts. The rules: [open-form.md](open-form.md). | Works. Step 1 makes it stricter. |
 | **2. Added by staff** | Staff, after a talk by WhatsApp, text message or phone. | Yes, when staff tick it and give the order number, phone or email it belongs to. Otherwise no. | Works: Reviews, Add a review. |
 | **3. The order's link** | The buyer, on a phone or a computer. | Always. The link belongs to one order, and the form opens only after the handover. | New. This plan builds it. |
 
@@ -31,7 +31,9 @@ All three wait in Reviews, To decide. “Came through” tells staff which way i
 
 - **It works for 3 months** _The owner's idea._ It works while the order is open, then to the end of the day 3 months after the handover. Asking for a review starts the 3 months again.
 
-- **A typed phone or order number counts** _Decided by the owner._ On the open form, a match makes the buyer verified.
+- **A typed phone, email, Facebook username or order number counts** _Decided by the owner._ On the open form, a match makes the buyer verified. A contact finds orders of the last 3 months; staff connect an older one with one press. An order number has no limit.
+
+- **The private link is stronger than the open form** _Agreed, 30 December 2026._ A typed number does not prove who is writing, so a review from the open form takes the order only when staff publish it. Until then the link still shows its form.
 
 - **Only a finished order gives the badge** _Agreed._ Today a new or cancelled order also counts on the open form. Step 1 changes that.
 
@@ -75,7 +77,7 @@ What the page shows. It is worked out from the order each time, never stored, so
 |---|---|---|
 | **Order page, “Customer's link” card** | One button that fits the moment: Write to the customer, or Ask for a review. More has Open the page, Copy the link and Turn off the link. Under Ask for a review stands “Add their answer”. After a review: the stars and its state. On a computer in the right column under Payment; on a phone after Payment. | The link belongs to one order. This is its permanent home. |
 | **“Confirm the order” window** | “How did you contact Päivi?” Phone, Text message or WhatsApp. For the last two, the ready message and a button that opens it. The same window opens everywhere an order is confirmed: the order page, the orders list, the day board and the dashboard. For several orders at once it asks one time for all. “Create and confirm” does not ask: the source of the order already says it. | Staff cannot forget to tell the customer. |
-| **“Add their answer” window** | The window that exists today under Reviews, Add a review, already filled in: order number, short name, verified buyer. On top: “Did they agree to publish it?” with a ready question to copy. | The answer is in the chat, and the order is open. |
+| **“Add their answer” window** | The window that exists today under Reviews, Add a review, already filled in: the order, short name, verified buyer. On top: “Did they agree to publish it?” with a ready question to copy. | The answer is in the chat, and the order is open. |
 | **Settings, Storefront** | “Customer's order page”, with one tick: Customers can follow their order. | The same place as the other pages of the shop. |
 | **Customer, Orders tab** | A Review column: “Ask for a review”, “Ask again”, or the stars. Same window as on the order. | The owner's idea. Good when talking with a regular customer about several orders. |
 | **Reviews** | The review arrives in To decide. “Came through” says “Order link”. | Deciding already happens here. |
@@ -149,7 +151,7 @@ Judge.me also has a [general review link](https://judge.me/help/en/articles/1199
 
 ## Build order: the review part first, the reservation part on top
 
-- **1. Two fixes.** *Deleting (#738).* An order with a linked review cannot be deleted today. Links make this common. The review stays and loses its order. `src/domain/orders.ts` *Verified buyer (#1216).* On the open form only a picked up or delivered order gives the badge, and one order verifies one review: a phone number or email uses the newest finished order without a review. Staff cannot tie a second review to the same order either. They can still verify a saved customer without an order, which purchases from before the website need. `src/domain/reviews.ts`
+- **1. Two fixes.** *Deleting (#738).* An order with a linked review cannot be deleted today. Links make this common. The review stays and loses its order. `src/domain/orders.ts` *Verified buyer (#1216).* On the open form only a picked up or delivered order gives the badge, and one order verifies one review: a phone number, email or Facebook username uses the newest finished order of the last 3 months without a review. All rules and screens: [open-form.md](open-form.md). Staff cannot tie a second review to the same order either. They can still verify a saved customer without an order, which purchases from before the website need. `src/domain/reviews.ts`
 - **2. Shared base (#1217).** The table and migration, `order-links.ts`, both admin calls, the longer review call, `customerLink` in two answers, erasing links with the customer, audit words, and a new decision record with the next free number. Nobody sees a change yet. The migration only adds a table and one switch that is off, so the live code keeps working with it.
 - **3a. The page, after the handover (#1218).** `/fi/order/[token]` and `/en/order/[token]`: thank you, review form, review sent, ended, does not work. For an open order it already shows a simple version: number, berry, day and phone number. Best with the new “Kirjoita arvostelu” page of #1143. It must also work in the shop design that is live then, in every look, and in the old design that is kept as a way back: links that were sent must never stop working because of a design. The tick in Settings comes here.
 - **3b. The admin part (#1219).** The Customer's link card, the message window, “Add their answer” and the Review column. `orders/detail/order-cards.tsx`, `customers/[id]/customer-cards.tsx`, new `orders/detail/customer-link.tsx` The review link is now live, also for past orders, before the season starts.

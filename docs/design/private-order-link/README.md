@@ -5,6 +5,7 @@ code:
   - src/app/admin/orders/detail
   - src/app/admin/reviews
   - src/app/[locale]
+  - src/domain/reviews.ts
 last_verified: 2026-12-30
 ---
 
@@ -15,11 +16,12 @@ last_verified: 2026-12-30
 | File | Holds |
 |---|---|
 | [plan.md](plan.md) | What it does, what is decided, the words, the build order and the risks |
+| [open-form.md](open-form.md) | How a review without the link finds its order: rules, words and screens |
 | [technical.md](technical.md) | Table, functions, API, refusals, rules for the cases around it, tests |
 | [side-effects.md](side-effects.md) | What it changes in today's system, and which other plans it meets |
 | [compare.md](compare.md) | Every case to put beside the prototype after building |
 | [screens.md](screens.md) | The pictures |
-| [prototype.tar.xz](prototype.tar.xz) | The clickable prototype. Unpack it outside the repository (`tar -xf prototype.tar.xz -C <folder>`) and open `private-order-link/index.html`. `build.mjs` puts the real admin styles in again, `check.mjs test` tries every case |
+| [prototype.tar.xz](prototype.tar.xz) | The clickable prototype. Unpack it outside the repository (`tar -xf prototype.tar.xz -C <folder>`) and open `private-order-link/index.html`. `build.mjs` puts the real admin styles in again, `check.mjs test` and `check.mjs form` try every case |
 
 People, prices and orders are made up. Never add pictures of real customers or of the live admin here.
 
