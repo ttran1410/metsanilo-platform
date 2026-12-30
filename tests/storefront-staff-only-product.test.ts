@@ -120,15 +120,36 @@ describe("a product that is not on the reservation page (#745)", () => {
   });
 });
 
-it("takes no new order and offers no day or litres while the web shop is paused, but returns a receipt already given (#917)", async () => {
+it("takes no new order while the web shop is paused, but returns a receipt already given (#917)", async () => {
   await show(true, true);
   expect((await customerOrders()).status).toBe(201);
-  expect(await frontPage("en")).toMatch(/Pickup:.*remaining.*reserve\?product=berries/i);
 
   await database.update(shops).set({ active: false });
   expect((await customerOrders()).status).toBe(201);
   expect(await customerOrders("sent-during-the-pause")).toEqual({ status: 409, code: "SHOP_PAUSED" });
   expect(await database.select().from(orders)).toHaveLength(1);
   expect(await reservedMl()).toBe(5000);
-  expect(await frontPage("en")).not.toMatch(/Pickup:|Next pickup|remaining|reserve\?product=/i);
+});
+
+describe("the front page while the web shop is paused (#917)", () => {
+  const texts = {
+    fi: { title: "Marjat ja hinnat", lead: "Tästä näet marjat ja hinnat. Verkossa ei voi juuri nyt varata.", badge: "Varaukset tauolla", explore: "Katso valikoima", size: "3 litraa", price: /15,00\s€/, unit: /5,00\s€\/l/, offers: /Nouto:|Seuraava nouto|jäljellä|Paras hinta|pakkausta|>Saatavilla|Kysy meiltä|href="#contact"|\/reserve\?/i },
+    en: { title: "Berries and prices", lead: "Here are our berries and prices. You cannot reserve online right now.", badge: "Reservations paused", explore: "Explore harvest", size: "3 litres", price: /€15\.00/, unit: /€5\.00\/L/, offers: /Pickup:|Next pickup|remaining|Best value|more packages|>Available|Ask us|href="#contact"|\/reserve\?/i },
+  };
+
+  it.each([["fi", true], ["en", true], ["fi", false], ["en", false]] as const)("keeps berries and prices but offers nothing to reserve (%s, on the reservation page: %s)", async (locale, onReservePage) => {
+    const t = texts[locale];
+    await show(true, onReservePage);
+    const open = await frontPage(locale);
+    expect(open).toMatch(t.offers);
+    expect(open).not.toContain(t.badge);
+
+    await database.update(shops).set({ active: false });
+    const paused = await frontPage(locale);
+    for (const text of [t.title, t.lead, t.explore, t.size]) expect(paused).toContain(text);
+    expect(paused).toMatch(t.price);
+    expect(paused).toMatch(t.unit);
+    expect(paused.split(t.badge)).toHaveLength(2);
+    expect(paused).not.toMatch(t.offers);
+  });
 });

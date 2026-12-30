@@ -23,7 +23,7 @@ Code and tests are the source of truth. These docs explain what the code does, h
 | [design/](design/current.md) | The UI and design system as implemented | current |
 | [design/admin-redesign/](design/admin-redesign/README.md) | The admin design: rules in force, and a record of its screens and API changes | current or historical |
 | [design/storefront/](design/storefront/README.md) | The agreed new storefront: one folder per look, rules, how to go back | future |
-| [design/paused-shop/](design/paused-shop/README.md) | What customers see while the web shop is paused: decisions, words, pictures and prototype. Not built yet | future |
+| [design/paused-shop/](design/paused-shop/README.md) | What customers see while the web shop is paused: decisions, words, pictures and prototype | current |
 | [design/inbox-chat-waiting-list/](design/inbox-chat-waiting-list/README.md) | The approved plan, prototype and pictures of the waiting list, website chat and inbox | future |
 | [design/private-order-link/](design/private-order-link/README.md) | One private link per order, from the reservation to the review: plan, pictures and prototype. Not built yet | future |
 | [decisions/](decisions/README.md) | Lasting choices and why (ADRs) | current or historical |

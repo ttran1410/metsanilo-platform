@@ -158,7 +158,7 @@ Restore every setting afterwards. Do not run this next to other flows.
 | 1 | Admin | Same-day cutoff on, time in the past | `PUT /shop-settings` | Saved |
 | 2 | Customer | Order for today | `POST /api/public/orders` | `409 SAME_DAY_CUTOFF` |
 | 3 | Manager | Open today with the cutoff override | `PUT /availability/{id}` `CUTOFF` | Customer order `201` |
-| 4 | Admin | System & safety: stop orders | `active: false` | Customer order `409 SHOP_PAUSED`; the home and reserve pages say that reservations are paused |
+| 4 | Admin | System & safety: stop orders | `active: false` | Customer order `409 SHOP_PAUSED`; the home and reserve pages say that reservations are paused; the home page keeps berries and prices without links to reserve |
 | 5 | Admin | Open again; hide About us | `aboutUsVisible: false` | `/en/about` is 404; no links to it |
 | 6 | Admin | Turn off MobilePay | `PUT /payment-methods/MOBILEPAY` | Payment with it is refused |
 | 7 | Admin | Theme: choose, publish, Undo; History: go back | `/storefront-theme` | The shop changes only on publish and going back |

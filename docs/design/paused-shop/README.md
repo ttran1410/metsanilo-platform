@@ -1,10 +1,11 @@
 ---
-status: future
+status: current
 area: design
 code:
   - src/app/[locale]/page.tsx
   - src/app/[locale]/reserve/page.tsx
   - src/app/[locale]/order-form.tsx
+  - src/app/[locale]/paused-notice.tsx
   - src/domain/availability.ts
   - src/domain/order-intake.ts
 last_verified: 2026-12-30
@@ -12,9 +13,9 @@ last_verified: 2026-12-30
 
 # Paused shop message
 
-**Not built yet.** What customers see while staff have turned off "The web shop takes orders" in Settings. For [#917](https://github.com/ttran1410/metsanilo-platform/issues/917), in today's shop design. Chosen by the owner on 30 December 2026.
+What customers see while staff have turned off "The web shop takes orders" in Settings. For [#917](https://github.com/ttran1410/metsanilo-platform/issues/917), in today's shop design. Chosen by the owner on 30 December 2026.
 
-[prototype.html](prototype.html) is the clickable prototype: download it and open it in a browser. It shows today's pages, the chosen version, and the versions that were not chosen. Berries, prices, reviews and contact details are made up. Never add pictures of the live shop's reviews or customers here.
+[prototype.html](prototype.html) is the clickable prototype: download it and open it in a browser. It shows the pages before the change, the chosen version, and the versions that were not chosen. Berries, prices, reviews and contact details are made up. Never add pictures of the live shop's reviews or customers here.
 
 ## Decided by the owner
 
@@ -68,4 +69,4 @@ The pictures of the paused shop in [../storefront/](../storefront/README.md) hid
 | Front page | [top](screens/front-phone.webp), [berries](screens/front-berries-phone.webp) | [whole page](screens/front-laptop.webp) | [top](screens/english-front-phone.webp), [berries](screens/english-front-berries-phone.webp), [computer](screens/english-front-laptop.webp) |
 | Reserve page | [phone](screens/reserve-phone.webp) | [computer](screens/reserve-laptop.webp) | The same layout |
 | After sending | [phone](screens/form-refused-phone.webp) | [computer](screens/form-refused-laptop.webp) | [phone](screens/english-form-refused-phone.webp), [computer](screens/english-form-refused-laptop.webp) |
-| Today, for comparison | [phone](screens/today-front-phone.webp) | | |
+| Before, for comparison | [phone](screens/today-front-phone.webp) | | |

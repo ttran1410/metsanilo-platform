@@ -115,12 +115,12 @@ describe("a paused web shop (#917)", () => {
     expect(paused.match(/<h1/g)).toHaveLength(1);
     // The menu and the footer keep their three links to the page.
     expect(paused.split(`href="/${locale}/reserve`)).toHaveLength(4);
-    expect(paused).not.toMatch(/id="catalog"|Seuraava nouto|Next pickup|reserve-title/);
+    expect(paused).not.toMatch(/Seuraava nouto|Next pickup|reserve-title/);
 
     await set({ active: true });
     const open = renderToStaticMarkup(await pages[page](locale));
     expect(open).not.toContain(title);
-    expect(open).toMatch(page === "home" ? /id="catalog"/ : /reserve-title/);
+    expect(open).toMatch(page === "home" ? /Valitse omasi|Choose yours/ : /reserve-title/);
   });
 
   it("offers email when the shop has no phone number, and no button without either", async () => {

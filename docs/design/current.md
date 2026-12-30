@@ -274,7 +274,7 @@ Admin is English-only. `window.confirm` is not used anywhere in `src/`.
 |---|---|
 | Pages | `src/app/[locale]/page.tsx` (home, includes `.harvest-band`), `reserve/`, `reviews/`, `about/`, `how-it-works/`, `info-page.tsx`, `not-found.tsx` |
 | Reservation form | `src/app/[locale]/order-form.tsx`, `order-form-validation.ts`, `customer-form-validation.tsx`, `reservation-date-picker.tsx`, `src/app/customer-address-fields.tsx` |
-| Other | `product-gallery.tsx`, `mobile-nav.tsx`, `paused-notice.tsx` (home and reserve while the web shop is paused), `review-form.tsx`, `locale-document.tsx`, `src/app/privacy-notice.tsx` |
+| Other | `product-gallery.tsx`, `mobile-nav.tsx`, `paused-notice.tsx` (home, reserve and a refused form while the web shop is paused), `review-form.tsx`, `locale-document.tsx`, `src/app/privacy-notice.tsx` |
 | Copy and formatting | `src/lib/i18n.ts` (fi/en strings), `src/lib/format.ts` |
 
 ## Storybook

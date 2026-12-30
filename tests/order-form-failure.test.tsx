@@ -27,12 +27,12 @@ afterEach(async () => {
 
 const field = (name: string) => container.querySelector<HTMLInputElement>(`[name="${name}"]`)!;
 /** Fills in the form and sends it, and returns every element the page then scrolled to. */
-async function sendOrder(locale: Locale, respond: () => Promise<Response>) {
+async function sendOrder(locale: Locale, respond: () => Promise<Response>, contact = { phone: "0401234567", email: "" }) {
   vi.spyOn(globalThis, "fetch").mockImplementation(respond);
   const scroll = vi.spyOn(Element.prototype, "scrollIntoView");
   await act(async () => root.render(createElement(OrderForm, {
     locale, products: [berry], pickup: { name: "", address: "", instructions: "", time: "" }, idempotencyKey: "key-1234567890123456",
-    contact: { phone: "0401234567", email: "", hours: "" }, country: "FI", usualCity: "Pori", today: "2099-08-01",
+    contact: { ...contact, hours: "" }, country: "FI", usualCity: "Pori", today: "2099-08-01",
   })));
   field("customerName").value = "Aino Asiakas";
   field("mobile").value = "0401234567";
@@ -44,8 +44,8 @@ async function sendOrder(locale: Locale, respond: () => Promise<Response>) {
   return scroll.mock.contexts;
 }
 /** Sends the filled form and returns the message once it has been scrolled to and focused. */
-async function refusedOrder(locale: Locale, respond: () => Promise<Response>) {
-  const scrolledTo = await sendOrder(locale, respond);
+async function refusedOrder(locale: Locale, respond: () => Promise<Response>, contact?: { phone: string; email: string }) {
+  const scrolledTo = await sendOrder(locale, respond, contact);
   const alert = container.querySelector(".form-error")!;
   expect(document.activeElement).toBe(alert);
   expect(scrolledTo).toEqual([alert]);
@@ -61,7 +61,6 @@ describe("a refused reservation (#729)", () => {
     ["SAME_DAY_CUTOFF", /Saman päivän.*Valitse toinen päivä/, /Same-day.*choose another date/],
     // Also the answer when staff pause the berry's season while the form is open.
     ["DATE_CLOSED", /ei voi enää varata.*Valitse toinen päivä tai marja/, /can no longer be reserved.*choose another date or berry/],
-    ["SHOP_PAUSED", /ovat tauolla.*ei lähetetty.*Soita/, /are paused.*was not sent.*Call/],
     ["IDEMPOTENCY_CONFLICT", /ehkä jo saaneet varauksesi.*Ota meihin yhteyttä/, /may already have your reservation.*contact us/],
     ["INTERNAL_ERROR", /^Varausta ei voitu lähettää\.$/, /^The reservation request could not be sent\.$/],
   ])("tells the customer what to do after %s, in both languages, and keeps their details", async (code, fi, en) => {
@@ -70,6 +69,8 @@ describe("a refused reservation (#729)", () => {
     vi.restoreAllMocks();
     root = createRoot(container);
     expect(await refusedOrder("en", refusal(code))).toMatch(en);
+    // The customer can choose again and send.
+    expect(container.querySelector("button[type=submit]")).not.toBeNull();
   });
 
   it("shows a lost connection too", async () => {
@@ -91,6 +92,26 @@ describe("a refused reservation (#729)", () => {
       await new Promise((resolve) => setTimeout(resolve, 50));
     });
     expect(document.activeElement).toBe(field("mobile"));
+  });
+});
+
+describe("a form opened before the web shop was paused (#917)", () => {
+  const phone = "+358401234567";
+  const email = "shop@example.test";
+  it.each([
+    ["fi", { phone, email }, "Verkkovaraukset ovat tauolla", "Varaustasi ei lähetetty. Soita tai laita viesti, niin autamme. Kirjoittamasi tiedot ovat yhä tällä sivulla.", [["Soita +358 40 123 4567", `tel:${phone}`], ["Lähetä viesti", `sms:${phone}`]]],
+    ["en", { phone, email }, "Online reservations are paused", "Your reservation was not sent. Call or send a message and we will help. What you typed is still on this page.", [["Call +358 40 123 4567", `tel:${phone}`], ["Send a message", `sms:${phone}`]]],
+    ["fi", { phone: "", email }, "Verkkovaraukset ovat tauolla", "Varaustasi ei lähetetty. Lähetä sähköpostia, niin autamme. Kirjoittamasi tiedot ovat yhä tällä sivulla.", [["Lähetä sähköpostia", `mailto:${email}`]]],
+    ["en", { phone: "", email }, "Online reservations are paused", "Your reservation was not sent. Send us an email and we will help. What you typed is still on this page.", [["Send an email", `mailto:${email}`]]],
+    ["en", { phone: "", email: "" }, "Online reservations are paused", "Your reservation was not sent. What you typed is still on this page.", []],
+  ] as const)("says why in %s with %o, and the first way to reach the shop takes the place of Send", async (locale, contact, title, body, buttons) => {
+    await refusedOrder(locale, refusal("SHOP_PAUSED"), contact);
+    const links = (selector: string) => [...container.querySelectorAll(`${selector} a`)].map((link) => [link.textContent, link.getAttribute("href")]);
+    expect(container.querySelector(".form-error strong")!.textContent).toBe(title);
+    expect(container.querySelector(".form-error span")!.textContent).toBe(body);
+    expect(links(".form-error")).toEqual(buttons);
+    expect(links(".reservation-summary-bar")).toEqual(buttons.slice(0, 1));
+    expect(container.querySelector("button[type=submit]")).toBeNull();
   });
 });
 
