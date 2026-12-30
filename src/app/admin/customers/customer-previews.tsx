@@ -40,7 +40,7 @@ export function CustomerPreview({ customer, rule, orders, failure, onRetry, prod
   const latest = orders && [...orders].sort((a, b) => b.fulfillmentDate.localeCompare(a.fulfillmentDate)).slice(0, 3);
   return (
     <AdminListPreview id={customer.id} title={customer.name} lead={<span className="ui-account-initials" aria-hidden="true">{initials(customer.name)}</span>} badge={metrics?.level && <LevelBadge level={metrics.level} rule={rule} />} onClose={onClose} actions={!erased && (permissions.canCreateOrder || permissions.canEdit) && <>
-      {permissions.canCreateOrder && <AdminButtonLink kind="main" href={newOrderPath(customer.id)} icon={<Plus aria-hidden="true" />}>New order</AdminButtonLink>}
+      {permissions.canCreateOrder && <AdminButtonLink kind={draft ? "second" : "main"} href={newOrderPath(customer.id)} icon={<Plus aria-hidden="true" />}>New order</AdminButtonLink>}
       {permissions.canEdit && <AdminButton onClick={onEdit}>Edit profile</AdminButton>}
     </>}>
       <div className="ui-customer-contact"><p>{contactLine(customer)}</p>{!erased && <ContactButtons customer={customer} />}</div>
@@ -95,7 +95,7 @@ function DuplicatePair({ customer, otherId, several, canResolve, onOther, onJoin
           <div><dt>Other name</dt><dd>{other?.customer.name ?? "…"}</dd></div>
           <div><dt>Orders</dt><dd>{customer.metrics?.totalOrders ?? 0} and {other?.metrics.totalOrders ?? "…"}</dd></div>
         </dl>
-        {join.failure && !dialog && !join.pair && <AdminNote kind="blocking-error" title={join.failure.title} text={join.failure.text} />}
+        {join.failure && !dialog && !join.pair && <AdminNote kind="blocking-error" title={join.failure.title} text={join.failure.text} action={<AdminButton size="small" saving={join.busy} onClick={join.submit}>Try again</AdminButton>} />}
       </>}
     </AdminListPreview>
     {dialog === "join" && <JoinDialog join={join} phone={phone} onClose={() => setDialog(null)} />}

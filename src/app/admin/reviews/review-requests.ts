@@ -1,6 +1,5 @@
-import type { SettingsConflict } from "@/domain/settings-conflict";
-import { orderMoment } from "../orders/list/order-presentation";
 import { adminRequest } from "../shared/admin-response";
+import { conflictText } from "../shared/conflict-text";
 import type { Review } from "./review-preview";
 
 export const REJECTION_REASONS = { SPAM: "Spam", PROFANITY: "Bad language", UNRELATED: "Not about our berries", COMPETITOR: "From a competitor", OTHER: "Another reason" };
@@ -13,12 +12,6 @@ const CONFLICT_WORDS: Record<string, string> = {
   isAnonymous: "the name", reviewerName: "the name", displayName: "the name", orderId: "the buyer", customerId: "the buyer", verifiedBuyer: "the buyer",
   source: "how it came through", acknowledgementSource: "how it came through", publicationAcknowledgement: "the agreement to publish",
 };
-/** "Maija changed the decision (28 Dec, 11.31)." */
-function conflictText({ changedFields = [], updatedBy, updatedAt }: Partial<SettingsConflict>) {
-  const words = [...new Set(changedFields.flatMap((field) => CONFLICT_WORDS[field] ?? []))];
-  return `${updatedBy ?? "Somebody else"} changed ${words.join(", ") || "this review"}${updatedAt ? ` (${orderMoment(updatedAt)})` : ""}.`;
-}
-
 /** The review as it is now, or null when it did not load. */
 export const loadReview = (id: string) => adminRequest<{ review: Review; season: Review["season"]; order: Review["order"] }>(`/api/admin/reviews?id=${encodeURIComponent(id)}`, { cache: "no-store" })
   .then(({ review, season, order }): Review => ({ ...review, season, order }), () => null);
@@ -37,7 +30,7 @@ export async function sendReview(method: "POST" | "PUT" | "PATCH" | "DELETE", bo
       : await fetch("/api/admin/reviews", { method, headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
     const answer = await response.json().catch(() => null);
     if (response.ok && answer?.data) return { data: answer.data as Review };
-    if (answer?.code === "STALE_VERSION") return { failure: conflictText(answer.detail ?? {}), conflict: true };
+    if (answer?.code === "STALE_VERSION") return { failure: conflictText({ changedFields: [], updatedBy: null, updatedAt: null, ...answer.detail }, CONFLICT_WORDS, "this review"), conflict: true };
     return { failure: String(answer?.message || "The server refused the change. Try again.") };
   } catch {
     return { failure: "The server could not be reached, so it is not known if the change was saved. Reload the page to check." };

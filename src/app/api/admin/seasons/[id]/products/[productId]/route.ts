@@ -1,6 +1,6 @@
 import { executeAdminRoute, parseJson } from "../../../../module";
 import { archiveAdminSeasonMember, deleteAdminSeasonMember, updateAdminSeasonMember } from "@/domain/admin-season-actions";
-import { assignmentIdFromQuery, expectedVersionFromQuery, parseWith, seasonMemberTargetCommandSchema } from "../../../schema";
+import { assignmentIdFromQuery, loadedFromQuery, parseWith, seasonMemberTargetCommandSchema } from "../../../schema";
 
 export const runtime = "nodejs";
 
@@ -24,9 +24,9 @@ export async function PATCH(request: Request, { params }: Params) {
 export async function DELETE(request: Request, { params }: Params) {
   return executeAdminRoute(request, {
     permission: "catalog.product.write",
-    parse: async (incoming) => ({ ...(await params), assignmentId: assignmentIdFromQuery(incoming), expectedVersion: expectedVersionFromQuery(incoming) }),
-    run: async ({ id, productId, assignmentId, expectedVersion }, { database, context: { actor, shop } }) => {
-      await deleteAdminSeasonMember(database, { actor, shop: { id: shop.shopId } }, id, productId, { assignmentId, expectedVersion });
+    parse: async (incoming) => ({ ...(await params), assignmentId: assignmentIdFromQuery(incoming), ...loadedFromQuery(incoming) }),
+    run: async ({ id, productId, assignmentId, ...loaded }, { database, context: { actor, shop } }) => {
+      await deleteAdminSeasonMember(database, { actor, shop: { id: shop.shopId } }, id, productId, { assignmentId, ...loaded });
       return { deleted: true };
     },
   });

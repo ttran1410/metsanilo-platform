@@ -10,7 +10,7 @@ import { loadHarvestSales } from "./harvest-sale-state";
 import { CLOSED_ORDER_STATUSES } from "./order-transitions";
 import { shopToday } from "./product-sales";
 import { loadHarvestCapacity, loadHarvestOrders } from "./season-reporting";
-import { addDaysToDateStr, assertValidWindow, changedFields, changeHarvestSeason, dayBlocksRemoval, findUnfinishedOrder, harvestLabel, insertHarvestSeason, newPauseReason, type SeasonStatus, type SeasonTransaction } from "./seasons";
+import { addDaysToDateStr, assertSeasonVersion, assertValidWindow, changedFields, changeHarvestSeason, dayBlocksRemoval, findUnfinishedOrder, harvestLabel, insertHarvestSeason, newPauseReason, type SeasonStatus, type SeasonTransaction } from "./seasons";
 
 export type SharedSeasonInput = {
   nameFi: string;
@@ -21,10 +21,13 @@ export type SharedSeasonInput = {
   notes?: string | null;
 };
 
-async function findSeasonForWrite(tx: SeasonTransaction, seasonId: string, expectedVersion: number) {
+/** The version the client loaded and, to name who changed the season since, its `updatedAt`. */
+type Loaded = { expectedVersion: number; expectedUpdatedAt?: string };
+
+async function findSeasonForWrite(tx: SeasonTransaction, seasonId: string, loaded: Loaded) {
   const season = await tx.query.seasons.findFirst({ where: and(eq(seasons.id, seasonId), eq(seasons.shopId, env().SHOP_ID)) });
   if (!season) throw new DomainError("NOT_FOUND", "Season not found", 404);
-  if (season.version !== expectedVersion) throw new DomainError("STALE_VERSION", "Season changed", 409);
+  await assertSeasonVersion(tx, "season", season, loaded);
   return season;
 }
 
@@ -84,10 +87,10 @@ export async function insertSharedSeason(tx: SeasonTransaction, input: SharedSea
 }
 
 /** New dates for one product's harvest, saved together with its season's (#710). */
-export type HarvestMove = { assignmentId: string; startDate: string; endDate: string; expectedVersion: number };
+export type HarvestMove = Loaded & { assignmentId: string; startDate: string; endDate: string };
 
 /** One product's harvest to activate together with its season (#821). */
-export type HarvestStart = { assignmentId: string; expectedVersion: number };
+export type HarvestStart = Loaded & { assignmentId: string };
 
 /** Changes harvests inside the season's transaction. A refusal names the product, and its field errors belong to that harvest. */
 async function changeHarvests(tx: SeasonTransaction, seasonId: string, harvests: (HarvestStart & { startDate?: string; endDate?: string; status?: SeasonStatus })[], actor: string) {
@@ -105,7 +108,7 @@ async function changeHarvests(tx: SeasonTransaction, seasonId: string, harvests:
     } catch (error) {
       if (!(error instanceof DomainError)) throw error;
       const fieldErrors = error.fieldErrors && Object.fromEntries(Object.entries(error.fieldErrors).map(([field, message]) => [`harvests.${assignmentId}.${field}`, message]));
-      throw new DomainError(error.code, error.message, error.status, fieldErrors, { assignmentId, productId });
+      throw new DomainError(error.code, error.message, error.status, fieldErrors, { ...(error.detail as object | undefined), assignmentId, productId });
     }
   }
 }
@@ -131,11 +134,11 @@ async function assertHarvestsInside(tx: SeasonTransaction, seasonId: string, ran
 export async function updateSharedSeason(
   database: Database,
   seasonId: string,
-  input: Partial<Omit<SharedSeasonInput, "status">> & { expectedVersion: number; harvests?: HarvestMove[] },
+  input: Partial<Omit<SharedSeasonInput, "status">> & Loaded & { harvests?: HarvestMove[] },
   actor: string,
 ) {
   return database.transaction(async (tx) => {
-    const season = await findSeasonForWrite(tx, seasonId, input.expectedVersion);
+    const season = await findSeasonForWrite(tx, seasonId, input);
     if (season.archivedAt) throw new DomainError("SEASON_ARCHIVED", "Archived seasons cannot be edited", 409);
     const startDate = input.startDate ?? season.startDate;
     const endDate = input.endDate ?? season.endDate;
@@ -165,11 +168,11 @@ export async function updateSharedSeason(
  * Changes the season's own status. A product's status changes only when `harvests` names it, which activates it in the
  * same transaction (#821), so resuming a paused season keeps a separately paused product paused (R2). Pausing needs a reason (#779). Completing requires every product's orders to be finished (R6).
  */
-export async function setSharedSeasonStatus(database: Database, seasonId: string, input: { status: SeasonStatus; expectedVersion: number; reason?: string; harvests?: HarvestStart[] }, actor: string) {
+export async function setSharedSeasonStatus(database: Database, seasonId: string, input: Loaded & { status: SeasonStatus; reason?: string; harvests?: HarvestStart[] }, actor: string) {
   const starts = input.harvests ?? [];
   if (starts.length && input.status !== "ACTIVE") throw new DomainError("VALIDATION_ERROR", "Products can only start when the season becomes active", 422, { harvests: "Only with status ACTIVE" });
   return database.transaction(async (tx) => {
-    const season = await findSeasonForWrite(tx, seasonId, input.expectedVersion);
+    const season = await findSeasonForWrite(tx, seasonId, input);
     if (season.archivedAt) throw new DomainError("SEASON_ARCHIVED", "Archived seasons cannot change status", 409);
     if (season.status === input.status && !starts.length) return season;
     const reason = newPauseReason(season.status, input.status, input.reason);
@@ -185,9 +188,9 @@ export async function setSharedSeasonStatus(database: Database, seasonId: string
 }
 
 /** Archives a completed season whose windows are all completed or archived; the windows are then frozen but archived separately (R2). */
-export async function archiveSharedSeason(database: Database, seasonId: string, input: { expectedVersion: number }, actor: string) {
+export async function archiveSharedSeason(database: Database, seasonId: string, input: Loaded, actor: string) {
   return database.transaction(async (tx) => {
-    const season = await findSeasonForWrite(tx, seasonId, input.expectedVersion);
+    const season = await findSeasonForWrite(tx, seasonId, input);
     if (season.archivedAt) return season;
     if (season.status !== "COMPLETED") throw new DomainError("SEASON_NOT_COMPLETED", "Complete the season before archiving it", 409);
     const openWindows = await tx.select({ id: harvestSeasons.id, productId: harvestSeasons.productId }).from(harvestSeasons).where(and(
@@ -213,9 +216,9 @@ export async function archiveSharedSeason(database: Database, seasonId: string, 
 }
 
 /** Permanently deletes a season only while no product has harvest dates in it (R6). */
-export async function deleteSharedSeason(database: Database, seasonId: string, input: { expectedVersion: number }, actor: string) {
+export async function deleteSharedSeason(database: Database, seasonId: string, input: Loaded, actor: string) {
   await database.transaction(async (tx) => {
-    const season = await findSeasonForWrite(tx, seasonId, input.expectedVersion);
+    const season = await findSeasonForWrite(tx, seasonId, input);
     const members = await memberIds(tx, seasonId);
     if (members.length) {
       throw new DomainError("SEASON_IN_USE", "Remove every product from the season before deleting it, or archive it", 409, undefined, { assignmentIds: members });

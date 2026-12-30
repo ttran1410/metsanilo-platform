@@ -60,11 +60,11 @@ export async function updateAdminSeason(database: Database, context: AdminSeason
   return toHarvestAssignment(await updateHarvestSeason(database, seasonId, productId, input, actorId(context)));
 }
 
-export async function archiveAdminSeason(database: Database, context: AdminSeasonContext, seasonId: string, productId: string, input: { expectedVersion: number }) {
+export async function archiveAdminSeason(database: Database, context: AdminSeasonContext, seasonId: string, productId: string, input: { expectedVersion: number; expectedUpdatedAt?: string }) {
   return toHarvestAssignment(await archiveHarvestSeason(database, seasonId, productId, input, actorId(context)));
 }
 
-export function deleteAdminSeason(database: Database, context: AdminSeasonContext, seasonId: string, productId: string, input: { expectedVersion?: number } = {}) {
+export function deleteAdminSeason(database: Database, context: AdminSeasonContext, seasonId: string, productId: string, input: { expectedVersion?: number; expectedUpdatedAt?: string } = {}) {
   return deleteHarvestSeason(database, seasonId, productId, actorId(context), input);
 }
 
@@ -96,11 +96,11 @@ export async function setAdminSharedSeasonStatus(database: Database, context: Ad
   return toSharedSeason(await setSharedSeasonStatus(database, seasonId, input, actorId(context)));
 }
 
-export async function archiveAdminSharedSeason(database: Database, context: AdminSeasonContext, seasonId: string, input: { expectedVersion: number }) {
+export async function archiveAdminSharedSeason(database: Database, context: AdminSeasonContext, seasonId: string, input: { expectedVersion: number; expectedUpdatedAt?: string }) {
   return toSharedSeason(await archiveSharedSeason(database, seasonId, input, actorId(context)));
 }
 
-export function deleteAdminSharedSeason(database: Database, context: AdminSeasonContext, seasonId: string, input: { expectedVersion: number }) {
+export function deleteAdminSharedSeason(database: Database, context: AdminSeasonContext, seasonId: string, input: { expectedVersion: number; expectedUpdatedAt?: string }) {
   return deleteSharedSeason(database, seasonId, input, actorId(context));
 }
 
@@ -116,18 +116,18 @@ export async function assignAdminProductsToSeason(database: Database, context: A
 }
 
 /** Which harvest of the season the command is for; checked together with the season, product and version (#761). */
-type SeasonMemberTarget = { assignmentId: string; expectedVersion: number };
+type SeasonMemberTarget = { assignmentId: string; expectedVersion: number; expectedUpdatedAt?: string };
 
 export async function updateAdminSeasonMember(database: Database, context: AdminSeasonContext, seasonId: string, productId: string, { assignmentId, ...input }: AdminSeasonUpdateInput & SeasonMemberTarget) {
   return toHarvestAssignment(await updateHarvestSeason(database, assignmentId, productId, { ...input, sharedSeasonId: seasonId }, actorId(context)));
 }
 
-export async function archiveAdminSeasonMember(database: Database, context: AdminSeasonContext, seasonId: string, productId: string, { assignmentId, expectedVersion }: SeasonMemberTarget) {
-  return toHarvestAssignment(await archiveHarvestSeason(database, assignmentId, productId, { expectedVersion, sharedSeasonId: seasonId }, actorId(context)));
+export async function archiveAdminSeasonMember(database: Database, context: AdminSeasonContext, seasonId: string, productId: string, { assignmentId, expectedVersion, expectedUpdatedAt }: SeasonMemberTarget) {
+  return toHarvestAssignment(await archiveHarvestSeason(database, assignmentId, productId, { expectedVersion, expectedUpdatedAt, sharedSeasonId: seasonId }, actorId(context)));
 }
 
-export async function deleteAdminSeasonMember(database: Database, context: AdminSeasonContext, seasonId: string, productId: string, { assignmentId, expectedVersion }: SeasonMemberTarget) {
-  return deleteHarvestSeason(database, assignmentId, productId, actorId(context), { expectedVersion, sharedSeasonId: seasonId });
+export async function deleteAdminSeasonMember(database: Database, context: AdminSeasonContext, seasonId: string, productId: string, { assignmentId, expectedVersion, expectedUpdatedAt }: SeasonMemberTarget) {
+  return deleteHarvestSeason(database, assignmentId, productId, actorId(context), { expectedVersion, expectedUpdatedAt, sharedSeasonId: seasonId });
 }
 
 // Reviewed season links for orders (/api/admin/seasons/reconciliation).

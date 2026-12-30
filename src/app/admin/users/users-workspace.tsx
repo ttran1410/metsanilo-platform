@@ -8,6 +8,7 @@ import { AdminConfirmDialog } from "../presentation";
 import { AdminRequestError } from "../shared/admin-response";
 import { formatAdminQueryError } from "../shared/admin-query-result";
 import { useAdminListAddress, useAdminListData, useOpenRecord } from "../shared/use-admin-list";
+import { LeaveDialog } from "../shared/leave-dialog";
 import { useListDraft } from "../shared/use-list-draft";
 import { AdminButton, initials } from "../ui/admin-controls";
 import { AdminHeaderActions } from "../ui/admin-header-actions";
@@ -15,7 +16,7 @@ import { AdminList, AdminListPreview, AdminListState } from "../ui/admin-list";
 import { AdminNote, showAdminToast } from "../ui/admin-messages";
 import { AdminRowActionMenu } from "../ui/admin-row-action-menu";
 import { USERS_ADDRESS, usersRequestPath, type UserView } from "./url-state";
-import { firstName, lastSeen, rebaseAccess, roleName, ROLES, type AccessDraft, type Actor, type UserPermissions, type UserRow } from "./user-access";
+import { accessChanges, firstName, lastSeen, rebaseAccess, roleName, ROLES, type AccessDraft, type Actor, type UserPermissions, type UserRow } from "./user-access";
 import { AddUserDialog, FirstPasswordDialog, NameDialog, OldDifferencesDialog } from "./user-dialogs";
 import { stepsFor, SuspendedBadge, UserPanel, type UserStep } from "./user-panel";
 import { giveFirstPassword, loadUser, saveAccess, setActive, signOutEverywhere, userFailure, userOf, userPath, type FirstPassword, type UserDetail, type UserFailure } from "./user-requests";
@@ -69,14 +70,17 @@ export function UsersWorkspace({ actor, permissions }: { actor: Actor; permissio
     else setStep({ id, user: target });
   }
 
+  /** True when it was saved. */
   async function save(confirmed?: RolePermissionReview) {
-    if (!user || !draft) return;
+    if (!user || !draft) return false;
+    let saved = false;
     setBusy(true);
     setFailure(null);
     try {
       await saveAccess(draft, permissions.canAssign, confirmed);
       setReview(null);
       drop();
+      saved = true;
       finish(user.active ? `Saved. ${firstName(user)} signs in again to use it` : "Saved");
     } catch (error) {
       const code = error instanceof AdminRequestError ? error.code : undefined;
@@ -92,6 +96,7 @@ export function UsersWorkspace({ actor, permissions }: { actor: Actor; permissio
       }
     }
     setBusy(false);
+    return saved;
   }
 
   const counts = list.latest?.counts;
@@ -139,7 +144,8 @@ export function UsersWorkspace({ actor, permissions }: { actor: Actor; permissio
           </AdminListPreview>)}
       />
 
-      {question && <AdminConfirmDialog open title="Leave without saving?" description={`The changes for ${draft?.base.displayName} are not saved.`} confirmLabel="Discard the changes" cancelLabel="Stay here" destructive onCancel={question.onStay} onConfirm={question.onDiscard} />}
+      {/* Not over the question about older differences, which a save can bring up. */}
+      {question && draft && !review && <LeaveDialog changes={accessChanges(draft)} saving={busy} onStay={question.onStay} onLeave={question.onDiscard} onSave={() => void save().then((saved) => { if (saved) question.onDiscard(); else question.onStay(); })} />}
       {adding && <AddUserDialog actor={actor} onClose={() => setAdding(false)} onCreated={(password) => { setAdding(false); setCreated(password); finish(); }} />}
       {created && <FirstPasswordDialog created={created} onClose={() => setCreated(null)} />}
       {step?.id === "name" && <NameDialog user={step.user} onClose={() => setStep(null)} onSaved={() => finish("Name saved")} />}

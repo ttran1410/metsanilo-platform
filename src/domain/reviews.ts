@@ -1,14 +1,14 @@
 import { randomUUID } from "node:crypto";
-import { and, desc, eq, gt, isNotNull, or, sql } from "drizzle-orm";
+import { and, desc, eq, isNotNull, or, sql } from "drizzle-orm";
 import type { Database } from "@/db/client";
-import { auditEntries, customers, orderCustomerIdentityReviews, orders, products, reviews, shops, users } from "@/db/schema";
+import { auditEntries, customers, orderCustomerIdentityReviews, orders, products, reviews, shops } from "@/db/schema";
 import { env } from "@/lib/env";
 import { lookupCustomerIdentity, resolveCustomerIdentity, stableFacebookId } from "./customer-identity";
 import { isCustomerLinkEligible } from "./customer-link-eligibility";
 import { DomainError } from "./errors";
 import { normalizeEmail, normalizeMobile } from "./order-input";
 import { loadOrderSeasons } from "./season-reporting";
-import type { SettingsConflict } from "./settings-conflict";
+import { settingsConflict } from "./settings-conflict";
 
 const now = () => new Date().toISOString();
 type ReviewDatabase = Database | Parameters<Parameters<Database["transaction"]>[0]>[0];
@@ -388,29 +388,13 @@ async function readReviewToChange(database: ReviewDatabase, id: string, expected
   const { SHOP_ID } = env();
   const current = await database.query.reviews.findFirst({ where: and(eq(reviews.id, id), eq(reviews.shopId, SHOP_ID)) });
   if (!current) throw new DomainError("NOT_FOUND", "Review not found", 404);
-  if (expectedUpdatedAt !== undefined && expectedUpdatedAt !== current.updatedAt) throw await reviewConflict(database, id, expectedUpdatedAt);
+  if (expectedUpdatedAt !== undefined && expectedUpdatedAt !== current.updatedAt) {
+    // An audit entry has the same time as the version it made, so the entries after that copy are the changes the person missed.
+    throw await settingsConflict(database, { shopId: SHOP_ID, entityType: "review", entityId: id, message: "This review changed elsewhere. Load the latest version and try again.", since: expectedUpdatedAt });
+  }
   // Always later than the last change, so two changes in one millisecond still give two versions.
   const timestamp = new Date(Math.max(Date.now(), (Date.parse(current.updatedAt) || 0) + 1)).toISOString();
   return { current, timestamp };
-}
-
-/** Who changed what since the copy was read. An audit entry has the same time as the version it made. */
-async function reviewConflict(database: ReviewDatabase, id: string, since: string) {
-  const { SHOP_ID } = env();
-  const entries = await database
-    .select({ actor: auditEntries.actor, detailsJson: auditEntries.detailsJson, createdAt: auditEntries.createdAt })
-    .from(auditEntries)
-    .where(and(eq(auditEntries.shopId, SHOP_ID), eq(auditEntries.entityType, "review"), eq(auditEntries.entityId, id), gt(auditEntries.createdAt, since)))
-    .orderBy(desc(auditEntries.createdAt));
-  const latest = entries.at(0);
-  const person = latest && await database.query.users.findFirst({ columns: { displayName: true }, where: and(eq(users.shopId, SHOP_ID), eq(users.id, latest.actor)) });
-  const detail: SettingsConflict = {
-    // Entries from before #1112 do not all name their fields.
-    changedFields: [...new Set(entries.flatMap(({ detailsJson }) => (JSON.parse(detailsJson) as { changedFields?: string[] }).changedFields ?? []))],
-    updatedBy: person?.displayName ?? null,
-    updatedAt: latest?.createdAt ?? null,
-  };
-  return new DomainError("STALE_VERSION", "This review changed elsewhere. Load the latest version and try again.", 409, undefined, detail);
 }
 
 type ReviewModerationInput = ReadReview & {

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { ChevronLeft, ChevronRight, CircleAlert, Clock, HandCoins, Info, MessageCircle, Monitor, Star, Store, Truck } from "lucide-react";
+import { ChevronLeft, ChevronRight, CircleAlert, Clock, HandCoins, Info, MessageCircle, Monitor, Shield, Star, Store, Truck } from "lucide-react";
 import { permissionLabel, type Permission } from "@/lib/permissions";
 import { AdminConfirmDialog } from "../presentation";
 import { AdminRequestError } from "../shared/admin-response";
@@ -18,6 +18,7 @@ import { ShopPhotos } from "../media/shop-photos";
 import { AddPlaceDialog, AddSourceDialog } from "./settings-dialogs";
 import { changesOf, countChanges, PARTS, rowKey, settingsProblem, takeIn, wrongFields, type Place, type SettingsPart, type SettingsState, type Source } from "./settings-model";
 import { deleteRecord, loadPart, problemOf, recordsToSave, saveRecord, type RecordChanges, type SaveProblem } from "./settings-requests";
+import { CustomerData } from "./customer-data";
 import { CustomerLevels } from "./customer-levels";
 import { Limits, OrderSources, PaymentMethods, Places, ShopDetails, StorefrontPages, TakingOrdersSwitch, type SettingsForm } from "./settings-sections";
 import { parseSettingsSection, settingsUrl, type SettingsSection } from "./url-state";
@@ -27,13 +28,14 @@ export type SettingsPermissions = { canManageSettings: boolean; canReadFulfillme
 type Conflict = Pick<RecordChanges, "part" | "key"> & { fields: string[] };
 type Banner = { title: string; text: string; conflicts?: Conflict[] };
 
-const SECTIONS: Array<{ id: SettingsSection; label: string; about: string; Icon: typeof Store; part: SettingsPart; permission: Permission }> = [
+const SECTIONS: Array<{ id: SettingsSection; label: string; about: string; Icon: typeof Store; /** A section without one is text only. */ part?: SettingsPart; permission?: Permission }> = [
   { id: "identity", label: "Shop details", about: "Name, contact, hours", Icon: Store, part: "shop", permission: "settings.operational" },
   { id: "fulfillment", label: "Pickup and delivery", about: "Places and directions", Icon: Truck, part: "places", permission: "settings.fulfillment.manage" },
   { id: "payments", label: "Payment methods", about: "MobilePay, cash, card", Icon: HandCoins, part: "methods", permission: "settings.operational" },
   { id: "channels", label: "Order sources", about: "Phone, WhatsApp and more", Icon: MessageCircle, part: "sources", permission: "settings.sources.manage" },
   { id: "limits", label: "Refunds and cutoff", about: "Time limits", Icon: Clock, part: "shop", permission: "settings.operational" },
   { id: "levels", label: "Customer levels", about: "Who is a VIP or regular", Icon: Star, part: "shop", permission: "settings.operational" },
+  { id: "data", label: "Customer data", about: "How long it is kept", Icon: Shield },
   { id: "storefront", label: "Storefront", about: "Pages, photos, theme", Icon: Monitor, part: "shop", permission: "settings.operational" },
 ];
 const FORM = "settings-form";
@@ -45,7 +47,7 @@ export function SettingsWorkspace({ permissions }: { permissions: SettingsPermis
   const phone = usePhone();
   const reads = (part: SettingsPart) => part === "places" ? canReadFulfillment : part === "sources" ? canReadSources : true;
   const canEdit = (part: SettingsPart) => part === "places" ? canReadFulfillment && canManageFulfillment : part === "sources" ? canReadSources && canManageSources : canManageSettings;
-  const sections = SECTIONS.filter(({ part }) => reads(part));
+  const sections = SECTIONS.filter(({ part }) => !part || reads(part));
   const asked = parseSettingsSection(new URLSearchParams(useSearchParams()));
   const section = sections.find(({ id }) => id === asked) ?? (phone ? null : sections[0]);
 
@@ -261,6 +263,7 @@ export function SettingsWorkspace({ permissions }: { permissions: SettingsPermis
       case "channels": return <OrderSources form={settingsForm} onAdd={() => setAdding("sources")} onDelete={(source: Source) => askDelete("sources", source.id, source.labelEn)} />;
       case "limits": return <Limits form={settingsForm} />;
       case "levels": return <CustomerLevels form={settingsForm} canReadCustomers={canReadCustomers} />;
+      case "data": return <CustomerData />;
       case "storefront": return <StorefrontPages form={settingsForm} canReadMedia={canReadMedia} canManageTheme={canManageTheme} />;
     }
   }
@@ -293,8 +296,8 @@ export function SettingsWorkspace({ permissions }: { permissions: SettingsPermis
       <div className="ui-settings-body">
         <form ref={form} id={FORM} tabIndex={-1} noValidate aria-label={section?.label ?? "Settings"} onSubmit={(event) => { event.preventDefault(); if (dirty) void save(); }}>
           {section ? <div className="ui-settings-card">
-            {!canEdit(section.part) && <div className="ui-settings-view-only"><Info aria-hidden="true" /><p>You can read these settings. To change them you need the permission “{permissionLabel(section.permission)}”.</p></div>}
-            {partContent(section.part, () => content(section.id))}
+            {section.part && section.permission && !canEdit(section.part) && <div className="ui-settings-view-only"><Info aria-hidden="true" /><p>You can read these settings. To change them you need the permission “{permissionLabel(section.permission)}”.</p></div>}
+            {section.part ? partContent(section.part, () => content(section.id)) : content(section.id)}
           </div> : partContent("shop", () => <TakingOrdersSwitch form={settingsForm} />)}
           {phone && dirty && <div className="ui-settings-bar"><p role="status">{countChanges(changes.length)}</p>{discardButton}<AdminButton type="submit" kind="main" saving={saving}>Save</AdminButton></div>}
         </form>

@@ -31,10 +31,14 @@ const isLow = (entry: Entry) => !entry.canApply && !entry.block;
 /** The plan offers litres that orders outside the harvest already hold (#703). */
 const oversells = ({ legacyReservation, nextCapacityMl }: Entry) => Boolean(legacyReservation && nextCapacityMl > legacyReservation.remainingMl);
 
+/** The same choices in another order are no change. */
+const textOf = ({ berries, weekdays, ...rest }: Draft) => JSON.stringify([berries.toSorted(), weekdays.toSorted(), rest.from, rest.to, rest.litres]);
+
 /** The form, the check with the server and saving. Every change of the form makes the check out of date. */
 function usePlan({ data, berries, initial, phone, onApplied, onChanged }: PlanCapacityProps) {
   const { today } = data;
-  const [draft, setDraft] = useState<Draft>({ ...initial, weekdays: WEEKDAYS });
+  const [start] = useState<Draft>({ ...initial, weekdays: WEEKDAYS });
+  const [draft, setDraft] = useState(start);
   /** Days that keep another capacity than the plan's, and days left out of it, as `berry/date`. */
   const [own, setOwn] = useState<Record<string, number>>({});
   const [leftOut, setLeftOut] = useState<string[]>([]);
@@ -113,6 +117,7 @@ function usePlan({ data, berries, initial, phone, onApplied, onChanged }: PlanCa
   }
 
   return {
+    unsaved: textOf(draft) !== textOf(start) || leftOut.length > 0 || Object.keys(own).length > 0,
     draft, days, plans, name, dayName, tried, errors, refusal, reviewed, entries, low, blocked, applying, notApplied, current, capacityMl, checkAgain, apply,
     checking: wanted !== null && !current && failed?.key !== wanted,
     failure: failed !== null && failed.key === key ? failed.text : null,
@@ -208,11 +213,11 @@ function PlanTable({ plan, berries }: { plan: Plan; berries: ProductLabel[] }) {
 export function PlanCapacity(props: PlanCapacityProps) {
   const { berries, phone, onClose } = props;
   const plan = usePlan(props);
-  const { low, blocked, applying, checking, current } = plan;
+  const { low, blocked, applying, checking, current, unsaved } = plan;
   const stopped = low.length > 0 || blocked.length > 0;
 
-  if (plan.notApplied) return <AdminDialog key="refused" title={plan.notApplied === "stale" ? "The plan was not applied" : "The plan may have been applied"} cancelLabel={null} onClose={onClose} onSubmit={plan.checkAgain}
-    actions={<div className="ui-avail-actions"><AdminButton kind="quiet" onClick={onClose}>Close</AdminButton><AdminButton type="submit" kind="main">Check again</AdminButton></div>}>
+  if (plan.notApplied) return <AdminDialog key="refused" title={plan.notApplied === "stale" ? "The plan was not applied" : "The plan may have been applied"} cancelLabel={null} unsaved={unsaved} onClose={onClose} onSubmit={plan.checkAgain}
+    actions={(close) => <div className="ui-avail-actions"><AdminButton kind="quiet" onClick={close}>Close</AdminButton><AdminButton type="submit" kind="main">Check again</AdminButton></div>}>
     {plan.notApplied === "stale"
       ? <AdminNote kind="blocking-error" title="Someone changed one of these days after you checked the plan." text="No day was changed. Check the plan again with the newest numbers." />
       : <AdminNote kind="blocking-error" title="No answer came from the server." text="Check again: the plan then shows what the days have now." />}
@@ -239,14 +244,14 @@ export function PlanCapacity(props: PlanCapacityProps) {
   }
 
   // The last check stays in view while one of its days gets its own litres.
-  if (plan.reviewed.length === 0 || problem) return <AdminDialog key="form" title="Plan capacity" description="Set the litres you can sell each day." onClose={onClose} onSubmit={plan.ask}
+  if (plan.reviewed.length === 0 || problem) return <AdminDialog key="form" title="Plan capacity" description="Set the litres you can sell each day." unsaved={unsaved} onClose={onClose} onSubmit={plan.ask}
     actions={<AdminButton type="submit" kind="main" disabled={checking}>{checking ? "Checking…" : "See what changes"}</AdminButton>}>
     <div className="ui-plan"><PlanFields plan={plan} {...props} />{problem && (plan.tried || plan.failure) && <AdminNote kind="blocking-error" text={problem} />}</div>
   </AdminDialog>;
 
   const days = new Set(plan.entries.map(({ date }) => date)).size;
   const sameLitres = plan.plans.every(({ capacityOverrides }) => !capacityOverrides);
-  return <AdminDialog key="check" title="Check the plan" description={`${plural(days, "day")} for ${berriesCount(plan.reviewed.length)}${sameLitres ? `, ${orderLitres(plan.capacityMl ?? 0)} a day` : ""}`} busy={applying} cancelLabel={null} onClose={onClose} onSubmit={() => void plan.apply()}
+  return <AdminDialog key="check" title="Check the plan" description={`${plural(days, "day")} for ${berriesCount(plan.reviewed.length)}${sameLitres ? `, ${orderLitres(plan.capacityMl ?? 0)} a day` : ""}`} busy={applying} cancelLabel={null} unsaved={unsaved} onClose={onClose} onSubmit={() => void plan.apply()}
     actions={<div className="ui-avail-actions">
       <AdminButton kind="quiet" disabled={applying} onClick={plan.back}>Change the plan</AdminButton>
       {stopped ? <><AdminButton disabled>Apply plan</AdminButton><AdminButton kind="main" disabled={checking} onClick={fix}>{fixLabel}</AdminButton></> : <AdminButton type="submit" kind="main" saving={applying} disabled={checking}>Apply plan</AdminButton>}

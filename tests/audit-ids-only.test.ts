@@ -45,7 +45,7 @@ afterAll(() => { close(); rmSync(directory, { recursive: true, force: true }); }
 
 it("stores no name, email or review text, and still says who did what to which record", async () => {
   await markAdminFilteredNotificationsRead(database, context, { state: "UNREAD", query: "Virtanen" }, true);
-  await deleteAdminOrder(database, context, "order-1");
+  await deleteAdminOrder(database, context, { orderId: "order-1", publicReference: "R-04C09BC14", reason: "Test order" });
   const version = async () => ({ expectedUpdatedAt: (await database.query.reviews.findFirst({ where: eq(reviews.id, "review-1") }))!.updatedAt });
   await updateAdminReview(database, context, { ...await version(), id: "review-1", displayName: "Aino V.", displayText: "Hyviä marjoja, toivoo Aino", rating: 4 });
   await replyAdminToReview(database, context, { ...await version(), id: "review-1", replyText: "Kiitos Aino!" });

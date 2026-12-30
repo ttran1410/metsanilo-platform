@@ -5,6 +5,7 @@ import { auditEntries, availability, harvestSeasons, orders, products, seasons }
 import { env } from "@/lib/env";
 import { bilingualName, formatDateRange } from "@/lib/format";
 import { DomainError } from "./errors";
+import { settingsConflict } from "./settings-conflict";
 import { CLOSED_ORDER_STATUSES } from "./order-transitions";
 import { shopToday } from "./product-sales";
 import { synchronizeProductAvailabilityWindow } from "./products";
@@ -81,8 +82,10 @@ export function assertValidWindow(startDate: string, endDate: string) {
   if (startDate > endDate) throw new DomainError("VALIDATION_ERROR", LAST_DAY_FIRST, 422, { endDate: LAST_DAY_FIRST });
 }
 
-function assertExpectedVersion(current: { version: number }, expectedVersion: number | undefined, label: string) {
-  if (expectedVersion !== undefined && current.version !== expectedVersion) throw new DomainError("STALE_VERSION", `${label} changed`, 409);
+/** Refuses an old version. `expectedUpdatedAt` is the `updatedAt` the client loaded, which tells whose changes it has not seen. */
+export async function assertSeasonVersion(tx: SeasonTransaction, entityType: "season" | "harvest_season", current: { id: string; version: number }, { expectedVersion, expectedUpdatedAt }: { expectedVersion?: number; expectedUpdatedAt?: string }) {
+  if (expectedVersion === undefined || current.version === expectedVersion) return;
+  throw await settingsConflict(tx, { shopId: env().SHOP_ID, entityType, entityId: current.id, message: entityType === "season" ? "Season changed" : "Harvest season changed", since: expectedUpdatedAt });
 }
 
 /** An order that still needs work and was sold from, or is credited to, one of these harvests (R6, #778). */
@@ -213,7 +216,7 @@ async function assertParentNotArchived(tx: SeasonTransaction, sharedSeasonId: st
  * What a harvest command was sent for. A harvest removed and added again has a new ID but may repeat the version,
  * so commands name the ID too, and those sent through a season also name that season (#761).
  */
-type HarvestTarget = { expectedVersion?: number; sharedSeasonId?: string };
+type HarvestTarget = { expectedVersion?: number; expectedUpdatedAt?: string; sharedSeasonId?: string };
 
 async function findHarvestSeason(tx: SeasonTransaction, seasonId: string, productId: string, target: HarvestTarget) {
   const existing = await tx.query.harvestSeasons.findFirst({
@@ -225,7 +228,7 @@ async function findHarvestSeason(tx: SeasonTransaction, seasonId: string, produc
     ),
   });
   if (!existing) throw new DomainError("NOT_FOUND", "Harvest season not found", 404);
-  assertExpectedVersion(existing, target.expectedVersion, "Harvest season");
+  await assertSeasonVersion(tx, "harvest_season", existing, target);
   return existing;
 }
 
