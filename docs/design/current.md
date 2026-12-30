@@ -75,7 +75,7 @@ The unbuilt target design (token layers, new fonts, module redesigns) is in [adm
 | `--form-control-*`, `--form-field-gap`, `--form-textarea-min-height` | `:root` (56px controls); `.admin-app` overrides (`--ops-control-height` = 44px, 48px on mobile) | Native `input/select/textarea` styling under `.admin-app` and storefront forms | `midnight-spruce` overrides control colours |
 | `--store-*` (canvas, surface, ink, muted, line, footer, on-primary, primary-soft, …) | `.storefront` (derived from legacy palette) and each `[data-theme]` | Storefront CSS and ~100 inline `var(--store-*)` uses in TSX | The only theme-aware family |
 | `--admin-*` (canvas, surface, ink, primary, accent, success, warning, danger, info, border, focus, control-height, radius) | `:root` | Most Admin CSS (~420 uses) | Intended "semantic" Admin set |
-| `--ops-*` (canvas, surface, ink, spruce, focus, success, warning, danger, info, neutral, border, control-height, radius) | `:root` | Status pills and old admin parts (~95 uses, lines ~520–1900) | **Duplicates `--admin-*` with different values**: e.g. canvas `#f8fafc` vs `#f5f6f4`, focus `#c26b35` vs `#005fcc`, radius `.85rem` vs `.5rem` |
+| `--ops-*` (canvas, surface, ink, spruce, focus, success, warning, danger, info, neutral, border, control-height, radius) | `:root` | Old admin parts in `globals.css` | **Duplicates `--admin-*` with different values**: e.g. canvas `#f8fafc` vs `#f5f6f4`, focus `#c26b35` vs `#005fcc`, radius `.85rem` vs `.5rem` |
 | `--ui-*` (surfaces, ink, lines, action, good/needs/blocked/new, product colours, text sizes, radii, spacing) | `.admin-app` in `ui/admin-controls.css` | The redesigned admin parts | The values from [admin-redesign/rules.md](admin-redesign/rules.md#colour). `--ui-product-<name>` has one entry per value of `products.color` |
 
 Rules for new code: use `--store-*` on storefront surfaces, `--ui-*` in redesigned Admin screens and `--admin-*` in the others. Do not add new `--ops-*` consumers or new raw hex values in module CSS. Do not introduce `--sys-*`, `--space-*` or `--action-*`; those belong to the unbuilt redesign.
@@ -123,18 +123,9 @@ Import from `src/app/admin/presentation.tsx` (it re-exports `ui/primitives.tsx`)
 | `AdminRouteFrame` | `route-frame.tsx` | Every Admin page: shell, navigation, session guard, page-level permission check. Without the `permission` it says so and links to the first page the person can open. `title` puts the page's heading in the header row; only redesigned pages pass it. `back` is the arrow before it; with `phoneOnly` a computer leaves it out |
 | `AdminNotFound` | `[...missing]/not-found.tsx` | An admin address that does not exist: keeps the menu and links to the first page the person can open. `[...missing]/page.tsx` catches these addresses, because Next shows the root 404 for an address without a route. Not in `admin/`, where a copy made before signing in would be shown |
 | `AdminError` | `error.tsx` | A page that failed on the server: "Try again", and the error's digest as the support ID, which is also in the server log. It has no menu, because each page builds its own frame |
-| `AdminPageHeader` | `presentation.tsx` | Eyebrow, title, description, meta, actions |
-| `AdminNotice` | `presentation.tsx` | Inline notice, tones neutral/success/warning/error, optional live region. A live error takes focus, which scrolls it into view; pass `takeFocus` for another tone when the action is far from the notice |
-| `AdminViewOnlyNotice` | `presentation.tsx` | One per read-only form; names the missing permission |
-| `AdminLoadingState`, `AdminEmptyState` | `presentation.tsx` | Region states |
 | `AdminCard` | `ui/primitives.tsx` | `.card.admin-card` section |
-| `AdminStatusBadge` | `ui/primitives.tsx` | Maps persisted status code → tone (success/warning/danger/info/neutral); always renders text + `aria-label` |
-| `AdminFieldError` | `ui/primitives.tsx` | Field error, `role="alert"` |
 | `AdminPermissionGate` | `ui/primitives.tsx` | Render children only when `allowed` |
 | `AdminDataTable` | `ui/primitives.tsx` | Table wrapper with screen-reader caption |
-| `AdminRecordCard` | `ui/primitives.tsx` | Mobile/list record card, `selected` state |
-| `AdminFilterBar` | `ui/primitives.tsx` | Filter fields + "Clear filters" |
-| `AdminSelectionToolbar` | `ui/primitives.tsx` | "N selected of M" batch region, announced to screen readers. Render it last on the page, outside any grid, while records are listed: it sticks to the bottom during a selection and never covers the last record or the page buttons |
 | `AdminConfirmDialog` | `ui/primitives.tsx` | The only confirmation dialog (see rules); `blocked` hides the confirm button while the children explain what must happen first |
 | `AdminDialog` | `ui/primitives.tsx` | A form or a choice about the page behind it (#946): title, body, main button at the bottom, close button. `busy` keeps it open during a request. With a main button it asks before Escape, a click outside, the close button or Cancel drops changed values; the popup does nothing for that (#1110). A cancel button of the popup's own takes `close` from `actions`; `unsaved` is for values that are not in the fields shown now; `mustRead` is for what is shown once. A panel from the bottom on a phone |
 | `useAdminDialogFocus` | `ui/primitives.tsx` | Focus trap/Escape/restore for bespoke dialogs and drawers. The focus starts on the control with `data-first-focus`, or else on the first one. Only the dialog opened last takes Escape and Tab |
@@ -175,11 +166,11 @@ In `ui/admin-controls.tsx`, with a story for every state under Admin / Controls.
 
 ### List (#943)
 
-`AdminList` in `ui/admin-list.tsx`, styled by `ui/admin-list.css`, with a story for every state under Admin / List. [rules.md](admin-redesign/rules.md#lists) says how a list behaves. Orders, Customers, Products, Reviews, Users and the audit log use it; the other modules move to it in their own issue of #939.
+`AdminList` in `ui/admin-list.tsx`, styled by `ui/admin-list.css`, with a story for every state under Admin / List. [rules.md](admin-redesign/rules.md#lists) says how a list behaves. Orders, Customers, Products, Reviews, Users, the audit log, Notifications and Review orders use it; the other modules move to it in their own issue of #939.
 
 | Part | Use |
 |---|---|
-| `AdminList` | Tabs with counts, search, filters, rows, selection bar and page buttons, with the loading, empty, no match and failed states. It fills the window, so only the rows and the preview scroll. Under 640 px it shows `phoneRow` instead of the columns, one filter button, and no selection. With `leadsAway` a row opens another page at once: no preview, and only screen readers hear the column names. The row of views scrolls the selected one into sight. Filters with `more` open from a More button. `phoneHref` opens the full page from a phone row, `phoneGroup` puts a heading such as the day above the first row of each group, and `elsewhere` offers matches outside the view |
+| `AdminList` | Tabs with counts, search, filters, rows, selection bar and page buttons, with the loading, empty, no match and failed states. It fills the window, so only the rows and the preview scroll. Under 640 px it shows `phoneRow` instead of the columns, one filter button, and no selection. With `leadsAway` a row opens another page at once: no preview, and only screen readers hear the column names. The row of views scrolls the selected one into sight. Filters with `more` open from a More button. `phoneHref` opens the full page from a phone row, `phoneGroup` puts a heading such as the day above the first row of each group, and `elsewhere` offers matches outside the view. Leave out `search` when the server cannot search. `fixedPageSize` hides the choice of rows per page. With `selection.inRow` a choice in the row selects it, without checkboxes. A filter's `error` shows under its field in the panel |
 | `AdminListPreview` | One row's facts, with its actions fixed at the bottom. It covers the page on a phone. Opening a row with the keyboard moves the focus to its title; with a mouse the focus stays on the row (#959). Escape closes it and returns the focus to the row, or to the row now in its place |
 | `AdminListState` | A whole area with nothing to show: icon, reason and next step. Also the page without access |
 | `AdminListFailure` | A list that did not load: what is safe, "Copy support ID" when the answer had one, and "Try again" |
@@ -244,7 +235,7 @@ In `src/app/admin/audit/`, styled by `audit.css`. [access-control.md](../product
 
 ### Seasons (#954)
 
-In `src/app/admin/seasons/`, styled by `seasons.css`. [availability.md](../product/availability.md#screens-adminseasons-954) says how it behaves. From 640 px only the rows of the list scroll, as in `AdminList`; under 900 px it shows about three (#1070). `season-panel.tsx` draws the timeline in the products' colours, `season-parts.tsx` has the states, steps and figures, and `season-dialogs.tsx` every form; the product page uses the last two as well. `useDialogForm` keeps what was typed after a refusal and moves the focus to the first wrong field. Review orders keeps its earlier look (`reconciliation/review-forms.tsx`). Stories are under Admin / Seasons.
+In `src/app/admin/seasons/`, styled by `seasons.css`. [availability.md](../product/availability.md#screens-adminseasons-954) says how it behaves. From 640 px only the rows of the list scroll, as in `AdminList`; under 900 px it shows about three (#1070). `season-panel.tsx` draws the timeline in the products' colours, `season-parts.tsx` has the states, steps and figures, and `season-dialogs.tsx` every form; the product page uses the last two as well. `useDialogForm` keeps what was typed after a refusal and moves the focus to the first wrong field. Review orders (`reconciliation/`) is an `AdminList` that saves through `FormDialog`; [orders.md](../product/orders.md#season-links-srcdomainseason-reconciliationts-486) says how it behaves. Stories are under Admin / Seasons.
 
 ### Photos (#953)
 
@@ -265,7 +256,7 @@ In `ui/admin-messages.tsx`, with stories under Admin / Messages. [rules.md](admi
 | `AdminSupportDetails`, `AdminCopySupportId` | The same "Details", and only its button, for a failure outside a note |
 | `AdminConnectionBar` | In `AdminRouteFrame`, under the header, while the server cannot be reached. It appears when the browser goes offline or the menu's request, sent every 30 seconds, fails or is still unanswered when the next one is due. For a person who has none of the menu’s counts to read, the menu asks `/api/health` in place of that request. While the bar shows, it asks `/api/health` every 15 seconds. An error answer counts as connected |
 
-Settings, Theme, Storefront photos, Reviews, the Orders list, the order boards, the dashboard, Availability, Customers, Products, Users, My profile and the audit log show success as a toast. The other screens still use `AdminNotice` for it until their own issue.
+Admin screens show success as a toast.
 
 Admin is English-only. `window.confirm` is not used anywhere in `src/`.
 
@@ -288,7 +279,7 @@ Admin stories live in `src/app/admin/ui/*.stories.tsx` (audit, auth, availabilit
 
 Admin pages treat missing permissions the same way (#455).
 - Hide actions the user cannot use: buttons, menu items, and links that start an operation. Don't render them disabled, and don't explain them only in a `title` tooltip (touch and keyboard users never see it).
-- Keep forms visible but read-only, with one `AdminViewOnlyNotice` at the top naming the missing permission through `permissionLabel`.
+- Keep forms visible but read-only, with one note at the top (`AdminNote`, or `.ui-settings-view-only` in Settings and product sections) naming the missing permission through `permissionLabel`.
 - When the user can do their part but a step depends on someone else's permission, show a short explanation in place of the button (as the order page does for a missing delivery fee).
 - If hiding actions leaves a section or toolbar empty, hide it too.
 - The server still enforces every permission; this rule only covers what the UI shows.
@@ -315,7 +306,7 @@ Admin pages treat missing permissions the same way (#455).
 
 ### Colour, icons, motion
 
-- Semantic colour is always paired with text (and an icon or shape where useful). Never communicate state by hue alone. `AdminStatusBadge` already does this.
+- Semantic colour is always paired with text (and an icon or shape where useful). Never communicate state by hue alone. `AdminBadge` already does this.
 - Don't create muted text by putting `opacity` on a container; use a muted colour token on the text.
 - New interface icons come from `lucide-react`. No emoji, text arrows or CSS-drawn icons in chrome; customer-authored emoji stays as content. Icon-only buttons need an accessible name.
 - Honour `prefers-reduced-motion` (two blocks exist in `globals.css`); animate transform/opacity only.

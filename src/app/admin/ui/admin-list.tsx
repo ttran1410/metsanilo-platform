@@ -2,6 +2,7 @@
 
 import { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from "react";
 import Link from "next/link";
+import { formatStorefrontDate } from "@/lib/format";
 import { ArrowDown, ArrowLeft, ArrowUp, CheckCheck, ChevronLeft, ChevronRight, CircleAlert, Filter, Inbox, Search, SearchX, SlidersHorizontal, X } from "lucide-react";
 import type { AdminQueryFailure } from "../shared/admin-query-result";
 import { DayInput } from "../shared/day-input";
@@ -57,6 +58,8 @@ export type AdminListFilter<Name extends string = string> = {
   initial?: string;
   /** Behind the More button, for filters people seldom need. */
   more?: boolean;
+  /** Shown under the field in the panel. */
+  error?: string;
 };
 const isUsed = ({ value, initial = "" }: AdminListFilter) => value !== initial;
 
@@ -79,13 +82,16 @@ type AdminListProps<Row, View extends string, Filter extends string> = {
   many: string;
   views: Array<{ id: View; label: string; count?: number }>;
   view: View;
-  search: { label: string; value: string; /** 160 unless the server takes less. */ maxLength?: number };
+  /** Leave out when the server cannot search these rows. */
+  search?: { label: string; value: string; /** 160 unless the server takes less. */ maxLength?: number };
   filters?: Array<AdminListFilter<Filter>>;
   /** Null while the first answer for this address is on its way. */
   rows: Row[] | null;
   total: number;
   page: number;
   pageSize: number;
+  /** The server decides how many rows a page has. */
+  fixedPageSize?: boolean;
   failure: AdminQueryFailure | null;
   /** The first column names the row and opens it. */
   columns: Array<AdminListColumn<Row>>;
@@ -111,13 +117,13 @@ type AdminListProps<Row, View extends string, Filter extends string> = {
   /** A row opens another page at once, so it has no preview. Its columns explain themselves: only screen readers hear their names. */
   leadsAway?: boolean;
   /** Leave out when the person may not change rows. Phones never show it. */
-  selection?: { ids: ReadonlySet<string>; onChange: (ids: Set<string>) => void; label: (row: Row) => string; actions: ReactNode };
+  selection?: { ids: ReadonlySet<string>; onChange: (ids: Set<string>) => void; label: (row: Row) => string; /** A choice in the row itself selects it, so there are no checkboxes. */ inRow?: boolean; actions: ReactNode };
   onChange: (update: { view?: View; q?: string; filters?: Record<Filter, string>; sort?: string; page?: number; pageSize?: number; open?: string }) => void;
   onRetry: () => void;
 };
 
 export function AdminList<Row, View extends string, Filter extends string>(props: AdminListProps<Row, View, Filter>) {
-  const { one, many, views, view, search, filters = [], rows, rowId, total, page, pageSize, failure, empty, impossible, elsewhere, notice, openId, preview, selection, onChange, onRetry } = props;
+  const { one, many, views, view, search, filters = [], rows, rowId, total, page, pageSize, fixedPageSize, failure, empty, impossible, elsewhere, notice, openId, preview, selection, onChange, onRetry } = props;
   const phone = usePhone();
   const [filtersOpen, setFiltersOpen] = useState(false);
   const used = filters.filter(isUsed);
@@ -154,7 +160,7 @@ export function AdminList<Row, View extends string, Filter extends string>(props
           {views.map(({ id, label, count }) => <button key={id} type="button" aria-current={id === view || undefined} onClick={() => onChange({ view: id })}>{label}{count !== undefined && <span>{count}</span>}</button>)}
         </div>
         <div className="ui-list-tools">
-          <ListSearch {...search} onSearch={(q) => onChange({ q })} />
+          {search && <ListSearch {...search} onSearch={(q) => onChange({ q })} />}
           {phone
             ? filters.length > 0 && <AdminIconButton className="ui-list-filter-button" label={used.length ? `Filter, ${used.length} in use` : "Filter"} icon={<><SlidersHorizontal aria-hidden="true" />{used.length > 0 && <b aria-hidden="true">{used.length}</b>}</>} onClick={() => setFiltersOpen(true)} />
             : <>
@@ -165,13 +171,13 @@ export function AdminList<Row, View extends string, Filter extends string>(props
         {notice && <div className="ui-list-notice">{notice}</div>}
         <div className="ui-list-rows" aria-busy={(!rows && !failure) || undefined} onFocus={(event) => { focusedPlace.current = placeOf(event.target); }} onBlur={() => { focusedPlace.current = -1; }}>
           {failure ? <AdminListFailure many={many} failure={failure} onRetry={onRetry} />
-            : rows?.length === 0 && !gone ? search.value || used.length > 0
-              ? <AdminListState icon={<SearchX aria-hidden="true" />} title={search.value ? `No ${one} matches “${search.value}”` : `No ${one} matches`} text={impossible ?? elsewhere?.text ?? `You are looking at ${[views.find(({ id }) => id === view)?.label, ...used.map(({ label, value, all, options }) => options?.find((option) => option.value === value)?.label ?? (value ? `${label.toLowerCase()} ${value}` : all?.toLowerCase()))].filter(Boolean).join(", ") || `all ${many}`} only.`}>{elsewhere?.action}<AdminButton kind={elsewhere ? "second" : "main"} onClick={clear}>Clear filters</AdminButton></AdminListState>
+            : rows?.length === 0 && !gone ? search?.value || used.length > 0
+              ? <AdminListState icon={<SearchX aria-hidden="true" />} title={search?.value ? `No ${one} matches “${search.value}”` : `No ${one} matches`} text={impossible ?? elsewhere?.text ?? `You are looking at ${[views.find(({ id }) => id === view)?.label, ...used.map(({ label, value, all, options }) => options?.find((option) => option.value === value)?.label ?? (value ? `${label.toLowerCase()} ${options ? value : formatStorefrontDate(value, "en")}` : all?.toLowerCase()))].filter(Boolean).join(", ") || `all ${many}`} only.`}>{elsewhere?.action}<AdminButton kind={elsewhere ? "second" : "main"} onClick={clear}>Clear filters</AdminButton></AdminListState>
               : <AdminListState icon={empty.done ? <CheckCheck aria-hidden="true" /> : <Inbox aria-hidden="true" />} tone={empty.done ? "good" : undefined} title={empty.title} text={empty.text}>{empty.action}</AdminListState>
             : phone ? <PhoneRows {...props} /> : <Table {...props} openedByKeyRef={openedByKeyRef} />}
         </div>
         {selection && selection.ids.size > 0 && !phone && <div className="ui-list-selection" role="region" aria-label="Selected rows" onFocus={() => { focusedPlace.current = rows?.findIndex((row) => selection.ids.has(rowId(row))) ?? -1; }} onBlur={() => { focusedPlace.current = -1; }}><strong>{selection.ids.size} selected</strong>{selection.actions}<AdminButton size="small" kind="quiet" onClick={() => selection.onChange(new Set())}>Clear</AdminButton></div>}
-        {!failure && <AdminPager one={one} many={many} shown={rows && !gone ? rows.length : null} total={rows ? total : null} page={page} pageSize={pageSize} onChange={onChange} />}
+        {!failure && <AdminPager one={one} many={many} shown={rows && !gone ? rows.length : null} total={rows ? total : null} page={page} pageSize={pageSize} fixedPageSize={fixedPageSize} onChange={onChange} />}
       </section>
       <OpenPlace value={openPlace}><OpenedByKey value={openedByKeyRef}>{preview}</OpenedByKey></OpenPlace>
       {filtersOpen && (phone || behindMore.length > 0) && <FilterPanel filters={phone ? filters : behindMore} one={one} many={many} total={rows ? total : null} onFilter={setFilter} onClear={phone ? clear : () => onChange({ filters: filterValues((filter) => filter.more ? filter.initial ?? "" : filter.value) })} onClose={() => setFiltersOpen(false)} />}
@@ -180,11 +186,11 @@ export function AdminList<Row, View extends string, Filter extends string>(props
 }
 
 /** The page buttons under a list or a long table. */
-export function AdminPager({ one, many, shown, total, page, pageSize, onChange }: { one: string; many: string; /** The rows on this page; null while they load. */ shown: number | null; /** Null until it is known. */ total: number | null; page: number; pageSize: number; onChange: (update: { page?: number; pageSize?: number }) => void }) {
+export function AdminPager({ one, many, shown, total, page, pageSize, fixedPageSize, onChange }: { one: string; many: string; /** The rows on this page; null while they load. */ shown: number | null; /** Null until it is known. */ total: number | null; page: number; pageSize: number; /** Leaves out the choice of rows per page. */ fixedPageSize?: boolean; onChange: (update: { page?: number; pageSize?: number }) => void }) {
   const pages = total === null ? null : Math.max(1, Math.ceil(total / pageSize));
   return <div className="ui-list-pager">
     <p role="status">{shown === null || total === null ? `Loading ${many}` : <><strong>{total === 0 ? 0 : `${(page - 1) * pageSize + 1}–${(page - 1) * pageSize + shown}`}</strong> of {total} {total === 1 ? one : many}</>}</p>
-    <label>Rows<AdminSelect aria-label="Rows per page" value={pageSize} onChange={(event) => onChange({ pageSize: Number(event.target.value) })}>{ADMIN_PAGE_SIZES.map((size) => <option key={size}>{size}</option>)}</AdminSelect></label>
+    {!fixedPageSize && <label>Rows<AdminSelect aria-label="Rows per page" value={pageSize} onChange={(event) => onChange({ pageSize: Number(event.target.value) })}>{ADMIN_PAGE_SIZES.map((size) => <option key={size}>{size}</option>)}</AdminSelect></label>}
     <PageButton label="Previous page" icon={<ChevronLeft aria-hidden="true" />} off={pages === null || page <= 1} onPage={() => onChange({ page: page - 1 })} />
     <span>Page {page} of {pages ?? "…"}</span>
     <PageButton label="Next page" icon={<ChevronRight aria-hidden="true" />} off={pages === null || page >= pages} onPage={() => onChange({ page: page + 1 })} />
@@ -230,6 +236,7 @@ function ListSearch({ label, value, maxLength = 160, onSearch }: { label: string
 function Table<Row, View extends string, Filter extends string>({ many, rows, columns, rowId, openId, leadsAway, sort, selection, onChange, openedByKeyRef }: AdminListProps<Row, View, Filter> & { openedByKeyRef: RefObject<string> }) {
   const ids = rows?.map(rowId) ?? [];
   const selected = ids.filter((id) => selection?.ids.has(id)).length;
+  const hasBoxes = selection && !selection.inRow;
   const select = (changed: string[], on: boolean) => {
     const next = new Set(selection?.ids);
     for (const id of changed) if (on) next.add(id); else next.delete(id);
@@ -244,7 +251,7 @@ function Table<Row, View extends string, Filter extends string>({ many, rows, co
     <table className="ui-list-table" data-bare={leadsAway || undefined}>
       <caption className="sr-only">{many}</caption>
       <thead><tr>
-        {selection && <th scope="col" className="ui-list-check"><input type="checkbox" aria-label={`Select all ${many} on this page`} disabled={!ids.length} checked={ids.length > 0 && selected === ids.length} ref={(input) => { if (input) input.indeterminate = selected > 0 && selected < ids.length; }} onChange={(event) => select(ids, event.target.checked)} /></th>}
+        {hasBoxes && <th scope="col" className="ui-list-check"><input type="checkbox" aria-label={`Select all ${many} on this page`} disabled={!ids.length} checked={ids.length > 0 && selected === ids.length} ref={(input) => { if (input) input.indeterminate = selected > 0 && selected < ids.length; }} onChange={(event) => select(ids, event.target.checked)} /></th>}
         {columns.map(({ id, label, width, wide, align, sort: field }) => {
           const direction = field && sort === field ? "ascending" : field && sort === `-${field}` ? "descending" : undefined;
           return <th key={id} scope="col" data-align={align} data-wide={wide} style={{ width }} aria-sort={direction}>{field
@@ -256,10 +263,10 @@ function Table<Row, View extends string, Filter extends string>({ many, rows, co
         {rows ? rows.map((row) => {
           const id = rowId(row);
           return <tr key={id} data-open={id === openId ? "" : undefined} onClick={(event) => { if (!(event.target as Element).closest("a, button, input, label")) onChange({ open: id }); }}>
-            {selection && <td className="ui-list-check"><input type="checkbox" aria-label={`Select ${selection.label(row)}`} checked={selection.ids.has(id)} onChange={(event) => select([id], event.target.checked)} /></td>}
+            {hasBoxes && <td className="ui-list-check"><input type="checkbox" aria-label={`Select ${selection.label(row)}`} checked={selection.ids.has(id)} onChange={(event) => select([id], event.target.checked)} /></td>}
             {columns.map(({ id: column, wide, align, cell }, index) => <td key={column} data-align={align} data-wide={wide}>{index === 0 ? <button type="button" className="ui-list-open" data-row={id} aria-expanded={leadsAway ? undefined : id === openId} onClick={(event) => open(id, event.detail === 0)}>{cell(row)}</button> : cell(row)}</td>)}
           </tr>;
-        }) : Array.from({ length: 12 }, (_, row) => <tr key={row} aria-hidden="true">{selection && <td />}{columns.map(({ id, wide }, column) => <td key={id} data-wide={wide}><i className="ui-list-shape" style={{ width: `${55 + (row * 10 + column * 15) % 35}%` }} /></td>)}</tr>)}
+        }) : Array.from({ length: 12 }, (_, row) => <tr key={row} aria-hidden="true">{hasBoxes && <td />}{columns.map(({ id, wide }, column) => <td key={id} data-wide={wide}><i className="ui-list-shape" style={{ width: `${55 + (row * 10 + column * 15) % 35}%` }} /></td>)}</tr>)}
       </tbody>
     </table>
   );
@@ -279,7 +286,7 @@ function FilterPanel({ filters, one, many, total, onFilter, onClear, onClose }: 
       <section ref={panel} className="ui-dialog" role="dialog" aria-modal="true" aria-labelledby="ui-list-filter-title">
         <div className="ui-dialog-body">
           <h2 id="ui-list-filter-title">Filter</h2>
-          {filters.map((filter) => <AdminField key={filter.name} label={filter.label}>{(control) => !filter.options ? <DayInput {...control} value={filter.value} onDay={(day) => onFilter(filter.name, day)} /> : <AdminSelect {...control} value={filter.value} onChange={(event) => onFilter(filter.name, event.target.value)}><option value="">{filter.all ?? "All"}</option>{filter.options.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</AdminSelect>}</AdminField>)}
+          {filters.map((filter) => <AdminField key={filter.name} label={filter.label} error={filter.error}>{(control) => !filter.options ? <DayInput {...control} value={filter.value} onDay={(day) => onFilter(filter.name, day)} /> : <AdminSelect {...control} value={filter.value} onChange={(event) => onFilter(filter.name, event.target.value)}><option value="">{filter.all ?? "All"}</option>{filter.options.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</AdminSelect>}</AdminField>)}
         </div>
         <div className="ui-dialog-actions"><AdminButton onClick={onClear}>Clear</AdminButton><AdminButton kind="main" onClick={onClose}>{total === null ? `Show ${many}` : `Show ${total} ${total === 1 ? one : many}`}</AdminButton></div>
       </section>

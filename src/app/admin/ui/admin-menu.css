@@ -140,7 +140,6 @@
 
   /* Bars that stick to the bottom of a page stay above the tabs. */
   .admin-app .fixed.bottom-6 { bottom: calc(var(--ui-tabs-height) + .75rem); }
-  .admin-app .admin-selection-toolbar.is-active { bottom: calc(var(--ui-tabs-height) + .75rem); }
   .admin-app:has(.ui-tabs) ~ .ui-toast-region { bottom: calc(74px + env(safe-area-inset-bottom)); }
 }
 @media (max-width: 379px) { .ui-header-row > .admin-brand strong { display: none; } }

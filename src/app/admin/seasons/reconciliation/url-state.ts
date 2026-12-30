@@ -1,26 +1,21 @@
 import type { ReconciliationGroup } from "@/domain/season-reconciliation";
 import { isCompleteDay } from "../../shared/day-input";
+import type { AdminListAddress } from "../../shared/use-admin-list";
 
-const GROUPS: readonly ReconciliationGroup[] = ["SUGGESTED", "AMBIGUOUS", "CONFLICT", "MISSING", "LINKED"];
+const views = ["SUGGESTED", "AMBIGUOUS", "CONFLICT", "MISSING", "LINKED"] as const satisfies readonly ReconciliationGroup[];
+export type ReviewFilter = "productId" | "from" | "to";
+export type ReviewAddress = AdminListAddress<ReconciliationGroup, ReviewFilter>;
 
-/** The URL owns the group, page and filters, so a reload or Back shows the same orders. Empty text means no filter. */
-export type ReviewUrlState = { group: ReconciliationGroup; page: number; productId: string; from: string; to: string };
+const day = /^\d{4}-\d{2}-\d{2}$/;
+/** What the address of Review orders may say. The view keeps its old name, `group`, so saved links still work. */
+export const REVIEW_ADDRESS = { views, viewKey: "group", filters: { productId: /^.{1,100}$/, from: day, to: day } };
 
-export function parseReviewUrlState(params: URLSearchParams): ReviewUrlState {
-  const page = Number(params.get("page"));
-  const day = (key: string) => { const value = params.get(key) ?? ""; return isCompleteDay(value) ? value : ""; };
-  return {
-    group: GROUPS.find((group) => group === params.get("group")) ?? "SUGGESTED",
-    page: Number.isInteger(page) && page >= 1 && page <= 10_000 ? page : 1,
-    productId: params.get("productId") ?? "",
-    from: day("from"),
-    to: day("to"),
-  };
+/** A day that does not exist, such as 31 February, filters nothing. */
+export function existingDays({ from, to }: ReviewAddress["filters"]) {
+  return { from: isCompleteDay(from) ? from : "", to: isCompleteDay(to) ? to : "" };
 }
 
-/** Also the query of the preview request. */
-export function serializeReviewUrlState(state: ReviewUrlState) {
-  const params = new URLSearchParams({ group: state.group, page: String(state.page) });
-  for (const key of ["productId", "from", "to"] as const) if (state[key]) params.set(key, state[key]);
-  return params.toString();
+export function reviewRequestPath({ view, page, filters }: Pick<ReviewAddress, "view" | "page" | "filters">) {
+  const used = Object.entries({ productId: filters.productId, ...existingDays(filters) }).filter(([, value]) => value);
+  return `/api/admin/seasons/reconciliation/preview?${new URLSearchParams([["group", view], ["page", String(page)], ...used])}`;
 }

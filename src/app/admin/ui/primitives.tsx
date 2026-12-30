@@ -10,24 +10,6 @@ export function AdminCard({ as: Component = "section", children, className = "" 
   return <Component className={`card admin-card ${className}`.trim()}>{children}</Component>;
 }
 
-const STATUS_TONES: Record<string, "success" | "warning" | "danger" | "info" | "neutral"> = {
-  CONFIRMED: "success", READY: "success", DELIVERED: "success", PICKED_UP: "success", PAID: "success",
-  NEW: "warning", PENDING_FEE: "warning", CONFLICT_REVIEW: "warning", CAPACITY_NEAR_LIMIT: "warning",
-  CANCELLED: "danger", REJECTED: "danger", NO_SHOW: "danger", CUSTOMER_DECLINED: "danger", REFUNDED: "danger", DELIVERY_ORIGIN_MISSING: "danger",
-  ACTIVE: "success", PAUSED: "warning", UPCOMING: "info",
-  PICKING: "info", OUT_FOR_DELIVERY: "info", UNPAID: "warning", PARTIALLY_REFUNDED: "warning",
-};
-
-export function AdminStatusBadge({ status, label }: { status: string; label?: string }) {
-  const tone = STATUS_TONES[status] ?? "neutral";
-  return <span className={`status-pill ops-status-${tone}`} aria-label={`Status: ${label ?? status}`}>{label ?? status.replaceAll("_", " ")}</span>;
-}
-
-export function AdminFieldError({ id, message }: { id?: string; message?: string }) {
-  if (!message) return null;
-  return <p className="admin-field-error" id={id} role="alert" aria-live="polite">{message}</p>;
-}
-
 export function AdminPermissionGate({ allowed, children, fallback = null }: { allowed: boolean; children: ReactNode; fallback?: ReactNode }) {
   return allowed ? children : fallback;
 }
@@ -43,19 +25,6 @@ export function formatAdminReference(value: string) {
 
 export function AdminDataTable({ children, caption, className = "" }: { children: ReactNode; caption?: string; className?: string }) {
   return <div className={`admin-data-table-wrap ${className}`.trim()}>{caption && <p className="sr-only">{caption}</p>}<table className="admin-data-table">{children}</table></div>;
-}
-
-export function AdminRecordCard({ children, selected = false, className = "" }: { children: ReactNode; selected?: boolean; className?: string }) {
-  return <article className={`admin-record-card${selected ? " is-selected" : ""} ${className}`.trim()}>{children}</article>;
-}
-
-export function AdminFilterBar({ children, onClear, clearLabel = "Clear filters" }: { children: ReactNode; onClear?: () => void; clearLabel?: string }) {
-  return <div className="admin-filter-bar admin-filter-bar-shared"><div className="admin-filter-fields">{children}</div>{onClear && <button className="btn btn-secondary" type="button" onClick={onClear}>{clearLabel}</button>}</div>;
-}
-
-/** Render it last on the page, outside any grid, for as long as records are listed: it then sticks to the bottom without covering them. */
-export function AdminSelectionToolbar({ count, total, detail, children }: { count: number; total?: number; /** What the selection adds up to. */ detail?: string; children?: ReactNode }) {
-  return <div className={`admin-selection-toolbar${count > 0 ? " is-active" : ""}`} role="region" aria-label="Selected records actions"><strong role="status">{count} selected{total != null ? ` of ${total}` : ""}{count > 0 && detail && ` · ${detail}`}</strong>{count > 0 && children}</div>;
 }
 
 /** Says what will happen before something that cannot be undone. A panel from the bottom on a phone. */

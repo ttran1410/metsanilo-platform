@@ -113,7 +113,7 @@ A list beside one person's panel. The address holds the view (All, Active, Suspe
 
 - Server authorization is authoritative; hiding a nav item or button is not authorization. `src/proxy.ts` only rejects obvious unauthenticated traffic.
 - Hide actions the user cannot use — do not render them disabled or explain them only in a tooltip.
-- Keep forms visible but read-only with one `AdminViewOnlyNotice` naming the missing permission (`permissionLabel`).
+- Keep forms visible but read-only with one note naming the missing permission (`permissionLabel`).
 - When a step depends on someone else's permission, show a short explanation instead of the button (e.g. pending delivery fee).
 - Hide a section or toolbar that becomes empty.
 - Links to other admin pages show only when the user can open them (`adminModuleAccess`, `canOpenAdminHref` in `src/app/admin/portal-auth.ts`). Reports opens with any one report permission.
