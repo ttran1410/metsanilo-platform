@@ -380,6 +380,10 @@ describe("Better Auth baseline", () => {
     const signedOut = await auth.handler(new Request("http://localhost:3000/api/auth/better/sign-out", { method: "POST", headers: { cookie: signedIn.cookie, origin: "http://localhost:3000" } }));
     expect(signedOut.status).toBe(200);
     await expect(currentUser(database, request)).rejects.toMatchObject({ code: "UNAUTHORIZED", status: 401 });
+
+    // The sign-out button opens the sign-in page only after a yes, so a session that has ended must get one too (#1111).
+    const again = await auth.handler(new Request("http://localhost:3000/api/auth/better/sign-out", { method: "POST", headers: { cookie: signedIn.cookie, origin: "http://localhost:3000" } }));
+    expect(again.status).toBe(200);
   });
 
   it.each([
