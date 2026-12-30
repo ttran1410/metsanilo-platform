@@ -4,6 +4,10 @@ export const ORDER_STATUSES = [
 ] as const;
 
 export type OrderStatus = typeof ORDER_STATUSES[number];
+
+/** How staff reached the customer before they confirmed (#925). Email and Facebook are for orders without a phone number. */
+export const CONTACT_CHANNELS = ["PHONE", "SMS", "WHATSAPP", "EMAIL", "FACEBOOK"] as const;
+export type ContactChannel = typeof CONTACT_CHANNELS[number];
 export type FulfillmentMethod = "PICKUP" | "DELIVERY";
 
 export const CLOSED_ORDER_STATUSES = [

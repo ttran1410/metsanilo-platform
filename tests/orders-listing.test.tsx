@@ -104,6 +104,8 @@ async function choose(label: string, value: string) {
   await settle();
 }
 const dialog = () => container.querySelector<HTMLElement>("[role=alertdialog], [role=dialog]");
+/** Answers how the customer was contacted, which every Confirm asks first (#925). */
+const contacted = (way = "Phone") => act(async () => [...dialog()!.querySelectorAll("label")].find((label) => shownText(label) === way)!.querySelector("input")!.click());
 const preview = () => container.querySelector<HTMLElement>(".ui-list-preview");
 const currentTab = () => container.querySelector(".ui-list-views [aria-current]")?.textContent;
 /** The requests for rows. Those for one row only count matches elsewhere or in the archive. */
@@ -442,7 +444,12 @@ describe("one order", () => {
     for (const fact of ["R-a", "New", "Customer a", "+358400000000", "Blueberry 5 L", "Pickup, today"]) expect(preview()!.textContent).toContain(fact);
     expect(preview()!.textContent!.replace(/\s/g, " ")).toContain("40 € due");
     await press("Confirm", preview()!);
-    expect(steps).toEqual([{ id: "a", body: { status: "CONFIRMED", expectedVersion: 1 } }]);
+    await press("Confirm order", dialog()!);
+    expect(dialog()!.textContent).toContain("Choose how you contacted Customer.");
+    expect(steps).toEqual([]);
+    await contacted("WhatsApp");
+    await press("Confirm order", dialog()!);
+    expect(steps).toEqual([{ id: "a", body: { status: "CONFIRMED", expectedVersion: 1, contactChannel: "WHATSAPP" } }]);
     expect(text()).toContain("Order confirmed");
     expect(button("Start picking", preview()!)).toBeDefined();
   });
@@ -540,6 +547,8 @@ describe("one order", () => {
     refusals = { a: Response.json({ code: "STALE_VERSION", message: "Order changed" }, { status: 409 }) };
     await open("open=a");
     await press("Confirm", preview()!);
+    await contacted();
+    await press("Confirm order", dialog()!);
     expect(preview()!.querySelector("[role=alert]")!.textContent).toContain("Changed by someone else while you were working.");
     expect(button("Confirm", preview()!)!.getAttribute("aria-disabled")).toBeNull();
   });
@@ -738,8 +747,23 @@ describe("several orders", () => {
     for (const name of ["Customer a", "Customer b"]) expect(dialog()!.textContent).toContain(name);
     expect(dialog()!.textContent).not.toContain("Customer c");
     await press("Confirm 2 orders", dialog()!);
-    expect(steps.map(({ id }) => id)).toEqual(["a", "b"]);
+    expect(steps).toEqual([]);
+    // One answer for all of them (#925).
+    await contacted("Text message");
+    await press("Confirm 2 orders", dialog()!);
+    expect(steps.map(({ id, body }) => [id, body.contactChannel])).toEqual([["a", "SMS"], ["b", "SMS"]]);
     expect(text()).toContain("2 orders confirmed");
+    expect(container.querySelector(".ui-list-selection")).toBeNull();
+  });
+
+  it("forgets a selected order that was confirmed while its preview is open (#925)", async () => {
+    orders = [order("a"), order("b")];
+    await open("open=a");
+    await pick("a");
+    await press("Confirm", container.querySelector(".ui-list-selection")!);
+    await contacted();
+    await press("Confirm order", dialog()!);
+    expect(steps).toHaveLength(1);
     expect(container.querySelector(".ui-list-selection")).toBeNull();
   });
 
@@ -754,6 +778,7 @@ describe("several orders", () => {
       return server(input as RequestInfo, init);
     });
     await press("Confirm 2 orders");
+    await contacted();
     await press("Confirm 2 orders", dialog()!);
     expect(text()).toContain("Confirming 1 of 2");
     await act(async () => answers[0]());
@@ -770,6 +795,7 @@ describe("several orders", () => {
     await open();
     for (const id of ["a", "b", "c"]) await pick(id);
     await press("Confirm 3 orders");
+    await contacted();
     await press("Confirm 3 orders", dialog()!);
     expect(steps.map(({ id }) => id)).toEqual(["a", "b", "c"]);
     const note = container.querySelector(".ui-orders-result")!;
@@ -784,6 +810,7 @@ describe("several orders", () => {
     await open();
     for (const id of ["a", "b", "c"]) await pick(id);
     await press("Confirm 3 orders");
+    await contacted();
     await press("Confirm 3 orders", dialog()!);
     expect(steps.map(({ id }) => id)).toEqual(["a", "b"]);
     const note = container.querySelector(".ui-orders-result")!.textContent;
@@ -898,6 +925,7 @@ describe("keyboard focus after a change (#1015)", () => {
   async function change(label: string, ...ids: string[]) {
     for (const id of ids) await pick(id);
     await pressByKey(button(label));
+    await contacted();
     await pressByKey(button(label, dialog()!));
     await settle(50);
   }
@@ -928,7 +956,8 @@ describe("keyboard focus after a change (#1015)", () => {
     await settle(50);
     await pick("b");
     await pressByKey(inBar());
-    await act(async () => { button("Confirm", dialog()!)!.click(); });
+    await contacted();
+    await act(async () => { button("Confirm order", dialog()!)!.click(); });
     await settle(5);
     expect(text()).toContain("Confirming 1 of 1");
     // A browser takes the focus from a disabled button; happy-dom does not.
@@ -968,6 +997,8 @@ describe("keyboard focus after a change (#1015)", () => {
     await pressByKey(row("d"));
     const before = preview();
     await pressByKey(button("Confirm", preview()!));
+    await contacted();
+    await pressByKey(button("Confirm order", dialog()!));
     await settle(50);
     expect(row("d")).toBeNull();
     expect(preview()).toBe(before);

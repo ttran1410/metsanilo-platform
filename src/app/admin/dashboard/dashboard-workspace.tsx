@@ -4,9 +4,13 @@ import { useCallback, useEffect, useRef, useState, type CSSProperties, type Reac
 import Link from "next/link";
 import { ArrowRight, CheckCheck, CircleAlert, CircleCheck, CircleDot, PackageCheck, PackageOpen, RotateCw } from "lucide-react";
 import type { Dashboard } from "@/domain/dashboard";
+import type { ContactChannel } from "@/domain/order-transitions";
 import { formatStorefrontDate, localTimeInTimezone } from "@/lib/format";
 import { moveOrders } from "../orders/actions/move-orders";
+import { ConfirmOrdersDialog } from "../orders/detail/contact-customer";
+import type { OrderDetail } from "../orders/detail/order-detail-query";
 import { clock, orderLitres, orderMoney, STEPS, type ProductLabel } from "../orders/list/order-presentation";
+import type { AdminOrder } from "../orders/types/admin-order";
 import { shopTimezone, shopToday } from "../shared/shop-location";
 import { AdminRequestError, adminRequest } from "../shared/admin-response";
 import { isAbortError } from "../shared/admin-query-result";
@@ -37,6 +41,7 @@ export function AdminDashboard({ initialData, products, capabilities }: { initia
   const [refreshing, setRefreshing] = useState(false);
   const [refused, setRefused] = useState<{ title: string; text: string } | null>(null);
   const [confirming, setConfirming] = useState<Record<string, number>>({});
+  const [asking, setAsking] = useState<{ item: NeedsActionItem; order: AdminOrder } | null>(null);
   const [running, setRunning] = useState(false);
 
   // Refresh, polling and reloads after a change overlap: only the latest request may update the page, and older ones are aborted.
@@ -82,13 +87,30 @@ export function AdminDashboard({ initialData, products, capabilities }: { initia
     window.dispatchEvent(new Event("metsanilo:orders-refreshed"));
   }
 
-  async function confirm(item: NeedsActionItem) {
+  /** The row has no contact details, so the order is loaded before the question. */
+  async function ask(item: NeedsActionItem) {
     setRefused(null);
     setConfirming((current) => ({ ...current, [item.orderId]: item.version }));
-    const { failures } = await moveOrders([{ id: item.orderId, version: item.version }], "CONFIRMED");
+    try {
+      const { order, identityReview } = await adminRequest<OrderDetail>(`/api/admin/orders/${item.orderId}`, { cache: "no-store" });
+      // The list can be older than the order. Nobody may tell the customer of a cancelled order that it is confirmed.
+      if (order.status !== "NEW" || identityReview) { refuse(item, "changed by someone else while you were working"); refresh(); }
+      // An open window stays: two rows can be pressed before the first order has loaded.
+      else setAsking((current) => current ?? { item, order });
+    } catch (error) {
+      refuse(item, error instanceof AdminRequestError && error.status < 500 ? error.message.replace(/\.$/, "") : "the order did not load");
+    }
+    setConfirming((current) => ({ ...current, [item.orderId]: 0 }));
+  }
+  const refuse = (item: NeedsActionItem, reason: string) => setRefused({ title: "The order was not confirmed.", text: `${[item.publicReference, item.customerName].filter(Boolean).join(", ")}: ${reason}.` });
+
+  async function confirm({ item, order }: NonNullable<typeof asking>, contactChannel: ContactChannel) {
+    setAsking(null);
+    setConfirming((current) => ({ ...current, [item.orderId]: item.version }));
+    const { failures } = await moveOrders([order], "CONFIRMED", { contactChannel });
     if (!failures.length) { showAdminToast(`${item.publicReference} ${STEPS.CONFIRMED.past}`); return; }
     setConfirming((current) => ({ ...current, [item.orderId]: 0 }));
-    setRefused({ title: "The order was not confirmed.", text: `${[item.publicReference, item.customerName].filter(Boolean).join(", ")}: ${failures[0].reason}.` });
+    refuse(item, failures[0].reason);
   }
 
   async function runAutomation() {
@@ -139,7 +161,7 @@ export function AdminDashboard({ initialData, products, capabilities }: { initia
       </ul> : <section className="ui-dash-card" aria-label="Today's orders by stage"><PartFailed onRetry={refresh} /></section>}
 
       <div className="ui-dash-columns ui-dash-top">
-        {needsAction ? <NeedsYouNow needsAction={needsAction} products={products} capabilities={capabilities} phone={phone} confirming={confirming} onConfirm={(item) => void confirm(item)} finished={finished}
+        {needsAction ? <NeedsYouNow needsAction={needsAction} products={products} capabilities={capabilities} phone={phone} confirming={confirming} onConfirm={(item) => void ask(item)} finished={finished}
           automation={capabilities.canTransitionOrders && <AdminButton size="small" saving={running} onClick={() => void runAutomation()}>Run automation</AdminButton>} />
           : <Card title="Needs you now"><PartFailed onRetry={refresh} /></Card>}
 
@@ -182,6 +204,7 @@ export function AdminDashboard({ initialData, products, capabilities }: { initia
           </>}
         </Card>}
       </div>
+      {asking && <ConfirmOrdersDialog orders={[asking.order]} onClose={() => setAsking(null)} onConfirm={(channel) => void confirm(asking, channel)} />}
     </main>
   );
 }

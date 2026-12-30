@@ -205,6 +205,8 @@ Allowed next statuses. Test every "—" as a refusal: `409 INVALID_TRANSITION`.
 | Rule | Try | Expected | Case |
 |---|---|---|---|
 | Reason | Cancel with 0, 1 and 2 characters | `422`, `422`, saved | OL-07 |
+| Contact before Confirm | From the order page, the preview, the row menu, several orders and the dashboard: without an answer, then each choice; an order without a phone number; Finnish and English, pickup and delivery, no delivery fee; change the message; the API without `contactChannel` and with `OTHER` | The question stays and the order is New; Confirmed, and Activity says how; Email or Facebook; the message has berries, day, place and price, and opens in the chosen app; `422 CONTACT_REQUIRED`; `422 VALIDATION_ERROR` | OL-01, OPS-02 |
+| Message when ready | Mark ready and Send out, one order and several; on the planned day and after it | One order: **Write to** the customer in the success message, nothing opens by itself; several: no button; after the day no day or time in it | — |
 | Fee before handover | Dispatch without a fee; mark delivered without a total, alone and in bulk | `409 DELIVERY_FEE_PENDING`; the button is disabled with the reason | OL-03 |
 | Fee after dispatch | Staff, then Manager; clear it as Manager | `403`; saved; `409 INVALID_ORDER` | OL-22 |
 | Delivery to pickup | Unpaid; paid with a fee, as Staff and as Manager; paid with free delivery; out for delivery | Saved; `403`, then saved without the fee; saved; `409 INVALID_ORDER` for everyone | — |
@@ -247,7 +249,7 @@ Allowed next statuses. Test every "—" as a refusal: `409 INVALID_TRANSITION`.
 | Nobody home on the order page | A delivery on its way, on a computer and a phone; without `orders.transition`; offline | One click, the order stays on its way and Activity has the entry; not offered; says to check the order first | — |
 | Pickup desk and Deliveries | Search by name, order number and `040…`; pay and hand over; pay later; MobilePay off; without `orders.payment.write`; without payment access; **Nobody home** | Today's pickups in any state; one request; a confirmation before pay later; only turned-on methods; unpaid only; total only, a confirmation when unpaid; the order stays on its way and the activity log has the entry | — |
 
-Button names for UI steps: **Confirm**, **Start picking**, **Mark ready**, **Hand over** or **Send out**, **Mark delivered**, More → **Cancel order**. The list and the boards use the same names.
+Button names for UI steps: **Confirm** (then **Confirm order** in its window), **Start picking**, **Mark ready**, **Hand over** or **Send out**, **Mark delivered**, More → **Cancel order**. The list and the boards use the same names.
 
 ## 8. Payments and refunds
 

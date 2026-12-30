@@ -6,7 +6,7 @@ import { shopToday } from "../../shared/shop-location";
 import { canChangeDeliveryFee, canOpenOrderDetailModal, orderRefundWindow, type OrderDetailCapabilities } from "./order-detail-capabilities";
 import type { OrderDetail } from "./order-detail-query";
 
-export type OrderDialog = "payment" | "refund" | "fee" | "price" | "problem" | "cancel" | "delete" | "customer" | "handover" | "more";
+export type OrderDialog = "confirm" | "payment" | "refund" | "fee" | "price" | "problem" | "cancel" | "delete" | "customer" | "handover" | "more";
 
 /** Everything the order page decides from the order and from what this person may do. */
 export function orderFacts(detail: OrderDetail, capabilities: OrderDetailCapabilities, canResolveIdentity: boolean, now = new Date()) {
@@ -32,6 +32,7 @@ export function orderFacts(detail: OrderDetail, capabilities: OrderDetailCapabil
   /** How long a new order has waited, once that is too long. */
   const waitingMinutes = status === "NEW" && age >= TRIAGE_NEW_MINUTES ? age : null;
   const can: Record<OrderDialog, boolean> = {
+    confirm: capabilities.canTransition && step === "CONFIRMED",
     payment: canOpenOrderDetailModal("payment", capabilities, status, paymentSummary?.status),
     refund: refundable && refundWindow.canRefund,
     fee: capabilities.canUpdate && feeMissing,

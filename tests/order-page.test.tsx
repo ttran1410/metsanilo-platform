@@ -4,12 +4,13 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CLOSED_ORDER_STATUSES } from "@/domain/order-transitions";
 
-const { push } = vi.hoisted(() => ({ push: vi.fn() }));
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push, replace: vi.fn(), refresh: vi.fn() }), useSearchParams: () => new URLSearchParams(), usePathname: () => "/admin/orders/order-1" }));
+const { push, address } = vi.hoisted(() => ({ push: vi.fn(), address: { path: "/admin/orders/order-1" } }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push, replace: vi.fn(), refresh: vi.fn() }), useSearchParams: () => new URLSearchParams(), usePathname: () => address.path }));
 
 import { OrderDetailView } from "@/app/admin/orders/[id]/order-detail-view";
 import type { OrderDetailCapabilities } from "@/app/admin/orders/detail/order-detail-capabilities";
 import type { OrderDetail } from "@/app/admin/orders/detail/order-detail-query";
+import { CustomerMessageRegion } from "@/app/admin/orders/detail/contact-customer";
 import { shopToday } from "@/app/admin/shared/shop-location";
 import { AdminToastRegion } from "@/app/admin/ui/admin-messages";
 import { subtractCalendarDays } from "@/lib/format";
@@ -74,7 +75,7 @@ afterEach(async () => {
 const usePhoneScreen = () => vi.spyOn(window, "matchMedia").mockImplementation((query) => ({ matches: true, media: query, addEventListener() {}, removeEventListener() {} }) as unknown as MediaQueryList);
 async function open(detail: OrderDetail, capabilities = all, more: { canResolveIdentity?: boolean; canReadCustomers?: boolean } = {}) {
   server = detail;
-  await act(async () => root.render(createElement("div", { key: crypto.randomUUID() }, createElement(OrderDetailView, { initial: detail, capabilities, ...more }), createElement(AdminToastRegion))));
+  await act(async () => root.render(createElement("div", { key: crypto.randomUUID() }, createElement(OrderDetailView, { initial: detail, capabilities, ...more }), createElement(AdminToastRegion), createElement(CustomerMessageRegion))));
 }
 const clean = (text: string | null | undefined) => (text ?? "").replace(/\s/g, " ");
 const nameOf = (element: Element) => clean(element.getAttribute("aria-label") ?? shownText(element));
@@ -145,6 +146,108 @@ describe("what the order page offers", () => {
       await open(makeDetail({ status: "NEW", createdAt: new Date(Date.now() - minutes * 60_000).toISOString() }));
       expect(shown().includes("Waiting for 18 minutes."), String(minutes)).toBe(waits);
     }
+  });
+});
+
+describe("contacting the customer (#925)", () => {
+  const pickup = { status: "NEW", locale: "fi", fulfillmentDate: "2099-08-13", createdAt: new Date().toISOString() } as const;
+  const ways = () => [...dialog()!.querySelectorAll('[role="radiogroup"] label')].map((label) => shown(label));
+  const contact = (way: string) => act(async () => [...dialog()!.querySelectorAll("label")].find((label) => shown(label) === way)!.querySelector("input")!.click());
+  const message = "Hei Aino! Varauksesi on vahvistettu: Mustikka 5 l, torstai 13.8. klo 20.00 mennessä, Pickup point. Hinta 40 €.\nTerveisin Metsänilo";
+  const opens = (name: string) => decodeURIComponent(control(name, dialog()!)!.getAttribute("href")!);
+
+  it("asks how, and confirms nothing without an answer", async () => {
+    await open(makeDetail(pickup));
+    await click("Confirm");
+    expect(ways()).toEqual(["Phone", "Text message", "WhatsApp"]);
+    expect(dialog()!.querySelector("input:checked")).toBeNull();
+    await submit();
+    expect(shown(dialog())).toContain("Choose how you contacted Aino.");
+    expect(writes).toEqual([]);
+    await contact("Phone");
+    expect(shown(dialog())).not.toContain("Choose how you contacted Aino.");
+    // After a call there is nothing to write.
+    expect(dialog()!.querySelector("textarea")).toBeNull();
+    await submit();
+    expect(writes).toEqual([{ path: "/status", method: "POST", body: { status: "CONFIRMED", expectedVersion: 7, contactChannel: "PHONE" } }]);
+    expect(dialog()).toBeNull();
+  });
+
+  it("gives a message in the customer's language that can be changed, and opens it in the chosen app", async () => {
+    await open(makeDetail(pickup));
+    await click("Confirm");
+    await contact("Text message");
+    expect(field("Message").value).toBe(message);
+    expect(opens("Open text message")).toBe(`sms:+358401234567?&body=${message}`);
+    await type("Message", "Hei Aino & kiitos!");
+    await contact("WhatsApp");
+    expect(control("Open WhatsApp", dialog()!)!.getAttribute("href")).toBe("https://wa.me/358401234567?text=Hei%20Aino%20%26%20kiitos!");
+    // Opening the message is not the confirmation.
+    expect(writes).toEqual([]);
+  });
+
+  it("offers email and Facebook only when the order has no phone number", async () => {
+    await open(makeDetail({ ...pickup, mobile: null, email: "aino@example.com", facebookProfile: "@aino.k" }));
+    await click("Confirm");
+    expect(ways()).toEqual(["Email", "Facebook"]);
+    await contact("Email");
+    expect(opens("Open email")).toBe(`mailto:aino@example.com?body=${message}`);
+    await contact("Facebook");
+    expect(opens("Open Facebook")).toBe("https://facebook.com/aino.k");
+  });
+
+  it("keeps the window and the answer when the server refuses", async () => {
+    await open(makeDetail(pickup));
+    await click("Confirm");
+    await contact("WhatsApp");
+    onWrite = () => { throw new TypeError("Failed to fetch"); };
+    await submit();
+    expect(shown(dialog()!.querySelector('[role="alert"]'))).toContain("could not reach the shop");
+    expect(shown(dialog()!.querySelector("input:checked")!.closest("label"))).toBe("WhatsApp");
+  });
+
+  it("follows an order that somebody else changed, but keeps a message that was changed here", async () => {
+    await open(makeDetail(pickup));
+    await click("Confirm");
+    await contact("WhatsApp");
+    onWrite = () => { server = makeDetail({ ...pickup, version: 8, fulfillmentDate: "2099-08-14", itemSubtotalCents: 9900, finalTotalCents: 9900 }); return Response.json({ code: "STALE_VERSION", message: "Order changed" }, { status: 409 }); };
+    await submit();
+    expect(field("Message").value).toBe(message.replace("torstai 13.8.", "perjantai 14.8.").replace("40 €", "99 €"));
+    await type("Message", "See you!");
+    onWrite = () => { server = makeDetail({ ...pickup, version: 9 }); return Response.json({ code: "STALE_VERSION", message: "Order changed" }, { status: 409 }); };
+    await submit();
+    expect(field("Message").value).toBe("See you!");
+  });
+
+  it("closes the message to the customer when the page changes", async () => {
+    const page = makeDetail({ status: "PICKING", locale: "fi" });
+    server = page;
+    const show = () => act(async () => root.render(createElement("div", null, createElement(OrderDetailView, { initial: page, capabilities: all }), createElement(AdminToastRegion), createElement(CustomerMessageRegion))));
+    await show();
+    await click("Mark ready");
+    await click("Write to Aino");
+    expect(dialog()).not.toBeNull();
+    address.path = "/admin/customers";
+    await show();
+    expect(dialog()).toBeNull();
+    address.path = "/admin/orders/order-1";
+  });
+
+  it.each([
+    ["Mark ready", { status: "PICKING", locale: "en" }, /^Hello Aino! Your berries are ready: Blueberry 5 l\. You can pick them up today by 20:00, Pickup point\./],
+    ["Send out", { ...DELIVERY, status: "READY", locale: "fi" }, /^Hei Aino! Marjasi ovat matkalla: Mustikka 5 l\./],
+  ] as const)("offers a message after %s, and opens nothing by itself", async (step, values, text) => {
+    await open(makeDetail(values, { paid: 4500 }));
+    await click(step);
+    if (dialog()) await submit();
+    expect(writes).toHaveLength(1);
+    expect(dialog()).toBeNull();
+    await click("Write to Aino");
+    expect(field("Message").value).toMatch(text);
+    expect(["Open text message", "Open WhatsApp", "Copy the message"].filter((name) => control(name, dialog()!))).toHaveLength(3);
+    await click("Close");
+    expect(dialog()).toBeNull();
+    expect(writes).toHaveLength(1);
   });
 });
 
@@ -625,7 +728,7 @@ describe("notes and activity (#936)", () => {
   it("says who did what and when, with old and new values, for every entry", async () => {
     const audit = [
       entry("1", "order.updated", { before: { quantity: 1, volumeMl: 5000, fulfillmentDate: "2026-12-18", itemSubtotalCents: 4000, locale: "fi" }, after: { quantity: 2, volumeMl: 10000, fulfillmentDate: "2026-12-20", itemSubtotalCents: 7500, locale: "en" }, adjustmentReason: "Bigger order" }),
-      entry("2", "order.status_changed", { from: "NEW", to: "CONFIRMED" }),
+      entry("2", "order.status_changed", { from: "NEW", to: "CONFIRMED", contactChannel: "SMS" }),
       ...Array.from({ length: 10 }, (_, index) => entry(`n${index}`, "order.note_added", {})),
       entry("3", "order.created", {}, null),
     ];
@@ -635,6 +738,7 @@ describe("notes and activity (#936)", () => {
     expect(items).toHaveLength(audit.length);
     for (const text of ["Quantity: from 1 to 2", "Volume: from 5 L to 10 L", "Day: from 18 Dec to 20 Dec", "Price of the berries: from 40 € to 75 €", "Language: from Finnish to English", "Reason: Bigger order", "Shop Admin, 18 Dec, 12.00"]) expect(items[0]).toContain(text);
     expect(items[1]).toContain("Status: from New to Confirmed");
+    expect(items[1]).toContain("How the customer was contacted: Text message");
     expect(items.at(-1)).toMatch(/Ordered in the web shop.*Customer, 18 Dec/);
   });
 

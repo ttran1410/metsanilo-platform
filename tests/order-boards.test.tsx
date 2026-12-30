@@ -207,6 +207,7 @@ describe("packing", () => {
     expect(posts).toEqual([]);
     await press("Send out", alertDialog());
     expect(posts).toEqual([{ path: "2/status", body: { status: "OUT_FOR_DELIVERY", expectedVersion: 3 } }]);
+    expect(button("Write to Customer", container.querySelector(".ui-toast")!)).toBeDefined();
   });
 
   it("shows one step at a time on a phone", async () => {

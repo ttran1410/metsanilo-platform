@@ -1,4 +1,5 @@
 import type { OrderDeletion } from "@/domain/order-deletion";
+import type { ContactChannel } from "@/domain/order-transitions";
 import { AdminRequestError, adminRequest } from "@/app/admin/shared/admin-response";
 
 /** One change from the order page. Payments, refunds and handovers carry a key, so a repeated request is saved once (#791, #948). */
@@ -7,7 +8,7 @@ export type OrderRequest =
   | { kind: "payment"; payload: { amountCents: number; method: string; reference?: string; idempotencyKey: string } }
   | { kind: "refund"; payload: { amountCents: number; method: string; reason: string; idempotencyKey: string } }
   | { kind: "handover"; payload: { expectedVersion: number; idempotencyKey: string; payment?: { amountCents: number; method: string } } }
-  | { kind: "status"; payload: { status: string; expectedVersion: number; reason?: string } }
+  | { kind: "status"; payload: { status: string; expectedVersion: number; reason?: string; contactChannel?: ContactChannel } }
   | { kind: "pricing"; payload: { expectedVersion: number; itemSubtotalCents: number; deliveryFeeCents: number | null; reason: string } }
   | { kind: "delivery-fee"; payload: { expectedVersion: number; deliveryFeeCents: number } }
   | { kind: "delivery-exception"; payload: { type: string; nextAction: string; note?: string; rescheduledDate?: string } }

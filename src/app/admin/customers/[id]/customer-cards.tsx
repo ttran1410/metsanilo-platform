@@ -3,7 +3,8 @@
 import { useState, type ReactNode } from "react";
 import Link from "next/link";
 import { Copy, Mail } from "lucide-react";
-import { Entry, facebookLink, copyToClipboard } from "../../orders/detail/order-cards";
+import { Entry, copyToClipboard } from "../../orders/detail/order-cards";
+import { facebookLink } from "../../orders/list/order-presentation";
 import { orderDay, orderLitres, orderMoment, orderMoney, OrderStatusBadge, type ProductLabel } from "../../orders/list/order-presentation";
 import { ReviewStars, ReviewStatus } from "../../reviews/review-preview";
 import { bilingualName, formatRange } from "../../seasons/season-model";

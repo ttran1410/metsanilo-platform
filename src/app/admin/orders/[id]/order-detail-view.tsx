@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Ban, Copy, HandCoins, Pencil, Printer, Tag, Trash2, TriangleAlert, Truck, Undo2, User, UserX } from "lucide-react";
+import type { OrderStatus } from "@/domain/order-transitions";
 import { permissionLabel } from "@/lib/permissions";
 import { adminRequest } from "@/app/admin/shared/admin-response";
 import { AdminDialog } from "../../presentation";
@@ -14,6 +15,7 @@ import { AdminNote, showAdminToast } from "../../ui/admin-messages";
 import { AdminRowActionMenu, type ActionMenuItem } from "../../ui/admin-row-action-menu";
 import { NOBODY_HOME } from "../actions/order-admin-actions";
 import { describeFailure, sendOrderRequest, type OrderFailure, type OrderRequest } from "../actions/order-page-requests";
+import { writeToCustomer } from "../detail/contact-customer";
 import { BerriesCard, copyToClipboard, CustomerCard, MessageCard, NotesCard, OrderProgress, PaymentCard } from "../detail/order-cards";
 import { orderEditLabel, type OrderDetailCapabilities } from "../detail/order-detail-capabilities";
 import type { OrderDetail } from "../detail/order-detail-query";
@@ -98,7 +100,7 @@ export function OrderDetailView({ initial, updated = false, products = [], capab
       setSaving(null);
     }
     setOpened(null);
-    showAdminToast(done);
+    showAdminToast(done, request.kind === "status" ? writeToCustomer(facts.row, request.payload.status as OrderStatus) : undefined);
     const cancelled = request.kind === "status" && request.payload.reason !== undefined;
     // On a phone a cancelled order is done with, unless its money must go back.
     if (request.kind === "delete" || (phone && cancelled && !facts.heldCents)) {
@@ -112,6 +114,7 @@ export function OrderDetailView({ initial, updated = false, products = [], capab
 
   function takeStep() {
     if (!step) return;
+    if (can.confirm) return open("confirm");
     if (can.handover) return open("handover");
     const complete = (step === "PICKED_UP" || step === "DELIVERED") && detail.paymentSummary;
     void send({ kind: "status", payload: { status: step, expectedVersion: order.version } }, complete ? `${step === "PICKED_UP" ? "Handed over" : "Delivered"}. The order is complete.` : `Order ${STEPS[step].past}`);
@@ -170,7 +173,7 @@ export function OrderDetailView({ initial, updated = false, products = [], capab
         {failure && !dialog && failure.kind !== "notes" && <AdminNote kind="partial-failure" title={failure.title} text={failure.text} onClose={() => setFailure(null)} />}
         {detail.identityReview && order.status === "NEW" && <AdminNote kind="blocking-warning" title="Who is the customer?" text={can.customer ? "Choose the right profile. Then you can confirm the order." : `Somebody with the permission “${permissionLabel("customers.identity.resolve")}” must choose the profile before the order can be confirmed.`} />}
         {facts.feeBlocks && <AdminNote kind="blocking-warning" title={canUpdate ? "Set the delivery fee first." : "The delivery fee is missing."} text={closed ? "The order takes no payment before its total is known." : "The order can leave when its total is known."} />}
-        {canTransition && step === "CONFIRMED" && facts.waitingMinutes !== null && <AdminNote kind="blocking-warning" title={`Waiting for ${waitingFor(facts.waitingMinutes)}.`} text="Confirm the order, or cancel it under More." />}
+        {canTransition && step === "CONFIRMED" && facts.waitingMinutes !== null && <AdminNote kind="blocking-warning" title={`Waiting for ${waitingFor(facts.waitingMinutes)}.`} text="Contact the customer and confirm the order, or cancel it under More." />}
         {!canTransition && !canUpdate && <AdminNote kind="information" id="orders-view-only" title="You can look, but not change orders." text={`Ask an admin for the permission “${permissionLabel("orders.transition")}”.`} />}
 
         {progress}

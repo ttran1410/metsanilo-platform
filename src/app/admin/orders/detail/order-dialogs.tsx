@@ -11,6 +11,7 @@ import { AdminButton, AdminField, AdminSegmented, AdminSelect } from "../../ui/a
 import { AdminNote } from "../../ui/admin-messages";
 import type { OrderFailure, OrderRequest } from "../actions/order-page-requests";
 import { orderDay, orderLitres, orderMoney, STEPS } from "../list/order-presentation";
+import { ConfirmOrdersDialog } from "./contact-customer";
 import { DeleteOrderDialog } from "./delete-order-dialog";
 import { DELIVERY_PROBLEMS } from "./order-activity";
 import { canChangeDeliveryFee, DELIVERY_FEE_LOCKED_REASON, ITEM_PRICE_LOCKED_REASON, mustKeepDeliveryFee, type OrderDetailCapabilities } from "./order-detail-capabilities";
@@ -32,6 +33,7 @@ type DialogProps = {
 
 export function OrderDialogs({ kind, ...props }: DialogProps & { kind: Exclude<OrderDialog, "more"> }) {
   switch (kind) {
+    case "confirm": return <ConfirmOrdersDialog orders={[props.facts.row]} saving={props.saving} failure={props.failure} onClose={props.onClose} onConfirm={(contactChannel) => props.onSend({ kind: "status", payload: { status: "CONFIRMED", expectedVersion: props.detail.order.version, contactChannel } }, `Order ${STEPS.CONFIRMED.past}`)} />;
     case "payment": return <PaymentDialog {...props} />;
     case "refund": return <RefundDialog {...props} />;
     case "handover": return <HandoverDialog {...props} />;
