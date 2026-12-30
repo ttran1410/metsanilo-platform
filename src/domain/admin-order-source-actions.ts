@@ -6,7 +6,7 @@ import { DomainError } from "./errors";
 import { assertAdminActionContext, type AdminActionContext } from "./admin-action-context";
 import { settingsConflict } from "./settings-conflict";
 import { CORE_ORDER_SOURCE_KEY, DEFAULT_ORDER_SOURCES } from "@/lib/order-sources";
-function actorName(context: AdminActionContext) { assertAdminActionContext(context); return context.actor.email ?? context.actor.id; }
+function actorId(context: AdminActionContext) { assertAdminActionContext(context); return context.actor.id; }
 /**
  * A shop with no sources gets the defaults; any other shop gets WEBSITE back when it is missing, so other defaults
  * that staff deleted stay deleted (#666). Concurrent callers are safe: the (shop, key) unique index drops duplicates.
@@ -32,7 +32,7 @@ type OrderSourceRow = typeof orderSources.$inferSelect;
 const AUDITED_FIELDS = ["key", "labelFi", "labelEn", "active", "sortOrder"] as const;
 function auditedValues(row: OrderSourceRow) { return Object.fromEntries(AUDITED_FIELDS.map((field) => [field, row[field]])); }
 function auditEntry(context: AdminActionContext, action: string, entityId: string, details: Record<string, unknown>, createdAt = new Date().toISOString()) {
-  return { id: randomUUID(), shopId: context.shop.id, actor: actorName(context), action, entityType: "order_source", entityId, detailsJson: JSON.stringify(details), createdAt };
+  return { id: randomUUID(), shopId: context.shop.id, actor: actorId(context), action, entityType: "order_source", entityId, detailsJson: JSON.stringify(details), createdAt };
 }
 export async function createAdminOrderSource(database: Database, context: AdminActionContext, input: { key: string; labelFi: string; labelEn: string; active: boolean; sortOrder: number }) {
   assertAdminActionContext(context);
@@ -45,7 +45,7 @@ export async function createAdminOrderSource(database: Database, context: AdminA
     await tx.insert(auditEntries).values(auditEntry(context, "settings.order_source.created", created.id, { after: auditedValues(created) }));
     return created;
   });
-  return { ...row, updatedBy: actorName(context) };
+  return { ...row, updatedBy: actorId(context) };
 }
 /**
  * Updates the given fields and audits the fields that changed in the same transaction; a no-op writes nothing.
@@ -67,7 +67,7 @@ export async function updateAdminOrderSource(database: Database, context: AdminA
     await tx.insert(auditEntries).values(auditEntry(context, "settings.order_source.updated", id, { before: Object.fromEntries(changed.map((field) => [field, before[field]])), after: Object.fromEntries(changed.map((field) => [field, updated[field]])) }, now));
     return updated;
   });
-  return { ...row, updatedBy: actorName(context) };
+  return { ...row, updatedBy: actorId(context) };
 }
 export async function deleteAdminOrderSource(database: Database, context: AdminActionContext, id: string) {
   assertAdminActionContext(context);
@@ -81,5 +81,5 @@ export async function deleteAdminOrderSource(database: Database, context: AdminA
     await tx.delete(orderSources).where(where);
     await tx.insert(auditEntries).values(auditEntry(context, "settings.order_source.deleted", id, { before: auditedValues(current) }));
   });
-  return { deleted: true, id, updatedBy: actorName(context) };
+  return { deleted: true, id, updatedBy: actorId(context) };
 }

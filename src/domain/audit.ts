@@ -250,8 +250,8 @@ function categoryCondition(category: AuditCategory): SQL {
 }
 
 /**
- * Finds the text of an entry, the number of its order, and the people in it by name. Details the reader may not see do
- * not match either, so a search cannot find them out.
+ * Finds the text of an entry, the number of its order, and the people in it by name or email. Details the reader may
+ * not see do not match either, so a search cannot find them out.
  */
 function searchCondition(shopId: string, search: string, access: AuditAccess): SQL {
   const pattern = `%${search.toLowerCase().replace(/[\\%_]/g, (char) => `\\${char}`)}%`;
@@ -260,7 +260,7 @@ function searchCondition(shopId: string, search: string, access: AuditAccess): S
   const hiddenTypes = Object.keys(DETAIL_PERMISSIONS).filter((name) => missingDetailPermission(name, access));
   const details = hiddenTypes.length ? sql`case when ${inArray(type, hiddenTypes)} then '' else ${auditEntries.detailsJson} end` : sql`${auditEntries.detailsJson}`;
   const text = sql`${auditEntries.id} || ' ' || ${auditEntries.actor} || ' ' || ${auditEntries.action} || ' ' || ${auditEntries.entityType} || ' ' || ${auditEntries.entityId} || ' ' || ${details}`;
-  const people = and(eq(users.shopId, shopId), matches(users.displayName));
+  const people = and(eq(users.shopId, shopId), or(matches(users.displayName), matches(users.email)));
   return or(
     matches(text),
     sql`(${type} = 'order' and ${auditEntries.entityId} in (select ${orders.id} from ${orders} where ${and(eq(orders.shopId, shopId), matches(orders.publicReference))}))`,
@@ -377,7 +377,7 @@ async function loadActors(database: Database, shopId: string, actors: string[]) 
 }
 
 async function formatAuditRows(database: Database, shopId: string, access: AuditAccess, rows: Array<typeof auditEntries.$inferSelect>): Promise<FormattedAuditItem[]> {
-  // Writers record the actor as a user ID or as the user's email; resolve both against current users.
+  // Entries hold the person's ID, and older ones their email; resolve both against current users.
   const [findActorUser, targets] = await Promise.all([loadActors(database, shopId, rows.map((entry) => entry.actor)), loadTargets(database, shopId, access, rows)]);
 
   return rows.map((entry) => {

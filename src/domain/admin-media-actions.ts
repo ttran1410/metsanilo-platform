@@ -16,7 +16,7 @@ type Transaction = Parameters<Parameters<Database["transaction"]>[0]>[0];
 type AuditInput = { action: string; entityType: "product" | "page_media"; entityId: string; details: Record<string, unknown> };
 /** Written in the transaction of the change it describes, so neither exists without the other (#772). */
 const audit = (tx: Transaction, { actor, shop }: AdminActionContext, { details, ...entry }: AuditInput) =>
-  tx.insert(auditEntries).values({ id: randomUUID(), shopId: shop.id, actor: actor.email ?? actor.id, ...entry, detailsJson: JSON.stringify(details), createdAt: new Date().toISOString() });
+  tx.insert(auditEntries).values({ id: randomUUID(), shopId: shop.id, actor: actor.id, ...entry, detailsJson: JSON.stringify(details), createdAt: new Date().toISOString() });
 
 /** Joins an attachment to its asset only when both belong to the same shop, so a malformed reference to another shop's asset reads as missing (#769). */
 const sameShopAsset = and(eq(mediaAssets.id, mediaAttachments.assetId), eq(mediaAssets.shopId, mediaAttachments.shopId));
@@ -199,5 +199,5 @@ export async function deleteAdminMediaAttachment(database: Database, context: Ad
     // Last, so a file that cannot be deleted undoes the rest and the person can try again.
     for (const asset of unused) await removeMedia(asset);
   });
-  return { deleted: true, id: input.attachmentId, updatedBy: context.actor.email ?? context.actor.id };
+  return { deleted: true, id: input.attachmentId, updatedBy: context.actor.id };
 }

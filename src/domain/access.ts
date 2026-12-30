@@ -204,7 +204,7 @@ export async function revokeCurrentSession(database: Database, request: Request)
   await database.insert(auditEntries).values({
     id: randomUUID(),
     shopId: env().SHOP_ID,
-    actor: authContext.actor.email ?? authContext.actor.username ?? authContext.actor.id,
+    actor: authContext.actor.id,
     action: "user.session_revoked",
     entityType: "user",
     entityId: authContext.actor.id,
@@ -234,7 +234,7 @@ export async function revokeOtherUserSessions(
     await tx.insert(auditEntries).values({
       id: randomUUID(),
       shopId,
-      actor: actor.email ?? actor.username ?? actor.id,
+      actor: actor.id,
       action: "user.sessions_revoked",
       entityType: "user",
       entityId: actor.id,
@@ -274,7 +274,7 @@ export async function getUserAccessDetail(database: Database, request: Request, 
   return getCanonicalUserAccessDetail(database, { actor, shop: { id: env().SHOP_ID } }, userId);
 }
 
-export type SelfPasswordActionActor = { id: string; role: Role; shopId: string; email?: string | null };
+export type SelfPasswordActionActor = { id: string; role: Role; shopId: string };
 export type SelfPasswordActionShop = { id: string };
 export type SelfPasswordActionContext = { actor: SelfPasswordActionActor; shop: SelfPasswordActionShop };
 
@@ -348,7 +348,7 @@ export async function changeOwnPassword(
     await tx.insert(auditEntries).values({
       id: randomUUID(),
       shopId: context.shop.id,
-      actor: context.actor.email ?? context.actor.id,
+      actor: context.actor.id,
       action: "user.password_changed",
       entityType: "user",
       entityId: target.id,
@@ -359,7 +359,7 @@ export async function changeOwnPassword(
     await tx.insert(auditEntries).values({
       id: randomUUID(),
       shopId: context.shop.id,
-      actor: context.actor.email ?? context.actor.id,
+      actor: context.actor.id,
       action: "user.sessions_revoked",
       entityType: "user",
       entityId: target.id,

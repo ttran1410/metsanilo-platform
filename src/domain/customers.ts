@@ -443,7 +443,7 @@ export async function getCustomerProfile(database: Database, customerId: string)
     .orderBy(desc(auditEntries.createdAt))
     .limit(30),
   database.select({ id: users.id, email: users.email, displayName: users.displayName }).from(users).where(eq(users.shopId, SHOP_ID))]);
-  // Entries store the person's email, else their ID. Automation and people who are gone have no name.
+  // Entries hold the person's ID, and older ones their email. Automation and people who are gone have no name.
   const audit = auditRows.map((row) => ({ ...row, actorName: staff.find(({ id, email }) => email === row.actor || id === row.actor)?.displayName ?? null }));
 
   const timelineBySeason = groupOrdersBySeason(orderRows);
@@ -522,7 +522,7 @@ export async function updateCustomer(
     name?: string; mobile?: string | null; email?: string | null; facebookProfile?: string | null; notes?: string | null;
     expectedVersion?: number; expectedConsentVersion?: number; marketingConsent?: boolean;
   },
-  actorEmail?: string
+  actor = "ADMIN",
 ) {
   const { SHOP_ID } = env();
   return database.transaction(async (tx) => {
@@ -586,7 +586,7 @@ export async function updateCustomer(
         marketingConsentStatus: input.marketingConsent ? "CONSENTED" as const : "REVOKED" as const,
         marketingConsentAt: now,
         marketingConsentSource: "ADMIN" as const,
-        marketingConsentUpdatedBy: actorEmail || "ADMIN",
+        marketingConsentUpdatedBy: actor,
         consentVersion: existing.consentVersion + 1,
       } : {}),
       version: existing.version + 1,
@@ -595,12 +595,12 @@ export async function updateCustomer(
     if (!updated) throw new DomainError("STALE_VERSION", "Customer profile changed. Reload and try again.", 409);
 
     await tx.insert(auditEntries).values({
-      id: randomUUID(), shopId: SHOP_ID, actor: actorEmail || "ADMIN",
+      id: randomUUID(), shopId: SHOP_ID, actor,
       action: "customer.updated", entityType: "customer", entityId: customerId,
       detailsJson: JSON.stringify({ changedFields: [...changedProfileFields, ...(contactChanged ? ["contact"] : []), ...(nameChanged ? ["name"] : []), ...(notesChanged ? ["notes"] : [])] }), createdAt: now,
     });
     if (consentChanged) await tx.insert(auditEntries).values({
-      id: randomUUID(), shopId: SHOP_ID, actor: actorEmail || "ADMIN",
+      id: randomUUID(), shopId: SHOP_ID, actor,
       action: "customer.marketing_consent_updated", entityType: "customer", entityId: customerId,
       detailsJson: JSON.stringify({ from: existing.marketingConsentStatus, to: updated.marketingConsentStatus, source: "ADMIN" }), createdAt: now,
     });

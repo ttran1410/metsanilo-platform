@@ -115,9 +115,9 @@ describe("saving a role and permissions together", () => {
     expect(await sessions("pekka")).toHaveLength(0);
     expect(await sessions("admin")).toHaveLength(1);
     expect(await audits("pekka")).toEqual([
-      { action: "user.permission_granted", actor: "admin@example.test", permission: "orders.read" },
-      { action: "user.permission_revoked", actor: "admin@example.test", permission: "theme.manage" },
-      { action: "user.role_updated", actor: "admin@example.test", fromRole: "STAFF", toRole: "CONTENT_CREATOR", removedInheritedPermissions: [] },
+      { action: "user.permission_granted", actor: "admin", permission: "orders.read" },
+      { action: "user.permission_revoked", actor: "admin", permission: "theme.manage" },
+      { action: "user.role_updated", actor: "admin", fromRole: "STAFF", toRole: "CONTENT_CREATOR", removedInheritedPermissions: [] },
     ]);
   });
 

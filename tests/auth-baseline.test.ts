@@ -661,7 +661,7 @@ describe("Better Auth baseline", () => {
     expect(Date.parse(data.temporaryPasswordExpiresAt) - before).toBeGreaterThanOrEqual(24 * 60 * 60 * 1000);
     expect(output).not.toContain(data.temporaryPassword);
     const audits = await database.select().from(auditEntries).where(eq(auditEntries.entityId, data.user.id));
-    expect(audits.map(({ action, detailsJson }) => [action, JSON.parse(detailsJson)])).toEqual([["user.created", { email: "first-password@example.test", role: "STAFF", expiresAt: data.temporaryPasswordExpiresAt }]]);
+    expect(audits.map(({ action, detailsJson }) => [action, JSON.parse(detailsJson)])).toEqual([["user.created", { role: "STAFF", expiresAt: data.temporaryPasswordExpiresAt }]]);
 
     expect((await signIn(data.user.email, "ChosenByCaller1!")).response.status).toBe(401);
     const first = await signIn(data.user.email, data.temporaryPassword);

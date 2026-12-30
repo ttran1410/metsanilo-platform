@@ -306,7 +306,8 @@ describe("notification inbox domain", () => {
     const audit = await database.query.auditEntries.findFirst({ where: eq(auditEntries.action, "notification.filtered_set_marked_read") });
     expect(JSON.parse(audit?.detailsJson ?? "{}")).toMatchObject({
       count: 1,
-      filters: { state: "UNREAD", category, query },
+      filters: { state: "UNREAD", category },
+      searched: true,
     });
 
     await expect(listNotifications(database, { state: "ALL", category: `${category}x` })).rejects.toMatchObject({ code: "VALIDATION_ERROR", status: 422 });

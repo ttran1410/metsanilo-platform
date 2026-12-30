@@ -245,6 +245,8 @@ export async function markFilteredNotificationsRead(database: Database, filters:
       count += inserted.length;
     }
     if (count === 0) return { count: 0 };
+    // What was searched can be a customer's name.
+    const { query, ...filtersWithoutQuery } = normalizedFilters;
     await tx.insert(auditEntries).values({
       id: randomUUID(),
       shopId,
@@ -252,7 +254,7 @@ export async function markFilteredNotificationsRead(database: Database, filters:
       action: "notification.filtered_set_marked_read",
       entityType: "notification",
       entityId: "filtered-set",
-      detailsJson: JSON.stringify({ count, userId: actorId, filters: normalizedFilters }),
+      detailsJson: JSON.stringify({ count, userId: actorId, filters: filtersWithoutQuery, searched: Boolean(query) }),
       createdAt: readAt,
     });
     return { count };

@@ -144,7 +144,7 @@ describe("handover with or without its payment (#948)", () => {
   });
 
   it("takes the payment and hands over a pickup and a delivery", async () => {
-    expect(await send("handover", "open", handover)).toMatchObject({ status: 200, body: { data: { order: { status: "PICKED_UP", version: 2, pickupConfirmedBy: "manager@example.test" }, payment: { amountCents: 4500, method: "CASH", reference: "till 1" } } } });
+    expect(await send("handover", "open", handover)).toMatchObject({ status: 200, body: { data: { order: { status: "PICKED_UP", version: 2, pickupConfirmedBy: "manager" }, payment: { amountCents: 4500, method: "CASH", reference: "till 1" } } } });
     expect(await state("open")).toEqual({ status: "PICKED_UP", version: 2, paid: [4500], audits: 2 });
     expect(await leftUnpaid("open")).toBe(false);
     expect((await send("handover", "door", { ...handover, idempotencyKey: OTHER_KEY })).status).toBe(200);

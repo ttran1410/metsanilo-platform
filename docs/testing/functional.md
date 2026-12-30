@@ -332,5 +332,6 @@ The price form asks for an adjustment reason every time, also when staff set the
 | Payment report by outcome | API with `outcome` for picked-up, delivered, refunded and an outcome no order has; with dates and with a season; without `outcome` | Payments, refunds, net, counts, events and CSV cover only those orders; zeros and a header-only CSV when none match | — |
 | Audit | Any change, then open its event | Who, what, when to the second by the shop's clock, before and after; the record opens while it exists | OPS-07 |
 | Audit without access to customers or orders | Open an event about a customer or an order | "Hidden" in the row, the missing permission in the event, no stored details, no link | — |
+| No names in new entries | Delete an order; edit, answer and delete a review; add and rename a user; then open each event and "Everything stored" | Who did it by name in the event; no name, email or review text in what is stored | — |
 | Audit link | Open `/admin/audit?open=<id>` of an old event, then of an ID that does not exist | The event, although the list shows the last 7 days; "This event does not exist" | — |
 | CSV | A name that starts with `=` | Starts with `'` | OL-19 |

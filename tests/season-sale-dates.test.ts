@@ -41,7 +41,7 @@ const rows = () => database.select().from(availability).orderBy(asc(availability
 const save = (id: string, input: Parameters<typeof updateHarvestSeason>[3]) => updateHarvestSeason(database, id, "blue", input, ACTOR);
 const orderInput = (fulfillmentDate: string) => ({ locale: "fi" as const, productId: "blue", packageId: "package-blue", quantity: 1, fulfillmentDate, fulfillmentMethod: "PICKUP" as const, customerName: "Test Customer", mobile: "+358401234567", idempotencyKey: `sale-dates-idempotency-${fulfillmentDate}` });
 const buy = (date: string) => submitOrder(database, orderInput(date));
-const phoneOrder = (date: string) => createExternalOrder(database, { ...orderInput(date), shopId: SHOP, actor: { id: ACTOR, role: "ADMIN", shopId: SHOP, email: "owner@example.com" }, source: "PHONE", status: "NEW", allowDateOverride: true });
+const phoneOrder = (date: string) => createExternalOrder(database, { ...orderInput(date), shopId: SHOP, actor: { id: ACTOR, role: "ADMIN", shopId: SHOP }, source: "PHONE", status: "NEW", allowDateOverride: true });
 
 const JULY = ["2027-07-01", "2027-07-31"];
 const SEPTEMBER = ["2027-09-01", "2027-09-30"];

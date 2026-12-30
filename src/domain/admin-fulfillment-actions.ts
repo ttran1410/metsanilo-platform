@@ -13,13 +13,13 @@ export async function listAdminFulfillmentLocations(database: Database, context:
   return database.select().from(fulfillmentLocations).where(eq(fulfillmentLocations.shopId, context.shop.id));
 }
 
-function actorName(context: AdminActionContext) { assertAdminActionContext(context); return context.actor.email ?? context.actor.id; }
+function actorId(context: AdminActionContext) { assertAdminActionContext(context); return context.actor.id; }
 
 type FulfillmentLocationRow = typeof fulfillmentLocations.$inferSelect;
 const AUDITED_FIELDS = ["type", "nameFi", "nameEn", "address", "instructionsFi", "instructionsEn", "active", "isDefault"] as const;
 function auditedValues(row: FulfillmentLocationRow) { return Object.fromEntries(AUDITED_FIELDS.map((field) => [field, row[field]])); }
 function auditEntry(context: AdminActionContext, action: string, entityId: string, details: Record<string, unknown>, createdAt = new Date().toISOString()) {
-  return { id: randomUUID(), shopId: context.shop.id, actor: actorName(context), action, entityType: "fulfillment_location", entityId, detailsJson: JSON.stringify(details), createdAt };
+  return { id: randomUUID(), shopId: context.shop.id, actor: actorId(context), action, entityType: "fulfillment_location", entityId, detailsJson: JSON.stringify(details), createdAt };
 }
 type Transaction = Parameters<Parameters<Database["transaction"]>[0]>[0];
 /** Clears the default flag from the shop's other locations of `type` and returns their ids. */
@@ -29,7 +29,7 @@ async function clearOtherDefaults(tx: Transaction, shopId: string, type: Fulfill
 }
 
 export async function createAdminFulfillmentLocation(database: Database, context: AdminActionContext, input: AdminFulfillmentLocationInput) {
-  const actor = actorName(context); const now = new Date().toISOString(); const id = randomUUID();
+  const actor = actorId(context); const now = new Date().toISOString(); const id = randomUUID();
   const row = await database.transaction(async (tx) => {
     const clearedDefaultIds = input.isDefault ? await clearOtherDefaults(tx, context.shop.id, input.type, id, now) : [];
     const [created] = await tx.insert(fulfillmentLocations).values({ id, shopId: context.shop.id, ...input, createdAt: now, updatedAt: now }).returning();
@@ -44,7 +44,7 @@ export async function createAdminFulfillmentLocation(database: Database, context
 export type AdminFulfillmentLocationUpdate = { id: string; values: Partial<AdminFulfillmentLocationInput>; expectedUpdatedAt?: string };
 /** Updates the given fields and audits the fields that changed in the same transaction; a no-op writes nothing. */
 export async function updateAdminFulfillmentLocation(database: Database, context: AdminActionContext, input: AdminFulfillmentLocationUpdate) {
-  const actor = actorName(context);
+  const actor = actorId(context);
   const row = await database.transaction(async (tx) => {
     const where = and(eq(fulfillmentLocations.id, input.id), eq(fulfillmentLocations.shopId, context.shop.id));
     const before = await tx.query.fulfillmentLocations.findFirst({ where });
@@ -64,7 +64,7 @@ export async function updateAdminFulfillmentLocation(database: Database, context
 }
 
 export async function deleteAdminFulfillmentLocation(database: Database, context: AdminActionContext, id: string) {
-  const actor = actorName(context);
+  const actor = actorId(context);
   await database.transaction(async (tx) => {
     const where = and(eq(fulfillmentLocations.id, id), eq(fulfillmentLocations.shopId, context.shop.id));
     const current = await tx.query.fulfillmentLocations.findFirst({ where });

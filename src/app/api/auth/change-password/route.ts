@@ -21,7 +21,6 @@ export async function POST(request: Request) {
           id: authContext.actor.id,
           role: authContext.actor.role,
           shopId: authContext.actor.shopId,
-          email: authContext.actor.email,
         },
         shop: { id: authContext.actor.shopId },
       },

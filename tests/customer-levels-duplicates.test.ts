@@ -208,7 +208,7 @@ describe("possible duplicates", () => {
     await dataOf(await keepBoth("anna", "a-old"));
     await dataOf(await keepBoth("a-old", "anna"));
 
-    expect(await database.select().from(customerDistinctPairs)).toMatchObject([{ customerAId: "a-old", customerBId: "anna", reason: "Mother and daughter", decidedBy: "admin@example.test" }]);
+    expect(await database.select().from(customerDistinctPairs)).toMatchObject([{ customerAId: "a-old", customerBId: "anna", reason: "Mother and daughter", decidedBy: "ADMIN" }]);
     expect(await database.select().from(auditEntries).where(eq(auditEntries.action, "customer.identity_kept_separate"))).toHaveLength(1);
     expect(ids(await list("view=duplicates")).sort()).toEqual(["a-mail", "anna", "fb-one", "fb-two"]);
     expect((await profile("a-old")).identityConflicts).toEqual([]);

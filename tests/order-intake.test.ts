@@ -26,7 +26,6 @@ const defaultActor: AdminActionActor = {
   id: "admin-1",
   role: "ADMIN",
   shopId: "shop-main",
-  email: "admin@metsanilo.fi",
 };
 
 const defaultPickupInput = (key: string, date = "2099-08-13") => ({
@@ -148,7 +147,7 @@ describe("order intake transaction core & policies", () => {
       createExternalOrder(database, {
         ...defaultPickupInput("actor-mismatch"),
         shopId: "shop-main",
-        actor: { id: "admin-2", role: "ADMIN", shopId: "shop-other", email: "other@metsanilo.fi" },
+        actor: { id: "admin-2", role: "ADMIN", shopId: "shop-other" },
         source: "PHONE",
         status: "NEW",
       }),
@@ -400,30 +399,18 @@ describe("order intake transaction core & policies", () => {
     expect(avail.reservedMl).toBe(10000);
   });
 
-  it("uses actor email when present and actor id otherwise in audit entries", async () => {
-    const orderWithEmail = await createExternalOrder(database, {
-      ...defaultPickupInput("actor-email-test"),
+  it("names the person who entered the order by ID in every audit entry", async () => {
+    const order = await createExternalOrder(database, {
+      ...defaultPickupInput("actor-id-test"),
       shopId: "shop-main",
-      actor: { id: "user-1", role: "ADMIN", shopId: "shop-main", email: "staff@metsanilo.fi" },
+      actor: { id: "user-99", role: "MANAGER", shopId: "shop-main" },
       source: "PHONE",
       status: "CONFIRMED",
       allowDateOverride: true,
     });
 
-    const auditsWithEmail = await database.select().from(auditEntries).where(eq(auditEntries.entityId, orderWithEmail.id));
-    expect(auditsWithEmail.every((a) => a.actor === "staff@metsanilo.fi")).toBe(true);
-
-    const orderWithoutEmail = await createExternalOrder(database, {
-      ...defaultPickupInput("actor-no-email-test"),
-      shopId: "shop-main",
-      actor: { id: "user-99", role: "MANAGER", shopId: "shop-main", email: null },
-      source: "PHONE",
-      status: "CONFIRMED",
-      allowDateOverride: true,
-    });
-
-    const auditsWithoutEmail = await database.select().from(auditEntries).where(eq(auditEntries.entityId, orderWithoutEmail.id));
-    expect(auditsWithoutEmail.every((a) => a.actor === "user-99")).toBe(true);
+    const entries = await database.select().from(auditEntries).where(eq(auditEntries.entityId, order.id));
+    expect(entries.map((entry) => entry.actor)).toEqual(["user-99", "user-99"]);
   });
 
   it("creates a NEW_ORDER notification without an outbox job for external NEW orders, but NOT for external CONFIRMED orders", async () => {
@@ -500,7 +487,7 @@ describe("order intake transaction core & policies", () => {
     });
     expect(deliveryPendingFee.deliveryFeeCents).toBeNull();
     expect(deliveryPendingFee.finalTotalCents).toBeNull();
-    expect(deliveryPendingFee.contactedBy).toBe("admin@metsanilo.fi");
+    expect(deliveryPendingFee.contactedBy).toBe(defaultActor.id);
     expect(deliveryPendingFee.contactChannel).toBe("PHONE");
   });
 
@@ -846,13 +833,13 @@ it("attributes historical customer, order and payment activity to the authentica
     ...submitted, idempotencyKey: crypto.randomUUID(), fulfillmentDate: "2026-08-13", source: "PHONE", completedStatus: "PICKED_UP", completedAt: new Date().toISOString(),
     reason: "Verified historical record", paymentAmountCents: 500,
   });
-  expect(created.pickupConfirmedBy).toBe(defaultActor.email);
+  expect(created.pickupConfirmedBy).toBe(defaultActor.id);
   const audit = await database.select().from(auditEntries);
   expect(audit).toEqual(expect.arrayContaining([
-    expect.objectContaining({ action: "customer.created", actor: defaultActor.email, entityId: created.customerId }),
-    expect.objectContaining({ action: "order.historical_created", actor: defaultActor.email, entityId: created.id }),
+    expect.objectContaining({ action: "customer.created", actor: defaultActor.id, entityId: created.customerId }),
+    expect.objectContaining({ action: "order.historical_created", actor: defaultActor.id, entityId: created.id }),
   ]));
-  expect(await database.select().from(orderPayments)).toMatchObject([{ actor: defaultActor.email, orderId: created.id }]);
+  expect(await database.select().from(orderPayments)).toMatchObject([{ actor: defaultActor.id, orderId: created.id }]);
 });
 
 it("allows only one operator to resolve a pending identity review at the same order version", async () => {
