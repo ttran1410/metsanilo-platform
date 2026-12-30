@@ -2,6 +2,7 @@ import { createClient } from "@libsql/client";
 import { drizzle } from "drizzle-orm/libsql";
 import { sql } from "drizzle-orm";
 import * as schema from "../src/db/schema";
+import { DomainError } from "../src/domain/errors";
 import { validateDatabaseEnvironment } from "../src/lib/env";
 import { findHarvestLinkProblems } from "./harvest-link-check";
 import { assertNoOrphanedForcedChangeUsers } from "../src/lib/auth-integration";
@@ -24,7 +25,8 @@ try {
   const failures: string[] = [];
   try {
     await assertNoOrphanedForcedChangeUsers(database, shopId);
-  } catch {
+  } catch (error) {
+    if (!(error instanceof DomainError)) throw error;
     failures.push("Credential invariant check failed: an active user who must change their password has an invalid temporary-credential state. Reset that user's temporary password before migrating.");
   }
   const duplicates = await database.all(sql`

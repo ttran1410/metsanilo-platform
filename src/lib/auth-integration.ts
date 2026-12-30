@@ -432,7 +432,9 @@ export async function reconcileBootstrapAdmin(
 }
 
 export async function assertNoOrphanedForcedChangeUsers(database: Database, shopId: string = env().SHOP_ID) {
+  // Only these columns: the release preflight runs this before the newest migrations have added theirs.
   const forcedChangeUsers = await database.query.users.findMany({
+    columns: { mustChangePassword: true, temporaryPasswordIssuedAt: true, temporaryPasswordExpiresAt: true },
     where: and(eq(users.shopId, shopId), eq(users.mustChangePassword, true), eq(users.active, true)),
   });
   const unTimestamped = forcedChangeUsers.filter((u) => !isCredentialStateValid(u));
