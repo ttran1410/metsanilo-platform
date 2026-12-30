@@ -231,7 +231,7 @@ In `src/app/admin/users/`, styled by `users.css`. [access-control.md](../product
 
 ### Sign-in, password and My profile (#962)
 
-In `src/app/admin/login/`, `change-password/` and `profile/`, styled by `auth.css`, `password-field.css` and `profile.css`. [access-control.md](../product/access-control.md#sign-in-password-and-profile-screens-962) says how they behave. `AuthFrame` is the page without a menu, for signing in and the first own password. `PasswordField` is a password with an eye button. `SessionGuard` (`session-guard.tsx`) shows its two messages above everything, also above an open dialog. Stories are under Admin / Sign in and Admin / My profile.
+In `src/app/admin/login/`, `change-password/` and `profile/`, styled by `auth.css`, `password-field.css` and `profile.css`. [access-control.md](../product/access-control.md#sign-in-password-and-profile-screens-962) says how they behave. `AuthFrame` is the page without a menu, for signing in and the first own password. `PasswordField` is a password with an eye button. `SessionGuard` (`session-guard.tsx`) shows its three messages (ends soon, may still be signed in, signed out) above everything, also above an open dialog. Stories are under Admin / Sign in and Admin / My profile.
 
 ### Audit log (#959)
 

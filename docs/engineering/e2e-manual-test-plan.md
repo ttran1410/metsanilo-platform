@@ -127,6 +127,7 @@ Dashboard, notifications, reports, audit ◄── all of the above
 | AU-15 | First password too old | New user | Sign in more than 24 hours after the first password was made, with the right, then a wrong password | Right: says the first password is too old and to ask an admin. Wrong: same message as for an unknown email |
 | AU-16 | Sign out one device | Any role, two browsers | My profile → Sign out the other device; then DELETE `/api/auth/session` with `scope` `single` and the same session ID | Only the other browser is signed out, audit `user.session_revoked`; the second time 404 `NOT_FOUND` |
 | AU-17 | Sign out without a connection | Any role, computer and phone | Turn the network off; Sign out from the account menu, the phone menu and My profile on a phone; turn it on and choose "Try again" | The page stays and says "You may still be signed in"; after "Try again" the sign-in page opens |
+| AU-18 | Sign out from the session warning without a connection | Any role, two tabs | Wait for "You will be signed out soon", turn the network off and choose Sign out; turn it on and choose "Try again" | The page stays and says "You may still be signed in", and the other tab stays signed in; after "Try again" the sign-in page opens |
 
 ## 5. Users and permissions (US)
 

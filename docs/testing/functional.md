@@ -77,6 +77,8 @@ Which refusal a day gives. This is easy to get wrong in a plan:
 | Wrong password | A known and an unknown email, each with a strong password and with `abc` | The same `401 INVALID_EMAIL_OR_PASSWORD` | AU-02 |
 | Sign out one device | Own other session; somebody else's; one that has ended | Only that one ends; `404 NOT_FOUND`; `404 NOT_FOUND` | AU-16 |
 | Sign out | Session active or already ended; no connection, `500` | The sign-in page opens; the page stays, says "You may still be signed in" and offers "Try again" | AU-11, AU-17 |
+| Sign out from the session warning | No connection, `500`; session already ended | The page stays, says "You may still be signed in" and offers "Try again"; the sign-in page opens | AU-18 |
+| Session cannot be read | The database does not answer | `500 INTERNAL_ERROR`, never `401` | — |
 | Return address | `?next=//example.org` | `/admin` | AU-04 |
 | Who may change whom | Manager → Manager, Manager → Admin, Admin → self | `403` | US-03 to US-05 |
 | Permission change | Grant, revoke, reset | The user is signed out, then has the new rights | US-06 to US-08 |
