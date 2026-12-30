@@ -7,7 +7,6 @@ code:
   - src/app/admin/presentation.tsx
   - src/app/admin/ui/primitives.tsx
   - src/app/admin/ui/admin-row-action-menu.tsx
-  - src/app/admin/ui/admin-search-field.tsx
   - src/app/admin/ui/admin-controls.tsx
   - src/app/admin/ui/admin-controls.css
   - src/app/admin/ui/admin-messages.tsx
@@ -47,9 +46,9 @@ The unbuilt target design (token layers, new fonts, module redesigns) is in [adm
 
 | Concern | What the code uses |
 |---|---|
-| Styling | Tailwind v4 (`@import "tailwindcss"`) plus one global stylesheet, `src/app/globals.css` (~2,200 lines: tokens, storefront, forms, Admin shell, module styles, Storybook-only styles). The admin redesign's parts have their own `src/app/admin/ui/admin-controls.css` |
+| Styling | Tailwind v4 (`@import "tailwindcss"`) plus one global stylesheet, `src/app/globals.css` (~950 lines: tokens, storefront, forms, and the old admin styles that Review orders still uses). Redesigned admin screens have their own CSS file beside their code, and the shared parts are in `src/app/admin/ui/` |
 | Fonts | The redesigned admin parts use Inter through `next/font` (`ui/admin-font.ts`), fetched only when one is on the page. Everything else uses no web fonts: `--sans` = system stack (`-apple-system … Inter … Arial`); `--serif` = `"Iowan Old Style", Baskerville, Georgia, …` used for storefront display headings and some Admin state headings |
-| Icons | `lucide-react` (~47 files). Exception: `src/app/admin/ui/admin-row-action-menu.tsx` ships hand-written inline SVGs (`IconEye`, `IconPencil`, `IconTrash`, …) |
+| Icons | `lucide-react` |
 | Components | Plain React; no component library. Admin primitives in `src/app/admin/ui/` and `src/app/admin/presentation.tsx` |
 | Stories | Storybook 10 (`@storybook/nextjs-vite`), stories glob `src/**/*.stories.*`, preview imports `globals.css`. No addons installed (the `a11y` parameter in `.storybook/preview.ts` has no effect). Not a required release check |
 
@@ -72,8 +71,8 @@ The unbuilt target design (token layers, new fonts, module redesigns) is in [adm
 | Semantic `--focus --focus-inverse --success --error --error-surface --error-surface-text` | `:root`; `arctic-mist`/`midnight-spruce` override some | Global `:focus-visible` (3px outline, 3px offset), forms, notices | No warning/info tokens at root level |
 | `--form-control-*`, `--form-field-gap`, `--form-textarea-min-height` | `:root` (56px controls); `.admin-app` overrides (`--ops-control-height` = 44px, 48px on mobile) | Native `input/select/textarea` styling under `.admin-app` and storefront forms | `midnight-spruce` overrides control colours |
 | `--store-*` (canvas, surface, ink, muted, line, footer, on-primary, primary-soft, …) | `.storefront` (derived from legacy palette) and each `[data-theme]` | Storefront CSS and ~100 inline `var(--store-*)` uses in TSX | The only theme-aware family |
-| `--admin-*` (canvas, surface, ink, primary, accent, success, warning, danger, info, border, focus, control-height, radius) | `:root` | Most Admin CSS (~420 uses) | Intended "semantic" Admin set |
-| `--ops-*` (canvas, surface, ink, spruce, focus, success, warning, danger, info, neutral, border, control-height, radius) | `:root` | Status pills and old admin parts (~95 uses, lines ~520–1900) | **Duplicates `--admin-*` with different values**: e.g. canvas `#f8fafc` vs `#f5f6f4`, focus `#c26b35` vs `#005fcc`, radius `.85rem` vs `.5rem` |
+| `--admin-*` (canvas, surface, ink, primary, accent, border, focus, radius) | `:root` | Old admin styles in `globals.css` | Intended "semantic" Admin set |
+| `--ops-*` (canvas, surface, ink, success, warning, danger, info, neutral, control-height, radius) | `:root` | Status pills and old admin parts in `globals.css` | **Duplicates `--admin-*` with different values**: e.g. canvas `#f8fafc` vs `#f5f6f4`, radius `.85rem` vs `.5rem` |
 | `--ui-*` (surfaces, ink, lines, action, good/needs/blocked/new, product colours, text sizes, radii, spacing) | `.admin-app` in `ui/admin-controls.css` | The redesigned admin parts | The values from [admin-redesign/rules.md](admin-redesign/rules.md#colour). `--ui-product-<name>` has one entry per value of `products.color` |
 
 Rules for new code: use `--store-*` on storefront surfaces, `--ui-*` in redesigned Admin screens and `--admin-*` in the others. Do not add new `--ops-*` consumers or new raw hex values in module CSS. Do not introduce `--sys-*`, `--space-*` or `--action-*`; those belong to the unbuilt redesign.
@@ -121,25 +120,16 @@ Import from `src/app/admin/presentation.tsx` (it re-exports `ui/primitives.tsx`)
 | `AdminRouteFrame` | `route-frame.tsx` | Every Admin page: shell, navigation, session guard, page-level permission check. Without the `permission` it says so and links to the first page the person can open. `title` puts the page's heading in the header row; only redesigned pages pass it |
 | `AdminPageHeader` | `presentation.tsx` | Eyebrow, title, description, meta, actions |
 | `AdminNotice` | `presentation.tsx` | Inline notice, tones neutral/success/warning/error, optional live region. A live error takes focus, which scrolls it into view; pass `takeFocus` for another tone when the action is far from the notice |
-| `AdminViewOnlyNotice` | `presentation.tsx` | One per read-only form; names the missing permission |
 | `AdminLoadingState`, `AdminEmptyState` | `presentation.tsx` | Region states |
-| `AdminCard` | `ui/primitives.tsx` | `.card.admin-card` section |
 | `AdminStatusBadge` | `ui/primitives.tsx` | Maps persisted status code → tone (success/warning/danger/info/neutral); always renders text + `aria-label` |
 | `AdminFieldError` | `ui/primitives.tsx` | Field error, `role="alert"` |
-| `AdminPermissionGate` | `ui/primitives.tsx` | Render children only when `allowed` |
-| `AdminDataTable` | `ui/primitives.tsx` | Table wrapper with screen-reader caption |
 | `AdminRecordCard` | `ui/primitives.tsx` | Mobile/list record card, `selected` state |
 | `AdminFilterBar` | `ui/primitives.tsx` | Filter fields + "Clear filters" |
 | `AdminSelectionToolbar` | `ui/primitives.tsx` | "N selected of M" batch region, announced to screen readers. Render it last on the page, outside any grid, while records are listed: it sticks to the bottom during a selection and never covers the last record or the page buttons |
 | `AdminConfirmDialog` | `ui/primitives.tsx` | The only confirmation dialog (see rules); `blocked` hides the confirm button while the children explain what must happen first |
 | `AdminDialog` | `ui/primitives.tsx` | A form or a choice about the page behind it (#946): title, body, main button at the bottom, close button. `busy` keeps it open during a request. A panel from the bottom on a phone |
 | `useAdminDialogFocus` | `ui/primitives.tsx` | Focus trap/Escape/restore for bespoke dialogs and drawers. The focus starts on the control with `data-first-focus`, or else on the first one |
-| `AdminTimeline` | `ui/primitives.tsx` | Activity list with `fi-FI` timestamps |
-| `AdminFeedback` | `ui/primitives.tsx` | Status/alert live message |
-| `AdminNotFoundState` | `ui/primitives.tsx` | Missing record page |
-| `formatAdminMoney`, `formatAdminReference` | `ui/primitives.tsx` | `fi-FI` EUR; tabular reference |
-| `AdminRowActionMenu` (+ inline icons) | `ui/admin-row-action-menu.tsx` | Per-row "more actions" menu. With `label` it is a **More** button next to at most two direct buttons, and destructive items come last, apart from the others (#827). Arrow keys, Home and End move; Escape returns to the button. An item with `unavailable` stays in reach and shows why the record's state does not allow it; an action the person has no permission for is left out. `compact` shows only the dots, and `onOpenInstead` opens something else, such as the panel of the order page on a phone |
-| `AdminSearchField` | `ui/admin-search-field.tsx` | Search input with icon and required `aria-label` |
+| `AdminRowActionMenu` | `ui/admin-row-action-menu.tsx` | Per-row "more actions" menu. With `label` it is a **More** button next to at most two direct buttons, and destructive items come last, apart from the others (#827). Arrow keys, Home and End move; Escape returns to the button. An item with `unavailable` stays in reach and shows why the record's state does not allow it; an action the person has no permission for is left out. `compact` shows only the dots, and `onOpenInstead` opens something else, such as the panel of the order page on a phone |
 
 ### Redesigned parts (#941)
 
@@ -273,7 +263,7 @@ Admin is English-only. `window.confirm` is not used anywhere in `src/`.
 
 ## Storybook
 
-Admin stories live in `src/app/admin/ui/*.stories.tsx` (audit, auth, availability, catalog, controls, customers, foundation, list, messages, order forms, order page, orders, profile, reviews, settings, shell, users) and `src/app/admin/dashboard/dashboard.stories.tsx`. Most cover loading, empty, error, filtered, read-only/permission-limited, success and conflict states. There are no storefront stories. Run `npm run storybook` or `npm run build-storybook`.
+Admin stories live in `src/app/admin/ui/*.stories.tsx` (audit, auth, availability, catalog, controls, customers, list, messages, order forms, order page, orders, profile, reviews, settings, shell, users) and `src/app/admin/dashboard/dashboard.stories.tsx`. Most cover loading, empty, error, filtered, read-only/permission-limited, success and conflict states. There are no storefront stories. Run `npm run storybook` or `npm run build-storybook`.
 
 ## Rules to enforce in review
 
@@ -281,7 +271,7 @@ Admin stories live in `src/app/admin/ui/*.stories.tsx` (audit, auth, availabilit
 
 Admin pages treat missing permissions the same way (#455).
 - Hide actions the user cannot use: buttons, menu items, and links that start an operation. Don't render them disabled, and don't explain them only in a `title` tooltip (touch and keyboard users never see it).
-- Keep forms visible but read-only, with one `AdminViewOnlyNotice` at the top naming the missing permission through `permissionLabel`.
+- Keep forms visible but read-only, with one `AdminNote` of kind `information` at the top naming the missing permission through `permissionLabel`.
 - When the user can do their part but a step depends on someone else's permission, show a short explanation in place of the button (as the order page does for a missing delivery fee).
 - If hiding actions leaves a section or toolbar empty, hide it too.
 - The server still enforces every permission; this rule only covers what the UI shows.

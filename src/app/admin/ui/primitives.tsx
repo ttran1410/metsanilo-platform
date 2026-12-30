@@ -1,14 +1,8 @@
 "use client";
 
-import { useEffect, useId, useRef, useState, type ElementType, type ReactNode } from "react";
-import Link from "next/link";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { X } from "lucide-react";
 import { AdminButton, AdminIconButton } from "./admin-controls";
-
-/** Small, domain-neutral building blocks shared by Operations workspaces. */
-export function AdminCard({ as: Component = "section", children, className = "" }: { as?: ElementType; children: ReactNode; className?: string }) {
-  return <Component className={`card admin-card ${className}`.trim()}>{children}</Component>;
-}
 
 const STATUS_TONES: Record<string, "success" | "warning" | "danger" | "info" | "neutral"> = {
   CONFIRMED: "success", READY: "success", DELIVERED: "success", PICKED_UP: "success", PAID: "success",
@@ -26,23 +20,6 @@ export function AdminStatusBadge({ status, label }: { status: string; label?: st
 export function AdminFieldError({ id, message }: { id?: string; message?: string }) {
   if (!message) return null;
   return <p className="admin-field-error" id={id} role="alert" aria-live="polite">{message}</p>;
-}
-
-export function AdminPermissionGate({ allowed, children, fallback = null }: { allowed: boolean; children: ReactNode; fallback?: ReactNode }) {
-  return allowed ? children : fallback;
-}
-
-export function formatAdminMoney(cents: number | null | undefined, currency = "EUR") {
-  if (cents == null) return "—";
-  return new Intl.NumberFormat("fi-FI", { style: "currency", currency }).format(cents / 100);
-}
-
-export function formatAdminReference(value: string) {
-  return <span className="ops-tabular">{value}</span>;
-}
-
-export function AdminDataTable({ children, caption, className = "" }: { children: ReactNode; caption?: string; className?: string }) {
-  return <div className={`admin-data-table-wrap ${className}`.trim()}>{caption && <p className="sr-only">{caption}</p>}<table className="admin-data-table">{children}</table></div>;
 }
 
 export function AdminRecordCard({ children, selected = false, className = "" }: { children: ReactNode; selected?: boolean; className?: string }) {
@@ -137,39 +114,4 @@ export function useAdminDialogFocus<T extends HTMLElement = HTMLDivElement>(open
     return () => { document.removeEventListener("keydown", onKeyDown); previous?.focus(); };
   }, [open]);
   return dialogRef;
-}
-
-export function AdminTimeline({ events, emptyLabel = "No activity recorded." }: { events: Array<{ id: string; title: string; actor?: string; at: string; detail?: string }>; emptyLabel?: string }) {
-  if (!events.length) return <p className="admin-timeline-empty">{emptyLabel}</p>;
-  return <ol className="admin-timeline" aria-label="Activity timeline">{events.map((event) => <li key={event.id}><span className="admin-timeline-dot" aria-hidden="true" /><div><strong>{event.title}</strong>{event.detail && <p>{event.detail}</p>}<small>{event.actor ? `${event.actor} · ` : ""}<time dateTime={event.at}>{new Date(event.at).toLocaleString("fi-FI")}</time></small></div></li>)}</ol>;
-}
-
-export function AdminFeedback({ children, tone = "neutral" }: { children: ReactNode; tone?: "neutral" | "success" | "error" | "warning" }) {
-  return <div className={`admin-feedback admin-feedback-${tone}`} role={tone === "error" ? "alert" : "status"} aria-live="polite">{children}</div>;
-}
-
-export function AdminNotFoundState({
-  title = "Resource not found",
-  description = "The requested item does not exist or may have been deleted.",
-  backHref = "/admin",
-  backLabel = "← Return to dashboard",
-}: {
-  title?: string;
-  description?: string;
-  backHref?: string;
-  backLabel?: string;
-}) {
-  return (
-    <main className="shell py-12">
-      <div className="admin-state-panel admin-state-panel-centered">
-        <span className="admin-state-icon" aria-hidden="true">?</span>
-        <div>
-          <p className="eyebrow">ADMIN OPERATIONS</p>
-          <h1>{title}</h1>
-          <p>{description}</p>
-        </div>
-        <Link href={backHref} className="btn btn-secondary">{backLabel}</Link>
-      </div>
-    </main>
-  );
 }
