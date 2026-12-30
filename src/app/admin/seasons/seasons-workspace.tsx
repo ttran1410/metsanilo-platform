@@ -63,7 +63,7 @@ export function SeasonsWorkspace({ access, enforced, today }: { access: SeasonAc
   return <main className="ui-seasons">
     <AdminHeaderActions>
       {!phone && reviewLink}
-      {canManage && <AdminButton kind="main" className="ui-header-new" icon={<Plus aria-hidden="true" />} onClick={() => setCreating(true)}><span>New season</span></AdminButton>}
+      {canManage && <AdminButton kind="main" className="ui-header-new" icon={<Plus aria-hidden="true" />} onClick={() => setCreating(true)}><span>New<span> season</span></span></AdminButton>}
     </AdminHeaderActions>
     {!seasons ? list.failure
       ? <AdminListState tone="blocked" icon={<CircleAlert aria-hidden="true" />} title="Seasons did not load" text={formatAdminQueryError(list.failure, "Seasons did not load")}><AdminButton kind="main" onClick={list.retry}>Try again</AdminButton></AdminListState>

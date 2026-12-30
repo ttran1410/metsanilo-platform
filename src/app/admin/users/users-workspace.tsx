@@ -11,7 +11,7 @@ import { useAdminListAddress, useAdminListData, useOpenRecord } from "../shared/
 import { useListDraft } from "../shared/use-list-draft";
 import { AdminButton, initials } from "../ui/admin-controls";
 import { AdminHeaderActions } from "../ui/admin-header-actions";
-import { AdminList, AdminListPreview, AdminListState } from "../ui/admin-list";
+import { AdminList, AdminListPreview, AdminListState, usePhone } from "../ui/admin-list";
 import { AdminNote, showAdminToast } from "../ui/admin-messages";
 import { AdminRowActionMenu } from "../ui/admin-row-action-menu";
 import { USERS_ADDRESS, usersRequestPath, type UserView } from "./url-state";
@@ -28,6 +28,7 @@ const VIEW_LABELS: Record<UserView, string> = { all: "All", active: "Active", su
 export function UsersWorkspace({ actor, permissions }: { actor: Actor; permissions: UserPermissions }) {
   const [latest, change] = useAdminListAddress(USERS_ADDRESS);
   const { address, draft, onDraft, drop, question } = useListDraft<AccessDraft, typeof latest>(latest, change);
+  const phone = usePhone();
   const list = useAdminListData<UsersPage>(usersRequestPath(address), "users-list", "Users");
   const row = list.data?.items.find(({ id }) => id === address.open);
   // A link can name somebody on another page, and a change can move the open person out of the view.
@@ -99,7 +100,7 @@ export function UsersWorkspace({ actor, permissions }: { actor: Actor; permissio
   const missing = detail.failure?.code === "NOT_FOUND";
   return (
     <main className="contents">
-      {permissions.canManage && <AdminHeaderActions><AdminButton kind="main" className="ui-header-new" icon={<Plus aria-hidden="true" />} onClick={() => setAdding(true)}><span>Add user</span></AdminButton></AdminHeaderActions>}
+      {permissions.canManage && <AdminHeaderActions><AdminButton kind="main" className="ui-header-new" icon={<Plus aria-hidden="true" />} onClick={() => setAdding(true)}>{phone ? <span>New<span> user</span></span> : <span>Add user</span>}</AdminButton></AdminHeaderActions>}
       <AdminList
         one="user"
         many="users"

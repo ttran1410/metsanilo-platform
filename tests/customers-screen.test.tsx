@@ -389,6 +389,8 @@ describe("joining two profiles", () => {
 describe("the form", () => {
   it("adds a customer who can be reached, and opens them", async () => {
     await openList();
+    // A phone hides the inner part, so it reads "New" (#1117).
+    expect(document.querySelector(".ui-header-new > span > span")?.textContent).toBe(" customer");
     await press("New customer");
     await press("Add customer");
     expect(text("[role=dialog]")).toContain("Write a name.");

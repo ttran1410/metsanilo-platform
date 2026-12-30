@@ -118,7 +118,7 @@ Import from `src/app/admin/presentation.tsx` (it re-exports `ui/primitives.tsx`)
 
 | Component | File | Use |
 |---|---|---|
-| `AdminRouteFrame` | `route-frame.tsx` | Every Admin page: shell, navigation, session guard, page-level permission check. Without the `permission` it says so and links to the first page the person can open. `title` puts the page's heading in the header row; only redesigned pages pass it |
+| `AdminRouteFrame` | `route-frame.tsx` | Every Admin page: shell, navigation, session guard, page-level permission check. Without the `permission` it says so and links to the first page the person can open. `title` puts the page's heading in the header row; only redesigned pages pass it. `back` is the arrow before it; with `phoneOnly` a computer leaves it out |
 | `AdminPageHeader` | `presentation.tsx` | Eyebrow, title, description, meta, actions |
 | `AdminNotice` | `presentation.tsx` | Inline notice, tones neutral/success/warning/error, optional live region. A live error takes focus, which scrolls it into view; pass `takeFocus` for another tone when the action is far from the notice |
 | `AdminViewOnlyNotice` | `presentation.tsx` | One per read-only form; names the missing permission |
@@ -181,7 +181,8 @@ In `ui/admin-controls.tsx`, with a story for every state under Admin / Controls.
 | `useAdminListAddress` | View, search, filters, sort, page, rows per page and open row, kept only in the address. Defaults stay out of it. Opening the preview adds a step, so Back closes it |
 | `useAdminListData` | Loads the rows, drops answers for an older address, and keeps the last counts for the tabs. `reload` keeps the rows in view |
 | `useOpenRecord` | The record of the preview. It stays the way it was while its own answer loads after it left the view |
-| `AdminHeaderActions` | `ui/admin-header-actions.tsx`: a page's own button in the header row. On a phone it takes the place of New order |
+| `AdminHeaderActions` | `ui/admin-header-actions.tsx`: a page's own button in the header row. On a phone it takes the place of New order; a main one is then **+ New** with its whole name for screen readers, and a second one keeps only its icon (#1117) |
+| `AdminPager` | `ui/admin-list.tsx`: the page buttons of `AdminList`, also under a long report table |
 | `AdminHeaderBack` | The same file: the arrow of a page with steps, which goes to the step before |
 | `AdminHeading`, `AdminHeadingSlot` | The same file: the heading of a page that knows its title only after it has loaded. The page passes the slot as `heading` and, for one record, `back` to `AdminRouteFrame`; New order then makes room for the record's own buttons |
 

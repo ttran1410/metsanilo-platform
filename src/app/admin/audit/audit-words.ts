@@ -14,7 +14,7 @@ import { THEME_NAMES } from "../theme/theme-requests";
 const FIELD_LABELS: Readonly<Record<string, string>> = {
   itemSubtotalCents: "Berries", catalogItemSubtotalCents: "Price in the catalog", deliveryFeeCents: "Delivery fee", finalTotalCents: "Total", totalCents: "Total", amountCents: "Amount", priceCents: "Price",
   volumeMl: "Litres", capacityMl: "Capacity", reservedMl: "Reserved", targetVolumeMl: "Target",
-  nameFi: "Finnish name", nameEn: "English name", descriptionFi: "Finnish description", descriptionEn: "English description", labelFi: "Finnish label", labelEn: "English label",
+  nameFi: "Name in Finnish", nameEn: "Name in English", descriptionFi: "Finnish description", descriptionEn: "English description", labelFi: "Name in Finnish", labelEn: "Name in English",
   productNameEn: "Berry", packageLabelEn: "Package", fulfillmentDate: "Day", fulfillmentMethod: "Handover", businessDate: "Day", rescheduledDate: "New day",
   themeKey: "Theme", contactChannel: "Contacted by", expiresAt: "Works until", readAt: "Read", mobile: "Phone", marketingConsentStatus: "Offers", role: "Role", targetRole: "Role",
   fullyRefunded: "Paid back", availableFrom: "First day", availableThrough: "Last day", startDate: "First day", endDate: "Last day", active: "State", enabled: "State", isDefault: "Default", displayName: "Name", method: "Method", until: "Until",

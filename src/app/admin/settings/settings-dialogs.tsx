@@ -40,8 +40,8 @@ export function AddPlaceDialog(props: AddProps<Place>) {
   const set = (values: Partial<typeof place>) => setPlace((old) => ({ ...old, ...values }));
   return <AddDialog {...props} part="places" title="Add a place" button="Add place" values={place}>{(errors) => <>
     <AdminField label="Kind">{(control) => <AdminSelect {...control} value={place.type} onChange={(event) => set({ type: event.target.value as Place["type"] })}>{Object.entries(PLACE_KINDS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</AdminSelect>}</AdminField>
-    <Text label="Finnish name" value={place.nameFi} error={errors.nameFi} onType={(nameFi) => set({ nameFi })} />
-    <Text label="English name" value={place.nameEn} error={errors.nameEn} onType={(nameEn) => set({ nameEn })} />
+    <Text label="Name in Finnish" value={place.nameFi} error={errors.nameFi} onType={(nameFi) => set({ nameFi })} />
+    <Text label="Name in English" value={place.nameEn} error={errors.nameEn} onType={(nameEn) => set({ nameEn })} />
     <Text label="Address" value={place.address} error={errors.address} onType={(address) => set({ address })} />
     <Text label="Finnish directions" optional value={place.instructionsFi} error={errors.instructionsFi} onType={(instructionsFi) => set({ instructionsFi })} />
     <Text label="English directions" optional value={place.instructionsEn} error={errors.instructionsEn} onType={(instructionsEn) => set({ instructionsEn })} />
@@ -53,8 +53,8 @@ export function AddSourceDialog({ sortOrder, ...props }: AddProps<Source> & { so
   const [source, setSource] = useState({ labelFi: "", labelEn: "", key: "" });
   const set = (values: Partial<typeof source>) => setSource((old) => ({ ...old, ...values }));
   return <AddDialog {...props} part="sources" title="Add an order source" description="A way that orders reach you." button="Add source" values={{ ...source, sortOrder }}>{(errors) => <>
-    <Text label="Finnish name" value={source.labelFi} error={errors.labelFi} onType={(labelFi) => set({ labelFi })} />
-    <Text label="English name" value={source.labelEn} error={errors.labelEn} onType={(labelEn) => set({ labelEn })} />
+    <Text label="Name in Finnish" value={source.labelFi} error={errors.labelFi} onType={(labelFi) => set({ labelFi })} />
+    <Text label="Name in English" value={source.labelEn} error={errors.labelEn} onType={(labelEn) => set({ labelEn })} />
     <Text label="Code" help="Orders keep this code. Capital letters, digits and _." placeholder="INSTAGRAM" value={source.key} error={errors.key} onType={(key) => set({ key: key.toUpperCase() })} />
   </>}</AddDialog>;
 }

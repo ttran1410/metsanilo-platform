@@ -81,7 +81,7 @@ export function CustomersWorkspace({ products, permissions }: { products: Produc
 
   return (
     <main className="contents">
-      {canEdit && <AdminHeaderActions><AdminButton kind="main" className="ui-header-new" icon={<Plus aria-hidden="true" />} onClick={() => setForm({})}><span>New customer</span></AdminButton></AdminHeaderActions>}
+      {canEdit && <AdminHeaderActions><AdminButton kind="main" className="ui-header-new" icon={<Plus aria-hidden="true" />} onClick={() => setForm({})}><span>New<span> customer</span></span></AdminButton></AdminHeaderActions>}
       <AdminList
         one="customer"
         many="customers"
