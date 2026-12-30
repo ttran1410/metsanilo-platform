@@ -2,14 +2,6 @@ import type { AppRouterInstance } from "next/dist/shared/lib/app-router-context.
 import { isSessionSyncEvent, type SessionSyncEvent } from "@/lib/session-sync";
 import type { ClockPort, NavigationPort, SessionStatusSnapshot, SessionSyncBusPort, SessionTransportPort, TimerPort } from "./types";
 
-export const sanitizeNextUrl = (value: string | null) => {
-  if (!value || !value.startsWith("/") || value.startsWith("//") || value.startsWith("/admin/login") || value.includes("\\")) return "/admin/dashboard";
-  try {
-    const parsed = new URL(value, "https://metsanilo.local");
-    return parsed.origin === "https://metsanilo.local" ? `${parsed.pathname}${parsed.search}${parsed.hash}` : "/admin/dashboard";
-  } catch { return "/admin/dashboard"; }
-};
-
 export const createBrowserClockPort = (): ClockPort => ({ now: () => Date.now() });
 export const createBrowserTimerPort = (): TimerPort => ({ setInterval: (callback, ms) => window.setInterval(callback, ms), clearInterval: (handle) => window.clearInterval(handle as number) });
 
@@ -26,9 +18,7 @@ export const createBrowserTransportPort = (): SessionTransportPort => ({
   async signOut() { const response = await fetch("/api/auth/session", { method: "DELETE", headers: { "content-type": "application/json" }, body: JSON.stringify({ scope: "current" }) }); if (!response.ok) throw new Error(`Sign-out failed with status ${response.status}`); },
 });
 
-export const createBrowserNavigationPort = (router: AppRouterInstance): NavigationPort => ({
-  redirectToLogin: ({ reason, nextUrl: requestedNextUrl }) => router.push(`/admin/login?reason=${reason}&next=${encodeURIComponent(sanitizeNextUrl(requestedNextUrl))}`),
-});
+export const createBrowserNavigationPort = (router: AppRouterInstance): NavigationPort => ({ toLogin: () => router.push("/admin/login") });
 
 export const createBrowserSyncBusPort = (): SessionSyncBusPort => {
   if (typeof window === "undefined") return { publish: () => undefined, subscribe: () => () => undefined, close: () => undefined };

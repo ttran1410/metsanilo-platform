@@ -29,7 +29,8 @@ const loadAdminPermissions = cache(async (): Promise<ReadonlySet<Permission>> =>
   }
 });
 
-export async function adminContext() {
+/** `firstPassword` is for the one page that somebody with a first password may open. */
+export async function adminContext({ firstPassword = false } = {}) {
   const { request, actor, error } = await loadAdminSession();
   const requestedPath = request.headers.get(ADMIN_REQUESTED_PATH_HEADER);
   if (!actor) {
@@ -38,7 +39,7 @@ export async function adminContext() {
     }
     throw error;
   }
-  if (actor.mustChangePassword) redirect(`/admin/change-password?next=${encodeURIComponent(getSafeAdminRedirect(requestedPath))}`);
+  if (actor.mustChangePassword && !firstPassword) redirect(`/admin/change-password?next=${encodeURIComponent(getSafeAdminRedirect(requestedPath))}`);
   return { actor, request };
 }
 

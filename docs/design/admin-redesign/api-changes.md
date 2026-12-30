@@ -130,6 +130,7 @@ The pictures show the idea; these rules win. Fix the picture's behaviour when yo
 | A season's berries | A table while the season runs, a timeline before | The timeline in every state, with the state under each name (#954) |
 | Banner, How it works, About us photos, browser icon | They appear in the shop | The shop does not show them today. Only the logo is offered until it does (#953) |
 | User panel | No way to give a new first password | Keep today's reset; sign-in tells people to ask for it |
+| You have been signed out | A close button; the page behind can be read | It cannot be closed and the page is blurred, because it can show customers and nobody is signed in (#962) |
 | Audit export | Always there | Admin only; hide it from others |
 | Notifications | Only order number and customer on a computer | The berry and litres too, as on the phone and in the issue. "Open and confirm" only while the order is new and with `orders.transition` (#961) |
 | Search everything | Customers, orders, reviews; a phone only | Products and pages too. On a computer it is a panel over the page (#961) |

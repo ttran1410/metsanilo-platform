@@ -13,6 +13,9 @@ code:
   - src/app/admin/ui/admin-messages.tsx
   - src/app/admin/ui/admin-connection-bar.tsx
   - src/app/admin/layout.tsx
+  - src/app/admin/session-guard.css
+  - src/app/admin/login
+  - src/app/admin/profile
   - src/app/admin/menu.tsx
   - src/app/admin/navigation.tsx
   - src/app/admin/search-everything.tsx
@@ -45,7 +48,7 @@ The unbuilt target design (token layers, new fonts, module redesigns) is in [adm
 | Concern | What the code uses |
 |---|---|
 | Styling | Tailwind v4 (`@import "tailwindcss"`) plus one global stylesheet, `src/app/globals.css` (~2,200 lines: tokens, storefront, forms, Admin shell, module styles, Storybook-only styles). The admin redesign's parts have their own `src/app/admin/ui/admin-controls.css` |
-| Fonts | The redesigned admin parts use Inter through `next/font` (`ui/admin-font.ts`), fetched only when one is on the page. Everything else uses no web fonts: `--sans` = system stack (`-apple-system … Inter … Arial`); `--serif` = `"Iowan Old Style", Baskerville, Georgia, …` used for storefront display headings and some Admin state/profile headings |
+| Fonts | The redesigned admin parts use Inter through `next/font` (`ui/admin-font.ts`), fetched only when one is on the page. Everything else uses no web fonts: `--sans` = system stack (`-apple-system … Inter … Arial`); `--serif` = `"Iowan Old Style", Baskerville, Georgia, …` used for storefront display headings and some Admin state headings |
 | Icons | `lucide-react` (~47 files). Exception: `src/app/admin/ui/admin-row-action-menu.tsx` ships hand-written inline SVGs (`IconEye`, `IconPencil`, `IconTrash`, …) |
 | Components | Plain React; no component library. Admin primitives in `src/app/admin/ui/` and `src/app/admin/presentation.tsx` |
 | Stories | Storybook 10 (`@storybook/nextjs-vite`), stories glob `src/**/*.stories.*`, preview imports `globals.css`. No addons installed (the `a11y` parameter in `.storybook/preview.ts` has no effect). Not a required release check |
@@ -79,7 +82,7 @@ Rules for new code: use `--store-*` on storefront surfaces, `--ui-*` in redesign
 
 - Base `body` size `1.0625rem`, system sans.
 - Storefront display/section headings, prices, summary totals: `--serif`.
-- Admin headings are mostly sans (`.admin-app section > h2`), with serif on state panels and profile headings.
+- Admin headings are mostly sans (`.admin-app section > h2`), with serif on state panels.
 - 43 `text-transform: uppercase` rules remain in `globals.css` (eyebrows, kickers, hero facts). Sentence case is the rule for new UI; see below.
 
 ## Storefront themes
@@ -225,6 +228,10 @@ In `src/app/admin/reviews/`, styled by `reviews.css`. [reviews.md](../product/re
 
 In `src/app/admin/users/`, styled by `users.css`. [access-control.md](../product/access-control.md#users-screen-adminusers-958) says how it behaves. `user-access.ts` has the role texts, the permission groups and the unsaved choice, and `user-dialogs.tsx` every form. The dialog with the first password is the one success that stays open. Stories are under Admin / Users.
 
+### Sign-in, password and My profile (#962)
+
+In `src/app/admin/login/`, `change-password/` and `profile/`, styled by `auth.css`, `password-field.css` and `profile.css`. [access-control.md](../product/access-control.md#sign-in-password-and-profile-screens-962) says how they behave. `AuthFrame` is the page without a menu, for signing in and the first own password. `PasswordField` is a password with an eye button. `SessionGuard` (`session-guard.tsx`) shows its two messages above everything, also above an open dialog. Stories are under Admin / Sign in and Admin / My profile.
+
 ### Audit log (#959)
 
 In `src/app/admin/audit/`, styled by `audit.css`. [access-control.md](../product/access-control.md#audit-log-adminaudit) says how it behaves. `audit-words.ts` turns stored fields and values into words. A phone shows one change as two large boxes, and several as the table. Stories are under Admin / Audit log.
@@ -251,7 +258,7 @@ In `ui/admin-messages.tsx`, with stories under Admin / Messages. [rules.md](admi
 | `AdminNote` | A message next to what it is about. `kind`: `information` stays closed in this browser until its text changes; `warning` comes back the next day; `blocking-warning` and `blocking-error` have no close button; `partial-failure` can be closed. Closed notes are kept as an ID and a hash of the text, never the text |
 | `AdminConnectionBar` | In `AdminRouteFrame`, under the header, while the server cannot be reached. It appears when the browser goes offline or the menu's request, sent every 30 seconds, fails or is still unanswered when the next one is due. For a person who has none of the menu’s counts to read, the menu asks `/api/health` in place of that request. While the bar shows, it asks `/api/health` every 15 seconds. An error answer counts as connected |
 
-Settings, Theme, Storefront photos, Reviews, the Orders list, the order boards, the dashboard, Availability, Customers, Products, Users and the audit log show success as a toast. The other screens still use `AdminNotice` for it until their own issue.
+Settings, Theme, Storefront photos, Reviews, the Orders list, the order boards, the dashboard, Availability, Customers, Products, Users, My profile and the audit log show success as a toast. The other screens still use `AdminNotice` for it until their own issue.
 
 Admin is English-only. `window.confirm` is not used anywhere in `src/`.
 

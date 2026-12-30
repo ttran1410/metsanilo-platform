@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { usePathname, useRouter } from "next/navigation";
+import { useRouter } from "next/navigation";
 import type { SessionLifecycleState } from "./types";
 import { SessionLifecycleController } from "./controller";
 import { createBrowserClockPort, createBrowserNavigationPort, createBrowserSyncBusPort, createBrowserTimerPort, createBrowserTransportPort } from "./browser-ports";
@@ -9,20 +9,18 @@ import { createBrowserClockPort, createBrowserNavigationPort, createBrowserSyncB
 const initialState: SessionLifecycleState = {
   status: "bootstrapping", currentSessionId: null, effectiveExpiresAt: null, remainingSeconds: null,
   clockOffsetMs: 0, lastTouchAttemptMs: null, isExtending: false, isWarningOpen: false,
-  expiryReason: null, announcement: "", hasNavigated: false,
+  expiryReason: null, announcement: "", hasEnded: false,
 };
 
 export function useSessionLifecycle() {
   const router = useRouter();
-  const pathname = usePathname();
   const controllerRef = useRef<SessionLifecycleController | null>(null);
   const [state, setState] = useState(initialState);
 
   useEffect(() => {
-    const nextUrl = pathname ?? "/admin/dashboard";
     const controller = new SessionLifecycleController({
       clock: createBrowserClockPort(), timer: createBrowserTimerPort(), transport: createBrowserTransportPort(),
-      syncBus: createBrowserSyncBusPort(), navigation: createBrowserNavigationPort(router), nextUrl,
+      syncBus: createBrowserSyncBusPort(), navigation: createBrowserNavigationPort(router),
     });
     controllerRef.current = controller;
     const unsubscribe = controller.subscribe(setState);
@@ -38,7 +36,7 @@ export function useSessionLifecycle() {
       unsubscribe(); controller.dispose();
       if (controllerRef.current === controller) controllerRef.current = null;
     };
-  }, [pathname, router]);
+  }, [router]);
 
   return {
     state,

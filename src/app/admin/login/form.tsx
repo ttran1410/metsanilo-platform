@@ -1,86 +1,95 @@
 "use client";
 
-import { useRouter, useSearchParams } from "next/navigation";
-import { useState, type FormEvent } from "react";
-import { Eye, EyeOff } from "lucide-react";
-import { getSafeAdminRedirect } from "@/lib/safe-redirect";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useRouter } from "next/navigation";
+import { CircleCheck } from "lucide-react";
+import { readAdminResponse } from "../shared/admin-response";
+import { AdminButton, AdminField } from "../ui/admin-controls";
+import { AdminNote } from "../ui/admin-messages";
+import { PasswordField } from "./password-field";
+import { signInEmail } from "./sign-in-email";
 
-export function LoginForm() {
+type Problem = { title: string; text: string };
+// It does not say which of the two is wrong, so nobody can test who works here.
+const WRONG: Problem = { title: "Email or password is wrong.", text: "Check both and try again." };
+const NO_ANSWER: Problem = { title: "The shop did not answer.", text: "Check your connection and try again." };
+const TOO_MANY: Problem = { title: "Too many tries.", text: "Wait a minute, then try again." };
+const PROBLEMS: Record<string, Problem> = {
+  INVALID_EMAIL_OR_PASSWORD: WRONG,
+  INVALID_EMAIL: WRONG,
+  ACCOUNT_SUSPENDED: { title: "Your account is suspended.", text: "Ask a shop admin to activate it." },
+  PREVIEW_AUTH_DISABLED: { title: "Nobody can sign in to a preview.", text: "Use the shop's own address." },
+};
+const OTHER: Problem = { title: "You are not signed in.", text: "Try again, and ask a shop admin if it does not help." };
+
+/** `next` is where the person wanted to go. The page has checked that it is a page of the admin. */
+export function LoginForm({ next, passwordChanged = false }: { next: string; passwordChanged?: boolean }) {
   const router = useRouter();
-  const searchParams = useSearchParams();
-  const [error, setError] = useState("");
+  const emailRef = useRef<HTMLInputElement>(null);
+  const passwordRef = useRef<HTMLInputElement>(null);
+  const tooOldRef = useRef<HTMLHeadingElement>(null);
+  const [email, setEmail] = useState(signInEmail.get);
+  const [missing, setMissing] = useState<{ email?: string; password?: string }>({});
+  const [problem, setProblem] = useState<Problem | null>(null);
   const [busy, setBusy] = useState(false);
-  const [showPassword, setShowPassword] = useState(false);
+  const [tooOld, setTooOld] = useState(false);
 
-  async function submit(event: FormEvent<HTMLFormElement>) {
+  useEffect(() => {
+    if (tooOld) { tooOldRef.current?.focus(); return; }
+    // Somebody may already be typing before the page is ready.
+    if (document.activeElement === emailRef.current || document.activeElement === passwordRef.current) return;
+    (emailRef.current?.value ? passwordRef : emailRef).current?.focus();
+  }, [tooOld]);
+
+  async function submit(event: FormEvent) {
     event.preventDefault();
-    setBusy(true);
-    setError("");
-    const values = new FormData(event.currentTarget);
-    const response = await fetch("/api/auth/better/sign-in/email", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ email: values.get("email"), password: values.get("password"), rememberMe: false }),
-    });
+    const emailField = emailRef.current; const passwordField = passwordRef.current;
+    if (busy || !emailField || !passwordField) return;
+    const typed = emailField.value.trim();
+    setProblem(null);
+    setMissing({ email: typed ? undefined : "Write your email.", password: passwordField.value ? undefined : "Write your password." });
+    if (!typed || !passwordField.value) { (typed ? passwordField : emailField).focus(); return; }
 
-    if (response.ok) {
-      const nextParam = searchParams?.get("next");
-      const safeNext = getSafeAdminRedirect(nextParam, "/admin");
-      router.push(safeNext);
-    } else {
-      const body = await response.json().catch(() => ({}));
-      setError(body.message ?? "Sign in failed");
-      setBusy(false);
-    }
+    setBusy(true);
+    setEmail(typed);
+    let refused = NO_ANSWER;
+    try {
+      const response = await fetch("/api/auth/better/sign-in/email", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ email: typed, password: passwordField.value, rememberMe: false }),
+      });
+      if (response.ok) {
+        signInEmail.set("");
+        router.push(next);
+        return;
+      }
+      const { code = "" } = await readAdminResponse(response);
+      if (code === "TEMPORARY_PASSWORD_EXPIRED") { setBusy(false); setTooOld(true); return; }
+      refused = response.status === 429 ? TOO_MANY : PROBLEMS[code] ?? OTHER;
+    } catch { /* Nothing came back. */ }
+    setBusy(false);
+    setProblem(refused);
+    if (refused === WRONG) passwordField.value = "";
+    passwordField.focus();
   }
 
-  const isPasswordChanged = searchParams?.get("changed") === "true";
+  if (tooOld) return <>
+    <h1 ref={tooOldRef} tabIndex={-1}>This first password is too old</h1>
+    <p>It works for 24 hours.</p>
+    <p>Ask a shop admin for a new one. It takes a minute.</p>
+    <AdminButton size="large" onClick={() => setTooOld(false)}>Back to sign in</AdminButton>
+  </>;
 
-  return (
-    <form className="admin-login-form" onSubmit={submit} noValidate>
-      {isPasswordChanged && (
-        <p className="p-3 text-xs rounded border border-emerald-200 bg-emerald-50 text-emerald-800" role="status">
-          Password updated successfully. Please sign in with your new password.
-        </p>
-      )}
-
-      <label className="admin-login-field">
-        <span>Email</span>
-        <input name="email" type="email" autoComplete="email" required aria-describedby={error ? "admin-login-error" : undefined} />
-      </label>
-
-      <label className="admin-login-field">
-        <span>Password</span>
-        <div className="password-input-wrap">
-          <input
-            name="password"
-            type={showPassword ? "text" : "password"}
-            autoComplete="current-password"
-            required
-            aria-describedby={error ? "admin-login-error" : undefined}
-          />
-          <button
-            type="button"
-            className="password-toggle-btn"
-            onClick={() => setShowPassword((prev) => !prev)}
-            aria-label={showPassword ? "Hide password" : "Show password"}
-            title={showPassword ? "Hide password" : "Show password"}
-          >
-            {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-          </button>
-        </div>
-      </label>
-
-      {error && (
-        <p id="admin-login-error" className="admin-login-error" role="alert" tabIndex={-1}>
-          {error}
-        </p>
-      )}
-
-      <button className="admin-login-submit" disabled={busy}>
-        {busy ? "Signing in…" : "Sign in"}
-        <span aria-hidden="true">→</span>
-      </button>
+  return <>
+    <h1>Sign in</h1>
+    {problem && <AdminNote kind="blocking-error" title={problem.title} text={problem.text} />}
+    {passwordChanged && !problem && <div className="ui-note ui-note-good" role="status"><CircleCheck aria-hidden="true" /><p><strong>Password saved.</strong> Sign in with the new one.</p></div>}
+    <form noValidate onSubmit={(event) => void submit(event)}>
+      <AdminField label="Email" error={missing.email}>{(control) => <input {...control} ref={emailRef} name="email" type="email" autoComplete="username" defaultValue={email} />}</AdminField>
+      <PasswordField ref={passwordRef} label="Password" name="password" autoComplete="current-password" error={missing.password} wrong={problem === WRONG} />
+      <AdminButton type="submit" kind="main" size="large" aria-disabled={busy || undefined}>{busy ? "Signing in…" : "Sign in"}</AdminButton>
     </form>
-  );
+    {!passwordChanged && <details><summary>Forgot your password?</summary><p>Ask a shop admin for a new first password. You then choose your own.</p></details>}
+  </>;
 }

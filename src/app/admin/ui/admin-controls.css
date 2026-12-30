@@ -3,8 +3,8 @@
  * `:not(#_)` lifts a rule above the old `.admin-app input` and `.admin-app label` rules in globals.css,
  * so both designs can share a page. #963 removes the old rules and then this lift.
  */
-/* The toast region and the menus are outside the page frame. */
-.admin-app, .ui-toast-region, .ui-menu-item {
+/* Signing in, the toast region and the menus are outside the page frame. */
+.admin-app, .ui-auth, .ui-toast-region, .ui-menu-item {
   --ui-canvas: #f5f6f4;
   --ui-panel: #ffffff;
   --ui-sunk: #f0f2ef;
@@ -179,6 +179,8 @@ select.ui-control:not(#_) {
 .ui-note { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 9px; color: var(--ui-ink); }
 .ui-note-new { background: var(--ui-new-soft); }
 .ui-note-new > svg { color: var(--ui-new); }
+.ui-note-good { background: var(--ui-good-soft); }
+.ui-note-good > svg { color: var(--ui-good); }
 .ui-note-needs { background: var(--ui-needs-soft); }
 .ui-note-needs > svg { color: var(--ui-needs); }
 .ui-note-blocked { background: var(--ui-blocked-soft); }
