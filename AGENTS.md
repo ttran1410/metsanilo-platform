@@ -20,6 +20,7 @@ Code and tests are the truth. When a doc disagrees with code, follow the code an
 | Environment variables | [docs/engineering/environment.md](docs/engineering/environment.md) |
 | UI and design system | [docs/design/current.md](docs/design/current.md) |
 | Admin design: rules and pictures. Read before building or changing any admin screen | [docs/design/admin-redesign/](docs/design/admin-redesign/README.md) |
+| The private order link and asking for reviews (#1214): plan and pictures. Read before building it | [docs/design/private-order-link/](docs/design/private-order-link/README.md) |
 | Decisions already made | [docs/decisions/](docs/decisions/README.md) |
 | Not built yet; unresolved questions | [docs/roadmap/backlog.md](docs/roadmap/backlog.md), [open questions](docs/roadmap/open-questions.md) |
 
