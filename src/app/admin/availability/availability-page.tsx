@@ -200,12 +200,15 @@ export function Availability({ products, today, permissions }: { products: Produ
     if (guard(() => choose(next.id, nextDate))) button?.focus();
   }
 
+  const focusWhenShown = useFocusWhenShown(cell, data !== null);
+  function openDay(chosen: string) { guard(() => { focusWhenShown(`${berry.id}/${chosen}`); choose(berry.id, chosen); }); }
+
   const note = failure && <AdminNote kind="partial-failure" title={failure.title} text={failure.text} onClose={() => setFailure(null)} />;
   const openPlan = () => { guard(() => go({ plan: true }, true)); };
   const panel: DayPanelProps | null = berry && day ? {
     berry: { id: berry.id, name: berry.nameEn, color: berry.color }, day, today, permissions, litres, error, changed, saving: saving !== null, failure: note,
     onLitres: (typed) => setDraft({ cell, litres: typed }), onStep: step, stepsWait: saving !== null && !stepping, stepState: stepping && saving && !saving.after ? "saving" : savedStep === cell && !changed ? "saved" : null,
-    onSave: save, onDiscard: forget, onClosing: () => { if (isClosed) go({ reopen: true }); else setClosing(true); }, onCutoff: setCutoff,
+    onSave: save, onDiscard: forget, onClosing: () => { if (isClosed) go({ reopen: true }); else setClosing(true); }, onCutoff: setCutoff, onDay: openDay,
   } : null;
 
   const heading = <AdminHeading>{phone && planOpen ? "Plan many days" : "Availability"}</AdminHeading>;
@@ -265,7 +268,7 @@ export function Availability({ products, today, permissions }: { products: Produ
       {!phone && (panel ? <DayPanel {...panel} /> : !loadFailure && !data ? <aside className="ui-avail-panel" aria-hidden="true" /> : null)}
     </main>
     {plan}
-    {phone && sheetOpen && panel && !closing && !reopenOpen && <DaySheet {...panel} onClose={() => { forget(); setSheetOpen(false); }} />}
+    {phone && sheetOpen && panel && !closing && !reopenOpen && <DaySheet key={cell} {...panel} onClose={() => { forget(); setSheetOpen(false); }} />}
     {closing && berry && day?.row && !isClosed && <CloseDayDialog berry={berry.nameEn} day={day} today={today} phone={phone} saving={saving !== null} onClose={() => setClosing(false)} onSubmit={close} />}
     {reopenOpen && berry && day && <ReopenDayDialog berry={berry.nameEn} day={day} today={today} saving={saving !== null} onClose={() => go({ reopen: false })} onSubmit={reopen} />}
     {(waiting || leavingTo !== null) && <AdminConfirmDialog open title="Leave without saving?" description="The new capacity is not saved." confirmLabel="Discard the change" cancelLabel="Keep editing" destructive onCancel={() => { stay(); setWaiting(null); }} onConfirm={() => { forget(); setWaiting(null); if (waiting) waiting(); else leave(); }} />}
@@ -277,6 +280,17 @@ function useShown<Value>(value: Value) {
   const newest = useRef(value);
   useEffect(() => { newest.current = value; });
   return useCallback(() => newest.current, []);
+}
+
+/** Moves the keyboard focus to a day in the week once it is chosen and loaded. The button in the panel that opened it is gone by then. */
+function useFocusWhenShown(cell: string, loaded: boolean) {
+  const waiting = useRef<string | null>(null);
+  useEffect(() => {
+    if (!loaded || waiting.current !== cell) return;
+    waiting.current = null;
+    document.querySelector<HTMLElement>(`[data-cell="${CSS.escape(cell)}"]`)?.focus();
+  }, [cell, loaded]);
+  return useCallback((chosen: string) => { waiting.current = chosen; }, []);
 }
 
 /** Nothing was planned for the day, and no order holds litres on it. */
