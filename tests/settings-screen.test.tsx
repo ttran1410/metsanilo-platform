@@ -324,12 +324,12 @@ describe("finding the country and the city (#1229)", () => {
 
   it("saves a name that is in no list, as it was typed", async () => {
     await open();
-    await type("Usual city", "Kylänpää");
+    await type("Usual city", "Marjakylä");
     expect([options(), status()]).toEqual([[], "Not in the list of towns. You can still use it."]);
     expect(await key("Enter", field("Usual city"))).toBe(true);
     expect(status()).toBe("");
     await press("Save changes");
-    expect(writes).toEqual([{ method: "PUT", path: "shop-settings", body: { usualCity: "Kylänpää", expected: { usualCity: "Pori" } } }]);
+    expect(writes).toEqual([{ method: "PUT", path: "shop-settings", body: { usualCity: "Marjakylä", expected: { usualCity: "Pori" } } }]);
   });
 
   it("closes the towns with Escape and when the field is left, and keeps the text", async () => {
