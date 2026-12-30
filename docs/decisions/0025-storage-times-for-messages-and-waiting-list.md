@@ -1,0 +1,43 @@
+---
+status: future
+area: customers
+code:
+  - src/domain/customers.ts
+  - scripts/customer-retention.ts
+last_verified: 2026-12-30
+---
+
+# ADR-0025: Storage times for messages and places in line
+
+## Status
+
+Accepted on 2026-12-30 by the repository owner. Not built yet: [#1192](https://github.com/ttran1410/metsanilo-platform/issues/1192). The legal check is open, together with [Q5](../roadmap/open-questions.md).
+
+## Context
+
+The website chat and the waiting list store names, phone numbers and text of people who may never place an order. [ADR-0018](0018-customer-retention-and-contact-confirmation.md) covers customers, but its rule selects only customers with an order. [ADR-0006](0006-manual-time-based-automation.md) says that nothing runs on a schedule.
+
+## Decision
+
+| What | Kept |
+|---|---|
+| Place in line | 7 days from the day it moves to the Archive, or from the day it was for |
+| Message and note | 24 months from each message, and never longer than the customer |
+| Customer | As ADR-0018: 24 months after the last activity. The last message counts too, and a customer without an order is covered |
+| Question that the bot missed | 30 days, without digits and email addresses |
+| Count of requests from one visitor | 1 day |
+
+- ADR-0006 stays. What is too old is never shown. It is deleted when staff open the dashboard, the waiting list or the inbox, and by the retention script.
+- An order keeps its own name and number ([ADR-0019](0019-order-snapshot-pii-retention.md)).
+- A hold on a customer also keeps their messages. It does not keep a place in line.
+- 30 days for a place in line was proposed and refused: staff contact people within days, so a week is enough.
+
+## Consequences
+
+- When nobody opens the admin for a while, the deletion itself comes later than the time above. The privacy text must be true for that case too.
+- ADR-0018 changes when the rule is built ([#1194](https://github.com/ttran1410/metsanilo-platform/issues/1194)).
+- Messenger needs a timer. That needs a new decision.
+
+## Code evidence
+
+None yet. Today's rule: `findRetentionEligibleCustomers` in `src/domain/customers.ts`.

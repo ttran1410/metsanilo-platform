@@ -1,16 +1,19 @@
 "use client";
 
-import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type FocusEvent, type FormEvent, type InputHTMLAttributes, type ReactNode } from "react";
 import { CalendarDays, ChevronLeft, CircleAlert, CircleCheck, Info, Minus, Pencil, Plus, Store, Truck } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { isCustomerLinkEligible } from "@/domain/customer-link-eligibility";
+import { formatPhone } from "@/domain/phone-number";
+import { hasFiveDigitPostcodes, POSTCODE_MAX_LENGTH } from "@/domain/postcode";
 import { formatStorefrontDate, subtractCalendarDays } from "@/lib/format";
+import { PhoneField } from "../../../phone-field";
 import type { CustomerRow } from "../../customers/types/customer-row";
 import { adminRequest } from "../../shared/admin-response";
 import { DayInput } from "../../shared/day-input";
+import { shopCountry, usualCity } from "../../shared/shop-location";
 import { useHeldBack } from "../../shared/use-held-back";
 import { useLeavingPage } from "../../shared/use-leaving-page";
-import { customerSearchTerm } from "../../shared/customer-search-term";
 import { AdminBadge, AdminButton, AdminButtonLink, AdminField, AdminHelp, AdminIconButton, AdminProductName, AdminSegmented, AdminSelect } from "../../ui/admin-controls";
 import { AdminHeaderActions, AdminHeaderBack } from "../../ui/admin-header-actions";
 import { AdminNote } from "../../ui/admin-messages";
@@ -127,13 +130,13 @@ export function Choices<Value extends string>({ label, kind, value, options, onC
 /* Who */
 
 /** A field that also finds a saved customer. Typing shows the matches; the arrow keys and Enter choose one. */
-function CustomerSearchField({ label, help, error, type, value, canSearch, onType, onPick }: { label: string; help?: string; error?: string; type?: string; value: string; canSearch: boolean; onType: (value: string) => void; onPick: (customer: CustomerRow) => void }) {
+function CustomerSearchField({ label, help, error, isPhone = false, value, canSearch, onType, onPick }: { label: string; help?: string; error?: string; isPhone?: boolean; value: string; canSearch: boolean; onType: (value: string) => void; onPick: (customer: CustomerRow) => void }) {
   const listId = useId();
   /** What somebody typed here. Empty when the list must stay closed. */
   const [typed, setTyped] = useState("");
   const [found, setFound] = useState<{ term: string; customers: CustomerRow[] | null } | null>(null);
   const [active, setActive] = useState(-1);
-  const term = customerSearchTerm(typed);
+  const term = typed.trim();
   const asks = canSearch && term.length >= 3;
   useEffect(() => {
     if (!asks) return;
@@ -148,23 +151,29 @@ function CustomerSearchField({ label, help, error, type, value, canSearch, onTyp
   const answer = asks && found?.term === term ? found : null;
   const matches = answer?.customers ?? [];
   const pick = (customer: CustomerRow) => { setTyped(""); onPick(customer); };
+  const change = (text: string) => { onType(text); setTyped(text); };
+  const input: InputHTMLAttributes<HTMLInputElement> & { value: string } = {
+    autoComplete: "off", value,
+    ...(canSearch && { role: "combobox", "aria-expanded": matches.length > 0, "aria-controls": listId, "aria-autocomplete": "list", "aria-activedescendant": active >= 0 && matches[active] ? `${listId}-${active}` : undefined }),
+    onBlur: () => setTyped(""),
+    onKeyDown: (event) => {
+      if (matches.length === 0) return;
+      if (event.key === "ArrowDown" || event.key === "ArrowUp") { event.preventDefault(); setActive((active + (event.key === "ArrowDown" ? 1 : matches.length - (active < 0 ? 0 : 1))) % matches.length); }
+      else if (event.key === "Enter" && matches[active]) { event.preventDefault(); pick(matches[active]); }
+      else if (event.key === "Escape") { event.stopPropagation(); setTyped(""); }
+    },
+  };
   return (
     <div className="ui-entry-search">
-      <AdminField label={label} help={help} error={error}>{(control) => <input {...control} type={type} autoComplete="off" value={value}
-        {...(canSearch && { role: "combobox", "aria-expanded": matches.length > 0, "aria-controls": listId, "aria-autocomplete": "list" as const, "aria-activedescendant": active >= 0 && matches[active] ? `${listId}-${active}` : undefined })}
-        onChange={(event) => { onType(event.target.value); setTyped(event.target.value); }}
-        onBlur={() => setTyped("")}
-        onKeyDown={(event) => {
-          if (matches.length === 0) return;
-          if (event.key === "ArrowDown" || event.key === "ArrowUp") { event.preventDefault(); setActive((active + (event.key === "ArrowDown" ? 1 : matches.length - (active < 0 ? 0 : 1))) % matches.length); }
-          else if (event.key === "Enter" && matches[active]) { event.preventDefault(); pick(matches[active]); }
-          else if (event.key === "Escape") { event.stopPropagation(); setTyped(""); }
-        }} />}</AdminField>
+      <AdminField label={label} help={help} error={error}>{(control) => isPhone
+        // A name can be typed here too when it searches, so a phone then shows letters.
+        ? <PhoneField {...control} {...input} home={shopCountry()} inputMode={canSearch ? "text" : "tel"} onChange={change} />
+        : <input {...control} {...input} onChange={(event) => change(event.target.value)} />}</AdminField>
       <ul id={listId} role="listbox" aria-label="Saved customers" hidden={matches.length === 0}>
         {matches.map((customer, index) => (
           // The field keeps the focus, so a click must not take it.
           <li key={customer.id} id={`${listId}-${index}`} role="option" aria-selected={index === active} onMouseDown={(event) => event.preventDefault()} onClick={() => pick(customer)}>
-            <strong>{customer.name}</strong><small>{[customer.mobile ?? customer.email ?? customer.facebookProfile, customer.city].filter(Boolean).join(", ")}</small>
+            <strong>{customer.name}</strong><small>{[customer.mobile ? formatPhone(customer.mobile) : customer.email ?? customer.facebookProfile, customer.city].filter(Boolean).join(", ")}</small>
           </li>
         ))}
       </ul>
@@ -192,7 +201,7 @@ export function CustomerFields({ draft, set, errors, phone, title, sources, cust
       {onCustomer && <AdminButton kind="quiet" size="small" onClick={() => onCustomer(null)}>Not this customer</AdminButton>}
     </>}>
       <div className="ui-entry-thirds">
-        <CustomerSearchField label="Phone" type="tel" help={canSearch ? "Type a phone number or a name. A saved customer fills in the rest." : undefined} value={draft.mobile} error={errors.mobile} onType={(mobile) => set({ mobile })} {...search} />
+        <CustomerSearchField label="Phone" isPhone help={canSearch ? "Type a phone number or a name. A saved customer fills in the rest." : undefined} value={draft.mobile} error={errors.mobile} onType={(mobile) => set({ mobile })} {...search} />
         <CustomerSearchField label="Name" value={draft.customerName} error={errors.customerName} onType={(customerName) => set({ customerName })} {...search} />
         {phone && customer && <div className="ui-note ui-note-good"><CircleCheck aria-hidden="true" /><p><strong>{customer.name}</strong><br />{[orderCount(customer), customer.notes].filter(Boolean).join(". ")}</p>{onCustomer && <AdminButton kind="quiet" size="small" onClick={() => onCustomer(null)}>Not this customer</AdminButton>}</div>}
         {phone
@@ -295,7 +304,7 @@ export function DayFields({ draft, set, errors, today, from, onFrom, otherDay, d
 }
 
 export function MethodChoice({ draft, set, words = ["Pickup", "Delivery"], pickupDisabled = false }: Pick<FieldsProps, "draft" | "set"> & { words?: [string, string]; pickupDisabled?: boolean }) {
-  return <AdminSegmented label="Handover" value={draft.fulfillmentMethod} options={[{ value: "PICKUP", label: words[0], icon: <Store aria-hidden="true" />, disabled: pickupDisabled }, { value: "DELIVERY", label: words[1], icon: <Truck aria-hidden="true" /> }]} onChange={(fulfillmentMethod) => set({ fulfillmentMethod, city: draft.city || "Pori", streetAddress: draft.streetAddress, postalCode: draft.postalCode, deliveryFee: draft.deliveryFee })} />;
+  return <AdminSegmented label="Handover" value={draft.fulfillmentMethod} options={[{ value: "PICKUP", label: words[0], icon: <Store aria-hidden="true" />, disabled: pickupDisabled }, { value: "DELIVERY", label: words[1], icon: <Truck aria-hidden="true" /> }]} onChange={(fulfillmentMethod) => set({ fulfillmentMethod, city: draft.city || usualCity(), streetAddress: draft.streetAddress, postalCode: draft.postalCode, deliveryFee: draft.deliveryFee })} />;
 }
 
 export function AddressFields({ draft, set, errors, phone, optional = false, fee }: FieldsProps & { optional?: boolean; /** Left out when the fee cannot be seen here at all. */ fee?: { lockedReason?: string; help?: string } }) {
@@ -305,8 +314,9 @@ export function AddressFields({ draft, set, errors, phone, optional = false, fee
   return <>
     <div className="ui-entry-address">
       {text("streetAddress", "Street address", { maxLength: 160 })}
-      {text("postalCode", "Postcode", { inputMode: "numeric", maxLength: 5 })}
-      {text("city", "City", { maxLength: 100 })}
+      {text("postalCode", "Postcode", hasFiveDigitPostcodes(shopCountry()) ? { inputMode: "numeric", maxLength: 5 } : { maxLength: POSTCODE_MAX_LENGTH })}
+      {/* Selected, so that typing replaces the usual city. */}
+      {text("city", "City", { maxLength: 100, onFocus: (event: FocusEvent<HTMLInputElement>) => event.target.select() })}
       {fee && <AdminField label={phone ? "Delivery fee €" : "Fee €"} help={phone || fee.lockedReason ? undefined : fee.help} hint={phone && fee.help && !fee.lockedReason ? "Leave it empty if you agree it later." : undefined} error={errors.deliveryFee}>{(control) => <input {...control} inputMode="decimal" autoComplete="off" value={draft.deliveryFee} readOnly={Boolean(fee.lockedReason)} aria-describedby={fee.lockedReason ? lockedId : control["aria-describedby"]} onChange={(event) => set({ deliveryFee: event.target.value })} />}</AdminField>}
     </div>
     {fee?.lockedReason && <p id={lockedId} className="ui-entry-quiet">{fee.lockedReason}</p>}

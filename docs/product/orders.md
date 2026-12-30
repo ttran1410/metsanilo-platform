@@ -3,6 +3,9 @@ status: current
 area: orders
 code:
   - src/domain/order-input.ts
+  - src/domain/phone-number.ts
+  - src/domain/postcode.ts
+  - src/app/phone-field.tsx
   - src/domain/order-intake.ts
   - src/domain/pickup-details.ts
   - src/domain/orders.ts
@@ -11,6 +14,9 @@ code:
   - src/domain/payment-retry.ts
   - src/domain/order-transitions.ts
   - src/domain/refund-window.ts
+  - src/domain/shop-time.ts
+  - src/domain/shop-location.ts
+  - src/app/customer-address-fields.tsx
   - src/domain/operations.ts
   - src/domain/order-day-check.ts
   - src/domain/season-reconciliation.ts
@@ -49,7 +55,7 @@ An order reserves one package × quantity of one product for a fulfillment date,
 | Historical | `POST /api/admin/orders/historical` | `orders.create` | `PICKED_UP` or `DELIVERED` | none |
 
 Rules (`src/domain/order-intake.ts`):
-- Input is normalized and validated before persistence (`src/domain/order-input.ts`). Mobile numbers in `+358…`, `0…`, `358…`, and `00358…` form normalize to `+358…`; the storefront reservation form validates with the same `normalizeMobile`, so it accepts exactly the formats the server accepts.
+- Input is normalized and validated before persistence (`src/domain/order-input.ts`). A phone number follows the [phone number rule](#phone-numbers-srcdomainphone-numberts-1157).
 - Product and package must be active, else `NOT_AVAILABLE`. A customer's order also needs `showOnReserve`: a product hidden from the reservation page is refused with `NOT_AVAILABLE`, while staff can still enter orders for it (#745). `shops.active = false` pauses the web shop: a customer's order is refused with `NOT_AVAILABLE`, while staff can still enter external orders, within every other limit (#928).
 - Quantity is 1–100; only the 10 L package (10000 ml) allows quantity > 1 (`INVALID_QUANTITY`).
 - Date must be orderable: availability row resolved per [availability.md](availability.md), not closed (`DATE_CLOSED`), not full (`SOLD_OUT`), enough remaining capacity (`CAPACITY_CHANGED`), and today's same-day cutoff unless the row has `cutoffOverride = OPEN` (`SAME_DAY_CUTOFF`).
@@ -59,6 +65,31 @@ Rules (`src/domain/order-intake.ts`):
 - Capacity is reserved with a conditional update; a failed conditional update is a conflict, not a blind retry.
 - Each public order creates one `NEW_ORDER` notification (event key `order:{id}:new:v1`) and an audit entry.
 - Public receipts omit identity match and review information.
+
+### Phone numbers (`src/domain/phone-number.ts`, #1157)
+
+One rule reads a number for saving, searching and WhatsApp links, in the shop, the admin and the API. Numbers are saved in the international form, such as `+358401234567`.
+
+- A number without a country code belongs to the shop's country, which is a [setting](settings-and-themes.md#location-1157), with or without the first zero. In Finland `040 123 4567` and `40 123 4567` are the same, and so are `+358 40…`, `+358 (0)40…`, `00358 40…` and `358 40…`.
+- It is read with the shop's country where it comes in (orders, customers, reviews, settings). From there on it has its code, so another country in Settings never changes a saved number.
+- Another country needs `+` or `00` in front. Its first zero is left out, except where it is a part of the number, as in Italy.
+- Spaces, dashes, dots, slashes, brackets and the invisible marks of a pasted number do not matter.
+- A wrong number is refused with `422 VALIDATION_ERROR` and one of these codes in `fieldErrors.mobile`: `PHONE_TOO_SHORT`, `PHONE_TOO_LONG`, `PHONE_UNKNOWN_COUNTRY`, or `INVALID_PHONE` when it has anything but digits. The forms check the same rule first and say the same in Finnish and English (`src/app/phone-text.ts`).
+- A number that is saved already is not checked again when another detail of the order changes, so an order with an old wrong number can still be edited. Typing the number again corrects it.
+- The length is checked with the country's own limits where they are listed, else with those of any number. The rule does not check that a number is in use.
+- A Finnish mobile number (`040`–`048`, `050`) has 8–10 digits after its first zero, a landline 7–10, as in [Traficom's numbering plan](https://www.traficom.fi/sites/default/files/media/file/Suomen_numerointisuunnitelma.pdf). A few very old mobile numbers are shorter and are refused.
+- Service numbers, such as `0600`, `0700` and `0800`, are refused with the code `PHONE_SERVICE_NUMBER`.
+- A number that starts with the shop's own country code, such as `358`, is read with it as the code. A number in Häme that starts so, such as `03 581 2345`, needs its first zero.
+- Some countries write numbers without a first zero, so a whole number can start with the same digits as the code: `47 12 34 56` in Norway, `393 123 4567` in Italy. There it is read as a number without its code when what follows the code is too short to be one. The countries are listed in `CODE_OR_NUMBER` (#1172).
+- A form sends the number with its code, so it stays the same number when somebody changes the shop's country while the form is open (#1172).
+- A search with at least three digits finds a part of a number too: `040 12` and `40 12` find `+3584012…`.
+
+New order, Past order, Edit order, the customer form and Settings have the same phone field (`src/app/phone-field.tsx`): a button with the flag and the country code, then the number.
+
+- The button opens a list of countries with a search by name, in Finnish and English, or by code. The shop's country, Finland and its neighbours come first. Arrow keys and Enter choose, and Escape closes only the list.
+- A number typed or pasted with a code, such as `+46…` or `0046…`, changes the country by itself. Leaving the field puts spaces in the number. A first zero that somebody typed stays visible, and is left out when saving.
+- In Edit order, the customer form and Settings, a number that nobody touched is not changed or checked when the rest is saved. A new order is checked as a whole.
+- In New order the field also takes a name, so on a phone it opens the keyboard with letters.
 
 ## Idempotency
 
@@ -102,7 +133,7 @@ Rules (`src/domain/order-intake.ts`):
 - A historical order with total 0 gets its subtotal recalculated from the package price on first payment.
 - Refund (`POST /orders/{id}/refund`, `orders.refund`): only closed orders (`INVALID_ORDER` otherwise); enabled method and reason required; refunds ≤ payments (`REFUND_EXCEEDS_PAID`). The order total does not matter, so money can go back while the delivery fee is pending. On a completed order (`PICKED_UP`, `DELIVERED`, `REFUNDED`) it must be inside the refund window unless the user has `orders.refund.override` (`409 REFUND_WINDOW_CLOSED`), and a full refund moves the order to `REFUNDED`.
 - Money on an order that ended without a handover (cancelled, customer-cancelled, declined, rejected, no-show) can be refunded at any time (#716): no refund window, no `orders.refund.override`, never marked late. The order keeps its status, even after a full refund, and its capacity is not released again. Nothing refunds a no-show automatically.
-- Refund window (#654, `src/domain/refund-window.ts`): the shop setting `refundWindowDays` is Off (`0`, no limit, the default), 1, 3 or 7 days. The window runs from `orders.completedAt` until the end of day N in Europe/Helsinki time, where day 0 is the Helsinki calendar day of `completedAt` (picked up 21.9. 14:00 with 3 days: open until 24.9. 23:59:59), following DST. A completed order without `completedAt` counts as outside the window. `recordRefund` checks it in its transaction with the shop's own setting; `isWithinRefundWindow` is the rule the order detail uses too.
+- Refund window (#654, `src/domain/refund-window.ts`): the shop setting `refundWindowDays` is Off (`0`, no limit, the default), 1, 3 or 7 days. The window runs from `orders.completedAt` until the end of day N by the shop's clock (`shops.timezone`, #1157), where day 0 is the shop's calendar day of `completedAt` (picked up 21.9. 14:00 with 3 days: open until 24.9. 23:59:59), following DST. If the shop's time zone changes, a window that is open then can end at another hour. A completed order without `completedAt` counts as outside the window. `recordRefund` checks it in its transaction with the shop's own setting; `isWithinRefundWindow` is the rule the order detail uses too.
 - Late refund: outside the window, `orders.refund.override` (default Admin and Manager, not Staff) still records the refund with a reason, and the `order.refund_recorded` audit details add `outsideWindow: true` and `windowClosedAt` (when the window closed, or `null` without `completedAt`).
 - `orders.payment.write` records payments only, never refunds.
 - Retry key (#791, `src/domain/payment-retry.ts`): every payment and refund request carries an `idempotencyKey` of 16–64 characters, unique per shop in `order_payments` (`order_payments_shop_idempotency_unique`). The same key with the same order, kind, amount, method and reference or reason returns the row it recorded, with no second row, audit or status change, even after the method was turned off. Any other content returns `409 IDEMPOTENCY_CONFLICT`. Without a valid key the request returns `422` with a `fieldErrors.idempotencyKey` entry, writes nothing, and asks staff to reload the page, which is what a page opened before this rule shows. Rows from before it, and payments entered with a historical order, have no key; the key of the historical order covers its payment.
@@ -112,7 +143,7 @@ Rules (`src/domain/order-intake.ts`):
 - The order page offers **Change price** with `orders.update`, while the order is open and the person can change at least one amount: the berries with `orders.pricing`, or the delivery fee by the [fee rules](#delivery-fee-changes-assertdeliveryfeechangeallowed) (#963).
 - The order page offers **Return money** (amount, method, reason) to users with `orders.refund` on a closed order that still has money to refund: in the payment card when the order ended without a handover (on a phone at the bottom when it is the next step), else under More. With a refund window it says until when ("Money can be returned until 24 Sep, 23.59."). After that the action is hidden without `orders.refund.override`; with it, it is **Return money late** and the dialog says so. The detail response carries `refundWindowDays`.
 - Payment status (`summarizeOrderPayments` in `src/domain/order-payment-summary.ts`) is the same for the detail `paymentSummary`, the list `paymentStatus` and payment sort, and the CSV export. In order: `PENDING_FEE` (total unresolved), `REFUNDED` (refunds ≥ payments, both > 0), `UNPAID` (outstanding > 0), `PARTIALLY_REFUNDED` (any refund), else `PAID`. Outstanding is total − payments, floored at 0; refunds do not reopen a balance. A cancelled, customer-cancelled, declined, rejected or no-show order is never a debt (#718): it keeps its stored payment status, but the order page, list, preview and Pickup desk show **Nothing owed** instead of Unpaid, and the Unpaid view and count leave it out. The CSV export and payment sort keep `UNPAID`.
-- Payment, refund, note, delivery-exception, pickup-confirm, status-change, and `capacity.released` audit entries record the signed-in user's ID; `order_notes.actor`, `order_payments.actor`, `orders.contactedBy` (on `CONFIRMED`), and `orders.pickupConfirmedBy` (on `PICKED_UP` and pickup confirmation) record the same value. Automation transitions record `system`. Older rows keep the email (before #914) or `manager` they were written with. The entry of a deleted order keeps its number and total, not the customer's name (#742).
+- Payment, refund, note, delivery-exception, status-change, and `capacity.released` audit entries record the signed-in user's ID; `order_notes.actor`, `order_payments.actor`, `orders.contactedBy` (on `CONFIRMED`), and `orders.pickupConfirmedBy` (on `PICKED_UP`) record the same value. Automation transitions record `system`. Older rows keep the email (before #914) or `manager` they were written with. The entry of a deleted order keeps its number and total, not the customer's name (#742).
 - The order detail adds `actorName` to each note, payment and activity entry: the person's name in this shop, or `null` for automation and removed users. `order.updated` keeps the product and package names, litres and quantity before and after. A handover that leaves money open is marked `handedOverUnpaid: true` in its `order.status_changed` entry (#946). Older entries stay as they are.
 - Payment visibility: without `orders.payment.read` or `orders.payment.write`, order detail/edit omit `payments` and `paymentSummary`; the list omits `paidCents`, `refundedCents`, `outstandingCents`, `paymentStatus`, ignores the `unpaid` filter and payment sort; triage skips `PAYMENT_DUE`; activity-log payment/refund/pricing/fee events keep action, actor, time but empty details.
 
@@ -141,7 +172,7 @@ Pickup path: `NEW → CONFIRMED → PICKING → READY → PICKED_UP`. Delivery p
 
 - Confirming stores a contact channel only when the request names one, else `null`: the screens do not ask, and nobody may have called (#925). `contactedAt` and `contactedBy` are still set.
 - Transitions stamp `contactedAt`, `fulfillmentStartedAt`, `readyAt`, `dispatchedAt`, `completedAt`, `pickupConfirmedAt`.
-- Pickup confirmation (`POST /orders/{id}/pickup-confirm`, `orders.update`) is a separate stamp for `CONFIRMED` pickup orders; it does not change status.
+- A pickup is confirmed only by handing the order over. The separate stamp for a `CONFIRMED` order, `POST /orders/{id}/pickup-confirm`, is gone (#963); old orders keep it, with its `order.pickup_confirmed` entry.
 
 ## Edits and locking
 
@@ -164,7 +195,7 @@ An order keeps its reservation context for life ([ADR-0021](../decisions/0021-sh
 
 - Delete (`orders.delete`): blocked when payments minus refunds > 0 (`PAYMENT_EXISTS`; refund the payment first, which for an open order means cancelling it first); releases capacity if the order is active (`NEW`–`OUT_FOR_DELIVERY`), the same rule as cancellation.
 - Deleting needs the order's number and a reason of 2–500 characters (#1120): `DELETE /orders/{id}` takes `{ publicReference, reason }`. The number is compared without spaces around it and in any letter case. A missing or wrong one is `422 VALIDATION_ERROR` and changes nothing. The reason is stored in the `order.permanently_deleted` audit entry, which is never purged, so the dialog asks staff not to write customer details there. The order page and the Orders list use the same dialog (`detail/delete-order-dialog.tsx`).
-- Archive (`orders.archive`): only closed orders; active ones return `INVALID_TRANSITION`. Archived orders still count in totals.
+- Archive (`orders.archive`): only closed orders; active ones return `INVALID_TRANSITION`. An order in Unpaid is refused too (`409 PAYMENT_DUE`, #1169), because Unpaid leaves archived orders out; the answer names no amount. Archived orders still count in totals.
 - Batch archive/unarchive/delete (`/orders/batch-archive`, `/orders/batch-delete`): 1–100 unique non-empty IDs, unknown fields rejected. Not atomic — each order has its own transaction. Returns one outcome per ID (`succeeded`, `already_done`, `skipped`, `failed`, `not_processed`) plus counts; continues past expected business rejections, stops at an unexpected failure and marks the rest `not_processed`. Failure text never reveals cross-shop existence. `batch-delete` takes `{ orders: [{ id, publicReference }], reason }`: every order needs its own number, and the one reason goes to each entry. The Orders list sends one order at a time.
 - The client clears only succeeded/no-op selections and refreshes only if an order changed.
 - Bulk status change (#945) has no batch endpoint: the browser sends one status request per order (`actions/move-orders.ts`). Only orders with the same next step move together. A dialog lists them first, then the list counts "Confirming 2 of 4". It follows the batch rule: a 4xx rejection (stale version, illegal transition, missing fee) names that order and the reason, and the next order follows; a 5xx or network failure stops, and the rest are named as not tried. Orders that did not move stay selected. Cancelling and other steps that need a reason stay on the order page.
@@ -227,6 +258,42 @@ A reviewed season link (`orders.reportingAssignmentId`) says which harvest seaso
 - Activity lists every entry with the person, day and time, and each old and new value in words (`detail/order-activity.ts`, #936). Without payment access it shows no amounts.
 - When somebody else changed the order, the page loads the newest version and says so. The edit form keeps what was typed, lists those changes and offers **Load newest version**, which loses them; until that version has loaded they stay (#936).
 
+## Message from the customer
+
+What the customer writes in the reservation form is saved in `orders.notes` (at most 1000 characters) and shown to everybody with `orders.read`, always as **Message from the customer** and as plain text (#1156). Staff notes are separate, in `order_notes`.
+
+- The order page shows all of it in its own card above the berries, on a phone after the customer. The preview of the Orders list shows all of it too, and the list marks the order: an icon with that name, on a phone with the word "Message".
+- The cards of Packing, the pickup desk and Deliveries show two lines, then **Show all**. The packing slip prints all of it under the customer's name.
+- An order without a message, or with only spaces, shows nothing extra.
+- A past order keeps the reason staff gave in the same field, so it never shows a message (`customerMessage` in `list/customer-message.tsx`).
+- The message is not in the CSV export, notifications or the audit log.
+
+## The city of a delivery (#1157)
+
+| Where | What happens |
+| --- | --- |
+| Staff, new delivery | The [usual city](settings-and-themes.md#location-1157) is filled in |
+| Staff, saved customer | The customer's own city, or the usual one when none is saved |
+| Staff, pickup | No city is saved (#741) |
+| Customer, home delivery | The usual city is filled in, with a short text that it can be changed |
+| No usual city | Nothing is filled in |
+
+Clicking the field selects the city, so typing replaces it. The city field in the shop has the usual city as its placeholder too: Chrome fills in a saved address only over an empty field or over a value that is also the placeholder, and would otherwise keep "Pori" with a street in another town.
+
+## The postcode of a delivery (`src/domain/postcode.ts`, #1172)
+
+One rule for the forms and the server, on every way in: the web shop, staff orders, past orders and edits.
+
+| Shop's country | Rule | Message |
+| --- | --- | --- |
+| Finland | Five digits | Staff: "Write five digits." Customers: "Anna viisinumeroinen postinumero." / "Enter a five-digit postal code." |
+| Another country | 3 to 10 letters and numbers, with spaces or hyphens between them, such as `0155` or `SW1A 1AA` | Staff: "Check the postcode." Customers: "Tarkista postinumero." / "Check the postal code." |
+
+- It may be left out, except when staff save the address to the customer's profile.
+- The server refuses another one with `422 VALIDATION_ERROR` and `fieldErrors.postalCode` `INVALID_POSTAL_CODE`.
+- A postcode that is saved already is not checked again, so an order from before the shop moved can still be edited.
+- The rule does not check that a postcode exists. The customer form takes any text, as before.
+
 ## Order forms
 
 New order (`/admin/manual-orders`), Edit order (`/admin/orders/{id}/edit`) and Record a past order (`/admin/manual-orders/past`) share the parts in `src/app/admin/orders/form` (#947). On a computer everything stands beside a summary with the total and the button, which stay in view. A phone asks in three steps.
@@ -255,15 +322,18 @@ New order (`/admin/manual-orders`), Edit order (`/admin/orders/{id}/edit`) and R
 
 ## Order list
 
-- Views (#945): Today, To confirm, In progress, Ready, Delivery and Unpaid. The day filter starts on today, except in To confirm and Unpaid, which cover every day like their numbers in the menu. Another day in Today shows all orders of that day. Lists of one day follow the stages of the work (`sort=stage`); To confirm starts with the nearest day, other lists with the latest.
-- The tab numbers come from `/orders/counts`. In progress, Ready and Delivery keep the chosen day when they are clicked and count it (`from`, `to`; every day without them), or today when no day was chosen (#1019). The list of all orders counts as any day. Today counts all of today's orders, finished ones too; To confirm and Unpaid open and count every day. A click on a tab clears the other filters, and the numbers do not follow them. Unpaid needs payment access.
+- Views (#945, #1168): Today, To confirm, In progress, Ready, Unpaid and All orders. The day filter starts on today, except in To confirm, Unpaid and All orders, which cover every day. Another day in Today opens All orders with that day; All orders stays open with its day on today. Older links to Delivery open Today, or All orders for another day, with Pickup or delivery set to Delivery. Lists of one day follow the stages of the work (`sort=stage`); To confirm starts with the nearest day, other lists with the latest.
+- The tab numbers come from `/orders/counts`. In progress and Ready keep the chosen day when they are clicked and count it (`from`, `to`; every day without them), or today when no day was chosen (#1019), also after All orders (#1168). Today counts all of today's orders, finished ones too; To confirm, Unpaid and All orders open and count every day. Archived orders are in no number. A click on a tab clears the other filters, and the numbers do not follow them. Unpaid needs payment access.
+- Status takes several choices (#1167): checkboxes in the groups Open, Handed over (Picked up, Delivered) and Ended (which has Refunded), where a group's own box ticks all of it. To confirm, In progress and Ready have no status filter. Pickup or delivery is its own filter, because it says how the customer gets the berries and the status how far the order is.
+- Archived orders are hidden until the filter shows them too, or only them. In All orders that filter stands in the row, and a line says how many archived orders are hidden, or match the search and filters too, with a button that shows them. Every archived order says "Archived" in its row. **Take out of archive** is offered when every selected order is archived (#1168).
+- The print button prints the day of the list, or today when the list covers more days; its name says which.
 - A row opens a preview with the customer, berries, handover, money and next step; on a phone it opens the order. Confirm, Start picking and Mark ready run at once. Send out, hand over and delivered ask first, and warn about an unpaid order and about a day later than today, also when several orders move together. One unpaid order handed over or marked delivered, from the preview, the row menu or a selection of one, opens the [handover panel](#packing-pickup-desk-and-deliveries) instead for somebody with `orders.payment.write` while a payment method is on: payment and handover are one request, and pay later stays possible (#1113). Without payment access the unpaid warning comes from `handoverUnpaid` and names no amount owed (#924).
 - A bulk archive, or a delete from the list, that the shop refuses says that nothing was changed. Without a clear answer (lost connection, server failure) it says that the result is not known, and the list loads again (#1113).
 - When none of the selected orders can move, the selection bar says what they wait for, such as a missing delivery fee. A list with From after To says so (#993).
 - Every view, the CSV export and Search everything match the number, name, phone and email the same way (#721, `src/domain/text-search.ts`): capital letters do not matter, also in Ä, Ö and Å; `%`, `_` and `\` are ordinary characters; `040…`, `+358…`, `358…` and `00358…` find the same number.
 - A search that finds nothing in the view counts the matches among all orders and offers to show them (#931).
 - Without `orders.transition` the list shows no step; without any right to change or export, no checkboxes either.
-- Status filter aliases: `IN_PROGRESS` = `CONFIRMED` + `PICKING`; `FULFILLED` = `PICKED_UP` + `DELIVERED` + `REFUNDED`, the orders reports count as fulfilled; `READY_STAGE` = `READY` + `OUT_FOR_DELIVERY` (`src/domain/admin-order-status-filter.ts`). Applied before pagination and totals; quick-view counts (`/orders/counts`) ignore the selected filter.
+- `status` takes one status or alias, or several with commas between (#1167); the screen leaves out the unknown ones in an address. Aliases: `IN_PROGRESS` = `CONFIRMED` + `PICKING`; `FULFILLED` = `PICKED_UP` + `DELIVERED` + `REFUNDED`, the orders reports count as fulfilled; `READY_STAGE` = `READY` + `OUT_FOR_DELIVERY` (`src/domain/admin-order-status-filter.ts`). Applied before pagination and totals; quick-view counts (`/orders/counts`) ignore the selected filter.
 - `GET /api/admin/orders/external/check?productId=&packageId=&quantity=&fulfillmentDate=` (`orders.create`) returns `season`, `status`, `remainingMl` (`null` without planned capacity, 0 when staff closed the day), `refusal` and `overrideRefusal`. It decides with `resolveSale`, the rules saving uses, reserves nothing, and holds no customer details.
 - The same endpoint with `orderId` (`orders.update` instead) answers for a change to that order (#920). Saving an edit follows other rules than a new order, so both use `planOrderChange` and `planReservation` in `src/domain/orders.ts`; the order's own litres count as free, and there is no closed-day override.
 - `GET /api/admin/orders/external/days?from=&days=` (1–14 days, 7 unless given; same permissions and `orderId`) returns `remainingMl` and `refusal` for every product on sale on each day (#947). `refusal` says why not even the product's smallest package can go there; `external/check` answers for the chosen package and quantity.
@@ -272,9 +342,9 @@ New order (`/admin/manual-orders`), Edit order (`/admin/orders/{id}/edit`) and R
 - The packing slip loads every order of the day (from Packing, always today), or takes the selected orders or one packing card. The slip lists only open orders, so handed-over, refunded, cancelled, declined, rejected and no-show orders are left out; with none left it says **Nothing left to pack** and cannot be printed (#719). Export CSV exports every order that matches the current view, search and filters, across all pages and in the list's order (#701). Export selected ignores filters and exports exactly the selection.
 - Default sort `fulfillment DESC` (missing dates last), then `createdAt DESC`, Finnish customer name (case-insensitive, accent-distinct), source rank, `id ASC`. Sorting compares all matching rows before slicing. Sort state is not persisted.
 - Triage reasons (`src/domain/order-triage.ts`): `OVERDUE_NEW`, `OVERDUE_FULFILLMENT`, `ADDRESS_MISSING`, `PAYMENT_DUE`, `IDENTITY_REVIEW`, `DELIVERY_FEE_MISSING`, `EXCEPTION_REVIEW`, ranked by score.
-- Creating or changing an order (edit, status, handover, pickup confirmation, price, delivery fee, new and past order) answers the order only with `orders.read`. Without it the answer is `id`, `publicReference`, `status` and `version`; a handover adds the payment it recorded (#1052).
+- Creating or changing an order (edit, status, handover, price, delivery fee, new and past order) answers the order only with `orders.read`. Without it the answer is `id`, `publicReference`, `status` and `version`; a handover adds the payment it recorded (#1052).
 - Search everything (⌘K, #961) asks the lists of customers, orders, reviews and products with the same `q`, only those the person may open, and shows five of each with a link to the rest.
 - Order sources load from `GET /api/admin/order-sources` (`orders.read` or `settings.sources.read`); on failure screens fall back to `DEFAULT_ORDER_SOURCES` (`src/lib/order-sources.ts`).
-- CSV export needs `orders.export`; cells go through `csvTextCell` (`src/lib/csv-text-cell.ts`). The City column is empty when the order has no recorded city (every pickup order); the export never fills in a default. The last column, Berry, is the product's Finnish name.
+- CSV export needs `orders.export`; cells go through `csvTextCell` (`src/lib/csv-text-cell.ts`). The City column is empty when the order has no recorded city (every pickup order); the export never fills in a default. Created At and the date in the file name are the shop's (#740). The last column, Berry, is the product's Finnish name.
 
 > Open question: Settings lets staff add custom order-source keys, but `/orders/external` and `/orders/historical` accept only the six default keys (`PHONE`, `SMS`, `WHATSAPP`, `FACEBOOK`, `WEBSITE`, `OTHER`); only `PATCH /orders/{id}` accepts any string.

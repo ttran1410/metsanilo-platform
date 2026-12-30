@@ -10,7 +10,7 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ push, replace: vi.fn(), 
 import { OrderDetailView } from "@/app/admin/orders/[id]/order-detail-view";
 import type { OrderDetailCapabilities } from "@/app/admin/orders/detail/order-detail-capabilities";
 import type { OrderDetail } from "@/app/admin/orders/detail/order-detail-query";
-import { shopToday } from "@/app/admin/orders/list/orders-url-state";
+import { shopToday } from "@/app/admin/shared/shop-location";
 import { AdminToastRegion } from "@/app/admin/ui/admin-messages";
 import { subtractCalendarDays } from "@/lib/format";
 import { shownText } from "./shown-text";
@@ -554,7 +554,7 @@ describe("choosing the customer (#1114)", () => {
     await type("Find a customer", "040 1");
     await type("Find a customer", "040 123");
     await wait();
-    expect(asked).toEqual(["+35840123"]);
+    expect(asked).toEqual(["040 123"]);
     expect(control("Search customers")).toBeUndefined();
     expect(shown(dialog())).toContain("+358401234567, aino@example.com, Pori");
     expect(shown(dialog())).not.toContain("Anonymized");
@@ -583,6 +583,38 @@ describe("choosing the customer (#1114)", () => {
     await click("Try again");
     await wait();
     expect(control("Choose Aino Laine")).toBeDefined();
+  });
+});
+
+describe("the customer's message (#1156)", () => {
+  const TITLE = "Message from the customer";
+  const texts = () => [...document.querySelectorAll("h2")].map((heading) => heading.textContent);
+
+  it("stands whole above the berries, as plain text and apart from the staff notes", async () => {
+    const message = "I will come at 17.30.\n<b>Call</b> first.";
+    await open(makeDetail({ notes: ` ${message}\n` }));
+    expect(section(TITLE).querySelector("p")!.textContent).toBe(message);
+    expect(section(TITLE).querySelector("b")).toBeNull();
+    expect(texts().indexOf(TITLE)).toBeLessThan(texts().indexOf("Berries"));
+    expect(shown(document.querySelector('[aria-label="Notes and activity"]'))).toContain("No notes yet.");
+  });
+
+  it("comes after the customer and before the berries on a phone", async () => {
+    usePhoneScreen();
+    await open(makeDetail({ notes: "I will come at 17.30." }));
+    const page = shown(document.querySelector("main"));
+    expect(page.indexOf("Aino Korhonen")).toBeLessThan(page.indexOf(TITLE));
+    expect(page.indexOf(TITLE)).toBeLessThan(page.indexOf("Berries"));
+  });
+
+  it.each([
+    ["no message", { notes: null }],
+    ["only spaces", { notes: " \n " }],
+    ["a past order, where staff wrote the reason", { notes: "Sold at the market", historicalEntry: true }],
+  ])("has no card with %s", async (_, order) => {
+    await open(makeDetail(order));
+    expect(shown()).not.toContain(TITLE);
+    expect(shown()).not.toContain("Sold at the market");
   });
 });
 

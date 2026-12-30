@@ -40,9 +40,9 @@ Admin paths below start with `/api/admin`. Every admin route also gets the [stan
 |---|---|---|---|
 | `quantity` | 1; 2 to 100 for a 10 L package | 0, 101, 1.5 → `422 VALIDATION_ERROR`; 2 × 5 L → `422 INVALID_QUANTITY` | OI-07 |
 | `customerName` | 2 to 120 characters | 1 → `422` | — |
-| `mobile` | `040…`, `+358…`, `00358…`, `358…` | `12` → `422` | OI-08, SF-14 |
+| `mobile` | `040…`, `40…`, `+358…`, `+358 (0)40…`, `00358…`, `358…` | `12`, too many digits, an unknown country code, letters → `422` | OI-08, SF-14 |
 | Contact | Phone, or Facebook profile alone | Neither → `422` | — |
-| Delivery | Street of 2 or more characters; postal code of 5 digits or none | No street; `123` → `422` | SF-13 |
+| Delivery | Street of 2 or more characters; postal code of 5 digits or none. Outside Finland also `0155`, `SW1A 1AA` | No street; `123` → `422`. Outside Finland `01`, `0155!` → `422` | SF-13 |
 | `idempotencyKey` | 16 to 64 characters | 15, 65 → `422`; same key with other data → `409 IDEMPOTENCY_CONFLICT` | OI-01, OI-02, OI-11 |
 | Body | Up to 16 KB of JSON | 17 KB → `413 PAYLOAD_TOO_LARGE`; broken JSON → `422` | OI-09 |
 | Product | Active product and package | Unknown or archived → `404 NOT_AVAILABLE` | OI-10 |
@@ -64,7 +64,7 @@ Which refusal a day gives. This is easy to get wrong in a plan:
 
 ## 3. Sign-in, users and permissions
 
-**UI** `/admin/login`, `/admin/change-password`, `/admin/profile`, `/admin/users` · **API** `/api/auth/*`, `/users`, `/users/{id}`, `/users/{id}/access`, `/users/{id}/permissions`, `/users/{id}/password`, `/users/{id}/sessions`, `/profile` · **Permissions** `shop_users.*`, `shop_permissions.*` · **Rules** [access control](../product/access-control.md) · **Tests** `auth-*`, `role-permission-defaults`, `user-target-rules`, `users-api`, `users-screen`, `sign-in-screen`, `session-lifecycle-controller`
+**UI** `/admin/login`, `/admin/change-password`, `/admin/profile`, `/admin/users` · **API** `/api/auth/*`, `/users`, `/users/{id}`, `/users/{id}/access`, `/users/{id}/password`, `/profile` · **Permissions** `shop_users.*`, `shop_permissions.*` · **Rules** [access control](../product/access-control.md) · **Tests** `auth-*`, `role-permission-defaults`, `user-target-rules`, `users-api`, `users-screen`, `sign-in-screen`, `session-lifecycle-controller`
 
 | Rule | Try | Expected | Case |
 |---|---|---|---|
@@ -168,6 +168,7 @@ Does a planned day sell?
 |---|---|---|---|
 | Capacity | Equal to reserved; 1 ml less | Saved; `409 BELOW_RESERVED` | AV-01, AV-03 |
 | Plan with own litres on a day | 2 L a day, 3 L reserved on one of them; then `capacityOverrides` with 3 L there | `409 BELOW_RESERVED`; all days saved, that one with 3 L | — |
+| Change by 5 L | One press, several quick ones, one at the reserved litres, one while somebody else changes the day; on a day without a plan | Saved at once, all counted without a conflict; stops and says why; not saved, the newest numbers show; only typed until Save | AV-12 |
 | Close a day | Without and with a reason; then reopen, also with no litres left | `422`; closed; open again; refused until the capacity is raised | AV-04 |
 | Day without litres | Type litres on it; the same outside the harvest or sale dates, and on a past day | Planned (#932); no litres to type, and the reason | AV-10 |
 | Somebody else changed the day | Save litres, or close the day, from an old page | Nothing saved, the typed litres go, the newest numbers show | AV-02 |
@@ -229,13 +230,17 @@ Allowed next statuses. Test every "—" as a refusal: `409 INVALID_TRANSITION`.
 | Agreed price after a change | 2 × 10 L for an agreed price, then 1; with and without `orders.pricing` | Both prices; saving waits for a choice; keeping needs a reason and the right | — |
 | Lost answer | New, past and edited order: cut the connection while saving, then try again, also with a changed name | One order; a changed one is refused and points to Orders; an edit loads the newest version | — |
 | Delivered without a fee (old record) | **Set delivery fee**, again; a fee that leaves the total below the money it holds; then pay | Saved, then `409 ORDER_LOCKED`; `409 PAYMENT_EXCEEDS_TOTAL`; paid | — |
-| Archive | Open and closed order | Only closed; an open one gives `400 INVALID_TRANSITION` | OL-17 |
+| Archive | Open and closed order; handed over and unpaid, then paid; cancelled and unpaid | Only closed; an open one gives `400 INVALID_TRANSITION`; one still owed gives `409 PAYMENT_DUE` (a batch skips it and goes on) until paid; the cancelled one archives | OL-17, OP-09 |
 | Bulk archive, and delete from the list, without an answer | Offline; a server failure; without the permission | "It is not known if the orders were archived", and the list loads again (a delete says it in its popup and keeps the typed text); the same; "Nothing was changed" | — |
 | Delete | Unpaid; paid; fully refunded | Deleted; `400 PAYMENT_EXISTS`; deleted | OL-18 |
 | Delete, reason and number | No reason; another order's number; both right, from the order page and the list | Error on the field, nothing deleted (API: `422`); deleted, with the reason in the audit log | OL-18 |
 | Packing slip | A day with an order in every status; a day with only closed orders; another day's order; two pickup places and a delivery; more orders than one sheet; print preview | Only open orders of the day, with the date; totals per berry and package; each order under its own pickup place, deliveries last; only the slip prints, on as many sheets as needed; "Nothing left to pack" without a print button | — |
+| Message from the customer | Reserve with a message of two lines, of 1000 characters, with one long word, with `<b>`, with only spaces and without; a past order with a reason; 320 px and the keyboard | The whole text on the order page, in the preview and on the slip, a mark in the list, two lines and **Show all** on the boards; plain text; nothing extra for spaces, no message and the past order | — |
 | Packing board | More than 100 orders today; a pickup and a delivery at each step; a missing fee; two people move one order; the keyboard; a phone | All of today's orders and litres; Send out asks first; Hand over opens the desk; **Set the fee**; the second person is told why; the focus goes to the next card; one step at a time | — |
 | Search in the orders list | "äijälä" for "Äijälä", "matti_v" in an email, "0401234567" for `+358401234567`; the same in Unpaid and in the CSV | Found in every view; `_` and `%` match only themselves | — |
+| Several statuses | Two ticked; a group's box; an old link with `status=FULFILLED`; a known and an unknown status in the address; CSV; To confirm, In progress and Ready; a phone | Rows and CSV hold only those; the whole group is ticked; Picked up, Delivered and Refunded are ticked; only the unknown one is left out; the CSV matches; no status filter; checkboxes inside the filter panel | OL-23 |
+| Archived orders | All orders with them hidden, shown too and only; with a search; select only archived, then archived and others; click In progress from All orders | A line counts the hidden ones and shows them; each says "Archived"; **Take out of archive** only when all selected are archived; tab numbers leave them out; In progress opens today | OL-17 |
+| Old Delivery links | `view=DELIVERY_TODAY` alone, with another day, with `preset=ALL` | Today; All orders with that day; All orders with any day; Pickup or delivery is Delivery in each | — |
 | Nobody home on the order page | A delivery on its way, on a computer and a phone; without `orders.transition`; offline | One click, the order stays on its way and Activity has the entry; not offered; says to check the order first | — |
 | Pickup desk and Deliveries | Search by name, order number and `040…`; pay and hand over; pay later; MobilePay off; without `orders.payment.write`; without payment access; **Nobody home** | Today's pickups in any state; one request; a confirmation before pay later; only turned-on methods; unpaid only; total only, a confirmation when unpaid; the order stays on its way and the activity log has the entry | — |
 

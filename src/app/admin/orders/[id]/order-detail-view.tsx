@@ -14,7 +14,7 @@ import { AdminNote, showAdminToast } from "../../ui/admin-messages";
 import { AdminRowActionMenu, type ActionMenuItem } from "../../ui/admin-row-action-menu";
 import { NOBODY_HOME } from "../actions/order-admin-actions";
 import { describeFailure, sendOrderRequest, type OrderFailure, type OrderRequest } from "../actions/order-page-requests";
-import { BerriesCard, copyToClipboard, CustomerCard, NotesCard, OrderProgress, PaymentCard } from "../detail/order-cards";
+import { BerriesCard, copyToClipboard, CustomerCard, MessageCard, NotesCard, OrderProgress, PaymentCard } from "../detail/order-cards";
 import { orderEditLabel, type OrderDetailCapabilities } from "../detail/order-detail-capabilities";
 import type { OrderDetail } from "../detail/order-detail-query";
 import { OrderDialogs } from "../detail/order-dialogs";
@@ -147,6 +147,7 @@ export function OrderDetailView({ initial, updated = false, products = [], capab
 
   const progress = <OrderProgress detail={detail} facts={facts} phone={phone} />;
   const customer = <CustomerCard detail={detail} canReadCustomers={canReadCustomers} phone={phone} />;
+  const message = <MessageCard detail={detail} />;
   const berries = <BerriesCard detail={detail} products={products} source={sources.find(({ key }) => key === order.orderSource)?.labelEn ?? order.orderSource} phone={phone} />;
   const payment = <PaymentCard detail={detail} facts={facts} phone={phone} mainDialog={mainDialog} onOpen={open} />;
   const notes = <NotesCard detail={detail} canUpdate={canUpdate} saving={saving === "notes"} failure={failure?.kind === "notes" ? failure : null} onAdd={(body) => send({ kind: "notes", payload: { body } }, "Note added")} />;
@@ -173,7 +174,7 @@ export function OrderDetailView({ initial, updated = false, products = [], capab
         {!canTransition && !canUpdate && <AdminNote kind="information" id="orders-view-only" title="You can look, but not change orders." text={`Ask an admin for the permission “${permissionLabel("orders.transition")}”.`} />}
 
         {progress}
-        {phone ? <>{customer}{berries}{payment}{notes}</> : <div className="ui-order-columns"><div>{berries}{notes}</div><div>{payment}{customer}</div></div>}
+        {phone ? <>{customer}{message}{berries}{payment}{notes}</> : <div className="ui-order-columns"><div>{message}{berries}{notes}</div><div>{payment}{customer}</div></div>}
         {phone && (mainButton || nobodyHome) && <div className="ui-order-bar">{nobodyHome}{mainButton}</div>}
       </main>
 

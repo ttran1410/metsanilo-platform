@@ -24,6 +24,8 @@ import type { CustomerRow } from "@/app/admin/customers/types/customer-row";
 import { CUSTOMERS_ADDRESS, customersRequestPath, movedCustomersUrl, nextCustomerSort } from "@/app/admin/customers/url-state";
 import { parseAdminListAddress } from "@/app/admin/shared/use-admin-list";
 import { AdminToastRegion } from "@/app/admin/ui/admin-messages";
+import { setShopLocation } from "@/app/admin/shared/shop-location";
+import { PORI } from "./shop-location-setup";
 import { shownText } from "./shown-text";
 
 const everything: CustomerPermissions = { canEdit: true, canWriteConsent: true, canResolveIdentity: true, canErase: true, canRetain: true, canCreateOrder: true, canReadOrders: true, canReadReviews: true };
@@ -35,8 +37,8 @@ const products = [{ id: "blue", nameFi: "Mustikka", nameEn: "Bilberry", color: "
 const order = (id: string, values: Partial<OrderItem> = {}): OrderItem => ({ id, publicReference: `MN-${id}`, productId: "blue", productNameFi: "Mustikka", productNameEn: "Bilberry", packageLabelFi: "1 l", packageLabelEn: "1 l", status: "PICKED_UP", fulfillmentDate: "2026-08-02", fulfillmentMethod: "PICKUP", volumeMl: 1000, finalTotalCents: 2500, itemSubtotalCents: 2500, createdAt: "2026-08-01T08:00:00.000Z", ...values });
 function person(id: string, name: string, values: Partial<CustomerRow> = {}, totalOrders = 1): CustomerRow {
   return {
-    id, name, mobile: "+358401234567", email: null, matchStatus: "MATCHED", marketingConsent: false, marketingConsentStatus: "UNKNOWN", notes: null, facebookProfile: null, version: 1, consentVersion: 1, updatedAt: "2026-08-01T08:00:00.000Z",
-    metrics: { totalOrders, completedOrders: totalOrders, noShowCount: 0, reliabilityRatePercent: 100, lifetimeLitres: 1000, totalSpendCents: 2500, lastFulfillmentDate: "2026-08-02", level: null, preferredMethod: "PICKUP", reviewCount: 0, averageRating: null, primaryAddress: null }, ...values,
+    id, name, mobile: "+358401234567", email: null, marketingConsent: false, marketingConsentStatus: "UNKNOWN", notes: null, facebookProfile: null, version: 1, consentVersion: 1, updatedAt: "2026-08-01T08:00:00.000Z",
+    metrics: { totalOrders, completedOrders: totalOrders, noShowCount: 0, lifetimeLitres: 1000, totalSpendCents: 2500, lastFulfillmentDate: "2026-08-02", level: null, preferredMethod: "PICKUP", reviewCount: 0, averageRating: null, primaryAddress: null }, ...values,
   };
 }
 
@@ -54,7 +56,7 @@ const profileOf = (customer: CustomerRow): CustomerProfile => ({
   timelineBySeason: [{ sharedSeasonId: "s1", nameFi: "Kesä", nameEn: "Summer", startDate: "2026-06-01", endDate: "2026-08-31", archivedAt: null, orderCount: 1, fulfilledMl: 1000, orders: [order("1")] }],
   identityConflicts: customer.duplicate?.pairedWith.map((id) => ({ id, name: people.find((other) => other.id === id)!.name, reasons: customer.duplicate!.reasons })) ?? [], ...more[customer.id],
 });
-const refusal = (code: string, message = "Refused", status = 409, detail?: unknown) => Response.json({ code, message, detail }, { status });
+const refusal = (code: string, message = "Refused", status = 409, detail?: unknown, fieldErrors?: object) => Response.json({ code, message, detail, fieldErrors }, { status });
 
 async function server(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
   const url = new URL(String(input), "http://localhost");
@@ -148,6 +150,7 @@ beforeEach(() => {
 });
 afterEach(async () => {
   await act(async () => root.unmount());
+  setShopLocation(PORI);
   container.remove();
   vi.useRealTimers();
   vi.restoreAllMocks();
@@ -486,6 +489,46 @@ describe("the form", () => {
     await press("Add customer");
     expect(text("[role=dialog]")).toContain("A customer with these contact details is already here.");
     expect(control("Open profile")!.getAttribute("href")).toBe("/admin/customers/aino");
+  });
+
+  it("says what is wrong with a phone number, and leaves one alone that was not changed (#1157)", async () => {
+    aino().mobile = "+35840555";
+    await openProfile();
+    await press("Edit");
+    await type("City", "Pori");
+    await press("Save");
+    expect(writes[0].body).toMatchObject({ city: "Pori" });
+    expect(writes[0].body).not.toHaveProperty("mobile");
+
+    await press("Edit");
+    await type("Phone", "040 555");
+    await press("Save");
+    expect(text("[role=dialog]")).toContain("The number is too short. Please check it.");
+    expect(writes).toHaveLength(1);
+    await type("Phone", "040 555 1234");
+    instead["PATCH aino"] = refusal("VALIDATION_ERROR", "Invalid phone number", 422, undefined, { mobile: "PHONE_UNKNOWN_COUNTRY" });
+    await press("Save");
+    expect(text("[role=dialog]")).toContain("We do not know this country code. Please check it.");
+  });
+
+  it("sends the number with the code that the field showed, and opens the shop's keyboard for the postcode (#1172)", async () => {
+    setShopLocation({ country: "SE", usualCity: "", timezone: "Europe/Stockholm" });
+    aino().mobile = "+46709998877";
+    await openProfile();
+    await press("Edit");
+    expect(field("Postal code").inputMode).toBe("");
+    await type("Phone", "070 123 45 67");
+    await press("Save");
+    expect(writes[0].body).toMatchObject({ mobile: "+46701234567" });
+  });
+
+  it("asks before it closes when only the country of the number was changed (#1157)", async () => {
+    await openProfile();
+    await press("Edit");
+    await press("Country code: Finland, +358");
+    await act(async () => [...document.querySelectorAll<HTMLElement>('[role="option"]')].find((option) => option.textContent === "Sweden+46")!.click());
+    await press("Cancel");
+    expect(document.body.textContent).toContain("Leave without saving?");
   });
 
   it("takes in what somebody else changed and keeps what was typed here", async () => {

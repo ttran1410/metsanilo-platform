@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useId, useRef } from "react";
-import { Minus, Plus } from "lucide-react";
+import { useEffect, useId, useRef, useState } from "react";
+import { Check, LoaderCircle, Minus, Plus } from "lucide-react";
 import { orderLitres } from "../orders/list/order-presentation";
 import { AdminButton, AdminButtonLink, AdminHelp, AdminIconButton, AdminProductName } from "../ui/admin-controls";
 import { AdminDialog } from "../ui/primitives";
@@ -18,6 +18,12 @@ export type DayPanelProps = {
   /** What is typed as the capacity. */
   litres: string;
   onLitres: (litres: string) => void;
+  /** Saves what − or + asks for at once. */
+  onStep: (capacityMl: number) => void;
+  /** Another change is on its way, so − and + wait. */
+  stepsWait: boolean;
+  /** How the last press is doing. */
+  stepState: "saving" | "saved" | null;
   /** Shown only after a try to save. */
   error: string | null;
   changed: boolean;
@@ -31,7 +37,9 @@ export type DayPanelProps = {
   failure: ReactNode;
 };
 
-const STEP_ML = 10_000;
+const STEP_ML = 5_000;
+/** How long the pressed button shows a check. */
+const CHECK_MS = 1_500;
 /** The lowest capacity is what orders already hold (#722). */
 export function litresError(text: string, reservedMl: number) {
   const ml = parseLitres(text);
@@ -43,19 +51,46 @@ const editable = ({ day, permissions }: DayPanelProps) => permissions.canManage 
 const ordersHref = ({ berry, day }: DayPanelProps) => `/admin/orders?${new URLSearchParams({ view: "ALL", preset: "CUSTOM", from: day.date, to: day.date, productId: berry.id })}`;
 
 /** − litres +. The amount can be typed too. */
-function LitresField({ label, help, litres, onLitres, error, day, large = false }: Pick<DayPanelProps, "litres" | "onLitres" | "error" | "day"> & { label: string; help: string; large?: boolean }) {
+function LitresField({ label, help, litres, onLitres, onStep, stepsWait, stepState, changed, error, day, large = false }: Pick<DayPanelProps, "changed" | "litres" | "onLitres" | "onStep" | "stepsWait" | "stepState" | "error" | "day"> & { label: string; help: string; /** On a phone, where the panel covers the toast. */ large?: boolean }) {
   const id = useId();
   const reservedMl = day.row?.reservedMl ?? 0;
   const ml = parseLitres(litres) ?? 0;
-  const atLowest = ml <= reservedMl;
+  const lowest = ml <= reservedMl;
+  /** The button pressed last, until its check has been seen. */
+  const [pressed, setPressed] = useState<number | null>(null);
+  useEffect(() => {
+    if (stepState === "saving" || pressed === null) return;
+    const timer = setTimeout(() => setPressed(null), stepState === "saved" ? CHECK_MS : 0);
+    return () => clearTimeout(timer);
+  }, [stepState, pressed]);
+
+  function step(change: number) {
+    const next = Math.max(reservedMl, ml + change);
+    if (stepsWait || next === ml) return;
+    // A typed amount goes on sale only with Save, and so does the first one of a day.
+    if (changed || !day.row) { onLitres(litresText(next)); return; }
+    setPressed(change);
+    onStep(next);
+  }
+  const stepButton = (change: number, name: string, icon: ReactNode) => {
+    const turning = pressed === change && stepState === "saving";
+    const saved = pressed === change && stepState === "saved";
+    return <AdminIconButton label={name} icon={turning ? <LoaderCircle aria-hidden="true" /> : saved ? <Check aria-hidden="true" /> : icon} aria-busy={turning || undefined} aria-disabled={stepsWait || (change < 0 && lowest && !turning) || undefined} onClick={() => step(change)} />;
+  };
+
+  const limit = lowest && reservedMl > 0;
+  const hint = stepState === "saving" ? "Saving…"
+    : stepState === "saved" ? <span className="ui-avail-saved"><Check aria-hidden="true" />Saved{limit && `. ${orderLitres(reservedMl)} are reserved, so this is the lowest.`}</span>
+      : limit ? `This is the lowest possible: ${orderLitres(reservedMl)} are reserved.`
+        : changed && day.row ? "Not saved yet. Save to keep this amount." : day.row ? "− and + save at once, 5 L at a time." : "Type the litres for this day, then save.";
   return <div className="ui-field">
     <div className="ui-field-label"><label htmlFor={id}>{label}</label><AdminHelp about={label} text={help} /></div>
     <div className="ui-avail-stepper" data-large={large || undefined} data-invalid={error ? true : undefined}>
-      <AdminIconButton label="10 litres less" icon={<Minus aria-hidden="true" />} aria-disabled={atLowest || undefined} onClick={() => onLitres(litresText(Math.max(reservedMl, ml - STEP_ML)))} />
+      {stepButton(-STEP_ML, "5 litres less", <Minus aria-hidden="true" />)}
       <span><input id={id} inputMode="decimal" autoComplete="off" value={litres} placeholder="0" size={Math.max(1, litres.length)} aria-invalid={error ? true : undefined} aria-describedby={`${id}-more`} onChange={(event) => onLitres(event.target.value)} /><span aria-hidden="true">L</span></span>
-      <AdminIconButton label="10 litres more" icon={<Plus aria-hidden="true" />} onClick={() => onLitres(litresText(Math.max(reservedMl, ml + STEP_ML)))} />
+      {stepButton(STEP_ML, "5 litres more", <Plus aria-hidden="true" />)}
     </div>
-    <p id={`${id}-more`} className={error ? "ui-field-error" : "ui-field-hint"} role={error ? "alert" : undefined}>{error ?? (atLowest && reservedMl > 0 && ml === reservedMl ? `This is the lowest possible: ${orderLitres(reservedMl)} are reserved.` : "")}</p>
+    <p id={`${id}-more`} className={error ? "ui-field-error" : "ui-field-hint"} role={error ? "alert" : large ? "status" : undefined}>{error ?? hint}</p>
   </div>;
 }
 
@@ -118,14 +153,14 @@ export function DayPanel(props: DayPanelProps) {
 
 /** From the bottom of a phone. */
 export function DaySheet({ onClose, ...props }: DayPanelProps & { onClose: () => void }) {
-  const { berry, day, today, permissions, changed, saving, onSave, onClosing } = props;
+  const { berry, day, today, permissions, changed, saving, stepState, onSave, onClosing } = props;
   const canSave = editable(props);
   const canClose = permissions.canClose && day.row !== null && !day.past;
   const closed = day.row !== null && (!day.row.acceptsOrders || day.row.manualSoldOut);
-  return <AdminDialog title={`${berry.name}, ${day.date === today ? "today" : panelDay(day.date)}`} description={day.reservedMl > 0 ? `${orderLitres(day.reservedMl)} already reserved` : "Nothing is reserved yet"} busy={saving} cancelLabel={null} unsaved={changed} onClose={onClose} onSubmit={() => { if (!canSave) return; if (changed) onSave(); else onClose(); }}
+  return <AdminDialog title={`${berry.name}, ${day.date === today ? "today" : panelDay(day.date)}`} description={day.reservedMl > 0 ? `${orderLitres(day.reservedMl)} already reserved` : "Nothing is reserved yet"} busy={saving && stepState === null} cancelLabel={null} unsaved={changed} onClose={onClose} onSubmit={() => { if (!canSave) return; if (changed) onSave(); else onClose(); }}
     actions={(canSave || canClose) && <div className="ui-avail-actions">
       {canClose && <AdminButton disabled={saving} onClick={onClosing}>{closed ? "Reopen the day" : "Close the day"}</AdminButton>}
-      {canSave && <AdminButton type="submit" kind="main" saving={saving}>Save</AdminButton>}
+      {canSave && <AdminButton type="submit" kind="main" saving={saving && stepState === null}>{changed || !day.row ? "Save" : "Done"}</AdminButton>}
     </div>}>
     <DayNotes {...props} />
     {canSave && <LitresField {...props} large label="Litres you can sell" help={CAPACITY_HELP} />}

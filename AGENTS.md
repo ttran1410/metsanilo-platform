@@ -21,6 +21,7 @@ Code and tests are the truth. When a doc disagrees with code, follow the code an
 | UI and design system | [docs/design/current.md](docs/design/current.md) |
 | Admin design: rules and pictures. Read before building or changing any admin screen | [docs/design/admin-redesign/](docs/design/admin-redesign/README.md) |
 | Storefront looks (target): one folder per look, rules, way back. Read before building any redesigned shop page | [docs/design/storefront/](docs/design/storefront/README.md) |
+| Waiting list, website chat and inbox (planned): read before building any issue of #1192 | [docs/design/inbox-chat-waiting-list/](docs/design/inbox-chat-waiting-list/README.md) |
 | Decisions already made | [docs/decisions/](docs/decisions/README.md) |
 | Not built yet; unresolved questions | [docs/roadmap/backlog.md](docs/roadmap/backlog.md), [open questions](docs/roadmap/open-questions.md) |
 

@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react";
 import type { Dashboard } from "@/domain/dashboard";
 import { subtractCalendarDays } from "@/lib/format";
-import { shopToday } from "../orders/list/orders-url-state";
+import { shopToday } from "../shared/shop-location";
 import { adminFont } from "../ui/admin-font";
 import { AdminHeadingSlot } from "../ui/admin-header-actions";
 import { AdminToastRegion } from "../ui/admin-messages";

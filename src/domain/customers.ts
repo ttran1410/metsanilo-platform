@@ -7,7 +7,7 @@ import { and, count, desc, eq, inArray, isNotNull, isNull, notInArray, or, sql }
 import type { Database } from "@/db/client";
 import { auditEntries, customerIdentityKeys, customers, harvestSeasons, orderCustomerIdentityReviews, orders, reviews, seasons, shops, users } from "@/db/schema";
 import { env } from "@/lib/env";
-import { todayInTimezone } from "@/lib/format";
+import { dateKeyInTimezone, todayInTimezone } from "@/lib/format";
 import { CONTACT_CONFIRMATION_MONTHS, PROFILE_KEPT_MONTHS } from "./customer-data-periods";
 import { DomainError } from "./errors";
 import { settingsConflict } from "./settings-conflict";
@@ -15,7 +15,9 @@ import { normalizeEmail, normalizeMobile } from "./order-input";
 import { CLOSED_ORDER_STATUSES, FULFILLED_STATUSES, isCapacityReleasingStatus } from "./order-transitions";
 import { orderRevenueCentsSql } from "./order-payment-summary";
 import { reportingHarvestId } from "./season-reporting";
-import { phoneSearch } from "./text-search";
+import { phoneSearch } from "./phone-number";
+import { shopCountry } from "./shop-location";
+import { shopTimezone, shopToday } from "./shop-time";
 
 export type ContactConfirmationChannel = "WHATSAPP" | "SMS" | "PHONE" | "OTHER" | "MIGRATION";
 
@@ -58,27 +60,35 @@ export async function renewCustomerContact(database: Database, customerId: strin
 }
 
 export async function findRetentionEligibleCustomers(database: Database, now = new Date()) {
-  const cutoff = new Date(now);
+  const timezone = await shopTimezone(database, env().SHOP_ID);
+  const today = todayInTimezone(timezone, now);
+  const cutoff = new Date(`${today}T00:00:00Z`);
   cutoff.setUTCMonth(cutoff.getUTCMonth() - PROFILE_KEPT_MONTHS);
-  return database.all<{ customerId: string; lastOrderDate: string }>(sql`
+  const lastDay = cutoff.toISOString().slice(0, 10);
+  const rows = await database.all<{ customerId: string; handedOver: string | null; ended: string | null }>(sql`
     SELECT c.id as customerId,
-      MAX(CASE WHEN o.status IN ('PICKED_UP', 'DELIVERED') THEN o.fulfillment_date ELSE substr(o.updated_at, 1, 10) END) as lastOrderDate
+      MAX(CASE WHEN o.status IN ('PICKED_UP', 'DELIVERED') THEN o.fulfillment_date END) as handedOver,
+      MAX(CASE WHEN o.status NOT IN ('PICKED_UP', 'DELIVERED') THEN o.updated_at END) as ended
     FROM customers c
     JOIN orders o ON o.customer_id = c.id AND o.shop_id = c.shop_id
     WHERE c.shop_id = ${env().SHOP_ID}
       AND o.status IN ('PICKED_UP', 'DELIVERED', 'CANCELLED', 'CANCELLED_BY_CUSTOMER', 'REJECTED', 'NO_SHOW', 'CUSTOMER_DECLINED', 'REFUNDED')
       AND (c.mobile IS NULL OR c.mobile NOT LIKE 'ANONYMIZED-%')
       AND (c.contact_confirmation_expires_at IS NULL OR c.contact_confirmation_expires_at <= ${now.toISOString()})
-      AND (c.retention_hold_until IS NULL OR c.retention_hold_until <= ${now.toISOString()})
+      AND (c.retention_hold_until IS NULL OR c.retention_hold_until <= ${today})
       AND NOT EXISTS (
         SELECT 1 FROM orders open_order
         WHERE open_order.customer_id = c.id AND open_order.shop_id = c.shop_id
           AND open_order.status NOT IN ('PICKED_UP', 'DELIVERED', 'CANCELLED', 'CANCELLED_BY_CUSTOMER', 'REJECTED', 'NO_SHOW', 'CUSTOMER_DECLINED', 'REFUNDED')
       )
     GROUP BY c.id
-    HAVING MAX(CASE WHEN o.status IN ('PICKED_UP', 'DELIVERED') THEN o.fulfillment_date ELSE substr(o.updated_at, 1, 10) END) <= ${cutoff.toISOString().slice(0, 10)}
-    ORDER BY lastOrderDate ASC, c.id ASC
+    ORDER BY c.id ASC
   `);
+  // An order that was not handed over counts on the shop's day it ended, which SQLite cannot tell.
+  return rows
+    .map(({ customerId, handedOver, ended }) => ({ customerId, lastOrderDate: [handedOver ?? "", ended ? dateKeyInTimezone(timezone, ended) : ""].sort()[1] }))
+    .filter(({ lastOrderDate }) => lastOrderDate <= lastDay)
+    .sort((one, other) => one.lastOrderDate.localeCompare(other.lastOrderDate));
 }
 
 export async function setCustomerRetentionHold(database: Database, customerId: string, actor: string, until: string, reason: string) {
@@ -117,7 +127,8 @@ export async function anonymizeCustomer(database: Database, customerId: string, 
     if (!current) throw new DomainError("NOT_FOUND", "Customer not found", 404);
     // Retention batches may be retried; an already anonymized record is a no-op.
     if (current.mobile?.startsWith("ANONYMIZED-")) return { anonymized: false };
-    if (current.retentionHoldUntil && current.retentionHoldUntil > timestamp) {
+    // The hold lasts through the day staff chose, by the shop's date. The time saved with that day does not count (#1157).
+    if (current.retentionHoldUntil && current.retentionHoldUntil > await shopToday(tx, SHOP_ID, now)) {
       throw new DomainError("CUSTOMER_RETENTION_HOLD_ACTIVE", `This customer has a retention hold until ${current.retentionHoldUntil.slice(0, 10)}. Release the hold before anonymizing.`, 409);
     }
     const openOrder = await tx.query.orders.findFirst({
@@ -152,12 +163,10 @@ function orderTotals(customerOrders: Array<Pick<typeof orders.$inferSelect, "sta
   const pickupCount = completed.filter((order) => order.fulfillmentMethod === "PICKUP").length;
   const deliveryCount = completed.filter((order) => order.fulfillmentMethod === "DELIVERY").length;
   const lifetimeLitres = completed.reduce((sum, order) => sum + order.volumeMl, 0);
-  const totalFinished = completed.length + noShowCount;
   return {
     totalOrders: customerOrders.length,
     completedOrders: completed.length,
     noShowCount,
-    reliabilityRatePercent: totalFinished > 0 ? Math.round((completed.length / totalFinished) * 100) : 100,
     lifetimeLitres,
     totalSpendCents: completed.reduce((sum, order) => sum + order.revenueCents, 0),
     /** The latest day, not the day of the newest order. */
@@ -274,7 +283,7 @@ export async function listCustomers(
 
   if (options?.search && options.search.trim()) {
     const q = options.search.trim().toLowerCase();
-    const phone = phoneSearch(q);
+    const phone = phoneSearch(q, await shopCountry(database, env().SHOP_ID));
     filtered = filtered.filter((c) => {
       const text = `${c.name} ${c.mobile ?? ""} ${c.email ?? ""} ${c.facebookProfile ?? ""} ${c.notes ?? ""}`.toLowerCase();
       return text.includes(q) || (phone !== null && (c.mobile ?? "").includes(phone));
@@ -505,7 +514,7 @@ export async function createCustomer(
 ) {
   return database.transaction(async (tx) => {
     const identity = await resolveCustomerIdentity(tx, {
-      ...input, shopId: env().SHOP_ID, actor, consentSource: "ADMIN",
+      ...input, mobile: normalizeMobile(input.mobile, await shopCountry(tx, env().SHOP_ID)), shopId: env().SHOP_ID, actor, consentSource: "ADMIN",
       consentChangeIntent: input.marketingConsent ? "GRANT" : "UNCHANGED",
       profile: input, createOnly: true,
     });
@@ -540,19 +549,7 @@ export async function updateCustomer(
     }
 
     const now = new Date().toISOString();
-    let normalizedMobile = existing.mobile;
-    if (input.mobile !== undefined) {
-      if (input.mobile && input.mobile.trim()) {
-        try {
-          normalizedMobile = normalizeMobile(input.mobile);
-        } catch {
-          throw new DomainError("VALIDATION_ERROR", "Invalid phone number", 422);
-        }
-      } else {
-        normalizedMobile = null;
-      }
-    }
-
+    const normalizedMobile = input.mobile === undefined ? existing.mobile : normalizeMobile(input.mobile, await shopCountry(tx, SHOP_ID));
     const email = input.email !== undefined ? (input.email ? normalizeEmail(input.email) : null) : existing.email;
     const facebookProfile = input.facebookProfile !== undefined ? (input.facebookProfile ? input.facebookProfile.trim() : null) : existing.facebookProfile;
 
@@ -680,14 +677,14 @@ export async function mergeCustomers(
     const filledContacts = Object.fromEntries(filledContactFields.map((field) => [field, duplicate[field]]));
 
     // A merge never shortens a protection against anonymization: the later active one of each kind stays.
-    const laterActive = (field: "retentionHoldUntil" | "contactConfirmationExpiresAt") => {
+    const laterActive = (field: "retentionHoldUntil" | "contactConfirmationExpiresAt", from: string) => {
       const [kept, removed] = [primary[field] ?? "", duplicate[field] ?? ""];
-      if (removed > now && removed > kept) return "DUPLICATE";
-      return kept > now ? "PRIMARY" : null;
+      if (removed > from && removed > kept) return "DUPLICATE";
+      return kept > from ? "PRIMARY" : null;
     };
     const retainedProtections = {
-      retentionHold: laterActive("retentionHoldUntil"),
-      contactConfirmation: laterActive("contactConfirmationExpiresAt"),
+      retentionHold: laterActive("retentionHoldUntil", await shopToday(tx, SHOP_ID)),
+      contactConfirmation: laterActive("contactConfirmationExpiresAt", now),
     };
     if (retainedProtections.contactConfirmation === "DUPLICATE" && !keepsConfirmedContact({ ...primary, ...filledContacts }, duplicate)) {
       throw new DomainError("CONFLICT_REVIEW", "The duplicate's contact confirmation is for contact details this profile would not keep. Open the other profile and merge this one into it instead.", 409);

@@ -23,7 +23,6 @@ import { PUT as updatePaymentMethod } from "@/app/api/admin/payment-methods/[met
 import { GET as getProducts, POST as createProduct } from "@/app/api/admin/products/route";
 import { GET as getOrders } from "@/app/api/admin/orders/route";
 import { PUT as updateAvailability } from "@/app/api/admin/availability/[id]/route";
-import { PUT as updateUserPermission } from "@/app/api/admin/users/[id]/permissions/route";
 import { GET as getReviews } from "@/app/api/admin/reviews/route";
 import { GET as getCustomers } from "@/app/api/admin/customers/route";
 import { GET as getUsers } from "@/app/api/admin/users/route";
@@ -47,7 +46,6 @@ import { PATCH as updateMedia } from "@/app/api/admin/media/[id]/route";
 import { DELETE as deleteThemeDraft } from "@/app/api/admin/storefront-theme/drafts/[draftId]/route";
 import { GET as getNavigationSummary } from "@/app/api/admin/navigation-summary/route";
 import { GET as getStorefrontTheme } from "@/app/api/admin/storefront-theme/route";
-import { GET as getUserSessions, DELETE as revokeUserSessions } from "@/app/api/admin/users/[id]/sessions/route";
 
 describe("admin route permission contract", () => {
   beforeEach(() => {
@@ -107,7 +105,6 @@ describe("admin route permission contract", () => {
   it("returns a safe JSON permission error for sensitive mutations", async () => {
     const responses = await Promise.all([
       updateAvailability(new Request("http://localhost/api/admin/availability/a1", { method: "PUT", body: "{}" }), { params: Promise.resolve({ id: "a1" }) }),
-      updateUserPermission(new Request("http://localhost/api/admin/users/u1/permissions", { method: "PUT", body: "{}" }), { params: Promise.resolve({ id: "u1" }) }),
     ]);
 
     for (const response of responses) {
@@ -158,28 +155,6 @@ describe("admin route permission contract", () => {
     const response = await getUsers(new Request(`http://localhost/api/admin/users?q=${"a".repeat(161)}`));
     expect(response.status).toBe(422);
     expect(await response.json()).toMatchObject({ code: "VALIDATION_ERROR", correlationId: expect.any(String) });
-  });
-
-  it("protects the administrative user-session listing with permission", async () => {
-    const response = await getUserSessions(new Request("http://localhost/api/admin/users/u1/sessions"), {
-      params: Promise.resolve({ id: "u1" }),
-    });
-    expect(response.status).toBe(403);
-    expect(await response.json()).toMatchObject({ code: "FORBIDDEN", correlationId: expect.any(String) });
-  });
-
-  it("keeps administrative session revocation behind permission and JSON error handling", async () => {
-    const response = await revokeUserSessions(
-      new Request("http://localhost/api/admin/users/u1/sessions", {
-        method: "DELETE",
-        headers: { origin: "http://localhost", "content-type": "application/json" },
-        body: JSON.stringify({ scope: "all" }),
-      }),
-      { params: Promise.resolve({ id: "u1" }) },
-    );
-    expect(response.status).toBe(403);
-    expect(response.headers.get("content-type")).toContain("application/json");
-    expect(await response.json()).toMatchObject({ code: "FORBIDDEN", correlationId: expect.any(String) });
   });
 
   it.each([

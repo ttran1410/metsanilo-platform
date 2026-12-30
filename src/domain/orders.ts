@@ -3,11 +3,11 @@ import { and, asc, desc, eq, gte, inArray, isNull, lte, sql, type SQL } from "dr
 import type { Database } from "@/db/client";
 import { auditEntries, availability, customers, harvestSeasons, orderNotes, orderCustomerIdentityReviews, orderPayments, orders, packages, products, shops, users } from "@/db/schema";
 import { env } from "@/lib/env";
-import { FULFILLED_STATUSES, getLegalOrderTransitions, isCapacityReleasingStatus, isClosedOrderStatus, isDeliveryFeeCorrectionOpen, isMissingFeeOpen, releasesCapacity } from "./order-transitions";
+import { FULFILLED_STATUSES, getLegalOrderTransitions, isCapacityReleasingStatus, isClosedOrderStatus, isDeliveryFeeCorrectionOpen, isMissingFeeOpen, isOrderOwed, releasesCapacity } from "./order-transitions";
 import { todayInTimezone } from "@/lib/format";
 import { DomainError } from "./errors";
 import { isWithinRefundWindow, refundWindowClosesAt, refundWindowDaysFor } from "./refund-window";
-import { normalizeEmail, normalizeMobile, orderInputSchema, type OrderInput } from "./order-input";
+import { normalizeEmail, normalizeMobile, normalizePostcode, orderInputSchema, type OrderInput } from "./order-input";
 import { assertPaymentMethodEnabled, type PaymentMethod } from "./payment-methods";
 import { assertPaymentRetryKey, findRecordedPayment, withBusyRetry } from "./payment-retry";
 import { isOrderNumber, requireDeletionReason, type OrderDeletion } from "./order-deletion";
@@ -16,6 +16,7 @@ import { resolveCustomerIdentity } from "./customer-identity";
 import { findDefaultLocation, pickupDetails } from "./pickup-details";
 import { orderScopeFilter } from "./season-reporting";
 import { summarizeOrderPayments, withPaymentStatus } from "./order-payment-summary";
+import { countryOf } from "./shop-location";
 
 type OrderTransaction = Parameters<Parameters<Database["transaction"]>[0]>[0];
 type OrderAvailabilityDatabase = Database | OrderTransaction;
@@ -428,21 +429,15 @@ export async function updateManagerOrder(database: Database, input: ManagerOrder
       };
     }
     if (fulfillmentMethod === current.fulfillmentMethod && fulfillmentMethod === "PICKUP" && locale !== current.locale) location = pickupPlaceIn(locale, current, row.shop);
-    let mobile = current.mobile;
-    if (input.mobile !== undefined) {
-      if (input.mobile === null || !input.mobile.trim()) {
-        mobile = null;
-      } else {
-        try { mobile = normalizeMobile(input.mobile); } catch { throw new DomainError("VALIDATION_ERROR", "Invalid phone", 422, { mobile: "INVALID_PHONE" }); }
-      }
-    }
+    const mobile = input.mobile === undefined ? current.mobile : normalizeMobile(input.mobile, countryOf(row.shop));
     const email = input.email === undefined ? current.email : normalizeEmail(input.email);
     const customerName = input.customerName?.trim() || current.customerName;
     const next = {
       productId, seasonId: targetSeasonId, reportingAssignmentId, packageId, ...sold, quantity, itemSubtotalCents: finalItemSubtotal, deliveryFeeCents, finalTotalCents,
       fulfillmentDate, fulfillmentMethod, orderSource, facebookProfile, customerName, mobile, email, locale,
       streetAddress: input.streetAddress === undefined ? current.streetAddress : input.streetAddress?.trim() || null,
-      postalCode: input.postalCode === undefined ? current.postalCode : input.postalCode?.trim() || null,
+      // One that is saved already is not checked again: it can be from before the shop moved (#1172).
+      postalCode: input.postalCode === undefined || input.postalCode?.trim() === current.postalCode ? current.postalCode : normalizePostcode(input.postalCode, countryOf(row.shop)),
       city: input.city === undefined ? current.city : input.city?.trim() || null,
       ...location, updatedAt: now,
     };
@@ -577,11 +572,12 @@ export async function recordRefund(database: Database, input: { orderId: string;
     if (!order) throw new DomainError("NOT_FOUND", "Order not found", 404);
     if (!isClosedOrderStatus(order.status)) throw new DomainError("INVALID_ORDER", "Complete or cancel the order before refunding it", 409);
     const endedWithoutHandover = isCapacityReleasingStatus(order.status);
-    const shop = await tx.query.shops.findFirst({ where: eq(shops.id, SHOP_ID), columns: { refundWindowDays: true } });
-    const refundWindowDays = refundWindowDaysFor(order.status, shop?.refundWindowDays ?? 0);
-    const outsideWindow = !isWithinRefundWindow(order.completedAt, refundWindowDays, new Date());
+    const shop = await tx.query.shops.findFirst({ where: eq(shops.id, SHOP_ID), columns: { refundWindowDays: true, timezone: true } });
+    if (!shop) throw new DomainError("NOT_FOUND", "Shop not found", 404);
+    const refundWindowDays = refundWindowDaysFor(order.status, shop.refundWindowDays);
+    const outsideWindow = !isWithinRefundWindow(order.completedAt, refundWindowDays, shop.timezone, new Date());
     if (outsideWindow && !input.canOverrideRefundWindow) throw new DomainError("REFUND_WINDOW_CLOSED", "The refund window for this order has closed", 409);
-    const lateRefund = outsideWindow ? { outsideWindow: true, windowClosedAt: refundWindowClosesAt(order.completedAt, refundWindowDays)?.toISOString() ?? null } : {};
+    const lateRefund = outsideWindow ? { outsideWindow: true, windowClosedAt: refundWindowClosesAt(order.completedAt, refundWindowDays, shop.timezone)?.toISOString() ?? null } : {};
     const payments = await tx.select().from(orderPayments).where(and(eq(orderPayments.orderId, order.id), eq(orderPayments.shopId, SHOP_ID)));
     const paidCents = payments.filter((payment) => payment.kind === "PAYMENT").reduce((sum, payment) => sum + payment.amountCents, 0);
     const refundedCents = payments.filter((payment) => payment.kind === "REFUND").reduce((sum, payment) => sum + payment.amountCents, 0);
@@ -593,23 +589,6 @@ export async function recordRefund(database: Database, input: { orderId: string;
     await tx.insert(auditEntries).values({ id: randomUUID(), shopId: SHOP_ID, actor: input.actor, action: "order.refund_recorded", entityType: "order", entityId: order.id, detailsJson: JSON.stringify({ amountCents: input.amountCents, reason: input.reason.trim(), fullyRefunded, ...lateRefund }), createdAt: recordedAt });
     return (await tx.query.orderPayments.findFirst({ where: eq(orderPayments.id, id) }))!;
   }));
-}
-
-export async function confirmPickup(database: Database, input: { orderId: string; expectedVersion: number; actor: string }) {
-  const { SHOP_ID } = env();
-  return database.transaction(async (tx) => {
-    const order = await tx.query.orders.findFirst({ where: and(eq(orders.id, input.orderId), eq(orders.shopId, SHOP_ID)) });
-    if (!order) throw new DomainError("NOT_FOUND", "Order not found", 404);
-    if (order.fulfillmentMethod !== "PICKUP") throw new DomainError("INVALID_ORDER", "Only pickup orders can be confirmed as picked up", 409);
-    if (order.status !== "CONFIRMED") throw new DomainError("INVALID_TRANSITION", "Order must be confirmed before pickup", 409);
-    if (order.pickupConfirmedAt) throw new DomainError("INVALID_TRANSITION", "Pickup is already confirmed", 409);
-    if (order.version !== input.expectedVersion) throw new DomainError("STALE_VERSION", "Order changed", 409);
-    const confirmedAt = nowIso();
-    const changed = await tx.update(orders).set({ pickupConfirmedAt: confirmedAt, pickupConfirmedBy: input.actor, version: sql`${orders.version} + 1`, updatedAt: confirmedAt }).where(and(eq(orders.id, order.id), eq(orders.version, input.expectedVersion))).run();
-    if (changed.rowsAffected !== 1) throw new DomainError("STALE_VERSION", "Order changed", 409);
-    await tx.insert(auditEntries).values({ id: randomUUID(), shopId: SHOP_ID, actor: input.actor, action: "order.pickup_confirmed", entityType: "order", entityId: order.id, detailsJson: JSON.stringify({ confirmedAt }), createdAt: confirmedAt });
-    return { ...order, pickupConfirmedAt: confirmedAt, pickupConfirmedBy: input.actor, version: order.version + 1, updatedAt: confirmedAt };
-  });
 }
 
 type TransitionInput = {
@@ -836,6 +815,11 @@ export async function archiveManagerOrder(database: Database, orderId: string, a
         `Order ${current.publicReference} is currently active in status ${current.status}. Complete or cancel the order before archiving.`,
         400
       );
+    }
+    // Unpaid leaves archived orders out, so the money would be forgotten (#1169).
+    const payments = await tx.select().from(orderPayments).where(and(eq(orderPayments.orderId, orderId), eq(orderPayments.shopId, SHOP_ID)));
+    if (isOrderOwed({ status: current.status, paymentStatus: summarizeOrderPayments(current.finalTotalCents, payments).status })) {
+      throw new DomainError("PAYMENT_DUE", `Order ${current.publicReference} still has money owed. Take the payment before archiving.`, 409);
     }
 
     const now = nowIso();

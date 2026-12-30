@@ -11,7 +11,9 @@ import { OrderEditQueryLoader } from "@/app/admin/orders/[id]/edit/query-loader"
 import { NewOrder } from "@/app/admin/orders/form/new-order-form";
 import type { FormProduct } from "@/app/admin/orders/form/order-form-model";
 import { PastOrder } from "@/app/admin/orders/form/past-order-form";
+import { setShopLocation } from "@/app/admin/shared/shop-location";
 import { AdminToastRegion } from "@/app/admin/ui/admin-messages";
+import { PORI } from "./shop-location-setup";
 import { shownText } from "./shown-text";
 
 const berry = (id: string, nameEn: string, small: number, large: number): FormProduct => ({
@@ -19,7 +21,7 @@ const berry = (id: string, nameEn: string, small: number, large: number): FormPr
   packages: [{ id: `${id}-5`, labelEn: "5 litres", volumeMl: 5000, priceCents: small, active: true }, { id: `${id}-10`, labelEn: "10 litres", volumeMl: 10_000, priceCents: large, active: true }],
 });
 const products = [berry("blue", "Blueberry", 4000, 7500), berry("rasp", "Raspberry", 5500, 10_500)];
-const aino = { id: "c1", name: "Aino Laine", mobile: "+358401234567", email: null, facebookProfile: null, version: 4, matchStatus: "UNIQUE", preferredLanguage: "en", preferredFulfillmentMethod: "DELIVERY", streetAddress: "Testikatu 4", postalCode: "28100", city: "Pori", metrics: { totalOrders: 6 } };
+const aino = { id: "c1", name: "Aino Laine", mobile: "+358401234567", email: null, facebookProfile: null, version: 4, preferredLanguage: "en", preferredFulfillmentMethod: "DELIVERY", streetAddress: "Testikatu 4", postalCode: "28100", city: "Pori", metrics: { totalOrders: 6 } };
 const everything = { canSearchCustomers: true, canSaveProfile: true, canChangePrice: true, canOverrideClosedDay: true, canConfirm: true, canReadOrders: true };
 /** 5 L of blueberries for pickup on 14 August, at the normal 40 €. */
 const order = {
@@ -79,6 +81,7 @@ beforeEach(() => {
 });
 afterEach(async () => {
   await act(async () => root.unmount());
+  setShopLocation(PORI);
   vi.useRealTimers();
   vi.restoreAllMocks();
 });
@@ -89,7 +92,7 @@ async function show(element: ReactElement) {
   await settle();
 }
 const usePhoneScreen = () => vi.spyOn(window, "matchMedia").mockImplementation((query) => ({ matches: true, media: query, addEventListener() {}, removeEventListener() {} }) as unknown as MediaQueryList);
-const openNew = (props: object = everything) => show(createElement(NewOrder, { products, timezone: "Europe/Helsinki", ...props }));
+const openNew = (props: object = everything) => show(createElement(NewOrder, { products, ...props }));
 const openEdit = (change: object = {}, props: object = {}) => show(createElement(OrderEditForm, { initial: { ...order, ...change }, products, shopToday: "2026-08-11", canChangeItemPrice: true, ...props }));
 
 const clean = (text: string | null | undefined) => (text ?? "").replace(/\s/g, " ");
@@ -126,10 +129,10 @@ describe("a new order (#947, #937)", () => {
     await openNew();
     expect(document.querySelector("form h2")!.textContent).toBe("Customer");
     await type("Phone", "040 123");
-    expect(vi.mocked(fetch).mock.calls.some(([url]) => String(url).includes("/customers?q=%2B35840123&"))).toBe(true);
+    expect(vi.mocked(fetch).mock.calls.some(([url]) => String(url).includes("/customers?q=040+123&"))).toBe(true);
     await act(async () => document.querySelector<HTMLElement>('[role="option"]')!.click());
     await settle();
-    expect([field("Name").value, field("Phone").value, field("Street address").value, choice("Handover", "Delivery").checked]).toEqual(["Aino Laine", "+358401234567", "Testikatu 4", true]);
+    expect([field("Name").value, field("Phone").value, field("Street address").value, choice("Handover", "Delivery").checked]).toEqual(["Aino Laine", "40 123 4567", "Testikatu 4", true]);
     await submit();
     expect(sent).toEqual([{ url: "/api/admin/orders/external", method: "POST", body: expect.objectContaining({ status: "NEW", customerId: "c1", expectedCustomerVersion: 4, profileSaveIntent: "SAVE", locale: "en", fulfillmentMethod: "DELIVERY", postalCode: "28100", productId: "blue", packageId: "blue-5", quantity: 1, fulfillmentDate: "2026-08-11" }) }]);
     // The fee is still open, not 0.
@@ -156,6 +159,92 @@ describe("a new order (#947, #937)", () => {
     expect([field("Name").value, field("Street address").value, choice("Handover", "Delivery").checked]).toEqual(["Aino Laine", "Testikatu 4", true]);
     await submit();
     expect(sent[0].body).toMatchObject({ customerId: "c1", expectedCustomerVersion: 4, locale: "en", fulfillmentMethod: "DELIVERY" });
+  });
+
+  describe("the city (#1157)", () => {
+    it("is the usual one for a new delivery, and is not saved for a pickup", async () => {
+      setShopLocation({ ...PORI, usualCity: "Ulvila" });
+      await openNew();
+      await writeCustomer();
+      await choose("Handover", "Delivery");
+      expect(field("City").value).toBe("Ulvila");
+      await type("Street address", "Testikatu 4");
+      await submit();
+      expect(sent[0].body).toMatchObject({ fulfillmentMethod: "DELIVERY", city: "Ulvila" });
+      await choose("Handover", "Pickup");
+      await submit();
+      expect(sent[1].body).not.toHaveProperty("city");
+    });
+
+    it("is selected in its field, so that typing replaces it", async () => {
+      await openNew();
+      await choose("Handover", "Delivery");
+      await act(async () => field("City").focus());
+      expect([field("City").selectionStart, field("City").selectionEnd]).toEqual([0, 4]);
+    });
+
+    it.each([["Rauma", "Rauma"], [null, "Ulvila"], ["", "Ulvila"]])("of a customer with %j is %s", async (city, shownCity) => {
+      setShopLocation({ ...PORI, usualCity: "Ulvila" });
+      await openNew({ ...everything, forCustomer: { ...aino, city } });
+      expect(field("City").value).toBe(shownCity);
+    });
+
+    it("is empty without a usual one", async () => {
+      setShopLocation({ ...PORI, usualCity: "" });
+      await openNew();
+      await choose("Handover", "Delivery");
+      expect(field("City").value).toBe("");
+    });
+  });
+
+  it("reads the number with the shop's country (#1157)", async () => {
+    setShopLocation({ country: "SE", usualCity: "", timezone: "Europe/Stockholm" });
+    await openNew();
+    expect(control("Country code: Sweden, +46")).toBeDefined();
+    await type("Phone", "070 123 45 67");
+    await type("Name", "Aino Laine");
+    await submit();
+    expect(sent[0].body).toMatchObject({ mobile: "+46701234567" });
+  });
+
+  describe("the postcode (#1172)", () => {
+    it.each([["FI", "2810", "28100", "Write five digits.", "numeric"], ["NO", "01", "0155", "Check the postcode.", ""], ["GB", "SW1A 1A!", "SW1A 1AA", "Check the postcode.", ""]] as const)("follows the rule of a shop in %s", async (country, bad, good, message, keyboard) => {
+      setShopLocation({ ...PORI, country });
+      await openNew();
+      await type("Phone", "+358 40 123 4567");
+      await type("Name", "Aino Laine");
+      await choose("Handover", "Delivery");
+      await type("Street address", "Testikatu 4");
+      expect(field("Postcode").inputMode).toBe(keyboard);
+      await type("Postcode", bad);
+      await submit();
+      expect([errorOf("Postcode"), sent]).toEqual([message, []]);
+      await type("Postcode", good);
+      onSave = refusal("VALIDATION_ERROR", "Invalid postcode", { postalCode: "INVALID_POSTAL_CODE" });
+      await submit();
+      expect(sent[0].body).toMatchObject({ postalCode: good });
+      expect(errorOf("Postcode")).toBe(message);
+    });
+
+    it("is not checked in an older order that keeps it", async () => {
+      await openEdit({ ...DELIVERY, postalCode: "SW1A 1AA" });
+      await type("City", "Ulvila");
+      await submit();
+      expect(sent[0].body).toMatchObject({ city: "Ulvila" });
+      expect(sent[0].body).not.toHaveProperty("postalCode");
+      await openEdit({ ...DELIVERY, postalCode: "SW1A 1AA" });
+      await type("Postcode", "2810");
+      await submit();
+      expect([errorOf("Postcode"), sent.length]).toEqual(["Write five digits.", 1]);
+    });
+  });
+
+  it("reads a changed number of an order with the shop's country (#1172)", async () => {
+    setShopLocation({ country: "SE", usualCity: "", timezone: "Europe/Stockholm" });
+    await openEdit({ mobile: null });
+    await type("Phone", "070 123 45 67");
+    await submit();
+    expect(sent[0].body).toMatchObject({ mobile: "+46701234567" });
   });
 
   it("does not search or save customers without those rights", async () => {
@@ -320,7 +409,7 @@ describe("a new order (#947, #937)", () => {
     await type("Name", "Aino");
     await submit();
     expect(shown()).toContain("Fix 1 field.");
-    expect(errorOf("Phone")).toMatch(/040 123 4567/);
+    expect(errorOf("Phone")).toMatch(/too short/);
     expect(sent).toEqual([]);
   });
 
@@ -531,6 +620,22 @@ describe("changing an order", () => {
     expect(sent[0].body).toEqual({ expectedVersion: 3, customerName: "Aino Korhonen" });
   });
 
+  it("saves another detail of an order whose saved number is wrong, and corrects the number when it is typed again (#1157)", async () => {
+    await openEdit({ mobile: "+35840555" });
+    await type("Name", "Aino Virta");
+    await submit();
+    expect(sent.at(-1)?.body).toEqual({ expectedVersion: 3, customerName: "Aino Virta" });
+
+    await openEdit({ mobile: "+35840555" });
+    await type("Phone", "040 55");
+    await submit();
+    expect(errorOf("Phone")).toMatch(/too short/);
+    expect(sent).toHaveLength(1);
+    await type("Phone", "40 555 1234");
+    await submit();
+    expect(sent.at(-1)?.body).toEqual({ expectedVersion: 3, mobile: "+358405551234" });
+  });
+
   it("saves to the profile only when asked", async () => {
     await openEdit({}, { canReadCustomers: true, canSaveProfile: true });
     expect(box("Save to customer profile")!.checked).toBe(false);
@@ -577,7 +682,7 @@ describe("a past order", () => {
   /** A 5 L pickup at 40 €, ready to record. */
   async function openPast(props: object = {}) {
     sent = [];
-    await show(createElement(PastOrder, { products, timezone: "Europe/Helsinki", paymentMethods: ["CASH", "MOBILEPAY"], canRecordPayment: true, canReadOrders: true, ...props }));
+    await show(createElement(PastOrder, { products, paymentMethods: ["CASH", "MOBILEPAY"], canRecordPayment: true, canReadOrders: true, ...props }));
     await writeCustomer();
     await type("Day", "2026-07-01");
     await type("Why is it recorded now?", "Paper record");
@@ -725,7 +830,7 @@ describe("leaving a form", () => {
   const forms: Array<[string, () => Promise<void>, string]> = [
     ["a new order", () => openNew(), "Cancel"],
     ["an edit", () => openEdit(), "Discard"],
-    ["a past order", () => show(createElement(PastOrder, { products, timezone: "Europe/Helsinki", paymentMethods: ["CASH"], canReadOrders: true })), "Cancel"],
+    ["a past order", () => show(createElement(PastOrder, { products, paymentMethods: ["CASH"], canReadOrders: true })), "Cancel"],
   ];
   /** Clicks a link, and says whether the page may follow it. */
   const follow = async (name: string) => {
@@ -856,5 +961,13 @@ describe("leaving a form", () => {
     await submit();
     expect(shown()).toContain("Step 1 of 3");
     expect(document.activeElement).toBe(field("Phone"));
+  });
+
+  it("says what is wrong with a number that only the server refused (#1157)", async () => {
+    await openNew();
+    await writeCustomer();
+    onSave = refusal("VALIDATION_ERROR", "Invalid phone number", { mobile: "PHONE_TOO_LONG" });
+    await submit();
+    expect(errorOf("Phone")).toMatch(/too long/);
   });
 });

@@ -6,9 +6,11 @@ import { env } from "@/lib/env";
 import { lookupCustomerIdentity, resolveCustomerIdentity, stableFacebookId } from "./customer-identity";
 import { isCustomerLinkEligible } from "./customer-link-eligibility";
 import { DomainError } from "./errors";
-import { normalizeEmail, normalizeMobile } from "./order-input";
+import { normalizeEmail } from "./order-input";
+import { readPhone, type PhoneCountry } from "./phone-number";
 import { loadOrderSeasons } from "./season-reporting";
 import { settingsConflict } from "./settings-conflict";
+import { shopCountry } from "./shop-location";
 
 const now = () => new Date().toISOString();
 type ReviewDatabase = Database | Parameters<Parameters<Database["transaction"]>[0]>[0];
@@ -188,7 +190,7 @@ export async function createPublicReview(
         if (error instanceof DomainError) return null;
         throw error;
       });
-    const identity = orderLink ? null : reviewContactIdentity(contact);
+    const identity = orderLink ? null : reviewContactIdentity(contact, await shopCountry(database, SHOP_ID));
     if (orderLink) {
       association = orderLink;
       verificationType = "DIGITAL_ORDER";
@@ -592,17 +594,14 @@ const NO_ASSOCIATION: ReviewAssociation = { orderId: null, customerId: null, ful
  * The strong identifier in a contact a reviewer or staff entered: a phone number, an email, or a
  * numeric Facebook account ID. Names and other Facebook values never match automatically.
  */
-function reviewContactIdentity(term: string) {
+function reviewContactIdentity(term: string, country: PhoneCountry) {
   if (term.includes("@")) {
     const email = normalizeEmail(term);
     return email && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) ? { mobile: null, email, facebookProfile: null } : null;
   }
   if (/^[+\d\s().-]+$/.test(term)) {
-    try {
-      return { mobile: normalizeMobile(term), email: null, facebookProfile: null };
-    } catch {
-      return null;
-    }
+    const mobile = readPhone(term, country).saved;
+    return mobile ? { mobile, email: null, facebookProfile: null } : null;
   }
   return stableFacebookId(term) ? { mobile: null, email: null, facebookProfile: term } : null;
 }
@@ -620,7 +619,7 @@ async function findReviewOrder(database: ReviewDatabase, term: string, matchCont
       or(eq(orders.id, term), eq(orders.publicReference, term), eq(orders.publicReference, term.replace(/^#/, ""))),
     ),
   });
-  const identity = matchContact && !exact ? reviewContactIdentity(term) : null;
+  const identity = matchContact && !exact ? reviewContactIdentity(term, await shopCountry(database, SHOP_ID)) : null;
   if (!identity) return exact;
 
   const facebookId = stableFacebookId(identity.facebookProfile);
@@ -673,7 +672,7 @@ async function resolveReviewAssociation(
       : undefined;
   let contactCustomerId: string | null = null;
   if (orderTerm && !order) {
-    const identity = input.matchCustomerContact ? reviewContactIdentity(orderTerm) : null;
+    const identity = input.matchCustomerContact ? reviewContactIdentity(orderTerm, await shopCountry(database, SHOP_ID)) : null;
     const lookup = identity ? await lookupCustomerIdentity(database, { shopId: SHOP_ID, ...identity }) : null;
     if (lookup?.kind === "CONFLICT") {
       throw new DomainError("CUSTOMER_IDENTITY_AMBIGUOUS", "The contact matches more than one customer. Link the review to the right customer.", 409);

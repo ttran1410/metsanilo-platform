@@ -6,6 +6,7 @@ import { getLifecycleSteps, type OrderStatus } from "@/domain/order-transitions"
 import { AdminBadge, AdminButton, AdminButtonLink, AdminIconButton, AdminProductName, initials } from "../../ui/admin-controls";
 import { AdminNote, showAdminToast } from "../../ui/admin-messages";
 import type { OrderFailure } from "../actions/order-page-requests";
+import { CUSTOMER_MESSAGE, customerMessage } from "../list/customer-message";
 import { clock, orderDay, orderLitres, orderMoment, orderMoney, OrderStatusBadge, orderStatusLabel, STEPS, type ProductLabel } from "../list/order-presentation";
 import { activityActor, describeActivity, ORDER_MOVED } from "./order-activity";
 import { NOTHING_OWED_LABEL } from "./order-detail-capabilities";
@@ -61,6 +62,11 @@ function place(order: OrderDetail["order"]) {
   let saved: { nameEn?: string; address?: string; instructionsEn?: string } = {};
   try { saved = JSON.parse(order.pickupLocationSnapshotJson ?? "{}") ?? {}; } catch { /* The plain columns are enough. */ }
   return { text: [saved.nameEn ?? order.pickupName, saved.address ?? order.pickupAddress].filter(Boolean).join(", "), instructions: saved.instructionsEn ?? order.pickupInstructions };
+}
+
+export function MessageCard({ detail: { order } }: { detail: OrderDetail }) {
+  const message = customerMessage(order);
+  return message && <section className="ui-order-card ui-order-box"><h2>{CUSTOMER_MESSAGE}</h2><p className="ui-message-text">{message}</p></section>;
 }
 
 export function BerriesCard({ detail: { order }, products, source, phone }: { detail: OrderDetail; products: ProductLabel[]; source: string; phone: boolean }) {

@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import Image from "next/image";
 import { ArrowRight, Check, Minus, Plus } from "lucide-react";
 import type { OrderReceipt } from "@/domain/orders";
+import { formatPhone, phoneDigits, readPhone, type PhoneCountry } from "@/domain/phone-number";
 import { formatEuros, formatLitres, formatStorefrontDate, type Locale } from "@/lib/format";
 import { copy } from "@/lib/i18n";
 import { suggestedFulfillmentDate } from "@/lib/calendar-date";
@@ -51,6 +52,8 @@ export function OrderForm({
   idempotencyKey: initialIdempotencyKey,
   privacyNoticeUrl,
   contact,
+  country,
+  usualCity,
   initialProductId,
   initialPackageId,
   today,
@@ -61,6 +64,10 @@ export function OrderForm({
   idempotencyKey: string;
   privacyNoticeUrl?: string;
   contact: Contact;
+  /** The country of a phone number without a code. */
+  country: PhoneCountry;
+  /** Filled in for a home delivery; empty for none. */
+  usualCity: string;
   initialProductId?: string;
   initialPackageId?: string;
   /** The shop's business date (`YYYY-MM-DD`), so date defaults do not depend on the browser clock. */
@@ -68,7 +75,7 @@ export function OrderForm({
 }) {
   const t = copy[locale];
   const smsNumber = contact.phone.replace(/[^+\d]/g, "");
-  const whatsappNumber = contact.phone.replace(/\D/g, "").replace(/^0/, "358");
+  const whatsappNumber = phoneDigits(contact.phone);
   const isPackageOrderable = (item: PublicProduct, volumeMl: number) => item.dates.some((day) => day.acceptsOrders && !day.soldOut && day.remainingMl >= volumeMl);
   const orderableProducts = products.filter((item) => item.packages.some((pkg) => isPackageOrderable(item, pkg.volumeMl)));
   const resolvedInitialProductId = initialProductId && orderableProducts.some((item) => item.id === initialProductId) ? initialProductId : (orderableProducts[0]?.id ?? "");
@@ -143,18 +150,19 @@ export function OrderForm({
     if (!product || !selectedPackage || !selectedDate || !orderableDates.some((item) => item.date === selectedDate)) return;
     const form = event.currentTarget;
     const values = new FormData(form);
+    const mobile = String(values.get("mobile") ?? "");
     const validationErrors = validateReservationFields({
       productId,
       packageId: selectedPackage?.id ?? "",
       fulfillmentDate: selectedDate,
       fulfillmentMethod: method,
       customerName: String(values.get("customerName") ?? ""),
-      mobile: String(values.get("mobile") ?? ""),
+      mobile,
       email: String(values.get("email") ?? ""),
       streetAddress: String(values.get("streetAddress") ?? ""),
       postalCode: String(values.get("postalCode") ?? ""),
       city: String(values.get("city") ?? ""),
-    }, locale);
+    }, locale, country);
 
     if (Object.keys(validationErrors).length > 0) {
       setError({ message: customerValidationCopy[locale].checkHighlighted, reveal: false });
@@ -173,7 +181,8 @@ export function OrderForm({
       fulfillmentDate: selectedDate,
       fulfillmentMethod: method,
       customerName: values.get("customerName"),
-      mobile: values.get("mobile"),
+      // With its code, so it stays the same number when the shop has moved since this page was opened.
+      mobile: readPhone(mobile, country).saved,
       email: values.get("email"),
       streetAddress: method === "DELIVERY" ? values.get("streetAddress") : undefined,
       postalCode: method === "DELIVERY" ? values.get("postalCode") : undefined,
@@ -190,7 +199,7 @@ export function OrderForm({
       });
       const body = await response.json();
       if (!response.ok) {
-        const serverErrors = localizeServerFieldErrors(body.fieldErrors, locale);
+        const serverErrors = localizeServerFieldErrors(body.fieldErrors, locale, country);
         setError({ message: (refusalCopy[locale] as Record<string, string>)[body.code] ?? t.error, reveal: Object.keys(serverErrors).length === 0 });
         showFieldErrors(serverErrors, form);
         return;
@@ -259,7 +268,7 @@ export function OrderForm({
     );
   }
 
-  if (orderableProducts.length === 0) return <div className="card mt-6" role="status"><strong>{t.closed}</strong><p>{locale === "fi" ? "Verkkovaraukset ovat tällä hetkellä suljettu. Ota yhteyttä, niin kerromme saatavuudesta." : "Online reservations are currently closed. Contact us for availability."}</p>{contact.phone && <p><a href={`tel:${smsNumber}`}>{contact.phone}</a></p>}{contact.email && <p><a href={`mailto:${contact.email}`}>{contact.email}</a></p>}</div>;
+  if (orderableProducts.length === 0) return <div className="card mt-6" role="status"><strong>{t.closed}</strong><p>{locale === "fi" ? "Verkkovaraukset ovat tällä hetkellä suljettu. Ota yhteyttä, niin kerromme saatavuudesta." : "Online reservations are currently closed. Contact us for availability."}</p>{contact.phone && <p><a href={`tel:${smsNumber}`}>{formatPhone(contact.phone)}</a></p>}{contact.email && <p><a href={`mailto:${contact.email}`}>{contact.email}</a></p>}</div>;
 
   return (
     <>
@@ -321,6 +330,8 @@ export function OrderForm({
           <div className="mt-3 w-full">
             <CustomerAddressFields
               fulfillmentMethod="DELIVERY"
+              country={country}
+              usualCity={usualCity}
               fieldErrors={fieldErrors}
               locale={locale}
             />

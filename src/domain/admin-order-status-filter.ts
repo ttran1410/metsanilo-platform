@@ -9,8 +9,9 @@ export const ADMIN_ORDER_STATUS_GROUPS = {
   READY_STAGE: ["READY", "OUT_FOR_DELIVERY"],
 } as const satisfies Record<string, readonly OrderStatus[]>;
 
+/** The statuses of a filter: one status or group, or several with commas between. */
 export function getAdminOrderStatusFilterValues(status: string): readonly string[] {
-  return ADMIN_ORDER_STATUS_GROUPS[status as keyof typeof ADMIN_ORDER_STATUS_GROUPS] ?? [status];
+  return [...new Set(status.split(",").flatMap((value): readonly string[] => ADMIN_ORDER_STATUS_GROUPS[value as keyof typeof ADMIN_ORDER_STATUS_GROUPS] ?? [value]))];
 }
 
 export function matchesAdminOrderStatusFilter(orderStatus: string, statusFilter: string): boolean {

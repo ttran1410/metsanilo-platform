@@ -1,10 +1,12 @@
-import type { AuditChange, FormattedAuditItem } from "@/domain/audit";
+import type { AuditChange, AuditListItem } from "@/domain/audit";
+import { isPhoneCountry } from "@/domain/phone-number";
 import { isSupportedCalendarDate } from "@/lib/calendar-date";
 import { dateKeyInTimezone, formatStorefrontDate, localTimeInTimezone } from "@/lib/format";
 import { PERMISSION_LABELS, permissionLabel, type Permission } from "@/lib/permissions";
+import { countryName } from "../../phone-countries";
 import { methodName } from "../orders/detail/payment-method-names";
 import { clock, orderDay, orderLitres, orderMoment, orderMoney, ORDER_STATUS_OPTIONS } from "../orders/list/order-presentation";
-import { SHOP_TIMEZONE, shopToday } from "../orders/list/orders-url-state";
+import { shopTimezone, shopToday } from "../shared/shop-location";
 import { SEASON_STATUS_LABELS } from "../seasons/season-model";
 import { THEME_NAMES } from "../theme/theme-requests";
 
@@ -17,7 +19,7 @@ const FIELD_LABELS: Readonly<Record<string, string>> = {
   nameFi: "Name in Finnish", nameEn: "Name in English", descriptionFi: "Finnish description", descriptionEn: "English description", labelFi: "Name in Finnish", labelEn: "Name in English",
   productNameEn: "Berry", packageLabelEn: "Package", fulfillmentDate: "Day", fulfillmentMethod: "Handover", businessDate: "Day", rescheduledDate: "New day",
   themeKey: "Theme", contactChannel: "Contacted by", expiresAt: "Works until", readAt: "Read", mobile: "Phone", marketingConsentStatus: "Offers", role: "Role", targetRole: "Role",
-  fullyRefunded: "Paid back", availableFrom: "First day", availableThrough: "Last day", startDate: "First day", endDate: "Last day", active: "State", enabled: "State", isDefault: "Default", displayName: "Name", method: "Method", until: "Until",
+  fullyRefunded: "Paid back", availableFrom: "First day", availableThrough: "Last day", startDate: "First day", endDate: "Last day", active: "State", enabled: "State", isDefault: "Default", displayName: "Name", timezone: "Time zone", method: "Method", until: "Until",
 };
 const words = (name: string) => { const text = name.replace(/(Cents|Ml)$/, "").replace(/([a-z0-9])([A-Z])/g, "$1 $2").replaceAll(/[_.]/g, " ").toLowerCase().trim(); return text.charAt(0).toUpperCase() + text.slice(1); };
 
@@ -45,6 +47,7 @@ export function valueText(field: string, value: unknown, action = ""): string {
   const text = String(value);
   if (field === "permission" && Object.hasOwn(PERMISSION_LABELS, text)) return permissionLabel(text as Permission);
   if (field === "method") return methodName(text);
+  if (field === "country" && isPhoneCountry(text)) return countryName(text, "en");
   if (field === "themeKey" && Object.hasOwn(THEME_NAMES, text)) return THEME_NAMES[text as keyof typeof THEME_NAMES];
   if (field === "status" || field === "value") {
     if (action.includes("season") && Object.hasOwn(SEASON_STATUS_LABELS, text)) return SEASON_STATUS_LABELS[text as keyof typeof SEASON_STATUS_LABELS];
@@ -65,7 +68,7 @@ const NOT_FACTS = new Set(["before", "after", "changedFields", "summary", "messa
 export type AuditFact = { label: string; text: string };
 export type AuditWords = { changes: Array<{ label: string; before: string; after: string }>; facts: AuditFact[]; reason: string | null; /** One line for the list. */ line: string };
 
-export function auditWords({ action, diff }: Pick<FormattedAuditItem, "action" | "diff">): AuditWords {
+export function auditWords({ action, diff }: Pick<AuditListItem, "action" | "diff">): AuditWords {
   if (diff.hidden) return { changes: [], facts: [], reason: null, line: "Hidden" };
   const name = action.toLowerCase();
   const stored = diff.rawPayload ?? {};
@@ -90,14 +93,14 @@ export function auditWords({ action, diff }: Pick<FormattedAuditItem, "action" |
 
 /** "28 Dec, 11.31.08" by the shop's clock (#935). */
 export function exactMoment(at: string) {
-  const time = new Intl.DateTimeFormat("en-GB", { timeZone: SHOP_TIMEZONE, hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" }).format(new Date(at));
-  return `${orderDay(dateKeyInTimezone(SHOP_TIMEZONE, at), { names: false })}, ${clock(clock(time))}`;
+  const time = new Intl.DateTimeFormat("en-GB", { timeZone: shopTimezone(), hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" }).format(new Date(at));
+  return `${orderDay(dateKeyInTimezone(shopTimezone(), at), { names: false })}, ${clock(clock(time))}`;
 }
 
 /** The clock alone, for a list that names the day above the rows. */
-export const auditTime = (at: string) => clock(localTimeInTimezone(SHOP_TIMEZONE, new Date(at)));
+export const auditTime = (at: string) => clock(localTimeInTimezone(shopTimezone(), new Date(at)));
 /** "Today" or "28 Dec", by the shop's day. */
 export function auditDay(at: string) {
-  const day = dateKeyInTimezone(SHOP_TIMEZONE, at);
+  const day = dateKeyInTimezone(shopTimezone(), at);
   return day === shopToday() ? "Today" : orderDay(day, { names: false });
 }

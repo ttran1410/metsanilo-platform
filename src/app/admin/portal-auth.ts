@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { db } from "@/db/client";
 import { currentUser, listUserPermissions, type Permission } from "@/domain/access";
 import { DomainError } from "@/domain/errors";
+import { shopLocation } from "@/domain/shop-location";
 import type { AdminNavigationItem } from "./shared/admin-links";
 import { ADMIN_REQUESTED_PATH_HEADER, adminLoginPath, getSafeAdminRedirect } from "@/lib/safe-redirect";
 
@@ -28,6 +29,9 @@ const loadAdminPermissions = cache(async (): Promise<ReadonlySet<Permission>> =>
     return new Set();
   }
 });
+
+/** The shop's country, usual city and time zone, read once per page. */
+export const adminLocation = cache(async () => shopLocation(db(), (await adminContext()).actor.shopId));
 
 /** `firstPassword` is for the one page that somebody with a first password may open. */
 export async function adminContext({ firstPassword = false } = {}) {

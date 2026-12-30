@@ -13,7 +13,9 @@ vi.mock("next/navigation", () => ({
 import { AddReviewDialog, EditReviewDialog, LinkBuyerDialog, PublicNameDialog } from "@/app/admin/reviews/review-dialogs";
 import type { Review } from "@/app/admin/reviews/review-preview";
 import { ReviewsWorkspace } from "@/app/admin/reviews/reviews-workspace";
+import { setShopLocation } from "@/app/admin/shared/shop-location";
 import { AdminToastRegion } from "@/app/admin/ui/admin-messages";
+import { PORI } from "./shop-location-setup";
 
 const base: Review = {
   id: "r1", displayName: "Aino K.", reviewerName: "Aino K.", isAnonymous: false, contact: null, rating: 5, originalText: "Good berries", displayText: null, source: "MANUAL_IMPORT",
@@ -56,6 +58,7 @@ beforeEach(() => {
 afterEach(async () => {
   await act(async () => root.unmount());
   container.remove();
+  setShopLocation(PORI);
   vi.useRealTimers();
   vi.restoreAllMocks();
 });
@@ -89,6 +92,13 @@ describe("the preview of a review (#955)", () => {
     await show({ ...base, orderId: order.id, order, verifiedBuyer: true });
     expect(facts()).toContain("BoughtBlueberry 5 L, 14 Dec");
     expect(container.querySelector("aside dl a")?.getAttribute("href")).toBe("/admin/orders/order-1");
+  });
+
+  it("keeps the order's own day in a time zone behind UTC (#1157)", async () => {
+    setShopLocation({ ...PORI, timezone: "America/Los_Angeles" });
+    await show({ ...base, createdAt: "2026-12-14T03:00:00.000Z", orderId: order.id, order, verifiedBuyer: true });
+    expect(facts()).toContain("BoughtBlueberry 5 L, 14 Dec");
+    expect(text()).toContain("13 Dec");
   });
 
   it("names no purchase for people who may not read orders", async () => {
@@ -212,7 +222,7 @@ describe("linking a review to a buyer (#808)", () => {
     ]);
     await search("040 555 0101");
     await settle(300);
-    expect(asked().at(-1)!.searchParams.get("q")).toBe("+358405550101");
+    expect(asked().at(-1)!.searchParams.get("q")).toBe("040 555 0101");
     expect(text()).toContain("No order matches.");
   });
 

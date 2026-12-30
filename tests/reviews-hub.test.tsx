@@ -25,7 +25,7 @@ describe.each([
     "distinguishes publication from verification for $scenario", ({ reviews, average }) => {
       const html = renderToStaticMarkup(
         <ReviewsHub locale={locale} initialReviews={reviews}
-          rollup={{ reviewCount: reviews.length, ratingAvg: average, starDistribution: {} }} />,
+          rollup={{ reviewCount: reviews.length, ratingAvg: average, starDistribution: {} }} timezone="Europe/Helsinki" />,
       );
       expect(html).toContain(reviews.length === 1 ? singular : plural);
       expect(html.includes(publicLabel)).toBe(reviews.includes(guest));
@@ -42,9 +42,20 @@ it.each([
 ] as const)("invites the first review without showing a placeholder score in %s", (locale, title, action) => {
   const html = renderToStaticMarkup(
     <ReviewsHub locale={locale} initialReviews={[]}
-      rollup={{ reviewCount: 0, ratingAvg: 5, starDistribution: {} }} />,
+      rollup={{ reviewCount: 0, ratingAvg: 5, starDistribution: {} }} timezone="Europe/Helsinki" />,
   );
   expect(html).toContain(title);
   expect(html).toContain(action);
   expect(html).not.toMatch(/5[.,]0|★|%|<select|recommended|suosittelee/i);
+});
+
+it.each([
+  ["Europe/Helsinki", "15 Jul 2026"],
+  ["America/Los_Angeles", "14 Jul 2026"],
+])("dates a review by the shop's day in %s (#1157)", (timezone, day) => {
+  const html = renderToStaticMarkup(
+    <ReviewsHub locale="en" initialReviews={[{ ...guest, createdAt: "2026-07-14T21:30:00.000Z" }]}
+      rollup={{ reviewCount: 1, ratingAvg: 3, starDistribution: {} }} timezone={timezone} />,
+  );
+  expect(html).toContain(day);
 });

@@ -4,7 +4,7 @@ import { subtractCalendarDays } from "@/lib/format";
 import { Availability } from "../availability/availability-page";
 import type { AvailabilityData } from "../availability/day-model";
 import type { PlanRequest } from "../availability/requests";
-import { shopToday } from "../orders/list/orders-url-state";
+import { shopToday } from "../shared/shop-location";
 import { adminFont } from "./admin-font";
 import { AdminHeadingSlot } from "./admin-header-actions";
 import { AdminToastRegion } from "./admin-messages";

@@ -2,8 +2,9 @@ import { notFound } from "next/navigation";
 import Link from "next/link";
 import { ArrowRight, Mail, Phone } from "lucide-react";
 import { db } from "@/db/client";
-import { getPublicCatalog } from "@/domain/availability";
-import { getReviewRollup, getReviewsVisibility, listPublishedReviews } from "@/domain/reviews";
+import { getStorefrontShop } from "@/domain/availability";
+import { formatPhone } from "@/domain/phone-number";
+import { getReviewRollup, listPublishedReviews } from "@/domain/reviews";
 import { isLocale, type Locale } from "@/lib/format";
 import { LocaleDocument } from "../locale-document";
 import { MobileNav } from "../mobile-nav";
@@ -22,19 +23,18 @@ export default async function ReviewsPage({ params }: { params: Promise<{ locale
   if (!isLocale(rawLocale)) notFound();
   const locale = rawLocale as Locale;
 
-  if (!(await getReviewsVisibility(db()))) notFound();
+  const shop = await getStorefrontShop(db());
+  if (!shop?.reviewsVisible) notFound();
 
-  const data = await getPublicCatalog(db());
   const published = await listPublishedReviews(db(), { locale });
   const publishedRows = Array.isArray(published) ? published : published.items;
   const rollup = await getReviewRollup(db());
   const nav = navCopy[locale];
   const other = locale === "fi" ? "en" : "fi";
-  const howItWorksVisible = data?.shop.howItWorksVisible ?? false;
-  const aboutUsVisible = data?.shop.aboutUsVisible ?? false;
+  const { howItWorksVisible, aboutUsVisible } = shop;
 
   return (
-    <main className="storefront min-h-screen" data-theme={resolveStorefrontTheme(data?.shop.storefrontTheme)}>
+    <main className="storefront min-h-screen" data-theme={resolveStorefrontTheme(shop.storefrontTheme)}>
       <LocaleDocument locale={locale} />
       
       {/* Navigation Header */}
@@ -74,7 +74,7 @@ export default async function ReviewsPage({ params }: { params: Promise<{ locale
 
       {/* Main Social Proof Hub */}
       <div className="shell py-8">
-          <ReviewsHub locale={locale} initialReviews={publishedRows} rollup={rollup} />
+          <ReviewsHub locale={locale} initialReviews={publishedRows} rollup={rollup} timezone={shop.timezone} />
       </div>
 
       {/* Footer */}
@@ -86,14 +86,14 @@ export default async function ReviewsPage({ params }: { params: Promise<{ locale
               <p>{locale === "fi" ? `Satakunnan metsästä pöytään · Kausi ${new Date().getFullYear()}` : `From Satakunta forest to table · Season ${new Date().getFullYear()}`}</p>
             </div>
             <div className="footer-contact-links">
-              {data?.shop.contactPhone && (
-                <a className="footer-contact-item" href={`tel:${data.shop.contactPhone}`}>
-                  <Phone aria-hidden="true" /> {data.shop.contactPhone}
+              {shop.contactPhone && (
+                <a className="footer-contact-item" href={`tel:${shop.contactPhone}`}>
+                  <Phone aria-hidden="true" /> {formatPhone(shop.contactPhone)}
                 </a>
               )}
-              {data?.shop.contactEmail && (
-                <a className="footer-contact-item" href={`mailto:${data.shop.contactEmail}`}>
-                  <Mail aria-hidden="true" /> {data.shop.contactEmail}
+              {shop.contactEmail && (
+                <a className="footer-contact-item" href={`mailto:${shop.contactEmail}`}>
+                  <Mail aria-hidden="true" /> {shop.contactEmail}
                 </a>
               )}
             </div>

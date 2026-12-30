@@ -1,6 +1,8 @@
 import { z } from "zod";
 import { LEVEL_PERIOD_MONTHS } from "@/domain/customer-levels";
+import { readPhone, type PhoneCountry } from "@/domain/phone-number";
 import { isRefundWindowDays } from "@/domain/refund-window";
+import { phoneProblemText } from "@/app/phone-text";
 import { businessIdProblem } from "@/lib/business-id";
 
 const text = (max: number) => z.string().trim().max(max, `Use at most ${max} letters.`);
@@ -14,8 +16,18 @@ export const customerLevelsSchema = z.object({
   regularMinOrders: atLeastOne,
 }).refine((rule) => rule.regularMinOrders < rule.vipMinOrders, { path: ["regularMinOrders"], message: "Use fewer orders than for a VIP." });
 
-export const shopSettingsFields = z.object({
-  phone: text(40).optional(),
+/** `country` is the one that is saved now: a number without a code was typed beside its code, also when the same save moves the shop. */
+export const shopSettingsFields = (country: PhoneCountry) => z.object({
+  // Saved in the international form, like the numbers of customers (#1157).
+  phone: text(40).transform((value, context) => {
+    const { saved, problem } = value ? readPhone(value, country) : { saved: value };
+    if (problem) context.addIssue({ code: "custom", message: phoneProblemText.en[problem] });
+    return saved ?? value;
+  }).optional(),
+  country: z.string().optional(),
+  // The web shop refuses a city of one letter.
+  usualCity: text(100).refine((city) => city.length !== 1, "Write at least 2 letters.").optional(),
+  timezone: z.string().optional(),
   email: z.string().trim().email("Write a whole address, such as shop@example.com.").or(z.literal("")).optional(),
   hours: text(120).optional(),
   nameFi: shopName.optional(),

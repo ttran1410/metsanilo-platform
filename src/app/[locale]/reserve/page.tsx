@@ -3,7 +3,9 @@ import { notFound } from "next/navigation";
 import { ArrowUpRight, Mail, Phone } from "lucide-react";
 import { db } from "@/db/client";
 import { getPublicCatalog } from "@/domain/availability";
+import { formatPhone } from "@/domain/phone-number";
 import { findDefaultLocation, pickupDetails } from "@/domain/pickup-details";
+import { countryOf } from "@/domain/shop-location";
 import { isLocale, type Locale } from "@/lib/format";
 import { copy } from "@/lib/i18n";
 import { OrderForm, type PublicProduct } from "../order-form";
@@ -203,6 +205,8 @@ export default async function ReservePage({
               locale === "fi" ? "/fi/tietosuoja" : "/en/privacy"
             }
             pickup={pickupDetails(data.shop, await findDefaultLocation(db(), data.shop.id, "PICKUP"), locale)}
+            country={countryOf(data.shop)}
+            usualCity={data.shop.usualCity}
             contact={{
               phone: data.shop.contactPhone,
               email: data.shop.contactEmail,
@@ -236,7 +240,7 @@ export default async function ReservePage({
                   className="footer-contact-item"
                   href={`tel:${data.shop.contactPhone}`}
                 >
-                  <Phone aria-hidden="true" /> {data.shop.contactPhone}
+                  <Phone aria-hidden="true" /> {formatPhone(data.shop.contactPhone)}
                 </a>
               )}
               {data.shop.contactEmail && (

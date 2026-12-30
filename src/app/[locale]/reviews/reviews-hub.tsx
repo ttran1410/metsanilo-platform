@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { PenLine, Star } from "lucide-react";
-import { formatDecimal, formatStorefrontDate, type Locale } from "@/lib/format";
+import { dateKeyInTimezone, formatDecimal, formatStorefrontDate, type Locale } from "@/lib/format";
 import { ReviewModal } from "./review-modal";
 
 export type PublishedReview = {
@@ -22,10 +22,12 @@ export function ReviewsHub({
   locale,
   initialReviews = [],
   rollup,
+  timezone,
 }: {
   locale: Locale;
   initialReviews: PublishedReview[];
   rollup: { ratingAvg: number; reviewCount: number; starDistribution: Record<string, number> };
+  timezone: string;
 }) {
   const reviewsList = initialReviews;
   const [starFilter, setStarFilter] = useState<number | "all">("all");
@@ -159,7 +161,7 @@ export function ReviewsHub({
                     style={{ width: `${pct}%` }}
                   />
                 </div>
-                <span className="w-12 text-right font-mono font-semibold muted ops-tabular">
+                <span className="w-12 text-right font-mono font-semibold muted tabular-nums">
                   {pct}% ({count})
                 </span>
               </div>
@@ -240,8 +242,8 @@ export function ReviewsHub({
                 )}
               </div>
 
-              <span className="text-xs muted font-medium ops-tabular">
-                 {formatStorefrontDate(review.createdAt, locale)}
+              <span className="text-xs muted font-medium tabular-nums">
+                 {formatStorefrontDate(dateKeyInTimezone(timezone, review.createdAt), locale)}
               </span>
             </div>
 
@@ -261,7 +263,7 @@ export function ReviewsHub({
 
         {sorted.length > visibleCount && (
           <div className="pt-4 text-center space-y-2">
-            <p className="text-xs font-semibold muted ops-tabular">
+            <p className="text-xs font-semibold muted tabular-nums">
               {copy.showingCount(visibleCount, sorted.length)}
             </p>
             <button

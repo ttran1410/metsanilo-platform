@@ -15,8 +15,9 @@ vi.mock("next/navigation", async () => {
 });
 
 import { OrdersListing } from "@/app/admin/orders/list/orders-listing";
-import { shopToday } from "@/app/admin/orders/list/orders-url-state";
+import { setShopLocation, shopToday } from "@/app/admin/shared/shop-location";
 import { AdminToastRegion } from "@/app/admin/ui/admin-messages";
+import { PORI } from "./shop-location-setup";
 import { shownText } from "./shown-text";
 
 type Order = Record<string, unknown> & { id: string; status: string; version: number };
@@ -110,6 +111,7 @@ beforeEach(() => {
 });
 afterEach(async () => {
   await act(async () => root.unmount());
+  setShopLocation(PORI);
   container.remove();
   vi.restoreAllMocks();
   vi.useRealTimers();
@@ -404,7 +406,11 @@ describe("pickup desk", () => {
       return [...container.querySelectorAll(".ui-desk-list li strong:first-child")].map((name) => name.textContent).filter((name) => /^[OT]/.test(name!));
     };
     expect(await find("2222")).toEqual(["Timo"]);
-    expect(await find("040 111")).toEqual(["Timo"]);
+    for (const typed of ["040 111", "40 111", "+358 (0)40 111", "00358 40 111", "22", "22 22"]) expect(await find(typed), typed).toEqual(["Timo"]);
+    // The same digits belong to another number where the shop is in another country (#1172).
+    setShopLocation({ ...PORI, country: "SE" });
+    expect([await find("040 111"), await find("+358 40 111")]).toEqual([[], ["Timo"]]);
+    setShopLocation(PORI);
     expect(await find("ol")).toEqual(["Olli"]);
     expect(await find("r-1")).toEqual(["Olli"]);
     expect(await find("nobody")).toEqual([]);
@@ -457,6 +463,54 @@ describe("deliveries", () => {
     answers = [new TypeError("Failed to fetch")];
     await press("Nobody home");
     expect(text(panel())).toContain("before you record it again");
+  });
+});
+
+describe("the customer's message (#1156)", () => {
+  const notes = "I will come at 17.30.";
+  /** The test DOM has no layout: every text is as tall as this says, and shortened it shows 40 px of that. */
+  function textHeight(height: number) {
+    vi.stubGlobal("ResizeObserver", class { constructor(private measure: () => void) {} observe() { this.measure(); } disconnect() {} });
+    vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockReturnValue(height);
+    vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockImplementation(function (this: HTMLElement) { return this.hasAttribute("data-short") ? 40 : height; });
+  }
+  afterEach(() => vi.unstubAllGlobals());
+
+  it.each([
+    ["KANBAN", ".ui-board-card", {}],
+    ["TERMINAL", ".ui-desk-list li", {}],
+    ["DELIVERIES", ".ui-board-card", delivery],
+  ])("is on the order's card in %s, and nothing extra without one", async (mode, card, values) => {
+    orders = [order("1", "READY", { ...values, notes }), order("2", "READY", { ...values, notes: " " })];
+    await open(mode);
+    const cards = [...container.querySelectorAll(card)].map((item) => text(item));
+    expect(cards).toHaveLength(2);
+    expect(cards[0]).toContain(`Message from the customer: ${notes}`);
+    expect(cards[1]).not.toContain("Message");
+    expect(button("Show all of the message from Customer 1")).toBeUndefined();
+  });
+
+  it("opens and closes a long one without choosing the order", async () => {
+    textHeight(90);
+    orders = [order("1", "READY", { notes })];
+    await open("TERMINAL");
+    await press("Show all of the message from Customer 1");
+    expect(panel()).toBeNull();
+    const less = button("Show less of the message from Customer 1")!;
+    expect(less.getAttribute("aria-expanded")).toBe("true");
+    await press("Show less of the message from Customer 1");
+    expect(button("Show all of the message from Customer 1")).toBeDefined();
+  });
+
+  it.each(["a computer", "a phone"])("moves the focus to the step of the next card, not to its long message, on %s", async (screen) => {
+    if (screen === "a phone") usePhoneScreen();
+    textHeight(90);
+    orders = [order("1", "CONFIRMED"), order("2", "CONFIRMED", { notes })];
+    await open("KANBAN");
+    button("Start picking")!.focus();
+    await press("Start picking");
+    expect(document.activeElement!.closest(".ui-board-card")!.textContent).toContain("Customer 2");
+    expect(text(document.activeElement)).toBe("Start picking");
   });
 });
 

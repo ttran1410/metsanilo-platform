@@ -7,7 +7,7 @@ const { currentUser, hasUserPermission, exportAuditEntries } = vi.hoisted(() => 
   exportAuditEntries: vi.fn(),
 }));
 
-vi.mock("@/db/client", () => ({ db: vi.fn(() => ({})) }));
+vi.mock("@/db/client", () => ({ db: vi.fn(() => ({ select: () => ({ from: () => ({ where: async () => [{ timezone: "Europe/Helsinki" }] }) }) })) }));
 vi.mock("@/lib/env", () => ({ env: () => ({ SHOP_ID: "shop-test" }) }));
 vi.mock("@/domain/access", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/domain/access")>()),
@@ -100,11 +100,11 @@ describe("audit CSV export", () => {
 
   it("streams every batch into one CSV with a single header", async () => {
     exportBatches([auditItem({ id: "a", entityId: "ord-a" }), auditItem({ id: "b", entityId: "ord-b" })], [auditItem({ id: "c", entityId: "ord-c" })]);
-    const response = await exportAudit(new Request("http://localhost/api/admin/audit/export?format=csv&severity=HIGH&q=refund"));
+    const response = await exportAudit(new Request("http://localhost/api/admin/audit/export?format=csv&q=refund"));
 
     const rows = parseCsv(await response.text());
     expect(rows.map((row) => row[7])).toEqual(["Entity ID", "ord-a", "ord-b", "ord-c"]);
-    expect(exportAuditEntries).toHaveBeenCalledWith(expect.anything(), { customers: true, orders: true }, { search: "refund", view: "all", severity: "HIGH", category: "ALL", actor: "ALL", dateRange: "all" });
+    expect(exportAuditEntries).toHaveBeenCalledWith(expect.anything(), { customers: true, orders: true }, { search: "refund", view: "all", category: "ALL", actor: "ALL", dateRange: "all" });
   });
 
   it("streams every batch into one JSON array", async () => {

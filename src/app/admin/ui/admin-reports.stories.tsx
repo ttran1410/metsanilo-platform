@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react";
 import { addCalendarDays } from "@/lib/calendar-date";
-import { shopToday } from "../orders/list/orders-url-state";
+import { shopToday } from "../shared/shop-location";
 import type { ReportData, ReportOptions } from "../reports/report-model";
 import { ReportsWorkspace } from "../reports/reports-workspace";
 import { invalidateAdminQuery } from "../shared/query-cache";
@@ -37,7 +37,7 @@ function server({ empty = false, fails = false, waits = false } = {}) {
       const timeline = dates.flatMap((date, index) => {
         const byProduct = options.products.map(({ id }, berry) => ({ productId: id, volumeMl: DAYS[index % 7][berry] * 1000 })).filter(({ volumeMl }) => volumeMl > 0);
         const litres = byProduct.reduce((sum, { volumeMl }) => sum + volumeMl, 0);
-        return litres ? [{ date, orders: Math.round(litres / 7500), litres, salesCents: litres, deliveryCents: 0, byProduct }] : [];
+        return litres ? [{ date, orders: Math.round(litres / 7500), litres, salesCents: litres, byProduct }] : [];
       });
       const productMix = options.products.map(({ id, nameEn }) => { const litres = timeline.reduce((sum, { byProduct }) => sum + (byProduct.find(({ productId }) => productId === id)?.volumeMl ?? 0), 0); return { productId: id, label: nameEn, orders: Math.round(litres / 7500), litres, salesCents: litres / 1000 * CENTS[id] }; }).filter(({ litres }) => litres > 0);
       const total = (key: "litres" | "salesCents" | "orders") => productMix.reduce((sum, item) => sum + item[key], 0);
@@ -46,10 +46,10 @@ function server({ empty = false, fails = false, waits = false } = {}) {
       const events = empty ? [] : [["PAYMENT", "CASH", 4800], ["REFUND", "MOBILEPAY", 1000], ["PAYMENT", "MOBILEPAY", 8850], ["PAYMENT", "CARD", 4000]].map(([kind, method, amountCents], index) => ({ id: `e${index}`, orderId: `o${index}`, orderReference: `R-10000${index}`, kind: kind as "PAYMENT", method: method as "CASH", amountCents: Number(amountCents), recordedAt: `${addCalendarDays(today, -index)}T09:00:00.000Z` }));
       const groups = empty ? [] : [["3f9a81c2-1", 3, 25000, 21000], ["a07be4d1-2", 1, 5000, 4000], ["unlinked", 2, 10000, 7700]].map(([key, orders, litres, salesCents]) => ({ key: String(key), orders: Number(orders), litres: Number(litres), salesCents: Number(salesCents) }));
       const data: ReportData = {
-        meta: { from, to, season, groupBy: "day", currency: "EUR", timezone: "Europe/Helsinki", generatedAt: new Date().toISOString(), formulaVersion: "reporting-v2" },
-        sales: { fulfilledOrders: total("orders"), fulfilledLitresMl: total("litres"), fulfilledSalesCents: total("salesCents"), averageOrderValueCents: total("orders") ? Math.round(total("salesCents") / total("orders")) : 0, deliveryFeeCents: 0, cancelledOrders: 0, timeline, productMix, methodMix: [{ method: "PICKUP", orders: 51, litres: 385000 }, { method: "DELIVERY", orders: 21, litres: 160000 }], sourceMix: [{ source: "PHONE", orders: 20, litres: 150000 }, { source: "WEBSITE", orders: 44, litres: 335000 }, { source: "FACEBOOK", orders: 8, litres: 60000 }] },
+        meta: { from, to, season, groupBy: "day", currency: "EUR", timezone: "Europe/Helsinki" },
+        sales: { fulfilledOrders: total("orders"), fulfilledLitresMl: total("litres"), fulfilledSalesCents: total("salesCents"), averageOrderValueCents: total("orders") ? Math.round(total("salesCents") / total("orders")) : 0, deliveryFeeCents: 0, timeline, productMix, methodMix: [{ method: "PICKUP", orders: 51, litres: 385000 }, { method: "DELIVERY", orders: 21, litres: 160000 }], sourceMix: [{ source: "PHONE", orders: 20, litres: 150000 }, { source: "WEBSITE", orders: 44, litres: 335000 }, { source: "FACEBOOK", orders: 8, litres: 60000 }] },
         capacity: { rows: rows as NonNullable<ReportData["capacity"]>["rows"], configuredMl: sum("configuredMl"), reservedMl: sum("reservedMl"), remainingMl: sum("remainingMl"), utilizationPercent: 24 },
-        payments: { recordedPaymentsCents: 17650, refundsCents: 1000, netCashCents: 16650, paymentCount: 3, refundCount: 1, byMethod: empty ? [] : [{ method: "CASH", paymentsCents: 4800, refundsCents: 0 }, { method: "MOBILEPAY", paymentsCents: 8850, refundsCents: 1000 }, { method: "CARD", paymentsCents: 4000, refundsCents: 0 }], events },
+        payments: { recordedPaymentsCents: 17650, refundsCents: 1000, netCashCents: 16650, refundCount: 1, byMethod: empty ? [] : [{ method: "CASH", paymentsCents: 4800, refundsCents: 0 }, { method: "MOBILEPAY", paymentsCents: 8850, refundsCents: 1000 }, { method: "CARD", paymentsCents: 4000, refundsCents: 0 }], events },
         customers: { fulfilledCustomers: 2, repeatCustomers: 1, repeatRatePercent: 50, unlinkedOrders: 2, groups },
         ...(season ? {} : { comparison: { from: addCalendarDays(from, -7), to: addCalendarDays(from, -1), fulfilledSalesCents: 436000, fulfilledLitresMl: 590000, fulfilledOrders: 72, capacityUtilizationPercent: 31 } }),
       };

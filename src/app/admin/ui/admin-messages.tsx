@@ -3,11 +3,12 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import Link from "next/link";
 import { CircleAlert, CircleCheck, Copy, Info, TriangleAlert, X } from "lucide-react";
+import { shopToday } from "../shared/shop-location";
 import { AdminButton, AdminIconButton } from "./admin-controls";
 
 /** Messages of the admin redesign (#942). Which situation gets which message: docs/design/admin-redesign/rules.md#messages. */
 
-const TOAST_MS = 10_000;
+export const TOAST_MS = 10_000;
 type Toast = { id: number; text: string; /** A page to open, or a step such as undoing it. */ next?: { label: string; href: string } | { label: string; onClick: () => void } };
 
 let toast: Toast | null = null;
@@ -81,7 +82,6 @@ function subscribeToNotes(listener: () => void) {
   noteListeners.add(listener);
   return () => { noteListeners.delete(listener); };
 }
-const today = () => new Date().toLocaleDateString("en-CA");
 
 /** Only a hash of the text is kept in the browser, because a note can name a customer. */
 function hashText(text: string) {
@@ -96,13 +96,13 @@ function readClosedNotes(): ClosedNotes {
 
 function isNoteClosed(id: string, text: string) {
   const closed = readClosedNotes()[id];
-  return closed?.text === hashText(text) && (closed.day === undefined || closed.day === today());
+  return closed?.text === hashText(text) && (closed.day === undefined || closed.day === shopToday());
 }
 
 function closeNote(id: string, text: string, untilTomorrow: boolean) {
   // Warnings closed on an earlier day are open again, so their entries can go.
-  const kept = Object.entries(readClosedNotes()).filter(([, note]) => note && (note.day === undefined || note.day === today()));
-  const closed: ClosedNotes = { ...Object.fromEntries(kept), [id]: { text: hashText(text), ...(untilTomorrow && { day: today() }) } };
+  const kept = Object.entries(readClosedNotes()).filter(([, note]) => note && (note.day === undefined || note.day === shopToday()));
+  const closed: ClosedNotes = { ...Object.fromEntries(kept), [id]: { text: hashText(text), ...(untilTomorrow && { day: shopToday() }) } };
   try { window.localStorage.setItem(CLOSED_NOTES_KEY, JSON.stringify(closed)); } catch { /* Without storage the note stays open. */ }
   noteListeners.forEach((listener) => listener());
 }

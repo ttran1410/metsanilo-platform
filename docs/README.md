@@ -21,6 +21,7 @@ Code and tests are the source of truth. These docs explain what the code does, h
 | [design/](design/current.md) | The UI and design system as implemented | current |
 | [design/admin-redesign/](design/admin-redesign/README.md) | The admin design: rules in force, and a record of its screens and API changes | current or historical |
 | [design/storefront/](design/storefront/README.md) | The agreed new storefront: one folder per look, rules, how to go back | future |
+| [design/inbox-chat-waiting-list/](design/inbox-chat-waiting-list/README.md) | The approved plan, prototype and pictures of the waiting list, website chat and inbox | future |
 | [decisions/](decisions/README.md) | Lasting choices and why (ADRs) | current or historical |
 | [roadmap/](roadmap/backlog.md) | Features not built, open questions, future plans | future |
 | [release-notes/](release-notes/) | Notes the owner must read before the next release; deleted once released | current |

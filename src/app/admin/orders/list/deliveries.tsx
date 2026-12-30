@@ -4,6 +4,7 @@ import { useRef } from "react";
 import { ArrowLeft, MapPin, Phone, Truck } from "lucide-react";
 import { AdminButton, AdminButtonLink } from "../../ui/admin-controls";
 import { AdminListState } from "../../ui/admin-list";
+import { CustomerMessageLines } from "./customer-message";
 import { HandoverPanel } from "./handover-panel";
 import type { BoardProps } from "./order-day-board";
 import { nextStep, orderAddress, OrderPackages, OrderPayment, OrderStatusBadge, STEPS } from "./order-presentation";
@@ -26,6 +27,7 @@ export function Deliveries({ orders, products, canTransition, canUpdate, onAsk, 
       const address = orderAddress(order);
       return <li className="ui-board-card" key={order.id}>
         <div className="ui-board-line"><p><strong>{order.customerName}</strong><span>{address || <strong className="ui-order-due">Address missing</strong>}</span></p><OrderStatusBadge status={order.status} /></div>
+        <CustomerMessageLines order={order} />
         <div className="ui-board-line"><OrderPackages order={order} products={products} /><span><OrderPayment order={order} /></span></div>
         <div className="ui-board-actions">
           {order.mobile && <a className={ICON_LINK} href={`tel:${order.mobile}`} aria-label={`Call ${order.customerName}`} title="Call"><Phone aria-hidden="true" /></a>}

@@ -57,6 +57,13 @@
 .ui-avail-stepper input:not(#_):hover { background: var(--ui-sunk); }
 .ui-avail-stepper input:not(#_):focus-visible { outline: 2px solid var(--ui-focus); }
 .ui-avail-stepper[data-invalid] > span { color: var(--ui-blocked); }
+/* On a computer the litres look like the field they are. On a phone the frame goes round the buttons too. */
+.ui-avail-stepper:not([data-large]) > span:not(.ui-tooltip-anchor) { height: 38px; align-items: center; border: 1px solid var(--ui-line-control); border-radius: 8px; background: var(--ui-panel); }
+.ui-avail-stepper:not([data-large]) > span:not(.ui-tooltip-anchor):focus-within { outline: 2px solid var(--ui-focus); outline-offset: 1px; }
+.ui-avail-stepper:not([data-large]) input:not(#_):is(:hover, :focus-visible) { outline: 0; background: none; }
+.ui-avail-stepper .lucide-check { color: var(--ui-action); }
+.ui-avail-saved { display: inline-flex; align-items: center; vertical-align: top; gap: 4px; color: var(--ui-action); font-weight: 600; }
+.ui-avail-saved svg { width: 14px; height: 14px; }
 .ui-avail-figures > div { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 4px 0; font-size: 13px; }
 .ui-avail-figures dt { display: flex; align-items: center; gap: 5px; color: var(--ui-ink-quiet); }
 .ui-avail-figures dd { font-weight: 600; font-variant-numeric: tabular-nums; }

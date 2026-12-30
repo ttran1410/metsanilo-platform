@@ -20,7 +20,6 @@ function filtersFromUrl(url: URL): NotificationFilters & { state: NonNullable<No
   const filters = parseNotificationFilters({
     state: url.searchParams.get("state") ?? undefined,
     category: url.searchParams.get("category") ?? undefined,
-    severity: url.searchParams.get("severity") ?? undefined,
     query: url.searchParams.get("q") ?? undefined,
   });
   return { ...filters, state: filters.state ?? "UNREAD" };

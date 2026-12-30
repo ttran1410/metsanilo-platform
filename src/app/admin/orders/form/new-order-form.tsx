@@ -3,7 +3,6 @@
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { History } from "lucide-react";
-import { todayInTimezone } from "@/lib/format";
 import type { CustomerRow } from "../../customers/types/customer-row";
 import { AdminButton, AdminButtonLink } from "../../ui/admin-controls";
 import { AdminHeaderActions } from "../../ui/admin-header-actions";
@@ -15,6 +14,7 @@ import { AgreedPriceDialog, PriceQuestion, useAgreedPrice } from "./agreed-price
 import { contactErrors, contactValues, deliveryErrors, deliveryValues, emptyDraft, findPackage, itemKey, packagesText, saveOrderForm, useOrderDraft, useOrderSources, type FormProduct, type OrderFieldErrors, type SaveFailure } from "./order-form-model";
 import { AddressFields, BerryFields, CustomerFields, DayFields, FormSection, isRefused, MethodChoice, MoneyRows, OrderFormPage, StockNote, summaryDay, SummaryRows, useOtherDay, type FormBanner } from "./order-form-parts";
 import { useOrderStock } from "./use-order-stock";
+import { shopToday, usualCity } from "../../shared/shop-location";
 
 export type NewOrderPermissions = {
   canSearchCustomers?: boolean; canSaveProfile?: boolean; canChangePrice?: boolean;
@@ -30,7 +30,7 @@ type SavedOrder = { id: string; publicReference: string; customerId: string | nu
 type NewStatus = "NEW" | "CONFIRMED";
 
 /** Starts again with an empty form after an order that this person cannot open. */
-export function NewOrder(props: { products: FormProduct[]; timezone: string; webShopPause?: { id: string } | null; /** The form was opened from this customer's page. */ forCustomer?: CustomerRow } & NewOrderPermissions) {
+export function NewOrder(props: { products: FormProduct[]; webShopPause?: { id: string } | null; /** The form was opened from this customer's page. */ forCustomer?: CustomerRow } & NewOrderPermissions) {
   const [round, setRound] = useState(0);
   return <NewOrderForm key={round} {...props} forCustomer={round === 0 ? props.forCustomer : undefined} onAgain={() => setRound(round + 1)} />;
 }
@@ -38,15 +38,15 @@ export function NewOrder(props: { products: FormProduct[]; timezone: string; web
 /** What a saved customer fills in. */
 const customerDraft = (chosen: CustomerRow | null) => ({
   customerName: chosen?.name ?? "", mobile: chosen?.mobile ?? "", email: chosen?.email ?? "", facebookProfile: chosen?.facebookProfile ?? "", locale: chosen?.preferredLanguage ?? "fi" as const,
-  fulfillmentMethod: chosen?.preferredFulfillmentMethod ?? "PICKUP" as const, streetAddress: chosen?.streetAddress ?? "", postalCode: chosen?.postalCode ?? "", city: chosen?.city ?? "Pori", deliveryFee: "",
+  fulfillmentMethod: chosen?.preferredFulfillmentMethod ?? "PICKUP" as const, streetAddress: chosen?.streetAddress ?? "", postalCode: chosen?.postalCode ?? "", city: chosen?.city || usualCity(), deliveryFee: "",
 });
 
 const stepOf = (errors: OrderFieldErrors) => errors.customerName || errors.mobile || errors.email || errors.facebookProfile ? 0 : errors.fulfillmentDate ? 1 : 2;
 
-function NewOrderForm({ products, timezone, webShopPause, forCustomer, canSearchCustomers = false, canSaveProfile = false, canChangePrice = false, canOverrideClosedDay = false, canConfirm = false, canReadOrders = false, canReadProducts = false, onAgain }: { products: FormProduct[]; timezone: string; webShopPause?: { id: string } | null; forCustomer?: CustomerRow; onAgain: () => void } & NewOrderPermissions) {
+function NewOrderForm({ products, webShopPause, forCustomer, canSearchCustomers = false, canSaveProfile = false, canChangePrice = false, canOverrideClosedDay = false, canConfirm = false, canReadOrders = false, canReadProducts = false, onAgain }: { products: FormProduct[]; webShopPause?: { id: string } | null; forCustomer?: CustomerRow; onAgain: () => void } & NewOrderPermissions) {
   const router = useRouter();
   const phone = usePhone();
-  const today = todayInTimezone(timezone);
+  const today = shopToday();
   /** One opened form makes one order, whatever is edited between attempts. */
   const [idempotencyKey] = useState(() => crypto.randomUUID());
   const { draft, set, changed, errors, setErrors } = useOrderDraft({ ...emptyDraft(products, today), ...(forCustomer && customerDraft(forCustomer)) });

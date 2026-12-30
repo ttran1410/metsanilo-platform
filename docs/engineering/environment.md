@@ -8,7 +8,7 @@ code:
   - src/lib/release.ts
   - scripts/seed.ts
   - .env.example
-last_verified: 2026-12-28
+last_verified: 2026-12-30
 ---
 
 # Environment variables
@@ -36,16 +36,17 @@ These are the only variables the running application reads.
 | `BETTER_AUTH_URL` | `http://localhost:3000` | Must equal `https://metsanilo.vercel.app` (origin only) |
 | `BLOB_READ_WRITE_TOKEN` | unset | Required for media upload/delete. Provisioned by linking the Vercel Blob store; not checked by preflight |
 | `SHOP_ID` | `shop-main` | Must be set explicitly; every query is scoped by it |
-| `SHOP_TIMEZONE` | `Europe/Helsinki` | Same. Admin pages and reports use this value while availability uses `shops.timezone` from the database; keep them equal |
 | `MEDIA_STORAGE` | `local` | Defaults to `blob` in production; no need to set |
 | `MEDIA_LOCAL_DIR` | `public/uploads` | Not used |
 | `RELEASE_COMMIT_SHA` | unset (health reports `local`) | Passed by `vercel deploy --env` on every release. Must **not** be stored in the Vercel project environment |
 
 `SHOP_SLUG` is validated at runtime but only the seed uses its value.
 
+The time zone is not among them: the application reads `shops.timezone` from the database (#1157). `SHOP_TIMEZONE` only sets it when the seed creates a shop; after that it is a [setting](../product/settings-and-themes.md#location-1157), like the country and the usual city.
+
 ## Seed and provisioning variables
 
-`scripts/seed.ts` reads `SHOP_NAME_FI`/`EN`, `PICKUP_*`, `CONTACT_*`, `BOOTSTRAP_ADMIN_EMAIL`/`PASSWORD`, `ADMIN_DISPLAY_NAME`, and `SEED_*`. They matter only when creating a shop. The seed refuses an existing shop unless `SEED_ALLOW_EXISTING=true`, and then it resets the bootstrap admin password and forces a password change; `SEED_DRY_RUN=true` validates without writing. A new product gets one active season and harvest over the seed dates, so it sells with `SHARED_SEASONS_ENFORCED` off or on (#489). A product that already has days but no harvest only gets more days without one; a product with harvests keeps its days. Never run it against production as part of a release.
+`scripts/seed.ts` reads `SHOP_NAME_FI`/`EN`, `PICKUP_*`, `CONTACT_*`, `SHOP_TIMEZONE`, `BOOTSTRAP_ADMIN_EMAIL`/`PASSWORD`, `ADMIN_DISPLAY_NAME`, and `SEED_*`. They matter only when creating a shop. The seed refuses an existing shop unless `SEED_ALLOW_EXISTING=true`, and then it resets the bootstrap admin password and forces a password change; `SEED_DRY_RUN=true` validates without writing. A new product gets one active season and harvest over the seed dates, so it sells with `SHARED_SEASONS_ENFORCED` off or on (#489). A product that already has days but no harvest only gets more days without one; a product with harvests keeps its days. Never run it against production as part of a release.
 
 ## Operator flags
 

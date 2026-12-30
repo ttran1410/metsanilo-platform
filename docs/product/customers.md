@@ -4,6 +4,7 @@ area: customers
 code:
   - src/domain/customers.ts
   - src/domain/customer-identity.ts
+  - src/domain/phone-number.ts
   - src/domain/customer-link-eligibility.ts
   - src/domain/customer-duplicates.ts
   - src/domain/customer-levels.ts
@@ -37,7 +38,7 @@ A customer profile is the deduplicated record of a buyer, separate from the cont
 - The profile's `timelineBySeason` (#487) groups its orders by shared season, latest start date first, orders newest first. An order counts towards its reviewed season link, else the harvest season it was sold from ([orders](orders.md)); with neither, or when that harvest season has no shared season, it is in the last group, No season (`sharedSeasonId: null`), shown with its year only. Each group has `orderCount` (every status) and `fulfilledMl` (orders handed over: `PICKED_UP`, `DELIVERED`, `REFUNDED`). It covers the customer's whole history in this shop, as do the profile's orders and metrics, so a season's fulfilled litres match the Sales report (#756). The screen shows 20 orders of a season at a time.
 - Completed orders, lifetime litres, total spend and preferred method, in the list and the profile, count every order except `CAPACITY_RELEASING_STATUSES`: cancelled by staff or customer, declined, rejected, and no-show (#719). Open and refunded orders count, but spend leaves out refunded money ([ADR-0022](../decisions/0022-refunded-orders-in-totals.md)). Reliability is completed orders out of completed orders and no-shows. Excluded orders stay in the history and in the total number of orders.
 - The last order is the latest fulfilment day of those orders, not the day of the order entered last.
-- `GET /customers` takes `q`, `view` (`all`, `vip`, `regulars`, `duplicates`, `consent`), `productId`, `lastOrderFrom`, `lastOrderTo`, `sort`, `page` and `limit`; another value is `422`. `q` also finds a phone number written the Finnish way (`040 123`). `summary` counts the whole shop.
+- `GET /customers` takes `q`, `view` (`all`, `vip`, `regulars`, `duplicates`, `consent`), `productId`, `lastOrderFrom`, `lastOrderTo`, `sort`, `page` and `limit`; another value is `422`. `q` also finds a phone number written without the country code (`040 123`). `summary` counts the whole shop.
 - Creating, editing or joining a customer answers the profile only with `customers.read`. Without it the answer is `id`, `version` and `consentVersion` (#1050).
 - Outside the Orders module, customer name and contact are nulled for users without `orders.read` (dashboard items, availability workspace).
 
@@ -91,7 +92,7 @@ A customer profile is the deduplicated record of a buyer, separate from the cont
 
 ## Identity matching (`src/domain/customer-identity.ts`)
 
-- Phone and email are normalized. A numeric Facebook account ID in a `facebook.com` profile URL is a strong identifier.
+- Phone and email are normalized; a phone follows the [phone number rule](orders.md#phone-numbers-srcdomainphone-numberts-1157). A number that is saved already is not checked again when something else changes. A numeric Facebook account ID in a `facebook.com` profile URL is a strong identifier.
 - Strong identifiers are stored as hashed keys in `customer_identity_keys`, unique per shop + type, so concurrent writes resolve to one customer.
 - Names, Facebook display names, and usernames are only suggestions. An exact weak Facebook match with no strong identifier requires review.
 - Editing a contact removes only the key of the value it replaced. Keys taken over in a merge stay until the profile is anonymized, so a merged duplicate's old phone or email still leads to the merged profile (#715): as a match, or as a conflict for review when the profile has another value saved.
@@ -141,8 +142,9 @@ Settings → Customer data tells staff these periods as text (#1120).
 
 - Contact confirmation sets `contactConfirmationExpiresAt` to confirmation + 12 months. Renewal needs a previously verified channel (not `MIGRATION`).
 - Confirmation notes and hold reasons are stored only on the profile. Their audit entries hold the channel and expiry, or the hold's end, never the free text (#771). Entries written before that keep it.
-- Retention eligible (`findRetentionEligibleCustomers`): all orders closed, last activity (fulfillment date for fulfilled orders, else last update) ≥ 2 years ago, contact confirmation expired or absent, no active retention hold, not anonymized yet. Oldest activity first, then customer ID (#731).
+- Retention eligible (`findRetentionEligibleCustomers`): all orders closed, last activity (fulfillment date for fulfilled orders, else last update) ≥ 2 years ago by the shop's date, contact confirmation expired or absent, no active retention hold, not anonymized yet. Oldest activity first, then customer ID (#731).
 - `scripts/customer-retention.ts` runs `--dry-run` or `--apply` (with `--batch-limit`, default 100) manually; nothing schedules it. Both modes select the same customers, and each `--apply` continues with the next ones. A remote database needs production mode (#792).
+- A retention hold lasts through the day staff chose, by the shop's date, also when the shop's time zone changes. Only the day of `retentionHoldUntil` counts, not the time saved with it (#1157).
 - Anonymization is refused with `409` while a retention hold is active (`CUSTOMER_RETENTION_HOLD_ACTIVE`) or any order is open (`CUSTOMER_HAS_OPEN_ORDERS`), checked in the same transaction (#819). There is no override: release the hold, and complete or cancel the orders. The profile shows the reason in place of the button. A manual request does not wait for the 24 months or for a contact confirmation to expire.
 - Anonymization (`anonymizeCustomer`): name → "Anonymized customer", mobile → `ANONYMIZED-…`, clears email, Facebook, address, preferences, notes, the confirmation note and the hold reason; revokes consent; deletes identity keys; removes the customer from identity-review candidate lists. Re-running is a no-op. Order snapshots are not changed, but the profile no longer shows the address from them (`anonymized: true`).
 - The same transaction clears the name, contact and name-consent note of the customer's reviews in every status, and makes them anonymous (#818). It covers reviews linked to the customer, and reviews without a customer linked to one of their orders. Rating, text, reply, product and moderation stay. Staff must check review text that names someone. Audit `customer.anonymized` records only how many reviews were cleared. The profile's `erasableReviewCount` gives that number beforehand.

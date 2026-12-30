@@ -60,6 +60,13 @@ it("adds up two berries in the same package apart, and groups by the order's own
   expect(text).toContain("Road 2, 28100 Pori");
 });
 
+it("prints the customer's message under the name, and never the reason staff gave for a past order (#1156)", async () => {
+  await render([order("a", "CONFIRMED", { notes: "Two small bags,\nplease" }), order("b", "CONFIRMED", { notes: " " }), order("c", "CONFIRMED", { notes: "Paper record", historicalEntry: true })]);
+  const cells = [...container.querySelectorAll("tr:has(i) td:nth-child(2)")].map((cell) => cell.textContent);
+  expect(cells[0]).toMatch(/^Customer a.*Message from the customer: Two small bags,\nplease$/s);
+  expect(cells.slice(1).join()).not.toMatch(/Message|Paper record/);
+});
+
 // #991: on a busy day the slip is longer than the screen.
 function Opener({ orders }: { orders: AdminOrder[] }) {
   const [shown, setShown] = useState(false);

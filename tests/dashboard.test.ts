@@ -8,9 +8,9 @@ import { createDatabaseConnection, resetDatabaseForTests, type Database } from "
 import { availability, harvestSeasons, orderCustomerIdentityReviews, orderPayments, orders, packages, products, seasons, shops } from "@/db/schema";
 import { getDashboard } from "@/domain/dashboard";
 import { getReport, getReportView, reportCsv } from "@/domain/reports";
-import { setUserPermission, type Permission } from "@/domain/access";
+import type { Permission } from "@/domain/access";
 import { GET as getDashboardRoute } from "@/app/api/admin/dashboard/route";
-import { authenticatedTestRequest, provisionAuthenticatedTestUser } from "./auth-fixture";
+import { authenticatedTestRequest, provisionAuthenticatedTestUser, setTestPermission } from "./auth-fixture";
 import { resetEnvForTests } from "@/lib/env";
 import { todayInTimezone } from "@/lib/format";
 
@@ -298,10 +298,9 @@ describe("GET /api/admin/dashboard", () => {
     await database.insert(orderPayments).values(payment("picked-up", 1000));
     expect((await getDashboardRoute(new Request("http://localhost/api/admin/dashboard"))).status).toBe(401);
 
-    const adminRequest = await provisionAuthenticatedTestUser(database, { shopId: "shop-main", email: "dash-admin@example.com", password: "Admin!pass123", role: "ADMIN" });
     const load = async (viewer: string, revoked: Permission[]) => {
       await provisionAuthenticatedTestUser(database, { shopId: "shop-main", email: `dash-${viewer}@example.com`, password: "Staff!pass123", role: "STAFF", id: `dash-${viewer}` });
-      for (const permission of revoked) await setUserPermission(database, adminRequest, { userId: `dash-${viewer}`, permission, granted: false });
+      for (const permission of revoked) await setTestPermission(database, { userId: `dash-${viewer}`, permission, granted: false });
       // Permission changes end the user's sessions, so sign in afterwards.
       const cookie = (await authenticatedTestRequest(database, `dash-${viewer}@example.com`, "Staff!pass123")).headers.get("cookie")!;
       return getDashboardRoute(new Request("http://localhost/api/admin/dashboard", { headers: { cookie } }));

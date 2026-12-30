@@ -7,7 +7,7 @@ import { bilingualName, formatDateRange } from "@/lib/format";
 import { DomainError } from "./errors";
 import { settingsConflict } from "./settings-conflict";
 import { CLOSED_ORDER_STATUSES } from "./order-transitions";
-import { shopToday } from "./product-sales";
+import { shopToday } from "./shop-time";
 import { synchronizeProductAvailabilityWindow } from "./products";
 import { loadHarvestCapacity, loadHarvestOrders } from "./season-reporting";
 

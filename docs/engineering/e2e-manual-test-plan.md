@@ -71,8 +71,9 @@ Dashboard, notifications, reports, audit ◄── all of the above
 | SF-10 | Quantity stepper | Switch between 5 L and 10 L packages | Stepper only for 10 L; switching resets quantity and date |
 | SF-11 | Capacity-aware dates | Raise 10 L quantity beyond remaining capacity | Dates that cannot fit disappear or a reduce-quantity hint shows |
 | SF-12 | Client validation | Submit empty name and phone | Banner "check the highlighted fields", field errors, focus on first field |
-| SF-13 | Delivery address rules | Choose Delivery; empty street; postal `123` | Street required; postal code must be 5 digits |
-| SF-14 | Phone formats | Try `040 123 4567`, `+358401234567`, `00358401234567`, `358401234567` | All accepted by the form and the server |
+| SF-13 | Delivery address rules | Choose Delivery; empty street; postal `123` | Street required; postal code must be 5 digits. In a shop outside Finland `0155` and `SW1A 1AA` are fine and `01` is not (#1172) |
+| SF-14 | Phone formats | Try `040 123 4567`, `40 123 4567`, `+358401234567`, `+358 (0)40 123 4567`, `00358401234567`, `358401234567`; then `040 555`, `040 123 45` and `0600 123 456` | The first six are saved as `+358401234567`; the next two say that the number is too short, the last one that it is a service number |
+| SF-14b | City of a delivery | Choose Delivery; click City and type; reload and let the browser fill in a saved address in another town (Chrome and Safari) | The usual city is filled in and typing replaces it; the city of the saved address replaces it too |
 | SF-15 | Pickup reservation | Submit a valid pickup order | Receipt with `R-` reference, "pending confirmation", pickup details; capacity reserved |
 | SF-16 | Delivery reservation | Submit a valid delivery order | Receipt shows address and pending delivery fee; admin total is empty until a fee is set |
 | SF-17 | Marketing opt-in | Submit with the opt-in ticked | Customer consent granted with source `ORDER_FORM` |
@@ -91,7 +92,7 @@ Dashboard, notifications, reports, audit ◄── all of the above
 | OI-05 | Closed date | Order on a date with `acceptsOrders=false` or outside the product window | 409 `DATE_CLOSED` |
 | OI-06 | Same-day cutoff | Order for today after the cutoff time; then set cutoff override `OPEN` | 409 `SAME_DAY_CUTOFF`; succeeds after override |
 | OI-07 | Quantity rule | Quantity 2 on a non-10 L package | 422 `INVALID_QUANTITY` |
-| OI-08 | Invalid phone | Mobile `12` | 422 `VALIDATION_ERROR` with `mobile: INVALID_PHONE` |
+| OI-08 | Invalid phone | Mobile `12` | 422 `VALIDATION_ERROR` with `mobile: PHONE_TOO_SHORT` |
 | OI-09 | Payload limits | 17 KB body; malformed JSON | 413 `PAYLOAD_TOO_LARGE`; malformed JSON 422 `VALIDATION_ERROR` |
 | OI-10 | Product not for customers | Unknown product or package id; a product hidden from the reservation page | 404 `NOT_AVAILABLE` |
 | OI-11 | Idempotency key length | Keys of 15, 16, 64, and 65 characters | 16 and 64 succeed; 15 and 65 return 422 `VALIDATION_ERROR` with `fieldErrors.idempotencyKey` |
@@ -166,12 +167,13 @@ Dashboard, notifications, reports, audit ◄── all of the above
 | OL-14 | Notes | Staff | Add an order note | Note listed; audit `order.note_added` |
 | OL-15 | Delivery exception | Staff | Record "customer unavailable" on a delivery order | Audit entry; status unchanged |
 | OL-16 | Bulk transition | Staff | Select CONFIRMED orders → PICKING | A dialog lists the orders, then all move. If one fails, a red note names it and the reason, the others move, and the failed one stays selected (#663, #945) |
-| OL-17 | Archive | Admin | Bulk archive one active and one closed order | Closed archived; active skipped |
+| OL-17 | Archive | Admin | Bulk archive one active and one closed, paid order. Open All orders, then **Show it** (**Show them** for several) | Closed archived; active skipped. The line counts it, and its row says "Archived" |
 | OL-18 | Delete | Admin | Delete an unpaid order, first without a reason and with a wrong number; try an order whose payments exceed its refunds | The fields name what is missing; then the unpaid one is deleted, its capacity released and the reason is in the audit log; the other cannot be deleted (`PAYMENT_EXISTS`). A fully refunded order is deletable |
 | OL-19 | Export | Admin | Export selected orders | CSV with headers; formula-like cells prefixed with `'`; City empty for orders without a city |
 | OL-20 | Views and counts | Staff | Click each orders view | Tab counts match the rows shown |
 | OL-21 | Packing, pickup desk, deliveries | Staff | Use the step buttons on Packing; take payment and hand over at the pickup desk; on Deliveries record **Nobody home**, then mark delivered | Status and payments update; Nobody home leaves the order on its way |
 | OL-22 | Staff restrictions | Staff | Look for archive, delete, export, refund; set a pending delivery fee; change a set fee after dispatch | Archive, delete, export, refund and the later fee change hidden or 403; setting a pending fee works (`orders.update`, see [delivery fee changes](../product/orders.md#delivery-fee-changes-assertdeliveryfeechangeallowed)) |
+| OL-23 | Several statuses and Delivery | Staff | In All orders, tick Cancelled and No-show, then the Handed over group box; set Pickup or delivery to Delivery | Only orders with the ticked statuses show; the group box ticks Picked up and Delivered; only deliveries remain |
 
 ## 7. Payments and refunds (OP)
 
@@ -185,6 +187,7 @@ Dashboard, notifications, reports, audit ◄── all of the above
 | OP-06 | Refund too large | API | Refund more than paid | 409 `REFUND_EXCEEDS_PAID` |
 | OP-07 | Refund window | Admin, Manager | Settings → Refunds and cutoff: set Refund window to 3 days and save; open a paid order picked up today | The setting saves and is audited; the order shows "Money can be returned until <day+3>, 23.59." and More has Return money |
 | OP-08 | Late refund | Manager, Staff with `orders.refund` | On a paid order completed before the window: as Staff, look for Return money and POST a refund; as Manager, record one with a reason | Staff: button hidden and 409 `REFUND_WINDOW_CLOSED`. Manager: Return money late, the dialog says it is recorded as a late return, and the audit entry has `outsideWindow: true` |
+| OP-09 | Archive while owed | Admin | Hand over an order without payment; bulk archive it with a paid closed one; take the payment and archive again | The unpaid one is skipped (money is still owed) and stays in Unpaid; the paid one is archived; after payment it archives |
 
 ## 8. Manual and historical orders (MO)
 
@@ -287,6 +290,7 @@ Run with `SHARED_SEASONS_ENFORCED` off and on. The [selling table](../testing/fu
 | AV-09 | Atomic batch | Manager | Apply a two-product batch with one stale row | 409; nothing changed |
 | AV-10 | One day | Manager | Choose a day without litres, type 50 L, save; choose days with the arrow keys; the same on a phone | Planned at 50 L; the panel follows; the day opens from the bottom |
 | AV-11 | Plan from the harvest | Manager | Season page → **Plan capacity** for a product; **Whole harvest**; set the last day five days past it; **See what changes**; **Leave out these 5 days** | Rest of the harvest suggested; five days blocked as one range; the plan is checked again without them |
+| AV-12 | Change by 5 L | Manager | On a planned day press − once, then + three times quickly, then − and at once choose another day; press − until it stops; the same on a phone, with **Done** right after a press | Every press counts and saves without Save day; the button turns, then shows a check; it stops at the reserved litres and says why; audit `capacity.updated` with source `QUICK_ADJUST` |
 
 ## 13. Review moderation (RM)
 
@@ -318,6 +322,7 @@ Run with `SHARED_SEASONS_ENFORCED` off and on. The [selling table](../testing/fu
 | ST-08 | Staff settings access | Staff | Open settings | Read-only or refused per permissions |
 | ST-09 | Settings conflict | Admin ×2 | Both open Shop details; A saves new hours; B changes hours and phone and saves; B loads the latest version | B's save names hours, A and the time; then B sees A's hours and still has the new phone to save |
 | ST-10 | One save button | Admin | Change hours and a payment note, follow a menu link; Stay here; Save changes | The header counts 2 changes; leaving asks first; both are saved |
+| ST-11 | Location | Admin | Choose Sweden, read the note, write a city and save; open New order from the menu and use the postcode `0155`; change back; edit that order without touching the postcode | The note names Stockholm and the postcodes; New order starts with +46 and the new city without a reload; the audit log names the country, city and time zone; saved numbers and order days did not change; the edit is saved |
 
 ## 15. Dashboard, notifications, reports, audit, health (OPS)
 

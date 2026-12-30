@@ -4,7 +4,7 @@ import { AdminRequestError, adminRequest } from "../shared/admin-response";
 
 const send = <Answer>(path: string, method: "PUT" | "POST", body: unknown) => adminRequest<Answer>(`/api/admin/availability/${path}`, { method, headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
 
-export const updateDay = (id: string, command: AvailabilityUpdateCommand) => send<unknown>(id, "PUT", command);
+export const updateDay = (id: string, command: AvailabilityUpdateCommand) => send<{ version: number }>(id, "PUT", command);
 
 /** One berry's part of a plan. */
 export type PlanRequest = { productId: string; frequency: "CUSTOM"; startDate: string; endDate: string; dates: string[]; capacityMl: number; capacityOverrides?: Array<{ date: string; capacityMl: number }> };

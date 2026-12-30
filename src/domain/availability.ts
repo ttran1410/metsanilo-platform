@@ -45,8 +45,6 @@ type PlanAssignment = {
   startDate: string;
   endDate: string;
   effectiveStatus: EffectiveAssignmentStatus;
-  seasonNameFi: string | null;
-  seasonNameEn: string | null;
   seasonVersion: number | null;
 };
 
@@ -117,8 +115,6 @@ async function resolvePlanTargets(
       startDate: window.startDate,
       endDate: window.endDate,
       effectiveStatus: effectiveAssignmentStatus(window, parent),
-      seasonNameFi: parent?.nameFi ?? null,
-      seasonNameEn: parent?.nameEn ?? null,
       seasonVersion: parent?.version ?? null,
     };
   };
@@ -209,6 +205,14 @@ function planCapacity(input: { capacityMl: number; capacityOverrides?: Availabil
     throw new DomainError("VALIDATION_ERROR", "Each day with its own capacity must be a planned day and appear once", 422);
   }
   return (date: string) => overrides.get(date) ?? input.capacityMl;
+}
+
+/** What How it works, About us and Reviews show of the shop. Read also while the web shop is paused: `active` only stops web orders (#1158). */
+export async function getStorefrontShop(database: Database) {
+  return database.query.shops.findFirst({
+    where: eq(shops.id, env().SHOP_ID),
+    columns: { contactPhone: true, contactEmail: true, logoUrl: true, storefrontTheme: true, reviewsVisible: true, howItWorksVisible: true, aboutUsVisible: true, timezone: true },
+  });
 }
 
 export async function getPublicCatalog(database: Database) {
@@ -319,7 +323,8 @@ export async function getAvailabilityWorkspace(database: Database, { startDate, 
 
   const { SHOP_ID, SHARED_SEASONS_ENFORCED } = env();
   const shop = await database.query.shops.findFirst({ where: eq(shops.id, SHOP_ID) });
-  const today = todayInTimezone(shop?.timezone ?? env().SHOP_TIMEZONE);
+  if (!shop) throw new DomainError("NOT_FOUND", "Shop not found", 404);
+  const today = todayInTimezone(shop.timezone);
   const start = startDate ?? today;
   if (!isSupportedCalendarDateRange(start, days)) throw invalid();
   const endDate = addDaysWithinSupportedRange(start, days - 1) ?? start;

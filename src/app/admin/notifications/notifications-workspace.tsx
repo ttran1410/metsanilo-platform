@@ -32,7 +32,7 @@ function TypeIcon({ item }: { item: NotificationItem }) {
   return <Icon className="ui-notification-icon" data-tone={isUnread(item) ? Icon === Clock ? "needs" : "new" : undefined} aria-hidden="true" />;
 }
 
-export function NotificationsWorkspace({ canReadOrders, canReadAvailability, canReadReviews, canConfirm, timezone = "Europe/Helsinki" }: { canReadOrders: boolean; canReadAvailability: boolean; canReadReviews: boolean; /** Without `orders.transition` an order can only be looked at. */ canConfirm: boolean; timezone?: string }) {
+export function NotificationsWorkspace({ canReadOrders, canReadAvailability, canReadReviews, canConfirm }: { canReadOrders: boolean; canReadAvailability: boolean; canReadReviews: boolean; /** Without `orders.transition` an order can only be looked at. */ canConfirm: boolean }) {
   const router = useRouter();
   const phone = usePhone();
   const [address, change] = useAdminListAddress(NOTIFICATIONS_ADDRESS);
@@ -93,7 +93,7 @@ export function NotificationsWorkspace({ canReadOrders, canReadAvailability, can
     {isUnread(item) && <i><span className="sr-only">Unread: </span></i>}
     <TypeIcon item={item} />
     <span><strong>{notificationTitle(item)}</strong><small>{line(item)}</small></span>
-    {phone && <time dateTime={item.createdAt}>{notificationTime(item.createdAt, timezone)}</time>}
+    {phone && <time dateTime={item.createdAt}>{notificationTime(item.createdAt)}</time>}
   </span>;
   const step = (item: NotificationItem) => {
     const href = linkOf(item);
@@ -123,7 +123,7 @@ export function NotificationsWorkspace({ canReadOrders, canReadAvailability, can
         leadsAway
         columns={[
           { id: "what", label: "Notification", cell: text },
-          { id: "when", label: "When", width: "110px", align: "right", cell: (item) => <time dateTime={item.createdAt}>{notificationTime(item.createdAt, timezone)}</time> },
+          { id: "when", label: "When", width: "110px", align: "right", cell: (item) => <time dateTime={item.createdAt}>{notificationTime(item.createdAt)}</time> },
           { id: "step", label: "Next step", width: "172px", align: "right", cell: step },
         ]}
         phoneRow={text}

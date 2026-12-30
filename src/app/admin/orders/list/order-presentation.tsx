@@ -5,7 +5,7 @@ import { dateKeyInTimezone, formatLitres, formatStorefrontDate, localTimeInTimez
 import { AdminBadge, AdminProductName } from "../../ui/admin-controls";
 import { NOTHING_OWED_LABEL } from "../detail/order-detail-capabilities";
 import type { AdminOrder } from "../types/admin-order";
-import { SHOP_TIMEZONE, shopToday } from "./orders-url-state";
+import { shopTimezone, shopToday } from "../../shared/shop-location";
 
 /** How the orders list and the order page say what an order is and what it needs. */
 
@@ -26,13 +26,14 @@ const STATUS: Record<OrderStatus, { label: string; Icon: LucideIcon; tone?: "new
   NO_SHOW: { label: "No-show", Icon: Ban },
   REFUNDED: { label: "Refunded", Icon: RotateCcw },
 };
-export const ORDER_STATUS_OPTIONS = [
-  ...(["NEW", "CONFIRMED", "PICKING", "READY", "OUT_FOR_DELIVERY"] as const).map((value) => ({ value: value as string, label: STATUS[value].label })),
-  { value: "IN_PROGRESS", label: "Confirmed or picking" },
-  { value: "READY_STAGE", label: "Ready or on its way" },
-  { value: "FULFILLED", label: "Handed over" },
-  ...(["PICKED_UP", "DELIVERED", "CUSTOMER_DECLINED", "CANCELLED", "CANCELLED_BY_CUSTOMER", "REJECTED", "NO_SHOW", "REFUNDED"] as const).map((value) => ({ value: value as string, label: STATUS[value].label })),
+const statusOptions = (...statuses: OrderStatus[]) => statuses.map((value) => ({ value: value as string, label: STATUS[value].label }));
+/** Every status, as the status filter groups them (#1167). */
+export const ORDER_STATUS_GROUPS = [
+  { label: "Open", options: statusOptions("NEW", "CONFIRMED", "PICKING", "READY", "OUT_FOR_DELIVERY") },
+  { label: "Handed over", options: statusOptions("PICKED_UP", "DELIVERED") },
+  { label: "Ended", options: statusOptions("CANCELLED", "CANCELLED_BY_CUSTOMER", "CUSTOMER_DECLINED", "REJECTED", "NO_SHOW", "REFUNDED") },
 ];
+export const ORDER_STATUS_OPTIONS = ORDER_STATUS_GROUPS.flatMap(({ options }) => options);
 
 export const orderStatusLabel = (status: OrderStatus) => STATUS[status].label;
 export function OrderStatusIcon({ status }: { status: OrderStatus }) {
@@ -92,8 +93,8 @@ export const paperDay = (date: string) => formatStorefrontDate(date, "en", { wee
 
 /** 09.12 today, else 28 Dec, 09.12. `dated` always gives the day. */
 export function orderMoment(at: string, { dated = false } = {}) {
-  const day = dateKeyInTimezone(SHOP_TIMEZONE, at);
-  const time = clock(localTimeInTimezone(SHOP_TIMEZONE, new Date(at)));
+  const day = dateKeyInTimezone(shopTimezone(), at);
+  const time = clock(localTimeInTimezone(shopTimezone(), new Date(at)));
   return !dated && day === shopToday() ? time : `${orderDay(day, { names: false })}, ${time}`;
 }
 export const clock = (time: string) => time.replace(":", ".");

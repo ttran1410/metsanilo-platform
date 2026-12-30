@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react";
-import { useState, type ReactNode } from "react";
+import { useState, type ComponentProps, type ReactNode } from "react";
 import { CircleCheck, CircleDot, CircleX, Clock, Ellipsis, PackageCheck, Pencil, Phone, Plus, Printer, Repeat, Star, Store, Trash2, Truck, X } from "lucide-react";
+import { PhoneField } from "../../phone-field";
 import { AdminBadge, AdminButton, AdminButtonLink, AdminField, AdminHelp, AdminIconButton, AdminProductName, AdminSegmented, AdminSelect } from "./admin-controls";
 import { adminFont } from "./admin-font";
 
@@ -29,6 +30,11 @@ function SegmentedExample() {
   </>;
 }
 
+function PhoneExample({ start, ...input }: Omit<ComponentProps<typeof PhoneField>, "value" | "onChange" | "home"> & { start: string }) {
+  const [phone, setPhone] = useState(start);
+  return <PhoneField {...input} home="FI" value={phone} onChange={setPhone} />;
+}
+
 const meta = { title: "Admin / Controls", parameters: { layout: "fullscreen" } } satisfies Meta;
 export default meta;
 type Story = StoryObj<typeof meta>;
@@ -49,7 +55,9 @@ export const IconButtons: Story = { render: () => <Sheet>
 export const Fields: Story = { render: () => <Sheet><div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", gap: "var(--ui-space-4)" }}>
   <AdminField label="Name">{(control) => <input {...control} defaultValue="Aino Laine" />}</AdminField>
   <AdminField label="Email" optional>{(control) => <input {...control} type="email" placeholder="name@example.com" />}</AdminField>
-  <AdminField label="Phone" help="Type a phone number or name. A saved customer fills in the rest.">{(control) => <input {...control} />}</AdminField>
+  <AdminField label="Phone" help="Type a phone number or name. A saved customer fills in the rest.">{(control) => <PhoneExample {...control} start="+46701234567" />}</AdminField>
+  <AdminField label="Phone, wrong" error="The number is too short. Please check it.">{(control) => <PhoneExample {...control} start="040 555" />}</AdminField>
+  <AdminField label="Phone, not available">{(control) => <PhoneExample {...control} disabled start="+358401234567" />}</AdminField>
   <AdminField label="Street" hint="As it is on the door.">{(control) => <input {...control} />}</AdminField>
   <AdminField label="Postcode" error="Enter 5 digits, for example 28100.">{(control) => <input {...control} defaultValue="281" />}</AdminField>
   <AdminField label="Amount" hint="Between 0 and 40 €." error="Enter an amount.">{(control) => <input {...control} />}</AdminField>

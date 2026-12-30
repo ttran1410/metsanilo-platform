@@ -36,10 +36,10 @@ describe("audit query validation", () => {
 
   it("applies explicit defaults and accepts the q and legacy search aliases", () => {
     expect(parseAuditListQuery(new URLSearchParams())).toEqual({
-      page: 1, limit: 15, search: "", view: "all", severity: "ALL", category: "ALL", actor: "ALL", dateRange: "all",
+      page: 1, limit: 15, search: "", view: "all", category: "ALL", actor: "ALL", dateRange: "all",
     });
-    expect(parseAuditListQuery(new URLSearchParams("q=refund&search=old&page=3&limit=100&severity=HIGH&category=USERS&dateRange=24h"))).toMatchObject({
-      search: "refund", page: 3, limit: 100, severity: "HIGH", category: "USERS", dateRange: "24h",
+    expect(parseAuditListQuery(new URLSearchParams("q=refund&search=old&page=3&limit=100&category=USERS&dateRange=24h"))).toMatchObject({
+      search: "refund", page: 3, limit: 100, category: "USERS", dateRange: "24h",
     });
     expect(parseAuditExportQuery(new URLSearchParams("search=legacy&format=json"))).toMatchObject({ search: "legacy", format: "json" });
   });
@@ -53,8 +53,6 @@ describe("audit query validation", () => {
     ["page=abc", "page"],
     ["limit=2.5", "limit"],
     ["limit=101", "limit"],
-    ["severity=CRITICAL", "severity"],
-    ["severity=high", "severity"],
     ["category=SECURITY", "category"],
     ["view=secrets", "view"],
     ["dateRange=90d", "dateRange"],
@@ -70,7 +68,6 @@ describe("audit query validation", () => {
 
   it.each([
     ["format=xlsx", "format"],
-    ["severity=CRITICAL", "severity"],
     ["category=SECURITY", "category"],
     ["view=secrets", "view"],
     ["dateRange=forever", "dateRange"],
@@ -84,10 +81,10 @@ describe("audit query validation", () => {
   });
 
   it("passes validated filters to the domain", async () => {
-    const response = await listAudit(new Request("http://localhost/api/admin/audit?page=2&limit=20&severity=MEDIUM&actor=usr-2&q=refund"));
+    const response = await listAudit(new Request("http://localhost/api/admin/audit?page=2&limit=20&actor=usr-2&q=refund"));
     expect(response.status).toBe(200);
     expect(getAdminAuditData).toHaveBeenCalledWith(expect.anything(), expect.anything(), {
-      page: 2, limit: 20, search: "refund", view: "all", severity: "MEDIUM", category: "ALL", actor: "usr-2", dateRange: "all",
+      page: 2, limit: 20, search: "refund", view: "all", category: "ALL", actor: "usr-2", dateRange: "all",
     });
   });
 });

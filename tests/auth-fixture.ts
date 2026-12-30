@@ -1,10 +1,12 @@
 import { randomUUID } from "node:crypto";
 import type { Database } from "@/db/client";
 import { authAccounts, authUsers, users } from "@/db/schema";
+import { getUserAccessDetail, setUserAccess } from "@/domain/admin-user-actions";
 import { hashPassword } from "@/domain/passwords";
 import { createBetterAuthInstance } from "@/lib/better-auth";
 import { BETTER_AUTH_BASE_PATH } from "@/lib/auth-config";
-import type { Role } from "@/lib/permissions";
+import { env } from "@/lib/env";
+import type { Permission, Role } from "@/lib/permissions";
 
 export async function provisionAuthenticatedTestUser(database: Database, input: { shopId: string; email: string; password: string; role: Role; id?: string }) {
   const id = input.id ?? randomUUID();
@@ -29,4 +31,13 @@ export async function authenticatedTestRequest(database: Database, email: string
   const cookie = response.headers.get("set-cookie")?.split(";")[0];
   if (!cookie) throw new Error("Test authentication did not issue a session cookie");
   return new Request(url, { headers: { cookie } });
+}
+
+/** Gives or takes one permission the way the Users screen saves it, which signs the person out. */
+export async function setTestPermission(database: Database, { userId, permission, granted }: { userId: string; permission: Permission; granted: boolean }) {
+  const shop = { id: env().SHOP_ID };
+  const context = { actor: { id: "test-admin", role: "ADMIN" as const, shopId: shop.id }, shop };
+  const { user: { role }, permissions } = await getUserAccessDetail(database, context, userId);
+  const others = permissions.filter((held) => held !== permission);
+  await setUserAccess(database, context, { userId, role, permissions: granted ? [...others, permission] : others, expected: { role, permissions } });
 }

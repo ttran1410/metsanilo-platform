@@ -13,6 +13,9 @@ function classifySkip(operation: AdminOrderBatchOperation, error: DomainError) {
   if (operation === "archive" && error.code === "INVALID_TRANSITION") {
     return { code: error.code, reason: "Active in-flight orders cannot be archived." };
   }
+  if (operation === "archive" && error.code === "PAYMENT_DUE") {
+    return { code: error.code, reason: "Money is still owed. Take the payment first." };
+  }
   if (operation === "delete" && error.code === "PAYMENT_EXISTS") {
     return { code: error.code, reason: "Orders with remaining payments cannot be deleted." };
   }

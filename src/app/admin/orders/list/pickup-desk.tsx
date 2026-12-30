@@ -4,9 +4,12 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { ChevronRight, CircleCheck, Hand, PackageCheck, Search, SearchX, Truck } from "lucide-react";
 import type { PaymentMethod } from "@/domain/payment-methods";
+import { phoneSearch } from "@/domain/phone-number";
+import { shopCountry } from "../../shared/shop-location";
 import { AdminBadge, AdminButton } from "../../ui/admin-controls";
 import { AdminListState } from "../../ui/admin-list";
 import type { AdminOrder } from "../types/admin-order";
+import { CustomerMessageLines } from "./customer-message";
 import { HandoverPanel } from "./handover-panel";
 import type { BoardProps } from "./order-day-board";
 import { OrderBerries, orderDueCents, orderMoney, OrderPayment, OrderStatusBadge } from "./order-presentation";
@@ -28,8 +31,8 @@ export function useFocusAfterHandover(openId: string | undefined, focus: () => v
 function matches(order: AdminOrder, search: string) {
   const text = search.trim().toLowerCase();
   if (`${order.customerName} ${order.publicReference}`.toLowerCase().includes(text)) return true;
-  const digits = /^[\d\s()+-]+$/.test(text) ? text.replace(/\D/g, "").replace(/^0+/, "") : "";
-  return digits !== "" && (order.mobile ?? "").replace(/\D/g, "").includes(digits);
+  // The last digits of a number can start with a zero too.
+  return [phoneSearch(text, shopCountry()), text.replace(/\s/g, "")].some((number) => number && /^\+?\d+$/.test(number) && order.mobile?.includes(number));
 }
 
 export function PickupDesk({ orders, products, phone, canTransition, methods, canRecordPayment, openId, onOpen, onSaving }: BoardProps & HandoverProps) {
@@ -62,7 +65,7 @@ export function PickupDesk({ orders, products, phone, canTransition, methods, ca
         <OrderBerries order={order} products={products} />
         <span className="ui-desk-money">{money(order)}</span>
         <ChevronRight aria-hidden="true" />
-      </button></li>)}</ul>
+      </button><CustomerMessageLines order={order} /></li>)}</ul>
         : search.trim() ? <AdminListState icon={<SearchX aria-hidden="true" />} title="No pickup matches" text="Only today's pickups are searched here."><AdminButton onClick={() => { setSearch(""); searchRef.current?.focus(); }}>Clear search</AdminButton></AdminListState>
           : <AdminListState icon={<PackageCheck aria-hidden="true" />} title="Nothing waits for pickup" text="Orders come here when they are marked ready." />}
       <Link className="ui-desk-deliveries" href="/admin/orders?mode=DELIVERIES"><Truck aria-hidden="true" />Deliveries today<span>{deliveries}</span><ChevronRight aria-hidden="true" /></Link>

@@ -28,23 +28,10 @@ export function bilingualName({ nameFi, nameEn }: { nameFi: string; nameEn: stri
   return nameFi === nameEn ? nameEn : `${nameEn} (${nameFi})`;
 }
 
-export function formatDateTime(value: string | Date, options?: Intl.DateTimeFormatOptions) {
-  const date = typeof value === "string" ? new Date(value) : value;
-  return new Intl.DateTimeFormat(undefined, options ?? { dateStyle: "short", timeStyle: "short" }).format(date);
-}
-
 /** Formats an instant as a calendar date in the given timezone, independent of the viewer's clock. */
 export function formatDateInTimezone(value: string | Date, timezone: string, intlLocaleTag = "en-GB") {
   const date = typeof value === "string" ? new Date(value) : value;
   return new Intl.DateTimeFormat(intlLocaleTag, { timeZone: timezone, day: "2-digit", month: "2-digit", year: "numeric" }).format(date);
-}
-
-/** Formats an instant as Finnish-style "24.9. 23:59" in the given timezone. */
-export function formatDayMonthTimeInTimezone(value: string | Date, timezone: string) {
-  const date = typeof value === "string" ? new Date(value) : value;
-  const parts = new Intl.DateTimeFormat("fi-FI", { timeZone: timezone, day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(date);
-  const part = (type: Intl.DateTimeFormatPartTypes) => parts.find((item) => item.type === type)?.value ?? "";
-  return `${part("day")}.${part("month")}. ${part("hour")}:${part("minute")}`;
 }
 
 export function formatLitres(ml: number, locale: Locale) {
@@ -103,11 +90,13 @@ function zoneOffsetMs(instant: number, timezone: string) {
 
 /**
  * The instant a clock in `timezone` shows `time` (HH:MM) on `dateKey` (YYYY-MM-DD). In Helsinki, a time in the hour a DST
- * change skips becomes an hour later on the clock, and in the hour a change repeats it is the second one; both stay on the same day.
+ * change skips becomes an hour later on the clock, and in the hour a change repeats it is the second one. The result is always
+ * on `dateKey`, also where the skipped hour starts at midnight, as in the Azores: the day then starts at 01:00.
  */
 export function instantInTimezone(dateKey: string, time: string, timezone: string) {
   const wallClock = Date.parse(`${dateKey}T${time}:00Z`);
   // Two passes settle the offset when the guess lands on the other side of a DST change.
   const guess = wallClock - zoneOffsetMs(wallClock, timezone);
-  return new Date(wallClock - zoneOffsetMs(guess, timezone));
+  const instant = new Date(wallClock - zoneOffsetMs(guess, timezone));
+  return dateKeyInTimezone(timezone, instant) < dateKey ? new Date(guess) : instant;
 }

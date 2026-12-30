@@ -91,6 +91,20 @@ describe("Admin order status filters", () => {
     }
   });
 
+  it("lists every one of several statuses, also with a group among them, in each view (#1167)", async () => {
+    const owed = { fulfillmentMethod: "PICKUP" as const, fulfillmentDate: "2000-01-01" };
+    await database.insert(orders).values((["CONFIRMED", "PICKING", "READY", "PICKED_UP", "CANCELLED"] as const).map((status) => order(status, { ...owed, status })));
+    const context = { actor: { id: "admin", shopId: "shop-main", role: "ADMIN" as const }, shop: { id: "shop-main" } };
+    const listed = async (filters: { status: string; unpaid?: boolean; triage?: boolean }) => {
+      const page = await getAdminOrders(database, context, { list: parseAdminListQuery(new Request("http://localhost?page=1&pageSize=2")), filters });
+      return "items" in page ? { total: page.total, shown: page.items.length } : null;
+    };
+    expect(await listed({ status: "READY,CANCELLED" })).toEqual({ total: 2, shown: 2 });
+    expect(await listed({ status: "IN_PROGRESS,READY,PICKING" })).toEqual({ total: 3, shown: 2 });
+    expect(await listed({ status: "READY,PICKED_UP,CANCELLED", unpaid: true })).toEqual({ total: 2, shown: 2 });
+    expect(await listed({ status: "CONFIRMED,READY", triage: true })).toEqual({ total: 2, shown: 2 });
+  });
+
   it("applies both grouped aliases to triage and unpaid list paths", async () => {
     await database.insert(orders).values([
       order("queue-picked-up", { status: "PICKED_UP", fulfillmentMethod: "PICKUP", fulfillmentDate: "2099-01-01", createdAt: "2026-01-01T00:00:01.000Z" }),
@@ -120,6 +134,7 @@ describe("Orders search (#721)", () => {
   it.each([
     ["äijälä", ["hit"]], ["ÄIJÄLÄ", ["hit"]], ["ÖSTMAN", ["hit"]], ["matti_v", ["hit"]], ["50%", ["percent"]], ["a\\b", ["percent"]],
     ["0401234567", ["hit"]], ["040 123 4567", ["hit"]], ["+358401234567", ["hit"]], ["358401234567", ["hit"]], ["00358401234567", ["hit"]], ["0401", ["hit"]],
+    ["40 123 4567", ["hit"]], ["+358 (0)40 123 4567", ["hit"]], ["+358 (0)40", ["hit"]], ["123.4567", ["hit"]], ["041 123", []],
     ["R-HIT", ["hit"]], ["nobody", []],
   ])("finds the same orders for %s in every view", async (q, ids) => {
     await database.insert(shops).values({ id: "shop-other", slug: "other", nameFi: "Other", nameEn: "Other", timezone: "Europe/Helsinki", active: true, pickupNameFi: "Nouto", pickupNameEn: "Pickup", pickupAddress: "Address", pickupInstructionsFi: "Ohje", pickupInstructionsEn: "Instruction", pickupTime: "20:00" });
@@ -214,7 +229,7 @@ describe("Orders quick-count parity", () => {
       { id: "refund-2", shopId: "shop-main", orderId: "refunded-partial", amountCents: 400, kind: "REFUND", method: "CASH", recordedAt: new Date().toISOString(), actor: "admin" },
     ]);
     const baseline = await listManagerOrdersWithPaymentSummary(database);
-    const expectedTriage = baseline.filter((item) => getOrderTriageReasons(item).length > 0).length;
+    const expectedTriage = baseline.filter((item) => getOrderTriageReasons(item, todayInTimezone("Europe/Helsinki")).length > 0).length;
     const expectedUnpaid = baseline.filter((item) => !item.archived && item.paymentStatus === "UNPAID").length;
     const actual = await getAdminOrderQuickViewCounts(database, { actor: { id: "admin", shopId: "shop-main", role: "ADMIN" }, shop: { id: "shop-main" } });
     expect(actual.TRIAGE).toBe(expectedTriage);

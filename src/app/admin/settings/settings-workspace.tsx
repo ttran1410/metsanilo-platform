@@ -21,6 +21,7 @@ import { deleteRecord, loadPart, problemOf, recordsToSave, saveRecord, type Reco
 import { CustomerData } from "./customer-data";
 import { CustomerLevels } from "./customer-levels";
 import { Limits, OrderSources, PaymentMethods, Places, ShopDetails, StorefrontPages, TakingOrdersSwitch, type SettingsForm } from "./settings-sections";
+import { ShopLocation, type TimeZones } from "./shop-location";
 import { parseSettingsSection, settingsUrl, type SettingsSection } from "./url-state";
 import "./settings.css";
 
@@ -41,7 +42,7 @@ const SECTIONS: Array<{ id: SettingsSection; label: string; about: string; Icon:
 const FORM = "settings-form";
 const SAVE = "settings-save";
 
-export function SettingsWorkspace({ permissions }: { permissions: SettingsPermissions }) {
+export function SettingsWorkspace({ permissions, timeZones }: { permissions: SettingsPermissions; timeZones: TimeZones }) {
   const { canManageSettings, canReadFulfillment, canManageFulfillment, canReadSources, canManageSources, canReadMedia, canManageMedia, canManageTheme, canReadCustomers } = permissions;
   const router = useRouter();
   const phone = usePhone();
@@ -160,7 +161,7 @@ export function SettingsWorkspace({ permissions }: { permissions: SettingsPermis
     const pending = changesOf(now);
     const labels = (ids: string[]) => pending.filter(({ id }) => ids.includes(id)).map(({ label }) => label).join(", ");
     const fix = (ids: string[]) => `Fix ${ids.length} ${ids.length === 1 ? "field" : "fields"}: ${labels(ids)}.`;
-    const wrong = wrongFields(pending);
+    const wrong = wrongFields(now, pending);
     if (Object.keys(wrong).length > 0) {
       refuse({ title: "Not saved.", text: fix(Object.keys(wrong)) }, wrong, pending.find(({ id }) => wrong[id])!.section);
       return false;
@@ -176,6 +177,8 @@ export function SettingsWorkspace({ permissions }: { permissions: SettingsPermis
         const row = await saveRecord(record, now);
         apply((old) => takeIn(old, record.part, [row], { one: true, settled: { [record.key]: record.values } }));
         saved.push(...record.changes.map(({ label }) => label));
+        // This tab got the old place from the page frame, so the frame is loaded again.
+        if (record.part === "shop" && ["country", "usualCity", "timezone"].some((field) => field in record.values)) router.refresh();
       } catch (error) {
         const problem = problemOf(error, record, now);
         problems.push({ record, problem });
@@ -248,7 +251,8 @@ export function SettingsWorkspace({ permissions }: { permissions: SettingsPermis
       setState((old) => ({ ...old, draft: { ...old.draft, [part]: rows } }));
       // A corrected field loses its message at once; the save checks again.
       if (Object.keys(errors).length > 0) {
-        const still = wrongFields(changesOf({ saved: state.saved, draft: { ...state.draft, [part]: rows } }));
+        const next = { saved: state.saved, draft: { ...state.draft, [part]: rows } };
+        const still = wrongFields(next, changesOf(next));
         setErrors((old) => Object.fromEntries(Object.entries(old).filter(([id]) => id in still)));
       }
     },
@@ -260,7 +264,7 @@ export function SettingsWorkspace({ permissions }: { permissions: SettingsPermis
 
   function content(id: SettingsSection): ReactNode {
     switch (id) {
-      case "identity": return <ShopDetails form={settingsForm} />;
+      case "identity": return <ShopDetails form={settingsForm} location={<ShopLocation key="location" form={settingsForm} timeZones={timeZones} />} />;
       case "fulfillment": return <Places form={settingsForm} onAdd={() => setAdding("places")} onDelete={(place: Place) => askDelete("places", place.id, place.nameEn)} />;
       case "payments": return <PaymentMethods form={settingsForm} />;
       case "channels": return <OrderSources form={settingsForm} onAdd={() => setAdding("sources")} onDelete={(source: Source) => askDelete("sources", source.id, source.labelEn)} />;

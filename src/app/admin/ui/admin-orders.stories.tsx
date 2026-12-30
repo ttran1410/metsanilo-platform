@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react";
 import type { AdminOrder } from "../orders/types/admin-order";
 import { OrdersListing } from "../orders/list/orders-listing";
-import { shopToday } from "../orders/list/orders-url-state";
+import { shopToday } from "../shared/shop-location";
 import { adminFont } from "./admin-font";
 import { AdminToastRegion } from "./admin-messages";
 
@@ -12,7 +12,7 @@ const baseOrder: AdminOrder = {
   quantity: 1, volumeMl: 1000, itemSubtotalCents: 4800, deliveryFeeCents: 0, finalTotalCents: 4800,
   fulfillmentDate: shopToday(), fulfillmentMethod: "PICKUP", customerName: "Aino Korhonen", mobile: "+358 40 123 4567", email: "aino@example.com",
   streetAddress: null, postalCode: null, city: "Pori", pickupName: "Toriparkki", pickupAddress: "Pori", pickupInstructions: "Entrance B", pickupTime: "14:30",
-  pickupLocationSnapshotJson: null, deliveryOriginSnapshotJson: null, notes: null, facebookProfile: null, orderSource: "WEBSITE", historicalEntry: false,
+  pickupLocationSnapshotJson: null, notes: null, facebookProfile: null, orderSource: "WEBSITE", historicalEntry: false,
   statusReason: null, contactedAt: null, contactedBy: null, contactChannel: null, fulfillmentStartedAt: null, readyAt: null, dispatchedAt: null,
   completedAt: null, pickupConfirmedAt: null, pickupConfirmedBy: null, locale: "fi", status: "NEW", archived: false, archivedAt: null, archivedBy: null,
   version: 1, createdAt: "2026-08-20T10:00:00.000Z", updatedAt: "2026-08-20T10:00:00.000Z",
@@ -24,23 +24,27 @@ const products = [
 ];
 const names = ["Aino Laine", "Mikko Koski", "Sari Niemi", "Jari Salo", "Helena Ranta", "Olli Virta", "Päivi Mäki", "Timo Lahti"];
 const statuses = ["NEW", "NEW", "NEW", "CONFIRMED", "CONFIRMED", "PICKING", "READY", "OUT_FOR_DELIVERY"] as const;
+/** Short, long with line breaks, and one word that does not fit. */
+const messages: Record<number, string> = { 0: "I will come at 17.30.", 3: "Hello!\nWe come from Rauma and may be late, so please keep the berries in the shade.\nMy brother can also fetch them: he has a red car.\nThank you!", 5: "Small bags, please.", 6: "Is there room for a trailer in the yard? We come with one and need to turn around before we leave again.", 7: `Ring the bell at the back door. ${"x".repeat(160)}` };
 const orders: AdminOrder[] = names.map((customerName, index) => {
   const delivery = index % 3 === 1 || index === 7;
   const feeMissing = index === 1;
   return {
-    ...baseOrder, id: `story-${index}`, publicReference: `R-${1001 + index}`, customerName, status: statuses[index], volumeMl: 5000, productId: index % 2 ? "story-lingonberry" : "story-product", productNameEn: index % 2 ? "Lingonberry" : "Blueberry",
+    ...baseOrder, id: `story-${index}`, publicReference: `R-${1001 + index}`, customerName, notes: messages[index] ?? null, status: statuses[index], volumeMl: 5000, productId: index % 2 ? "story-lingonberry" : "story-product", productNameEn: index % 2 ? "Lingonberry" : "Blueberry",
     fulfillmentMethod: delivery ? "DELIVERY" : "PICKUP", ...(delivery && { streetAddress: "Testikatu 1", postalCode: "28100" }), deliveryFeeCents: feeMissing ? null : delivery ? 800 : 0, finalTotalCents: feeMissing ? null : 4800 + (delivery ? 800 : 0),
     paidCents: index === 4 ? 5600 : 0, outstandingCents: feeMissing ? null : index === 4 ? 0 : 4800 + (delivery ? 800 : 0), paymentStatus: feeMissing ? "PENDING_FEE" : index === 4 ? "PAID" : "UNPAID", pendingIdentityReview: index === 2,
   };
 });
 
 /** Answers the screen's requests, because Storybook has no server. */
-function answerWith(items: AdminOrder[], { refuse = "" } = {}) {
+function answerWith(all: AdminOrder[], { refuse = "" } = {}) {
   return () => {
     const original = window.fetch;
     window.fetch = async (input, init) => {
       const url = String(input);
-      if (url.startsWith("/api/admin/orders/counts")) return Response.json({ data: { TODAY: items.length, NEEDS_CONFIRMATION: 3, IN_PROGRESS: 3, READY: 2, DELIVERY: 3, UNPAID: 6 } });
+      const archived = new URLSearchParams(url.split("?")[1]).get("archived");
+      const items = all.filter((order) => archived === "all" || order.archived === (archived === "true"));
+      if (url.startsWith("/api/admin/orders/counts")) return Response.json({ data: { TODAY: items.length, NEEDS_CONFIRMATION: 3, IN_PROGRESS: 3, READY: 2, UNPAID: 6, ALL: items.length } });
       if (url.startsWith("/api/admin/orders/filters")) return Response.json({ data: { seasons: [] } });
       if (url.endsWith("/status")) return url.includes(refuse || "none") ? Response.json({ code: "STALE_VERSION", message: "Order changed" }, { status: 409 }) : Response.json({ data: {} });
       if (url.startsWith("/api/admin/orders?")) return Response.json({ data: { items, total: items.length } });
@@ -66,6 +70,7 @@ export const WithPreview: Story = { parameters: address({ open: "story-0" }) };
 export const FeeMissing: Story = { parameters: address({ open: "story-1" }) };
 export const CustomerToChoose: Story = { parameters: address({ open: "story-2" }) };
 export const SomeRefused: Story = { beforeEach: answerWith(orders, { refuse: "story-0" }) };
+export const AllOrders: Story = { beforeEach: answerWith([...orders, ...orders.slice(4, 6).map((order): AdminOrder => ({ ...order, id: `${order.id}-old`, publicReference: `${order.publicReference}-A`, status: "PICKED_UP", archived: true }))]), parameters: address({ view: "ALL" }) };
 export const NothingToConfirm: Story = { beforeEach: answerWith([]), parameters: address({ view: "NEEDS_CONFIRMATION" }) };
 export const ViewOnly: Story = { args: { canExport: false, canTransition: false, canUpdate: false, canDelete: false, canArchive: false, canRecordPayment: false } };
 export const Packing: Story = { parameters: address({ mode: "KANBAN" }) };

@@ -9,7 +9,7 @@ code:
   - src/domain/errors.ts
   - src/app/api/response.ts
   - src/lib/permissions.ts
-last_verified: 2026-12-29
+last_verified: 2026-12-30
 ---
 
 # Glossary
@@ -72,7 +72,7 @@ One meaning per word, for business, technical and test talk. Definitions match c
 | Delivery fee | Fee for a delivery order (`deliveryFeeCents`); `null` means pending. Pickup orders store `0`. |
 | Final total | Item subtotal + delivery fee (`finalTotalCents`); `null` while the fee is pending. |
 | Payment / refund | Rows in `order_payments` with `kind` `PAYMENT` or `REFUND`, positive cents. |
-| Refund window | Shop setting `refundWindowDays` (Off, 1, 3 or 7 days): refunds of completed orders need no override until the end of day N in Helsinki time after `completedAt`; later a late refund needs `orders.refund.override`. Orders that ended without a handover have no window ([orders](orders.md#payments-and-refunds)). |
+| Refund window | Shop setting `refundWindowDays` (Off, 1, 3 or 7 days): refunds of completed orders need no override until the end of day N in the shop's time zone after `completedAt`; later a late refund needs `orders.refund.override`. Orders that ended without a handover have no window ([orders](orders.md#payments-and-refunds)). |
 | Outstanding | Final total (or subtotal while fee pending) minus payments, floored at zero. Refunds do not recreate debt. |
 | Owed | Payment status `UNPAID` on an order that did not end without a handover (`isOrderOwed`). Cancelled, declined, rejected and no-show orders are never owed; admin shows **Nothing owed**. |
 | Closed order | Status in `CLOSED_ORDER_STATUSES`: `PICKED_UP`, `DELIVERED`, `CANCELLED`, `CANCELLED_BY_CUSTOMER`, `REJECTED`, `NO_SHOW`, `CUSTOMER_DECLINED`, `REFUNDED`. |
@@ -134,7 +134,7 @@ One meaning per word, for business, technical and test talk. Definitions match c
 | Storefront | The public shop in Finnish and English (`/fi`, `/en`). |
 | Admin portal | The staff side (`/admin`), in English. |
 | Receipt | The page after an order, with the `R-` reference. |
-| Queue view | A ready-made order filter: the tabs Today, To confirm, In progress, Ready, Delivery and Unpaid, plus Needs attention and Customer to choose under More. |
+| Queue view | A ready-made order filter: the tabs Today, To confirm, In progress, Ready, Unpaid and All orders, plus Needs attention and Customer to choose under More. |
 | Needs attention | Orders with a [triage](#business-terms) reason, for example New for 15 minutes or more. |
 | Plan capacity | Set litres for many days: check first, then apply. |
 | Close, reopen a day | Set or clear the manual sold-out lock of a day; also called freeze. |
@@ -178,7 +178,7 @@ One meaning per word, for business, technical and test talk. Definitions match c
 | Any | `UNAUTHORIZED`, `FORBIDDEN`, `NOT_FOUND`, `VALIDATION_ERROR`, `PAYLOAD_TOO_LARGE`, `STALE_VERSION` (changed since you read it), `CONFLICT` (already exists or in use), `INTERNAL_ERROR` |
 | New order | `NOT_AVAILABLE` (product or package not for sale, or, for a customer's order, the web shop is paused or the product is not on the reservation page), `DATE_CLOSED`, `SOLD_OUT` (no litres), `CAPACITY_CHANGED` (too few litres), `SAME_DAY_CUTOFF`, `INVALID_QUANTITY`, `IDEMPOTENCY_CONFLICT` (same key, other data) |
 | Order change | `INVALID_TRANSITION`, `ORDER_LOCKED` (closed order), `INVALID_ORDER`, `SEASON_MISMATCH` (day or product outside the order's harvest) |
-| Money | `DELIVERY_FEE_PENDING`, `PAYMENT_EXCEEDS_TOTAL`, `PAYMENT_METHOD_DISABLED`, `PAYMENT_EXISTS` (cannot delete), `REFUND_EXCEEDS_PAID`, `REFUND_WINDOW_CLOSED`, `IDEMPOTENCY_CONFLICT` (same retry key, other amount or method) |
+| Money | `DELIVERY_FEE_PENDING`, `PAYMENT_EXCEEDS_TOTAL`, `PAYMENT_METHOD_DISABLED`, `PAYMENT_EXISTS` (cannot delete), `PAYMENT_DUE` (cannot archive), `REFUND_EXCEEDS_PAID`, `REFUND_WINDOW_CLOSED`, `IDEMPOTENCY_CONFLICT` (same retry key, other amount or method) |
 | Capacity | `BELOW_RESERVED`, `HISTORICAL_DATE` (past day), `OUTSIDE_PRODUCT_WINDOW`, `PLANNING_BLOCKED`, `AMBIGUOUS_AVAILABILITY`, `NO_AVAILABILITY` (the new day has no row) |
 | Season, harvest | `SEASON_WINDOW_CONFLICT` (dates overlap), `SEASON_OUTSIDE_PARENT`, `SEASON_ASSIGNMENT_EXISTS`, `SEASON_REQUIRED`, `SEASON_IN_USE`, `SEASON_HAS_UNFINISHED_ORDERS`, `SEASON_NOT_COMPLETED`, `SEASON_WINDOWS_OPEN`, `SEASON_ARCHIVED` |
 | Product | `DUPLICATE_PRODUCT`, `PRODUCT_IN_USE`, `PRODUCT_WINDOW_CONFLICT`, `PRODUCT_DATES_MANAGED` (harvests set the dates), `DEFAULT_PACKAGE_REQUIRED`, `PACKAGE_IN_USE`, `MEDIA_LIMIT`, `PRIMARY_MEDIA_REQUIRED` |

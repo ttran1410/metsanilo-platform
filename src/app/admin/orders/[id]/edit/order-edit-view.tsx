@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { normalizeEmail, normalizeMobile } from "@/domain/order-input";
 import { isClosedOrderStatus, type OrderStatus } from "@/domain/order-transitions";
 import { adminRequest } from "@/app/admin/shared/admin-response";
+import { shopCountry } from "@/app/admin/shared/shop-location";
 import { formatStorefrontDate, subtractCalendarDays } from "@/lib/format";
 import type { CustomerRow } from "../../../customers/types/customer-row";
 import { AdminDialog } from "../../../presentation";
@@ -154,9 +155,10 @@ export function OrderEditForm({ initial, products, hasRecordedPayment = false, c
   function body() {
     const only = <Value,>(field: keyof OrderDraft, value: Value) => changed(field) ? { [field]: value } : {};
     const text = (value: string) => value.trim() || null;
+    // The phone is read only when it changed: reading a wrong number that was saved before the rule throws (#1157).
     return {
       expectedVersion: initial.version,
-      ...only("customerName", draft.customerName.trim()), ...only("mobile", draft.mobile.trim() ? normalizeMobile(draft.mobile) : null), ...only("email", normalizeEmail(draft.email)),
+      ...only("customerName", draft.customerName.trim()), ...(changed("mobile") && { mobile: normalizeMobile(draft.mobile, shopCountry()) }), ...only("email", normalizeEmail(draft.email)),
       ...only("facebookProfile", text(draft.facebookProfile)), ...only("orderSource", draft.orderSource), ...only("locale", draft.locale),
       ...only("productId", draft.productId), ...only("packageId", draft.packageId), ...only("quantity", draft.quantity), ...only("fulfillmentDate", draft.fulfillmentDate), ...only("fulfillmentMethod", draft.fulfillmentMethod),
       ...(delivery && { ...only("streetAddress", text(draft.streetAddress)), ...only("postalCode", text(draft.postalCode)), ...only("city", text(draft.city)) }),
@@ -168,7 +170,7 @@ export function OrderEditForm({ initial, products, hasRecordedPayment = false, c
 
   async function save() {
     if (running.current || cannotSave || (changes.length === 0 && !savesProfile)) return;
-    const wrong = { ...contactProblems(), ...(!closed || address(start) !== address(draft) ? deliveryErrors(draft, { whole: savesProfile, fee: !closed && mustKeepDeliveryFee(initial) }) : {}) };
+    const wrong = { ...contactProblems(), ...(!closed || address(start) !== address(draft) ? deliveryErrors(draft, { whole: savesProfile, fee: !closed && mustKeepDeliveryFee(initial), savedPostcode: start.postalCode }) : {}) };
     if (Object.keys(wrong).length > 0) return refuse(wrong);
     running.current = true;
     setSaving(true);

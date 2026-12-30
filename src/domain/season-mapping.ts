@@ -2,13 +2,13 @@ import { randomUUID } from "node:crypto";
 import { and, count, eq, gte, notInArray, sql, sum } from "drizzle-orm";
 import { z } from "zod";
 import type { Database } from "@/db/client";
-import { auditEntries, availability, harvestSeasons, orders, products, seasons, shops } from "@/db/schema";
+import { auditEntries, availability, harvestSeasons, orders, products, seasons } from "@/db/schema";
 import { env } from "@/lib/env";
-import { todayInTimezone } from "@/lib/format";
 import { DomainError, fromZodError } from "./errors";
 import { CLOSED_ORDER_STATUSES } from "./order-transitions";
 import type { SeasonStatus, SeasonTransaction } from "./seasons";
 import { insertSharedSeason } from "./shared-seasons";
+import { shopToday } from "./shop-time";
 
 /** One group is one transaction with two calls per window; Turso ends an interactive transaction after 5 seconds. */
 const MAX_WINDOWS_PER_GROUP = 25;
@@ -244,8 +244,8 @@ export async function getMappingInvariants(reader: Reader) {
 }
 
 async function loadInventory(reader: Reader, snapshot: Snapshot) {
-  const { SHOP_ID, SHOP_TIMEZONE } = env();
-  const [shop] = await reader.select({ timezone: shops.timezone }).from(shops).where(eq(shops.id, SHOP_ID));
+  const { SHOP_ID } = env();
+  const today = await shopToday(reader, SHOP_ID);
   const productRows = await reader.select({ id: products.id, nameFi: products.nameFi }).from(products).where(eq(products.shopId, SHOP_ID));
   const futureRows = await reader.select({
     windowId: availability.seasonId,
@@ -254,7 +254,7 @@ async function loadInventory(reader: Reader, snapshot: Snapshot) {
     capacityMl: sum(availability.capacityMl).mapWith(Number),
     reservedMl: sum(availability.reservedMl).mapWith(Number),
   }).from(availability)
-    .where(and(eq(availability.shopId, SHOP_ID), gte(availability.businessDate, todayInTimezone(shop?.timezone ?? SHOP_TIMEZONE))))
+    .where(and(eq(availability.shopId, SHOP_ID), gte(availability.businessDate, today)))
     .groupBy(availability.seasonId, availability.productId);
   const productNames = new Map(productRows.map((product) => [product.id, product.nameFi]));
   const future = new Map(futureRows.map((row) => [row.windowId, { days: row.days, capacityMl: row.capacityMl, reservedMl: row.reservedMl }]));

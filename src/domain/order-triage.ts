@@ -36,11 +36,8 @@ export const TRIAGE_PAYMENT_STATUSES = ["READY", "OUT_FOR_DELIVERY", "PICKED_UP"
 export const TRIAGE_EXCEPTION_STATUSES = ["CANCELLED_BY_CUSTOMER", "REJECTED", "NO_SHOW"] as const;
 export const TRIAGE_NEW_MINUTES = 15;
 
-export function helsinkiDate(date = new Date()) {
-  return new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Helsinki" }).format(date);
-}
-
-export function getOrderTriageReasons(order: OrderTriageInput, now = new Date()): TriageReason[] {
+/** `today` is the shop's date. */
+export function getOrderTriageReasons(order: OrderTriageInput, today: string, now = new Date()): TriageReason[] {
   const reasons: TriageReason[] = [];
   const ageMinutes = Math.floor((now.getTime() - new Date(order.createdAt).getTime()) / 60_000);
   const isOpen = !CLOSED.has(order.status);
@@ -51,7 +48,7 @@ export function getOrderTriageReasons(order: OrderTriageInput, now = new Date())
   if (order.status === "NEW" && ageMinutes >= TRIAGE_NEW_MINUTES) {
     reasons.push({ code: "OVERDUE_NEW", label: `Waiting ${ageMinutes} min`, severity: "urgent", score: 120 + ageMinutes });
   }
-  if (isOpen && order.fulfillmentDate < helsinkiDate(now)) {
+  if (isOpen && order.fulfillmentDate < today) {
     reasons.push({ code: "OVERDUE_FULFILLMENT", label: "Past fulfillment date", severity: "urgent", score: 115 });
   }
   if (order.fulfillmentMethod === "DELIVERY" && isOpen && (!order.streetAddress || !order.postalCode || !order.city)) {
@@ -69,8 +66,8 @@ export function getOrderTriageReasons(order: OrderTriageInput, now = new Date())
   return reasons.sort((a, b) => b.score - a.score);
 }
 
-export function orderTriageScore(order: OrderTriageInput, now = new Date()) {
-  return getOrderTriageReasons(order, now)[0]?.score ?? 0;
+export function orderTriageScore(order: OrderTriageInput, today: string, now = new Date()) {
+  return getOrderTriageReasons(order, today, now)[0]?.score ?? 0;
 }
 
 /** What the dashboard's "Needs you now" says about an order, the most urgent first. */
@@ -86,8 +83,8 @@ export const needsActionRank = (reason: NeedsActionReason) => NEEDS_ACTION.index
  * The one reason to show for an order, or null. Every triage reason counts, and a new order from its first minute. A day
  * that has passed and an unknown customer come before "new", because such an order must be looked at before it is confirmed.
  */
-export function needsActionReason(order: OrderTriageInput, now = new Date()): NeedsActionReason | null {
-  const reasons = new Set(getOrderTriageReasons(order, now).map(({ code }) => NEEDS_ACTION_OF[code]));
+export function needsActionReason(order: OrderTriageInput, today: string, now = new Date()): NeedsActionReason | null {
+  const reasons = new Set(getOrderTriageReasons(order, today, now).map(({ code }) => NEEDS_ACTION_OF[code]));
   if (order.status === "NEW") reasons.add("NEW");
   return NEEDS_ACTION.find((reason) => reasons.has(reason)) ?? null;
 }

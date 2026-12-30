@@ -95,7 +95,7 @@ export function AdminHelp({ about, text }: { about: string; text: string }) {
   return <AdminTooltip id={id} text={text}><button type="button" className="ui-help" aria-label={`About ${about}`} aria-describedby={id}><Info aria-hidden="true" /></button></AdminTooltip>;
 }
 
-type FieldControl = { id: string; className: string; "aria-invalid": true | undefined; "aria-describedby": string | undefined };
+export type FieldControl = { id: string; className: string; "aria-invalid": true | undefined; "aria-describedby": string | undefined };
 
 /** Label, control, hint and error as one. Spread the given props on an `input`, `textarea` or `AdminSelect`. */
 export function AdminField({ label, optional = false, help, hint, error, children }: { label: string; optional?: boolean; help?: string; hint?: ReactNode; error?: string; children: (control: FieldControl) => ReactNode }) {

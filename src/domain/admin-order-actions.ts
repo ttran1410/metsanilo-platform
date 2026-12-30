@@ -15,11 +15,13 @@ import { searchManagerOrders } from "./admin-search";
 import { includesText } from "./text-search";
 import { ADMIN_ORDER_STATUS_GROUPS, matchesAdminOrderStatusFilter } from "./admin-order-status-filter";
 import { paged, type AdminListQuery } from "@/lib/admin-list-query";
-import { getOrderTriageReasons, helsinkiDate, TRIAGE_CLOSED_STATUSES, TRIAGE_EXCEPTION_STATUSES, TRIAGE_NEW_MINUTES, TRIAGE_PAYMENT_STATUSES } from "./order-triage";
-import { todayInTimezone } from "@/lib/format";
+import { getOrderTriageReasons, TRIAGE_CLOSED_STATUSES, TRIAGE_EXCEPTION_STATUSES, TRIAGE_NEW_MINUTES, TRIAGE_PAYMENT_STATUSES } from "./order-triage";
 import { DEFAULT_ADMIN_ORDERS_SORT, type AdminOrdersSort } from "@/lib/admin-orders-query";
 import { orderScopeFilter } from "./season-reporting";
 import { loadAdminOrderSourceSortOrder, sortAdminOrders } from "./admin-order-sort";
+import { shopCountry } from "./shop-location";
+import { shopToday } from "./shop-time";
+import { withoutFields } from "./without-fields";
 
 export type AdminOrdersQueryFilters = { status?: string; fulfillmentMethod?: string; productId?: string; seasonId?: string; sharedSeasonId?: string; archived?: boolean; historicalEntry?: boolean; source?: string; from?: string; to?: string; triage?: boolean; identityReview?: boolean; unpaid?: boolean };
 
@@ -55,21 +57,21 @@ function withoutPaymentAmounts<T extends { action: string; detailsJson: string }
   }
 }
 
+/** Where a delivery left from: kept with the order, but no screen shows it (#963). */
+const visibleOrder = <T extends { deliveryOriginSnapshotJson: unknown }>(order: T) => withoutFields(order, ["deliveryOriginSnapshotJson"]);
+
 type ManagerOrderDetail = Awaited<ReturnType<typeof getManagerOrder>>;
 /** Payment sections are left out, not emptied, so clients can tell "not allowed" from "none recorded". */
-export type AdminOrderDetail = Omit<ManagerOrderDetail, "payments" | "paymentSummary"> & Partial<Pick<ManagerOrderDetail, "payments" | "paymentSummary">>;
+export type AdminOrderDetail = Omit<ManagerOrderDetail, "order" | "payments" | "paymentSummary"> & { order: ReturnType<typeof visibleOrder<ManagerOrderDetail["order"]>> } & Partial<Pick<ManagerOrderDetail, "payments" | "paymentSummary">>;
 
 function visibleOrderDetail(detail: ManagerOrderDetail, canReadPayments: boolean): AdminOrderDetail {
-  if (canReadPayments) return detail;
-  return { order: detail.order, notes: detail.notes, identityReview: detail.identityReview, refundWindowDays: detail.refundWindowDays, audit: detail.audit.map(withoutPaymentAmounts) };
+  const order = visibleOrder(detail.order);
+  if (canReadPayments) return { ...detail, order };
+  return { order, notes: detail.notes, identityReview: detail.identityReview, refundWindowDays: detail.refundWindowDays, audit: detail.audit.map(withoutPaymentAmounts) };
 }
 
-const PAYMENT_ROW_FIELDS: readonly string[] = ["paidCents", "refundedCents", "outstandingCents", "paymentStatus"];
-type PaymentRowField = "paidCents" | "refundedCents" | "outstandingCents" | "paymentStatus";
-
-function withoutPaymentStatus<T extends Record<PaymentRowField, unknown>>(order: T): Omit<T, PaymentRowField> {
-  return Object.fromEntries(Object.entries(order).filter(([key]) => !PAYMENT_ROW_FIELDS.includes(key))) as Omit<T, PaymentRowField>;
-}
+const PAYMENT_ROW_FIELDS = ["paidCents", "refundedCents", "outstandingCents", "paymentStatus"] as const;
+type PaymentRowField = (typeof PAYMENT_ROW_FIELDS)[number];
 
 /** An unpaid order that can leave the shop now, or is on its way: what somebody without payment access is warned about (#924). */
 function leavesUnpaid(order: { status: string; fulfillmentMethod: string; paymentStatus: string }) {
@@ -93,7 +95,7 @@ export async function countAdminTriageOrders(database: Database, context: AdminA
     or(
       and(eq(orders.status, "NEW"), sql`unixepoch(${orders.createdAt}, 'subsec') <= ${cutoff}`),
       and(notInArray(orders.status, [...TRIAGE_CLOSED_STATUSES]), or(
-        lt(orders.fulfillmentDate, helsinkiDate(now)),
+        lt(orders.fulfillmentDate, await shopToday(database, context.shop.id)),
         deliveryIncomplete,
         pendingOrderIdentityReview,
       )),
@@ -106,8 +108,7 @@ export async function countAdminTriageOrders(database: Database, context: AdminA
 
 export async function getAdminOrderQuickViewCounts(database: Database, context: AdminActionContext, { from, to }: Pick<AdminOrdersQueryFilters, "from" | "to"> = {}): Promise<AdminOrderQuickViewCounts> {
   assertAdminActionContext(context);
-  const shop = await database.query.shops.findFirst({ where: (table, { eq }) => eq(table.id, context.shop.id), columns: { timezone: true } });
-  const date = todayInTimezone(shop?.timezone ?? "Europe/Helsinki");
+  const date = await shopToday(database, context.shop.id);
   const active = eq(orders.archived, false);
   const days = and(from ? gte(orders.fulfillmentDate, from) : undefined, to ? lte(orders.fulfillmentDate, to) : undefined);
   const [today, confirmation, pickup, delivery, inProgress, ready, all, archived] = await Promise.all([
@@ -157,15 +158,15 @@ export async function getAdminOrderDetail(database: Database, context: AdminActi
 
 export async function getAdminOrderEditData(database: Database, context: AdminActionContext, orderId: string) {
   assertAdminActionContext(context);
-  const [detail, products, canReadPayments, shop] = await Promise.all([
+  const [detail, products, canReadPayments, today] = await Promise.all([
     getManagerOrder(database, orderId),
     listManagerProducts(database),
     canReadOrderPayments(database, context),
-    database.query.shops.findFirst({ where: (table, { eq }) => eq(table.id, context.shop.id), columns: { timezone: true } }),
+    shopToday(database, context.shop.id),
   ]);
   const moveScope = await getOrderMoveScope(database, detail.order);
   // The form takes "today" from the shop's timezone, not the browser clock (#688).
-  return { detail: visibleOrderDetail(detail, canReadPayments), products, moveScope, shopToday: todayInTimezone(shop?.timezone ?? "Europe/Helsinki") };
+  return { detail: visibleOrderDetail(detail, canReadPayments), products, moveScope, shopToday: today };
 }
 
 export async function getAdminOrderQueue(database: Database, context: AdminActionContext, filters: Parameters<typeof getOrderQueue>[1] = {}) {
@@ -195,7 +196,7 @@ export async function getAdminOrders(database: Database, context: AdminActionCon
   const canReadPayments = await canReadOrderPayments(database, context);
   const warns = !canReadPayments && await hasUserPermission(database, context.actor, "orders.transition");
   const hidePayments = <T extends Record<PaymentRowField, unknown> & Parameters<typeof leavesUnpaid>[0]>(order: T): Omit<T, PaymentRowField> & { handoverUnpaid?: true } =>
-    ({ ...withoutPaymentStatus(order), ...(warns && leavesUnpaid(order) && { handoverUnpaid: true as const }) });
+    ({ ...withoutFields(order, PAYMENT_ROW_FIELDS), ...(warns && leavesUnpaid(order) && { handoverUnpaid: true as const }) });
   if (query?.list) {
     const requestedSort = query.sort ?? DEFAULT_ADMIN_ORDERS_SORT;
     const sort = !canReadPayments && requestedSort.field === "payment" ? DEFAULT_ADMIN_ORDERS_SORT : requestedSort;
@@ -203,11 +204,12 @@ export async function getAdminOrders(database: Database, context: AdminActionCon
     if (filters?.triage || filters?.unpaid || filters?.identityReview) {
       const withPayments = await listManagerOrdersWithPaymentSummary(database, orderScopeFilter(filters));
       const all = canReadPayments ? withPayments : withPayments.map(hidePayments);
+      const [today, country] = await Promise.all([shopToday(database, context.shop.id), shopCountry(database, context.shop.id)]);
       const filtered = all.filter((order) => {
         if (filters?.identityReview && (!order.pendingIdentityReview || TRIAGE_CLOSED_STATUSES.some((status) => status === order.status))) return false;
-        if (filters?.triage && getOrderTriageReasons(order).length === 0) return false;
+        if (filters?.triage && getOrderTriageReasons(order, today).length === 0) return false;
         if (filters?.unpaid && !isOrderOwed(order)) return false;
-        if (query.list?.q && !includesText(query.list.q, [order.publicReference, order.customerName, order.mobile, order.email], order.mobile)) return false;
+        if (query.list?.q && !includesText(query.list.q, [order.publicReference, order.customerName, order.mobile, order.email], { number: order.mobile, country })) return false;
         if (filters?.status && !matchesAdminOrderStatusFilter(order.status, filters.status)) return false;
         if (filters?.fulfillmentMethod && order.fulfillmentMethod !== filters.fulfillmentMethod) return false;
         if (filters?.source && !((filters.source === "FACEBOOK_MESSAGE" || filters.source === "FACEBOOK") ? (order.orderSource === "FACEBOOK_MESSAGE" || order.orderSource === "FACEBOOK") : (filters.source === "MANUAL" || filters.source === "PHONE") ? (order.orderSource === "MANUAL" || order.orderSource === "PHONE") : order.orderSource === filters.source)) return false;
@@ -220,18 +222,19 @@ export async function getAdminOrders(database: Database, context: AdminActionCon
       const sourceSortOrderByKey = sort.field === "fulfillment"
         ? await loadAdminOrderSourceSortOrder(database, context.shop.id)
         : undefined;
-      const sorted = sortAdminOrders(filtered, sort, Boolean(filters?.triage), sourceSortOrderByKey);
-      const result = paged(sorted.slice(query.list.offset, query.list.offset + query.list.pageSize), filtered.length, query.list);
+      const sorted = sortAdminOrders(filtered, sort, filters?.triage ? today : null, sourceSortOrderByKey);
+      const result = paged(sorted.slice(query.list.offset, query.list.offset + query.list.pageSize).map(visibleOrder), filtered.length, query.list);
       return result;
     }
     const result = await searchManagerOrders(database, query.list, filters, sort);
-    return canReadPayments ? result : { ...result, items: result.items.map(hidePayments) };
+    const items = result.items.map(visibleOrder);
+    return { ...result, items: canReadPayments ? items : items.map(hidePayments) };
   }
-  const all = await listManagerOrdersWithPaymentSummary(database);
+  const all = (await listManagerOrdersWithPaymentSummary(database)).map(visibleOrder);
   return canReadPayments ? all : all.map(hidePayments);
 }
 import type { OrderDeletion } from "./order-deletion";
-import { addDeliveryException, addOrderNote, archiveManagerOrder, assertDeliveryFeeChangeAllowed, assertOrderNotLocked, confirmPickup, deleteManagerOrder, handOverOrder, orderTotalCents, recordPayment, recordRefund, setDeliveryFee, transitionOrder, unarchiveManagerOrder, updateManagerOrder } from "./orders";
+import { addDeliveryException, addOrderNote, archiveManagerOrder, assertDeliveryFeeChangeAllowed, assertOrderNotLocked, deleteManagerOrder, handOverOrder, orderTotalCents, recordPayment, recordRefund, setDeliveryFee, transitionOrder, unarchiveManagerOrder, updateManagerOrder } from "./orders";
 import type { PaymentMethod } from "./payment-methods";
 
 type OrderActionContext = AdminActionContext;
@@ -253,7 +256,7 @@ function prepare(context: OrderActionContext) {
 /** What a change answers: the order only with `orders.read`, else its number and what the next change needs (#1052). */
 export async function visibleChangedOrder(database: Database, context: OrderActionContext, order: typeof orders.$inferSelect) {
   assertAdminActionContext(context);
-  if (await hasUserPermission(database, context.actor, "orders.read")) return order;
+  if (await hasUserPermission(database, context.actor, "orders.read")) return visibleOrder(order);
   return { id: order.id, publicReference: order.publicReference, status: order.status, version: order.version };
 }
 
@@ -299,9 +302,6 @@ export async function setAdminDeliveryFee(database: Database, context: OrderActi
 
 export type AdminDeliveryExceptionInput = { orderId: string; type: string; nextAction: string; note?: string; rescheduledDate?: string };
 export async function addAdminDeliveryException(database: Database, context: OrderActionContext, input: AdminDeliveryExceptionInput) { return addDeliveryException(database, { ...input, actor: prepare(context) }); }
-
-export type AdminPickupConfirmationInput = { orderId: string; expectedVersion: number };
-export async function confirmAdminOrderPickup(database: Database, context: OrderActionContext, input: AdminPickupConfirmationInput) { return confirmPickup(database, { ...input, actor: prepare(context) }); }
 
 export type AdminOrderUpdateInput = Omit<Parameters<typeof updateManagerOrder>[1], "actor" | "canOverrideDeliveryFee" | "canChangeItemPrice" | "canWriteCustomers">;
 export async function updateAdminOrder(database: Database, context: OrderActionContext, input: AdminOrderUpdateInput) {

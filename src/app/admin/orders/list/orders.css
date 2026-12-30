@@ -4,7 +4,7 @@
 .ui-order-person > p { min-width: 0; margin-right: auto !important; }
 .ui-order-person span { color: var(--ui-ink-quiet); font-variant-numeric: tabular-nums; }
 .ui-order-money { font-variant-numeric: tabular-nums; }
-.ui-order-check { display: inline-flex; margin-left: 6px; color: var(--ui-needs); vertical-align: middle; }
+.ui-order-check { display: inline-flex; flex: none; color: var(--ui-needs); vertical-align: middle; }
 .ui-order-check svg { width: 15px; height: 15px; }
 .ui-list-phone-row > .ui-order-phone-line { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .ui-order-phone-line > :last-child { flex: none; }
@@ -24,3 +24,11 @@
 .ui-orders-check th:not(#_) { height: 32px; padding: 0 10px; border: 0; background: #fafbfa; color: var(--ui-ink-quiet); font-size: var(--ui-text-label); font-weight: 600; letter-spacing: 0; text-align: left; text-transform: none; }
 .ui-orders-check td:not(#_) { height: 44px; padding: 4px 10px; border: 0; border-block: 1px solid var(--ui-line); }
 .ui-orders-check :is(th, td):last-child:not(#_) { text-align: right; font-variant-numeric: tabular-nums; }
+/* The archive in All orders (#1168) */
+.ui-order-archived { display: inline-flex; flex: none; align-items: center; gap: 4px; color: var(--ui-ink-quiet); font-size: var(--ui-text-label); font-weight: 550; }
+.ui-order-archived svg { width: 12px; height: 12px; }
+.ui-list .ui-orders-hidden:not(#_) { display: flex; align-items: center; gap: 7px; color: var(--ui-ink-quiet); font-size: 13px; }
+.ui-orders-hidden svg { width: 14px; height: 14px; flex: none; }
+.ui-orders-hidden button { padding: 4px 2px; border: 0; background: none; color: var(--ui-action); font: inherit; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+@media (pointer: coarse), (max-width: 639px) { .ui-orders-hidden button { min-height: 44px; } }
+@media (max-width: 639px) { .ui-order-archived { font-size: 13px; } .ui-list .ui-orders-hidden:not(#_) { font-size: 14px; } }

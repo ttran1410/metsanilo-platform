@@ -8,7 +8,6 @@ const envSchema = z.object({
   SHOP_SLUG: z.string().min(2).max(80).default("metsanilo"),
   SHOP_NAME_FI: z.string().min(1).optional(),
   SHOP_NAME_EN: z.string().min(1).optional(),
-  SHOP_TIMEZONE: z.string().min(1).default("Europe/Helsinki"),
   BOOTSTRAP_ADMIN_EMAIL: z.string().email().optional(),
   BOOTSTRAP_ADMIN_PASSWORD: z.string().optional(),
   BETTER_AUTH_SECRET: z.string().min(32).optional(),

@@ -14,6 +14,7 @@ import {
 import { PERMISSIONS, defaultPermissionsForRole, normalizePermission, resolveUserPermissions, type Permission, type Role } from "@/lib/permissions";
 import { normalizeEmail } from "@/lib/email";
 import { searchUsers } from "./admin-search";
+import { withoutFields } from "./without-fields";
 
 export async function getScopedUserOrThrow(database: Pick<Database, "query">, shopId: string, userId: string) {
   const user = await database.query.users.findFirst({
@@ -37,6 +38,9 @@ export function assertCanManageTarget(
   }
 }
 
+/** No screen shows when an account was made (#963). */
+const visibleUser = <T extends { createdAt: string }>(user: T) => withoutFields(user, ["createdAt"]);
+
 export async function getAdminUsers(
   database: Database,
   context: AdminActionContext,
@@ -44,7 +48,8 @@ export async function getAdminUsers(
   filters?: Parameters<typeof searchUsers>[2]
 ) {
   assertAdminActionContext(context);
-  return searchUsers(database, query, filters, context.shop.id);
+  const list = await searchUsers(database, query, filters, context.shop.id);
+  return { ...list, items: list.items.map(visibleUser) };
 }
 
 function assertCanAssignRole(actorRole: Role, role: Role) {
@@ -236,7 +241,7 @@ export async function createUser(
     throw error;
   }
 
-  return { user: await getScopedUserOrThrow(database, context.shop.id, id), temporaryPassword, temporaryPasswordExpiresAt: expiresAt };
+  return { user: visibleUser(await getScopedUserOrThrow(database, context.shop.id, id)), temporaryPassword, temporaryPasswordExpiresAt: expiresAt };
 }
 
 export async function updateUserProfileAndRole(
@@ -281,7 +286,7 @@ export async function updateUserProfileAndRole(
   }
 
   if (!roleChanged && !nameChanged) {
-    return target;
+    return visibleUser(target);
   }
 
   const updatedAt = new Date().toISOString();
@@ -343,7 +348,7 @@ export async function updateUserProfileAndRole(
     }
   });
 
-  return getScopedUserOrThrow(database, context.shop.id, input.userId);
+  return visibleUser(await getScopedUserOrThrow(database, context.shop.id, input.userId));
 }
 
 export async function updateUserRole(
@@ -374,7 +379,7 @@ export async function toggleUserActive(
   }
 
   if (target.active === input.active) {
-    return target;
+    return visibleUser(target);
   }
 
   const updatedAt = new Date().toISOString();
@@ -402,7 +407,7 @@ export async function toggleUserActive(
     });
   });
 
-  return getScopedUserOrThrow(database, context.shop.id, input.userId);
+  return visibleUser(await getScopedUserOrThrow(database, context.shop.id, input.userId));
 }
 
 export async function updateUserProfile(
@@ -411,74 +416,6 @@ export async function updateUserProfile(
   input: { userId: string; displayName?: string }
 ) {
   return updateUserProfileAndRole(database, context, input);
-}
-
-export async function updateUserPermission(
-  database: Database,
-  context: AdminActionContext,
-  input: { userId: string; permission: Permission; granted: boolean }
-) {
-  assertAdminActionContext(context);
-  if (input.userId === context.actor.id) {
-    throw new DomainError("FORBIDDEN", "Cannot modify your own permissions", 403);
-  }
-
-  const target = await getScopedUserOrThrow(database, context.shop.id, input.userId);
-
-  if (target.role === "ADMIN") {
-    throw new DomainError("FORBIDDEN", "ADMIN permissions cannot be overridden", 403);
-  }
-
-  if (context.actor.role !== "ADMIN") {
-    if (context.actor.role === "MANAGER" && target.role === "MANAGER") {
-      throw new DomainError("FORBIDDEN", "Managers cannot modify permissions of another Manager", 403);
-    }
-  }
-
-  const normalizedPermission = normalizePermission(input.permission);
-  if (!normalizedPermission) {
-    throw new DomainError("VALIDATION_ERROR", "Permission is not available", 422);
-  }
-
-  const updatedAt = new Date().toISOString();
-  await database.transaction(async (tx) => {
-    const current = await getScopedUserOrThrow(tx, context.shop.id, target.id);
-    if (current.role !== target.role) throw new DomainError("CONFLICT", "User role changed. Reload before retrying.", 409);
-    const grants = await tx.select().from(userPermissions).where(and(
-      eq(userPermissions.userId, input.userId), eq(userPermissions.shopId, context.shop.id)
-    ));
-    const existingGrants = grants.filter((grant) => normalizePermission(grant.permission) === normalizedPermission);
-    const isRoleDefault = defaultPermissionsForRole(target.role).includes(normalizedPermission);
-    if ((existingGrants.length === 0 && isRoleDefault === input.granted) ||
-      (isRoleDefault !== input.granted && existingGrants.length === 1 && existingGrants[0].permission === normalizedPermission && existingGrants[0].granted === input.granted)) return;
-
-    if (existingGrants.length) await tx.delete(userPermissions).where(and(
-      eq(userPermissions.shopId, context.shop.id), eq(userPermissions.userId, target.id),
-      inArray(userPermissions.id, existingGrants.map((grant) => grant.id))
-    ));
-    if (isRoleDefault !== input.granted) await tx.insert(userPermissions).values({
-      id: randomUUID(),
-      shopId: context.shop.id,
-      userId: target.id,
-      permission: normalizedPermission,
-      granted: input.granted,
-      updatedAt,
-    });
-
-    await revokeAllUserSessions(tx, target.id);
-    await tx.insert(auditEntries).values({
-      id: randomUUID(),
-      shopId: context.shop.id,
-      actor: context.actor.id,
-      action: input.granted ? "user.permission_granted" : "user.permission_revoked",
-      entityType: "user",
-      entityId: target.id,
-      detailsJson: JSON.stringify({ permission: normalizedPermission }),
-      createdAt: updatedAt,
-    });
-  });
-
-  return { userId: target.id, permission: normalizedPermission, granted: input.granted };
 }
 
 /**
@@ -557,7 +494,7 @@ export async function setUserAccess(
   });
 
   const user = await getScopedUserOrThrow(database, context.shop.id, input.userId);
-  return { user, ...resolveUserPermissions(user.role, await permissionRows(database, context.shop.id, user.id)) };
+  return { user: visibleUser(user), ...resolveUserPermissions(user.role, await permissionRows(database, context.shop.id, user.id)) };
 }
 
 export async function resetUserPermissionsToRole(
@@ -907,74 +844,9 @@ export async function getUserAccessDetail(
   database: Database,
   context: AdminActionContext,
   userId: string,
-  now: Date = new Date()
 ) {
   assertAdminActionContext(context);
   const target = await getScopedUserOrThrow(database, context.shop.id, userId);
   assertCanManageTarget(context.actor, target);
-
-  const [grants, rawSessions, audit] = await Promise.all([
-    database
-      .select()
-      .from(userPermissions)
-      .where(and(eq(userPermissions.userId, userId), eq(userPermissions.shopId, context.shop.id))),
-    database
-      .select()
-      .from(authSessions)
-      .where(eq(authSessions.userId, userId))
-      .orderBy(desc(authSessions.updatedAt)),
-    database
-      .select({
-        id: auditEntries.id,
-        action: auditEntries.action,
-        actor: auditEntries.actor,
-        detailsJson: auditEntries.detailsJson,
-        createdAt: auditEntries.createdAt,
-      })
-      .from(auditEntries)
-      .where(
-        and(
-          eq(auditEntries.shopId, context.shop.id),
-          eq(auditEntries.entityType, "user"),
-          eq(auditEntries.entityId, userId)
-        )
-      )
-      .orderBy(desc(auditEntries.createdAt))
-      .limit(30),
-  ]);
-
-  const sessions = rawSessions
-    .map((s) => {
-      const timing = evaluateSessionTiming(
-        {
-          createdAt: s.createdAt,
-          lastActivityAt: s.lastActivityAt,
-          providerExpiresAt: s.expiresAt,
-        },
-        now
-      );
-      if (timing.expired) return null;
-
-      const lastActivityDate = s.lastActivityAt ? new Date(s.lastActivityAt) : new Date(s.createdAt);
-
-      return {
-        id: s.id,
-        userAgent: normalizeUserAgent(s.userAgent),
-        createdAt: new Date(s.createdAt).toISOString(),
-        lastActivityAt: lastActivityDate.toISOString(),
-        idleExpiresAt: timing.idleExpiresAt.toISOString(),
-        absoluteExpiresAt: timing.absoluteExpiresAt.toISOString(),
-        effectiveExpiresAt: timing.effectiveExpiresAt.toISOString(),
-        remainingSeconds: timing.remainingSeconds,
-        warning: timing.warning,
-      };
-    })
-    .filter((s): s is NonNullable<typeof s> => s !== null);
-
-  return {
-    user: target,
-    ...resolveUserPermissions(target.role, grants),
-    sessions,
-    audit,
-  };
+  return { user: visibleUser(target), ...resolveUserPermissions(target.role, await permissionRows(database, context.shop.id, userId)) };
 }

@@ -4,6 +4,7 @@ import type { InputHTMLAttributes, ReactNode } from "react";
 import { ExternalLink, Image as ImageIcon, MapPin, Palette, Plus, Trash2 } from "lucide-react";
 import { REFUND_WINDOW_DAYS } from "@/domain/refund-window";
 import { permissionLabel } from "@/lib/permissions";
+import { PhoneField } from "../../phone-field";
 import { methodName } from "../orders/detail/payment-method-names";
 import { AdminBadge, AdminButton, AdminButtonLink, AdminField, AdminIconButton, AdminSelect } from "../ui/admin-controls";
 import { fieldId, isCoreSource, isDefaultPlace, rowKey, setDefaultPlace, type Place, type SettingsPart, type SettingsRows, type SettingsState, type Source } from "./settings-model";
@@ -24,8 +25,8 @@ export function change<Part extends SettingsPart>({ form, part, row }: FieldProp
   form.setRows(part, rows.map((other) => rowKey(part, other) === rowKey(part, row) ? { ...other, ...values } : other));
 }
 
-function TextField<Part extends SettingsPart>({ form, part, row, field, label, help, optional, ...input }: FieldProps<Part> & { field: FieldsOf<SettingsRows[Part], string>; label: string; help?: string; optional?: boolean } & Omit<InputHTMLAttributes<HTMLInputElement>, "form">) {
-  return <AdminField label={label} help={help} optional={optional} error={form.errors[fieldId(part, rowKey(part, row), field)]}>{(control) => <input autoComplete="off" {...input} {...control} value={row[field] as string} disabled={!form.canEdit(part)} onChange={(event) => change({ form, part, row }, { [field]: event.target.value } as Partial<SettingsRows[Part]>)} />}</AdminField>;
+export function TextField<Part extends SettingsPart>({ form, part, row, field, label, help, hint, optional, ...input }: FieldProps<Part> & { field: FieldsOf<SettingsRows[Part], string>; label: string; help?: string; hint?: string; optional?: boolean } & Omit<InputHTMLAttributes<HTMLInputElement>, "form">) {
+  return <AdminField label={label} help={help} hint={hint} optional={optional} error={form.errors[fieldId(part, rowKey(part, row), field)]}>{(control) => <input autoComplete="off" {...input} {...control} value={row[field] as string} disabled={!form.canEdit(part)} onChange={(event) => change({ form, part, row }, { [field]: event.target.value } as Partial<SettingsRows[Part]>)} />}</AdminField>;
 }
 
 function Check<Part extends SettingsPart>({ form, part, row, field, children }: FieldProps<Part> & { field: FieldsOf<SettingsRows[Part], boolean>; children: ReactNode }) {
@@ -44,14 +45,14 @@ export function Block({ title, help, aside, children }: { title: string; help?: 
 
 const PAUSE_HELP = "Turn off to pause orders from the web shop. Staff can still enter orders.";
 
-export function ShopDetails({ form }: { form: SettingsForm }) {
+export function ShopDetails({ form, location }: { form: SettingsForm; location: ReactNode }) {
   const row = form.state.draft.shop![0];
   const at = { form, part: "shop" as const, row };
   const name = <Block key="name" title="Name" help="Shown in the shop and on messages."><TextField {...at} field="nameFi" label="Finnish" /><TextField {...at} field="nameEn" label="English" /></Block>;
   const business = <Block key="business" title="Business" help="The company behind the shop."><TextField {...at} field="businessName" label="Legal name" placeholder="Metsänilo Tmi" /><TextField {...at} field="businessId" label="Business ID" help="Y-tunnus: seven digits, a dash and a check digit." placeholder="1234567-1" /></Block>;
-  const contact = <Block key="contact" title="Contact" help="How customers reach you."><TextField {...at} field="phone" label="Phone" type="tel" /><TextField {...at} field="email" label="Email" type="email" /><TextField {...at} field="hours" label="Hours" /></Block>;
+  const contact = <Block key="contact" title="Contact" help="How customers reach you."><AdminField label="Phone" error={form.errors[fieldId("shop", "shop", "phone")]}>{(control) => <PhoneField {...control} home={form.state.saved.shop![0].country} autoComplete="off" maxLength={40} value={row.phone} disabled={!form.canEdit("shop")} onChange={(phone) => change(at, { phone })} />}</AdminField><TextField {...at} field="email" label="Email" type="email" /><TextField {...at} field="hours" label="Hours" /></Block>;
   // A phone has the switch on the list of sections.
-  return <>{form.phone ? [contact, name, business] : [name, business, contact]}{!form.phone && <Block title="Taking orders" help={PAUSE_HELP}><Check {...at} field="active">The web shop takes orders</Check></Block>}</>;
+  return <>{form.phone ? [contact, location, name, business] : [name, business, contact, location]}{!form.phone && <Block title="Taking orders" help={PAUSE_HELP}><Check {...at} field="active">The web shop takes orders</Check></Block>}</>;
 }
 
 export function TakingOrdersSwitch({ form }: { form: SettingsForm }) {
@@ -119,7 +120,7 @@ export function Limits({ form }: { form: SettingsForm }) {
   const row = form.state.draft.shop![0];
   const at = { form, part: "shop" as const, row };
   return <>
-    <Block title="Orders for today" help="Later days stay open. Finnish time.">
+    <Block title="Orders for today" help="Later days stay open. By the shop's clock.">
       <Check {...at} field="sameDayCutoffEnabled">Stop taking orders for today at a set time</Check>
       {row.sameDayCutoffEnabled && <TextField {...at} field="sameDayCutoffTime" label="Last time" type="time" />}
     </Block>

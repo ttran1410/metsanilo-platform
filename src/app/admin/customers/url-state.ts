@@ -1,5 +1,5 @@
 import { subtractCalendarDays } from "@/lib/format";
-import { shopToday } from "../orders/list/orders-url-state";
+import { shopToday } from "../shared/shop-location";
 import type { AdminListAddress } from "../shared/use-admin-list";
 
 const views = ["all", "vip", "regulars", "duplicates", "consent"] as const;

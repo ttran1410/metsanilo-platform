@@ -6,7 +6,7 @@ import { ChevronLeft, CircleCheck, Info, KeyRound, Laptop, LogOut, Smartphone, T
 import type { Role } from "@/domain/access";
 import { dateKeyInTimezone } from "@/lib/format";
 import { orderMoment } from "../orders/list/order-presentation";
-import { shopToday, SHOP_TIMEZONE } from "../orders/list/orders-url-state";
+import { shopTimezone, shopToday } from "../shared/shop-location";
 import { AdminRequestError, adminRequest } from "../shared/admin-response";
 import { LeaveDialog } from "../shared/leave-dialog";
 import { useHeldBack } from "../shared/use-held-back";
@@ -24,7 +24,7 @@ import "./profile.css";
 type Problem = { title: string; text: string };
 const FORM = "profile-form";
 const ICONS = { computer: Laptop, phone: Smartphone, tablet: Tablet };
-const lastActive = (at: string) => `Last active ${dateKeyInTimezone(SHOP_TIMEZONE, at) === shopToday() ? "today, " : ""}${orderMoment(at)}`;
+const lastActive = (at: string) => `Last active ${dateKeyInTimezone(shopTimezone(), at) === shopToday() ? "today, " : ""}${orderMoment(at)}`;
 
 export function MyProfile({ person }: { person: { displayName: string; email: string | null; role: Role } }) {
   const router = useRouter();

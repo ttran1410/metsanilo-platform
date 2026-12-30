@@ -21,7 +21,7 @@ Customers submit reviews on the storefront; staff can also import reviews manual
 - `originalText` (never editable) vs `displayText` (public wording staff may change).
 - `status`: `PENDING`, `PENDING_CONFIRMATION`, `APPROVED`, `REJECTED`, `HIDDEN`, `ARCHIVED`.
 - Publication identity: `isAnonymous`, `displayName`, `publicNameConsent*`; publication acknowledgement and source.
-- Verification: `verifiedBuyer` + `verificationType` (`DIGITAL_ORDER`, `HISTORICAL_MATCH`, `STAFF_MANUAL`, `UNVERIFIED`).
+- Verification: `verifiedBuyer` + `verificationType` (`DIGITAL_ORDER`, `HISTORICAL_MATCH`, `STAFF_MANUAL`, `UNVERIFIED`). The admin API sends only `verifiedBuyer` (#963).
 - Moderation actor/time/reason, `rejectionReason` (`SPAM`, `PROFANITY`, `UNRELATED`, `COMPETITOR`, `OTHER`), `featured`, seller reply text/actor/time.
 - Links: optional `customerId`, `orderId`, `productId`, and `fulfillmentDate` (cleared when the order link is removed).
 - `featuredUntil` is an old column that nothing sets or reads (#750). Dropping it waits for a later migration.
@@ -100,4 +100,4 @@ The detail (`GET /api/admin/reviews?id=`) also returns the linked customer and o
 - Rollup (`shops.ratingAvg`, `reviewCount`, `starDistributionJson`) counts only `APPROVED` reviews. With none, count and average are 0 and the storefront shows a localized empty state with no score or filled stars.
 - The home and reserve pages show up to 3 featured approved reviews with the published review count.
 - On every public page, a review with `verifiedBuyer` shows "Verified buyer" ("Vahvistettu ostaja"); any other review shows "Public review" ("Julkinen arvostelu"). Public counts never call reviews verified.
-- `shops.reviewsVisible = false` hides the Reviews page.
+- `shops.reviewsVisible = false` hides the Reviews page. This setting, the page's menu and footer links, and the shop's phone and email work the same while the web shop is paused (#1158).

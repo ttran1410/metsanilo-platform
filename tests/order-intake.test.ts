@@ -1,4 +1,4 @@
-import { anonymizeCustomer, updateCustomer } from "@/domain/customers";
+import { anonymizeCustomer, createCustomer, listCustomers, updateCustomer } from "@/domain/customers";
 import { resolveOrderCustomerIdentity } from "@/domain/order-customer-identity-review";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -7,8 +7,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { migrate } from "drizzle-orm/libsql/migrator";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { createDatabaseConnection, type Database } from "@/db/client";
-import { auditEntries, availability, customerIdentityKeys, customers, harvestSeasons, notifications, orderCustomerIdentityReviews, orderPayments, orders, outboxJobs, packages, products, seasons, shops } from "@/db/schema";
+import { auditEntries, availability, customerIdentityKeys, customers, harvestSeasons, notifications, orderCustomerIdentityReviews, orderPayments, orders, outboxJobs, packages, products, reviews, seasons, shops } from "@/db/schema";
 import { createExternalOrder, createHistoricalOrder } from "@/domain/operations";
+import { getAdminOrders } from "@/domain/admin-order-actions";
+import { searchManagerOrders, searchManagerReviews } from "@/domain/admin-search";
+import { listNotifications } from "@/domain/notifications";
+import { createPublicReview } from "@/domain/reviews";
 import { getOrderMoveScope, submitOrder, transitionOrder, updateManagerOrder } from "@/domain/orders";
 import { getPublicCatalog } from "@/domain/availability";
 import { listPausedHarvests } from "@/domain/availability-resolver";
@@ -131,6 +135,139 @@ beforeEach(async () => {
       updatedAt: "2026-01-01T00:00:00.000Z",
     },
   ]);
+});
+
+describe("one customer, however the number is typed (#1157)", () => {
+  it("matches the saved profile and saves the same number on every order", async () => {
+    const typed = ["040 123 4567", "40 123 4567", "+358 40 123 4567", "+358 (0)40 123 4567", "00358401234567", "358401234567"];
+    await database.update(availability).set({ capacityMl: 100_000 });
+    for (const [index, mobile] of typed.entries()) await submitOrder(database, { ...defaultPickupInput(`typed-phone-number-${index}`), email: undefined, mobile });
+    expect((await database.select({ mobile: orders.mobile }).from(orders)).map(({ mobile }) => mobile)).toEqual(typed.map(() => "+358401234567"));
+    expect((await database.select({ mobile: customers.mobile }).from(customers))).toEqual([{ mobile: "+358401234567" }]);
+  });
+
+  it("refuses a number that is too short from every way in, and saves nothing", async () => {
+    const refusal = expect.objectContaining({ code: "VALIDATION_ERROR", status: 422, fieldErrors: { mobile: "PHONE_TOO_SHORT" } });
+    await submitOrder(database, defaultPickupInput("whole-phone-number-1"));
+    const [order] = await database.select().from(orders);
+    const [customer] = await database.select().from(customers);
+    await expect(submitOrder(database, { ...defaultPickupInput("short-phone-number-1"), mobile: "040 555" })).rejects.toEqual(refusal);
+    await expect(updateManagerOrder(database, { orderId: order.id, expectedVersion: order.version, actor: "admin-1", mobile: "040 555" })).rejects.toEqual(refusal);
+    await expect(updateCustomer(database, customer.id, { expectedVersion: customer.version, mobile: "040 555" })).rejects.toEqual(refusal);
+    expect(await database.select().from(orders)).toEqual([order]);
+    expect(await database.select().from(customers)).toEqual([customer]);
+  });
+});
+
+describe("a shop in Sweden (#1157)", () => {
+  beforeEach(async () => {
+    await database.update(shops).set({ country: "SE" }).where(eq(shops.id, "shop-main"));
+    await database.update(availability).set({ capacityMl: 100_000 });
+  });
+
+  it("reads a number without a code as Swedish from every way in, for one customer", async () => {
+    await submitOrder(database, { ...defaultPickupInput("swedish-web-order-1"), email: undefined, mobile: "070 123 45 67" });
+    await createExternalOrder(database, { ...defaultPickupInput("swedish-staff-order"), email: undefined, mobile: "70 123 45 67", source: "PHONE", status: "NEW", actor: defaultActor });
+    await createHistoricalOrder(database, { ...defaultPickupInput("swedish-past-order", "2026-07-01"), email: undefined, mobile: "+46 (0)70 123 45 67", source: "PHONE", completedStatus: "PICKED_UP", completedAt: "2026-07-01T10:00:00.000Z", reason: "Paper record" });
+    expect((await database.select({ mobile: orders.mobile }).from(orders)).map(({ mobile }) => mobile)).toEqual(["+46701234567", "+46701234567", "+46701234567"]);
+    const [customer, ...others] = await database.select().from(customers);
+    expect([customer.mobile, others]).toEqual(["+46701234567", []]);
+
+    const [order] = await database.select().from(orders);
+    expect(await updateManagerOrder(database, { orderId: order.id, expectedVersion: order.version, actor: "admin-1", mobile: "070 765 43 21" })).toMatchObject({ mobile: "+46707654321" });
+    expect(await updateCustomer(database, customer.id, { expectedVersion: customer.version, mobile: "070 765 43 21" })).toMatchObject({ mobile: "+46707654321" });
+    expect(await createCustomer(database, { name: "Another", mobile: "070 999 88 77" }, "admin-1")).toMatchObject({ mobile: "+46709998877" });
+  });
+
+  it("keeps the numbers of Finnish customers, who are still found with their code", async () => {
+    await submitOrder(database, { ...defaultPickupInput("finnish-web-order-1"), email: undefined });
+    await submitOrder(database, { ...defaultPickupInput("finnish-web-order-2"), email: undefined, mobile: "+358 40 123 4567" });
+    expect(await database.select({ mobile: customers.mobile }).from(customers)).toEqual([{ mobile: "+358401234567" }]);
+  });
+
+  it("searches with the same rule in every list", async () => {
+    await submitOrder(database, { ...defaultPickupInput("swedish-web-order-2"), email: undefined, mobile: "070 123 45 67" });
+    const list = { q: "070 123", page: 1, pageSize: 20 } as Parameters<typeof searchManagerOrders>[1];
+    const finds = async (q: string) => [
+      (await searchManagerOrders(database, { ...list, q })).total,
+      ((await getAdminOrders(database, { actor: defaultActor, shop: { id: "shop-main" } }, { list: { ...list, q }, filters: { unpaid: true } })) as { total: number }).total,
+      (await listCustomers(database, { search: q })).total,
+      (await listNotifications(database, { state: "ALL", query: q }, { actorId: "admin-1", canReadOrders: true })).total,
+      (await searchManagerReviews(database, { ...list, q })).total,
+    ];
+    await createPublicReview(database, { rating: 5, displayName: "Test Customer", originalText: "Very good berries.", publicationAcknowledgement: true, locale: "en", contact: "+46701234567" });
+    expect(await finds("070 123")).toEqual([1, 1, 1, 1, 1]);
+    expect(await finds("+358 70 123")).toEqual([0, 0, 0, 0, 0]);
+  });
+
+  it("knows the customer of a review by a number without a code (#1172)", async () => {
+    await submitOrder(database, { ...defaultPickupInput("swedish-web-order-3"), email: undefined, mobile: "070 123 45 67" });
+    const [customer] = await database.select().from(customers);
+    await createPublicReview(database, { rating: 5, displayName: "Test Customer", originalText: "Very good berries.", publicationAcknowledgement: true, locale: "en", contact: "070 123 45 67" });
+    expect(await database.select({ customerId: reviews.customerId }).from(reviews)).toEqual([{ customerId: customer.id }]);
+  });
+});
+
+describe("the postcode of a delivery (#1172)", () => {
+  const delivery = (key: string, postalCode?: string, date?: string) => ({ ...defaultPickupInput(key, date), fulfillmentMethod: "DELIVERY" as const, streetAddress: "Street 1", postalCode });
+  const staff = { source: "PHONE", status: "NEW", actor: defaultActor } as const;
+  const past = { source: "PHONE", completedStatus: "DELIVERED", completedAt: "2026-07-01T10:00:00.000Z", reason: "Paper record", deliveryFeeCents: 0 } as const;
+  const everyWay = (name: string, postalCode?: string) => [
+    () => submitOrder(database, delivery(`${name}-web-order-1`, postalCode)),
+    () => createExternalOrder(database, { ...delivery(`${name}-staff-order`, postalCode), ...staff }),
+    () => createHistoricalOrder(database, { ...delivery(`${name}-past-order-1`, postalCode, "2026-07-01"), ...past }),
+  ];
+  const refusal = expect.objectContaining({ code: "VALIDATION_ERROR", status: 422, fieldErrors: { postalCode: "INVALID_POSTAL_CODE" } });
+  const edit = async (postalCode?: string | null, change = {}) => {
+    const [order] = await database.select().from(orders);
+    return updateManagerOrder(database, { orderId: order.id, expectedVersion: order.version, actor: "admin-1", postalCode, ...change });
+  };
+  beforeEach(async () => { await database.update(availability).set({ capacityMl: 100_000 }); });
+
+  it.each([["FI", ["28100", " 28100 "], ["2810", "0155", "SW1A 1AA"]], ["GB", ["0155", "SW1A 1AA", " SW1A 1AA "], ["01", "0155!", "12345678901"]]] as const)("follows the rule of a shop in %s from every way in", async (country, good, bad) => {
+    await database.update(shops).set({ country }).where(eq(shops.id, "shop-main"));
+    for (const postalCode of bad) for (const create of everyWay("refused", postalCode)) await expect(create(), postalCode).rejects.toEqual(refusal);
+    expect(await database.select().from(orders)).toEqual([]);
+    for (const [index, postalCode] of good.entries()) for (const create of everyWay(`accepted-${index}`, postalCode)) await create();
+    expect((await database.select({ postalCode: orders.postalCode }).from(orders)).map(({ postalCode }) => postalCode)).toEqual(good.flatMap((postalCode) => Array(3).fill(postalCode.trim())));
+    for (const postalCode of bad) await expect(edit(postalCode), postalCode).rejects.toEqual(refusal);
+    expect(await edit(good[0])).toMatchObject({ postalCode: good[0] });
+  });
+
+  it("may be left out", async () => {
+    for (const create of everyWay("without")) await create();
+    expect((await database.select({ postalCode: orders.postalCode }).from(orders)).map(({ postalCode }) => postalCode)).toEqual([null, null, null]);
+  });
+
+  it("does not stop a change of an older order when it stays as it is", async () => {
+    await submitOrder(database, delivery("order-before-the-move", "28100"));
+    await database.update(orders).set({ postalCode: "SW1A 1AA" });
+    expect(await edit("SW1A 1AA", { customerName: "New Name" })).toMatchObject({ customerName: "New Name", postalCode: "SW1A 1AA" });
+    expect(await edit(undefined, { city: "Pori" })).toMatchObject({ city: "Pori", postalCode: "SW1A 1AA" });
+    await expect(edit("SW1A 1AB")).rejects.toEqual(refusal);
+    expect(await edit(null)).toMatchObject({ postalCode: null });
+  });
+
+  it("gives the same answer to a repeated request after the shop has moved", async () => {
+    await database.update(shops).set({ country: "GB" }).where(eq(shops.id, "shop-main"));
+    const answers = async () => { const all = []; for (const create of everyWay("repeated", "SW1A 1AA")) all.push(await create()); return all; };
+    const first = await answers();
+    await database.update(shops).set({ country: "FI" }).where(eq(shops.id, "shop-main"));
+    expect(await answers()).toEqual(first);
+    expect(await database.select().from(orders)).toHaveLength(3);
+  });
+});
+
+describe("a wrong number that was saved before the rule (#1157)", () => {
+  it("does not stop a staff order for that customer with the right one, or a change of another detail", async () => {
+    await submitOrder(database, defaultPickupInput("customer-of-old-number"));
+    await database.update(customers).set({ mobile: "+35840555" });
+    const [customer] = await database.select().from(customers);
+    const order = await createExternalOrder(database, { ...defaultPickupInput("order-with-right-number"), email: undefined, mobile: "040 555 1234", customerId: customer.id, source: "PHONE", status: "NEW", actor: defaultActor, allowCustomerProfileWrite: true });
+    expect(order.mobile).toBe("+358405551234");
+    const changed = await updateCustomer(database, customer.id, { expectedVersion: customer.version, city: "Pori" });
+    expect(changed).toMatchObject({ city: "Pori", mobile: "+35840555" });
+  });
 });
 
 describe("order intake transaction core & policies", () => {

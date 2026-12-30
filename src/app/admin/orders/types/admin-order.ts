@@ -1,6 +1,6 @@
 import type { orders } from "@/db/schema";
 
-export type AdminOrder = typeof orders.$inferSelect & {
+export type AdminOrder = Omit<typeof orders.$inferSelect, "deliveryOriginSnapshotJson"> & {
   pendingIdentityReview?: boolean;
   paidCents?: number;
   refundedCents?: number;

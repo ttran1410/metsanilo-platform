@@ -4,6 +4,7 @@ import type { DuplicateReason } from "@/domain/customer-duplicates";
 import type { CustomerLevel, CustomerLevelRule } from "@/domain/customer-levels";
 import { isCustomerLinkEligible } from "@/domain/customer-link-eligibility";
 import { isCapacityReleasingStatus } from "@/domain/order-transitions";
+import { phoneDigits } from "@/domain/phone-number";
 import { AdminBadge, AdminProductName, AdminTooltip } from "../ui/admin-controls";
 import { orderDay, orderLitres, orderMoney, orderStatusLabel, type ProductLabel } from "../orders/list/order-presentation";
 import type { OrderItem } from "./types/customer-profile";
@@ -46,8 +47,6 @@ export const addressText = ({ streetAddress, postalCode, city }: Pick<CustomerRo
 export const methodText = (method: CustomerRow["preferredFulfillmentMethod"]) => method === "PICKUP" ? "Pickup" : method === "DELIVERY" ? "Delivery" : "";
 export const languageText = (language: CustomerRow["preferredLanguage"]) => language === "fi" ? "Finnish" : language === "en" ? "English" : "";
 
-/** The country code in front, digits only: also for numbers from before they were saved that way. */
-export const phoneDigits = (mobile: string | null | undefined) => (mobile ?? "").replace(/\D/g, "").replace(/^00/, "").replace(/^0/, "358");
 export const whatsAppLink = (mobile: string) => `https://wa.me/${phoneDigits(mobile)}`;
 
 export function ContactButtons({ customer: { name, mobile } }: { customer: CustomerRow }) {

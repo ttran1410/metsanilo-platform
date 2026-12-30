@@ -5,6 +5,8 @@ code:
   - src/domain/admin-settings-actions.ts
   - src/domain/admin-fulfillment-actions.ts
   - src/domain/settings-conflict.ts
+  - src/domain/shop-location.ts
+  - src/app/phone-countries.ts
   - src/domain/pickup-details.ts
   - src/domain/payment-methods.ts
   - src/domain/admin-payment-method-actions.ts
@@ -13,7 +15,7 @@ code:
   - src/domain/admin-storefront-theme-actions.ts
   - src/lib/order-sources.ts
   - src/lib/business-id.ts
-  - src/app/api/admin/shop-settings/route.ts
+  - src/app/api/admin/shop-settings
   - src/app/api/admin/fulfillment-locations
   - src/app/api/admin/payment-methods
   - src/app/api/admin/order-sources
@@ -25,7 +27,7 @@ last_verified: 2026-12-30
 
 # Settings and storefront themes
 
-Settings configure the single shop: identity and contact, which storefront info pages are visible, the same-day cutoff, the refund window, whether public ordering is open, pickup and delivery locations, accepted payment methods, and order channels. The storefront theme is chosen from five presets through a draft → publish → restore flow.
+Settings configure the single shop: identity, contact and location, which storefront info pages are visible, the same-day cutoff, the refund window, whether public ordering is open, pickup and delivery locations, accepted payment methods, and order channels. The storefront theme is chosen from five presets through a draft → publish → restore flow.
 
 ## Settings workspace (`/admin/settings`)
 
@@ -33,7 +35,7 @@ The page needs `settings.read`. It has sections, one at a time, and one save but
 
 | Section (`?section=`) | Holds | Read | Change |
 | --- | --- | --- | --- |
-| Shop details (`identity`) | Names, business, contact, taking orders | `settings.read` | `settings.operational` |
+| Shop details (`identity`) | Names, business, contact, [location](#location-1157), taking orders | `settings.read` | `settings.operational` |
 | – Shop logo, in Shop details | The [logo](catalog-and-media.md#photos-in-the-admin-953), the same as on `/admin/media` | `media.read` | `media.write` |
 | Pickup and delivery (`fulfillment`) | [Fulfillment locations](#fulfillment-locations-fulfillment_locations) | `settings.fulfillment.read` | `settings.fulfillment.manage` |
 | Payment methods (`payments`) | [Payment methods](#payment-methods-shop_payment_methods) | `settings.read` | `settings.operational` |
@@ -58,17 +60,36 @@ The page needs `settings.read`. It has sections, one at a time, and one save but
 | Section | Fields |
 | --- | --- |
 | Identity and contact | `nameFi`, `nameEn`, `businessName`, `businessId`, `phone`, `email`, `hours` |
+| Location | `country`, `usualCity`, `timezone` |
 | Page visibility | `howItWorksVisible`, `aboutUsVisible`, `reviewsVisible` |
 | Same-day cutoff | `sameDayCutoffEnabled`, `sameDayCutoffTime` (default `15:00`) |
-| Web shop orders | `active` — `false` pauses orders from the web shop; staff can still [enter orders](orders.md) (#928) |
+| Web shop orders | `active` — `false` pauses orders from the web shop; staff can still [enter orders](orders.md) (#928). Page visibility and the contact details on How it works, About us and Reviews do not change (#1158) |
 | Refund window | `refundWindowDays`: `0` (Off, no limit, default), `1`, `3` or `7`; any other value is `422 VALIDATION_ERROR`. How refunds use it: [orders](orders.md#payments-and-refunds) |
 | Customer levels | `customerLevels: { periodMonths: 12, 24, 36 or null, vipMinOrders, vipMinVolumeMl, regularMinOrders }`, sent and compared as one value. Every number is 1 or more, and a regular needs fewer orders than a VIP. How levels work: [customers](customers.md#customer-levels-srcdomaincustomer-levelsts-951). |
 
 - A save changes only the fields sent. The client sends loaded values in `expected`; the update applies only if every expected field is unchanged (missing text counts as `""`), else `409 STALE_VERSION` with a [conflict detail](#conflicts). There is deliberately no `shops.version`/`expectedVersion`, so edits to different fields from stale sessions both succeed ([ADR-0020](../decisions/0020-shop-settings-field-level-concurrency.md)).
+- `phone` is empty or a number that follows the [phone number rule](orders.md#phone-numbers-srcdomainphone-numberts-1157), and is saved in the international form. The shop shows it with spaces, such as `+358 40 123 4567`. A number saved before #1157 stays as it was typed until somebody changes it, but the shop shows it the same way.
 - `businessId` is empty or a Finnish business ID: seven digits, a dash and the right check digit. Refused input is `422 VALIDATION_ERROR` with the field in `fieldErrors`.
 - The change and its `shop.settings_updated` audit (actor, before/after of changed fields, valid correlation ID) commit together; a no-op writes no audit; an audit failure rolls back.
 - Info pages (How it works, About, Reviews) are fixed localized pages; settings only toggle visibility. There is no general CMS.
-- Timezone, the pickup time (`pickupTime`, default `20:00`), the fallback pickup name, address and instructions, and slug are set at seed time; there is no UI for them.
+- The pickup time (`pickupTime`, default `20:00`), the fallback pickup name, address and instructions, and slug are set at seed time; there is no UI for them.
+
+### Location (#1157)
+
+Where the shop is decides what its phone numbers, addresses, dates and times start from. A shop is in Finland, Pori and Helsinki until somebody changes it.
+
+| Field | What it does |
+| --- | --- |
+| `country` | Two letters. A phone number without a country code belongs to it ([phone number rule](orders.md#phone-numbers-srcdomainphone-numberts-1157)), and it decides which [postcodes](orders.md#the-postcode-of-a-delivery-srcdomainpostcodets-1172) are accepted |
+| `usualCity` | Filled in on a [new delivery](orders.md#the-city-of-a-delivery-1157), for staff and customers. Empty for none |
+| `timezone` | What counts as today, the last time for orders, and every time and date shown or exported |
+
+- An unknown country, or a time zone that is not one of the country's, is `422 VALIDATION_ERROR` on its field. The check is on the two together after the change, so a country sent alone is refused when the saved time zone does not fit it (#1172).
+- Choosing another country selects its main time zone and empties the city. A note says before saving what follows. Choosing the saved country again brings its city and time zone back.
+- A change moves nothing that is saved: phone numbers, addresses, the days of orders and prices stay. Prices stay in euros and the business ID stays Finnish. A refund window that is open can end at another hour.
+- The list of time zones comes from the server (`allTimeZones`), because not every browser knows the zones of a country. A zone that the browser is too old to show is left out.
+- After the save, the open page takes over the new values. Another open admin page has the old ones until it is loaded again.
+- `phone` is read with the country that was saved before, also in the save that changes the country, because the field showed that country's code. The page sends it with that code, also after a lost answer or a conflict.
 
 ## Conflicts
 
@@ -81,12 +102,12 @@ An update of a location, payment method or order channel takes an optional `expe
 - Type `PICKUP` or `DELIVERY_ORIGIN`; bilingual name and instructions; address; `active`; `isDefault` (one default per type — setting a new default clears the old and changes its `updatedAt`).
 - The default location cannot be deleted; a location used by orders cannot be deleted (deactivate instead).
 - The active default pickup location is what customers and staff see: on the reserve page, on the receipt and on the admin order page. Without one, the reserve page and receipt use the pickup fields on `shops`. The pickup time always comes from `shops` (`src/domain/pickup-details.ts`, #728).
-- Orders store the location when they are created or change method: a snapshot for staff (`pickupLocationSnapshotJson`, `deliveryOriginSnapshotJson`) and, for pickup, the details in the order's language for the receipt and CSV (`pickupName`, `pickupAddress`, `pickupInstructions`, `pickupTime`). A later change in Settings does not touch existing orders.
+- Orders store the location when they are created or change method: a snapshot for staff (`pickupLocationSnapshotJson`; `deliveryOriginSnapshotJson` is stored only, and the admin API does not send it) and, for pickup, the details in the order's language for the receipt and CSV (`pickupName`, `pickupAddress`, `pickupInstructions`, `pickupTime`). A later change in Settings does not touch existing orders.
 - Create, update, and delete write one `settings.fulfillment_location.created|updated|deleted` audit (entity `fulfillment_location`, actor, before/after of the audited fields, plus `clearedDefaultIds` when a new default replaced another) in the same transaction; an update that changes nothing and a refused action write no audit.
 
 ## Payment methods (`shop_payment_methods`)
 
-- Methods: `CASH`, `BANK_TRANSFER`, `MOBILEPAY`, `CARD`, `OTHER`, each with `enabled`, bilingual instructions, merchant details.
+- Methods: `CASH`, `BANK_TRANSFER`, `MOBILEPAY`, `CARD`, `OTHER`, each with `enabled` and bilingual instructions. `merchantDetailsJson` is an old column: saved values stay, but the API neither sends nor changes it (#963).
 - At least one method must stay enabled. A method cannot be deleted, only turned off (#793).
 - Payments and refunds can only use an enabled method. Changes are audited.
 - There is no payment gateway; methods describe how the customer pays outside the system.

@@ -7,8 +7,10 @@ code:
   - src/app/api
   - src/lib/permissions.ts
   - src/lib/env.ts
+  - src/domain/shop-time.ts
+  - src/domain/shop-location.ts
   - src/db/schema.ts
-last_verified: 2026-12-23
+last_verified: 2026-12-30
 ---
 
 # Product overview
@@ -19,7 +21,7 @@ Metsänilo is a seasonal berry shop for one configured shop (`env().SHOP_ID`). C
 
 - Single shop: every read and write is scoped to `env().SHOP_ID`; there is no tenant switcher or platform console.
 - Money is integer cents (EUR). Volume and capacity are integer millilitres.
-- Business dates use the shop's configured timezone (`shops.timezone`), not the browser's.
+- Every date and time uses the shop's timezone (`shops.timezone`, read through `src/domain/shop-location.ts`), not the browser's or the server's (#1157).
 - Expected domain failures return a stable error code (`DomainError`, `src/domain/errors.ts`) with HTTP status, field errors, and a correlation ID.
 - Coupled changes and their audit entry commit in one transaction; an audit failure rolls back the change.
 
@@ -45,6 +47,8 @@ Metsänilo is a seasonal berry shop for one configured shop (`env().SHOP_ID`). C
 | `/{locale}/how-it-works`, `/{locale}/about` | Info pages; can be hidden in settings |
 | `/{locale}/reviews` | Published reviews and review form; can be hidden |
 | `/fi/tietosuoja`, `/en/privacy` | Privacy notice |
+
+A page hidden in settings answers 404, and no menu or footer links to it. How it works, About us and Reviews read these settings and the shop's phone and email through `getStorefrontShop` (`src/domain/availability.ts`), so they behave the same while the web shop is paused (#1158).
 
 ### Admin portal (`src/app/admin`)
 

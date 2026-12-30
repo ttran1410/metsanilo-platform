@@ -66,18 +66,19 @@ describe("payment method persistence", () => {
     expect(memberRoute).not.toHaveProperty("DELETE");
   });
 
-  it("round-trips localized instructions and preserves omitted values on updates", async () => {
+  it("round-trips localized instructions and preserves omitted values and the stored merchant details on updates", async () => {
+    const merchantDetailsJson = JSON.stringify({ account: "FI123" });
+    await database.insert(shopPaymentMethods).values({ id: "bank", shopId: "shop-settings-main", method: "BANK_TRANSFER", enabled: false, merchantDetailsJson, updatedAt: "2026-01-01T00:00:00.000Z" });
     const initial = await setPaymentMethod(database, "BANK_TRANSFER", true, "admin@example.test", {
       instructionsFi: "Maksa viitteellä 123",
       instructionsEn: "Pay using reference 123",
-      merchantDetailsJson: JSON.stringify({ account: "FI123" }),
     });
 
     expect(initial).toMatchObject({
       method: "BANK_TRANSFER",
       instructionsFi: "Maksa viitteellä 123",
       instructionsEn: "Pay using reference 123",
-      merchantDetailsJson: JSON.stringify({ account: "FI123" }),
+      merchantDetailsJson,
     });
 
     const updated = await setPaymentMethod(database, "BANK_TRANSFER", true, "admin@example.test", {
@@ -88,7 +89,7 @@ describe("payment method persistence", () => {
     expect(updated).toMatchObject({
       instructionsFi: "Maksa viitteellä 123",
       instructionsEn: "Use reference 456",
-      merchantDetailsJson: JSON.stringify({ account: "FI123" }),
+      merchantDetailsJson,
     });
     expect(listed.find((method) => method.method === "BANK_TRANSFER")).toMatchObject(updated);
   });

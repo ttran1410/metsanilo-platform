@@ -7,7 +7,7 @@ import { AdminToastRegion } from "./admin-messages";
 import "./admin-menu.css";
 
 const updatedAt = "2026-12-01T10:00:00.000Z";
-const shop: ShopSettings = { nameFi: "Metsänilo", nameEn: "Metsänilo", businessName: "", businessId: "", phone: "+358 40 999 0000", email: "shop@example.com", hours: "9–17", howItWorksVisible: true, aboutUsVisible: true, reviewsVisible: false, active: true, sameDayCutoffEnabled: true, sameDayCutoffTime: "15:00", refundWindowDays: 7, customerLevels: { periodMonths: 24, vipMinOrders: 5, vipMinVolumeMl: 50_000, regularMinOrders: 3 } };
+const shop: ShopSettings = { nameFi: "Metsänilo", nameEn: "Metsänilo", businessName: "", businessId: "", phone: "+358 40 999 0000", email: "shop@example.com", hours: "9–17", country: "FI", usualCity: "Pori", timezone: "Europe/Helsinki", howItWorksVisible: true, aboutUsVisible: true, reviewsVisible: false, active: true, sameDayCutoffEnabled: true, sameDayCutoffTime: "15:00", refundWindowDays: 7, customerLevels: { periodMonths: 24, vipMinOrders: 5, vipMinVolumeMl: 50_000, regularMinOrders: 3 } };
 const methods: Method[] = (["CASH", "BANK_TRANSFER", "MOBILEPAY", "CARD", "OTHER"] as const).map((method) => ({ method, enabled: method !== "OTHER", instructionsFi: method === "MOBILEPAY" ? "Maksa noudettaessa numeroon 12345." : "", instructionsEn: method === "MOBILEPAY" ? "Pay to number 12345 at pickup." : "", updatedAt }));
 const places: Place[] = [
   { id: "market", type: "PICKUP", nameFi: "Porin tori", nameEn: "Pori market square", address: "Kauppatori 1, Pori", instructionsFi: "Punainen teltta", instructionsEn: "The red tent", active: true, isDefault: true, updatedAt },
@@ -38,7 +38,7 @@ const everything = { canManageSettings: true, canReadFulfillment: true, canManag
 const meta = {
   title: "Admin / Settings", component: SettingsWorkspace,
   parameters: { layout: "fullscreen", ...section() },
-  args: { permissions: everything },
+  args: { permissions: everything, timeZones: { FI: ["Europe/Helsinki"], SE: ["Europe/Stockholm"], PT: ["Europe/Lisbon", "Atlantic/Azores", "Atlantic/Madeira"] } },
   beforeEach: answer(),
   decorators: [(Story) => <><div className={`admin-app ${adminFont.variable}`}><header className="ui-shell-header" style={{ margin: 0 }}><div className="ui-header-row"><span id="ui-header-back" className="ui-header-back-step" /><h1 className="ui-header-title"><AdminHeadingSlot /></h1><div id="ui-header-actions" className="ui-header-actions" /></div></header><div className="ui-shell-content" style={{ margin: 0 }}><Story /></div></div><AdminToastRegion className={adminFont.variable} /></>],
 } satisfies Meta<typeof SettingsWorkspace>;

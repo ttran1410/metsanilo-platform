@@ -7,21 +7,21 @@ import { and, eq, sql } from "drizzle-orm";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createDatabaseConnection, resetDatabaseForTests, type Database } from "@/db/client";
 import { auditEntries, availability, customers, fulfillmentLocations, harvestSeasons, mediaAssets, mediaAttachments, notifications, orderNotes, orderPayments, orders, outboxJobs, packages, products, reviews, seasons, shops, userPermissions } from "@/db/schema";
-import { createUser, hasUserPermission, listUserPermissions, requirePermission, setUserPermission } from "@/domain/access";
+import { createUser, hasUserPermission, listUserPermissions, requirePermission } from "@/domain/access";
 import { createExternalOrder, createHistoricalOrder, runAutomation } from "@/domain/operations";
-import { addOrderNote, archiveManagerOrder, confirmPickup, deleteManagerOrder, findCreatedOrder, getManagerOrder, getOrderQueue, recordPayment, recordRefund, setDeliveryFee, submitOrder, transitionOrder, unarchiveManagerOrder, updateManagerOrder } from "@/domain/orders";
+import { addOrderNote, archiveManagerOrder, deleteManagerOrder, findCreatedOrder, getManagerOrder, getOrderQueue, recordPayment, recordRefund, setDeliveryFee, submitOrder, transitionOrder, unarchiveManagerOrder, updateManagerOrder } from "@/domain/orders";
 import { createProduct as createProductDomain, deleteProduct as deleteProductDomain } from "@/domain/products";
 import { getPublicCatalog, planAvailability, previewAvailabilityPlan, previewAvailabilityUpdate } from "@/domain/availability";
 import { resetEnvForTests } from "@/lib/env";
 import { listPaymentMethods, setPaymentMethod } from "@/domain/payment-methods";
 import { listNotifications } from "@/domain/notifications";
-import { addAdminDeliveryException, addAdminOrderNote, archiveAdminOrder, confirmAdminOrderPickup, deleteAdminOrder, getAdminOrderEditData, recordAdminOrderPayment, recordAdminOrderRefund, transitionAdminOrder, unarchiveAdminOrder, updateAdminOrderPricing } from "@/domain/admin-order-actions";
+import { addAdminDeliveryException, addAdminOrderNote, archiveAdminOrder, deleteAdminOrder, getAdminOrderEditData, recordAdminOrderPayment, recordAdminOrderRefund, transitionAdminOrder, unarchiveAdminOrder, updateAdminOrderPricing } from "@/domain/admin-order-actions";
 import { runAdminAutomation } from "@/domain/admin-automation-actions";
 import { CLOSED_ORDER_STATUSES } from "@/domain/order-transitions";
 import { getAdminProductDetail } from "@/domain/admin-products-actions";
 import { searchManagerOrders } from "@/domain/admin-search";
 import { parseAdminListQuery } from "@/lib/admin-list-query";
-import { authenticatedTestRequest, provisionAuthenticatedTestUser } from "./auth-fixture";
+import { authenticatedTestRequest, provisionAuthenticatedTestUser, setTestPermission } from "./auth-fixture";
 
 const directory = mkdtempSync(join(tmpdir(), "metsanilo-test-"));
 let databaseUrl = "";
@@ -242,6 +242,30 @@ describe("public order transaction and API", () => {
     expect(response.status).toBe(422);
     expect(await response.json()).toMatchObject({ code: "VALIDATION_ERROR", fieldErrors: { customerName: expect.any(String) } });
     expect(await database.select().from(orders)).toHaveLength(0);
+  });
+
+  it("says what is wrong with a phone number, for a new order and for an edit (#1157)", async () => {
+    const { POST } = await import("@/app/api/public/orders/route");
+    const refused = await POST(new Request("http://localhost/api/public/orders", {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ ...pickupInput("short-phone"), mobile: "040 555" }),
+    }));
+    expect(refused.status).toBe(422);
+    expect(await refused.json()).toMatchObject({ code: "VALIDATION_ERROR", fieldErrors: { mobile: "PHONE_TOO_SHORT" } });
+    expect(await database.select().from(orders)).toHaveLength(0);
+
+    await submitOrder(database, pickupInput("right-phone"));
+    const [order] = await database.select().from(orders);
+    await provisionAuthenticatedTestUser(database, { shopId: "shop-main", email: "phone-admin@example.com", password: "Admin!pass123", role: "ADMIN" });
+    const cookie = (await authenticatedTestRequest(database, "phone-admin@example.com", "Admin!pass123")).headers.get("cookie")!;
+    const { PATCH } = await import("@/app/api/admin/orders/[id]/route");
+    const edit = await PATCH(new Request(`http://localhost/api/admin/orders/${order.id}`, {
+      method: "PATCH", headers: { "content-type": "application/json", cookie },
+      body: JSON.stringify({ expectedVersion: order.version, mobile: "12" }),
+    }), { params: Promise.resolve({ id: order.id }) });
+    expect(edit.status).toBe(422);
+    expect(await edit.json()).toMatchObject({ code: "VALIDATION_ERROR", fieldErrors: { mobile: "PHONE_TOO_SHORT" } });
+    expect(await database.select().from(orders)).toEqual([order]);
   });
 
   it.each([
@@ -763,17 +787,10 @@ describe("admin order actions record the signed-in actor (#623)", () => {
     expect(notes).toEqual([actorId]);
   });
 
-  it("records the user on pickup confirmation and delivery exceptions", async () => {
-    let pickup = await find((await submitOrder(database, pickupInput("actor-pickup"))).publicReference);
-    pickup = await transitionAdminOrder(database, context, { orderId: pickup.id, status: "CONFIRMED", expectedVersion: pickup.version });
-    const confirmed = await confirmAdminOrderPickup(database, context, { orderId: pickup.id, expectedVersion: pickup.version });
-    expect(confirmed.pickupConfirmedBy).toBe(actorId);
-    expect((await find(pickup.publicReference)).pickupConfirmedBy).toBe(actorId);
-
+  it("records the user on delivery exceptions", async () => {
     const delivery = await find((await submitOrder(database, { ...pickupInput("actor-delivery", "2099-08-14"), fulfillmentMethod: "DELIVERY", streetAddress: "Test street 1", postalCode: "00100", city: "Helsinki" })).publicReference);
     await addAdminDeliveryException(database, context, { orderId: delivery.id, type: "CUSTOMER_UNAVAILABLE", nextAction: "Call again" });
 
-    expect(await staffAudit(pickup.id)).toEqual([["order.pickup_confirmed", actorId], ["order.status_changed", actorId]]);
     expect(await staffAudit(delivery.id)).toEqual([["order.delivery_exception.customer_unavailable", actorId]]);
   });
 
@@ -1093,12 +1110,11 @@ describe("delivery-fee permission (#455)", () => {
   const feeAuditAction: Record<FeePath, string> = { "delivery-fee": "order.delivery_fee_set", pricing: "order.pricing_updated", edit: "order.updated" };
 
   async function signInUsers() {
-    const adminRequest = await provisionAuthenticatedTestUser(database, { shopId: "shop-main", email: "fee-admin@example.com", password: "Admin!pass123", role: "ADMIN" });
     const users = { staff: "fee-staff@example.com", override: "fee-override@example.com", readOnly: "fee-readonly@example.com" } as const;
     const cookies = {} as Record<keyof typeof users, string>;
     for (const [key, email] of Object.entries(users)) await provisionAuthenticatedTestUser(database, { shopId: "shop-main", email, password: "Staff!pass123", role: "STAFF", id: `fee-${key}` });
-    await setUserPermission(database, adminRequest, { userId: "fee-override", permission: "delivery.override", granted: true });
-    await setUserPermission(database, adminRequest, { userId: "fee-readOnly", permission: "orders.update", granted: false });
+    await setTestPermission(database, { userId: "fee-override", permission: "delivery.override", granted: true });
+    await setTestPermission(database, { userId: "fee-readOnly", permission: "orders.update", granted: false });
     // Permission changes end the user's sessions, so sign in afterwards.
     for (const [key, email] of Object.entries(users) as [keyof typeof users, string][]) cookies[key] = (await authenticatedTestRequest(database, email, "Staff!pass123")).headers.get("cookie")!;
     return { cookies };
@@ -1333,7 +1349,7 @@ describe("the order form's price, language and profile (#947)", () => {
     await provisionAuthenticatedTestUser(database, { shopId: "shop-main", email: "form-admin@example.com", password: "Admin!pass123", role: "ADMIN" });
     await provisionAuthenticatedTestUser(database, { shopId: "shop-main", email: "form-staff@example.com", password: "Staff!pass123", role: "STAFF", id: "form-staff" });
     const admin = await authenticatedTestRequest(database, "form-admin@example.com", "Admin!pass123");
-    for (const permission of ["customers.write", "orders.transition", "orders.payment.read", "orders.payment.write"] as const) await setUserPermission(database, admin, { userId: "form-staff", permission, granted: false });
+    for (const permission of ["customers.write", "orders.transition", "orders.payment.read", "orders.payment.write"] as const) await setTestPermission(database, { userId: "form-staff", permission, granted: false });
     cookies = { admin: admin.headers.get("cookie")!, staff: (await authenticatedTestRequest(database, "form-staff@example.com", "Staff!pass123")).headers.get("cookie")! };
   });
   const headers = (who: Who) => ({ "content-type": "application/json", cookie: cookies[who] });
@@ -1423,10 +1439,9 @@ describe("the order form's price, language and profile (#947)", () => {
 describe("effective permission list", () => {
   it("matches hasUserPermission for every role and for a revoked default", async () => {
     const { PERMISSIONS } = await import("@/lib/permissions");
-    const adminRequest = await provisionAuthenticatedTestUser(database, { shopId: "shop-main", email: "list-admin@example.com", password: "Admin!pass123", role: "ADMIN", id: "list-admin" });
     for (const role of ["MANAGER", "STAFF", "CONTENT_CREATOR"] as const) await provisionAuthenticatedTestUser(database, { shopId: "shop-main", email: `list-${role.toLowerCase()}@example.com`, password: "Staff!pass123", role, id: `list-${role}` });
     await provisionAuthenticatedTestUser(database, { shopId: "shop-main", email: "list-revoked@example.com", password: "Staff!pass123", role: "STAFF", id: "list-revoked" });
-    await setUserPermission(database, adminRequest, { userId: "list-revoked", permission: "orders.update", granted: false });
+    await setTestPermission(database, { userId: "list-revoked", permission: "orders.update", granted: false });
 
     const actors = [["list-admin", "ADMIN"], ["list-MANAGER", "MANAGER"], ["list-STAFF", "STAFF"], ["list-CONTENT_CREATOR", "CONTENT_CREATOR"], ["list-revoked", "STAFF"]] as const;
     for (const [id, role] of actors) {
@@ -1877,15 +1892,6 @@ describe("order operations", () => {
     expect(await findCreatedOrder(database, order.id)).toBeUndefined();
   });
 
-  it("confirms pickup only after the order is confirmed", async () => {
-    const receipt = await submitOrder(database, pickupInput("pickup-confirm"));
-    const order = (await database.query.orders.findFirst({ where: eq(orders.publicReference, receipt.publicReference) }))!;
-    await expect(confirmPickup(database, { actor: "test-actor", orderId: order.id, expectedVersion: order.version })).rejects.toMatchObject({ code: "INVALID_TRANSITION" });
-    const confirmed = await transitionOrder(database, { actor: "test-actor", orderId: order.id, status: "CONFIRMED", expectedVersion: order.version });
-    const picked = await confirmPickup(database, { actor: "test-actor", orderId: order.id, expectedVersion: confirmed.version });
-    expect(picked.pickupConfirmedAt).toBeTruthy();
-  });
-
   it("deletes an unpaid order and blocks deletion if payments exist", async () => {
     const { deleteManagerOrder } = await import("@/domain/orders");
     const receipt = await submitOrder(database, pickupInput("delete-test"));
@@ -1946,6 +1952,21 @@ describe("order operations", () => {
     expect(await database.select().from(availability)).toEqual(availabilityBefore);
   });
 
+  it("refuses a part-paid order and archives it once it is refunded in full (#1169)", async () => {
+    const receipt = await submitOrder(database, pickupInput("part-paid-archive"));
+    const order = (await database.query.orders.findFirst({ where: eq(orders.publicReference, receipt.publicReference) }))!;
+    let expectedVersion = order.version;
+    for (const status of ["CONFIRMED", "PICKING", "READY", "PICKED_UP"] as const) {
+      await transitionOrder(database, { actor: "test-actor", orderId: order.id, status, expectedVersion: expectedVersion++ });
+    }
+    const pay = (amountCents: number) => recordPayment(database, { idempotencyKey: crypto.randomUUID(), actor: "test-actor", orderId: order.id, amountCents, method: "CASH" });
+    await pay(100);
+    await expect(archiveManagerOrder(database, order.id, "manager@example.com")).rejects.toMatchObject({ code: "PAYMENT_DUE" });
+    await pay(order.finalTotalCents! - 100);
+    await recordRefund(database, { idempotencyKey: crypto.randomUUID(), actor: "test-actor", orderId: order.id, amountCents: order.finalTotalCents!, method: "CASH", reason: "Soft berries" });
+    expect(await archiveManagerOrder(database, order.id, "manager@example.com")).toMatchObject({ archived: true });
+  });
+
   it("archives completed/closed orders and blocks archiving active in-flight orders", async () => {
     resetEnvForTests();
 
@@ -1964,6 +1985,13 @@ describe("order operations", () => {
     await transitionOrder(database, { actor: "test-actor", orderId: activeOrder.id, status: "PICKING", expectedVersion: currentVer++ });
     await transitionOrder(database, { actor: "test-actor", orderId: activeOrder.id, status: "READY", expectedVersion: currentVer++ });
     await transitionOrder(database, { actor: "test-actor", orderId: activeOrder.id, status: "PICKED_UP", expectedVersion: currentVer++ });
+
+    // Handed over, but the customer still owes money: it must stay in Unpaid (#1169)
+    const unpaidOrder = (await database.query.orders.findFirst({ where: eq(orders.id, activeOrder.id) }))!;
+    await expect(archiveManagerOrder(database, activeOrder.id, "manager@example.com")).rejects.toMatchObject({ code: "PAYMENT_DUE", status: 409 });
+    expect(await database.query.orders.findFirst({ where: eq(orders.id, activeOrder.id) })).toEqual(unpaidOrder);
+    expect((await database.select().from(auditEntries)).filter((entry) => entry.entityId === activeOrder.id && entry.action === "order.archived")).toHaveLength(0);
+    await recordPayment(database, { idempotencyKey: crypto.randomUUID(), actor: "test-actor", orderId: activeOrder.id, amountCents: unpaidOrder.finalTotalCents!, method: "CASH" });
 
     // Archiving completed order succeeds
     const archiveResult = await archiveManagerOrder(database, activeOrder.id, "manager@example.com");
@@ -1991,6 +2019,14 @@ describe("order operations", () => {
     const restoredRecord = (await database.query.orders.findFirst({ where: eq(orders.id, activeOrder.id) }))!;
     expect(restoredRecord.archived).toBe(false);
     expect(restoredRecord.archivedBy).toBeNull();
+  });
+
+  it("archives an unpaid order that ended without a handover: nothing is owed (#1169)", async () => {
+    const receipt = await submitOrder(database, pickupInput("cancelled-unpaid-archive"));
+    const order = (await database.query.orders.findFirst({ where: eq(orders.publicReference, receipt.publicReference) }))!;
+    await transitionOrder(database, { actor: "test-actor", orderId: order.id, status: "CONFIRMED", expectedVersion: order.version });
+    await transitionOrder(database, { actor: "test-actor", orderId: order.id, status: "CANCELLED", expectedVersion: order.version + 1, reason: "Test" });
+    expect(await archiveManagerOrder(database, order.id, "manager@example.com")).toMatchObject({ archived: true });
   });
 
   it("requires a positive expectedVersion on the canonical status route", async () => {
@@ -2101,7 +2137,7 @@ describe("order operations", () => {
       displayName: "Status Transition Staff",
       role: "STAFF",
     });
-    await setUserPermission(database, adminRequest, {
+    await setTestPermission(database, {
       userId: staff.id,
       permission: "orders.transition",
       granted: false,
@@ -2270,7 +2306,7 @@ describe("shop roles and permissions", () => {
     }
     const staffRequest = await authenticatedTestRequest(database, "picker@example.com", temporaryPassword);
     await expect(requirePermission(database, staffRequest, "orders.read")).resolves.toMatchObject({ email: "picker@example.com" });
-    await setUserPermission(database, adminRequest, { userId: staff.id, permission: "catalog.product.write", granted: true });
+    await setTestPermission(database, { userId: staff.id, permission: "catalog.product.write", granted: true });
     await expect(requirePermission(database, staffRequest, "orders.read")).rejects.toMatchObject({ code: "UNAUTHORIZED", status: 401 });
     const refreshedStaffRequest = await authenticatedTestRequest(database, "picker@example.com", temporaryPassword);
     await expect(requirePermission(database, refreshedStaffRequest, "catalog.product.write")).resolves.toMatchObject({ email: "picker@example.com" });
@@ -2287,11 +2323,10 @@ describe("payment visibility in order views (#455)", () => {
   type Viewer = keyof typeof viewers;
 
   async function signInViewers() {
-    const adminRequest = await provisionAuthenticatedTestUser(database, { shopId: "shop-main", email: "pay-admin@example.com", password: "Admin!pass123", role: "ADMIN" });
     const cookies = {} as Record<Viewer, string>;
     for (const [viewer, { revoke }] of Object.entries(viewers) as [Viewer, (typeof viewers)[Viewer]][]) {
       await provisionAuthenticatedTestUser(database, { shopId: "shop-main", email: `pay-${viewer}@example.com`, password: "Staff!pass123", role: "STAFF", id: `pay-${viewer}` });
-      for (const permission of revoke) await setUserPermission(database, adminRequest, { userId: `pay-${viewer}`, permission, granted: false });
+      for (const permission of revoke) await setTestPermission(database, { userId: `pay-${viewer}`, permission, granted: false });
     }
     // Permission changes end the user's sessions, so sign in afterwards.
     for (const viewer of Object.keys(viewers) as Viewer[]) cookies[viewer] = (await authenticatedTestRequest(database, `pay-${viewer}@example.com`, "Staff!pass123")).headers.get("cookie")!;
@@ -2323,6 +2358,16 @@ describe("payment visibility in order views (#455)", () => {
     expect(response.status).toBe(200);
     return (await response.json()).data;
   }
+
+  it("gives the customer's message to orders.read in the list and the detail, and copies it nowhere else (#1156)", async () => {
+    const cookies = await signInViewers();
+    const message = "I will come at 17.30";
+    const receipt = await submitOrder(database, { ...pickupInput("customer-message"), notes: ` ${message} ` });
+    const { id } = (await database.query.orders.findFirst({ where: eq(orders.publicReference, receipt.publicReference) }))!;
+    expect((await getJson(`/api/admin/orders/${id}`, cookies.none, id)).order.notes).toBe(message);
+    expect((await getJson("/api/admin/orders?page=1&pageSize=25", cookies.none)).items).toEqual([expect.objectContaining({ id, notes: message })]);
+    expect(JSON.stringify([await database.select().from(notifications), await database.select().from(auditEntries)])).not.toContain(message);
+  });
 
   it("returns payment data only with payment access and keeps notes and the activity log for orders.read", async () => {
     const cookies = await signInViewers();
@@ -2359,7 +2404,7 @@ describe("payment visibility in order views (#455)", () => {
   it("refuses the list and its counts when signed out or without orders.read, and refuses an unknown sort (#945)", async () => {
     const adminRequest = await provisionAuthenticatedTestUser(database, { shopId: "shop-main", email: "list-admin@example.com", password: "Admin!pass123", role: "ADMIN" });
     await provisionAuthenticatedTestUser(database, { shopId: "shop-main", email: "list-none@example.com", password: "Staff!pass123", role: "STAFF", id: "list-none" });
-    await setUserPermission(database, adminRequest, { userId: "list-none", permission: "orders.read", granted: false });
+    await setTestPermission(database, { userId: "list-none", permission: "orders.read", granted: false });
     const denied = (await authenticatedTestRequest(database, "list-none@example.com", "Staff!pass123")).headers.get("cookie")!;
     const { GET: list } = await import("@/app/api/admin/orders/route");
     const { GET: counts } = await import("@/app/api/admin/orders/counts/route");
@@ -2376,7 +2421,7 @@ describe("payment visibility in order views (#455)", () => {
     await database.update(availability).set({ capacityMl: 1_000_000 });
     const adminRequest = await provisionAuthenticatedTestUser(database, { shopId: "shop-main", email: "refuse-admin@example.com", password: "Admin!pass123", role: "ADMIN" });
     await provisionAuthenticatedTestUser(database, { shopId: "shop-main", email: "refuse-staff@example.com", password: "Staff!pass123", role: "STAFF", id: "refuse-staff" });
-    for (const permission of ["orders.read", "orders.update"] as const) await setUserPermission(database, adminRequest, { userId: "refuse-staff", permission, granted: false });
+    for (const permission of ["orders.read", "orders.update"] as const) await setTestPermission(database, { userId: "refuse-staff", permission, granted: false });
     const admin = adminRequest.headers.get("cookie")!;
     const denied = (await authenticatedTestRequest(database, "refuse-staff@example.com", "Staff!pass123")).headers.get("cookie")!;
     const [order, foreign] = await Promise.all(["refuse-own", "refuse-foreign"].map(async (key) => {
@@ -2468,11 +2513,10 @@ describe("payment visibility in order views (#455)", () => {
     // With payment access the summary says it.
     expect(await read(cookies.read)).not.toHaveProperty("handoverUnpaid");
 
-    const admin = await authenticatedTestRequest(database, "pay-admin@example.com", "Admin!pass123");
-    await setUserPermission(database, admin, { userId: "pay-none", permission: "orders.transition", granted: false });
+    await setTestPermission(database, { userId: "pay-none", permission: "orders.transition", granted: false });
     const signIn = async () => (await authenticatedTestRequest(database, "pay-none@example.com", "Staff!pass123")).headers.get("cookie")!;
     expect(await read(await signIn())).not.toHaveProperty("handoverUnpaid");
-    await setUserPermission(database, admin, { userId: "pay-none", permission: "orders.transition", granted: true });
+    await setTestPermission(database, { userId: "pay-none", permission: "orders.transition", granted: true });
     cookies = { ...cookies, none: await signIn() };
 
     await recordPayment(database, { idempotencyKey: crypto.randomUUID(), actor: "test-actor", orderId: order.id, amountCents: order.finalTotalCents!, method: "CASH" });
@@ -2521,8 +2565,7 @@ describe("payment visibility in order views (#455)", () => {
     expect(shown.customerHistory).toEqual({ ordersBefore: 2, usually: "DELIVERY" });
     expect((await getJson(`/api/admin/orders/${current.id}`, cookies.none, current.id)).paymentMethods.sort()).toEqual(["BANK_TRANSFER", "CASH", "MOBILEPAY", "OTHER"]);
 
-    const admin = await authenticatedTestRequest(database, "pay-admin@example.com", "Admin!pass123");
-    await setUserPermission(database, admin, { userId: "pay-read", permission: "customers.read", granted: false });
+    await setTestPermission(database, { userId: "pay-read", permission: "customers.read", granted: false });
     const cookie = (await authenticatedTestRequest(database, "pay-read@example.com", "Staff!pass123")).headers.get("cookie")!;
     expect(await getJson(`/api/admin/orders/${current.id}`, cookie, current.id)).not.toHaveProperty("customerHistory");
 

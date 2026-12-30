@@ -18,7 +18,7 @@ last_verified: 2026-12-27
 
 ## Storefront
 
-- **Contact form with an admin message queue.** Blockers: consent, spam control, routing, retention.
+- **Contact form with an admin message queue.** Planned as the website chat and inbox: [design](../design/inbox-chat-waiting-list/README.md), [#1192](https://github.com/ttran1410/metsanilo-platform/issues/1192).
 - **"Become a Picker" page and application workflow.** Blockers: picker identity, privacy, ownership.
 - **Fixed-page CMS (fi/en drafts, preview, publish, revision restore).** Today, content is edited in Settings. Placeholder permissions: `cms.read`, `cms.edit`, `cms.publish`, `cms.preview`.
 - **Customer accounts, online payment, promotions, markets.** Blockers: payment provider, consumer terms (Q6).
@@ -62,7 +62,7 @@ last_verified: 2026-12-27
 
 ## Channels and integrations
 
-- **Facebook and WhatsApp connectors, a shared inbox, broadcasts.** Blockers: provider contracts, consent, opt-out, webhook reliability.
+- **Facebook and WhatsApp connectors, a shared inbox, broadcasts.** The shared inbox is planned in [#1192](https://github.com/ttran1410/metsanilo-platform/issues/1192); the connectors come after it. Blockers: provider contracts, consent, opt-out, webhook reliability.
 - **Operational email notifications.** No mail provider exists; `src/lib/email.ts` only validates addresses. Blockers: recipients and escalation (Q12).
 - **Automatic customer messages** (confirmations, reminders). Today, customer contact is manual.
 
@@ -71,7 +71,7 @@ last_verified: 2026-12-27
 - **MFA (enrollment, challenge, recovery).** Source: ADR-0003.
 - **User invitations and password recovery.** Today, admins set temporary passwords. Blockers: identity policy (Q10).
 - **Admin UI in Finnish and Vietnamese.** Admin is English only.
-- **Rate limiting on public endpoints** (order, review submission).
+- **Rate limiting on public endpoints** (order, review submission). [#1194](https://github.com/ttran1410/metsanilo-platform/issues/1194) makes the shared limit for the waiting list and the chat; these two routes can then use it.
 - **Customer consent read view.** Placeholder permission: `customers.consent.read`.
 - **Package read permission.** Placeholder permission: `catalog.package.read`.
 
@@ -84,6 +84,6 @@ last_verified: 2026-12-27
 - **A scheduler and a durable outbox worker** for time-based automation. Today it runs manually (ADR-0006). The `outbox_jobs` table exists but nothing uses it (Q3).
 - **Scheduled customer-retention runs** (for example a daily cron). Today, `scripts/customer-retention.ts` is run manually. Source: ADR-0018.
 - **Redact personal data in order snapshots** with an audited job (dry run, batch limit). Blockers: legal retention periods (Q5). Source: ADR-0019.
-- **Tidy the environment template.** Move seed-only shop and product values from `.env.example` into a seed fixture file, and make `SHOP_TIMEZONE` a single source of truth with `shops.timezone`.
+- **Tidy the environment template.** Move seed-only shop and product values from `.env.example` into a seed fixture file.
 - **Automated encrypted database exports and a restore drill.** Today only pre-migration Turso copies exist ([operations](../engineering/operations.md#backups)).
 - **Automated browser tests** for the flows in the [manual end-to-end test plan](../engineering/e2e-manual-test-plan.md).

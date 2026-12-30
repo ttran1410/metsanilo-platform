@@ -15,7 +15,7 @@ code:
   - src/app/api/public/orders/route.ts
   - src/app/api/admin/users/route.ts
   - src/app/api/auth/better/[...all]/route.ts
-last_verified: 2026-12-27
+last_verified: 2026-12-30
 ---
 
 # End-to-end test data
@@ -78,7 +78,7 @@ Role defaults are in `defaultPermissionsForRole` (`src/lib/permissions.ts`); [ac
 
 - Admin creates each user with `POST /api/admin/users`; the answer carries the temporary password once, as `data.temporaryPassword`. The first sign-in must change it (AU-07): sign in, call `POST /api/auth/change-password`, sign in again.
 - Changing a user's permissions, role or status signs them out. Sign in again before the next step.
-- `PUT /api/admin/users/{id}/access` saves the role and all permissions together, as the Users screen does. One permission alone: `PUT /api/admin/users/{id}/permissions` with `{ "permission": "orders.refund", "granted": true }`.
+- `PUT /api/admin/users/{id}/access` saves the role and all permissions together, as the Users screen does. For one permission more or less, read `data.user.role` and `data.permissions` with `GET /api/admin/users/{id}`; send them as read in `expected`, and with that one changed as `role` and `permissions`.
 - A change made for one case stays. Note it in the run log or reset it with `PATCH /api/admin/users/{id}` `{ "action": "reset_permissions" }`.
 
 ## Standard data set
@@ -259,7 +259,7 @@ Prefer deleting the throwaway database. On a shared database, the product remove
 
 | Record | What the product allows |
 |---|---|
-| Orders | Delete unpaid ones, or ones fully refunded, with `orders.delete`; archive closed ones |
+| Orders | Delete unpaid ones, or ones fully refunded, with `orders.delete`; archive closed ones with nothing owed |
 | Products, packages | Delete a product only when no order or availability row references it (delete its unused seasons first); delete a package when no order uses it and it is not the default; otherwise archive |
 | Reviews | Reject, hide, archive, or delete |
 | Order sources | Delete ones no order uses; the core source (WEBSITE) and used sources can only be deactivated |

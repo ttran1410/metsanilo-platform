@@ -23,6 +23,10 @@ export const shops = sqliteTable("shops", {
   vipMinOrders: integer("vip_min_orders").notNull().default(5),
   vipMinVolumeMl: integer("vip_min_volume_ml").notNull().default(50000),
   regularMinOrders: integer("regular_min_orders").notNull().default(3),
+  /** Two letters, such as FI: the country of a phone number without a code. See `src/domain/phone-number.ts`. */
+  country: text("country").notNull().default("FI"),
+  /** Filled in on new deliveries, for staff and customers; empty for none. */
+  usualCity: text("usual_city").notNull().default("Pori"),
   contactPhone: text("contact_phone").notNull().default(""),
   contactEmail: text("contact_email").notNull().default(""),
   contactHours: text("contact_hours").notNull().default(""),

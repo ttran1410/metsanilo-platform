@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { readFileSync } from "node:fs";
-import { act, createElement, useState } from "react";
+import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -18,7 +18,6 @@ import SettingsPage from "@/app/admin/settings/page";
 import UsersPage from "@/app/admin/users/page";
 import { AdminMenu, type MenuCounts } from "@/app/admin/menu";
 import { AdminNavigation } from "@/app/admin/navigation";
-import { AdminMenuVisit } from "@/app/admin/shared/menu-visit";
 
 const items = [
   { id: "dashboard", label: "Dashboard", group: "Daily work", enabled: true },
@@ -165,22 +164,6 @@ describe("left menu (#944)", () => {
     await render("/admin/orders");
     expect(marks("/admin/orders")).toEqual(["page", "true"]);
   });
-});
-
-it("starts the page again when the menu leads to another view of it, and never for the page's own changes (#944)", async () => {
-  /** Reads the address once, as the order list does. */
-  function Page() {
-    const [openedAt] = useState(address.value);
-    return createElement("output", null, openedAt);
-  }
-  const page = () => createElement(AdminMenuVisit, null, createElement(Page));
-  await render("/admin/orders", {}, page());
-  await render("/admin/orders?view=ALL", {}, page());
-  expect(find("output")?.textContent).toBe("/admin/orders");
-  await act(async () => link("/admin/orders?mode=KANBAN")!.click());
-  expect(find("output")?.textContent).toBe("/admin/orders");
-  await render("/admin/orders?mode=KANBAN", {}, page());
-  expect(find("output")?.textContent).toBe("/admin/orders?mode=KANBAN");
 });
 
 describe("the open phone menu (#976)", () => {

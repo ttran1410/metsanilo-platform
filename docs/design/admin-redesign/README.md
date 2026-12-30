@@ -15,7 +15,10 @@ The agreed design for the whole admin portal, for computer and phone. **It is bu
 | [rules.md](rules.md) | The design rules, still in force: colour, buttons, messages, lists, forms, menu, phone |
 | [screens.md](screens.md) | A record: every screen as a picture, with what it shows and the issue that built it |
 | [api-changes.md](api-changes.md) | A record: what APIs, types and tables changed, and where the design gives way to the code |
+| [orders-all.tar.xz](orders-all.tar.xz) | The clickable prototype of All orders and the status checkboxes (#1167, #1168) with made-up orders: one HTML file. Unpack it outside the repository and open it in a browser |
 | [screens/](screens) | The pictures (WebP, example data only) |
+| [quick-capacity.tar.xz](quick-capacity.tar.xz) | The clickable prototype of − and + that save at once (#1166): open `index.html`. It is the real page with a server that is only pretended; `build.mjs` makes it again. Unpack outside the repository: `tar -xf quick-capacity.tar.xz -C <folder>` |
+| [shop-location.tar.xz](shop-location.tar.xz) | The clickable prototype of the shop's country, usual city, time zone and postcodes (#1172), and of the phone field (#1157, #1141): open `index.html`. `node bundle.mjs` makes that page again from the files beside it. Unpack outside the repository: `tar -xf shop-location.tar.xz -C <folder>` |
 | [source.tar.xz](source.tar.xz) | The screens as HTML (`project/*.dc.html`) and the scripts that make them, for exact sizes and markup. Unpack outside the repository: `tar -xf source.tar.xz -C <folder>` |
 
 ## How to use it
@@ -44,6 +47,9 @@ Never add screenshots of the real admin or of customers here.
 | Users show when they were last seen; only the time is stored (M3) | 2026-12-28 |
 | The admin hides the banner, How it works and About us photos until the shop shows them, which is its own later feature | 2026-12-28 |
 | The support ID in the audit log is the entry's own ID | 2026-12-28 |
+| − and + on one day's capacity change 5 L and save at once, and the pressed button shows it. A day without a plan is typed and saved once first (#1166) | 2026-12-30 |
+| The Orders tabs are Today, To confirm, In progress, Ready, Unpaid and All orders, in that order. Delivery is a filter; All orders can show archived orders too (#1168) | 2026-12-30 |
+| Several statuses can be chosen at once, with checkboxes (#1167) | 2026-12-30 |
 
 ## Decisions needed
 

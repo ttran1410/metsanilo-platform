@@ -1,8 +1,12 @@
 import { useEffect, useState } from "react";
 import type { products } from "@/db/schema";
 import { normalizeEmail, normalizeMobile } from "@/domain/order-input";
+import { readPhone, type PhoneProblem } from "@/domain/phone-number";
+import { hasFiveDigitPostcodes, isPostcode } from "@/domain/postcode";
+import { phoneProblemText } from "../../../phone-text";
 import { FALLBACK_ORDER_SOURCES, getAdminOrderSources } from "../../shared/reference-data-cache";
 import { AdminRequestError, adminRequest } from "../../shared/admin-response";
+import { shopCountry, usualCity } from "../../shared/shop-location";
 import { parseEuros } from "../detail/order-facts";
 import { orderLitres } from "../list/order-presentation";
 
@@ -25,7 +29,7 @@ export function emptyDraft(products: FormProduct[], fulfillmentDate: string): Or
   return {
     customerName: "", mobile: "", email: "", facebookProfile: "", orderSource: "PHONE", locale: "fi",
     productId: products[0]?.product.id ?? "", packageId: products[0]?.packages[0]?.id ?? "", quantity: 1,
-    fulfillmentDate, fulfillmentMethod: "PICKUP", streetAddress: "", postalCode: "", city: "Pori", deliveryFee: "",
+    fulfillmentDate, fulfillmentMethod: "PICKUP", streetAddress: "", postalCode: "", city: usualCity(), deliveryFee: "",
   };
 }
 
@@ -61,30 +65,33 @@ export const findPackage = (products: FormProduct[], { productId, packageId }: P
 export const itemKey = ({ productId, packageId, quantity }: Pick<OrderDraft, "productId" | "packageId" | "quantity">) => `${productId}/${packageId}/${quantity}`;
 export const packagesText = (quantity: number, volumeMl: number) => `${quantity} × ${orderLitres(volumeMl)}`;
 
-const validMobile = (mobile: string) => { try { normalizeMobile(mobile); return true; } catch { return false; } };
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export function contactErrors({ customerName, mobile, email, facebookProfile, orderSource }: OrderDraft): OrderFieldErrors {
+  const phoneProblem = readPhone(mobile, shopCountry()).problem;
   return {
     ...(customerName.trim().length < 2 && { customerName: "Write the customer's name." }),
-    ...(mobile.trim() ? !validMobile(mobile) && { mobile: FIELD_ERRORS.mobile } : !email.trim() && !facebookProfile.trim() && { mobile: "Write a phone number, an email or a Facebook name." }),
+    ...(mobile.trim() ? phoneProblem && { mobile: phoneProblemText.en[phoneProblem] } : !email.trim() && !facebookProfile.trim() && { mobile: "Write a phone number, an email or a Facebook name." }),
     ...(email.trim() && !EMAIL.test(email.trim()) && { email: FIELD_ERRORS.email }),
     ...(orderSource === "FACEBOOK" && !facebookProfile.trim() && { facebookProfile: "Write the customer's Facebook name." }),
   };
 }
 
-export function deliveryErrors({ fulfillmentMethod, streetAddress, postalCode, city, deliveryFee }: OrderDraft, { address = true, whole = false, fee = false } = {}): OrderFieldErrors {
+const postcodeError = () => hasFiveDigitPostcodes(shopCountry()) ? "Write five digits." : "Check the postcode.";
+
+/** A postcode that is saved already is not checked, so an older order stays editable (#1172). */
+export function deliveryErrors({ fulfillmentMethod, streetAddress, postalCode, city, deliveryFee }: OrderDraft, { address = true, whole = false, fee = false, savedPostcode = "" } = {}): OrderFieldErrors {
   if (fulfillmentMethod !== "DELIVERY") return {};
   return {
     ...(address && streetAddress.trim().length < 2 && { streetAddress: "Write the street address." }),
-    ...(postalCode.trim() ? !/^\d{5}$/.test(postalCode.trim()) && { postalCode: "Write five digits." } : whole && { postalCode: "The profile needs the postcode." }),
+    ...(postalCode.trim() ? postalCode.trim() !== savedPostcode.trim() && !isPostcode(postalCode, shopCountry()) && { postalCode: postcodeError() } : whole && { postalCode: "The profile needs the postcode." }),
     ...(whole && !city.trim() && { city: "The profile needs the city." }),
     ...(deliveryFee.trim() ? parseEuros(deliveryFee) === null && { deliveryFee: "Write the fee, such as 8 or 7,50." } : fee && { deliveryFee: "Enter the fee, or 0 if it was free." }),
   };
 }
 
 /** The contact details as the server stores them. */
-export const contactValues = ({ customerName, mobile, email, facebookProfile }: OrderDraft) => ({ customerName: customerName.trim(), mobile: mobile.trim() ? normalizeMobile(mobile) : undefined, email: normalizeEmail(email) ?? undefined, facebookProfile: facebookProfile.trim() || undefined });
+export const contactValues = ({ customerName, mobile, email, facebookProfile }: OrderDraft) => ({ customerName: customerName.trim(), mobile: normalizeMobile(mobile, shopCountry()) ?? undefined, email: normalizeEmail(email) ?? undefined, facebookProfile: facebookProfile.trim() || undefined });
 export const deliveryValues = ({ fulfillmentMethod, streetAddress, postalCode, city, deliveryFee }: OrderDraft) => fulfillmentMethod === "PICKUP" ? { deliveryFeeCents: 0 } : { streetAddress: streetAddress.trim() || undefined, postalCode: postalCode.trim() || undefined, city: city.trim() || undefined, deliveryFeeCents: parseEuros(deliveryFee) ?? undefined };
 
 const FIELD_ERRORS = {
@@ -92,7 +99,6 @@ const FIELD_ERRORS = {
   mobile: "Write a phone number, such as 040 123 4567.",
   email: "Write an email address, such as name@example.com.",
   streetAddress: "Write the street address.",
-  postalCode: "Write five digits.",
   fulfillmentDate: "Choose another day.",
   completedAt: "Enter a time that has passed.",
   paymentAmountCents: "Check the amount.",
@@ -110,6 +116,8 @@ export async function saveOrderForm<Saved>(path: string, method: "POST" | "PATCH
     if (error instanceof AdminRequestError && error.status < 500) {
       const { code, message, fieldErrors = {} } = error;
       const fields: OrderFieldErrors = Object.fromEntries(Object.entries(FIELD_ERRORS).filter(([field]) => field in fieldErrors));
+      if (fieldErrors.mobile in phoneProblemText.en) fields.mobile = phoneProblemText.en[fieldErrors.mobile as PhoneProblem];
+      if ("postalCode" in fieldErrors) fields.postalCode = postcodeError();
       if ("deliveryFeeCents" in fieldErrors) fields.deliveryFee = "Enter the fee, or 0 if it was free.";
       return { failure: { title: "Not saved.", text: message, code, unknown: false, fields } };
     }

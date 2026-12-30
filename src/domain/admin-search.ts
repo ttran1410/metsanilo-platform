@@ -12,10 +12,12 @@ import { listManagerProducts } from "./products";
 import { REVIEW_ORDER_COLUMNS } from "./reviews";
 import { loadOrderSeasons, orderScopeFilter } from "./season-reporting";
 import { orderPaymentStatusSql, withPaymentStatus } from "./order-payment-summary";
+import type { PhoneCountry } from "./phone-number";
+import { shopCountry } from "./shop-location";
 import { matchesText } from "./text-search";
 
 /** `getAdminOrders` searches the same fields in the views it filters in memory. */
-const matchesOrder = (query: string) => matchesText(query, [orders.publicReference, orders.customerName, orders.mobile, orders.email], orders.mobile);
+const matchesOrder = (query: string, country: PhoneCountry) => matchesText(query, [orders.publicReference, orders.customerName, orders.mobile, orders.email], { column: orders.mobile, country });
 
 /**
  * The one review search: `status` takes one status or a comma-separated group (the Pending tab
@@ -38,7 +40,7 @@ export async function searchManagerReviews(database: Database, query: AdminListQ
     filters?.hasReply === true ? isNotNull(reviews.sellerReplyText) : undefined,
     query.q
       ? or(
-          matchesText(query.q, [reviews.displayName, reviews.reviewerName, reviews.contact, reviews.originalText, reviews.displayText, reviews.orderId, reviews.productId], reviews.contact),
+          matchesText(query.q, [reviews.displayName, reviews.reviewerName, reviews.contact, reviews.originalText, reviews.displayText, reviews.orderId, reviews.productId], { column: reviews.contact, country: await shopCountry(database, shopId) }),
           inArray(reviews.orderId, database.select({ id: orders.id }).from(orders).where(and(eq(orders.shopId, shopId), matchesText(query.q, [orders.publicReference])))),
         )
       : undefined,
@@ -108,7 +110,7 @@ export async function searchManagerOrders(database: Database, query: AdminListQu
     filters?.source ? eq(orders.orderSource, filters.source as typeof orders.orderSource.enumValues[number]) : undefined,
     filters?.from ? gte(orders.fulfillmentDate, filters.from) : undefined,
     filters?.to ? lte(orders.fulfillmentDate, filters.to) : undefined,
-    query.q ? matchesOrder(query.q) : undefined,
+    query.q ? matchesOrder(query.q, await shopCountry(database, shopId)) : undefined,
   );
   const [{ total }] = await database.select({ total: count() }).from(orders).where(filter);
   let rows: (typeof orders.$inferSelect)[];
@@ -117,7 +119,7 @@ export async function searchManagerOrders(database: Database, query: AdminListQu
     const sourceSortOrderByKey = sort.field === "fulfillment"
       ? await loadAdminOrderSourceSortOrder(database, shopId)
       : undefined;
-    rows = sortAdminOrders(allMatchingRows, sort, false, sourceSortOrderByKey).slice(query.offset, query.offset + query.pageSize);
+    rows = sortAdminOrders(allMatchingRows, sort, null, sourceSortOrderByKey).slice(query.offset, query.offset + query.pageSize);
   } else {
     const orderRows = database.select().from(orders).where(filter);
     const stableTieBreak = [desc(orders.createdAt), asc(orders.id)];

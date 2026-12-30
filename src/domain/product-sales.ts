@@ -1,9 +1,9 @@
 import { and, asc, eq, isNull } from "drizzle-orm";
 import type { Database } from "@/db/client";
-import { harvestSeasons, products, seasons, shops } from "@/db/schema";
+import { harvestSeasons, products, seasons } from "@/db/schema";
 import { env } from "@/lib/env";
-import { todayInTimezone } from "@/lib/format";
 import { effectiveAssignmentStatus, salePause, type AssignmentWindow, type EffectiveAssignmentStatus, type ParentSeason } from "./availability-resolver";
+import { shopToday } from "./shop-time";
 
 export const PRODUCT_SALE_STATES = ["IN_SEASON", "PAUSED", "UPCOMING", "NO_HARVEST", "ARCHIVED"] as const;
 export type ProductSaleState = typeof PRODUCT_SALE_STATES[number];
@@ -69,11 +69,6 @@ export function isHiddenOffSeason(product: Pick<ProductDates, "availableFrom" | 
     const status = effectiveAssignmentStatus(harvest, parent ?? undefined);
     return status === "ACTIVE" || status === "PAUSED" || (!SHARED_SEASONS_ENFORCED && status === "NO_SEASON" && harvest.status !== "COMPLETED");
   });
-}
-
-export async function shopToday(database: Pick<Database, "query">, shopId: string) {
-  const shop = await database.query.shops.findFirst({ columns: { timezone: true }, where: eq(shops.id, shopId) });
-  return todayInTimezone(shop?.timezone ?? env().SHOP_TIMEZONE);
 }
 
 /** `windows` must be sorted by start date; harvests of a product never overlap, so the first is the current or next one. */

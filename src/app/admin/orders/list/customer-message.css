@@ -1,0 +1,14 @@
+/* The customer's message on the order page, in the list, on the boards and on the packing slip (#1156). */
+.ui-message-text { white-space: pre-line; overflow-wrap: anywhere; }
+.ui-message-text[data-short] { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.ui-message-mark { display: inline-flex; flex: none; align-items: center; gap: 4px; border-radius: 4px; color: var(--ui-ink-quiet); font-size: 13px; }
+.ui-message-mark:focus-visible { outline: 2px solid var(--ui-focus); }
+.ui-message-mark svg { width: 15px; height: 15px; flex: none; stroke-width: 1.75; }
+.ui-message-lines { position: relative; display: flex; min-width: 0; align-items: flex-start; gap: 8px; }
+.ui-message-lines > svg { width: 16px; height: 16px; flex: none; margin-top: 2px; stroke-width: 1.75; color: var(--ui-ink-quiet); }
+.ui-message-lines > div { min-width: 0; }
+.ui-message-lines .ui-button { padding-inline: 0; }
+/* In the table the name is shortened before the marks behind it. A phone row has room for more lines. */
+.ui-order-customer { display: flex; min-width: 0; align-items: center; gap: 6px; }
+.ui-order-customer > :first-child { min-width: 0; overflow-wrap: anywhere; }
+.ui-order-phone-line > .ui-order-customer { flex-wrap: wrap; gap: 0 6px; }

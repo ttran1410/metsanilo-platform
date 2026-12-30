@@ -11,6 +11,9 @@ code:
   - src/app/admin/ui/admin-row-action-menu.tsx
   - src/app/admin/ui/admin-controls.tsx
   - src/app/admin/ui/admin-controls.css
+  - src/app/phone-field.tsx
+  - src/app/phone-countries.ts
+  - src/app/phone-field.css
   - src/app/admin/ui/admin-messages.tsx
   - src/app/admin/ui/admin-connection-bar.tsx
   - src/app/admin/layout.tsx
@@ -21,6 +24,7 @@ code:
   - src/app/admin/navigation.tsx
   - src/app/admin/search-everything.tsx
   - src/app/admin/shared/menu-visit.tsx
+  - src/app/admin/shared/shop-location.ts
   - src/app/admin/shared/use-list-draft.ts
   - src/app/admin/ui/admin-menu.css
   - src/app/admin/ui/admin-font.ts
@@ -73,8 +77,8 @@ The admin follows the rules in [admin-redesign/](admin-redesign/README.md). The 
 | Semantic `--focus --focus-inverse --success --error --error-surface --error-surface-text` | `:root`; `arctic-mist`/`midnight-spruce` override some | Global `:focus-visible` (3px outline, 3px offset), forms, notices | No warning/info tokens at root level |
 | `--form-control-*`, `--form-field-gap`, `--form-textarea-min-height` | `:root` (56px controls); `.admin-app` overrides (`--ops-control-height` = 44px, 48px on mobile) | Native `input/select/textarea` styling under `.admin-app` and storefront forms | `midnight-spruce` overrides control colours |
 | `--store-*` (canvas, surface, ink, muted, line, footer, on-primary, primary-soft, …) | `.storefront` (derived from legacy palette) and each `[data-theme]` | Storefront CSS and ~100 inline `var(--store-*)` uses in TSX | The only theme-aware family |
-| `--admin-*` (canvas, surface, ink, primary, accent, border, focus, radius) | `:root` | General admin rules in `globals.css` | Intended "semantic" Admin set |
-| `--ops-*` (canvas, surface, ink, danger, control-height, radius) | `:root` | General admin rules in `globals.css` | **Duplicates `--admin-*` with different values**: e.g. canvas `#f8fafc` vs `#f5f6f4`, radius `.85rem` vs `.5rem` |
+| `--admin-*` (canvas, ink, primary, accent, focus) | `:root` | General admin rules in `globals.css` | Intended "semantic" Admin set |
+| `--ops-*` (canvas, ink, danger, control-height) | `:root` | General admin rules in `globals.css` | **Duplicates `--admin-*` with different values**: e.g. canvas `#f8fafc` vs `#f5f6f4`, ink `#0f172a` vs `#171a18` |
 | `--ui-*` (surfaces, ink, lines, action, good/needs/blocked/new, product colours, text sizes, radii, spacing) | `.admin-app` in `ui/admin-controls.css` | Every admin screen | The values from [admin-redesign/rules.md](admin-redesign/rules.md#colour). `--ui-product-<name>` has one entry per value of `products.color` |
 
 Rules for new code: use `--store-*` on storefront surfaces, and `--ui-*` in Admin screens. Do not add new `--ops-*` or `--admin-*` consumers or new raw hex values in module CSS. Do not introduce `--sys-*`, `--space-*` or `--action-*`; those belong to the unbuilt redesign.
@@ -137,6 +141,7 @@ In `ui/admin-controls.tsx`, with a story for every state under Admin / Controls.
 | `AdminIconButton` | Icon only; `label` is its name on hover, on focus and to screen readers |
 | `AdminField` | Label, optional mark, help, hint and error around one control. Spread its props on an `input`, `textarea` or `AdminSelect` |
 | `AdminSelect` | Native select |
+| `PhoneField` (`src/app/phone-field.tsx`) | Every phone number (#1157): the country with its flag, then the number. Spread the props of `AdminField` on it. `home` is the country of a number without a code: `shopCountry()` in the admin. `value` is what `readPhone` reads, and changes only when somebody types or chooses. Its sizes and colours are the `--phone-*` values in `admin-controls.css`; the flags in `public/flags` come from country-flag-icons 1.6.22 (MIT) |
 | `AdminSegmented` | One choice of two to four; radio buttons underneath, so arrow keys work |
 | `AdminRadioCards` | One choice of a few, each on its own line, with an error when nothing is chosen; `text` explains a choice on a second line. The reasons to reject a review and to close a day, and the roles of a new user |
 | `AdminBadge` | A state with an icon and a word; `vip` is for customer levels |
@@ -149,9 +154,9 @@ In `ui/admin-controls.tsx`, with a story for every state under Admin / Controls.
 
 - Open or collapsed, and which shortcuts stay open, are kept in the browser. Under 1024 px the menu starts collapsed; under 640 px it becomes five tabs and a full-screen menu. Deliveries has no entry and marks Pickup desk.
 - The shortcut you are on is highlighted instead of its module. The collapsed menu hides the shortcuts, so there the module's icon is highlighted.
-- A page that reads its address only when it opens goes inside `AdminMenuVisit`, so a shortcut to another view of the same page works. A page that follows its address, as those on `AdminList` and Availability do, does not need it; no page uses it now.
+- A page follows its address, as those on `AdminList` and Availability do, so a shortcut to another view of the same page works.
 - The bell opens Notifications and has a blue dot while something is unread. **Search everything** (`search-everything.tsx`, ⌘K) shows results in groups by module, then pages by name; it covers the screen on a phone. Enter opens the first result, the arrow keys move between them (#961).
-- A link in the menu, the header or search gets `onVisit(href)`; code that opens a page from there calls `visitFromMenu(href)`. That signal starts such a page again and closes the phone menu, also when the link leads to the page you are on.
+- A link in the menu, the header or search gets `onVisit()`; code that opens a page from there calls `visitFromMenu()`. That signal closes the phone menu, also when the link leads to the page you are on.
 - While the phone menu is open, the header has only "Menu", search and notifications: the title, back arrow, logo and buttons of the page behind it are hidden (#989). The name at the bottom opens My profile and Sign out has its own button; the account menu, under the three dots, holds the rest.
 - A bar fixed to the bottom of a page must sit above the phone tabs: add `--ui-tabs-height`, which is 0 on wider screens.
 
@@ -161,7 +166,7 @@ In `ui/admin-controls.tsx`, with a story for every state under Admin / Controls.
 
 | Part | Use |
 |---|---|
-| `AdminList` | Tabs with counts, search, filters, rows, selection bar and page buttons, with the loading, empty, no match and failed states. It fills the window, so only the rows and the preview scroll. Under 640 px it shows `phoneRow` instead of the columns, one filter button, and no selection. With `leadsAway` a row opens another page at once: no preview, and only screen readers hear the column names. The row of views scrolls the selected one into sight. Filters with `more` open from a More button. `phoneHref` opens the full page from a phone row, `phoneGroup` puts a heading such as the day above the first row of each group, and `elsewhere` offers matches outside the view. Leave out `search` when the server cannot search. `fixedPageSize` hides the choice of rows per page. With `selection.inRow` a choice in the row selects it, without checkboxes. A filter's `error` shows under its field in the panel |
+| `AdminList` | Tabs with counts, search, filters, rows, selection bar and page buttons, with the loading, empty, no match and failed states. It fills the window, so only the rows and the preview scroll. Under 640 px it shows `phoneRow` instead of the columns, one filter button, and no selection. With `leadsAway` a row opens another page at once: no preview, and only screen readers hear the column names. The row of views scrolls the selected one into sight. Filters with `more` open from a More button. `phoneHref` opens the full page from a phone row, `phoneGroup` puts a heading such as the day above the first row of each group, and `elsewhere` offers matches outside the view. Leave out `search` when the server cannot search. `fixedPageSize` hides the choice of rows per page. With `selection.inRow` a choice in the row selects it, without checkboxes. A filter's `error` shows under its field in the panel. A filter with `groups` instead of `options` takes several choices as checkboxes and keeps them with commas between (#1167) |
 | `AdminListPreview` | One row's facts, with its actions fixed at the bottom. It covers the page on a phone. Opening a row with the keyboard moves the focus to its title; with a mouse the focus stays on the row (#959). Escape closes it and returns the focus to the row, or to the row now in its place |
 | `AdminListState` | A whole area with nothing to show: icon, reason and next step. Also the page without access |
 | `AdminListFailure` | A list that did not load: what is safe, "Copy support ID" when the answer had one, and "Try again" |
@@ -178,6 +183,8 @@ When the focused row leaves the list, as after a decision, or the selection bar 
 ### Order boards (#948)
 
 Packing, pickup desk, deliveries and the packing slip, in `src/app/admin/orders/list/` and styled by `order-boards.css`, which also holds the slip's print styles. [orders.md](../product/orders.md#packing-pickup-desk-and-deliveries) says how they behave. Stories: Packing, PickupDesk and Deliveries in `ui/admin-orders.stories.tsx`.
+
+The customer's message (#1156) is in `customer-message.tsx`: `CustomerMessageMark` in a row of the list, `CustomerMessageLines` on a card, and `customerMessage()` for the whole text. Its icon is `message-square-text`; `message-square` sends a text message. Stories: MessageFromCustomer in `ui/admin-order-page.stories.tsx`, and the boards.
 
 When the focused card leaves its packing column, the focus moves to the step of the card now in its place, or to the title of the empty column.
 
@@ -248,6 +255,10 @@ In `ui/admin-messages.tsx`, with stories under Admin / Messages. [rules.md](admi
 | `AdminConnectionBar` | In `AdminRouteFrame`, under the header, while the server cannot be reached. It appears when the browser goes offline or the menu's request, sent every 30 seconds, fails or is still unanswered when the next one is due. For a person who has none of the menu’s counts to read, the menu asks `/api/health` in place of that request. While the bar shows, it asks `/api/health` every 15 seconds. An error answer counts as connected |
 
 Admin screens show success as a toast.
+
+### Dates, times and the shop's place (#1157)
+
+`shared/shop-location.ts` holds the shop's country, usual city and time zone for every admin screen. `AdminRouteFrame` reads them from `shops` and sets them before anything inside renders. Screens take today from `shopToday()`, the zone from `shopTimezone()`, the country of a phone number from `shopCountry()` and the city of a new delivery from `usualCity()`. All of them work only inside the frame, in client components. Server pages use `adminLocation()` in `portal-auth.ts`. Storybook and Vitest set Finland, Pori and Helsinki.
 
 Admin is English-only. `window.confirm` is not used anywhere in `src/`.
 
@@ -338,7 +349,7 @@ In `src/app/admin/reports/`, styled by `reports.css`. [reports-and-dashboard.md]
 
 ## Known gaps (not yet fixed)
 
-- `--ops-*` and `--admin-*` duplicate each other with different values; pick `--admin-*` and migrate.
+- `--ops-*` and `--admin-*` duplicate each other with different values; move what still uses them to `--ui-*`.
 - `admin-row-action-menu.tsx` uses inline SVG icons instead of Lucide.
 - Home hero copy (`src/app/[locale]/page.tsx`) says "Tilaa … / Order …", which conflicts with reservation-request wording.
 - Storybook has no a11y addon and no storefront stories.
