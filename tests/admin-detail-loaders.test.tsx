@@ -96,6 +96,29 @@ describe.each(loaders)("$name loader errors (#655)", ({ element, notFound, failu
     expect(alertText()).toBe(failure);
   });
 
+  it("loads again with Try again, and offers it only when that can help (#1114)", async () => {
+    respond = () => { throw new TypeError("Failed to fetch"); };
+    await mount();
+    const again = () => [...container.querySelectorAll("button")].find((button) => button.textContent === "Try again");
+    respond = envelope(200, { data });
+    await act(async () => again()!.click());
+    expect(container.querySelector('[role="alert"]')).toBeNull();
+    expect(container.textContent).toContain(loaded);
+
+    respond = envelope(404, { code: "NOT_FOUND", message: "Record not found", correlationId });
+    await act(async () => root.render(null));
+    await mount();
+    expect(again()).toBeUndefined();
+  });
+
+  it("keeps the shape of the page in grey while it loads, and says so (#1114)", async () => {
+    vi.mocked(fetch).mockReturnValue(new Promise(() => {}));
+    await mount();
+    const status = container.querySelector('[role="status"]')!;
+    expect(status.querySelector(".sr-only")!.textContent).toBe("Loading the order");
+    expect(status.querySelectorAll("i").length).toBeGreaterThanOrEqual(4);
+  });
+
   it("renders the loaded view on success", async () => {
     respond = envelope(200, { data });
     await mount();

@@ -8,7 +8,7 @@ export default async function UsersPage() {
   const { actor } = await adminContext();
   const canAssign = await hasAdminPermission("shop_permissions.assign");
   return (
-    <AdminRouteFrame permission="shop_users.read" title="Users">
+    <AdminRouteFrame permission="shop_users.read" title="Users" back={{ href: "/admin", label: "Back to the start", phoneOnly: true }}>
       <UsersWorkspace
         actor={{ id: actor.id, role: actor.role }}
         permissions={{

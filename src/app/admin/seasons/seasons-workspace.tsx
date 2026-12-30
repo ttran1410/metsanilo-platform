@@ -63,7 +63,7 @@ export function SeasonsWorkspace({ access, enforced, today }: { access: SeasonAc
   return <main className="ui-seasons">
     <AdminHeaderActions>
       {!phone && reviewLink}
-      {canManage && <AdminButton kind="main" className="ui-header-new" icon={<Plus aria-hidden="true" />} onClick={() => setCreating(true)}><span>New season</span></AdminButton>}
+      {canManage && <AdminButton kind="main" className="ui-header-new" icon={<Plus aria-hidden="true" />} onClick={() => setCreating(true)}><span>New<span> season</span></span></AdminButton>}
     </AdminHeaderActions>
     {!seasons ? list.failure
       ? <AdminListFailure many="seasons" failure={list.failure} onRetry={list.retry} />

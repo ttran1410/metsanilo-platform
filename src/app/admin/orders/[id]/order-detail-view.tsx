@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Ban, Copy, HandCoins, Pencil, Printer, Tag, Trash2, TriangleAlert, Truck, Undo2, User } from "lucide-react";
+import { Ban, Copy, HandCoins, Pencil, Printer, Tag, Trash2, TriangleAlert, Truck, Undo2, User, UserX } from "lucide-react";
 import { permissionLabel } from "@/lib/permissions";
 import { adminRequest } from "@/app/admin/shared/admin-response";
 import { AdminDialog } from "../../presentation";
@@ -12,6 +12,7 @@ import { AdminHeaderActions, AdminHeading } from "../../ui/admin-header-actions"
 import { usePhone } from "../../ui/admin-list";
 import { AdminNote, showAdminToast } from "../../ui/admin-messages";
 import { AdminRowActionMenu, type ActionMenuItem } from "../../ui/admin-row-action-menu";
+import { NOBODY_HOME } from "../actions/order-admin-actions";
 import { describeFailure, sendOrderRequest, type OrderFailure, type OrderRequest } from "../actions/order-page-requests";
 import { BerriesCard, copyToClipboard, CustomerCard, NotesCard, OrderProgress, PaymentCard } from "../detail/order-cards";
 import { orderEditLabel, type OrderDetailCapabilities } from "../detail/order-detail-capabilities";
@@ -19,7 +20,7 @@ import type { OrderDetail } from "../detail/order-detail-query";
 import { OrderDialogs } from "../detail/order-dialogs";
 import { orderFacts, waitingFor, type OrderDialog } from "../detail/order-facts";
 import { BatchPackingSlip } from "../list/batch-packing-slip";
-import { OrderStatusBadge, OrderStatusIcon, STEPS, type ProductLabel } from "../list/order-presentation";
+import { OrderStatusBadge, orderMoney, OrderStatusIcon, STEPS, type ProductLabel } from "../list/order-presentation";
 import "../detail/order-page.css";
 
 type OpenDialog = { kind: OrderDialog; retryKey: string };
@@ -116,14 +117,16 @@ export function OrderDetailView({ initial, updated = false, products = [], capab
     void send({ kind: "status", payload: { status: step, expectedVersion: order.version } }, complete ? `${step === "PICKED_UP" ? "Handed over" : "Delivered"}. The order is complete.` : `Order ${STEPS[step].past}`);
   }
 
-  // One main button: what the order needs next.
-  const mainDialog: OrderDialog | null = order.status === "NEW" && can.customer ? "customer" : facts.feeBlocks && can.fee ? "fee" : closed && can.payment ? "payment" : null;
+  // One main button: what the order needs next. On a computer the return is the main button of the payment card.
+  const mainDialog: OrderDialog | null = order.status === "NEW" && can.customer ? "customer" : facts.feeBlocks && can.fee ? "fee" : closed && can.payment ? "payment" : phone && facts.returnIsNext ? "refund" : null;
   const mainButton = mainDialog === "customer" ? <AdminButton kind="main" icon={<User aria-hidden="true" />} onClick={() => open("customer")}>Choose customer</AdminButton>
     : mainDialog === "fee" ? <AdminButton kind="main" onClick={() => open("fee")}>Set delivery fee</AdminButton>
     : mainDialog === "payment" ? <AdminButton kind="main" icon={<HandCoins aria-hidden="true" />} onClick={() => open("payment")}>Take payment</AdminButton>
+    : mainDialog === "refund" ? <AdminButton kind="main" icon={<Undo2 aria-hidden="true" />} onClick={() => open("refund")}>Return {orderMoney(facts.heldCents!)}</AdminButton>
     : canTransition && step ? <AdminButton kind="main" icon={<OrderStatusIcon status={step} />} saving={saving === "status" && !dialog} onClick={takeStep}>{STEPS[step].one}</AdminButton>
     : closed && !facts.endedWithoutHandover ? <AdminButtonLink href="/admin/orders">Back to orders</AdminButtonLink>
     : null;
+  const nobodyHome = canTransition && order.status === "OUT_FOR_DELIVERY" && <AdminButton icon={!phone && <UserX aria-hidden="true" />} saving={saving === "delivery-exception" && !dialog} onClick={() => void send({ kind: "delivery-exception", payload: NOBODY_HOME }, "Nobody home is recorded. The order is still on its way.")}>Nobody home</AdminButton>;
 
   const icon = (Icon: typeof Ban) => <Icon aria-hidden="true" className="h-4 w-4" />;
   const offer = (kind: OrderDialog, label: string, Icon: typeof Ban, danger = false): ActionMenuItem[] => can[kind] && mainDialog !== kind ? [{ id: kind, label, icon: icon(Icon), danger, onClick: () => open(kind) }] : [];
@@ -150,12 +153,13 @@ export function OrderDetailView({ initial, updated = false, products = [], capab
 
   return (
     <>
-      <main className="ui-order-page" data-bar={(phone && mainButton !== null) || undefined}>
+      <main className="ui-order-page ui-order-detail" data-bar={(phone && Boolean(mainButton || nobodyHome)) || undefined}>
         <AdminHeading><span className="ui-order-number">{order.publicReference}</span>{!phone && <OrderStatusBadge status={order.status} />}</AdminHeading>
         <AdminHeaderActions>
           {canUpdate && (phone
             ? <AdminButtonLink kind="quiet" className="ui-button-icon" href={editHref} aria-label={editLabel} title={editLabel} icon={<Pencil aria-hidden="true" />} />
             : <AdminButtonLink href={editHref} icon={<Pencil aria-hidden="true" />}>{closed ? editLabel : "Edit"}</AdminButtonLink>)}
+          {!phone && nobodyHome}
           {phone
             ? <AdminRowActionMenu compact="header" label="More actions" items={more} onOpenInstead={() => open("more")} />
             : <AdminRowActionMenu compact="header" label="More actions" items={more} />}
@@ -170,7 +174,7 @@ export function OrderDetailView({ initial, updated = false, products = [], capab
 
         {progress}
         {phone ? <>{customer}{berries}{payment}{notes}</> : <div className="ui-order-columns"><div>{berries}{notes}</div><div>{payment}{customer}</div></div>}
-        {phone && mainButton && <div className="ui-order-bar">{mainButton}</div>}
+        {phone && (mainButton || nobodyHome) && <div className="ui-order-bar">{nobodyHome}{mainButton}</div>}
       </main>
 
       {dialog?.kind === "more" && <AdminDialog title="More actions" description={order.publicReference} onClose={() => setOpened(null)} onSubmit={() => {}}>

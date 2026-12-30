@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react";
 import { OrderDetailView } from "../orders/[id]/order-detail-view";
 import type { OrderDetail, OrderDetailOrder } from "../orders/detail/order-detail-query";
+import { OrderEditLoading, OrderLoadFailed, OrderPageLoading } from "../orders/detail/order-load-states";
 import { shopToday } from "../orders/list/orders-url-state";
 import { adminFont } from "./admin-font";
 import { AdminHeadingSlot } from "./admin-header-actions";
@@ -51,4 +52,9 @@ export const ReadyToHandOver: Story = { args: { initial: detail({ status: "READY
 export const FeeMissing: Story = { args: { initial: detail({ ...delivery, status: "READY", deliveryFeeCents: null, finalTotalCents: null }) } };
 export const Complete: Story = { args: { initial: detail({ status: "PICKED_UP", completedAt: minutesAgo(1) }, { paymentSummary: { paidCents: 4000, refundedCents: 0, outstandingCents: 0, status: "PAID" }, payments: [{ id: "story-payment", amountCents: 4000, method: "MOBILEPAY", kind: "PAYMENT", recordedAt: minutesAgo(1) }] }) } };
 export const Cancelled: Story = { args: { initial: detail({ status: "CANCELLED", statusReason: "Found berries elsewhere", completedAt: minutesAgo(1) }) } };
+export const MoneyToReturn: Story = { args: { initial: detail({ status: "CANCELLED", statusReason: "Found berries elsewhere", completedAt: minutesAgo(1) }, { paymentSummary: { paidCents: 4000, refundedCents: 0, outstandingCents: 0, status: "PAID" }, payments: [{ id: "story-payment", amountCents: 4000, method: "MOBILEPAY", kind: "PAYMENT", recordedAt: minutesAgo(30) }] }) } };
+export const OnItsWay: Story = { args: { initial: detail({ ...delivery, status: "OUT_FOR_DELIVERY" }) } };
+export const Loading: Story = { render: () => <OrderPageLoading /> };
+export const EditLoading: Story = { render: () => <OrderEditLoading /> };
+export const LoadFailed: Story = { render: () => <OrderLoadFailed page="Order" failure={{ message: "Could not load order.", missing: false }} onRetry={() => undefined} /> };
 export const ViewOnly: Story = { args: { capabilities: none, initial: detail({ status: "CONFIRMED" }, { payments: undefined, paymentSummary: undefined }) } };

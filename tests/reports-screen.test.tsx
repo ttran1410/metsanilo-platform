@@ -66,6 +66,8 @@ beforeEach(() => {
   window.history.replaceState(null, "", "/admin/reports");
   const push = window.history.pushState.bind(window.history);
   vi.spyOn(window.history, "pushState").mockImplementation((...args) => { push(...args); window.dispatchEvent(new Event("popstate")); });
+  const replace = window.history.replaceState.bind(window.history);
+  vi.spyOn(window.history, "replaceState").mockImplementation((...args) => { replace(...args); window.dispatchEvent(new Event("popstate")); });
   vi.spyOn(globalThis, "fetch").mockImplementation(server);
   const blobs = new Map<string, Promise<string>>();
   URL.createObjectURL = (blob) => { const url = `blob:${blobs.size}`; blobs.set(url, (blob as Blob).text()); return url; };
@@ -288,14 +290,41 @@ describe("failures", () => {
 });
 
 describe("the other reports", () => {
-  it("lists capacity a hundred rows at a time", async () => {
+  it("shows a long table with the page buttons of every list, and keeps the page in the address (#1117)", async () => {
+    const listed = () => rows("Litres planned, reserved and left");
+    const pager = () => container.querySelector(".ui-list-pager p")?.textContent;
     await open("report=capacity");
     expect(figures()["Share reserved"]).toBe("33 % | +1 point from 18 – 24 Jun");
-    expect(rows("Litres planned, reserved and left")).toHaveLength(100);
-    expect(rows("Litres planned, reserved and left")[0]).toBe("30 Jun | Berry 0 | 90 L | 30 L |  | 0 LClosed");
-    await press("Show more");
-    expect(rows("Litres planned, reserved and left")).toHaveLength(130);
+    expect(listed()).toHaveLength(25);
+    expect(listed()[0]).toBe("30 Jun | Berry 0 | 90 L | 30 L |  | 0 LClosed");
+    expect(pager()).toBe("1–25 of 130 rows");
     expect(button("Show more")).toBeUndefined();
+    const asks = requests.length;
+    await press("Next page");
+    expect(listed()[0]).toContain("Berry 25");
+    expect(address()).toMatchObject({ report: "capacity", page: "2" });
+    await set(container.querySelector<HTMLSelectElement>('[aria-label="Rows per page"]')!, "100");
+    expect(listed()).toHaveLength(100);
+    expect(address()).toMatchObject({ pageSize: "100" });
+    expect(address()).not.toHaveProperty("page");
+    await press("Next page");
+    expect(pager()).toBe("101–130 of 130 rows");
+    // Pages come from the rows that are here already.
+    expect(requests).toHaveLength(asks);
+  });
+
+  it("starts another period or report at its first page, and an old link at the last page there is (#1117)", async () => {
+    await open("report=capacity&page=99");
+    expect(container.querySelector(".ui-list-pager p")?.textContent).toBe("126–130 of 130 rows");
+    await press("Period: 25 Jun – 1 Jul");
+    await set(field("Period")!, "30");
+    await press("Show report");
+    expect(address()).not.toHaveProperty("page");
+    expect(container.querySelector(".ui-list-pager p")?.textContent).toBe("1–25 of 130 rows");
+    await press("Next page");
+    await tab("Payments");
+    expect(address()).not.toHaveProperty("page");
+    expect(container.querySelector(".ui-list-pager")).toBeNull();
   });
 
   it("lists payments by the shop's own day and by method, with refunds as minus", async () => {

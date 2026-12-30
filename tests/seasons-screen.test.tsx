@@ -258,6 +258,8 @@ describe("the list of seasons", () => {
     list = [listed("first")];
     await open();
     vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) { return this.tagName === "A" ? new DOMRect(0, 2000, 280, 80) : new DOMRect(0, 0, 280, 800); });
+    // A phone hides the inner part, so it reads "New" (#1117).
+    expect(document.querySelector(".ui-header-new > span > span")?.textContent).toBe(" season");
     await press("New season");
     for (const [label, value] of [["Name in Finnish", "Uusi"], ["Name in English", "New"], ["First day", "2028-06-01"], ["Last day", "2028-08-31"]]) await type(field(label), value);
     instead = (request) => { if (request.method !== "POST") return undefined; list = [listed("first"), listed("new")]; return { body: { data: { ...summer, id: "new" } } }; };

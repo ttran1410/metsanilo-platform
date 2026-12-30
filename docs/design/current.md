@@ -120,7 +120,7 @@ Import from `src/app/admin/presentation.tsx` (it re-exports `ui/primitives.tsx`)
 
 | Component | File | Use |
 |---|---|---|
-| `AdminRouteFrame` | `route-frame.tsx` | Every Admin page: shell, navigation, session guard, page-level permission check. Without the `permission` it says so and links to the first page the person can open. `title` puts the page's heading in the header row; only redesigned pages pass it |
+| `AdminRouteFrame` | `route-frame.tsx` | Every Admin page: shell, navigation, session guard, page-level permission check. Without the `permission` it says so and links to the first page the person can open. `title` puts the page's heading in the header row; only redesigned pages pass it. `back` is the arrow before it; with `phoneOnly` a computer leaves it out |
 | `AdminNotFound` | `[...missing]/not-found.tsx` | An admin address that does not exist: keeps the menu and links to the first page the person can open. `[...missing]/page.tsx` catches these addresses, because Next shows the root 404 for an address without a route. Not in `admin/`, where a copy made before signing in would be shown |
 | `AdminError` | `error.tsx` | A page that failed on the server: "Try again", and the error's digest as the support ID, which is also in the server log. It has no menu, because each page builds its own frame |
 | `AdminPageHeader` | `presentation.tsx` | Eyebrow, title, description, meta, actions |
@@ -186,7 +186,8 @@ In `ui/admin-controls.tsx`, with a story for every state under Admin / Controls.
 | `useAdminListAddress` | View, search, filters, sort, page, rows per page and open row, kept only in the address. Defaults stay out of it. Opening the preview adds a step, so Back closes it |
 | `useAdminListData` | Loads the rows, drops answers for an older address, and keeps the last counts for the tabs. `reload` keeps the rows in view |
 | `useOpenRecord` | The record of the preview. It stays the way it was while its own answer loads after it left the view |
-| `AdminHeaderActions` | `ui/admin-header-actions.tsx`: a page's own button in the header row. On a phone it takes the place of New order |
+| `AdminHeaderActions` | `ui/admin-header-actions.tsx`: a page's own button in the header row. On a phone it takes the place of New order; a main one is then **+ New** with its whole name for screen readers, and a second one keeps only its icon (#1117) |
+| `AdminPager` | `ui/admin-list.tsx`: the page buttons of `AdminList`, also under a long report table |
 | `AdminHeaderBack` | The same file: the arrow of a page with steps, which goes to the step before |
 | `AdminHeading`, `AdminHeadingSlot` | The same file: the heading of a page that knows its title only after it has loaded. The page passes the slot as `heading` and, for one record, `back` to `AdminRouteFrame`; New order then makes room for the record's own buttons |
 
@@ -219,7 +220,7 @@ In `src/app/admin/availability/`, styled by `availability.css`. [availability.md
 
 ### Customers (#951)
 
-In `src/app/admin/customers/`, styled by `customers.css`; the page of one customer reuses the cards of the order page (`order-page.css`). [customers.md](../product/customers.md#screens-admincustomers-951) says how it behaves. `LevelBadge` shows VIP and Regular with the rule in its tooltip. `useListDraft` (`src/app/admin/shared/use-list-draft.ts`) keeps unsaved text in a list preview and asks before it is lost; Reviews uses it too. Stories are under Admin / Customers.
+In `src/app/admin/customers/`, styled by `customers.css`; the page of one customer reuses the cards of the order page (`order-page.css`). [customers.md](../product/customers.md#screens-admincustomers-951) says how it behaves. `LevelBadge` shows VIP and Regular with the rule in its tooltip. `useListDraft` (`src/app/admin/shared/use-list-draft.ts`) keeps unsaved text in a list preview and asks before it is lost; Reviews uses it too. `CustomerProfilePicker` finds a saved customer inside a dialog or a form; the order page and Record a past order use it. Stories are under Admin / Customers.
 
 ### Products (#952)
 

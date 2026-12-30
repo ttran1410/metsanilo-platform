@@ -231,6 +231,21 @@ describe("the payment card", () => {
     expect(shown(section("Payment"))).toContain("Nothing owed");
   });
 
+  it("makes the return the main button when it is the next step (#1114)", async () => {
+    const isMain = (name: string) => control(name)!.classList.contains("ui-button-main");
+    const cancelled = (more: Parameters<typeof makeDetail>[1]) => makeDetail({ status: "CANCELLED" }, more);
+    await open(cancelled({ paid: 4000 }));
+    expect(isMain("Return 40 €")).toBe(true);
+    expect(document.querySelectorAll(".ui-button-main")).toHaveLength(1);
+    await open(cancelled({ paid: 4000 }), { ...all, canRecordRefund: false });
+    expect(control("Return 40 €")).toBeUndefined();
+    await open(cancelled({ paid: 4000, returned: 4000 }));
+    expect(document.querySelector(".ui-button-main")).toBeNull();
+    // Without payment access nobody knows whether there is money to return.
+    await open(withoutPayments(cancelled({ paid: 4000 })));
+    expect(isMain("Return money")).toBe(false);
+  });
+
   it("records a return with the method of the last payment (#523)", async () => {
     await open(makeDetail({ status: "PICKED_UP" }, { paid: 4000 }));
     await choose("Return money");
@@ -386,6 +401,38 @@ describe("handing over (#924)", () => {
   });
 });
 
+describe("nobody home (#1114)", () => {
+  const onItsWay = makeDetail({ ...DELIVERY, status: "OUT_FOR_DELIVERY" });
+  const request = { path: "/delivery-exception", method: "POST", body: { type: "CUSTOMER_UNAVAILABLE", nextAction: "Try again or call the customer" } };
+
+  it("is recorded in one click, and the order stays on its way", async () => {
+    await open(onItsWay);
+    expect(control("Mark delivered")).toBeDefined();
+    await click("Nobody home");
+    expect(writes).toEqual([request]);
+    expect(dialog()).toBeNull();
+    expect(shown()).toContain("Nobody home is recorded. The order is still on its way.");
+    expect(control("Mark delivered")).toBeDefined();
+  });
+
+  it("is offered only on the way, with orders.transition", async () => {
+    await open(onItsWay, { ...all, canTransition: false });
+    expect(control("Nobody home")).toBeUndefined();
+    for (const status of ["READY", "DELIVERED"] as const) {
+      await open(makeDetail({ ...DELIVERY, status }));
+      expect(control("Nobody home"), status).toBeUndefined();
+    }
+  });
+
+  it("does not promise that a repeat is safe after a lost answer", async () => {
+    await open(onItsWay);
+    onWrite = lost(onItsWay);
+    await click("Nobody home");
+    expect(shown()).toContain("Check the order before you try again.");
+    expect(writes).toEqual([request]);
+  });
+});
+
 describe("cancelling", () => {
   const outcomes = () => [...(field("What happened") as unknown as HTMLSelectElement).options].map(({ value }) => value);
 
@@ -465,6 +512,69 @@ describe("changing the price", () => {
   });
 });
 
+describe("choosing the customer (#1114)", () => {
+  const people = [{ id: "c1", name: "Aino Laine", mobile: "+358401234567", email: "aino@example.com", city: "Pori" }, { id: "c2", name: "Aino Koski", mobile: "+358407654321", city: null }, { id: "c3", name: "Anonymized customer", mobile: "ANONYMIZED-1" }];
+  let answer: () => Response;
+  let asked: string[];
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    asked = [];
+    answer = () => Response.json({ data: { items: people } });
+    const other = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementation(async (input, init) => {
+      const url = new URL(String(input), "http://localhost");
+      if (url.pathname !== "/api/admin/customers") return other(input, init);
+      asked.push(url.searchParams.get("q")!);
+      return answer();
+    });
+  });
+  afterEach(() => { vi.useRealTimers(); });
+  const wait = () => act(async () => { await vi.advanceTimersByTimeAsync(300); });
+  const openDialog = async () => {
+    await open(makeDetail({ status: "NEW" }, { identityReview: { reason: "CONFLICTING_IDENTIFIERS", candidateIdsJson: "[]" } }), all, { canResolveIdentity: true });
+    await click("Choose customer");
+  };
+
+  it("searches while typing, once per pause, and shows who is chosen", async () => {
+    await openDialog();
+    await type("Find a customer", "a");
+    await wait();
+    expect(asked).toEqual([]);
+    await type("Find a customer", "040 1");
+    await type("Find a customer", "040 123");
+    await wait();
+    expect(asked).toEqual(["+35840123"]);
+    expect(control("Search customers")).toBeUndefined();
+    expect(shown(dialog())).toContain("+358401234567, aino@example.com, Pori");
+    expect(shown(dialog())).not.toContain("Anonymized");
+
+    await click("Choose Aino Koski");
+    expect(control("Chosen Aino Koski")).toBeDefined();
+    expect(control("Choose Aino Laine")).toBeDefined();
+    expect(shown(dialog())).toContain("Chosen: Aino Koski, +358407654321");
+    await type("Reason", "Same phone");
+    await submit();
+    expect(writes).toEqual([{ path: "/customer-identity", method: "POST", body: { customerId: "c2", expectedVersion: 7, reason: "Same phone" } }]);
+  });
+
+  it("says when nothing matches and when the search failed, which can be tried again", async () => {
+    await openDialog();
+    answer = () => Response.json({ data: { items: [] } });
+    await type("Find a customer", "nobody");
+    await wait();
+    expect(shown(dialog())).toContain("No customer matches.");
+    answer = () => Response.json({}, { status: 500 });
+    await type("Find a customer", "aino");
+    await wait();
+    expect(shown(dialog())).toContain("Customers could not be searched.");
+    expect(shown(dialog())).not.toContain("No customer matches.");
+    answer = () => Response.json({ data: { items: people } });
+    await click("Try again");
+    await wait();
+    expect(control("Choose Aino Laine")).toBeDefined();
+  });
+});
+
 describe("notes and activity (#936)", () => {
   const at = "2026-12-18T10:00:00.000Z";
   const entry = (id: string, action: string, details: object, actorName: string | null = "Shop Admin") => ({ id, action, actor: actorName ? "admin@example.com" : "public", actorName, createdAt: at, detailsJson: JSON.stringify(details) });
@@ -530,6 +640,16 @@ describe("on a phone", () => {
     expect(controls(dialog()!).map(nameOf)).toEqual(["Take payment", "Change price", "Print slip", "Copy order number", "Open customer", "Cancel order", "Delete for good", "Close"]);
     await click("Take payment");
     expect(shown(dialog())).toContain("Left to pay40 €");
+  });
+
+  it("has the return and Nobody home in the bar (#1114)", async () => {
+    usePhoneScreen();
+    const bar = () => controls(document.querySelector(".ui-order-bar") ?? document.createElement("div")).map(nameOf);
+    await open(makeDetail({ status: "CANCELLED" }, { paid: 4000 }));
+    expect(bar()).toEqual(["Return 40 €"]);
+    expect(controls().filter((element) => nameOf(element) === "Return 40 €")).toHaveLength(1);
+    await open(makeDetail({ ...DELIVERY, status: "OUT_FOR_DELIVERY" }));
+    expect(bar()).toEqual(["Nobody home", "Mark delivered"]);
   });
 
   it("goes back to the list after a cancel, unless money must go back", async () => {

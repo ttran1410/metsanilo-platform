@@ -709,14 +709,6 @@ html:has(.admin-selection-toolbar.is-active) { scroll-padding-bottom: 8rem; }
 /* Operations-first workspaces */
 .admin-header-badge { display: inline-grid; min-width: 1.35rem; height: 1.35rem; place-items: center; border-radius: 999px; background: var(--ops-danger); color: white; padding-inline: .3rem; font-size: .65rem; font-variant-numeric: tabular-nums; }
 
-.admin-command-backdrop { position: fixed; inset: 0; z-index: 80; display: grid; place-items: start center; background: rgb(15 23 42 / 45%); padding: min(15vh, 8rem) 1rem 1rem; }
-.admin-shortcut-help { width: min(100%, 40rem); overflow: hidden; border: 1px solid #cbd5e1; border-radius: 1rem; background: white; color: var(--ops-ink); box-shadow: 0 28px 90px rgb(15 23 42 / 30%); }
-.admin-shortcut-help kbd { border: 1px solid #cbd5e1; border-radius: .3rem; background: #f8fafc; color: var(--ops-ink-muted); padding: .1rem .35rem; font-size: .68rem; }
-.admin-shortcut-help { padding: 1.25rem; }
-.admin-shortcut-help .section-inline-heading > button { width: 2.4rem; height: 2.4rem; border: 0; border-radius: 50%; background: var(--ops-surface-muted); font-size: 1.5rem; cursor: pointer; }
-.admin-shortcut-help dl { display: grid; gap: 0; margin: 1rem 0 0; }
-.admin-shortcut-help dl > div { display: grid; grid-template-columns: 8rem 1fr; gap: 1rem; border-top: 1px solid #e2e8f0; padding: .75rem 0; }
-.admin-shortcut-help dt, .admin-shortcut-help dd { margin: 0; }
 
 .admin-filter-panel { padding: .85rem 1rem; }
 .admin-filter-panel > summary, .admin-table-preferences summary { color: var(--ops-ink); font-size: .8rem; font-weight: 800; cursor: pointer; }

@@ -1,10 +1,12 @@
 "use client";
 
-import { useState, type CSSProperties, type ReactNode } from "react";
+import { type CSSProperties, type ReactNode } from "react";
 import Link from "next/link";
 import { formatLitres, formatStorefrontDate } from "@/lib/format";
 import { orderLitres } from "../orders/list/order-presentation";
-import { AdminButton, AdminHelp, AdminProductName } from "../ui/admin-controls";
+import { AdminHelp, AdminProductName } from "../ui/admin-controls";
+import { AdminPager } from "../ui/admin-list";
+import { ADMIN_PAGE_SIZES } from "../shared/use-admin-list";
 import type { ReportOptions, TimelineEntry } from "./report-model";
 import type { ReportGrouping } from "./url-state";
 
@@ -22,18 +24,20 @@ export function Card({ title, note, legend, className = "", children }: { title:
 }
 
 export type Column<Row> = { label: string; align?: "right"; width?: string; /** A phone leaves it out. */ wide?: boolean; cell: (row: Row) => ReactNode; total?: ReactNode };
-const STEP = 100;
-export function ReportTable<Row>({ caption, columns, rows, rowId, plain = false }: { caption: string; columns: Array<Column<Row>>; rows: Row[]; rowId: (row: Row) => string; /** A phone shows it without its headings. */ plain?: boolean }) {
-  const [shown, setShown] = useState(STEP);
+export type TablePages = { page: number; pageSize: number; onChange: (update: { page?: number; pageSize?: number }) => void };
+export function ReportTable<Row>({ caption, columns, rows, rowId, pages, plain = false }: { caption: string; columns: Array<Column<Row>>; rows: Row[]; rowId: (row: Row) => string; /** For the table that can be long; the others show all their rows. */ pages?: TablePages; /** A phone shows it without its headings. */ plain?: boolean }) {
+  // An old link can name a page that is gone.
+  const page = pages ? Math.min(pages.page, Math.ceil(rows.length / pages.pageSize) || 1) : 1;
+  const shown = pages ? rows.slice((page - 1) * pages.pageSize, page * pages.pageSize) : rows;
   const place = ({ align, wide }: Column<Row>) => ({ "data-align": align, "data-computer": wide || undefined });
   return <>
     <table className="ui-list-table ui-report-table" data-plain={plain || undefined}>
       <caption className="sr-only">{caption}</caption>
       <thead><tr>{columns.map((column) => <th key={column.label} scope="col" style={{ width: column.width }} {...place(column)}>{column.label}</th>)}</tr></thead>
-      <tbody>{rows.slice(0, shown).map((row) => <tr key={rowId(row)}>{columns.map((column) => <td key={column.label} {...place(column)}>{column.cell(row)}</td>)}</tr>)}</tbody>
+      <tbody>{shown.map((row) => <tr key={rowId(row)}>{columns.map((column) => <td key={column.label} {...place(column)}>{column.cell(row)}</td>)}</tr>)}</tbody>
       {columns.some(({ total }) => total !== undefined) && <tfoot><tr>{columns.map((column) => <td key={column.label} {...place(column)}>{column.total}</td>)}</tr></tfoot>}
     </table>
-    {rows.length > shown && <footer><span>{shown} of {rows.length}</span><AdminButton size="small" onClick={() => setShown(shown + STEP)}>Show more</AdminButton></footer>}
+    {pages && rows.length > ADMIN_PAGE_SIZES[0] && <AdminPager one="row" many="rows" shown={shown.length} total={rows.length} page={page} pageSize={pages.pageSize} onChange={pages.onChange} />}
   </>;
 }
 

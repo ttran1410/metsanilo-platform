@@ -59,7 +59,7 @@ function useDialogForm<Draft extends object>(initial: Draft, wrong: (draft: Draf
 /** Only what is needed to begin. The rest is written on the product's own page. */
 export function NewProductDialog({ onClose, onCreated }: { onClose: () => void; onCreated: (created: ProductItem) => void }) {
   const wrong = (draft: PackageDraft & { nameFi: string; nameEn: string }): Errors => ({
-    ...(!draft.nameFi.trim() && { nameFi: "Write the Finnish name." }), ...(!draft.nameEn.trim() && { nameEn: "Write the English name." }), ...wrongPackage(draft),
+    ...(!draft.nameFi.trim() && { nameFi: "Write the name in Finnish." }), ...(!draft.nameEn.trim() && { nameEn: "Write the name in English." }), ...wrongPackage(draft),
   });
   const { draft, set, errors, setErrors, refuse, fields } = useDialogForm({ nameFi: "", nameEn: "", ...packageDraft() }, wrong);
   const [failure, setFailure] = useState<ProductFailure | null>(null);
@@ -85,8 +85,8 @@ export function NewProductDialog({ onClose, onCreated }: { onClose: () => void; 
       {failure ? <AdminNote kind="blocking-error" title={failure.title} text={failure.text} /> : wrongCount > 0 && <AdminNote kind="blocking-error" title="Not created." text={countFields(errors)} />}
       <div ref={fields} className="ui-product-form">
         <div className="ui-product-pair">
-          <Text name="nameFi" label="Finnish name" placeholder="Mansikka" maxLength={120} value={draft.nameFi} error={errors.nameFi} onType={(nameFi) => set({ nameFi })} />
-          <Text name="nameEn" label="English name" placeholder="Strawberry" maxLength={120} value={draft.nameEn} error={errors.nameEn} onType={(nameEn) => set({ nameEn })} />
+          <Text name="nameFi" label="Name in Finnish" placeholder="Mansikka" maxLength={120} value={draft.nameFi} error={errors.nameFi} onType={(nameFi) => set({ nameFi })} />
+          <Text name="nameEn" label="Name in English" placeholder="Strawberry" maxLength={120} value={draft.nameEn} error={errors.nameEn} onType={(nameEn) => set({ nameEn })} />
         </div>
         <h3>First package</h3>
         <PackageFields draft={draft} errors={errors} onChange={set} />
@@ -95,7 +95,7 @@ export function NewProductDialog({ onClose, onCreated }: { onClose: () => void; 
   );
 }
 
-const PACKAGE_LABELS: Record<string, string> = { labelFi: "the Finnish name", labelEn: "the English name", volumeMl: "the litres", priceCents: "the price", active: "if it is in use" };
+const PACKAGE_LABELS: Record<string, string> = { labelFi: "the package in Finnish", labelEn: "the package in English", volumeMl: "the litres", priceCents: "the price", active: "if it is in use" };
 
 /** A new package, or one to change. It saves by itself, apart from the page's own changes. */
 export function PackageDialog({ productId, item, onClose }: { productId: string; item?: ProductPackage; onClose: () => void }) {

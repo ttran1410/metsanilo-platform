@@ -112,8 +112,8 @@ function PastOrderForm({ products, timezone, paymentMethods, canSearchCustomers 
 
   const customerFields = (
     <CustomerFields draft={draft} set={set} errors={errors} phone={phone} title="Who got the berries?" sources={sources} withLanguage={false}>
-      {customer ? <p>Belongs to <strong>{customer.name}</strong>. <AdminButton kind="quiet" size="small" onClick={() => setCustomer(null)}>Remove</AdminButton></p>
-        : canSearchCustomers && (choosing ? <CustomerProfilePicker onSelect={(chosen) => { setCustomer(chosen); setChoosing(false); }} /> : <AdminButton kind="quiet" size="small" className="ui-entry-more" icon={<UserSearch aria-hidden="true" />} onClick={() => setChoosing(true)}>Choose a saved customer</AdminButton>)}
+      {customer ? <p>Belongs to <strong>{customer.name}</strong>. <AdminButton kind="quiet" size="small" autoFocus onClick={() => setCustomer(null)}>Remove</AdminButton></p>
+        : canSearchCustomers && (choosing ? <CustomerProfilePicker autoFocus onSelect={(chosen) => { setCustomer(chosen); setChoosing(false); }} /> : <AdminButton kind="quiet" size="small" className="ui-entry-more" icon={<UserSearch aria-hidden="true" />} onClick={() => setChoosing(true)}>Choose a saved customer</AdminButton>)}
       {(customer || choosing) && <p className="ui-entry-quiet">This only links the order. Write the contact details as they are on your record.</p>}
     </CustomerFields>
   );

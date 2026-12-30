@@ -33,12 +33,12 @@ export function rowKey(part: SettingsPart, row: SettingsRows[SettingsPart]) {
 /** The fields that can change, with the name a message gives them. */
 const FIELDS: { [Part in SettingsPart]: Partial<Record<keyof SettingsRows[Part], string>> } = {
   shop: {
-    nameFi: "Finnish name", nameEn: "English name", businessName: "Legal name", businessId: "Business ID", phone: "Phone", email: "Email", hours: "Opening hours", active: "Taking orders",
+    nameFi: "Name in Finnish", nameEn: "Name in English", businessName: "Legal name", businessId: "Business ID", phone: "Phone", email: "Email", hours: "Opening hours", active: "Taking orders",
     sameDayCutoffEnabled: "Orders for today", sameDayCutoffTime: "Last time for today", refundWindowDays: "Refund window", customerLevels: "Customer levels", howItWorksVisible: "How it works page", reviewsVisible: "Reviews page", aboutUsVisible: "About us page",
   },
   methods: { enabled: "in use", instructionsFi: "Finnish note", instructionsEn: "English note" },
-  places: { type: "kind", nameFi: "Finnish name", nameEn: "English name", address: "address", instructionsFi: "Finnish directions", instructionsEn: "English directions", active: "in use", isDefault: "default" },
-  sources: { labelFi: "Finnish name", labelEn: "English name", key: "code", sortOrder: "place in lists", active: "in use" },
+  places: { type: "kind", nameFi: "Name in Finnish", nameEn: "Name in English", address: "address", instructionsFi: "Finnish directions", instructionsEn: "English directions", active: "in use", isDefault: "default" },
+  sources: { labelFi: "Name in Finnish", labelEn: "Name in English", key: "code", sortOrder: "place in lists", active: "in use" },
 };
 const SHOP_SECTIONS: Partial<Record<keyof ShopSettings, SettingsSection>> = {
   sameDayCutoffEnabled: "limits", sameDayCutoffTime: "limits", refundWindowDays: "limits", customerLevels: "levels", howItWorksVisible: "storefront", reviewsVisible: "storefront", aboutUsVisible: "storefront",

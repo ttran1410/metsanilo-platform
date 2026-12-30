@@ -20,6 +20,10 @@
 .ui-order-page .ui-order-due:not(#_) { color: var(--ui-needs); }
 .ui-order-profile { margin-right: -10px; }
 
+/* While the order loads. Edit order uses it too, with the columns of the form. */
+.ui-order-loading, .ui-order-loading > div > div { display: grid; min-width: 0; gap: 14px; }
+.ui-order-loading i { display: block; border-radius: var(--ui-radius-card); background: #e6eae6; }
+
 /* Progress */
 .ui-order-page .ui-order-progress:not(#_) { display: flex; padding: 14px 18px; }
 .ui-order-progress li { position: relative; display: flex; min-width: 0; flex: 1; align-items: center; gap: 8px; }
@@ -84,9 +88,17 @@ li[data-done] > .ui-order-step { border-color: var(--ui-action); background: var
 @media (max-width: 639px), (pointer: coarse) {
   .ui-order-place a { position: relative; display: inline-block; padding: 14px 0; margin: -14px 0; }
 }
+/* The order number and the way back need the room beside up to four buttons, so the search is only its icon, as on a phone. */
+@media (min-width: 640px) and (max-width: 1199px) {
+  .admin-app:has(.ui-order-detail) .ui-header-search { width: 36px; justify-content: center; padding: 0; }
+  .admin-app:has(.ui-order-detail) .ui-header-search > :is(span, kbd) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+}
 @media (max-width: 1099px) {
   .ui-order-columns { grid-template-columns: minmax(0, 1fr) 300px; }
   .ui-order-progress li > span:last-of-type { font-size: 12.5px; }
+}
+@media (min-width: 640px) and (max-width: 899px) {
+  .admin-app:has(.ui-order-detail) .ui-header-actions .ui-button:not(.ui-button-icon) svg:not(.lucide-loader-circle) { display: none; }
 }
 @media (max-width: 899px) {
   .ui-order-columns { grid-template-columns: minmax(0, 1fr); }
@@ -113,6 +125,8 @@ li[data-done] > .ui-order-step { border-color: var(--ui-action); background: var
   .ui-order-contacts { gap: 0 18px; font-size: 14px; }
   .ui-order-contacts a { min-height: 44px; }
   .ui-order-page .ui-order-key dd { font-size: 20px; }
-  .ui-order-bar { position: fixed; inset: auto 0 0; z-index: 40; padding: 10px 16px max(10px, env(safe-area-inset-bottom)); border-top: 1px solid var(--ui-line); background: var(--ui-panel); }
-  .ui-order-bar > .ui-button { width: 100%; height: 48px; border-radius: 10px; }
+  .ui-entry > .ui-order-loading { padding: 16px; }
+  .ui-entry > .ui-order-loading > .ui-entry-columns { grid-template-columns: minmax(0, 1fr); }
+  .ui-order-bar { position: fixed; inset: auto 0 0; z-index: 40; display: flex; gap: 8px; padding: 10px 16px max(10px, env(safe-area-inset-bottom)); border-top: 1px solid var(--ui-line); background: var(--ui-panel); }
+  .ui-order-bar > .ui-button { height: 48px; flex: 1 0 auto; border-radius: 10px; }
 }

@@ -171,18 +171,24 @@ export function AdminList<Row, View extends string, Filter extends string>(props
             : phone ? <PhoneRows {...props} /> : <Table {...props} openedByKeyRef={openedByKeyRef} />}
         </div>
         {selection && selection.ids.size > 0 && !phone && <div className="ui-list-selection" role="region" aria-label="Selected rows" onFocus={() => { focusedPlace.current = rows?.findIndex((row) => selection.ids.has(rowId(row))) ?? -1; }} onBlur={() => { focusedPlace.current = -1; }}><strong>{selection.ids.size} selected</strong>{selection.actions}<AdminButton size="small" kind="quiet" onClick={() => selection.onChange(new Set())}>Clear</AdminButton></div>}
-        {!failure && <div className="ui-list-pager">
-          <p role="status">{!rows || gone ? `Loading ${many}` : <><strong>{total === 0 ? 0 : `${(page - 1) * pageSize + 1}–${(page - 1) * pageSize + rows.length}`}</strong> of {total} {total === 1 ? one : many}</>}</p>
-          <label>Rows<AdminSelect aria-label="Rows per page" value={pageSize} onChange={(event) => onChange({ pageSize: Number(event.target.value) })}>{ADMIN_PAGE_SIZES.map((size) => <option key={size}>{size}</option>)}</AdminSelect></label>
-          <PageButton label="Previous page" icon={<ChevronLeft aria-hidden="true" />} off={!rows || page <= 1} onPage={() => onChange({ page: page - 1 })} />
-          <span>Page {page} of {rows ? pages : "…"}</span>
-          <PageButton label="Next page" icon={<ChevronRight aria-hidden="true" />} off={!rows || page >= pages} onPage={() => onChange({ page: page + 1 })} />
-        </div>}
+        {!failure && <AdminPager one={one} many={many} shown={rows && !gone ? rows.length : null} total={rows ? total : null} page={page} pageSize={pageSize} onChange={onChange} />}
       </section>
       <OpenPlace value={openPlace}><OpenedByKey value={openedByKeyRef}>{preview}</OpenedByKey></OpenPlace>
       {filtersOpen && (phone || behindMore.length > 0) && <FilterPanel filters={phone ? filters : behindMore} one={one} many={many} total={rows ? total : null} onFilter={setFilter} onClear={phone ? clear : () => onChange({ filters: filterValues((filter) => filter.more ? filter.initial ?? "" : filter.value) })} onClose={() => setFiltersOpen(false)} />}
     </div>
   );
+}
+
+/** The page buttons under a list or a long table. */
+export function AdminPager({ one, many, shown, total, page, pageSize, onChange }: { one: string; many: string; /** The rows on this page; null while they load. */ shown: number | null; /** Null until it is known. */ total: number | null; page: number; pageSize: number; onChange: (update: { page?: number; pageSize?: number }) => void }) {
+  const pages = total === null ? null : Math.max(1, Math.ceil(total / pageSize));
+  return <div className="ui-list-pager">
+    <p role="status">{shown === null || total === null ? `Loading ${many}` : <><strong>{total === 0 ? 0 : `${(page - 1) * pageSize + 1}–${(page - 1) * pageSize + shown}`}</strong> of {total} {total === 1 ? one : many}</>}</p>
+    <label>Rows<AdminSelect aria-label="Rows per page" value={pageSize} onChange={(event) => onChange({ pageSize: Number(event.target.value) })}>{ADMIN_PAGE_SIZES.map((size) => <option key={size}>{size}</option>)}</AdminSelect></label>
+    <PageButton label="Previous page" icon={<ChevronLeft aria-hidden="true" />} off={pages === null || page <= 1} onPage={() => onChange({ page: page - 1 })} />
+    <span>Page {page} of {pages ?? "…"}</span>
+    <PageButton label="Next page" icon={<ChevronRight aria-hidden="true" />} off={pages === null || page >= pages} onPage={() => onChange({ page: page + 1 })} />
+  </div>;
 }
 
 /** Not `disabled` while the rows load or on the last page: the browser would drop the keyboard focus. */
