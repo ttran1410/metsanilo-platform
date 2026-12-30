@@ -96,7 +96,7 @@ export function Availability({ products, today, permissions }: { products: Produ
     const url = availabilityUrl({ ...parseAvailabilityAddress(new URLSearchParams(window.location.search)), ...change });
     if (push) window.history.pushState(null, "", url); else window.history.replaceState(null, "", url);
   }
-  const choose = (productId: string, chosen: string) => go({ productId, startDate: chosen === today ? "" : chosen });
+  const choose = (productId: string, chosen: string) => go({ productId, startDate: chosen === today ? "" : chosen, reopen: false });
   /** A week opens on its Monday, and this week on today. */
   function showWeek(monday: string) { guard(() => go({ startDate: monday === getStartOfWeek(today) ? "" : monday })); }
 
@@ -176,7 +176,7 @@ export function Availability({ products, today, permissions }: { products: Produ
     void change(() => updateDay(row!.id, { operation: "CUTOFF", expectedVersion: row!.version, cutoffOverride: open ? "OPEN" : null }), () => showAdminToast(`${berry.nameEn} ${onDay(date, today)} ${open ? "takes orders after the daily cutoff" : "follows the daily cutoff again"}`));
   }
 
-  const isClosed = Boolean(day?.row && !day.past && (!day.row.acceptsOrders || day.row.manualSoldOut));
+  const isClosed = Boolean(day?.row && day.canChange && (!day.row.acceptsOrders || day.row.manualSoldOut));
   const planOpen = address.plan && permissions.canManage && berries.length > 0;
   const reopenOpen = address.reopen && isClosed && permissions.canClose && !planOpen;
   const range = weekRange(dates[0], dates[6], today);
@@ -206,7 +206,7 @@ export function Availability({ products, today, permissions }: { products: Produ
   const note = failure && <AdminNote kind="partial-failure" title={failure.title} text={failure.text} onClose={() => setFailure(null)} />;
   const openPlan = () => { guard(() => go({ plan: true }, true)); };
   const panel: DayPanelProps | null = berry && day ? {
-    berry: { id: berry.id, name: berry.nameEn, color: berry.color }, day, today, permissions, litres, error, changed, saving: saving !== null, failure: note,
+    berry: { id: berry.id, name: berry.nameEn, color: berry.color }, day, today, permissions: day.canChange ? permissions : { ...permissions, canManage: false, canClose: false, canOverrideCutoff: false }, litres, error, changed, saving: saving !== null, failure: note,
     onLitres: (typed) => setDraft({ cell, litres: typed }), onStep: step, stepsWait: saving !== null && !stepping, stepState: stepping && saving && !saving.after ? "saving" : savedStep === cell && !changed ? "saved" : null,
     onSave: save, onDiscard: forget, onClosing: () => { if (isClosed) go({ reopen: true }); else setClosing(true); }, onCutoff: setCutoff, onDay: openDay,
   } : null;
