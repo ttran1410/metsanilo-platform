@@ -348,6 +348,26 @@ describe("Better Auth baseline", () => {
     expect(await database.select().from(authSessions)).toHaveLength(0);
   });
 
+  it.each([
+    ["meets the password rule", "WrongPassword123!"],
+    ["is empty", ""],
+    ["is short", "abc"],
+    ["has no special character", "WrongPassword123"],
+  ])("gives a known and an unknown email the same answer when the wrong password %s (#1107)", async (_, password) => {
+    const { email } = await provision("same-answer");
+    const answers = await Promise.all([email, "nobody@example.test"].map(async (address) => {
+      const { response, cookie } = await signIn(address, password);
+      return { status: response.status, body: await response.text(), cookie };
+    }));
+    expect(answers[1]).toEqual(answers[0]);
+    expect(answers[0]).toMatchObject({ status: 401, cookie: "" });
+    expect(JSON.parse(answers[0]!.body)).toEqual({ code: "INVALID_EMAIL_OR_PASSWORD", message: "Invalid email or password" });
+  });
+
+  it("still refuses to store a password that breaks the rule (#1107)", () => {
+    for (const password of ["", "abc", "WrongPassword123"]) expect(() => hashPassword(password)).toThrow("at least 8 characters");
+  });
+
   it("signs in, maps the session to the active configured-shop user, and signs out", async () => {
     const credentials = await provision("admin-main");
     const signedIn = await signIn(credentials.email, credentials.password);

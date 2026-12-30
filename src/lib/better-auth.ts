@@ -4,7 +4,7 @@ import { drizzleAdapter } from "@better-auth/drizzle-adapter";
 import { and, eq } from "drizzle-orm";
 import { createDatabase, type Database } from "@/db/client";
 import { authAccounts, authSessions, authUsers, authVerifications, users } from "@/db/schema";
-import { hashPassword, verifyPassword } from "@/domain/passwords";
+import { hashSignInAttempt, verifyPassword } from "@/domain/passwords";
 import { env } from "./env";
 import { isCredentialStateValid, isTemporaryCredentialActive } from "./credential-policy";
 import { recordTemporaryCredentialExpired } from "./credential-audit";
@@ -67,7 +67,10 @@ export function createBetterAuthInstance(options?: CreateBetterAuthOptions) {
       enabled: true,
       disableSignUp: true,
       password: {
-        hash: async (password: string) => hashPassword(password),
+        // Only runs at sign-in for an unknown email, to take as long as a known one. With the password
+        // rule it would throw and tell them apart (#1107). Our own code stores passwords, with the rule;
+        // a Better Auth endpoint that stores one must not be allowed in the route without it.
+        hash: async (password: string) => hashSignInAttempt(password),
         verify: async ({ hash, password }: { hash: string; password: string }) => verifyPassword(password, hash),
       },
     },

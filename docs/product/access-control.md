@@ -123,6 +123,7 @@ A list beside one person's panel. The address holds the view (All, Active, Suspe
 - `mustChangePassword` users are redirected to `/admin/change-password` and blocked from operational actions.
 - Sign-in returns to the requested admin page (path and query) whether the browser had no session cookie (the proxy builds `next`) or an expired one (`adminContext` reads the proxy's `x-admin-requested-path` header). `next` always passes `getSafeAdminRedirect` (`src/lib/safe-redirect.ts`): only same-origin `/admin` paths other than login and change-password; anything else returns to `/admin`. The forced password change keeps the same `next`.
 - Password rule: ≥ 8 chars with upper, lower, digit, and special character (`src/domain/passwords.ts`). Hashing is scrypt.
+- A wrong password gets the same `401 INVALID_EMAIL_OR_PASSWORD` for a known and an unknown email, also when it breaks the password rule (#1107). The rule applies only where a password is set.
 - A person ends their own sessions with `DELETE /api/auth/session`: `scope` `current`, `others`, or `single` with a `sessionId` (#962). A session of somebody else, or one that has ended, is `404 NOT_FOUND` and leaves no audit entry. It needs the same origin, and works before a first password is changed.
 - Role changes revoke the user's sessions. MFA, email verification, and self-service password recovery are not built.
 

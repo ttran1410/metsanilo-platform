@@ -73,6 +73,7 @@ Which refusal a day gives. This is easy to get wrong in a plan:
 | Session | Idle 60 minutes; 8 hours in total; suspended user | Signed out, `401` | AU-10, AU-14 |
 | Suspended sign-in | Right password; wrong password | `401 ACCOUNT_SUSPENDED`; `401 INVALID_EMAIL_OR_PASSWORD` | AU-10 |
 | First password older than 24 hours | Right password; wrong password | `401 TEMPORARY_PASSWORD_EXPIRED`; `401 INVALID_EMAIL_OR_PASSWORD` | AU-15 |
+| Wrong password | A known and an unknown email, each with a strong password and with `abc` | The same `401 INVALID_EMAIL_OR_PASSWORD` | AU-02 |
 | Sign out one device | Own other session; somebody else's; one that has ended | Only that one ends; `404 NOT_FOUND`; `404 NOT_FOUND` | AU-16 |
 | Return address | `?next=//example.org` | `/admin` | AU-04 |
 | Who may change whom | Manager → Manager, Manager → Admin, Admin → self | `403` | US-03 to US-05 |
