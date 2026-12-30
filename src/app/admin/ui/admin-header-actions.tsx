@@ -5,7 +5,7 @@ import { createPortal } from "react-dom";
 
 const subscribe = () => () => undefined;
 
-/** Puts a page's own buttons in the header row, which the page frame renders. Give them `ui-header-new` and a `span`, so a phone shows only the icon. A main one takes the place of New order. */
+/** Puts a page's own buttons in the header row, which the page frame renders. Give them `ui-header-new` and a `span`: a phone then shows only the icon of a second button. A main one takes the place of New order and is "+ New" on a phone, so write what is new in a `span` of its own: `<span>New<span> customer</span></span>`. */
 export function AdminHeaderActions({ children }: { children: ReactNode }) {
   return <HeaderSlot id="ui-header-actions">{children}</HeaderSlot>;
 }

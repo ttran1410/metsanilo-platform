@@ -16,18 +16,21 @@ import { AdminListState, useCurrentInView, usePhone } from "../ui/admin-list";
 import { AdminNote, showAdminToast } from "../ui/admin-messages";
 import { HANDOVERS, PeriodDialog, withChosen } from "./period-dialog";
 import { fillTimeline, groupingOf, lastDays, latestSeason, periodName, reportOrdersHref, type ReportData, type ReportOptions } from "./report-model";
-import { Card, Figures, Legend, LitresChart, ReportTable } from "./report-parts";
+import { Card, Figures, Legend, LitresChart, ReportTable, type TablePages } from "./report-parts";
 import { parseReportsUrlState, serializeReportsUrlState, type ReportGrouping, type ReportKey, type ReportsUrlState } from "./url-state";
 import "./reports.css";
 
 const TABS: Array<{ value: ReportKey; label: string }> = [{ value: "sales", label: "Sales" }, { value: "capacity", label: "Capacity" }, { value: "payments", label: "Payments" }, { value: "customers", label: "Customers" }];
 const NO_OPTIONS: ReportOptions = { products: [], seasons: [], sources: [] };
 
-/** Each choice is a step for Back and Forward. */
+/** Each choice is a step for Back and Forward and starts at the first page. Another page is not a step. */
 function updateReportUrl(patch: Partial<ReportsUrlState>) {
   const current = parseReportsUrlState(new URLSearchParams(window.location.search), lastDays(7));
+  const paging = Object.keys(patch).every((key) => key === "page" || key === "pageSize");
+  const page = (paging && patch.page) || 1;
+  const url = `${window.location.pathname}?${serializeReportsUrlState({ ...current, ...patch, page })}`;
   // Pass null, not window.history.state: with its own state Next would skip updating useSearchParams.
-  window.history.pushState(null, "", `${window.location.pathname}?${serializeReportsUrlState({ ...current, ...patch })}`);
+  if (paging) window.history.replaceState(null, "", url); else window.history.pushState(null, "", url);
 }
 
 const count = (number: number, one: string, many = `${one}s`) => `${number} ${number === 1 ? one : many}`;
@@ -115,7 +118,7 @@ export function ReportsWorkspace({ permissions, moduleAccess = {} }: { permissio
     if (failure) return <ReportFailure failure={failure} onRetry={tryAgain} />;
     if (!data) return <Loading />;
     if (!held?.amount) return <Nothing report={report} state={state} filtered={filtered} period={sharedSeasonId ? `in ${seasonName}` : from === to ? `on ${periodName(from, to, "long")}` : `from ${periodName(from, to, "long").replace(" – ", " to ")}`} seasons={options.seasons} />;
-    return <Report report={report} data={data} query={query} groupBy={groupBy} options={options} phone={phone} moduleAccess={moduleAccess} />;
+    return <Report report={report} data={data} query={query} groupBy={groupBy} options={options} phone={phone} pages={{ page: state.page, pageSize: state.pageSize, onChange: updateReportUrl }} moduleAccess={moduleAccess} />;
   }
 
   return (
@@ -188,7 +191,7 @@ function Nothing({ report, state, filtered, period, seasons }: { report: ReportK
 
 const signed = (change: number) => change > 0 ? `+${change}` : String(change).replace("-", "−");
 
-function Report({ report, data, query, groupBy, options, phone, moduleAccess }: { report: ReportKey; data: ReportData; query: string; groupBy: ReportGrouping; options: ReportOptions; phone: boolean; moduleAccess: AdminModuleAccess }) {
+function Report({ report, data, query, groupBy, options, phone, pages, moduleAccess }: { report: ReportKey; data: ReportData; query: string; groupBy: ReportGrouping; options: ReportOptions; phone: boolean; pages: TablePages; moduleAccess: AdminModuleAccess }) {
   const { meta, comparison, sales, capacity, payments, customers } = data;
   const before = comparison && periodName(comparison.from, comparison.to);
   const against = (difference: number, unit: string) => difference === 0 ? `Same as ${before}` : `${signed(difference)}${unit} from ${before}`;
@@ -234,7 +237,7 @@ function Report({ report, data, query, groupBy, options, phone, moduleAccess }: 
         { label: "Left", value: orderLitres(capacity.remainingMl), help: "From today on, the litres customers can still order. Before today, the litres that were not sold." },
         { label: "Share reserved", value: `${capacity.utilizationPercent} %`, change: points === undefined ? undefined : against(points, Math.abs(points) === 1 ? " point" : " points") },
       ]} />
-      <Card title="Each day and berry" note={count(capacity.rows.length, "row")} className="ui-report-list ui-report-rest"><ReportTable caption="Litres planned, reserved and left" rows={capacity.rows} rowId={({ date, productId }) => `${date} ${productId}`} columns={[
+      <Card title="Each day and berry" note={count(capacity.rows.length, "row")} className="ui-report-list ui-report-rest"><ReportTable caption="Litres planned, reserved and left" rows={capacity.rows} pages={pages} rowId={({ date, productId }) => `${date} ${productId}`} columns={[
         { label: "Day", width: "14%", wide: true, cell: ({ date }) => periodName(date, date) },
         { label: "Berry", cell: ({ date, productId, productName }) => <><AdminProductName color={color(productId)}>{productName}</AdminProductName>{phone && <small>{periodName(date, date)}</small>}</> },
         { label: "Planned", align: "right", width: phone ? "20%" : "12%", cell: ({ configuredMl }) => orderLitres(configuredMl) },
@@ -258,7 +261,7 @@ function Report({ report, data, query, groupBy, options, phone, moduleAccess }: 
       { label: "Refunds", align: "right", width: phone ? "24%" : "20%", cell: ({ refundsCents }) => orderMoney(refundsCents ? -refundsCents : 0) },
       { label: "Left", align: "right", width: phone ? "24%" : "20%", cell: ({ paymentsCents, refundsCents }) => orderMoney(paymentsCents - refundsCents) },
     ]} /></Card>
-    <Card title="Each payment and refund" note={count(payments.events.length, "row")} className="ui-report-list ui-report-rest"><ReportTable caption="Payments and refunds, newest first" rows={payments.events} rowId={({ id }) => id} columns={[
+    <Card title="Each payment and refund" note={count(payments.events.length, "row")} className="ui-report-list ui-report-rest"><ReportTable caption="Payments and refunds, newest first" rows={payments.events} pages={pages} rowId={({ id }) => id} columns={[
       { label: "Recorded", width: phone ? "30%" : "18%", cell: ({ recordedAt }) => formatDateInTimezone(recordedAt, meta.timezone) },
       { label: "Order", cell: ({ orderId, orderReference, kind, method }) => <>{link("/admin/orders") ? <Link href={`/admin/orders/${orderId}`}>{orderReference}</Link> : orderReference}{phone && <small>{kind === "REFUND" ? "Refund" : "Payment"}, {methodName(method)}</small>}</> },
       { label: "Kind", width: "16%", wide: true, cell: ({ kind }) => kind === "REFUND" ? "Refund" : "Payment" },
@@ -274,7 +277,7 @@ function Report({ report, data, query, groupBy, options, phone, moduleAccess }: 
       { label: "Share that came back", value: `${customers.repeatRatePercent} %` },
       { label: phone ? "Without customer" : "Orders without a customer", value: String(customers.unlinkedOrders) },
     ]} />
-    <Card title="Each customer" note={count(customers.groups.length, "row")} className="ui-report-list ui-report-rest"><ReportTable caption="Orders, litres and sales by customer" rows={customers.groups} rowId={({ key }) => key} columns={[
+    <Card title="Each customer" note={count(customers.groups.length, "row")} className="ui-report-list ui-report-rest"><ReportTable caption="Orders, litres and sales by customer" rows={customers.groups} pages={pages} rowId={({ key }) => key} columns={[
       { label: "Customer", cell: ({ key }) => key === "unlinked" ? "Without a customer" : link("/admin/customers") ? <Link href={`/admin/customers/${key}`}>Customer {key.slice(0, 8)}</Link> : `Customer ${key.slice(0, 8)}` },
       { label: "Orders", align: "right", width: phone ? "18%" : "16%", cell: ({ orders }) => orders },
       { label: "Litres", align: "right", width: phone ? "20%" : "16%", cell: ({ litres }) => formatLitres(litres, "fi") },

@@ -139,7 +139,7 @@ export function PaymentCard({ detail, facts, phone, mainDialog, onOpen }: { deta
       {/* On a phone they are under More. */}
       {!phone && offers("fee") && <AdminButton onClick={() => onOpen("fee")}>Set delivery fee</AdminButton>}
       {!phone && offers("payment") && <AdminButton icon={<HandCoins aria-hidden="true" />} onClick={() => onOpen("payment")}>Take payment</AdminButton>}
-      {facts.endedWithoutHandover && offers("refund") && <AdminButton icon={<Undo2 aria-hidden="true" />} onClick={() => onOpen("refund")}>{facts.heldCents ? `Return ${orderMoney(facts.heldCents)}` : "Return money"}</AdminButton>}
+      {facts.endedWithoutHandover && offers("refund") && <AdminButton kind={facts.returnIsNext ? "main" : "second"} icon={<Undo2 aria-hidden="true" />} onClick={() => onOpen("refund")}>{facts.heldCents ? `Return ${orderMoney(facts.heldCents)}` : "Return money"}</AdminButton>}
       {facts.refundable && limited && payments?.length !== 0 && <p className="ui-order-quiet">{open ? `Money can be returned until ${lastMoment}.` : lastMoment ? `The time for returns ended ${lastMoment}.` : "The time for returns has passed: the handover has no time."}</p>}
     </section>
   );

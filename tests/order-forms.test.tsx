@@ -676,6 +676,21 @@ describe("a past order", () => {
     expect(sent).toHaveLength(1);
   });
 
+  it("finds a saved customer while typing, and Enter there does not record the order (#1114)", async () => {
+    await openPast({ canSearchCustomers: true });
+    await click("Choose a saved customer");
+    expect(document.activeElement).toBe(field("Find a customer"));
+    await type("Find a customer", "aino");
+    const enter = new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true });
+    await act(async () => { field("Find a customer").dispatchEvent(enter); });
+    expect(enter.defaultPrevented).toBe(true);
+    await click("Choose Aino Laine");
+    expect(shown()).toContain("Belongs to Aino Laine.");
+    expect(document.activeElement).toBe(control("Remove"));
+    await submit();
+    expect(sent[0].body).toMatchObject({ customerId: "c1" });
+  });
+
   it("needs a reason", async () => {
     await openPast();
     await type("Why is it recorded now?", " ");

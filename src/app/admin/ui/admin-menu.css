@@ -15,7 +15,8 @@
 /* A page with steps puts its own arrow here. */
 .ui-header-back-step:empty, .ui-header-back-step:not(:empty) + .ui-header-back { display: none; }
 /* The page of one record keeps its own buttons in view. */
-.ui-header-row:has(> :is(.ui-header-back, .ui-header-back-step:not(:empty))) > .ui-header-new,
+.ui-header-row:has(> .ui-header-back:not(.ui-header-back-phone)) > .ui-header-new,
+.ui-header-row:has(> .ui-header-back-step:not(:empty)) > .ui-header-new,
 /* A page has one main button, and its own comes before New order. */
 .ui-header-row:has(> .ui-header-actions .ui-header-new.ui-button-main) > .ui-header-new { display: none; }
 .ui-header-actions { display: flex; flex: none; gap: 8px; }
@@ -26,6 +27,13 @@
 .ui-header-dot { position: absolute; top: 7px; right: 7px; width: 8px; height: 8px; border: 1px solid var(--ui-panel); border-radius: 50%; background: var(--ui-new); }
 .ui-header-count.is-attention { border-color: var(--ui-blocked); color: var(--ui-blocked); }
 .ui-header-count .admin-header-badge { position: absolute; top: -6px; right: -6px; }
+
+/* The keyboard shortcuts, in the shared dialog. */
+.ui-shortcuts:not(#_) { margin: 0; }
+.ui-shortcuts > div { display: grid; grid-template-columns: 104px 1fr; align-items: center; gap: 12px; padding: 9px 0; border-top: 1px solid var(--ui-line); }
+.ui-shortcuts > div:first-child { border-top: 0; }
+.ui-shortcuts :is(dt, dd):not(#_) { margin: 0; }
+.ui-shortcuts kbd { display: inline-block; padding: 2px 7px; border: 1px solid var(--ui-line-button); border-radius: 6px; background: var(--ui-sunk); color: var(--ui-ink); font: inherit; font-size: var(--ui-text-label); font-weight: 600; }
 
 /* Menu */
 .ui-menu { position: fixed; inset: 0 auto 0 0; z-index: 25; display: flex; width: var(--ui-menu-width); flex-direction: column; border-right: 1px solid var(--ui-line); background: var(--ui-panel); color: var(--ui-ink); font-family: var(--ui-font), sans-serif; font-size: var(--ui-text-body); line-height: 1.3; }
@@ -81,6 +89,9 @@
 
 /* Phone tabs, and the menu they open */
 .ui-tabs { display: none; }
+@media (min-width: 640px) { .ui-header-back-phone { display: none; } }
+/* The page's name keeps its room on the smallest phones. */
+@media (max-width: 359px) { .ui-header-row:not(#_) { gap: 4px; } }
 @media (pointer: coarse) {
   .ui-menu-row, .ui-menu-shortcuts a { height: 44px; }
   .ui-menu-arrow { width: 44px; }
@@ -91,9 +102,11 @@
   .ui-header-row > .admin-brand { display: inline-flex; margin-right: auto; }
   :is(.ui-header-title, .ui-header-menu-title):not(#_) { font-size: 19px; }
   /* A page with its own title and button has no room for the logo and a second button. */
-  .ui-header-row:has(> .ui-header-title) > .admin-brand, .ui-header-row:has(> .ui-header-actions:not(:empty)) > .ui-header-new { display: none; }
-  .ui-header-row :is(.ui-header-search, .ui-header-new) { width: 44px; padding: 0; justify-content: center; }
-  :is(.ui-header-search, .ui-header-new) > span, .ui-header-search kbd { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .ui-header-row:has(> .ui-header-title) > .admin-brand, .ui-header-row:has(> :is(.ui-header-back, .ui-header-actions:not(:empty))) > .ui-header-new { display: none; }
+  .ui-header-row :is(.ui-header-search, .ui-header-new:not(.ui-button-main)) { width: 44px; padding: 0; justify-content: center; }
+  .ui-header-row .ui-header-new.ui-button-main { padding: 0 12px; }
+  /* A main button is "+ New"; what is new stays for screen readers. */
+  :is(.ui-header-search, .ui-header-new:not(.ui-button-main)) > span, .ui-header-new.ui-button-main > span > span, .ui-header-search kbd { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .ui-header-row:has(> .ui-header-back) > :is(.ui-header-search, .ui-header-count) { display: none; }
   .ui-header-row > :is(.ui-header-back, .ui-header-back-step) { margin: 0 -6px 0 -8px; }
   .ui-header-row:has(> .ui-header-back) .ui-header-actions { gap: 0; }

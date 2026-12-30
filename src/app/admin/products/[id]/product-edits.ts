@@ -7,8 +7,8 @@ export type ProductFields = Pick<ProductRecord, "nameFi" | "nameEn" | "descripti
 export type ProductField = keyof ProductFields;
 
 export const FIELDS: Record<ProductField, { label: string; section: ProductSection }> = {
-  nameFi: { label: "Finnish name", section: "text" },
-  nameEn: { label: "English name", section: "text" },
+  nameFi: { label: "Name in Finnish", section: "text" },
+  nameEn: { label: "Name in English", section: "text" },
   descriptionFi: { label: "Finnish description", section: "text" },
   descriptionEn: { label: "English description", section: "text" },
   color: { label: "Colour", section: "text" },
@@ -50,8 +50,8 @@ export function storedValue(field: ProductField, value: Edit["value"]) {
 export function wrongFields(edits: Edits, saved: ProductFields): Partial<Record<ProductField, string>> {
   const { nameFi, nameEn, code, slug, availableFrom, availableThrough } = shownFields(saved, edits);
   const wrong: Partial<Record<ProductField, string>> = {
-    ...(!nameFi.trim() && { nameFi: "Write the Finnish name." }),
-    ...(!nameEn.trim() && { nameEn: "Write the English name." }),
+    ...(!nameFi.trim() && { nameFi: "Write the name in Finnish." }),
+    ...(!nameEn.trim() && { nameEn: "Write the name in English." }),
     ...(!/^[A-Z0-9][A-Z0-9_-]{1,39}$/i.test(code.trim()) && { code: "Use 2 to 40 letters, digits, - or _." }),
     ...(!/^[a-z0-9][a-z0-9-]{1,79}$/i.test(slug.trim()) && { slug: "Use 2 to 80 letters a–z, digits or -." }),
     ...(!isCompleteDay(availableFrom) && { availableFrom: "Choose a day." }),
