@@ -217,10 +217,11 @@ export async function getStorefrontShop(database: Database) {
   });
 }
 
+/** Also while the web shop is paused, so the pages can say so (#917); null only when the shop does not exist. */
 export async function getPublicCatalog(database: Database) {
   const { SHOP_ID, SHARED_SEASONS_ENFORCED } = env();
   const shop = await database.query.shops.findFirst({
-    where: and(eq(shops.id, SHOP_ID), eq(shops.active, true)),
+    where: eq(shops.id, SHOP_ID),
   });
   if (!shop) return null;
   const today = todayInTimezone(shop.timezone);

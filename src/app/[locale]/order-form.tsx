@@ -34,6 +34,7 @@ const refusalCopy = {
     SOLD_OUT: "Tälle päivälle ei ole enää riittävästi kapasiteettia. Valitse toinen päivä.",
     CAPACITY_CHANGED: "Tälle päivälle ei ole enää riittävästi kapasiteettia. Valitse toinen päivä.",
     DATE_CLOSED: "Tätä päivää ei voi enää varata. Valitse toinen päivä tai marja, tai ota meihin yhteyttä.",
+    SHOP_PAUSED: "Verkkovaraukset ovat tauolla, joten varaustasi ei lähetetty. Soita tai laita viesti, niin autamme.",
     IDEMPOTENCY_CONFLICT: "Olemme ehkä jo saaneet varauksesi. Ota meihin yhteyttä ennen kuin lähetät uuden pyynnön.",
   },
   en: {
@@ -41,6 +42,7 @@ const refusalCopy = {
     SOLD_OUT: "There is no longer enough capacity for this date. Please choose another date.",
     CAPACITY_CHANGED: "There is no longer enough capacity for this date. Please choose another date.",
     DATE_CLOSED: "This date can no longer be reserved. Please choose another date or berry, or contact us.",
+    SHOP_PAUSED: "Online reservations are paused, so your reservation was not sent. Call or send a message and we will help.",
     IDEMPOTENCY_CONFLICT: "We may already have your reservation. Please contact us before you send another request.",
   },
 } satisfies Record<Locale, Record<string, string>>;

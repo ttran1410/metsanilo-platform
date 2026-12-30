@@ -10,6 +10,7 @@ import { copy } from "@/lib/i18n";
 import { addCalendarDays, suggestedFulfillmentDate } from "@/lib/calendar-date";
 import type { PublicProduct } from "./order-form";
 import { ProductGallery } from "./product-gallery";
+import { PausedNotice } from "./paused-notice";
 import { LocaleDocument } from "./locale-document";
 import { MobileNav } from "./mobile-nav";
 import { getReviewRollup, listFeaturedReviews } from "@/domain/reviews";
@@ -118,6 +119,7 @@ export default async function ShopPage({ params, searchParams }: { params: Promi
     }
   }
 
+  const paused = !data.shop.active;
   const shopName = locale === "fi" ? data.shop.nameFi : data.shop.nameEn;
   const products = [...productMap.values()];
    const publishedReviews = data.shop.reviewsVisible ? await listFeaturedReviews(db(), 3, locale) : [];
@@ -126,7 +128,7 @@ export default async function ShopPage({ params, searchParams }: { params: Promi
   const reservable = products.filter((product) => product.reservable);
   const nextPickupDates = reservable.flatMap((product) => product.dates.filter((date) => date.acceptsOrders && !date.soldOut).map((date) => date.date)).filter((date, index, dates) => dates.indexOf(date) === index).sort();
   const tomorrowIso = addCalendarDays(data.today, 1);
-  const nextPickupDate = suggestedFulfillmentDate(nextPickupDates, data.today);
+  const nextPickupDate = paused ? undefined : suggestedFulfillmentDate(nextPickupDates, data.today);
   const nextPickupLabel = nextPickupDate ? `${nextPickupDate === tomorrowIso ? (locale === "fi" ? "Huomenna" : "Tomorrow") : formatStorefrontDate(nextPickupDate, locale)}` : (locale === "fi" ? "Ei noutopäivää saatavilla" : "No pickup date available");
   const nextPickupRemainingMl = nextPickupDate ? reservable.reduce((total, product) => total + (product.dates.find((date) => date.date === nextPickupDate && date.acceptsOrders && !date.soldOut)?.remainingMl ?? 0), 0) : 0;
   const nextPickupCapacityLabel = nextPickupDate ? `${formatLitres(nextPickupRemainingMl, locale)} l ${locale === "fi" ? "jäljellä" : "remaining"}` : "";
@@ -163,6 +165,8 @@ export default async function ShopPage({ params, searchParams }: { params: Promi
         </div>
       </header>
 
+      {paused && <PausedNotice locale={locale} phone={data.shop.contactPhone} email={data.shop.contactEmail} />}
+
       <section className="storefront-hero" aria-labelledby="hero-title">
         <div className="hero-copy">
           <p className="eyebrow">{locale === "fi" ? "Satakunnan luonnonmarjat" : "Satakunta wild berries"}</p>
@@ -171,15 +175,15 @@ export default async function ShopPage({ params, searchParams }: { params: Promi
 
           <div className="hero-highlights" aria-label={locale === "fi" ? "Tärkeät tiedot" : "Key information"}>
             <span className="highlight-chip"><span>100%</span><strong>{locale === "fi" ? "Kotimaista" : "Finnish"}</strong></span>
-            <span className="highlight-chip highlight-chip-availability"><CalendarDays aria-hidden="true" />{locale === "fi" ? "Seuraava nouto" : "Next pickup"}: <strong>{nextPickupLabel}</strong></span>
+            {!paused && <span className="highlight-chip highlight-chip-availability"><CalendarDays aria-hidden="true" />{locale === "fi" ? "Seuraava nouto" : "Next pickup"}: <strong>{nextPickupLabel}</strong></span>}
             {nextPickupCapacityLabel && <span className="highlight-chip highlight-chip-availability"><PackageOpen aria-hidden="true" /><strong>{formatLitres(nextPickupRemainingMl, locale)} l</strong> {locale === "fi" ? "jäljellä" : "remaining"}</span>}
             <span className="highlight-chip"><BadgeCheck aria-hidden="true" />{locale === "fi" ? "Maksu noudettaessa tai toimitettaessa" : "Pay at pickup or delivery"}</span>
           </div>
 
-          <div className="hero-actions">
+          {!paused && <div className="hero-actions">
             <Link className="btn btn-light hero-primary-cta" href={`/${locale}/reserve`}>{locale === "fi" ? "Varaa marjoja" : "Reserve berries"}<ArrowRight aria-hidden="true" /></Link>
             <a className="btn btn-hero-secondary" href="#catalog">{locale === "fi" ? "Katso valikoima" : "Explore harvest"}<ArrowDown aria-hidden="true" /></a>
-          </div>
+          </div>}
         </div>
 
         <div className="hero-visual" aria-hidden={!heroImage}>
@@ -214,7 +218,7 @@ export default async function ShopPage({ params, searchParams }: { params: Promi
         </div>
       </section>
 
-      <section id="catalog" className="shell storefront-section catalog-section" aria-labelledby="catalog-title">
+      {!paused && <section id="catalog" className="shell storefront-section catalog-section" aria-labelledby="catalog-title">
         <div className="section-heading">
           <div><p className="eyebrow">{locale === "fi" ? "Tämän hetken sato" : "This season's harvest"}</p><h2 id="catalog-title">{locale === "fi" ? "Valitse omasi" : "Choose yours"}</h2></div>
           <p>{locale === "fi" ? "Saatavuus päivittyy varauksien mukaan. Valitse sopiva pakkaus ja tarkista vapaa noutopäivä." : "Availability updates as reservations arrive. Choose a package and check the available pickup dates."}</p>
@@ -244,7 +248,7 @@ export default async function ShopPage({ params, searchParams }: { params: Promi
             <p className="food-safe-note">{locale === "fi" ? "Pakattu puhtaisiin elintarvikekäyttöön hyväksyttyihin pakkauksiin." : "Packed in clean, food-safe containers."}</p>
           </div>
         </article>})}{Array.from({ length: Math.max(0, 3 - products.length) }).map((_, index) => <article className="catalog-card coming-soon-card" key={`coming-soon-${index}`}><div className="catalog-media"><div className="hero-placeholder"><span>+</span></div></div><div className="catalog-content"><p className="eyebrow">{locale === "fi" ? "Tulossa pian" : "Coming soon"}</p><h3>{locale === "fi" ? "Uusi sato" : "New harvest"}</h3><p className="catalog-description">{locale === "fi" ? "Valikoimamme täydentyy kauden aikana." : "Our seasonal selection will grow during the harvest."}</p></div></article>)}</div>
-      </section>
+      </section>}
 
       {data.shop.reviewsVisible && publishedReviews.length > 0 && (
         <HighlightReviews

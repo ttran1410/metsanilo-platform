@@ -48,7 +48,7 @@ beforeEach(async () => {
   await database.insert(availability).values({
     id: "day", shopId: "shop-main", productId: "berries", businessDate: DAY, capacityMl: 40_000, reservedMl: 0, acceptsOrders: true, manualSoldOut: false, version: 1, updatedAt: "2026-01-01T00:00:00.000Z",
   });
-  await database.update(shops).set({ contactPhone: "+358400000000", contactEmail: "" });
+  await database.update(shops).set({ active: true, contactPhone: "+358400000000", contactEmail: "" });
 });
 
 afterAll(() => {
@@ -62,8 +62,8 @@ const order = {
   productId: "berries", packageId: "berries-5l", quantity: 1, fulfillmentDate: DAY, fulfillmentMethod: "PICKUP" as const,
   customerName: "Test Person", mobile: "0401234567", locale: "en" as const, idempotencyKey: "staff-only-0123456789",
 };
-const customerOrders = async () => {
-  const response = await POST(new Request("http://localhost/api/public/orders", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(order) }));
+const customerOrders = async (idempotencyKey = order.idempotencyKey) => {
+  const response = await POST(new Request("http://localhost/api/public/orders", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ...order, idempotencyKey }) }));
   return { status: response.status, code: (await response.json()).code };
 };
 const reservedMl = async () => (await database.query.availability.findFirst({ where: eq(availability.id, "day") }))?.reservedMl;
@@ -118,4 +118,17 @@ describe("a product that is not on the reservation page (#745)", () => {
     expect(html).toContain("Ask us");
     expect(html).not.toContain('href="#contact"');
   });
+});
+
+it("takes no new order and offers no day or litres while the web shop is paused, but returns a receipt already given (#917)", async () => {
+  await show(true, true);
+  expect((await customerOrders()).status).toBe(201);
+  expect(await frontPage("en")).toMatch(/Pickup:.*remaining.*reserve\?product=berries/i);
+
+  await database.update(shops).set({ active: false });
+  expect((await customerOrders()).status).toBe(201);
+  expect(await customerOrders("sent-during-the-pause")).toEqual({ status: 409, code: "SHOP_PAUSED" });
+  expect(await database.select().from(orders)).toHaveLength(1);
+  expect(await reservedMl()).toBe(5000);
+  expect(await frontPage("en")).not.toMatch(/Pickup:|Next pickup|remaining|reserve\?product=/i);
 });

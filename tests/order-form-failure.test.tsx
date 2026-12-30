@@ -61,6 +61,7 @@ describe("a refused reservation (#729)", () => {
     ["SAME_DAY_CUTOFF", /Saman päivän.*Valitse toinen päivä/, /Same-day.*choose another date/],
     // Also the answer when staff pause the berry's season while the form is open.
     ["DATE_CLOSED", /ei voi enää varata.*Valitse toinen päivä tai marja/, /can no longer be reserved.*choose another date or berry/],
+    ["SHOP_PAUSED", /ovat tauolla.*ei lähetetty.*Soita/, /are paused.*was not sent.*Call/],
     ["IDEMPOTENCY_CONFLICT", /ehkä jo saaneet varauksesi.*Ota meihin yhteyttä/, /may already have your reservation.*contact us/],
     ["INTERNAL_ERROR", /^Varausta ei voitu lähettää\.$/, /^The reservation request could not be sent\.$/],
   ])("tells the customer what to do after %s, in both languages, and keeps their details", async (code, fi, en) => {

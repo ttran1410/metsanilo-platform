@@ -50,6 +50,8 @@ Metsänilo is a seasonal berry shop for one configured shop (`env().SHOP_ID`). C
 
 A page hidden in settings answers 404, and no menu or footer links to it. How it works, About us and Reviews read these settings and the shop's phone and email through `getStorefrontShop` (`src/domain/availability.ts`), so they behave the same while the web shop is paused (#1158).
 
+While the web shop is paused, the home and reserve pages keep their menu, reviews and contact details, and show at the top that online reservations are paused, with buttons to call and to send a text message, or to write an email when the shop has no phone number (`src/app/[locale]/paused-notice.tsx`). The home page then hides the products, the next pickup and the reserve buttons; on the reserve page the message replaces the form (#917). "Shop is not configured" means that the shop does not exist.
+
 ### Admin portal (`src/app/admin`)
 
 | Area | Path | Read permission |

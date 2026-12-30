@@ -41,7 +41,7 @@ async function sale() {
   const onProduct = (await listProductHarvests(database, "rasp", { includeUsage: false, includeOrderMetrics: false })).find((row) => row.id === shown.id)!;
   expect(onProduct.sale).toEqual(shown.sale);
   const catalog = await getPublicCatalog(database);
-  const orderable = Boolean(catalog?.rows.some(({ product: { id, showOnReserve }, availability: row }) => id === "rasp" && showOnReserve && row?.seasonId === shown.id && row.acceptsOrders && !row.manualSoldOut && row.capacityMl > row.reservedMl));
+  const orderable = Boolean(catalog?.shop.active && catalog.rows.some(({ product: { id, showOnReserve }, availability: row }) => id === "rasp" && showOnReserve && row?.seasonId === shown.id && row.acceptsOrders && !row.manualSoldOut && row.capacityMl > row.reservedMl));
   expect(shown.sale.state === "ON_SALE", "agrees with the storefront").toBe(orderable);
   return [shown.sale.state, ...shown.sale.missing];
 }

@@ -161,13 +161,14 @@ export async function resolveSale(reader: SaleReader, input: SaleRequest) {
         eq(products.active, true),
         eq(packages.active, true),
         // Customers order only what the reservation page offers; staff also what is hidden from it (#745).
-        input.forStaff ? undefined : and(eq(shops.active, true), eq(products.showOnReserve, true)),
+        input.forStaff ? undefined : eq(products.showOnReserve, true),
       ),
     )
     .limit(1);
 
   const row = catalog[0];
   if (!row) throw new DomainError("NOT_AVAILABLE", "Product is unavailable", 404);
+  if (!input.forStaff && !row.shop.active) throw new DomainError("SHOP_PAUSED", "The web shop is paused", 409);
 
   if (row.package.volumeMl !== 10000 && input.quantity !== 1) {
     throw new DomainError("INVALID_QUANTITY", "Only the 10 litre package supports a selectable quantity", 422);
