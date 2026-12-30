@@ -205,7 +205,8 @@ Only one request can change an empty “sent” to a time, so two taps at the sa
 | Past orders added by staff | The same. Ask for a review makes the link, and the 3 months start that day. |
 | The same reservation is sent twice after a lost connection | One order, one link. The repeated answer has the same link. |
 | Money returned after the handover | The page and an open review form still work. The person did buy, and hiding unhappy buyers would make the rating false. Staff are not offered to ask. |
-| The order already has a review from way 1 or 2 | The page thanks for the review instead of showing the form. |
+| The order already has a review from way 2, or a published one from way 1 | The page thanks for the review instead of showing the form. |
+| A review from way 1 waits, and found this order | The page still shows the form. A review sent there gets the order; the waiting one stays without it ([open-form.md](open-form.md)). |
 | Staff delete the review, then ask again | The form opens again on the same link. |
 | Two customer profiles are joined | Nothing to do. The customer is read from the order when the review is sent. |
 | Customer's data is erased | Links of their orders are deleted in the same transaction. |
@@ -256,7 +257,8 @@ Only one request can change an empty “sent” to a time, so two taps at the sa
 - Erasing the customer and deleting the order remove the link.
 - Step 6: a request to cancel changes neither the status nor the reserved litres.
 - The page's data has no full name, phone, email, address or note, and the token is in no audit entry.
-- Open form: a match verifies, no match does not, an unfinished order does not, a second review for the same order does not.
+- Open form: a match verifies, no match does not, an unfinished order does not, a second review for the same order does not. A phone, email and username within and after 3 months; an order number after 3 months.
+- A waiting review from the open form does not close the link. A published one does.
 - A staff review for a past order, or for a saved customer without an order, is verified.
 
 ### Screens

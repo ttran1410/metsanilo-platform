@@ -31,6 +31,10 @@ Found by reading the code of `main` at `3fb5c00f` on 30 December 2026. Tick a ro
 | Erasing a customer | Deletes the links of their orders | #1217 |
 | Orders in every channel are made in `intakeOrderCore` | The link of a website order is made there, once, also when the same request is repeated | #1220 |
 | Open review form: a new or cancelled order counts as bought | Only a finished order counts. Badges already given stay | #1216 |
+| A Facebook username never matches by itself (`customer-identity.ts`) | It finds the order of a review. Joining customers and connecting orders stay as they are | #1216 |
+| Several orders for one contact: staff get `REVIEW_ORDER_AMBIGUOUS` | They choose from a list | #1216 |
+| "Link to a buyer" lists every order | Orders with a review, or not handed over, cannot be chosen | #1216 |
+| The filter "Buyer" in Reviews reads a saved value | For a waiting review it is worked out | #1216 |
 | Reviews, "Came through" and its filter know two sources | A third one: the order's link. The list of values in `src/app/api/admin/reviews/route.ts` grows | #1217 |
 | Add a review (window and `POST /api/admin/reviews`) | The same window also opens from an order, already filled in | #1219 |
 | Settings, Storefront, Pages | One more tick, off at first | #1218 |
