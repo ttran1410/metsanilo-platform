@@ -1,0 +1,22 @@
+name: Set up Node.js and packages
+description: Installs the Node.js version of the repository and its packages. Reuses the installed packages of an earlier run while package-lock.json is the same.
+
+runs:
+  using: composite
+  steps:
+    - name: Restore installed packages
+      id: packages
+      uses: actions/cache@v4
+      with:
+        path: node_modules
+        key: node-modules-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.nvmrc', 'package-lock.json') }}
+    - name: Setup Node.js
+      uses: actions/setup-node@v4
+      with:
+        node-version-file: .nvmrc
+        # The download cache helps only when the packages must be installed.
+        cache: ${{ steps.packages.outputs.cache-hit != 'true' && 'npm' || '' }}
+    - name: Install dependencies
+      if: steps.packages.outputs.cache-hit != 'true'
+      shell: bash
+      run: npm ci

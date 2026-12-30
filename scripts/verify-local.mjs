@@ -6,10 +6,11 @@ import { migrationChangeSetProblem, migrationHashProblems, readJournalTags, read
 
 const mode = process.argv[2] ?? "quick";
 const baseRef = process.argv[3] ?? "main";
-const validModes = new Set(["quick", "full", "release"]);
+// CI runs `checks`, `build` and the tests as separate jobs; together they are `release`.
+const validModes = new Set(["quick", "full", "release", "checks", "build"]);
 
 if (!validModes.has(mode)) {
-  console.error("Usage: node scripts/verify-local.mjs <quick|full|release> [base-ref]");
+  console.error("Usage: node scripts/verify-local.mjs <quick|full|release|checks|build> [base-ref]");
   process.exit(2);
 }
 
@@ -134,16 +135,21 @@ function buildWithLocalEnvironment() {
   }
 }
 
-npm("typecheck");
-npm("lint");
-npm("verify:policy");
-npm("test");
+if (mode !== "build") {
+  npm("typecheck");
+  npm("lint");
+  npm("verify:policy");
+}
 
-if (mode === "full" || mode === "release") {
+if (mode === "quick" || mode === "full" || mode === "release") {
+  npm("test");
+}
+
+if (mode === "full" || mode === "release" || mode === "build") {
   buildWithLocalEnvironment();
 }
 
-if (mode === "release") {
+if (mode === "release" || mode === "checks") {
   const mergeBase = git(["merge-base", baseRef, "HEAD"]);
   const entries = changedEntries(mergeBase);
   validateMigrationPins(mergeBase);

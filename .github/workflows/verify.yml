@@ -15,22 +15,61 @@ concurrency:
   group: verify-${{ github.ref }}
   cancel-in-progress: true
 
+# The jobs run side by side to stay under 3 minutes. Together they run what
+# `npm run verify:release -- origin/main` runs on one machine.
 jobs:
-  verify:
+  checks:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version-file: .nvmrc
-          cache: npm
-      - name: Install dependencies
-        run: npm ci
+      - name: Set up Node.js and packages
+        uses: ./.github/actions/setup
       # Compare against the remote-tracking ref. Creating a local `main` branch
       # fails on push runs, where `main` is the checked-out branch (#583).
-      - name: Run policy and release verification
-        run: npm run verify:release -- origin/main
+      - name: Check types, lint, policy and migrations
+        run: node scripts/verify-local.mjs checks origin/main
+
+  tests:
+    name: tests (${{ matrix.part }}/3)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3]
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+      - name: Set up Node.js and packages
+        uses: ./.github/actions/setup
+      - name: Run a third of the test files
+        run: npm run test -- --shard=${{ matrix.part }}/3
+
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+      - name: Set up Node.js and packages
+        uses: ./.github/actions/setup
+      - name: Build for production
+        run: node scripts/verify-local.mjs build
+
+  # The one result to look at, or to require before a merge.
+  verify:
+    if: always()
+    needs: [checks, tests, build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Every job passed
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "$RESULTS"
+          for result in $RESULTS; do [ "$result" = success ] || exit 1; done

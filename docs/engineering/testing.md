@@ -4,6 +4,8 @@ area: engineering
 code:
   - vitest.config.ts
   - scripts/verify-local.mjs
+  - .github/workflows/verify.yml
+  - .github/actions/setup/action.yml
   - scripts/migration-hashes.ts
   - drizzle/migration-hashes.json
   - tests
@@ -14,7 +16,7 @@ last_verified: 2026-12-30
 
 This page covers the automated suite and what a change must run. To choose test cases, test by hand or write a plan, use the [test guide](../testing/README.md).
 
-Vitest runs every automated test in the Node environment with file-level parallelism off. Integration tests create and migrate their own disposable `file:` databases; no test may use a shared or remote database. `vitest.config.ts` points `TURSO_DATABASE_URL` at a path that cannot be opened, so a test that does not choose its own database fails instead of writing to `local.db` (#708). `tests/shop-location-setup.ts` gives the admin screens a shop in Finland, Pori and Helsinki, because tests render them without the page frame.
+Vitest runs every automated test in the Node environment, four test files at a time. Files must not depend on each other: integration tests create and migrate their own disposable `file:` databases, and no test may use a shared or remote database, a fixed port, or a fixed path in the repository. `vitest.config.ts` points `TURSO_DATABASE_URL` at a path that cannot be opened, so a test that does not choose its own database fails instead of writing to `local.db` (#708). `tests/shop-location-setup.ts` gives the admin screens a shop in Finland, Pori and Helsinki, because tests render them without the page frame.
 
 ## Commands
 
@@ -23,10 +25,23 @@ Vitest runs every automated test in the Node environment with file-level paralle
 | `npx vitest run tests/<file>.test.ts` | One test file | While iterating |
 | `npm run verify:quick` | typecheck, lint, `verify:policy`, all tests | Before every commit/push |
 | `npm run verify` | quick + production build | Before opening a PR |
-| `npm run verify:release -- origin/main` | full + database-change rules + full migration chain on a throwaway DB | Before merging anything that touches `src/db/schema.ts`, `drizzle/`, or operator scripts. CI runs this on every PR and push to `main` |
+| `npm run verify:release -- origin/main` | full + database-change rules + full migration chain on a throwaway DB | Before merging anything that touches `src/db/schema.ts`, `drizzle/`, or operator scripts. CI runs the same checks as separate jobs ([below](#in-ci)) |
 | `npm run build-storybook` | Storybook build | Optional; not a release gate |
 
 `verify:release` fails when an applied migration file is deleted, renamed, or moved, when a snapshot is modified, when a migration doesn't match its pin in `drizzle/migration-hashes.json` (a restore to the pinned bytes passes) or has no pin (run `npm run db:pin`), when an existing pin differs from the merge base's manifest, and when `src/db/schema.ts` changes without a new SQL migration. `tests/migration-status.test.ts` fails when the migration journal is out of timestamp order, which would make drizzle skip a migration in production.
+
+## In CI
+
+`.github/workflows/verify.yml` runs on every PR and every push to `main`. Its jobs run side by side, so the whole run should stay under 3 minutes.
+
+| Job | Runs |
+|---|---|
+| `checks` | `node scripts/verify-local.mjs checks origin/main`: typecheck, lint, policy, database-change rules, and the full migration chain when the database changed |
+| `tests (1/3)` to `tests (3/3)` | A third of the test files each: `npm run test -- --shard=1/3` |
+| `build` | `node scripts/verify-local.mjs build`: the production build |
+| `verify` | Passes only when every other job passed |
+
+Every job reuses the installed packages of an earlier run while `package-lock.json` and `.nvmrc` are the same (`.github/actions/setup`).
 
 ## Where tests live
 
